@@ -118,7 +118,7 @@ const regionOf = (tag: string) =>
 
 /** Whether audio stated as `stated` is what `wanted` asks for. European
  * Portuguese is not Brazilian; Portuguese alone may be either. */
-function sameLanguage(stated: string, wanted: string) {
+export function sameLanguage(stated: string, wanted: string) {
   const regions = [regionOf(stated), regionOf(wanted)]
   return (
     languageBase(stated) !== '' &&

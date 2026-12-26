@@ -4,7 +4,8 @@
 import { audioRole } from '@filmes/finder/embedded-audio'
 import { languageBase } from '@filmes/finder/source-details'
 import type { FileTracks } from './file-tracks'
-import { headerBytes, statedLanguage } from './matroska-tracks'
+import { statedLanguage } from './matroska-tracks'
+import { headerBytes } from './public-fetch'
 
 /** How much of a playlist is read, whatever its host sends. */
 const READ_BYTES = 64 * 1024

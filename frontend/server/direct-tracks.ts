@@ -1,14 +1,20 @@
 // The audio a Direct HTTP link really has: an addon calls a file "Multi"
 // without looking inside it. The start of an MKV (#3661), or the text of an HLS
 // playlist (#3662), is read once, through `public-fetch.ts`, and its tracks are
-// kept in memory by the hash of the link. A failure is logged by its kind alone, and says nothing against
-// the link: it may play all the same.
-import { languageBase } from '@filmes/finder/source-details'
+// kept in memory by the hash of the link. A failure is logged by its kind
+// alone, and says nothing against the link: it may play all the same.
 import { isHls } from './direct-http'
 import { playlistAudio } from './direct-playlist'
 import type { FileTracks } from './file-tracks'
-import { HEADER_REQUEST, headerBytes, matroskaTracks } from './matroska-tracks'
-import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
+import { matroskaTracks } from './matroska-tracks'
+import {
+  fetchPublic,
+  HEADER_REQUEST,
+  headerBytes,
+  LinkFailure,
+  linkFailureOf,
+} from './public-fetch'
+import { sameLanguage } from './self-sufficient'
 
 export type LinkTracks = Omit<FileTracks, 'source'> & {
   /** What an HLS playlist declares, maybe nothing. */
@@ -41,10 +47,19 @@ function keep(hash: string, tracks: LinkTracks | null) {
 
 type Found = { url: URL; type: string }
 
-/** By what the host says or by the name: many say only that it is bytes. */
-const isMatroska = ({ url, type }: Found, filename = '') =>
-  /^(?:video|audio)\/(?:x-)?(?:matroska|webm)\b/.test(type) ||
-  [filename, url.pathname].some((name) => /\.(?:mkv|webm)$/i.test(name))
+/** Whether it may be Matroska, by what the host says or by the name. Many say
+ * only that it is bytes: then it is, unless a name says another format, and
+ * `matroskaTracks` finds out. */
+function maybeMatroska({ url, type }: Found, filename = '') {
+  const named = (format: RegExp) =>
+    [filename, url.pathname].some((name) => format.test(name))
+  return (
+    /^(?:video|audio)\/(?:x-)?(?:matroska|webm)\b/.test(type) ||
+    named(/\.(?:mkv|webm)$/i) ||
+    (/^application\/octet-stream\b/.test(type) &&
+      !named(/\.(?:mp4|m4v|mov|avi|ts|m3u8?)$/i))
+  )
+}
 
 const isPlaylist = ({ url, type }: Found) => /mpegurl/.test(type) || isHls(url)
 
@@ -90,7 +105,8 @@ export async function learnLinkTracks(
 ) {
   const known = stillKept(link.hash)
   if (known) return known.tracks ?? undefined
-  if (!isPlaylist(found) && !isMatroska(found, link.filename)) return undefined
+  if (!isPlaylist(found) && !maybeMatroska(found, link.filename))
+    return undefined
   try {
     const tracks = await readTracks(found, link.direct?.headers ?? {}, signal)
     keep(link.hash, tracks)
@@ -128,13 +144,12 @@ export function askedLanguages({
   return avoidAudio || !asked.length ? undefined : asked
 }
 
+/** Whether one of the `audio` is one of the `languages`, by the rule that says
+ * what a browser hears first (`sameLanguage`). */
 export const speaksAny = (
   audio: readonly string[],
   languages: readonly string[],
-) =>
-  audio.some((tag) =>
-    languages.some((wanted) => languageBase(tag) === languageBase(wanted)),
-  )
+) => audio.some((tag) => languages.some((wanted) => sameLanguage(tag, wanted)))
 
 const dialogue = ({ audio }: LinkTracks) =>
   audio.filter(({ role }) => role === 'main')
@@ -157,10 +172,10 @@ export function linkAudio({ hash }: { hash?: string }) {
 function undeclared(
   tracks: LinkTracks,
   languages: readonly string[],
-  multi = false,
+  saysMulti = false,
 ) {
   const heard = heardIn(tracks)
-  return heard.length ? !speaksAny(heard, languages) : multi
+  return heard.length ? !speaksAny(heard, languages) : saysMulti
 }
 
 /** Whether the tracks of a link count against it for `languages`. Of a file,
@@ -169,14 +184,26 @@ function undeclared(
 export function lacksAudio(
   tracks: LinkTracks | undefined,
   languages: readonly string[] | undefined,
-  multi?: boolean,
+  saysMulti?: boolean,
 ) {
   if (!tracks || !languages) return false
-  if (tracks.playlist) return undeclared(tracks, languages, multi)
+  if (tracks.playlist) return undeclared(tracks, languages, saysMulti)
   const spoken = dialogue(tracks)
   return (
     spoken.length > 0 &&
     spoken.every(({ language }) => language !== null) &&
     !speaksAny(heardIn(tracks), languages)
   )
+}
+
+/** Whether a link is in the play only for its "Multi", and its tracks do not
+ * prove that it has the language she picked in the player (#3660). */
+export function unproven(
+  { audio, saysMulti }: { audio: readonly string[]; saysMulti?: boolean },
+  tracks: LinkTracks | undefined,
+  requestedAudio: string | undefined,
+) {
+  if (!saysMulti || requestedAudio === undefined) return false
+  const heard = tracks ? heardIn(tracks) : []
+  return !speaksAny([...audio, ...heard], [requestedAudio])
 }

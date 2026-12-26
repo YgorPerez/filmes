@@ -3847,9 +3847,19 @@ type Choice = {
   selfSufficient?: true
 } & Partial<Omit<Stream, 'resolution'>>
 
-function evidenceOf(stream: Pick<Choice, 'hash' | 'audio'>) {
-  if (linkAudio(stream)) return 'confirmed' as const
-  return stream.audio?.length ? ('advertised' as const) : undefined
+/** A listing names audio it advertises; only the device confirms a track, or
+ * the server in the header or the playlist of a link (#3661, #3662), whose
+ * audio is then no guess. */
+function audioDetail(stream: Omit<Choice, 'next' | 'resolution'>) {
+  const confirmed = linkAudio(stream)
+  if (confirmed)
+    return { audio: confirmed, audioEvidence: 'confirmed' as const }
+  const { audio, ambiguousAudio } = stream
+  return {
+    audio,
+    audioEvidence: audio?.length ? ('advertised' as const) : undefined,
+    ambiguousAudio,
+  }
 }
 
 /** What each source is, for the player's list of them (#2046). */
@@ -3864,11 +3874,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     codec: stream.codec,
     hdr: stream.hdr,
     size: stream.size,
-    // A listing names audio it advertises; only the device confirms a track,
-    // or the server in the header of a link (#3661).
-    audio: linkAudio(stream) ?? stream.audio,
-    audioEvidence: evidenceOf(stream),
-    ambiguousAudio: stream.ambiguousAudio,
+    ...audioDetail(stream),
     channels: stream.channels,
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,

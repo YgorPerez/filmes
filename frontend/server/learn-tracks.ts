@@ -2,8 +2,9 @@
 // a file the debrid opened, else from the service's own list. Of a
 // failure only its kind is logged: its message may carry the link.
 import { knownTracks, recordTracks, type FileTracks } from './file-tracks'
-import { HEADER_REQUEST, headerBytes, matroskaTracks } from './matroska-tracks'
+import { matroskaTracks } from './matroska-tracks'
 import { AnswerError, outsideFailed } from './outside-failure'
+import { HEADER_REQUEST, headerBytes } from './public-fetch'
 import { clientOf, type DebridAccess } from './debrid-clients'
 
 /** For each of the two readings. */

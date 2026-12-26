@@ -91,6 +91,15 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
    * nothing the debrid would have to fetch stays in the account. */
   readyDebrid?: boolean
 }
+
+/** Whether the file may have the language she picked in the player: its listing
+ * names it, or the server found it in the link. A link that says "Multi" is
+ * read before it plays (`direct-probe.ts`). */
+const mayHaveAudio = (source: Stream, wanted: string) =>
+  source.audio.some((tag) => languageBase(tag) === languageBase(wanted)) ||
+  source.saysMulti === true ||
+  speaksAny(linkAudio(source) ?? [], [wanted])
+
 export function compatibleTorrent(
   source: Stream & { next: number },
   media: Media,
@@ -111,10 +120,7 @@ export function compatibleTorrent(
       untried(source.next, media.from, failedFiles, playbackFile(source))
   return (
     chosen &&
-    (!requestedAudio ||
-      source.audio.some(
-        (tag) => languageBase(tag) === languageBase(requestedAudio),
-      )) &&
+    (!requestedAudio || mayHaveAudio(source, requestedAudio)) &&
     (!resolution || source.resolution === resolution) &&
     (!media.quality || media.quality === source.resolution)
   )

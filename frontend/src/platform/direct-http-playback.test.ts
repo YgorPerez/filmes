@@ -81,6 +81,7 @@ type Answer = {
     addons: string[]
     audio: string[]
     audioEvidence?: string
+    ambiguousAudio?: boolean
   }[]
 }
 
@@ -756,11 +757,14 @@ const inMkv = (...languages: (string | undefined)[]) =>
   ])
 /** Answers for MKV files by the end of their path; any other is an MP4. */
 const mkvs =
-  (files: Record<string, Uint8Array<ArrayBuffer>>): Probe =>
+  (
+    files: Record<string, Uint8Array<ArrayBuffer>>,
+    type = 'video/x-matroska',
+  ): Probe =>
   ({ method, url }) => {
     const bytes = files[url.split('/').at(-1)!]
     if (!bytes) return video()
-    const headers = { 'content-type': 'video/x-matroska' }
+    const headers = { 'content-type': type }
     if (method === 'HEAD') return new Response(null, { headers })
     return new Response(bytes, {
       status: 206,
@@ -896,6 +900,110 @@ test('with the language she picked in the player, no link without it plays; one 
   expect(
     await device({ step: undefined, failedFiles: undefined, manual: true }),
   ).toMatchObject({ url: at('en.mkv'), audio: ['en'] })
+})
+
+test('a "Multi" link is read for the language she picked, and only one found to have it plays (#3660)', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [multi('en.mkv'), multi('unread.mp4'), multi('de.mkv')],
+    { probe: mkvs({ 'en.mkv': inMkv('eng'), 'de.mkv': inMkv('eng', 'ger') }) },
+  )
+  const played = await device({ requestedAudio: 'de' })
+  expect(played).toMatchObject({
+    status: 200,
+    url: at('de.mkv'),
+    audio: ['en', 'de'],
+  })
+  // They work, and only do not prove to have it.
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(headersRead(asked)).toEqual([at('en.mkv'), at('de.mkv')])
+  expect(
+    await device({ requestedAudio: 'de', failedFiles: [played.fileId] }),
+  ).toMatchObject({ status: 404, error: 'no_source' })
+})
+
+test('a link found to have the language she picked plays, whatever its title names (#3660)', async () => {
+  const { device } = await casa(useFixture(), [link('one.mkv')], {
+    probe: mkvs({ 'one.mkv': inMkv('por', 'ger') }),
+  })
+  expect(await device({ requestedAudio: 'de' })).toMatchObject({ status: 404 })
+  await device()
+  expect(await device({ requestedAudio: 'de' })).toMatchObject({
+    url: at('one.mkv'),
+    audio: ['pt', 'de'],
+  })
+})
+
+test('with a debrid, a "Multi" link is read for the language she picked too (#3660)', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [multi('en.mkv'), multi('de.mkv')],
+    {
+      held: [['c', dubbed]],
+      probe: mkvs({ 'en.mkv': inMkv('eng'), 'de.mkv': inMkv('ger') }),
+    },
+  )
+  expect(await device({ requestedAudio: 'de' })).toMatchObject({
+    url: at('de.mkv'),
+  })
+})
+
+test('a link that is only bytes is read as an MKV, unless its name says another format (#3660)', async () => {
+  const bytes = 'application/octet-stream'
+  const { device, asked } = await casa(
+    useFixture(),
+    [
+      multi('opaque'),
+      link('named', { title: 'Filme Multi', filename: 'Filme.mp4' }),
+      multi('pt'),
+    ],
+    {
+      probe: mkvs(
+        { opaque: inMkv('eng'), named: inMkv('eng'), pt: inMkv('por') },
+        bytes,
+      ),
+    },
+  )
+  expect(await device()).toMatchObject({ url: at('named') })
+  expect(headersRead(asked)).toEqual([at('opaque')])
+  forgetAddonAnswers()
+  const other = await casa(useFixture(), [link('text')], {
+    probe: ({ method }) =>
+      new Response(method === 'HEAD' ? null : 'no Matroska', {
+        headers: { 'content-type': bytes },
+      }),
+  })
+  expect(await other.device()).toMatchObject({ url: at('text') })
+})
+
+test('audio the server confirmed is no longer called ambiguous (#3660)', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [multi('pt.mkv'), multi('other.mp4')],
+    { probe: mkvs({ 'pt.mkv': inMkv('por') }) },
+  )
+  const { sourceDetails } = await device()
+  expect(
+    sourceDetails.map(({ audioEvidence, ambiguousAudio }) => [
+      audioEvidence,
+      ambiguousAudio,
+    ]),
+  ).toEqual([
+    ['confirmed', undefined],
+    ['advertised', true],
+  ])
+})
+
+test('a link in European Portuguese gives way to one in Brazilian; Portuguese alone may be either (#3660)', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('pt-pt.mkv'), link('pt.mkv')],
+    { probe: mkvs({ 'pt-pt.mkv': inMkv('pt-PT'), 'pt.mkv': inMkv('por') }) },
+  )
+  expect(await device()).toMatchObject({ url: at('pt.mkv') })
+  expect(await device({ audio: 'original' })).toMatchObject({
+    url: at('pt-pt.mkv'),
+  })
 })
 
 test('a track without a language, or a commentary in another, proves nothing against a link', async () => {

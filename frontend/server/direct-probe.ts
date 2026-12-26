@@ -10,6 +10,7 @@ import {
   learnLinkTracks,
   linkTracks,
   speaksAny,
+  unproven,
   type AskedAudio,
   type LinkTracks,
 } from './direct-tracks'
@@ -23,7 +24,7 @@ type Stream = {
   /** The languages its listing names. */
   audio: readonly string[]
   /** Its listing says it has several, and maybe not which. */
-  multi?: boolean
+  saysMulti?: boolean
   /** The addons that list it, by name. */
   addons: string[]
 }
@@ -201,7 +202,8 @@ class Links<F extends Stream> {
  * before it that do not. One left unasked, with the play's share spent, is
  * passed over too. A link whose own tracks lack the language asked for goes
  * after every link and every file that may have it (#3661): `behind` has the
- * ones passed over that way. What she picked by hand plays as it is. */
+ * ones passed over that way. One that only says "Multi" has to prove the
+ * language she picked in the player. What she picked by hand plays as it is. */
 export async function firstAnswering<F extends Stream>(
   files: readonly F[],
   asked: Asked,
@@ -209,6 +211,7 @@ export async function firstAnswering<F extends Stream>(
   const links = new Links<F>(asked)
   const { failed } = links
   const languages = asked.manual ? undefined : askedLanguages(asked)
+  const picked = asked.manual ? undefined : asked.requestedAudio
   for (const file of files) {
     if (!isDirect(file)) {
       const sooner =
@@ -217,15 +220,19 @@ export async function firstAnswering<F extends Stream>(
           : undefined
       return { ...(sooner ?? { file }), failed, behind: links.left() }
     }
-    if (lacksAudio(linkTracks(file.hash), languages, file.multi)) {
+    if (lacksAudio(linkTracks(file.hash), languages, file.saysMulti)) {
       links.putBehind({ file })
       continue
     }
     const link = await links.open(file)
     if (!link) continue
-    if (!lacksAudio(link.tracks, languages, file.multi))
+    const lacks = lacksAudio(link.tracks, languages, file.saysMulti)
+    if (!lacks && !unproven(file, link.tracks, picked))
       return { file, link, failed, behind: [] }
-    console.info('Finder resolver direct tracks other language')
+    console.info(
+      'Finder resolver direct tracks',
+      lacks ? 'other language' : 'unproven',
+    )
     links.putBehind({ file, link })
   }
   return { ...(await links.another()), failed, behind: [] }

@@ -37,7 +37,7 @@ export type Stream = {
   assumedEnglish?: boolean
   /** Of a link: its title says "Multi" or "Dual". `ambiguousAudio` is also
    * set for a title that says nothing (#3662). */
-  multi?: boolean
+  saysMulti?: boolean
   /** The announce URLs the addon listed, which spare the device the wait
    * for peers through the DHT alone. */
   trackers?: string[]
