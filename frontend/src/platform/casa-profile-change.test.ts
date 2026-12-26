@@ -17,6 +17,44 @@ import * as owners from './owners'
 
 const PASSWORD = 'uma senha da fixture'
 
+/** What `/perfis` shows for `person`, as a navigation or as the page
+ * already open reads itself again (`refresh`). */
+async function shownTo(cookie: string, person: string, mode?: 'refresh') {
+  const view = await householdView(
+    new Request(tvOrigin + '/perfis', { headers: { cookie } }),
+    person,
+    '',
+    undefined,
+    undefined,
+    mode,
+  )
+  return (
+    view?.selected?.viewers.map((p) => p.person) ??
+    (view?.locked && 'asks ' + view.locked.person)
+  )
+}
+
+/** What the menu does with the answer, in this browser. */
+const menuOver =
+  (post: (action: string, form: Record<string, string>) => Promise<Response>) =>
+  async (person: string, pin?: string) => {
+    const told: unknown[] = []
+    const stop = receiveFailures({
+      leaves: async () => true,
+      send: ({ code }) => void told.push(code),
+    })
+    vi.stubGlobal('fetch', async (address: string, { body }: RequestInit) =>
+      post(
+        address.replace('/api/casa/', ''),
+        Object.fromEntries(body as URLSearchParams),
+      ),
+    )
+    const answer = await changeCasaProfile({ person }, pin)
+    stop()
+    vi.unstubAllGlobals()
+    return { answer, told }
+  }
+
 async function casaBrowser({ vars }: Fixture, ip: string) {
   const engine = makeEngine(vars)
   onTestFinished(engine.dispose)
@@ -53,45 +91,14 @@ async function casaBrowser({ vars }: Fixture, ip: string) {
     senha: PASSWORD,
   })
   cookie = entered.headers.get('set-cookie')!.split(';')[0]!
-  /** What `/perfis` shows for `person`, as a navigation or as the page
-   * already open reads itself again (`refresh`). */
-  const page = async (person: string, mode?: 'refresh') => {
-    const view = await householdView(
-      new Request(tvOrigin + '/perfis', { headers: { cookie } }),
-      person,
-      '',
-      undefined,
-      undefined,
-      mode,
-    )
-    return (
-      view?.selected?.viewers.map((p) => p.person) ??
-      (view?.locked && 'asks ' + view.locked.person)
-    )
-  }
+  const page = (person: string, mode?: 'refresh') =>
+    shownTo(cookie, person, mode)
   const change = async (pessoa: string, pin: string) => {
     const answer = await post('trocar', { pessoa, pin })
     expect(answer.headers.get('cache-control')).toContain('no-store')
     return { status: answer.status, body: (await answer.json()) as unknown }
   }
-  /** What the menu does with the answer, in this browser. */
-  const fromMenu = async (person: string, pin?: string) => {
-    const told: unknown[] = []
-    const stop = receiveFailures({
-      leaves: async () => true,
-      send: ({ code }) => void told.push(code),
-    })
-    vi.stubGlobal('fetch', async (address: string, { body }: RequestInit) =>
-      post(
-        address.replace('/api/casa/', ''),
-        Object.fromEntries(body as URLSearchParams),
-      ),
-    )
-    const answer = await changeCasaProfile({ person }, pin)
-    stop()
-    vi.unstubAllGlobals()
-    return { answer, told }
-  }
+  const fromMenu = menuOver(post)
   /** The cookie of a session the server no longer has. */
   const forgotten = () => void (cookie = cookie.replace(/=.*/, '=gone'))
   return { engine, post, page, change, currentOwner, fromMenu, forgotten }

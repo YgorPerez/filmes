@@ -282,23 +282,43 @@ function PinForm({
         maxLength={4}
       />
       {error && <Alert>{PROFILE_MENU.errors[error]}</Alert>}
-      <div className="flex flex-col gap-2">
-        <Button type="submit" aria-busy={busy || undefined}>
-          {PROFILE_MENU.open}
-        </Button>
-        {error === 'pin' && pickerHref && (
-          <AppLink
-            data-reload
-            href={pickerHref}
-            className={buttonClass({ variant: 'quiet' })}
-          >
-            {PROFILE_MENU.everyone}
-          </AppLink>
-        )}
-        <Button type="button" variant="quiet" onClick={back}>
-          {PROFILE_MENU.back}
-        </Button>
-      </div>
+      <PinActions
+        busy={busy}
+        pickerHref={error === 'pin' ? pickerHref : undefined}
+        back={back}
+      />
     </form>
+  )
+}
+
+/** `pickerHref`: only after a PIN that opened nobody, whose profile may have
+ * changed since this page came (#3671). */
+function PinActions({
+  busy,
+  pickerHref,
+  back,
+}: {
+  busy: boolean
+  pickerHref: string | undefined
+  back: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Button type="submit" aria-busy={busy || undefined}>
+        {PROFILE_MENU.open}
+      </Button>
+      {pickerHref && (
+        <AppLink
+          data-reload
+          href={pickerHref}
+          className={buttonClass({ variant: 'quiet' })}
+        >
+          {PROFILE_MENU.everyone}
+        </AppLink>
+      )}
+      <Button type="button" variant="quiet" onClick={back}>
+        {PROFILE_MENU.back}
+      </Button>
+    </div>
   )
 }
