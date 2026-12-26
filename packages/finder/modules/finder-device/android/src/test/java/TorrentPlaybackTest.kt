@@ -549,6 +549,23 @@ class TorrentPlaybackTest {
         controller.pause().stop().destroy()
     }
 
+    /** #3719: the engine counts all it gets of the torrent, and a thumbnail's bytes kept a stuck film on. */
+    @Test fun aJumpEndsTheThumbnailBeingRead() {
+        PlayerEvents.held = PlayerEvents.Held(40_000)
+        phone.answer(torrent('d', 1))
+        var ended = false
+        phone.frames.onFrame = {
+            fun at(ms: Long) = Player.PositionInfo(null, 0, null, null, 0, ms, ms, -1, -1)
+            PlayerEvents.listener.onPositionDiscontinuity(at(2_000), at(30_000), Player.DISCONTINUITY_REASON_SEEK)
+            ended = phone.frames.stop.cancelled
+            phone.frames.onFrame = {}
+        }
+        ready()
+        after(2)
+        assertTrue(ended)
+        controller.pause().stop().destroy()
+    }
+
     /** Near the end, or with a file too heavy for the player's memory, 20 seconds ahead never come. */
     @Test fun aFilmThatHoldsAllItCanHasThumbnailsToo() {
         // A jump empties the player before it asks for more.

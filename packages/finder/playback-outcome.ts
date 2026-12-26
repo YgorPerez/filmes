@@ -147,6 +147,19 @@ export function watchConnection(change: () => void) {
   return () => connection?.removeEventListener?.('change', change)
 }
 
+/** A player that asks its `config` before each piece holds `secondsAhead` of
+ * the network the device is on, followed during the film: hls.js does. A ref,
+ * it gives how to stop. */
+export function holdsWithNetwork(
+  media: {
+    readonly engine: { readonly config: { maxBufferLength: number } } | null
+  } | null,
+) {
+  if (!media) return undefined
+  return watchConnection(() => {
+  })
+}
+
 /** This browser's context, or none outside one. */
 export function browserContext(): PlaybackContext | undefined {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function')

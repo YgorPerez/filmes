@@ -17,11 +17,14 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Rule
@@ -41,13 +44,17 @@ internal class FakeFrames(var failing: Boolean = false) : FrameReaders {
     /** Tells one file's frames from another's. */
     var green = 0
 
-    override fun open(url: String, stopped: () -> Boolean): FrameReader {
+    /** What ends the reads of the file opened last. */
+    lateinit var stop: RaceCancel
+
+    override fun open(url: String, stop: RaceCancel): FrameReader {
         opened += url
+        this.stop = stop
         return object : FrameReader {
             override fun frame(atMs: Long, width: Int): Bitmap? {
                 times += atMs
                 onFrame()
-                if (failing) throw IOException("no bytes")
+                if (failing || stop.cancelled) throw IOException("no bytes")
                 return Bitmap.createBitmap(width, width * 9 / 16, Bitmap.Config.ARGB_8888).apply {
                     eraseColor(Color.rgb((atMs / 1000).toInt() % 256, green, 0))
                 }
@@ -66,8 +73,11 @@ internal class FakeFrames(var failing: Boolean = false) : FrameReaders {
 class SeekThumbnailsTest {
     @get:Rule val folder = TemporaryFolder()
 
+    /** The kinds of failure told, null for a file with no frame there. */
+    private val told = mutableListOf<String?>()
+
     private fun thumbnails(frames: FakeFrames, keep: Int = 20) =
-        SeekThumbnails(folder.root, frames, { it.run() }, keep)
+        SeekThumbnails(folder.root, frames, { it.run() }, keep, failed = { told += it?.kind() })
 
     /** Starts them with the film far enough ahead. */
     private fun SeekThumbnails.read(identity: String, url: String, durationMs: Long, title: String = FILM) {
@@ -136,11 +146,47 @@ class SeekThumbnailsTest {
         while (frames.times.size < 5 && now < 600_000) thumbs.pace(true, now).also { now += 500 }
         assertEquals(5, frames.times.size)
         assertTrue("it hammered the source: $now ms", now > 60_000)
+        assertEquals("once, not at each try", listOf("ioexception"), told)
         assertNull(thumbs.frameAt(10_000))
         frames.failing = false
         repeat(600) { thumbs.pace(true, now).also { now += 500 } }
         for (at in 0 until 160_000L step 10_000) assertEquals(at / 1000 + 5.0, Color.red(thumbs.frameAt(at)!!.getPixel(8, 8)).toDouble(), 3.0)
         assertEquals(frames.opened.size, frames.closed)
+    }
+
+    /** The bytes a thumbnail brings would pass for the film's: a torrent's engine counts them together. */
+    @Test fun aJumpLeavesTheFrameBeingReadForLater() {
+        val frames = FakeFrames()
+        val thumbs = thumbnails(frames)
+        frames.onFrame = { if (frames.times.size == 2) thumbs.jumped() }
+        thumbs.read("torrent:aaaa/2", "http://127.0.0.1:4000/aaaa/2", 160_000)
+        assertEquals(listOf(5_000L, 85_000L), frames.times)
+        assertEquals(1, frames.closed)
+        thumbs.pace(false, 500)
+        assertEquals(2, frames.times.size)
+        // It did not fail: it is the next one, with no rest.
+        thumbs.pace(true, 1_000)
+        assertEquals(listOf(5_000L, 85_000L, 85_000L, 45_000L), frames.times.take(4))
+        assertEquals(17, frames.times.size)
+        assertEquals(2, frames.closed)
+        assertEquals(emptyList<String?>(), told)
+    }
+
+    @Test fun aJumpEndsAReadTheSourceDoesNotAnswer() {
+        MockWebServer().use { server ->
+            val stop = RaceCancel()
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    stop.cancel()
+                    return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                }
+            }
+            val patient = OkHttpClient.Builder().readTimeout(0, TimeUnit.SECONDS).build()
+            val source = RangeSource(server.url("/film.mkv").toString(), patient, stop)
+            val read = CompletableFuture.supplyAsync { source.readAt(0, ByteArray(10), 0, 10) }
+            assertEquals(-1, read.get(20, TimeUnit.SECONDS))
+            assertNull("nothing failed", source.lost)
+        }
     }
 
     @Test fun aFileThatNeverGivesAFrameIsGivenUp() {
@@ -308,7 +354,7 @@ class SeekThumbnailsTest {
         val download = File(folder.root, "50% #1.mkv").apply { writeBytes(film) }
         MockWebServer().use { server ->
             for (source in listOf(download.path, serve(server, film))) {
-                readers.open(source) { false }.use { assertEquals(320, it.frame(0, 320)!!.width) }
+                readers.open(source, RaceCancel()).use { assertEquals(320, it.frame(0, 320)!!.width) }
             }
         }
         for (file in decoded) {
@@ -325,13 +371,18 @@ class SeekThumbnailsTest {
             var over = false
             val readers = KeyFrameReaders { _, _ -> throw AssertionError("nothing to decode") }
             val url = serve(server, longFilm()) { over && !closed }
-            readers.open(url) { over && closed }.use { reader ->
+            val stop = RaceCancel()
+            readers.open(url, stop).use { reader ->
                 over = true
+                if (closed) stop.cancel()
                 val before = server.requestCount
-                repeat(3) { assertNull(reader.frame(10_000, 320)) }
+                repeat(3) {
+                    if (closed) assertNull(reader.frame(10_000, 320))
+                    else assertEquals(502, assertThrows(NoRange::class.java) { reader.frame(10_000, 320) }.status())
+                }
                 assertTrue(server.requestCount <= before + 1)
             }
-            assertThrows(IOException::class.java) { readers.open(url) { over } }
+            assertThrows(IOException::class.java) { readers.open(url, stop) }
         }
     }
 
@@ -341,21 +392,21 @@ class SeekThumbnailsTest {
         var gone = false
         MockWebServer().use { server ->
             val url = serve(server, film) { gone }
-            var stopped = false
+            val stop = RaceCancel()
             fun RangeSource.read(at: Int, size: Int = 1_000) = ByteArray(size).let { it.copyOf(maxOf(0, readAt(at.toLong(), it, 0, size))) }
-            val source = RangeSource(url, OkHttpClient()) { stopped }
+            val source = RangeSource(url, OkHttpClient(), stop)
             assertEquals(300_000L, source.size)
             assertArrayEquals(film.copyOfRange(5, 1_005), source.read(5))
             assertArrayEquals(film.copyOfRange(299_900, 300_000), source.read(299_900))
             assertEquals(-1, source.readAt(300_000, ByteArray(10), 0, 10))
             // The first and the last block, each once.
             assertEquals(2, server.requestCount)
-            stopped = true
+            stop.cancel()
             assertEquals(-1, source.readAt(5, ByteArray(10), 0, 10))
             assertEquals(-1, source.readAt(140_000, ByteArray(10), 0, 10))
             assertEquals(2, server.requestCount)
 
-            val lost = RangeSource(url, OkHttpClient()) { false }
+            val lost = RangeSource(url, OkHttpClient(), RaceCancel())
             lost.read(0)
             gone = true
             repeat(3) { assertEquals(-1, lost.readAt(140_000, ByteArray(10), 0, 10)) }
@@ -368,7 +419,7 @@ class SeekThumbnailsTest {
             server.enqueue(MockResponse().setResponseCode(206).setBody("film").setHeader("Content-Range", "bytes 0-3/4"))
             EngineAddress("a".repeat(40), 2).use { address ->
                 address.give(server.url("/film").toString())
-                assertEquals(4L, RangeSource(address.url, OkHttpClient()) { false }.size)
+                assertEquals(4L, RangeSource(address.url, OkHttpClient(), RaceCancel()).size)
             }
         }
     }

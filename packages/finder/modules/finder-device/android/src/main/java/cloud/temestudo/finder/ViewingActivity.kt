@@ -217,7 +217,8 @@ open class ViewingActivity : Activity() {
             }
         }
     }
-    private val thumbnails by lazy { SeekThumbnails(java.io.File(cacheDir, "seek-thumbnails"), frameReaders, thumbnailWorker) }
+    private val thumbnails by lazy { SeekThumbnails(java.io.File(cacheDir, "seek-thumbnails"), frameReaders, thumbnailWorker,
+        failed = { trace.note("thumbnails", it?.kind() ?: "no_frame", "status" to it?.status()) }) }
     private var prepared: Source? = null
     private val successor get() = prepared?.data?.optJSONObject("nextEpisode")
     private var monitoring: AutoCloseable? = null
@@ -1374,9 +1375,15 @@ open class ViewingActivity : Activity() {
     private var deviceTried = 0
     /** What the play says of its switches: only sources the player had count (#3721). */
     private var change = PlaybackRecovery.SourceChange()
-    private fun leftByItself(played: Boolean) {
-        change = change.leaving(played)
-        if (sourceNote != PlaybackRecovery.Position.FROM_START) sourceNote = change.note
+    /** The player had a source and left it: one more tried. */
+    private fun gaveUp(played: Boolean) {
+        deviceTried++
+        leftByItself(played)
+    }
+    private fun leftByItself(played: Boolean) = changed(change.leaving(played))
+    private fun changed(next: PlaybackRecovery.SourceChange) {
+        change = next
+        if (sourceNote != PlaybackRecovery.Position.FROM_START) sourceNote = next.note
     }
     /** Which try this is, from the second on: the first one is just the step, as on the site. */
     private fun attemptNote() = if (deviceTried == 0) null else PlaybackRecovery.attemptNote(deviceTried + 1)
@@ -1396,7 +1403,7 @@ open class ViewingActivity : Activity() {
 
     private fun resetAttempts() {
         deviceTried = 0
-        change = PlaybackRecovery.SourceChange()
+        changed(PlaybackRecovery.SourceChange())
         remaining = Int.MAX_VALUE
         languageTried = 0
         missedLanguage = null
@@ -1691,8 +1698,7 @@ open class ViewingActivity : Activity() {
         stopSource()
         if (remaining > 0 || language.requested != null) {
             fellBack = true
-            deviceTried++
-            leftByItself(hadPicture)
+            gaveUp(hadPicture)
             rememberFailure(source.data)
             operation = "replacement"
             // Those above the one she chose in the list count too: the search starts from the top.
@@ -1777,8 +1783,7 @@ open class ViewingActivity : Activity() {
             outcomes.failed(lastMedia)
             rememberFailure(source.data)
             stopSource()
-            deviceTried++
-            leftByItself(played = false)
+            gaveUp(played = false)
             fellBack = true
             operation = "replacement"
             raceFiles(titleId, source.data, source.next, { resolve(titleId, source.next) })
@@ -2384,10 +2389,7 @@ open class ViewingActivity : Activity() {
                 source.data.optJSONArray("rejectedFiles")?.let { files ->
                     for (i in 0 until files.length()) failedFiles.add(files.getString(i))
                 }
-                // The play says what it switched on its own (#2092).
                 deviceTried += response.optInt("skipped")
-                if (sourceNote != PlaybackRecovery.Position.FROM_START)
-                    sourceNote = change.note
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
@@ -3056,7 +3058,6 @@ open class ViewingActivity : Activity() {
         countCandidate(opened)
         stalls = 0
         fellBack = true
-        if (sourceNote != PlaybackRecovery.Position.FROM_START) sourceNote = change.note
         load(id, source, null)
     }
 
@@ -3186,8 +3187,7 @@ open class ViewingActivity : Activity() {
                 if (direct == null && restore == null && goOnWithOthers(source, hadPicture)) return@post
                 if (direct == null) {
                     rememberFailure(source.data)
-                    deviceTried++
-                    if (restore == null) leftByItself(hadPicture)
+                    if (restore == null) gaveUp(hadPicture) else deviceTried++
                 }
                 if (direct != null) {
                     // The engine could not relay the link: the player reads it directly.
@@ -3629,6 +3629,7 @@ open class ViewingActivity : Activity() {
             else -> "automatic"
         }, "format" to if (source.local) "download" else if (source.torrent != null) "torrent" else "direct")
         val view = titleView(this, playback)
+        playback.unread = { trace.note("read_ahead", it.kind(), "status" to it.status()) }
         val media = view.createTitlePlayer(playback, source.url, source.video)
         attach(view)
         val phone = phone
@@ -3699,6 +3700,8 @@ open class ViewingActivity : Activity() {
                     val now = android.os.SystemClock.elapsedRealtime()
                     stallWatch.jumped(now)
                     playback.arrivals.jumped(now)
+                    // A torrent's engine counts the thumbnail's bytes as well: they would pass for the film's.
+                    thumbnails.jumped()
                 }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
                     playback.speechSync?.seek()

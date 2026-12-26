@@ -4,6 +4,14 @@ import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** What kind of error it is, the only thing said of one: its message may carry a link. */
+internal fun Throwable.kind() = javaClass.simpleName.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase()
+
+/** The status a server refused with, when that is why. */
+internal fun Throwable.status(): Int? = generateSequence(this) { it.cause }.firstNotNullOfOrNull {
+    (it as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode ?: (it as? NoRange)?.status
+}
+
 /** One play in the debugger, and the last steps of a Relatório de falha. No request, throwable, body or arbitrary header survives. */
 internal class PlaybackTrace {
     data class Entry(val operation: String, val reason: String, val duration: Long = 0,

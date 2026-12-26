@@ -129,7 +129,7 @@ import {
   playingSource,
   playingSourceLabel,
 } from '@filmes/finder/source-details'
-import { secondsAhead } from '@filmes/finder/playback-outcome'
+import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import {
   namesLanguage,
@@ -1505,8 +1505,7 @@ function Center() {
   )
 }
 
-/** Over the bar, where the pointer is: the frame there, when the Motor on
- * this computer made it (#1948), over the time. */
+/** What the seek bar's frames are read for. */
 type SeekFrames = {
   video: HTMLVideoElement | null
   /** What the player reads, for the frames. */
@@ -1514,6 +1513,8 @@ type SeekFrames = {
   /** Those of the title's earlier sources. */
   kept: KeptThumbnails
 }
+/** Over the bar, where the pointer is: the frame there, when the Motor on
+ * this computer made it (#1948), over the time. */
 function SeekPreview({ video, src, kept }: SeekFrames) {
   const duration = useMediaStore((s) => s.duration)
   const frames = useSeekThumbnails(video, src, duration, kept)
@@ -2034,7 +2035,8 @@ function Media({
     : `Reprodução do ${titleWord({ anime: details?.anime }).toLowerCase()}`
   const hls = HLS.test(source.url)
   // hls.js loads the playlist itself, after the element is in the page, and
-  // holds less when the browser's buffer is full.
+  // holds less when the browser's buffer is full. Another `engine` here would
+  // open the film again: `holdsWithNetwork` changes the one that plays.
   const playlist = useMemo(
     () => ({
       src: source.url,
@@ -2109,7 +2111,7 @@ function Media({
       }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...props} source={playlist} />
+      <HlsJsVideo {...props} source={playlist} mediaRef={holdsWithNetwork} />
     </Suspense>
   ) : (
     <Video {...props} />

@@ -50,6 +50,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal val arrivals = Arrivals()
     /** What the disk holds of the film in play beyond the player's memory (#3722). */
     internal var ahead: FilmAhead? = null
+    /** Told why the film could not be read ahead. */
+    @Volatile internal var unread: (Throwable) -> Unit = {}
 
     @Volatile internal var fit: SpeechFit? = null
     internal var speechSync: SpeechSync? = null
@@ -405,7 +407,8 @@ internal class DelayedText(
 fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = "",
                                  video: androidx.media3.datasource.DataSource.Factory? = null): ExoPlayer {
     val file = video ?: runCatching { VideoCache.factory(context, url) }.getOrNull()
-    val ahead = file?.let { FilmAhead(it, VideoCache::ahead) { it !is VideoCache.Phone || it.did == "answered" } }
+    val ahead = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
+        film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) }) }
     playback?.ahead = ahead
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
         .setLoadControl(VideoAhead(context, ahead))

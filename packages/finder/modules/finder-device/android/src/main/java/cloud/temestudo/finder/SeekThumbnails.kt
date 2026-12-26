@@ -29,6 +29,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
+import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -40,24 +41,30 @@ internal interface FrameReader : Closeable {
 }
 
 internal fun interface FrameReaders {
-    /** Opens [url]; once [stopped], its reads end, wherever they are. */
-    fun open(url: String, stopped: () -> Boolean): FrameReader
+    /** Opens [url]; [stop] ends its reads, wherever they are. */
+    fun open(url: String, stop: RaceCancel): FrameReader
 }
 
 /**
  * The bytes of [url] for [KeyFrameReaders]. With the player closed, a read ends at once instead of trying on
- * (#2709): a read after [stopped], or after one that failed, is the end of the file. Never give this to the
+ * (#2709): a read after [stop], or after one that failed, is the end of the file. Never give this to the
  * platform's own retriever or extractor: MediaTek's asks again after that end, forever, and outlives the app (#3410).
  */
 internal class RangeSource(
-    private val url: String, private val http: OkHttpClient, private val stopped: () -> Boolean,
+    private val url: String, private val http: OkHttpClient, private val stop: RaceCancel,
 ) : MediaDataSource() {
     /** A replay's address stands for the engine's own, once it opened the torrent; null when it did not. */
     private val address by lazy { runCatching { EngineAddress.of(Uri.parse(url)) ?: url }.getOrNull() }
     private var length = -1L
-    private var failed = false
+    /** Why a read failed, unless [stop] ended it. */
+    var lost: Throwable? = null
+        private set
+    @Volatile private var asking: Call? = null
     private val blocks = object : LinkedHashMap<Long, ByteArray>(KEPT, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<Long, ByteArray>) = size > KEPT
+    }
+
+    init {
     }
 
     @Synchronized override fun getSize(): Long {
@@ -77,16 +84,21 @@ internal class RangeSource(
     }
 
     private fun block(index: Long): ByteArray? {
-        if (failed || stopped()) return null
+        if (lost != null || stop.cancelled) return null
         blocks[index]?.let { return it }
         val start = index * BLOCK
         val request = Request.Builder().url(address ?: return null).header("Range", "bytes=$start-${start + BLOCK - 1}").build()
         val bytes = runCatching {
-            val (range, read) = http.newCall(request).readRange(BLOCK.toLong())
+            val call = http.newCall(request).also { asking = it }
+            if (stop.cancelled) return null
+            val (range, read) = call.readRange(BLOCK.toLong())
             length = range!!.substringAfterLast('/').toLong()
             read
-        }.getOrNull()
-        if (bytes == null) failed = true else blocks[index] = bytes
+        }.getOrElse {
+            if (!stop.cancelled) lost = it
+            return null
+        }
+        blocks[index] = bytes
         return bytes
     }
 
@@ -104,18 +116,22 @@ internal class RangeSource(
  * media process never waits on a source that can go away (#3410).
  */
 internal class KeyFrameReaders(private val decode: (File, Int) -> Bitmap? = ::decodeFrame) : FrameReaders {
-    override fun open(url: String, stopped: () -> Boolean): FrameReader {
+    override fun open(url: String, stop: RaceCancel): FrameReader {
+        val source = if (url.startsWith("/")) null else RangeSource(url, http, stop)
         val local = BufferedReads(FileDataSource.Factory())
         val extractor = MediaExtractorCompat(DefaultExtractorsFactory(), local)
         try {
-            if (url.startsWith("/")) extractor.setDataSource(Uri.fromFile(File(url)), 0)
-            else extractor.setDataSource(RangeSource(url, http, stopped))
+            if (source == null) extractor.setDataSource(Uri.fromFile(File(url)), 0)
+            else extractor.setDataSource(source)
             val video = extractor.selectVideo() ?: throw IOException("no video")
             return object : FrameReader {
                 override fun frame(atMs: Long, width: Int): Bitmap? {
                     val file = File.createTempFile("key-frame", ".mp4")
                     try {
-                        return if (extractor.writeKeyFrame(atMs * 1000, video, file) && !stopped()) decode(file, width) else null
+                        val written = extractor.writeKeyFrame(atMs * 1000, video, file)
+                        // A source that was lost looks like the end of the file.
+                        source?.lost?.let { throw it }
+                        return if (written && !stop.cancelled) decode(file, width) else null
                     } finally {
                         file.delete()
                     }
@@ -125,7 +141,7 @@ internal class KeyFrameReaders(private val decode: (File, Int) -> Bitmap? = ::de
             }
         } catch (error: Exception) {
             extractor.release()
-            throw error
+            throw source?.lost ?: error
         }
     }
 
@@ -192,6 +208,8 @@ internal class SeekThumbnails(
     private val readers: FrameReaders,
     private val worker: Executor,
     private val keep: Int = 20,
+    /** Told why a frame could not be read, null when the file has none there: once until one is. */
+    private val failed: (Throwable?) -> Unit = {},
 ) {
     @Volatile private var current: Plan? = null
     private var title: String? = null
@@ -212,6 +230,8 @@ internal class SeekThumbnails(
     /** The frames of [plan] still to read, the next one first. */
     private class Reading(val plan: Plan, val url: String, val left: ArrayDeque<Int>) {
         val queued = AtomicBoolean()
+        /** Ends the read it is in. */
+        @Volatile var stop = RaceCancel()
         /** After a read that failed; [OVER] once there is nothing more to read. */
         @Volatile var restsUntilMs = 0L
         // Only the worker touches these.
@@ -221,6 +241,12 @@ internal class SeekThumbnails(
         fun close() {
             reader?.close()
             reader = null
+        }
+
+        /** What [stop] ended opens again on the next read. */
+        fun again() {
+            close()
+            stop = RaceCancel()
         }
     }
 
@@ -262,11 +288,18 @@ internal class SeekThumbnails(
         }
     }
 
+    /** She went to another place, and the film needs the whole network: the frame being read is left for later. */
+    fun jumped() {
+    }
+
     /** Stops reading; the frames on disk stay for the next viewing, and for the title's next file. */
     fun stop() {
         current?.let { plan -> plan.ready.forEach { earlier[it] = Earlier(plan.file(it), plan.durationMs) } }
-        reading?.let { run -> worker.execute(run::close) }
-        reading = null
+        reading?.let { run ->
+            reading = null
+            run.stop.cancel()
+            worker.execute(run::close)
+        }
         spare = false
         current = null
         decoded.evictAll()
@@ -289,12 +322,15 @@ internal class SeekThumbnails(
             val index = run.left.first()
             val file = run.plan.file(index)
             val saved = runCatching {
-                val reader = run.reader ?: readers.open(run.url) { reading !== run }.also { run.reader = it }
+                val reader = run.reader ?: readers.open(run.url, run.stop).also { run.reader = it }
                 val frame = reader.frame(index * run.plan.intervalMs + run.plan.intervalMs / 2, WIDTH)
                 frame != null && save(frame, file)
-            }.getOrDefault(false)
+            }
             if (reading !== run) return run.close()
-            if (!saved) return rest(run)
+            if (saved.getOrNull() != true) {
+                if (run.stop.cancelled) return run.again()
+                return rest(run)
+            }
             run.plan.ready += index
             run.failures = 0
             run.left.removeFirst()
@@ -302,6 +338,7 @@ internal class SeekThumbnails(
                 run.restsUntilMs = OVER
                 return run.close()
             }
+            if (run.stop.cancelled) return run.again()
         }
     }
 

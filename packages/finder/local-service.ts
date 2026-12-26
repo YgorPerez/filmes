@@ -171,24 +171,36 @@ export function closeLocal(
 /** A torrent's file in the engine on this computer. */
 const ENGINE_TORRENT = /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{40}(?=\/\d+$)/
 
-/** Bytes a second the engine gets of the torrent played at `src`; none of
- * anything else. */
-export async function torrentSpeed(src: string, fetcher: Fetch = fetch) {
-  const torrent = ENGINE_TORRENT.exec(src)?.[0]
-  if (!torrent) return 0
-  try {
-    const response = await fetcher(torrent + '/stats.json', {
-      cache: 'no-store',
-    })
-    if (!response.ok) return 0
-    const { downloadSpeed } = (await response.json()) as {
-      downloadSpeed?: unknown
+/** Gives the bytes a second the engine gets of the torrent played at a
+ * `src`; none of anything else. `refused` hears the status of an engine that
+ * does not say, once in a row for each torrent: it is asked twice a second. */
+export function torrentSpeeds(
+  refused: (status: number) => void,
+  fetcher: Fetch = fetch,
+) {
+  let last = ''
+  return async (src: string) => {
+    const torrent = ENGINE_TORRENT.exec(src)?.[0]
+    if (!torrent) return 0
+    try {
+      const response = await fetcher(torrent + '/stats.json', {
+        cache: 'no-store',
+      })
+      if (!response.ok) {
+        const refusal = `${torrent} ${response.status}`
+        last = refusal
+        return 0
+      }
+      last = ''
+      const { downloadSpeed } = (await response.json()) as {
+        downloadSpeed?: unknown
+      }
+      return typeof downloadSpeed === 'number' ? downloadSpeed : 0
+    } catch {
+      // An engine that stopped answering gives the film nothing either: the
+      // stall it leads to is what gets reported.
+      return 0
     }
-    return typeof downloadSpeed === 'number' ? downloadSpeed : 0
-  } catch {
-    // An engine that stopped answering gives the film nothing either: the
-    // stall it leads to is what gets reported.
-    return 0
   }
 }
 
