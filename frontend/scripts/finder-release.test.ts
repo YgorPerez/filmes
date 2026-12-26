@@ -290,6 +290,39 @@ test('a release goes to teste and then to estavel; one that fell in between goes
   expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1108, 1108])
 })
 
+test('one for teste only leaves estavel alone and holds the lock until the owner decides', async () => {
+  const p = await pc()
+  await p.release.take('failure 3')
+  const commit = p.version(1107, '1.2.0-beta.28')
+  await p.release.publish(commit, 'failure 3', 'teste')
+  expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1107, 1106])
+  // The routine can publish neither this one again nor another.
+  expect(await p.release.take('failure 3')).toBeNull()
+  expect(await p.release.take('failure 4')).toBeNull()
+  await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow(
+    'not held',
+  )
+  expect(p.codeAt('estavel')).toBe(1106)
+
+  const built = p.calls()
+  await p.release.publish(commit, 'owner')
+  expect(p.calls()).toBe(built)
+  expect(p.codeAt('estavel')).toBe(1107)
+  expect(existsSync(p.at('releases', 'LOCK.json'))).toBe(false)
+})
+
+test('one left in teste lets the next one begin from it', async () => {
+  const p = await pc()
+  await p.release.take('a session')
+  const commit = p.version(1107, '1.2.0-beta.28')
+  await p.release.publish(commit, 'a session', 'teste')
+  p.release.free('owner')
+  await p.release.take('a session')
+  const next = p.version(1108, '1.2.0-beta.29')
+  await p.release.publish(next, 'a session', 'teste')
+  expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1108, 1106])
+})
+
 /** Releases the next version as `who` and says what its build found. */
 async function releaseNext(
   p: Awaited<ReturnType<typeof pc>>,

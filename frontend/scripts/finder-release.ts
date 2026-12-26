@@ -3,6 +3,7 @@
 //   pnpm finder:release status
 //   pnpm finder:release lock <who>              # for a release made by hand; `unlock <who>` at its end
 //   pnpm finder:release publish <sha> <who>     # that commit in teste and then in estavel; the lock must be <who>'s
+//   pnpm finder:release publish <sha> <who> teste   # in teste only: the lock becomes the owner's, who decides on estavel
 //   pnpm finder:release empty-cache             # what the builds keep for the next one (`finder-build-cache.ts`)
 //
 // `FINDER_RELEASE_NOTES` says what is new in `versions.json`, one note a line; without it, that a failure was fixed.
@@ -10,6 +11,9 @@
 // The lock is `LOCK.json` in the releases' folder, `~/.local/share/finder-releases/` (`FINDER_RELEASES_DIR`). It has a
 // name and no process: a release lasts longer than one command, and one that died goes on under the same name. A
 // version on `master` that `teste` does not have yet is a release someone is on, with or without the lock.
+//
+// After `teste` only, the lock stays, as `owner`: no other release begins, the Falhas routine's included, which would
+// take what waits to `estavel` too. `publish <sha> owner` finishes it there; `unlock owner` leaves it in `teste`.
 //
 // The steps are `packages/finder/distribution/release.sh`, of this checkout and never of the commit. The commit's own code
 // runs only in the sandbox (`buildApk`), with no key and no network; the signing comes after, on its result. The server is reached with the `VPS_*` of
@@ -50,6 +54,8 @@ const FILES = ['Finder.apk', 'index.html', 'versions.json', 'source.tar.gz']
 const KEPT = 2
 /** How the lock names the Falhas routine's releases. */
 export const ROUTINE = 'failure '
+/** How the lock names a release that waits in `teste` for the owner. */
+const OWNER = 'owner'
 const NOTES = 'Correção de uma falha relatada pelo app.'
 
 export type Version = { code: number; name: string }
@@ -62,7 +68,7 @@ export type Release = {
    * on a release. The one who has it gets the same version again. */
   take: (who: string) => Promise<Version | null>
   free: (who: string) => void
-  publish: (commit: string, who: string) => Promise<void>
+  publish: (commit: string, who: string, only?: 'teste') => Promise<void>
 }
 
 export type ReleaseWorld = {
@@ -318,7 +324,12 @@ export async function buildApk(folder: string, cache: BuildCache) {
       throw new Error(`the build left no plain ${name}`)
 }
 
-async function publish(world: ReleaseWorld, commit: string, who: string) {
+async function publish(
+  world: ReleaseWorld,
+  commit: string,
+  who: string,
+  only?: 'teste',
+) {
   const held = holder(world)
   if (held?.who !== who) throw new Error('the release lock is not held')
   const { code, name } = held.version
@@ -355,6 +366,10 @@ async function publish(world: ReleaseWorld, commit: string, who: string) {
   const vps = world.vps()
   putOnline(vps, join(folder, 'web'), code, before)
   await step('verify', 'teste')
+  if (only === 'teste') {
+    writeFileSync(lockFile(world), JSON.stringify({ ...held, who: OWNER }))
+    return tidy(world, folder)
+  }
   await step('promote')
   vps.run(`set -eu\ncd ${SERVER}\n${pointed('estavel', code, stable)}`)
   await step('verify', 'estavel')
@@ -365,7 +380,7 @@ async function publish(world: ReleaseWorld, commit: string, who: string) {
 export const makeRelease = (world: ReleaseWorld): Release => ({
   take: (who) => take(world, who),
   free: (who) => free(world, who),
-  publish: (commit, who) => publish(world, commit, who),
+  publish: (commit, who, only) => publish(world, commit, who, only),
 })
 
 function serverHere(): Vps {
@@ -415,7 +430,7 @@ export const releaseHere = (workspace: ReleaseWorld['workspace']) =>
   makeRelease(worldHere(workspace, false))
 
 if (import.meta.main) {
-  const [command, first, second] = process.argv.slice(2)
+  const [command, first, second, only] = process.argv.slice(2)
   const checkout = resolve(import.meta.dirname, '..', '..')
   const world = worldHere(
     new Workspace(checkout, async () =>
@@ -432,15 +447,21 @@ if (import.meta.main) {
     console.log(JSON.stringify(version ?? { busy: holder(world) }))
     process.exitCode = version === null ? 1 : 0
   } else if (command === 'unlock' && first) free(world, first)
-  else if (command === 'publish' && first && second)
-    await publish(world, first, second)
+  else if (
+    command === 'publish' &&
+    first &&
+    second &&
+    // A mistyped channel must not become both.
+    (only === undefined || only === 'teste')
+  )
+    await publish(world, first, second, only)
   else if (command === 'empty-cache') {
     // A build that is on reads it.
     if (holder(world) !== null) throw new Error('a release is on')
     emptyCache(world.folder)
   } else {
     console.error(
-      'pnpm finder:release status | lock <who> | unlock <who> | publish <sha> <who> | empty-cache',
+      'pnpm finder:release status | lock <who> | unlock <who> | publish <sha> <who> [teste] | empty-cache',
     )
     process.exitCode = 2
   }
