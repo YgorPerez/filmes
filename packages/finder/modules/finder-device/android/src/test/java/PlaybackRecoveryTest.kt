@@ -70,6 +70,64 @@ class PlaybackRecoveryTest {
         assertTrue(watch.stalled(65_000, 20, 25, waiting = true, arrived = 64_000))
     }
 
+    /** Every half second from [from] to [to], with the video still [at] a place: when it gives way, if it does. */
+    private fun StallWatch.stands(from: Long, to: Long, at: Long, arriving: Boolean, others: Boolean = true): Long? =
+        (from..to step 500).firstOrNull { stalled(it, at, at, waiting = true, others, if (arriving) it else 0) }
+
+    /** #3720: a jump goes to a part the source may not have yet. */
+    @Test fun afterAJumpASourceThatStillReceivesHasTwentySeconds() {
+        val watch = StallWatch()
+        watch.stalled(0, 1_000, 5_000, waiting = false, others = true)
+        watch.jumped(500)
+        assertEquals(20_500L, watch.stands(500, 60_000, 900_000, arriving = true))
+        assertTrue(watch.afterJump)
+    }
+
+    @Test fun afterAJumpASourceThatReceivesNothingGivesWayAsBefore() {
+        val watch = StallWatch()
+        watch.jumped(0)
+        assertEquals(8_000L, watch.stands(0, 60_000, 900_000, arriving = false))
+        // What came stops coming: eight seconds from the last of it.
+        val other = StallWatch()
+        other.jumped(0)
+        assertNull(other.stands(0, 6_000, 900_000, arriving = true))
+        assertFalse(other.stalled(13_500, 900_000, 900_000, waiting = true, others = true, arrived = 6_000))
+        assertTrue(other.stalled(14_000, 900_000, 900_000, waiting = true, others = true, arrived = 6_000))
+    }
+
+    @Test fun eachJumpHasItsOwnTwentySeconds() {
+        val watch = StallWatch()
+        watch.jumped(0)
+        assertNull(watch.stands(0, 15_000, 900_000, arriving = true))
+        watch.jumped(15_000)
+        assertEquals(35_000L, watch.stands(15_000, 60_000, 1_800_000, arriving = true))
+    }
+
+    /** She pauses while it loads: the wait starts when she plays on. */
+    @Test fun theTwentySecondsWaitForAPausedVideo() {
+        val watch = StallWatch()
+        watch.jumped(0)
+        for (now in 0L..30_000 step 500) watch.stalled(now, 900_000, 900_000, waiting = false, others = true)
+        assertEquals(50_000L, watch.stands(30_500, 90_000, 900_000, arriving = true))
+    }
+
+    @Test fun aStallLongAfterAJumpGivesWayAtEightSeconds() {
+        val watch = StallWatch()
+        watch.jumped(0)
+        for (now in 0L..30_000 step 500) watch.stalled(now, 900_000 + now, 960_000, waiting = false, others = true)
+        assertEquals(38_000L, watch.stands(30_500, 90_000, 930_000, arriving = true))
+        assertFalse(watch.afterJump)
+    }
+
+    @Test fun aloneAJumpChangesNothing() {
+        val watch = StallWatch()
+        watch.jumped(0)
+        assertEquals(40_000L, watch.stands(0, 60_000, 900_000, arriving = true, others = false))
+        val quiet = StallWatch()
+        quiet.jumped(0)
+        assertEquals(15_000L, quiet.stands(0, 60_000, 900_000, arriving = false, others = false))
+    }
+
     @Test fun aGrowingBufferRestartsTheStallClock() {
         val watch = StallWatch()
         assertFalse(watch.stalled(0, 20, 25, true))

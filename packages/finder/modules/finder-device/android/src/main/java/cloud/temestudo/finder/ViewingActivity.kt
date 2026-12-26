@@ -1627,16 +1627,20 @@ open class ViewingActivity : Activity() {
         val waiting = !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
         val others = race?.ready == true || cameFrom != null
-        val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrivedAt)
+        media?.arrivals?.look(now)
+        // With no other ready a link waits as before: only a torrent's engine buys it time.
+        val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
+        val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived)
+        val spared = !stuck && stallWatch.spares(now, arrived)
         if (controls.prepared != null && cameFrom == null) {
             val before = stops.ms
             stops.look(now, player.currentPosition, waiting)
             stages.stopped(stops.ms - before)
             // It does not carry even this one: nothing heavier is tried.
             if (stops.ms > 0) pictureStays = true
-            if (moveBack(source, now, stuck)) return
+            if (!spared && moveBack(source, now, stuck)) return
         }
-        val stutters = !stuck && race?.ready == true && stopMoves < Stops.MOVES && stops.lately() >= Stops.TOO_MUCH_MS
+        val stutters = !stuck && !spared && race?.ready == true && stopMoves < Stops.MOVES && stops.lately() >= Stops.TOO_MUCH_MS
         if (stutters) stopMoves++
         val stopped = stuck || stutters
         if (!stopped) {
@@ -1657,7 +1661,7 @@ open class ViewingActivity : Activity() {
         val hadPicture = controls.prepared != null
         recovering = true
         active = source.next
-        trace.media(stalled = true)
+        trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
         lastMedia = "media_stalled" to null
         testLink(source)
         tellFailure("media_stalled")
@@ -3688,6 +3692,9 @@ open class ViewingActivity : Activity() {
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 if (ended || titleView !== view) return
                 watching.moved(new.positionMs, reason)
+                // The same place again is a new try of the file, and before the picture nobody jumped.
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && controls.prepared != null && new.positionMs != old.positionMs)
+                    stallWatch.jumped(android.os.SystemClock.elapsedRealtime())
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
                     playback.speechSync?.seek()
                     nextEpisode.clear()
@@ -3795,9 +3802,6 @@ private val REFUSED = setOf(401, 403, 410)
 /** What a kept source keeps of itself when the server answers again: what was read of its file. */
 private val OF_THE_FILE = listOf("url", "torrent", "subtitles", "subtitleFile", "subtitleNeeds", "speechQuery")
 private val OF_THE_TITLE = listOf("title", "details")
-/** Bytes a second that count as a torrent still on its way. */
-private const val ARRIVING = 64_000L
-private const val ARRIVAL_EVERY_MS = 2_000L
 
 /** The next steps of a failed play that leave the player for the app (#2171). */
 private val LEAVING = setOf("settings", "casa", "signin", "terms")

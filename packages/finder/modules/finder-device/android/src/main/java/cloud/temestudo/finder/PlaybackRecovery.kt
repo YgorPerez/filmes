@@ -227,19 +227,46 @@ internal class StallWatch {
     private var since = 0L
     private var position = -1L
     private var buffered = -1L
+    /** When she last jumped, held back while the video is paused before it goes on from there. */
+    private var jumpAt: Long? = null
+    private var landed = true
+    private var stoodAt = 0L
+
+    /** The video stands still since a jump, or stopped again soon after it. */
+    val afterJump get() = jumpAt?.let { stoodAt - it < JUMP_MS } == true
+
+    /** She went to another place of the video, which the source may not have yet. */
+    fun jumped(now: Long) {
+        jumpAt = now
+        landed = false
+        position = -1
+    }
+
+    /** [JUMP_MS] from a jump, a source whose bytes still [arrived] keeps its place with others ready (#3720). */
+    fun spares(now: Long, arrived: Long): Boolean {
+        val from = jumpAt ?: return false
+        return now - from < JUMP_MS && now - maxOf(since, arrived) < READY_MS
+    }
+
     /** How long the video has not moved. */
     fun still(now: Long) = now - since
 
     /**
      * With [others] ready to take over, it gives up after 8 seconds without the video moving, whatever
-     * still trickles in (#2819). With none, bytes that [arrived], by the same clock, buy it time (#2794).
+     * still trickles in (#2819), unless she just jumped ([spares]). With none, bytes that [arrived], by the
+     * same clock, buy it time (#2794).
      */
     fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean = false, arrived: Long = 0): Boolean {
         if (!waiting || at != position || end > buffered) since = now
+        if (!waiting || at != position) stoodAt = now
+        if (!waiting && !landed) {
+            if (position >= 0 && at > position) landed = true else jumpAt = now
+        }
         position = at
         buffered = end
         val limit = if (others) READY_MS else STUCK_MS
         if (now - since < limit && (others || now - maxOf(since, arrived) < QUIET_MS)) return false
+        if (others && spares(now, arrived)) return false
         since = now
         return true
     }
@@ -248,6 +275,7 @@ internal class StallWatch {
         /** A source in trouble this long has others looked for beside it. */
         const val TROUBLE_MS = 3_000L
         private const val READY_MS = 8_000L
+        private const val JUMP_MS = 20_000L
         private const val QUIET_MS = 15_000L
         /** The longest wait without the video moving, however much still arrives. */
         private const val STUCK_MS = 40_000L

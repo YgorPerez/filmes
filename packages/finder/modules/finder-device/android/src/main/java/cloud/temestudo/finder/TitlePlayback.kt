@@ -26,6 +26,7 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 
@@ -46,6 +47,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     @Volatile internal var speech: HeardSpeech? = null
     /** Some audio of the source in play was decoded; [PlayWatch] starts it over with each. */
     @Volatile internal var sounded = false
+
+    /** What the player reads of its sources from the network. */
+    internal val arrivals = Arrivals()
 
     @Volatile internal var fit: SpeechFit? = null
     internal var speechSync: SpeechSync? = null
@@ -417,6 +421,7 @@ fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = 
             if (video != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(video))
             else runCatching { VideoCache.factory(context, url) }.getOrNull()?.let { setMediaSourceFactory(it) }
         }
+        .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context))) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     player = media

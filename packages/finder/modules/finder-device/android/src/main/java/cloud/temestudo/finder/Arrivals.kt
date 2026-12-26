@@ -1,0 +1,56 @@
+package cloud.temestudo.finder
+
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
+import androidx.media3.exoplayer.upstream.BandwidthMeter
+import java.util.concurrent.atomic.AtomicLong
+
+/** Bytes a second that count as a source still on its way. */
+internal const val ARRIVING = 64_000L
+internal const val ARRIVAL_EVERY_MS = 2_000L
+
+/** Whether bytes still come from the network, by what the player reads (#3720): a link has no engine to ask. */
+internal class Arrivals : TransferListener {
+    private val bytes = AtomicLong()
+    private var counted = 0L
+    private var countedAt = 0L
+    /** When they last came at [ARRIVING] or more. */
+    var at = 0L
+        private set
+
+    /** Looked at with every look at the player, so what came before a jump does not count for it. */
+    fun look(now: Long) {
+        if (now - countedAt < ARRIVAL_EVERY_MS) return
+        val all = bytes.get()
+        if ((all - counted) * 1000 >= ARRIVING * (now - countedAt)) at = now
+        counted = all
+        countedAt = now
+    }
+
+    /** [meter], which the player asks for its listener, also counting here. */
+    fun over(meter: BandwidthMeter): BandwidthMeter = object : BandwidthMeter by meter {
+        // Kotlin's delegation leaves out a Java interface's default methods.
+        override fun getTimeToFirstByteEstimateUs() = meter.timeToFirstByteEstimateUs
+        override fun getTransferListener() = this@Arrivals.also { it.next = meter.transferListener }
+    }
+
+    @Volatile private var next: TransferListener? = null
+
+    override fun onTransferInitializing(source: DataSource, spec: DataSpec, network: Boolean) {
+        next?.onTransferInitializing(source, spec, network)
+    }
+
+    override fun onTransferStart(source: DataSource, spec: DataSpec, network: Boolean) {
+        next?.onTransferStart(source, spec, network)
+    }
+
+    override fun onBytesTransferred(source: DataSource, spec: DataSpec, network: Boolean, count: Int) {
+        if (network) bytes.addAndGet(count.toLong())
+        next?.onBytesTransferred(source, spec, network, count)
+    }
+
+    override fun onTransferEnd(source: DataSource, spec: DataSpec, network: Boolean) {
+        next?.onTransferEnd(source, spec, network)
+    }
+}
