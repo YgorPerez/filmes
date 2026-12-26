@@ -11,7 +11,7 @@ const idle = () => undefined
 
 const source = {
   next: 2,
-  sources: [1, 2, 3, 4, 5, 6],
+  sources: [1, 2, 3, 4, 5, 6, 7],
   originalAudio: ['en'],
   sourceDetails: [
     {
