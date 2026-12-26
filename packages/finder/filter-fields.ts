@@ -44,6 +44,9 @@ export const KIND_PARAM = filterPair('tipo')
 export const RATING_PARAM = filterPair('nota')
 export const TOP_RATED_PARAM = filterPair('maior_nota')
 
+/** Every tag asked, where one of them is enough without it (#3843). */
+export const ALL_TAGS_PARAM = 'todas_tags'
+
 /** The least votes, the highest Classificação and her Lista (#3175), each
  * with the field a second tap fills: fewer votes, above it, not on it. */
 export const VOTES_PARAM = filterPair('votos')

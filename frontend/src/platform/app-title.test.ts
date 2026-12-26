@@ -783,19 +783,19 @@ test('the Parecidos by theme are rows of cards, for who may open the title', asy
     themes: SimilarThemeRow[]
   }
   expect(
-    themes.map(({ tag, label, titles }) => [
-      tag,
+    themes.map(({ tags, label, titles }) => [
+      tags,
       label,
       titles.map(({ title }) => title),
     ]),
   ).toEqual([
-    ['family', 'família', ['Tinta e Papel', 'Mesa de Domingo', 'Rascunho']],
+    [['family'], 'família', ['Tinta e Papel', 'Mesa de Domingo', 'Rascunho']],
   ])
   // A visitor of the site reads the same rows, with no one's marks.
   const visitor = await similarThemeCards(engine, WRITING_LETTERS, null, {
     log: () => {},
   })
-  expect(visitor).toMatchObject([{ tag: 'family', label: 'família' }])
+  expect(visitor).toMatchObject([{ tags: ['family'], label: 'família' }])
   expect(await (await read('bruno', 'tt9000101')).json()).toEqual({
     themes: [],
   })

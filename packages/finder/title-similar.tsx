@@ -106,8 +106,8 @@ export function SimilarTitles({
   television: boolean
   /** Opens O que assistir? with the title as its Parecido. */
   ask: () => void
-  /** Opens Explorar with the tag of a theme. */
-  explore: (tag: string) => void
+  /** Opens Explorar with the tags of a row. */
+  explore: (tags: readonly string[]) => void
   open: (card: TitleCard) => void
 }) {
   return (
@@ -122,7 +122,7 @@ export function SimilarTitles({
         <View className="gap-section pt-1">
           {themes.map((row) => (
             <ThemeRow
-              key={row.tag}
+              key={row.tags.join()}
               row={row}
               television={television}
               explore={explore}
@@ -174,18 +174,18 @@ function Views({
   )
 }
 
-/** A theme: its name, which opens Explorar with the tag, over its titles. The
+/** A theme: its name, which opens Explorar with its tags, over its titles. The
  * guides are as wide as the page, so Down from any card reaches the next name,
  * and each row gives back the card she left it on. */
 function ThemeRow({
-  row: { tag, label: theme, titles },
+  row: { tags, label: theme, titles },
   television,
   explore,
   open,
 }: {
   row: SimilarThemeRow
   television: boolean
-  explore: (tag: string) => void
+  explore: (tags: readonly string[]) => void
   open: (card: TitleCard) => void
 }) {
   const name = capitalized(theme)
@@ -197,7 +197,7 @@ function ThemeRow({
             quiet
             accessibilityLabel={name}
             accessibilityHint="Abre no Explorar"
-            onPress={() => explore(tag)}
+            onPress={() => explore(tags)}
           >
             <Text className="text-title-s text-fg">{name} ›</Text>
           </Choice>

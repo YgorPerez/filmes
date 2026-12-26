@@ -84,6 +84,9 @@ export const EXPLORE_WORDS = {
     compra: 'Compra',
   },
   filmList: 'Lista de filmes',
+  /** Over the tags in Filtros, and its chip in Explorar (#3843). */
+  allTags: 'Só com todas as tags escolhidas',
+  allTagsChip: 'Com todas as tags',
   services: 'Onde assistir',
   clearSearch: 'Limpar a busca',
   justWatch: 'dados: JustWatch',

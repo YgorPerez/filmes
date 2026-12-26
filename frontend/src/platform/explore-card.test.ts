@@ -221,6 +221,24 @@ describe('the preview’s words', () => {
 })
 
 describe('the preview’s description', () => {
+  it('says when every tag is asked (#3843)', () => {
+    const { options } = page()
+    const tags = [
+      { name: 'heist', label: 'assalto' },
+      { name: 'love', label: 'amor' },
+    ]
+    const named = {
+      options: { ...options, tags } as unknown as GalleryPage['options'],
+    }
+    const tag = 'heist,love'
+    expect(words({ tag, todas_tags: 'sim' }, named).description).toBe(
+      '1.234 títulos no Catálogo do Finder, com todas as tags: assalto e amor, dos mais votados.',
+    )
+    expect(words({ tag }, named).description).toBe(
+      '1.234 títulos no Catálogo do Finder, tag: assalto e amor, dos mais votados.',
+    )
+  })
+
   it('says the search, the other filters, what is out and the order', () => {
     expect(words({ q: 'farol' }, { total: 1 })).toEqual({
       title: 'Busca por “farol” no Finder',

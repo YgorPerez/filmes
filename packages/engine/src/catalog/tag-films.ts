@@ -148,7 +148,10 @@ export const ownTags = (
 export const saidTags = (
   db: Connection,
   films: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyMap<string, ReadonlyMap<string, number>>, SqliteError> =>
+): Effect.Effect<
+  ReadonlyMap<string, ReadonlyMap<string, number>>,
+  SqliteError
+> =>
   Effect.gen(function* () {
     const ids = JSON.stringify(films)
     const among = 'IN (SELECT value FROM json_each(?))'

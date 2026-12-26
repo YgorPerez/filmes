@@ -197,7 +197,7 @@ function extrasOf(
     return values.length === 0
       ? []
       : [
-          `${LIST_FILTERS.groups[group].toLocaleLowerCase('pt-BR')}: ${listed(values)}`,
+          `${group === 'tags' && search.todas_tags ? 'com todas as tags' : LIST_FILTERS.groups[group].toLocaleLowerCase('pt-BR')}: ${listed(values)}`,
         ]
   })
   const out = [

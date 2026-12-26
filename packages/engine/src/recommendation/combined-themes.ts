@@ -139,7 +139,9 @@ export function combinedThemes(
     }
     const repeats =
       rows.some((other) => inCommon(other, row) >= limits.same_titles) ||
-      chosen.some((other) => inCommon(other, row) >= limits.combined_same_titles)
+      chosen.some(
+        (other) => inCommon(other, row) >= limits.combined_same_titles,
+      )
     if (row.films.length > 0 && !repeats) chosen.push(row)
   }
   return chosen

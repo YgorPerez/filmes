@@ -412,6 +412,8 @@ export function chipLabel(
 ): string {
   const { chips } = EXPLORE_WORDS
   switch (key) {
+    case 'todas_tags':
+      return EXPLORE_WORDS.allTagsChip
     case 'nota':
       return chips.nota(search.nota ?? 0)
     case 'sem-nota':

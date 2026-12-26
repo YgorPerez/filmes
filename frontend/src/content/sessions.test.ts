@@ -50,7 +50,8 @@ import {
 import { input } from './form-fields'
 import { childLimitOf, plainWarnings } from './warnings'
 import { dropped, listDone, listRefusal, reorderFilms } from './session-request'
-import { countRequestOf } from './request-form'
+import { countRequestOf, parseRestrictions } from './request-form'
+import { requestGuideOf } from './request-fields'
 import { showActionInput } from '#/content/gallery'
 import {
   parseShowMarking,
@@ -508,6 +509,26 @@ describe('sessions', () => {
       })
       expect(asked.narrowing).toEqual(['genero', 'limites', 'origem'])
       expect(asked.uncounted).toEqual(['services'])
+    })
+
+    it('counts and keeps "every one of these tags", which an edit of the Session posts back (#3843)', () => {
+      const filters = { include: { tags: ['heist', 'love'] }, allTags: true }
+      expect(countRequestOf({ filters }).request).toMatchObject(filters)
+
+      const posted = requestGuideOf({ moods: [], filters })
+      expect(posted).toMatchObject({
+        'so-tags': ['heist', 'love'],
+        'todas-tags': ['sim'],
+      })
+      const read = parseRestrictions(posted)
+      expect(read).toMatchObject({ ok: { filters } })
+      expect(read).not.toHaveProperty('ok.onlyTags')
+
+      // Without the mark, one of them is enough, as ever.
+      const { 'todas-tags': _, ...any } = posted
+      expect(parseRestrictions(any)).toMatchObject({
+        ok: { onlyTags: ['heist', 'love'] },
+      })
     })
 
     it('reads "Só esses climas", Com fulano and the "só" tags as the include side', () => {

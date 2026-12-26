@@ -12,6 +12,7 @@ import {
   shownGroups,
 } from './filter-facets.ts'
 import {
+  ALL_TAGS_PARAM,
   GALLERY_PARAMS,
   KIND_PARAM,
   RATING_PARAM,
@@ -91,7 +92,7 @@ export const EXPLORE_FILTERS: FilterLayout = {
     {
       key: field('tags'),
       title: 'Tags',
-      filters: [field('tags')],
+      filters: [ALL_TAGS_PARAM, field('tags')],
       search: 'Buscar tag',
     },
     {
@@ -147,6 +148,7 @@ export const FILTER_HINTS: Readonly<Record<string, string>> = {
   [field('services')]:
     'Cada título é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
   oferta: 'Sem escolher, contam assinatura e grátis.',
+  [ALL_TAGS_PARAM]: 'Desligado, basta o título ter uma delas.',
   [AGE_RATING_PARAM.include]: 'Título sem classificação fica de fora.',
 }
 
@@ -261,6 +263,10 @@ export type FilterRow = {
   readonly summary: FacetSummary | null
 }
 
+/** A row's few words go to the tags, not to how they are asked. */
+const namesOnly = (groups: readonly Group[]) =>
+  groups.filter(({ key }) => key !== ALL_TAGS_PARAM)
+
 /** The rows of Mais filtros, but one with none of her filters. */
 export const filterRows = (
   layout: FilterLayout,
@@ -271,7 +277,7 @@ export const filterRows = (
   layout.rows.flatMap(({ key, title, filters: keys }) => {
     const own = pickGroups(keys, shownGroups(groups, filters))
     return own.length > 0
-      ? [{ key, title, summary: summaryOn(own, filters, found) }]
+      ? [{ key, title, summary: summaryOn(namesOnly(own), filters, found) }]
       : []
   })
 

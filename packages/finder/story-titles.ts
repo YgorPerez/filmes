@@ -77,8 +77,13 @@ const SIMILAR = [
 
 /** Their rows by theme (#3842). */
 const THEMES = [
-  { tag: 'small town', label: 'cidade pequena', titles: SIMILAR },
-  { tag: 'family', label: 'família', titles: [...SIMILAR].reverse() },
+  { tags: ['small town'], label: 'cidade pequena', titles: SIMILAR },
+  { tags: ['family'], label: 'família', titles: [...SIMILAR].reverse() },
+  {
+    tags: ['small town', 'family', 'feel-good'],
+    label: 'cidade pequena, família, aconchegante',
+    titles: SIMILAR,
+  },
 ]
 
 export const FILM_PAGE: TitlePage = {

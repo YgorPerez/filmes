@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import type { Filters, Group } from './discovery.ts'
+import { pick, type Filters, type Group } from './discovery.ts'
 import type { ExploreOptions } from './explore-chrome.ts'
 import { discoveryGroups } from './filter-groups.ts'
 import {
@@ -181,6 +181,24 @@ await test('people, sagas, composers and studios share one search', () => {
     ['com', 'saga', 'estudio', 'compositor'],
   )
   assert.equal(filterPage(EXPLORE_FILTERS, GROUPS, 'votos', {})!.search, null)
+})
+
+await test('the page of Tags starts with the switch for all of them (#3843)', () => {
+  const page = filterPage(EXPLORE_FILTERS, GROUPS, 'tag', {})!
+  assert.deepEqual(
+    page.groups.map((group) => group.key),
+    ['todas_tags', 'tag'],
+  )
+  const [together] = page.groups
+  const on = pick({ tag: 'heist' }, together!, 'sim')
+  // Kept before a second tag is chosen, and off with a second tap.
+  assert.deepEqual(on, { tag: 'heist', todas_tags: 'sim' })
+  assert.deepEqual(pick(on, together!, 'sim'), { tag: 'heist' })
+  assert.deepEqual(clearPage(page, { ...on, nota: '7' }), { nota: '7' })
+  const row = filterRows(EXPLORE_FILTERS, GROUPS, on).find(
+    (each) => each.key === 'tag',
+  )
+  assert.equal(row?.summary?.text, 'assalto')
 })
 
 await test('Limpar on a page takes off that page alone', () => {

@@ -678,6 +678,7 @@ export function browseRequestOf(
     ...(search.lista !== undefined && { onWatchlist: true }),
     ...(search['sem-lista'] !== undefined && { notOnWatchlist: true }),
     ...(search.lista_id !== undefined && { filmList: search.lista_id }),
+    ...(search.todas_tags !== undefined && { allTags: true }),
     ...(search.maior_nota !== undefined && { topRated: true }),
     ...(search['sem-maior_nota'] !== undefined && { notTopRated: true }),
     sort: SORT_OF[search.ordem ?? 'votos'],
