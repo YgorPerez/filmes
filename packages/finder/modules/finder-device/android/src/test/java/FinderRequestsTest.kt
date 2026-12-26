@@ -1674,4 +1674,81 @@ class FinderRequestsTest {
         assertEquals(List(2) { "Bearer fixture.grant" }, loginsOf(false, emptyList(), account))
         assertEquals(List(2) { "Bearer conta" }, loginsOf(false, emptyList(), account, token = null))
     }
+
+    /** The site for one Casa of Iara, with no PIN, and Bruno, with one: what each request asked, by path. */
+    private fun openedSite(answers: MutableList<Pair<Int, String>>, asked: MutableList<okhttp3.Request>, casa: () -> Int = { 200 }) =
+        OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            asked.add(request)
+            val (code, text) = when (request.url.encodedPath) {
+                "/api/tv/perfis" -> casa() to """{"household":"home","profiles":[{"person":"iara"},{"person":"bruno","locked":true}]}"""
+                "/api/tv/desbloquear" -> 200 to """{"unlock":"$proof"}"""
+                else -> answers.removeAt(0)
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(code).message("").body(text.toResponseBody()).build()
+        }.build()
+
+    @Test fun aProfileOfTheCasaReadsAndWritesAsHerselfWithNoContasTokenAndOnlyWhileItIsOpen() {
+        val device = store
+        device.pair(token)
+        val asked = mutableListOf<okhttp3.Request>()
+        val answers = mutableListOf(200 to """{"items":[]}""", 200 to """{"ok":true}""")
+        val requests = FinderRequests(openedSite(answers, asked), device)
+        requests.request("perfis", token)
+        asked.clear()
+        // Behind her PIN nothing is asked of the site.
+        assertEquals(403, requests.personal("bruno", "historico", emptyMap(), null).first)
+        assertEquals(403, requests.personal("ninguem", "historico", emptyMap(), null).first)
+        assertEquals(0, asked.size)
+        requests.request("desbloquear", token, """{"person":"bruno","pin":"0123"}""")
+        asked.clear()
+        assertEquals(200 to """{"items":[]}""", requests.personal("bruno", "historico", mapOf("antes" to "x"), null))
+        assertEquals(200, requests.personal("bruno", "seguir", emptyMap(), """{"handle":"iara","on":true}""").first)
+        assertEquals(listOf("/api/pessoal/historico", "/api/pessoal/seguir"), asked.map { it.url.encodedPath })
+        assertEquals(listOf("GET", "POST"), asked.map { it.method })
+        asked.forEach {
+            assertEquals("Bearer $token.$proof", it.header("Authorization"))
+            assertEquals("bruno", it.header("X-Finder-Profile"))
+        }
+        // What takes her own sign-in never leaves this phone.
+        for (path in listOf("site", "casa", "autorizar-perfil", "exportar", "pacote", "relatorios"))
+            assertThrows(IllegalArgumentException::class.java) { requests.personal("bruno", path, emptyMap(), "{}") }
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun onlyTheCasasOwnRouteEndsTheAccessWhenAPersonalOneRefusesIt() {
+        val device = store
+        device.pair(token)
+        var casa = 200
+        val answers = mutableListOf(401 to "", 401 to "")
+        val requests = FinderRequests(openedSite(answers, mutableListOf()) { casa }, device)
+        requests.request("perfis", token)
+        // A site that does not know the Casa here yet.
+        assertEquals(503, requests.personal("iara", "listas", emptyMap(), null).first)
+        assertEquals(token, device.deviceToken())
+        casa = 401
+        assertEquals(401, requests.personal("iara", "listas", emptyMap(), null).first)
+        assertNull(device.deviceToken())
+    }
+
+    @Test fun editsWaitByPessoaAndOnlyAnOpenProfileReadsOrChangesThem() {
+        val device = store
+        device.pair(token)
+        val requests = FinderRequests(openedSite(mutableListOf(), mutableListOf()), device)
+        requests.request("perfis", token)
+        val account = PersonalAccount(OkHttpClient(), queue)
+        fun rows(person: String, rows: String? = null) = account.edits(
+            JSONObject().put("person", person).apply { rows?.let { put("rows", org.json.JSONArray(it)) } }, device::opens,
+        ).getJSONArray("rows").length()
+        assertEquals(1, rows("iara", """[{"id":"one"}]"""))
+        assertThrows(IllegalArgumentException::class.java) { rows("bruno") }
+        requests.request("desbloquear", token, """{"person":"bruno","pin":"0123"}""")
+        assertEquals(0, rows("bruno"))
+        assertEquals(1, rows("bruno", """[{"id":"two"}]"""))
+        assertEquals(1, rows("iara"))
+        device.lockProfiles()
+        assertThrows(IllegalArgumentException::class.java) { rows("bruno") }
+        assertThrows(IllegalArgumentException::class.java) { rows("iara"); device.disconnect(); rows("iara") }
+    }
 }

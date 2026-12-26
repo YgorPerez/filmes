@@ -9,18 +9,9 @@ type Items = ComponentProps<typeof Navigation>['items']
 
 const nowhere = () => undefined
 
-/** The tabs of a launch that only expects her shell, as it comes: Amigos
- * needs the site to say who she is. */
-export const launchTabs = (
-  { face }: LaunchShell,
-  online: boolean,
-  origin: string,
-): Items =>
-  deviceDestinations({
-    television: false,
-    person: 'her',
-    account: online ? 'her' : undefined,
-  }).map(({ id, label, icon }) => ({
+/** The tabs of a launch that only expects her shell, as it comes. */
+export const launchTabs = ({ face }: LaunchShell, origin: string): Items =>
+  deviceDestinations(false).map(({ id, label, icon }) => ({
     id,
     name: label,
     icon,

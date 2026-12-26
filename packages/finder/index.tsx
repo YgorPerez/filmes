@@ -196,7 +196,7 @@ function Finder({ children }: { children: ReactNode }) {
           items={
             shelfShell
               ? navigation(shelfShell)
-              : launchTabs(launching ?? {}, device.online(), device.origin)
+              : launchTabs(launching ?? {}, device.origin)
           }
         >
           <OpenTvs openRemote={openRemote} />

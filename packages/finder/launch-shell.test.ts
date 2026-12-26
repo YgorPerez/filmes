@@ -117,8 +117,12 @@ void test('the next launch expects the face it will open on (#3672)', () => {
     face,
     viewer: { person: 'ana', asOwn: false },
   })
-  // Her Conta opens on her own profile, whoever is in now.
-  assert.equal(nextLaunch(teo, profiles, 'ana'), undefined)
+  // The phone reopens on whoever is in now, not on the Conta's own (#3680).
+  assert.deepEqual(nextLaunch(teo, profiles, 'ana'), {
+    face: { name: 'Teo', avatar: undefined },
+    viewer: { person: 'teo', asOwn: false },
+  })
   // Behind a PIN it opens on the picker.
   assert.equal(nextLaunch(ana, [{ ...ana, locked: true }], 'ana'), null)
+  assert.equal(nextLaunch(teo, [ana, { ...teo, pin: true }], 'ana'), null)
 })

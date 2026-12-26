@@ -108,6 +108,7 @@ import {
   type HouseholdProgressResult,
   type MarkHouseholdEpisodesResult,
   type ShowEpisodesResult,
+  resolvePerson,
 } from '@filmes/engine'
 import type {
   ListEdit,
@@ -937,6 +938,48 @@ export async function profilePage(
     ...(avatar !== undefined && { avatar }),
     ...(day.exitCode === 0 && { today: day.output }),
     ...(as === 'follower' && { asFollower: 'open' as const }),
+  }
+}
+
+/** Her own page of `profilePage`, for a profile opened in its Casa (#3680).
+ * A Pessoa without a Conta has no Perfil, but her Listas are hers: the page
+ * comes closed and with no day (`memberSince`). */
+export async function ownProfilePage(
+  engine: Engine,
+  person: string,
+): Promise<ProfilePage | 'unknown' | null> {
+  const page = await profilePage(engine, person, person)
+  if (page !== 'unknown') return page
+  const [found, lists, avatar] = await Promise.all([
+    engine.run(resolvePerson(person)),
+    listsView(engine, person, person),
+    avatarIn(engine, person),
+  ])
+  if (found.exitCode !== 0) {
+    logEngineError(found)
+    return null
+  }
+  if (lists === null || lists === 'unknown') return lists
+  return {
+    profile: {
+      handle: person,
+      name: found.output.name,
+      memberSince: '',
+      public: false,
+      counts: {
+        lists: lists.lists.length,
+        followers: 0,
+        following: 0,
+        watched: 0,
+        history: 0,
+        shows: 0,
+      },
+      favorites: [],
+    },
+    lists: lists.lists,
+    listCovers: await listCovers(engine, lists.lists),
+    favorites: [],
+    ...(avatar !== undefined && { avatar }),
   }
 }
 

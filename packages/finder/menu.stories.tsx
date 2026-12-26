@@ -49,11 +49,7 @@ const shelf = {
   home: { shelves: [{ ...first!, films }, ...others] },
 }
 
-const items = deviceDestinations({
-  television: true,
-  person: ANA.person,
-  account: ANA.person,
-})
+const items = deviceDestinations(true)
 
 /** What a device keeps, which has taught the held OK or not (#3423). */
 function memory(kept: object = {}) {

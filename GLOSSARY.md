@@ -43,7 +43,7 @@ Quem entra no site e no conector com o Google, identificada pelo `sub` do Google
 _Evitar_: usuário, login, perfil
 
 **Perfil em uso** [profile in use, `profileInUse`; quem entrou [`signed`], de quem são as páginas [`actor`], aberto por outra Pessoa [`borrowed`]]:
-A Pessoa de quem são as páginas e o que se grava num navegador em que alguém entrou com o Google. Em geral é a própria Conta que entrou; pode ser quem divide uma Casa com ela, aberto com o PIN dessa Pessoa, se houver (#3676). Quem entrou continua sendo a Conta do Google, e só ela faz o que é da entrada: baixar ou restaurar os dados, excluir a Conta, o PIN, conectar apps, entregar uma Pessoa e Operações.
+A Pessoa de quem são as páginas e o que se grava num navegador em que alguém entrou com o Google. Em geral é a própria Conta que entrou; pode ser quem divide uma Casa com ela, aberto com o PIN dessa Pessoa, se houver (#3676). Quem entrou continua sendo a Conta do Google, e só ela faz o que é da entrada: baixar ou restaurar os dados, excluir a Conta, o PIN, conectar apps, entregar uma Pessoa e Operações. No celular e na TV, é o perfil da Casa em que o aparelho está, com a mesma regra (#3680).
 _Evitar_: conta trocada, personificação
 
 **Aceite** [consent, `giveConsent`; passo [step, `ConsentStep`]]:

@@ -909,19 +909,19 @@ export function finderClient(request: Request) {
       try {
         const screen = paired ?? (await onlinePhone())
         if (screen.kind !== 'profiles') return screen
-        // The remembered Casa choice can seed the picker, never identify the account.
         if (!account) return screen
         // A Conta that says nothing leaves her on the picker, with time left
         // in the page's limit for it to open (#2885, #3170).
         const self = await launchPerson(account)
-        const member =
-          self &&
-          screen.profiles.find((profile) => profile.person === self.person)
-        if (!member) return screen
+        const here = (person?: string) =>
+          screen.profiles.some((profile) => profile.person === person)
+        if (!self || !here(self.person)) return screen
         const verified = self.live ? self.person : undefined
-        // Her Conta identifies the viewer, but never unlocks the Casa profile.
-        if (member.locked) return { ...screen, verified, pinProfile: member }
-        const last = { people: [self.person], chooser: self.person }
+        // Whoever was in last, the Conta's own or not (#3680). It never says who
+        // the Conta is, and with a PIN there everyone is asked again.
+        const left = screen.last?.chooser
+        const person = left !== undefined && here(left) ? left : self.person
+        const last = { people: [person], chooser: person }
         return {
           ...screen,
           verified,

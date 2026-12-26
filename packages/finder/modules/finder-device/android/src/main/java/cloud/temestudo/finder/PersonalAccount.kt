@@ -21,23 +21,6 @@ internal object EntersCasa
 /** Where the site sends the browser back to the app (`app-links.ts`). */
 internal const val RETURN_URL = "$ORIGIN/oauth/app"
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
-private val PERSONAL_READS = setOf(
-    "progresso", "perfil", "historico", "listas", "lista", "lista-filmes", "feed", "bloco", "resenhas", "estatisticas",
-    "seguidores", "seguindo", "pessoas", "convite", "favoritos-titulos", "reacoes", "sessoes", "sessao",
-)
-
-/** What she does from Você, Amigos and Listas (#2155), and in a Sessão (#2172): her Voto, Hoje é este and O que
- * assistir?; each a JSON POST. */
-private val PERSONAL_ACTS = setOf(
-    "casa", "editar", "importar", "marcar", "autorizar-perfil", "seguir", "convite-criar", "convite-cancelar", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
-    "aparencia", "lista-copiar", "denunciar", "bloquear", "diario", "favoritos", "sessao-votar", "sessao-contar", "sessao-editar", "sessao-hoje", "sessao-pedir",
-)
-
-/** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil
- * as a follower sees it, a follow list's page, a people search's text, the item of its Curtidas, the revision of a
- * Sessão she already shows (#2172) and that this Finder draws the Feed's blocks (#2960). */
-private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "retrospectiva", "como", "pag", "q", "alvo", "revisao", "blocos")
-
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
 internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/meu-gosto/levar", "/casas", "/meu-gosto/dados")
 
@@ -59,19 +42,22 @@ internal fun isQrPath(path: String) = QR_ADDRESSES.any { it.matches(path) }
 internal class PersonalAccount(
     private val client: OkHttpClient,
     private val records: DeviceRecords,
-    private val importFile: ImportFile = ImportFile(),
+    importFile: ImportFile = ImportFile(),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val guard = AccountGuard(records)
+    private val routes = PersonalRoutes(client, importFile)
 
     // Only a live self-profile read unlocks personal edits for this launch.
     private var reader: String? = null
 
     fun reader() = reader?.takeIf { signedIn() }
 
-    fun edits(input: JSONObject): JSONObject {
-        val person = requireNotNull(reader())
-        require(person == input.getString("person"))
+    /** The edits of a Pessoa that wait here, or with `rows` what is left of them: hers alone, when the site said this
+     * Conta is hers, or when her profile is open on this phone ([open]). */
+    fun edits(input: JSONObject, open: (String) -> Boolean = { false }): JSONObject {
+        val person = input.getString("person")
+        require(person == reader() || open(person))
         val all = records.read(DeviceRecord.PERSONAL_EDITS)?.let(::JSONObject) ?: JSONObject()
         input.optJSONArray("rows")?.let { rows ->
             if (rows.length() == 0) all.remove(person) else all.put(person, rows)
@@ -259,9 +245,9 @@ internal class PersonalAccount(
     /** One read of her screens, refreshing the access token when it ran out or the server refused it. A refused
      * refresh (revoked, expired, her Conta gone) signs this phone out: 401. */
     fun read(path: String, query: Map<String, String> = emptyMap()): Pair<Int, String> {
-        require(path in PERSONAL_READS && PERSONAL_QUERY.containsAll(query.keys))
+        routes.checkRead(path, query)
         val client = guard.open()?.getString("client") ?: return 401 to ""
-        return authorized { access -> get(path, query, access) }.also { (status, data) ->
+        return authorized { access -> routes.get(path, query, PersonalRoutes.Caller(access)) }.also { (status, data) ->
             if (path != "perfil" || query.isNotEmpty() || status != 200) return@also
             reader = JSONObject(data).optJSONObject("profile")?.optString("handle")
             // Kept with the tokens: whose they are decides which PIN of a Casa counts.
@@ -276,7 +262,7 @@ internal class PersonalAccount(
 
     /** One action, a JSON POST, with the body of its answer, a refusal's too (its code says why). */
     fun act(path: String, json: String): Pair<Int, String> {
-        require(path in PERSONAL_ACTS)
+        routes.checkAct(path, signed = true)
         return authorized { access -> post(path, json, access) }
     }
 
@@ -343,22 +329,7 @@ internal class PersonalAccount(
         }
     }
 
-    private fun get(path: String, query: Map<String, String>, access: String): Pair<Int, String> {
-        val url = "$ORIGIN/api/pessoal/$path".toHttpUrl().newBuilder()
-        query.forEach { (name, value) -> url.addQueryParameter(name, value) }
-        val request = Request.Builder().url(url.build()).header("Authorization", "Bearer $access").build()
-        return client.newCall(request).execute().use {
-            it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
-        }
-    }
-
-    private fun post(path: String, json: String, access: String): Pair<Int, String> {
-        val upload = if (path == "importar") importFile.upload(JSONObject(json)) else null
-        val request = Request.Builder().url("$ORIGIN/api/pessoal/$path")
-            .header("Authorization", "Bearer $access").post(upload ?: json.toRequestBody(JSON)).build()
-        val transport = if (path == "importar") client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build() else client
-        return transport.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
-    }
+    private fun post(path: String, json: String, access: String) = routes.post(path, json, PersonalRoutes.Caller(access))
 
     private fun send(path: String, body: RequestBody, entersCasa: Boolean = false): Pair<Int, String> {
         val request = Request.Builder().url("$ORIGIN$path").post(body)

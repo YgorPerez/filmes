@@ -1,0 +1,260 @@
+// A device in the profile of someone of its Casa (#3680): what `/api/pessoal` opens to the Casa's token, for the
+// Pessoa it names, and what takes her own sign-in.
+
+import { randomBytes } from 'node:crypto'
+import {
+  childBirthYearSet,
+  history,
+  listCreate,
+  personSeen,
+  setProfilePin,
+  type Engine,
+} from '@filmes/engine'
+import { PAGE_PROFILE } from '@filmes/finder/web-profile'
+import type { HistoryView } from '@filmes/finder/social-views'
+import { expect, test, vi } from 'vite-plus/test'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import {
+  linkKeys,
+  pairedDevice,
+  removeIara,
+  tvCasa,
+  tvOrigin,
+  tvOwner,
+} from '../../test/finder'
+import { personalRequest, type PersonalDeps } from './finder-personal'
+import { requestLimit } from './owners'
+
+const PIN = '0123'
+
+/** The Casa's device, with Bruno's Conta and PIN; Iara has neither. */
+async function device(fixture: Fixture, reads = 100) {
+  linkKeys(fixture)
+  const tv = await pairedDevice(fixture)
+  const { engine, api, deviceToken } = tv
+  const done = await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
+  if (done.exitCode !== 0 || done.output?.kind !== 'account')
+    throw new Error('no account')
+  const as = { owner: 'bruno', account: done.output.account }
+  const protect = async (pin: string) =>
+    expect((await engine.run(setProfilePin('bruno', pin), as)).exitCode).toBe(0)
+  await protect(PIN)
+  const unlock = async (pin = PIN) => {
+    const reply = await api('desbloquear', deviceToken, {
+      person: 'bruno',
+      pin,
+    })
+    expect(reply.status).toBe(200)
+    const { unlock: proof } = (await reply.json()) as { unlock: string }
+    return deviceToken + '.' + proof
+  }
+  const verify = vi.fn<PersonalDeps['verify']>(async () => null as never)
+  const siteLink = vi.fn<() => string>(
+    () => 'https://finder.example/auth/app?chave=x',
+  )
+  const deps = {
+    verify,
+    siteLink,
+    engine,
+    reads: requestLimit({ max: reads, windowMs: 60_000, waitMs: 60_000 }),
+    writes: requestLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 }),
+    cursorKey: randomBytes(32),
+    editLock: fixture.root + '/edits.lock',
+  }
+  /** `person`: whose profile the device says it has open. */
+  const ask = (
+    path: string,
+    token: string,
+    person: string | null,
+    body?: object,
+  ) =>
+    personalRequest(
+      new Request(tvOrigin + '/api/pessoal/' + path, {
+        headers: {
+          authorization: 'Bearer ' + token,
+          ...(person !== null && { [PAGE_PROFILE]: person }),
+        },
+        ...(body && { method: 'POST', body: JSON.stringify(body) }),
+      }),
+      path.split('?')[0]!,
+      deps,
+    )
+  return { ...tv, as, ask, unlock, protect, verify, siteLink }
+}
+
+const seen = async (engine: Engine, person: string, film: string) => {
+  const done = await engine.run(
+    personSeen({ person, film, watched: '2026-11-10', private: true }),
+    { owner: 'bruno' },
+  )
+  expect(done.exitCode).toBe(0)
+}
+
+test('with her PIN, the device reads her Diário whole, a private entry too, and never her e-mail', async () => {
+  const { ask, unlock, engine, deviceToken } = await device(useFixture())
+  await seen(engine, 'bruno', 'tt9005601')
+  const token = await unlock()
+  const reply = await ask('historico', token, 'bruno')
+  expect(reply.status).toBe(200)
+  expect(reply.headers.get('cache-control')).toBe('private, no-store')
+  const page = (await reply.json()) as HistoryView
+  const mine = await engine.run(
+    history({ person: 'bruno', viewer: 'bruno', limit: 20 }),
+    { owner: 'bruno' },
+  )
+  if (mine.exitCode !== 0) throw new Error('no history')
+  expect(page.total).toBe(mine.output.total)
+  expect(page.items.map((item) => item.film)).toContain('tt9005601')
+  for (const path of [
+    'perfil',
+    'listas',
+    'feed',
+    'resenhas',
+    'pessoas',
+    'convite',
+    'sessoes',
+    'estatisticas',
+    'seguindo',
+  ]) {
+    const read = await ask(path, token, 'bruno')
+    expect([path, read.status]).toEqual([path, 200])
+    expect(await read.text()).not.toContain(tvOwner.email)
+  }
+  // Without the PIN, or with nobody named, the Casa's token opens nothing.
+  expect((await ask('historico', deviceToken, 'bruno')).status).toBe(403)
+  expect((await ask('historico', token, null)).status).toBe(401)
+})
+
+test('a profile without a Conta opens too, and writes as herself', async () => {
+  const { ask, deviceToken, engine } = await device(useFixture())
+  // Only a Conta has a Perfil: hers is closed, says no day and has her Listas.
+  const profile = await ask('perfil', deviceToken, 'iara')
+  expect(await profile.json()).toMatchObject({
+    profile: { handle: 'iara', memberSince: '', public: false },
+    lists: [],
+  })
+  for (const path of [
+    'historico',
+    'estatisticas',
+    'feed',
+    'resenhas',
+    'pessoas',
+    'sessoes',
+  ]) {
+    const read = await ask(path, deviceToken, 'iara')
+    expect([path, read.status]).toEqual([path, 200])
+  }
+  const made = await ask('lista-criar', deviceToken, 'iara', { title: 'Noite' })
+  expect(made.status).toBe(200)
+  const view = (await (await ask('listas', deviceToken, 'iara')).json()) as {
+    lists: { title: string }[]
+  }
+  expect(view.lists.map((list) => list.title)).toEqual(['Noite'])
+  // What is Bruno's stays closed to her.
+  const his = await engine.run(
+    listCreate({ title: 'Rascunho', visibility: 'private' }),
+    { owner: 'bruno' },
+  )
+  if (his.exitCode !== 0) throw new Error('no list')
+  const path = `lista?de=bruno&id=${his.output.id}`
+  expect((await ask(path, deviceToken, 'iara')).status).toBe(404)
+})
+
+test('a change kept for another person is not written in this profile', async () => {
+  const { ask, deviceToken, unlock } = await device(useFixture())
+  const edit = {
+    id: '123e4567-e89b-42d3-a456-426614174000',
+    person: 'bruno',
+    version: '',
+    operation: 'create',
+    list: {
+      id: '',
+      title: 'De outra pessoa',
+      description: null,
+      ranked: false,
+      visibility: 'private',
+      items: [],
+    },
+  }
+  const send = async (token: string, person: string, sent: object = edit) =>
+    (await ask('editar', token, person, sent)).json()
+  expect(await send(deviceToken, 'iara')).toEqual({ locked: true })
+  // Each of the two, with a Conta and without, writes hers; the answer lost on the way is given again, not a new Lista.
+  const his = await send(await unlock(), 'bruno')
+  expect(his).toMatchObject({ listId: expect.any(String) })
+  expect(await send(await unlock(), 'bruno')).toEqual(his)
+  const hers = await send(deviceToken, 'iara', { ...edit, person: 'iara' })
+  expect(hers).toMatchObject({ listId: expect.any(String) })
+  expect(await send(deviceToken, 'iara', { ...edit, person: 'iara' })).toEqual(
+    hers,
+  )
+})
+
+test('what takes her own sign-in refuses the device, and gives it no link nor token', async () => {
+  const { ask, unlock, siteLink, verify } = await device(useFixture())
+  const token = await unlock()
+  for (const [action, body] of [
+    ['site', { path: '/casas' }],
+    ['pacote', { action: 'backup', person: 'bruno' }],
+    ['exportar', { person: 'bruno', format: 'imdb' }],
+    ['casa', { acao: 'senha', casa: tvCasa }],
+    ['autorizar-perfil', { device: 'x', proof: 'y' }],
+    ['relatorios', { automatic: false }],
+  ] as const) {
+    const reply = await ask(action, token, 'bruno', body)
+    expect([action, reply.status, await reply.json()]).toEqual([
+      action,
+      403,
+      { error: 'borrowed_profile' },
+    ])
+  }
+  expect(siteLink).not.toHaveBeenCalled()
+  expect(verify).not.toHaveBeenCalled()
+})
+
+test('a new PIN, or leaving the Casa, closes the profile; the device stays in the Casa', async () => {
+  const { ask, unlock, protect, engine, deviceToken } =
+    await device(useFixture())
+  const token = await unlock()
+  expect((await ask('perfil', token, 'bruno')).status).toBe(200)
+  await protect('4321')
+  expect((await ask('perfil', token, 'bruno')).status).toBe(403)
+  expect((await ask('listas', deviceToken, 'iara')).status).toBe(200)
+  await removeIara(engine)
+  expect((await ask('perfil', deviceToken, 'iara')).status).toBe(403)
+  expect((await ask('perfil', deviceToken, 'ninguem')).status).toBe(403)
+  // Only a token the Casa does not know signs the device out.
+  expect((await ask('perfil', tvCasa + '.x', 'iara')).status).toBe(401)
+})
+
+test("a child's profile reads and opens nothing over her limit", async () => {
+  const { ask, deviceToken, engine, as } = await device(useFixture())
+  const child = await engine.run(
+    childBirthYearSet({ person: 'iara', birthYear: 2016 }),
+    as,
+  )
+  expect(child.exitCode).toBe(0)
+  // L, and 12.
+  const [free, twelve] = ['tt9000101', 'tt9000104'] as const
+  await seen(engine, 'iara', free)
+  await seen(engine, 'iara', twelve)
+  const reply = await ask('historico', deviceToken, 'iara')
+  const films = ((await reply.json()) as HistoryView).items.map((i) => i.film)
+  expect(films).toContain(free)
+  expect(films).not.toContain(twelve)
+  const opened = await ask(`progresso?id=${twelve}`, deviceToken, 'iara')
+  expect(opened.status).toBe(403)
+  expect(await opened.json()).toEqual({ error: 'child_limit' })
+})
+
+test('the reads of a device in her profile are counted apart from the other ones', async () => {
+  const { ask, deviceToken, unlock } = await device(useFixture(), 1)
+  const token = await unlock()
+  expect((await ask('listas', deviceToken, 'iara')).status).toBe(200)
+  expect((await ask('listas', deviceToken, 'iara')).status).toBe(429)
+  expect((await ask('listas', token, 'bruno')).status).toBe(200)
+})

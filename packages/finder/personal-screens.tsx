@@ -1,7 +1,7 @@
 import { NotOpened } from './not-opened'
 import { listRead } from './app-openings'
 import { BlockScreen } from './feed-block'
-import { BackLink, ListRow, SectionTitle } from './page-parts'
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { backName, PAGE_NAMES } from './page-names'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { AccountSignIn, type SignInState } from './account-sign-in'
@@ -20,7 +20,7 @@ import { FavoritesScreen } from './favorites-screen'
 import { FindPeopleScreen } from './find-people-screen'
 import { FriendsSection } from './friends-screens'
 import { ListScreen, MyLists } from './personal-lists'
-import type { PageEvent } from './page-cache'
+import { personalKey, type PageEvent } from './page-cache'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { ImportScreen } from './import-screen'
 import { SiteLinks } from './site-links'
@@ -58,6 +58,9 @@ const NOTICES = {
   denied:
     'Uma Pessoa do Finder já tem esse e-mail. Reivindique-a no site e entre de novo.',
 }
+
+/** A profile of the Casa that has no Conta has no Amigos. */
+const NO_FRIENDS = 'Este perfil não tem Conta. Amigos é só para quem tem.'
 
 /** The screen a route opens over the tabs. */
 function RouteScreen({
@@ -300,6 +303,7 @@ export function PersonalArea({
   waiting = false,
   notice,
   friendsOnly,
+  opened = false,
   connect,
   account,
   openUrl,
@@ -319,6 +323,8 @@ export function PersonalArea({
   /** Why the browser's return did not sign her in. */
   notice?: string
   friendsOnly: boolean
+  /** Someone else's profile, which nobody signed in to here (#3680). */
+  opened?: boolean
   /** Connects the phone to a Casa, when it is in none (#3199). */
   connect?: () => void
   accountChanged: () => void
@@ -372,13 +378,13 @@ export function PersonalArea({
   useEffect(
     () =>
       listen?.((event) => {
-        if (event.kind === 'revoked' && event.key.startsWith('conta:'))
+        if (event.kind === 'revoked' && personalKey(event.key))
           setState({ kind: 'error' })
         if (event.kind === 'refused' && event.personal) {
           accountChanged()
           setState({ kind: 'out' })
         }
-        if (event.kind === 'fresh' && event.key.startsWith('conta:'))
+        if (event.kind === 'fresh' && personalKey(event.key))
           void read().then((next) =>
             setState((current) => (current.kind === 'in' ? next : current)),
           )
@@ -497,6 +503,7 @@ export function PersonalArea({
           initial={initial?.kind}
           leave={back}
           friendsOnly={friendsOnly}
+          opened={opened}
           connect={connect}
           account={account}
           state={state}
@@ -517,6 +524,7 @@ function SignedIn({
   initial,
   leave,
   friendsOnly,
+  opened,
   connect,
   account,
   state,
@@ -534,6 +542,7 @@ function SignedIn({
   change: (state: State) => void
   signOut: () => void
   friendsOnly: boolean
+  opened: boolean
   connect?: () => void
   backButton: ReactNode
   openTitle?: OpenTitle
@@ -562,8 +571,8 @@ function SignedIn({
       void signedInState(account, state.profile.profile.handle).then(change)
   }
   usePageBack(!!top, back)
-  if (top)
-    return (
+  if (top) {
+    const page = (
       <RouteScreen
         importedHistory={() => {
           setStack([{ kind: 'history' }])
@@ -580,6 +589,23 @@ function SignedIn({
           initial ? 'Você' : friendsOnly ? 'Amigos' : 'Sua Conta',
         )}
       />
+    )
+    // Sua Conta shows hers; anyone else has no such page here.
+    return opened && stack.length === 1 && initial ? (
+      <>
+        {page}
+        <PhoneEdits account={account} person={nav.me} />
+      </>
+    ) : (
+      page
+    )
+  }
+  if (friendsOnly && !state.profile.profile.memberSince)
+    return (
+      <>
+        <PageTitle>Amigos</PageTitle>
+        <Text className={body}>{NO_FRIENDS}</Text>
+      </>
     )
   if (friendsOnly)
     // A tab of its own: nothing is above it.
