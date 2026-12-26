@@ -88,12 +88,18 @@ export async function pauseWithSubtitles(video: Locator, position = 56) {
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
 }
 
-/** Detalhes (#2055), from the top bar, with "Dados técnicos" open (#3760). */
+/** Detalhes (#2055), from the top bar, with "Dados técnicos" opened by the
+ * keyboard (#3760): Space is not the player's pause there. */
 export async function openTechnical(page: Page) {
   await wholePlayer(page)
   await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
   const panel = page.getByRole('dialog', { name: 'Detalhes' })
-  await panel.getByText('Dados técnicos').click()
+  const paused = () =>
+    page.evaluate(() => document.querySelector('video')?.paused)
+  const before = await paused()
+  await panel.locator('summary').press('Space')
+  await expect(panel.locator('details')).toHaveAttribute('open')
+  expect(await paused()).toBe(before)
   return panel
 }
 

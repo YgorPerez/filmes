@@ -124,14 +124,13 @@ export const Closed: Story = {
   },
 }
 
-/** The keyboard opens it, and the player hears none of those keys. */
+/** Open. The keyboard opens it too: `openTechnical` in e2e/playback-steps.ts, with real keys. */
 export const Technical: Story = {
   play: async ({ canvasElement }) => {
     const panel = await open(canvasElement)
     const about = within(panel)
     const line = about.getByText('Dados técnicos').closest('summary')!
-    line.focus()
-    await userEvent.keyboard(' ')
+    await userEvent.click(line)
     await expect(about.getByText(FILE)).toBeVisible()
     await expect(about.getByText('Torrentio + MediaFusion')).toBeVisible()
     await expect(about.getByText('HEVC · DV · HDR10')).toBeVisible()
@@ -140,8 +139,7 @@ export const Technical: Story = {
     ).toBeVisible()
     // Twenty-five languages and a long file name wrap inside the panel.
     await expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth)
-    await expect(line).toHaveFocus()
-    await userEvent.keyboard('{Enter}')
+    await userEvent.click(line)
     await expect(about.getByText(FILE)).not.toBeVisible()
   },
 }
