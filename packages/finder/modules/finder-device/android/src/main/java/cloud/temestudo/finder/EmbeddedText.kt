@@ -120,11 +120,15 @@ private class ReadTracks(private val pace: (Long) -> Unit) : ExtractorOutput {
     )
 }
 
-/** Holds the reading to [speed] times the speed of play: a torrent is not fetched all at once. */
-private class Pacer(private val speed: Double, private val cancelled: () -> Boolean) {
-    private val began = System.nanoTime()
+/** Holds the reading to [speed] times the speed of play: a torrent is not fetched all at once. Stands still while it [waits]. */
+private class Pacer(private val speed: Double, private val cancelled: () -> Boolean, private val waits: () -> Boolean) {
+    private var began = System.nanoTime()
 
     fun pace(timeUs: Long) {
+        while (waits() && !cancelled()) {
+            Thread.sleep(WAIT_MS)
+            began += WAIT_MS * 1_000_000
+        }
         if (cancelled()) throw IOException("cancelled")
         if (speed.isInfinite() || timeUs <= 0) return
         val aheadMs = timeUs / 1000 / speed - (System.nanoTime() - began) / 1e6
@@ -137,9 +141,10 @@ private class Pacer(private val speed: Double, private val cancelled: () -> Bool
  * Matroska file, a read that failed or was [cancelled]).
  */
 internal fun embeddedText(
-    source: DataSource, uri: Uri, cancelled: () -> Boolean = { false }, speed: Double = SPEED
+    source: DataSource, uri: Uri, cancelled: () -> Boolean = { false }, speed: Double = SPEED,
+    waits: () -> Boolean = { false },
 ): Embedded? {
-    val pacer = Pacer(speed, cancelled)
+    val pacer = Pacer(speed, cancelled, waits)
     val output = ReadTracks(pacer::pace)
     val extractor = MatroskaExtractor(
         SubtitleParser.Factory.UNSUPPORTED,
@@ -179,3 +184,4 @@ private fun extracted(extractor: Extractor, output: ExtractorOutput, source: Dat
 
 /** Eight times the speed of play: the track of a two-hour film in a quarter of an hour. */
 private const val SPEED = 8.0
+private const val WAIT_MS = 200L
