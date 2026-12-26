@@ -2684,7 +2684,7 @@ function addonSource(
   }
 }
 
-/** The title's original languages, which `sourceAnswer` read for a profile
+/** The title's original languages, which `sourceAnswer` read, for a profile
  * that asks for the original (#2702); `original` alone when nobody knows. */
 const originalOf = ({ originalAudio: known }: Record<string, unknown>) =>
   strings(known) && known.length ? known : 'original'
@@ -3511,10 +3511,11 @@ async function sourceAnswer(
     recovery,
   )
 }
-/** The original languages of the title a play in the original asks for; none
- * when the Catálogo does not know them, and the order stays as it was. */
+/** The title's original languages, for any play: only one that asks for the
+ * original is ordered by them, and the card of a Fonte says "Dublado" by them
+ * (#3645). None when the Catálogo does not know them. */
 async function originals(engine: Engine, body: Record<string, unknown>) {
-  if (body.audio !== 'original' || typeof body.film !== 'string') return
+  if (typeof body.film !== 'string') return
   const read = await engine.run(originalLanguages(body.film))
   return read.exitCode === 0 && read.output.length ? read.output : undefined
 }
@@ -3862,6 +3863,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     // A listing names audio it advertises; only the device confirms a track.
     audioEvidence: stream.audio?.length ? ('advertised' as const) : undefined,
     ambiguousAudio: stream.ambiguousAudio,
+    assumedAudio: stream.assumedAudio,
     channels: stream.channels,
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
@@ -3887,8 +3889,10 @@ function playbackOptions(
   const sourceDetails = listed
     ? choices.map((c) => ({ ...sourceDetail(c), torrent: checked(c, body) }))
     : undefined
-  // The language "Áudio original" stands for, for the player's tracks (#2702).
-  const { originalAudio } = body
+  // The language "Áudio original" stands for, for the player's tracks (#2702),
+  // and what the list of sources says "Dublado" by (#3645).
+  const originalAudio =
+    listed || body.audio === 'original' ? body.originalAudio : undefined
   if (body.qualities !== true) return { sources, sourceDetails, originalAudio }
   const heights = choices.map((c) => c.resolution).filter(validResolution)
   return {

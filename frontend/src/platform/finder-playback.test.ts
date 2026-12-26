@@ -2187,6 +2187,17 @@ test("a profile that asks for the original audio gets a file in the title's own 
     torrent: { infoHash: original.infoHash },
     originalAudio: ['pt'],
   })
+  // Any profile is told it: "Dublado" depends on it (#3645). Only one that asks
+  // for the original has the files ordered by it.
+  const english = await post('resolver', {
+    ...request,
+    film: 'tt9000102',
+    audio: 'en',
+  })
+  expect(await english.json()).toMatchObject({
+    torrent: { infoHash: dub.infoHash },
+    originalAudio: ['pt'],
+  })
   // What the client claims never replaces what the Catálogo knows, and a
   // title without an original language keeps the order it had.
   const unknown = await post('resolver', {
@@ -3186,6 +3197,7 @@ test('refreshing a cached browser listing asks the addons again without opening 
   expect(listing).toEqual({
     sources: [1],
     sourceDetails: initial.sourceDetails,
+    originalAudio: ['pt'],
   })
   expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
 
