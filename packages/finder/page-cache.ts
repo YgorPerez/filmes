@@ -81,7 +81,9 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   pessoal: personalPage,
   // The TV's Para ver, as it opens.
   biblioteca: (body) =>
-    Object.keys(body ?? {}).every((key) => ['person', 'attendees'].includes(key)),
+    Object.keys(body ?? {}).every((key) =>
+      ['person', 'attendees'].includes(key),
+    ),
 }
 
 /** What the keys of `person`'s Para ver start with: the TV's, the phone's by

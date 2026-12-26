@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  neighbour,
+  relanding,
   shownToWatch,
   toWatchList,
   type ReadToWatch,
@@ -57,7 +57,7 @@ await test('a filter starts over, and the filters stay for the same profile alon
   list.place('b', 1)
   await list.choose({ situacao: 'comecados' })
   assert.deepEqual(asked.at(-1), [{ situacao: 'comecados' }, undefined])
-  assert.equal(list.at(), undefined)
+  assert.equal(list.now().landing, undefined)
   await list.open('ana', read)
   assert.deepEqual(list.now().fields, { situacao: 'comecados' })
   const opening = list.open('bia', read)
@@ -125,7 +125,7 @@ await test('a card leaves once its sheet closes, and the total goes down with it
     touched: { a: { removed: false }, b: { removed: false } },
   }
   const said = marks({ a: { seen: 8 }, b: { listed: false } })
-  const inSheet = shownToWatch(state, said, 'a')
+  const inSheet = shownToWatch({ ...state, open: 'a' }, said)
   assert.equal(shownIds(inSheet), 'acd')
   assert.equal(inSheet.films[0]?.seen, 8)
   const closed = shownToWatch(state, said)
@@ -139,7 +139,10 @@ await test('a card leaves once its sheet closes, and the total goes down with it
 await test('out of Continuar assistindo, a title of her list stays, started no more', () => {
   const started = { started: true, position: 60_000, lengthMs: 90_000 } as const
   const view: ToWatchView = {
-    films: [card('a', started), card('b', { ...started, watchlist: undefined })],
+    films: [
+      card('a', started),
+      card('b', { ...started, watchlist: undefined }),
+    ],
     total: 2,
     next: null,
   }
@@ -159,9 +162,11 @@ await test("the server's next answer settles what she did, and not what she does
   )
   late[0]?.(page('abcd'))
   await opening
-  list.touch('a')
+  list.sheet('a')
+  list.sheet()
   const renewed = list.renew()
-  list.touch('b')
+  list.sheet('b')
+  list.sheet()
   late[1]?.(page('abcd'))
   await renewed
   // Put back on her list from another page, `a` shows again.
@@ -169,11 +174,55 @@ await test("the server's next answer settles what she did, and not what she does
   assert.equal(shownIds(shownToWatch(list.now(), said)), 'acd')
 })
 
-await test('the remote goes to the card that took the place of the one that left', () => {
+await test('an answer that comes with a sheet open waits for it to close', async () => {
+  const list = toWatchList()
+  let titles = 'ab'
+  await list.open('ana', async () => page(titles))
+  list.sheet('a')
+  titles = 'b'
+  await list.renew()
+  assert.equal(idsOf(list), 'ab')
+  list.sheet()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(idsOf(list), 'b')
+})
+
+await test('the remote follows its card, or goes to the one that took its place', () => {
   const films = [{ id: 'a' }, { id: 'b' }]
-  assert.equal(neighbour(films, { id: 'x', index: 1 }), 'b')
-  assert.equal(neighbour(films, { id: 'x', index: 2 }), 'b')
-  assert.equal(neighbour(films, { id: 'a', index: 0 }), undefined)
-  assert.equal(neighbour(films, undefined), undefined)
-  assert.equal(neighbour([], { id: 'x', index: 0 }), undefined)
+  assert.deepEqual(relanding(films, { id: 'x', index: 1 }), {
+    id: 'b',
+    index: 1,
+  })
+  assert.deepEqual(relanding(films, { id: 'x', index: 2 }), {
+    id: 'b',
+    index: 1,
+  })
+  // Resumed, a title comes first in the order of the latest touched.
+  assert.deepEqual(relanding(films, { id: 'a', index: 7 }), {
+    id: 'a',
+    index: 0,
+  })
+  assert.equal(relanding(films, { id: 'a', index: 0 }), undefined)
+  assert.equal(relanding(films, undefined), undefined)
+  assert.equal(relanding([], { id: 'x', index: 0 })?.id, undefined)
+  assert.ok(relanding([], { id: 'x', index: 0 }))
+})
+
+await test('she comes back to the card she left, and other filters take no remote', async () => {
+  const list = toWatchList()
+  await list.open('ana', async () => page('ab'))
+  assert.deepEqual(list.now().landing, {})
+  list.landed()
+  list.place('b', 1)
+  list.leave()
+  await list.open('ana', async () => page('ab'))
+  assert.deepEqual(list.now().landing, { id: 'b' })
+  list.landed()
+  list.follow([{ id: 'a' }])
+  assert.deepEqual(list.now().landing, { id: 'a' })
+  await list.choose({ situacao: 'comecados' })
+  assert.equal(list.now().landing, undefined)
+  // The button she pressed leaves with the empty page.
+  await list.choose({}, true)
+  assert.deepEqual(list.now().landing, {})
 })

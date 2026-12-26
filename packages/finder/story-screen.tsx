@@ -7,7 +7,7 @@ import { ScrollView, View } from 'react-native'
 import { Brand, Navigation } from './cinema'
 import { pageFrame } from './page-frame'
 import { PageFrameContext } from './use-landing'
-import { deviceDestinations, type Destination } from './navigation'
+import { deviceDestinations, type DeviceDestination } from './navigation'
 import { PhoneTabs } from './phone-tabs'
 import { RailFace, type ProfileMenuSource } from './profile-menu-view'
 import { HOUSEHOLD } from './story-household'
@@ -62,7 +62,7 @@ export function ScreenFrame({
 }: {
   television: boolean
   /** Her tab, for a page in her shell; none for one outside it. */
-  tab?: Destination | 'search'
+  tab?: DeviceDestination | 'search'
   /** The logo over a page outside her shell. */
   brand?: boolean
   layout?: PageLayout

@@ -23,25 +23,36 @@ export type ToWatchState = {
   /** The cards whose sheet she opened, and whether she took each one out of
    * Continuar assistindo. The next answer of the server settles them. */
   touched: Readonly<Record<string, { removed: boolean }>>
+  /** The card whose sheet is open: it stays, whatever she says there. */
+  open?: string
+  /** Where the remote is about to land: on the card named, or on the first
+   * piece of the page. None once it is on a card. */
+  landing?: { id?: string }
 }
 
-const NOBODY: ToWatchState = { fields: {}, touched: {} }
+/** A page that opens: the remote goes to its first card. */
+export const OPENING: ToWatchState = { fields: {}, touched: {}, landing: {} }
 
 /** `a` with the page after it. A title that moved meanwhile stays where she
  * saw it first. */
 function joined(a: ToWatchView, b: ToWatchView): ToWatchView {
   const seen = new Set(a.films.map(({ id }) => id))
-  return { ...b, films: [...a.films, ...b.films.filter((f) => !seen.has(f.id))] }
+  return {
+    ...b,
+    films: [...a.films, ...b.films.filter((f) => !seen.has(f.id))],
+  }
 }
 
 export function toWatchList() {
-  let state = NOBODY
+  let state = OPENING
   let read: ReadToWatch | undefined
   /** The card she was on, and its place among the ones shown. */
   let at: { id: string; index: number } | undefined
   // An answer of an earlier turn is of other filters, of another profile, or
   // of before what she has just done.
   let turn = 0
+  /** An answer came with a sheet open, and could have closed it. */
+  let late = false
   const listeners = new Set<() => void>()
   const set = (next: ToWatchState) => {
     state = next
@@ -61,10 +72,12 @@ export function toWatchList() {
       while (mine === turn && next.next && next.films.length < count)
         next = joined(next, await ask(fields, next.next))
       if (mine !== turn) return
+      if (state.open !== undefined) return void (late = true)
       const same = JSON.stringify(next) === JSON.stringify(state.view)
       set({
         owner: state.owner,
         fields,
+        landing: state.landing,
         view: same ? state.view : next,
         // What she did in a sheet since is newer than this answer.
         touched: Object.fromEntries(
@@ -83,9 +96,13 @@ export function toWatchList() {
   }
 
   /** Other titles: nothing of the ones before stays. */
-  function start(owner: string | undefined, fields: ToWatchFields) {
+  function start(
+    owner: string | undefined,
+    fields: ToWatchFields,
+    landing?: ToWatchState['landing'],
+  ) {
     at = undefined
-    set({ owner, fields, touched: {} })
+    set({ owner, fields, touched: {}, landing })
     return renew()
   }
 
@@ -100,12 +117,15 @@ export function toWatchList() {
       read = reads
       return state.owner === owner && state.view
         ? renew()
-        : start(owner, state.owner === owner ? state.fields : {})
+        : start(owner, state.owner === owner ? state.fields : {}, {})
     },
     renew,
-    choose: (fields: ToWatchFields) => start(state.owner, fields),
+    /** Other filters or another order, where the remote stays on what she
+     * pressed, unless that leaves the page (`leaves`). */
+    choose: (fields: ToWatchFields, leaves = false) =>
+      start(state.owner, fields, leaves ? {} : undefined),
     /** Again from its skeleton. */
-    again: () => start(state.owner, state.fields),
+    again: () => start(state.owner, state.fields, {}),
     /** The page after the last one. One that did not come waits for her press
      * (`pressed`), not for the next step of the remote. */
     async next(pressed = false) {
@@ -124,10 +144,21 @@ export function toWatchList() {
         if (mine === turn) set({ ...state, more: 'failed' })
       }
     },
-    /** She opened the sheet of `id`. */
-    touch(id: string) {
-      if (!state.touched[id])
-        set({ ...state, touched: { ...state.touched, [id]: { removed: false } } })
+    /** The sheet of `id` opened, or, with none, the open one closed. */
+    sheet(id?: string) {
+      const { open: _, ...rest } = state
+      if (id === undefined) {
+        set(rest)
+        if (late) void renew()
+        late = false
+        return
+      }
+      const removed = !!state.touched[id]?.removed
+      set({
+        ...rest,
+        open: id,
+        touched: { ...state.touched, [id]: { removed } },
+      })
     },
     /** `id` is out of Continuar assistindo. */
     removed(id: string) {
@@ -137,13 +168,31 @@ export function toWatchList() {
     place(id?: string, index = 0) {
       at = id === undefined ? undefined : { id, index }
     },
-    at: () => at,
+    /** The cards as they stand now. The remote goes after its own when they
+     * changed under it. */
+    follow(films: readonly { id: string }[]) {
+      const next = relanding(films, at)
+      if (!next) return
+      at =
+        next.id === undefined ? undefined : { id: next.id, index: next.index }
+      set({ ...state, landing: { id: next.id } })
+    },
+    /** It is on a card: a list draws a card anew when she comes back near it,
+     * which would take the remote from where she is (#3473). */
+    landed(this: void) {
+      if (state.landing) set({ ...state, landing: undefined })
+    },
+    /** She leaves the page, and comes back to the card she was on. */
+    leave() {
+      const { open: _, ...rest } = state
+      set({ ...rest, landing: { id: at?.id } })
+    },
     /** Whoever was in left. */
     forget() {
       turn++
       read = undefined
       at = undefined
-      if (state !== NOBODY) set(NOBODY)
+      if (state !== OPENING) set(OPENING)
     },
   }
 }
@@ -156,13 +205,11 @@ export const TO_WATCH_ROW = 'para-ver'
 type Marks = Pick<CardMarks, 'film' | 'listed'>
 
 /** The cards as she has left them: one that left with what she did in its
- * sheet is out, while the sheet of `open` changes nothing on the page, so that
- * the same button brings it back. `changed` names what the server still has to
- * say. */
+ * sheet is out, but not while the sheet is open, so that the same button brings
+ * it back. `changed` names what the server still has to say. */
 export function shownToWatch(
-  { fields, touched, view }: Pick<ToWatchState, 'fields' | 'touched' | 'view'>,
+  { fields, touched, view, open }: ToWatchState,
   marks?: Marks,
-  open?: string,
 ) {
   const changed: string[] = []
   const films = (view?.films ?? []).flatMap((card): ToWatchCard[] => {
@@ -193,12 +240,17 @@ export function shownToWatch(
   }
 }
 
-/** The card the remote goes to when the one it was on leaves: the one that
- * took its place, or the last. None while hers is still there. */
-export function neighbour(
+/** Where the remote goes when the cards change under it: to its own card in
+ * its new place, or, once that one left, to the card that took its place, or
+ * the last. No `id` with no card left; nothing at all while hers is where it
+ * was. */
+export function relanding(
   films: readonly { id: string }[],
   at: { id: string; index: number } | undefined,
-): string | undefined {
-  if (!at || films.some(({ id }) => id === at.id)) return undefined
-  return films[Math.min(at.index, films.length - 1)]?.id
+): { id?: string; index: number } | undefined {
+  if (!at) return undefined
+  const own = films.findIndex(({ id }) => id === at.id)
+  if (own === at.index) return undefined
+  const index = own < 0 ? Math.min(at.index, films.length - 1) : own
+  return { id: films[index]?.id, index }
 }

@@ -60,7 +60,7 @@ void test('a new screen shows, over the shell she was in (#3470)', () => {
   assert.equal(shownAfter(shown, { kind: 'you', back: shelf }).shell, shelf)
 })
 
-void test('the phone has Amigos in every profile, and the TV has the search in its place (#3680)', () => {
+void test('the phone has Amigos in every profile, and the TV has the search and Para ver (#3680, #3684 over #3424)', () => {
   assert.deepEqual(
     deviceDestinations(false).map((item) => item.label),
     ['Início', 'Explorar', 'Sessões', 'Amigos', 'Você'],
@@ -68,10 +68,18 @@ void test('the phone has Amigos in every profile, and the TV has the search in i
   const tv = deviceDestinations(true)
   assert.deepEqual(
     tv.map((item) => item.label),
-    ['Início', 'Explorar', 'Sessões', 'Buscar', 'Você'],
+    ['Início', 'Explorar', 'Para ver', 'Sessões', 'Buscar', 'Você'],
   )
   assert.equal(screenTab({ kind: 'shelf', search: { query: '' } }), 'explore')
   assert.equal(screenTab({ kind: 'shelf' }), 'today')
+  // The phone opens Para ver from Você, where it has no tab of its own.
+  assert.equal(screenTab({ kind: 'toWatch' }), 'toWatch')
+  assert.equal(screenTab({ kind: 'toWatch', menu: { kind: 'menu' } }), 'you')
+})
+
+void test('Para ver leaves her shelves as what she did there left them (#3684)', () => {
+  const played = { ...shelf, played: true }
+  assert.equal(shellAfter(shelf, { kind: 'toWatch', back: played }), played)
 })
 
 void test('switching profiles drops the viewer before the new roster loads or fails', () => {

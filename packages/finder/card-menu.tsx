@@ -60,6 +60,8 @@ type CardMenuProps = {
   marks?: CardMarks
   /** The trailer in the TV's hero, which has no button (#3421). */
   trailers?: TrailerSwitch
+  /** Its sheet opened or closed, for a page a card may leave (#3684). */
+  sheet?: (open: boolean) => void
   /** The card. */
   children: (hold: Hold) => ReactNode
 }
@@ -86,7 +88,12 @@ function openers() {
   }
 }
 
-export function CardMenu({ dots = true, children, ...menu }: CardMenuProps) {
+export function CardMenu({
+  dots = true,
+  sheet,
+  children,
+  ...menu
+}: CardMenuProps) {
   const { film, tv } = menu
   const beside = dots && !tv
   const { held: heldOk } = use(HoldHintContext)
@@ -95,6 +102,7 @@ export function CardMenu({ dots = true, children, ...menu }: CardMenuProps) {
   const openFrom = (piece: 'card' | 'dots') => () => {
     opener.by(piece)
     setOpen(true)
+    sheet?.(true)
   }
   const hold = () => {
     heldOk()
@@ -103,6 +111,7 @@ export function CardMenu({ dots = true, children, ...menu }: CardMenuProps) {
   /** Back on what opened it, as the remote left it. */
   function close() {
     setOpen(false)
+    sheet?.(false)
     landFocus(tv, opener.node())
   }
   const more = (
@@ -182,7 +191,7 @@ export function More({ bare = false }: { bare?: boolean }) {
   )
 }
 
-type OptionsProps = Omit<CardMenuProps, 'dots' | 'children'> & {
+type OptionsProps = Omit<CardMenuProps, 'dots' | 'sheet' | 'children'> & {
   close: () => void
 }
 

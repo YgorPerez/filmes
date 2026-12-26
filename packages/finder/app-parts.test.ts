@@ -65,6 +65,7 @@ const KEPT = [
   'setUnanswered',
   'setViewingRevision',
   'skip',
+  'toWatch',
   'watch',
 ]
 
@@ -97,7 +98,15 @@ const SHOWS: Record<Page, Change[]> = {
   sessions: [],
   ask: [],
   session: ['cardWidth'],
-  you: ['waiting'],
+  toWatch: [
+    'household',
+    'marks',
+    'playback',
+    'posterSize',
+    'verifiedPerson',
+    'width',
+  ],
+  you: ['household', 'playback', 'verifiedPerson', 'waiting'],
   settings: ['verifiedPerson'],
   personal: ['inShell', 'verifiedPerson'],
   social: ['inShell', 'verifiedPerson'],
