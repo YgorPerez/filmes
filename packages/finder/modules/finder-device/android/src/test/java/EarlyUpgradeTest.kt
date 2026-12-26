@@ -252,7 +252,7 @@ class EarlyUpgradeTest {
         val viewing = playing(hd, fullHd.copy(n = 2), File(3, 2160))
         viewing.tap { it.contentDescription == "Opções" }
         viewing.tap { it.tag == "menu:Fonte" }
-        viewing.tap { it is Button && it.text.startsWith("Fonte 2") }
+        viewing.tap { it is SourceCardView && it.contentDescription.startsWith("1080p") }
         viewing.answer(answer(files[1]))
         idle()
         plays()
@@ -293,7 +293,7 @@ class EarlyUpgradeTest {
         assertEquals(1, viewing.asked.size)
         viewing.tap { it.contentDescription == "Opções" }
         viewing.tap { it.tag == "menu:Fonte" }
-        viewing.tap { it is Button && it.text.startsWith("Fonte 2") }
+        viewing.tap { it is SourceCardView && it.contentDescription.startsWith("1080p") }
         assertEquals(2, viewing.asked.size)
         val (first, then) = viewing.asked
         assertFalse(then.getBoolean("pickedQuality"))

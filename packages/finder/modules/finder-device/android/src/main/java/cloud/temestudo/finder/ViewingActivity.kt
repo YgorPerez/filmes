@@ -1009,12 +1009,19 @@ open class ViewingActivity : Activity() {
         resolve(titleId, number - 1, manual = true)
     }
 
+    /** Whom the cards of Fonte are for: the profile's languages, and the title's own. */
+    private fun listener(): Listener {
+        val original = prepared?.data?.optJSONArray("originalAudio")
+        return Listener(listOfNotNull(plan?.audioLanguage, plan?.fallbackAudioLanguage),
+            List(original?.length() ?: 0) { original!!.optString(it) })
+    }
+
     /** Opções (#2053), in the order the web shares (PlayerOptions, #2098). */
     private fun optionMenu(): List<MenuRow> {
         val online = download == null
         val details = prepared?.data?.optJSONArray("sourceDetails")
         val source = if (online && choices.isNotEmpty() && !arriving)
-            sourceSection(SourceDetail.of(details, choices), active, ::switchSource) else null
+            sourceSection(SourceDetail.of(details, choices), active, listener(), ::switchSource) else null
         val quality = if (online) qualitySection(qualityLimit) { cap ->
             overlay.panel.close()
             // The one already marked is a choice too: it stops the move of #3251, and "Até 4K" looks for more than plays (#3240).

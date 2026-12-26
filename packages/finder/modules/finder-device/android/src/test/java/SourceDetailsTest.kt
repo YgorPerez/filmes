@@ -77,33 +77,14 @@ class SourceDetailsTest {
         assertEquals(4, switched)
     }
 
-    @Test fun sourcesGroupByResolutionTheHighestFirstAndTheUnknownLast() {
-        val groups = sourceGroups(details, playing = 2)
-        assertEquals(listOf("4K", "1080p", "Outras"), groups.map { it.label })
-        val uhd = groups[0].rows.single()
-        assertEquals(listOf("Fonte 2", "HEVC", "DV · HDR10", "88,6 GB", "EN · PT-BR 7.1", "Torrentio + MediaFusion"), uhd.badges)
-        assertEquals(listOf("em reprodução"), uhd.notes)
-        val best = groups[1].rows.single()
-        assertEquals(listOf("Fonte 1", "H.264", "2,8 GB", "PT-BR · EN 5.1", "Torrentio"), best.badges)
-        assertEquals("A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.5.1.x264.DUAL-WWW.CINEFAROL.EXAMPLE.mkv", best.release)
-        assertEquals(listOf("recomendada"), best.notes)
-        // A source the server knows nothing of has its number.
-        assertEquals(listOf("Fonte 3"), groups[2].rows.single().badges)
-    }
-
     @Test fun theFonteRowSaysThePlayingSourceInShort() {
         assertEquals("Fonte 2 · 4K · HEVC · DV · 88,6 GB", sourceSummary(details.single { it.next == 2 }))
         assertEquals("Fonte 1 · 1080p · H.264 · 2,8 GB", sourceSummary(details.single { it.next == 1 }))
         assertEquals("Fonte 3", sourceSummary(details.single { it.next == 3 }))
     }
 
-    @Test fun manyAudioLanguagesAreCounted() {
-        val dubbed = SourceDetail.list(JSONArray("""[{"next":1,"audio":["pt","en","es","fr"]}]"""))
-        assertEquals(listOf("Fonte 1", "4 idiomas"), sourceGroups(dubbed, 1).single().rows.single().badges)
-    }
-
     @Test fun withoutDetailsTheSourcesAreTheirNumbers() {
-        assertEquals(listOf(listOf("Fonte 1"), listOf("Fonte 2")),
-            sourceGroups(SourceDetail.of(null, listOf(1, 2)), 1).single().rows.map { it.badges })
+        assertEquals(listOf("Fonte 1", "Fonte 2"),
+            sourceGroups(SourceDetail.of(null, listOf(1, 2)), 1, Listener(listOf("pt-BR"))).single().rows.map { it.card.quality })
     }
 }

@@ -22,22 +22,20 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 
 /**
- * One row of the side panel: a choice that is on or off, as the web's `PanelChoice`. [note] and
- * [flags] are lines under the label (a source's release; `recomendada`, drawn in the mark ink when
- * it is [lit]). A [section] heads the run of choices that share it (a resolution). A choice with a
- * [page] opens it over this one. An [unsure] one is grey, but can be picked: a language no source is
- * known to have (#3572).
+ * One row of the side panel: a choice that is on or off, as the web's `PanelChoice`. [note] is a
+ * line under the label. A [section] heads the run of choices that share it (a resolution). A choice
+ * with a [page] opens it over this one. One with a [card] is drawn as the card, and its label is not
+ * shown (#3646). An [unsure] one is grey, but can be picked: a language no source is known to have (#3572).
  */
 internal class PanelChoice(
     val label: String,
     val selected: Boolean,
     val note: String? = null,
-    val flags: List<String> = emptyList(),
-    val lit: String? = null,
     val section: String? = null,
     val enabled: Boolean = true,
     val page: PanelPage? = null,
     val unsure: Boolean = false,
+    val card: SourceCard? = null,
     val pick: () -> Unit
 )
 
@@ -635,20 +633,13 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
     }
 
-    /** The label, then the [PanelChoice.note] and the flags in a smaller size, each line under the label. */
+    /** The label, then the [PanelChoice.note] in a smaller size, under the label. */
     private fun rowText(choice: PanelChoice, check: String, indent: Int): CharSequence {
-        if (choice.note == null && choice.flags.isEmpty()) return check + choice.label
+        if (choice.note == null) return check + choice.label
         val text = SpannableStringBuilder(check + choice.label)
         val small = resources.getDimensionPixelSize(R.dimen.finder_text_body_m)
-        fun quiet(color: Int) = TextAppearanceSpan(null, 0, small, ColorStateList(arrayOf(press, focus, intArrayOf()),
-            intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), token(color))), null)
-        choice.note?.let { text.append("\n").append(it, quiet(R.color.finder_fg2), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-        if (choice.flags.isNotEmpty()) text.append("\n")
-        choice.flags.forEachIndexed { i, flag ->
-            if (i > 0) text.append(" · ", quiet(R.color.finder_fg), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            // The app's pick wears its light (DESIGN, Two Lights).
-            text.append(flag, quiet(if (flag == choice.lit) R.color.finder_mark_ink else R.color.finder_fg), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+        text.append("\n").append(choice.note, TextAppearanceSpan(null, 0, small, ink(R.color.finder_fg2), null),
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         if (indent > 0) {
             // Each \n starts a paragraph, whose first line would lose the margin.
             val below = text.indexOf("\n") + 1
@@ -658,7 +649,23 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         return text
     }
 
-    private fun row(choice: PanelChoice, id: String) = Button(context).apply {
+    /** A [color] on a row, dark while the row has the focus. */
+    private fun ink(color: Int) = ColorStateList(arrayOf(press, focus, intArrayOf()),
+        intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), token(color)))
+
+    private fun row(choice: PanelChoice, id: String): View = choice.card?.let { cardRow(choice, it, id) } ?: textRow(choice, id)
+
+    private fun cardRow(choice: PanelChoice, card: SourceCard, id: String) = SourceCardView(context, card, choice.selected, television, ::ink).apply {
+        tag = id
+        background = rowBackground(true)
+        setOnClickListener {
+            choice.pick()
+            refresh()
+        }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
+    }
+
+    private fun textRow(choice: PanelChoice, id: String) = Button(context).apply {
         tag = id
         isSelected = choice.selected
         isEnabled = choice.enabled
@@ -676,7 +683,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         val check = if (choice.selected) 0 else mark
         text = rowText(choice, if (choice.selected) "✓  " else "", if (choice.selected) mark else 0)
         setPadding(dp(16) + check, dp(8), dp(16), dp(8))
-        contentDescription = (listOfNotNull(choice.label, choice.note) + choice.flags).joinToString(", ") +
+        contentDescription = listOfNotNull(choice.label, choice.note).joinToString(", ") +
             (if (choice.selected) ", escolhido" else "") + if (choice.unsure) ", procurar uma fonte" else ""
         val on = intArrayOf(android.R.attr.state_selected)
         backgroundTintList = null
