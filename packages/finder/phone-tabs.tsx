@@ -9,7 +9,8 @@ type Items = ComponentProps<typeof Navigation>['items']
 
 const nowhere = () => undefined
 
-/** The tabs of a launch that only expects her shell, as it comes. */
+/** The tabs while her shell is only expected, at a launch or on the way to
+ * another profile, as it comes: every profile has the same ones (#3680). */
 export const launchTabs = ({ face }: LaunchShell, origin: string): Items =>
   deviceDestinations(false).map(({ id, label, icon }) => ({
     id,

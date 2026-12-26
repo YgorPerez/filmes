@@ -18,7 +18,7 @@ import { receiveFailures } from './failure-report.ts'
 import { homePlace } from './home-place.ts'
 import { phoneShell } from './launch-shell.ts'
 import { opening, shownAfter, type AppScreen } from './loading.ts'
-import { changeProfile } from './profile-change.ts'
+import { changeProfile, openedAs } from './profile-change.ts'
 import { exploreMemory, homeMemory, pageOwner } from './tab-pages.ts'
 
 const profile = (person: string, locked = false): Profile => ({
@@ -80,6 +80,8 @@ function app({
     snapshot: { key: 'explorar:{}' },
   }
   const asked: string[] = []
+  /** Who the device has as the last one. */
+  let last: string | undefined = 'ana'
   /** How the profiles are now, which only a new reading says. */
   const picker: ProfilesHome = { ...CASA, profiles: [ANA, LOCKED_IARA] }
   const inside: string[] = []
@@ -107,9 +109,11 @@ function app({
       explore.see(ownerOf(shown.screen), shown.screen as never)
   }
   const parts = {
-    client: finderClient(async (action) => {
+    client: finderClient(async (action, body) => {
       asked.push(action)
       if (action === refuses) throw refusal()
+      // As `LastViewers.save` does: who leaves is still the last one.
+      if (action === 'ultimo' && !body?.switching) last = String(body?.chooser)
       await device()
       return []
     }),
@@ -136,7 +140,7 @@ function app({
       home: ProfilesHome,
       viewers: Profile[],
       chooser: Profile,
-      { live }: { live: boolean },
+      { live, wanted }: { live: boolean; wanted: () => boolean },
     ) {
       inside.push(chooser.person)
       reads.push(live ? 'server' : 'kept')
@@ -146,7 +150,11 @@ function app({
         ...shelfScreen(chooser),
         profiles: home.profiles,
         viewers,
-        shelf: await answer.promise,
+        shelf: await openedAs(
+          () => answer.promise,
+          () => parts.client.remember(home.household, viewers, chooser),
+          { wanted },
+        ),
       }
     },
     recall: (person: string) => saved[person],
@@ -160,6 +168,7 @@ function app({
     asked,
     /** Who the device was told is in, in order. */
     inside,
+    last: () => last,
     /** Who answered for the shelves: the server, or the copy kept here. */
     reads,
     drawn,
@@ -395,6 +404,37 @@ for (const [when, saved] of [
     assert.deepEqual(page(), PICKER)
     assert.deepEqual(kept, NOTHING)
   })
+
+void test('only a profile that opened is the last one: not a refused one, nor one she gave up (#3671)', async () => {
+  const { to, last, answers } = app()
+  to('iara')
+  await settled()
+  assert.equal(last(), 'ana')
+  await answers('iara', refusal())
+  assert.equal(last(), 'ana')
+
+  to('iara')
+  await settled()
+  to('ana')
+  await settled()
+  await answers('iara', shelfOf('iara'))
+  assert.equal(last(), 'ana')
+  await answers('ana', shelfOf('ana'))
+
+  to('iara')
+  await settled()
+  await answers('iara', shelfOf('iara'))
+  assert.equal(last(), 'iara')
+})
+
+void test('with no connection her last shelves open her, with no newer ones too (#3671)', async (t) => {
+  offline(t)
+  const { to, last, answers } = app({ saved: { iara: shelfOf('iara antes') } })
+  to('iara')
+  await settled()
+  await answers('iara', new Error('offline'))
+  assert.equal(last(), 'iara')
+})
 
 void test('a PIN the device refuses the second time leads to the picker too (#3671)', async () => {
   const { to, page, inside } = app({

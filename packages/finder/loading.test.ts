@@ -13,6 +13,7 @@ import {
   pageOpening,
   homeReturn,
   keptAnswer,
+  nobodyIn,
 } from './loading.ts'
 
 const shelf: { kind: string; id?: string; back?: unknown } = {
@@ -126,6 +127,16 @@ void test('a page on its way lights the tab she tapped', () => {
     tab: 'you',
   })
   assert.equal(screenTab(next), 'you')
+})
+
+void test('on the way to another profile or to the picker nobody is in, and on the way to any other page she still is (#3671)', () => {
+  const from = { kind: 'shelf' }
+  assert.equal(nobodyIn(opening(from, { entering: true })), true)
+  assert.equal(nobodyIn(opening(from, { switching: true })), true)
+  assert.equal(nobodyIn(opening(from, { shape: 'film' })), false)
+  assert.equal(nobodyIn(opening(from, { shelves: true })), false)
+  assert.equal(nobodyIn(from), false)
+  assert.equal(nobodyIn({ kind: 'error' }), false)
 })
 
 void test('a page on its way keeps the tab of where she was by default', () => {

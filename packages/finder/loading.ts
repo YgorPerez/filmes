@@ -85,6 +85,12 @@ export function shellAfter<S extends Screen>(
   return shell
 }
 
+/** On the way to another profile or to the picker: whoever was in has left, and
+ * nothing of theirs stays under the wait (#3671). */
+export function nobodyIn(screen: Screen): boolean {
+  return screen.kind === 'start' && !!(screen.entering || screen.switching)
+}
+
 /** The screen she is on, with the shell behind it. */
 export type AppScreen<S> = { screen: S; shell?: S }
 

@@ -11,6 +11,7 @@ import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
 import { phoneShell } from './launch-shell'
+import { nobodyIn } from './loading'
 import { leaveByLink } from './household-leave'
 import { leavingAs } from './household-link-flow'
 import { HouseholdLinkScreen } from './household-link-screen'
@@ -27,7 +28,7 @@ import { launchTabs, PhoneTabs } from './phone-tabs'
 import { PlaybackTermsScreen } from './playback-terms-screen'
 import { Questions } from './questions'
 import { Routes, type FinderRoutes } from './phone-page'
-import { Transient } from './route-page'
+import { Transient, UnderPage } from './route-page'
 import { inShellPath } from './routes'
 import { TvBar } from './tv-bar'
 import { TvShell } from './tv-shell'
@@ -187,6 +188,7 @@ function Finder({ children }: { children: ReactNode }) {
     onItsWay: taken,
     framed: (screen: Screen, frame) => framed(pages, screen, frame),
     transient: transient || undefined,
+    nobody: nobodyIn(screen),
     inShell,
     chrome: {
       tabs: tabBar && (
@@ -280,6 +282,7 @@ function Finder({ children }: { children: ReactNode }) {
                 path={shownPath}
                 screen={screen}
                 beside={beside}
+                nobody={nobodyIn(screen)}
                 draw={(screen, frame) => framed(pages, screen, frame)}
                 menu={rail && menu}
                 offline={note}
@@ -287,7 +290,9 @@ function Finder({ children }: { children: ReactNode }) {
               />
             </HoldHintContext>
           )}
-          <Routes value={routes}>{children}</Routes>
+          <Routes value={routes}>
+            <UnderPage covered={!!transient && !inShell}>{children}</UnderPage>
+          </Routes>
           {transient && !inShell && <Transient>{transient}</Transient>}
         </View>
       </WaysOut>

@@ -194,7 +194,7 @@ function watchSheet(change: () => void) {
 }
 
 /** True on a phone held upright, out of fullscreen: the panel is a sheet. */
-function useSheet() {
+export function useSheet() {
   return useSyncExternalStore(
     watchSheet,
     () => matchMedia(PORTRAIT).matches && !document.fullscreenElement,
