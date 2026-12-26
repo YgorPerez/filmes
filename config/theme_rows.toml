@@ -1,0 +1,116 @@
+# As linhas de "Por tema" nos Parecidos de um título (#3842). Uma linha é uma
+# Tag própria do título, pelo rótulo dela em português (tag_labels.toml). Aqui
+# ficam os rótulos que não são tema e os que dizem o mesmo, conferidos à mão,
+# com as linhas de dez filmes do Catálogo real lidas, e comparados sem acento,
+# maiúscula nem o "s" do fim de cada palavra ("fantasma" e "fantasmas" já são
+# um só). As tags de prêmio e de lista saem pelo popular_tags.toml. Quantas
+# linhas e quantos títulos: [similar_themes] de weights.toml.
+
+# Grupos do tag_groups.toml que não são tema: um nome (no Tag Genome, a tag de
+# um diretor pega também filme que não é dele) e um tom.
+left_out_groups = ["names", "tone"]
+
+# Dos rótulos desses grupos, os que são um assunto e ficam.
+kept = [
+  "007", "comida", "de chorar", "Drácula", "fantasia sombria", "Frankenstein", "Godzilla", "gótico",
+  "humor negro", "James Bond", "Jesus", "Jesus Cristo", "nuclear", "Papai Noel", "político",
+  "Rei Arthur", "religioso", "Robin Hood", "Sherlock Holmes", "tempo de guerra",
+]
+
+# Os outros que não são tema: só elogiam, dão nota, falam da produção ou dizem
+# um tom. "Primeira Guerra" e "história dos EUA" são tema, mas o Tag Genome as
+# dá alto a filmes da Segunda Guerra e a Coração Valente.
+left_out = [
+  "3D", "70mm", "ação com efeitos digitais", "agridoce", "alto astral", "aquece o coração", "armas",
+  "arte", "assustador", "atuação", "baixo orçamento", "batalha longa", "bobo", "bobo e engraçado",
+  "CGI", "cheio de ação", "cinema de arte", "cinema independente", "clássico", "clássico cult",
+  "continuação", "cru", "cult", "design gráfico", "diálogos", "diversão boba", "drama",
+  "efeitos especiais", "espirituoso", "estrangeiro", "estreia na direção", "estupidez",
+  "ficção científica cult", "ficção científica inteligente", "filme cult", "filosófico",
+  "final fora do padrão", "final marcante", "fotografia", "franquia", "história",
+  "história dos EUA", "imaginação", "independente", "leve", "língua estrangeira", "meditativo",
+  "muito diálogo", "narrativa", "Neil Gaiman", "paisagens bonitas", "personagens complexos",
+  "perturbador", "prequel", "Primeira Guerra", "refilmagem", "reflexivo", "ritmo acelerado",
+  "romântico", "roteiro", "sem enredo", "série", "Sofia Coppola", "sombrio", "superprodução",
+  "tenso", "trama complicada", "trilha sonora", "trilha sonora marcante", "trilogia",
+  "Truman Capote",
+]
+
+# Cada grupo diz a mesma coisa: do grupo, só a mais própria do título vira
+# linha.
+same = [
+  ["Alemanha", "alemão"],
+  ["artes marciais", "kung fu", "lutas"],
+  ["Austrália", "australiano"],
+  ["Coreia", "Coreia do Sul", "coreano"],
+  ["doença mental", "loucura"],
+  ["Espanha", "espanhol"],
+  ["França", "francês"],
+  ["Inglaterra", "britânico"],
+  ["isolamento", "solidão"],
+  ["Itália", "italiano"],
+  ["Noruega", "norueguês"],
+  ["Rússia", "russo"],
+  ["Suécia", "sueco"],
+  ["computadores", "hackers"],
+  ["crianças", "família e crianças", "infância"],
+  ["futurista", "futuro"],
+  ["homem contra máquina", "inteligência artificial"],
+  ["Japão", "japonês"],
+  ["adaptação literária", "adaptado de livro", "baseado em livro"],
+  ["adaptado de quadrinhos", "baseado em quadrinhos", "quadrinhos"],
+  ["adaptação de videogame", "adaptado de videogame", "baseado em videogame"],
+  ["adolescência", "adolescentes", "amadurecimento", "autodescoberta", "filme adolescente", "juventude"],
+  ["alienígena", "contato alienígena", "primeiro contato"],
+  ["androide", "androides e ciborgues", "ciborgue", "robôs"],
+  ["animação por computador", "animado", "desenho animado"],
+  ["anos 80", "anos 1980"],
+  ["apocalipse", "fim do mundo", "pós-apocalíptico", "futuro pós-apocalíptico"],
+  ["apocalipse zumbi", "zumbis", "mortos-vivos"],
+  ["assalto", "assalto a banco"],
+  ["assassino", "assassinato"],
+  ["assassino de aluguel", "assassinos de aluguel"],
+  ["baseado em fatos", "baseado em fatos reais"],
+  ["biográfico", "cinebiografia"],
+  ["bruxaria", "bruxas"],
+  ["casa mal-assombrada", "assombração", "fantasma", "fantasmas e além", "história de fantasma"],
+  ["comédia romântica", "romance leve"],
+  ["comovente", "de chorar", "de partir o coração", "triste"],
+  ["conto de fadas", "contos de fadas"],
+  ["crime organizado", "máfia", "gângster", "gângsteres"],
+  ["demônio", "possessão", "possessão demoníaca", "exorcismo"],
+  ["detetive", "detetive particular", "investigação", "investigação policial"],
+  ["distopia", "futuro distópico"],
+  ["dragão", "dragões"],
+  ["engraçado", "hilário", "humor"],
+  ["espaço", "espaço sideral", "nave espacial", "viagem espacial", "astronautas"],
+  ["espionagem", "espiões", "agente secreto", "thriller de espionagem"],
+  ["família", "laços familiares", "relações familiares"],
+  ["feminismo", "feminista"],
+  ["filme de época", "drama de época"],
+  ["final com reviravolta", "final surpreendente", "reviravolta", "reviravoltas"],
+  ["fuga", "fugitivo", "em fuga"],
+  ["golpe elaborado", "golpista", "golpistas"],
+  ["onírico", "surreal", "surrealismo"],
+  ["horrores da guerra", "tempo de guerra"],
+  ["loop temporal", "paradoxo temporal", "viagem no tempo"],
+  ["magia", "mágica", "magos"],
+  ["melancolia", "melancólico"],
+  ["meloso", "sentimental"],
+  ["monstro", "filme de monstro"],
+  ["músico", "músicos", "banda"],
+  ["Natal", "Papai Noel"],
+  ["nazismo", "nazistas", "Alemanha nazista"],
+  ["neo-noir", "noir", "thriller noir"],
+  ["nostalgia", "nostálgico"],
+  ["paródia", "sátira"],
+  ["polícia", "policial", "policiais"],
+  ["prisão", "fuga da prisão"],
+  ["relação gay", "romance gay", "temática gay", "homossexualidade"],
+  ["road movie", "viagem de carro"],
+  ["sangrento", "sangue", "gore", "violento", "violência"],
+  ["serial killer", "psicopata"],
+  ["terror psicológico", "thriller psicológico", "psicológico"],
+  ["vício", "vício em drogas", "drogas"],
+  ["vingança", "justiceiro"],
+]

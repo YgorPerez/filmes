@@ -1,8 +1,9 @@
 import type { FilmPage } from '@filmes/engine'
 import type { TitleCard } from '@filmes/finder/title-card'
+import type { SimilarThemeRow } from '@filmes/finder/title-page'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { readSimilarTitles } from '#/content/film-page'
+import { readSimilarThemes, readSimilarTitles } from '#/content/film-page'
 import { homeSends } from './last-shelves'
 import { usePageClient } from './page-client'
 
@@ -15,6 +16,14 @@ export const similarQuery = (id: string, person: string | undefined) =>
   queryOptions({
     queryKey: ['parecidos', id, person ?? null],
     queryFn: (): Promise<TitleCard[]> => readSimilarTitles({ data: id }),
+  })
+
+/** The same ones in rows by theme (#3842). Under the key of the titles, so
+ * what makes them old makes these old too. */
+export const similarThemesQuery = (id: string, person: string | undefined) =>
+  queryOptions({
+    queryKey: [...similarQuery(id, person).queryKey, 'temas'],
+    queryFn: (): Promise<SimilarThemeRow[]> => readSimilarThemes({ data: id }),
   })
 
 /** A search engine that runs the page's code, by its user agent; the others
@@ -51,9 +60,14 @@ export function useSimilarTitles({ id, viewer }: FilmPage) {
   const query = similarQuery(id, viewer?.person)
   const enabled = useAsks(Boolean(viewer))
   const { data } = useQuery({ ...query, enabled }, client)
+  const { data: themes } = useQuery(
+    { ...similarThemesQuery(id, viewer?.person), enabled: !!data?.length },
+    client,
+  )
   const { queryKey } = query
   return {
     titles: data ?? [],
+    themes: themes ?? [],
     sends: viewer && {
       ...homeSends(client, viewer.person),
       // What she marks is on the cards already; the next page reads it.

@@ -97,6 +97,7 @@ const WAYS = {
     'readSearchCovers',
     'readTitleBundle',
     'readSimilarTitles',
+    'readSimilarThemes',
     'readFilmLists',
     'readPredictionBreakdown',
     'readNamePage',

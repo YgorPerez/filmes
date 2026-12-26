@@ -1,7 +1,7 @@
 import { brazilLine } from '@filmes/finder/release-dates'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
 import { withReleases, withSimilar } from './similar.fixture'
@@ -132,5 +132,36 @@ export const Parecidos: StoryObj<typeof FilmScreen> = {
     await expect(
       canvas.getByRole('link', { name: /^Cidade de Deus/ }),
     ).toHaveAccessibleName(/Já vi/)
+  },
+}
+
+/** "Por tema" (#3842): a row per theme, whose name opens Explorar. */
+export const ParecidosPorTema: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(FILM_PAGE)],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    await userEvent.click(
+      await canvas.findByRole('radio', { name: 'Por tema' }),
+    )
+    const row = canvas.getByRole('region', { name: 'Cidade pequena' })
+    await expect(
+      within(row).getByRole('link', { name: 'Cidade pequena' }),
+    ).toHaveAttribute('href', '/explorar?tag=small+town')
+    await expect(
+      within(row).getByRole('link', { name: /^Central do Brasil/ }),
+    ).toBeVisible()
+    await expect(canvas.getByRole('region', { name: 'Família' })).toBeVisible()
+  },
+}
+
+/** No theme has enough titles: the grid alone, with nothing to choose. */
+export const ParecidosSemTema: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(FILM_PAGE, [])],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    await expect(
+      canvas.getByRole('link', { name: /^Central do Brasil/ }),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('radio')).toBeNull()
   },
 }

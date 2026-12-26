@@ -515,6 +515,10 @@ _Evitar_: desejo, mood, preferência
 Uma tag que está entre as que mais distinguem o filme: no Tag Genome, pela relevância acima da média da tag; no MovieLens, pelos usuários que a deram ao filme. Só uma tag própria sustenta um Clima. A relevância sozinha não basta, porque quase todo filme muito votado tem relevância alta em quase tudo.
 _Evitar_: tag forte, tag principal
 
+**Linha por tema** [similar theme, `SimilarTheme`]:
+Os Parecidos de um título que têm em comum com ele uma Tag própria, na ordem do Parecido, sob o rótulo da tag em português ("Cidade pequena"). As linhas são a escolha "Por tema" da aba Parecidos.
+_Evitar_: categoria, prateleira, coleção
+
 **Tags do modelo** [model tags, `model_tags`, `tags_do_modelo`]:
 O tom de um filme que não tem genoma, lido do enredo da Wikipedia ou da sinopse do TMDB por subagentes do Claude Code, com a rubrica do #388. Cada tag traz uma confiança de 0 a 1. Entram no Clima e na Parecença como o genoma e tiram filme só com confiança alta (Veto por grupo, Nada de um Clima). Não são Fato nem Evidência: nenhuma linha do filme as cita. O motor nunca chama um modelo; o arquivo é gerado fora dele.
 _Evitar_: tags da IA, tags geradas

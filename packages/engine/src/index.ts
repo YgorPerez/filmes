@@ -253,6 +253,10 @@ export {
   type SimilarTitlesRequest,
 } from './recommendation/similar-titles.ts'
 export {
+  similarThemes,
+  type SimilarTheme,
+} from './recommendation/similar-themes.ts'
+export {
   type Attribution,
   TRAKT_ATTRIBUTION,
   type CreditSource,

@@ -124,6 +124,15 @@ export const readSimilarTitles = createServerFn({ method: 'GET' })
     return appSimilarTitles(data, context.owner?.person ?? null)
   })
 
+/** The same titles in rows by theme (#3842), read after them. */
+export const readSimilarThemes = createServerFn({ method: 'GET' })
+  .middleware([profileMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    const { appSimilarThemes } = await import('#/platform/film-page')
+    return appSimilarThemes(data, context.owner?.person ?? null)
+  })
+
 /** The link preview of a title (#1995) for `/entrar?voltar=` (`loginBack`):
  * read as a visitor, with no Conta; null out of the Catálogo. */
 export const readTitlePreview = createServerFn({ method: 'GET' })

@@ -25,8 +25,9 @@ import {
 import { weightsWith } from '../../../packages/engine/test/recommendation/support.ts'
 import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
 import { pairedDevice, pairedEpisodes, protectedPair } from '../../test/finder'
-import { similarCards } from './similar-titles'
+import { similarCards, similarThemeCards } from './similar-titles'
 import { foreignReleases, titlePage, titlePageOf } from './title-page'
+import type { SimilarThemeRow } from '@filmes/finder/title-page'
 import type { TitleCard } from '@filmes/finder/title-card'
 
 // The title page on the phone and the TV (#2153): `titulo` answers the
@@ -764,6 +765,44 @@ test('Parecidos on the app: the Parecido in its order, with what she saw marked 
   expect((await read('ana', WRITING_LETTERS)).status).toBe(400)
 })
 
+test('the Parecidos by theme are rows of cards, for who may open the title', async () => {
+  const fixture = useFixture()
+  // Three titles of the fixture share "family" with it, one at 0.6.
+  const vars = weightsWith(
+    fixture,
+    'min_relevance = 0.8\nmin_titles = 4',
+    'min_relevance = 0.6\nmin_titles = 3',
+  )
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...vars },
+  })
+  const read = (person: string, film: string) =>
+    api('titulo', deviceToken, { person, film, part: 'themes' })
+  const { themes } = (await (await read('bruno', WRITING_LETTERS)).json()) as {
+    themes: SimilarThemeRow[]
+  }
+  expect(
+    themes.map(({ tag, label, titles }) => [
+      tag,
+      label,
+      titles.map(({ title }) => title),
+    ]),
+  ).toEqual([
+    ['family', 'família', ['Tinta e Papel', 'Mesa de Domingo', 'Rascunho']],
+  ])
+  // A visitor of the site reads the same rows, with no one's marks.
+  const visitor = await similarThemeCards(engine, WRITING_LETTERS, null, {
+    log: () => {},
+  })
+  expect(visitor).toMatchObject([{ tag: 'family', label: 'família' }])
+  expect(await (await read('bruno', 'tt9000101')).json()).toEqual({
+    themes: [],
+  })
+  expect((await read('bruno', 'tt0000000')).status).toBe(404)
+  expect((await read('ana', WRITING_LETTERS)).status).toBe(400)
+})
+
 test('the dates of Brazil are on the page, and the other countries come apart (#3812)', async () => {
   const fixture = useFixture()
   const recorded = { ...fixture, vars: { ...fixture.vars, ...RECORDED } }
@@ -815,10 +854,12 @@ test('Parecidos keeps to what the age of a child allows', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useFixture())
   const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
   expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
-  const read = async (film: string) =>
-    api('titulo', deviceToken, { person: 'teo', film, part: 'similar' })
-  // Fronteira is R: neither it nor what is like it.
-  expect((await read('tt9000401')).status).toBe(404)
+  const read = async (film: string, part = 'similar') =>
+    api('titulo', deviceToken, { person: 'teo', film, part })
+  // Fronteira is R: neither it nor what is like it, nor its rows by theme or
+  // its dates.
+  for (const part of ['similar', 'themes', 'releases'])
+    expect((await read('tt9000401', part)).status).toBe(404)
   const all = (await similarCards(engine, 'tt9000104', 'teo', {
     log: () => {},
   })) as TitleCard[]

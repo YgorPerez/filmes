@@ -58,7 +58,9 @@ const mostSimilar = (
     }),
   )
 
-const computeSimilarTitles = ({
+/** Every title kept as most like `film`, in the Parecido's order, without
+ * what a Veto of hers removes: what each view of the tab starts from. */
+export const keptSimilar = ({
   film,
   viewer,
 }: SimilarTitlesRequest): Effect.Effect<
@@ -92,16 +94,16 @@ const computeSimilarTitles = ({
           similar,
           weights,
         )
-        return [...remaining.values()]
-          .slice(0, SHOWN)
-          .map(({ id, title, year, imdbRating, kind, anime }) => ({
+        return [...remaining.values()].map(
+          ({ id, title, year, imdbRating, kind, anime }) => ({
             id,
             title,
             year,
             imdbRating,
             kind,
             ...animeOf({ anime }),
-          }))
+          }),
+        )
       }),
     )
   })
@@ -113,5 +115,5 @@ export const similarTitles = (request: SimilarTitlesRequest) =>
     'similarTitles',
     request,
     { perViewer: true, scope: { viewer: true } },
-    computeSimilarTitles(request),
+    Effect.map(keptSimilar(request), (titles) => titles.slice(0, SHOWN)),
   )
