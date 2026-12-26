@@ -6,7 +6,7 @@ import type {
   PanelSection,
 } from './remote-panels'
 
-// The TV that answers for its panels in the remotes' stories (#3765), with
+// The TV that answers for its panels in the remotes' stories (#3765, #3766), with
 // what a player with 60 subtitles says of them (`PlayerPanel.kt`).
 
 /** A row, and what it does: another page, or a pick. */
@@ -40,7 +40,8 @@ const SOURCES = [
   { quality: '720p', size: '1,8 GB', channels: 'estéreo' },
 ] satisfies Partial<NonNullable<PanelRow['card']>>[]
 
-function pages() {
+/** `direct`: the TV hands the sound on without decoding it. */
+function pages(direct = false) {
   const now = {
     voice: 'Inglês',
     subtitle: 'Português 1',
@@ -48,8 +49,23 @@ function pages() {
     height: 8,
     look: 'Padrão',
     quality: 'Automática',
+    season: 1,
+    episode: 'T1E2 · Plataforma 2',
+    speed: 'Normal',
+    picture: 'Ajustar',
+    film: 100,
+    reported: false,
   }
-  const pick = (what: 'voice' | 'subtitle' | 'look' | 'quality') =>
+  const pick = (
+    what:
+      | 'voice'
+      | 'subtitle'
+      | 'look'
+      | 'quality'
+      | 'speed'
+      | 'picture'
+      | 'episode',
+  ) =>
     function line(label: string, more: Partial<Line> = {}): Line {
       return {
         label,
@@ -126,7 +142,186 @@ function pages() {
       })),
     },
   ]
+  const technical = (): Section[] => [
+    {
+      title: 'Dados técnicos',
+      facts: [
+        {
+          label: 'Fonte',
+          value: 'Fonte 2',
+          notes: ['no lugar de uma fonte que não abriu'],
+        },
+        {
+          label: 'Arquivo',
+          value: 'Estacao.Norte.S01E02.1080p.WEB-DL.DDP5.1.H.264-FAROL.mkv',
+          kind: 'file',
+        },
+        { label: 'Vídeo', value: 'H.264' },
+        { label: 'Idiomas', value: 'Inglês, português e espanhol latino' },
+        { label: 'Voz', value: 'Inglês · 5.1' },
+        { label: 'Legenda', value: 'Português 1' },
+      ],
+    },
+  ]
+  const speed = (): Section[] => [
+    {
+      title: 'Velocidade',
+      rows: ['0,75×', 'Normal', '1,25×', '1,5×', '2×'].map((label) =>
+        pick('speed')(label),
+      ),
+    },
+  ]
+  const picture = (): Section[] => [
+    {
+      title: 'Imagem',
+      rows: ['Ajustar', 'Preencher', 'Esticar'].map((label) =>
+        pick('picture')(label),
+      ),
+    },
+  ]
+  const film = (): Section[] => [
+    {
+      title: 'Volume do filme',
+      slider: {
+        name: 'Volume do filme',
+        min: 0,
+        max: 200,
+        step: 10,
+        value: now.film,
+        said: now.film + '%',
+        move: (value) => (now.film = value),
+      },
+      under: [
+        { label: 'Mudo', pick: () => (now.film = 0) },
+        { label: 'Voltar a 100%', pick: () => (now.film = 100) },
+      ],
+    },
+  ]
+  const undecoded = (): Section[] => [
+    {
+      title: 'Volume do filme',
+      note: 'O som vai direto para a soundbar ou o receiver. Mude o volume por lá.',
+    },
+  ]
+  const report = (): Section[] =>
+    now.reported
+      ? [{ title: 'Relatar problema', note: 'Problema enviado. Obrigado!' }]
+      : [
+          {
+            title: 'Relatar problema',
+            note: 'Mande o que está acontecendo agora, para a gente repetir e consertar.',
+          },
+          {
+            title: 'O que vai junto',
+            facts: [
+              { label: 'Título', value: 'Estação Norte' },
+              { label: 'O quê', value: 'Reprodução' },
+              { label: 'Posição', value: '25:20' },
+              { label: 'Legenda', value: 'Português 1' },
+              { label: 'Aparelho', value: 'TV · Smart TV Pro' },
+            ],
+            rows: [
+              page(
+                'Arquivo e últimos passos',
+                'Arquivo e últimos passos',
+                () => [
+                  {
+                    title: 'Arquivo e últimos passos',
+                    facts: [
+                      { label: 'Nome', value: 'Estacao.Norte.S01E02.mkv' },
+                      { value: '1,5 s antes · start' },
+                    ],
+                  },
+                ],
+              ),
+            ],
+          },
+          {
+            title: '',
+            note: 'Vai com a sua Conta, se você entrou com uma. Só a administração lê, e some em 30 dias.',
+            rows: [{ label: 'Enviar', pick: () => (now.reported = true) }],
+          },
+        ]
   return {
+    episodes: {
+      title: 'Episódios',
+      sections: () => [
+        {
+          title: 'Episódios',
+          stepper: {
+            value: 'Temporada ' + now.season,
+            less: '‹',
+            more: '›',
+            lessSpoken: 'Temporada anterior',
+            moreSpoken: 'Próxima temporada',
+            move: (by) =>
+              (now.season = Math.min(3, Math.max(1, now.season + by))),
+          },
+        },
+        {
+          title: 'Episódios',
+          rows: Array.from({ length: 8 }, (_, at) =>
+            pick('episode')(`T${now.season}E${at + 1} · Plataforma ${at + 1}`, {
+              disabled: now.season === 3 && at > 4 ? true : undefined,
+            }),
+          ),
+        },
+      ],
+    },
+    details: {
+      title: 'Detalhes',
+      sections: () => [
+        {
+          title: 'Detalhes',
+          facts: [
+            { value: 'Estação Norte', kind: 'title' },
+            { value: 'T1E2 · Plataforma 2', kind: 'subtitle' },
+            { value: '2015 · 52 min · Drama', kind: 'quiet', seal: '14' },
+            {
+              value:
+                'Numa estação de trem que ninguém mais usa, uma controladora encontra um horário que não está em tabela nenhuma.',
+            },
+            {
+              value: 'Nota prevista: 4,5 de 5 estrelas · IMDb 7,8',
+              marked: 'Nota prevista: 4,5 de 5 estrelas'.length,
+            },
+            { label: 'Direção', value: 'Lia Prado' },
+            { label: 'Elenco', value: 'Noa Vidal, Rui Sá, Bia Melo' },
+          ],
+        },
+        {
+          title: 'Em reprodução',
+          card: {
+            quality: '1080p',
+            size: '4,1 GB',
+            channels: '5.1',
+            languages: [EN, PT, LAT],
+            notes: [],
+            spoken: '1080p, 4,1 GB, áudio em inglês, 5.1',
+          },
+          rows: [page('Dados técnicos', 'Dados técnicos', technical)],
+        },
+      ],
+    },
+    options: {
+      title: 'Opções',
+      sections: () => [
+        {
+          title: 'Opções',
+          rows: [
+            { ...page('Velocidade', 'Velocidade', speed), note: now.speed },
+            { ...page('Imagem', 'Imagem', picture), note: now.picture },
+            {
+              ...page('Volume do filme', 'Volume do filme', () =>
+                direct ? undecoded() : film(),
+              ),
+              note: direct ? undefined : now.film + '%',
+            },
+            page('Relatar problema', 'Relatar problema', report),
+          ],
+        },
+      ],
+    },
     voice: {
       title: 'Voz',
       sections: () => [
@@ -193,8 +388,8 @@ function pages() {
 }
 
 /** What `ask` sends to that TV; `say` hears each answer. */
-export function tvPanels(say: (frame: PanelFrame) => void) {
-  const all: Record<string, Page> = pages()
+export function tvPanels(say: (frame: PanelFrame) => void, direct?: boolean) {
+  const all: Record<string, Page> = pages(direct)
   let stack: Page[] = []
   let sample = 0
   let does: ((ask: { by?: number; value?: number }) => void)[] = []

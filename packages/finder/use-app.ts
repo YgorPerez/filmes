@@ -1502,10 +1502,14 @@ export function useApp() {
     openHousehold,
     openPlace,
     openSearch,
-    /** A row of a Histórico opens its title once her shelves are behind it;
+    /** A row of a Histórico, or the TV's remote, opens its title once her shelves are behind it;
      * Back returns to `from`. */
-    openTitleFrom: (from: ShelfScreen['from'], id: string) => {
-      if (shelfShell) openTitle(shelfShell, id, from)
+    openTitleFrom: (
+      from: ShelfScreen['from'],
+      id: string,
+      lookupCode?: string,
+    ) => {
+      if (shelfShell) openTitle(shelfShell, id, from, lookupCode)
     },
     profileSettings,
     report,

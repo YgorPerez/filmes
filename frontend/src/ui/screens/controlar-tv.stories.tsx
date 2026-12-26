@@ -60,8 +60,12 @@ const show: RemoteTitle = {
 function Live({
   frame = playing,
   silent = false,
+  direct,
   ...props
-}: ComponentProps<typeof TvRemoteView> & { silent?: boolean }) {
+}: ComponentProps<typeof TvRemoteView> & {
+  silent?: boolean
+  direct?: boolean
+}) {
   const [remote] = useState(() => {
     const controller = liveController((message) => {
       sent(message)
@@ -71,7 +75,7 @@ function Live({
     return controller
   })
   const [panel, setPanel] = useState<PanelFrame>()
-  const [answers] = useState(() => tvPanels(setPanel))
+  const [answers] = useState(() => tvPanels(setPanel, direct))
   function ask(message: PanelAsk) {
     sent(message)
     answers(message)
@@ -342,10 +346,14 @@ export const Faces: Story = {
   },
 }
 
-/** A TV that opens its panels here (#3765). */
+/** A TV that opens its panels here (#3765, #3766). */
 const panels: Story = {
   ...live,
   args: { title: film, frame: playing, accepts: TV_ACCEPTS },
+}
+const series: Story = {
+  ...live,
+  args: { title: show, frame: episode, accepts: TV_ACCEPTS },
 }
 const row = (name: string | RegExp) =>
   within(document.body).findByRole('button', { name })
@@ -427,6 +435,140 @@ export const Quality: Story = {
     await expect(await row('720p, 1,8 GB · só em inglês')).toBeVisible()
     await userEvent.click(await row(/^Ver todas as fontes/))
     await expect(await row('1080p, 4,1 GB')).toBeVisible()
+  },
+}
+
+/** The Temporada, then the episode in it: the TV plays it. */
+export const Episodes: Story = {
+  ...series,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Episódios' }))
+    await expect(await row('T1E2 · Plataforma 2')).toHaveFocus()
+    await userEvent.click(await row('Próxima temporada'))
+    await userEvent.click(await row('T2E1 · Plataforma 1'))
+    await expect(sent.mock.calls).toEqual([
+      [{ type: 'panel', name: 'episodes', do: 'open' }],
+      [
+        {
+          type: 'panel',
+          name: 'episodes',
+          do: 'take',
+          sample: 1,
+          row: 0,
+          by: 1,
+        },
+      ],
+      [{ type: 'panel', name: 'episodes', do: 'take', sample: 1, row: 1 }],
+    ])
+  },
+}
+
+/** Detalhes as the player has it, and the way to the title's page. */
+export const Details: Story = {
+  ...series,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Detalhes' }))
+    const page = within(await within(document.body).findByRole('dialog'))
+    await expect(
+      await page.findByRole('link', { name: 'Ver mais detalhes' }),
+    ).toHaveAttribute('href', '/serie/tt9050701')
+    await expect(page.getByRole('img', { name: /14/ })).toBeVisible()
+    await expect(
+      page.getByText('1080p, 4,1 GB, áudio em inglês, 5.1'),
+    ).toBeInTheDocument()
+  },
+}
+
+export const TechnicalDetails: Story = {
+  ...series,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Detalhes' }))
+    await userEvent.click(await row(/^Dados técnicos/))
+    const page = within(await within(document.body).findByRole('dialog'))
+    await expect(
+      await page.findByText('no lugar de uma fonte que não abriu'),
+    ).toBeVisible()
+    await expect(page.queryByRole('link')).toBeNull()
+  },
+}
+
+export const Options: Story = {
+  ...panels,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByRole('button', { name: 'Episódios' })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Opções' }))
+    await userEvent.click(await row(/^Velocidade/))
+    await userEvent.click(await row('1,5×'))
+    await userEvent.click(await row('Voltar a Opções'))
+    await expect(
+      within(await row(/^Velocidade/)).getByText('1,5×'),
+    ).toBeVisible()
+  },
+}
+
+export const FilmVolume: Story = {
+  ...panels,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Opções' }))
+    await userEvent.click(await row(/^Volume do filme/))
+    await userEvent.click(await row('Mudo'))
+    const slider = within(document.body).getByRole('slider', {
+      name: 'Volume do filme',
+    })
+    await waitFor(() => expect(slider).toHaveValue('0'))
+    await userEvent.click(await row('Voltar a 100%'))
+    await waitFor(() => expect(slider).toHaveValue('100'))
+  },
+}
+
+export const FilmVolumeDirect: Story = {
+  ...panels,
+  render: (args) => <Live {...args} direct />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Opções' }))
+    await userEvent.click(await row(/^Volume do filme/))
+    await expect(
+      await within(document.body).findByText(/^O som vai direto/),
+    ).toBeVisible()
+  },
+}
+
+const toReport: Story['play'] = async ({ canvas, userEvent }) => {
+  await userEvent.click(canvas.getByRole('button', { name: 'Opções' }))
+  await userEvent.click(await row(/^Relatar problema/))
+  await expect(await row('Enviar')).toBeVisible()
+}
+export const Report: Story = { ...series, play: toReport }
+
+export const ReportSent: Story = {
+  ...series,
+  play: async (context) => {
+    await toReport?.(context)
+    await context.userEvent.click(await row('Enviar'))
+    await expect(
+      await within(document.body).findByText('Problema enviado. Obrigado!'),
+    ).toBeVisible()
+  },
+}
+
+/** The mark the TV's player offers, over the picture or beside the words. */
+export const SkipIntro: Story = {
+  ...live,
+  args: {
+    title: show,
+    accepts: TV_ACCEPTS,
+    frame: {
+      ...episode,
+      skip: { label: 'Pular abertura', to: 1_600_000 },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Pular abertura' }),
+    )
+    await expect(sent.mock.calls).toEqual([
+      [{ type: 'seek', nonce: 'a', position: 1_600_000 }],
+    ])
   },
 }
 

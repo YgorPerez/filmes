@@ -5,6 +5,7 @@ import {
   useState,
   type ChangeEvent,
   type ComponentProps,
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
 } from 'react'
@@ -25,6 +26,8 @@ import {
 import {
   episodeOf,
   playingOn,
+  skipStep,
+  titlePage,
   type RemoteTitle,
 } from '@filmes/finder/remote-control'
 import {
@@ -36,7 +39,7 @@ import { barClock, seekText } from '@filmes/finder/seek-drag'
 import type { RemotePanelLink } from '@filmes/finder/use-remote-panel'
 import { Button } from './ds/button'
 import { cx } from './ds/cx'
-import { Icon } from './ds/icons'
+import { Icon, InlineIcon } from './ds/icons'
 // The remote loads on demand already, so it takes the sheet's own module.
 import Sheet from './ds/sheet-dialog'
 import { TmdbImage } from './ds/tmdb-image'
@@ -277,14 +280,28 @@ const PANEL_ICONS: Record<PanelName | List['icon'], ReactNode> = {
     </svg>
   ),
   source: <Icon name="list" size={24} />,
+  episodes: <Icon name="list" size={24} />,
+  details: <InlineIcon name="info" />,
+  // Material Icons "settings" (Apache-2.0), the app's. The player's gear would
+  // be a file of its own, for the two pages that share it.
+  options: (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z" />
+    </svg>
+  ),
 }
+
+/** Six buttons that do not fit in one row make two of three. */
+const THREE = { flexBasis: 'calc((25rem - 100%) * 999)', maxWidth: '33.3%' }
 
 /** What opens a panel: the player's icon over its name. */
 const PanelButton = ({
   icon,
   label,
   press,
+  style,
 }: {
+  style?: CSSProperties
   icon: keyof typeof PANEL_ICONS
   label: string
   press: () => void
@@ -292,6 +309,7 @@ const PanelButton = ({
   <button
     type="button"
     aria-haspopup="dialog"
+    style={style}
     onClick={press}
     className={cx(
       FOCUS,
@@ -309,12 +327,15 @@ function Panels({
   playing,
   playback,
   panel,
-}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel'>) {
+  title,
+}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel' | 'title'>) {
   const [opened, open] = useState<List['icon']>()
   const { ask, lists } = panelButtons(playing, playback, panel.accepts)
   // Gone once the next episode counts down.
   const list = lists.find(({ icon }) => icon === opened)
   const close = () => open(undefined)
+  const page = titlePage(playing, title)
+  const more = page && (page.show ? '/serie/' : '/filme/') + page.id
   return (
     <>
       <div className="remote-low mx-auto flex w-full max-w-md flex-wrap">
@@ -324,6 +345,7 @@ function Panels({
             icon={name}
             label={label}
             press={() => panel.open(name)}
+            style={ask.length > 5 ? THREE : undefined}
           />
         ))}
         {lists.map(({ icon, label }) => (
@@ -338,6 +360,8 @@ function Panels({
       <RemotePanel
         label={ask.find(({ name }) => name === panel.name)?.label}
         link={panel}
+        // Ver na TV leaves the remote on the title's own page.
+        more={more === location.pathname ? undefined : more}
       />
       <Sheet
         open={!!list}
@@ -395,6 +419,23 @@ const Shade = () => (
     />
   </div>
 )
+
+/** Pular abertura, and the other marks the TV's player offers. */
+function Skip({
+  playing,
+  playback,
+}: Pick<RemotePlayerProps, 'playing' | 'playback'>) {
+  const skip = skipStep(playing, playback)
+  return (
+    <div role="status">
+      {skip && (
+        <Button variant="secondary" onClick={skip.run}>
+          {skip.label}
+        </Button>
+      )}
+    </div>
+  )
+}
 
 /** The title's wide picture on a plain ground, which is all there is without
  * one. */
@@ -461,9 +502,22 @@ export function RemotePlayer({ tv, title, ...player }: RemotePlayerProps) {
     >
       <Picture title={title} />
       <div className="relative flex grow flex-col gap-3 p-3">
-        <Words tv={tv} playing={player.playing} title={title} />
+        {/* Over the picture, or beside the words with the controls over it:
+            it moves none of them. */}
+        <div
+          className="remote-foot absolute right-3 pb-3"
+          style={{ bottom: '100%' }}
+        >
+          <Skip {...player} />
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <Words tv={tv} playing={player.playing} title={title} />
+          <div className="remote-top hidden shrink-0">
+            <Skip {...player} />
+          </div>
+        </div>
         <Controls {...player} />
-        <Panels {...player} />
+        <Panels {...player} title={title} />
       </div>
     </section>
   )

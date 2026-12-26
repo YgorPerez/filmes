@@ -14,14 +14,17 @@ import { RING } from './focus-ring'
 import { Image } from './image'
 import {
   aimedWords,
+  inkOf,
   rowWords,
   sectionKey,
   type OpenPanel,
+  type PanelFact,
   type PanelRow,
   type PanelSection,
   type PanelSlider,
   type PanelStepper,
 } from './remote-panels'
+import { TITLE_PAGE } from './title-page'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Skeleton } from './ui/skeleton'
@@ -284,8 +287,51 @@ function Slider({ slider, take }: { slider: PanelSlider; take: Take }) {
   )
 }
 
+const FACTS = {
+  title: { variant: 'h2' },
+  subtitle: { variant: 'h3' },
+  quiet: { className: 'text-fg-2' },
+  file: {},
+} as const
+
+/** A line of Detalhes: its label over its value, and its notes under. */
+function Fact({ fact }: { fact: PanelFact }) {
+  const { value, label, notes = [], kind = 'file', seal } = fact
+  const [marked, rest] = inkOf(fact)
+  return (
+    <View accessible className="gap-0.5">
+      {label && <Text variant="small">{label}</Text>}
+      <View className="flex-row flex-wrap items-center gap-x-2">
+        {value !== '' && (
+          <Text role={undefined} {...FACTS[kind]}>
+            {marked && <Text className="text-mark-ink">{marked}</Text>}
+            {rest}
+          </Text>
+        )}
+        {seal && (
+          <Text
+            accessibilityLabel={TITLE_PAGE.rating(seal)}
+            className="rounded-xs border border-line px-1.5"
+          >
+            {seal}
+          </Text>
+        )}
+      </View>
+      {notes.map((note) => (
+        <Text key={note} variant="small">
+          {note}
+        </Text>
+      ))}
+    </View>
+  )
+}
+
+const Facts = ({ facts = [] }: Pick<PanelSection, 'facts'>) =>
+  // Two steps of a report can say the same.
+  facts.map((fact, at) => <Fact key={`${at} ${fact.label}`} fact={fact} />)
+
 function Section({
-  section: { title, note, rows, credit, slider, under, stepper },
+  section: { title, note, facts, card, rows, credit, slider, under, stepper },
   named,
   take,
 }: {
@@ -301,7 +347,22 @@ function Section({
           {title}
         </Text>
       )}
-      {note && <Text className="text-fg-2">{note}</Text>}
+      {note && (
+        // A report says here whether it went.
+        <Text accessibilityLiveRegion="polite" className="text-fg-2">
+          {note}
+        </Text>
+      )}
+      <Facts facts={facts} />
+      {card && (
+        <View
+          accessible
+          accessibilityLabel={card.spoken}
+          className="flex-row rounded-md border border-line p-3"
+        >
+          <Card card={card} />
+        </View>
+      )}
       <Rows rows={rows} take={take} />
       {credit && (
         <Pressable
@@ -350,11 +411,14 @@ const Waiting = () => (
 export function RemotePanel({
   label,
   link: { panel, back, close, take },
+  more,
   beside,
 }: {
   /** None while no panel is open. */
   label?: string
   link: RemotePanelLink
+  /** Opens the title's page on this phone, from Detalhes. */
+  more?: () => void
   /** A phone lying down. */
   beside: boolean
 }) {
@@ -389,6 +453,11 @@ export function RemotePanel({
           contentContainerClassName="gap-group px-gutter pb-gutter pt-2"
         >
           {panel ? <Sections panel={panel} take={take} /> : <Waiting />}
+          {more && panel?.name === 'details' && under === undefined && (
+            <Button onPress={more} className="items-center">
+              <Text>Ver mais detalhes</Text>
+            </Button>
+          )}
         </ScrollView>
       </DialogContent>
     </Dialog>

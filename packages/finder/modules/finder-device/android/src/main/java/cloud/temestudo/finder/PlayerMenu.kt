@@ -34,6 +34,9 @@ internal fun speedLabel(speed: Float): String =
 internal fun speedSection(current: Float, choose: (Float) -> Unit) = PanelSection("speed", "Velocidade",
     PLAYBACK_SPEEDS.map { speed -> PanelChoice(speedLabel(speed), speed == current) { choose(speed) } })
 
+/** The menu's own name, in the bar and in a phone's remote. */
+internal const val OPTIONS = "Opções"
+
 /** The page of Qualidade with every source of the title. */
 internal const val SOURCES = "Fonte"
 
@@ -76,7 +79,7 @@ internal object PlayerOptions {
      * The bar's buttons at the right: Velocidade is only in Opções, on phone and TV alike. Volume is the TV's: the
      * phone has mute and the level at the left (#3649).
      */
-    val bar = listOf(TitleVolume.LABEL, QUALITY, "Voz", "Legenda", "Episódios", "Próximo episódio", "Opções")
+    val bar = listOf(TitleVolume.LABEL, QUALITY, "Voz", "Legenda", "Episódios", "Próximo episódio", OPTIONS)
 
     fun label(key: String) = rows.first { it.first == key }.second
 }
@@ -110,6 +113,27 @@ internal fun optionRows(
         "report" to report?.let { MenuRow(PlayerOptions.label("report"), R.drawable.player_report, act = it) }
     )
     return PlayerOptions.rows.mapNotNull { (key, _) -> rows[key] }
+}
+
+/**
+ * Opções in a phone's remote (#3766): Velocidade, Imagem, the film's own [volume] and Relatar problema, each a page of
+ * the panel. What only the TV can do, such as Conectar celular, stays in its own menu. [report] is made as its page opens.
+ */
+internal fun remoteOptions(
+    speed: () -> PanelSection,
+    picture: (() -> PanelSection)?,
+    volume: TitleVolume?,
+    report: () -> RemoteReport
+): List<PanelSection> {
+    fun line(label: String, value: String?, content: () -> List<PanelSection>) = PanelChoice(label, false, note = value,
+        page = PanelPage(label, listOfNotNull(label, value).joinToString(", "), content), checks = false) {}
+    fun list(section: () -> PanelSection) = section().let { line(it.title, it.chosen()) { listOf(section()) } }
+    val problem by lazy(report)
+    return listOf(PanelSection("options", OPTIONS, listOfNotNull(
+        list(speed),
+        picture?.let(::list),
+        volume?.let { line(TitleVolume.FULL_NAME, it.said.takeUnless { _ -> it.undecoded }) { listOf(it.section(TitleVolume.FULL_NAME)) } },
+        line(PlayerOptions.label("report"), null) { problem.sections() })))
 }
 
 /** Opções › Controles conectados, on a TV (#3035): the phones it remembers, each one to remove. */

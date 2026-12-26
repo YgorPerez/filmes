@@ -12,6 +12,7 @@ import {
   useWholeTvOpen,
   wholeLink,
 } from './app-remote'
+import type { Screen } from './app-screens'
 import type { Pages } from './use-app'
 import { ask } from './question'
 import { remoteKeys, remoteNow, RENEW_MS } from './remote-control'
@@ -144,7 +145,9 @@ async function readTitle(person: string, film: string) {
 export const RemotePage = memo(function RemotePage({
   back,
   viewer,
-}: Pages['remote']) {
+  openTitleFrom,
+  screen: page,
+}: Pages['remote'] & { screen: Extract<Screen, { kind: 'remote' }> }) {
   const link = useTvLink()
   const { tv, lost, frame, screen, panel, accepts } = link
   const whole = useWholeTvParts(link)
@@ -175,6 +178,7 @@ export const RemotePage = memo(function RemotePage({
       submit={() => sendToTv({ type: 'submit' })}
       back={() => void back()}
       leave={() => tvLink.release()}
+      openTitle={({ id, code }) => openTitleFrom(page, id, code)}
       outside={tv ? undefined : { muted: whole.muted }}
       whole={whole.part}
       setup={whole.setup}

@@ -4,9 +4,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   aimedWords,
+  inkOf,
   rowWords,
   sectionKey,
   type OpenPanel,
+  type PanelFact,
   type PanelRow,
   type PanelSection,
   type PanelSlider,
@@ -16,11 +18,13 @@ import {
   usePanelHold,
   type RemotePanelLink,
 } from '@filmes/finder/use-remote-panel'
-import { Button, PendingLine } from './ds/button'
+import { AppLink, Button, PendingLine } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon, InlineIcon } from './ds/icons'
 import { LanguageMark } from './ds/language-flag'
 import Sheet from './ds/sheet-dialog'
+import { AgeRating } from './film-details'
 import { SourceCardFace } from './source-card-face'
 
 type Take = RemotePanelLink['take']
@@ -150,8 +154,47 @@ function Slider({ slider, take }: { slider: PanelSlider; take: Take }) {
   )
 }
 
+// The looks of `player-details.tsx`, which has the same lines.
+const FACTS = {
+  title: 'text-title-m font-stretch-condensed',
+  subtitle: 'text-title-s',
+  quiet: 'flex items-center gap-2 text-caption text-fg-2',
+  file: 'text-body-m wrap-anywhere',
+}
+
+/** A line of Detalhes: its label over its value, and its notes under. */
+function Fact({ fact }: { fact: PanelFact }) {
+  const { label, notes = [], kind = 'file', seal } = fact
+  const [marked, rest] = inkOf(fact)
+  return (
+    <div className="flex flex-col px-2">
+      {label && <p className="text-caption text-fg-2">{label}</p>}
+      <p className={FACTS[kind]}>
+        {marked && <span className="text-mark-ink">{marked}</span>}
+        {rest}
+        {seal && <AgeRating rating={seal} />}
+      </p>
+      {notes.map((note) => (
+        <p key={note} className="text-caption wrap-anywhere text-fg-2">
+          {note}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 function Section({
-  section: { title, note, rows, credit, slider, under, stepper },
+  section: {
+    title,
+    note,
+    facts = [],
+    card,
+    rows,
+    credit,
+    slider,
+    under,
+    stepper,
+  },
   named,
   take,
 }: {
@@ -163,7 +206,22 @@ function Section({
   return (
     <section aria-label={title} className="flex flex-col gap-1">
       {named && <h3 className="mt-2 px-2 text-title-s">{title}</h3>}
-      {note && <p className="px-2 text-body-m text-fg-2">{note}</p>}
+      {note && (
+        // A report says here whether it went.
+        <p role="status" className="px-2 text-body-m text-fg-2">
+          {note}
+        </p>
+      )}
+      {facts.map((fact, at) => (
+        // Two steps of a report can say the same.
+        <Fact key={`${at} ${fact.label}`} fact={fact} />
+      ))}
+      {card && (
+        <div className="flex rounded-sm border border-line p-3">
+          <span className="sr-only">{card.spoken}</span>
+          <SourceCardFace card={card} />
+        </div>
+      )}
       <Rows rows={rows} take={take} />
       {credit && (
         <a
@@ -228,10 +286,13 @@ const Sections = ({
 export function RemotePanel({
   label,
   link: { panel, back, close, take },
+  more,
 }: {
   /** None while no panel is open. */
   label?: string
   link: RemotePanelLink
+  /** The title's page, from Detalhes. */
+  more?: string
 }) {
   const under = panel?.back
   return (
@@ -254,6 +315,14 @@ export function RemotePanel({
       {panel ? (
         <Page key={`${under} ${panel.title}`}>
           <Sections panel={panel} take={take} />
+          {more && panel.name === 'details' && under === undefined && (
+            <AppLink
+              href={more}
+              className={buttonClass({ variant: 'secondary' })}
+            >
+              Ver mais detalhes
+            </AppLink>
+          )}
         </Page>
       ) : (
         <Waiting />

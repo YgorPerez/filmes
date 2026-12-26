@@ -2,7 +2,7 @@
 // what the TV plays, and the controls of the phone's own player
 // (`PlayerControls.kt`), with its icons, in reach of the thumb.
 import { useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { asset } from './asset'
 import { cn } from './cn'
 import { RING } from './focus-ring'
@@ -11,7 +11,12 @@ import { playbackSteps, type liveController, type Playback } from './live'
 import { useColors, useRoom } from './palette'
 import type { REMOTE_ICONS } from './player-drawable'
 import { RemoteBar } from './remote-bar'
-import { episodeOf, playingOn, type RemoteTitle } from './remote-control'
+import {
+  episodeOf,
+  playingOn,
+  skipStep,
+  type RemoteTitle,
+} from './remote-control'
 import { RemotePanel } from './remote-panel'
 import { OLDER_TV, panelButtons, type PanelName } from './remote-panels'
 import { Button } from './ui/button'
@@ -110,6 +115,29 @@ export type RemotePlayerProps = {
   muted?: boolean
   /** The panel of the TV's player open here. */
   panel: RemotePanelLink
+  /** Opens the page of what plays on this phone; none before it is read. */
+  more?: () => void
+}
+
+/** Pular abertura, and the other marks the TV's player offers: over the
+ * picture, where it moves no button of the row. */
+export function Skip({
+  playing,
+  playback,
+}: Pick<RemotePlayerProps, 'playing' | 'playback'>) {
+  const skip = skipStep(playing, playback)
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      className="absolute bottom-3 right-gutter"
+    >
+      {skip && (
+        <Button onPress={skip.run}>
+          <Text>{skip.label}</Text>
+        </Button>
+      )}
+    </View>
+  )
 }
 
 /** Its sound at the left, play between the two jumps, and the next episode
@@ -180,6 +208,9 @@ const PANEL_ICONS = {
   voice: 'speech',
   subtitles: 'tracks',
   quality: 'quality',
+  episodes: 'list',
+  details: 'details',
+  options: 'options',
   source: 'list',
 } as const satisfies Record<PanelName | List['icon'], PlayerIcon>
 
@@ -188,16 +219,26 @@ function PanelButton({
   icon,
   label,
   press,
-}: Pick<List, 'label'> & { icon: PlayerIcon; press: () => void }) {
+  third = false,
+}: Pick<List, 'label'> & {
+  icon: PlayerIcon
+  press: () => void
+  /** Three in a row. */
+  third?: boolean
+}) {
+  const { fontScale } = useWindowDimensions()
   return (
     <Pressable
       role="button"
       accessibilityLabel={label}
       onPress={press}
-      className={
-        'min-h-14 min-w-16 grow basis-0 items-center justify-center gap-0.5 rounded-md active:bg-fg/10 ' +
-        RING
-      }
+      // The system's large text puts fewer in a row, with their whole names.
+      style={{ minWidth: 64 * fontScale }}
+      className={cn(
+        'min-h-14 grow items-center justify-center gap-0.5 rounded-md active:bg-fg/10',
+        third ? 'basis-1/3' : 'basis-0',
+        RING,
+      )}
     >
       <Drawing name={icon} />
       <Text variant="small" className="text-fg" numberOfLines={1}>
@@ -213,8 +254,9 @@ function Panels({
   playing,
   playback,
   panel,
+  more,
   beside,
-}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel'> & {
+}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel' | 'more'> & {
   beside: boolean
 }) {
   const [opened, open] = useState<List['icon']>()
@@ -230,6 +272,8 @@ function Panels({
           icon={PANEL_ICONS[name]}
           label={label}
           press={() => panel.open(name)}
+          // Six do not fit in one row of a phone held up.
+          third={ask.length > 5 && !beside}
         />
       ))}
       {lists.map(({ icon, label }) => (
@@ -243,6 +287,7 @@ function Panels({
       <RemotePanel
         label={ask.find(({ name }) => name === panel.name)?.label}
         link={panel}
+        more={more}
         beside={beside}
       />
       <Dialog open={!!list} onOpenChange={(next) => next || close()}>
@@ -323,6 +368,7 @@ export function RemoteControls({
   mute,
   muted,
   panel,
+  more,
   beside,
 }: Omit<RemotePlayerProps, 'tv' | 'title'> & { beside: boolean }) {
   const steps = playbackSteps(playing, playback)
@@ -336,7 +382,12 @@ export function RemoteControls({
   const { film, episodeId, generation, position, duration } = playing
   return (
     <>
-      {beside && <View className="flex-1 justify-center">{transport}</View>}
+      {beside && (
+        <View className="flex-1 justify-center">
+          {transport}
+          <Skip playing={playing} playback={playback} />
+        </View>
+      )}
       {duration > 0 && (
         <RemoteBar
           // Another film ends the drag on the one before.
@@ -351,6 +402,7 @@ export function RemoteControls({
         playing={playing}
         playback={playback}
         panel={panel}
+        more={more}
         beside={beside}
       />
     </>
