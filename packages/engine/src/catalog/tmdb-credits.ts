@@ -21,8 +21,7 @@ import { searchKey } from './title.ts'
 export type TmdbKind = 'person' | 'company'
 
 /** The entry's id where a QID goes: `tmdb-person-7`. */
-export const tmdbEntryId = (kind: TmdbKind, tmdbId: number) =>
-  `tmdb-${kind}-${tmdbId}`
+const tmdbEntryId = (kind: TmdbKind, tmdbId: number) => `tmdb-${kind}-${tmdbId}`
 
 /** TMDB's number in an id of `kind`; undefined for any other id. */
 export const tmdbNumberOf = (

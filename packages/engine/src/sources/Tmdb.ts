@@ -316,12 +316,12 @@ export interface TmdbPersonEntry {
 }
 
 /** Who to look for: someone of the Catálogo, or TMDB's own number. */
-export type TmdbPersonRef =
+type TmdbPersonRef =
   | { readonly imdb: string | null; readonly wikidata: string }
   | { readonly tmdbId: number }
 
 /** A studio's entry on TMDB (#3819), with its most voted titles. */
-export interface TmdbCompany {
+interface TmdbCompany {
   readonly name: string
   readonly titles: ReadonlyArray<TmdbTitle>
 }
@@ -373,6 +373,25 @@ const creditsOf = (body: unknown): TmdbTitleCredit[] => {
       held(entry, ROLE_OF_JOB.get(jsonText(field(entry, 'job'))) ?? 'crew'),
     ),
   ]
+}
+
+/** Someone's entry, from the answers in Portuguese and in English. */
+const personEntryOf = (
+  tmdbId: number,
+  pt: unknown,
+  en: unknown,
+): TmdbPersonEntry => {
+  const imdb = jsonText(field(pt, 'imdb_id'))
+  const wikidata = jsonText(field(field(pt, 'external_ids'), 'wikidata_id'))
+  return {
+    tmdbId,
+    name: jsonText(field(pt, 'name')),
+    imdb: NCONST.test(imdb) ? imdb : null,
+    wikidata: QID.test(wikidata) ? wikidata : null,
+    adult: field(pt, 'adult') === true,
+    person: personOf(pt, en),
+    credits: creditsOf(pt),
+  }
 }
 
 /** Whether a cached `pessoa-<id>-pt-BR` answer has the titles #3819 asks. */
@@ -1591,12 +1610,7 @@ export class Tmdb extends Context.Service<
               1,
               isCurrentPerson,
             )
-            const name = jsonText(field(pt?.body, 'name'))
-            if (name === '') return null
-            const imdb = jsonText(field(pt?.body, 'imdb_id'))
-            const wikidata = jsonText(
-              field(field(pt?.body, 'external_ids'), 'wikidata_id'),
-            )
+            if (jsonText(field(pt?.body, 'name')) === '') return null
             const inPortuguese = personOf(pt?.body, undefined)
             const en =
               inPortuguese.biography === null
@@ -1604,15 +1618,7 @@ export class Tmdb extends Context.Service<
                     language: 'en-US',
                   })
                 : undefined
-            return {
-              tmdbId: Number(id),
-              name,
-              imdb: NCONST.test(imdb) ? imdb : null,
-              wikidata: QID.test(wikidata) ? wikidata : null,
-              adult: field(pt?.body, 'adult') === true,
-              person: personOf(pt?.body, en?.body),
-              credits: creditsOf(pt?.body),
-            }
+            return personEntryOf(Number(id), pt?.body, en?.body)
           }),
         company: (id) =>
           Effect.gen(function* () {
