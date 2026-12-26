@@ -69,47 +69,87 @@ export function TabBar({ end, ...tabs }: TabBarProps) {
 function TabLinks({ current, hrefs, shared, viewers = [] }: TabBarProps) {
   return DESTINATIONS.map((tab) => {
     const href = hrefs[tab.id]
-    if (!href) return null
-    const here = tab.id === current
-    const faces = tab.id === 'you' && viewers.length > 0
     return (
-      <li key={tab.id} className="flex-1 min-[900px]:flex-none">
-        <AppLink
-          href={href}
-          data-reload={shared || undefined}
-          data-tab={tab.id}
-          aria-current={here ? 'page' : undefined}
-          ref={here ? undefined : notCurrent}
-          className={cx(
-            'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-tab-label no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
-            'min-[900px]:min-h-11 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:rounded-sm min-[900px]:px-3 min-[900px]:text-control-m',
-            here
-              ? 'text-brand-ink min-[900px]:bg-brand-tint'
-              : // The hover only on the top bar: on a phone a tap
-                // left it on, and the tab she did not pick read as
-                // bold beside the current one (#1462).
-                'text-fg-2 min-[900px]:hover:text-fg',
-          )}
-        >
-          {here && (
-            <span
-              aria-hidden="true"
-              className="absolute top-0 h-[3px] w-8 rounded-b-full bg-brand-ink min-[900px]:hidden"
-            />
-          )}
-          {faces && (
-            <span aria-hidden="true" className="min-[900px]:hidden">
-              <WatcherFaces tab viewers={viewers} />
-            </span>
-          )}
-          <Icon
-            name={tab.icon}
-            size={24}
-            className={cx('min-[900px]:size-5', faces && 'max-[899px]:hidden')}
+      href && (
+        <li key={tab.id} className="flex-1 min-[900px]:flex-none">
+          <TabLink
+            tab={tab}
+            href={href}
+            here={tab.id === current}
+            shared={shared}
+            viewers={tab.id === 'you' ? viewers : []}
           />
-          {tab.label}
-        </AppLink>
-      </li>
+        </li>
+      )
     )
   })
+}
+
+type Place = (typeof DESTINATIONS)[number]
+
+function TabLink({
+  tab,
+  href,
+  here,
+  shared,
+  viewers,
+}: {
+  tab: Place
+  href: string
+  here: boolean
+  shared: boolean | undefined
+  viewers: readonly MenuFace[]
+}) {
+  return (
+    <AppLink
+      href={href}
+      data-reload={shared || undefined}
+      data-tab={tab.id}
+      aria-current={here ? 'page' : undefined}
+      ref={here ? undefined : notCurrent}
+      className={cx(
+        'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-tab-label no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
+        'min-[900px]:min-h-11 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:rounded-sm min-[900px]:px-3 min-[900px]:text-control-m',
+        here
+          ? 'text-brand-ink min-[900px]:bg-brand-tint'
+          : // The hover only on the top bar: on a phone a tap
+            // left it on, and the tab she did not pick read as
+            // bold beside the current one (#1462).
+            'text-fg-2 min-[900px]:hover:text-fg',
+      )}
+    >
+      {here && (
+        <span
+          aria-hidden="true"
+          className="absolute top-0 h-[3px] w-8 rounded-b-full bg-brand-ink min-[900px]:hidden"
+        />
+      )}
+      <TabIcon icon={tab.icon} viewers={viewers} />
+      {tab.label}
+    </AppLink>
+  )
+}
+
+/** The tab's icon; on a phone, the faces of who watches in its place. */
+function TabIcon({
+  icon,
+  viewers,
+}: {
+  icon: Place['icon']
+  viewers: readonly MenuFace[]
+}) {
+  if (!viewers.length)
+    return <Icon name={icon} size={24} className="min-[900px]:size-5" />
+  return (
+    <>
+      <span aria-hidden="true" className="min-[900px]:hidden">
+        <WatcherFaces tab viewers={viewers} />
+      </span>
+      <Icon
+        name={icon}
+        size={24}
+        className="max-[899px]:hidden min-[900px]:size-5"
+      />
+    </>
+  )
 }

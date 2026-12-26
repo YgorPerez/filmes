@@ -119,7 +119,43 @@ export function YouLanding({
   menu: ProfileMenuProps
 }) {
   useRowFocus(handle)
-  const perfil = `/u/${encodeURIComponent(handle)}`
+  const perfil = profile ? `/u/${encodeURIComponent(handle)}` : undefined
+  return (
+    <Landing
+      head={
+        <YouHead
+          avatar={avatar}
+          perfil={perfil}
+          name={name}
+          email={email}
+          handle={handle}
+          menu={menu}
+        />
+      }
+      notice={<WaitingUpdate />}
+    >
+      {toWatch}
+      <YouRows perfil={perfil} stats={stats} />
+      <div className="flex flex-col gap-group">
+        {email && (
+          <p className="text-body-m wrap-anywhere text-fg-2 min-[900px]:hidden">
+            {you.signedInAs} {email}
+          </p>
+        )}
+        {casa ? <CasaDevice href={casa + '&ajustes=aparelho'} /> : <Logout />}
+      </div>
+    </Landing>
+  )
+}
+
+/** A row for each of her pages. */
+function YouRows({
+  perfil,
+  stats,
+}: {
+  perfil: string | undefined
+  stats: string
+}) {
   const pages: Partial<Record<YouRow, Omit<LinkListItem, 'label'>>> = {
     taste: { href: MY_TASTE },
     history: { href: HISTORY_PATH },
@@ -129,7 +165,81 @@ export function YouLanding({
     settings: { href: SETTINGS_BACK.href },
     about: { href: ABOUT_PATH, aside: ABOUT.version(SITE_VERSION) },
   }
-  const face = (
+  return (
+    <LinkList
+      items={linksOf(YOU_ROWS, pages).flatMap((item) =>
+        // As on the app; from 900px her face and name open it.
+        perfil && item.href === SETTINGS_BACK.href
+          ? [item, { href: perfil, label: you.profile, phone: true }]
+          : [item],
+      )}
+    />
+  )
+}
+
+/** The top of Você: on a phone, the faces to change profile; from 900px, hers
+ * and her name, which open her Perfil (`perfil`, none without one). */
+function YouHead({
+  avatar,
+  perfil,
+  name,
+  email,
+  handle,
+  menu,
+}: {
+  avatar: string | undefined
+  perfil: string | undefined
+  name: string
+  email: string | undefined
+  handle: string
+  menu: ProfileMenuProps
+}) {
+  const face = <OwnFace {...{ avatar, name, email, handle }} />
+  return (
+    <>
+      <div className="flex flex-col items-start gap-6 max-[899px]:hidden">
+        {perfil ? (
+          <AppLink
+            href={perfil}
+            className="flex w-full items-center gap-4 rounded-md pr-4 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+          >
+            {face}
+            <span className="sr-only">{you.profile}</span>
+            <Icon
+              name="chevronRight"
+              size={20}
+              className="shrink-0 text-fg-2"
+            />
+          </AppLink>
+        ) : (
+          <div className="flex items-center gap-4">{face}</div>
+        )}
+        <EditProfile variant="secondary" />
+      </div>
+      <div className="flex flex-col gap-group min-[900px]:hidden">
+        <PageHeader
+          title={pageTitle(menu.viewers)}
+          aside={<EditProfile variant="quiet" />}
+        />
+        <ProfileMenuPanel across {...menu} close={() => {}} focus={false} />
+      </div>
+    </>
+  )
+}
+
+/** Her face, her name and the e-mail she entered with. */
+function OwnFace({
+  avatar,
+  name,
+  email,
+  handle,
+}: {
+  avatar: string | undefined
+  name: string
+  email: string | undefined
+  handle: string
+}) {
+  return (
     <>
       <Avatar
         medium
@@ -152,59 +262,6 @@ export function YouLanding({
         )}
       </div>
     </>
-  )
-  return (
-    <Landing
-      head={
-        <>
-          <div className="flex flex-col items-start gap-6 max-[899px]:hidden">
-            {profile ? (
-              <AppLink
-                href={perfil}
-                className="flex w-full items-center gap-4 rounded-md pr-4 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-              >
-                {face}
-                <span className="sr-only">{you.profile}</span>
-                <Icon
-                  name="chevronRight"
-                  size={20}
-                  className="shrink-0 text-fg-2"
-                />
-              </AppLink>
-            ) : (
-              <div className="flex items-center gap-4">{face}</div>
-            )}
-            <EditProfile variant="secondary" />
-          </div>
-          <div className="flex flex-col gap-group min-[900px]:hidden">
-            <PageHeader
-              title={pageTitle(menu.viewers)}
-              aside={<EditProfile variant="quiet" />}
-            />
-            <ProfileMenuPanel across {...menu} close={() => {}} focus={false} />
-          </div>
-        </>
-      }
-      notice={<WaitingUpdate />}
-    >
-      {toWatch}
-      <LinkList
-        items={linksOf(YOU_ROWS, pages).flatMap((item) =>
-          // As on the app; from 900px her face and name open it.
-          profile && item.href === SETTINGS_BACK.href
-            ? [item, { href: perfil, label: you.profile, phone: true }]
-            : [item],
-        )}
-      />
-      <div className="flex flex-col gap-group">
-        {email && (
-          <p className="text-body-m wrap-anywhere text-fg-2 min-[900px]:hidden">
-            {you.signedInAs} {email}
-          </p>
-        )}
-        {casa ? <CasaDevice href={casa + '&ajustes=aparelho'} /> : <Logout />}
-      </div>
-    </Landing>
   )
 }
 

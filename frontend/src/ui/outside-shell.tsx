@@ -168,6 +168,39 @@ type OutsideShellProps = {
   children: ReactNode
 }
 
+/** The bar at the top of a page with tabs, from 900px. A phone keeps only what
+ * is in it: the tabs (#3685). */
+function TabsHeader({
+  wide,
+  column,
+  children,
+}: {
+  wide: boolean
+  column: string
+  children: ReactNode
+}) {
+  return (
+    <header
+      className={cx(
+        'sticky top-0 z-10 flex h-16 items-center font-ui text-fg max-[899px]:contents',
+        wide ? 'bg-canvas' : 'border-b border-line bg-raised',
+      )}
+    >
+      <div
+        className={cx(
+          'flex w-full items-center justify-between max-[899px]:contents',
+          wide ? 'px-gutter-wide' : cx('mx-auto px-gutter', column),
+        )}
+      >
+        <div className="max-[899px]:hidden">
+          <Brand />
+        </div>
+        {children}
+      </div>
+    </header>
+  )
+}
+
 /** A page with no Dono (the 404 and the error outside the shell,
  * `/creditos` logged out, the public Perfil for a visitor): the design
  * system's raised bar (#993) with the Finder mark leading home, over the page, in
@@ -200,24 +233,9 @@ export function OutsideShell({
     >
       <SkipLink />
       {tabs ? (
-        <header
-          className={cx(
-            'sticky top-0 z-10 flex h-16 items-center font-ui text-fg max-[899px]:contents',
-            wide ? 'bg-canvas' : 'border-b border-line bg-raised',
-          )}
-        >
-          <div
-            className={cx(
-              'flex w-full items-center justify-between max-[899px]:contents',
-              wide ? 'px-gutter-wide' : cx('mx-auto px-gutter', column),
-            )}
-          >
-            <div className="max-[899px]:hidden">
-              <Brand />
-            </div>
-            {aside}
-          </div>
-        </header>
+        <TabsHeader wide={wide} column={column}>
+          {aside}
+        </TabsHeader>
       ) : (
         <header className="border-b border-line bg-raised font-ui text-fg">
           <div

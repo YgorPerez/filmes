@@ -1,7 +1,7 @@
 import { readYou } from '#/content/profile-reads'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { statsPath, yearInReviewPath } from '#/content/paths'
-import { facesQuery, siteMenu } from '#/ui/site-profile-menu'
+import { facesQuery, siteMenu } from '#/ui/site-menu'
 import { toWatchQuery } from '#/ui/to-watch-queries'
 import { OwnToWatchRow } from '#/ui/to-watch-row'
 import { YouLanding } from '#/ui/you-landing'
