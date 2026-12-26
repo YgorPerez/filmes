@@ -86,7 +86,7 @@ export function playerEpisodes(
       {
         ...e,
         season: e.season,
-        label: e.code + ' · ' + e.title,
+        label: [e.code, e.title].filter(Boolean).join(' · '),
         current,
         unavailable: !current && !available(e.season, e.number),
       },
