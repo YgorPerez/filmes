@@ -1,4 +1,4 @@
-import { forgetLinks } from '@filmes/finder/kept-links'
+import { forgetLinks } from '@filmes/finder/forget-links'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   browserStorage,
@@ -40,6 +40,10 @@ import { cx } from './ds/cx'
 import { Landing } from './landing'
 import { ProfileMenuPanel } from './ds/profile-menu-panel'
 import type { ProfileMenuProps } from './ds/profile-menu-props'
+import { ShadcnSkeleton as Skeleton } from './shadcn/skeleton'
+import { UntilOpen } from './lost-page'
+import { PageShapes } from './page-skeleton'
+import { OPENING } from '@filmes/finder/page-shape'
 
 // Você's landing (#1419) and Ajustes under it (#2972), apart from `feed.tsx`
 // so Amigos' Feed does not carry them (#1976).
@@ -148,6 +152,37 @@ export function YouLanding({
   )
 }
 
+/** Você on its way: on a phone, its title, the faces and the rows (#3685).
+ * Here, and not in `page-skeleton.tsx`, which every page loads. */
+export const YouPending = () => (
+  <UntilOpen>
+    <div className="max-[899px]:hidden">
+      <PageShapes shape="person" />
+    </div>
+    <main
+      aria-busy="true"
+      className="flex flex-col gap-group px-gutter pt-4 min-[900px]:hidden"
+    >
+      <p role="status" className="sr-only">
+        {OPENING}
+      </p>
+      <Skeleton className="h-8 w-2/3" />
+      <div className="flex overflow-hidden">
+        {['a', 'b', 'c', 'd'].map((face) => (
+          <div
+            key={face}
+            className="flex w-24 shrink-0 flex-col items-center gap-3 py-3"
+          >
+            <Skeleton shape="full" className="size-14" />
+            <Skeleton className="h-4 w-3/4" />
+          </div>
+        ))}
+      </div>
+      <Skeleton shape="md" className="h-96" />
+    </main>
+  </UntilOpen>
+)
+
 /** A row for each of her pages. */
 function YouRows({
   perfil,
@@ -163,18 +198,11 @@ function YouRows({
     stats: { href: stats },
     household: { href: '/casas' },
     settings: { href: SETTINGS_BACK.href },
+    // From 900px her face and name open it.
+    ...(perfil && { preview: { href: perfil, phone: true } }),
     about: { href: ABOUT_PATH, aside: ABOUT.version(SITE_VERSION) },
   }
-  return (
-    <LinkList
-      items={linksOf(YOU_ROWS, pages).flatMap((item) =>
-        // As on the app; from 900px her face and name open it.
-        perfil && item.href === SETTINGS_BACK.href
-          ? [item, { href: perfil, label: you.profile, phone: true }]
-          : [item],
-      )}
-    />
-  )
+  return <LinkList items={linksOf(YOU_ROWS, pages)} />
 }
 
 /** The top of Você: on a phone, the faces to change profile; from 900px, hers

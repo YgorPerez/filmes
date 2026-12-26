@@ -620,7 +620,7 @@ await test('Para ver is read by her Conta, in all her Casas (#3684)', async () =
       'conta',
       {
         op: 'ler',
-        path: 'biblioteca',
+        path: 'para-ver',
         query: { situacao: 'comecados', cursor: '40' },
       },
     ],

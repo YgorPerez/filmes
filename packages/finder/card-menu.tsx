@@ -5,6 +5,7 @@
 // without leaving the page, then opens the details.
 import { createContext, use, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View, type PressableProps } from 'react-native'
+import { announceTrouble, TRY_AGAIN, type Told } from './announce'
 import type { CardMarks } from './card-marks'
 import { CARD_MENU, importedFrom } from './card-menu-words'
 import { RING } from './focus-ring'
@@ -26,6 +27,7 @@ import { landFocus } from './tv-focus'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'
+import { useHere } from './use-here'
 import { HoldHintContext } from './use-hold-hint'
 import { PageFrameContext } from './use-landing'
 
@@ -209,7 +211,7 @@ function Options({
   const actions = cardActions(film, row)
   const trailer = useTrailerOf(film.id, trailers)
   const undo = marks?.undo(film)
-  const { busy, notice, say } = useSay()
+  const { busy, notice, retry, say, tell } = useSay(film.title)
   const [listing, setListing] = useState(false)
   const leave = (go: () => void) => () => {
     close()
@@ -257,7 +259,7 @@ function Options({
           {film.title}
         </Text>
         {undo && (
-          <Button variant="quiet" focusable onPress={() => say(undo)}>
+          <Button variant="quiet" focusable onPress={() => tell(undo())}>
             <Text>{CARD_MENU.undo}</Text>
           </Button>
         )}
@@ -279,6 +281,7 @@ function Options({
           marks={marks}
           busy={busy}
           say={say}
+          tell={tell}
           first={tv && !actions.play}
           newList={newList && (() => setListing(true))}
         />
@@ -289,6 +292,11 @@ function Options({
       >
         {notice}
       </Text>
+      {retry && (
+        <Button focusable onPress={() => tell(retry())}>
+          <Text>{TRY_AGAIN}</Text>
+        </Button>
+      )}
       <Button
         focusable
         hasTVPreferredFocus={tv && !actions.play && !marks}
@@ -322,17 +330,27 @@ function Options({
   )
 }
 
-/** One mark at a time, and what the site said of the last. */
-function useSay() {
-  const [status, tell] = useState<{ busy?: boolean; notice?: string }>({})
+/** What the site said of her last mark. Minha lista waits for its answer, one
+ * at a time (`say`); her Já vi and her Nota show at once (`tell`), and with
+ * the sheet closed the foot of the screen says what went wrong. */
+function useSay(title: string) {
+  const here = useHere()
+  const [status, set] = useState<{ busy?: boolean } & Partial<Told>>({})
   return {
     ...status,
     say: (send: () => Promise<string>) => {
       if (status.busy) return
-      tell({ ...status, busy: true })
+      set({ notice: status.notice, busy: true })
       void send()
         .catch(() => TITLE_PAGE.failed)
-        .then((notice) => tell({ notice }))
+        .then((notice) => set({ notice }))
+    },
+    tell: (asked: Promise<Told>) => {
+      set(({ busy }) => ({ busy }))
+      void asked.then((told) => {
+        if (!here.current) return announceTrouble(title, told)
+        if (told.notice) set(({ busy }) => ({ busy, ...told }))
+      })
     },
   }
 }
@@ -344,6 +362,7 @@ function Marks({
   marks,
   busy,
   say,
+  tell,
   first,
   newList,
 }: {
@@ -352,12 +371,15 @@ function Marks({
   marks: CardMarks
   busy?: boolean
   say: (send: () => Promise<string>) => void
+  tell: (asked: Promise<Told>) => void
   /** The remote starts on Já vi. */
   first: boolean
   /** Opens the form of a new Lista with it. */
   newList?: () => void
 }) {
   const seen = film.seen ?? null
+  // An import or a Sessão gave it: it does not leave from here.
+  const stays = seen !== null && !!film.seenElsewhere
   const listed = marks.listed(film, row)
   const service = importedFrom(film.watchlist)
   return (
@@ -366,18 +388,20 @@ function Marks({
         focusable
         hasTVPreferredFocus={first}
         selected={seen !== null}
-        accessibilityState={{ selected: seen !== null, busy }}
-        onPress={() =>
-          say(() => marks.see(film, seen === null ? 'seen' : null))
-        }
+        disabled={stays}
+        accessibilityState={{ selected: seen !== null, disabled: stays }}
+        onPress={() => tell(marks.see(film, seen === null ? 'seen' : null))}
       >
         <Text>{(seen === null ? '' : '✓ ') + CARD_MENU.seen}</Text>
       </Button>
+      {stays && (
+        <Text className="text-body-m text-fg-2">{film.seenElsewhere}</Text>
+      )}
       <StarScale
         centred
         title={CARD_MENU.stars}
         rating={typeof seen === 'number' ? seen : null}
-        choose={(rating) => say(() => marks.see(film, rating))}
+        choose={(rating) => tell(marks.see(film, rating))}
       />
       {service && listed ? (
         <Text className="text-body-m text-fg-2">

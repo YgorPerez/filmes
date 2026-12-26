@@ -61,7 +61,7 @@ const HORAS = 'tt9000104'
 const JARDIM = 'tt9000301'
 
 /** Bruno's list has one film and he stopped another; Iara's has a third. */
-async function biblioteca(fixture: Fixture) {
+async function toWatchCasa(fixture: Fixture) {
   const { engine, api, deviceToken } = await pairedDevice(fixture)
   const ok = async <A, E>(effect: Effect.Effect<A, E, EngineServices | Run>) =>
     expect((await engine.run(effect)).exitCode).toBe(0)
@@ -84,7 +84,7 @@ async function biblioteca(fixture: Fixture) {
     throw new Error('no account')
   const { account } = done.output
   const device = (body: object, token = deviceToken) =>
-    api('biblioteca', token, body)
+    api('para-ver', token, body)
   return {
     engine,
     device,
@@ -101,10 +101,10 @@ const phoneOf = (
   token = 'phone',
 ) =>
   personalRequest(
-    new Request(`${tvOrigin}/api/pessoal/biblioteca${query}`, {
+    new Request(`${tvOrigin}/api/pessoal/para-ver${query}`, {
       headers: { authorization: `Bearer ${token}` },
     }),
-    'biblioteca',
+    'para-ver',
     {
       verify: async (given) => {
         if (given !== 'phone') throw new Error('invalid token')
@@ -122,7 +122,7 @@ const phoneOf = (
   )
 
 test('the site, the phone and the TV answer the same Para ver, of the Pessoa who asks', async () => {
-  const { engine, device, phone } = await biblioteca(useFixture())
+  const { engine, device, phone } = await toWatchCasa(useFixture())
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   const page = await site('bruno')
 
@@ -153,7 +153,7 @@ test('the site, the phone and the TV answer the same Para ver, of the Pessoa who
 })
 
 test('the filters and the order go by the words of the address on each route', async () => {
-  const { engine, device, phone } = await biblioteca(useFixture())
+  const { engine, device, phone } = await toWatchCasa(useFixture())
   const asked = {
     situacao: 'minha-lista',
     ordem: 'titulo',
@@ -174,7 +174,7 @@ test('the filters and the order go by the words of the address on each route', a
 })
 
 test('a cursor of no page, a stranger and a profile behind its PIN are refused', async () => {
-  const { device, phone } = await biblioteca(useFixture())
+  const { device, phone } = await toWatchCasa(useFixture())
   expect((await phone('?cursor=x')).status).toBe(400)
   expect((await phone('', 'other')).status).toBe(401)
   expect((await device({ person: 'bruno', cursor: 'x' })).status).toBe(400)
@@ -184,7 +184,7 @@ test('a cursor of no page, a stranger and a profile behind its PIN are refused',
 
   const casa = await protectedPair(useFixture())
   const read = (person: string) =>
-    casa.api('biblioteca', casa.partial, { person })
+    casa.api('para-ver', casa.partial, { person })
   expect((await read('bruno')).status).toBe(200)
   expect((await read('iara')).status).toBe(403)
 })

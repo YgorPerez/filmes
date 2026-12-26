@@ -8,12 +8,11 @@ import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
 import { reveal, tap } from './player-frame'
 import { PlayerLoading, Searching } from './player-loading-screen'
-import {
-  ChoicesMenu,
-  DetailsBody,
-  PanelButton,
-  QualityButton,
-} from './player-panels'
+import { toggleWhole, UPRIGHT, useNativeWhole } from './player-whole'
+import { TopBar } from './player-top-bar'
+import { WholeButton } from './player-whole-button'
+import { ChoicesMenu, PanelButton, QualityButton } from './player-panels'
+import { DetailsBody } from './player-details'
 import { PanelBack, useSmallPlayer } from './player-panel-shape'
 import {
   chosen,
@@ -30,6 +29,7 @@ import {
   type PanelKind,
 } from './player-choices'
 import { openStorage } from './billboard-marks'
+import { spokenPlace, useSeekDrag, type BarDrag } from './seek-drag'
 import {
   lazy,
   Suspense,
@@ -73,8 +73,6 @@ import { createI18n } from '@videojs/react/i18n'
 import ptBR from '@videojs/react/i18n/locales/pt-BR'
 import {
   CastEnterIcon,
-  FullscreenEnterIcon,
-  FullscreenExitIcon,
   PauseIcon,
   PipEnterIcon,
   PlayIcon,
@@ -91,7 +89,9 @@ import {
   type Source,
   type StyledSubtitle,
   type usePlayer,
+  useKeptThumbnails,
   useSeekThumbnails,
+  type KeptThumbnails,
   delayLabel,
   NUDGE_STEP,
   steppedDelay,
@@ -105,13 +105,13 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
+import { seekText } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
   PauseScreen,
   PlayerPanel,
   type PanelChoice,
   type PanelGroup,
-  type PlayingFact,
   Choices,
 } from './finder-player-panel'
 import { EpisodeMenu, PlayerMenu, type MenuRow } from './finder-player-menu'
@@ -130,9 +130,11 @@ import {
   spokenLabel,
   languageBase,
   namesLanguage,
-  playingDetails,
+  detailsOf,
   playingSourceLabel,
 } from '@filmes/finder/source-details'
+import type { NowPlaying } from '@filmes/finder/details-panel'
+import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
@@ -215,10 +217,10 @@ export type FinderPlayerProps = {
   /** The skip buttons' markers: the source's (IntroDB's), or those the
    * episode's audio fingerprint found (#1947). */
   markers?: Source['markers']
-  /** Leaves the player for what the page says of the title (#3466). */
-  onDetails?: () => void
   /** The Aparência da legenda changed in Legenda: save it for her. */
   onAppearance?: (appearance: SubtitleAppearance) => void
+  /** What a change of source that failed says while the film goes on. */
+  refused?: ReactNode
 }
 type Props = FinderPlayerProps & { source: Source }
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
@@ -932,10 +934,7 @@ function QualityMenu({
           page: (
             <SourceList
               source={source}
-              languages={[
-                profile.preferredAudioLanguage,
-                profile.fallbackAudioLanguage,
-              ]}
+              languages={audioLanguages(profile)}
               disabled={player.pending}
               choose={(next) => void player.chooseSource(next)}
             />
@@ -1063,13 +1062,7 @@ const reportRow = (
 
 type PanelProps = Pick<
   Props,
-  | 'source'
-  | 'player'
-  | 'profile'
-  | 'details'
-  | 'episode'
-  | 'advance'
-  | 'onDetails'
+  'source' | 'player' | 'profile' | 'details' | 'episode' | 'advance'
 > & {
   picture: PanelGroup
   /** What is said of the language she wanted while another plays. */
@@ -1088,6 +1081,46 @@ type PanelProps = Pick<
   onClose: () => void
 }
 
+/** Opções, with Episódios first on the web alone (#3780): the app has it in
+ * its bar. The small player has them in the page under it (#3654). */
+function OptionsMenu({
+  speed,
+  source,
+  advance,
+  video,
+  player,
+  wait,
+  ...props
+}: PanelProps & { speed: PanelGroup }) {
+  const small = useSmallPlayer()
+  const { enter } = usePanel(wait)
+  const rows = optionRows(
+    speed,
+    props.picture,
+    reportRow(video, props.report),
+    player.inApp,
+    !useDrawing(video),
+  )
+  const episodes = source.allEpisodes ?? source.seasonEpisodes
+  if (!small && advance && episodes?.length)
+    rows.unshift({
+      label: panelTitle('episodes'),
+      icon: <Icon name="list" size={20} />,
+      enter: () => enter('episodes'),
+    })
+  const last = wait.panel?.last
+  return (
+    <PlayerMenu
+      title={optionsLabel}
+      kind="options"
+      rows={rows}
+      last={last && panelTitle(last)}
+      busy={player.pending}
+      onClose={props.onClose}
+    />
+  )
+}
+
 function Panel(props: PanelProps) {
   const { kind, video, player, styled, look, tell, onClose } = props
   const store = useMediaStore()
@@ -1100,7 +1133,6 @@ function Panel(props: PanelProps) {
     tell,
   )
   const speed = useSpeedGroup()
-  const drawn = Boolean(useDrawing(video))
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
   if (kind === 'episodes')
@@ -1130,24 +1162,7 @@ function Panel(props: PanelProps) {
         onClose={onClose}
       />
     )
-  if (kind === 'options') {
-    const rows = optionRows(
-      speed,
-      props.picture,
-      reportRow(video, props.report),
-      player.inApp,
-      !drawn,
-    )
-    return (
-      <PlayerMenu
-        title={optionsLabel}
-        kind={kind}
-        rows={rows}
-        busy={player.pending}
-        onClose={onClose}
-      />
-    )
-  }
+  if (kind === 'options') return <OptionsMenu {...props} speed={speed} />
   const busy = player.pending && !player.selectedSource
   if (kind === 'subtitles')
     return (
@@ -1310,7 +1325,7 @@ function VlcOptions({
 }
 
 function panelFooter(
-  { kind, player, source, details, episode, onDetails }: PanelProps,
+  { kind, player, source, profile, details, episode }: PanelProps,
   voice: PanelGroup,
   subtitles: PanelGroup,
 ) {
@@ -1345,10 +1360,10 @@ function panelFooter(
       <DetailsBody
         details={details}
         episode={episode}
-        onDetails={onDetails}
-        playing={playingFacts(
+        playing={nowPlaying(
           source,
-          voice,
+          audioLanguages(profile),
+          voice.playing,
           subtitles,
           player.subtitleDelay.value,
         )}
@@ -1389,44 +1404,41 @@ const toldSubtitle = (group: SubtitleGroup, tell: PanelProps['tell']) =>
     tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
   })
 
-/** The source, audio and subtitle in play, named as the list of sources and
- * Legenda name them; the audio by its technical name, which Voz leaves out
- * (#3185). Without the browser's audio tracks, it is what the source says it
- * carries. */
-function playingFacts(
+/** Her audio languages, the first wanted first, for a source's card. */
+const audioLanguages = (profile: FilmPlayerProps['profile']) => [
+  profile.preferredAudioLanguage,
+  profile.fallbackAudioLanguage,
+]
+
+/** What `detailsPanel` tells of what plays: the source, the audio track by its
+ * technical name (#3185) and the subtitle as Legenda names it. Of her own file
+ * or link nobody described anything. */
+function nowPlaying(
   source: Source,
-  audio: PanelGroup,
+  languages: readonly string[],
+  track: string | undefined,
   subtitles: PanelGroup,
   delay: number,
-): PlayingFact[] {
-  const playing = playingDetails(source)
+): NowPlaying {
   // The first choice is none.
   const subtitle = subtitles.choices
     .slice(1)
     .find((c) => c.value === subtitles.value)
-  return [
-    {
-      label: 'Fonte',
-      value: playing.picture,
-      notes: [
-        playing.provider,
-        playing.release,
-        source.replaced && 'no lugar de uma fonte que não abriu',
-      ],
-    },
-    {
-      label: voiceLabel,
-      value: audio.playing ?? playing.audio ?? audioTrackLabel({ position: 1 }),
-    },
-    {
-      label: subtitlesLabel,
-      value: subtitle?.label ?? 'Sem legendas',
-      notes: [
-        subtitle?.note,
-        delay !== 0 && subtitle && 'Atraso de ' + delayLabel(delay),
-      ],
-    },
-  ]
+  const shown = {
+    track,
+    subtitle: subtitle && { label: subtitle.label, note: subtitle.note, delay },
+  }
+  if (source.supplied)
+    return { ...shown, own: source.url.startsWith('blob:') ? 'file' : 'link' }
+  const { next, audio } = source
+  const listed = detailsOf(source).find((d) => d.next === next)
+  return {
+    ...shown,
+    // Without a description, the server may still have read its languages.
+    detail: { next, audio: audio ? [...audio] : undefined, ...listed },
+    listener: { languages, original: source.originalAudio },
+    previous: source.previous,
+  }
 }
 
 /** True once the film has sat paused about 5 s with no move, tap or key
@@ -1463,9 +1475,6 @@ function useMatch(query: string) {
   )
 }
 
-/** A phone held upright. */
-const UPRIGHT = '(pointer: coarse) and (orientation: portrait)'
-
 /** A paused film that sat still: what is playing, over the frame. Not on
  * a phone held upright outside fullscreen, where the page around already
  * says it: there a pause leaves only the controls (#2052). */
@@ -1477,7 +1486,7 @@ function Pause({
   const paused = useMediaStore(
     (s) => s.paused && s.started && !s.ended && !s.seeking,
   )
-  const inline = useMediaStore((s) => !s.isFullscreen)
+  const inline = !useNativeWhole()
   const upright = useMatch(UPRIGHT)
   const small = useSmallPlayer()
   const rested = useRest(paused, idle)
@@ -1498,59 +1507,27 @@ function Pause({
   )
 }
 
-/** Leaves fullscreen, or the page, as a streaming app's back arrow does. */
-function back(frame: Element | null) {
-  if (document.fullscreenElement) void document.exitFullscreen()
-  else if (!collapse(frame)) history.back()
-}
-
-/** What is playing: the title and, for an episode, its code and name. */
-function Playing({
-  small,
-  ...props
-}: Pick<Props, 'details' | 'episode'> & { small: boolean }) {
-  if (!props.details) return null
-  const line = episodeLine(props)
-  if (small)
-    return [props.episode?.code, props.details?.title]
-      .filter(Boolean)
-      .join(' · ')
-  return (
+/** The top bar over the film: the title and, for an episode, its code and
+ * name. The page under the small player says them (#3654). */
+function FilmTop({
+  details,
+  episode,
+  open,
+  leave,
+}: Pick<ChromeProps, 'details' | 'episode' | 'open' | 'leave'>) {
+  const small = useSmallPlayer()
+  if (!details || small) return <TopBar leave={leave} />
+  const line = episodeLine({ details, episode })
+  const title = (
     <>
-      {props.episode && (
-        <span className="@max-sm:hidden @lg:hidden">{props.episode.code}</span>
-      )}
-      <span className={props.episode ? 'hidden @lg:inline' : undefined}>
-        {props.details?.title}
-        {line && <span className="text-fg-2">{' · ' + line}</span>}
-      </span>
+      {details.title}
+      {line && <span className="text-fg-2">{' · ' + line}</span>}
     </>
   )
-}
-
-/** At the top, the way back and Detalhes; what is playing is in the bar. */
-function TopBar({
-  open,
-}: {
-  /** Opens Detalhes, when there is something to tell. */
-  open?: BarActionsProps['open']
-}) {
   return (
-    <div
-      data-dpad
-      data-controls-top
-      className="pointer-events-auto flex items-center gap-1 px-3 pt-3 @lg:px-5"
-    >
-      <button
-        type="button"
-        aria-label="Voltar"
-        onClick={(event) => back(event.currentTarget.closest('[data-player]'))}
-        className={control}
-      >
-        <Icon name="back" />
-      </button>
-      {open && <PanelButton kind="details" open={open} />}
-    </div>
+    <TopBar leave={leave} title={title}>
+      <PanelButton kind="details" open={open} />
+    </TopBar>
   )
 }
 
@@ -1558,14 +1535,16 @@ function TopBar({
  * pause between the two 10-second jumps; in a wide frame under a mouse they
  * are at the bar's left, as on a streaming service. A touch screen keeps them
  * here, held sideways too. Play is smaller in a small frame, clear of the
- * bar. */
+ * bar, and alone in one so low that the jumps would reach Voltar (#3779). */
 function Center() {
-  const seek = tap + ' size-11 bg-scrim/50 [&_svg]:size-6'
+  const seek = tap + ' size-11 bg-scrim/50 [&_svg]:size-6 @max-[19.5rem]:hidden'
   return (
     <div
       data-dpad
       data-controls-middle
-      className="pointer-events-auto absolute inset-0 m-auto flex size-fit items-center gap-6 pointer-fine:@lg:hidden"
+      // The centre, or as near as a low frame's bar lets it (#3779).
+      style={{ bottom: 'max(50%, 5.875rem)', translate: '0 50%' }}
+      className="pointer-events-auto absolute inset-x-0 m-auto flex size-fit items-center gap-6 pointer-fine:@lg:hidden"
     >
       <SeekButton seconds={-10} className={seek}>
         <SeekIcon className="-scale-x-100" />
@@ -1585,11 +1564,26 @@ function Center() {
   )
 }
 
+/** What the seek bar's frames are read for. */
+type SeekFrames = {
+  video: HTMLVideoElement | null
+  /** What the player reads, for the frames. */
+  src?: string
+  /** Those of the title's earlier sources. */
+  kept: KeptThumbnails
+}
+
 /** Over the bar, where the pointer is: the frame there, when the Motor on
- * this computer made it (#1948), over the time. */
-function SeekPreview({ src }: { src?: string }) {
+ * this computer made it (#1948), over the time, which in a drag also says how
+ * far that is (#3762). */
+function SeekPreview({
+  video,
+  src,
+  kept,
+  drag,
+}: SeekFrames & { drag?: BarDrag }) {
   const duration = useMediaStore((s) => s.duration)
-  const frames = useSeekThumbnails(src, duration)
+  const frames = useSeekThumbnails(video, src, duration, kept)
   return (
     <TimeSlider.Preview className="pointer-events-none absolute bottom-full mb-2 flex flex-col items-center gap-1 opacity-0 transition-opacity group-data-pointing:opacity-100">
       {frames.length > 0 && (
@@ -1606,24 +1600,46 @@ function SeekPreview({ src }: { src?: string }) {
       )}
       <TimeSlider.Value
         type="pointer"
+        format={drag && (() => seekText(drag.to * 1000, drag.from * 1000))}
         className="rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
       />
     </TimeSlider.Preview>
   )
 }
 
-function Progress({ src }: { src?: string }) {
+/** While she drags, the thumb is where she goes and a mark stays where she
+ * was; the film goes there when she lets go (#3762). */
+function Progress(frames: SeekFrames) {
+  const { drag, bar } = useSeekDrag(useMediaStore((s) => s.duration))
   const time = 'min-w-12 text-caption tabular-nums'
   return (
     <div data-dpad className="flex items-center gap-3">
       <Time.Value type="current" className={time} />
-      <TimeSlider.Root className="group relative flex h-6 flex-1 cursor-pointer items-center">
+      <TimeSlider.Root
+        render={(props, film) => (
+          <div {...bar(props, film)} data-dragging={drag && ''} />
+        )}
+        className="group relative flex h-6 flex-1 cursor-pointer items-center"
+      >
         <TimeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30 transition-[height] group-hover:h-1.5">
           <TimeSlider.Buffer className="absolute inset-y-0 left-0 w-(--media-slider-buffer) rounded-full bg-fg/40" />
-          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark" />
+          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark group-data-dragging:w-(--media-slider-pointer)" />
+          {drag && (
+            <span
+              data-seek-mark
+              style={{ left: (drag.from / drag.duration) * 100 + '%' }}
+              className="absolute -inset-y-1.5 w-0.75 -translate-x-1/2 rounded-full bg-fg"
+            />
+          )}
         </TimeSlider.Track>
-        <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 focus-visible:scale-100" />
-        <SeekPreview src={src} />
+        <TimeSlider.Thumb
+          {...(drag && {
+            'aria-valuenow': drag.to,
+            'aria-valuetext': spokenPlace(drag),
+          })}
+          className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 group-data-dragging:left-(--media-slider-pointer) group-data-dragging:scale-100 focus-visible:scale-100"
+        />
+        <SeekPreview {...frames} drag={drag} />
       </TimeSlider.Root>
       <Time.Value type="remaining" className={time + ' text-right'} />
     </div>
@@ -1706,36 +1722,28 @@ function Transport() {
 }
 
 /** The bottom row as a streaming service's (#2043): play, the jumps and the
- * volume at the left, what is playing in the middle, and at the right the
- * panels and Tela cheia. In a narrow frame or on a touch screen the middle
- * of the picture holds play and the jumps, and Velocidade is in Opções alone,
- * as on Android's phone and TV (#2098). A 360 px phone fits eight buttons:
- * there they touch, and an episode's code leaves the bar (#3651). */
-function Row({
-  title,
-  small,
-  ...actions
-}: BarActionsProps & {
-  title?: ReactNode
-  /** The small player's (#3654): one button for the choices. */
-  small: boolean
-}) {
+ * volume at the left, and at the right the panels and Tela cheia; what is
+ * playing is at the top (#3780). In a narrow frame or on a touch screen the
+ * middle of the picture holds play and the jumps, and Velocidade is in Opções
+ * alone, as on Android's phone and TV (#2098). A 320 px phone fits its seven
+ * buttons. The small player (#3654) has the title here, and one button for the
+ * choices. */
+function Row({ title, ...actions }: BarActionsProps & { title: string }) {
+  const small = useSmallPlayer()
   return (
     <Controls.Group
       aria-label="Controles"
       data-dpad
       className="-mx-2 flex items-center @lg:mx-0 @lg:gap-1"
     >
-      <div className="flex items-center gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
+      <div className="flex items-center gap-1">
         <span className="hidden pointer-fine:@lg:contents">
           <Transport />
         </span>
         <Volume />
       </div>
-      <p className="min-w-0 flex-1 truncate text-title-s pointer-fine:@lg:flex-initial pointer-fine:@lg:px-2 pointer-fine:@lg:text-center">
-        {title}
-      </p>
-      <div className="flex items-center justify-end @lg:gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
+      <p className="min-w-0 flex-1 truncate text-title-s">{small && title}</p>
+      <div className="flex items-center justify-end @lg:gap-1">
         {small ? (
           <>
             <PanelButton kind="choices" open={actions.open} />
@@ -1752,23 +1760,21 @@ function Row({
 type BarActionsProps = {
   open: (panel: PanelKind) => void
   next?: () => void
-  episodes: boolean
   /** The quality playing now, as its button says it. */
   quality: string
 }
 
-function BarActions({ open, next, episodes, quality }: BarActionsProps) {
+function BarActions({ open, next, quality }: BarActionsProps) {
   return (
     <>
       <QualityButton
         now={quality}
         open={open}
-        // Eight buttons do not fit a 320 px phone in full screen.
-        className={next && episodes ? ' @max-[22rem]:hidden' : ''}
+        // Seven buttons do not fit an episode's card on a computer.
+        className={next ? ' @max-[20rem]:hidden' : ''}
       />
       <PanelButton kind="voice" open={open} />
       <PanelButton kind="subtitles" open={open} />
-      {episodes && <PanelButton kind="episodes" open={open} />}
       {next && (
         <button
           type="button"
@@ -1791,79 +1797,13 @@ function BarActions({ open, next, episodes, quality }: BarActionsProps) {
   )
 }
 
-function collapse(frame: Element | null) {
-  if (!frame?.hasAttribute('data-expanded')) return false
-  frame.removeAttribute('data-expanded')
-  frame.removeAttribute('popover')
-  return true
-}
-
-// A manual popover escapes the sheet's clipping without moving the video.
-function expand(frame: HTMLElement) {
-  if (!frame.isConnected || document.fullscreenElement) return
-  frame.dataset.expanded = 'true'
-  if (frame.showPopover) {
-    frame.popover = 'manual'
-    try {
-      frame.showPopover()
-    } catch {
-      frame.removeAttribute('popover')
-    }
-  }
-}
-
-/** The lock is missing from TypeScript's DOM, and from Safari. */
-type Turning = { lock?: (to: 'landscape') => Promise<void> }
-
-/** Asked for, full screen on a touch device is held sideways where the
- * browser allows it, and let go however she leaves (#3183). Entered by
- * turning the phone it holds nothing, so turning it upright leaves it. */
-function holdSideways() {
-  if (!matchMedia('(pointer: coarse)').matches) return
-  const { orientation } = screen
-  const release = () => {
-    if (document.fullscreenElement) return
-    document.removeEventListener('fullscreenchange', release)
-    orientation.unlock()
-  }
-  // A refusal leaves full screen as it is.
-  void (orientation as Turning).lock?.('landscape').then(
-    () => {
-      document.addEventListener('fullscreenchange', release)
-      release()
-    },
-    () => undefined,
-  )
-}
-
 function Fullscreen() {
   const frame = useContainer()
-  const store = useMediaStore()
-  const fullscreen = useMediaStore((s) => s.isFullscreen)
-  async function toggle() {
-    if (!frame) return
-    if (fullscreen) {
-      await store.exitFullscreen().catch(() => undefined)
-      return
-    }
-    // A visible popover cannot enter native fullscreen.
-    collapse(frame)
-    await store.requestFullscreen().catch(() => undefined)
-    if (document.fullscreenElement) holdSideways()
-    else if (!store.isFullscreen) expand(frame)
-  }
+  const toggle = () => void (frame && toggleWhole(frame))
   usePlayerKey('fullscreen', toggle)
   useDoubleTapGesture(toggle, { pointer: 'mouse' })
   return (
-    <button
-      type="button"
-      className={control}
-      aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-      data-hint={hint({ 'aria-label': 'Tela cheia' }, 'fullscreen')}
-      onClick={() => void toggle()}
-    >
-      {fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
-    </button>
+    <WholeButton hint={hint({ 'aria-label': 'Tela cheia' }, 'fullscreen')} />
   )
 }
 
@@ -1924,73 +1864,9 @@ function withDpad(element: HTMLElement | null) {
   return () => element?.removeEventListener('keydown', dpad)
 }
 
-/** On a phone, turning it sideways while the film plays puts it in
- * fullscreen, and turning it upright again leaves it, as a streaming app
- * does (#2052). */
-function useTurnToFullscreen(frame: HTMLElement | null) {
-  const store = useMediaStore()
-  const playing = useMediaStore((s) => s.started && !s.paused)
-  const latest = useRef(playing)
-  const landscape = useRef(false)
-  useEffect(() => {
-    latest.current = playing
-  }, [playing])
-  useEffect(() => {
-    const sideways = matchMedia(
-      '(pointer: coarse) and (orientation: landscape)',
-    )
-    if (!frame) return
-    const turn = new AbortController()
-    const fallback = () => {
-      if (
-        !turn.signal.aborted &&
-        sideways.matches &&
-        !document.fullscreenElement &&
-        !store.isFullscreen
-      )
-        expand(frame)
-    }
-    const turned = () => {
-      if (sideways.matches && latest.current && !document.fullscreenElement)
-        void store.requestFullscreen().then(fallback, fallback)
-      else if (matchMedia(UPRIGHT).matches) {
-        collapse(frame)
-        if (document.fullscreenElement)
-          void document.exitFullscreen().catch(() => undefined)
-      }
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && collapse(frame)) event.preventDefault()
-    }
-    document.addEventListener('keydown', escape)
-    sideways.addEventListener('change', turned)
-    // Fullscreen may resize the viewport before the media query changes.
-    landscape.current = window.innerWidth > window.innerHeight
-    const resized = () => {
-      const wasLandscape = landscape.current
-      landscape.current = window.innerWidth > window.innerHeight
-      if (
-        !wasLandscape ||
-        landscape.current ||
-        !matchMedia('(pointer: coarse)').matches
-      )
-        return
-      if (document.fullscreenElement === frame)
-        void document.exitFullscreen().catch(() => undefined)
-    }
-    window.addEventListener('resize', resized)
-    return () => {
-      turn.abort()
-      collapse(frame)
-      document.removeEventListener('keydown', escape)
-      window.removeEventListener('resize', resized)
-      sideways.removeEventListener('change', turned)
-    }
-  }, [store, frame])
-}
-
 type ChromeProps = Pick<Props, 'details' | 'episode'> &
-  Omit<Parameters<typeof Row>[0], 'title' | 'small'> & {
+  BarActionsProps &
+  Pick<Parameters<typeof TopBar>[0], 'leave'> & {
     frame: HTMLElement | null
     /** A panel is open: it keeps the controls up and hides the pause screen. */
     panel: boolean
@@ -1998,8 +1874,8 @@ type ChromeProps = Pick<Props, 'details' | 'episode'> &
     covered: boolean
     /** The loading screen, with buttons of its own, is over them. */
     opening: boolean
-    /** What the player reads, for the seek-bar thumbnails. */
-    src?: string
+    /** The seek-bar thumbnails'. */
+    frames: SeekFrames
   }
 
 /** The controls over the picture: back and title on top, play in the middle,
@@ -2011,12 +1887,11 @@ function Chrome({
   panel,
   covered,
   opening,
-  src,
+  frames,
+  leave,
   ...row
 }: ChromeProps) {
   const idle = useFade(frame, panel)
-  useTurnToFullscreen(frame)
-  const small = useSmallPlayer()
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
   return (
@@ -2036,17 +1911,16 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        {!small && <TopBar open={details && row.open} />}
+        <FilmTop {...{ details, episode, leave }} open={row.open} />
         {!covered && <Center />}
         <div
           data-controls-bottom
           className="pointer-events-auto mt-auto flex flex-col px-3 @lg:gap-1 @lg:px-5 @lg:pb-3"
         >
-          <Progress src={src} />
+          <Progress {...frames} />
           <Row
             {...row}
-            small={small}
-            title={<Playing {...{ details, episode, small }} />}
+            title={[episode?.code, details?.title].filter(Boolean).join(' · ')}
           />
         </div>
       </Controls.Content>
@@ -2142,6 +2016,16 @@ function Media({
     ? 'Reprodução de ' + episode.code
     : `Reprodução do ${titleWord({ anime: details?.anime }).toLowerCase()}`
   const hls = HLS.test(source.url)
+  // hls.js loads the playlist itself, after the element is in the page, and
+  // holds less when the browser's buffer is full. Another `engine` here would
+  // open the film again: `holdsWithNetwork` changes the one that plays.
+  const playlist = useMemo(
+    () => ({
+      src: source.url,
+      engine: { hlsJs: { maxBufferLength: secondsAhead() } },
+    }),
+    [source.url],
+  )
   const { converted, proxy } = source
   // The same object while the file is: the element's ref depends on it.
   const others = useMemo(() => ({ converted, proxy }), [converted, proxy])
@@ -2173,8 +2057,6 @@ function Media({
     playsInline: true,
     // The engine on this computer answers only this site's origin (#1938).
     crossOrigin: source.local ? ('anonymous' as const) : undefined,
-    // hls.js loads the playlist itself, after the element is in the page.
-    src: hls ? source.url : undefined,
     ref: hls ? attach : committed,
     fallback: null,
   }
@@ -2211,7 +2093,7 @@ function Media({
       }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...props} />
+      <HlsJsVideo {...props} source={playlist} mediaRef={holdsWithNetwork} />
     </Suspense>
   ) : (
     <Video {...props} />
@@ -2486,16 +2368,13 @@ function Loading({
 
 function useEpisodeActions(source: Source, advance: Props['advance']) {
   const next = source.nextEpisode
-  const episodes = Boolean(
-    advance && (source.allEpisodes ?? source.seasonEpisodes)?.length,
-  )
   const [gapRequest, setGapRequest] = useState(0)
-  if (!next || !advance) return { episodes, gapRequest }
+  if (!next || !advance) return { gapRequest }
   const requestNext = () => {
     if (next.missing) setGapRequest((request) => request + 1)
     else advance(next.episode)
   }
-  return { episodes, gapRequest, requestNext }
+  return { gapRequest, requestNext }
 }
 
 /** The list under ?, while it is open. */
@@ -2567,16 +2446,14 @@ function PlaybackControls({
   Pick<
     PanelProps,
     'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded' | 'way'
-  > & {
+  > &
+  Pick<SeekFrames, 'kept'> & {
     frame: HTMLElement | null
     /** The loading screen is over the picture, with the panel it opened. */
     opening: boolean
   }) {
   const { source, video, details, episode, overlay, advance } = props
-  const { episodes, gapRequest, requestNext } = useEpisodeActions(
-    source,
-    advance,
-  )
+  const { gapRequest, requestNext } = useEpisodeActions(source, advance)
   const { panel, open, close, back } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
   const keyList = useKeyList(video)
@@ -2589,13 +2466,13 @@ function PlaybackControls({
         covered={Boolean(keyList) || (Boolean(wait.panel) && !sheet)}
         opening={opening}
         // A remuxed file's frames come from the file, not the playlist.
-        src={source.file ?? source.url}
+        frames={{ video, src: source.file ?? source.url, kept: props.kept }}
         details={details}
         episode={episode}
         next={requestNext}
-        episodes={episodes}
         quality={qualityNow(props.player, source)}
         open={open}
+        leave={props.player.leave}
       />
       <DelayKeys delay={props.player.subtitleDelay} tell={props.tell} />
       <TimedOffers
@@ -2638,7 +2515,9 @@ function loadingStatus(
   return step && note ? note + ' · ' + step : step
 }
 
-function Skin(props: Props & StyledChoice & { wait: Wait }) {
+function Skin(
+  props: Props & StyledChoice & { wait: Wait } & Pick<SeekFrames, 'kept'>,
+) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
   const preview = player.replacement?.source === source
@@ -2685,6 +2564,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
           />
           {drawing && <DrawnCanvas drawing={drawing} picture={picture.value} />}
           {asking.notice}
+          {!preview && <RefusedSwitch>{props.refused}</RefusedSwitch>}
           {asking.controls && (
             <>
               <Subtitles
@@ -2703,7 +2583,6 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
                 local={Boolean(source.local)}
                 status={status}
                 details={details}
-                onDetails={props.onDetails}
               />
               <PlaybackControls
                 picture={picture}
@@ -2733,16 +2612,16 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
 const NOTICE_MS = 4000
 
 /** The short notice after a switch (#2097): which source took over, made by
- * her or by the player when the last one did not open, or the audio or the
- * subtitle she chose. It waits for the picture, then stays a few seconds. */
+ * her or by the player when the last one did not open or stopped, or the
+ * audio or the subtitle she chose. It waits for the picture, then stays a few seconds. */
 function useSwitchNotice(source: Source, loading: boolean) {
   const sourceNotice = () =>
     [source.otherQuality, source.missed].filter(Boolean).join(' ') ||
     switchNotice({
       kind: 'source',
       label: playingSourceLabel(source),
-      // The play passed over sources that did not open (#2052, #2092).
-      automatic: Boolean(source.replaced || source.skipped),
+      // Why the play left the last one by itself (#2052, #2092, #3721).
+      previous: source.previous,
     })
   // A list fetched again moves the file's number, not the file.
   const key = (source.fileId ?? source.next) + ' ' + source.url
@@ -2750,11 +2629,7 @@ function useSwitchNotice(source: Source, loading: boolean) {
   // Each source mounts the player anew:
   // the source says whether it came by a switch.
   const [text, setText] = useState(() =>
-    source.replaced ||
-    source.skipped ||
-    source.chosen ||
-    source.missed ||
-    source.otherQuality
+    source.previous || source.chosen || source.missed || source.otherQuality
       ? sourceNotice()
       : null,
   )
@@ -2770,16 +2645,42 @@ function useSwitchNotice(source: Source, loading: boolean) {
   return { text: loading ? null : text, tell: setText }
 }
 
-/** The notice over the picture, at the top. */
+/** The place of a notice over the picture: under the top bar, or in it on the
+ * small player, whose bar has room. */
+function useNoticePlace() {
+  const small = useSmallPlayer()
+  return {
+    style: small ? { insetInline: '4rem' } : undefined,
+    className:
+      'absolute inset-x-2 m-auto size-fit rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m ' +
+      (small ? 'top-3 group-has-[[data-skip]]/player:top-14' : 'top-14'),
+  }
+}
+
 function SwitchNotice({ text }: { text: string | null }) {
+  const { style, className } = useNoticePlace()
   if (!text) return null
   return (
     <p
       role="status"
-      className="pointer-events-none absolute top-1 right-2 left-28 z-30 line-clamp-2 rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @max-lg:group-has-[[data-skip]]/player:right-36 @lg:top-4 @lg:right-auto @lg:left-1/2 @lg:max-w-[calc(100%-14rem)] @lg:-translate-x-1/2 @lg:px-3 @lg:py-2 @lg:text-body-m"
+      style={style}
+      className={className + ' pointer-events-none z-30 line-clamp-2'}
     >
       {text}
     </p>
+  )
+}
+
+/** The change of source that failed, in the same place, with its way on. It
+ * shows over a loading screen too. */
+function RefusedSwitch({ children }: { children?: ReactNode }) {
+  const place = useNoticePlace()
+  return (
+    children && (
+      <div data-refused {...place} className={place.className + ' z-40 py-2'}>
+        {children}
+      </div>
+    )
   )
 }
 
@@ -2940,6 +2841,7 @@ function Subtitles({
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
   const { source } = props
+  const kept = useKeptThumbnails(props.player.cacheScope)
   const [track, select] = useState<StyledSubtitle | null>()
   // "Desligada" on the loading screen holds for the styled ones too (#3466).
   const manual =
@@ -2951,6 +2853,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
         <Skin
           manual={manual}
           select={select}
+          kept={kept}
           key={item.fileId ?? item.next}
           {...props}
           source={item}

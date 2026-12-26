@@ -63,7 +63,7 @@ function useChange(
 }
 
 /** The faces, read on the way in when the page did not bring them (`load`).
- * Read again at each opening, over the last ones. */
+ * In the bar's menu they are read again at each opening, over the last ones. */
 export function ProfileMenuPanel({ load, ...menu }: PanelProps) {
   return load ? <ReadPanel load={load} {...menu} /> : <Faces {...menu} />
 }
@@ -77,7 +77,7 @@ function ReadPanel({
     queryKey: facesKey(readAs),
     queryFn: load,
     // Você brings them with the page.
-    staleTime: 10_000,
+    staleTime: menu.across ? 10_000 : 0,
   })
   if (data) return <Faces {...menu} {...data} />
   if (isPending) return <FacesComing />
@@ -94,6 +94,19 @@ function ReadPanel({
       </Button>
     </div>
   )
+}
+
+/** Over the faces of one of her Casas: right under Você's title, or a level
+ * down in the menu, under its own. */
+function CasaName({
+  across,
+  children,
+}: {
+  across: boolean
+  children: ReactNode
+}) {
+  const Heading = across ? 'h2' : 'h3'
+  return <Heading className="px-1 text-title-s text-fg">{children}</Heading>
 }
 
 function FacesComing() {
@@ -184,9 +197,7 @@ function Faces({
           aria-label={name || undefined}
           className="flex flex-col gap-2"
         >
-          {households.length > 1 && (
-            <h3 className="px-1 text-title-s text-fg">{name}</h3>
-          )}
+          {households.length > 1 && <CasaName across={across}>{name}</CasaName>}
           <FaceList across={across}>
             {faces.map((face) => (
               <li

@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 private val PERSONAL_READS = setOf(
     "progresso", "perfil", "historico", "listas", "lista", "lista-filmes", "feed", "bloco", "resenhas", "estatisticas",
-    "seguidores", "seguindo", "pessoas", "convite", "favoritos-titulos", "reacoes", "sessoes", "sessao", "biblioteca",
+    "seguidores", "seguindo", "pessoas", "convite", "favoritos-titulos", "reacoes", "sessoes", "sessao", "para-ver",
 )
 
 /** What she does from Você, Amigos and Listas (#2155), and in a Sessão (#2172): her Voto, Hoje é este and O que

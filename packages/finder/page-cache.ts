@@ -44,18 +44,12 @@ export const HERS = 'dela:'
 
 /** Her Conta's pages: Você, Histórico, Listas and one Lista, and Para ver
  * [to watch] as it opens, with no filter (#3684). */
-const PERSONAL = new Set([
-  'perfil',
-  'historico',
-  'listas',
-  'lista',
-  'biblioteca',
-])
+const PERSONAL = new Set(['perfil', 'historico', 'listas', 'lista', 'para-ver'])
 
 const personalPage = (body: Body) =>
   body?.op === 'ler' &&
   PERSONAL.has(String(body.path)) &&
-  !(body.path === 'biblioteca' && body.query) &&
+  !(body.path === 'para-ver' && body.query) &&
   !(body.query instanceof Object && 'antes' in body.query)
 
 /** Whether `action` is about what is hers: as her own Conta (`conta`), or in
@@ -80,7 +74,7 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   conta: personalPage,
   pessoal: personalPage,
   // The TV's Para ver, as it opens.
-  biblioteca: (body) =>
+  'para-ver': (body) =>
     Object.keys(body ?? {}).every((key) =>
       ['person', 'attendees'].includes(key),
     ),
@@ -90,14 +84,14 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
  * the Casa, and as her own Conta. */
 const toWatchKeys = (person: string) => {
   const who = `{"person":${JSON.stringify(person)}`
-  const read = '"op":"ler","path":"biblioteca"'
-  return [`biblioteca:${who}`, `pessoal:${who},${read}`, `conta:{${read}`]
+  const read = '"op":"ler","path":"para-ver"'
+  return [`para-ver:${who}`, `pessoal:${who},${read}`, `conta:{${read}`]
 }
 
 /** Whether `key` is of a Para ver. */
 export const toWatchKey = (key: string) =>
-  key.startsWith('biblioteca:') ||
-  (personalKey(key) && key.includes('"op":"ler","path":"biblioteca"'))
+  key.startsWith('para-ver:') ||
+  (personalKey(key) && key.includes('"op":"ler","path":"para-ver"'))
 
 /** What else she does by the Casa that takes a title out of Para ver, or puts
  * one in: out of Continuar assistindo, an episode not seen, an entry of the

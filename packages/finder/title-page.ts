@@ -131,6 +131,8 @@ export type TitleAbout = {
   readonly imdbUrl: string
   readonly trailer?: string
   readonly ficha?: readonly FichaRow[]
+  /** The languages it was made in, `code` as the player asks for one. */
+  readonly originalLanguages?: readonly { readonly code?: string }[]
   readonly cast?: readonly CastEntry[]
   /** A film series or TMDB collection: "Série: …", "Da coleção …". */
   readonly related?: readonly {
@@ -363,6 +365,9 @@ export const TITLE_PAGE = {
   pending: 'Salvo neste aparelho. O Finder envia quando a conexão voltar.',
   failed: 'Não foi possível salvar. Tente novamente.',
 } as const
+
+/** How long Não vi's Desfazer lasts, as the server holds it. */
+export const UNDO_MS = 10_000
 
 /** A menu exists only for three actions or more (map #2937, D37); fewer are
  * written out. */

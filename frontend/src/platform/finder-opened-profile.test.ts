@@ -266,9 +266,9 @@ test('Para ver opens to the device, for a child within her limit and counted so'
   ] as const)
     expect((await engine.run(watchlistAdd({ person, film }))).exitCode).toBe(0)
   const phone = (token: string, person: string) =>
-    ask('biblioteca', token, person)
+    ask('para-ver', token, person)
   const tv = (token: string, person: string) =>
-    api('biblioteca', token, { person })
+    api('para-ver', token, { person })
   for (const read of [phone, tv]) {
     expect((await read(deviceToken, 'bruno')).status).toBe(403)
     const reply = await read(await unlock(), 'bruno')

@@ -15,7 +15,7 @@ import {
 import { titleCards } from './title-cards'
 
 // Para ver's builder (#3682, ADR 0017): the one place the server fills `ToWatchView`. The site's server function,
-// the phone's `/api/pessoal/biblioteca` and the TV's `/api/tv/biblioteca` answer what this builds. Server only.
+// the phone's `/api/pessoal/para-ver` and the TV's `/api/tv/para-ver` answer what this builds. Server only.
 
 const SITUATION = {
   comecados: 'started',

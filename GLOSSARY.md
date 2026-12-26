@@ -279,6 +279,10 @@ Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: 
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira.
 
+**Marca da barra** [mark, `mark`]:
+O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece como um traço na barra até ela soltar ou, na TV, enquanto as setas andam. Um arrasto que termina perto dela não pula (#3762).
+_Evitar_: Posição de reprodução, que é o ponto salvo na Casa
+
 **Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:
 Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
 
@@ -293,7 +297,7 @@ Uma cópia local de um título para uma Pessoa assistir sem internet em um apare
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 
 **Cartão da Fonte** [source card, `SourceCard`]:
-O que a lista de Fontes de reprodução mostra de cada uma, em duas linhas: qualidade, HDR e tamanho; depois idiomas, "Dublado" e canais. O número, o codec, os add-ons e o nome do arquivo ficam em Detalhes (#3645).
+O que se diz de uma Fonte de reprodução em duas linhas: qualidade, HDR e tamanho; depois idiomas, "Dublado" e canais. É cada linha da lista de Fontes (#3645) e o "Em reprodução" de Detalhes, onde um Download também tem o seu (#3760, #3761). O número, o codec, os add-ons e o nome do arquivo ficam em "Dados técnicos", em Detalhes.
 
 **Direct HTTP** [Direct HTTP, `DirectHttp`, `direct`]:
 Uma Fonte de reprodução que um add-on já entrega como endereço `https://`, sem torrent nem debrid. O servidor confere o link antes de entregá-lo ao aparelho (#3602).
@@ -322,6 +326,9 @@ Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no ser
 
 **Faixas do arquivo** [file tracks, `FileTracks`]:
 As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, canais e se é comentário ou audiodescrição, e o codec e o tamanho da imagem. O servidor as aprende quando o site abre um arquivo do Real-Debrid: lê até 256 KB do começo dele e, se isso não basta, usa a lista do próprio Real-Debrid. O idioma que o arquivo não declara é desconhecido, nunca inglês. Valem por arquivo, para todas as Casas, e não guardam Pessoa, Casa, título, link nem hora (#3314, spec #3110). As de um MKV de Direct HTTP saem do começo do arquivo antes de ele tocar e ficam só na memória, por 2 horas (#3661); as de uma lista HLS são as que ela declara (#3662).
+
+**Idioma não declarado** [unstated language, `unstatedAudio`, `isUnstated`]:
+O de uma Fonte de reprodução cujo anúncio não diz idioma nenhum, quando o título não é em inglês e o pedido também não. Só as Faixas do arquivo dizem qual é, e o servidor as lê antes de tocar. Até lá, a fonte vem depois das que declaram o idioma pedido na mesma qualidade, e antes das de qualidade menor. Num título em inglês, ou de idioma original desconhecido, o mesmo anúncio conta como inglês, por suposição [`assumedAudio`] (#3778).
 
 **Arquivo autossuficiente** [self-sufficient file, `selfSufficient`]:
 Um arquivo que toca sozinho no site, no idioma pedido, sem o Conversor, o Motor nem o app: o navegador abre o link do Serviço de debrid, a primeira faixa de áudio é comprovadamente do idioma, ele decodifica essa faixa e a imagem, e a imagem tem 720p ou mais. Depende do navegador e do idioma, então é julgado a cada pedido, pelas Faixas do arquivo (#3315, #3316, spec #3110).

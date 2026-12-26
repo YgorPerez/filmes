@@ -309,7 +309,7 @@ export default defineConfig({
                 // Both ask her face before a page opens (#3678).
                 {
                   name: 'profile-door',
-                  test: /\/routes\/voltar\.tsx\?|\/ui\/profile-picker\.tsx$/,
+                  test: /\/routes\/voltar\.tsx\?|\/ui\/profile-picker\.tsx$|\/content\/own-profile-path\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -327,13 +327,13 @@ export default defineConfig({
                 // one always loads both. Only the Temporadas read several queries at once.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|language-flags|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|language-flags|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$/,
                   priority: 7,
                 },
                 // What the title page and the player's own chunks both read while a film opens (#3237).
                 {
                   name: 'opening',
-                  test: /\/ui\/(?:drawn-picture\/drawing|player-(?:frame|loading|panel-shape))\.ts$|\/ui\/next-episode-card\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  test: /\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole))\.ts$|\/ui\/(?:next-episode-card|whole-player)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
                   minSize: 0,
                   priority: 8,
                 },
@@ -384,10 +384,11 @@ export default defineConfig({
                 // The open sheet and the open modal (#2870) are one popup on the
                 // same Dialog, loaded at the first press of a button. The question
                 // of the vote is a few lines on that modal, not a file of its own,
-                // and so is what a card's sheet holds. shadcn's Sheet is under both.
+                // and so is what a card's sheet holds, with the form of a new Lista, which Amigos does
+                // without. shadcn's Sheet is under both.
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|shadcn\/sheet|voting-prompt)\.tsx$/,
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options|new-list-form)|shadcn\/sheet|voting-prompt)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -459,7 +460,7 @@ export default defineConfig({
                   // `service-ids` names the services they toggle.
                   // Você and Para ver both load this chunk, whose words `to-watch-words` repeats.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:(?:gallery-query|to-watch-queries)\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|new-list-form|searching|sheet)\.tsx)$)|\/finder\/(?:service-ids|to-watch-words)\.ts$/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:(?:gallery-query|to-watch-queries)\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|searching|sheet)\.tsx)$)|\/finder\/(?:service-ids|to-watch-words)\.ts$/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

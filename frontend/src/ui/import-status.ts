@@ -828,7 +828,9 @@ export const SHOW_PROGRESS = {
   option: (season: number | null, number: number | null, title: string) =>
     number === null
       ? title
-      : `${season === null ? '' : `T${season}`}E${number} · ${title}`,
+      : [`${season === null ? '' : `T${season}`}E${number}`, title]
+          .filter(Boolean)
+          .join(' · '),
   markUpTo: 'Marcar até aqui',
   marking: 'Salvando…',
   /** What the last form did, beside the list. */

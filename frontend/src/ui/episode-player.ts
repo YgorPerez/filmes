@@ -11,10 +11,11 @@ export function playerOf(
   const household = current ?? playback?.households[`${season}:${number}`]
   if (!page.viewer || !playback || !household) return undefined
   if (!season || !number || !code) return undefined
+  const { backdrop, originalLanguages } = page.details
   return {
     household,
     film: page.id,
-    details: { ...page, backdrop: page.details.backdrop, episodeTitle },
+    details: { ...page, backdrop, originalLanguages, episodeTitle },
     person: page.viewer.person,
     profile: playback.profile,
     episode: { season, episode: number, code, episodeId: episode },

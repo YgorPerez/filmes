@@ -27,6 +27,7 @@ import {
   continuationPlace,
   finderLinks,
   playbackLinks,
+  type PlayerLink,
   playbackTarget,
   type PlaybackResume,
 } from './handoff'
@@ -40,11 +41,15 @@ import {
   recoveryKind,
   RESOLVER_TIMEOUT_MS,
   resolverRecovery,
+  leaving,
+  leftSource,
+  NO_CHANGE,
   switchedNote,
+  type LeftSource,
   attemptNote,
   languageNote,
   missedNote,
-  stallWatch,
+  watchStalls,
   type RecoveryAction,
 } from './playback-recovery'
 import {
@@ -82,7 +87,12 @@ import {
   type KeptSource,
 } from './kept-links'
 import { keepQuality, keptQuality } from './kept-quality'
-import { fallbackTiers, qualityNotice } from './quality-list'
+import {
+  fallbackTiers,
+  namesNone,
+  qualityHas,
+  qualityNotice,
+} from './quality-list'
 import { browserTimers, Exhausted, raceSources } from './source-race'
 import {
   CHECKED_BESIDE,
@@ -109,13 +119,12 @@ import {
   rememberedRemux,
   rememberRemux,
   rememberLocalService,
+  torrentSpeeds,
   audioFingerprint,
-  seekThumbnails,
   TorrentUnavailable,
   type LocalService,
   type LocalSource,
   type LocalTorrent,
-  type SeekThumbnail,
 } from './local-service'
 import {
   browserTorrents,
@@ -134,6 +143,11 @@ import {
   type SubtitleCandidate,
 } from './subtitles'
 export { delayLabel, NUDGE_STEP, steppedDelay } from './subtitle-delay'
+export {
+  useKeptThumbnails,
+  useSeekThumbnails,
+  type KeptThumbnails,
+} from './seek-thumbnails'
 export {
   languageName,
   subtitleCredit,
@@ -782,6 +796,9 @@ export type FilmPlayerProps = {
     /** Her strongest Evidência for the film, as the ficha words it: the
      * pause screen's one line under the synopsis (#2052). */
     evidence?: string | null
+    /** The languages it was made in, for Voz while it opens; `code` when the
+     * server can look for one. */
+    originalLanguages?: readonly { code?: string }[]
   }
   advance?: (id: string) => void
   shared?: {
@@ -876,6 +893,8 @@ export type Source = {
   /** Sources the server skipped before this one: their files did not open
    * (#2092). */
   skipped?: number
+  /** Why the play left the one before this by itself (#3721). */
+  previous?: LeftSource
   /** What the loading screen says before its step (#2092): the sources the
    * play switched on its own, or that it starts over without saving. */
   note?: string
@@ -1511,7 +1530,7 @@ type Failure = {
    * "Começar do início" (#2092). */
   position?: boolean
   resume?: PlaybackResume
-  links?: ReturnType<typeof playbackLinks>
+  links?: PlayerLink[]
   /** Abrir no Finder with her place (#2571): the link to open once the
    * server holds it, else [plain], the title's own link. */
   continueInApp?: (plain: string) => Promise<string>
@@ -2012,6 +2031,9 @@ function useSource(
   /** The language an automatic play still looks for. */
   const [looking, setLooking] = useState<string>()
   const tried = useRef(0)
+  /** What the play says of its switches, and the last file with a picture. */
+  const change = useRef(NO_CHANGE)
+  const pictured = useRef('')
   const revision = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const beside = useRef<Beside>(undefined)
@@ -2182,13 +2204,15 @@ function useSource(
     }
     engine.activate(chosen.url)
     // The play says what it switched on its own (#2052, #2092).
-    const skipped = tried.current + (chosen.skipped ?? 0)
-    const note = fromStart ? POSITION_FAILURE.fromStart : switchedNote(skipped)
+    const note = fromStart
+      ? POSITION_FAILURE.fromStart
+      : switchedNote(change.current)
     const refused = restrictions(chosen)
     setAudioResults((results) => ({ ...results, ...refused }))
     setSource({
       ...chosen,
       sources: chosen.sources.filter((n) => !refused[n]),
+      previous: leftSource(change.current),
       note,
       otherQuality: qualityTold(chosen),
       failed: [...failedFiles.current, ...preparing.current],
@@ -2206,13 +2230,11 @@ function useSource(
     const wanted = exact.current?.anyAudio
       ? undefined
       : automaticLanguage(props, chosen)
-    const files = chosen.sourceDetails!.filter((d) => d.resolution === picked)
-    const hers = files.some((d) => !wanted || speaks(d.audio, wanted))
-    return qualityNotice(
+    const has = qualityHas(chosen.sourceDetails!, {
       picked,
-      detail.resolution,
-      hers ? 'hers' : files.length ? 'other' : 'none',
-    )
+      languages: wanted ? [wanted] : [],
+    })
+    return qualityNotice(picked, detail.resolution, has)
   }
   /** The list, fetched again while `shown` plays: a file keeps what was
    * found out about it, and the playing one its place. None when it came
@@ -2486,7 +2508,7 @@ function useSource(
   ) {
     const cap = capOf(maxResolution)
     const seen = new Set([first.fileId])
-    return tiersOf(files ?? [], wanted)
+    const left = tiersOf(files ?? [], wanted)
       .flat()
       .filter((d) => {
         if (!d.fileId || seen.has(d.fileId)) return false
@@ -2501,6 +2523,9 @@ function useSource(
           keepsLanguage(d, first, wanted)
         )
       })
+    // Nobody reads one prepared here: what names no language waits for hers.
+    const hers = left.some((d) => wanted && speaks(d.audio, wanted))
+    return hers ? left.filter((d) => !namesNone(d)) : left
   }
   /** No answer from the converter yet: the next source in the same language
    * is prepared beside this one, and the first with a picture plays. One she
@@ -2623,6 +2648,7 @@ function useSource(
       mediaFailure(failed)
       recover('next_file')
       tried.current += 1 + (first.skipped ?? 0)
+      change.current = leaving(change.current, false)
     }
     controller.current?.abort()
     const work = new AbortController()
@@ -3107,6 +3133,9 @@ function useSource(
     }
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
+    change.current = mediaFailed
+      ? leaving(change.current, pictured.current === source?.url)
+      : NO_CHANGE
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
       ranOut(source, torrents?.chosen, NOT_PLAYED)
       return
@@ -3497,35 +3526,51 @@ function useSource(
           (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
         )
       }
-      function automaticFiles(wanted?: string) {
+      function automaticFiles() {
         const seen = new Set<string>()
         return details.filter(
           (d) =>
             automaticAlternative(d) &&
-            (!wanted || speaks(d.audio, wanted)) &&
             !seen.has(d.fileId!) &&
             seen.add(d.fileId!),
         )
       }
+      /** The ones of `files` to prepare here: those before the first that names
+       * no language, when this play looks for one. That one, and what comes
+       * after it, is left to the server's own step, which reads it before it
+       * plays (#3778). */
+      function untilUnstated(files: SourceDetail[], wanted?: string) {
+        const at = wanted ? files.findIndex(namesNone) : -1
+        return at < 0
+          ? { known: files, unstated: false }
+          : { known: files.slice(0, at), unstated: true }
+      }
       if (mediaFailed && automatic && exact.current) {
         // The whole of a quality fails before another one plays (#3652).
-        for (const tier of tiersOf(automaticFiles(), preferredLanguage())) {
-          const prepared = await prepareAlternatives(tier, undefined, 1)
+        const wanted = preferredLanguage()
+        for (const tier of tiersOf(automaticFiles(), wanted)) {
+          const { known, unstated } = untilUnstated(tier, wanted)
+          const prepared = await prepareAlternatives(known, undefined, 1)
           if (prepared) return prepared
           // It ended before every file did: the server's own step goes on.
-          if (tier.some((d) => !recovery.failedFiles.includes(d.fileId!))) break
+          if (
+            unstated ||
+            known.some((d) => !recovery.failedFiles.includes(d.fileId!))
+          )
+            break
         }
       } else if (mediaFailed && automatic) {
         // Every file in her language, then the others (#2703).
         const wanted = preferredLanguage()
+        const { known, unstated } = untilUnstated(
+          automaticFiles().filter(
+            (d) => wanted && (speaks(d.audio, wanted) || namesNone(d)),
+          ),
+          wanted,
+        )
         const prepared =
-          (wanted &&
-            (await prepareAlternatives(
-              automaticFiles(wanted),
-              undefined,
-              1,
-            ))) ||
-          (await prepareAlternatives(automaticFiles()))
+          (await prepareAlternatives(known, undefined, 1)) ||
+          (!unstated && (await prepareAlternatives(automaticFiles())))
         if (prepared) return prepared
       }
       const skip =
@@ -3842,6 +3887,7 @@ function useSource(
     revision.current++
     held.current = undefined
     tried.current = 0
+    change.current = NO_CHANGE
     stalled.current = 0
     setPending(false)
     setFailure(undefined)
@@ -3927,6 +3973,7 @@ function useSource(
     pickedQuality,
     ceiling: capOf(maxResolution),
     stalledVideo,
+    receiving: async () => (source ? engine.receiving(source) : 0),
     /** Whether the page waits for the server's converter to give the film of
      * `file`. */
     converting: (file: string, on: boolean) =>
@@ -3960,6 +4007,7 @@ function useSource(
     /** Offered only while an automatic play looks for a language. */
     watchAnotherLanguage: pending && looking ? watchAnotherLanguage : undefined,
     recovered: () => {
+      pictured.current = source?.url ?? ''
       replaying.current = false
       asksAnew.current = false
       if (recoveringFrom.current)
@@ -4392,6 +4440,11 @@ function conversion(
  * only torrents and this computer has an engine, a torrent in it. */
 function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   const engine = useEngineService(reached)
+  const [speed] = useState(() =>
+    torrentSpeeds((status) =>
+      note({ step: 'engine_speed', reason: 'refused', status }),
+    ),
+  )
   const torrentOnly = useRef(false)
   const motor = useRef<ReturnType<typeof besideMotor>>(undefined)
   // Fixed for the play: the server numbers the sources in this order.
@@ -4919,6 +4972,14 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     confirm,
     peerless,
     activate: engine.activate,
+    /** Bytes a second of the torrent that plays `source`: through this page's
+     * peers, or the engine on this computer. A link shows what it brings in
+     * the element's buffer. */
+    receiving: async ({ local, fileId = '', file, url }: Source) =>
+      local
+        ? (observations.current.get(fileId)?.().throughput ??
+          speed(file ?? url))
+        : 0,
   }
 }
 
@@ -4961,41 +5022,6 @@ export function useEarlySources(
       left.abort()
     }
   }, [title])
-}
-
-/** How long the player waits before asking the Motor again for the frames
- * it is still making. */
-const THUMBNAIL_POLL = 5_000
-
-/** The seek-bar thumbnails of the file at `url` (#1948), from the Motor on
- * this computer, when this browser found it before (a torrent played through
- * it): for that torrent or a Real-Debrid link. More come as the Motor makes
- * them. None without the Motor: the bar shows only the time. */
-export function useSeekThumbnails(
-  url: string | undefined,
-  duration: number,
-): SeekThumbnail[] {
-  const length = Number.isFinite(duration) ? Math.floor(duration) : 0
-  const key = url && length > 0 ? `${length} ${url}` : ''
-  const [found, setFound] = useState({ key: '', frames: [] as SeekThumbnail[] })
-  useEffect(() => {
-    if (!url || length <= 0) return
-    const stop = new AbortController()
-    async function poll(service: LocalService) {
-      for (;;) {
-        const sheet = await seekThumbnails(service, url as string, length)
-        if (stop.signal.aborted || !sheet) return
-        setFound({ key: `${length} ${url}`, frames: sheet.frames })
-        if (sheet.done) return
-        await pause(THUMBNAIL_POLL, stop.signal)
-      }
-    }
-    void knownLocalService(browserStorage()).then((service) => {
-      if (service && !stop.signal.aborted) void poll(service)
-    })
-    return () => stop.abort()
-  }, [url, length])
-  return found.key === key ? found.frames : []
 }
 
 /** How long the player waits before asking the Motor again whether it has
@@ -5151,6 +5177,7 @@ export function usePlayer(
     close,
     found,
     stalledVideo,
+    receiving,
     languageInApp,
     tell,
     wantedAudio,
@@ -5177,21 +5204,14 @@ export function usePlayer(
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const recover = useEffectEvent(stalledVideo)
+  const speed = useEffectEvent(receiving)
   useEffect(() => {
-    if (!video) return
-    const check = stallWatch()
-    const timer = window.setInterval(() => {
-      const ranges = video.buffered
-      const end = ranges.length ? ranges.end(ranges.length - 1) : 0
-      const waiting =
-        !video.paused &&
-        !video.ended &&
-        !video.error &&
-        video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
-      if (check(performance.now(), video.currentTime, end, waiting))
-        recover(video)
-    }, 500)
-    return () => window.clearInterval(timer)
+    if (video)
+      return watchStalls(
+        video,
+        () => speed(),
+        () => recover(video),
+      )
   }, [video])
   const ready = useEffectEvent(pictured)
   useEffect(() => {
@@ -5632,6 +5652,9 @@ export function usePlayer(
         void document.exitFullscreen()
     },
     seeking: () => setEnded(false),
+    /** Whether the film plays once its source is there: not one she paused
+     * before another source took its place. */
+    resumes: () => resume.current,
     started: () => {
       setEnded(false)
       resume.current = true

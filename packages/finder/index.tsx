@@ -26,6 +26,7 @@ import { RailFace } from './profile-menu-view'
 import { launchTabs, PhoneTabs } from './phone-tabs'
 import { PlaybackTermsScreen } from './playback-terms-screen'
 import { Questions } from './questions'
+import { Announcements } from './announcements'
 import { Routes, type FinderRoutes } from './phone-page'
 import { Transient, UnderPage } from './route-page'
 import { inShellPath } from './routes'
@@ -282,6 +283,7 @@ function Finder({ children }: { children: ReactNode }) {
           {transient && !inShell && <Transient>{transient}</Transient>}
         </View>
       </WaysOut>
+      <Announcements />
       <Questions />
     </Palette>
   )

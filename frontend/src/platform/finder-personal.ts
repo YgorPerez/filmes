@@ -217,7 +217,7 @@ async function readToWatch(url: URL, engine: Engine, { owner }: SocialCaller) {
 
 const READERS = {
   progresso: readProgress,
-  biblioteca: readToWatch,
+  'para-ver': readToWatch,
   ...SOCIAL_READERS,
   ...SESSION_READERS,
   estatisticas: readStats,

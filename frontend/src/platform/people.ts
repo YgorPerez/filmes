@@ -137,6 +137,12 @@ import {
 } from './form-post'
 import { ownSignInOf } from './profile-session'
 import {
+  choiceBack,
+  choicePersonOf,
+  isReset,
+  parseChoiceForm,
+} from '#/content/choice-form'
+import {
   formProblem,
   isAccessAction,
   parseAction,
@@ -151,11 +157,7 @@ import {
   typedPerson,
   type NewPersonForm,
   type TypedPerson,
-  choiceBack,
-  choicePersonOf,
-  isReset,
-  parseChoiceForm,
-} from '#/content/person-action'
+} from '#/content/person-form'
 import { type PersonNotice, type PersonRefusal } from '#/content/person-search'
 import { type PersonCreateRefusal } from '#/content/new-person-search'
 import type { CatalogScope } from '#/content/catalog-search'
@@ -1067,13 +1069,18 @@ const gridTile = (
 })
 
 /** The films' covers, at the size a tile draws them: null for a film with
- * none, and for all of them when TMDB is out of reach. */
+ * none, and for all of them when TMDB is out of reach; empty when the engine
+ * failed. */
 async function seedCovers(
   run: Engine['run'],
   films: ReadonlyArray<string>,
 ): Promise<Record<string, string | null>> {
   const covers = await run(filmCovers({ films }))
-  const posters = covers.exitCode === 0 ? covers.output : {}
+  if (covers.exitCode !== 0) {
+    logFailure(covers.output.error)
+    return {}
+  }
+  const posters = covers.output
   return Object.fromEntries(
     films.map((id) => [id, posters[id]?.replace('/w185/', '/w342/') ?? null]),
   )

@@ -39,7 +39,7 @@ export function YouFaces({
   const leave = () => ask(undefined)
   return (
     <>
-      <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+      <View className="flex-row items-center justify-between gap-x-3">
         <View className="shrink">
           <PageTitle>{pageTitle(viewers, casa)}</PageTitle>
         </View>

@@ -10,10 +10,12 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
   PLAYBACK_TERMS,
+  createHousehold,
   history,
   makeEngine,
   personCreate,
   personSeen,
+  setProfilePin,
   signIn,
   type Engine,
   type Outcome,
@@ -199,6 +201,35 @@ export async function ownOwner(
   return { person, name, email }
 }
 
+/** A Casa of this run of the test alone: Bruno, who has a Conta and logs in
+ * with his e-mail, and Iara and Teo, whom he keeps. For a test that sets a
+ * PIN (`pin`): it closes the profile in every browser it is open in, another
+ * test's and the other project's too. */
+export async function ownCasa() {
+  const bruno = await ownOwner('Bruno')
+  const { email } = bruno
+  // A PIN needs his Conta, before he logs in for the first time.
+  await engineRun((engine) =>
+    engine.run(signIn({ sub: email, email, name: null })),
+  )
+  const iara = await ownPerson('Iara', bruno.person)
+  const teo = await ownPerson('Teo', bruno.person)
+  const as = { owner: bruno.person }
+  const { household } = await engineRun((engine) =>
+    engine.run(
+      createHousehold({
+        name: `Casa de ${bruno.name}`,
+        members: [iara.person, teo.person],
+      }),
+      as,
+    ),
+  )
+  const pin = (person: string, value: string) =>
+    engineRun((engine) => engine.run(setProfilePin(person, value), as))
+  return { bruno, iara, teo, household, as, pin }
+}
+export type OwnCasa = Awaited<ReturnType<typeof ownCasa>>
+
 /** A Dono of one test alone, who logs in with `email`; on a retry she is
  * already there. */
 export async function addOwner(name: string, email: string) {
@@ -306,13 +337,16 @@ export async function expectSignedInAs(page: Page, name: string) {
  * page, by its tab (#3685); from 900px, and on "Quem vai assistir?", which has
  * no tabs, the menu that the face in the bar opens. */
 export async function openFaces(page: Page): Promise<Locator> {
-  if (isPhone(page) && (await tab(page, 'Você').isVisible())) {
+  const face = page.getByRole('button', { name: /(trocar|Escolher) perfil$/ })
+  const you = tab(page, 'Você')
+  // The page may still be on its way: whichever of the two it has says which.
+  if (isPhone(page)) await expect(you.or(face).first()).toBeVisible()
+  if (isPhone(page) && (await you.isVisible())) {
     await youTab(page)
     const main = page.getByRole('main')
     await reactHydrated(main.locator('button[aria-current="true"]').first())
     return main
   }
-  const face = page.getByRole('button', { name: /(trocar|Escolher) perfil$/ })
   await reactHydrated(face)
   await face.click()
   return page.getByRole('dialog', { name: /assistindo$|^Quem vai assistir\?$/ })
@@ -382,6 +416,15 @@ export function makeBrunoAdmin() {
       : text.replace(/^---\n/, '---\nadmin: true\n'),
   )
 }
+
+/** The page says it is on mobile data, where it holds the least film ahead:
+ * the clips are too short for the two minutes of a computer (#3726). */
+export const onMobileData = (page: Page) =>
+  page.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', {
+      value: Object.assign(new EventTarget(), { type: 'cellular' }),
+    }),
+  )
 
 /** Lets a Conta keep `open` Sessions open on the copy, for a file whose
  * tests open more of them as Bruno than `[quotas] open_sessions` and leave

@@ -53,12 +53,8 @@ import { useBack } from './came-from'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { Icon, type IconName } from './ds/icons'
 import type { ReactionsData } from '#/platform/lists'
-import {
-  BLOCKED_PATH,
-  MODERATION_ACTION,
-  REACTIONS_SEND_PATH,
-  reactionsHref,
-} from '#/content/person-action'
+import { REACTIONS_SEND_PATH, reactionsHref } from '#/content/person-action'
+import { BLOCKED_PATH, MODERATION_ACTION } from '#/content/moderation-form'
 import type {
   ModerationNotice as Done,
   ModerationRefusal,

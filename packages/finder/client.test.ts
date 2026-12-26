@@ -1820,6 +1820,7 @@ await test('Without Real-Debrid the page opens the title in the app: an intent o
   const target = { film: 'tt9000102', season: 2, episode: 7 } as const
   const page = 'https://finder.temestudo.cloud/filme/tt9000102'
   assert.deepEqual(appLink(target, 'Windows', page), {
+    kind: 'app',
     label: 'Abrir no app',
     href: 'finder://play/tt9000102/2/7',
   })
@@ -2289,7 +2290,7 @@ await test('Para ver on the TV is of who chooses, with who watches too (#3684)',
   await client.toWatch('ana', {})
   assert.deepEqual(asked, [
     [
-      'biblioteca',
+      'para-ver',
       {
         person: 'ana',
         attendees: ['ana', 'theo'],
@@ -2297,6 +2298,6 @@ await test('Para ver on the TV is of who chooses, with who watches too (#3684)',
         cursor: '40',
       },
     ],
-    ['biblioteca', { person: 'ana' }],
+    ['para-ver', { person: 'ana' }],
   ])
 })

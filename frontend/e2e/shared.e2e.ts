@@ -15,6 +15,7 @@ import {
   notice,
   snap,
   test,
+  landingLink,
   loginAsBruno,
   openFaces,
   tab,
@@ -184,10 +185,17 @@ async function configureCasa(
   })
   expect(signIn.status()).toBe(403)
 
-  // Leave real admin forms open. Each will post with only the shared cookie.
+  // Leave real admin forms open. Each will post with only the shared cookie:
+  // these tabs do not follow the profile open in another (#3678), so what
+  // refuses them is the server.
   const [members, services, devices] = await Promise.all(
     [1, 2, 3].map(async () => {
       const tab = await context.newPage()
+      await tab.addInitScript(() => {
+        const unheard = (event: Event) => event.stopImmediatePropagation()
+        for (const change of ['storage', 'visibilitychange', 'pageshow'])
+          window.addEventListener(change, unheard, { capture: true })
+      })
       await tab.goto(casa)
       return tab
     }),
@@ -550,22 +558,33 @@ test(
   },
 )
 
-/** Opens one of the settings of this browser for Iara. From 900px they live
- * behind the avatars in the bar (#1953). A phone has Este aparelho on Você,
- * and the others at their address (#3685). */
+/** Opens one of the settings of this browser for Iara: behind the avatars in
+ * the bar (#1953), and on a phone, Este aparelho alone, on Você (#3685). */
 async function openSettings(
   page: Page,
   name: 'Editar perfil' | 'Este aparelho' | 'Minha Casa',
 ) {
-  const phone = test.info().project.name === 'mobile'
-  if (phone && name !== 'Este aparelho') {
-    const area = name === 'Minha Casa' ? 'casa' : 'perfil'
-    await page.goto('/perfis?pessoa=iara&ajustes=' + area)
-    return
-  }
   const menu = await openFaces(page)
-  if (!phone) await snap(page, test.info(), 'profile-menu')
+  if (test.info().project.name !== 'mobile')
+    await snap(page, test.info(), 'profile-menu')
   await menu.getByRole('link', { name }).click()
+}
+
+/** What a phone's Você has in the place of the other two: the pages
+ * themselves, which open there too. */
+async function checkYouPages(page: Page) {
+  const you = await openFaces(page)
+  await you.getByRole('link', { name: 'Editar perfil' }).click()
+  await expect(page).toHaveURL(/\/voce\/perfil$/u)
+  await expect(
+    page.getByRole('heading', { level: 1, name: /^Editar perfil/ }),
+  ).toBeVisible()
+  await openFaces(page)
+  await landingLink(page, 'Casa').click()
+  await expect(page).toHaveURL(/\/casas$/u)
+  await expect(page.getByRole('main')).toContainText(
+    'Só quem entra com a própria conta cria uma Casa.',
+  )
 }
 
 /** The profile follows the viewer, the quality stays here, and administration needs a Conta. */
@@ -576,6 +595,28 @@ async function checkSettings(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('navigation', { name: 'Configurações' }),
   ).toBeHidden()
+  if (info.project.name === 'mobile') await checkYouPages(page)
+  else await checkProfileSettings(page, info)
+  await openSettings(page, 'Este aparelho')
+  const device = page.getByRole('region', { name: 'Este aparelho' })
+  await device.getByLabel(/^Qualidade máxima/).selectOption('720')
+  await expect(
+    device.getByText('Qualidade salva neste navegador.'),
+  ).toBeVisible()
+  await expect(device.getByText(/Administrar a Casa/)).toHaveCount(0)
+  await expect(device).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await snap(page, info, 'settings-device', device)
+  if (info.project.name !== 'mobile') await checkHouseholdSettings(page, info)
+  await page.goto('/perfis?pessoa=bruno&ajustes=aparelho')
+  await page.reload()
+  await expect(
+    page
+      .getByRole('region', { name: 'Este aparelho' })
+      .getByLabel(/^Qualidade máxima/),
+  ).toHaveValue('720')
+}
+
+async function checkProfileSettings(page: Page, info: TestInfo) {
   await openSettings(page, 'Editar perfil')
   const profile = page.getByRole('region', { name: 'Editar perfil · Iara' })
   await expect(profile).toContainText('Idioma de áudio preferido')
@@ -587,15 +628,9 @@ async function checkSettings(page: Page, info: TestInfo) {
   ).toHaveAttribute('href', '/reproducao')
   await expect(profile).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await snap(page, info, 'settings-profile', profile)
-  await openSettings(page, 'Este aparelho')
-  const device = page.getByRole('region', { name: 'Este aparelho' })
-  await device.getByLabel(/^Qualidade máxima/).selectOption('720')
-  await expect(
-    device.getByText('Qualidade salva neste navegador.'),
-  ).toBeVisible()
-  await expect(device.getByText(/Administrar a Casa/)).toHaveCount(0)
-  await expect(device).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-  await snap(page, info, 'settings-device', device)
+}
+
+async function checkHouseholdSettings(page: Page, info: TestInfo) {
   await openSettings(page, 'Minha Casa')
   const household = page.getByRole('region', { name: /^Minha Casa/ })
   await expect(
@@ -603,13 +638,6 @@ async function checkSettings(page: Page, info: TestInfo) {
   ).toBeVisible()
   await expect(household.getByRole('combobox')).toHaveCount(0)
   await snap(page, info, 'settings-household', household)
-  await page.goto('/perfis?pessoa=bruno&ajustes=aparelho')
-  await page.reload()
-  await expect(
-    page
-      .getByRole('region', { name: 'Este aparelho' })
-      .getByLabel(/^Qualidade máxima/),
-  ).toHaveValue('720')
 }
 
 async function checkProfileShelves(page: Page, info: TestInfo) {
@@ -764,6 +792,8 @@ async function exploreTitles(page: Page, info: TestInfo) {
     page.getByRole('button', { name, exact: true }).click()
   await page.getByRole('link', { name: 'Explorar' }).click()
   const covers = page.locator('ol').getByRole('link')
+  // The arrows move once the page is alive.
+  await reactHydrated(covers.first())
   await covers.first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(covers.nth(1)).toBeFocused()

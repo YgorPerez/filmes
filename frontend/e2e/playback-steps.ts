@@ -88,22 +88,32 @@ export async function pauseWithSubtitles(video: Locator, position = 56) {
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
 }
 
-/** Detalhes (#2055), from the top bar: each line of Em reprodução, as
- * Opções, Voz and Legenda name it. */
+/** Detalhes (#2055), from the top bar, with "Dados técnicos" opened by the
+ * keyboard (#3760): Space is not the player's pause there. */
+export async function openTechnical(page: Page) {
+  await wholePlayer(page)
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: 'Detalhes' })
+  const paused = () =>
+    page.evaluate(() => document.querySelector('video')?.paused)
+  const before = await paused()
+  await panel.locator('summary').press('Space')
+  await expect(panel.locator('details')).toHaveAttribute('open')
+  expect(await paused()).toBe(before)
+  return panel
+}
+
+/** Lines of "Dados técnicos", by name. */
 export async function expectPlaying(
   page: Page,
   facts: Record<string, (string | RegExp)[]>,
 ) {
   await page.keyboard.press('Escape')
-  await wholePlayer(page)
-  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
-  const playing = page
-    .getByRole('dialog', { name: 'Detalhes' })
-    .getByRole('region', { name: 'Em reprodução' })
+  const panel = await openTechnical(page)
   for (const [label, lines] of Object.entries(facts))
     await expect(
-      playing
-        .locator('div')
+      panel
+        .locator('dl > div')
         .filter({
           has: page.getByRole('term').getByText(label, { exact: true }),
         })
@@ -379,4 +389,38 @@ export async function filmPage(page: Page) {
   })
   await reactHydrated(start)
   return start
+}
+
+/** A finger or the mouse on the player's bar (#3762), at seconds of the film.
+ * `cancel` is the browser taking the finger away, not she letting go. */
+export async function barPointer(page: Page, video: Locator, finger: boolean) {
+  const touch = finger ? await page.context().newCDPSession(page) : undefined
+  // The slider itself has no size.
+  const bar = page.getByRole('slider', { name: 'Buscar' }).locator('xpath=..')
+  if (!finger) await bar.hover()
+  const at = async (second: number, beside = 0) => {
+    const { x, y, width, height } = (await bar.boundingBox())!
+    const duration = await video.evaluate((v: HTMLVideoElement) => v.duration)
+    return { x: x + (second / duration) * width + beside, y: y + height / 2 }
+  }
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+    touchPoints: { x: number; y: number }[] = [],
+  ) => touch!.send('Input.dispatchTouchEvent', { type, touchPoints })
+  return {
+    bar,
+    async press(second: number) {
+      const point = await at(second)
+      if (touch) return send('touchStart', [point])
+      await page.mouse.move(point.x, point.y)
+      await page.mouse.down()
+    },
+    async move(second: number, beside = 0) {
+      const point = await at(second, beside)
+      if (touch) return send('touchMove', [point])
+      await page.mouse.move(point.x, point.y, { steps: 4 })
+    },
+    release: () => (touch ? send('touchEnd') : page.mouse.up()),
+    cancel: () => send('touchCancel'),
+  }
 }

@@ -1,5 +1,5 @@
 import type { ProfileChange } from '@filmes/finder/profile-menu-words'
-import { forgetLinks } from '@filmes/finder/kept-links'
+import { forgetLinks } from '@filmes/finder/forget-links'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { loginBack, signInPath } from '#/content/paths'
@@ -81,8 +81,13 @@ export function useProfileFollow(person: string) {
     const stop = new AbortController()
     const { signal } = stop
     const look = () => follow(person)
-    // Another tab changed; this one came back from Back, or from behind.
-    window.addEventListener('storage', look, { signal })
+    // Another tab changed; this one came back from Back, or from behind. What another tab only cleans up is no change:
+    // on the way out of this page, loading it again would drop the page she is going to.
+    window.addEventListener(
+      'storage',
+      ({ key }) => (key === OPEN || key === null) && look(),
+      { signal },
+    )
     window.addEventListener('pageshow', look, { signal })
     document.addEventListener('visibilitychange', look, { signal })
     return () => stop.abort()

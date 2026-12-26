@@ -15,6 +15,7 @@ void test('Você has the rows the Owner put in order (#3671)', () => {
       'Casa',
       'Ler QR',
       'Ajustes',
+      'Seu Perfil',
       'Sobre o Finder',
       'Relatar problema',
     ],

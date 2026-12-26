@@ -340,7 +340,7 @@ type Request = (
     | 'administrar'
     | 'meu-perfil'
     | 'explorar'
-    | 'biblioteca'
+    | 'para-ver'
     | 'sessao'
     | 'sessoes'
     | 'sessao-ler'
@@ -1119,7 +1119,7 @@ export function finderClient(request: Request) {
       attendees?: readonly string[],
     ) {
       return toWatchView(
-        await request('biblioteca', {
+        await request('para-ver', {
           person,
           ...(attendees && { attendees }),
           ...fields,

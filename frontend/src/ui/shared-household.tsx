@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react'
-import { forgetLinks } from '@filmes/finder/kept-links'
+import { forgetLinks } from '@filmes/finder/forget-links'
 import { changeRefusal, waitSeconds } from '@filmes/finder/pin-wait'
 import { browserStorage } from '@filmes/finder/settings'
 import {
@@ -14,7 +14,6 @@ import { viewerTheme } from '@filmes/finder/viewer-theme'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { changeCasaProfile } from '#/content/profile-change'
-import { householdPath } from '#/content/session-request'
 import type {
   SharedHouseholdAsk,
   SharedHouseholdView as View,
@@ -249,7 +248,6 @@ function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
           change={changeCasaProfile}
           pickerHref="/perfis"
           groupHref="/perfis?grupo=sim"
-          inviteHref={householdPath(data.household)}
         >
           <SettingsMenu
             current={search.ajustes}

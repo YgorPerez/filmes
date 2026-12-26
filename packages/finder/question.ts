@@ -16,7 +16,7 @@ export type Question = {
 }
 
 /** A piece the TV's remote can stand on. */
-type Spot = { requestTVFocus(): void }
+export type Spot = { requestTVFocus(): void }
 
 let open: Question | undefined
 let focused: Spot | null = null
@@ -49,11 +49,13 @@ export function questionOrigin() {
   return spot
 }
 
-/** The Button tells where the TV's focus is, so a question can give it
- * back. */
+/** The Button and a title's card tell where the TV's focus is, so what comes
+ * over the page can give it back. */
 export function focusOn(spot: Spot | null) {
   focused = spot
 }
+
+export const focusedSpot = () => focused
 
 export const openQuestion = () => open
 

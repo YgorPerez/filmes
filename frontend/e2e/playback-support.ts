@@ -13,7 +13,7 @@ export const playerChoices = (page: Page) =>
   page.getByRole('button', { name: 'Qualidade, voz e legenda', exact: true })
 
 /** Puts the small player in full screen, which has what it leaves out:
- * Detalhes, Episódios and next (#3654). Any other player stays as it is. */
+ * Detalhes, next and, in Opções, Episódios (#3654, #3780). Any other player stays as it is. */
 export async function wholePlayer(page: Page) {
   const details = page.getByRole('button', { name: 'Detalhes', exact: true })
   await expect(playerChoices(page).or(details).first()).toBeVisible()
@@ -29,14 +29,14 @@ export async function openPlayerPanel(
 ) {
   // Qualidade says which one plays: "Qualidade: 1080p".
   const own = page.getByRole('button', { name: new RegExp(`^${name}(: |$)`) })
-  const choices = playerChoices(page)
-  await expect(own.or(choices).first()).toBeVisible()
-  if (!(await choices.isVisible())) return own.click()
-  await choices.click()
-  await page
-    .getByRole('dialog', { name: 'Qualidade, voz e legenda' })
-    .getByRole('button', { name: new RegExp('^' + name) })
-    .click()
+  // One click on whichever is there: entering full screen changes one for the
+  // other, and may do it between a look and the click (#3775).
+  await own.or(playerChoices(page)).click()
+  const choices = page.getByRole('dialog', { name: 'Qualidade, voz e legenda' })
+  const panel = page.getByRole('dialog', { name, exact: true })
+  await expect(choices.or(panel)).toBeVisible()
+  if (await choices.isVisible())
+    await choices.getByRole('button', { name: new RegExp('^' + name) }).click()
 }
 
 /** Answers the page's own position writes in the document, so a synthetic
@@ -125,6 +125,37 @@ export async function stubAudioTracks(page: Page, episode = false) {
       },
     })
   }, episode)
+}
+
+/** No two of the player's buttons on the screen are over each other, and
+ * all are inside its frame. */
+export async function expectApart(frame: Locator) {
+  const wrong = await frame.evaluate((player) => {
+    const inside = player.getBoundingClientRect()
+    const boxes = Array.from(player.querySelectorAll('button'))
+      .filter((b) => b.checkVisibility() && !b.closest('dialog'))
+      .map((b) => ({
+        name: b.getAttribute('aria-label') ?? b.textContent,
+        box: b.getBoundingClientRect(),
+      }))
+    const out = boxes
+      .filter(
+        ({ box }) => box.left < inside.left - 1 || box.right > inside.right + 1,
+      )
+      .map(({ name }) => [name, 'out'])
+    const together = boxes.flatMap(({ name, box: a }, i) =>
+      boxes
+        .slice(i + 1)
+        .filter(
+          ({ box: b }) =>
+            Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1,
+        )
+        .map((other) => [name, other.name]),
+    )
+    return [...out, ...together]
+  })
+  expect(wrong).toEqual([])
 }
 
 /** The notice holding `link` touches none of the player's buttons. */

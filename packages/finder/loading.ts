@@ -2,8 +2,7 @@ import { deadline } from './page-read.ts'
 import type { DeviceDestination } from './navigation.ts'
 import type { PageShape } from './page-shape.ts'
 
-// The app's shell while a page opens (#2148): the header and the tabs of her
-// last shelves stay, and only the content area shows the page's skeleton.
+// The app's shell while a page opens (#2148): the tabs of her last shelves stay, and only the content area shows the page's skeleton.
 
 /** A tab of the phone's bar and the TV's rail. */
 export type Tab = DeviceDestination
@@ -74,7 +73,7 @@ export function screenTab(screen: Screen): Tab | undefined {
   return TABS[screen.kind]
 }
 
-/** The shelf screen whose header and tabs stay on her other pages; the
+/** The shelf screen whose tabs stay on her other pages; the
  * picker, the login and the pairing leave it behind. Her Início on its way
  * at a cold launch brings its own. */
 export function shellAfter<S extends Screen & { back?: unknown }>(

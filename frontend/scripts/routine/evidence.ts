@@ -31,9 +31,9 @@ const TYPES =
 /** The steps of a play and how each went, as the players write them
  * (`note` and `media` in the players of `packages/finder`). */
 const STEPS =
-  'start replacement retry selection media seek track source recovery conversion link link_test cache torrent'
+  'start replacement retry selection media seek track source recovery conversion link link_test cache torrent read_ahead thumbnails engine_speed'
 const REASONS =
-  'success malformed network_timeout none preparing provider account rules session profile playback server network request app file unknown silent stalled error asked landed elsewhere audio subtitle audio_failed subtitle_failed manual kept replacement automatic new_search next_file same_file playing readable unreadable opened unavailable left_out given started failed resting available format connection converter memory video conversion slow'
+  'success malformed network_timeout none preparing provider account rules session profile playback server network request app file unknown silent stalled error asked landed elsewhere audio subtitle audio_failed subtitle_failed manual kept replacement automatic new_search next_file same_file playing readable unreadable opened unavailable left_out given started failed resting available format connection converter memory video conversion slow after_jump no_jump refused no_frame no_range io_exception eofexception http_data_source_exception invalid_response_code_exception socket_exception socket_timeout_exception connect_exception unknown_host_exception'
 const FORMATS = `json unreadable none device server download torrent direct`
 const ORIGIN =
   /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/

@@ -746,11 +746,13 @@ const loadPublicComments = (
     yield* Effect.forEach(all, (said) => insert(db, said), { discard: true })
   })
 
-/** One commit that writes the comment (or removes it) and its row. */
-const save = (
+/** One commit that writes the comment (or removes it) and its row. `comment`
+ * is worked out under the write lock: what was read before it may be gone, and
+ * its id another's (#3706). */
+const save = <E, R>(
   by: WrittenBy,
   message: string,
-  said: PublicComment,
+  comment: Effect.Effect<PublicComment, E, R>,
   removed = false,
 ) =>
   Effect.flatMap(DataStore, (store) =>
@@ -758,11 +760,13 @@ const save = (
       { author: by.author ?? ENGINE_AUTHOR, message },
       (db) =>
         Effect.gen(function* () {
+          const said = yield* comment
           if (removed) yield* removePublicComment(said)
           else yield* writePublicComment(said)
-          if (db === null) return
+          if (db === null) return said
           yield* db.run('DELETE FROM public_comments WHERE id = ?', said.id)
           if (!removed) yield* insert(db, said)
+          return said
         }),
     ),
   )
@@ -782,15 +786,19 @@ export const comment = (
     const text = yield* textOf(input.text)
     yield* reactableTarget(yield* visibilityFor(self), input.target)
     const today = (yield* Run).today
-    const said: PublicComment = {
-      id: yield* nextCommentId(today),
-      target: input.target,
-      author: self,
-      text,
-      written: today,
-      edited: null,
-    }
-    yield* save(input, `comentar ${input.target}`, said)
+    const said = yield* save(
+      input,
+      `comentar ${input.target}`,
+      // Two comments sent at once must not take the same id.
+      Effect.map(nextCommentId(today), (id): PublicComment => ({
+        id,
+        target: input.target,
+        author: self,
+        text,
+        written: today,
+        edited: null,
+      })),
+    )
     return yield* json(said)
   })
 
@@ -806,11 +814,16 @@ export const commentEdit = (
   Effect.gen(function* () {
     const self = yield* reactor
     const text = yield* textOf(input.text)
-    const before = yield* findPublicComment(input.id)
-    if (before === null || before.author !== self)
-      return yield* noComment(input.id)
-    const said = { ...before, text, edited: (yield* Run).today }
-    yield* save(input, `editar comentário ${input.id}`, said)
+    const edited = (yield* Run).today
+    const said = yield* save(
+      input,
+      `editar comentário ${input.id}`,
+      Effect.flatMap(findPublicComment(input.id), (before) =>
+        before === null || before.author !== self
+          ? noComment(input.id)
+          : Effect.succeed({ ...before, text, edited }),
+      ),
+    )
     return yield* json(said)
   })
 
@@ -830,11 +843,18 @@ export const commentRemove = (
 ): Effect.Effect<CommentRemoveResult, PersonWriteError, CommentsServices> =>
   Effect.gen(function* () {
     const self = yield* reactor
-    const said = yield* findPublicComment(input.id)
-    const about = said === null ? null : yield* socialTarget(said.target)
-    if (said === null || (said.author !== self && about?.owner !== self))
-      return yield* noComment(input.id)
-    yield* save(input, `apagar comentário ${input.id}`, said, true)
+    const said = yield* save(
+      input,
+      `apagar comentário ${input.id}`,
+      Effect.gen(function* () {
+        const found = yield* findPublicComment(input.id)
+        const about = found === null ? null : yield* socialTarget(found.target)
+        if (found === null || (found.author !== self && about?.owner !== self))
+          return yield* noComment(input.id)
+        return found
+      }),
+      true,
+    )
     return { id: said.id, removed: true as const }
   })
 

@@ -319,7 +319,7 @@ export function personalClient(
     },
     /** A page of Para ver [to watch], in all her Casas (#3684). */
     async toWatch(this: void, fields: ToWatchFields, cursor?: string) {
-      return toWatchView(await read('biblioteca', { ...fields, cursor }))
+      return toWatchView(await read('para-ver', { ...fields, cursor }))
     },
     async history(
       this: void,

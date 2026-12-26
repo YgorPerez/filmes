@@ -75,7 +75,7 @@ internal class DeviceCalls {
             "catalogo-local", "download-space", "site-qr", "qr" -> kept
             "download-options", "qualidade" -> if (body == null) kept else changes
             "cache" -> if (has("limit") || has("clear")) changes else kept
-            "titulo", "episodios", "explorar", "biblioteca", "buscar", "estatisticas", "perfil", "lista", "sessoes", "sessao-ler" -> pages
+            "titulo", "episodios", "explorar", "para-ver", "buscar", "estatisticas", "perfil", "lista", "sessoes", "sessao-ler" -> pages
             "diario" -> if (has("entry")) changes else pages
             "gosto" -> if (has("action") || has("favorites")) changes else pages
             // `pessoal`: what is hers, by the Casa (#3680).

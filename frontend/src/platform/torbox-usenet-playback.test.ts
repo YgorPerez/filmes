@@ -53,9 +53,20 @@ test.each([
 
 test('a cached NZB ranks with the torrents by language, quality and what plays at once', async () => {
   const { box, device } = await casa(useFixture(), [
-    ['a', { cached: true, name: 'Filme 720p', filename: 'a.720p.mkv' }],
-    ['b', { usenet: true, cached: true, filename: 'b.1080p.mkv' }],
-    ['c', { usenet: true, name: 'Filme 2160p', filename: 'c.2160p.mkv' }],
+    ['a', { cached: true, name: 'Film English 720p', filename: 'a.720p.mkv' }],
+    [
+      'b',
+      {
+        usenet: true,
+        cached: true,
+        name: 'Film English 1080p',
+        filename: 'b.1080p.mkv',
+      },
+    ],
+    [
+      'c',
+      { usenet: true, name: 'Film English 2160p', filename: 'c.2160p.mkv' },
+    ],
     ['d', { cached: true, filename: 'd.1080p.Dublado.mkv' }],
     [
       'e',
@@ -104,7 +115,7 @@ test('the cache is asked about every NZB, a hundred at a time', async () => {
 test('a torrent and an NZB with the same number at TorBox are two entries', async () => {
   const { box, device } = await casa(useFixture(), [
     ['a', { usenet: true, cached: true }],
-    ['b', { cached: true, name: 'Filme 720p', filename: 'b.720p.mkv' }],
+    ['b', { cached: true, name: 'Filme Dublado 720p', filename: 'b.720p.mkv' }],
   ])
   const next = { step: true, failedFiles: [nzb('a')] }
   for (let i = 0; i < 2; i++) {
@@ -136,7 +147,7 @@ test('the page gets an NZB only as the browser opens it, with no conversion and 
       {
         usenet: true,
         cached: true,
-        name: 'Filme 720p',
+        name: 'Filme Dublado 720p',
         filename: 'b.720p.AAC.x264.mp4',
       },
     ],
@@ -209,7 +220,7 @@ const restOfKey = (key: string) =>
 test('a key whose plan has no Usenet plays its torrents, and is asked again in an hour or once it is saved', async () => {
   const { box, engine, device } = await casa(useFixture(), [
     ['a', { usenet: true, cached: true }],
-    ['b', { cached: true, name: 'Filme 720p', filename: 'b.720p.mkv' }],
+    ['b', { cached: true, name: 'Filme Dublado 720p', filename: 'b.720p.mkv' }],
   ])
   box.hooks.set('usenet/checkcached', noUsenet)
   const asks = () => box.log.filter((path) => path.startsWith('usenet/')).length
@@ -323,7 +334,10 @@ test.each([
   async (_, status, code, why) => {
     const { box, device } = await casa(useFixture(), [
       ['a', { usenet: true, cached: true }],
-      ['b', { cached: true, name: 'Filme 720p', filename: 'b.720p.mkv' }],
+      [
+        'b',
+        { cached: true, name: 'Filme Dublado 720p', filename: 'b.720p.mkv' },
+      ],
     ])
     box.hooks.set('usenet/createusenetdownload', refusedBy(status, code))
     expect(await device()).toMatchObject({
@@ -381,9 +395,9 @@ const preparing = (fileId: string) => ({
 
 test("without a cached file, the Casa's key fetches the best one, an NZB here, once, and it plays when it is there", async () => {
   const files: [string, TorBoxFile][] = [
-    ['a', { name: 'Filme 720p', filename: 'a.720p.mkv' }],
+    ['a', { name: 'Filme Dublado 720p', filename: 'a.720p.mkv' }],
     ['b', { usenet: true }],
-    ['c', { usenet: true, name: 'Filme 480p', filename: 'c.480p.mkv' }],
+    ['c', { usenet: true, name: 'Filme Dublado 480p', filename: 'c.480p.mkv' }],
   ]
   const { box, device, site } = await casa(useFixture(), files)
   expect(await device()).toMatchObject(preparing(nzb('b')))
@@ -403,7 +417,7 @@ test("without a cached file, the Casa's key fetches the best one, an NZB here, o
 
 test('a better torrent is fetched ahead of an NZB', async () => {
   const { box, device } = await casa(useFixture(), [
-    ['a', { usenet: true, name: 'Filme 720p', filename: 'a.720p.mkv' }],
+    ['a', { usenet: true, name: 'Filme Dublado 720p', filename: 'a.720p.mkv' }],
     ['b', {}],
   ])
   expect(await device()).toMatchObject(preparing(torrent('b')))
@@ -412,8 +426,11 @@ test('a better torrent is fetched ahead of an NZB', async () => {
 
 test('no NZB is fetched while a cached file plays', async () => {
   const { box, device } = await casa(useFixture(), [
-    ['a', { usenet: true, name: 'Filme 2160p', filename: 'a.2160p.mkv' }],
-    ['b', { cached: true, name: 'Filme 480p', filename: 'b.480p.mkv' }],
+    [
+      'a',
+      { usenet: true, name: 'Filme Dublado 2160p', filename: 'a.2160p.mkv' },
+    ],
+    ['b', { cached: true, name: 'Filme Dublado 480p', filename: 'b.480p.mkv' }],
   ])
   expect(await device()).toMatchObject({ status: 200, fileId: torrent('b') })
   expect(box.fetched).toEqual([])
@@ -457,7 +474,7 @@ test('an NZB that waits in the queue of TorBox is being prepared too', async () 
 test('an NZB TorBox gave up on, or a plan found without Usenet, gives way to the next file', async () => {
   const { box, device } = await casa(useFixture(), [
     ['a', { usenet: true }],
-    ['b', { name: 'Filme 720p', filename: 'b.720p.mkv' }],
+    ['b', { name: 'Filme Dublado 720p', filename: 'b.720p.mkv' }],
   ])
   const next = {
     status: 202,
@@ -507,7 +524,7 @@ test.each([
 test('without a key that takes Usenet, no NZB is listed, played or sent anywhere', async () => {
   const { box, engine, device, site } = await casa(useFixture(), [
     ['a', { usenet: true, cached: true }],
-    ['b', { name: 'Filme 720p', filename: 'b.720p.mkv' }],
+    ['b', { name: 'Filme Dublado 720p', filename: 'b.720p.mkv' }],
   ])
   // The Real-Debrid of the fixture is down, and the peers play the torrent.
   await engine.run(

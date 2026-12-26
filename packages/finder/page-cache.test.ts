@@ -766,22 +766,22 @@ void test('Para ver is kept as it opens, and read again after what changes it (#
   let asked = 0
   const pages = authorizedPages(async (action) => {
     if (action === 'perfis') return { profiles: [{ person }] }
-    if (['biblioteca', 'pessoal'].includes(action))
+    if (['para-ver', 'pessoal'].includes(action))
       return { films: [], total: asked++, next: null }
     return {}
   }, store)
   await pages.request('perfis')
-  const phone = { person, op: 'ler', path: 'biblioteca' }
+  const phone = { person, op: 'ler', path: 'para-ver' }
   const opened = [
-    ['biblioteca', { person }],
+    ['para-ver', { person }],
     ['pessoal', phone],
   ] as const
   for (const [action, body] of opened) await pages.request(action, body)
   for (const [action, body] of opened) await pages.request(action, body)
   assert.equal(asked, 2)
   // A filter and a next page are asked each time, and not kept.
-  await pages.request('biblioteca', { person, situacao: 'comecados' })
-  await pages.request('biblioteca', { person, cursor: 'two' })
+  await pages.request('para-ver', { person, situacao: 'comecados' })
+  await pages.request('para-ver', { person, cursor: 'two' })
   await pages.request('pessoal', { ...phone, query: { ordem: 'titulo' } })
   assert.equal(asked, 5)
   assert.equal(store.pages.size, 2)
@@ -809,14 +809,14 @@ void test('a Para ver asked for before a change does not come back after it (#36
   const pages = authorizedPages(async (action) => {
     if (action === 'perfis') return { profiles: [{ person }] }
     if (action === 'remover') removed = true
-    if (action !== 'biblioteca') return {}
+    if (action !== 'para-ver') return {}
     return removed ? 'new' : late
   }, memoryStore())
   await pages.request('perfis')
-  const before = pages.request('biblioteca', { person })
+  const before = pages.request('para-ver', { person })
   await settle()
   await pages.request('remover', { person, film: 'tt1' })
   finish('old')
   await before
-  assert.equal(await pages.request('biblioteca', { person }), 'new')
+  assert.equal(await pages.request('para-ver', { person }), 'new')
 })

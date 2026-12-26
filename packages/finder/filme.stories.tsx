@@ -9,7 +9,8 @@ import { phoneDestination } from './send-to-phone'
 import { fingerOn } from './story-finger'
 import { readable, titleOnScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
-import { pinnedLogo, settles } from './story-press'
+import { TRY_AGAIN } from './announce'
+import { find, pinnedLogo, settles } from './story-press'
 import { ScreenFrame } from './story-screen'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import {
@@ -212,6 +213,46 @@ export const Phone = {
   ...phone,
   render: () => <Filme television={false} />,
   play: firstScreen,
+}
+
+const isRated = (rated: boolean) => () => {
+  const on = button('4 de 5 estrelas').getAttribute('aria-selected') === 'true'
+  if (on !== rated) throw new Error(rated ? 'No Nota' : 'The Nota stayed')
+}
+
+/** The first write is lost, the second one never answers. */
+function losesOne(): typeof client {
+  let tries = 0
+  return {
+    ...client,
+    rateTitle: () =>
+      ++tries === 1
+        ? Promise.reject(new Error('no network'))
+        : new Promise(() => undefined),
+  }
+}
+
+/** A Nota shows at once (#3789). Not saved, it goes back, and she may try
+ * again there. */
+async function triesAgain(play: Play) {
+  await sections(play)
+  await play.userEvent.click(button('4 de 5 estrelas'))
+  await find('[role=button]', TRY_AGAIN)
+  await settles(isRated(false))
+  await play.userEvent.click(button(TRY_AGAIN))
+  await settles(isRated(true))
+}
+
+export const PhoneNotSaved = {
+  ...phone,
+  render: () => <Filme television={false} reads={losesOne()} />,
+  play: triesAgain,
+}
+
+export const TVNotSaved = {
+  ...tv,
+  render: () => <Filme television reads={losesOne()} />,
+  play: triesAgain,
 }
 
 /** The ⋯: what the page seldom needs. */

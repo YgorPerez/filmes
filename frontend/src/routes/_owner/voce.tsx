@@ -4,8 +4,7 @@ import { statsPath, yearInReviewPath } from '#/content/paths'
 import { facesQuery, siteMenu } from '#/ui/site-menu'
 import { toWatchQuery } from '#/ui/to-watch-queries'
 import { OwnToWatchRow } from '#/ui/to-watch-row'
-import { YouLanding } from '#/ui/you-landing'
-import { pendingShape } from '#/ui/page-pending'
+import { YouLanding, YouPending } from '#/ui/you-landing'
 
 // Você's landing (#987, #2972): who watches and the faces of the Casa (#3685), her pages and Sair.
 // `?abrir=retrospectiva`, the app's link, goes on to her latest one.
@@ -30,7 +29,7 @@ export const Route = createFileRoute('/_owner/voce')({
     return page
   },
   component: YouRoute,
-  pendingComponent: pendingShape('person'),
+  pendingComponent: YouPending,
 })
 
 function YouRoute() {
