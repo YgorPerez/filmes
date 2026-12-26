@@ -341,12 +341,17 @@ export const PhoneNextFailed = {
 
 /** Her Conta alone, on a phone in no Casa: Sua Conta is its Você. */
 function NoCasa({ opens }: { opens?: (title: string) => void }) {
-  const [site] = useState(() => siteOf(TITLES))
+  const [account] = useState(() => ({
+    ...ACCOUNT,
+    // `ACCOUNT` is on a phone of a Casa, which asks for the profile in use.
+    access: async () => ({ person: 'ana', signedIn: true, alone: true }),
+    toWatch: siteOf(TITLES).read,
+  }))
   return (
     <ScreenFrame television={false} brand={false}>
       <PersonalArea
         friendsOnly={false}
-        account={{ ...ACCOUNT, toWatch: site.read }}
+        account={account}
         openUrl={press}
         back={press}
         accountChanged={press}
@@ -361,14 +366,22 @@ function NoCasa({ opens }: { opens?: (title: string) => void }) {
   )
 }
 
+/** The row, and not her Perfil under it, which may have the same titles. */
+const rowOf = (room: HTMLElement) =>
+  until(
+    'row',
+    () => !!cardOf(room, TO_WATCH.allLabel) && !!cardOf(room, milagres.title!),
+  )
+
 /** The row is over her shortcuts. */
 export const PhoneNoCasa = {
   ...phone,
   render: () => <NoCasa />,
   play: async ({ canvasElement: room }: Room) => {
-    await until('row', () => !!cardOf(room, milagres.title!))
+    await rowOf(room)
     const words = room.textContent
-    if (words.indexOf(TO_WATCH.title) > words.indexOf('Seus atalhos'))
+    const row = words.indexOf(TO_WATCH.title)
+    if (row < 0 || row > words.indexOf('Seus atalhos'))
       throw new Error('Para ver is under her shortcuts')
   },
 }
@@ -390,7 +403,7 @@ export const PhoneNoCasaPage = {
   ...phone,
   render: () => <NoCasaPressed />,
   play: async ({ canvasElement: room, userEvent }: Room & Play) => {
-    await until('row', () => !!cardOf(room, milagres.title!))
+    await rowOf(room)
     await pressOn(userEvent)(TO_WATCH.allLabel)
     await drawn({ canvasElement: room })
     if (cardOf(room, 'Opções'))
