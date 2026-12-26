@@ -205,3 +205,14 @@ void test('only a full 15 seconds without playback or buffer progress counts as 
   assert.equal(check(45500, 20, 26, false), false)
   assert.equal(check(70500, 21, 26, true), false)
 })
+
+void test('a torrent whose bytes still arrive has up to 40 seconds, and 15 from the last ones', () => {
+  const going = stallWatch()
+  assert.equal(going(0, 20, 25, true, 0), false)
+  assert.equal(going(39_999, 20, 25, true, 39_000), false)
+  assert.equal(going(40_000, 20, 25, true, 40_000), true)
+  const dried = stallWatch()
+  assert.equal(dried(0, 20, 25, true, 0), false)
+  assert.equal(dried(24_999, 20, 25, true, 10_000), false)
+  assert.equal(dried(25_000, 20, 25, true, 10_000), true)
+})

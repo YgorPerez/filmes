@@ -84,7 +84,9 @@ import {
   type Source,
   type StyledSubtitle,
   type usePlayer,
+  useKeptThumbnails,
   useSeekThumbnails,
+  type KeptThumbnails,
   delayLabel,
   NUDGE_STEP,
   steppedDelay,
@@ -126,6 +128,7 @@ import {
   playingSource,
   playingSourceLabel,
 } from '@filmes/finder/source-details'
+import { secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import {
   namesLanguage,
@@ -1503,9 +1506,16 @@ function Center() {
 
 /** Over the bar, where the pointer is: the frame there, when the Motor on
  * this computer made it (#1948), over the time. */
-function SeekPreview({ src }: { src?: string }) {
+type SeekFrames = {
+  video: HTMLVideoElement | null
+  /** What the player reads, for the frames. */
+  src?: string
+  /** Those of the title's earlier sources. */
+  kept: KeptThumbnails
+}
+function SeekPreview({ video, src, kept }: SeekFrames) {
   const duration = useMediaStore((s) => s.duration)
-  const frames = useSeekThumbnails(src, duration)
+  const frames = useSeekThumbnails(video, src, duration, kept)
   return (
     <TimeSlider.Preview className="pointer-events-none absolute bottom-full mb-2 flex flex-col items-center gap-1 opacity-0 transition-opacity group-data-pointing:opacity-100">
       {frames.length > 0 && (
@@ -1528,7 +1538,7 @@ function SeekPreview({ src }: { src?: string }) {
   )
 }
 
-function Progress({ src }: { src?: string }) {
+function Progress(frames: SeekFrames) {
   const time = 'min-w-12 text-caption tabular-nums'
   return (
     <div data-dpad className="flex items-center gap-3">
@@ -1539,7 +1549,7 @@ function Progress({ src }: { src?: string }) {
           <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark" />
         </TimeSlider.Track>
         <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 focus-visible:scale-100" />
-        <SeekPreview src={src} />
+        <SeekPreview {...frames} />
       </TimeSlider.Root>
       <Time.Value type="remaining" className={time + ' text-right'} />
     </div>
@@ -1875,7 +1885,7 @@ function Chrome({
   episode,
   panel,
   opening,
-  src,
+  frames,
   ...row
 }: Pick<Props, 'details' | 'episode'> &
   Omit<Parameters<typeof Row>[0], 'title'> & {
@@ -1884,8 +1894,8 @@ function Chrome({
     panel: boolean
     /** The loading screen, with buttons of its own, is over them. */
     opening: boolean
-    /** What the player reads, for the seek-bar thumbnails. */
-    src?: string
+    /** The seek-bar thumbnails'. */
+    frames: SeekFrames
   }) {
   const idle = useFade(frame, panel)
   useTurnToFullscreen(frame)
@@ -1918,7 +1928,7 @@ function Chrome({
           data-controls-bottom
           className="pointer-events-auto mt-auto flex flex-col px-3 @lg:gap-1 @lg:px-5 @lg:pb-3"
         >
-          <Progress src={src} />
+          <Progress {...frames} />
           <Row
             {...row}
             title={details && <Playing details={details} episode={episode} />}
@@ -2017,6 +2027,15 @@ function Media({
     ? 'Reprodução de ' + episode.code
     : `Reprodução do ${titleWord({ anime: details?.anime }).toLowerCase()}`
   const hls = HLS.test(source.url)
+  // hls.js loads the playlist itself, after the element is in the page, and
+  // holds less when the browser's buffer is full.
+  const playlist = useMemo(
+    () => ({
+      src: source.url,
+      engine: { hlsJs: { maxBufferLength: secondsAhead() } },
+    }),
+    [source.url],
+  )
   const { converted, proxy } = source
   // The same object while the file is: the element's ref depends on it.
   const others = useMemo(() => ({ converted, proxy }), [converted, proxy])
@@ -2048,8 +2067,6 @@ function Media({
     playsInline: true,
     // The engine on this computer answers only this site's origin (#1938).
     crossOrigin: source.local ? ('anonymous' as const) : undefined,
-    // hls.js loads the playlist itself, after the element is in the page.
-    src: hls ? source.url : undefined,
     ref: hls ? attach : committed,
     fallback: null,
   }
@@ -2086,7 +2103,7 @@ function Media({
       }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...props} />
+      <HlsJsVideo {...props} source={playlist} />
     </Suspense>
   ) : (
     <Video {...props} />
@@ -2442,7 +2459,8 @@ function PlaybackControls({
   Pick<
     PanelProps,
     'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded' | 'way'
-  > & {
+  > &
+  Pick<SeekFrames, 'kept'> & {
     frame: HTMLElement | null
     /** The loading screen is over the picture, with the panel it opened. */
     opening: boolean
@@ -2462,7 +2480,7 @@ function PlaybackControls({
         panel={Boolean(wait.panel ?? keyList)}
         opening={opening}
         // A remuxed file's frames come from the file, not the playlist.
-        src={source.file ?? source.url}
+        frames={{ video, src: source.file ?? source.url, kept: props.kept }}
         details={details}
         episode={episode}
         next={requestNext}
@@ -2508,7 +2526,9 @@ function loadingStatus(
   return step && note ? note + ' · ' + step : step
 }
 
-function Skin(props: Props & StyledChoice & { wait: Wait }) {
+function Skin(
+  props: Props & StyledChoice & { wait: Wait } & Pick<SeekFrames, 'kept'>,
+) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
   const preview = player.replacement?.source === source
@@ -2768,6 +2788,7 @@ function Subtitles({
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
   const { source } = props
+  const kept = useKeptThumbnails(props.player.cacheScope)
   const [track, select] = useState<StyledSubtitle | null>()
   // "Desligada" on the loading screen holds for the styled ones too (#3466).
   const manual =
@@ -2779,6 +2800,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
         <Skin
           manual={manual}
           select={select}
+          kept={kept}
           key={item.fileId ?? item.next}
           {...props}
           source={item}

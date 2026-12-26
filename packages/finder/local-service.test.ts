@@ -257,6 +257,7 @@ await test('the Motor gives the frames it has so far of the file the player read
   const found = await seekThumbnails(motor, src, 95.4, fetcher)
   assert.deepEqual(found, {
     done: false,
+    interval: 10,
     frames: [
       {
         url: 'http://127.0.0.1:11471/filmes/thumbnails/k1/0.jpg',

@@ -377,3 +377,12 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - Elas valem por mais de uma troca seguida, e cada arquivo por onde o filme passou é comparado com o que toca agora.
   - Outro filme ou episódio nunca mostra as do anterior.
   - No aparelho, cada arquivo continua a guardar só as suas.
+- **O player do site segue as regras do app para pulos, filme adiantado e miniaturas.** O site foi conferido no código para os quatro problemas do #3719. Decisão do Dono de 2026-12-26 (#3726); os detalhes são do agente:
+  - **Pulo.** O site nunca teve os 8 segundos: nenhuma fonte fica pronta ao lado da que já toca, e a espera é a do app sem outra pronta. Sem nada novo por 15 segundos, ele tenta a mesma fonte de novo; se ela para outra vez, tenta outra. Num torrent, enquanto chegam 64 KB por segundo ou mais, a espera vai até 40 segundos.
+  - Depois de um pulo para trás, conta o filme que chega ao ponto novo. Antes, um trecho guardado mais à frente escondia essa chegada, e a fonte que carregava perdia a vez.
+  - **Filme adiantado.** No Wi-Fi ou no cabo, a página guarda cerca de 2 minutos adiante nos caminhos em que é ela que decide: o arquivo que ela lê, a versão convertida do Real-Debrid e o que o Motor converte. Nos dados móveis são 30 segundos, como antes. Quase nenhum computador diz a rede em que está, e conta como cabo; um celular que não diz conta como dados móveis.
+  - Se o navegador não tem lugar para tudo, a página guarda o que cabe e espera o filme andar. Só com menos de 10 segundos guardados ela desiste daquele modo de tocar, como antes. O filme que a própria página desenha (HDR) continua com 30 segundos, porque fica na memória dela.
+  - Num link que o navegador toca sozinho, é ele que decide quanto guarda, e a página não tem como pedir mais.
+  - **Miniaturas.** A página só as pede ao Motor quando há 20 segundos adiantados, quando o resto do filme já chegou ou quando o navegador não pede mais nada. O Motor não sabe parar no meio: depois de pedidas, ele faz todas.
+  - Quando a fonte muda, as que ela já tinha ficam se a duração difere em até 2 segundos, e as do arquivo novo entram no lugar, como no app (#3724).
+  - O aviso de troca de fonte já é o mesmo do app (#3721).

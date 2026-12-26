@@ -2,7 +2,7 @@
 // #2567). Mediabunny reads the container by ranges and copies the video and
 // the chosen audio, packet for packet and with their timestamps, into
 // fragmented MP4 that Media Source Extensions play. The whole file is never in memory: reads go through a bounded cache, the
-// muxer waits while the buffer is AHEAD seconds past the playhead, what is
+// muxer waits while enough is ahead of the playhead (film-ahead.ts), what is
 // BEHIND it is evicted, and a seek out of the buffer cancels the copy and
 // starts another at the keyframe before it. A seek while reads fail opens
 // the file again, so the copy starts there once the connection is back
@@ -43,6 +43,8 @@ import {
   pictureWay,
   type DolbyVision,
 } from '@filmes/finder/picture-conversion'
+import { secondsAhead, SHORT_AHEAD } from '@filmes/finder/playback-outcome'
+import { FilmAhead, isFull } from './film-ahead'
 import { dolbyVision, DrawnPicture, pictureFormat } from './drawn-picture/page'
 import type { PictureFormat } from './drawn-picture/messages'
 import {
@@ -65,8 +67,6 @@ import {
   type PictureConversion,
 } from './embedded-video-convert'
 
-/** Seconds of media past the playhead before the copy waits. */
-const AHEAD = 30
 /** Seconds before the playhead kept for a short seek back. */
 const BEHIND = 15
 /** The most the reader holds of the file. */
@@ -660,9 +660,7 @@ class Pace {
   private from = 0
   private rest = 0
 
-  rested(ms: number) {
-    this.rest += ms
-  }
+  constructor(private readonly ahead: FilmAhead) {}
 
   /** A picture at `timestamp` was made; throws once they come too slowly. */
   made(timestamp: number) {
@@ -670,15 +668,16 @@ class Pace {
     if (this.since === undefined) {
       this.since = now
       this.from = timestamp
+      this.rest = this.ahead.waited
     }
-    const worked = now - this.since - this.rest
+    const worked = now - this.since - (this.ahead.waited - this.rest)
     if (worked < PACE_MS) return
     if ((timestamp - this.from) * 1000 < worked)
       throw new EmbeddedSwitchError('slow')
     // Judged again from here: a device may slow down later.
     this.since = now
     this.from = timestamp
-    this.rest = 0
+    this.rest = this.ahead.waited
   }
 }
 
@@ -703,6 +702,7 @@ class Stream {
   /** The pair in the file as it is open now, or while it opens again: every
    * copy waits for the last opening, never on the tracks it dropped. */
   private current: Pair | Promise<Pair>
+  private readonly ahead: FilmAhead
 
   constructor(
     private readonly element: HTMLVideoElement,
@@ -711,6 +711,13 @@ class Stream {
     private readonly pair: Pair,
   ) {
     this.current = pair
+    this.ahead = new FilmAhead(
+      element,
+      () => this.playhead(),
+      // The page itself holds a drawn picture, in memory no browser limits.
+      pair.drawn ? () => SHORT_AHEAD : secondsAhead,
+      this.stopped.signal,
+    )
   }
 
   open(buffer: SourceBuffer, type: string) {
@@ -806,12 +813,10 @@ class Stream {
     const pictured = () => {
       if (!signal.aborted) this.drawing?.end()
     }
-    const pace = pair.pictures && new Pace()
+    const pace = pair.pictures && new Pace(this.ahead)
     for await (const { kind, item } of interleave(pair, from, pictured)) {
       if (kind === 'video') pace?.made(item.timestamp)
-      const waited = performance.now()
-      await this.room(item.timestamp, signal)
-      pace?.rested(performance.now() - waited)
+      await this.ahead.room(item.timestamp, signal)
       if (signal.aborted) {
         release(item)
         return
@@ -897,27 +902,6 @@ class Stream {
       : element.currentTime
   }
 
-  /** Waits while the buffer holds AHEAD seconds past the playhead. */
-  private room(timestamp: number, signal: AbortSignal) {
-    const { element } = this
-    if (timestamp <= this.playhead() + AHEAD) return
-    return new Promise<void>((resolve) => {
-      const stop = new AbortController()
-      const check = () => {
-        if (signal.aborted || timestamp <= this.playhead() + AHEAD) {
-          stop.abort()
-          resolve()
-        }
-      }
-      element.addEventListener('timeupdate', check, { signal: stop.signal })
-      element.addEventListener('seeking', check, { signal: stop.signal })
-      signal.addEventListener('abort', check, { signal: stop.signal })
-      this.stopped.signal.addEventListener('abort', () => resolve(), {
-        signal: stop.signal,
-      })
-    })
-  }
-
   private idle() {
     const buffer = this.buffer
     if (!buffer?.updating) return
@@ -961,22 +945,22 @@ class Stream {
   }
 
   private async append(chunk: Uint8Array, signal: AbortSignal) {
-    await this.evict(signal)
-    try {
-      await this.update(
-        (buffer) =>
-          // Mediabunny writes into plain ArrayBuffers, never shared ones.
-          buffer.appendBuffer(chunk as Uint8Array<ArrayBuffer>),
-        signal,
-      )
-    } catch (error) {
-      if (
-        !(error instanceof DOMException && error.name === 'QuotaExceededError')
-      )
-        throw error
-      // The browser's buffer is full even after eviction.
-      this.refused = new EmbeddedSwitchError('memory')
-      throw this.refused
+    for (;;) {
+      await this.evict(signal)
+      try {
+        return await this.update(
+          (buffer) =>
+            // Mediabunny writes into plain ArrayBuffers, never shared ones.
+            buffer.appendBuffer(chunk as Uint8Array<ArrayBuffer>),
+          signal,
+        )
+      } catch (error) {
+        if (!isFull(error)) throw error
+        if (await this.ahead.full(signal)) continue
+        // The browser's buffer is full with hardly any film in it.
+        this.refused = new EmbeddedSwitchError('memory')
+        throw this.refused
+      }
     }
   }
 
