@@ -4,7 +4,7 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { MENU_ROW } from './button-class'
 import { ProfileMenu } from './profile-menu'
 import { ProfileMenuPanel } from './profile-menu-panel'
-import type { ProfileFace, ProfileMenuProps } from './profile-menu-props'
+import type { MenuFace, ProfileMenuProps } from './profile-menu-props'
 import { SlimHeader } from './slim-header'
 import { light } from './theme-decorators'
 import { WatcherFace } from './watcher-face'
@@ -16,21 +16,21 @@ const face = (
   person: string,
   name: string,
   color: number,
-  more: Partial<ProfileFace> = {},
-): ProfileFace => ({
+  more: Partial<MenuFace> = {},
+): MenuFace => ({
   person,
   name,
   avatar: { initial: name[0]!, color },
   ...more,
 })
-const BRUNO = face('bruno', 'Bruno', 1, { current: true })
+const BRUNO = face('bruno', 'Bruno', 1)
 const IARA = face('iara', 'Iara', 2, { pin: true })
 const CAIO = face('caio', 'Caio', 3, { child: { age: 9, maxRating: '10' } })
 /** No story leaves its page: every change is refused, and the e2e
  * (`shared.e2e.ts`) opens the profiles. */
 const refuses = (error: ProfileChangeError) =>
   fn<ProfileMenuProps['change']>(async () => ({ error }))
-const casa = (faces: readonly ProfileFace[], name = 'Casa do Bruno') => ({
+const casa = (faces: readonly MenuFace[], name = 'Casa do Bruno') => ({
   id: name,
   name,
   faces,
@@ -53,7 +53,9 @@ const meta = {
   ],
   args: {
     households: [casa([BRUNO, IARA, CAIO])],
+    viewers: [BRUNO],
     change: refuses('falha'),
+    pickerHref: '#perfis',
     groupHref: '#grupo',
     inviteHref: '#casa',
     children: (
@@ -91,7 +93,7 @@ export const Several: Story = {
       menu.getByRole('link', { name: 'Assistir em grupo' }),
     ).toHaveAttribute('href', '#grupo')
     await expect(
-      menu.queryByRole('link', { name: 'Adicionar alguém à Casa' }),
+      menu.queryByRole('link', { name: /^Adicionar alguém à Casa/ }),
     ).toBeNull()
     await expect(menu.queryByText('Casa do Bruno')).toBeNull()
     // Esc on a sheet is the browser's own cancel, which only a real key gives.
@@ -124,15 +126,22 @@ export const Pin: Story = {
     await waitFor(() =>
       expect(menu.getByLabelText('PIN de Iara')).toHaveFocus(),
     )
-    await userEvent.click(menu.getByRole('button', { name: 'Voltar' }))
+    await userEvent.click(menu.getByRole('button', { name: 'Cancelar' }))
     await waitFor(() => expect(menu.getByRole('button', iara)).toHaveFocus())
     await expect(args.change).not.toHaveBeenCalled()
 
     await userEvent.click(menu.getByRole('button', iara))
+    await expect(
+      menu.queryByRole('link', { name: 'Ver todos os perfis' }),
+    ).toBeNull()
     await userEvent.type(menu.getByLabelText('PIN de Iara'), '0000{Enter}')
     await expect(
       await menu.findByText('Confira o PIN e tente de novo.'),
     ).toBeVisible()
+    // Hers may be gone since this page came (#3671).
+    await expect(
+      menu.getByRole('link', { name: 'Ver todos os perfis' }),
+    ).toHaveAttribute('href', '#perfis')
     const field = menu.getByLabelText('PIN de Iara')
     await waitFor(() => expect(field).toHaveFocus())
     await expect(field).toHaveValue('')
@@ -143,6 +152,23 @@ export const Pin: Story = {
         '0482',
       ),
     )
+  },
+}
+
+/** While the server checks it: the button says so, and the PIN stays. */
+export const PinOnItsWay: Story = {
+  args: { change: fn<ProfileMenuProps['change']>(() => new Promise(() => {})) },
+  play: async ({ args, canvasElement }) => {
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
+    await userEvent.click(await menu.findByRole('button', { name: /^Iara/ }))
+    await userEvent.type(menu.getByLabelText('PIN de Iara'), '0482{Enter}')
+    const button = await menu.findByRole('button', { name: 'Desbloqueando…' })
+    await expect(button).toHaveAttribute('aria-busy', 'true')
+    await expect(menu.getByText('Desbloquear')).toBeVisible()
+    await expect(menu.getByLabelText('PIN de Iara')).toHaveValue('0482')
+    await expect(button).toBeDisabled()
+    await userEvent.type(menu.getByLabelText('PIN de Iara'), '{Enter}')
+    await expect(args.change).toHaveBeenCalledTimes(1)
   },
 }
 
@@ -161,7 +187,7 @@ export const PinRefused: Story = {
 
 /** Everyone of the group is marked, and a tap on one goes on alone. */
 export const Group: Story = {
-  args: { households: [casa([BRUNO, IARA, { ...CAIO, current: true }])] },
+  args: { viewers: [BRUNO, CAIO] },
   play: async ({ args, canvasElement }) => {
     const menu = await open(
       canvasElement,
@@ -183,7 +209,9 @@ export const Alone: Story = {
   play: async ({ canvasElement }) => {
     const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
     await expect(
-      await menu.findByRole('link', { name: 'Adicionar alguém à Casa' }),
+      await menu.findByRole('link', {
+        name: /^Adicionar alguém à Casa.*Cada pessoa assiste com o próprio perfil$/,
+      }),
     ).toHaveAttribute('href', '#casa')
     await expect(
       menu.queryByRole('link', { name: 'Assistir em grupo' }),
@@ -217,7 +245,7 @@ export const SeveralHouseholds: Story = {
 
 /** On the picker: nobody is chosen, and only the rows show. */
 export const NobodyYet: Story = {
-  args: { households: [] },
+  args: { households: [], viewers: [] },
   play: async ({ canvasElement }) => {
     const menu = await open(canvasElement, 'Escolher perfil')
     await expect(

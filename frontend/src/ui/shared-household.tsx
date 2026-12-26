@@ -8,6 +8,7 @@ import {
   WebProfilePicker,
   useRememberViewers,
 } from '@filmes/finder/web-discovery'
+import { PROFILE_MENU } from '@filmes/finder/profile-menu-words'
 import { viewerTheme } from '@filmes/finder/viewer-theme'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
@@ -212,22 +213,6 @@ const FRAME = {
   },
 }
 
-/** The Casa's faces for the menu, whoever watches now marked. */
-function casaFaces(
-  { household, name, profiles }: View,
-  viewers: readonly { person: string }[],
-) {
-  const inUse = new Set(viewers.map(({ person }) => person))
-  return {
-    id: household,
-    name,
-    faces: profiles.map((profile) => ({
-      ...profile,
-      current: inUse.has(profile.person),
-    })),
-  }
-}
-
 /** A Casa session opens only the shared catalog and settings. */
 function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
   const { selected } = data
@@ -250,8 +235,14 @@ function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
         />
       )}
       <ProfileMenu
-        households={selected ? [casaFaces(data, selected.viewers)] : []}
+        households={
+          selected
+            ? [{ id: data.household, name: data.name, faces: data.profiles }]
+            : []
+        }
+        viewers={selected?.viewers ?? []}
         change={changeCasaProfile}
+        pickerHref="/perfis"
         groupHref="/perfis?grupo=sim"
         inviteHref={householdPath(data.household)}
       >
@@ -319,11 +310,7 @@ const quiet = buttonClass({ variant: 'quiet' })
 function accessError(error: string | undefined, message: string) {
   return (
     error && (
-      <Alert>
-        {error === 'limite'
-          ? 'Muitas tentativas. Tente de novo em um minuto.'
-          : message}
-      </Alert>
+      <Alert>{error === 'limite' ? PROFILE_MENU.errors.limite : message}</Alert>
     )
   )
 }
@@ -394,7 +381,7 @@ function Unlock({
       <h1 className="text-display font-stretch-condensed">
         Desbloquear perfil
       </h1>
-      {accessError(erro, 'Confira o PIN e tente de novo.')}
+      {accessError(erro, PROFILE_MENU.errors.pin)}
       {Object.entries({
         pessoa: person,
         principal: pessoa,
@@ -408,7 +395,7 @@ function Unlock({
           ),
       )}
       <RequiredField
-        label={`PIN de ${name}`}
+        label={PROFILE_MENU.pin(name)}
         type="password"
         inputMode="numeric"
         autoComplete="off"
@@ -416,9 +403,9 @@ function Unlock({
         pattern="[0-9]{4}"
         maxLength={4}
       />
-      <Button type="submit">Desbloquear</Button>
+      <Button type="submit">{PROFILE_MENU.open}</Button>
       <AppLink data-reload href="/perfis" className={quiet}>
-        Cancelar
+        {PROFILE_MENU.back}
       </AppLink>
     </form>
   )

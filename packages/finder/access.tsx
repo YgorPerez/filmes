@@ -31,6 +31,7 @@ import type { ViewNode } from './native-refs'
 import { HouseholdSignIn, ViewerRating } from './screens'
 import { pinAttempt, chooseViewer, type Profile } from './client'
 import { avatarImage } from './avatars'
+import { PROFILE_MENU } from './profile-menu-words'
 import { cn } from './cn'
 import { personFill } from './person-mark'
 
@@ -95,6 +96,7 @@ export function Choice({
   primary = false,
   danger = false,
   disabled,
+  busy = false,
   preferred = false,
   width,
   testID,
@@ -121,6 +123,10 @@ export function Choice({
   /** Off: neutral, out of reach. Its words take the Button's colour, so
    * they are a `Text` of ui/text.tsx without a class. */
   disabled?: boolean
+  /** What it asked for is on the way: a block stands for its words, as on the
+   * filters' button while it counts, and `accessibilityLabel` says it. It
+   * keeps the remote and takes no press. */
+  busy?: boolean
   preferred?: boolean
   width?: number
 } & Pick<
@@ -139,12 +145,12 @@ export function Choice({
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
       accessibilityState={
         checked === undefined
-          ? { selected, expanded, disabled }
+          ? { selected, expanded, disabled, busy }
           : { checked, disabled }
       }
       hasTVPreferredFocus={preferred}
       disabled={disabled}
-      onPress={onPress}
+      onPress={busy ? undefined : onPress}
       onLongPress={onLongPress}
       onFocus={onFocus}
       testID={testID}
@@ -155,7 +161,11 @@ export function Choice({
       style={{ width }}
       className={fills ? 'grow' : undefined}
     >
-      {children}
+      {busy ? (
+        <View className="my-1 h-4 w-32 rounded-xs bg-on-brand/25" />
+      ) : (
+        children
+      )}
     </Button>
   )
 }
@@ -360,6 +370,7 @@ export function PinPrompt({
   unlock,
   done,
   cancel,
+  everyone,
   television,
 }: {
   backToPicker?: boolean
@@ -367,6 +378,8 @@ export function PinPrompt({
   unlock: (person: string, pin: string) => Promise<void>
   done: () => void
   cancel: () => void
+  /** The full picker, offered once a PIN did not open her. */
+  everyone?: () => void
   television: boolean
 }) {
   const attempt = useMemo(() => pinAttempt(profile.person), [profile.person])
@@ -383,7 +396,7 @@ export function PinPrompt({
   }, [backToPicker, cancel, status])
   return (
     <>
-      <PageTitle>PIN de {profile.name}</PageTitle>
+      <PageTitle>{PROFILE_MENU.pin(profile.name)}</PageTitle>
       {status === 'failed' && (
         <Text accessibilityRole="alert" className={alert}>
           Confira o PIN ou tente de novo em um minuto.
@@ -394,29 +407,38 @@ export function PinPrompt({
         title="PIN de 4 dígitos"
         limit={4}
         secret
-        // What the remote was on is gone, a face as this opens and
-        // Desbloquear as it asks: Android would leave it on nothing (#3673).
+        // The face the remote was on is gone as this opens, and a PIN that
+        // opened nobody is typed again (#3673).
         preferred={television && status !== 'busy'}
         value={pin}
-        change={(value) => setPin(value.replace(/\D/g, '').slice(0, 4))}
+        change={(value) => {
+          if (status !== 'busy') setPin(value.replace(/\D/g, '').slice(0, 4))
+        }}
       />
-      {status !== 'busy' && (
-        <>
-          <Choice
-            primary
-            onPress={() => {
-              setPin('')
-              setStatus('busy')
-              void attempt.submit(unlock, pin, done, () => setStatus('failed'))
-            }}
-          >
-            <Text className={primaryLabel}>Desbloquear</Text>
-          </Choice>
-          <Choice onPress={cancel}>
-            <Text className={label}>Cancelar</Text>
-          </Choice>
-        </>
+      <Choice
+        primary
+        busy={status === 'busy'}
+        accessibilityLabel={
+          status === 'busy' ? PROFILE_MENU.opening : undefined
+        }
+        onPress={() => {
+          setStatus('busy')
+          void attempt.submit(unlock, pin, done, () => {
+            setPin('')
+            setStatus('failed')
+          })
+        }}
+      >
+        <Text className={primaryLabel}>{PROFILE_MENU.open}</Text>
+      </Choice>
+      {everyone && status === 'failed' && (
+        <Choice onPress={everyone}>
+          <Text className={label}>{PROFILE_MENU.everyone}</Text>
+        </Choice>
       )}
+      <Choice onPress={cancel}>
+        <Text className={label}>{PROFILE_MENU.back}</Text>
+      </Choice>
     </>
   )
 }

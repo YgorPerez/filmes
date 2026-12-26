@@ -54,6 +54,19 @@ void test('Você opens with the last profiles of the same Casa and says when the
   assert.deepEqual(memory.last('casa'), { home, stale: true })
 })
 
+void test('the profiles are the newest the server gave, whatever asked for them (#3671)', () => {
+  let now = 0
+  const memory = homeMemory<{ household: string }>(60_000, () => now)
+  memory.keep({ household: 'casa' })
+  now = 60_000
+  const login = { kind: 'login' }
+  assert.equal(memory.passed(login), login)
+  assert.equal(memory.last('casa')?.stale, true)
+  const fresh = { kind: 'profiles', household: 'casa' }
+  assert.equal(memory.passed(fresh), fresh)
+  assert.deepEqual(memory.last('casa'), { home: fresh, stale: false })
+})
+
 void test('a page is the same whatever is under it and however often she came (#3416)', () => {
   const page = { kind: 'friends', back: {}, visit: 1 }
   assert.equal(sameView(page, { ...page, back: {}, visit: 2 }), true)

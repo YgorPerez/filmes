@@ -83,12 +83,9 @@ export const ProfilesPage = memo(function ProfilesPage({
         void open(
           async (isCurrent) => {
             if (!target)
-              return openViewers(
-                screen,
-                viewers,
-                chooser,
-                verifiedPerson === chooser.person,
-              )
+              return openViewers(screen, viewers, chooser, {
+                asOwn: verifiedPerson === chooser.person,
+              })
             void client
               .remember(
                 screen.household,

@@ -47,9 +47,16 @@ export function homeMemory<H extends { household: string }>(
   now: () => number = Date.now,
 ) {
   let last: { home: H; at: number } | undefined
+  const keep = (home: H) => {
+    last = { home, at: now() }
+  }
   return {
-    keep(home: H) {
-      last = { home, at: now() }
+    keep,
+    /** Every answer of the server passes by here, on its way to the screen:
+     * the profiles among them are the newest there are (#3671). */
+    passed<S extends { kind: string }>(answer: S) {
+      if (answer.kind === 'profiles') keep(answer as unknown as H)
+      return answer
     },
     last: (household: string) =>
       last?.home.household === household

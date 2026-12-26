@@ -5,7 +5,7 @@ import { cx } from './cx'
 import { Icon } from './icons'
 import { onDemand, useOnceOpen } from './on-demand'
 import { Popover } from './popover'
-import type { ProfileFace, ProfileMenuProps } from './profile-menu-props'
+import type { MenuFace, ProfileMenuProps } from './profile-menu-props'
 import { WatcherFace } from './watcher-face'
 
 // Her face in the bar, and the menu it opens (#3674, spec #3671): the faces of the Casa, a PIN typed right there, a
@@ -24,7 +24,7 @@ const isWide = () => window.matchMedia('(min-width: 900px)').matches
 
 /** The face in use as the bar draws it: up to three of a group; a person's
  * outline before anyone is chosen. */
-function BarFaces({ viewers }: { viewers: readonly ProfileFace[] }) {
+function BarFaces({ viewers }: { viewers: readonly MenuFace[] }) {
   if (!viewers.length) return <Icon name="you" />
   return (
     <span className="flex -space-x-1.5">
@@ -40,9 +40,7 @@ export function ProfileMenu(props: ProfileMenuProps) {
   // The sheet stays while closed: each opening starts on the faces again.
   const [visit, setVisit] = useState(0)
   const drawn = useOnceOpen(sheet, open)
-  const viewers = props.households
-    .flatMap(({ faces }) => faces)
-    .filter(({ current }) => current)
+  const { viewers } = props
   const title = menuTitle(viewers)
   return (
     <>
