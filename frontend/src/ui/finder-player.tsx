@@ -2675,17 +2675,23 @@ function useControlsRoom(frame: HTMLElement | null): CueRoom {
 const cueHeight = (frame: HTMLElement) =>
   frame.querySelector('[data-cue-area]')?.getBoundingClientRect().height || 40
 
+/** The film's own size; with no picture yet, the element's. */
+function filmSize(frame: HTMLElement, video: HTMLVideoElement) {
+  if (video.videoWidth)
+    return { width: video.videoWidth, height: video.videoHeight }
+  // A picture the page draws is not in the element (#3159).
+  const drawn = frame.querySelector<HTMLCanvasElement>('[data-drawn] canvas')
+  if (drawn) return { width: drawn.width, height: drawn.height }
+  return { width: video.clientWidth, height: video.clientHeight }
+}
+
 /** Where the film is in the player's frame, whole inside its element: how far
  * it is from each edge, and how much smaller than in the whole frame. */
 function filmRoom(frame: HTMLElement): CueRoom['film'] {
   const video = frame.querySelector('video')
   if (!video?.clientWidth || !video.clientHeight) return undefined
-  // A picture the page draws is not in the element (#3159).
-  const drawn = frame.querySelector<HTMLCanvasElement>('[data-drawn] canvas')
   const { clientWidth, clientHeight } = video
-  // With no picture yet, the element's own room.
-  const width = video.videoWidth || drawn?.width || clientWidth
-  const height = video.videoHeight || drawn?.height || clientHeight
+  const { width, height } = filmSize(frame, video)
   const scaleIn = (box: HTMLElement) =>
     Math.min(box.clientWidth / width, box.clientHeight / height)
   const scale = scaleIn(video)

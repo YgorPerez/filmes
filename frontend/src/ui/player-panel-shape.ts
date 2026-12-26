@@ -9,7 +9,7 @@ import { shownOpener } from './player-frame'
 
 /** `foot`: upright over the whole screen, where the sheet would be under the
  * player, the panel takes the player's own foot. */
-export type PanelShape = 'window' | 'side' | 'sheet' | 'foot'
+type PanelShape = 'window' | 'side' | 'sheet' | 'foot'
 
 /** A phone held upright (the app's phone width, under 900px). */
 const PORTRAIT = '(orientation: portrait) and (max-width: 899px)'

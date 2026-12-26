@@ -274,7 +274,8 @@ export function PanelFrame({
       {children}
     </dialog>
   )
-  if (!sheet) return dialog
+  // The server has no page to draw a sheet over.
+  if (!sheet || typeof document === 'undefined') return dialog
   return (
     <>
       {/* Where the panel would be: its parent is the picture. */}
