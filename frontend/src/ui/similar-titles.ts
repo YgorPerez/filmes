@@ -4,7 +4,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { readSimilarTitles } from '#/content/film-page'
 import { homeSends } from './last-shelves'
-import { usePageClient } from './my-taste-queries'
+import { usePageClient } from './page-client'
 
 // The read of a title's Parecidos (#2978). The page asks for them once the browser has nothing else to do, so its first
 // screen never waits, and has the tab (`film-similar.tsx`) when they come: a title the engine finds nothing like has

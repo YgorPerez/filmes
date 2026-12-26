@@ -2,7 +2,7 @@ import { redoBillboard } from './billboard-redo'
 import { episodeReceipt, validRequestId } from './episode-marks'
 import { runFilmAction, type PersonFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
-import { foreignReleases, titlePageOf } from './title-page'
+import { titlePageOf } from './title-page'
 import {
   householdView,
   includesTitle,
@@ -477,13 +477,6 @@ export async function appSimilarTitles(id: string, viewer: string | null) {
   const log = logEngineError
   const cards = await similarCards(appEngine(), id, viewer, { log })
   return cards === 'unknown' || cards === null ? [] : cards
-}
-
-/** When film `id` opens out of Brazil (#3812), for the site; null when it
- * cannot be read. */
-export async function appForeignReleases(id: string) {
-  const releases = await foreignReleases(appEngine(), id, logEngineError)
-  return releases === 'unknown' ? null : releases
 }
 
 /** A page of every public Lista with film `id` that `viewer` may see

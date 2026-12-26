@@ -10,7 +10,7 @@ import { Button, PendingLine } from './ds/button'
 import { FoldRow } from './ds/fold-row'
 import { Segmented } from './ds/segmented'
 import { releasesQuery } from './film-releases-query'
-import { usePageClient } from './my-taste-queries'
+import { usePageClient } from './page-client'
 
 // "Estreias em outros países" (#3812), closed on the film's page: the dates load when it opens, by type of release and
 // date, and a switch lays the same ones out by country. Brazil's are in the header (`film-head`).

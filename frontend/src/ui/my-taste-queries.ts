@@ -1,9 +1,4 @@
-import {
-  queryOptions,
-  QueryClient,
-  QueryClientContext,
-  useQuery,
-} from '@tanstack/react-query'
+import { queryOptions, type QueryClient, useQuery } from '@tanstack/react-query'
 import { readRestorePreview, readPushSettings } from '#/content/import-actions'
 import { LINK_PUSH_PATH, PUSH_KEY_PATH, PUSH_PATH } from '#/content/operations'
 import { readMyModeration, readProfileSwitch } from '#/content/profile-reads'
@@ -26,7 +21,6 @@ import {
 } from '#/content/gallery'
 import type { ShelfPageView } from '#/platform/sessions'
 import { cursorListQuery } from './social-queries'
-import { useContext } from 'react'
 import type { FilmPage } from '@filmes/engine'
 import { readShowDone, type ShowDone } from '#/content/person-action'
 import {
@@ -212,18 +206,6 @@ export type FilmViewData = {
    * viram, the Listas; null when the page is not there. */
   view: TitlePage | null
 }
-
-/** Where nothing provides a client (a story, a test), the page's own. */
-let fallback: QueryClient | null = null
-
-const fallbackClient = () =>
-  (fallback ??= new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  }))
-
-/** The client a title's page reads by, on its own and in a sheet. */
-export const usePageClient = () =>
-  useContext(QueryClientContext) ?? fallbackClient()
 
 export const filmViewQuery = (id: string) =>
   queryOptions({
