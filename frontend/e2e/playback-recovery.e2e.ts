@@ -1,6 +1,9 @@
 // A playback that fails or stops, and what brings it back at its place.
 import {
   browseSeason,
+  expectApart,
+  holdResolver,
+  keepPositionsInPage,
   stubAudioTracks,
   openPlayerPanel,
 } from './playback-support'
@@ -248,6 +251,8 @@ if (process.env.E2E_PARITY === '1') {
           episode: episodeBox,
           back: exit === 'Voltar' ? await back.boundingBox() : null,
         }
+        // Faded, a tap only brings the controls back.
+        await video.dispatchEvent('pointermove', { pointerType: 'mouse' })
         if (exit === 'Escape') await page.keyboard.press('Escape')
         else if (isMobile) await back.tap()
         else await back.press('Enter')
@@ -584,6 +589,15 @@ test(
         'replacement',
         page.getByLabel('Reprodução do filme').locator('..'),
       )
+      // On the narrowest phone too, upright, the ways out share the bottom row.
+      const frame = page.locator('[data-player]')
+      const size = page.viewportSize()!
+      for (const width of [size.width, 360, 320]) {
+        await page.setViewportSize({ ...size, width })
+        await expectApart(frame)
+      }
+      await snap(page, info, 'replacement-narrow', frame)
+      await page.setViewportSize(size)
       await page
         .getByRole('button', { name: 'Cancelar', exact: true })
         .click({ trial: true })
@@ -654,6 +668,7 @@ for (const cancel of [false, true]) {
         if (info.project.name === 'mobile') {
           await page.setViewportSize({ width: 844, height: 390 })
           await snap(page, info, 'cancel-landscape', frame)
+          await expectApart(page.locator('[data-player]'))
         }
         await expect(frame.getByRole('status')).toHaveCount(1)
         // A key on Cancelar is Cancelar's: the game does not start.
@@ -1274,6 +1289,10 @@ for (const attempt of [1, 2]) {
   )
 }
 
+/** What asks for the tap a browser wants before full screen (#3779). */
+const tapPill = (page: Page) =>
+  page.getByRole('button', { name: 'Toque para tela cheia' })
+
 for (const surface of ['sheet', 'title']) {
   test(`a refused fullscreen request fills the visible phone viewport on the ${surface} and allows a native retry @layout`, async ({
     page,
@@ -1312,11 +1331,13 @@ for (const surface of ['sheet', 'title']) {
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
       .toBeGreaterThan(position)
+    await expect(tapPill(page)).toBeVisible()
     await snap(page, info, 'fallback-landscape-' + surface, frame)
     await page.setViewportSize({ width: 390, height: 844 })
     await expect
       .poll(async () => (await video.boundingBox())?.height)
       .toBeLessThan(844)
+    await expect(tapPill(page)).toHaveCount(0)
     await enter.click()
     await expect
       .poll(() => video.boundingBox())
@@ -1347,6 +1368,104 @@ for (const surface of ['sheet', 'title']) {
     ).toBe(true)
   })
 }
+
+/** The film's loading screen, its source held until `answer`. */
+async function heldOpening(page: Page) {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const answer = await holdResolver(page)
+  await start.click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Procurando fonte' }),
+  ).toBeVisible()
+  return {
+    answer,
+    frame: page.locator('[data-player]'),
+    video: page.getByLabel('Reprodução do filme'),
+  }
+}
+
+const playedSeconds = (video: Locator) =>
+  video.evaluate((v: HTMLVideoElement) => v.currentTime)
+
+test('a phone turned while the title opens fills the screen, asks for one tap for 5 s, and stays whole as the film arrives @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'Only a phone turns')
+  await page.clock.install()
+  await page.addInitScript(() => {
+    HTMLElement.prototype.requestFullscreen = () =>
+      Promise.reject(new Error('Denied'))
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { answer, frame, video } = await heldOpening(page)
+  const screen = { x: 0, y: 0, width: 844, height: 390 }
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect.poll(() => frame.boundingBox()).toEqual(screen)
+  await expect(tapPill(page)).toBeVisible()
+  await snap(page, info, 'turned-loading', frame)
+  await page.clock.runFor(5500)
+  await expect(tapPill(page)).toHaveCount(0)
+  await expect(
+    frame.getByRole('button', { name: 'Tela cheia', exact: true }),
+  ).toBeVisible()
+
+  answer()
+  await expect.poll(() => playedSeconds(video)).toBeGreaterThan(0)
+  await expect(page.locator('[data-cut-area]')).toHaveCount(0)
+  expect(await frame.boundingBox()).toEqual(screen)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect
+    .poll(async () => (await frame.boundingBox())?.height)
+    .toBeLessThan(844)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(tapPill(page)).toBeVisible()
+  await snap(page, info, 'turned-film', frame)
+  // The browser has the tap it wanted.
+  await page.evaluate(() =>
+    Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen'),
+  )
+  await tapPill(page).click()
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await expect(tapPill(page)).toHaveCount(0)
+})
+
+for (const held of ['upright', 'sideways'] as const)
+  test(`Tela cheia on the loading screen, ${held}, goes on through the source to the film @layout`, async ({
+    page,
+    isMobile,
+  }, info) => {
+    test.skip(!isMobile && held === 'upright', 'A computer has one way up')
+    if (isMobile)
+      await page.setViewportSize(
+        held === 'upright'
+          ? { width: 390, height: 844 }
+          : { width: 844, height: 390 },
+      )
+    const { answer, frame, video } = await heldOpening(page)
+    await snap(page, info, 'loading-button-' + held, frame)
+    await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+    await expect.poll(() => inFullscreen(page)).toBe(true)
+    const fills = () =>
+      frame.evaluate((f) => {
+        const { width, height } = f.getBoundingClientRect()
+        return width === innerWidth && height === innerHeight
+      })
+    await expect.poll(fills).toBe(true)
+    answer()
+    await expect.poll(() => playedSeconds(video)).toBeGreaterThan(0)
+    expect(await inFullscreen(page)).toBe(true)
+    expect(await fills()).toBe(true)
+    await page.getByRole('button', { name: 'Sair da tela cheia' }).click()
+    await expect.poll(() => inFullscreen(page)).toBe(false)
+  })
 
 /** The film on the page, paused, with its frame focused, and what the tests of
  * the keys read of it. */

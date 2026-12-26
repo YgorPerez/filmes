@@ -131,6 +131,8 @@ export type TitleAbout = {
   readonly imdbUrl: string
   readonly trailer?: string
   readonly ficha?: readonly FichaRow[]
+  /** The languages it was made in, `code` as the player asks for one. */
+  readonly originalLanguages?: readonly { readonly code?: string }[]
   readonly cast?: readonly CastEntry[]
   /** A film series or TMDB collection: "Série: …", "Da coleção …". */
   readonly related?: readonly {

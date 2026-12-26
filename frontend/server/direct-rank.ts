@@ -9,10 +9,19 @@ export type Place = {
   misses: number
   /** The picture's height, no more than what is enough. */
   height: number
+  /** The picture's own height. */
+  picture: number
+  /** Its listing names no language, and it is read before it plays (#3778). */
+  unstated: boolean
   /** How a file arrives: from a debrid that may have it ready, from one that
    * has to fetch it or from the device's peers, or not at all. */
   arrives: 'ready' | 'later' | 'never'
 }
+
+/** Whether an unstated file is no better a picture than a link that names the
+ * language. */
+const isDoubted = (file: Place, link: Place) =>
+  file.unstated && !link.unstated && file.picture <= link.picture
 
 /** Whether `file` goes after a link at `link`: never one that is ready and all
  * that was asked for. */
@@ -20,7 +29,9 @@ const isBehind = (file: Place, link: Place) =>
   file.arrives === 'never' ||
   file.misses > link.misses ||
   (file.misses === link.misses &&
-    (file.arrives === 'later' || file.height < link.height))
+    (file.arrives === 'later' ||
+      file.height < link.height ||
+      isDoubted(file, link)))
 
 /** `files`, best first, with `links`, best first too, each ahead of the first
  * file that goes after it. A browser may have a lower quality the debrid holds
