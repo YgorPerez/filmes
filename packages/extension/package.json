@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "node src/build.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "node ../../scripts/type-check.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",

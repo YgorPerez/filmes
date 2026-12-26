@@ -20,12 +20,16 @@ import type { FullConfig } from '@playwright/test'
 import buildEngineFixture from '../../packages/engine/test/global-setup.ts'
 import { FIXTURE_ENV } from '../../packages/engine/test/paths.ts'
 import endWithRunner from '../../scripts/end-with-runner.ts'
+import { machineTurn } from '../../scripts/machine-turn.ts'
 import { FIXTURE, GOOGLE_PORT, appEnv, preload, serverOf } from './servers.ts'
 
 const FRONTEND = join(import.meta.dirname, '..')
 const START_MS = 60_000
 /** Past the server's own 7 s (`server/process-exit.ts`). */
 const STOP_MS = 10_000
+/** What the machine has, in all, for each run at once: the app's build, and
+ * then a server and a Chrome per worker. */
+const GIGABYTES_PER_RUN = 13
 
 const alive = (pid: number) => {
   try {
@@ -224,6 +228,7 @@ export async function serverFor(path: string, place: number) {
 /** Playwright's global setup; the function it gives is the teardown. */
 export default async function run(config: FullConfig) {
   endWithRunner()
+  const release = await machineTurn('e2e', GIGABYTES_PER_RUN)
   await prepareRun()
   await buildApp()
   const google = start(
@@ -250,5 +255,6 @@ export default async function run(config: FullConfig) {
     desk.close()
     desk.closeAllConnections()
     await Promise.all([servers.stop(), stop(google, 'SIGKILL')])
+    release()
   }
 }
