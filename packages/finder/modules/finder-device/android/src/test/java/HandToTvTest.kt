@@ -329,11 +329,13 @@ class HandToTvTest {
 
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aFileThatGetsReadyMeanwhilePlaysOnceTheTvRefuses() {
-        readyWhileTheTvDecides()
+        val saved = readyWhileTheTvDecides()
         pages("""{"step":"refused","words":"A TV não aceitou o título.","reason":"declined"}""")
         assertEquals("https://fixture.test/2", viewing.player().url)
         assertTrue(openedPlayback!!.playWhenReady)
-        assertEquals(42_000L, viewing.player().currentPosition)
+        // The simulated sound may run a playing film to its end: the new file starts wherever this one was saved.
+        assertEquals(saved.size + 1, viewing.saved.size)
+        assertEquals(viewing.saved.last().toLong(), openedPlayback!!.positionMs)
     }
 
     private fun readyWhileTheTvDecides(): List<Int> {
