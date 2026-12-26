@@ -12,6 +12,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -309,6 +310,41 @@ test('only a release the owner started leaves something in the build cache; the 
   // One the routine began is the routine's, also when the owner ends it.
   expect(await releaseNext(p, { who: 'failure 4' })).toEqual(read)
   expect(await releaseNext(p)).toEqual({ found: ['1107'], writes: true })
+})
+
+test('older releases cleaned of their web folder do not stop the next one', async () => {
+  const p = await pc()
+  // What a cleaning by hand leaves: the APK, the sums and, in this script's own, the mark.
+  const cleaned = (name: string, code?: number) => {
+    write(p.at('releases', name, 'teste.sha256'), 'the sums')
+    if (code !== undefined)
+      write(p.at('releases', name, 'mark.json'), JSON.stringify({ code }))
+  }
+  cleaned('beta17.x')
+  cleaned('beta25', 1104)
+  cleaned('beta26', 1105)
+  await releaseNext(p)
+  expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1107, 1107])
+  // Two of its own stay, the newest; the ones made by hand are not its to remove.
+  expect(readdirSync(p.at('releases')).sort()).toEqual([
+    '1.2.0-beta.28-1107',
+    'beta17.x',
+    'beta26',
+    'beta27.x',
+    'build-cache',
+  ])
+})
+
+test('a last release cleaned of its web folder stops the next one before the build, and is named', async () => {
+  const p = await pc()
+  await releaseNext(p)
+  const built = p.calls()
+  rmSync(p.at('releases/1.2.0-beta.28-1107/web'), { recursive: true })
+  await expect(releaseNext(p)).rejects.toThrow(
+    '1.2.0-beta.28-1107 has no web/1107/Finder.apk',
+  )
+  expect(p.calls()).toBe(built)
+  expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1107, 1107])
 })
 
 const boxed =

@@ -124,11 +124,14 @@ const markOf = (folder: string): Mark | null =>
     ? (JSON.parse(readFileSync(join(folder, 'mark.json'), 'utf8')) as Mark)
     : null
 
-/** The highest version a release's folder has. */
+/** A release's version: its mark's, or the highest in `web/`; 0 when a cleaning left neither. */
 const codeIn = (folder: string) =>
+  markOf(folder)?.code ??
   Math.max(
     0,
-    ...readdirSync(join(folder, 'web')).map(Number).filter(Number.isInteger),
+    ...(existsSync(join(folder, 'web'))
+      ? readdirSync(join(folder, 'web')).map(Number).filter(Number.isInteger)
+      : []),
   )
 
 const folders = ({ folder }: ReleaseWorld) =>
@@ -197,6 +200,11 @@ function lastBefore(world: ReleaseWorld, code: number, teste: number) {
   if (last === undefined) throw new Error('there is no last release here')
   if (![codeIn(last), code].includes(teste))
     throw new Error(`teste is at ${teste}, and the last one here is not`)
+  // The next one is made from these.
+  const file = FILES.map((name) => `web/${codeIn(last)}/${name}`).find(
+    (path) => !existsSync(join(last, path)),
+  )
+  if (file !== undefined) throw new Error(`${last} has no ${file}`)
   return last
 }
 
