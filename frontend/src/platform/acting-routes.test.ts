@@ -436,7 +436,7 @@ test("a child's profile shows and opens nothing over her limit", async () => {
   expect(gallery!.total).toBe(ids.length)
 
   // A studio's page counts within it too: its one title is rated 14.
-  const { appFacetPage } = await import('./film-page')
+  const { appFacetPage } = await import('./title-card')
   const studio = { kind: 'studio', id: 'Q9055807' } as const
   const counted = () => read(null, (owner) => appFacetPage(studio, owner))
   expect(await counted()).toMatchObject({ total: 0, seen: 0 })

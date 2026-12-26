@@ -3,7 +3,6 @@ import { makeEngine } from '@filmes/engine'
 import { facetGallery } from '@filmes/finder/facet-page'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import * as engines from './engine'
-import { appFacetPage } from './film-page'
 import type { Owner } from './owners'
 import {
   appGallery,
@@ -11,6 +10,7 @@ import {
   appVisitorGallery,
   appVisitorGalleryCount,
 } from './people'
+import { appFacetPage } from './title-card'
 
 // The page of a studio, a country or a language (#3817) for a Dono and for a visitor; a child's, whose profile someone
 // else opened, is in `acting-routes.test.ts`.

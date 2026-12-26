@@ -10,6 +10,6 @@ export const readFacetPage = createServerFn({ method: 'GET' })
   .validator((data: unknown) => facetOf(data) ?? null)
   .handler(async ({ context, data }) => {
     if (data === null) return 'unknown' as const
-    const { appFacetPage } = await import('#/platform/film-page')
+    const { appFacetPage } = await import('#/platform/title-card')
     return appFacetPage(data, context.owner)
   })

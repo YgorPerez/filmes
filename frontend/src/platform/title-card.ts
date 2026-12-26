@@ -1,9 +1,13 @@
 import {
+  facetPage,
   filmPage,
   firstSentence,
   titleWord,
+  type FacetPage,
+  type FacetRef,
   type FilmPage,
 } from '@filmes/engine'
+import { childRating, type Who } from './child-profile'
 import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import type { TitleCardShows } from '#/ui/ds/title-link-card'
 import { appEngine, logEngineError } from './engine'
@@ -130,6 +134,31 @@ export async function titleCardResponse(
     component: TitleLinkCard,
     props: preview.card.shows,
   })
+}
+
+/** The header of the page of a studio, a country or a language (#3817), as
+ * `owner` or a visitor sees it, within the limit of a child whose profile
+ * someone else opened; `unknown` when the Catálogo does not have it, null
+ * when the engine failed (logged). No link preview: it is here because few
+ * files import this module (`film-page.ts` is at the fan-in limit). */
+export async function appFacetPage(
+  facet: FacetRef,
+  owner: Who,
+): Promise<FacetPage | 'unknown' | null> {
+  const engine = appEngine()
+  const maxAgeRating = await childRating(engine, owner)
+  const outcome = await engine.run(
+    facetPage({
+      ...facet,
+      ...(owner && { viewer: owner.person }),
+      ...(maxAgeRating && { maxAgeRating }),
+    }),
+    owner ? { owner: owner.person } : {},
+  )
+  if (outcome.exitCode === 0) return outcome.output
+  if (outcome.output.error.code === 'unknown_target') return 'unknown'
+  logEngineError(outcome)
+  return null
 }
 
 /** A page's tags from a preview its server function built as a visitor

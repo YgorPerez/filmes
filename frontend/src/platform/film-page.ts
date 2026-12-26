@@ -27,9 +27,6 @@ import {
   listsWithFilm,
   type FilmPage,
   type ListsWithFilm,
-  facetPage,
-  type FacetPage,
-  type FacetRef,
   namePage,
   type NamePage,
   predictionBreakdown,
@@ -59,7 +56,6 @@ import {
   type UnmarkEpisodesResult,
 } from '@filmes/engine'
 import { type SessionLinkSearch, ownVotePath } from '#/content/paths'
-import { childRating } from './child-profile'
 import { appEngine, logEngineError, appLinkEngine } from './engine'
 import { serverEnv } from './server-env'
 import {
@@ -553,30 +549,6 @@ async function nameReadFor(
  * nobody. */
 export const appNamePage = (id: string, owner: Owner | null) =>
   nameReadFor(appEngine().run, id, owner?.person ?? null)
-
-/** The header of the page of a studio, a country or a language (#3817), as
- * `owner` or a visitor sees it, within the limit of a child whose profile
- * someone else opened; `unknown` when the Catálogo does not have it, null
- * when the engine failed (logged). */
-export async function appFacetPage(
-  facet: FacetRef,
-  owner: Owner | null,
-): Promise<FacetPage | 'unknown' | null> {
-  const engine = appEngine()
-  const maxAgeRating = await childRating(engine, owner)
-  const outcome = await engine.run(
-    facetPage({
-      ...facet,
-      ...(owner && { viewer: owner.person }),
-      ...(maxAgeRating && { maxAgeRating }),
-    }),
-    owner ? { owner: owner.person } : {},
-  )
-  if (outcome.exitCode === 0) return outcome.output
-  if (outcome.output.error.code === 'unknown_target') return 'unknown'
-  logEngineError(outcome)
-  return null
-}
 
 /** The posters of titles of the name `id`, which the grid asks for as it
  * nears them (#3179). Anyone reads the page, so a title that is not the

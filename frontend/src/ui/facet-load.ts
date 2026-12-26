@@ -12,7 +12,8 @@ import {
 import type { FacetSearch } from '@filmes/finder/facet-search'
 import { readFacetPage } from '#/content/facet-page'
 import { asksForAPessoa, visitorSearch } from '#/content/gallery-search'
-import { galleryQuery } from './gallery-query'
+import { galleryQuery, galleryViewOf } from './gallery-query'
+import { useKeptListPages } from './social-queries'
 
 // What the page of a studio, a country or a language reads before it draws (#3817).
 
@@ -24,6 +25,21 @@ const facetQuery = (facet: Facet, person?: string) =>
     queryFn: () => readFacetPage({ data: facet }),
     staleTime: Number.POSITIVE_INFINITY,
   })
+
+/** The titles of the page, narrowed by its address. */
+const titlesQuery = (facet: Facet, search: FacetSearch, person?: string) =>
+  galleryQuery(facetGallery(search), person, facet)
+
+/** The titles as the screen shows them: `list` reads on, and `gallery` is
+ * what it holds so far. */
+export function useFacetTitles(
+  facet: Facet,
+  search: FacetSearch,
+  person?: string,
+) {
+  const { list, failed } = useKeptListPages(titlesQuery(facet, search, person))
+  return { list, failed, gallery: list && galleryViewOf(list.pages) }
+}
 
 /** The page each route is. */
 export const FACET_KINDS: Readonly<Record<string, FacetKind>> = {
@@ -67,7 +83,7 @@ export async function loadFacet({
       replace: true,
     })
   const titles = queryClient.ensureInfiniteQueryData(
-    galleryQuery(gallery, owner?.person, facet),
+    titlesQuery(facet, search, owner?.person),
   )
   if (cause === 'stay') titles.catch(() => undefined)
   const [page] = await Promise.all([
