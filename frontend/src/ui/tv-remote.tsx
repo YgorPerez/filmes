@@ -44,7 +44,10 @@ export default function TvRemote({
     const href = episodeId
       ? `/serie/${film}#${episodeId}`
       : `/filme/${film}#continuar`
-    void router.navigate({ href })
+    const there = router.navigate({ href })
+    // Nothing on a film's page is called `#continuar`, so it would keep the
+    // scroll of this one, and the player could open out of sight.
+    if (!episodeId) void there.then(() => scrollTo(0, 0))
   }
   return (
     <TvRemoteView

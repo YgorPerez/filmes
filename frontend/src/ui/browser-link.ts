@@ -1,3 +1,4 @@
+import { reportFailure } from '@filmes/finder/failure-report'
 import { LIVE_CLOSE } from '@filmes/finder/live'
 import { remoteKeys, RENEW_MS } from '@filmes/finder/remote-control'
 import { BROWSER_WORDS, remoteLink } from '@filmes/finder/remote-link'
@@ -13,6 +14,18 @@ type Receive = ReturnType<typeof remoteLink>['receive']
 /** One WebSocket at a time: `open` leaves the one before. */
 function browserWire(receive: Receive): Wire {
   let socket: WebSocket | undefined
+  let refused = false
+  /** None when the browser refuses it, which is told once. */
+  function opening() {
+    try {
+      // An older browser takes no address without its protocol and host.
+      const { origin } = location
+      return new WebSocket(origin.replace(/^http/, 'ws') + '/api/tv/ao-vivo')
+    } catch (error) {
+      if (!refused) reportFailure({ operation: 'action', error })
+      refused = true
+    }
+  }
   function close() {
     const old = socket
     socket = undefined
@@ -25,7 +38,9 @@ function browserWire(receive: Receive): Wire {
   return {
     open(hello) {
       close()
-      const next = new WebSocket('/api/tv/ao-vivo')
+      const next = opening()
+      // As one that fell: it is tried again later.
+      if (!next) return receive({ type: 'closed' })
       socket = next
       next.onopen = () => send(hello)
       next.onmessage = ({ data }) => {

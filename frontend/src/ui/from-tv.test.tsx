@@ -20,13 +20,13 @@ import {
   it,
   vi,
 } from 'vite-plus/test'
-import type { BrowserLink } from './browser-link'
+import { browserLink } from './browser-link'
 import { film } from './film-props.fixture'
 import { FilmPlayer } from './film-watch'
 import { bring } from './from-tv'
 
 // The player is a file of its own, which the first play fetches.
-beforeAll(() => import('./finder-player'))
+beforeAll(() => Promise.all([import('./finder-player'), import('./tv-remote')]))
 
 type Body = Record<string, unknown>
 let places: Body[]
@@ -190,25 +190,21 @@ it('a file with sound and no picture did not open here: the TV goes on, and this
 })
 
 it('the player on the page tells sound alone from a film', async () => {
-  const send = vi.fn<(frame: object) => void>()
-  const hold = vi.fn<(on: boolean) => void>()
-  const link = {
-    state: () => ({ tv: { id: 'sala', name: 'TV da sala' } }),
-    subscribe: () => () => undefined,
-    send,
-  }
-  bring({ link, hold } as unknown as BrowserLink, {
-    film: film.film,
-    position: 754_000,
-  })
+  const connection = browserLink(film)
+  const { link } = connection
+  const send = vi.spyOn(link, 'send')
+  link.follow(film)
+  link.receive({ type: 'connected', tv: 'sala', name: 'TV da sala' })
+  bring(connection, { film: film.film, position: 754_000 })
   render(<FilmPlayer {...film} resumeNow />)
   const video = await screen.findByLabelText('Reprodução do filme')
   await act(async () => void fireEvent(video, new Event('playing')))
   await screen.findByText(
     'Não foi possível abrir aqui. O título continua na TV.',
   )
+  // The remote of the TV, which goes on, comes under it.
+  await screen.findByRole('button', { name: 'Sair do controle' })
   expect(send).not.toHaveBeenCalled()
-  expect(hold.mock.calls).toEqual([[true], [false]])
 })
 
 it('a film the browser does not play again after a refusal waits for her, and says why', async () => {
