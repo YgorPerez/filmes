@@ -281,6 +281,7 @@ const WAYS = {
     'readCredits',
     'readTitlePreview',
     'readNamePosters',
+    'readNameBiography',
     'readFilterItems',
     'readTagSearch',
     'readReleasesPreview',
