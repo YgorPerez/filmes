@@ -10,6 +10,8 @@
 @source './player-panel-shape.ts';
 @source './player-loading-screen.tsx';
 @source './player-panels.tsx';
+@source './player-details.tsx';
+@source './source-card-face.tsx';
 @source './player-frame.ts';
 @source './finder-player-menu.tsx';
 @source './finder-skip.tsx';
