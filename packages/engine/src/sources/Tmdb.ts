@@ -22,6 +22,7 @@ import type { EngineError, Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
+import { fullCrewOf, type TmdbCrewMember } from './tmdb-crew.ts'
 
 // A name's photo and short summary from TMDB (#1536): the person found by her IMDb id (nm...) or her Wikidata id
 // through /find, then /person/<id>. Nothing here is a Fato nor touches the Recomendação; TMDB is credited on
@@ -176,10 +177,20 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //
 //     find-<nm...>-pt-BR           GET /find/<nm>?external_source=imdb_id&language=pt-BR
 //     find-<Q...>-pt-BR            GET /find/<Q>?external_source=wikidata_id&language=pt-BR
-//     pessoa-<id>-pt-BR            GET /person/<id>?language=pt-BR, the photo, the birth
-//                                  and the biography (`TmdbPerson.ts`)
+//     pessoa-<id>-pt-BR            GET /person/<id>?language=pt-BR&append_to_response=
+//                                  combined_credits,external_ids, the photo, the birth, the
+//                                  biography and, for the page of someone Wikidata does not
+//                                  have, her other ids and her titles (#3819); an entry
+//                                  cached before #3819, with no `combined_credits`, is asked
+//                                  again
 //     pessoa-<id>-en-US            GET /person/<id>?language=en-US, the English biography
 //                                  when the pt-BR one is empty
+//
+// A studio Wikidata does not have (#3819) asks, by the TMDB id a title's extras gave:
+//
+//     estudio-<id>                 GET /company/<id>, its name
+//     estudio-<id>-<movie|tv>      GET /discover/<movie|tv>?with_companies=<id>&language=pt-BR,
+//                                  its most voted titles, 3 pages of each into one entry
 //
 // Wikidata's TMDB tv id (P4983) is not asked: the /find the card needs anyway gives the same id.
 //
@@ -222,6 +233,12 @@ const PEOPLE: SourceProfile = {
   ...SEARCH,
   id: 'tmdb-people',
   withoutIt: 'a página do nome sai sem foto e sem resumo',
+}
+
+const COMPANIES: SourceProfile = {
+  ...SEARCH,
+  id: 'tmdb-companies',
+  withoutIt: 'a página do estúdio sai só com os títulos que já estão gravados',
 }
 
 const RELEASES: SourceProfile = {
@@ -267,6 +284,120 @@ export interface Card {
 }
 
 type SourceError = EngineError | SqliteError
+
+/** A title in what TMDB lists of a person or a studio (#3819). */
+export interface TmdbTitle {
+  readonly tmdbId: number
+  readonly kind: 'film' | 'show'
+  readonly title: string
+  readonly originalTitle: string
+  readonly year: number | null
+}
+
+/** A title of a person's, in one role. */
+export interface TmdbTitleCredit {
+  readonly title: TmdbTitle
+  /** `cast`, one of the ten of the main crew, or `crew` for any other
+   * job. */
+  readonly role: CrewRole | 'cast' | 'crew'
+}
+
+/** Someone's entry on TMDB (#3819). */
+export interface TmdbPersonEntry {
+  readonly tmdbId: number
+  readonly name: string
+  /** Her other ids, which say whom of the Catálogo she is. */
+  readonly imdb: string | null
+  readonly wikidata: string | null
+  /** TMDB has her as a performer of adult films. */
+  readonly adult: boolean
+  readonly person: TmdbPerson
+  readonly credits: ReadonlyArray<TmdbTitleCredit>
+}
+
+/** Who to look for: someone of the Catálogo, or TMDB's own number. */
+type TmdbPersonRef =
+  | { readonly imdb: string | null; readonly wikidata: string }
+  | { readonly tmdbId: number }
+
+/** A studio's entry on TMDB (#3819), with its most voted titles. */
+interface TmdbCompany {
+  readonly name: string
+  readonly titles: ReadonlyArray<TmdbTitle>
+}
+
+/** The pages of films and of series a studio's page reads at most. */
+const COMPANY_PAGES = 3
+
+const titleOf = (entry: unknown, kind: TmdbTitle['kind']): TmdbTitle | null => {
+  const film = kind === 'film'
+  const tmdbId = Number(field(entry, 'id'))
+  const date = jsonText(field(entry, film ? 'release_date' : 'first_air_date'))
+  const year = Number(date.slice(0, 4))
+  return Number.isInteger(tmdbId) && tmdbId > 0
+    ? {
+        tmdbId,
+        kind,
+        title: jsonText(field(entry, film ? 'title' : 'name')),
+        originalTitle: jsonText(
+          field(entry, film ? 'original_title' : 'original_name'),
+        ),
+        year: year > 0 ? year : null,
+      }
+    : null
+}
+
+/** A guest of a talk show or an award's night, as TMDB writes it. */
+const AS_HERSELF = /^(self|himself|herself|themsel(f|ves))\b/i
+
+/** The titles of a /person answer, each once a role. */
+const creditsOf = (body: unknown): TmdbTitleCredit[] => {
+  const credits = field(body, 'combined_credits')
+  const held = (
+    entry: unknown,
+    role: TmdbTitleCredit['role'],
+  ): TmdbTitleCredit[] => {
+    const kind = field(entry, 'media_type') === 'tv' ? 'show' : 'film'
+    const title = titleOf(entry, kind)
+    return title === null ? [] : [{ title, role }]
+  }
+  return [
+    ...list(field(credits, 'cast'))
+      .filter(
+        (entry) =>
+          field(entry, 'media_type') !== 'tv' ||
+          !AS_HERSELF.test(jsonText(field(entry, 'character'))),
+      )
+      .flatMap((entry) => held(entry, 'cast')),
+    ...list(field(credits, 'crew')).flatMap((entry) =>
+      held(entry, ROLE_OF_JOB.get(jsonText(field(entry, 'job'))) ?? 'crew'),
+    ),
+  ]
+}
+
+/** Someone's entry, from the answers in Portuguese and in English. */
+const personEntryOf = (
+  tmdbId: number,
+  pt: unknown,
+  en: unknown,
+): TmdbPersonEntry => {
+  const imdb = jsonText(field(pt, 'imdb_id'))
+  const wikidata = jsonText(field(field(pt, 'external_ids'), 'wikidata_id'))
+  return {
+    tmdbId,
+    name: jsonText(field(pt, 'name')),
+    imdb: NCONST.test(imdb) ? imdb : null,
+    wikidata: QID.test(wikidata) ? wikidata : null,
+    adult: field(pt, 'adult') === true,
+    person: personOf(pt, en),
+    credits: creditsOf(pt),
+  }
+}
+
+/** Whether a cached `pessoa-<id>-pt-BR` answer has the titles #3819 asks. */
+const isCurrentPerson = ({ body }: CachedAnswer) =>
+  jsonText(field(body, 'name')) === '' ||
+  field(body, 'combined_credits') !== undefined
 
 /** One request: the first page, and up to `maxPages` of them into the
  * same entry. */
@@ -688,7 +819,8 @@ const countryReleases = (countries: unknown): CountryRelease[] =>
  * directed or wrote an episode. */
 const EXTRAS_ROLE = 10
 
-const ROLE_OF_JOB: ReadonlyMap<string, CrewRole> = new Map(
+/** The role of the ten a job of TMDB's is. */
+export const ROLE_OF_JOB: ReadonlyMap<string, CrewRole> = new Map(
   CREW_ROLES.flatMap((role) => CREW_JOBS[role].map((job) => [job, role])),
 )
 
@@ -982,6 +1114,10 @@ export class Tmdb extends Context.Service<
     readonly imdbId: (
       tmdbId: string | number,
     ) => Effect.Effect<string | undefined, SourceError, Run>
+    /** A Série de TV's tconst, from its TMDB id. */
+    readonly tvImdbId: (
+      tmdbId: number,
+    ) => Effect.Effect<string | undefined, SourceError, Run>
     /** A Série de TV's tconst from its TheTVDB id (#517), digits only: the
      * /find's first show, then its external ids; `undefined` with no
      * answer. */
@@ -1072,13 +1208,17 @@ export class Tmdb extends Context.Service<
       SourceError,
       Run
     >
-    /** A name's photo, birth and biography (#1536), found by her
-     * IMDb id (nm...), else by her Wikidata id; `null` when TMDB does not
-     * know her or is out. */
-    readonly person: (ids: {
-      readonly imdb: string | null
-      readonly wikidata: string
-    }) => Effect.Effect<TmdbPerson | null, SourceError, Run>
+    /** A name's photo, birth and biography (#1536) and her titles (#3819),
+     * found by her IMDb id (nm...), else by her Wikidata id, or by TMDB's
+     * own; `null` when TMDB does not know her or is out. */
+    readonly person: (
+      who: TmdbPersonRef,
+    ) => Effect.Effect<TmdbPersonEntry | null, SourceError, Run>
+    /** A studio by TMDB's number (#3819); `null` when TMDB does not know it
+     * or is out. */
+    readonly company: (
+      tmdbId: number,
+    ) => Effect.Effect<TmdbCompany | null, SourceError, Run>
     /** The same person's photo alone, from the one lookup that finds her:
      * a list of names asks for many (#3194). */
     readonly personPhoto: (ids: {
@@ -1096,6 +1236,17 @@ export class Tmdb extends Context.Service<
     readonly showExtras: (
       tconst: string,
     ) => Effect.Effect<Extras | null, SourceError, Run>
+    /** Everyone behind the camera (#3814), from the same answer the extras
+     * and `showExtras` read; nobody with no answer. */
+    readonly fullCrew: (
+      tconst: string,
+    ) => Effect.Effect<ReadonlyArray<TmdbCrewMember>, SourceError, Run>
+    /** TMDB's id of a person, from the lookup of her page; `undefined` when
+     * it does not know her or is out. */
+    readonly personId: (ids: {
+      readonly imdb: string | null
+      readonly wikidata: string
+    }) => Effect.Effect<number | undefined, SourceError, Run>
     /** The backdrop of each Série de TV whose extras are cached; never asks
      * TMDB nor creates the cache. */
     readonly cachedShowBackdrops: (
@@ -1176,6 +1327,35 @@ export class Tmdb extends Context.Service<
           return undefined
         })
 
+      const tvImdbId = (id: string | number) =>
+        Effect.map(
+          ask(SEARCH, `externos-tv-${id}`, `/tv/${id}/external_ids`),
+          imdbIdOf,
+        )
+
+      /** The most voted titles of a studio. */
+      const companyTitles = (id: number, kind: TmdbTitle['kind']) => {
+        const path = kind === 'film' ? 'movie' : 'tv'
+        return Effect.map(
+          ask(
+            COMPANIES,
+            `estudio-${id}-${path}`,
+            `/discover/${path}`,
+            {
+              with_companies: String(id),
+              sort_by: 'vote_count.desc',
+              include_adult: 'false',
+              language: 'pt-BR',
+            },
+            COMPANY_PAGES,
+          ),
+          (answer) =>
+            list(field(answer?.body, 'results'))
+              .map((entry) => titleOf(entry, kind))
+              .filter((title) => title !== null),
+        )
+      }
+
       return Tmdb.of({
         movies: search('filme', '/search/movie', 'primary_release_year'),
         series: search('serie', '/search/tv', 'first_air_date_year'),
@@ -1186,6 +1366,7 @@ export class Tmdb extends Context.Service<
             return results(yield* cache.peek(SEARCH.folder, key, today))
           }),
         imdbId: imdbIdWith(ask, SEARCH),
+        tvImdbId,
         showImdbId: (tvdbId) =>
           Effect.gen(function* () {
             const found = foundOf(
@@ -1194,10 +1375,7 @@ export class Tmdb extends Context.Service<
               }),
             )
             const id = found?.path === '/tv' ? idOf(found) : undefined
-            if (id === undefined) return undefined
-            return imdbIdOf(
-              yield* ask(SEARCH, `externos-tv-${id}`, `/tv/${id}/external_ids`),
-            )
+            return id === undefined ? undefined : yield* tvImdbId(id)
           }),
         releases: (which) =>
           Effect.map(
@@ -1414,9 +1592,12 @@ export class Tmdb extends Context.Service<
         ),
         personPhoto: (ids) =>
           Effect.map(findPerson(ids), (body) => foundPhoto(body)),
-        person: (ids) =>
+        person: (who) =>
           Effect.gen(function* () {
-            const id = foundPersonId(yield* findPerson(ids))
+            const id =
+              'tmdbId' in who
+                ? String(who.tmdbId)
+                : foundPersonId(yield* findPerson(who))
             if (id === undefined) return null
             const pt = yield* ask(
               PEOPLE,
@@ -1424,20 +1605,35 @@ export class Tmdb extends Context.Service<
               `/person/${id}`,
               {
                 language: 'pt-BR',
+                append_to_response: 'combined_credits,external_ids',
               },
+              1,
+              isCurrentPerson,
             )
-            if (pt === undefined) return null
-            const ptPerson = personOf(pt.body, undefined)
-            if (ptPerson.biography !== null) return ptPerson
-            const en = yield* ask(
-              PEOPLE,
-              `pessoa-${id}-en-US`,
-              `/person/${id}`,
-              {
-                language: 'en-US',
-              },
+            if (jsonText(field(pt?.body, 'name')) === '') return null
+            const inPortuguese = personOf(pt?.body, undefined)
+            const en =
+              inPortuguese.biography === null
+                ? yield* ask(PEOPLE, `pessoa-${id}-en-US`, `/person/${id}`, {
+                    language: 'en-US',
+                  })
+                : undefined
+            return personEntryOf(Number(id), pt?.body, en?.body)
+          }),
+        company: (id) =>
+          Effect.gen(function* () {
+            const answer = yield* ask(
+              COMPANIES,
+              `estudio-${id}`,
+              `/company/${id}`,
             )
-            return personOf(pt.body, en?.body)
+            const name = jsonText(field(answer?.body, 'name'))
+            if (name === '') return null
+            const [films, shows] = yield* Effect.all(
+              [companyTitles(id, 'film'), companyTitles(id, 'show')],
+              { concurrency: 2 },
+            )
+            return { name, titles: [...films, ...shows] }
           }),
         extras: (tconst) =>
           Effect.gen(function* () {
@@ -1464,6 +1660,24 @@ export class Tmdb extends Context.Service<
               'TMDB demorou a responder; a série sai sem as fotos do elenco, sem a imagem larga e só com a equipe e os estúdios do Catálogo',
             )
             return null
+          }),
+        fullCrew: (tconst) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found === undefined || id === undefined) return []
+            const answer = yield* found.path === '/tv'
+              ? ask(...showExtrasRequest(id), 1, isCurrentShowExtras)
+              : ask(...extrasRequest(id))
+            return fullCrewOf(answer?.body).map((person) => ({
+              ...person,
+              photo: person.photo && `${IMAGES}${person.photo}`,
+            }))
+          }),
+        personId: (ids) =>
+          Effect.map(findPerson(ids), (body) => {
+            const id = foundPersonId(body)
+            return id === undefined ? undefined : Number(id)
           }),
         cachedShowBackdrops: (tconsts) => showBackdropsIn(cache, tconsts),
         cachedUnknown: (tconsts) =>

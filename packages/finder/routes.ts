@@ -2,7 +2,8 @@
 // holds the path of the page she sees, and a link to a path opens it.
 
 import { LINK_HOST } from './app-links.ts'
-import { linkFilters } from './explore-link.ts'
+import { facetLinkFilters, linkFilters } from './explore-link.ts'
+import { FACET_PARAM, facetHref, facetOf, type Facet } from './facet-page.ts'
 import { readFinderQr } from './finder-qr.ts'
 import type { Destination } from './navigation.ts'
 import type { PageShape } from './page-shape.ts'
@@ -16,6 +17,7 @@ type Shown = {
   settings?: true
   technical?: true
   film?: { id: string; kind?: string }
+  facet?: Facet
   search?: {
     query?: string
     filters?: unknown
@@ -61,6 +63,14 @@ const PATHS: Readonly<Record<string, string>> = {
   profiles: '/perfis',
 }
 
+/** The path of the filters she is editing, over the page they are of. */
+const filtersPath = ({ editing, filters, facet }: Shown['search'] = {}) => {
+  if (!editing || !filters) return undefined
+  return facet === undefined
+    ? FILTERS_PATH
+    : FILTERS_PATH + '/' + encodeURIComponent(facet)
+}
+
 /** The path of the page a screen shows; none for one on its way or one
  * that failed, which stay on the path they were opened on. */
 export function screenPath(
@@ -73,16 +83,16 @@ export function screenPath(
         return (
           (screen.film.kind === 'show' ? '/serie/' : '/filme/') + screen.film.id
         )
-      if (screen.search?.editing && screen.search.filters)
-        return (
-          FILTERS_PATH +
-          (screen.search.facet === undefined
-            ? ''
-            : '/' + encodeURIComponent(screen.search.facet))
-        )
       if (screen.search)
-        return television && !screen.search.filters ? '/buscar' : '/explorar'
+        return (
+          filtersPath(screen.search) ??
+          (television && !screen.search.filters ? '/buscar' : '/explorar')
+        )
       return '/'
+    case 'facet':
+      return (
+        filtersPath(screen.search) ?? (screen.facet && facetHref(screen.facet))
+      )
     case 'menu':
       return screen.settings ? '/voce/ajustes' : '/voce'
     case 'household':
@@ -101,7 +111,7 @@ export function screenPath(
 
 /** The pages of one thing each, whose path ends in it. */
 const ONE_OF =
-  /^\/(filme|serie|nome|sessoes|downloads|explorar\/filtros)\/(?!nova$).+$/
+  /^\/(filme|serie|nome|estudio|pais|idioma|sessoes|downloads|explorar\/filtros)\/(?!nova$).+$/
 
 /** What a Relatório de falha says of the page at `path` (#3167): its route,
  * with a name for what is hers or a title's, and the title it is about. */
@@ -159,6 +169,9 @@ export type Place =
   /** Explorar, with the filters of the link (#2868). */
   | { page: 'explore'; filters?: Record<string, string> }
   | { page: 'title'; id: string; show: boolean }
+  /** The page of a studio, a country or a language (#3818), with the filters
+   * of the link. */
+  | { page: 'facet'; facet: Facet; filters?: Record<string, string> }
   | { page: 'session'; id: string }
   /** A site page the app has none for: the browser opens it (#2788). */
   | { page: 'site'; path: string }
@@ -210,6 +223,22 @@ function catalogPlace(page: 'explore' | 'search', query: string): Place {
   return Object.keys(filters).length ? { page: 'explore', filters } : { page }
 }
 
+const FACETS = Object.fromEntries(
+  Object.entries(FACET_PARAM).map(([kind, path]) => [path, kind]),
+)
+
+/** The page of a studio, a country or a language, or the browser when the app
+ * cannot show all the link asks for. */
+function facetPlace(kind: string, id: string, query: string): Place | null {
+  const facet = facetOf({ kind, id })
+  if (!facet) return null
+  if (!query) return { page: 'facet', facet }
+  const filters = facetLinkFilters(query)
+  return filters
+    ? { page: 'facet', facet, filters }
+    : { page: 'site', path: facetHref(facet) + '?' + query }
+}
+
 function controlPlace(query: string): Place | null {
   const code = query.replace(/^codigo=/, '')
   return query !== code && isTvCode(code) ? { page: 'control', code } : null
@@ -245,6 +274,9 @@ export function linkPlace(link: string): Place | null {
       ? { page: 'title', id: second, show: first === 'serie' }
       : null
   }
+  const kind = Object.hasOwn(FACETS, first) && FACETS[first]
+  if (kind)
+    return sub === undefined ? facetPlace(kind, second, parts.query) : null
   if (!/^[\w-]+$/.test(second)) return null
   if (first === 'nome')
     return sub === undefined ? { page: 'site', path: '/nome/' + second } : null
@@ -267,6 +299,8 @@ export function placePath(place: Place) {
   switch (place.page) {
     case 'title':
       return (place.show ? '/serie/' : '/filme/') + place.id
+    case 'facet':
+      return facetHref(place.facet)
     case 'site':
       return place.path
     // Without its code.

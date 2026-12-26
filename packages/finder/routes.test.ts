@@ -10,6 +10,7 @@ import {
   tabMove,
   tabState,
   placePath,
+  routePlace,
   screenPath,
 } from './routes.ts'
 import { galleryHref, type GallerySearch } from './filter-query.ts'
@@ -212,6 +213,60 @@ void test('a site sub-page App Links send to the app opens its app page, or the 
     linkRoute(site + '/filme/tt9000102/listas?pagina=2'),
     '/filme/tt9000102/listas',
   )
+})
+
+void test('the page of a studio, a country or a language has the path of the site (#3818)', () => {
+  const facet = { kind: 'country', id: 'Q17' } as const
+  const screen = { kind: 'facet', facet, search: { query: '', filters: {} } }
+  assert.equal(screenPath(screen, false), '/pais/Q17')
+  const editing = { ...screen, search: { ...screen.search, editing: true } }
+  assert.equal(screenPath(editing, false), '/explorar/filtros')
+  assert.equal(
+    screenPath(
+      { ...editing, search: { ...editing.search, facet: 'genero' } },
+      false,
+    ),
+    '/explorar/filtros/genero',
+  )
+  // Back from it finds the title as she left it.
+  const opened = routeMove(['/', '/filme/tt9000102'], '/pais/Q17')
+  assert.equal(opened.move, 'push')
+  assert.equal(routeMove(opened.stack, '/filme/tt9000102').move, 'pop')
+  assert.deepEqual(routePlace('/pais/Q17').route, '/pais/$id')
+})
+
+void test('a link to one of the three pages opens it, with its filters and its order (#3818)', () => {
+  const japan = { kind: 'country', id: 'Q17' }
+  assert.deepEqual(linkPlace(site + '/pais/Q17'), {
+    page: 'facet',
+    facet: japan,
+  })
+  assert.deepEqual(linkPlace('finder://estudio/Q1'), {
+    page: 'facet',
+    facet: { kind: 'studio', id: 'Q1' },
+  })
+  assert.deepEqual(linkPlace('/idioma/Q5287'), {
+    page: 'facet',
+    facet: { kind: 'language', id: 'Q5287' },
+  })
+  assert.deepEqual(linkPlace(site + '/pais/Q17?genero=Drama&visto=nao'), {
+    page: 'facet',
+    facet: japan,
+    filters: { genero: 'Drama', visto: 'nao', ordem: 'ano' },
+  })
+  assert.deepEqual(linkPlace(site + '/pais/Q17?ordem=votos'), {
+    page: 'facet',
+    facet: japan,
+    filters: {},
+  })
+  assert.equal(linkRoute(site + '/pais/Q17?genero=Drama'), '/pais/Q17')
+  // A filter of a newer site: the browser shows all of it.
+  assert.deepEqual(linkPlace(site + '/pais/Q17?novo=1'), {
+    page: 'site',
+    path: '/pais/Q17?novo=1',
+  })
+  for (const link of ['/pais/Brasil', '/pais/Q17/listas', '/estudio/toString'])
+    assert.equal(linkPlace(link), null, link)
 })
 
 void test('a link the app does not know, or another site, opens nothing', () => {

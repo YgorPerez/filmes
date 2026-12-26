@@ -16,6 +16,7 @@ import {
   type CountryRelease,
   type CrewRole,
   type Extras,
+  type TmdbCredit,
   type TmdbMovie,
   type TmdbCollection,
   type TmdbKeyword,
@@ -62,6 +63,13 @@ import {
   type ChildRating,
 } from '../recommendation/constraints/filters.ts'
 import { borrowedBackdrop } from './same-work.ts'
+import {
+  type TmdbKind,
+  tmdbLink,
+  tmdbMatches,
+  type TmdbMatches,
+  writeTmdbCredits,
+} from './tmdb-credits.ts'
 
 // The TMDB pt-BR titles of the Candidatos (#468): `update` asks TMDB's /find in pt-BR for every film of
 // title.basics with the Candidato's votes and IMDb rating, through the sources' cache (6 months), and pins the
@@ -589,6 +597,7 @@ export const loadTmdbExtras = (
         line.certification_br,
         line.fetched_on,
       )
+      yield* writeTmdbCredits(db, line.tconst, extrasOf(line), line.fetched_on)
       yield* loadSimilarity(db, films, line)
       for (const title of line.alternative_titles_br)
         yield* db.run(
@@ -641,14 +650,17 @@ export const storedReleases = (db: Connection, film: string) =>
 
 /** A Wikidata entity as the Ficha names it. */
 export interface DetailEntity {
-  /** The QID, absent for a name supplied only by TMDB. */
+  /** The QID; TMDB's id (`tmdb-person-7`, `tmdb-company-7`) for a person or
+   * a studio the Catálogo does not have (#3819). Null for a name with no
+   * page: a country or a language only TMDB gives, or a director of its
+   * sheet. */
   readonly id: string | null
   /** The label in `pt`, else `en`, else `mul`, else the entity's own. */
   readonly name: string
 }
 
 export interface CastMember {
-  /** The QID; null for a TMDB actor no Catálogo entity of the film matches. */
+  /** The QID; TMDB's id for an actor no Catálogo entity matches. */
   readonly id: string | null
   readonly name: string
   /** The actor's photo URL, from TMDB. */
@@ -969,11 +981,37 @@ const catalogDetails = (
     )
   })
 
-/** TMDB's cast, each actor linked to the Catálogo entity of the film with
- * the same folded name (the first one, in the Catálogo's order). */
+/** Whom of the Catálogo each person and studio of TMDB's extras is. */
+interface CreditMatches {
+  readonly people: TmdbMatches
+  readonly studios: TmdbMatches
+}
+
+const NO_MATCHES: CreditMatches = { people: new Map(), studios: new Map() }
+
+const creditMatches = (
+  db: Connection,
+  { cast, crew, studios = [] }: FilmDetailsExtras,
+) =>
+  Effect.all({
+    people: tmdbMatches(db, 'person', [
+      ...cast.map(({ tmdbId }) => tmdbId),
+      ...CREW_ROLES.flatMap((role) => crew?.[role] ?? []).map(({ id }) => id),
+    ]),
+    studios: tmdbMatches(
+      db,
+      'company',
+      studios.map(({ id }) => id),
+    ),
+  })
+
+/** TMDB's cast, each actor linked to the Catálogo entity Wikidata says is
+ * TMDB's number (#3819), else to the one of the film with the same folded
+ * name (the first one, in the Catálogo's order). */
 const tmdbCast = (
   catalog: ReadonlyArray<DetailEntity>,
   extras: FilmDetailsExtras,
+  { people }: CreditMatches,
 ): ReadonlyArray<CastMember> => {
   const byName = new Map<string, DetailEntity>()
   for (const member of catalog) {
@@ -981,10 +1019,11 @@ const tmdbCast = (
     if (!byName.has(key)) byName.set(key, member)
   }
   return extras.cast.slice(0, CAST_MAX).map((actor) => {
-    const match = byName.get(searchKey(actor.name))
+    const { tmdbId: id, name } = actor
     return {
-      id: match?.id ?? null,
-      name: match?.name ?? actor.name,
+      ...(people.get(id) ??
+        byName.get(searchKey(name)) ??
+        tmdbLink('person', { id, name }, people)),
       photo: actor.photo,
       character: actor.character,
     }
@@ -1002,24 +1041,27 @@ const catalogCast = (
 const filledCredits = (
   { crew, studios }: CatalogDetails,
   extras: FilmDetailsExtras | null,
+  { people, studios: companies }: CreditMatches,
 ) => {
   let filled = false
   const orTmdb = (
     own: ReadonlyArray<DetailEntity>,
-    found: ReadonlyArray<{ readonly name: string }> = [],
+    kind: TmdbKind,
+    found: ReadonlyArray<TmdbCredit> = [],
   ) => {
     if (own.length > 0 || found.length === 0) return own
     filled = true
-    return found.map(({ name }) => unlinked(name))
+    const matches = kind === 'person' ? people : companies
+    return found.map((credit) => tmdbLink(kind, credit, matches))
   }
   const credits = {
     crew: Object.fromEntries(
       CREW_ROLES.map((role) => [
         role,
-        orTmdb(crew[role], extras?.crew?.[role]),
+        orTmdb(crew[role], 'person', extras?.crew?.[role]),
       ]),
     ) as FilmCrew,
-    studios: orTmdb(studios, extras?.studios),
+    studios: orTmdb(studios, 'company', extras?.studios),
   }
   return { credits, filled }
 }
@@ -1029,17 +1071,18 @@ const withExtras = (
   details: CatalogDetails,
   extras: FilmDetailsExtras | null,
   borrowed: string | null,
+  matches: CreditMatches,
 ): FilmDetails => {
   const cast =
     extras !== null && extras.cast.length > 0
-      ? tmdbCast(details.cast, extras)
+      ? tmdbCast(details.cast, extras, matches)
       : catalogCast(details.cast)
   const certification =
     details.ageRating === null ? (extras?.certificationBr ?? null) : null
   const backdrop = extras?.backdrop ?? borrowed
   // TMDB's BR certification is ClassInd: no converted one beside it.
   const { convertedRating: _converted, ...withoutConverted } = details
-  const { credits, filled } = filledCredits(details, extras)
+  const { credits, filled } = filledCredits(details, extras, matches)
   const fromTmdb =
     filled ||
     cast.some((member) => member.photo !== null || member.character !== null) ||
@@ -1121,8 +1164,15 @@ export const detailsAndTmdbSheets = (request: FilmDetailsRequest) =>
             : null
           const backdrop =
             extras === null ? yield* borrowedBackdrop(details.id) : null
+          const matches =
+            extras === null
+              ? NO_MATCHES
+              : yield* sqlite.read((db) => creditMatches(db, extras))
           return {
-            details: fillDetails(withExtras(details, extras, backdrop), sheet),
+            details: fillDetails(
+              withExtras(details, extras, backdrop, matches),
+              sheet,
+            ),
             sheet,
           }
         }),

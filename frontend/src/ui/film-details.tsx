@@ -235,8 +235,8 @@ function SectionBody({ loaded }: { loaded: Loaded }) {
 
 // The Ficha técnica (#561): what the Catalog knows of a film beyond its card, from the engine's `filmDetails` (#558).
 // A row only for what is known, never "desconhecido"; a film with nothing known shows nothing. Each person links to
-// her page (`/nome/<QID>`), and each country, original language and studio to its own (#3817), unless only TMDB knows
-// it; distributors are plain words. The cast is a row of round photos, the initials where there is none, with the character below. Tags are quiet chips, outlined and
+// her page (`/nome/<QID>`), and each country, original language and studio to its own (#3817), also when only TMDB knows
+// it (#3819), but for a country or a language, which it gives no page; distributors are plain words. The cast is a row of round photos, the initials where there is none, with the character below. Tags are quiet chips, outlined and
 // without a dot, so a tag never reads as a genre.
 //
 // Two densities: `full` for the film page and the film sheet; `compact` for the Cartaz's card, one line of country ·
@@ -264,7 +264,7 @@ const PERSON_LINK =
 const names = (list: ReadonlyArray<{ readonly name: string }>) =>
   list.map(({ name }) => name).join(', ')
 
-/** Names, each a link to its page (`hrefOf`; a person's) when it has a QID. The comma stays
+/** Names, each a link to its page (`hrefOf`; a person's) when it has an id. The comma stays
  * with the name before it (#1239): the link is an inline-block, and a
  * comma after one could start the next line. The name inside the link
  * still wraps, so a long one keeps to the column. */
@@ -392,7 +392,11 @@ function Facts({ rows }: { rows: Row[] }) {
   )
 }
 
-function Face({ member }: { member: CastMember }) {
+export function Face({
+  member,
+}: {
+  member: Pick<CastMember, 'name' | 'photo'>
+}) {
   const ring = 'size-14 shrink-0 rounded-full border border-line'
   return member.photo ? (
     <img
@@ -618,7 +622,14 @@ function FewPeople({
 }
 
 /** The Ficha técnica of the title page. */
-export function FilmViewDetails({ details }: { details: Details }) {
+export function FilmViewDetails({
+  details,
+  children,
+}: {
+  details: Details
+  /** Under its rows: the way to the whole crew. */
+  children?: ReactNode
+}) {
   const heading = useId()
   if (!hasFicha(details)) return null
   const rows = rowsOf(details, 'page')
@@ -644,6 +655,7 @@ export function FilmViewDetails({ details }: { details: Details }) {
           ))}
         </dl>
       )}
+      {children}
       {details.tags.length > 0 && (
         <ul aria-label={FILM_DETAILS.tags} className="flex flex-wrap gap-1.5">
           {details.tags.map(({ label }) => (

@@ -1,0 +1,95 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useQueryClient } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
+import type { CrewSection } from '@filmes/finder/full-crew'
+import { expect, waitFor, within } from 'storybook/test'
+import { MANY_CREW } from '../../../../packages/finder/story-crew'
+import { FilmScreen } from '../film-screen'
+import { fullCrewQuery } from '../full-crew-query'
+import { onScreen } from './screen.fixture'
+import { FILM_PAGE } from './title-samples.fixture'
+
+// "Ver toda a equipe" (#3814), from the Ficha técnica of `/filme/$id`: the sheet with everyone who worked on the film.
+
+export default {
+  title: 'Screens/Equipe',
+  component: FilmScreen,
+  ...onScreen('/filme/tt9000101'),
+  args: {
+    page: FILM_PAGE,
+    view: null,
+    address: 'https://finder.temestudo.cloud/filme/tt9000101',
+  },
+} satisfies Meta<typeof FilmScreen>
+
+type Story = StoryObj<typeof FilmScreen>
+
+/** A decorator: the crew is read already. */
+const withCrew = (crew: readonly CrewSection[]) =>
+  function Crew(Story: () => ReactNode) {
+    const client = useQueryClient()
+    useState(() =>
+      client.setQueryData(fullCrewQuery(FILM_PAGE.id).queryKey, [...crew]),
+    )
+    return <Story />
+  }
+
+type Play = Parameters<NonNullable<Story['play']>>[0]
+
+/** Opens the list by the keyboard: its button, and the sheet. */
+async function opened({ canvas, userEvent }: Play) {
+  const button = canvas.getByRole('button', { name: 'Ver toda a equipe' })
+  button.focus()
+  await userEvent.keyboard('{Enter}')
+  const sheet = await within(document.body).findByRole('dialog', {
+    name: 'Toda a equipe',
+  })
+  return { button, sheet: within(sheet) }
+}
+
+/** More than a hundred people, by department: one row a person, with a link
+ * where she has a page, and the focus back on the button after. */
+export const Equipe: Story = {
+  decorators: [withCrew(MANY_CREW)],
+  play: async (play) => {
+    const { button, sheet } = await opened(play)
+    const [director, other] = sheet.getAllByText('Helena Prates')
+    await expect(director).toHaveAttribute('href', '/nome/Q9000001')
+    await expect(sheet.getByText('Direção, Roteiro, Produção')).toBeVisible()
+    // The other of the same name is not her.
+    await expect(other!.closest('a')).toBeNull()
+    await expect(sheet.getByText('CQ')).toBeVisible()
+    await expect(sheet.getAllByRole('listitem').length).toBeGreaterThan(100)
+    await play.userEvent.click(sheet.getByRole('button', { name: 'Fechar' }))
+    await waitFor(() => expect(button).toHaveFocus())
+  },
+}
+
+/** TMDB has nobody. */
+export const SemEquipe: Story = {
+  decorators: [withCrew([])],
+  play: async (play) => {
+    const { sheet } = await opened(play)
+    await expect(
+      sheet.getByText('O TMDB não tem a equipe deste título.'),
+    ).toBeVisible()
+  },
+}
+
+/** Nothing to open where the Ficha names nobody. */
+export const FichaSemEquipe: Story = {
+  args: {
+    page: {
+      ...FILM_PAGE,
+      details: {
+        ...FILM_PAGE.details,
+        crew: { ...FILM_PAGE.details.crew, director: [], writer: [] },
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.queryByRole('button', { name: 'Ver toda a equipe' }),
+    ).toBeNull()
+  },
+}

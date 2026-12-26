@@ -25,10 +25,15 @@ export type Facet = { readonly kind: FacetKind; readonly id: string }
 const isFacetKind = (value: unknown): value is FacetKind =>
   typeof value === 'string' && Object.hasOwn(FACET_PARAM, value)
 
+/** A studio only TMDB has (#3819): no filter of Explorar takes its id. */
+export const isTmdbStudio = (id: string) => /^tmdb-company-\d{1,9}$/.test(id)
+
 /** The page a request names, or undefined. */
 export function facetOf(value: unknown): Facet | undefined {
   const { kind, id } = (value ?? {}) as { kind?: unknown; id?: unknown }
-  return isFacetKind(kind) && typeof id === 'string' && /^Q\d{1,12}$/.test(id)
+  return isFacetKind(kind) &&
+    typeof id === 'string' &&
+    (/^Q\d{1,12}$/.test(id) || (kind === 'studio' && isTmdbStudio(id)))
     ? { kind, id }
     : undefined
 }
