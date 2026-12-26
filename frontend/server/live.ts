@@ -1,16 +1,18 @@
 import { finderQrUrl } from '@filmes/finder/finder-qr'
-import { LIVE_CLOSE, type TvScreen } from '@filmes/finder/live'
+import { LIVE_CLOSE, type TvAccepts, type TvScreen } from '@filmes/finder/live'
 import { randomUUID } from 'node:crypto'
 import { defineWebSocketHandler } from 'nitro'
 import { serverFetch } from 'nitro/app'
 import { attemptLimit } from '#/platform/attempt-limit'
 import { onAccessChange } from './access-changes'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
+import { panelAsk, panelFrame, skipOffer, tooLong } from './panel-frames'
 import {
   choiceNames,
   isInput,
   isTitleAnswer,
   remoteInput,
+  tvAccepts,
   tvScreen,
 } from './remote-frames'
 
@@ -39,6 +41,8 @@ type LiveTv = {
   /** What an `open` TV is and remembers, as last read; none on a `host`. */
   app?: {
     name: string
+    /** What it takes beyond the first remote; an older one does not say. */
+    accepts?: TvAccepts[]
     remotes: readonly SavedRemote[]
     /** The last list the TV was told. */
     told?: string
@@ -131,6 +135,9 @@ function leaveController(peer: Peer) {
     else send(c.tv.peer, { type: 'left', controller: peer.id })
   }
 }
+/** Why a frame or a connection was dropped. Only the kind: a frame can hold a
+ * PIN or what someone watches. */
+const dropped = (kind: string) => console.warn('Live control dropped:', kind)
 function reject(peer: Peer, code: number = LIVE_CLOSE.revoked) {
   queues.delete(peer.id)
   leave(peer)
@@ -220,10 +227,14 @@ async function current(c: Controller) {
   return controls.get(c.peer.id) === c
 }
 
+/** For Ver aqui (#3767), which asks first when others watch: whether she is
+ * one of them, and no name. */
+const watches = ({ tv, person }: Controller) =>
+  tv.app?.accepts?.includes('here') && { mine: tv.attendees.includes(person) }
 function report(c: Controller) {
   if (!c.approved || !c.tv.state || Date.now() - c.tv.reported > 10_000) return
   c.nonce = randomUUID()
-  send(c.peer, { ...c.tv.state, nonce: c.nonce })
+  send(c.peer, { ...c.tv.state, ...watches(c), nonce: c.nonce })
 }
 
 async function decide(tv: LiveTv, m: Frame) {
@@ -270,6 +281,8 @@ function episodeFields(m: Frame) {
   if (filmId(m.episodeId) && [m.season, m.episode].every(sourceNumber))
     return { episodeId: m.episodeId, season: m.season, episode: m.episode }
 }
+/** Where a title goes on from (#3768), in ms. */
+const place = ({ position }: Frame) => (integer(position) ? { position } : {})
 function playbackOptions(m: Frame) {
   return {
     ...episodeFields(m),
@@ -280,6 +293,7 @@ function playbackOptions(m: Frame) {
     sourceNames: choiceNames(m.sourceNames),
     audioNames: choiceNames(m.audioNames),
     subtitleNames: choiceNames(m.subtitleNames),
+    skip: skipOffer(m.skip),
     selectedAudio: sourceNumber(m.selectedAudio),
     selectedSubtitles: integer(m.selectedSubtitles)
       ? m.selectedSubtitles
@@ -379,7 +393,8 @@ function cast(m: Frame, state: Frame) {
   const type = castType(state)
   if (m.type !== type) return
   const target = episodeFields(m)
-  if (target && filmId(m.film)) return { type, film: m.film, ...target }
+  if (target && filmId(m.film))
+    return { type, film: m.film, ...target, ...place(m) }
 }
 const choiceType = (type: unknown): type is keyof typeof optionKeys =>
   typeof type === 'string' && Object.hasOwn(optionKeys, type)
@@ -445,7 +460,26 @@ async function sendTitle(c: Controller, { film, ...m }: Frame) {
   const target = episodeFields(m)
   if (!target || !filmId(film)) return
   const { person: chooser, remote: controller } = c
-  await pass(c, { type: 'title', film, ...target, chooser, controller })
+  await pass(c, {
+    type: 'title',
+    film,
+    ...target,
+    ...place(m),
+    chooser,
+    controller,
+  })
+}
+/** The title's picture is on this remote (#3767): the TV lets go of it. */
+async function sayHere(c: Controller, { film, ...m }: Frame) {
+  const target = episodeFields(m)
+  if (!target || !filmId(film) || !c.tv.app?.accepts?.includes('here')) return
+  await pass(c, { type: 'here', film, ...target, controller: c.remote })
+}
+/** A panel of the TV's player, or a row of it (#3765). The TV answers to the
+ * remote that asked, so the frame names it. */
+async function askPanel(c: Controller, m: Frame) {
+  const ask = panelAsk(m)
+  if (ask) await pass(c, { ...ask, controller: c.remote })
 }
 async function pass(c: Controller, frame: Frame) {
   const { tv } = c
@@ -455,11 +489,26 @@ async function pass(c: Controller, frame: Frame) {
 }
 /** What the TV did with the title goes to the phone that sent it. */
 function answerTitle(tv: LiveTv, { controller, answer }: Frame) {
-  if (!isTitleAnswer(answer)) return
-  return tellControllers(tv, (c) => {
-    if (c.remote === controller) send(c.peer, { type: 'title', answer })
-  })
+  if (isTitleAnswer(answer))
+    return answerTo(tv, controller, { type: 'title', answer })
 }
+
+/** To the phone or the browser the TV answers, and no other. */
+const answerTo = (tv: LiveTv, controller: unknown, frame: Frame) =>
+  tellControllers(tv, (c) => {
+    if (c.remote === controller) send(c.peer, frame)
+  })
+function showPanel(tv: LiveTv, m: Frame) {
+  const panel = panelFrame(m)
+  if (panel) return answerTo(tv, m.controller, panel)
+  dropped('panel malformed')
+}
+/** What the TV answers to the one remote it names. */
+const answers = new Map<unknown, (tv: LiveTv, m: Frame) => unknown>([
+  ['title', answerTitle],
+  ['panel', showPanel],
+  ['here', (tv, m) => answerTo(tv, m.controller, { type: 'here' })],
+])
 
 const matches = (c: Controller, m: Frame) =>
   Boolean(c.nonce) && c.nonce === m.nonce
@@ -587,7 +636,7 @@ function tellRemotes(tv: LiveTv) {
   send(tv.peer, { type: 'remotes', remotes })
 }
 
-async function openTv(peer: Peer, household: string) {
+async function openTv(peer: Peer, household: string, accepts: unknown) {
   const saved = await savedRemotes(peer, {})
   if (saved?.household !== household) return reject(peer)
   // It may have closed while the app answered.
@@ -596,6 +645,7 @@ async function openTv(peer: Peer, household: string) {
   const { remotes } = saved
   const app: NonNullable<LiveTv['app']> = {
     name: tvName(saved),
+    accepts: tvAccepts(accepts),
     remotes,
     work: Promise.resolve(),
   }
@@ -624,7 +674,8 @@ function receiveApp(tv: LiveTv, m: Frame) {
     return forget(tv, m.remote)
   if (m.type === 'viewing') return startViewing(tv, m.attendees)
   if (m.type === 'screen') return showScreen(tv, tvScreen(m))
-  if (m.type === 'title') return answerTitle(tv, m)
+  const answer = answers.get(m.type)
+  if (answer) return answer(tv, m)
   if (isReport(tv, m)) return publish(tv, m)
 }
 function forget(tv: LiveTv, remote: string) {
@@ -748,7 +799,8 @@ function attach(remote: LiveRemote, tv: LiveTv) {
   const c = { peer, tv, person, approved: true, active: Date.now(), remote: id }
   tv.controllers.set(peer.id, c)
   controls.set(peer.id, c)
-  send(peer, { type: 'connected', tv: tv.id, name: tv.app?.name })
+  const { name, accepts } = tv.app ?? {}
+  send(peer, { type: 'connected', tv: tv.id, name, accepts })
   if (tv.app?.screen) send(peer, tv.app.screen)
   show(c)
   tellRemotes(tv)
@@ -762,11 +814,20 @@ function actAs(remote: LiveRemote, person: unknown) {
   const c = controls.get(remote.peer.id)
   if (c) c.person = person
 }
+/** Sair do controle: the TV ends what it plays as this remote's Pessoa. One
+ * that only disconnects may be a page that closed, and the film goes on. */
+function release(c: Controller) {
+  send(c.tv.peer, { type: 'left', controller: c.remote })
+  leaveController(c.peer)
+}
 function receiveRemote(remote: LiveRemote, m: Frame) {
   if (aboutRemote.has(m.type)) return answerRemote(remote, m)
   const c = controls.get(remote.peer.id)
   if (!c) return
+  if (m.type === 'release') return release(c)
   if (m.type === 'title') return sendTitle(c, m)
+  if (m.type === 'here') return sayHere(c, m)
+  if (m.type === 'panel') return askPanel(c, m)
   return isInput(m) ? press(c, m) : command(c, m)
 }
 async function answerRemote(remote: LiveRemote, m: Frame) {
@@ -823,7 +884,7 @@ function join(peer: Peer, m: Frame) {
   const { household, attendees, person } = m
   if (!householdId(household)) return reject(peer)
   if (m.type === 'host') return host(peer, household, attendees)
-  if (m.type === 'open') return openTv(peer, household)
+  if (m.type === 'open') return openTv(peer, household, m.accepts)
   if (typeof person !== 'string') return reject(peer)
   if (m.type === 'watch' || m.type === 'claim')
     return joinRemote(peer, m, household, person)
@@ -852,10 +913,16 @@ function enqueue(peer: Peer, work: () => unknown) {
         if (queues.has(peer.id)) await work()
         if (!queues.has(peer.id)) leave(peer)
       })
-      .catch((error: unknown) =>
-        reject(peer, error instanceof TryAgain ? LIVE_CLOSE.again : undefined),
-      ),
+      .catch((error: unknown) => {
+        const again = error instanceof TryAgain
+        dropped(again ? 'access not checked' : (error as Error).name)
+        reject(peer, again ? LIVE_CLOSE.again : undefined)
+      }),
   )
+}
+function overlong(peer: Peer) {
+  dropped('frame too long')
+  reject(peer)
 }
 export default defineWebSocketHandler({
   open(peer) {
@@ -864,8 +931,13 @@ export default defineWebSocketHandler({
   message(peer, message) {
     if (!queues.has(peer.id)) return
     const raw = message.text()
-    if (raw.length > 2048) return reject(peer)
-    enqueue(peer, () => receive(peer, JSON.parse(raw) as Frame))
+    const fromTv = Boolean(hosts.get(peer.id)?.app)
+    if (tooLong(raw.length, fromTv, 'panel')) return overlong(peer)
+    enqueue(peer, () => {
+      const m = JSON.parse(raw) as Frame
+      if (tooLong(raw.length, fromTv, m.type)) return overlong(peer)
+      return receive(peer, m)
+    })
   },
   close(peer) {
     queues.delete(peer.id)

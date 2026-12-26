@@ -7,7 +7,7 @@ import { Image } from './image'
 import { TitleCard as Poster } from './cinema'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
 import { RING } from './focus-ring'
-import { useColors } from './palette'
+import { useRoom } from './palette'
 // The app's pieces by name: a story would take the site's (`platform.tsx`).
 import { Facts, Identity, Original, Title } from './platform.native'
 import { PosterView } from './poster-view'
@@ -25,16 +25,6 @@ import { useStill } from './use-still'
 import { useViewport } from './viewport-root'
 
 const small = 'text-caption text-fg-2'
-
-/** The page's room over the picture, `alpha` of it. */
-function useRoom() {
-  const { canvas } = useColors()
-  return (alpha: number) =>
-    canvas +
-    Math.round(alpha * 255)
-      .toString(16)
-      .padStart(2, '0')
-}
 
 /** How much of the room covers the TV's still, at each percent of its width: the
  * words run past its half, so it thins out later than Início's. */
