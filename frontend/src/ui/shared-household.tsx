@@ -14,7 +14,6 @@ import { viewerTheme } from '@filmes/finder/viewer-theme'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { changeCasaProfile } from '#/content/profile-change'
-import { householdPath } from '#/content/session-request'
 import type {
   SharedHouseholdAsk,
   SharedHouseholdView as View,
@@ -215,8 +214,8 @@ const FRAME = {
   },
 }
 
-/** Você is a page of the site, of who chooses (#3679); the face has the
- * settings of this browser. */
+/** Você is a page of the site, of who chooses (#3679), where a phone changes
+ * profile (#3685); the face, from 900px, has the settings of this browser. */
 function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
   const { selected } = data
   return (
@@ -224,6 +223,7 @@ function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
       {selected && (
         <TabBar
           shared
+          viewers={selected.viewers}
           current={
             search.ajustes
               ? 'you'
@@ -237,23 +237,24 @@ function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
           }}
         />
       )}
-      <ProfileMenu
-        households={
-          selected
-            ? [{ id: data.household, name: data.name, faces: data.profiles }]
-            : []
-        }
-        viewers={selected?.viewers ?? []}
-        change={changeCasaProfile}
-        pickerHref="/perfis"
-        groupHref="/perfis?grupo=sim"
-        inviteHref={householdPath(data.household)}
-      >
-        <SettingsMenu
-          current={search.ajustes}
-          href={(area) => settingsPath(search, area)}
-        />
-      </ProfileMenu>
+      <div className={selected ? 'max-[899px]:hidden' : undefined}>
+        <ProfileMenu
+          households={
+            selected
+              ? [{ id: data.household, name: data.name, faces: data.profiles }]
+              : []
+          }
+          viewers={selected?.viewers ?? []}
+          change={changeCasaProfile}
+          pickerHref="/perfis"
+          groupHref="/perfis?grupo=sim"
+        >
+          <SettingsMenu
+            current={search.ajustes}
+            href={(area) => settingsPath(search, area)}
+          />
+        </ProfileMenu>
+      </div>
     </>
   )
 }

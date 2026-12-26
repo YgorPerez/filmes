@@ -99,6 +99,7 @@ const WAYS = {
     'readWatchedPage',
     'readArrivalsPage',
     'readFeedPage',
+    'readToWatch',
     'readMyHistory',
     'readProfileHistory',
     'readWriteupsPage',

@@ -150,7 +150,12 @@ async function pc() {
 
   const codeAt = (channel: string) =>
     Number(readlinkSync(join(server, channel)))
-  const trouble = { afterTeste: false, build: false }
+  const trouble = {
+    afterTeste: false,
+    build: false,
+    /** Runs just before the server's old releases are deleted. */
+    cleaning: () => {},
+  }
   /** What each build found in the cache, and whether it could write. */
   const caches: { found: string[]; writes: boolean }[] = []
   const world: ReleaseWorld = {
@@ -172,6 +177,7 @@ async function pc() {
       run: (script) => {
         if (trouble.afterTeste && script.includes('.estavel.next'))
           throw new Error('the connection fell')
+        if (script.includes('.old')) trouble.cleaning()
         const ended = spawnSync('bash', ['-s'], {
           input: script.replaceAll('/opt/filmes/android', server),
           encoding: 'utf8',
@@ -310,6 +316,102 @@ test('only a release the owner started leaves something in the build cache; the 
   // One the routine began is the routine's, also when the owner ends it.
   expect(await releaseNext(p, { who: 'failure 4' })).toEqual(read)
   expect(await releaseNext(p)).toEqual({ found: ['1107'], writes: true })
+})
+
+/** A server with old releases, and with names that are not releases. */
+function manyOnline(p: Awaited<ReturnType<typeof pc>>) {
+  const online = (...names: string[]) => p.at('server', ...names)
+  for (const name of [
+    '1099',
+    '1100',
+    '1101',
+    '1102',
+    '1103',
+    '1104',
+    '1105',
+    '2000',
+    'cc445b94',
+    '.promote1097.x',
+  ])
+    for (const file of ['Finder.apk', 'source.tar.gz'])
+      write(online(name, file), name)
+  symlinkSync('1106', online('1098'))
+  return {
+    online,
+    names: () => readdirSync(online()).sort(),
+    point: (channel: string, to: string) => {
+      rmSync(online(channel), { force: true })
+      symlinkSync(to, online(channel))
+    },
+  }
+}
+
+test('a release deletes the old ones of the server, and its page offers no download of them', async () => {
+  const p = await pc()
+  const { online, names, point } = manyOnline(p)
+  // What a cleaning that died left.
+  write(online('.1090.old', 'source.tar.gz'), 'old')
+  p.trouble.cleaning = () => point('estavel', '1100')
+  await releaseNext(p)
+  expect(names()).toEqual([
+    '.promote1097.x',
+    '1098',
+    '1100',
+    '1103',
+    '1104',
+    '1105',
+    '1106',
+    '1107',
+    '2000',
+    'cc445b94',
+    'estavel',
+    'teste',
+  ])
+  for (const code of ['1100', '1103'])
+    expect(readdirSync(online(code)).sort()).toEqual([
+      'Finder.apk',
+      'source.tar.gz',
+    ])
+  const page = readFileSync(online('teste/index.html'), 'utf8')
+  expect(page).toContain('1.2.0-beta.27 · 1106')
+  expect(
+    [...page.matchAll(/href="([^"]+)"/g)].map(([, link]) => link).sort(),
+  ).toEqual([
+    '/android/1107/Finder.apk',
+    '/android/1107/source.tar.gz',
+    '/android/estavel/Finder.apk',
+    '/android/estavel/source.tar.gz',
+  ])
+})
+
+test('with a channel out of place nothing on the server is deleted, and the release still ends well', async () => {
+  const p = await pc()
+  const { online, names, point } = manyOnline(p)
+  const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  onTestFinished(() => said.mockRestore())
+  const troubles = [
+    () => rmSync(online('estavel')),
+    () => point('estavel', 'cc445b94'),
+    () => point('estavel', '2000'),
+    () => point('teste', '1106'),
+    () => {
+      throw new Error('the connection fell')
+    },
+  ]
+  for (const [i, trouble] of troubles.entries()) {
+    const before = names()
+    const code = String(1107 + i)
+    said.mockClear()
+    p.trouble.cleaning = trouble
+    await releaseNext(p)
+    expect(said).toHaveBeenCalledWith(
+      expect.stringContaining(`${code} is live`),
+    )
+    expect(existsSync(p.at('releases', 'LOCK.json'))).toBe(false)
+    point('teste', code)
+    point('estavel', code)
+    expect(names()).toEqual([...before, code].sort())
+  }
 })
 
 test('older releases cleaned of their web folder do not stop the next one', async () => {

@@ -483,11 +483,22 @@ test(
     await expect(page.getByRole('link', { name: /^Programas/u })).toHaveCount(0)
     // One door to her taste (#1456): Meu gosto holds Notas and Importar.
     await expect(page.getByRole('link', { name: /^Meu gosto/u })).toHaveCount(1)
-    // The whole of it, Sair included, over the tab bar (#2972).
-    const bar = await page.locator('[data-tab-bar] nav').boundingBox()
-    const leave = await page.getByRole('button', { name: 'Sair' }).boundingBox()
-    expect(leave!.y + leave!.height).toBeLessThanOrEqual(bar!.y)
+    // No header: the page starts at the top, with who is watching (#3685).
+    const title = page.getByRole('heading', { level: 1 })
+    await expect(title).toHaveText('Quem está assistindo')
+    expect((await title.boundingBox())!.y).toBeLessThan(57)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390)
     await snap(page, info, 'you-390')
+    // Sair, the last of it, clears the tab bar.
+    const leave = page.getByRole('button', { name: 'Sair' })
+    await page.evaluate(() =>
+      scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }),
+    )
+    const bar = await page.locator('[data-tab-bar] nav').boundingBox()
+    const end = await leave.boundingBox()
+    expect(end!.y + end!.height).toBeLessThanOrEqual(bar!.y)
 
     await page.goto('/meu-gosto')
     await expect(

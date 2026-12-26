@@ -127,7 +127,7 @@ const SHOWS: Record<Page, Change[]> = {
     'width',
   ],
   together: [],
-  around: ['phone', 'rail', 'stage', 'verifiedPerson', 'width'],
+  around: ['inShell', 'phone', 'rail', 'stage', 'verifiedPerson', 'width'],
 }
 
 /** The app's drawings: its actions are made anew each time, as the hook makes

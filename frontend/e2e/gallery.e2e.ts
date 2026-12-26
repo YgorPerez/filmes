@@ -1328,6 +1328,20 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
       .getByRole('button', { name: '4 de 5 estrelas', exact: true })
       .waitFor()
   }
+  // Two tabs at rest leave the browser at rest: what one writes to the
+  // storage never comes back from the other (#3788).
+  await page.evaluate(() => {
+    const heard = window as { heard?: number }
+    heard.heard = 0
+    window.addEventListener('storage', () => heard.heard!++)
+  })
+  await other.evaluate(() => localStorage.setItem('finder-e2e', '1'))
+  await expect
+    .poll(() => page.evaluate(() => (window as { heard?: number }).heard))
+    .toBeGreaterThan(0)
+  expect(
+    await page.evaluate(() => (window as { heard?: number }).heard),
+  ).toBeLessThan(5)
   await context.setOffline(true)
   await Promise.all([
     page.getByRole('button', { name: '4 de 5 estrelas', exact: true }).click(),

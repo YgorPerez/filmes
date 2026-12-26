@@ -1,4 +1,4 @@
-import { FOLLOW_ROWS } from '@filmes/finder/you-words'
+import { FOLLOW_ROWS, OWN_PROFILE } from '@filmes/finder/you-words'
 
 /** What the tabs' first screens say, out of `dates.ts`, which every page
  * loads. */
@@ -18,7 +18,7 @@ export const TAB_LANDINGS = {
   },
   you: {
     signedInAs: 'Entrou com',
-    profile: 'Seu Perfil',
+    profile: OWN_PROFILE.label,
     settings: 'Ajustes',
     pushFailing: 'envio falhando',
     logout: 'Sair',

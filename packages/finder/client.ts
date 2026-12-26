@@ -744,7 +744,7 @@ export function finderClient(request: Request) {
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
     },
-    /** Meu perfil and Reprodução of a profile this device opens (#3671):
+    /** Editar perfil and Reprodução of a profile this device opens (#3671):
      * what takes no approval of hers. */
     async openedProfile(
       this: void,

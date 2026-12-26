@@ -10,6 +10,7 @@ import type { ProfileNotice } from '#/content/owner'
 import { AvatarGallery, GalleryAvatar } from './ds/avatar-gallery'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
+import { YOU_BACK } from './dates'
 import { useCasaSignIn } from './profile-follow'
 import { FoldRow } from './ds/fold-row'
 import { Alert, PlainNotice } from './ds/notice'
@@ -31,7 +32,7 @@ const DONE: Readonly<Record<string, string>> = {
   google: 'O Google confirmou que é você. Escolha um PIN novo.',
 }
 
-/** `/voce/perfil`: what is hers and not of the playback (#2961): her Avatar,
+/** `/voce/perfil`, Editar perfil of Você: what is hers and not of the playback (#2961): her Avatar,
  * the PIN that guards her profile in the Casa and the theme. In a profile
  * someone else opened, also whether its Perfil is open: Conta, which has it
  * otherwise, takes her own sign-in (#3671). */
@@ -61,6 +62,7 @@ export function MyProfile({
       title={other ? 'Perfil' : SETTINGS.profile.title}
       profile={profile}
       other={other}
+      back={YOU_BACK}
     >
       {(read) => (
         <Halves
