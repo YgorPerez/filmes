@@ -91,8 +91,8 @@ internal fun sourceGroups(details: List<SourceDetail>, playing: Int, listener: L
     }
 }
 
-/** Opções › Fonte (#2056): a heading per resolution, each source a card; [choose] gets its number. */
-internal fun sourceSection(details: List<SourceDetail>, playing: Int, listener: Listener, choose: (Int) -> Unit) = PanelSection("source", "Fonte",
+/** Qualidade › Fonte (#2056): a heading per resolution, each source a card; [choose] gets its number. */
+internal fun sourceSection(details: List<SourceDetail>, playing: Int, listener: Listener, choose: (Int) -> Unit) = PanelSection("source", SOURCES,
     sourceGroups(details, playing, listener).flatMap { group ->
         group.rows.map { (next, card) ->
             PanelChoice(card.spoken, next == playing, section = group.label, card = card) { choose(next) }

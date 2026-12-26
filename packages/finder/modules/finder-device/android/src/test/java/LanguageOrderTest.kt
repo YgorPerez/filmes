@@ -219,35 +219,6 @@ class LanguageOrderTest {
         assertEquals("https://fixture.test/3", viewing.player().url)
     }
 
-    /** #3240: the higher quality she picked keeps the wait a ready 1080p would skip. */
-    @Test fun aReadySourceWaitsForTheHigherQualityShePicked() {
-        val viewing = open()
-        val files = listed(german to "de", english to "de", secondGerman to "de")
-        viewing.reply(source(1, german, "de").put("sourceDetails", files))
-        ready()
-        fun tap(what: (android.view.View) -> Boolean) {
-            viewing.screen().allViews.first { it.isShown && what(it) }.performClick()
-            idle()
-        }
-        tap { it.contentDescription == "Opções" }
-        tap { it.tag == "menu:Qualidade" }
-        tap { it is Button && it.text == "Até 4K" }
-        assertTrue(viewing.asked.last().getBoolean("pickedQuality"))
-        // The file it finds does not play: the one from before comes back, and then fails too.
-        viewing.reply(source(1, "b".repeat(64), "de"))
-        ready()
-        error()
-        ready()
-        error()
-        assertEquals(listOf(english, secondGerman), viewing.beside.map { it.first.getString("expectedFile") })
-        viewing.beside[1].second(source(3, secondGerman, "de").put("sourceDetails", files))
-        idle()
-        assertTrue(viewing.shown(READY_WAIT))
-        viewing.beside[0].second(source(2, english, "de").put("sourceDetails", files))
-        idle()
-        assertEquals("https://fixture.test/2", viewing.player().url)
-    }
-
     @Test fun theLanguageSheStoppedWaitingForDoesNotPassInFront() {
         val viewing = open()
         viewing.button("Assistir em outro idioma")!!.performClick()
@@ -369,8 +340,8 @@ class LanguageOrderTest {
         val viewing = open(tv = tv)
         viewing.reply(source(1, german, "de"))
         ready()
-        viewing.screen().allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
-        viewing.screen().allViews.single { it.isShown && it.tag == "menu:Fonte" }.performClick()
+        for (start in listOf("Qualidade: ", "Ver todas as fontes"))
+            viewing.screen().allViews.single { it.isShown && it.contentDescription?.startsWith(start) == true }.performClick()
         val choice = viewing.screen().allViews.filterIsInstance<SourceCardView>().first { it.isShown && it.contentDescription.startsWith("Fonte 2") }
         if (tv) {
             // The remote moves a focus, a finger does not; the row takes keys once it is laid out.

@@ -174,13 +174,14 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     /**
      * The bottom row, as the web's (#2043): on TV −10 s, play and +10 s at the left; the title in
-     * the middle; then Próximo episódio, Episódios, Voz, Legenda, Volume and Opções at the right ([PlayerOptions.bar]). On the
+     * the middle; then Volume, Qualidade, Voz, Legenda, Episódios, Próximo episódio and Opções at the right ([PlayerOptions.bar]). On the
      * phone, as on a touch screen on the web, the transport stays in the middle of the picture.
      */
     val actions: LinearLayout = Row(context, fits = true).apply { gravity = Gravity.CENTER_VERTICAL }
     /** Mute and the level on the phone (#3649), and the film's volume they move. */
     private var volume: () -> TitleVolume? = { null }
     private val mute = Button(context)
+    private var quality: Button? = null
     private val level = LevelBar(context, { to -> volume()?.move(to); show() }, ::explainVolume)
     /** Why they do nothing while the sound goes undecoded, over the seek bar until the controls hide. */
     private val volumeNote = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular").apply {
@@ -466,6 +467,22 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         iconStyle(icon, dp(48), label)
         setOnClickListener { click() }
         actions.addView(this)
+    }
+
+    /** The button that says the quality playing now ([showQuality]), and opens Qualidade (#3653). */
+    fun attachQuality(click: () -> Unit) {
+        quality = Button(context).apply {
+            wordStyle(dp(48))
+            setOnClickListener { click() }
+            actions.addView(this)
+        }
+    }
+
+    fun showQuality(now: String) {
+        val button = quality ?: return
+        if (button.text.toString() == now) return
+        button.text = now
+        button.contentDescription = PlayerOptions.QUALITY + ": " + now
     }
 
     /** What is on: the bar's title, and the pause screen as the web's `PauseScreen`. */

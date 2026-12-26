@@ -1,0 +1,71 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** The lists of packages/finder/quality-list-golden.json, which the web's quality-list.test.ts reads too (#3653). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class QualityListTest {
+    private val golden: JSONObject by lazy {
+        val file = listOf("../../../quality-list-golden.json", "packages/finder/quality-list-golden.json").map(::File).first { it.exists() }
+        JSONObject(file.readText())
+    }
+
+    private fun JSONObject.text(key: String) = if (has(key)) getString(key) else null
+    private fun JSONObject.number(key: String) = if (has(key)) getInt(key) else null
+    private fun JSONArray?.texts() = List(this?.length() ?: 0) { this!!.getString(it) }
+    private fun JSONArray?.numbers() = List(this?.length() ?: 0) { this!!.getInt(it) }
+    private fun cases(key: String) = golden.getJSONArray(key).let { list -> List(list.length()) { list.getJSONObject(it) } }
+    private fun JSONObject.lines() = getJSONArray("lines").let { list -> List(list.length()) { list.getJSONObject(it) } }
+        .map { QualityLine(it.number("quality"), it.getString("label"), it.text("size"), it.text("note")) }
+    private fun JSONObject.asked() = AskedQuality(number("picked"), optJSONArray("languages").texts(), optJSONArray("original").texts(),
+        optBoolean("anyAudio"))
+
+    @Test fun whileTheTitleOpensSheCanAskUpToTheCeiling() {
+        for (case in cases("opening"))
+            assertEquals(case.getString("name"), case.lines(), openingQualities(case.getInt("ceiling")))
+    }
+
+    @Test fun eachQualityOfTheTitleIsALine() {
+        for (case in cases("lists"))
+            assertEquals(case.getString("name"), case.lines(), qualityLines(SourceDetail.list(case.getJSONArray("details")),
+                case.number("playing"), case.optJSONArray("blocked").numbers().toSet(), case.getInt("ceiling"), case.asked()))
+    }
+
+    @Test fun anotherQualityIsSaidWithItsReason() {
+        for (case in cases("fallbacks"))
+            assertEquals(case.getString("name"), case.text("notice"), qualityNotice(case.number("picked"), case.number("playing"),
+                HasQuality.valueOf(case.getString("has").uppercase())))
+    }
+
+    @Test fun aQualityIsTriedWholeBeforeTheNextOne() {
+        for (case in cases("orders")) {
+            val tiers = case.getJSONArray("tiers").let { list -> List(list.length()) { list.getJSONArray(it).numbers() } }
+            assertEquals(case.getString("name"), tiers,
+                fallbackTiers(SourceDetail.list(case.getJSONArray("details")), case.asked()).map { tier -> tier.map { it.next } })
+        }
+    }
+
+    @Test fun leavingTheCasaErasesEveryQualityKept() {
+        val app = RuntimeEnvironment.getApplication()
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        for (leave in listOf<(FinderStore) -> Unit>({ it.signOut() }, { it.revoke("fixture") })) {
+            val store = FinderStore(app) { key }.also { it.pair("fixture") }
+            store.qualities.keep("home", "bruno", "tt9000101", 1080)
+            store.qualities.keep("home", "iara", "tt9000101", 720)
+            assertEquals(1080, FinderStore(app) { key }.qualities.of("home", "bruno", "tt9000101"))
+            leave(store)
+            for (person in listOf("bruno", "iara")) assertNull(FinderStore(app) { key }.qualities.of("home", person, "tt9000101"))
+        }
+    }
+}

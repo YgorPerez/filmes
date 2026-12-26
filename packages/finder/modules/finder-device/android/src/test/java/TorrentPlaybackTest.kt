@@ -118,8 +118,8 @@ class TorrentPlaybackTest {
         assertEquals(starts + 1, fake.starts)
         phone.answer(torrent('a', 1))
         playing('a')
-        screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
-        screen.allViews.single { it.isShown && it.tag == "menu:Fonte" }.performClick()
+        for (start in listOf("Qualidade: ", "Ver todas as fontes"))
+            screen.allViews.single { it.isShown && it.contentDescription?.startsWith(start) == true }.performClick()
         screen.allViews.filterIsInstance<SourceCardView>().single { it.isShown && it.contentDescription.startsWith("Fonte 2") }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.asked.last().getInt("from"))
@@ -345,6 +345,26 @@ class TorrentPlaybackTest {
             idle()
             assertSame(first, player())
             assertEquals(1, phone.asked.size)
+        }
+    }
+
+    /** #3653: what the device kept plays only when it is of the quality she picked for the title. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTitleThatStartsFromTheDeviceRespectsTheQualityShePicked() {
+        val detail = JSONObject().put("next", 1).put("fileId", "a".repeat(64)).put("resolution", 720)
+        playedLinkTo(17_000, debrid().put("sources", JSONArray("[1]")).put("sourceDetails", JSONArray().put(detail)))
+        val kept = KeptQualities(org.robolectric.RuntimeEnvironment.getApplication())
+        kept.keep("home", "bruno", "tt9000101", 720)
+        again { phone, player ->
+            assertEquals(link, player()!!.url)
+            assertEquals(720, phone.asked.single().getInt("exactQuality"))
+            assertEquals("a".repeat(64), phone.asked.single().getString("preferredFile"))
+        }
+        kept.keep("home", "bruno", "tt9000101", 1080)
+        again { phone, player ->
+            assertNull(player())
+            assertEquals(1080, phone.asked.single().getInt("exactQuality"))
+            assertFalse(phone.asked.single().has("preferredFile"))
         }
     }
 

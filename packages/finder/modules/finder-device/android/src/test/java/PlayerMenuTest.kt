@@ -19,8 +19,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class PlayerMenuTest {
-    private val source = PanelSection("source", "Fonte", listOf(PanelChoice("Fonte 1", true) {}, PanelChoice("Fonte 2", false) {}))
-
     /** packages/finder/player-options-golden.json, which the web's player-options.ts writes. */
     private val golden by lazy {
         JSONObject(listOf("../../../player-options-golden.json", "packages/finder/player-options-golden.json").map(::File).first { it.exists() }.readText())
@@ -52,12 +50,10 @@ class PlayerMenuTest {
     }
 
     @Test fun opcoesListsItsRowsInTheWebOrderWithTheirValues() {
-        val rows = optionRows(source = source, sourceValue = "1080p · H.264", speed = speedSection(1.5f) {},
-            quality = qualitySection(1080) {},
+        val rows = optionRows(speed = speedSection(1.5f) {},
             float = {}, settings = {}, download = MenuRow("Baixar", R.drawable.player_download, "Na fila"))
-        assertEquals(listOf("Fonte", "Velocidade", "Qualidade", "Baixar", "Janela flutuante", "Você › Reprodução"),
-            rows.map { it.label })
-        assertEquals(listOf("1080p · H.264", "1,5×", "Até 1080p", "Na fila", null, null), rows.map { it.value })
+        assertEquals(listOf("Velocidade", "Baixar", "Janela flutuante", "Você › Reprodução"), rows.map { it.label })
+        assertEquals(listOf("1,5×", "Na fila", null, null), rows.map { it.value })
     }
 
     @Test fun aTvOffersConectarCelularAndListsThePhonesItRemembers() {
@@ -103,7 +99,7 @@ class PlayerMenuTest {
     }
 
     @Test fun rowsTheViewingCannotOfferAreLeftOut() {
-        // A download: no source to switch nor quality to ask for, no floating window on this phone, no account to open.
+        // A download: no floating window on this phone, no account to open.
         val rows = optionRows(speed = speedSection(1f) {})
         assertEquals(listOf("Velocidade"), rows.map { it.label })
         assertEquals(listOf("Normal"), rows.map { it.value })
@@ -146,13 +142,19 @@ class PlayerMenuTest {
         assertEquals(1.25f, chosen)
     }
 
-    @Test fun qualidadeOffersTheWebsCapsAndAutoFollowsTheDevice() {
-        var chosen: Int? = null
-        val quality = qualitySection(0) { chosen = it }
-        assertEquals(listOf("Auto", "Até 4K", "Até 1080p", "Até 720p"), quality.choices.map { it.label })
-        assertEquals("Auto", quality.choices.single { it.selected }.label)
-        quality.choices.last().pick()
-        assertEquals(720, chosen)
+    @Test fun qualidadeMarksWhatShePickedAndLeadsToEverySource() {
+        var chosen: QualityLine? = null
+        val lines = listOf(QualityLine(label = AUTOMATIC), QualityLine(2160, "4K", "20 GB", "só em inglês"), QualityLine(1080, "1080p", "3 GB"))
+        val sources = PanelSection("source", SOURCES, listOf(PanelChoice("Fonte 1", true) {}, PanelChoice("Fonte 2", false) {}))
+        val quality = qualitySection(lines, 1080, sources) { chosen = it }
+        assertEquals(listOf(AUTOMATIC, "4K", "1080p", "Ver todas as fontes (2)"), quality.choices.map { it.label })
+        assertEquals(listOf(null, "20 GB · só em inglês", "3 GB", null), quality.choices.map { it.note })
+        assertEquals("1080p", quality.choices.single { it.selected }.label)
+        quality.choices[1].pick()
+        assertEquals(lines[1], chosen)
+        assertSame(sources, quality.choices.last().page!!.content().single())
+        assertEquals(AUTOMATIC, qualitySection(lines, null, null) {}.choices.single { it.selected }.label)
+        assertTrue(qualitySection(lines, null, null) {}.choices.none { it.page != null })
     }
 
     @Test fun theFonteRowNamesThePlayingSourceAsTheWebDoes() {
@@ -165,7 +167,7 @@ class PlayerMenuTest {
     }
 
     @Test fun everyRowOfOpcoesHasItsOwnIcon() {
-        val rows = optionRows(source = source, speed = speedSection(1f) {}, quality = qualitySection(0) {},
+        val rows = optionRows(speed = speedSection(1f) {},
             float = {}, settings = {},
             connect = {}, remote = remoteRow(emptyList()) {}, picture = PanelSection("picture", "Imagem"),
             download = MenuRow("Baixar", R.drawable.player_download))

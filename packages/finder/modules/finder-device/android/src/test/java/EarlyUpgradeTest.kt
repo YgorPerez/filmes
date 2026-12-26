@@ -70,8 +70,11 @@ class EarlyUpgradeTest {
         }
         /** What is got ready beside the video, by file, and its answer. */
         val beside = linkedMapOf<String, (JSONObject) -> Unit>()
+        /** What is asked of the list alone, and its answer. */
+        val lists = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
         override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
-            beside[body.getString("expectedFile")] = done
+            if (body.optBoolean("list")) lists += JSONObject(body.toString()) to done
+            else beside[body.getString("expectedFile")] = done
         }
     }
 
@@ -151,9 +154,13 @@ class EarlyUpgradeTest {
         idle()
     }
     private fun Viewing.quality(label: String) {
-        tap { it.contentDescription == "Opções" }
-        tap { it.tag == "menu:Qualidade" }
-        tap { it is Button && it.text.toString().removePrefix("✓  ") == label }
+        openQuality()
+        tap { it is Button && it.tag.toString().startsWith("quality:") && it.text.lines().first().removePrefix("✓  ") == label }
+    }
+    private fun Viewing.openQuality() = tap { it.contentDescription?.startsWith("Qualidade: ") == true }
+    private fun Viewing.sources() {
+        openQuality()
+        tap { it.contentDescription?.startsWith("Ver todas as fontes") == true }
     }
 
     private val hd = File(1, 720)
@@ -250,8 +257,7 @@ class EarlyUpgradeTest {
 
     @Test fun aSourceShePickedStays() {
         val viewing = playing(hd, fullHd.copy(n = 2), File(3, 2160))
-        viewing.tap { it.contentDescription == "Opções" }
-        viewing.tap { it.tag == "menu:Fonte" }
+        viewing.sources()
         viewing.tap { it is SourceCardView && it.contentDescription.startsWith("1080p") }
         viewing.answer(answer(files[1]))
         idle()
@@ -262,42 +268,51 @@ class EarlyUpgradeTest {
         assertTrue(viewing.beside.isEmpty())
     }
 
-    /** The one already marked counts too (#3240): the phone in 1080p goes to the 4K she asks for. */
-    @Test fun tappingTheMarkedQualityIsAChoice() {
+    /** #3653: the phone in 1080p goes to the 4K she asks for, above what it moves to by itself. */
+    @Test fun aHigherQualityShePicksIsAskedForOnce() {
         val viewing = playing(fullHd, fourK, tv = false)
-        viewing.quality("Até 4K")
+        viewing.quality("4K")
         assertEquals(2, viewing.asked.size)
-        assertTrue(viewing.asked.last().getBoolean("pickedQuality"))
+        assertEquals(2160, viewing.asked.last().getInt("exactQuality"))
         viewing.answer(answer(fourK))
         idle()
         plays()
         // Asked and answered: once more changes nothing.
-        viewing.quality("Até 4K")
+        viewing.quality("4K")
         assertEquals(2, viewing.asked.size)
+        assertTrue(viewing.lists.isEmpty())
     }
 
-    @Test fun aMarkedQualityThatTheFileAlreadyHasKeepsTheVideoAndStopsTheMove() {
+    @Test fun theQualityThatPlaysAlreadyKeepsTheVideoAndStopsTheMove() {
         val viewing = playing(hd, fullHd.copy(n = 2), cap = 1080)
         viewing.watch(1)
-        viewing.quality("Até 1080p")
+        viewing.quality("720p")
         assertEquals(1, viewing.asked.size)
         viewing.gotReady(files[1])
         viewing.watch(2)
         assertEquals(hd.url, viewing.player().url)
     }
 
-    /** #3359: the server numbers the files by the choice too, and a tap that looks for nothing moves none. */
-    @Test fun aMarkedQualityThatPlaysAlreadyKeepsTheNumbers() {
+    /** #3359: the server numbers the files by the choice too, so the list is asked for again and the video plays on. */
+    @Test fun theQualityThatPlaysAlreadyGivesTheListItsNewNumbers() {
         val viewing = playing(fourK.copy(n = 1), fullHd.copy(n = 2))
-        viewing.quality("Até 4K")
+        viewing.quality("4K")
         assertEquals(1, viewing.asked.size)
-        viewing.tap { it.contentDescription == "Opções" }
-        viewing.tap { it.tag == "menu:Fonte" }
+        val (request, answered) = viewing.lists.single()
+        assertEquals(2160, request.getInt("exactQuality"))
+        assertEquals(viewing.asked.single().getString("play"), request.getString("play"))
+        // Until it comes, no source can be asked for by a number.
+        viewing.openQuality()
+        fun all() = viewing.screen().allViews.any { it.isShown && it.contentDescription?.startsWith("Ver todas as fontes") == true }
+        assertFalse(all())
+        answered(JSONObject().put("sources", JSONArray("[4,7]")).put("sourceDetails",
+            JSONArray(listOf(files[0].detail().put("next", 4), files[1].detail().put("next", 7)))))
+        idle()
+        assertTrue(all())
+        viewing.tap { it.contentDescription?.startsWith("Ver todas as fontes") == true }
         viewing.tap { it is SourceCardView && it.contentDescription.startsWith("1080p") }
-        assertEquals(2, viewing.asked.size)
-        val (first, then) = viewing.asked
-        assertFalse(then.getBoolean("pickedQuality"))
-        assertEquals(first.getString("play"), then.getString("play"))
+        assertEquals(6, viewing.asked.last().getInt("from"))
+        assertEquals(files[0].url, viewing.player().url)
     }
 
     @Test fun oneThatDoesNotOpenGivesTheVideoBack() {

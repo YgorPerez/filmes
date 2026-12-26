@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 // What the player says of each Fonte de reprodução (#2056, map #2041): the port of
 // packages/finder/source-details.ts. The resolver sends `sourceDetails` beside the sources'
-// numbers, and Opções › Fonte lists them as cards (SourceCard.kt). Every label here is
+// numbers, and Qualidade › Fonte lists them as cards (SourceCard.kt). Every label here is
 // numbered (#2097); PlayLabelsTest reads the web's examples, play-labels-golden.json.
 
 /** A source as the server read it from the addons; only [next] is sure. */
@@ -25,6 +25,8 @@ internal data class SourceDetail(
     val ambiguousAudio: Boolean = false,
     /** Nobody named the language: the server assumed English (#3645). */
     val assumedAudio: Boolean = false,
+    /** A browser plays it as it is; every file here does (`fallbackTiers`). */
+    val selfSufficient: Boolean = false,
     val fileId: String? = null
 ) {
     companion object {
@@ -51,6 +53,7 @@ internal data class SourceDetail(
                 audio = texts("audio"),
                 ambiguousAudio = item.optBoolean("ambiguousAudio"),
                 assumedAudio = item.optBoolean("assumedAudio"),
+                selfSufficient = item.optBoolean("selfSufficient"),
                 channels = text("channels"),
                 addons = texts("addons"),
                 fileId = text("fileId")
@@ -139,7 +142,7 @@ internal fun playingDetails(details: JSONArray?, playing: Int): PlayingDetails {
         spokenLabel(detail.audio, detail.channels))
 }
 
-/** A source in short, for the row of Opções that opens the list: `Fonte 2 · 1080p · HEVC · 2,8 GB`. */
+/** A source in short: `Fonte 2 · 1080p · HEVC · 2,8 GB`. */
 internal fun sourceSummary(detail: SourceDetail): String = listOfNotNull(sourceNumber(detail.next),
     detail.resolution?.let(::resolutionLabel), detail.codec, detail.hdr.firstOrNull(), detail.size?.let(::sizeLabel))
     .joinToString(" · ")
