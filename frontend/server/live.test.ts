@@ -130,9 +130,9 @@ function connection(headers: Record<string, string>) {
     leave: () => live.close(peer),
   }
 }
-async function openTv() {
+async function openTv(accepts?: string[]) {
   const tv = connect('tv')
-  tv.say({ type: 'open', household })
+  tv.say({ type: 'open', household, accepts })
   await tv.next('opened')
   return tv
 }
@@ -304,8 +304,8 @@ test('an app that cannot answer as the access changes closes nobody', async () =
   tv.leave()
 })
 
-async function controlled() {
-  const tv = await openTv()
+async function controlled(accepts?: string[]) {
+  const tv = await openTv(accepts)
   tv.say({ type: 'invite' })
   const { code } = await tv.next('invite')
   const phone = connect('celular')
@@ -779,6 +779,51 @@ test('the place goes with a title, a start and a replacement, and only as a time
     type: 'title',
     answer: 'declined',
   })
+  phone.leave()
+  tv.leave()
+})
+
+test('Ver aqui: the TV hears whose picture is on, and its answer goes to that remote alone', async () => {
+  const { tv, phone } = await controlled(['here'])
+  tv.say({ type: 'viewing', attendees: ['bruno', 'iara'] })
+  tv.say(reported)
+  expect(await phone.next('state')).toMatchObject({ mine: true })
+  const other = browser('browser-1')
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  other.say(claim(code, 'bruno'))
+  await other.next('connected')
+  phone.say({ type: 'here', ...seaside, position: 9, extra: 1 })
+  expect(await tv.next('here')).toEqual({
+    type: 'here',
+    ...seaside,
+    controller: 'celular',
+  })
+  // Its player closed before it says so.
+  tv.say({ type: 'viewing', attendees: [] })
+  tv.say({ type: 'here', controller: 'celular', extra: 1 })
+  expect(await phone.next('here')).toEqual({ type: 'here' })
+  expect(other.heard()).not.toContain('here')
+  phone.say({ type: 'here', film: 'Fronteira' })
+  phone.say({ type: 'here', film: 'tt9050703', episodeId: 'tt9050733' })
+  tv.say({ type: 'viewing', attendees: ['bruno'] })
+  tv.say(reported)
+  expect(await phone.next('state')).toMatchObject({ mine: false })
+  expect(tv.heard().filter((type) => type === 'here')).toHaveLength(1)
+  phone.leave()
+  other.leave()
+  tv.leave()
+})
+
+test('a TV from before Ver aqui hears nothing of it, and its remote no word of who watches', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  tv.say(reported)
+  expect(await phone.next('state')).not.toHaveProperty('mine')
+  phone.say({ type: 'here', ...seaside })
+  phone.say({ type: 'title', ...seaside })
+  await tv.next('title')
+  expect(tv.heard()).not.toContain('here')
   phone.leave()
   tv.leave()
 })

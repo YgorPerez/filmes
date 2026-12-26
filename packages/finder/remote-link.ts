@@ -33,6 +33,8 @@ export type RemoteLinkState = {
   panel?: PanelFrame
   /** What it did with the last title sent to it (#3037). */
   answer?: { answer: TitleAnswer }
+  /** Its last word that a title it played goes on here (#3767). */
+  here?: object
   /** What the last code or connection came to, for the person to read. */
   notice?: string
 }
@@ -230,6 +232,9 @@ export function remoteLink(
           return
         case 'panel':
           if (state.tv) set({ ...state, panel: frame })
+          return
+        case 'here':
+          if (state.tv) set({ ...state, here: frame })
           return
         case 'title':
           if (state.tv) set({ ...state, answer: { answer: frame.answer } })

@@ -224,10 +224,14 @@ async function current(c: Controller) {
   return controls.get(c.peer.id) === c
 }
 
+/** For Ver aqui (#3767), which asks first when others watch: whether she is
+ * one of them, and no name. */
+const watches = ({ tv, person }: Controller) =>
+  tv.app?.accepts?.includes('here') && { mine: tv.attendees.includes(person) }
 function report(c: Controller) {
   if (!c.approved || !c.tv.state || Date.now() - c.tv.reported > 10_000) return
   c.nonce = randomUUID()
-  send(c.peer, { ...c.tv.state, nonce: c.nonce })
+  send(c.peer, { ...c.tv.state, ...watches(c), nonce: c.nonce })
 }
 
 async function decide(tv: LiveTv, m: Frame) {
@@ -462,6 +466,12 @@ async function sendTitle(c: Controller, { film, ...m }: Frame) {
     controller,
   })
 }
+/** The title's picture is on this remote (#3767): the TV lets go of it. */
+async function sayHere(c: Controller, { film, ...m }: Frame) {
+  const target = episodeFields(m)
+  if (!target || !filmId(film) || !c.tv.app?.accepts?.includes('here')) return
+  await pass(c, { type: 'here', film, ...target, controller: c.remote })
+}
 /** A panel of the TV's player, or a row of it (#3765). The TV answers to the
  * remote that asked, so the frame names it. */
 async function askPanel(c: Controller, m: Frame) {
@@ -476,18 +486,18 @@ async function pass(c: Controller, frame: Frame) {
 }
 /** What the TV did with the title goes to the phone that sent it. */
 function answerTitle(tv: LiveTv, { controller, answer }: Frame) {
-  if (!isTitleAnswer(answer)) return
-  return tellControllers(tv, (c) => {
-    if (c.remote === controller) send(c.peer, { type: 'title', answer })
-  })
+  if (isTitleAnswer(answer))
+    return answerTo(tv, controller, { type: 'title', answer })
 }
 
+/** To the phone or the browser the TV answers, and no other. */
+const answerTo = (tv: LiveTv, controller: unknown, frame: Frame) =>
+  tellControllers(tv, (c) => {
+    if (c.remote === controller) send(c.peer, frame)
+  })
 function showPanel(tv: LiveTv, m: Frame) {
   const panel = panelFrame(m)
-  if (!panel) return
-  return tellControllers(tv, (c) => {
-    if (c.remote === m.controller) send(c.peer, panel)
-  })
+  if (panel) return answerTo(tv, m.controller, panel)
 }
 
 const matches = (c: Controller, m: Frame) =>
@@ -656,6 +666,7 @@ function receiveApp(tv: LiveTv, m: Frame) {
   if (m.type === 'screen') return showScreen(tv, tvScreen(m))
   if (m.type === 'title') return answerTitle(tv, m)
   if (m.type === 'panel') return showPanel(tv, m)
+  if (m.type === 'here') return answerTo(tv, m.controller, { type: 'here' })
   if (isReport(tv, m)) return publish(tv, m)
 }
 function forget(tv: LiveTv, remote: string) {
@@ -799,6 +810,7 @@ function receiveRemote(remote: LiveRemote, m: Frame) {
   const c = controls.get(remote.peer.id)
   if (!c) return
   if (m.type === 'title') return sendTitle(c, m)
+  if (m.type === 'here') return sayHere(c, m)
   if (m.type === 'panel') return askPanel(c, m)
   return isInput(m) ? press(c, m) : command(c, m)
 }
