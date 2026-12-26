@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
+import { readFailed } from './failure-report'
 import { ListRow, RowGroup } from './page-parts'
 import {
   RELEASES,
@@ -32,39 +33,45 @@ export function ForeignReleases({
   /** Opens it, or closes it. */
   turn: () => void
 }) {
+  // Each try is a new read, from nothing.
+  const [attempt, setAttempt] = useState(0)
   return (
     <View className="gap-3">
       <RowGroup>
         <ListRow title={RELEASES.title} expanded={open} onPress={turn} />
       </RowGroup>
-      {open && <Dates {...asked} />}
+      {open && (
+        <Dates
+          key={attempt}
+          {...asked}
+          again={() => setAttempt((n) => n + 1)}
+        />
+      )}
     </View>
   )
 }
 
-function Dates({ client, person, film }: Asked) {
+function Dates({ client, person, film, again }: Asked & { again: () => void }) {
   const [read, setRead] = useState<readonly ForeignRelease[] | 'failed'>()
-  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
-    void client.foreignReleases(person, film).then(
-      (releases) => active && setRead(releases),
-      () => active && setRead('failed'),
-    )
+    void client
+      .foreignReleases(person, film)
+      .catch(readFailed)
+      .then(
+        (releases) => active && setRead(releases),
+        // `readFailed` said why.
+        () => active && setRead('failed'),
+      )
     return () => {
       active = false
     }
-  }, [client, person, film, attempt])
+  }, [client, person, film])
   if (read === 'failed')
     return (
       <View accessibilityRole="alert" className="items-start gap-2">
         <Text className="text-body-m text-fg">{RELEASES.failed}</Text>
-        <Choice
-          onPress={() => {
-            setRead(undefined)
-            setAttempt((n) => n + 1)
-          }}
-        >
+        <Choice onPress={again}>
           <Text className={label}>{RELEASES.again}</Text>
         </Choice>
       </View>

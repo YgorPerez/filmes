@@ -2,7 +2,7 @@ import type { FilmPage } from '@filmes/engine'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { MANY_RELEASES } from '../../../../packages/finder/story-releases'
-import { releasesQuery } from '../film-releases'
+import { releasesQuery } from '../film-releases-query'
 import { similarQuery } from '../similar-titles'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 

@@ -4,22 +4,16 @@ import {
   type ForeignRelease,
   type ReleaseOrder,
 } from '@filmes/finder/release-dates'
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { readForeignReleases } from '#/content/film-page'
 import { Button, PendingLine } from './ds/button'
 import { FoldRow } from './ds/fold-row'
 import { Segmented } from './ds/segmented'
+import { releasesQuery } from './film-releases-query'
 import { usePageClient } from './my-taste-queries'
 
 // "Estreias em outros países" (#3812), closed on the film's page: the dates load when it opens, by type of release and
 // date, and a switch lays the same ones out by country. Brazil's are in the header (`film-head`).
-
-export const releasesQuery = (film: string) =>
-  queryOptions({
-    queryKey: ['estreias', film],
-    queryFn: () => readForeignReleases({ data: film }),
-  })
 
 export function FilmReleases({ film }: { film: string }) {
   const [opened, setOpened] = useState(false)

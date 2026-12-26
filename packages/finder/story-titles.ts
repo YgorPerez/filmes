@@ -5,6 +5,7 @@
 import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
 import type { Episode, Profile, Season, ShelfData } from './client'
 import { personalClient } from './personal'
+import { brazilLine } from './release-dates'
 import type { Film } from './screens'
 import { FILMS } from './story-films'
 import { MANY_RELEASES } from './story-releases'
@@ -79,7 +80,7 @@ export const FILM_PAGE: TitlePage = {
     ageRating: '14 anos',
     votes: '81 mil votos',
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
-    brazil: 'No Brasil: 14 jun 2012 nos cinemas · 20 set 2012 em digital',
+    brazil: brazilLine({ cinema: '2012-06-14', digital: '2012-09-20' })!,
     foreignReleases: true,
     ficha: [
       { label: 'Direção', value: 'Helena Prates' },

@@ -40,6 +40,9 @@ export const RELEASES = {
   [word: string]: unknown
 }
 
+/** A date that no line breaks. */
+const wholeDate = (date: string) => shortDate(date).replaceAll(' ', '\u00a0')
+
 /** "No Brasil: 1 ago 2019 nos cinemas · 3 out 2019 em digital"; none when
  * TMDB has no Brazilian date. */
 export function brazilLine({
@@ -50,8 +53,8 @@ export function brazilLine({
   digital: string | null
 }): string | undefined {
   const dates = [
-    cinema && `${shortDate(cinema)} nos cinemas`,
-    digital && `${shortDate(digital)} em digital`,
+    cinema && `${wholeDate(cinema)} nos cinemas`,
+    digital && `${wholeDate(digital)} em digital`,
   ].filter(Boolean)
   return dates.length ? `No Brasil: ${dates.join(' · ')}` : undefined
 }

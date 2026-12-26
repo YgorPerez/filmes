@@ -26,15 +26,15 @@ const RELEASES = [
 await test('the line of Brazil says the dates it has, and none without one', () => {
   assert.equal(
     brazilLine({ cinema: '2019-08-01', digital: '2019-10-03' }),
-    'No Brasil: 1 ago 2019 nos cinemas · 3 out 2019 em digital',
+    'No Brasil: 1\u00a0ago\u00a02019 nos cinemas · 3\u00a0out\u00a02019 em digital',
   )
   assert.equal(
     brazilLine({ cinema: '2026-12-10', digital: null }),
-    'No Brasil: 10 dez 2026 nos cinemas',
+    'No Brasil: 10\u00a0dez\u00a02026 nos cinemas',
   )
   assert.equal(
     brazilLine({ cinema: null, digital: '2026-12-10' }),
-    'No Brasil: 10 dez 2026 em digital',
+    'No Brasil: 10\u00a0dez\u00a02026 em digital',
   )
   assert.equal(brazilLine({ cinema: null, digital: null }), undefined)
 })

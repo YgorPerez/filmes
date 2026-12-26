@@ -171,7 +171,7 @@ function Filme({
 
 type Play = {
   canvas: {
-    findByText: (text: string) => Promise<HTMLElement>
+    findByText: (text: string | RegExp) => Promise<HTMLElement>
     getByLabelText: (text: string) => HTMLElement
     queryByText: (text: string | RegExp) => HTMLElement | null
     getByRole: (role: string, options?: { name: string }) => HTMLElement
@@ -298,7 +298,7 @@ export const PhoneEstreias = {
   play: async (play: Play) => {
     const { canvas, userEvent } = play
     await sections(play)
-    await canvas.findByText(FILM_PAGE.about.brazil!)
+    await canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
     if (canvas.queryByText('Pré-estreia')) throw new Error('It is open')
     await userEvent.click(button(FOREIGN))
     await canvas.findByText('Pré-estreia')

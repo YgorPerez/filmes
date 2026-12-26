@@ -1,3 +1,4 @@
+import { brazilLine } from '@filmes/finder/release-dates'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
@@ -79,7 +80,7 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
       id: FILM_PAGE.id,
       about: {
         ...ABOUT,
-        brazil: 'No Brasil: 14 jun 2012 nos cinemas · 20 set 2012 em digital',
+        brazil: brazilLine({ cinema: '2012-06-14', digital: '2012-09-20' })!,
         foreignReleases: true,
       },
     },

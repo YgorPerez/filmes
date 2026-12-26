@@ -767,7 +767,7 @@ test('the dates of Brazil are on the page, and the other countries come apart (#
     ((await (await ask('bruno', film)).json()) as TitlePage).about
 
   expect(await about(FICHA_COMPLETA)).toMatchObject({
-    brazil: 'No Brasil: 1 ago 2019 nos cinemas',
+    brazil: 'No Brasil: 1\u00a0ago\u00a02019 nos cinemas',
     foreignReleases: true,
   })
   const releases = [
@@ -789,7 +789,7 @@ test('the dates of Brazil are on the page, and the other countries come apart (#
     log,
   })
   expect(visitor.about).toMatchObject({
-    brazil: 'No Brasil: 1 ago 2019 nos cinemas',
+    brazil: 'No Brasil: 1\u00a0ago\u00a02019 nos cinemas',
     foreignReleases: true,
   })
   expect(await foreignReleases(engine, FICHA_COMPLETA, log)).toEqual(releases)
