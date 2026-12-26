@@ -1295,10 +1295,14 @@ function panelFooter(
   voice: PanelGroup,
   subtitles: PanelGroup,
 ) {
+  // The status over one row of buttons: a window over a card's picture is
+  // short, and the list must show over them.
   if (kind === 'voice' && player.pending && player.selectedSource)
     return (
-      <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-raised px-4 py-3">
-        <span role="status">{player.recovering}</span>
+      <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-raised px-4 py-2 text-caption">
+        <span role="status" className="w-full">
+          {player.recovering}
+        </span>
         {player.endSearch && (
           <button
             type="button"
@@ -1310,7 +1314,7 @@ function panelFooter(
         )}
         <button
           type="button"
-          className={tap + ' min-h-11 px-4 py-2'}
+          className={tap + ' min-h-11 px-2'}
           onClick={() => player.stopRecovery(false)}
         >
           Cancelar

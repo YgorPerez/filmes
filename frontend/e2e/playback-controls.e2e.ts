@@ -586,6 +586,10 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectPhoneBar(row)
   await expect(frame.locator('[data-controls-middle]')).toBeVisible()
   await expectSidePanel(page, info, frame)
+  // Aparência is in Legenda once there is a subtitle.
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
   await expectHeadStays(page)
 
   await row.getByRole('button', { name: 'Tela cheia' }).click()

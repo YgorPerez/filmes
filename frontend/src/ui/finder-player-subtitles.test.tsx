@@ -146,8 +146,9 @@ it.each(golden.cases)('Legenda: $name', (example) => {
   render(<Legenda tracks={example.tracks} languages={example.languages} />)
   expect(title()).toBe('Legenda')
   expect(lines()).toEqual(example.pages.Legenda)
-  const first = words(focused().closest('label')!)?.split(' · ')[0]
-  expect(first).toBe(example.focus ?? first)
+  // With no line to pick, the focus stays on the ×.
+  const first = focused().closest('label')
+  expect(first && words(first)?.split(' · ')[0]).toBe(example.focus)
   const seen = new Set(['Legenda'])
   visit(example, seen)
   expect([...seen]).toEqual(expect.arrayContaining(Object.keys(example.pages)))
