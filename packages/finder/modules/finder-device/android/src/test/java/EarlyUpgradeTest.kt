@@ -333,6 +333,10 @@ class EarlyUpgradeTest {
         plays()
         viewing.quality("4K")
         assertEquals(1, viewing.asked.size)
+        // While a list is still to come, a single file is raced and not asked of the resolver's own step.
+        viewing.lists.single().second(JSONObject().put("sources", JSONArray(files.map { it.n }))
+            .put("sourceDetails", JSONArray(files.map { it.detail() })))
+        idle()
         repeat(2) {
             viewing.stops(2_000)
             viewing.watch(1)
@@ -340,6 +344,7 @@ class EarlyUpgradeTest {
         assertEquals(fourK.url, viewing.player().url)
         fails()
         // The other 4K goes before the 1080p it came from.
+        assertEquals(2, viewing.asked.size)
         val asked = viewing.asked.last()
         assertEquals(2160, asked.getInt("exactQuality"))
         assertEquals("""["${fourK.id}"]""", asked.getJSONArray("failedFiles").toString())
