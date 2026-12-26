@@ -4,7 +4,12 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
-import { withReleases, withSimilar, withVideos } from './similar.fixture'
+import {
+  withOtherTitles,
+  withReleases,
+  withSimilar,
+  withVideos,
+} from './similar.fixture'
 import { FILM_PAGE, playable } from './title-samples.fixture'
 
 // `/filme/$id`, a film's page (#472) as a Dono reads it in the app shell:
@@ -110,6 +115,31 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
   },
 }
 
+/** Its names in other countries (#3815), closed: one row a title, and one in
+ * another script reads in its own direction. */
+export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
+  args: {
+    view: { id: FILM_PAGE.id, about: { ...ABOUT, otherTitles: true } },
+  },
+  decorators: [withOtherTitles(FILM_PAGE.id)],
+  play: async ({ canvas, userEvent }) => {
+    const fold = canvas.getByText('Outros títulos')
+    await expect(canvas.queryByText('Der Sandleuchtturm')).not.toBeVisible()
+    await userEvent.click(fold)
+    await expect(canvas.getByText('Der Sandleuchtturm')).toBeVisible()
+    await expect(canvas.getByText('Alemanha, Áustria, Suíça')).toBeVisible()
+    const arabic = canvas.getByText('منارة الرمال (الجزء 1)')
+    await expect(arabic).toHaveAttribute('lang', 'ar')
+    await expect(getComputedStyle(arabic).direction).toBe('rtl')
+    // It starts at the row's left, where the others do.
+    await expect(arabic.getBoundingClientRect().left).toBe(
+      canvas.getByText('Der Sandleuchtturm').getBoundingClientRect().left,
+    )
+    await expect(canvas.getByText('Zandvuurtoren')).not.toHaveAttribute('lang')
+    await expect(canvas.getByText('País não informado')).toBeVisible()
+  },
+}
+
 /** Its other videos (#3838), closed: nothing of YouTube is asked for until
  * she taps one, which a story never does. */
 export const Videos: StoryObj<typeof FilmScreen> = {
@@ -131,12 +161,14 @@ export const Videos: StoryObj<typeof FilmScreen> = {
   },
 }
 
-/** TMDB has no date of it: the page says nothing of releases. */
-export const SemEstreias: StoryObj<typeof FilmScreen> = {
+/** TMDB has no date of it: the page says nothing of releases, and
+ * nothing of other names (#3815) where IMDb has none. */
+export const SemEstreiasNemTitulos: StoryObj<typeof FilmScreen> = {
   args: { view: { id: FILM_PAGE.id, about: ABOUT } },
   play: async ({ canvas }) => {
     await expect(canvas.queryByText(/No Brasil/)).toBeNull()
     await expect(canvas.queryByText('Estreias em outros países')).toBeNull()
+    await expect(canvas.queryByText('Outros títulos')).toBeNull()
     await expect(canvas.queryByText('Vídeos')).toBeNull()
   },
 }

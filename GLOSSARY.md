@@ -580,6 +580,9 @@ Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas 
 **Estreias** [film releases, `FilmReleases`, `filmReleases`]:
 Os dias em que um filme estreia: no Brasil, nos cinemas e em digital, e em cada outro país, por tipo (pré-estreia, limitada, cinema, digital, física, TV), com a classificação daquele país. As datas são do TMDB, e a do Brasil nos cinemas é a mesma do Lançamento. Uma Série de TV não tem (#3812).
 
+**Outros títulos** [other titles, `OtherTitle`, `otherTitles`]:
+Os títulos de um filme ou de uma Série de TV nos outros países, do `title.akas` do IMDb, cada um com os países que o usam. O Título brasileiro e o original não entram (#3815).
+
 **Vídeos** [other videos, `OtherVideos`, `otherVideos`]:
 Os vídeos oficiais de um filme ou de uma Série de TV no TMDB, além do trailer da página: outros trailers, teasers, cenas, bastidores. Cada um tem o nome, o tipo e o idioma, português ou inglês (#3838).
 

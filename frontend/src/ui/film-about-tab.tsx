@@ -12,6 +12,7 @@ import { FilmViewDetails } from './film-details'
 import { WhyLines } from './film-reasons'
 import { fichaOf, hasWhy } from './film-sections'
 import { FilmReleases } from './film-releases'
+import { FilmOtherTitles } from './film-other-titles'
 import { FilmVideos } from './film-videos'
 import { FilmSocial, FriendsWatched } from './film-social'
 
@@ -60,6 +61,7 @@ export function FilmAboutTab({
           {full && around}
           <FilmViewDetails details={fichaOf(page)} />
           {view?.about.foreignReleases && <FilmReleases film={page.id} />}
+          {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
           {page.otherVideos && <FilmVideos film={page.id} />}
           <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
           <OtherRelease page={page} />

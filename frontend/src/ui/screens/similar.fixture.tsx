@@ -1,9 +1,11 @@
 import type { FilmPage } from '@filmes/engine'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
+import { MANY_TITLES } from '../../../../packages/finder/story-other-titles'
 import { MANY_VIDEOS } from '../../../../packages/finder/story-other-videos'
 import { MANY_RELEASES } from '../../../../packages/finder/story-releases'
 import { releasesQuery } from '../film-releases-query'
+import { otherTitlesQuery } from '../other-titles-query'
 import { otherVideosQuery } from '../other-videos-query'
 import { similarQuery, similarThemesQuery } from '../similar-titles'
 import { SAMPLE_CARDS } from './title-samples.fixture'
@@ -60,6 +62,17 @@ export const withReleases = (film: string) =>
     const client = useQueryClient()
     useState(() =>
       client.setQueryData(releasesQuery(film).queryKey, [...MANY_RELEASES]),
+    )
+    return <Story />
+  }
+
+/** A decorator: the names of `film` in other countries are read already
+ * (#3815). */
+export const withOtherTitles = (film: string) =>
+  function OtherTitles(Story: () => ReactNode) {
+    const client = useQueryClient()
+    useState(() =>
+      client.setQueryData(otherTitlesQuery(film).queryKey, [...MANY_TITLES]),
     )
     return <Story />
   }

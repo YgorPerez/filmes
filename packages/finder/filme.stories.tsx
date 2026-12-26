@@ -311,6 +311,7 @@ export const PhoneParecidosPorTema = {
 }
 
 const FOREIGN = 'Estreias em outros países'
+const NAMES = 'Outros títulos'
 
 /** Estreias em outros países (#3812), closed until she opens it: by type and
  * date, or by country. */
@@ -384,14 +385,40 @@ function failsOnce() {
   }
 }
 
+/** Outros títulos (#3815), closed until she opens it. */
+export const PhoneOutrosTitulos = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    const { canvas, userEvent } = play
+    await sections(play)
+    if (canvas.queryByText('Der Sandleuchtturm')) throw new Error('It is open')
+    await userEvent.click(button(NAMES))
+    await canvas.findByText('Der Sandleuchtturm')
+    await canvas.findByText('Alemanha, Áustria, Suíça')
+    const arabic = await canvas.findByText('منارة الرمال (الجزء 1)')
+    if (getComputedStyle(arabic).direction !== 'rtl')
+      throw new Error('The Arabic title does not read from the right')
+    const german = await canvas.findByText('Der Sandleuchtturm')
+    if (
+      arabic.getBoundingClientRect().left !==
+      german.getBoundingClientRect().left
+    )
+      throw new Error('The Arabic title is away from its countries')
+    button(NAMES).scrollIntoView()
+  },
+}
+
 const {
   brazil: _dates,
   foreignReleases: _others,
+  otherTitles: _names,
   otherVideos: _videos,
   ...undated
 } = FILM_PAGE.about
 
-/** TMDB has no date of it, nor other videos (#3838). */
+/** TMDB has no date of it, nor other videos (#3838), nor IMDb
+ * another name (#3815). */
 export const PhoneNoDates = {
   ...phone,
   render: () => (
@@ -405,9 +432,10 @@ export const PhoneNoDates = {
     if (
       play.canvas.queryByText(/No Brasil/) ||
       play.canvas.queryByText(FOREIGN) ||
+      play.canvas.queryByText(NAMES) ||
       play.canvas.queryByText(VIDEOS)
     )
-      throw new Error('It has dates or videos')
+      throw new Error('It has dates, names or videos')
   },
 }
 
@@ -601,7 +629,7 @@ export const TV = {
     readable(play.canvasElement)
     // Brazil's dates alone (#3812).
     await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
-    if (play.canvas.queryByText(FOREIGN))
+    if (play.canvas.queryByText(FOREIGN) || play.canvas.queryByText(NAMES))
       throw new Error('The TV lists the other countries')
     // The trailer alone (#3838).
     if (play.canvas.queryByText(VIDEOS))

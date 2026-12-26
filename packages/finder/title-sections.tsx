@@ -32,6 +32,7 @@ import {
 import { TitleScroll } from './title-scroll'
 import { OtherVideos, type OtherVideosClient } from './title-other-videos'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
+import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
 import {
   SimilarTitles,
   useSimilarTitles,
@@ -62,7 +63,8 @@ const small = 'text-caption text-fg-2'
 type TitleClient = ActionClient &
   OtherVideosClient &
   SimilarClient &
-  ReleasesClient & {
+  ReleasesClient &
+  OtherTitlesClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -252,7 +254,7 @@ export function TitleSections({
             television={television}
             open={open}
             unfolded={unfolded}
-            releases={{ client, person, film }}
+            reads={{ client, person, film }}
           />
         )
       case 'cast':
@@ -342,16 +344,17 @@ function AboutPart({
   television,
   open,
   unfolded,
-  releases,
+  reads,
 }: {
   synopsis?: string | null
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
   unfolded: Unfolded
-  /** What reads the dates in other countries, and the videos. */
-  releases: {
-    client: ReleasesClient & OtherVideosClient
+  /** What reads the closed lists: the dates and the names in other
+   * countries, and the videos. */
+  reads: {
+    client: ReleasesClient & OtherTitlesClient & OtherVideosClient
     person: string
     film: string
   }
@@ -401,14 +404,21 @@ function AboutPart({
           <Ficha page={page} television={television} unfolded={unfolded} />
           {!television && page.about.foreignReleases && (
             <ForeignReleases
-              {...releases}
+              {...reads}
               open={unfolded.has('releases')}
               turn={() => unfolded.turn('releases')}
             />
           )}
+          {!television && page.about.otherTitles && (
+            <OtherTitles
+              {...reads}
+              open={unfolded.has('titles')}
+              turn={() => unfolded.turn('titles')}
+            />
+          )}
           {!television && page.about.otherVideos && (
             <OtherVideos
-              {...releases}
+              {...reads}
               open={unfolded.has('videos')}
               turn={() => unfolded.turn('videos')}
             />

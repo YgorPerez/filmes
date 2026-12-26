@@ -335,6 +335,7 @@ import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
 import {
   appForeignReleases,
+  appOtherTitles,
   appOtherVideos,
   appSimilarThemes,
   appSimilarTitles,
@@ -4414,11 +4415,13 @@ const PLAY: Readonly<Record<string, Play>> = {
         ? appSimilarTitles
         : body.part === 'themes'
           ? appSimilarThemes
-          : body.part === 'videos'
-            ? appOtherVideos
-            : body.part === 'releases'
-              ? appForeignReleases
-              : appTitle
+          : body.part === 'releases'
+            ? appForeignReleases
+            : body.part === 'titles'
+              ? appOtherTitles
+              : body.part === 'videos'
+                ? appOtherVideos
+                : appTitle
     return read(engine, token, asked, logEngineError, result)
   },
   acao: async (engine, token, body) => {
