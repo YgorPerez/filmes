@@ -3534,10 +3534,10 @@ open class ViewingActivity : Activity() {
             fellBack = false
             return notices.forEach(::tell)
         }
-        val left = change.left.takeIf { !chosenSource }
-        if (chosenSource || fellBack && left != null || switched) {
+        val replaced = change.left.takeIf { !chosenSource }
+        if (chosenSource || fellBack && replaced != null || switched) {
             val label = sourceLabel(source.data.optJSONArray("sourceDetails"), source.next) ?: sourceNumber(source.next)
-            tell(switchNotice(Switch.Source(label, left)))
+            tell(switchNotice(Switch.Source(label, replaced)))
         }
         chosenSource = false
         fellBack = false
