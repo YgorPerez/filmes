@@ -5,6 +5,7 @@ import {
   useState,
   type ChangeEvent,
   type ComponentProps,
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
 } from 'react'
@@ -290,12 +291,17 @@ const PANEL_ICONS: Record<PanelName | List['icon'], ReactNode> = {
   ),
 }
 
+/** Six buttons that do not fit in one row make two of three. */
+const THREE = { flexBasis: 'calc((25rem - 100%) * 999)', maxWidth: '33.3%' }
+
 /** What opens a panel: the player's icon over its name. */
 const PanelButton = ({
   icon,
   label,
   press,
+  style,
 }: {
+  style?: CSSProperties
   icon: keyof typeof PANEL_ICONS
   label: string
   press: () => void
@@ -303,6 +309,7 @@ const PanelButton = ({
   <button
     type="button"
     aria-haspopup="dialog"
+    style={style}
     onClick={press}
     className={cx(
       FOCUS,
@@ -337,6 +344,7 @@ function Panels({
             icon={name}
             label={label}
             press={() => panel.open(name)}
+            style={ask.length > 5 ? THREE : undefined}
           />
         ))}
         {lists.map(({ icon, label }) => (

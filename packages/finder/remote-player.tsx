@@ -2,7 +2,7 @@
 // what the TV plays, and the controls of the phone's own player
 // (`PlayerControls.kt`), with its icons, in reach of the thumb.
 import { useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { asset } from './asset'
 import { cn } from './cn'
 import { RING } from './focus-ring'
@@ -219,16 +219,26 @@ function PanelButton({
   icon,
   label,
   press,
-}: Pick<List, 'label'> & { icon: PlayerIcon; press: () => void }) {
+  third = false,
+}: Pick<List, 'label'> & {
+  icon: PlayerIcon
+  press: () => void
+  /** Three in a row. */
+  third?: boolean
+}) {
+  const { fontScale } = useWindowDimensions()
   return (
     <Pressable
       role="button"
       accessibilityLabel={label}
       onPress={press}
-      className={
-        'min-h-14 min-w-16 grow basis-0 items-center justify-center gap-0.5 rounded-md active:bg-fg/10 ' +
-        RING
-      }
+      // The system's large text puts fewer in a row, with their whole names.
+      style={{ minWidth: 64 * fontScale }}
+      className={cn(
+        'min-h-14 grow items-center justify-center gap-0.5 rounded-md active:bg-fg/10',
+        third ? 'basis-1/3' : 'basis-0',
+        RING,
+      )}
     >
       <Drawing name={icon} />
       <Text variant="small" className="text-fg" numberOfLines={1}>
@@ -262,6 +272,8 @@ function Panels({
           icon={PANEL_ICONS[name]}
           label={label}
           press={() => panel.open(name)}
+          // Six do not fit in one row of a phone held up.
+          third={ask.length > 5 && !beside}
         />
       ))}
       {lists.map(({ icon, label }) => (
