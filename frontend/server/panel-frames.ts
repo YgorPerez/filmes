@@ -1,4 +1,5 @@
 import type {
+  PanelFact,
   PanelRow,
   PanelSection,
   PanelSlider,
@@ -22,7 +23,8 @@ export const tooLong = (length: number, fromTv: boolean, type?: unknown) =>
   length > (fromTv && type === 'panel' ? PANEL_LIMIT : FRAME_LIMIT)
 
 const SECTIONS = 20
-const ROWS = 300
+/** A season of a soap opera has hundreds of episodes. */
+const ROWS = 1000
 
 const text =
   (most: number): Shape<string> =>
@@ -30,6 +32,8 @@ const text =
     typeof value === 'string' ? value.slice(0, most) : undefined
 const words = text(300)
 const short = text(60)
+/** A synopsis is one line. */
+const long = text(4000)
 const whole: Shape<number> = (value) =>
   Number.isSafeInteger(value) ? Number(value) : undefined
 const count: Shape<number> = (value) =>
@@ -38,6 +42,10 @@ const count: Shape<number> = (value) =>
 const yes: Shape<true> = (value) => value === true || undefined
 const named: Shape<string> = (value) =>
   typeof value === 'string' && /^[a-z]{1,20}$/.test(value) ? value : undefined
+const oneOf =
+  <T extends string>(...all: T[]): Shape<T> =>
+  (value) =>
+    all.find((each) => each === value)
 const address: Shape<string> = (value) =>
   typeof value === 'string' && /^https:\/\/\S{1,300}$/.test(value)
     ? value
@@ -79,17 +87,20 @@ const mark = record<NonNullable<PanelRow['mark']>>(
         : undefined) as Shape<NonNullable<PanelRow['mark']>['flag']>,
   },
 )
-const card = record<NonNullable<PanelRow['card']>>(
-  { quality: short, languages: list(mark, 3), notes: list(short, 3) },
-  {
-    hdr: short as Shape<NonNullable<PanelRow['card']>['hdr']>,
-    size: short,
-    more: count,
-    guessed: yes,
-    dubbed: yes,
-    channels: short,
-  },
-)
+const drawn = {
+  quality: short,
+  languages: list(mark, 3),
+  notes: list(short, 3),
+}
+const drawnToo = {
+  hdr: short as Shape<NonNullable<PanelRow['card']>['hdr']>,
+  size: short,
+  more: count,
+  guessed: yes,
+  dubbed: yes,
+  channels: short,
+}
+const card = record<NonNullable<PanelRow['card']>>(drawn, drawnToo)
 const row = record<PanelRow>(
   { row: count, label: words },
   {
@@ -118,10 +129,25 @@ const slider = record<PanelSlider>({
   value: whole,
   said: short,
 })
+const fact = record<PanelFact>(
+  { value: long },
+  {
+    label: words,
+    notes: list(words, 10),
+    kind: oneOf('title', 'subtitle', 'quiet', 'file'),
+    marked: count,
+    seal: oneOf('L', '10', '12', '14', '16', '18'),
+  },
+)
 const section = record<PanelSection>(
   { title: words },
   {
     note: words,
+    facts: list(fact, 60),
+    card: record<NonNullable<PanelSection['card']>>(
+      { ...drawn, spoken: words },
+      drawnToo,
+    ),
     rows,
     stepper,
     slider,
@@ -148,6 +174,12 @@ export function panelFrame(m: Frame) {
   const frame = m.closed === true ? closed(m) : shown(m)
   return frame && { type: 'panel', ...frame }
 }
+
+/** The mark the TV's player offers to skip. */
+export const skipOffer = record<{ label: string; to: number }>({
+  label: short,
+  to: count,
+})
 
 /** A step at most as long as one the remote holds for. */
 const steps: Shape<number> = (value) =>

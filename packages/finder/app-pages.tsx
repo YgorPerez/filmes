@@ -67,7 +67,7 @@ const views: Views = {
     <PersonalPage {...pages.personal} screen={screen} />
   ),
   connect: (pages) => <ConnectPage {...pages.connect} />,
-  remote: (pages) => <RemotePage {...pages.remote} />,
+  remote: (pages, screen) => <RemotePage {...pages.remote} screen={screen} />,
   social: (pages, screen) => <SocialPage {...pages.social} screen={screen} />,
   import: (pages, screen) => (
     <ImportPage {...pages.importing} screen={screen} />

@@ -10,6 +10,8 @@ import {
   remoteKeys,
   remoteNow,
   shownFace,
+  skipStep,
+  titlePage,
   volumeNote,
 } from './remote-control.ts'
 import { remoteLink } from './remote-link.ts'
@@ -270,4 +272,33 @@ void test('an episode is known by its code, and by its name once it is read', ()
   assert.equal(episodeOf(state, []), 'T1E2')
   assert.equal(episodeOf(state), 'T1E2')
   assert.equal(episodeOf(playing, episodes), undefined)
+})
+
+void test('a mark is skipped while the TV offers it, to where the TV says it ends', () => {
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const state = { ...playing, skip: { label: 'Pular abertura', to: 30000 } }
+  remote.receive(state)
+  const skip = skipStep(state, remote)
+  assert.equal(skip?.label, 'Pular abertura')
+  skip?.run()
+  assert.deepEqual(sent, [{ type: 'seek', position: 30000, nonce: 'a' }])
+  assert.equal(skipStep(playing, remote), undefined)
+  assert.equal(skipStep({ ...state, countdown: true }, remote), undefined)
+})
+
+void test('the page of what plays opens on its episode, once this device read the title', () => {
+  const title = { title: 'Estação Norte' }
+  assert.deepEqual(titlePage(playing, title), {
+    id: 'tt9000102',
+    show: false,
+    code: undefined,
+  })
+  const episode = { ...playing, episodeId: 'tt9050713', season: 2, episode: 1 }
+  assert.deepEqual(titlePage(episode, title), {
+    id: 'tt9000102',
+    show: true,
+    code: 'T2E1',
+  })
+  assert.equal(titlePage(episode), undefined)
 })

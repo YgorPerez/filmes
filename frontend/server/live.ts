@@ -6,7 +6,7 @@ import { serverFetch } from 'nitro/app'
 import { attemptLimit } from '#/platform/attempt-limit'
 import { onAccessChange } from './access-changes'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
-import { panelAsk, panelFrame, tooLong } from './panel-frames'
+import { panelAsk, panelFrame, skipOffer, tooLong } from './panel-frames'
 import {
   choiceNames,
   isInput,
@@ -286,6 +286,7 @@ function playbackOptions(m: Frame) {
     sourceNames: choiceNames(m.sourceNames),
     audioNames: choiceNames(m.audioNames),
     subtitleNames: choiceNames(m.subtitleNames),
+    skip: skipOffer(m.skip),
     selectedAudio: sourceNumber(m.selectedAudio),
     selectedSubtitles: integer(m.selectedSubtitles)
       ? m.selectedSubtitles

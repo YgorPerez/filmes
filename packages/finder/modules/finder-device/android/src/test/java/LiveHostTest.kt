@@ -86,7 +86,7 @@ class LiveHostTest {
         first.listener.onOpen(first, okhttp3.Response.Builder().request(Request.Builder().url("$ORIGIN/").build())
             .protocol(okhttp3.Protocol.HTTP_1_1).code(101).message("").build())
         later()
-        assertEquals("""{"type":"open","household":"home","accepts":["place","voice","subtitles","quality"]}""", first.sent.single().toString())
+        assertEquals("""{"type":"open","household":"home","accepts":["place","voice","subtitles","quality","episodes","details","options"]}""", first.sent.single().toString())
         server("""{"type":"opened","id":"tv",${phones(false)}}""")
         assertEquals(listOf(Remote("p1", "Celular da Iara", false)), host.remotes)
         host.onScreen(false)

@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The player's panels open in the phones' remotes (#3765), each with the pages its phone went into, as [PlayerPanel]
+ * The player's panels open in the phones' remotes (#3765, #3766), each with the pages its phone went into, as [PlayerPanel]
  * keeps its own. The rows are the ones the TV would draw, and nothing opens on it. `packages/finder/remote-panels.ts`
  * describes the frames. Main thread only.
  */
@@ -18,6 +18,8 @@ internal class RemotePanels(
     class Source(val title: String, val content: () -> List<PanelSection>)
 
     private class Open(val name: String) {
+        /** Kept while it is open: Episódios has its own Temporada in each phone. */
+        var first: Source? = null
         val pages = ArrayDeque<PanelPage>()
         /** The numbers the phone has are good for the rows of this [meaning]. */
         var sample = 0L
@@ -59,8 +61,10 @@ internal class RemotePanels(
     /** What the player shows changed: each phone hears its panel again, when it is another. */
     fun follow() = open.toList().forEach { (phone, now) -> tell(phone, now) }
 
-    /** Another source plays: the pages, which are about the one before, give way to the first. */
-    fun first() = open.values.forEach { now -> if (now.pages.lastOrNull()?.title != APPEARANCE) now.pages.clear() }
+    /** Another source plays: the pages about the one before give way to the first. */
+    fun first() = open.values.forEach { now ->
+        if (now.name in OF_THE_SOURCE && now.pages.lastOrNull()?.title != APPEARANCE) now.pages.clear()
+    }
 
     /** The player closes its panel, and so the ones of the phones. */
     fun close() = open.keys.toList().forEach(::close)
@@ -91,7 +95,8 @@ internal class RemotePanels(
 
     /** The rows there are now: of the last page that still has some, as the player's panel leaves an empty one. */
     private fun read(now: Open): Shown? {
-        val first = panel(now.name) ?: return null
+        val there = panel(now.name) ?: return null
+        val first = now.first ?: there.also { now.first = it }
         while (true) {
             val page = now.pages.lastOrNull()
             val sections = page?.content?.invoke() ?: first.content()
@@ -123,7 +128,9 @@ internal class RemotePanels(
             .put("spoken", choice.page?.spoken ?: choice.language?.label ?: "${choice.label}, procurar uma fonte".takeIf { choice.unsure })
             .put("mark", choice.language?.mark?.let(::mark)).put("card", choice.card?.let(::card))
         fun rows(choices: List<PanelChoice>) = choices.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(::row)) }
-        return JSONObject().put("title", section.title).put("note", section.note).put("rows", rows(section.choices))
+        return JSONObject().put("title", section.title).put("note", section.note)
+            .put("facts", section.facts.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(::fact)) })
+            .put("card", section.card?.let { card(it).put("spoken", it.spoken) }).put("rows", rows(section.choices))
             .put("slider", section.ruler?.let { ruler ->
                 JSONObject().put("row", number(ruler.name) { frame ->
                     if (!frame.has("value")) return@number
@@ -143,6 +150,12 @@ internal class RemotePanels(
                     .put("lessSpoken", stepper.lessSpoken).put("moreSpoken", stepper.moreSpoken).said("holds", stepper.read != null)
             }).put("credit", section.credit?.let { JSONObject().put("text", it.text).put("url", it.url) })
     }
+
+    /** A line of Detalhes. `marked`: how much of the value, from its start, is in the mark's ink. */
+    private fun fact(fact: PanelFact) = JSONObject().put("value", fact.value).put("label", fact.label)
+        .put("notes", fact.notes.takeIf { it.isNotEmpty() }?.let(::JSONArray))
+        .put("kind", fact.kind.takeIf { it != PanelFact.Kind.BODY }?.name?.lowercase())
+        .put("marked", fact.mark?.let { it.last + 1 }).put("seal", fact.seal)
 
     private fun mark(mark: LanguageMark) = JSONObject().put("code", mark.code).put("flag", mark.flag)
 
@@ -167,6 +180,8 @@ internal class RemotePanels(
         /** What `frontend/server/panel-frames.ts` takes, with room to spare. */
         private const val LIMIT = 60_000
         /** The panels a remote may open, by the names of `remote-panels.ts`, in the player's order. */
-        val NAMES = listOf("voice", "subtitles", "quality")
+        val NAMES = listOf("voice", "subtitles", "quality", "episodes", "details", "options")
+        /** Those whose pages list what one source has. */
+        private val OF_THE_SOURCE = setOf("voice", "subtitles", "quality")
     }
 }

@@ -523,10 +523,87 @@ test('a panel can be long, a row that says nothing known is left out, and no oth
   expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
 })
 
+test('Detalhes goes with all it says, and a page of every episode', async () => {
+  const { tv, phone } = await controlled()
+  const synopsis = 'Uma plataforma vazia. '.repeat(40)
+  const details = {
+    type: 'panel',
+    name: 'details',
+    sample: 1,
+    title: 'Detalhes',
+    sections: [
+      {
+        title: 'Filme',
+        facts: [
+          { value: 'Estação Norte', kind: 'title' },
+          { value: '2015', kind: 'quiet', seal: '14' },
+          { value: synopsis },
+          { value: 'Nota prevista: 4 de 5 estrelas · IMDb 7,5', marked: 30 },
+          { value: 'Fonte 2', label: 'Fonte', notes: ['no lugar de outra'] },
+        ],
+      },
+      {
+        title: 'Em reprodução',
+        card: {
+          quality: '1080p',
+          languages: [{ code: 'EN', flag: 'US' }],
+          notes: [],
+          spoken: '1080p, áudio em inglês',
+        },
+      },
+    ],
+  }
+  tv.say({ ...details, controller: 'celular' })
+  expect(await phone.next('panel')).toEqual(details)
+  const odd = { value: 'a', kind: 'huge', seal: '21', marked: -1, link: 'x' }
+  tv.say({
+    ...details,
+    sections: [{ title: 'Filme', facts: [odd, { label: 'Direção' }] }],
+    controller: 'celular',
+  })
+  expect((await phone.next('panel')).sections).toEqual([
+    { title: 'Filme', facts: [{ value: 'a' }] },
+  ])
+  const rows = Array.from({ length: 700 }, (_, row) => ({
+    row,
+    label: `T1E${row + 1}`,
+  }))
+  tv.say({
+    ...details,
+    sections: [{ title: 'Episódios', rows }],
+    controller: 'celular',
+  })
+  expect((await phone.next('panel')).sections).toEqual([
+    { title: 'Episódios', rows },
+  ])
+  tv.leave()
+  phone.leave()
+})
+
 test('a panel over the limit closes the TV', async () => {
   const { tv, phone } = await controlled()
   tv.say({ ...panel, more: 'x'.repeat(70_000) })
   expect(await tv.closed()).toBe(LIVE_CLOSE.revoked)
+  phone.leave()
+})
+
+test('the state says the mark the player offers to skip, and where it ends', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  const state = {
+    type: 'state',
+    film: 'tt9000102',
+    playing: true,
+    position: 0,
+    duration: 60000,
+    generation: 1,
+  }
+  const skip = { label: 'Pular abertura', to: 30000 }
+  tv.say({ ...state, sample: 1, skip: { ...skip, more: 1 } })
+  expect((await phone.next('state')).skip).toEqual(skip)
+  tv.say({ ...state, sample: 2, skip: { ...skip, to: -1 } })
+  expect(await phone.next('state')).not.toHaveProperty('skip')
+  tv.leave()
   phone.leave()
 })
 

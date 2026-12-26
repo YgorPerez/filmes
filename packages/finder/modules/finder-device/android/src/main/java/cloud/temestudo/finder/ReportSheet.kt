@@ -97,23 +97,23 @@ internal class ReportSheet(
         visibility = View.GONE
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
     }
-    private val send = button("Enviar", true, ::go).apply { isEnabled = false }
+    private val send = button(ReportWords.SEND, true, ::go).apply { isEnabled = false }
     private val scroll = ScrollView(host).apply { isVerticalScrollBarEnabled = tv }
 
     init {
         val content = column().apply { setPadding(dp(20), dp(4), dp(20), dp(12)) }
-        content.addView(line("Mande o que está acontecendo agora, para a gente repetir e consertar."))
+        content.addView(line(ReportWords.LEAD))
         hers.addView(line("O que aconteceu?", R.color.finder_fg).apply { labelFor = words.id })
         hers.addView(words, spaced(6))
         hers.addView(picture, LinearLayout.LayoutParams(-2, -2).apply { topMargin = scroll.dp(12) })
         if (problem.picture && Build.VERSION.SDK_INT >= 26)
             hers.addView(attach, LinearLayout.LayoutParams(-2, content.dp(48)).apply { topMargin = content.dp(12) })
         content.addView(hers, spaced(16))
-        content.addView(line("O que vai junto", R.color.finder_fg, R.dimen.finder_text_title_s, "archivo-strong"), spaced(20))
+        content.addView(line(ReportWords.GOES, R.color.finder_fg, R.dimen.finder_text_title_s, "archivo-strong"), spaced(20))
         content.addView(facts(whatGoes(problem.report, problem.title)), spaced(8))
         more()?.let { more ->
             more.visibility = View.GONE
-            content.addView(button("Arquivo e últimos passos") {
+            content.addView(button(ReportWords.MORE) {
                 more.visibility = if (more.visibility == View.GONE) View.VISIBLE else View.GONE
             }, LinearLayout.LayoutParams(-2, content.dp(48)).apply { topMargin = content.dp(12) })
             content.addView(more, spaced(12))
@@ -132,8 +132,7 @@ internal class ReportSheet(
         answer({ runCatching { reports.words(problem.bearer(), problem.people) }.getOrDefault(false) }) { takes ->
             val writes = takes && !problem.child
             hers.visibility = if (writes) View.VISIBLE else View.GONE
-            kept.text = if (writes) "Vai com a sua Conta, se você entrou com uma. Só a administração lê, e some em 30 dias."
-                else "Vai sem nome. Só a administração lê, e some em 30 dias."
+            kept.text = if (writes) ReportWords.HERS else ReportWords.NAMELESS
             send.isEnabled = true
             if (tv) send.requestFocus()
         }
@@ -149,23 +148,22 @@ internal class ReportSheet(
         if (busy) return
         busy = true
         problems.visibility = View.GONE
-        send.text = "Enviando…"
+        send.text = ReportWords.SENDING
         val writes = hers.visibility == View.VISIBLE
         val text = if (writes) words.text.trim().toString().ifEmpty { null } else null
         val image = image?.takeIf { writes }
         answer({ runCatching { reports.ask(problem.bearer(), problem.people, problem.report, text, image) }.getOrDefault(0) }) { status ->
             busy = false
             if (status == 204) return@answer sent()
-            send.text = "Enviar"
-            problems.text = if (status == 429) "Você já mandou vários agora há pouco. Tente de novo mais tarde."
-                else "Não deu para enviar. Confira a conexão e tente de novo."
+            send.text = ReportWords.SEND
+            problems.text = ReportWords.refused(status)
             problems.visibility = View.VISIBLE
         }
     }
 
     private fun sent() {
         val close = button("Fechar", true, ::dismiss)
-        frame(line("Problema enviado. Obrigado!", R.color.finder_ok).apply {
+        frame(line(ReportWords.SENT, R.color.finder_ok).apply {
             setPadding(dp(20), dp(8), dp(20), dp(16))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }, close)

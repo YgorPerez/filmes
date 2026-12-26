@@ -33,12 +33,45 @@ class RemotePanelsTest {
     private var version = 1
     private val sent = mutableListOf<JSONObject>()
     private var quality: List<PanelChoice> = emptyList()
-    private val panels = RemotePanels({ name ->
+    private var speed = 1f
+    private val volume = TitleVolume()
+    private val film = FilmFacts("Estação Norte", 2015, ageRating = "14", score = Score(true, "9"), directors = listOf("Lia Prado"))
+    private var nowPlaying = NowPlaying(SourceDetail(2, 1080, release = "Estacao.Norte.S01E02.mkv", audio = listOf("en")), Listener(listOf("en")))
+
+    /** Two seasons, each phone at its own. */
+    private fun seasons(): RemotePanels.Source {
+        var season = 1
+        return RemotePanels.Source("Episódios") {
+            listOf(PanelSection("season", "Episódios", stepper = PanelStepper("Temporada $season", "‹", "›", { season-- }, { season++ })),
+                PanelSection("episodes", "Episódios", listOf(PanelChoice("T${season}E1", season == 1) {}, PanelChoice("T${season}E2", false, enabled = false) {})))
+        }
+    }
+
+    /** What went out as a report, and what the server answers to it. */
+    private val reported = mutableListOf<JSONObject>()
+    private var answer = 204
+    private val waiting = ArrayDeque<Runnable>()
+    private val report by lazy {
+        RemoteReport(Problem(JSONObject("""{"operation":"playback","code":"reported","film":"tt9000101","file":{"name":"Estacao.mkv"},
+            "steps":[{"ago":1500,"step":"start"}]}"""), "Estação Norte", listOf("iara")) { "token" },
+            waiting::add, { true }, { problem -> reported += problem.report; answer }) { panels.follow() }
+    }
+    private fun work() {
+        while (waiting.isNotEmpty()) waiting.removeFirst().run()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private val panels: RemotePanels = RemotePanels({ name ->
         when (name) {
             "subtitles" -> RemotePanels.Source("Legenda") {
                 trackSections(media, playback, look = { appearanceRow(look, false, {}) { look = it } }) {}.filter { it.key != "audio" }
             }
             "quality" -> RemotePanels.Source("Qualidade") { listOf(PanelSection("quality", "Qualidade", quality)) }
+            "episodes" -> seasons()
+            "details" -> RemotePanels.Source("Detalhes") { detailsPanel(film, "T1E2 · Plataforma 2") { nowPlaying } }
+            "options" -> RemotePanels.Source("Opções") {
+                remoteOptions({ speedSection(speed) { speed = it } }, picture = null, volume = volume, report = { report })
+            }
             else -> null
         }
     }, { version }, { sent.add(JSONObject(it.toString())) })
@@ -52,8 +85,10 @@ class RemotePanelsTest {
     private fun JSONObject.rows() = getJSONArray("sections").objects().flatMap { it.optJSONArray("rows")?.objects().orEmpty() }
     private fun JSONObject.labels() = rows().map { it.getString("label") }
     private fun take(row: Int, sample: Long = sent.last().getLong("sample"), more: JSONObject.() -> Unit = {}) =
-        ask("take") { put("sample", sample).put("row", row).more() }
+        ask("take", sent.last().getString("name")) { put("sample", sample).put("row", row).more() }
     private fun take(label: String) = take(sent.last().rows().single { it.getString("label") == label }.getInt("row"))
+    private fun back() = ask("back", sent.last().getString("name")) { put("sample", sent.last().getLong("sample")) }
+    private fun sections() = sent.last().getJSONArray("sections").objects()
 
     /** [counts] subtitles of each language, the one of the number [on] selected. */
     private fun subtitles(vararg counts: Pair<String, Int>, on: Int? = null) {
@@ -197,5 +232,103 @@ class RemotePanelsTest {
         ask("open", "quality")
         assertTrue(sent.last().toString().length <= 60_000)
         assertTrue(sent.last().rows().size > 100)
+    }
+
+    @Test fun eachPhoneLooksAtItsOwnSeason() {
+        ask("open", "episodes")
+        ask("open", "episodes", "p2")
+        val sample = sent.first().getLong("sample")
+        ask("take", "episodes") { put("sample", sample).put("row", 0).put("by", 1) }
+        assertEquals("p1", sent.last().getString("controller"))
+        fun season() = sections().first().getJSONObject("stepper").getString("value")
+        assertEquals("Temporada 2", season())
+        assertEquals(listOf("T2E1", "T2E2"), sent.last().labels())
+        assertTrue(sent.last().rows().last().getBoolean("disabled"))
+        val count = sent.size
+        panels.follow()
+        assertEquals("The other phone stays at its own", count, sent.size)
+        // The numbers she had were of the other season's.
+        ask("take", "episodes") { put("sample", sample).put("row", 0).put("by", 1) }
+        assertEquals("Temporada 2", season())
+    }
+
+    @Test fun detalhesGoesAsThePlayerSaysItWithTheTechnicalPageClosed() {
+        ask("open", "details")
+        val (about, playing) = sections()
+        fun facts(section: JSONObject) = section.getJSONArray("facts").objects()
+        assertEquals("""{"value":"Estação Norte","kind":"title"}""", facts(about)[0].toString())
+        assertEquals("""{"value":"T1E2 · Plataforma 2","kind":"subtitle"}""", facts(about)[1].toString())
+        assertEquals("""{"value":"2015","kind":"quiet","seal":"14"}""", facts(about)[2].toString())
+        assertEquals("Nota prevista: 4,5 de 5 estrelas", facts(about)[3].run { getString("value").take(getInt("marked")) })
+        assertEquals("""{"value":"Lia Prado","label":"Direção"}""", facts(about)[4].toString())
+        assertEquals("Em reprodução", playing.getString("title"))
+        assertEquals("1080p", playing.getJSONObject("card").getString("quality"))
+        assertEquals("1080p, áudio em inglês", playing.getJSONObject("card").getString("spoken"))
+        take("Dados técnicos")
+        assertEquals("Detalhes", sent.last().getString("back"))
+        assertEquals("""{"value":"Estacao.Norte.S01E02.mkv","label":"Arquivo","kind":"file"}""",
+            facts(sections().single()).single { it.getString("label") == "Arquivo" }.toString())
+        // Another source took over: the page stays, and says it.
+        nowPlaying = NowPlaying(nowPlaying.detail, nowPlaying.listener, previous = PlaybackRecovery.LeftSource.UNOPENED)
+        panels.first()
+        panels.follow()
+        assertEquals("""["no lugar de uma fonte que não abriu"]""", facts(sections().single())[0].getJSONArray("notes").toString())
+    }
+
+    @Test fun opcoesHasOnlyWhatServesWhoHoldsThePhone() {
+        ask("open", "options")
+        assertEquals(listOf("Velocidade", "Volume do filme", "Relatar problema"), sent.last().labels())
+        assertEquals(listOf("Normal", "100%", ""), sent.last().rows().map { it.optString("note") })
+        take("Velocidade")
+        take("1,5×")
+        assertEquals(1.5f, speed)
+        assertTrue(sent.last().rows().single { it.getString("label") == "1,5×" }.getBoolean("selected"))
+        back()
+        assertEquals("1,5×", sent.last().rows().first().getString("note"))
+    }
+
+    @Test fun theFilmsVolumeGoesFromNoneToTwiceAndSaysWhyWhenItCannotMove() {
+        ask("open", "options")
+        take("Volume do filme")
+        fun slider() = sections().single().getJSONObject("slider")
+        assertEquals("0 200 10 100%", slider().run { "${getInt("min")} ${getInt("max")} ${getInt("step")} ${getString("said")}" })
+        take(slider().getInt("row")) { put("value", 200) }
+        assertEquals(200, volume.level)
+        assertEquals(listOf("Mudo", "Voltar a 100%"), sections().single().getJSONArray("under").objects().map { it.getString("label") })
+        volume.heard(Format.Builder().setSampleMimeType("audio/eac3").build())
+        work()
+        panels.follow()
+        assertFalse(sections().single().has("slider"))
+        assertEquals("O som vai direto para a soundbar ou o receiver. Mude o volume por lá.", sections().single().getString("note"))
+    }
+
+    /** She sees all that goes before it goes, as on the TV's sheet, and hears whether it did. */
+    @Test fun aProblemIsReportedFromThePhone() {
+        answer = 500
+        ask("open", "options")
+        take("Relatar problema")
+        fun send() = sent.last().rows().last()
+        assertEquals("Enviar", send().getString("label"))
+        assertTrue("Not before the server says whose it is", send().getBoolean("disabled"))
+        work()
+        assertFalse(send().has("disabled"))
+        val facts = sections().first { it.getString("title") == "O que vai junto" }.getJSONArray("facts").objects()
+        assertTrue(facts.any { it.getString("label") == "Código" && it.getString("value") == "reported" })
+        take("Arquivo e últimos passos")
+        assertTrue("${sent.last()}", sent.last().toString().contains("1,5 s antes · start"))
+        back()
+        assertTrue(reported.isEmpty())
+        take("Enviar")
+        assertEquals("Enviando…", send().getString("label"))
+        // A source that failed while she read does not take the page away.
+        version = 2
+        panels.first()
+        work()
+        assertTrue("${sent.last()}", sent.last().toString().contains("Não deu para enviar"))
+        answer = 204
+        take("Enviar")
+        work()
+        assertEquals(2, reported.size)
+        assertEquals("Problema enviado. Obrigado!", sections().single().getString("note"))
     }
 }

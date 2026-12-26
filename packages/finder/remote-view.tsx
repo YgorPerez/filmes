@@ -17,6 +17,7 @@ import {
 import { PageTitle, SectionTitle } from './page-parts'
 import {
   FACE_BUTTON,
+  titlePage,
   type RemoteFace,
   type RemoteTitle,
   type remoteKeys,
@@ -27,6 +28,7 @@ import {
   PlayingPicture,
   PlayingWords,
   RemoteControls,
+  Skip,
 } from './remote-player'
 import type { PanelAsk, PanelFrame } from './remote-panels'
 import { Button } from './ui/button'
@@ -56,6 +58,8 @@ export type RemoteViewProps = {
   back: () => void
   /** Stops controlling the TV, which still remembers the phone. */
   leave: () => void
+  /** Opens the page of what plays on this phone. */
+  openTitle: (page: NonNullable<ReturnType<typeof titlePage>>) => void
   /** The TVs to choose from, with none in control. */
   picker: ReactNode
   /** The keys go to the TV outside Finder (#3145), which says nothing of a
@@ -179,6 +183,7 @@ function PlayerFace({
   ask,
   volume,
   screen,
+  openTitle,
   beside,
 }: RemoteViewProps & {
   tv: string
@@ -188,6 +193,7 @@ function PlayerFace({
 }) {
   const { width, height } = useViewport()
   const opened = useRemotePanel(ask, panel, accepts)
+  const page = titlePage(playing, title)
   const controls = (
     <RemoteControls
       playing={playing}
@@ -195,6 +201,7 @@ function PlayerFace({
       mute={() => volume('mute')}
       muted={screen?.volume?.muted}
       panel={opened}
+      more={page && (() => openTitle(page))}
       beside={beside}
     />
   )
@@ -212,6 +219,7 @@ function PlayerFace({
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
       <View className="overflow-hidden bg-sunken" style={{ height: picture }}>
         <PlayingPicture title={title} />
+        <Skip playing={playing} playback={playback} />
       </View>
       <View className="grow justify-between gap-4 p-gutter">
         <View className="gap-group">

@@ -12,6 +12,8 @@ export type Playback = {
   audioNames?: string[]
   subtitleNames?: string[]
   sourceNames?: string[]
+  /** The mark its player offers to skip now, and where it ends (#3766). */
+  skip?: { label: string; to: number }
   selectedAudio?: number
   selectedSubtitles?: number
   hasNext?: boolean
@@ -87,7 +89,15 @@ export type TitleAnswer = 'opening' | 'asking' | 'nobody' | 'busy' | 'declined'
  * `place`: a title with the place to go on from, started, replaced or with
  * nothing on. The TV answers each one, `opening` once it plays it. The others:
  * the panels of its player it answers with (`remote-panels.ts`). */
-export const TV_ACCEPTS = ['place', 'voice', 'subtitles', 'quality'] as const
+export const TV_ACCEPTS = [
+  'place',
+  'voice',
+  'subtitles',
+  'quality',
+  'episodes',
+  'details',
+  'options',
+] as const
 export type TvAccepts = (typeof TV_ACCEPTS)[number]
 
 /** Where the TV is, sent on change and relayed to its remotes. The field is

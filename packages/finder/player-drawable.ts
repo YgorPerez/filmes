@@ -14,6 +14,8 @@ export const REMOTE_ICONS = [
   'tracks',
   'list',
   'quality',
+  'details',
+  'options',
 ] as const
 
 /** Its paths, filled in white: no group and no line, which these lack. */
