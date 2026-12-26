@@ -324,7 +324,7 @@ export default defineConfig({
                 // What the title page and the player's own chunks both read while a film opens (#3237).
                 {
                   name: 'opening',
-                  test: /\/ui\/(?:drawn-picture\/drawing|player-loading)\.ts$|\/ui\/next-episode-card\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch|quality-list)\.ts$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  test: /\/ui\/(?:drawn-picture\/drawing|player-loading)\.ts$|\/ui\/next-episode-card\.tsx$|\/finder\/(?:cut-game|extension|language-flags|link-test|play-watch|quality-list|source-details|voice-labels)\.ts$|\/finder\/language-flags\.json|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
                   minSize: 0,
                   priority: 8,
                 },
