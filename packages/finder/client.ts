@@ -13,6 +13,7 @@ import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
 import type { OutsideReviewView } from './outside-reviews.ts'
 import type { TitleCard } from './title-card.ts'
+import type { NewsHeadline } from './news-headlines.ts'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
@@ -1308,6 +1309,15 @@ export function finderClient(request: Request) {
       }
       if (!reviews) throw new Error('Invalid reviews response')
       return reviews
+    },
+    /** A film's Notícias (#3850), once she opens them. A server from before
+     * them answers with the page, which has none. */
+    async titleNews(person: string, film: string) {
+      const body = { person, film, part: 'news' }
+      const { news = [] } = (await request('titulo', body)) as {
+        news?: readonly NewsHeadline[]
+      }
+      return news
     },
     /** An action of the title page as her; answers with the page again. */
     async titleAction(

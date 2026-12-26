@@ -19,6 +19,7 @@ import { runFilmAction } from './film-action'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { outsideReviewViews } from './outside-reviews'
 import { similarCards } from './similar-titles'
+import { newsOf } from './title-news'
 import {
   personalShowProgress,
   titlePage,
@@ -122,6 +123,21 @@ async function appOutsideReviews(
   return pageReply(found, refused, (reviews) => ({ reviews }))
 }
 
+/** `titulo` with `part: 'news'` (#3850): the Notícias of a film, which the
+ * phone asks for once the section opens. */
+async function appNews(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, (allowed) =>
+    newsOf(engine, film, person, { log, allowed }),
+  )
+  return pageReply(found, refused, (news) => ({ news }))
+}
+
 /** `titulo`: the title page as the profile sees it. */
 async function appTitle(
   engine: Engine,
@@ -133,12 +149,12 @@ async function appTitle(
   return pageReply(await pageFor(engine, token, asked, log), refused)
 }
 
-/** What each `part` of `titulo` answers with; without one, the page. */
-const PARTS = new Map<unknown, typeof appTitle>([
-  ['similar', appSimilarTitles],
-  ['outside', appOutsideReviews],
-])
-export const titlePart = (part: unknown) => PARTS.get(part) ?? appTitle
+/** What reads a `titulo`, by the part of the page it asks for. */
+export function titleRead(part: unknown) {
+  if (part === 'similar') return appSimilarTitles
+  if (part === 'outside') return appOutsideReviews
+  return part === 'news' ? appNews : appTitle
+}
 
 /** Vi sem nota, from a card's menu and Dar notas (#2841). */
 const SEEN_ACTION = 'vi-sem-nota'

@@ -67,8 +67,9 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   prateleiras: () => true,
   sessao: () => true,
   episodios: () => true,
-  // A title page she opened (#2153).
-  titulo: () => true,
+  // A title page she opened (#2153); never its Notícias (#3850), which the
+  // Guardian's terms let nobody keep for a day.
+  titulo: (body) => body?.part !== 'news',
   conta: personalPage,
   pessoal: personalPage,
 }

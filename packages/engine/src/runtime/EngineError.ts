@@ -513,8 +513,9 @@ export type SeedRankingWeights = Pick<
 //     FILMES_CACHE       the on-demand sources' cache         [paths] cache
 //     FILMES_GRAVACOES   recorded source answers, not the net [paths] recordings
 //     FILMES_AVALIACOES  `avaliar`'s reports                  [paths] evaluations
-//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE  the on-demand
-//                        sources' API keys (environment only, never local.toml)
+//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE
+//     FILMES_GUARDIAN_CHAVE  the on-demand sources' API keys (environment
+//                        only, never local.toml)
 //     FILMES_DEBRID_CHAVE the encryption key for Casa debrid credentials
 //     FILMES_DATA_REMOTE   where `DataStore` pushes filmes-dados (a git URL)
 //     FILMES_DATA_KEY      the deploy key's file for that push (a path; the
@@ -590,6 +591,7 @@ export const SOURCE_KEY_VARIABLES = [
   'FILMES_OMDB_CHAVE',
   'FILMES_DDD_CHAVE',
   'FILMES_TMDB_CHAVE',
+  'FILMES_GUARDIAN_CHAVE',
 ] as const
 
 export type SourceKeyVariable = (typeof SOURCE_KEY_VARIABLES)[number]

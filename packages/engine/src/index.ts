@@ -141,6 +141,12 @@ export {
 export * from './catalog/list-filter-fields.ts'
 export * from './catalog/film-page.ts'
 export {
+  filmNews,
+  filmNewsOffered,
+  type FilmNewsRequest,
+} from './catalog/film-news.ts'
+export type { GuardianHeadline } from './sources/Guardian.ts'
+export {
   RELEASES_BEFORE,
   RELEASES_AFTER,
   type ReleaseSort,

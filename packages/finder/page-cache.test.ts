@@ -174,6 +174,8 @@ void test('Explore is kept while writes and a next history page go through', asy
   await pages.request('conta', { op: 'ler', path: 'listas' })
   await pages.request('episodios', { person: 'ana', show: 'tt2' })
   await pages.request('titulo', { person: 'ana', film: 'tt3' })
+  // Not the Guardian's headlines (#3850): nobody may keep them for a day.
+  await pages.request('titulo', { person: 'ana', film: 'tt3', part: 'news' })
   assert.deepEqual(
     [...store.pages.keys()],
     [

@@ -333,7 +333,7 @@ import { titlePage } from './title-page'
 import { peopleFromEngine, type Acting } from './people'
 import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
-import { titlePart, appTitleAction, askedOf, writeSeen } from './app-title'
+import { appTitleAction, askedOf, titleRead, writeSeen } from './app-title'
 import { makeUnseenSends } from './unsee'
 import { CASA_MARKS } from '#/content/person-action'
 import { withMarks, withTitleCards } from './title-cards'
@@ -4400,7 +4400,7 @@ const PLAY: Readonly<Record<string, Play>> = {
   titulo: async (engine, token, body) => {
     const asked = askedOf(body)
     if (!asked) return invalid()
-    return titlePart(body.part)(engine, token, asked, logEngineError, result)
+    return titleRead(body.part)(engine, token, asked, logEngineError, result)
   },
   acao: async (engine, token, body) => {
     const asked = askedOf(body)

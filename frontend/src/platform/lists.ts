@@ -7,6 +7,7 @@ import {
 import { firstFilms } from '@filmes/finder/list-card'
 import { playbackFractions } from './playback-fractions'
 import { outsideReviewViews } from './outside-reviews'
+import { newsOf } from './title-news'
 import { titleWriteupsPage } from './title-page'
 import {
   acceptInvite,
@@ -1899,6 +1900,13 @@ export const appOutsideReviews = async (id: string, viewer: string | null) => {
   const log = logEngineError
   const reviews = await outsideReviewViews(appEngine(), id, viewer, { log })
   return reviews === 'unknown' ? null : reviews
+}
+
+/** The Notícias of film `id` (#3850), for the site: none when the engine
+ * failed (logged). */
+export const appTitleNews = async (id: string, viewer: string | null) => {
+  const news = await newsOf(appEngine(), id, viewer, { log: logEngineError })
+  return news === 'unknown' ? null : news
 }
 
 // Curtidas and Comentários públicos (#602, map #459): what a page shows of an item (`socialCounts`, `publicComments`,
