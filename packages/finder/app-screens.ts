@@ -151,6 +151,8 @@ export type Screen =
       tab?: Tab
     }
   | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads | Pairing>
+  /** Quem vai assistir? from Assistir em grupo in the menu (#3672). */
+  | (ProfilesHome & { group: true })
   /** `back`: Sua Conta, which connects the phone to a Casa (#3199). */
   | (Pairing & { back?: Extract<Screen, { kind: 'you' }> })
   /** Downloads and its pages, back to Você when it opened them (#2955). */

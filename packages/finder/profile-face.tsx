@@ -27,7 +27,7 @@ export function ProfileFace({
   television = Platform.isTV,
   onPress,
 }: {
-  profile: Profile
+  profile: Omit<Profile, 'playbackProfile'>
   origin: string
   /** The Avatar's, and her whole place's. */
   size: number

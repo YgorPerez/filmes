@@ -17,16 +17,23 @@ function DialogContent({
   className,
   overlayClassName,
   side = 'center',
+  back,
   children,
   ...props
 }: React.ComponentProps<typeof Content> & {
   side?: Side
+  /** What Back does first, while a step is open inside the panel. */
+  back?: () => void
   /** The room behind, when a screen dims it otherwise (`bg-scrim`). */
   overlayClassName?: string
 }) {
   const { open, onOpenChange } = useRootContext()
   return (
-    <SheetFrame open={open} close={() => onOpenChange(false)} side={side}>
+    <SheetFrame
+      open={open}
+      close={back ?? (() => onOpenChange(false))}
+      side={side}
+    >
       {/* The room behind: one press-catcher, out of the D-pad's way. */}
       <Overlay
         accessible={false}

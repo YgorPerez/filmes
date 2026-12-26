@@ -13,6 +13,9 @@ _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 **Avatar** [avatar, `Avatar`]:
 A figura da galeria do Finder que uma Pessoa escolhe em Meu perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
 
+**Menu do rosto** [profile menu, `profileMenu`]:
+O que abre ao tocar no rosto de quem assiste, no topo do celular (#3672): os rostos da Casa, para trocar de perfil ali mesmo, e "Assistir em grupo". As palavras e a ordem são as mesmas em todo cliente (`packages/finder/profile-menu.ts`).
+
 **Meu perfil** [my profile, `MyProfile`]:
 A página de Ajustes com o que é da Pessoa e não da reprodução: o Avatar, o PIN do perfil e o tema. O Perfil é outra coisa: a página pública dela.
 

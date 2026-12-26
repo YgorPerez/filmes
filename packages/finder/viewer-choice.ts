@@ -19,10 +19,14 @@ function groupHint(group: readonly Person[]) {
 export function useViewerChoice<T extends Person>(
   profiles: readonly T[],
   last?: LastViewers | null,
+  /** She came to put a group together (#3672). */
+  several = false,
 ) {
-  const [start] = useState(() => pickerStart(profiles, last))
+  const [start] = useState(() =>
+    several ? { ids: [], focus: undefined } : pickerStart(profiles, last),
+  )
   const [ids, setIds] = useState(start.ids)
-  const [restored, setRestored] = useState(!!start.ids)
+  const [restored, setRestored] = useState(!!start.ids?.length)
   function change(next: string[] | undefined) {
     setRestored(false)
     setIds(next)
