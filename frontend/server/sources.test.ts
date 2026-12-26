@@ -1292,6 +1292,18 @@ test('The exact quality she picks leads in every language, hers first, then the 
   ).toEqual(['de-720.mkv', 'en-720.mkv', 'de-480.mkv'])
 })
 
+test('A file the device cannot play says so, once it told what it plays', async () => {
+  const hevc = { name: '4k', title: 'Film 🇩🇪 👤 9', file: 'Film.x265.mkv' }
+  await ranking([hevc, everyHeight[1]!], app)
+  const unplayable = async (options: Parameters<typeof refreshAddon>[2]) => {
+    const { choices } = await refreshAddon(film, 'quality-key', options)
+    return choices?.filter((c) => c.unplayable).map((c) => c.filename)
+  }
+  expect(await unplayable(app)).toEqual([])
+  const decodes = { ...app, capabilities: { video: ['H.264'] } }
+  expect(await unplayable(decodes)).toEqual([hevc.file])
+})
+
 test('An app that knows only the ceiling gets the order it always got', async () => {
   const underFullHd = [
     'de-1080.mkv',

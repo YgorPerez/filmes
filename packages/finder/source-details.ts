@@ -38,6 +38,9 @@ export type SourceDetail = {
   addons?: string[]
   /** Known to play by itself for whoever asks (#3315). */
   selfSufficient?: true
+  /** Nothing of the Casa or the device plays it here (#3652): no quality is
+   * offered for its sake, and it is tried after every other. */
+  unplayable?: true
 }
 
 const ADDONS: Record<string, string> = {

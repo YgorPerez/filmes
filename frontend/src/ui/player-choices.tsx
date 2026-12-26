@@ -29,9 +29,13 @@ export const optionsLabel = options
 
 export const qualityLabel = quality
 
+/** The small player's one button, and the sheet it opens (#3654). */
+export const choicesLabel = 'Qualidade, voz e legenda'
+
 export type PanelKind = OpenPanel['kind']
 
 const TITLES: Record<PanelKind, string> = {
+  choices: choicesLabel,
   quality: qualityLabel,
   episodes,
   voice,
@@ -47,7 +51,14 @@ export const focusOpener = (kind: PanelKind) => shownOpener(kind)?.focus()
 
 /** The panel that is open. Closing it gives the focus back to its button. */
 export function usePanel({ panel, show }: Wait, opening = false) {
+  const within = panel?.within && panel.kind
   return {
+    /** From the small player's sheet, to one of its panels and back. */
+    enter: (kind: PanelKind) =>
+      show({ kind, opening: panel?.opening, within: true }),
+    back: within
+      ? () => show({ kind: 'choices', opening: panel.opening, last: within })
+      : undefined,
     // Its own button closes it too, as a tap outside does.
     open: (kind: PanelKind) =>
       show(panel?.kind === kind ? undefined : { kind, opening }),

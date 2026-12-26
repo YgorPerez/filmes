@@ -4,6 +4,9 @@ import {
   shownSubtitle,
   startTheCut,
   watchForGaps,
+  openPlayerPanel,
+  playerChoices,
+  wholePlayer,
 } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, TestInfo } from '@playwright/test'
@@ -575,14 +578,20 @@ test('Space starts the game of the loading screen, and it goes on when the sourc
   await expect(page.getByText(CUT_PROMPT)).toHaveCount(0)
 })
 
-const OPENING_BUTTONS = [/^Detalhes$/, /^Qualidade: /, /^Voz$/, /^Legenda$/]
+/** The small player has one for them all (#3654). */
+const openingButtons = async (page: Page) =>
+  (await playerChoices(page).isVisible())
+    ? [playerChoices(page)]
+    : [/^Detalhes$/, /^Qualidade: /, /^Voz$/, /^Legenda$/].map((name) =>
+        page.getByRole('button', { name }),
+      )
 
 /** Where each button of the loading screen, or of the player, is in the
  * picture: a phone's sheet scrolls the page. */
-const buttonPlaces = (page: Page) =>
+const buttonPlaces = async (page: Page) =>
   Promise.all(
-    OPENING_BUTTONS.map((name) =>
-      page.getByRole('button', { name }).evaluate((button) => {
+    (await openingButtons(page)).map((opener) =>
+      opener.evaluate((button) => {
         const frame = button.closest('[data-theme]')!.getBoundingClientRect()
         const { x, y } = button.getBoundingClientRect()
         return [Math.round(x - frame.x), Math.round(y - frame.y)]
@@ -606,7 +615,7 @@ test('the player’s buttons answer while the title opens and stay in place as t
   await expect(
     page.getByRole('status').filter({ hasText: 'Conectando' }),
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  await openPlayerPanel(page, 'Legenda')
   const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   await panel.getByRole('radio', { name: 'Desligada' }).check()
   await snap(page, info, 'opening-subtitles')
@@ -618,6 +627,8 @@ test('the player’s buttons answer while the title opens and stay in place as t
   await panel.getByRole('button', { name: 'Fechar' }).click()
   expect(await buttonPlaces(page)).toEqual(before)
 
+  // An upright phone has Detalhes in full screen alone.
+  await wholePlayer(page)
   await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
   await snap(page, info, 'details')
   await page
@@ -768,6 +779,11 @@ async function hitTheCut(page: Page) {
 test.describe('the game until the first frame (#3237)', () => {
   // The worker would answer for the held files.
   test.use({ serviceWorkers: 'block' })
+
+  // The small player of an upright phone has no game (#3654).
+  test.beforeEach(async ({ page, isMobile }) => {
+    if (isMobile) await page.setViewportSize({ width: 844, height: 390 })
+  })
 
   test('one game, with its streak, from the tap through the source found and a failed one @layout', async ({
     page,
@@ -1001,6 +1017,11 @@ async function twoConversions(page: Page) {
 }
 
 test.describe('a conversion that says nothing for 2 s (#3242)', () => {
+  // The small player of an upright phone has no game (#3654).
+  test.beforeEach(async ({ page, isMobile }) => {
+    if (isMobile) await page.setViewportSize({ width: 844, height: 390 })
+  })
+
   test.use({ serviceWorkers: 'block' })
 
   test('the next source is prepared behind the same game, and plays when it is ready first @layout', async ({

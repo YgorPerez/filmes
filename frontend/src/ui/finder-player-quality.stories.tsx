@@ -7,6 +7,7 @@ import { useWait } from './player-loading'
 import clip from '../../e2e/fixture.webm?url'
 import { profile, storyPlayer } from './player.fixture'
 import { dark } from './ds/theme-decorators'
+import { wholeBar } from './player-device.fixture'
 
 // Qualidade (#3652): the button that says the quality playing now, and its panel with the exact qualities the title has.
 
@@ -59,6 +60,7 @@ const meta = {
   parameters: { axe: true },
   beforeEach: () => {
     chose.mockClear()
+    return wholeBar()
   },
   args: {
     film: 'story',
