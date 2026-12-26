@@ -1,0 +1,281 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.content.Intent
+import android.graphics.Rect
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import androidx.core.view.allViews
+import androidx.media3.common.Player
+import java.time.Duration
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** Two taps at a side of the phone's player (#3650), over the whole player of an episode a minute long. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, shadows = [PausedTitle::class], qualifiers = "w800dp-h360dp-land-mdpi")
+class SideTapsTest {
+    @get:Rule val screens = Screens()
+
+    private fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private fun phone(tv: Boolean = false): ArrowsViewing {
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(!tv)
+        return screens.open(ArrowsViewing::class.java, Intent().putExtra("viewing", """{"film":"tt9050701","title":"Vila Serena",
+            "household":"home","attendees":["bruno"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR","autoplay":true,
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
+    }
+
+    private val ArrowsViewing.screen get() = findViewById<ViewGroup>(android.R.id.content)
+
+    /** Down, [drag] to the side and up, 40 ms later. */
+    private fun ArrowsViewing.tap(x: Float, y: Float = 180f, drag: Float = 0f) {
+        val down = SystemClock.uptimeMillis()
+        fun touch(action: Int, at: Float) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at, y, 0).let {
+            window.decorView.dispatchTouchEvent(it)
+            it.recycle()
+        }
+        touch(MotionEvent.ACTION_DOWN, x)
+        later(40)
+        if (drag != 0f) touch(MotionEvent.ACTION_MOVE, x + drag)
+        touch(MotionEvent.ACTION_UP, x + drag)
+        later(60)
+    }
+    private fun ArrowsViewing.left(times: Int = 1) = repeat(times) { tap(100f) }
+    private fun ArrowsViewing.right(times: Int = 1) = repeat(times) { tap(700f) }
+    /** Between the sides, over play. */
+    private fun ArrowsViewing.middle(times: Int = 1) = repeat(times) { tap(400f, 100f) }
+    private fun ArrowsViewing.tap(view: View) = Rect().let {
+        assertTrue(view.getGlobalVisibleRect(it))
+        tap(it.exactCenterX(), it.exactCenterY())
+    }
+    private fun ArrowsViewing.says(text: String) =
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.toString() == text }
+    private val ArrowsViewing.at get() = media.currentPosition
+
+    @Test fun twoTapsAtASideMoveTenSecondsAndSayWhichWay() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        viewing.right(2)
+        assertTrue("${viewing.texts()}", "+10 s" in viewing.texts())
+        later(2_000)
+        assertEquals(30_000L, viewing.at)
+        assertFalse("+10 s" in viewing.texts())
+        viewing.left(2)
+        assertTrue("${viewing.texts()}", "−10 s" in viewing.texts())
+        later(2_000)
+        assertEquals(20_000L, viewing.at)
+        assertFalse(viewing.bar.isShown)
+    }
+
+    @Test fun furtherTapsAddUpIntoOneJump() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        val moves = mutableListOf<Long>()
+        viewing.media.addListener(object : Player.Listener {
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) moves += new.positionMs
+            }
+        })
+        viewing.right(4)
+        assertTrue("${viewing.texts()}", "+30 s" in viewing.texts())
+        assertEquals(emptyList<Long>(), moves)
+        later(2_000)
+        assertEquals(listOf(50_000L), moves)
+    }
+
+    @Test fun aTapStillShowsAndHidesTheControls() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        for (x in listOf(100f, 400f, 700f)) {
+            viewing.tap(x, 100f)
+            later(400)
+            assertTrue("$x", viewing.bar.isShown)
+            viewing.tap(x, 100f)
+            later(400)
+            assertFalse("$x", viewing.bar.isShown)
+        }
+        // A finger that slides a little still taps.
+        viewing.tap(100f, drag = 60f)
+        assertTrue(viewing.bar.isShown)
+        assertEquals(20_000L, viewing.at)
+    }
+
+    @Test fun twoTapsNeverFlashTheControlsNorHideThem() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        val controls = viewing.screen.allViews.filterIsInstance<PlayerControls>().single()
+        val changes = mutableListOf<Boolean>()
+        val shown = controls.onShown
+        controls.onShown = { changes += it; shown(it) }
+        viewing.right(2)
+        later(1_000)
+        assertEquals(emptyList<Boolean>(), changes)
+        viewing.middle()
+        viewing.right(3)
+        later(1_000)
+        assertEquals(listOf(true), changes)
+        assertTrue(viewing.bar.isShown)
+        assertEquals(50_000L, viewing.at)
+    }
+
+    @Test fun aTapAtEachSideIsNotAPair() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        viewing.left()
+        viewing.right()
+        later(1_000)
+        assertEquals(20_000L, viewing.at)
+        // One showed the controls and the other hid them.
+        assertFalse(viewing.bar.isShown)
+    }
+
+    @Test fun theOtherSideStartsAnotherJump() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        viewing.right(3)
+        viewing.left(2)
+        later(1_000)
+        assertEquals(30_000L, viewing.at)
+    }
+
+    @Test fun tapsOnTheControlsDoNotCount() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        viewing.middle()
+        val bar = Rect().also { viewing.bar.getGlobalVisibleRect(it) }
+        // Beside the bar, on its time, which takes no touch of its own.
+        repeat(2) { viewing.tap(bar.left - 20f, bar.exactCenterY()) }
+        later(1_000)
+        assertEquals(20_000L, viewing.at)
+        viewing.middle(2)
+        assertTrue(viewing.bar.isShown)
+        // Between two taps at a side, one on a button.
+        var pressed = 0
+        viewing.button("Opções").setOnClickListener { pressed++ }
+        viewing.right()
+        viewing.tap(viewing.button("Opções"))
+        viewing.right()
+        later(1_000)
+        assertEquals(1, pressed)
+        assertEquals(20_000L, viewing.at)
+    }
+
+    @Test fun tapsOnThePanelAndTheOneThatClosesItDoNotCount() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        viewing.middle()
+        viewing.button("Opções").performClick()
+        later(0)
+        val panel = viewing.screen.allViews.filterIsInstance<PlayerPanel>().single()
+        viewing.tap(790f, 350f)
+        viewing.tap(790f, 350f)
+        assertTrue(panel.isOpen)
+        viewing.left()
+        assertFalse(panel.isOpen)
+        viewing.left()
+        later(1_000)
+        assertEquals(20_000L, viewing.at)
+    }
+
+    @Test fun tapsOnAnOfferDoNotCount() {
+        val viewing = phone()
+        viewing.playFrom(20_000, """{"audio":["pt"],"nextEpisode":{"episode":"tt9050715","number":3,"season":2,"title":"Outono","code":"T2E3",
+            "missing":{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}}}""")
+        // The card's own edge, which has no button.
+        val offer = Rect().also { (viewing.says("Tentar em inglês").parent.parent as View).getGlobalVisibleRect(it) }
+        repeat(2) { viewing.tap(offer.right - 3f, offer.top + 3f) }
+        later(1_000)
+        assertEquals(20_000L, viewing.at)
+        assertFalse(viewing.bar.isShown)
+        viewing.button("Próximo episódio").performClick()
+        later(0)
+        val next = Rect().also { (viewing.says("Cancelar").parent.parent as View).getGlobalVisibleRect(it) }
+        repeat(2) { viewing.tap(next.left + 3f, next.top + 3f) }
+        later(1_000)
+        assertEquals(20_000L, viewing.at)
+    }
+
+    @Test fun theSkipTakenDuringAJumpHasTheLastWord() {
+        val viewing = phone()
+        viewing.playFrom(5_000, """{"markers":{"intro":{"start":0,"end":40}}}""")
+        viewing.right(2)
+        viewing.tap(viewing.says("Pular abertura"))
+        later(1_000)
+        assertEquals(40_000L, viewing.at)
+    }
+
+    @Test fun aPanelOpenedDuringAJumpLetsItLand() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        viewing.right(2)
+        viewing.button("Opções").performClick()
+        later(1_000)
+        assertEquals(30_000L, viewing.at)
+        assertTrue("0:30" in viewing.texts())
+    }
+
+    @Test fun whileTheTitleOpensTheTapsAreTheGames() {
+        val viewing = phone()
+        viewing.right(2)
+        assertFalse("${viewing.texts()}", "+10 s" in viewing.texts())
+        viewing.playFrom(20_000)
+        assertEquals(20_000L, viewing.at)
+    }
+
+    @Test fun atTheStartItStops() {
+        val viewing = phone()
+        viewing.playFrom(15_000)
+        viewing.left(4)
+        assertTrue("${viewing.texts()}", "Início" in viewing.texts())
+        later(1_000)
+        assertEquals(0L, viewing.at)
+    }
+
+    private val next = """"nextEpisode":{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}"""
+
+    /** Paused silence never drains: without it the title is over. */
+    private fun ArrowsViewing.end() {
+        (media as androidx.media3.exoplayer.ExoPlayer).removeMediaItem(0)
+        media.settle()
+        assertEquals(Player.STATE_ENDED, media.playbackState)
+    }
+
+    @Test fun atTheEndItStopsAndTheNextEpisodeWaitsForHer() {
+        val viewing = phone()
+        viewing.playFrom(45_000, "{$next}")
+        viewing.right(4)
+        assertTrue("${viewing.texts()}", "Fim" in viewing.texts())
+        later(1_000)
+        assertTrue("${viewing.at}", viewing.at >= 59_990)
+        viewing.end()
+        val opened = viewing.media
+        viewing.right(2)
+        later(15_000)
+        assertSame(opened, viewing.media)
+        assertTrue("${viewing.texts()}", "Próximo episódio · T2E2" in viewing.texts())
+    }
+
+    @Test fun onATvATouchOnlyShowsTheControls() {
+        val viewing = phone(tv = true)
+        viewing.playFrom(20_000)
+        viewing.tap(700f)
+        assertTrue(viewing.bar.isShown)
+        viewing.tap(700f)
+        later(1_000)
+        assertEquals(20_000L, viewing.at)
+    }
+}
