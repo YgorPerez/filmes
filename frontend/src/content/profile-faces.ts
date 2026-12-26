@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
-import type { MenuFace, MenuRead } from '#/ui/ds/profile-menu-props'
 import { OWNER_REQUIRED } from './required'
 import { householdPath } from './session-request'
 
@@ -15,9 +14,7 @@ const readProfileFaces = createServerFn({ method: 'GET' }).handler(async () => {
 })
 
 /** The faces of who signed in, each with the Casa it opens in. */
-export async function loadFaces(): Promise<
-  MenuRead & { own: MenuFace | null }
-> {
+export async function loadFaces() {
   const { own, households } = await readProfileFaces()
   const mine = own && { ...own, own: true }
   return {

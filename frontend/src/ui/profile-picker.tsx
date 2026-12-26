@@ -29,7 +29,8 @@ const REFUSALS: Record<OwnProfileRefusal, string> = {
   expirou: 'O pedido passou do prazo. Peça de novo em “Esqueci o PIN”.',
 }
 
-type Faces = Awaited<ReturnType<typeof loadFaces>>
+/** What the pages here draw: the menu's faces, and which is hers. */
+type Faces = MenuRead & { own: MenuFace | null }
 
 /** Every face; hers alone when she is in no Casa. */
 const everyone = ({ own, households }: Faces): MenuRead => ({

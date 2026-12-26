@@ -580,7 +580,7 @@ export const noFilmPicked = (form: HouseholdListInput) =>
 
 /** What the Casa's page says after a list form (`?lista=`); `filme` is a
  * "Pôr na lista" with no film picked. */
-export const LIST_NOTICES = ['posto', 'tirado', 'falha', 'filme'] as const
+const LIST_NOTICES = ['posto', 'tirado', 'falha', 'filme'] as const
 export type HouseholdListNotice = (typeof LIST_NOTICES)[number]
 
 export const MY_LISTS = '/listas'
