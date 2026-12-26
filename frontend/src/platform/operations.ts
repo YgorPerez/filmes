@@ -10,6 +10,7 @@ import {
   type KeyObject,
   randomUUID,
 } from 'node:crypto'
+import { onNewcomer } from '../../server/access-changes'
 import { torrentOfFile } from '../../server/playback-file'
 import { OAuthError } from '@modelcontextprotocol/server'
 import appVersion from '../../../packages/finder/app-version.json'
@@ -438,6 +439,7 @@ export function startNotificationSender(
     return
   }
   started = true
+  onNewcomer(() => void tellNewcomers(engine, env))
   const send = notificationSender({
     engine,
     database: AUTH_DATABASE_PATH,

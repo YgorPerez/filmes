@@ -1,5 +1,5 @@
 import { installationOf } from './server-env'
-import { accessChanged } from '../../server/access-changes'
+import { accessChanged, newcomerAdded } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import {
@@ -1667,12 +1667,6 @@ const goneTo = () => destination(`${HOUSEHOLDS_PATH}?erro=casa`)
 /** `POST /casas/nova/enviar`: creates the Casa as the logged-in Dono, with
  * her in it, and opens its page (`?feito=criada`); refused, back to the
  * form with why and the name typed. */
-/** The Aviso to whom was just put in a Casa, off the request. `operations.ts`
- * reads this file, so it comes when it is needed. */
-function tellAdded() {
-  void import('./operations').then(({ tellNewcomers }) => tellNewcomers())
-}
-
 async function householdCreateAction(
   request: HouseholdCreateCommand,
   owner: Owner | null,
@@ -1692,7 +1686,7 @@ async function householdCreateAction(
   if (typeof input === 'string') return refused(input)
   const made = await households.create(input, poster)
   if (made.exitCode !== 0) return refused(refusalOf(made))
-  tellAdded()
+  newcomerAdded()
   return destination(`${householdPath(made.output)}?feito=criada`)
 }
 
@@ -1748,7 +1742,7 @@ async function householdAction(
     return done.output.error.code === 'unknown_household'
       ? goneTo()
       : back(`erro=${refusalOf(done)}`)
-  if (action.kind === 'add') tellAdded()
+  if (action.kind === 'add') newcomerAdded()
   if (action.kind === 'delete')
     return destination(`${HOUSEHOLDS_PATH}?feito=excluida`)
   if (action.kind === 'remove' && action.person === poster.person)

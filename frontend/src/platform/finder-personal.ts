@@ -51,8 +51,7 @@ import {
   SESSION_READERS,
 } from './finder-sessions'
 import { importBody } from './finder-upload'
-import { accountZip } from '../../server/account-zip'
-import { personCsv } from '../../server/person-csv'
+import { accountZip, personCsv } from '../../server/account-zip'
 import { serverEnv } from './server-env'
 
 import { finderImport } from './finder-import'

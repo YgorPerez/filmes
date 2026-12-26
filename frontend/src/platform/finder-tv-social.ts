@@ -3,6 +3,7 @@ import { STATS_KINDS } from '@filmes/finder/stats-page'
 import { kindSides } from '@filmes/finder/kind-choices'
 import { finderImport } from './finder-import'
 import { randomBytes } from 'node:crypto'
+import { openedProfile } from '../../server/administration'
 import {
   readHouseholdPeriod,
   readReview,
@@ -172,40 +173,47 @@ function periodReply(stats: object | 'unknown' | null) {
   return stats ? json(stats) : unavailable()
 }
 
-const stats: Shown = async (
-  profile,
-  {
-    people,
-    year: when = null,
-    review: annual = false,
-    household,
-    query,
-    kind = null,
-  },
-  engine,
-) => {
-  const period = periodAsked(when, annual, kind)
+/** The people and the period asked for, or the refusal. */
+function statsAsked(
+  { people, year = null, review = false, kind = null }: Record<string, unknown>,
+  unlocked: ReadonlySet<string>,
+) {
+  const period = periodAsked(year, review, kind)
   if (!validSelection(people) || !period) return invalid()
-  const { year, review } = period
-  const { as, owner, unlocked } = profile
   if (people.some((p) => !unlocked.has(p))) return denied()
-  const account = await accountOf(engine, owner.person)
+  return { ...period, selected: [...new Set(people)] }
+}
+
+const stats: Shown = async (profile, body, engine) => {
+  const asked = statsAsked(body, profile.unlocked)
+  if (asked instanceof Response) return asked
+  const account = await accountOf(engine, profile.owner.person)
   if (account instanceof Response) return account
-  const selected = [...new Set(people)]
-  if (query && typeof query === 'object')
-    return wholeStats(profile, account !== null, query)
-  if (household !== undefined)
-    return account
-      ? pairedPeriod(profile, selected, household, year, review !== null)
+  const { query } = body
+  return query && typeof query === 'object'
+    ? wholeStats(profile, account !== null, query)
+    : periodStats(profile, account !== null, asked, body.household)
+}
+
+async function periodStats(
+  profile: DeviceProfile,
+  account: boolean,
+  { selected, year, review }: Exclude<ReturnType<typeof statsAsked>, Response>,
+  household: unknown,
+) {
+  if (!account)
+    return household === undefined
+      ? ownStats(profile, selected, year, review)
       : denied()
-  if (!account) return ownStats(profile, selected, year, review)
+  if (household !== undefined)
+    return pairedPeriod(profile, selected, household, year, review !== null)
   return periodReply(
     await readPersonalStats(
-      as,
-      owner.person,
+      profile.as,
+      profile.owner.person,
       year,
       selected.join(','),
-      unlocked,
+      profile.unlocked,
       review,
       profile.household,
     ),
@@ -252,9 +260,19 @@ const friends: Shown = async (
       as,
       owner,
     )
-  if (op !== 'ler' || !isSocialReader(path)) return invalid()
+  return op === 'ler'
+    ? readFriends(path, query, { as, owner }, account)
+    : invalid()
+}
+
+async function readFriends(
+  path: unknown,
+  query: unknown,
+  { as, owner }: Pick<DeviceProfile, 'as' | 'owner'>,
+  account: string,
+) {
   const url = friendsUrl(query)
-  if (!url) return invalid()
+  if (!url || !isSocialReader(path)) return invalid()
   cursorKey ??= randomBytes(32)
   return SOCIAL_READERS[path](url, as, {
     account,
@@ -327,6 +345,7 @@ export const TV_SOCIAL = {
       viewRefusal(profile) ?? viewRefusal(history) ?? json({ profile, history })
     )
   }),
+  'meu-perfil': forProfile(openedProfile),
   /** A page of her Diário after `before`, or, with `entry`, the edit or the removal of one (#2983). */
   diario: forProfile(async ({ as, owner }, body) => {
     const { personal, before, entry } = body

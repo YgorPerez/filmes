@@ -576,6 +576,44 @@ test("TV: a child's Estatísticas come without what is over her limit, as her ot
   expect(await over.json()).toEqual({ error: 'child_limit' })
 })
 
+test('Meu perfil and Reprodução open in a profile of the Casa, and its PIN does not (#3671)', async () => {
+  const { api, partial, complete, engine } = await protectedPair(useFixture())
+  const ask = (token: string, person: string, body: object) =>
+    api('meu-perfil', token, { person, ...body })
+  const open = { action: 'open' }
+  // Behind her PIN until it is typed.
+  expect((await ask(partial, 'iara', open)).status).toBe(403)
+  const token = await complete('0456')
+  const read = async (person: string, body: object = open) =>
+    (await ask(token, person, body)).json() as Promise<{
+      playback: { theme?: string }
+    }>
+  const page = await read('iara')
+  // She has no Conta, so no Perfil to open or close.
+  expect(page).toMatchObject({ pin: true, confirmPin: true, public: null })
+  const profile = { ...page.playback, theme: 'light' }
+  expect(await read('iara', { action: 'playback', profile })).toMatchObject({
+    saved: true,
+    playback: { theme: 'light' },
+  })
+  expect(await read('iara', { action: 'avatar', avatar: 'fox' })).toMatchObject(
+    { saved: true, avatar: 'fox' },
+  )
+  for (const pin of ['1234', null])
+    expect((await ask(token, 'iara', { action: 'pin', pin })).status).toBe(403)
+  // The person in the body is the one the device has open.
+  for (const action of ['backup', 'exportar', 'login'])
+    expect((await ask(token, 'iara', { action })).status).toBe(400)
+
+  const made = await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
+  expect(made.exitCode).toBe(0)
+  const closed = { action: 'public', value: false }
+  expect(await read('bruno', closed)).toMatchObject({
+    saved: true,
+    public: false,
+  })
+})
+
 test('TV: only a token the Casa does not know signs the device out (#3671)', async () => {
   const { api, engine, deviceToken } = await pairedWithLists(useFixture())
   const status = async (token: string) =>

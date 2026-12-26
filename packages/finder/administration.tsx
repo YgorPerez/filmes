@@ -374,10 +374,12 @@ export type AccountPage =
       saved: boolean
     }
   | {
+      /** The PIN and the files wait for her Conta. */
       confirmPin?: boolean
       person: string
       name: string
-      public: boolean
+      /** Null for a profile without a Conta, which has no Perfil. */
+      public: boolean | null
       showHistory: boolean
       /** Her playback preferences and whether a PIN guards her profile (#1952). */
       playback: PlaybackPreferences

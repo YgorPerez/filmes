@@ -156,6 +156,10 @@ function ProfileRoute() {
   )
 }
 
+/** Where the switches of her Perfil are for whoever has it open. */
+const switchesFor = (owner: { borrowed?: unknown } | null) =>
+  owner?.borrowed ? BORROWED_SWITCHES : myTastePath('conta', 'perfil')
+
 /** The Perfil as its Dona or whoever visits sees it, with what each may do. */
 function OpenProfile({
   page,
@@ -172,9 +176,7 @@ function OpenProfile({
   const { profile } = page
   const own = owner?.person === profile.handle
   const other = own ? undefined : owner
-  const switches = owner?.borrowed
-    ? BORROWED_SWITCHES
-    : myTastePath('conta', 'perfil')
+  const switches = switchesFor(owner)
   return (
     <ProfileScreen
       profile={profile}

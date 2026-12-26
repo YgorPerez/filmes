@@ -1,6 +1,6 @@
-// Meu perfil and Reprodução once she authorized the change (#2961): her
-// Avatar, her PIN, who sees her and her files on one page, how she plays on
-// the other. The site's are `my-profile-page.tsx` and `audio-profile-page.tsx`.
+// Meu perfil and Reprodução (#2961): her Avatar and who sees her on one page,
+// with her PIN and her files once her Conta authorized them, and how she plays
+// on the other. The site's are `my-profile-page.tsx` and `audio-profile-page.tsx`.
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { label } from './access'
@@ -109,28 +109,30 @@ function Profile({
           }
         />
       </View>
-      <View className="gap-4">
-        <SectionTitle>Privacidade</SectionTitle>
-        <AccountAdministration
-          person={person}
-          open={data.public}
-          showHistory={data.showHistory}
-          save={change}
-        />
-      </View>
+      {data.public !== null && (
+        <View className="gap-4">
+          <SectionTitle>Privacidade</SectionTitle>
+          <AccountAdministration
+            person={person}
+            open={data.public}
+            showHistory={data.showHistory}
+            save={change}
+          />
+        </View>
+      )}
       {!data.confirmPin && <Files {...props} />}
     </>
   )
 }
 
-/** A profile the phone proved by itself still asks for the Conta before the
- * PIN and the files. */
+/** A profile opened in its Casa, or proved by the phone alone, still asks for
+ * the Conta before the PIN and the files. */
 function ConfirmAccount({ data, confirm }: Props) {
   return (
     <View className="gap-4">
       <Text className={label}>
-        Confirmar Conta para importar, exportar CSV, usar o ZIP ou alterar o PIN
-        de @{data.person}
+        O PIN e os dados de @{data.person} (importar, CSV e ZIP) só abrem com a
+        Conta de quem é dono do perfil, ou de quem cuida dele.
       </Text>
       {confirm}
     </View>
