@@ -69,7 +69,6 @@ import {
   appEngine,
 } from './engine'
 import type { PersonIdentity } from './people-directory'
-import { reply } from './app-reply'
 import { triedPin } from './pin-tries'
 import {
   closeProfile,
@@ -1987,10 +1986,10 @@ function profileNotOpened(
   outcome: Extract<Outcome<never>, { exitCode: 1 | 2 }>,
 ) {
   const { code, reason } = outcome.output.error
-  if (reason === 'profile_locked') return reply({ error: 'pin' }, 403)
-  if (code === 'unknown_person') return reply({ error: 'not_found' }, 404)
+  if (reason === 'profile_locked') return json({ error: 'pin' }, 403)
+  if (code === 'unknown_person') return json({ error: 'not_found' }, 404)
   logEngineError(outcome)
-  return reply({ error: 'unavailable' }, 503)
+  return json({ error: 'unavailable' }, 503)
 }
 
 /** Server only. Never send the email or a token to the browser. */
@@ -2158,11 +2157,12 @@ export class Auth {
       household: null,
     } as const
     const choose = { state: 'choose', signed } as const
-    const kept = this.withDatabase((db) => keptProfile(db, session))
-    if (kept === 'own') return own
     const proof = readCookie(request, this.proofName)
-    if (kept === 'closed' || !kept.provenBy(proof, this.now())) return choose
-    const { opened } = kept
+    const opened = this.withDatabase((db) =>
+      keptProfile(db, session, { proof, now: this.now() }),
+    )
+    if (opened === 'own') return own
+    if (opened === 'closed') return choose
     const found = await this.options.profiles?.inUse(signed.account, opened)
     if (found?.exitCode !== 0) {
       if (found) logEngineError(found)
@@ -2288,7 +2288,7 @@ export class Auth {
     const signed = await this.holder(request, false)
     const session = signed && this.verifiedSession(request)
     const { profiles } = this.options
-    if (!session || !profiles) return reply({ error: 'unauthorized' }, 401)
+    if (!session || !profiles) return json({ error: 'unauthorized' }, 401)
     const pin = form.get('pin') ?? undefined
     const open = () =>
       profiles.open(signed.account, {
@@ -2309,7 +2309,7 @@ export class Auth {
         now: this.now(),
       }),
     )
-    const answer = reply({ person })
+    const answer = json({ person })
     answer.headers.append('set-cookie', this.proofCookie(proof))
     return answer
   }
@@ -2449,20 +2449,19 @@ export class Auth {
     const [key = '', id = ''] = result.payload.split('|')
     const refusal = await this.notHers(request, key, result.sub)
     if (refusal) return redirect(confirmPath(refusal), [clear])
-    // Asked in her own profile, and finished only there.
-    if (!(await this.ownHolder(request, true)))
-      return redirect(confirmPath('expirou'), [clear])
-    // Deleting her Conta is one of her rights: no sign-up step first.
-    const owner = await (this.asked(request)?.action === 'conta'
-      ? this.rightsHolder(request)
-      : this.current(request))
-    const waiting = owner && this.takeAsked(key, id)
+    // Asked in her own profile, and finished only there. Deleting her Conta
+    // is one of her rights: no sign-up step first.
+    const signed = await this.ownHolder(
+      request,
+      this.asked(request)?.action === 'conta',
+    )
+    const waiting = signed && this.takeAsked(key, id)
     if (!waiting || !this.options.finishAsked)
       return redirect(confirmPath('expirou'), [clear])
     this.confirm(key, scopeOf(waiting))
     const { to, cookie } = await this.options.finishAsked(
       waiting,
-      owner,
+      signed.owner,
       request,
     )
     return redirect(to ?? confirmPath('falha'), [

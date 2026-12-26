@@ -57,21 +57,16 @@ const PROOF_MS = 6 * 60 * 60 * 1000
 /** `profile` of a session whose profile closed: no Pessoa's slug. */
 const CLOSED = ''
 
-type KeptProfile = {
-  readonly opened: OpenedProfile
-  /** Whether `proof` still opens it. */
-  readonly provenBy: (proof: string | undefined, now: number) => boolean
-}
-
 const textOrNull = (value: unknown) =>
   typeof value === 'string' ? value : null
 
-/** The profile kept with the session: `own` for none, `closed` for one that
- * was closed. */
+/** The profile kept with the session, while `proof` opens it: `own` for none,
+ * `closed` for one that was closed or lacks its proof. */
 export function keptProfile(
   db: AuthDatabase,
   session: string,
-): KeptProfile | 'own' | 'closed' {
+  { proof, now }: { proof: string | undefined; now: number },
+): OpenedProfile | 'own' | 'closed' {
   const row = db
     .prepare(
       `SELECT profile, profile_household, profile_membership, signed_membership,
@@ -84,20 +79,18 @@ export function keptProfile(
   if (!row || person === CLOSED) return 'closed'
   if (person === null) return 'own'
   const pin = textOrNull(row.profile_pin_salt)
-  const proofHash = textOrNull(row.profile_proof_hash)
+  const proven =
+    pin === null ||
+    (proof !== undefined &&
+      row.profile_proof_hash === tokenHash(proof) &&
+      Number(row.profile_until) > now)
+  if (!proven) return 'closed'
   return {
-    opened: {
-      person,
-      household: textOrNull(row.profile_household),
-      membership: textOrNull(row.profile_membership) ?? '',
-      signedMembership: textOrNull(row.signed_membership) ?? '',
-      pin,
-    },
-    provenBy: (proof, now) =>
-      pin === null ||
-      (proof !== undefined &&
-        proofHash === tokenHash(proof) &&
-        Number(row.profile_until) > now),
+    person,
+    household: textOrNull(row.profile_household),
+    membership: textOrNull(row.profile_membership) ?? '',
+    signedMembership: textOrNull(row.signed_membership) ?? '',
+    pin,
   }
 }
 
@@ -160,9 +153,7 @@ export function closeProfile(
 
 /** The profile in use does not open this: a 403 whose message says why
  * (`BORROWED_PROFILE`, `CHOOSE_PROFILE`). */
-export class ProfileRefused extends Error {
-  readonly status = 403
-}
+export class ProfileRefused extends Error {}
 
 /** The answer of a route that ended in `ProfileRefused`, or null for any
  * other error. */
@@ -170,6 +161,6 @@ export const profileRefusal = (error: unknown) =>
   error instanceof ProfileRefused
     ? Response.json(
         { error: error.message },
-        { status: error.status, headers: { 'cache-control': 'no-store' } },
+        { status: 403, headers: { 'cache-control': 'no-store' } },
       )
     : null

@@ -18,12 +18,25 @@ import {
   removeHouseholdMember,
   setProfilePin,
 } from '@filmes/engine'
+import type { setResponseHeader } from '@tanstack/react-start/server'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { outsideLog } from '../../test/outside-log'
+
+const getRequest = vi.hoisted(() => vi.fn<() => Request>())
+vi.mock('@tanstack/react-start/server', async (original) => ({
+  ...(await original<object>()),
+  getRequest,
+  setResponseHeader: vi.fn<typeof setResponseHeader>(),
+}))
+type Middleware = (call: {
+  next: (more: {
+    context: { owner: { person: string } | null }
+  }) => Promise<{ person: string } | null>
+}) => Promise<{ person: string } | null>
 
 const ORIGIN = 'http://localhost:3000'
 const HOUR = 60 * 60_000
@@ -204,10 +217,10 @@ async function site(fixture: Fixture) {
 const whose = (asked: Promise<{ person: string } | null>) =>
   asked.then(
     (owner) => owner?.person ?? null,
-    (error: Error & { status?: number }) => `${error.status} ${error.message}`,
+    (error: Error) => `refused: ${error.message}`,
   )
-const BORROWED = '403 borrowed_profile'
-const CHOOSE = '403 choose_profile'
+const BORROWED = 'refused: borrowed_profile'
+const CHOOSE = 'refused: choose_profile'
 
 test('a login is in its own profile until it opens another, and what was not opened stays strict', async () => {
   const { vera, owners, browser, engine } = await site(useFixture())
@@ -545,4 +558,43 @@ test('an engine that cannot say opens nothing, and closes nothing', async () => 
   expect(await state()).toBe('choose')
   broken = false
   expect(await state()).toBe('active')
+})
+
+test('each kind of route opts in by its own door, and answers 403 until then', async () => {
+  const { vera } = await site(useFixture())
+  const [form, content, session, imports] = await Promise.all([
+    import('./form-post'),
+    import('#/content/owner'),
+    import('./profile-session'),
+    import('./imports'),
+  ])
+  await vera.open('teo')
+  const owners = await vera.asks(async (request) => {
+    getRequest.mockReturnValue(request)
+    const asked: unknown[] = []
+    // What Start calls with the rest of the server function.
+    for (const { options } of [
+      content.profileMiddleware,
+      content.ownerMiddleware,
+    ])
+      await whose(
+        (options.server as unknown as Middleware)({
+          next: async ({ context }) => context.owner,
+        }),
+      ).then((answer) => asked.push(answer))
+    const identities = [form.actingIdentity, form.identity]
+    for (const identity of identities)
+      asked.push(await whose(identity(request).then(({ owner }) => owner)))
+    return asked
+  })
+  expect(owners).toEqual(['teo', BORROWED, 'teo', BORROWED])
+
+  // Her data's download, as the server answers it.
+  const refusal = await vera
+    .asks((request) => imports.serveMyData(request))
+    .catch(session.profileRefusal)
+  expect(refusal?.status).toBe(403)
+  expect(refusal?.headers.get('cache-control')).toBe('no-store')
+  expect(await refusal?.json()).toEqual({ error: 'borrowed_profile' })
+  expect(session.profileRefusal(new Error('borrowed_profile'))).toBeNull()
 })

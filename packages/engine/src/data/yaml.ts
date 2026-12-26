@@ -38,7 +38,7 @@ import {
   readAccounts,
   type DataStoreShape,
 } from './DataStore.ts'
-import { AccountAccess } from '../runtime/Run.ts'
+import { type Access, AccountAccess } from '../runtime/Run.ts'
 import type { DatabaseSync } from 'node:sqlite'
 
 // YAML 1.1 as PyYAML's `safe_load` reads it and `safe_dump` writes it, the format of every filmes-dados frontmatter
@@ -930,6 +930,10 @@ const refused = (perMinute: number) =>
     `Muitas gravações seguidas: o limite é de ${perMinute} por minuto. Espere um pouco e tente de novo.`,
   )
 
+/** Whose bucket a run takes from: her Conta's, or its own for a profile with
+ * none. */
+const bucketOf = (access: Access) => access.account || `person:${access.self}`
+
 /** The store underneath, with each transaction of a Conta admitted by her
  * bucket first, and none in maintenance. */
 export const limitWrites: Layer.Layer<
@@ -948,9 +952,7 @@ export const limitWrites: Layer.Layer<
       if (access === null) return
       const { writes } = yield* env.readConfig('limits', Limits)
       const now = yield* Clock.currentTimeMillis
-      // A profile with no Conta has a bucket of its own.
-      const bucket = access.account || `person:${access.self}`
-      if (take(buckets, bucket, now, writes)) return
+      if (take(buckets, bucketOf(access), now, writes)) return
       if (yield* isAdmin(store, access.self)) return
       return yield* refused(writes.per_minute)
     })
@@ -1105,6 +1107,17 @@ export const checkOpenSessionsQuota = Effect.gen(function* () {
   )
 })
 
+/** The Pessoas `holder` has Acesso to; only herself, with no Conta. */
+const peopleOf = (holder: Access | null) =>
+  holder?.account === ''
+    ? Effect.succeed([holder.self])
+    : readAccounts((db) =>
+        db
+          .prepare('SELECT person FROM person_access WHERE account = ?')
+          .all(holder?.account ?? '')
+          .map((row) => String(row['person'])),
+      )
+
 /** Refuses a new import file past `[quotas] imports_per_day` of the
  * request's Conta: the files recorded `today` in the Pessoas she has Acesso
  * to, but those of kind `skip` (a snapshot that replaces the last one). */
@@ -1116,18 +1129,8 @@ export const checkImportsQuota = (today: string, skip: string) =>
       holder,
       'imports_per_day',
       Effect.gen(function* () {
-        // A profile with no Conta has only itself.
-        const people =
-          holder?.account === ''
-            ? [holder.self]
-            : yield* readAccounts((db) =>
-                db
-                  .prepare('SELECT person FROM person_access WHERE account = ?')
-                  .all(holder?.account ?? '')
-                  .map((row) => String(row['person'])),
-              )
         let count = 0
-        for (const person of people) {
+        for (const person of yield* peopleOf(holder)) {
           const records = (yield* frontOf(store, `people/${person}.md`)).get(
             'imports',
           )
