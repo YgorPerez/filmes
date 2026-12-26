@@ -8,7 +8,7 @@ export const readForeignReleases = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ data }) => {
-    const { appForeignReleases } = await import('#/platform/film-releases')
+    const { appForeignReleases } = await import('#/platform/title-card')
     const releases = await appForeignReleases(data)
     if (releases === null) throw new Error('releases not read')
     return releases
