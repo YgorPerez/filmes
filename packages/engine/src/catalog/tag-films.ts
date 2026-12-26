@@ -142,6 +142,39 @@ export const ownTags = (
     return own
   })
 
+/** The tags people gave each of `films`, with how many gave each: MovieLens's,
+ * and the TMDB keywords of a title with no genome, which one person wrote for
+ * all and so count as its most used tag. */
+export const saidTags = (
+  db: Connection,
+  films: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyMap<string, ReadonlyMap<string, number>>, SqliteError> =>
+  Effect.gen(function* () {
+    const ids = JSON.stringify(films)
+    const among = 'IN (SELECT value FROM json_each(?))'
+    const rows = yield* db.all(
+      `SELECT filme_id AS film, tag, usuarios AS users FROM tags_movielens
+         WHERE filme_id ${among}
+       UNION ALL
+       SELECT k.filme_id, k.palavra, NULL FROM palavras_chave_tmdb k
+         WHERE k.filme_id ${among} AND ${noGenomeSql('k.filme_id')}
+       ORDER BY users DESC`,
+      ids,
+      ids,
+    )
+    const said = new Map<string, Map<string, number>>()
+    for (const row of rows) {
+      const film = text(row, 'film')
+      const tag = text(row, 'tag')
+      const tags = said.get(film) ?? new Map<string, number>()
+      const most = tags.values().next().value ?? 1
+      const users = row['users'] === null ? most : Number(row['users'])
+      tags.set(tag, Math.max(tags.get(tag) ?? 0, users))
+      said.set(film, tags)
+    }
+    return said
+  })
+
 /** The titles of each genre a tag can name: Wikidata's by its id, and the
  * IMDb's by its name. */
 export const genreFilms = (db: Connection) =>

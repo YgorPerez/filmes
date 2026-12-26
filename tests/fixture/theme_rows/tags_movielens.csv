@@ -1,0 +1,10 @@
+filme_id,tag,usuarios,fonte,data
+tt9384220,prison escape,30,MovieLens ml-32m,2023-10-13
+tt9384220,music,60,MovieLens ml-32m,2023-10-13
+tt9384220,friendship,12,MovieLens ml-32m,2023-10-13
+tt9384220,africa,3,MovieLens ml-32m,2023-10-13
+tt9384225,prison,40,MovieLens ml-32m,2023-10-13
+tt9384225,music,25,MovieLens ml-32m,2023-10-13
+tt9384224,prison,40,MovieLens ml-32m,2023-10-13
+tt9384224,music,25,MovieLens ml-32m,2023-10-13
+tt9384224,friendship,1,MovieLens ml-32m,2023-10-13

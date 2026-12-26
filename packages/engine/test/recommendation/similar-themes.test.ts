@@ -4,6 +4,7 @@ import {
   existsSync,
   readdirSync,
   readFileSync,
+  writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
@@ -15,6 +16,7 @@ import {
   similarThemes,
   similarTitles,
 } from '../../src/index.ts'
+import { weightsWith } from './support.ts'
 import { ROOT, suiteFixture, useFixture, type Fixture } from '../fixture.ts'
 
 // The Parecidos of a title in rows by theme (#3842), over the films of
@@ -24,6 +26,7 @@ const CHRISTMAS = 'tt9384200'
 const SUPPER = 'tt9384201'
 const SLED = 'tt9384202'
 const MODEL_ONLY = 'tt9384211'
+const YARD = 'tt9384220'
 const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
 
 const withThemes = async (fixture: Fixture): Promise<Fixture> => {
@@ -102,10 +105,64 @@ test('the tag of a row is one Explorar filters by', async () => {
   const fixture = themed()
   const [first] = await fixture.ok(similarThemes({ film: CHRISTMAS }))
   const { films } = await fixture.ok(
-    browseCatalog({ include: { tags: [first!.tag] } }),
+    browseCatalog({ include: { tags: [...first!.tags] } }),
   )
   expect(films.map(({ id }) => id)).toEqual(
     expect.arrayContaining([CHRISTMAS, ...first!.films.map(({ id }) => id)]),
+  )
+})
+
+test('the rows by theme are followed by the ones of two or three together', async () => {
+  // "A Música do Muro" has the three, but of the 40 people who tagged it none
+  // said friendship. No combination takes "África" (3 people said it of this
+  // title, and 60 said music), nor "fuga da prisão" beside "prisão": they are
+  // one theme, so the 30 who said the first count for the second. And none
+  // has two of the three: half its titles are in the row over it.
+  const rows = await rowsOf(themed(), YARD)
+  expect(rows.map(([label]) => label)).toEqual([
+    'prisão',
+    'música',
+    'amizade',
+    'África',
+    'prisão, música, amizade',
+  ])
+  expect(rows.at(-1)![1]).toEqual([
+    'Banda da Ala Sul',
+    'Coral de Dentro',
+    'Ensaio na Cadeia',
+    'Violão Emprestado',
+  ])
+})
+
+test('a combination takes no theme that another of its own already says', async () => {
+  const fixture = await withThemes(useFixture())
+  const file = join(fixture.config, 'theme_rows.toml')
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace(
+      'within = [',
+      'within = [\n  ["música", "amizade"],',
+    ),
+  )
+  expect((await rowsOf(fixture, YARD)).length).toBe(4)
+})
+
+test('a combination has a limit of rows of its own', async () => {
+  const fixture = themed()
+  const none = weightsWith(fixture, 'combined_rows = 5', 'combined_rows = 0')
+  const rows = await fixture.ok(similarThemes({ film: YARD }), none)
+  expect(rows.every(({ tags }) => tags.length === 1)).toBe(true)
+  expect(rows.length).toBe(4)
+})
+
+test('the tags of a combination, all asked, are what Explorar filters by', async () => {
+  const fixture = themed()
+  const row = (await fixture.ok(similarThemes({ film: YARD }))).at(-1)!
+  const { films } = await fixture.ok(
+    browseCatalog({ include: { tags: [...row.tags] }, allTags: true }),
+  )
+  expect(films.map(({ id }) => id).sort()).toEqual(
+    [YARD, ...row.films.map(({ id }) => id), 'tt9384225'].sort(),
   )
 })
 

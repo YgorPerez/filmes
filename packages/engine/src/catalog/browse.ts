@@ -204,6 +204,9 @@ export interface BrowseRequest extends ShelfRequest {
   readonly belowRating?: number
   /** Without "Os 250 de maior nota" (#3173): every other title. */
   readonly notTopRated?: boolean
+  /** Only the titles with every tag of `include`, not with one of them
+   * (#3843). */
+  readonly allTags?: boolean
   readonly minVotes?: number
   /** Only the titles with fewer IMDb votes than this (#3175), never with
    * `minVotes`. */
@@ -1018,6 +1021,7 @@ const listFiltersOf = (request: BrowseRequest): ListFilters => {
       curatedLists: join(include.curatedLists, one(request.curatedList)),
     },
     ...(request.exclude !== undefined && { exclude: request.exclude }),
+    ...(request.allTags === true && { allTags: true }),
     ...(request.notTopRated === true && { notTopRated: true }),
     ...(request.belowRating !== undefined && {
       belowRating: request.belowRating,

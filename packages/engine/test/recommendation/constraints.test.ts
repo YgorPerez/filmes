@@ -999,6 +999,80 @@ describe('list filters', () => {
     })
   })
 
+  describe('every tag asked, not one of them (#3843)', () => {
+    const tags = ['feel-good', 'suspense']
+    const BOTH = ['tt9001101', 'tt9001103']
+
+    test('Explorar and the Recomendação keep the titles with all of them, and one is enough without it', async () => {
+      const fixture = useFixture()
+      const one = [
+        ...(await browsed(fixture, { include: { tags: [tags[0]!] } })),
+        ...(await browsed(fixture, { include: { tags: [tags[1]!] } })),
+      ]
+      const any = await browsed(fixture, { include: { tags } })
+      expect(any).toEqual(new Set(one))
+      expect(any.size).toBeGreaterThan(BOTH.length)
+      expect(
+        await browsed(fixture, { include: { tags }, allTags: false }),
+      ).toEqual(any)
+
+      const all = { include: { tags }, allTags: true }
+      expect(await browsed(fixture, all)).toEqual(new Set(BOTH))
+      expect(await ids(fixture, all)).toEqual(
+        (await ids(fixture, {})).filter((id) => BOTH.includes(id)),
+      )
+    })
+
+    test('the tags left out and the other filters stay as they were', async () => {
+      const fixture = useFixture()
+      const without = { exclude: { tags } }
+      expect(await browsed(fixture, { ...without, allTags: true })).toEqual(
+        await browsed(fixture, without),
+      )
+      const genres = { include: { genres: ['Drama', 'Comedy'] } }
+      expect(await browsed(fixture, { ...genres, allTags: true })).toEqual(
+        await browsed(fixture, genres),
+      )
+    })
+
+    test('a Session keeps it, and says it; one kept without it says "ou"', async () => {
+      const labelOf = async (filters: ListFilters) => {
+        const [stored] = storedConstraints(
+          await Effect.runPromise(readConstraints({ filters })),
+        )
+        return [stored!['allTags'], constraintLabel(stored!)]
+      }
+      const include = { tags }
+      expect(await labelOf({ include, allTags: true })).toEqual([
+        true,
+        'só feel-good e suspense',
+      ])
+      expect(await labelOf({ include })).toEqual([
+        undefined,
+        'só feel-good ou suspense',
+      ])
+      expect(
+        await labelOf({ include: { tags: ['suspense'] }, allTags: true }),
+      ).toEqual([undefined, 'só suspense'])
+    })
+
+    test('a Veto still takes its title out', async () => {
+      const fixture = useFixture()
+      const filters = { include: { tags }, allTags: true }
+      const [first] = await ids(fixture, filters)
+      expect(first).toBeDefined()
+      await fixture.ok(
+        personVeto({
+          person: 'dono',
+          text: 'nunca mais',
+          target: first!,
+          author: { name: 'Dono', email: 'dono@example.org' },
+        }),
+      )
+      expect(await ids(fixture, filters)).not.toContain(first)
+    })
+  })
+
   describe('one set of years, fewer votes and above a Classificação (#3175)', () => {
     test('each keeps what the Galeria keeps', async () => {
       const fixture = useFixture()

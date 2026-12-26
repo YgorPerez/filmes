@@ -1002,6 +1002,9 @@ export interface ListFilters {
   readonly include?: ListFilter
   /** A film with any of these values is out. */
   readonly exclude?: ListFilter
+  /** A film passes with every tag of `include`, not with one of them
+   * (#3843). It says nothing of fewer than two tags. */
+  readonly allTags?: boolean
   /** The offers a service counts by (#1177), as the Galeria's; the
    * default ones (subscription, free) when absent. Only with a service
    * (#1531). */
@@ -1079,6 +1082,11 @@ const servicesAsked = (filters: ListFilters) =>
   valuesOf(filters.include, 'services').length > 0 ||
   valuesOf(filters.exclude, 'services').length > 0
 
+/** Whether a film needs every tag asked: of two or more. */
+const needsAllTags = (filters: ListFilters) =>
+  filters.allTags === true &&
+  new Set(valuesOf(filters.include, 'tags')).size > 1
+
 /** The filters with each list once and the empty ones left out, as a
  * Session stores them. */
 export const normalListFilters = (filters: ListFilters): ListFilters => {
@@ -1098,6 +1106,7 @@ export const normalListFilters = (filters: ListFilters): ListFilters => {
     ...(include !== undefined && { include }),
     ...(exclude !== undefined && { exclude }),
     ...(offers.length > 0 && servicesAsked(filters) && { offerTypes: offers }),
+    ...(needsAllTags(filters) && { allTags: true }),
     ...(filters.topRated === true && { topRated: true }),
     ...(filters.notTopRated === true && { notTopRated: true }),
     ...boundsOf(filters),
@@ -1421,8 +1430,10 @@ export const listFilterClauses = (
       if (field === 'services' || isYearField(field)) continue
       const include = [...new Set(valuesOf(filters.include, field))]
       const exclude = [...new Set(valuesOf(filters.exclude, field))]
-      if (include.length > 0)
-        clauses.push(yield* fieldClause(db, field, include, awardStatus, kind))
+      const together = field === 'tags' && needsAllTags(filters)
+      for (const values of together ? include.map((tag) => [tag]) : [include])
+        if (values.length > 0)
+          clauses.push(yield* fieldClause(db, field, values, awardStatus, kind))
       if (exclude.length > 0) {
         const clause = yield* fieldClause(db, field, exclude, awardStatus, kind)
         clauses.push(without(clause))
@@ -1564,7 +1575,9 @@ export const listFiltersLabel = (
         valuesOf(filter, each).map((v) => valueText(each, v, names)),
       )
       if (values.length === 0) return []
-      return or ? [values.join(' ou ')] : values
+      if (!or) return values
+      const every = field === 'tags' && needsAllTags(filters)
+      return [values.join(every ? ' e ' : ' ou ')]
     })
   const include = [
     ...side(filters.include, true),

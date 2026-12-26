@@ -113,6 +113,22 @@ describe('browse catalog', () => {
       )
     })
 
+    test('one of the tags is enough, as ever, unless every one is asked (#3843)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+      const include = { tags: ['feel-good', 'suspense'] }
+      const found = async (input: Record<string, unknown>) =>
+        (
+          await c.ok('browse_catalog', { include, limit: 60, ...input })
+        ).films.map((f: { id: string }) => f.id)
+
+      const any = await found({})
+      const all = await found({ allTags: true })
+
+      assert.deepEqual(all.toSorted(), ['tt9001101', 'tt9001103'])
+      assert.ok(any.length > all.length)
+      assert.deepEqual(await found({ allTags: false }), any)
+    })
+
     test('the second tap of the votes, the Classificação and the Watchlist (#3175)', async () => {
       const c = await connect(useFixture(), 'bruno')
       const total = async (input: Record<string, unknown>) =>

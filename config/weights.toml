@@ -362,6 +362,22 @@ min_titles = 4
 titles = 12
 rows = 10
 same_titles = 0.7
+# As linhas de dois ou três temas juntos (#3843), depois das outras, também com
+# `min_titles` ou mais. Um tema só entra numa delas se as pessoas puseram a tag
+# neste título: `combined_min_users` delas, e esta parte das que puseram a mais
+# usada dele. O Tag Genome é uma previsão: dava 0,84 de "África" a Cidade de
+# Deus, com 3 pessoas contra 71. O título da linha que `combined_well_tagged`
+# pessoas ou mais marcaram sai se nenhuma pôs um dos temas. Cada tema tem de
+# tirar títulos: ficam menos que `combined_narrows` dos que os outros já tinham.
+# Um tema entra em até `combined_theme_rows` linhas, e uma linha não repete
+# `combined_same_titles` dos títulos de outra de temas juntos.
+combined_rows = 5
+combined_min_users = 2
+combined_min_users_share = 0.1
+combined_well_tagged = 20
+combined_narrows = 0.6
+combined_theme_rows = 2
+combined_same_titles = 0.5
 
 [film_lists]
 # Quantos filmes uma Lista leva, no máximo (#595, mapa #459). Não se calibra:
