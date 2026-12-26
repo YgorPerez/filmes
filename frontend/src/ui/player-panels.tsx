@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { PanelBack, useSmallPlayer } from './player-panel-shape'
+import { WholeButton } from './player-whole-button'
 import {
   CaptionsOnIcon,
   GearIcon,
@@ -215,23 +216,28 @@ function OpeningChoices({
 }: Pick<Opening, 'player' | 'episode'> & {
   open: ReturnType<typeof usePanel>['open']
 }) {
+  // Her own file or link was not searched for: there is nothing to pick.
+  const chooses = !player.source?.supplied
   if (useSmallPlayer())
     return (
       <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
-        <PanelButton kind="choices" open={open} />
-        <span className="size-11" />
+        {chooses && <PanelButton kind="choices" open={open} />}
+        <WholeButton />
       </div>
     )
   return (
     <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
-      <QualityButton now={qualityNow(player, player.source)} open={open} />
-      <PanelButton kind="voice" open={open} />
-      <PanelButton kind="subtitles" open={open} />
+      {chooses && (
+        <>
+          <QualityButton now={qualityNow(player, player.source)} open={open} />
+          <PanelButton kind="voice" open={open} />
+          <PanelButton kind="subtitles" open={open} />
+        </>
+      )}
       <span className="hidden pointer-fine:@lg:contents">
         <span className="size-11" />
       </span>
-      {/* Episódios and next, then Opções, which has nothing to pick yet,
-        and Tela cheia. */}
+      {/* Episódios and next, then Opções, which has nothing to pick yet. */}
       {episode && (
         <>
           <span className="size-11" />
@@ -239,7 +245,7 @@ function OpeningChoices({
         </>
       )}
       <span className="size-11" />
-      <span className="size-11" />
+      <WholeButton />
     </div>
   )
 }
@@ -263,8 +269,6 @@ export function OpeningBar({
     [],
   )
   const small = useSmallPlayer()
-  // Her own file or link was not searched for: there is nothing to pick.
-  const chooses = !player.source?.supplied
   return (
     <div
       data-controls-content
@@ -280,11 +284,9 @@ export function OpeningBar({
         <span className="size-11" />
         {details && !small && <PanelButton kind="details" open={open} />}
       </div>
-      {chooses && (
-        <div data-controls-bottom className="mt-auto px-3 @lg:px-5 @lg:pb-3">
-          <OpeningChoices player={player} episode={episode} open={open} />
-        </div>
-      )}
+      <div data-controls-bottom className="mt-auto px-3 @lg:px-5 @lg:pb-3">
+        <OpeningChoices player={player} episode={episode} open={open} />
+      </div>
     </div>
   )
 }

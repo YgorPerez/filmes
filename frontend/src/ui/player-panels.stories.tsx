@@ -22,12 +22,15 @@ function Opening({
   recovering = '',
   other = false,
   made = [],
+  supplied = false,
 }: {
   recovering?: string
   /** Her language is still being looked for, and there are other sources. */
   other?: boolean
   /** The languages the title was made in, by code. */
   made?: string[]
+  /** Her own file or link, which nothing was searched for. */
+  supplied?: boolean
 }) {
   const wait = useWait()
   const [audio, setAudio] = useState('pt-BR')
@@ -37,7 +40,11 @@ function Opening({
     ...storyPlayer,
     recovering,
     watchAnotherLanguage: other ? left : undefined,
-    source: other ? { url: '', next: 1, sources: [1, 2] } : undefined,
+    source: other
+      ? { url: '', next: 1, sources: [1, 2] }
+      : supplied
+        ? { url: '', next: 1, sources: [1], supplied }
+        : undefined,
     pickedQuality,
     ceiling: 1080,
     viewing: {
@@ -105,7 +112,19 @@ export const Buttons: Story = {
       'Qualidade: Auto',
       'Voz',
       'Legenda',
+      'Tela cheia',
     ])
+  },
+}
+
+/** Her own file has nothing to pick, and Tela cheia all the same (#3779). */
+export const OwnFile: Story = {
+  args: { supplied: true },
+  play: async ({ canvasElement }) => {
+    const names = within(canvasElement)
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label'))
+    await expect(names).toEqual(['Detalhes', 'Tela cheia'])
   },
 }
 
@@ -116,7 +135,7 @@ export const Recovering: Story = {
     const boxes = within(canvasElement)
       .getAllByRole('button')
       .map((b) => [b.textContent, b.getBoundingClientRect()] as const)
-    await expect(boxes).toHaveLength(7)
+    await expect(boxes).toHaveLength(8)
     const together = boxes.flatMap(([name, a], i) =>
       boxes
         .slice(i + 1)

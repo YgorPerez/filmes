@@ -1,5 +1,6 @@
 import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
+import { WholePlayer } from './whole-player'
 import type { FinderPlayerProps } from './finder-player'
 import {
   lazy,
@@ -203,20 +204,26 @@ const Searching = lazy(async () => ({
  * arrives, then the player, which goes on with the same game and panel. */
 function OpenedPlayer(props: Omit<FinderPlayerProps, 'wait'>) {
   const wait = useWait()
+  const { resumes, video } = props.player
   return (
-    <Suspense
-      fallback={
-        <Suspense
-          fallback={
-            <div className="aspect-video w-full rounded-md bg-sunken" />
-          }
-        >
-          <Searching {...props} wait={wait} />
-        </Suspense>
-      }
+    <WholePlayer
+      plays={(opening) => (opening ? resumes() : video()?.paused === false)}
+      covered={wait.panel !== undefined}
     >
-      <FinderPlayer {...props} wait={wait} />
-    </Suspense>
+      <Suspense
+        fallback={
+          <Suspense
+            fallback={
+              <div className="aspect-video w-full rounded-md bg-sunken" />
+            }
+          >
+            <Searching {...props} wait={wait} />
+          </Suspense>
+        }
+      >
+        <FinderPlayer {...props} wait={wait} />
+      </Suspense>
+    </WholePlayer>
   )
 }
 

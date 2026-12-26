@@ -99,9 +99,8 @@
     pointer-events: none;
   }
   @media (orientation: landscape) {
-    [data-player]:is(:fullscreen, [data-expanded]):not(
-        :has(> dialog[data-shape='side'])
-      )
+    :is(:fullscreen, [data-expanded])
+      [data-player]:not(:has(> dialog[data-shape='side']))
       [data-volume-slider] {
       display: flex;
       height: 2.75rem;
@@ -176,7 +175,7 @@ dialog[data-shape='foot'] {
 
 /* In the page, a small picture's bar sits on its foot and leaves the centre
  * to play (#3183); over the whole screen it clears the edge. */
-[data-player]:is(:fullscreen, [data-expanded]) [data-controls-bottom] {
+:is(:fullscreen, [data-expanded]) [data-controls-bottom] {
   padding-bottom: 0.75rem;
 }
 
@@ -223,23 +222,33 @@ dialog[data-shape='foot'] {
 }
 
 /* The expanded sheet has a persistent header of its own. */
-dialog[data-size='page'] [data-player]:not(:fullscreen) {
+dialog[data-size='page'] [data-player] {
   --player-room: calc(6rem + var(--tabs-room, 0px));
   scroll-margin-block: 0;
 }
-[data-player][data-expanded] {
+/* Over the whole screen (#3779): the box around the frames goes whole
+ * (whole-player.tsx), and the frame in it fills it. */
+[data-expanded] {
   position: fixed;
   inset: 0;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 0;
-  width: 100dvw;
-  height: 100dvh;
   max-width: none;
   max-height: none;
   z-index: 100;
 }
-body:has([data-player][data-expanded]) {
+[data-expanded],
+:is(:fullscreen, [data-expanded]) [data-player] {
+  width: 100dvw;
+  height: 100dvh;
+  max-width: none;
+  border-radius: 0;
+}
+/* The middle of the loading screen's top is free; its title is under it. */
+[data-whole]:has([data-cut-area]) > [data-whole-pill] {
+  top: 0.75rem;
+}
+body:has([data-expanded]) {
   overflow: hidden;
 }

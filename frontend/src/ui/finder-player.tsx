@@ -8,6 +8,8 @@ import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
 import { reveal, tap } from './player-frame'
 import { PlayerLoading, Searching } from './player-loading-screen'
+import { back, toggleWhole, UPRIGHT, useNativeWhole } from './player-whole'
+import { WholeButton } from './player-whole-button'
 import {
   ChoicesMenu,
   DetailsBody,
@@ -73,8 +75,6 @@ import { createI18n } from '@videojs/react/i18n'
 import ptBR from '@videojs/react/i18n/locales/pt-BR'
 import {
   CastEnterIcon,
-  FullscreenEnterIcon,
-  FullscreenExitIcon,
   PauseIcon,
   PipEnterIcon,
   PlayIcon,
@@ -1463,9 +1463,6 @@ function useMatch(query: string) {
   )
 }
 
-/** A phone held upright. */
-const UPRIGHT = '(pointer: coarse) and (orientation: portrait)'
-
 /** A paused film that sat still: what is playing, over the frame. Not on
  * a phone held upright outside fullscreen, where the page around already
  * says it: there a pause leaves only the controls (#2052). */
@@ -1477,7 +1474,7 @@ function Pause({
   const paused = useMediaStore(
     (s) => s.paused && s.started && !s.ended && !s.seeking,
   )
-  const inline = useMediaStore((s) => !s.isFullscreen)
+  const inline = !useNativeWhole()
   const upright = useMatch(UPRIGHT)
   const small = useSmallPlayer()
   const rested = useRest(paused, idle)
@@ -1496,12 +1493,6 @@ function Pause({
       evidence={details.evidence}
     />
   )
-}
-
-/** Leaves fullscreen, or the page, as a streaming app's back arrow does. */
-function back(frame: Element | null) {
-  if (document.fullscreenElement) void document.exitFullscreen()
-  else if (!collapse(frame)) history.back()
 }
 
 /** What is playing: the title and, for an episode, its code and name. */
@@ -1544,7 +1535,7 @@ function TopBar({
       <button
         type="button"
         aria-label="Voltar"
-        onClick={(event) => back(event.currentTarget.closest('[data-player]'))}
+        onClick={(event) => back(event.currentTarget)}
         className={control}
       >
         <Icon name="back" />
@@ -1558,14 +1549,16 @@ function TopBar({
  * pause between the two 10-second jumps; in a wide frame under a mouse they
  * are at the bar's left, as on a streaming service. A touch screen keeps them
  * here, held sideways too. Play is smaller in a small frame, clear of the
- * bar. */
+ * bar, and alone in one so low that the jumps would reach Voltar (#3779). */
 function Center() {
-  const seek = tap + ' size-11 bg-scrim/50 [&_svg]:size-6'
+  const seek = tap + ' size-11 bg-scrim/50 [&_svg]:size-6 @max-[19.5rem]:hidden'
   return (
     <div
       data-dpad
       data-controls-middle
-      className="pointer-events-auto absolute inset-0 m-auto flex size-fit items-center gap-6 pointer-fine:@lg:hidden"
+      // The centre, or as near as a low frame's bar lets it (#3779).
+      style={{ bottom: 'max(50%, 5.875rem)', translate: '0 50%' }}
+      className="pointer-events-auto absolute inset-x-0 m-auto flex size-fit items-center gap-6 pointer-fine:@lg:hidden"
     >
       <SeekButton seconds={-10} className={seek}>
         <SeekIcon className="-scale-x-100" />
@@ -1791,79 +1784,13 @@ function BarActions({ open, next, episodes, quality }: BarActionsProps) {
   )
 }
 
-function collapse(frame: Element | null) {
-  if (!frame?.hasAttribute('data-expanded')) return false
-  frame.removeAttribute('data-expanded')
-  frame.removeAttribute('popover')
-  return true
-}
-
-// A manual popover escapes the sheet's clipping without moving the video.
-function expand(frame: HTMLElement) {
-  if (!frame.isConnected || document.fullscreenElement) return
-  frame.dataset.expanded = 'true'
-  if (frame.showPopover) {
-    frame.popover = 'manual'
-    try {
-      frame.showPopover()
-    } catch {
-      frame.removeAttribute('popover')
-    }
-  }
-}
-
-/** The lock is missing from TypeScript's DOM, and from Safari. */
-type Turning = { lock?: (to: 'landscape') => Promise<void> }
-
-/** Asked for, full screen on a touch device is held sideways where the
- * browser allows it, and let go however she leaves (#3183). Entered by
- * turning the phone it holds nothing, so turning it upright leaves it. */
-function holdSideways() {
-  if (!matchMedia('(pointer: coarse)').matches) return
-  const { orientation } = screen
-  const release = () => {
-    if (document.fullscreenElement) return
-    document.removeEventListener('fullscreenchange', release)
-    orientation.unlock()
-  }
-  // A refusal leaves full screen as it is.
-  void (orientation as Turning).lock?.('landscape').then(
-    () => {
-      document.addEventListener('fullscreenchange', release)
-      release()
-    },
-    () => undefined,
-  )
-}
-
 function Fullscreen() {
   const frame = useContainer()
-  const store = useMediaStore()
-  const fullscreen = useMediaStore((s) => s.isFullscreen)
-  async function toggle() {
-    if (!frame) return
-    if (fullscreen) {
-      await store.exitFullscreen().catch(() => undefined)
-      return
-    }
-    // A visible popover cannot enter native fullscreen.
-    collapse(frame)
-    await store.requestFullscreen().catch(() => undefined)
-    if (document.fullscreenElement) holdSideways()
-    else if (!store.isFullscreen) expand(frame)
-  }
+  const toggle = () => void (frame && toggleWhole(frame))
   usePlayerKey('fullscreen', toggle)
   useDoubleTapGesture(toggle, { pointer: 'mouse' })
   return (
-    <button
-      type="button"
-      className={control}
-      aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-      data-hint={hint({ 'aria-label': 'Tela cheia' }, 'fullscreen')}
-      onClick={() => void toggle()}
-    >
-      {fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
-    </button>
+    <WholeButton hint={hint({ 'aria-label': 'Tela cheia' }, 'fullscreen')} />
   )
 }
 
@@ -1924,71 +1851,6 @@ function withDpad(element: HTMLElement | null) {
   return () => element?.removeEventListener('keydown', dpad)
 }
 
-/** On a phone, turning it sideways while the film plays puts it in
- * fullscreen, and turning it upright again leaves it, as a streaming app
- * does (#2052). */
-function useTurnToFullscreen(frame: HTMLElement | null) {
-  const store = useMediaStore()
-  const playing = useMediaStore((s) => s.started && !s.paused)
-  const latest = useRef(playing)
-  const landscape = useRef(false)
-  useEffect(() => {
-    latest.current = playing
-  }, [playing])
-  useEffect(() => {
-    const sideways = matchMedia(
-      '(pointer: coarse) and (orientation: landscape)',
-    )
-    if (!frame) return
-    const turn = new AbortController()
-    const fallback = () => {
-      if (
-        !turn.signal.aborted &&
-        sideways.matches &&
-        !document.fullscreenElement &&
-        !store.isFullscreen
-      )
-        expand(frame)
-    }
-    const turned = () => {
-      if (sideways.matches && latest.current && !document.fullscreenElement)
-        void store.requestFullscreen().then(fallback, fallback)
-      else if (matchMedia(UPRIGHT).matches) {
-        collapse(frame)
-        if (document.fullscreenElement)
-          void document.exitFullscreen().catch(() => undefined)
-      }
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && collapse(frame)) event.preventDefault()
-    }
-    document.addEventListener('keydown', escape)
-    sideways.addEventListener('change', turned)
-    // Fullscreen may resize the viewport before the media query changes.
-    landscape.current = window.innerWidth > window.innerHeight
-    const resized = () => {
-      const wasLandscape = landscape.current
-      landscape.current = window.innerWidth > window.innerHeight
-      if (
-        !wasLandscape ||
-        landscape.current ||
-        !matchMedia('(pointer: coarse)').matches
-      )
-        return
-      if (document.fullscreenElement === frame)
-        void document.exitFullscreen().catch(() => undefined)
-    }
-    window.addEventListener('resize', resized)
-    return () => {
-      turn.abort()
-      collapse(frame)
-      document.removeEventListener('keydown', escape)
-      window.removeEventListener('resize', resized)
-      sideways.removeEventListener('change', turned)
-    }
-  }, [store, frame])
-}
-
 type ChromeProps = Pick<Props, 'details' | 'episode'> &
   Omit<Parameters<typeof Row>[0], 'title' | 'small'> & {
     frame: HTMLElement | null
@@ -2015,7 +1877,6 @@ function Chrome({
   ...row
 }: ChromeProps) {
   const idle = useFade(frame, panel)
-  useTurnToFullscreen(frame)
   const small = useSmallPlayer()
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'

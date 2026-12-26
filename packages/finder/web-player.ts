@@ -5635,6 +5635,9 @@ export function usePlayer(
         void document.exitFullscreen()
     },
     seeking: () => setEnded(false),
+    /** Whether the film plays once its source is there: not one she paused
+     * before another source took its place. */
+    resumes: () => resume.current,
     started: () => {
       setEnded(false)
       resume.current = true

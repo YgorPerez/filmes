@@ -21,7 +21,7 @@ function shapeNow(): PanelShape {
   const whole =
     document.fullscreenElement ??
     // Where the browser has no full screen for it (an iPhone).
-    document.querySelector('[data-player][data-expanded]')
+    document.querySelector('[data-expanded]')
   if (!whole && matchMedia(PORTRAIT).matches) return 'sheet'
   if (whole && matchMedia(NARROW).matches) return 'foot'
   return matchMedia(MOUSE).matches ? 'window' : 'side'
