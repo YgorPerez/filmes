@@ -13,9 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # One project at a time: together they share a file's server, and break each other.
+        project: [desktop, mobile]
         spec:
           - playback-controls
-          - playback-layout playback-handoff
+          - playback-layout
+          - playback-handoff subtitle-appearance
           - playback-recovery
           - playback-start drawn-picture
           - playback-language
@@ -40,7 +43,7 @@ jobs:
         env:
           E2E_BUILT: '1'
           SPECS: ${{ matrix.spec }}
-        run: pnpm exec playwright test $SPECS --retries=1 --reporter=list
+        run: pnpm exec playwright test $SPECS --project=${{ matrix.project }} --retries=1 --reporter=list
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
