@@ -19,6 +19,12 @@ const face = (name: string) => new RegExp(`^${name}`)
 const whose = (page: Page) => page.locator('html')
 const isOf = (page: Page, person: string) =>
   expect(whose(page)).toHaveAttribute('data-profile', person)
+/** On the Casa's page of `person`; its address may say more. */
+const onCasaPage = (page: Page, person: string) =>
+  expect(page).toHaveURL(
+    (url) =>
+      url.pathname === '/perfis' && url.searchParams.get('pessoa') === person,
+  )
 const picker = (page: Page) =>
   page.getByRole('heading', { name: 'Quem vai assistir?', level: 1 })
 
@@ -200,7 +206,7 @@ test(
 
     // Início there is the Casa's own page.
     await page.goto('/')
-    await expect(page).toHaveURL(new RegExp(`/perfis\\?pessoa=${teo.person}$`))
+    await onCasaPage(page, teo.person)
     await page.goto('/diario')
     const menu = await openMenu(page, teo.name)
     await expect(
@@ -209,7 +215,7 @@ test(
     await menu.getByRole('button', { name: face(iara.name) }).click()
     await menu.getByLabel('PIN de ' + iara.name).fill('1357')
     await menu.getByRole('button', { name: 'Desbloquear' }).click()
-    await expect(page).toHaveURL(new RegExp(`/perfis\\?pessoa=${iara.person}$`))
+    await onCasaPage(page, iara.person)
     await isOf(second, iara.person)
 
     // What takes her own sign-in says so, and leads to the login.
@@ -224,7 +230,7 @@ test(
     // Another PIN asks for it again; another password ends the Casa there.
     await pin(iara.person, '2468')
     await page.goto('/diario')
-    await expect(page).toHaveURL(new RegExp(`/perfis\\?pessoa=${iara.person}$`))
+    await onCasaPage(page, iara.person)
     await expect(page.getByLabel('PIN de ' + iara.name)).toBeVisible()
     await page.goto('/perfis?pessoa=' + teo.person)
     // The other tab has followed: what it asks finds the Casa still open.

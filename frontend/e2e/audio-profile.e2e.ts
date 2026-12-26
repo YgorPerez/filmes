@@ -7,6 +7,7 @@ import {
   audioProfile,
   type PlaybackProfile,
 } from '@filmes/engine'
+import { PAGE_PROFILE } from '@filmes/finder/web-profile'
 import {
   addOwner,
   expect,
@@ -288,8 +289,12 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await checkCancelledSwitch(page, casa)
   await checkGroupUnlock(page, casa, submit)
   await resetGroupPin(page, { ...casa, personal, settings }, submit)
+  // From the group's page, which is Bruno's: he chooses.
   const denied = await page.request.post('/api/casa/pin', {
-    headers: { origin: new URL(page.url()).origin },
+    headers: {
+      origin: new URL(page.url()).origin,
+      [PAGE_PROFILE]: bruno.person,
+    },
     form: { pessoa: iara.person, remover: 'sim' },
   })
   expect(denied.status()).toBe(403)
