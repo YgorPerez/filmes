@@ -3,9 +3,9 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
   householdCollectionSearch,
   householdDefaultsSearch,
+  householdListSearch,
 } from '#/content/session-request'
 import {
-  householdListSearch,
   readHouseholdSeen,
   readHouseholdStats,
   readHouseholdShows,

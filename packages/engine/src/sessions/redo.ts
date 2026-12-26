@@ -2,6 +2,7 @@ import type { Recommendation, VotingRetry } from '../recommendation/ranking.ts'
 import { Effect } from 'effect'
 import { readCollection } from '../households/collection-file.ts'
 import { requestedHousehold } from '../households/households.ts'
+import { groupLimit, stricterRating } from '../households/child-limit.ts'
 import type { Household } from '../households/Household.ts'
 import {
   PRESET_FIELDS,
@@ -99,7 +100,7 @@ import {
   requestCount,
 } from '../recommendation/recommend.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { Owner, sharedRead, Run } from '../runtime/Run.ts'
+import { AccountAccess, Owner, sharedRead, Run } from '../runtime/Run.ts'
 import { recordBetMarks, yesFromEveryVoter } from './votes.ts'
 import { syncSession } from './facts.ts'
 import { sessionOwner } from './feedback.ts'
@@ -731,6 +732,21 @@ const sizeOf = (front: YamlMapping): number | undefined => {
   return isSequence(films) && films.length > 0 ? films.length : undefined
 }
 
+/** In a child's profile that someone else opened (#3677), no more than she
+ * may see. Asked by herself or by a Dono beside her, a Session keeps its
+ * request: the child mode of the group (#1116) only suggests. */
+const withinProfile = (request: RecommendSessionRequest) =>
+  Effect.gen(function* () {
+    const access = yield* AccountAccess
+    const limit = access?.borrowed ? yield* groupLimit([access.self]) : null
+    if (!limit) return request
+    const maxAgeRating = stricterRating(
+      request.filters?.maxAgeRating,
+      limit.maxRating,
+    )
+    return { ...request, filters: { ...request.filters, maxAgeRating } }
+  })
+
 /** The request as the Session asks it: with the Restrições its current
  * version passes on and, in a refazer, what it regenerates. */
 const sessionRequest = (
@@ -750,12 +766,15 @@ const sessionRequest = (
     readonly refillOnly?: ReadonlyArray<Constraint>
   },
   EngineError | SqliteError,
-  EngineServices
+  EngineServices | Run
 > =>
   Effect.gen(function* () {
     if (session === undefined) {
       // "Só filmes que ninguém viu" is on unless the Dono turns it off (#996).
-      const asking = { ...request, unseen: request.unseen ?? true }
+      const asking = yield* withinProfile({
+        ...request,
+        unseen: request.unseen ?? true,
+      })
       return {
         asking,
         asked: yield* readAsked(asking),
@@ -778,7 +797,7 @@ const sessionRequest = (
     const nominations = yield* nominationsOf(front, request.nominate, today)
     const back = newOnScreen(front, request.bringBack)
     const size = request.count ?? sizeOf(front)
-    const asking = inheritConstraints(
+    const inherited = inheritConstraints(
       {
         ...request,
         request: request.request ?? storedRequest(front),
@@ -794,6 +813,7 @@ const sessionRequest = (
       },
       storedIn(front),
     )
+    const asking = yield* withinProfile(inherited)
     const spared = sparedKept(front, keep, yield* readAsked(asking))
     const askingSpared =
       spared.length > 0 ? { ...asking, sparedKept: spared } : asking

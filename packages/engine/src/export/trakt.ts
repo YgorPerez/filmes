@@ -6,7 +6,7 @@ import {
   type EngineError,
   type Environment,
 } from '../runtime/EngineError.ts'
-import type { Run } from '../runtime/Run.ts'
+import { ownSignIn, type Run } from '../runtime/Run.ts'
 import { filmName, unknownToTrakt } from '../sessions/history.ts'
 import {
   field,
@@ -256,6 +256,7 @@ export const sendAllToTrakt = (input: {
   Environment | Sqlite | Run | DataStore | Transport
 > =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const connection = yield* TraktAccess
     if (connection === null)
       return yield* engineError(

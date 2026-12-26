@@ -129,12 +129,13 @@ import type {
 import {
   type Result,
   authorize,
-  identity,
+  actingIdentity,
   isResult,
   destination,
   rejected,
   failureOf,
 } from './form-post'
+import { ownSignInOf } from './profile-session'
 import {
   formProblem,
   isAccessAction,
@@ -916,7 +917,7 @@ export const appRatingMode = (
 
 /** Pronto for the app, as the logged-in Dono. */
 export const serveRateMode = async (request: RateModeCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return rateModeAction(request, owner, appEngine(), origin)
 }
 
@@ -1066,13 +1067,18 @@ const gridTile = (
 })
 
 /** The films' covers, at the size a tile draws them: null for a film with
- * none, and for all of them when TMDB is out of reach. */
+ * none, and for all of them when TMDB is out of reach; empty when the engine
+ * failed. */
 async function seedCovers(
   run: Engine['run'],
   films: ReadonlyArray<string>,
 ): Promise<Record<string, string | null>> {
   const covers = await run(filmCovers({ films }))
-  const posters = covers.exitCode === 0 ? covers.output : {}
+  if (covers.exitCode !== 0) {
+    logFailure(covers.output.error)
+    return {}
+  }
+  const posters = covers.output
   return Object.fromEntries(
     films.map((id) => [id, posters[id]?.replace('/w185/', '/w342/') ?? null]),
   )
@@ -1580,7 +1586,8 @@ export async function personPage(
   const { imports, warning: _warning, ...page } = view.output
   const viewer = { person: owner.person, name: owner.name, admin: owner.admin }
   const keepers =
-    page.person === owner.person
+    // Her own to say, and to change (#3677).
+    page.person === owner.person && !owner.borrowed
       ? await keepersOf(page.person, people)
       : undefined
   const read = {
@@ -1750,6 +1757,7 @@ const backTo =
 /** The create form's reason for each of the engine's (`createPerson`). */
 const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   profile_locked: 'indisponivel',
+  borrowed_profile: 'indisponivel',
   slug_taken: 'existe',
   name_taken: 'nome-usado',
   invalid_slug: 'nome',
@@ -1968,7 +1976,7 @@ export const servePersonAction = async (
   request: PersonActionCommand,
   person: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const action = parseAction(request.data)
@@ -1979,6 +1987,7 @@ export const servePersonAction = async (
       action.kind === 'dropKeeper' ||
       action.kind === 'delete')
   ) {
+    ownSignInOf(poster)
     const prompt = confirmation(request.http, {
       action: action.kind === 'delete' ? 'excluir' : 'acesso',
       target: person,
@@ -1999,7 +2008,7 @@ export const runPersonAction = (
 
 /** The create route for the app. */
 export const servePersonCreate = async (request: PersonCreateCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return personCreateAction(request, owner, appPeople(), origin)
 }
 
@@ -2112,7 +2121,7 @@ export const appLinkWeightPreview = (
 ) => linkWeightPreview(appEngine(), owner, ask)
 
 export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return choiceSettingsAction(request, owner, appEngine(), origin)
 }
 
@@ -2165,7 +2174,7 @@ export const serveAudioProfile = async (request: {
   headers: Headers
   data: AudioProfileInput
 }) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const { person: target, theme } = request.data
@@ -2194,7 +2203,7 @@ export const serveAvatarChoice = async (request: {
   headers: Headers
   data: AvatarInput
 }) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const { person: target, avatar: chosen = '' } = request.data
@@ -2375,7 +2384,7 @@ async function ownerSagaPost(
 }
 
 export async function serveOwnerSaga(request: OwnerSagaCommand) {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return ownerSagaPost(request, owner, appEngine(), origin)
 }
 

@@ -35,7 +35,7 @@ async function protectedHousehold(fixture: ReturnType<typeof useFixture>) {
   return { engine, device }
 }
 
-test('the phone opens its Conta and the TV asks again after switching from a protected child', async () => {
+test('the phone opens its Conta, and with a PIN on the last person both ask who it is', async () => {
   const { engine, device } = await protectedHousehold(useFixture())
   const account = {
     access: async () => ({ signedIn: true }),
@@ -65,10 +65,13 @@ test('the phone opens its Conta and the TV asks again after switching from a pro
   const keeper = await device.startPhone(account)
   expect(keeper).toMatchObject({
     kind: 'profiles',
-    pinProfile: { person: 'bruno', locked: true },
+    profiles: expect.arrayContaining([
+      expect.objectContaining({ person: 'bruno', locked: true }),
+    ]),
     last: { chooser: 'teo' },
   })
-  expect(keeper).not.toHaveProperty('start')
+  // Nobody is let in before a PIN.
+  expect(keeper).toHaveProperty('start', undefined)
   await expect(device.shelf('bruno')).rejects.toThrow('400')
   await device.unlock('bruno', '1357')
   await expect(device.shelf('bruno')).resolves.toHaveProperty('home')

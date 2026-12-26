@@ -249,7 +249,7 @@ class ExactQualityTest {
         fails()
         ready()
         assertEquals(listed[2].url, viewing.player().url)
-        assertEquals("A fonte anterior não abriu. Tocando: Fonte 3 · 1080p", notice())
+        assertEquals("A fonte anterior parou de carregar. Tocando: Fonte 3 · 1080p", notice())
     }
 
     @Test fun aQualityAboveTheCeilingOfAjustesWaitsForIt() {

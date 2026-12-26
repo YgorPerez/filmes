@@ -29,7 +29,7 @@ import type { MorePages } from './feed'
 // `/diario`, her Diário (#2983, map #2937 D31; the Histórico of #1743): every time she saw a title, from every source, as
 // posters by month (`diary-grid.tsx`). A tap opens the entry (`diary-entry.tsx`), where Editar and Apagar are; a post
 // that goes through closes it and is said in a toast, and the posters stay where she was. Her marked Episódios, which
-// only she sees, are one closed row over the months.
+// her Perfil never shows, are one closed row over the months.
 
 /** `diary` is null when the engine cannot run here. */
 export function DiaryScreen({

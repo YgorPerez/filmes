@@ -17,7 +17,7 @@ import {
   type EngineError,
   type Environment,
 } from '../runtime/EngineError.ts'
-import { type ResultCache, Run, AccountAccess } from '../runtime/Run.ts'
+import { type ResultCache, Run, accountBehind } from '../runtime/Run.ts'
 import {
   otherReleases,
   Sqlite,
@@ -564,7 +564,7 @@ export interface HeartResult {
 
 /** Her own Pessoa: only a Conta hearts or comments. */
 const reactor = Effect.gen(function* () {
-  const access = yield* AccountAccess
+  const access = yield* accountBehind
   if (access === null)
     return yield* engineError(
       'invalid_usage',

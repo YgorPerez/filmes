@@ -59,6 +59,38 @@ export const Web: Story = {
   },
 }
 
+/** A profile opened by someone who is not in this Casa (#3677): what is on it
+ * and nothing of how it is set up. */
+export const SettingsClosed: Story = {
+  args: { household: { ...HOUSEHOLD, closed: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('region', { name: 'Coleção' })).toBeVisible()
+    await expect(canvas.getByText(/^Os ajustes desta Casa/)).toBeVisible()
+    await expect(canvas.queryByText('Pôr ou tirar pessoas')).toBeNull()
+    await expect(canvas.queryByRole('region', { name: 'Padrões' })).toBeNull()
+    await expect(
+      canvas.queryByRole('link', { name: /^Ajustes técnicos/ }),
+    ).toBeNull()
+  },
+}
+
+/** In a profile opened by someone else of the Casa (#3671): the rest of the
+ * settings, and why nobody comes in from here. */
+export const BorrowedMembers: Story = {
+  args: { household: { ...CONFIGURED_HOUSEHOLD, others: null } },
+  play: async ({ canvasElement }) => {
+    const members = part(canvasElement, 'Quem está')
+    await userEvent.click(members.getByText('Pôr ou tirar pessoas'))
+    await expect(
+      members.getByText(/^Só quem está na Casa e entra/),
+    ).toBeVisible()
+    await expect(
+      members.queryByRole('button', { name: 'Pôr na Casa' }),
+    ).toBeNull()
+  },
+}
+
 /** A new Casa: each part says what goes in it. */
 export const Empty: Story = {
   args: { household: HOUSEHOLD, stats: null },

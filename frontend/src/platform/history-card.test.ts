@@ -107,7 +107,7 @@ afterAll(() => engine?.dispose())
 
 // The page's loader reads the watch through its server function; here it
 // is the visitor's read, straight.
-vi.mock('#/content/owner', async (original) => ({
+vi.mock('#/content/profile-reads', async (original) => ({
   ...(await original<object>()),
   readHistoryWatchPage: async ({
     data,
