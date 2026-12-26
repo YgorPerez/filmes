@@ -36,11 +36,12 @@ import {
 import { ownSignIn, type Run } from '../runtime/Run.ts'
 import {
   type Connection,
-  type Sqlite,
+  Sqlite,
   type SqliteError,
   otherReleases,
   releasesIn,
 } from '../sqlite/Sqlite.ts'
+import { entityOfEntry } from '../catalog/tmdb-choices.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 import { reloadPersonImdb, reloadImdb } from './ratings.ts'
 import {
@@ -549,14 +550,31 @@ const merged = (pack: Package, slug: string, releases: OtherReleases) =>
     return { merge, programs, favorites, episodes }
   })
 
+/** What each Veto is on, one entity under both of its ids (#3820). */
+const entitiesOf = (vetoes: Person['vetoes']) =>
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) =>
+      Effect.map(
+        Effect.forEach(vetoes, ({ target }) =>
+          Effect.map(
+            entityOfEntry(db, target),
+            (entity) => [target, entity] as const,
+          ),
+        ),
+        (pairs) => new Map(pairs),
+      ),
+    ),
+  )
+
 const mergePreferences = Effect.fnUntraced(function* (
   merge: Merge,
   from: Person,
 ) {
   const hers = merge.person
-  const targets = new Set(hers.vetoes.map((v) => v.target))
+  const entities = yield* entitiesOf([...hers.vetoes, ...from.vetoes])
+  const targets = new Set(hers.vetoes.map((v) => entities.get(v.target)))
   const vetoes = from.vetoes.filter((v) =>
-    tally(merge, 'vetoes', !targets.has(v.target)),
+    tally(merge, 'vetoes', !targets.has(entities.get(v.target))),
   )
   const defaults = defaultValues((yield* Environment).weights)
   const mine = foldAdjustments(defaults, hers.settings, hers.adjustments)

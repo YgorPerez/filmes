@@ -12,6 +12,7 @@ import {
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { NILO, useCredits } from '../../../packages/engine/test/tmdb-support.ts'
 import { makeAnime } from '../../../packages/engine/test/make-anime.ts'
 import {
   crowdedCatalog,
@@ -327,6 +328,29 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
       expect.objectContaining({ label: 'Helena Prado' }),
     ]),
   })
+})
+
+test("the names of someone only TMDB has say which is which, within a child's limit (#3820)", async () => {
+  const { fixture } = await useCredits()
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  const found = async (person: string, field: string, query: string) => {
+    const answer = await api('explorar', deviceToken, { person, field, query })
+    return ((await answer.json()) as { options: Option[] }).options
+  }
+  const born = childBirthYearSet({ person: 'iara', birthYear: 2016 })
+  expect((await engine.run(born, { owner: 'bruno' })).exitCode).toBe(0)
+
+  expect(await found('bruno', 'com', 'nilo')).toEqual([
+    { value: NILO, label: 'Nilo Faria' },
+  ])
+  const grown = await found('bruno', 'compositor', 'Bia Moura')
+  const child = await found('iara', 'compositor', 'Bia Moura')
+
+  const titled = /^Bia Moura \(.+\)$/
+  expect(grown.map(({ label }) => titled.test(label))).toEqual([true, true])
+  // Only O Farol de Areia is within her limit.
+  expect(child).toHaveLength(2)
+  expect(child.filter(({ label }) => titled.test(label))).toHaveLength(1)
 })
 
 test('Finder gives every tag in its group, only with a title under the filters (#3371)', async () => {

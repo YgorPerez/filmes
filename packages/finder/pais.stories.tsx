@@ -87,7 +87,7 @@ function Pais({
   films?: typeof FULL_SHELF
   read?: Partial<FacetViewProps['read']>
   name?: string
-  explore?: (() => void) | null
+  explore?: () => void
 }) {
   const { width } = useViewport()
   const posters = posterGrid(width, false, 'medium')
@@ -116,7 +116,7 @@ function Pais({
         )}
         back={does('back')}
         share={does('share')}
-        explore={explore ?? undefined}
+        explore={explore}
         edit={does('edit')}
         apply={does('apply')}
       />
@@ -201,7 +201,7 @@ export const PhoneEmpty = {
   },
 }
 
-/** A studio only TMDB has: Explorar has no filter for it yet (#3819). */
+/** A studio only TMDB has goes to Explorar as any other (#3820). */
 export const PhoneOnlyOnTmdb = {
   ...phone,
   render: () => (
@@ -215,14 +215,12 @@ export const PhoneOnlyOnTmdb = {
         seen: 0,
       }}
       films={FULL_SHELF.slice(0, 2)}
-      explore={null}
     />
   ),
-  play: ({ canvas }: Play) => {
+  play: async ({ canvas, userEvent }: Play) => {
     canvas.getByText('2 filmes, nenhum visto')
-    canvas.getByText('Compartilhar')
-    if (canvas.queryByText('Ver no Explorar'))
-      throw new Error('Explorar has no filter for this studio')
+    await userEvent.click(canvas.getByText('Ver no Explorar'))
+    asked('explore')
   },
 }
 

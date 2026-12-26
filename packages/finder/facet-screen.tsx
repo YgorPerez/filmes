@@ -9,7 +9,7 @@ import { shelfPlay } from './app-viewing'
 import { CardMenu } from './card-menu'
 import { TitleCard } from './cinema'
 import type { Filters } from './discovery'
-import { FACET_PARAM, facetHref, isTmdbStudio } from './facet-page'
+import { FACET_PARAM, facetHref } from './facet-page'
 import { FacetView } from './facet-view'
 import { editsFilters, FilterRoute } from './filter-route'
 import { cardLabel, returnToShelf, withProgress } from './home'
@@ -90,11 +90,7 @@ function FacetTitlesPage({ screen, ...app }: Props) {
           () => toast('Não foi possível compartilhar. Tente novamente.'),
         )
       }
-      explore={
-        isTmdbStudio(id)
-          ? undefined
-          : () => exploreFrom(screen, { [FACET_PARAM[facet.kind]]: id })
-      }
+      explore={() => exploreFrom(screen, { [FACET_PARAM[facet.kind]]: id })}
       edit={(facet) =>
         results &&
         setScreen({

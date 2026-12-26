@@ -34,7 +34,7 @@ export function useLearned(state: ListState) {
     (group: string, option: FilterOption) =>
       setLearned((now) => ({
         ...now,
-        [group]: { ...now[group], [option.value]: option.label },
+        [group]: { ...now[group], [option.value]: option.chip ?? option.label },
       })),
     [],
   )

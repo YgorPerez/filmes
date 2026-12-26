@@ -173,8 +173,7 @@ export const Visitor: Story = {
   },
 }
 
-/** A studio only TMDB has: no filter of Explorar takes it, so nothing leads
- * there. */
+/** A studio only TMDB has goes to Explorar as any other (#3820). */
 export const OnlyOnTmdb: Story = {
   ...onScreen('/estudio/tmdb-company-601'),
   args: { page: NORTHLIGHT },
@@ -183,8 +182,8 @@ export const OnlyOnTmdb: Story = {
       canvas.getByRole('heading', { name: 'Northlight' }),
     ).toBeVisible()
     await expect(
-      canvas.queryByRole('link', { name: 'Ver no Explorar' }),
-    ).toBeNull()
+      canvas.getByRole('link', { name: 'Ver no Explorar' }),
+    ).toHaveAttribute('href', '/explorar?estudio=tmdb-company-601')
   },
 }
 

@@ -98,6 +98,7 @@ import {
   tmdbNumberOf,
   tmdbNumbersOf,
 } from './tmdb-credits.ts'
+import { takesPerson } from '../recommendation/constraints/filters.ts'
 import { addedPoster } from './additions.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import {
@@ -1011,11 +1012,15 @@ const viewerOf = (
     )
     const vetoes = yield* db.all(
       `SELECT fato_id, texto, rotulo, alvo FROM vetos
-        WHERE pessoa = ? AND (alvo = ? OR alvo IN (
-          SELECT entidade_id FROM arestas WHERE filme_id = ?))
+        WHERE pessoa = ?1 AND (alvo = ?2 OR alvo IN (
+          SELECT entidade_id FROM arestas WHERE filme_id = ?2
+          UNION SELECT 'tmdb-' || tipo || '-' || tmdb_id
+            FROM creditos_tmdb WHERE filme_id = ?2
+          UNION SELECT 'tmdb-' || i.tipo || '-' || i.tmdb_id
+            FROM arestas a JOIN itens_tmdb i ON i.item = a.entidade_id
+           WHERE a.filme_id = ?2))
         ORDER BY data, fato_id`,
       person,
-      id,
       id,
     )
     const statements = yield* db.all(
@@ -1359,6 +1364,9 @@ export interface NamePage {
   readonly name: string
   /** Only the roles the name has, in `NAME_ROLES` order. */
   readonly roles: ReadonlyArray<NameRoleFilms>
+  /** Whether a Sessão "com fulano" takes this id: she has a role the
+   * Restrição reads, or a stored credit of TMDB's (#3820). */
+  readonly withPeople: boolean
   readonly viewer: NamePageViewer | null
   /** Her photo, birth and short biography from TMDB (#1536); null when
    * TMDB does not know her, has none of them, or is out. */
@@ -1452,13 +1460,16 @@ const namePageViewerOf = (
   person: string,
   roles: ReadonlyArray<NameRoleFilms>,
   factors: ReadonlyMap<string, number>,
+  tmdbIds: ReadonlyArray<number>,
 ): Effect.Effect<NamePageViewer, SqliteError> =>
   Effect.gen(function* () {
     const statements = yield* db.all(
       `SELECT texto, data, fonte FROM declarados
-        WHERE pessoa = ? AND alvo = ? ORDER BY data, fato_id`,
+        WHERE pessoa = ? AND alvo IN (SELECT value FROM json_each(?))
+        ORDER BY data, fato_id`,
       person,
-      id,
+      // What she said under TMDB's id too (#3820).
+      JSON.stringify([id, ...tmdbIds.map((n) => `tmdb-person-${n}`)]),
     )
     return {
       person,
@@ -1651,10 +1662,18 @@ const computeNamePage = ({
           id,
           name,
           roles,
+          withPeople: yield* takesPerson(db, id),
           viewer:
             viewer === undefined
               ? null
-              : yield* namePageViewerOf(db, id, viewer, roles, factors),
+              : yield* namePageViewerOf(
+                  db,
+                  id,
+                  viewer,
+                  roles,
+                  factors,
+                  tmdbIds,
+                ),
         }
       }),
     )

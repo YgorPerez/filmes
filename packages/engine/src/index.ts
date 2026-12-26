@@ -90,9 +90,11 @@ export {
   type TitleKindFields,
 } from './catalog/title-word.ts'
 export type { TitleKindMark } from './catalog/title-kind.ts'
+export { oneNamed } from './catalog/tmdb-choices.ts'
 export {
   searchFilterItems,
   type FilterItemField,
+  type FilterItemMatch,
   AWARD_STATUSES,
   type AwardOption,
   type AwardStatus,
