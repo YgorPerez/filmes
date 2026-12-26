@@ -35,16 +35,18 @@ function Videos({ videos }: { videos: readonly OtherVideo[] }) {
         return (
           <li key={link} className="border-b border-line last:border-b-0">
             {playing === link ? (
-              <PlayingVideo
-                link={link}
-                name={name}
-                closeWords={OTHER_VIDEOS.close}
-                closeLabel={`${OTHER_VIDEOS.close}: ${name}`}
-                close={() => {
-                  play(null)
-                  setClosed(link)
-                }}
-              />
+              <div className="py-2">
+                <PlayingVideo
+                  link={link}
+                  name={name}
+                  closeWords={OTHER_VIDEOS.close}
+                  closeLabel={`${OTHER_VIDEOS.close}: ${name}`}
+                  close={() => {
+                    play(null)
+                    setClosed(link)
+                  }}
+                />
+              </div>
             ) : (
               <button
                 type="button"
