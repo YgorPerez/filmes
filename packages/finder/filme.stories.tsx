@@ -21,6 +21,7 @@ import {
   listen,
   noChoices,
   titleClient,
+  WHOLE_CREW_PAGE,
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
 import type { RareActions } from './title-actions'
@@ -616,4 +617,28 @@ export const TVMenuOver = {
     await sections(play)
     await menuOver('Início')(play)
   },
+}
+
+const wholeCrew = titleClient(WHOLE_CREW_PAGE)
+
+/** The ten roles of the Ficha técnica (#3813), each in its row. */
+async function tenRoles(play: Play) {
+  await sections(play)
+  for (const { label: role, value } of WHOLE_CREW_PAGE.about.ficha!) {
+    await play.canvas.findByText(role)
+    await play.canvas.findByText(value)
+  }
+  play.canvas.queryByText('Figurino')?.scrollIntoView({ block: 'end' })
+}
+
+export const PhoneFicha = {
+  ...phone,
+  render: () => <Filme television={false} reads={wholeCrew} />,
+  play: tenRoles,
+}
+
+export const TVFicha = {
+  ...tv,
+  render: () => <Filme television reads={wholeCrew} />,
+  play: tenRoles,
 }

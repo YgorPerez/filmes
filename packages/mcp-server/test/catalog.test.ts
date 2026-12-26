@@ -5,7 +5,11 @@ import { useFixture, ROOT } from '../../engine/test/fixture.ts'
 import { ORIGINAL, RELEASE, addReleases } from '../../engine/test/releases.ts'
 import { crowdedCatalog } from '../../engine/test/titled-catalog.ts'
 import { connect } from './connect.ts'
-import { RECORDINGS, RECORDED } from '../../engine/test/sources/support.ts'
+import {
+  RECORDINGS,
+  RECORDED,
+  recordingsCopy,
+} from '../../engine/test/sources/support.ts'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { INSTRUCTIONS } from '../src/index.ts'
@@ -260,6 +264,49 @@ describe('film details', () => {
       })
 
       assert.equal(answer.error.code, 'unknown_target')
+    })
+
+    test('gives the ten roles, a name only TMDB has with no id (#3813)', async () => {
+      const fixture = useFixture()
+      const recordings = recordingsCopy(fixture)
+      writeFileSync(
+        join(recordings, 'tmdb/extras-9055801.json'),
+        JSON.stringify({
+          keywords: { keywords: [] },
+          credits: {
+            crew: [
+              { id: 1, name: 'Outra Pessoa', job: 'Director' },
+              { id: 2, name: 'Célia Marinho', job: 'Novel' },
+            ],
+          },
+        }),
+      )
+      const c = await connect(fixture, 'bruno', {
+        ...RECORDED,
+        FILMES_GRAVACOES: recordings,
+      })
+
+      const { films, attributions } = await c.ok('film_details', {
+        films: ['tt9055801'],
+      })
+
+      assert.deepEqual(Object.keys(films[0].crew), [
+        'director',
+        'writer',
+        'originalAuthor',
+        'cinematography',
+        'editor',
+        'music',
+        'producer',
+        'casting',
+        'productionDesigner',
+        'costumeDesigner',
+      ])
+      assert.equal(films[0].crew.director[0].name, 'Irene Faria')
+      assert.deepEqual(films[0].crew.originalAuthor, [
+        { id: null, name: 'Célia Marinho' },
+      ])
+      assert.equal(attributions[0].source, 'TMDB')
     })
 
     test('takes at most 10 films', async () => {

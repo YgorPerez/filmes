@@ -372,9 +372,10 @@ export const filmDetailsTool = defineTool({
   description:
     'A Ficha técnica de até 10 filmes do Catálogo, pelos IDs do IMDb: `films`, na ordem pedida, cada um com ' +
     '`title`, `year`, `runtime` ("1h44"), `countries`, `originalLanguages`, `studios`, `distributors`, ' +
-    '`crew` (director, writer, cinematography, producer, music, editor, costumeDesigner, productionDesigner), `cast` (até 10, na ordem dos créditos), ' +
+    '`crew` (director, writer, originalAuthor, cinematography, editor, music, producer, casting, productionDesigner, costumeDesigner), ' +
+    '`cast` (até 10, na ordem dos créditos), ' +
     '`ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `tags` e `backdrop`; ' +
-    'cada pessoa e lugar vem como {id Q..., name}. `text` resume a Ficha numa linha ' +
+    'cada pessoa, estúdio e lugar vem como {id Q..., name}, com `id` null quando só o TMDB sabe quem é. `text` resume a Ficha numa linha ' +
     '("Brasil, 2002 · 2h10 · 16 anos · Direção: Fernando Meirelles · Elenco: ..."), que você pode citar como está. ' +
     'O que o Catálogo não sabe fica de fora: nunca diga "desconhecido". ' +
     'Use quando o Dono perguntar do elenco, do país, do idioma ou da classificação de um filme; a Recomendação (`recommend`) ' +

@@ -23,6 +23,54 @@ export const WithoutTags: Story = {
   args: { details: { ...details, tags: [] } },
 }
 
+/** All ten roles (#3813): Wikidata's people link to their pages, the ones
+ * only TMDB has are plain names. */
+export const WholeCrew: Story = {
+  args: {
+    details: {
+      ...details,
+      crew: {
+        ...details.crew,
+        originalAuthor: [{ id: null, name: 'Célia Marinho' }],
+        cinematography: [{ id: 'Q9000301', name: 'Davi Rocha' }],
+        editor: [{ id: 'Q9000302', name: 'Noemi Prado' }],
+        music: [{ id: null, name: 'Fábio Nunes' }],
+        producer: [
+          { id: null, name: 'Gil Porto' },
+          { id: null, name: 'Marta Reis' },
+        ],
+        casting: [{ id: null, name: 'Hugo Alencar' }],
+        productionDesigner: [{ id: null, name: 'Olga Serra' }],
+        costumeDesigner: [{ id: null, name: 'Tito Vidal' }],
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    const roles = canvas.getAllByRole('term').map((term) => term.textContent)
+    await expect(roles).toEqual([
+      'Duração',
+      'Classificação',
+      'País',
+      'Idioma original',
+      'Direção',
+      'Roteiro',
+      'Autoria original',
+      'Fotografia',
+      'Montagem',
+      'Música',
+      'Produção',
+      'Produção de elenco',
+      'Direção de arte',
+      'Figurino',
+      'Estúdio',
+    ])
+    await expect(
+      canvas.getByRole('link', { name: 'Noemi Prado' }),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('link', { name: 'Tito Vidal' })).toBeNull()
+  },
+}
+
 /** A series lists every director of its episodes. */
 export const ManyDirectors: Story = {
   args: {

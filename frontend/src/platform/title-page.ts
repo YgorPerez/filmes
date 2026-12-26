@@ -30,7 +30,12 @@ import type { WatchOffers } from '@filmes/finder/watch-offers'
 import { firstNames, TITLE_PAGE } from '@filmes/finder/title-page'
 import { ownSourceText } from '#/ui/account-labels'
 import { FILM_ACTIONS } from '#/ui/film-declared'
-import { FILM_DETAILS, foreignRating, ratingCountry } from '#/ui/ficha-words'
+import {
+  CREW_ROLES,
+  FILM_DETAILS,
+  foreignRating,
+  ratingCountry,
+} from '#/ui/ficha-words'
 import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
 import { titleCards, type CardSource } from './title-cards'
 
@@ -179,14 +184,6 @@ const withNames = (
     ? rows.map((r) => ({ ...r, names: list.map(({ name }) => name) }))
     : rows
 
-const CREW = [
-  'director',
-  'writer',
-  'cinematography',
-  'producer',
-  'music',
-] as const
-
 /** The Ficha técnica in words, as the web's lays it out, the cast and
  * the rating apart. */
 function fichaOf(details: FilmDetails): FichaRow[] {
@@ -196,7 +193,7 @@ function fichaOf(details: FilmDetails): FichaRow[] {
       : []),
     ...row(FILM_DETAILS.countries, details.countries),
     ...row(FILM_DETAILS.languages, details.originalLanguages),
-    ...CREW.flatMap((role) =>
+    ...CREW_ROLES.flatMap((role) =>
       withNames(
         row(
           [FILM_DETAILS.crew[role], FILM_DETAILS.crew[role]],
