@@ -73,12 +73,14 @@ const reasonAs =
   async <A, E>(run: Effect.Effect<A, E, EngineServices | Run>) =>
     (await errorOf(f.run(run, {}, borrowed(person))))?.reason
 
-/** Every one of these answers that the profile is not its own sign-in's. */
-async function allRefused(
-  closed: Record<string, ReturnType<ReturnType<typeof reasonAs>>>,
+/** Which of these did not answer that they take a sign-in of one's own. */
+async function notRefused(
+  asked: Record<string, ReturnType<ReturnType<typeof reasonAs>>>,
 ) {
-  for (const [what, said] of Object.entries(closed))
-    expect(await said, what).toBe('borrowed_profile')
+  const open: string[] = []
+  for (const [what, said] of Object.entries(asked))
+    if ((await said) !== 'borrowed_profile') open.push(what)
+  return open
 }
 
 test('what takes her own sign-in refuses in a profile someone else opened', async () => {
@@ -123,7 +125,7 @@ test('what takes her own sign-in refuses in a profile someone else opened', asyn
     'excluir uma Pessoa': reason(personDelete({ ...by, person: 'rosa' })),
     'excluir a Casa': reason(deleteHousehold(casa)),
   }
-  await allRefused(closed)
+  expect(await notRefused(closed)).toEqual([])
   // And with his own sign-in they are his: nothing above happened.
   expect(await f.ok(accountDeletion, {}, bruno)).toMatchObject({
     handle: 'bruno',
@@ -142,7 +144,7 @@ test("an admin's operations refuse in the admin's profile someone else opened", 
   const f = useFixture()
   const { bruno } = await household(f)
   const reason = reasonAs(f, 'bruno')
-  await allRefused({
+  const closed = {
     'ler as Denúncias': reason(flags({})),
     'ler as falhas': reason(failures),
     'ler a velocidade': reason(pageSpeeds),
@@ -157,7 +159,8 @@ test("an admin's operations refuse in the admin's profile someone else opened", 
         key: 'segredo',
       }),
     ),
-  })
+  }
+  expect(await notRefused(closed)).toEqual([])
   await f.ok(platformKeys, {}, bruno)
 })
 
