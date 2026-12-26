@@ -1070,7 +1070,9 @@ describe('movielens', () => {
         throw new Error('the sets were not measured')
       expect(both.signal).toBe('neighbors + imdb_rating')
       expect(both.changes.place).not.toEqual(one.changes.place)
-      expect(readFileSync(sets.file, 'utf8')).toContain('| neighbors + imdb_rating |')
+      expect(readFileSync(sets.file, 'utf8')).toContain(
+        '| neighbors + imdb_rating |',
+      )
     })
 
     test('a signal that moves no held-out film up is no gain, over the order the Recomendação gives', async () => {
