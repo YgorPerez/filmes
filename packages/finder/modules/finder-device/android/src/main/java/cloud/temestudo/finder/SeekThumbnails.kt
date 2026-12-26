@@ -65,6 +65,7 @@ internal class RangeSource(
     }
 
     init {
+        stop.onCancel { asking?.cancel() }
     }
 
     @Synchronized override fun getSize(): Long {
@@ -290,6 +291,8 @@ internal class SeekThumbnails(
 
     /** She went to another place, and the film needs the whole network: the frame being read is left for later. */
     fun jumped() {
+        spare = false
+        reading?.let { if (it.queued.get()) it.stop.cancel() }
     }
 
     /** Stops reading; the frames on disk stay for the next viewing, and for the title's next file. */
@@ -329,6 +332,7 @@ internal class SeekThumbnails(
             if (reading !== run) return run.close()
             if (saved.getOrNull() != true) {
                 if (run.stop.cancelled) return run.again()
+                if (run.failures == 0) failed(saved.exceptionOrNull())
                 return rest(run)
             }
             run.plan.ready += index

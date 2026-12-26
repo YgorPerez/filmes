@@ -139,7 +139,7 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
             headers = main.responseHeaders
             position = spec.position
             end = if (length < 0) 0 else position + length
-            playing = this
+            if (film(spec.uri)) playing = this
             return length
         }
 
@@ -264,9 +264,10 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
                             (main ?: reopen()).read(block.bytes, block.count, BLOCK - block.count)
                         } catch (error: Exception) {
                             leave()
+                            if (tries++ == 0) failed(error)
                             // As Media3's own loader tells what it did not expect.
-                            failure = error as? IOException ?: IOException(error)
-                            return
+                            pause(error as? IOException ?: IOException(error), tries)
+                            continue
                         }
                         tries = 0
                         lock.withLock {

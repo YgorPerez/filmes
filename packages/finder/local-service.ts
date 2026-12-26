@@ -188,6 +188,7 @@ export function torrentSpeeds(
       })
       if (!response.ok) {
         const refusal = `${torrent} ${response.status}`
+        if (refusal !== last) refused(response.status)
         last = refusal
         return 0
       }

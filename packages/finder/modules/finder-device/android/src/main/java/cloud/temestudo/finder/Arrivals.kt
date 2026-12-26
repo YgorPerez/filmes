@@ -7,7 +7,7 @@ import androidx.media3.exoplayer.upstream.BandwidthMeter
 import java.util.concurrent.atomic.AtomicLong
 
 /** Bytes a second that count as a source still on its way. */
-internal const val ARRIVING = 64_000L
+internal const val ARRIVING = 64 * 1024L
 internal const val ARRIVAL_EVERY_MS = 2_000L
 
 /** Whether bytes still come from the network, by what the player reads (#3720): a link has no engine to ask. */
