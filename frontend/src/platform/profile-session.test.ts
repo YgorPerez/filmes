@@ -124,9 +124,11 @@ async function site(fixture: Fixture) {
       path: string,
       form?: Record<string, string>,
       origin = ORIGIN,
+      more: Record<string, string> = {},
     ) =>
       new Request(ORIGIN + path, {
         headers: {
+          ...more,
           cookie: [...jar]
             .map(([name, value]) => `${name}=${value}`)
             .join('; '),
@@ -558,6 +560,67 @@ test('an engine that cannot say opens nothing, and closes nothing', async () => 
   expect(await state()).toBe('choose')
   broken = false
   expect(await state()).toBe('active')
+})
+
+test('a page asks and writes for whom it was drawn, and no one else', async () => {
+  const { vera, owners, browser, scope } = await site(useFixture())
+  /** What a page of `drawnFor` gets, reading and writing. */
+  const page = (drawnFor: string | null) => {
+    const from: Record<string, string> =
+      drawnFor === null ? {} : { 'x-finder-profile': drawnFor }
+    const ask = (form?: Record<string, string>) =>
+      scope.withRequestScope(() =>
+        whose(owners.currentActor(vera.request('/', form, ORIGIN, from))),
+      )
+    return Promise.all([ask(), ask({})])
+  }
+  const OTHER = 'refused: other_profile'
+  // A tab from before pages said so goes on in her own.
+  expect(await page(null)).toEqual(['vera', 'vera'])
+  expect(await page('vera')).toEqual(['vera', 'vera'])
+  expect(await page('teo')).toEqual([OTHER, OTHER])
+
+  await vera.open('teo')
+  expect(await page('teo')).toEqual(['teo', 'teo'])
+  expect(await page('vera')).toEqual([OTHER, OTHER])
+  // The page itself says nothing yet; a write that names nobody is refused.
+  expect(await page(null)).toEqual(['teo', OTHER])
+  // The strict question tells a stale page from a closed one.
+  const strict = (from: string) =>
+    scope.withRequestScope(() =>
+      whose(
+        owners.currentOwner(
+          vera.request('/', undefined, ORIGIN, { 'x-finder-profile': from }),
+        ),
+      ),
+    )
+  expect(await strict('vera')).toBe(OTHER)
+  expect(await strict('teo')).toBe(BORROWED)
+  // Nobody's page left behind after a logout is nobody's.
+  expect(
+    await scope.withRequestScope(() =>
+      whose(
+        owners.currentActor(
+          browser().request('/', {}, ORIGIN, { 'x-finder-profile': 'vera' }),
+        ),
+      ),
+    ),
+  ).toBeNull()
+})
+
+test('the answer says what the profile refused, the engine too', async () => {
+  const { vera, owners, engine, scope } = await site(useFixture())
+  await vera.open('teo')
+  const answer = (owner: string) =>
+    vera.asks(async (request) => {
+      await owners.currentActor(request)
+      await engine.run(readVisiblePeople, { owner })
+      return scope
+        .withProfileRefusal(new Response('ok'))
+        .headers.get('x-finder-refused')
+    })
+  expect(await answer('vera')).toBe('borrowed_profile')
+  expect(await answer('teo')).toBeNull()
 })
 
 test('each kind of route opts in by its own door, and answers 403 until then', async () => {

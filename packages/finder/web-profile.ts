@@ -1,0 +1,26 @@
+// Whose profile a page of the site was drawn for (#3677). A browser opens one profile at a time for all its tabs, so a
+// tab may be behind: each request a page makes to the site names the one on its screen, and the site refuses it when
+// another is open. In the site's entry: nothing else goes here.
+
+/** Whose page asks, by slug. */
+export const PAGE_PROFILE = 'x-finder-profile'
+/** Why the profile in use did not let the request through. */
+export const PROFILE_REFUSED = 'x-finder-refused'
+
+let hear: (reason: string) => void = () => {}
+/** `heard` gets each refusal the page has to say. */
+export const onProfileRefused = (heard: (reason: string) => void) =>
+  void (hear = heard)
+
+/** `fetch`, of a page to its own site. */
+export async function siteFetch(url: string, init: RequestInit = {}) {
+  const { profile } = document.documentElement.dataset
+  const headers = new Headers(init.headers)
+  if (profile) headers.set(PAGE_PROFILE, profile)
+  const response = await fetch(url, { ...init, headers })
+  const refused = response.headers.get(PROFILE_REFUSED)
+  // A page that does not open says so itself.
+  if (refused && (refused === 'other_profile' || (init.method ?? 'GET') !== 'GET'))
+    hear(refused)
+  return response
+}

@@ -74,13 +74,13 @@ import {
   closeProfile,
   keepProfile,
   keptProfile,
-  ProfileRefused,
+  openedFor,
+  ownOwner,
   profilesFromEngine,
   type ProfileDirectory,
   type ProfileSession,
   type SignedConta,
 } from './profile-session'
-import { BORROWED_PROFILE, CHOOSE_PROFILE } from '#/content/required'
 import {
   fromThisSite,
   serverEnv,
@@ -222,7 +222,10 @@ export const appClaimPage = (chave: string | undefined) =>
 
 /** The Dono of the request: whoever is logged in. Server only: the email
  * never goes to the browser. */
-export type Owner = PersonIdentity
+export type Owner = PersonIdentity & {
+  /** Someone else opened her profile (#3676). */
+  readonly borrowed?: true
+}
 
 /** The web login's accounts. Each answer is null when the engine cannot
  * give one (that goes to the log: no one gets in). */
@@ -2112,17 +2115,24 @@ export class Auth {
   /** The Dono of this request: the session's account and its own Pessoa,
    * or null. Strict (#3676): in someone else's profile, or with none open,
    * it fails with `ProfileRefused`. */
-  current(request: Request): Promise<Owner | null> {
-    return this.sessionOwner(request, false)
+  async current(
+    request: Request,
+    session?: ProfileSession,
+  ): Promise<Owner | null> {
+    return ownOwner(request, session ?? (await this.profileSession(request)))
   }
 
   /** As `current`, for an ordinary page or write: the Pessoa whose profile
    * is in use, also when someone else opened it. With none open, it fails. */
-  async acting(request: Request): Promise<Owner | null> {
-    const session = await this.profileSession(request)
-    if (session.state === 'none') return null
-    if (session.state === 'choose') throw new ProfileRefused(CHOOSE_PROFILE)
-    return session.actor
+  async acting(
+    request: Request,
+    session?: ProfileSession,
+  ): Promise<Owner | null> {
+    const opened = openedFor(
+      request,
+      session ?? (await this.profileSession(request)),
+    )
+    return opened && opened.actor
   }
 
   /** Who signed in and whose profile is in use (#3676), the only reader of
@@ -2138,7 +2148,8 @@ export class Auth {
     if (!login) return { state: 'none' }
     const session = await this.openedIn(request, login.hash, signed)
     if (session.state === 'active') {
-      if (session.borrowed) setBorrowedProfile(session.actor.person)
+      if (session.borrowed)
+        setBorrowedProfile(session.actor.person, signed.owner.person)
       else setRequestAccount(signed.account)
     }
     return session
@@ -2179,7 +2190,14 @@ export class Auth {
       state: 'active',
       signed,
       // Neither her e-mail nor what she is as an admin goes to who opened it.
-      actor: { person, name, email: '', admin: false, ...(theme && { theme }) },
+      actor: {
+        person,
+        name,
+        email: '',
+        admin: false,
+        borrowed: true,
+        ...(theme && { theme }),
+      },
       borrowed: true,
       household: opened.household,
     }
@@ -2193,8 +2211,8 @@ export class Auth {
   /** The Conta of this request for her data-subject rights (LGPD art. 18):
    * the Dono, even before she gave the sign-up step (#2534). Downloading
    * and deleting her data never wait for the Termos. */
-  rightsHolder(request: Request): Promise<Owner | null> {
-    return this.sessionOwner(request, true)
+  async rightsHolder(request: Request): Promise<Owner | null> {
+    return ownOwner(request, await this.profileSession(request, true))
   }
 
   /** A session's Conta: its own, or the one of its e-mail for a session
@@ -2214,14 +2232,6 @@ export class Auth {
     if (!account) return null
     const owner = await this.options.accounts.login(account, beforeConsent)
     return owner && { account, owner }
-  }
-
-  private async sessionOwner(request: Request, beforeConsent: boolean) {
-    const session = await this.profileSession(request, beforeConsent)
-    if (session.state === 'none') return null
-    if (session.state === 'choose') throw new ProfileRefused(CHOOSE_PROFILE)
-    if (session.borrowed) throw new ProfileRefused(BORROWED_PROFILE)
-    return session.actor
   }
 
   /** The signed-in Conta while its own profile is the one in use, or null. */
@@ -2765,13 +2775,17 @@ export const currentlyAsked = async (request: Request) =>
 /** The Dono of this request, in her own profile: what every route asks unless
  * it opts in. In someone else's, it fails with a 403 (`ProfileRefused`). */
 export const currentOwner = (request: Request) =>
-  requestMemo('owner', () => authFromEnvironment().current(request))
+  requestMemo('owner', async () =>
+    authFromEnvironment().current(request, await currentProfile(request)),
+  )
 
 /** The Pessoa whose profile is in use, for an ordinary page or write (#3676):
  * hers are the pages, and hers what is written. What takes her own sign-in
  * asks `currentOwner`. */
 export const currentActor = (request: Request) =>
-  requestMemo('actor', () => authFromEnvironment().acting(request))
+  requestMemo('actor', async () =>
+    authFromEnvironment().acting(request, await currentProfile(request)),
+  )
 
 /** Who signed in and whose profile is in use, for what shows or changes it:
  * the only answer with a login whose profile closed. */

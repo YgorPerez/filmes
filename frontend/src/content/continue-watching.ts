@@ -1,3 +1,5 @@
+import { siteFetch } from '@filmes/finder/web-profile'
+
 // Remover de Continuar assistindo from her own browser (#2030): the same removal the APK makes (`/api/tv/remover`,
 // `dismissPlayback`), so the TV's row drops the title too, until a new position report brings it back.
 
@@ -11,7 +13,7 @@ export async function removeFromContinue({
   film: string
 }) {
   if (!household) return false
-  const response = await fetch('/api/tv/remover', {
+  const response = await siteFetch('/api/tv/remover', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ household, film }),

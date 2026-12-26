@@ -9,6 +9,8 @@ import { NOT_OPENED, PAGE_LIMIT_MS } from '@filmes/finder/page-read'
 import { OFFLINE } from '#/content/offline-path'
 import { buttonClass } from './ds/button-class'
 import { PAGE_TITLE } from './ds/page-title'
+import { PROFILE_REFUSALS } from '#/content/required'
+import { RefusedRoute } from './profile-refused'
 
 // The frame of a page for an address that leads nowhere (`outside-shell.tsx`'s 404) and the error of a page that did
 // not open (#3169), apart from the shells so that the open pages (`open-page.tsx`) draw the error in theirs (#2710).
@@ -46,9 +48,19 @@ function onOffline(changed: () => void) {
   return () => removeEventListener('offline', changed)
 }
 
-/** A page that did not open: the way home alone; with no connection, it
+/** A page that did not open: what the profile in use does not open says why
+ * (#3677); any other, the way home alone; with no connection, it
  * waits and opens the page when that returns. */
-export function LoadFailed() {
+export function LoadFailed({ error }: { error?: unknown }) {
+  const reason = error instanceof Error ? error.message : ''
+  return PROFILE_REFUSALS.includes(reason) ? (
+    <RefusedRoute reason={reason} />
+  ) : (
+    <NotOpened />
+  )
+}
+
+function NotOpened() {
   const router = useRouter()
   const { pathname } = useLocation()
   const gone = useSyncExternalStore(onOffline, isOffline, () => false)

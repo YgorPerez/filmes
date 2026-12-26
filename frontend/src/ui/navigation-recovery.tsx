@@ -73,13 +73,14 @@ function observe(router: ReturnType<typeof useRouter>, dropped: () => void) {
 function snapshots(
   router: ReturnType<typeof useRouter>,
   person: string | null,
+  borrowed: boolean,
 ) {
   let active = true
   let stop: (() => void) | undefined
   void navigator.serviceWorker?.ready
     .then(() => import('./saved-pages'))
     .then(({ keepUp }) => {
-      if (active) stop = keepUp(router, person)
+      if (active) stop = keepUp(router, person, borrowed)
     })
     .catch(() => {})
   return () => {
@@ -132,7 +133,11 @@ export default function NavigationRecovery() {
   const router = useRouter()
   const { owner } = useRouteContext({ from: '__root__' })
   const person = owner?.person ?? null
-  useEffect(() => snapshots(router, person), [router, person])
+  const borrowed = owner?.borrowed ?? false
+  useEffect(
+    () => snapshots(router, person, borrowed),
+    [router, person, borrowed],
+  )
   const [dropped, setDropped] = useState(0)
   useEffect(() => {
     const say = () => setDropped((times) => times + 1)

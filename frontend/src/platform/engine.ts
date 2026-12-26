@@ -1,3 +1,4 @@
+import { BORROWED_PROFILE } from '#/content/required'
 import { dirname, join } from 'node:path'
 import {
   makeAdminJobs,
@@ -19,6 +20,7 @@ import { logEngineError } from './engine-log'
 import { peopleDirectory } from './people-directory'
 import {
   borrowedProfile,
+  noteRefusal,
   requestAccount,
   serverEnv,
   timedEngine,
@@ -97,8 +99,15 @@ export const appAdminJobs = (): AdminJobs => {
 export const asRequestAccount = (base: Engine): Engine => ({
   run: (effect, options) => {
     const borrowed = borrowedProfile()
-    if (borrowed !== undefined)
-      return base.run(effect, { ...options, borrowed })
+    if (borrowed)
+      return base.run(effect, { ...options, ...borrowed }).then((outcome) => {
+        if (
+          outcome.exitCode !== 0 &&
+          outcome.output.error.reason === BORROWED_PROFILE
+        )
+          noteRefusal(BORROWED_PROFILE)
+        return outcome
+      })
     const account = requestAccount()
     return base.run(
       effect,

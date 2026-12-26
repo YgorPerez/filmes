@@ -8,3 +8,12 @@ export const ADMIN_REQUIRED = 'admin required'
 export const BORROWED_PROFILE = 'borrowed_profile'
 /** The browser is signed in, and nobody's profile is open. */
 export const CHOOSE_PROFILE = 'choose_profile'
+/** The page was drawn for another profile than the one open now (#3677). */
+export const OTHER_PROFILE = 'other_profile'
+
+/** What the profile in use does not open: the page says why. */
+export const PROFILE_REFUSALS: readonly unknown[] = [
+  BORROWED_PROFILE,
+  CHOOSE_PROFILE,
+  OTHER_PROFILE,
+]

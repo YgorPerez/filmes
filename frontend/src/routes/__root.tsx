@@ -16,6 +16,7 @@ import icon from '../../public/favicon.svg?inline'
 import { POSTER_SIZE_SCRIPT } from '#/ui/poster-size-script'
 import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
+import { ProfileRefusals } from '#/ui/profile-refused'
 import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
 import { OutsideShell, VisitorNotFound } from '#/ui/outside-shell'
@@ -70,6 +71,12 @@ function AppInvite() {
   return path && Invite ? <Invite path={path} /> : null
 }
 
+/** The page on the screen is a profile's that is no longer the one open. */
+function drawnForAnother(person: string | undefined) {
+  const { profile } = document.documentElement.dataset
+  return profile !== undefined && profile !== person
+}
+
 /** What every route reads from the router's context. */
 interface RouterContext {
   /** TanStack Query's client of this router (#894). */
@@ -82,11 +89,17 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   // navigation does not wait for the server to say it again (#995). The
   // site's address is every page's, for its link preview (#1994): a page's
   // `head` reads it as `match.context.origin`.
-  beforeLoad: async ({ context: { queryClient } }) => {
+  beforeLoad: async ({ context: { queryClient }, location, preload }) => {
     const [owner, origin] = await Promise.all([
       queryClient.ensureQueryData(ownerQuery),
       siteOrigin(),
     ])
+    // Another tab opened another profile (#3677): nothing on this page is of
+    // it, so the next one starts from nothing.
+    if (!import.meta.env.SSR && !preload && drawnForAnother(owner?.person)) {
+      window.location.assign(location.href)
+      await new Promise(() => {})
+    }
     return { owner, origin }
   },
   // Each page's title, from the deepest match (`ui/page-title.ts`); an
@@ -168,6 +181,8 @@ function Root() {
     <html
       lang="pt-BR"
       data-build={import.meta.env.FINDER_BUILD}
+      // Whose page this is (`@filmes/finder/web-profile`).
+      data-profile={owner?.person}
       data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
       suppressHydrationWarning
     >
@@ -178,6 +193,7 @@ function Root() {
         <Intro />
         <Outlet />
         <NavigationRecovery />
+        <ProfileRefusals />
         <AppInvite />
         {import.meta.env.DEV && (
           <ClientOnly>

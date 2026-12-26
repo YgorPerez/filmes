@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { DatabasePool, connectionCache } from '@filmes/engine/sqlite-pool'
 import { observer } from '@filmes/engine/sqlite-observer'
+import { PROFILE_REFUSED } from '@filmes/finder/web-profile'
 import {
   failedRequestId,
   serverFailed,
@@ -78,6 +79,10 @@ type Scope = {
   account: string | null
   /** The profile in use that is not the Conta's own (#3676), by its slug. */
   borrowed?: string
+  /** Who opened it (#3677), by slug. */
+  openedBy?: string
+  /** Why the profile in use did not let the request through. */
+  refused?: string
   readonly timings: EngineTiming[]
   /** `GET /sessoes/nova`: the method and the path, never the query. */
   readonly label: string
@@ -108,17 +113,28 @@ export function setRequestAccount(account: string): void {
 }
 
 /** The rest of the request runs in the profile of `person`, whom another
- * Conta opened: as her, without what takes her own sign-in. */
-export function setBorrowedProfile(person: string): void {
+ * Conta, `openedBy`'s, opened: as her, without what takes her own sign-in. */
+export function setBorrowedProfile(person: string, openedBy: string): void {
   const current = scope.getStore()
   if (!current) return
   current.account = null
   current.borrowed = person
+  current.openedBy = openedBy
 }
 
-/** The slug `setBorrowedProfile` kept for the request, if any. */
-export const borrowedProfile = (): string | undefined =>
-  scope.getStore()?.borrowed
+/** What `setBorrowedProfile` kept for the request, if anything. */
+export function borrowedProfile() {
+  const { borrowed, openedBy } = scope.getStore() ?? {}
+  return borrowed === undefined || openedBy === undefined
+    ? undefined
+    : { borrowed, openedBy }
+}
+
+/** The answer of the request says that the profile in use refused it. */
+export function noteRefusal(reason: string): void {
+  const current = scope.getStore()
+  if (current) current.refused = reason
+}
 
 /** The request's Conta, if the login found one. */
 export const requestAccount = (): string | undefined =>
@@ -317,14 +333,25 @@ export function withServerTiming(
   response: Response,
   timings: readonly EngineTiming[],
 ): Response {
-  const header = serverTimingHeader(timings)
-  if (header === undefined) return response
+  return withHeader(response, 'Server-Timing', serverTimingHeader(timings))
+}
+
+/** `response`, saying what the profile in use refused (`noteRefusal`). */
+export const withProfileRefusal = (response: Response): Response =>
+  withHeader(response, PROFILE_REFUSED, scope.getStore()?.refused)
+
+function withHeader(
+  response: Response,
+  name: string,
+  value: string | undefined,
+) {
+  if (value === undefined) return response
   try {
-    response.headers.append('Server-Timing', header)
+    response.headers.append(name, value)
     return response
   } catch {
     const copy = new Response(response.body, response)
-    copy.headers.append('Server-Timing', header)
+    copy.headers.append(name, value)
     return copy
   }
 }

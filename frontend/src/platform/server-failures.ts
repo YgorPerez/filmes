@@ -4,9 +4,8 @@ import { failedRequest, isCancelled } from '@filmes/finder/error-facts'
 import { isNotFound, isRedirect } from '@tanstack/react-router'
 import {
   ADMIN_REQUIRED,
-  BORROWED_PROFILE,
-  CHOOSE_PROFILE,
   OWNER_REQUIRED,
+  PROFILE_REFUSALS,
 } from '#/content/required'
 
 // A failure of the server (#2929): an error nobody expected, once for each request, on its way to the Relatórios de
@@ -63,11 +62,10 @@ export function serverFailed(error: unknown, caller?: Error): string {
 
 /** Refusals the page expects: a login that ended, a page of admins, what the
  * profile in use does not open. */
-const EXPECTED = new Set([
+const EXPECTED = new Set<unknown>([
   OWNER_REQUIRED,
   ADMIN_REQUIRED,
-  BORROWED_PROFILE,
-  CHOOSE_PROFILE,
+  ...PROFILE_REFUSALS,
   'Forbidden',
 ])
 

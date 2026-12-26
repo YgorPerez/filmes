@@ -10,6 +10,8 @@ import {
   type PageFailure,
 } from '@filmes/finder/failure-report'
 
+import { PROFILE_REFUSALS } from '#/content/required'
+
 // What fails on any page of the site, on its way to the Relatórios de falha (#2929). In the entry, so it does the least:
 // what says and sends a failure (`web-failure-report`) loads only once there is one, since it shares a chunk with the
 // player. A page that cannot load it (no connection, or a chunk that a deploy took away) leaves the failure on the
@@ -60,7 +62,9 @@ export function watchPage(router: AnyRouter) {
 /** A read that took a page's whole time is not told here: the opening says
  * that it was slow (`page-openings.ts`). */
 export function pageFailed(error: unknown) {
-  if ((error as { code?: unknown } | null)?.code !== 'timeout')
+  const { code, message } = (error ?? {}) as Partial<PageFailure & Error>
+  // What the profile does not open is no failure: the page says so.
+  if (code !== 'timeout' && !PROFILE_REFUSALS.includes(message))
     reportFailure({ operation: 'page', error })
 }
 

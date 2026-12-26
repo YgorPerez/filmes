@@ -1,3 +1,4 @@
+import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
 import type { FinderPlayerProps } from './finder-player'
 import {
@@ -246,7 +247,7 @@ async function sendSharedRating(
 ) {
   if (!shared) return false
   try {
-    const response = await fetch('/api/casa/sessao-contar', {
+    const response = await siteFetch('/api/casa/sessao-contar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -567,7 +568,7 @@ export function PhoneDownload({
       )}
       request={async (body) => {
         const { household, person, film, episode, shared } = props
-        const result = await fetch(
+        const result = await siteFetch(
           (shared ? '/api/casa/' : '/api/tv/') + 'baixar',
           {
             method: 'POST',

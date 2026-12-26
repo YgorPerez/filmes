@@ -1,4 +1,4 @@
-import { ADMIN_REQUIRED, OWNER_REQUIRED } from './required'
+import { ADMIN_REQUIRED, CHOOSE_PROFILE, OWNER_REQUIRED } from './required'
 import type { ThemePreference } from '@filmes/finder/viewer-theme'
 import { within } from './form-fields'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
@@ -91,12 +91,21 @@ export const profileMiddleware = createMiddleware({ type: 'function' }).server(
   },
 )
 
-/** What the pages may know of the Dono: the name, her Pessoa (Meu gosto),
- * whether admin, and the Google e-mail she entered with, which her account
- * menu shows her (#268). The session stays on the server. */
-const readOwner = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .handler(({ context }) => ownerView(context.owner))
+/** What the pages may know of the profile in use: the name, her Pessoa (Meu
+ * gosto), whether admin, and the Google e-mail she entered with, which her
+ * account menu shows her (#268) and nobody else (#3677). The session stays on
+ * the server. Whatever page asks: this is how it learns that the profile
+ * changed. */
+const readOwner = createServerFn({ method: 'GET' }).handler(async () => {
+  const [{ currentProfile }, { ProfileRefused }] = await Promise.all([
+    import('#/platform/owners'),
+    import('#/platform/profile-session'),
+  ])
+  setResponseHeader('Cache-Control', 'private, no-store')
+  const session = await currentProfile(getRequest())
+  if (session.state === 'choose') throw new ProfileRefused(CHOOSE_PROFILE)
+  return ownerView(session.state === 'none' ? null : session.actor)
+})
 
 /** Who is logged in, in the router's TanStack Query client (#995): the
  * server reads it for the page it renders and hands it over with the page;
@@ -111,23 +120,38 @@ export const ownerQuery = {
   revalidateIfStale: true,
 }
 
-/** `readOwner`'s answer: the Dono's public fields, or null without one. */
+/** `readOwner`'s answer. */
+type OwnerView = {
+  name: string
+  person: string
+  admin: boolean
+  /** Hers alone: absent when someone else opened her profile (`borrowed`). */
+  email?: string
+  borrowed?: true
+  theme?: ThemePreference
+  failureNotice?: 'new' | 'shown'
+}
+
+/** The Dono's public fields, or null without one. */
 export const ownerView = (
   owner: {
     name: string
     person: string
     admin: boolean
     email: string
+    borrowed?: true
     theme?: ThemePreference
     failureNotice?: 'new' | 'shown'
   } | null,
-) =>
+): OwnerView | null =>
   owner
     ? {
         name: owner.name,
         person: owner.person,
         admin: owner.admin,
-        email: owner.email,
+        ...(owner.borrowed
+          ? { borrowed: true }
+          : { email: owner.email }),
         ...(owner.theme && { theme: owner.theme }),
         // The strip about the Relatórios de falha (#2925).
         ...(owner.failureNotice && { failureNotice: owner.failureNotice }),

@@ -1,3 +1,4 @@
+import { siteFetch } from './web-profile'
 import {
   playbackTrace,
   type ResolverAttempt,
@@ -1003,7 +1004,7 @@ export async function acceptPlaybackTerms(
   version: number,
   person: string,
 ) {
-  const response = await fetch(
+  const response = await siteFetch(
     (shared ? '/api/casa/' : '/api/tv/') + 'termos-reproducao',
     {
       method: 'POST',
@@ -1044,9 +1045,9 @@ function transportFailure(error: unknown) {
 /** A request to the Finder; a resolver request that never got an answer
  * names why (#2147). */
 async function send(url: string, action: string, init: RequestInit) {
-  if (action !== 'resolver') return fetch(url, init)
+  if (action !== 'resolver') return siteFetch(url, init)
   try {
-    return await fetch(url, {
+    return await siteFetch(url, {
       ...init,
       signal: AbortSignal.any([
         AbortSignal.timeout(RESOLVER_TIMEOUT_MS),

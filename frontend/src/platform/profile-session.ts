@@ -7,7 +7,13 @@ import {
 } from '@filmes/engine'
 import { randomBytes } from 'node:crypto'
 import type { Owner } from './owners'
-import { type AuthDatabase, tokenHash } from './server-env'
+import { PAGE_PROFILE } from '@filmes/finder/web-profile'
+import {
+  BORROWED_PROFILE,
+  CHOOSE_PROFILE,
+  OTHER_PROFILE,
+} from '#/content/required'
+import { type AuthDatabase, noteRefusal, tokenHash } from './server-env'
 
 // Whose profile a signed-in browser has open (#3676, spec #3671), kept with its session in `auth.sqlite`. A session
 // with none is in its own Conta's. The cookie of the session names nobody; a profile with a PIN also needs the proof
@@ -151,9 +157,37 @@ export function closeProfile(
   )
 }
 
-/** The profile in use does not open this: a 403 whose message says why
- * (`BORROWED_PROFILE`, `CHOOSE_PROFILE`). */
-export class ProfileRefused extends Error {}
+/** The profile in use does not open this. The message says why
+ * (`BORROWED_PROFILE`, `CHOOSE_PROFILE`, `OTHER_PROFILE`). */
+export class ProfileRefused extends Error {
+  constructor(reason: string) {
+    super(reason)
+    noteRefusal(reason)
+  }
+}
+
+/** The profile in use, for a page of it; null with no login. Refused with none
+ * open, and to a page drawn for another (#3677): what it asks or writes was
+ * meant for whom it shows. A page that names nobody writes in no profile
+ * someone else opened. */
+export function openedFor(request: Request, session: ProfileSession) {
+  if (session.state === 'none') return null
+  if (session.state === 'choose') throw new ProfileRefused(CHOOSE_PROFILE)
+  const { actor, borrowed } = session
+  const drawnFor = request.headers.get(PAGE_PROFILE)
+  const reads = request.method === 'GET' || request.method === 'HEAD'
+  if (drawnFor === null ? borrowed && !reads : drawnFor !== actor.person)
+    throw new ProfileRefused(OTHER_PROFILE)
+  return session
+}
+
+/** As `openedFor`, for what takes her own sign-in: refused in a profile
+ * someone else opened. */
+export function ownOwner(request: Request, session: ProfileSession) {
+  const opened = openedFor(request, session)
+  if (opened?.borrowed) throw new ProfileRefused(BORROWED_PROFILE)
+  return opened && opened.actor
+}
 
 /** The answer of a route that ended in `ProfileRefused`, or null for any
  * other error. */
@@ -161,6 +195,9 @@ export const profileRefusal = (error: unknown) =>
   error instanceof ProfileRefused
     ? Response.json(
         { error: error.message },
-        { status: 403, headers: { 'cache-control': 'no-store' } },
+        {
+          status: error.message === OTHER_PROFILE ? 409 : 403,
+          headers: { 'cache-control': 'no-store' },
+        },
       )
     : null
