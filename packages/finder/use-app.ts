@@ -347,13 +347,20 @@ export function useApp() {
           ? (afterViewing(current, id, title) ?? current)
           : current,
       )
-    // Its page says its name (#3709).
-    void open(
-      async () => ({
-        ...screen,
-        film: linkedFilm(await client.title(screen.chooser.person, id)),
-      }),
-      { shape: 'film' },
+    // Its page says its name (#3709). Until then she keeps the page she is on,
+    // which `open` would take from under the player.
+    const { chooser, film: before } = screen
+    void client.title(chooser.person, id).then(
+      (page) =>
+        setScreen((current) =>
+          current.kind === 'shelf' &&
+          current.chooser.person === chooser.person &&
+          current.film?.id === before?.id
+            ? { ...current, film: linkedFilm(page) }
+            : current,
+        ),
+      // A play with no connection: she comes back to the page she left.
+      () => undefined,
     )
   })
   useEffect(() => {
