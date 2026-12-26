@@ -269,13 +269,17 @@ test("a save from a child's profile keeps what her Lista has over her limit", as
   })
   if (made.exitCode !== 0) throw new Error('no list')
   const { id } = made.output
-  const read = await api('lista', deviceToken, {
-    person: 'iara',
-    id,
-    personal: true,
-  })
-  const { list } = (await read.json()) as ListView
-  expect(list.items.map((item) => item.film)).toEqual(['tt9000101'])
+  // Without a Conta she has no Perfil, and her Lista still opens to her.
+  const reads = [
+    await ask(`lista?id=${id}`, deviceToken, 'iara'),
+    await api('lista', deviceToken, { person: 'iara', id, personal: true }),
+  ]
+  for (const read of reads) {
+    expect(read.status).toBe(200)
+    const { list, name, viewer } = (await read.json()) as ListView
+    expect({ name, viewer }).toEqual({ name: 'Iara', viewer: 'owner' })
+    expect(list.items.map((item) => item.film)).toEqual(['tt9000101'])
+  }
   const shown = {
     id,
     description: null,

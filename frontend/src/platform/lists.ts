@@ -284,6 +284,30 @@ async function listPosters(
   return { covers: covers.exitCode === 0 ? covers.output : {}, fractions }
 }
 
+/** The builder's answer to an engine that refused: what is not there, or null after the log says why. */
+function unseen(outcome: { exitCode: number; output: ErrorOutput }) {
+  if (outcome.output.error.code === 'not_found') return 'unknown' as const
+  logEngineError(outcome)
+  return null
+}
+
+/** Whose Perfil `handle` is, as `viewer` sees it. A Pessoa without a Conta has none, but what is hers opens to
+ * herself, in her profile of the Casa (#3680); to anyone else she stays unknown. */
+async function listOwner(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+) {
+  const profile = await engine.run(publicProfile({ handle, viewer }))
+  if (profile.exitCode === 0) return profile.output
+  const refusal = unseen(profile)
+  if (refusal !== 'unknown' || viewer !== handle) return refusal
+  const own = await engine.run(resolvePerson(handle))
+  return own.exitCode === 0
+    ? { handle: own.output.slug, name: own.output.name }
+    : unseen(own)
+}
+
 /** The Lista at `handle`'s Perfil, as `viewer` sees it. */
 export async function publicList(
   engine: Engine,
@@ -292,20 +316,15 @@ export async function publicList(
   viewer: string | null,
 ): Promise<PublicList | 'unknown' | null> {
   const [profile, list] = await Promise.all([
-    engine.run(publicProfile({ handle, viewer })),
+    listOwner(engine, handle, viewer),
     engine.run(listGet({ id, viewer })),
   ])
-  for (const outcome of [profile, list])
-    if (outcome.exitCode !== 0) {
-      if (outcome.output.error.code === 'not_found') return 'unknown'
-      logEngineError(outcome)
-      return null
-    }
-  if (profile.exitCode !== 0 || list.exitCode !== 0) return null
-  if (list.output.owner !== profile.output.handle) return 'unknown'
+  if (profile === 'unknown' || profile === null) return profile
+  if (list.exitCode !== 0) return unseen(list)
+  if (list.output.owner !== profile.handle) return 'unknown'
   return {
     list: list.output,
-    name: profile.output.name,
+    name: profile.name,
     ...(await listPosters(engine, list.output, viewer)),
     viewer:
       viewer === null
