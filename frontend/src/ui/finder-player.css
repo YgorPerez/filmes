@@ -26,7 +26,7 @@
 @source not inline("self-start text-balance font-stretch-condensed opacity-0 scheme-dark row-start-3");
 /* A variant is left out only where the app has the base it changes too: the
  * app's sheet comes first, and a base emitted here would beat it. */
-@source not inline("@container aspect-video size-{3.5,4,5,6,11,12} size-[18px] h-{1,6} min-h-{11,12} min-h-[2lh] w-20 top-1 z-[11] -mx-4 -mb-4 mb-2 p-{3,4} py-3");
+@source not inline("@container aspect-video size-{3.5,4,5,6,11,12} size-[18px] h-{1,6} min-h-{11,12} min-h-[2lh] w-20 top-1 z-[11] -mx-2 -mx-4 -mb-4 mb-2 p-{3,4} py-3");
 @source not inline("bg-{fg,lifted,mark,subtitle-edge} text-mark-ink font-semibold font-ui opacity-30 transition-{colors,opacity,transform} transition-[top,bottom]");
 @source not inline("hover:bg-lifted hover:text-fg {,has-}focus-visible:outline-{2,fg} disabled:opacity-50 peer-checked:opacity-100 group-open:rotate-180 [&_svg]:size-6 [&>button]:pointer-events-auto @lg:px-5 @lg:pb-3 pointer-fine:@lg:contents");
 @source not inline("max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] [--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))]");
@@ -82,6 +82,29 @@
     left: auto;
     right: 0;
     translate: none;
+  }
+}
+
+/* Volume on a touch screen (#3651): the level only in full screen held
+ * sideways, as tall as a finger. Hidden with the controls, volume hears no
+ * tap, nor the second of the pair that brings it back: two taps at a side
+ * never change the sound. Beside an open panel only mute stays: a 640 px
+ * phone has no room for the level there. */
+@media (pointer: coarse) {
+  [data-volume] {
+    transition: pointer-events 0s 0.25s allow-discrete;
+  }
+  [data-idle] [data-volume] {
+    pointer-events: none;
+  }
+  @media (orientation: landscape) {
+    [data-player]:is(:fullscreen, [data-expanded]):not(
+        :has(> dialog[data-shape='side'])
+      )
+      [data-volume-slider] {
+      display: flex;
+      height: 2.75rem;
+    }
   }
 }
 
