@@ -441,6 +441,39 @@ test("a child's profile shows and opens nothing over her limit", async () => {
   expect(await read(twelve, async () => answer())).toEqual(answer())
 })
 
+test('the names of a title in other countries keep to what its page gives (#3815)', async () => {
+  const { read, vera, scope } = await site('teo', useFixture())
+  const { appTitleBundle } = await import('./film-page')
+  const { appOtherTitles } = await import('./title-card')
+  const { appEngine } = await import('./engine')
+  const limited = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+  expect((await appEngine().run(limited, AS_BRUNO)).exitCode).toBe(0)
+  // Ficha Completa is 14, over Teo's limit; O Farol de Areia is L.
+  const [over, free] = ['tt9055801', 'tt9000101']
+  const names = (id: string) => read(id, () => appOtherTitles(id))
+
+  await expect(names(over)).rejects.toThrow('child_limit')
+  const hers = await names(free)
+  expect(hers).toMatchObject([
+    { title: 'Der Sandleuchtturm', countries: ['Alemanha', 'Áustria'] },
+    { title: 'منارة الرمال', countries: ['Egito'] },
+    { title: '砂の灯台', countries: ['Japão'] },
+    { title: 'Маяк из песка', countries: ['Rússia'] },
+  ])
+
+  // A visitor has the same, and a page with none does not offer them.
+  const visitor = await scope.withRequestScope(async () => ({
+    free: await appTitleBundle(free, null, false),
+    over: await appTitleBundle(over, null, false),
+    names: await appOtherTitles(free),
+  }))
+  expect(visitor.free.view?.about.otherTitles).toBe(true)
+  expect(visitor.over.view?.about).not.toHaveProperty('otherTitles')
+  expect(visitor.names).toEqual(hers)
+  await vera.open('iara')
+  expect(await names(over)).toEqual([])
+})
+
 test('the dates of a film in other countries keep to what its page gives (#3812)', async () => {
   vi.stubEnv('FILMES_GRAVACOES', RECORDED.FILMES_GRAVACOES)
   vi.stubEnv('FILMES_TMDB_CHAVE', RECORDED.FILMES_TMDB_CHAVE)

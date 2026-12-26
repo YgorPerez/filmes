@@ -8,6 +8,7 @@ import { personalClient } from './personal'
 import { brazilLine } from './release-dates'
 import type { Film } from './screens'
 import { FILMS } from './story-films'
+import { MANY_TITLES } from './story-other-titles'
 import { MANY_RELEASES } from './story-releases'
 import type { TitlePage } from './title-page'
 
@@ -82,6 +83,7 @@ export const FILM_PAGE: TitlePage = {
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
     brazil: brazilLine({ cinema: '2012-06-14', digital: '2012-09-20' })!,
     foreignReleases: true,
+    otherTitles: true,
     ficha: [
       { label: 'Direção', value: 'Helena Prates' },
       {
@@ -427,6 +429,7 @@ export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
   foreignReleases: async () => MANY_RELEASES,
+  otherTitles: async () => MANY_TITLES,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),
