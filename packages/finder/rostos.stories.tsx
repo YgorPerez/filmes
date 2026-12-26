@@ -444,9 +444,7 @@ async function typeOnTv(
   await settles(() => {
     if (!sheet()?.querySelector('input')) throw new Error('No keyboard')
   })
-  // OK on the keyboard gives the remote back to the field, and she goes down.
-  await type(room, pin + '{enter}')
-  await settles(remoteOnPin)
+  await type(room, pin)
   await press('Desbloquear')
 }
 
