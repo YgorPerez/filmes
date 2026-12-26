@@ -101,7 +101,8 @@ function Page({
 const page = (section: ProfileSection, television: boolean, wait = 0) => ({
   ...(television ? tv : phone),
   render: () => (
-    <ScreenFrame television={television}>
+    // A TV's code page stands alone; the phone's settings are pages of Você.
+    <ScreenFrame television={television} tab={television ? undefined : 'you'}>
       <Page section={section} television={television} wait={wait} />
     </ScreenFrame>
   ),
