@@ -118,7 +118,7 @@ const regionOf = (tag: string) =>
 
 /** Whether audio stated as `stated` is what `wanted` asks for. European
  * Portuguese is not Brazilian; Portuguese alone may be either. */
-function sameLanguage(stated: string, wanted: string) {
+export function sameLanguage(stated: string, wanted: string) {
   const regions = [regionOf(stated), regionOf(wanted)]
   return (
     languageBase(stated) !== '' &&
@@ -132,7 +132,7 @@ function sameLanguage(stated: string, wanted: string) {
 /** Whether the first track is proven to be the dialogue in a language wanted.
  * A browser may start by the track the file marks instead of the first, so a
  * mark on another one leaves it unproven. */
-function heardFirst(
+export function heardFirst(
   [first, ...others]: FileTracks['audio'],
   language: string | readonly string[],
 ) {
