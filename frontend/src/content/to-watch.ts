@@ -16,6 +16,6 @@ export const readToWatch = createServerFn({ method: 'GET' })
   })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appToWatch } = await import('#/platform/app-to-watch')
+    const { appToWatch } = await import('#/platform/sessions')
     return appToWatch(context.owner.person, data)
   })
