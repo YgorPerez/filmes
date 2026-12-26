@@ -7,6 +7,7 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @source './finder-player.tsx';
 @source './finder-player-panel.tsx';
+@source './player-panel-shape.ts';
 @source './player-loading-screen.tsx';
 @source './player-panels.tsx';
 @source './player-frame.ts';
@@ -37,6 +38,7 @@
   /* A dialog is as tall as its content: down to the screen's foot. */
   height: auto;
   max-width: none;
+  max-height: none;
   border-top: 1px solid var(--color-line);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   padding-bottom: var(--spacing-sheet-foot);
@@ -77,27 +79,49 @@
   }
 }
 
-/* A side panel covers the picture's right: the controls move beside it, so
- * the bar's buttons and the time stay in reach (#2052). Under 32rem the
- * panel covers the whole frame. */
-@container (min-width: 32rem) {
-  [data-player]:has(> dialog[open]) [data-controls-content] {
-    right: 20rem;
+/* Under a mouse, a panel is a window over its button (#3647); its place and its
+ * tallest are set on it (player-panel-shape.ts). */
+dialog[data-shape='window'] {
+  height: fit-content;
+  border-width: 1px;
+  border-radius: var(--radius-md);
+}
+
+/* On a phone held sideways, the panel is beside the film, which shrinks to fit
+ * whole, and the controls move with it (#3647). `Preencher` and `Esticar`
+ * would cut or squeeze the film there: they wait for the panel to close. */
+:root {
+  --panel-side: clamp(13rem, 45%, 20rem);
+}
+dialog[data-shape='side'] {
+  inset: 0 0 0 auto;
+  width: var(--panel-side);
+  height: 100%;
+  max-height: none;
+  border-left-width: 1px;
+}
+[data-player]:has(> dialog[data-shape='side']) {
+  & > :is(video, canvas, [data-drawn]) {
+    width: calc(100% - var(--panel-side));
+    object-fit: contain;
+  }
+  & > [data-drawn] > canvas {
+    object-fit: contain;
+  }
+  & [data-controls-content] {
+    right: var(--panel-side);
   }
 }
 
 /* On an upright phone in full screen (the turn was refused), the panel is
  * under the picture, as the sheet is out of it (#3183): at its side it left
  * the subtitle a strip. From the foot of a 16:9 picture down. */
-@media (orientation: portrait) and (max-width: 32rem) {
-  [data-player]:fullscreen > dialog[open] {
-    top: auto;
-    left: 0;
-    height: calc(50% - 28.125vw);
-    max-width: none;
-    border-left: 0;
-    border-top: 1px solid var(--color-line);
-  }
+dialog[data-shape='foot'] {
+  inset: auto 0 0;
+  height: calc(50% - 28.125vw);
+  max-width: none;
+  max-height: none;
+  border-top-width: 1px;
 }
 
 /* The ways out of a slow search, in the corners of a small loading screen

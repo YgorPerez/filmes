@@ -244,6 +244,7 @@ export function OpeningPanel({ player, wait, ...about }: Opening) {
     return (
       <PlayerMenu
         title={optionsLabel}
+        kind={kind}
         rows={[
           qualityRow(
             kept(qualityGroup(player, (q) => player.viewing.pickQuality(q))),
@@ -259,8 +260,8 @@ export function OpeningPanel({ player, wait, ...about }: Opening) {
     <PlayerPanel
       key={kind}
       title={panelTitle(kind)}
+      kind={kind}
       groups={picks ? [kept(languageGroup(kind, player))] : []}
-      atChoice={panel.picked}
       onClose={close}
       footer={!picks && <DetailsBody {...about} />}
     />

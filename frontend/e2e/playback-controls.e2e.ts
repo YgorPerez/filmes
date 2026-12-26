@@ -69,6 +69,20 @@ async function expectBar(
   await snap(page, info, 'bar', video.locator('..'))
 }
 
+/** Under a mouse, a panel is a window over its button, inside the player's
+ * frame, and scrolls when it is taller (#3647). */
+async function expectWindow(panel: Locator, opener: Locator, frame: Locator) {
+  const button = (await opener.boundingBox())!
+  const box = (await panel.boundingBox())!
+  const picture = (await frame.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(button.y)
+  expect(box.x).toBeLessThanOrEqual(button.x)
+  expect(box.x + box.width).toBeGreaterThanOrEqual(button.x + button.width)
+  expect(box.x + box.width).toBeLessThanOrEqual(picture.x + picture.width)
+  expect(box.y).toBeGreaterThanOrEqual(picture.y)
+  await expect(panel).toHaveCSS('overflow-y', 'auto')
+}
+
 /** Opções (#2043): two taps to Velocidade, its value on the row, back to the
  * same row, and the keyboard down the menu, into a list and back. */
 async function walkOptions(
@@ -84,9 +98,7 @@ async function walkOptions(
   await expect(menu.getByRole('button', { name: /^Fonte/ })).toContainText(
     '48p',
   )
-  // The bar moves beside the open panel: its buttons stay in reach (#2052).
-  const bar = (await opener.boundingBox())!
-  expect(bar.x + bar.width).toBeLessThanOrEqual((await menu.boundingBox())!.x)
+  await expectWindow(menu, opener, video.locator('..'))
   const speed = menu.getByRole('button', { name: /^Velocidade/ })
   await expect(speed).toContainText('Normal')
   await expect(
@@ -383,7 +395,7 @@ async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
 }
 
 /** In landscape and in fullscreen the panel is the side one, inside the
- * picture at its right (#2051). */
+ * player at its right (#2051), and the film fits whole beside it (#3647). */
 async function expectSidePanel(page: Page, info: TestInfo, frame: Locator) {
   const opener = page
     .getByRole('group', { name: 'Controles' })
@@ -396,6 +408,10 @@ async function expectSidePanel(page: Page, info: TestInfo, frame: Locator) {
   expect(box.y).toBeCloseTo(picture.y, 0)
   // The panel's 20rem, never the whole picture.
   expect(box.width).toBeLessThanOrEqual(320)
+  const film = (await frame.locator('video').boundingBox())!
+  expect(film.x).toBeCloseTo(picture.x, 0)
+  expect(film.x + film.width).toBeCloseTo(box.x, 0)
+  await expect(frame.locator('video')).toHaveCSS('object-fit', 'contain')
   await snap(page, info, 'side-panel', undefined)
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
@@ -772,6 +788,81 @@ test('on an upright phone the subtitle keeps the picture’s width with a panel 
   await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
   await expect.poll(() => inFullscreen(page)).toBe(true)
   await expectWhole('fullscreen')
+})
+
+test('the film plays on through a panel that opens, turns with the phone and closes, with its subtitle inside the picture @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'Only a phone turns')
+  const { video, frame } = await playUpright(page)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.loop = true
+    const track = v.addTextTrack('subtitles', 'Português', 'pt-BR')
+    track.addCue(
+      new VTTCue(0, 600, 'Você disse que ninguém mais\nlembrava do farol.'),
+    )
+    track.mode = 'showing'
+    v.dataset.heard = ''
+    for (const name of ['pause', 'emptied', 'loadstart'])
+      v.addEventListener(name, () => (v.dataset.heard += name + ' '))
+  })
+  const playsOn = async () => {
+    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    const before = await time()
+    await expect.poll(time).not.toBe(before)
+    await expect(video).toHaveAttribute('data-heard', '')
+  }
+  const opener = frame.getByRole('button', { name: 'Legenda', exact: true })
+  const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
+  const choice = panel.getByRole('radio', { checked: true })
+  await opener.click()
+  await expect(choice).toBeFocused()
+  await playsOn()
+
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await expect(panel).toHaveAttribute('data-shape', 'side')
+  await expect(choice).toBeFocused()
+  // The picture itself, without the black over and under it.
+  const film = () =>
+    video.evaluate((v: HTMLVideoElement) => {
+      const box = v.getBoundingClientRect()
+      const scale = Math.min(
+        box.width / v.videoWidth,
+        box.height / v.videoHeight,
+      )
+      const [width, height] = [v.videoWidth * scale, v.videoHeight * scale]
+      const left = box.left + (box.width - width) / 2
+      const top = box.top + (box.height - height) / 2
+      return { left, top, right: left + width, bottom: top + height }
+    })
+  const line = frame.locator('[data-cue]')
+  await expect
+    .poll(async () => {
+      const [picture, at] = [await film(), (await line.boundingBox())!]
+      return [
+        at.x >= picture.left - 1,
+        at.x + at.width <= picture.right + 1,
+        at.y >= picture.top - 1,
+        at.y + at.height <= picture.bottom + 1,
+      ]
+    })
+    .toEqual([true, true, true, true])
+  expect((await film()).right).toBeLessThanOrEqual(
+    (await panel.boundingBox())!.x + 1,
+  )
+  await snap(page, info, 'side-subtitle')
+  await playsOn()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => inFullscreen(page)).toBe(false)
+  await expect(panel).toHaveAttribute('data-shape', 'sheet')
+  await expect(choice).toBeFocused()
+  await panel.getByRole('button', { name: 'Fechar' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(opener).toBeFocused()
+  await playsOn()
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({

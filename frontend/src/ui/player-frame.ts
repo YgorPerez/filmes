@@ -14,6 +14,13 @@ export const frameClass =
   fit +
   ' @container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
 
+/** The button of the panel `kind` on the screen: the one pressed may have left
+ * with the loading screen. */
+export const shownOpener = (kind: string) =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>(`[data-opens="${kind}"]`),
+  ).find((button) => !button.closest('[hidden]'))
+
 /** Brings the whole player into view as it starts (it may sit below the
  * ficha's header), and leaves it alone when it already is. */
 export function reveal(frame: HTMLElement | null) {
