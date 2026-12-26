@@ -17,6 +17,7 @@ import type {
   PredictedRatingError,
 } from './evaluate.ts'
 import type { Satisfaction } from '../sessions/shortfall.ts'
+import { MIN_PEOPLE, type SignalMeasure, type SignalResult } from './signals.ts'
 
 // The YAML blocks of the evaluation report, laid out as PyYAML's `safe_dump(value, allow_unicode=True,
 // sort_keys=True)` (block style, indentless sequences, keys in code point order, plain scalars folded at column
@@ -228,6 +229,10 @@ interface ReportContent {
   readonly versions: ReportValue
   readonly movielensSample: { readonly seed: number; readonly users: number }
   readonly grid?: { readonly combinations: number; readonly best: ReportValue }
+  readonly signals?: {
+    readonly movielens: ReadonlyArray<SignalResult>
+    readonly people: ReadonlyArray<SignalResult>
+  }
   readonly warnings: ReadonlyArray<string>
 }
 
@@ -323,6 +328,61 @@ const confidenceLine = (
   ]
 }
 
+const SIGNAL_MEASURES: Readonly<Record<SignalMeasure, string>> = {
+  place: 'Lugar',
+  recall50: 'Recall@50',
+  coverageTop5: 'Cobertura no top 5',
+  strengthOrder: 'Força na ordem',
+  similarityTop5: 'Parecença no top 5',
+}
+
+const NOT_MEASURED = {
+  few_people: 'não medido: fala das Notas retidas de poucas pessoas',
+  own_word: 'não medido: é o que a Pessoa diz ou faz no app',
+  request: 'não medido: só entra quando o pedido o traz',
+  on_demand: 'não medido: vem de uma fonte sob demanda',
+} as const
+
+const signed = (value: number) =>
+  `${value > 0 ? '+' : ''}${pyFixed(value * 100, 2)}`
+
+const signalRow = (s: SignalResult): string => {
+  const names = Object.keys(SIGNAL_MEASURES) as SignalMeasure[]
+  if (s.status === 'not_measured')
+    return `| ${s.signal} | — | ${names.map(() => '—').join(' | ')} | ${NOT_MEASURED[s.reason]} |`
+  const worse = s.worse.map((name) => SIGNAL_MEASURES[name]).join(', ')
+  const verdict =
+    (s.status === 'gain' ? 'ganho' : 'sem ganho') +
+    (worse ? ` (piora: ${worse})` : '')
+  return `| ${s.signal} | ${s.people} | ${names
+    .map((name) => {
+      const { change, margin } = s.changes[name]
+      return `${signed(change)} ± ${pyFixed(margin * 100, 2)}`
+    })
+    .join(' | ')} | ${verdict} |`
+}
+
+/** What each signal adds (#3822), a table by sample. */
+const signalLines = (
+  signals: NonNullable<ReportContent['signals']>,
+): string[] => [
+  '## Sinais',
+  '',
+  'Cada sinal sai sozinho do motor. O número é a medida com ele menos a medida sem ele, em pontos de 0 a 100, com a margem de erro de 95%.',
+  'O Lugar diz se os filmes retidos de nota 4 ou mais estão no topo da ordem dos filmes que ela não viu (NDCG). Na Parecença, menos é mais variado.',
+  'Há ganho quando o Lugar melhora mais que a margem e nenhuma outra medida piora mais que a dela.',
+  `Um sinal que fala das Notas retidas de menos de ${MIN_PEOPLE} pessoas fica como não medido. O erro da Nota prevista não lê os sinais e não muda.`,
+  ...(['movielens', 'people'] as const).flatMap((sample) => [
+    '',
+    `### ${sample === 'people' ? 'Pessoas' : 'MovieLens'}`,
+    '',
+    `| Sinal | Pessoas | ${Object.values(SIGNAL_MEASURES).join(' | ')} | Resultado |`,
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+    ...signals[sample].map(signalRow),
+  ]),
+  '',
+]
+
 /** The online measures. */
 const onlineLines = (r: ReportContent): string[] => {
   const online = r.online
@@ -351,6 +411,7 @@ const reportText = (r: ReportContent): string => {
     '',
     ...offlineLines(r),
     '',
+    ...(r.signals ? signalLines(r.signals) : []),
     ...onlineLines(r),
     '',
     '## Pesos',

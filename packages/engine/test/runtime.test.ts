@@ -937,6 +937,115 @@ describe('movielens', () => {
     })
   })
 
+  describe('evaluate: each signal taken out (#3822)', () => {
+    /** 5,000 users, 1,000 of them on films of the fixture, so about 200 of
+     * the sample. Half dislike one director's films. The others like them:
+     * some then like his fifth, and some, with all five seen, Fronteira,
+     * which has no link to him and which those who dislike him dislike. The
+     * last films of each are the ones held out. */
+    const FRONTEIRA = 8
+    const BARULHO = 9
+    const tastes = () => {
+      const rows: string[] = []
+      for (let user = 1; user <= 5000; user++) {
+        const kind = user % 10
+        const rating = kind >= 5 ? 5 : 1
+        const rated: ReadonlyArray<readonly [number, number]> =
+          user > 1000
+            ? [[7, 3]]
+            : [
+                ...[1, 2, 3, 4, 5].map((film) => [film, rating] as const),
+                ...(kind >= 8
+                  ? []
+                  : [[BARULHO, 3] as const, [FRONTEIRA, rating] as const]),
+              ]
+        for (const [at, [film, value]] of rated.entries())
+          rows.push(`${user},${film},${value},${1_600_000_000 + at * 7}`)
+      }
+      return ratings(rows)
+    }
+
+    const measured = async (fixture: Fixture, ratingsCsv = tastes()) => {
+      const catalog = catalogWith(fixture, {
+        'links.csv': `${links}${FRONTEIRA},9000401,8\r\n${BARULHO},9000501,9\r\n`,
+        'ratings.csv': ratingsCsv,
+      })
+      return fixture.ok(evaluate({ signals: true }), {
+        FILMES_CATALOGO: catalog,
+        FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
+      })
+    }
+
+    test('gives each signal its change and margin, the same twice', async () => {
+      const fixture = useFixture()
+      const result = await measured(fixture)
+      const report = readFileSync(result.file, 'utf8')
+      const { movielens, people } = result.signals!
+
+      const byName = new Map(movielens.map((s) => [s.signal, s]))
+      const director = byName.get('director')
+      if (director === undefined || director.status === 'not_measured')
+        throw new Error('director was not measured')
+      // His fifth film falls without him.
+      const { place } = director.changes
+      expect(place.margin).toBeGreaterThan(0)
+      expect(place.change).toBeGreaterThan(place.margin)
+      expect(director).toMatchObject({ status: 'gain', worse: [] })
+      // Only the neighbourhood knows who will like Fronteira.
+      expect(byName.get('neighbors')).toMatchObject({
+        status: 'gain',
+        worse: [],
+      })
+      expect(Object.keys(director.changes)).toEqual([
+        'place',
+        'recall50',
+        'coverageTop5',
+        'strengthOrder',
+        'similarityTop5',
+      ])
+      // Nobody of MovieLens states a taste, vetoes or keeps a watchlist, and
+      // the critics are asked on demand: not measured, never "no gain".
+      for (const name of ['stated', 'vetoes', 'watchlist', 'critics', 'moods'])
+        expect(byName.get(name)?.status).toBe('not_measured')
+
+      // Four Pessoas are too few: no number of theirs comes out.
+      expect(people.length).toBe(movielens.length)
+      for (const signal of people)
+        expect(Object.keys(signal).sort()).toEqual([
+          'reason',
+          'signal',
+          'status',
+        ])
+      const section = report.slice(
+        report.indexOf('## Sinais'),
+        report.indexOf('## Online'),
+      )
+      for (const { signal } of movielens)
+        expect(section).toContain(`| ${signal} |`)
+      expect(section).not.toMatch(/bruno|iara|rosa|teo/i)
+
+      expect((await measured(fixture)).signals).toEqual(result.signals)
+      expect(readFileSync(result.file, 'utf8')).toBe(report)
+    })
+
+    test('a signal that moves no held-out film up is no gain, over the order the Recomendação gives', async () => {
+      const result = await measured(useFixture(), manyRatings(150))
+      expect(
+        result.signals!.movielens.find((s) => s.signal === 'director'),
+      ).toMatchObject({
+        status: 'no_gain',
+        changes: { place: { change: 0 } },
+        worse: ['similarityTop5'],
+      })
+      const { retrieved, filmsTop5, withEvidence } = result.offline.movielens
+      expect(result.signals!.whole).toMatchObject({
+        retrieved,
+        filmsTop5,
+        withEvidence,
+      })
+    })
+  })
+
   describe('the report YAML, edges', () => {
     test('an empty mapping, a list and a scalar at the top', () => {
       expect(dumpReportYaml({})).toBe('{}\n')
