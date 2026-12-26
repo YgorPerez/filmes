@@ -363,11 +363,13 @@ async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
     await opener.click()
     const sheet = page.getByRole('dialog', { name, exact: true })
     await expect(sheet).toBeVisible()
-    // The controls stay while a sheet is open, past their 5 s (#2052).
+    // The controls stay while a sheet is open, past their 5 s (#2052),
+    // including play/pause in the middle since the sheet sits below the picture.
     await page.clock.runFor(6000)
     await expect(
       page.locator('[data-controls-bottom]').locator('..'),
     ).not.toHaveAttribute('data-idle')
+    await expect(frame.locator('[data-controls-middle]')).toBeVisible()
     const picture = (await frame.boundingBox())!
     const box = (await sheet.boundingBox())!
     expect(picture.y).toBeGreaterThanOrEqual(0)
