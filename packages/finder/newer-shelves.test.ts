@@ -380,3 +380,16 @@ void test('a PIN that Você made due again is no failure of the shelves (falha 1
   assert.equal(told.length, 1)
   stop()
 })
+
+void test('someone on her way in is answered by the server, never by the copy kept here (#3671)', async () => {
+  const { server, newer, pick, pins } = await tv()
+  await pick(ana)
+  await pick(bruno)
+  server.film = 'new'
+  const { home } = await newer.read([ana], ana, true)
+  assert.equal(home?.shelves[0]?.films[0]?.id, 'new')
+  // She has just created a PIN: the copy would open her.
+  pins.add('ana')
+  await newer.read([ana], ana)
+  await assert.rejects(newer.read([ana], ana, true), { code: 'refused' })
+})

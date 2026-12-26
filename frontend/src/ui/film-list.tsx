@@ -48,9 +48,9 @@ import { CARDS, COLUMN, POSTERS } from './ds/page-title'
 import { Panel } from './ds/panel'
 import { Poster } from './ds/poster'
 import {
-  InlineIcon,
   Icon as DsIcon,
   Icon,
+  InlineIcon,
   InlineIcon as QueueIcon,
   InlineIcon as OnlyOursIcon,
 } from './ds/icons'
@@ -105,7 +105,7 @@ import {
   FilmTitle as QueueFilmTitle,
 } from './ds/film-cover'
 import { Alert, Submit, ActionTextField } from './person-parts'
-import { Breakable } from './ds/avatar'
+import { Breakable } from './ds/breakable'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
 import {
   filmOptions,
@@ -115,7 +115,7 @@ import {
   searchTitles,
 } from './film-search'
 import { useSearchCovers } from './search-covers'
-import { controlValues } from './session-actions'
+import { controlValues } from './control-values'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { presetSummary, ONLY_OURS } from './request-summary'
@@ -1946,7 +1946,8 @@ export function HouseholdChips({
       ref={controlValues({ casa: current?.household })}
       role="group"
       aria-label={copy.title}
-      className="contents"
+      // The line keeps its chips whole, and these are not its children.
+      className="contents *:shrink-0"
     >
       {households.map((h) => (
         <Button

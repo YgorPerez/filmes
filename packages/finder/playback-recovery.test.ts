@@ -82,10 +82,13 @@ function current() {
     resolverTimeoutMs: RESOLVER_TIMEOUT_MS,
     labels: RECOVERY_LABELS,
     position: POSITION_FAILURE,
-    switched: [0, 1, 2, 3].map((n) => ({
-      skipped: n,
-      note: switchedNote(n) ?? null,
-    })),
+    switched: [false, true].flatMap((stopped) =>
+      [0, 1, 2, 3].map((unopened) => ({
+        unopened,
+        stopped,
+        note: switchedNote({ unopened, stopped }) ?? null,
+      })),
+    ),
     http: [400, 401, 403, 404, 405, 429, 451, 499, 500, 502, 504].map(
       (status) => ({
         status,
@@ -116,10 +119,21 @@ void test('A bad file gives way to the next source; an outage or a refused accou
   assert.deepEqual(resolverRecovery('invalid_key').actions, ['casa'])
 })
 
-void test('The switch is said only when a source was skipped', () => {
-  assert.equal(switchedNote(0), undefined)
-  assert.equal(switchedNote(1), 'Trocamos de fonte: a anterior não abriu')
-  assert.equal(switchedNote(2), 'Trocamos de fonte: 2 fontes não abriram')
+void test('The switch says whether the last source stopped, and how many did not open', () => {
+  const note = (unopened: number, stopped = false) =>
+    switchedNote({ unopened, stopped })
+  assert.equal(note(0), undefined)
+  assert.equal(note(1), 'Trocamos de fonte: a anterior não abriu')
+  assert.equal(note(2), 'Trocamos de fonte: 2 fontes não abriram')
+  assert.equal(note(0, true), 'Trocamos de fonte: a anterior parou de carregar')
+  assert.equal(
+    note(1, true),
+    'Trocamos de fonte: a anterior parou de carregar e outra não abriu',
+  )
+  assert.equal(
+    note(2, true),
+    'Trocamos de fonte: a anterior parou de carregar e outras 2 não abriram',
+  )
 })
 
 void test('A profile mismatch offers playback settings before another attempt', () => {
@@ -190,4 +204,15 @@ void test('only a full 15 seconds without playback or buffer progress counts as 
   assert.equal(check(30000, 20, 26, true), true)
   assert.equal(check(45500, 20, 26, false), false)
   assert.equal(check(70500, 21, 26, true), false)
+})
+
+void test('a torrent whose bytes still arrive has up to 40 seconds, and 15 from the last ones', () => {
+  const going = stallWatch()
+  assert.equal(going(0, 20, 25, true, 0), false)
+  assert.equal(going(39_999, 20, 25, true, 39_000), false)
+  assert.equal(going(40_000, 20, 25, true, 40_000), true)
+  const dried = stallWatch()
+  assert.equal(dried(0, 20, 25, true, 0), false)
+  assert.equal(dried(24_999, 20, 25, true, 10_000), false)
+  assert.equal(dried(25_000, 20, 25, true, 10_000), true)
 })

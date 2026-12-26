@@ -19,14 +19,25 @@ export const CUT_RECORD: CutRecord = {
 
 /** The panel over the picture. */
 export type OpenPanel = {
-  kind: 'episodes' | 'voice' | 'subtitles' | 'details' | 'options' | 'speed'
+  kind:
+    | 'choices'
+    | 'quality'
+    | 'episodes'
+    | 'voice'
+    | 'subtitles'
+    | 'details'
+    | 'options'
+    | 'speed'
   /** Opened on the loading screen (#3466): it outlives the search and each
    * source that starts. */
   opening?: boolean
-  /** The submenu of Opções that is open. */
-  view?: string
   /** She picked something in it. */
   picked?: boolean
+  /** The menu it was opened from, which is the way back: the sheet of the
+   * small player's one button (#3654), or Opções (#3780). */
+  within?: OpenPanel['kind']
+  /** On that menu: the panel she came back from. */
+  last?: OpenPanel['kind']
 }
 
 /** What outlives every tree that draws a loading screen (`Searching`, and
@@ -44,10 +55,14 @@ export type Wait = {
   leave: () => void
 }
 
-export function useWait(): Wait {
-  const [cut, setCut] = useState<CutPlay | undefined>(() =>
-    cutIdle(performance.now(), CUT_RECORD.read()),
-  )
+const newCut = () => cutIdle(performance.now(), CUT_RECORD.read())
+
+export function useWait(): Wait & {
+  /** The play failed (#3777): the next one starts with no panel open and a new
+   * game. */
+  fail: () => void
+} {
+  const [cut, setCut] = useState<CutPlay | undefined>(newCut)
   const [panel, setPanel] = useState<OpenPanel>()
   const acts = useMemo(
     () => ({
@@ -58,7 +73,14 @@ export function useWait(): Wait {
       },
       over() {
         setCut(undefined)
-        setPanel((open) => open && { kind: open.kind, view: open.view })
+        setPanel(
+          (open) =>
+            open && { kind: open.kind, within: open.within, last: open.last },
+        )
+      },
+      fail() {
+        setCut(newCut())
+        setPanel(undefined)
       },
       leave: () => setPanel((open) => (open?.opening ? open : undefined)),
     }),

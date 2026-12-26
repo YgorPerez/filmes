@@ -4,7 +4,7 @@
 import { LINK_HOST } from './app-links.ts'
 import { linkFilters } from './explore-link.ts'
 import { readFinderQr } from './finder-qr.ts'
-import type { Destination } from './navigation.ts'
+import type { DeviceDestination } from './navigation.ts'
 import type { PageShape } from './page-shape.ts'
 import { isTvCode } from './tv-code.ts'
 
@@ -46,6 +46,7 @@ const PATHS: Readonly<Record<string, string>> = {
   ask: '/sessoes/nova',
   you: '/voce',
   friends: '/amigos',
+  toWatch: '/para-ver',
   accounts: '/voce/contas',
   device: '/voce/aparelho',
   reports: '/voce/relatorios',
@@ -110,9 +111,10 @@ export const routePlace = (path: string) => ({
   film: /\/(tt\d{7,10})$/.exec(path)?.[1],
 })
 
-const TAB_PATHS: Readonly<Record<Destination, string>> = {
+const TAB_PATHS: Readonly<Record<DeviceDestination, string>> = {
   today: '/',
   explore: '/explorar',
+  toWatch: '/para-ver',
   sessions: '/sessoes',
   friends: '/amigos',
   you: '/voce',
@@ -137,7 +139,7 @@ export function openingPath({
 }: {
   shape?: PageShape
   shelves?: boolean
-  tab?: Destination
+  tab?: DeviceDestination
 }) {
   if (shape === 'film') return '/filme/$id'
   if (shelves) return '/'
@@ -154,6 +156,7 @@ export type Place =
         | 'ask'
         | 'you'
         | 'friends'
+        | 'toWatch'
         | 'downloads'
     }
   /** Explorar, with the filters of the link (#2868). */
@@ -174,6 +177,7 @@ const PAGES: Readonly<Record<string, Place>> = {
   sessoes: { page: 'sessions' },
   voce: { page: 'you' },
   amigos: { page: 'friends' },
+  'para-ver': { page: 'toWatch' },
   downloads: { page: 'downloads' },
 }
 

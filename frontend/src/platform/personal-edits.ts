@@ -120,7 +120,10 @@ async function remember(
         destination: JSON.stringify(result),
       }),
     )
-    if (saved.exitCode !== 0 || !saved.output) return { pending: true }
+    // Opened by someone else, a Pessoa without a Conta has nowhere to keep it. The checks of what changed already make
+    // the same edit sent again harmless.
+    if (saved.exitCode !== 0 || (!saved.output && identity.email))
+      return { pending: true }
   }
   return result
 }

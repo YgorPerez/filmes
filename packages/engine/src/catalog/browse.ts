@@ -338,7 +338,7 @@ const releaseKey = (noYear: number, votes: string): string =>
  * Mais novos (#1701) goes by the year, then in it the films with a full
  * release date, the newest first, then the year-only ones; Mais antigos is
  * the reverse. A tie in both goes to the most voted. */
-const SORT_KEY: Readonly<
+export const SORT_KEY: Readonly<
   Record<
     Exclude<BrowseSort, 'predicted'>,
     {
@@ -670,7 +670,7 @@ const NOT_RATED =
   'NOT EXISTS (SELECT 1 FROM notas n WHERE n.pessoa = ? AND n.filme_id = f.id)'
 
 /** The columns of a page's films. */
-const PAGE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')}`
+export const PAGE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')}`
 
 /** The films of her set that pass the filters and she has not rated, by
  * the safe score of her Nota prevista (#1702), the highest first; a tie
@@ -707,11 +707,11 @@ const predictedRanking = (
 
 /** Below every safe score: the key of the films with no Nota prevista,
  * which come after her set, by votes (#1723). */
-const UNPREDICTED_KEY = -1_000_000
+export const UNPREDICTED_KEY = -1_000_000
 
 /** The `predicted` order, a total one (#1723): the safe score, the highest
  * first, then the votes, then the id. */
-const comparePredicted = (a: Position, b: Position): number =>
+export const comparePredicted = (a: Position, b: Position): number =>
   Number(b.key) - Number(a.key) ||
   (b.tie ?? 0) - (a.tie ?? 0) ||
   (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)

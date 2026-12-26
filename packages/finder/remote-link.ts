@@ -4,8 +4,10 @@ import type {
   PhoneReply,
   RemoteFrame,
   TitleAnswer,
+  TvAccepts,
   TvScreen,
 } from './live.ts'
+import type { PanelFrame } from './remote-panels.ts'
 import { isTvCode } from './tv-code.ts'
 
 // The side of the TVs' remote (#3035), a phone or a browser (#3040): it
@@ -19,14 +21,20 @@ export type RemoteLinkState = {
   tvs?: readonly RemoteTv[]
   /** The one it controls. */
   tv?: RemoteTv
+  /** What that TV takes beyond the first remote. */
+  accepts?: readonly TvAccepts[]
   /** The one it controlled, away for now: it takes it again by itself. */
   lost?: RemoteTv
   /** What that TV said last. */
   frame?: RemoteFrame
   /** Where that TV is, the field on it that takes a text and its volume. */
   screen?: TvScreen
+  /** The panel it said last (#3765). */
+  panel?: PanelFrame
   /** What it did with the last title sent to it (#3037). */
   answer?: { answer: TitleAnswer }
+  /** Its last word that a title it played goes on here (#3767). */
+  here?: object
   /** What the last code or connection came to, for the person to read. */
   notice?: string
 }
@@ -139,6 +147,9 @@ export function remoteLink(
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
+    /** Whether `tvs` is what is open now: a paused connection keeps the last
+     * ones it was told. */
+    connected: () => connected,
     /** Follows the TVs as this Pessoa, for as long as her pages are open. */
     follow(next: Viewer) {
       if (viewer?.household === next.household && viewer.person === next.person)
@@ -156,8 +167,8 @@ export function remoteLink(
       stop()
       set({})
     },
-    /** The app left the screen. A TV in control keeps its phone: what plays
-     * there as her would end with it. */
+    /** The app left the screen. A TV in control keeps its phone, for her to
+     * come back to. */
     pause() {
       if (viewer && !state.tv) stop()
     },
@@ -182,12 +193,13 @@ export function remoteLink(
       wanted = tv.id
       set({ ...state, lost: tv, notice: undefined })
     },
-    /** Stops controlling, still remembered. */
+    /** Stops controlling, still remembered. The TV ends what it plays with
+     * her profile, which a connection that only falls leaves on. */
     release() {
+      const { tv, tvs } = state
       wanted = undefined
-      set({ tvs: state.tvs })
-      // The server ties a control to its connection.
-      connect()
+      set({ tvs })
+      if (tv) wire.send({ type: 'release' })
     },
     send: wire.send,
     receive(
@@ -211,9 +223,19 @@ export function remoteLink(
           answered()
           code = undefined
           wanted = frame.tv
-          return set({ tvs: state.tvs, tv: { id: frame.tv, name: frame.name } })
+          return set({
+            tvs: state.tvs,
+            tv: { id: frame.tv, name: frame.name },
+            accepts: frame.accepts,
+          })
         case 'screen':
           if (state.tv) set({ ...state, screen: frame })
+          return
+        case 'panel':
+          if (state.tv) set({ ...state, panel: frame })
+          return
+        case 'here':
+          if (state.tv) set({ ...state, here: frame })
           return
         case 'title':
           if (state.tv) set({ ...state, answer: { answer: frame.answer } })

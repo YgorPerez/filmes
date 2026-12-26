@@ -273,7 +273,7 @@ O selo da Ficha (`film-details.tsx`) usa as cores oficiais (`classind-l` a `clas
 
 ### Named Rules
 
-- **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu. A exceção é a barra de progresso do player, na luz do corredor por decisão do Dono (#2052).
+- **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu. A exceção é a barra de progresso do player e do controle da TV, na luz do corredor por decisão do Dono (#2052).
 - **The Swipe Exception.** Os quatro lados do swipe (swipe-no, swipe-yes, swipe-like, swipe-dislike) aparecem só no swipe e no tutorial dele. Fora delas, das cores das Pessoas e do selo da Classificação indicativa, toda cor é um neutro, o veludo, a luz do corredor ou erro/ok.
 - **The One Velvet Rule.** Um botão vermelho cheio por tela (ou por folha). O resto é secundário ou quieto; o escolhido é contorno de veludo sobre o veludo claro, nunca cheio, e o botão desligado é neutro (sunken, texto fg-2), nunca um veludo apagado (#1350).
 
@@ -415,7 +415,17 @@ No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/qu
 
 ### Barra de abas: `tab-bar.tsx`
 
-Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
+Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. Para quem entrou, o ícone de Você é o rosto de quem assiste, de 24px, até três num grupo, um sobre o outro (`WatcherFaces`), e não há topo (#3685): o que prende no alto da página usa `--page-top`, que é 0 no celular e 64px a partir de 900px. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda, as quatro abas lado a lado, a atual com fundo brand-tint, e no fim o rosto de quem está em uso, para quem entrou com a Conta ou com a senha da Casa.
+
+### Rosto e o menu dele: `profile-menu.tsx` (site)
+
+No celular, os rostos ficam na página Você (`ProfileMenuPanel` com `across`, #3685): "Quem está assistindo" em display, com "Editar perfil" em texto à direita; os de cada Casa numa linha só, até as bordas da tela, que rola de lado e abre com quem assiste à vista; e o que vem depois deles numa caixa em raised com fio. O PIN toma o lugar deles na própria página.
+
+A partir de 900px, o rosto de 32px (até três, num grupo) e a seta, num alvo de 44px, no fim da barra. Abre um `Popover` de 288px, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Desbloquear e Cancelar, as palavras do app, e "Ver todos os perfis" depois de um PIN errado. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma. Com a Conta, os rostos são lidos no toque: até lá, três círculos e três linhas de esqueleto no lugar deles, e, se não vêm, um aviso com "Tentar de novo". No PIN de quem entrou, "Esqueci o PIN" em texto, depois de Desbloquear. Enquanto o servidor confere o PIN, ele fica no campo e o botão mostra que trabalha: no site, a linha que pulsa embaixo das palavras (`BusyLabel`); no app, a forma do texto no lugar dele, como no botão dos Filtros enquanto conta (`busy` do `Choice`). O leitor de tela ouve "Desbloqueando…".
+
+### O que o perfil em uso não abre: `profile-refused.tsx` (site)
+
+No lugar de uma página recusada, a mesma forma da página que não abriu: o porquê no título ("Esta página pede o login próprio"), de quem é o perfil na linha de baixo e um botão que sai dali. Numa página que continua valendo, uma faixa em raised no alto, com fio embaixo, diz o que não foi gravado e some em 8 segundos; se a página já não mostra o perfil aberto, a faixa fica, com "Recarregar a página". Quando é preciso escolher de novo, "Quem vai assistir?" é desenhado no lugar da página, no mesmo endereço.
 
 ### Lista de lugares: `link-list.tsx`
 
@@ -424,6 +434,12 @@ O que mora numa aba, uma linha por tela: o nome e a seta. A seta é sempre o íc
 ### Quem vai assistir?: `profiles-view.tsx`, `profile-face.tsx` (app), `web-discovery.tsx` (site)
 
 Os rostos são a tela (#3312): o Avatar grande e redondo, sem caixa, o nome embaixo e uma linha caption para o resto (Infantil, PIN, Última vez). No celular, dois por linha até quatro perfis e três a partir de cinco, com a última linha no meio; na TV, uma linha só. O que marca um perfil é o anel no Avatar: velvet no da última vez e em quem está no grupo, que ganha também o ✓ no canto, e branco no foco da TV. Embaixo, uma ação secundária, "Assistir em grupo"; o grupo se escolhe na mesma grade, e no app do celular "Quem escolhe" e o Continuar, o único velvet, ficam num pé preso. O resto é uma lista só (`RowGroup`), com Relatar problema por último.
+
+### Quem está assistindo: `you-faces.tsx`, `phone-tabs.tsx`, `profile-menu-view.tsx` (app)
+
+O aplicativo do celular não tem topo (#3686). Na aba Você, o rosto de quem assiste fica no lugar do ícone, com 24px; num grupo, até três de 20px, um sobre o outro com fio da cor da barra; enquanto não se sabe de quem é, um círculo sunken. No alto da página Você: "Quem está assistindo" em display, com "Editar perfil" em texto à direita, que desce para a linha de baixo quando a fonte é grande; os rostos de 64px numa linha só, de uma borda da tela à outra, que rola de lado, com o anel velvet e o ✓ em quem assiste; e o que vem depois deles numa lista (`RowGroup`). O PIN abre numa folha embaixo, e Voltar a fecha. Depois de um PIN errado, "Ver todos os perfis" leva a "Quem vai assistir?".
+
+Na TV o rosto é o primeiro item do menu (#3673), na coluna dos ícones: 32px sozinho e 24px num grupo. Aberto, o nome em title-s e "Trocar perfil" em caption ao lado; o foco é o dos outros itens, e ele nunca fica marcado como a página atual. OK abre um painel no meio, com quem está assistindo em title e os rostos de 88px; o PIN toma o lugar deles, e Voltar passa por eles antes de fechar.
 
 ### Diário: `diary-grid.tsx`
 
@@ -502,6 +518,12 @@ O ⋯ e o toque longo no card (na TV, o OK segurado) abrem a mesma folha (#2968)
 A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. Sobre a capa ficam só os selos. A legenda são sempre duas linhas, para toda fileira ter uma altura só (#2940): o título, cortado em uma, e o ano com uma nota, a prevista em mark-ink ("★ 4,5 pra você") ou, sem ela, a do IMDb. Num card estreito sai o "pra você" e, no mais estreito, o ano. O leitor de tela ouve o nome inteiro, a duração, as duas notas e a confiança. O Já vi fica no pé da capa, num selo de 28px no tom da página, no corpo de **title-s**: a nota dela com a estrela em veludo ("★ 4,5") ou, sem nota, o ✓ (#2964). O selo âmbar no canto ("Escolha do app") é opcional.
 
 A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
+
+### Controle da TV: `tv-remote-view.tsx`, `tv-remote-player.tsx`, `tv-remote-panel.tsx` (site), `remote-view.tsx`, `remote-player.tsx`, `remote-panel.tsx` (app)
+
+Duas faces e um botão que troca entre elas, sempre no mesmo lugar (#3764). O player tem a imagem em 16:9, os ícones do player e a barra em `mark`. Reproduzir é um disco cheio em fg, porque o veludo do controle é do OK. Cada painel abre de um ícone com o nome embaixo; um botão novo entra nessa linha, que quebra em duas. "Pular abertura" fica sobre a imagem, no canto de baixo à direita (no site largo, ao lado das palavras), para não mover nenhum botão. Em pé, os botões ficam embaixo da imagem; deitado e ao lado das teclas, sobre ela, com a sala escurecendo a imagem.
+
+O painel abre numa folha, com as linhas que a TV manda (#3765): a bandeira e o código, o nome, uma nota e a marca na que está em uso; uma Fonte usa o cartão dela. Uma página abre no lugar da outra, com "Voltar" ao lado do título. Enquanto a TV não responde, ficam as linhas em esqueleto.
 
 ### Cabeçalho da tela: `page-header.tsx`
 
@@ -596,6 +618,10 @@ A Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como fo
 ### Ícones: `icons.tsx`
 
 Desenhados à mão no mesmo traço (1,75px, pontas redondas), 24px por padrão; a aba atual preenche o ícone. Nenhum pacote de ícones.
+
+### Bandeiras: `language-flag.tsx`
+
+O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao lado (PT, PT-PT, EN, ES, LAT); sem bandeira própria, só o código. As bandeiras são desenhos nossos, em `packages/finder/language-flags.json`, nunca emoji, que o Windows mostra como duas letras. As cores são as da bandeira e não contam na regra das duas luzes. Um idioma que é só palpite fica apagado, com "?" (#3645).
 
 ## Browser surfaces
 

@@ -11,10 +11,14 @@ Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com e
 _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
 **Avatar** [avatar, `Avatar`]:
-A figura da galeria do Finder que uma Pessoa escolhe em Meu perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
+A figura da galeria do Finder que uma Pessoa escolhe em Editar perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
 
-**Meu perfil** [my profile, `MyProfile`]:
-A página de Ajustes com o que é da Pessoa e não da reprodução: o Avatar, o PIN do perfil e o tema. O Perfil é outra coisa: a página pública dela.
+**Menu do rosto** [profile menu, `profileMenu`]:
+O que abre no rosto de quem assiste, no topo do site a partir de 900px (#3674) e no primeiro item do menu da TV (#3673), e que no celular, no site (#3685) e no aplicativo (#3686), fica aberto no alto de Você, em "Quem está assistindo": os rostos da Casa, para trocar de perfil ali mesmo, com o PIN digitado no próprio menu, e "Assistir em grupo". No site em que uma Conta entrou, são os rostos de todas as Casas dela (#3678), sem "Assistir em grupo", porque ali o perfil em uso é sempre o de uma Pessoa só. No site, vêm depois as linhas da página. As palavras e a ordem são as mesmas em todo cliente (`packages/finder/profile-menu.ts`).
+
+**Editar perfil** [my profile, `MyProfile`]:
+A página, aberta por Você, com o que é da Pessoa e não da reprodução: o Avatar, o PIN do perfil e o tema. O Perfil é outra coisa: a página pública dela.
+_Evitar_: Meu perfil, o nome dela até o #3671
 
 **Reprodução** [playback settings, `PlaybackSettings`]:
 A página de Ajustes onde a Pessoa ajusta seu Perfil de reprodução. Com a opção de pular automaticamente [`autoSkip`] ligada, o player pula o resumo e a abertura pelos Marcadores do episódio.
@@ -38,6 +42,10 @@ _Evitar_: usuário, admin
 **Conta** [account, `Account`]:
 Quem entra no site e no conector com o Google, identificada pelo `sub` do Google, não pelo e-mail. O cadastro é aberto: criar a Conta cria também a Pessoa dela, de quem ela é Dono (`self`). A Conta fica em `users.sqlite` ([ADR 0010](docs/adr/0010-user-data-in-sqlite-on-the-vps.md)).
 _Evitar_: usuário, login, perfil
+
+**Perfil em uso** [profile in use, `profileInUse`; quem entrou [`signed`], de quem são as páginas [`actor`], aberto por outra Pessoa [`borrowed`]]:
+A Pessoa de quem são as páginas e o que se grava num navegador em que alguém entrou com o Google. Em geral é a própria Conta que entrou; pode ser quem divide uma Casa com ela, aberto com o PIN dessa Pessoa, se houver (#3676). No navegador que entrou com a senha da Casa, é o de quem está assistindo ou, num grupo, o de quem escolhe, e ninguém entrou (#3679). Quem entrou continua sendo a Conta do Google, e só ela faz o que é da entrada: baixar ou restaurar os dados, excluir a Conta, o PIN, conectar apps, entregar uma Pessoa e Operações. No celular e na TV, é o perfil da Casa em que o aparelho está, com a mesma regra (#3680).
+_Evitar_: conta trocada, personificação
 
 **Aceite** [consent, `giveConsent`; passo [step, `ConsentStep`]]:
 O passo obrigatório do cadastro (#2534): a Conta declara que tem 18 anos ou mais, aceita os Termos de Uso e a Política de Privacidade da versão em vigor (`TERMS`) e escolhe Perfil público ou privado (#2535). A Conta guarda o dia da declaração, a versão aceita, com o dia, e o dia da escolha. Sem ele, a Conta não entra no app; uma versão nova dos Termos pede outro.
@@ -65,11 +73,11 @@ _Evitar_: anônimo
 ## Lado público
 
 **Perfil** [profile, `Profile`]:
-A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no Finder, o Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Com o interruptor dela ligado (o padrão), mostra também tudo o que ela viu, com a Nota: o Já viu (#1677). Nunca mostra o e-mail, os Vetos, os Relatos, os números de Como o app escolhe, os Declarados, os Presentes de uma Sessão nem a Nota prevista. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
+A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no Finder, o Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Ela escolhe no cadastro se é público, e pode mudar em Meu gosto. Com o interruptor dela ligado (o padrão), mostra também tudo o que ela viu, com a Nota: o Já viu (#1677). Nunca mostra o e-mail, os Vetos, os Relatos, os números de Como o app escolhe, os Declarados, os Presentes de uma Sessão nem a Nota prevista. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
 _Evitar_: conta, página da Pessoa (é a de Meu gosto e das Pessoas, privada)
 
 **Visibilidade** [visibility, `canSee`; item social [social item, `SocialItem`]; quem olha [viewer, `Viewer`]]:
-A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma vez do Diário, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603).
+A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma vez do Diário, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603). Quem abre o perfil dela na Casa olha como ela (#3671).
 _Evitar_: permissão, privacidade
 
 **Diário** [history; entrada do Diário, ou uma vez [history item, `HistoryItem`]]:
@@ -244,6 +252,22 @@ _Evitar_: parear o celular, Receber do celular
 Um celular que leu o QR de Conectar celular e que a TV aceita de novo sem outra leitura, até alguém o remover em "Controles conectados", o celular ou a TV sair da Casa, ou quem leu o QR deixar de ser membro. Vale para uma Casa (#3035). Um navegador também: cada login dele no site é um controle lembrado [`isBrowserRemote`], que sair do site encerra (#3040).
 _Evitar_: celular pareado, controle aprovado
 
+**Face do controle** [remote face, `RemoteFace`]:
+O que o controle remoto mostra: o player [`player`], com a imagem e os botões do que a TV toca, ou o controle completo [`keys`], com as setas, o OK e o volume. Num computador largo, o site mostra as duas (#3764).
+_Evitar_: modo do controle, aba
+
+**Painel no controle** [remote panel, `RemotePanel`, `PanelFrame`]:
+Um painel do player da TV aberto no controle remoto: Voz, Legenda, Qualidade, Episódios, Detalhes ou Opções. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
+_Evitar_: lista do controle, menu remoto
+
+**Ver na TV** [`handToTv`, `HandToTv`, `toTv`]:
+O título que toca neste aparelho continua numa TV, do ponto em que está. O filme para aqui enquanto a TV decide, e este player só fecha quando ela aceita [accepted, `accepted`] (#3768).
+_Evitar_: transmitir, espelhar
+
+**Ver aqui** [`here`, `watchHere`, `fromTv`]:
+O título que toca na TV continua no player do aparelho que a controla, do mesmo ponto. A TV toca até a imagem aparecer no aparelho; então guarda o ponto e larga o título [let go, `letGo`] (#3767). É o contrário de Ver na TV.
+_Evitar_: puxar da TV, transferir para o celular
+
 **Controle da TV toda** [whole TV, `WholeTv`, `wholeTv`]:
 O controle remoto do celular fora do Finder: o início da TV, os outros apps e desligar, pelo protocolo do controle remoto do Google na rede local. Cada celular configura a TV uma vez [setup, `TvSetups`], com o código do Google que ela mostra. O caminho de uma tecla [path, `tvPath`] é o do Finder enquanto ele está aberto na TV, e o do Google fora dele (#3145).
 _Evitar_: controle do Google, pareamento do Google
@@ -255,7 +279,7 @@ Um endereço do próprio site que o Finder põe num QR: o do Pareamento da TV (`
 Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa, cada um com o perfil de áudio e legenda dele (#1811). Qualquer Dono membro pode desconectar a TV (#1810).
 
 **Entrada pessoal** [personal sign-in, `personal`: `personalRequest`, `personalClient`, os tipos `Personal*`; `FINDER_SCOPE`]:
-O celular Android entrando com a Conta da própria Pessoa, pelo mesmo Google do site, ao lado do pareamento com a Casa. Dá ao app o Perfil, o Diário e as outras partes pessoais do site, com as mesmas regras de quem vê o quê, e nada além disso: não é o MCP nem a sessão do navegador. A TV nunca entra assim (#2102).
+O celular Android entrando com a Conta da própria Pessoa, pelo mesmo Google do site, ao lado do pareamento com a Casa. Dá ao app o Perfil, o Diário e as outras partes pessoais do site, com as mesmas regras de quem vê o quê, e nada além disso: não é o MCP nem a sessão do navegador. Os outros perfis da Casa abrem as mesmas páginas sem ela, com o acesso da Casa; ela é o que abre a Conta, os dados e a senha da Casa (#3671). A TV nunca entra assim (#2102).
 _Evitar_: login do aparelho, conta do celular
 
 **Serviço** [streaming service, `StreamingService`]:
@@ -271,14 +295,25 @@ Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: 
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira.
 
+**Marca da barra** [mark, `mark`]:
+O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece como um traço na barra até ela soltar ou, na TV, enquanto as setas andam. Um arrasto que termina perto dela não pula (#3762).
+_Evitar_: Posição de reprodução, que é o ponto salvo na Casa
+
 **Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:
 Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
+
+**Para ver** [to watch, `toWatch`; situação [situation: começado `started`, minha lista `list`]]:
+O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que Continuar assistindo mostra, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
+_Evitar_: biblioteca (o nome de antes, #3539), pendentes, salvos
 
 **Download** [download, `Download`]:
 Uma cópia local de um título para uma Pessoa assistir sem internet em um aparelho compatível, fora do cache temporário.
 
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
+
+**Cartão da Fonte** [source card, `SourceCard`]:
+O que se diz de uma Fonte de reprodução em duas linhas: qualidade, HDR e tamanho; depois idiomas, "Dublado" e canais. É cada linha da lista de Fontes (#3645) e o "Em reprodução" de Detalhes, onde um Download também tem o seu (#3760, #3761). O número, o codec, os add-ons e o nome do arquivo ficam em "Dados técnicos", em Detalhes.
 
 **Direct HTTP** [Direct HTTP, `DirectHttp`, `direct`]:
 Uma Fonte de reprodução que um add-on já entrega como endereço `https://`, sem torrent nem debrid. O servidor confere o link antes de entregá-lo ao aparelho (#3602).
@@ -288,8 +323,8 @@ _Evitar_: link direto (na interface), HTTP stream
 O caminho do próprio Finder por onde a página lê um arquivo que o servidor de origem não deixa nenhuma página ler. O servidor repassa os trechos pedidos sem guardar nem converter nada, e a página só conhece uma senha que vale para aquela Conta ou Casa, nunca o endereço de origem. Vale para o TorBox e o Direct HTTP, só depois que a leitura direta é recusada (#3619), e para o Real-Debrid, só depois que o conversor dele também falha (#3620).
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 
-**Qualidade escolhida** [picked quality, `pickedQuality`]:
-A Qualidade acima de 1080p que a Pessoa escolheu no player, naquela reprodução: a maior vem primeiro. A Qualidade do perfil é só um limite e não conta como escolhida (#3240).
+**Qualidade escolhida** [picked quality, `exactQuality`]:
+A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Quando ela a escolheu nesta mesma reprodução, vale em qualquer idioma [`anyAudio`]. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
 _Evitar_: qualidade preferida
 
 **Via** [route, `PlaybackRoute`: debrid `debrid`, pares do aparelho `torrent`]:
@@ -307,6 +342,9 @@ Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no ser
 
 **Faixas do arquivo** [file tracks, `FileTracks`]:
 As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, canais e se é comentário ou audiodescrição, e o codec e o tamanho da imagem. O servidor as aprende quando o site abre um arquivo do Real-Debrid: lê até 256 KB do começo dele e, se isso não basta, usa a lista do próprio Real-Debrid. O idioma que o arquivo não declara é desconhecido, nunca inglês. Valem por arquivo, para todas as Casas, e não guardam Pessoa, Casa, título, link nem hora (#3314, spec #3110). As de um MKV de Direct HTTP saem do começo do arquivo antes de ele tocar e ficam só na memória, por 2 horas (#3661); as de uma lista HLS são as que ela declara (#3662).
+
+**Idioma não declarado** [unstated language, `unstatedAudio`, `isUnstated`]:
+O de uma Fonte de reprodução cujo anúncio não diz idioma nenhum, quando o título não é em inglês e o pedido também não. Só as Faixas do arquivo dizem qual é, e o servidor as lê antes de tocar. Até lá, a fonte vem depois das que declaram o idioma pedido na mesma qualidade, e antes das de qualidade menor. Num título em inglês, ou de idioma original desconhecido, o mesmo anúncio conta como inglês, por suposição [`assumedAudio`] (#3778).
 
 **Arquivo autossuficiente** [self-sufficient file, `selfSufficient`]:
 Um arquivo que toca sozinho no site, no idioma pedido, sem o Conversor, o Motor nem o app: o navegador abre o link do Serviço de debrid, a primeira faixa de áudio é comprovadamente do idioma, ele decodifica essa faixa e a imagem, e a imagem tem 720p ou mais. Depende do navegador e do idioma, então é julgado a cada pedido, pelas Faixas do arquivo (#3315, #3316, spec #3110).
@@ -365,7 +403,7 @@ O que a resposta de uma reprodução diz da chave que abriu o arquivo: um códig
 
 **Coleção** [collection, `household-collections/<slug>.json`; formato [format: disco `disc`, arquivo `file`]]:
 Os filmes que uma Casa tem em disco (DVD, Blu-ray) ou em arquivo, cada um com o formato. Qualquer Dono membro a edita. O Só o que temos deixa passar o filme da Coleção mesmo sem oferta no Brasil, com a linha "na coleção da Casa"; não é Fato e não soma utilidade (#656).
-_Evitar_: acervo, biblioteca, estante
+_Evitar_: acervo, estante; e biblioteca, que já foi o nome de Para ver
 
 **Onde assistir** [watch providers, `watchProviders`; tipo [kind: assinatura `flatrate`, grátis `free`, com anúncios `ads`, aluguel `rent`, compra `buy`]]:
 As ofertas de um filme no Brasil, do TMDB com dados da JustWatch: por assinatura, grátis, com anúncios, aluguel e compra, com o link para a página do TMDB que leva à JustWatch. Pedido sob demanda e guardado 7 dias. Filme que o TMDB conhece sem nada no Brasil tem todos os tipos vazios e nenhum link; filme que o TMDB não conhece, ou sem a chave, não tem (#478). No Cartaz, na ficha do filme e em Hoje é este, um bloco com uma linha por tipo (grátis e com anúncios juntos), a logo de cada Serviço e "dados: JustWatch" (#482).
@@ -518,7 +556,7 @@ Pedir uma Recomendação, e a tela em que se pede (`/sessoes/nova`): quem vai as
 _Evitar_: Pedir filme, Nova Sessão (na tela)
 
 **Programa** [preset, `Preset`]:
-Um nome com Climas e Restrições, para uma noite que se repete: um fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") ou um que a própria Pessoa salvou (Programa pessoal [`programSave`], em `programs/<slug>.json` do filmes-dados, que só ela vê e usa, depois dos fixos). Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Um dela com o nome de um fixo é a versão dela, que fica no lugar do fixo só para ela, e ela esconde um fixo que não quer; "Restaurar padrões" desfaz os dois (#1154). Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
+Um nome com Climas e Restrições, para uma noite que se repete: um fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") ou um que a própria Pessoa salvou (Programa pessoal [`programSave`], em `programs/<slug>.json` do filmes-dados, que só o perfil dela vê e usa, depois dos fixos). Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Um dela com o nome de um fixo é a versão dela, que fica no lugar do fixo só para ela, e ela esconde um fixo que não quer; "Restaurar padrões" desfaz os dois (#1154). Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
 _Evitar_: preset, modelo, atalho
 
 **Painel** [panel, `Panel`, `panelSliders`]:
@@ -801,8 +839,8 @@ _Evitar_: revisto, rever (são do Já vi, mas reveria)
 
 ## Avisos
 
-**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `failure`]]:
-Uma notificação push do app para uma Pessoa sobre uma Sessão ou um filme, com um tipo: o Lembrete, o Convite ou o Chegou. Um quarto tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou, que não é de Sessão, guarda na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`) ou a página do filme (`film`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `failure`]]:
+Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou ou o Pôs você na Casa. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Editar perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
 _Evitar_: notificação, alerta, push
 
 **Lembrete** [reminder, `reminder`, `reminded`]:
@@ -817,8 +855,12 @@ _Evitar_: chamado, convocação
 O Aviso de que um filme da Watchlist de alguém da Casa, ou da Lista da Casa (#1176), chegou a um dos Serviços dela: por assinatura, grátis ou com anúncios, onde na última conferência não estava. Vai a cada membro, "Sal e Ferrugem chegou na Netflix", e leva à página do filme; uma vez por filme e Casa, nunca mais (`arrivals:` no arquivo da Casa, com a data). A primeira conferência de um filme só anota o que viu (#657). A página Chegou (`/chegou`, `householdArrivals`, #1176) lista o que chegou às Casas do Dono, por dia.
 _Evitar_: alerta de chegada, disponível
 
+**Pôs você na Casa** [newcomer, `newcomer`, `newcomers`]:
+O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem pôs, em qual Casa, que os membros dela abrem o perfil inteiro e que um PIN o fecha. Leva ao PIN, em Editar perfil. Quem ainda não foi avisado fica em `newcomers:` no arquivo da Casa, com quem a pôs, e sai de lá no envio, que espera ela ter Conta e um navegador que o receba (#3671).
+_Evitar_: convite (é da Sessão), aceite
+
 **Inscrição de aviso** [push subscription, `pushSubscription`]:
-Um navegador de uma Pessoa que aceitou receber Avisos: o endereço do serviço de push dele, as chaves com que a mensagem é cifrada e os tipos de Aviso que ele aceita. Uma Pessoa pode ter várias, uma por navegador; um navegador é de uma Pessoa só, e inscrevê-lo para outra o passa para ela. Fica no filmes-dados, em `push/<slug>.json`. Quem tem conta se inscreve em Meu gosto; um Presente sem conta, pelo Link da Sessão. Quando o serviço de push diz que o navegador saiu (404 ou 410), a Inscrição é apagada (mapa #457).
+Um navegador de uma Pessoa que aceitou receber Avisos: o endereço do serviço de push dele, as chaves com que a mensagem é cifrada e os tipos de Aviso que ele aceita, com os que havia quando ela escolheu [`offered`]: um tipo criado depois ele também recebe. Uma Pessoa pode ter várias, uma por navegador; um navegador é de uma Pessoa só, e inscrevê-lo para outra o passa para ela. Fica no filmes-dados, em `push/<slug>.json`. Quem tem conta se inscreve em Meu gosto; um Presente sem conta, pelo Link da Sessão. Quando o serviço de push diz que o navegador saiu (404 ou 410), a Inscrição é apagada (mapa #457).
 _Evitar_: assinatura, device, token
 
 **Como foi** [quick reaction, `quickReaction`, `addReaction`]:
@@ -1004,14 +1046,17 @@ O Presente que levou a Sessão ao Filme escolhido: o que pôs o filme em primeir
 _Evitar_: quem escolheu, vencedor, culpado
 
 **Acesso compartilhado** [household login, `HouseholdAccess`]:
-O identificador e a senha que um Dono membro define para entrar na Casa sem entrar numa Conta pessoal. Quem entra assim escolhe entre os membros atuais e vê suas Prateleiras. Trocar o acesso encerra as entradas anteriores. Os Donos membros veem de volta o identificador e, com a própria Conta, no site ou no próprio perfil no celular, a senha. Nas telas, a parte se chama Entrar na Casa.
+O identificador e a senha que um Dono membro define para entrar na Casa sem entrar numa Conta pessoal. Quem entra assim escolhe entre os membros atuais e abre o perfil inteiro de quem escolheu, com o que é privado (#3671). Trocar o acesso encerra as entradas anteriores. Os Donos membros veem de volta o identificador e, com a própria Conta, no site ou no próprio perfil no celular, a senha. Nas telas, a parte se chama Entrar na Casa.
 
 **Link da Casa** [household link, `HouseholdLink`]:
 O endereço, também em QR, que um Dono membro dá para entrar na Casa, no navegador ou no app, sem digitar o identificador e a senha. Dá o mesmo que o Acesso compartilhado, vale 7 dias para quantas pessoas quiserem, e acaba quando é cancelado ou a senha é salva de novo. A Casa tem um por vez.
 _Evitar_: convite, Link da Sessão (é de uma Sessão)
 
 **PIN do perfil** [profile PIN, `profilePin`]:
-Quatro algarismos que a Pessoa ou quem cuida dela define pela Conta pessoal. No acesso compartilhado, cada Pessoa protegida precisa desbloquear o próprio perfil antes de assistir, inclusive em grupo.
+Quatro algarismos que a Pessoa ou quem cuida dela define pela Conta pessoal. É o que protege o perfil: sem ele, quem é da Casa, ou tem a senha dela, abre o perfil inteiro (#3671). É pedido a cada troca e vale por no máximo 6 horas; em grupo, cada Pessoa protegida digita o seu.
+
+**Espera do PIN** [PIN wait, `pinWait`]:
+O tempo em que um perfil não aceita PIN, nem o certo, depois de muitos errados. Cresce a cada erro e acaba sozinha, com o PIN certo da própria Conta ou com um PIN novo. A do perfil vale em qualquer aparelho; a da rede é outra, de um minuto.
 
 **Baralho da votação compartilhada [votingDeck]** — Filmes oferecidos a quem começa, na ordem do Cartaz e depois com opções extras. A **meta de aceites [goal]** sugere quantos filmes deixar para os próximos Presentes.
 

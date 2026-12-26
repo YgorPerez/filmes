@@ -4,6 +4,7 @@ import {
   clearOfControls,
   shownSubtitle,
   stubAudioTracks,
+  openPlayerPanel,
 } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, Route, TestInfo } from '@playwright/test'
@@ -25,6 +26,7 @@ import {
   filmPage,
   isolateEpisodePosition,
   openSources,
+  sourceRadio,
   pauseWithSubtitles,
   startFilm,
   subtitlesPanel,
@@ -249,7 +251,7 @@ test('a refused German source disappears from audio and source choices without r
   expect(await original?.evaluate((v) => v.isConnected)).toBe(true)
   await page.keyboard.press('Escape')
   const panel = await openSources(page)
-  await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toHaveCount(0)
+  await expect(sourceRadio(panel, 2)).toHaveCount(0)
 })
 
 for (const outcome of [
@@ -479,9 +481,7 @@ for (const outcome of [
         ).toHaveCount(0)
         await page.keyboard.press('Escape')
         const sources = await openSources(page)
-        await expect(
-          sources.getByRole('radio', { name: /Fonte 10/ }),
-        ).toHaveCount(0)
+        await expect(sourceRadio(sources, 10)).toHaveCount(0)
       }
       await expect(
         panel.getByRole('button', { name: 'Abrir no VLC' }),
@@ -542,7 +542,7 @@ test('manual source changes retain styled subtitles by language and explicit off
   await startFilm(page, start)
   const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   const portuguese = panel.getByRole('radio', { name: /Português.*com estilo/ })
-  const off = panel.getByRole('radio', { name: /Sem legendas/ })
+  const off = panel.getByRole('radio', { name: 'Desligada' })
   await subtitlesPanel(page)
   await off.click()
   await portuguese.click()
@@ -707,6 +707,8 @@ function linkLeaks(page: Page) {
 async function ownMedia(page: Page) {
   const more = page.getByRole('button', { name: 'Mais opções' })
   await reactHydrated(more)
+  // The page scrolled to the player may leave it under the app's fixed bar.
+  await more.evaluate((button) => button.scrollIntoView({ block: 'center' }))
   if ((await more.getAttribute('aria-expanded')) === 'false') await more.click()
   const own = page.getByRole('group', { name: 'Usar arquivo ou link próprio' })
   const link = own.getByLabel('Link HTTPS do vídeo')
@@ -1199,7 +1201,7 @@ test.describe('automatic language', () => {
     await expect(
       page.getByRole('region', { name: 'Áudio no app' }),
     ).toHaveCount(0)
-    await page.getByRole('button', { name: 'Voz', exact: true }).click()
+    await openPlayerPanel(page, 'Voz')
     const offer = page
       .getByRole('dialog', { name: 'Voz', exact: true })
       .getByRole('region', { name: 'Áudio no app' })

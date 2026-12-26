@@ -10,9 +10,10 @@ import {
   snap,
   test,
 } from './support'
+import { openPlayerPanel } from './playback-support'
 
 // Aparência da legenda in the player (#2045, map #2041): the player draws the cue itself, in the profile's look, and
-// Opções changes it at once over the paused picture and saves it on the account.
+// Legenda changes it at once over the paused picture and saves it on the account.
 
 /** Starts the film and shows a line of a Portuguese subtitle for its whole
  * length; the player picks the track by the profile. */
@@ -43,7 +44,7 @@ const top = (locator: Locator) =>
 const bottom = (locator: Locator) =>
   locator.evaluate((e) => e.getBoundingClientRect().bottom)
 
-test('Opções › Aparência da legenda changes the cue at once over the paused picture and saves it on her account', async ({
+test('Legenda › Aparência changes the cue at once over the paused picture and saves it on her account', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
@@ -144,12 +145,10 @@ async function verifySignPlacement(
 }
 
 async function openAppearance(page: Page) {
-  await page.getByRole('button', { name: 'Opções', exact: true }).click()
-  const menu = page.getByRole('dialog', { name: 'Opções' })
-  await menu
-    .getByRole('button', { name: /Aparência da legenda\s*Padrão/ })
-    .click()
-  return page.getByRole('dialog', { name: 'Aparência da legenda' })
+  await openPlayerPanel(page, 'Legenda')
+  const menu = page.getByRole('dialog', { name: 'Legenda' })
+  await menu.getByRole('button', { name: /Aparência\s*Padrão/ }).click()
+  return page.getByRole('dialog', { name: 'Aparência' })
 }
 
 /** Personalizar: each option redraws the line at once. */

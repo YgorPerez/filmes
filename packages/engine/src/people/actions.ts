@@ -25,7 +25,14 @@ import {
   engineError,
   type EngineError,
 } from '../runtime/EngineError.ts'
-import { Owner, requestToday, Run, AccountAccess } from '../runtime/Run.ts'
+import {
+  Owner,
+  requestToday,
+  Run,
+  AccountAccess,
+  accountBehind,
+  ownSignIn,
+} from '../runtime/Run.ts'
 import {
   missingDatabase,
   releasesIn,
@@ -39,6 +46,7 @@ import {
   questionId,
   ratingKindFromDb,
   reactionFromDb,
+  seenElsewhereOf,
   seenId,
   statedRating,
   statementId,
@@ -385,8 +393,14 @@ export const personCreate = (
 ): Effect.Effect<PersonSummary, PersonWriteError, PersonServices> =>
   Effect.andThen(
     // Past the Conta's quota, nothing is written (#527); nor with a birth
-    // year that is no child's (#1222).
-    Effect.andThen(checkPeopleQuota(), () => newBirthYear(input)),
+    // year that is no child's (#1222), nor in an opened profile with no
+    // Conta, where no one would keep her (#3676).
+    Effect.andThen(
+      Effect.flatMap(accountBehind, (access) =>
+        access === null ? ownSignIn : checkPeopleQuota(),
+      ),
+      () => newBirthYear(input),
+    ),
     writePerson(
       input,
       `pessoa criar ${input.name}`,
@@ -1291,6 +1305,24 @@ export const personSeenOf = (
         text(row, 'filme_id'),
         row.nota === null ? 'seen' : Number(row.nota) * 2,
       ]),
+    )
+  })
+
+/** Where her Já vistos of each of the films came from that are not hers to
+ * take off (`seenElsewhere`), for the cards that offer Não vi (#3789). */
+export const personSeenElsewhereOf = (
+  request: PersonRatingsOfRequest,
+): Effect.Effect<
+  Readonly<Record<string, readonly string[]>>,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(request.person)
+    const films = [...new Set(request.films)]
+    if (films.length === 0) return {}
+    return yield* (yield* Sqlite).read((db) =>
+      seenElsewhereOf(db, person.slug, films),
     )
   })
 

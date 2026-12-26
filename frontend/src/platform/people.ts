@@ -129,12 +129,19 @@ import type {
 import {
   type Result,
   authorize,
-  identity,
+  actingIdentity,
   isResult,
   destination,
   rejected,
   failureOf,
 } from './form-post'
+import { ownSignInOf } from './profile-session'
+import {
+  choiceBack,
+  choicePersonOf,
+  isReset,
+  parseChoiceForm,
+} from '#/content/choice-form'
 import {
   formProblem,
   isAccessAction,
@@ -150,11 +157,7 @@ import {
   typedPerson,
   type NewPersonForm,
   type TypedPerson,
-  choiceBack,
-  choicePersonOf,
-  isReset,
-  parseChoiceForm,
-} from '#/content/person-action'
+} from '#/content/person-form'
 import { type PersonNotice, type PersonRefusal } from '#/content/person-search'
 import { type PersonCreateRefusal } from '#/content/new-person-search'
 import type { CatalogScope } from '#/content/catalog-search'
@@ -505,7 +508,8 @@ export async function firstPageOptions(
 /** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
  * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
  * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
- * progress nor Nota prevista of anyone. */
+ * progress nor Nota prevista of anyone. Only the app's cards (`app`) say why Não vi cannot take a Já vi off (#3789): the
+ * site's never show it, and it weighs on every page of Explorar. */
 export async function galleryPage(
   engine: Engine,
   person: string | null,
@@ -513,7 +517,8 @@ export async function galleryPage(
   {
     subject = person,
     cursor,
-  }: { subject?: string | null; cursor?: string } = {},
+    app = false,
+  }: { subject?: string | null; cursor?: string; app?: boolean } = {},
 ): Promise<GalleryPage | null> {
   const owner = lookerOf(person)
   const read = (request: GallerySearch) =>
@@ -541,8 +546,9 @@ export async function galleryPage(
   return {
     // "Já vi" and "Na minha lista" are about `subject`, who is not whoever looks in the rating mode (#569); none for a
     // visitor's.
-    films: cards.map((card) => {
-      if (!other) return card
+    films: cards.map((whole) => {
+      const { seenElsewhere: _seenElsewhere, ...card } = whole
+      if (!other) return app ? whole : card
       const { seen: _seen, watchlist: _watchlist, ...rest } = card
       const mark = seen?.[card.id]
       const list = lists?.[card.id]
@@ -916,7 +922,7 @@ export const appRatingMode = (
 
 /** Pronto for the app, as the logged-in Dono. */
 export const serveRateMode = async (request: RateModeCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return rateModeAction(request, owner, appEngine(), origin)
 }
 
@@ -1066,13 +1072,18 @@ const gridTile = (
 })
 
 /** The films' covers, at the size a tile draws them: null for a film with
- * none, and for all of them when TMDB is out of reach. */
+ * none, and for all of them when TMDB is out of reach; empty when the engine
+ * failed. */
 async function seedCovers(
   run: Engine['run'],
   films: ReadonlyArray<string>,
 ): Promise<Record<string, string | null>> {
   const covers = await run(filmCovers({ films }))
-  const posters = covers.exitCode === 0 ? covers.output : {}
+  if (covers.exitCode !== 0) {
+    logFailure(covers.output.error)
+    return {}
+  }
+  const posters = covers.output
   return Object.fromEntries(
     films.map((id) => [id, posters[id]?.replace('/w185/', '/w342/') ?? null]),
   )
@@ -1580,7 +1591,8 @@ export async function personPage(
   const { imports, warning: _warning, ...page } = view.output
   const viewer = { person: owner.person, name: owner.name, admin: owner.admin }
   const keepers =
-    page.person === owner.person
+    // Her own to say, and to change (#3677).
+    page.person === owner.person && !owner.borrowed
       ? await keepersOf(page.person, people)
       : undefined
   const read = {
@@ -1750,6 +1762,7 @@ const backTo =
 /** The create form's reason for each of the engine's (`createPerson`). */
 const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   profile_locked: 'indisponivel',
+  borrowed_profile: 'indisponivel',
   slug_taken: 'existe',
   name_taken: 'nome-usado',
   invalid_slug: 'nome',
@@ -1968,7 +1981,7 @@ export const servePersonAction = async (
   request: PersonActionCommand,
   person: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const action = parseAction(request.data)
@@ -1979,6 +1992,7 @@ export const servePersonAction = async (
       action.kind === 'dropKeeper' ||
       action.kind === 'delete')
   ) {
+    ownSignInOf(poster)
     const prompt = confirmation(request.http, {
       action: action.kind === 'delete' ? 'excluir' : 'acesso',
       target: person,
@@ -1999,7 +2013,7 @@ export const runPersonAction = (
 
 /** The create route for the app. */
 export const servePersonCreate = async (request: PersonCreateCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return personCreateAction(request, owner, appPeople(), origin)
 }
 
@@ -2112,7 +2126,7 @@ export const appLinkWeightPreview = (
 ) => linkWeightPreview(appEngine(), owner, ask)
 
 export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return choiceSettingsAction(request, owner, appEngine(), origin)
 }
 
@@ -2158,14 +2172,14 @@ const settingsAnswer = (
   return destination(`${to}erro=${failureOf(saved)}`)
 }
 
-/** Saves what Reprodução sends, or only the theme, which Meu perfil sends
+/** Saves what Reprodução sends, or only the theme, which Editar perfil sends
  * alone (#2961), for the signed-in Dono or a Pessoa she keeps. */
 export const serveAudioProfile = async (request: {
   http: Request
   headers: Headers
   data: AudioProfileInput
 }) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const { person: target, theme } = request.data
@@ -2194,7 +2208,7 @@ export const serveAvatarChoice = async (request: {
   headers: Headers
   data: AvatarInput
 }) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const { person: target, avatar: chosen = '' } = request.data
@@ -2375,7 +2389,7 @@ async function ownerSagaPost(
 }
 
 export async function serveOwnerSaga(request: OwnerSagaCommand) {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return ownerSagaPost(request, owner, appEngine(), origin)
 }
 

@@ -382,7 +382,7 @@ internal class SourceRace<C, T>(
     }
 }
 
-/** Cancels one candidate's preparation; what registered runs once, at once if already cancelled. */
+/** Cancels one candidate's preparation, or the reading of a film's thumbnails; what registered runs once, at once if already cancelled. */
 internal class RaceCancel {
     @Volatile var cancelled = false
         private set

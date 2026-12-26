@@ -33,7 +33,7 @@ import {
   type EngineError,
   Environment,
 } from '../runtime/EngineError.ts'
-import type { Run } from '../runtime/Run.ts'
+import { ownSignIn, type Run } from '../runtime/Run.ts'
 import {
   type Connection,
   type Sqlite,
@@ -611,6 +611,7 @@ const someAdded = (counts: RestoreCounts) =>
  * Pessoa (#642), in one change. */
 export const restoreMyData = (input: RestoreInput) =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const pack = yield* readPackage(input.zip)
     const account = yield* readAccounts((db) => accountById(db, input.account))
     if (account === null)

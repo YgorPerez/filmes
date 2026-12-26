@@ -106,6 +106,8 @@ export interface ToolContext {
   /** Pushes where a Falha stands to the admins, when the server runs in the
    * app. */
   readonly tellAdmins?: (news: FailureNews) => void
+  /** Tells who was just put in a Casa, when the server runs in the app. */
+  readonly tellNewcomers?: () => void
 }
 
 export interface Tool<Input extends z.ZodObject = z.ZodObject> {

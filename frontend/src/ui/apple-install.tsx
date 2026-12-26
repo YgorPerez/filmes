@@ -77,7 +77,7 @@ function stepPicture(step: Step) {
   return (
     <div
       aria-hidden="true"
-      className="mt-2 flex h-12 max-w-[280px] items-center gap-3 rounded-sm border border-line bg-sunken px-3 text-fg-2"
+      className="mt-2 flex h-12 max-w-70 items-center gap-3 rounded-sm border border-line bg-sunken px-3 text-fg-2"
     >
       {step.picture === 'bar' && (
         <>

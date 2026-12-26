@@ -509,25 +509,34 @@ const compatibilityPart = ({
   }
 }
 
-const reviewParts = ({ review }: GroupValues): ReadonlyArray<StatsPart> =>
-  [
-    review?.liked && {
-      part: 'shelf' as const,
-      id: 'mais-querido',
-      title: GROUP_STATS.liked,
-      lead: `Média ${meanStarsLabel(review.liked.mean)}.`,
-      of: `session:${review.liked.session}`,
-      caption: GROUP_STATS.liked,
-    },
-    review?.divided && {
-      part: 'shelf' as const,
-      id: 'mais-dividiu',
-      title: GROUP_STATS.divided,
-      lead: GROUP_STATS.dividedLead,
-      of: `session:${review.divided.session}`,
-      caption: GROUP_STATS.divided,
-    },
-  ].filter((part) => part !== null && part !== undefined)
+const reviewParts = ({
+  review,
+  chosen,
+}: GroupValues): ReadonlyArray<StatsPart> => {
+  // A child's limit takes out the film, and with it what was said of it.
+  const told = (one: { readonly session: string } | null | undefined) =>
+    chosen.some(({ session }) => session === one?.session)
+  return [
+    review?.liked &&
+      told(review.liked) && {
+        part: 'shelf' as const,
+        id: 'mais-querido',
+        title: GROUP_STATS.liked,
+        lead: `Média ${meanStarsLabel(review.liked.mean)}.`,
+        of: `session:${review.liked.session}`,
+        caption: GROUP_STATS.liked,
+      },
+    review?.divided &&
+      told(review.divided) && {
+        part: 'shelf' as const,
+        id: 'mais-dividiu',
+        title: GROUP_STATS.divided,
+        lead: GROUP_STATS.dividedLead,
+        of: `session:${review.divided.session}`,
+        caption: GROUP_STATS.divided,
+      },
+  ].filter((part) => typeof part === 'object' && part !== null)
+}
 
 const chosenPart = (
   { chosen }: GroupValues,

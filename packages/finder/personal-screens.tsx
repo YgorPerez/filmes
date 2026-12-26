@@ -1,11 +1,18 @@
 import { NotOpened } from './not-opened'
 import { listRead } from './app-openings'
 import { BlockScreen } from './feed-block'
-import { BackLink, ListRow, SectionTitle } from './page-parts'
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { backName, PAGE_NAMES } from './page-names'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { AccountSignIn, type SignInState } from './account-sign-in'
+import { AccountFaces } from './account-faces'
 import { AccountZip } from './account-zip'
+import {
+  AccountToWatchPage,
+  AccountToWatchRow,
+  type AccountToWatch,
+} from './account-to-watch'
+import { toWatchList } from './to-watch-list'
 import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
 import { ProfileTop } from './profile-top'
 import { PROFILE_WORDS } from './profile-words'
@@ -14,13 +21,14 @@ import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AppState, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
-import { body } from './cinema'
+import { body, Brand } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FavoritesScreen } from './favorites-screen'
+import { FIND_PEOPLE } from './find-people'
 import { FindPeopleScreen } from './find-people-screen'
 import { FriendsSection } from './friends-screens'
 import { ListScreen, MyLists } from './personal-lists'
-import type { PageEvent } from './page-cache'
+import { personalKey, type PageEvent } from './page-cache'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { ImportScreen } from './import-screen'
 import { SiteLinks } from './site-links'
@@ -67,6 +75,7 @@ function RouteScreen({
   nav,
   back,
   from,
+  toWatch,
 }: {
   state: Extract<State, { kind: 'in' }>
   change: (history: HistoryView) => void
@@ -76,6 +85,8 @@ function RouteScreen({
   /** The page Voltar goes to. */
   from: string
   importedHistory: () => void
+  /** Para ver over `back`. */
+  toWatch: (back: () => void, from: string) => ReactNode
 }) {
   switch (route.kind) {
     case 'profile':
@@ -157,6 +168,8 @@ function RouteScreen({
           />
         </>
       )
+    case 'toWatch':
+      return toWatch(back, from)
     case 'people':
       return <FindPeopleScreen nav={nav} from={from} back={back} />
     case 'favorites':
@@ -225,23 +238,18 @@ function YouTab({
   state,
   nav,
   focus,
-  connect,
+  lead,
 }: {
   state: Extract<State, { kind: 'in' }>
-  connect?: () => void
   nav: SocialNav
+  /** Over her shortcuts: Para ver, on a phone in no Casa. */
+  lead?: ReactNode
   focus?: SocialRoute['kind']
 }) {
   const { profile } = state
   return (
     <>
-      {connect && (
-        <ListRow
-          title="Conectar este celular a uma Casa"
-          detail="Para assistir com o seu perfil"
-          onPress={connect}
-        />
-      )}
+      {lead}
       <SectionTitle>Seus atalhos</SectionTitle>
       {(['history', 'lists', 'stats', 'review'] as const).map((kind) => (
         <ListRow
@@ -299,7 +307,9 @@ export function PersonalArea({
   waiting = false,
   notice,
   friendsOnly,
+  opened = false,
   connect,
+  toWatch,
   account,
   openUrl,
   back,
@@ -318,8 +328,12 @@ export function PersonalArea({
   /** Why the browser's return did not sign her in. */
   notice?: string
   friendsOnly: boolean
+  /** Someone else's profile, which nobody signed in to here (#3680). */
+  opened?: boolean
   /** Connects the phone to a Casa, when it is in none (#3199). */
   connect?: () => void
+  /** Para ver, which with a Casa is in Você (#3684). */
+  toWatch?: AccountToWatch
   accountChanged: () => void
   account: PersonalClient
   openUrl: (url: string) => void
@@ -371,13 +385,13 @@ export function PersonalArea({
   useEffect(
     () =>
       listen?.((event) => {
-        if (event.kind === 'revoked' && event.key.startsWith('conta:'))
+        if (event.kind === 'revoked' && personalKey(event.key))
           setState({ kind: 'error' })
         if (event.kind === 'refused' && event.personal) {
           accountChanged()
           setState({ kind: 'out' })
         }
-        if (event.kind === 'fresh' && event.key.startsWith('conta:'))
+        if (event.kind === 'fresh' && personalKey(event.key))
           void read().then((next) =>
             setState((current) => (current.kind === 'in' ? next : current)),
           )
@@ -455,12 +469,19 @@ export function PersonalArea({
         </View>
       )
     case 'error':
-      return <NotOpened again={load} />
+      return (
+        <>
+          {connect && <AccountFaces account={account} connect={connect} />}
+          <NotOpened again={load} />
+        </>
+      )
     case 'out':
     case 'browser':
     case 'pair':
       return (
         <>
+          {/* Nobody is in yet: a page of outside, with the brand (#3686). */}
+          {connect && <Brand />}
           {backButton}
           <AccountSignIn
             state={state}
@@ -496,7 +517,10 @@ export function PersonalArea({
           initial={initial?.kind}
           leave={back}
           friendsOnly={friendsOnly}
+          opened={opened}
           connect={connect}
+          toWatch={toWatch}
+          listen={listen}
           account={account}
           state={state}
           change={setState}
@@ -516,7 +540,10 @@ function SignedIn({
   initial,
   leave,
   friendsOnly,
+  opened,
   connect,
+  toWatch,
+  listen,
   account,
   state,
   change,
@@ -533,7 +560,10 @@ function SignedIn({
   change: (state: State) => void
   signOut: () => void
   friendsOnly: boolean
+  opened: boolean
   connect?: () => void
+  toWatch?: AccountToWatch
+  listen?: (listener: (event: PageEvent) => void) => () => void
   backButton: ReactNode
   openTitle?: OpenTitle
   explore?: SocialNav['explore']
@@ -544,6 +574,8 @@ function SignedIn({
   )
   const [focus, setFocus] = useState<SocialRoute['kind']>()
   const [tab, setTab] = useState<'you' | 'friends'>('you')
+  // Out of its page, so her filters stay (#3684).
+  const [titles] = useState(toWatchList)
   const nav: SocialNav = {
     account,
     me: state.profile.profile.handle,
@@ -561,13 +593,26 @@ function SignedIn({
       void signedInState(account, state.profile.profile.handle).then(change)
   }
   usePageBack(!!top, back)
-  if (top)
-    return (
+  if (top) {
+    const page = (
       <RouteScreen
         importedHistory={() => {
           setStack([{ kind: 'history' }])
           void signedInState(account, nav.me).then(change)
         }}
+        toWatch={(leave, from) =>
+          toWatch && (
+            <AccountToWatchPage
+              account={account}
+              person={nav.me}
+              list={titles}
+              listen={listen}
+              opens={toWatch}
+              back={leave}
+              from={from}
+            />
+          )
+        }
         state={state}
         change={(history) => change({ ...state, history })}
         key={stack.length}
@@ -580,12 +625,36 @@ function SignedIn({
         )}
       />
     )
+    // Sua Conta shows hers; anyone else has no such page here.
+    return opened && stack.length === 1 && initial ? (
+      <>
+        {page}
+        <PhoneEdits account={account} person={nav.me} />
+      </>
+    ) : (
+      page
+    )
+  }
+  if (friendsOnly && state.profile.noConta)
+    return (
+      <>
+        <PageTitle>Amigos</PageTitle>
+        <Text className={body}>{FIND_PEOPLE.noConta}</Text>
+      </>
+    )
   if (friendsOnly)
     // A tab of its own: nothing is above it.
     return <FriendsSection nav={nav} visit={visit} />
   return (
     <>
       {backButton}
+      {connect && (
+        <AccountFaces
+          account={account}
+          view={state.profile}
+          connect={connect}
+        />
+      )}
       <PhoneEdits key={nav.me} account={account} person={nav.me} />
       <Tabs
         value={tab}
@@ -605,7 +674,21 @@ function SignedIn({
       {tab === 'friends' ? (
         <FriendsSection nav={nav} />
       ) : (
-        <YouTab state={state} nav={nav} focus={focus} connect={connect} />
+        <YouTab
+          state={state}
+          nav={nav}
+          focus={focus}
+          lead={
+            toWatch && (
+              <AccountToWatchRow
+                account={account}
+                listen={listen}
+                opens={toWatch}
+                all={() => nav.go({ kind: 'toWatch' })}
+              />
+            )
+          }
+        />
       )}
       <Choice quiet onPress={signOut}>
         <Text className={link}>Sair da sua Conta</Text>

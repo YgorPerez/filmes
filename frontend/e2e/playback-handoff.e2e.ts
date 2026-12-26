@@ -3,6 +3,8 @@ import {
   browseSeason,
   keepPositionsInPage,
   stubAudioTracks,
+  openPlayerPanel,
+  wholePlayer,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
@@ -18,6 +20,7 @@ import {
 } from './support'
 import {
   ANDROID_PHONE,
+  barPointer,
   START,
   choosePlaying,
   chooseSource,
@@ -290,11 +293,12 @@ test.describe('blocked files (#2762)', () => {
       /^O serviço de debrid bloqueou todas as fontes deste título\./,
     )
     await expect(told).toBeVisible()
+    // In the page: the bar's brand is a link named Finder too.
     await expect(
-      page.getByRole('link', { name: /Finder|no app|VLC/ }),
+      page.getByRole('main').getByRole('link', { name: /Finder|no app|VLC/ }),
     ).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Fonte/ })).toHaveCount(0)
-    await snap(page, info, 'all-blocked', told.locator('..'))
+    await snap(page, info, 'all-blocked', page.locator('[data-player]'))
   })
 })
 
@@ -308,8 +312,11 @@ test.describe('Continuar no app', () => {
     await serveStableApk(context)
     await failAt37Minutes(page, 'tt9000101')
     await vlcLink(page)
-    await expect(page.locator('#player').getByRole('link')).toHaveText([
+    // The app is in the picture (#3777), and the rest is under it.
+    await expect(page.locator('[data-player]').getByRole('link')).toHaveText([
       'Continuar no app',
+    ])
+    await expect(page.locator('#player').getByRole('link')).toHaveText([
       'Instalar o Finder',
       'Abrir no VLC',
     ])
@@ -343,7 +350,7 @@ test.describe('Continuar no app', () => {
       v.pause()
       v.currentTime = 13
     })
-    await page.getByRole('button', { name: 'Opções', exact: true }).click()
+    await openPlayerPanel(page, 'Opções')
     const app = page
       .getByRole('dialog', { name: 'Opções' })
       .getByRole('link', { name: 'Continuar no app' })
@@ -838,6 +845,7 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
   await snap(page, info, 'episode-gap', video.locator('..'))
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(skip).toBeHidden()
+  await wholePlayer(page)
   const next = page.getByRole('button', { name: 'Próximo episódio' })
   if (info.project.name === 'mobile') await next.tap()
   else {
@@ -1125,7 +1133,7 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   await snap(page, info, 'install-motor')
 
   engine = true
-  await page.getByRole('button', { name: 'Assistir filme' }).click()
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
   const video = page.getByLabel('Reprodução do filme')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
@@ -1344,6 +1352,16 @@ test('scrubbing shows the Motor’s frames for a torrent and then a Real-Debrid 
     /\/filmes\/thumbnails\/k1\/\d\.jpg$/,
   )
   await snap(page, info, 'scrub-thumbnail')
+  // The frame stays through a drag, over where she goes (#3762).
+  const pointer = await barPointer(page, shown.video, false)
+  await pointer.press(5)
+  await pointer.move(50)
+  await expect(shown.bar.getByRole('status')).toHaveText(
+    /^0:\d\d \(\+0:\d\d\)$/,
+  )
+  await expect(shown.frame).toBeVisible()
+  await snap(page, info, 'drag-thumbnail')
+  await pointer.release()
   expect(sheets[0]?.get('src')).toBe(`http://127.0.0.1:11471/${hash}/0`)
 
   // The Motor found once, a Real-Debrid link gets frames from it too: the

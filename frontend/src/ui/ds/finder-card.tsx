@@ -149,7 +149,7 @@ function CardCaption({
       <span
         aria-hidden="true"
         data-card-fact
-        className="flex h-[1lh] flex-wrap gap-x-2 overflow-hidden text-caption text-fg-2 tabular-nums"
+        className="flex h-lh flex-wrap gap-x-2 overflow-hidden text-caption text-fg-2 tabular-nums"
       >
         {release ? (
           <span>{release.date}</span>

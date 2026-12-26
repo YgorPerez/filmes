@@ -15,8 +15,7 @@ import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { householdPath } from '#/content/session-request'
 import { AppLink } from '#/ui/outside-shell'
 import { Button } from '#/ui/ds/button'
-import { buttonClass } from '#/ui/ds/button-class'
-import { FINDER_MENU_ITEM } from '#/ui/ds/finder-home'
+import { buttonClass, MENU_ROW } from '#/ui/ds/button-class'
 import { useHydrated } from '#/ui/post-form'
 import { Avatar } from '#/ui/ds/avatar'
 import { FieldLabel } from '#/ui/ds/chip'
@@ -50,7 +49,7 @@ export function SettingsMenu({
           key={area}
           href={href(current === area ? undefined : area)}
           aria-current={current === area ? 'page' : undefined}
-          className={FINDER_MENU_ITEM}
+          className={MENU_ROW + ' aria-[current=page]:text-brand-ink'}
         >
           {title}
         </AppLink>
@@ -59,8 +58,8 @@ export function SettingsMenu({
   )
 }
 
-/** Her preferences as the players read them. A shared Casa access does not
- * change them: she signs in with her Conta, in this same browser. */
+/** Her preferences as the players read them, and the pages where they change,
+ * open in this browser too (#3679). */
 export function ProfileSettings({
   name,
   avatar,
@@ -94,13 +93,10 @@ export function ProfileSettings({
       ) : (
         <p>Escolha um perfil para ver o áudio, as legendas e o PIN dele.</p>
       )}
-      <p className="text-body-m text-fg-2">
-        Para mudar, entre com a sua Conta. O acesso da Casa não muda o perfil de
-        ninguém.
-      </p>
+      <p className="text-body-m text-fg-2">{SETTINGS.pinOwner}</p>
       <div className="flex flex-wrap gap-2">
         <AppLink href={MY_PROFILE_PATH} data-reload className={secondary}>
-          Mudar avatar, PIN e tema
+          Mudar avatar e tema
         </AppLink>
         <AppLink href={AUDIO_PROFILE_PATH} data-reload className={secondary}>
           Mudar a reprodução

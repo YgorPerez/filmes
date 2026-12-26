@@ -15,14 +15,14 @@ export const DIARY = {
   register: 'Registrar',
   registerHint: 'Registrar um título que você viu',
   /** On her own Perfil with the switch off. */
-  off: 'Só você vê seu Diário. Mude em Perfil público.',
+  off: 'Seu Diário não aparece no Perfil. Mude em Perfil público.',
   empty: {
     title: 'Nada no Diário ainda',
     body: 'Dê nota a um título que você viu, ou traga seu histórico do Letterboxd ou do Trakt.',
   },
-  /** Her marked Episódios, which only she sees. */
+  /** Her marked Episódios, which her Perfil never shows. */
   episodes: 'Episódios que você marcou',
-  episodesHint: 'Só você vê',
+  episodesHint: 'Fora do seu Perfil',
   episodeRefused: 'Não deu para desmarcar. Confira a fonte ou tente de novo.',
   unmark: (episode: string) => `Desmarcar ${episode}`,
   source: (kind: string) => {
@@ -53,10 +53,10 @@ export const DIARY = {
     rating: 'Sua nota',
     noRating: 'Sem nota',
     onlyMeHint:
-      'Marcado, só você vê esta vez; sem marcar, ela aparece no seu Perfil.',
+      'Marcado, esta vez não aparece no seu Perfil; sem marcar, aparece.',
     /** A Sessão's watch (map #1740). */
     sessionHint:
-      'Marcado, só você vê esta Sessão no seu Diário, e seu nome sai do "com quem" dos outros.',
+      'Marcado, esta Sessão não aparece no seu Perfil, e seu nome sai do "com quem" dos outros.',
     /** A watch her connected Trakt gave (#1745). */
     traktHint: 'O dia e a nota mudam também no seu Trakt.',
   },

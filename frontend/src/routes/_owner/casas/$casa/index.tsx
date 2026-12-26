@@ -3,9 +3,9 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
   householdCollectionSearch,
   householdDefaultsSearch,
+  householdListSearch,
 } from '#/content/session-request'
 import {
-  householdListSearch,
   readHouseholdSeen,
   readHouseholdStats,
   readHouseholdShows,
@@ -16,7 +16,7 @@ import {
 } from '#/content/household-collection'
 import { householdSearch } from '#/content/session-request'
 import { sessionLinkHeaders } from '#/content/paths'
-import { readShowDone } from '#/content/person-action'
+import { readShowDone } from '#/content/show-done'
 import { searchYear } from '#/content/stats-search'
 import { showSearch } from '#/content/show-search'
 import { approvalRequest, type ApprovalSearch } from '#/ui/approval-request'

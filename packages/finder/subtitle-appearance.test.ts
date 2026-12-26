@@ -93,6 +93,14 @@ void test('an ASS subtitle keeps its own style with Padrão, and takes any other
     720,
   )
   assert.equal(lifted?.MarginV, 180)
+  // At the greatest height, three rows of the largest size still fit.
+  const highest = assStyle(
+    { ...padrao, subtitlePosition: '80%', subtitleSize: 'x-large' },
+    fileStyle,
+    720,
+  )!
+  assert.ok(highest.MarginV + 3 * highest.FontSize <= 720)
+  assert.ok(highest.MarginV > 720 / 2)
   const yellow = assStyle(
     { ...padrao, subtitleStyle: 'yellow', subtitleEdge: 'shadow' },
     fileStyle,

@@ -16,7 +16,7 @@ import { Option } from './ds/option'
 import { Sheet } from './ds/sheet'
 import { CueArea, CueLine } from './subtitle-cue'
 
-// Você › Reprodução › Aparência da legenda (#2045, map #2041): the same presets and options as the player's Opções
+// Você › Reprodução › Aparência da legenda (#2045, map #2041): the same presets and options as the player's Legenda
 // (`finder-player-appearance.tsx`), in the page's form, with the line drawn live over a bright and a dark frame. Personalizar opens them in a sheet, a
 // dialog on the desktop, with the preview over them (#3369).
 

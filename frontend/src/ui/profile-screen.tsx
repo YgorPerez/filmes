@@ -3,7 +3,7 @@ import { personColors } from '@filmes/engine/person-colors'
 import type { FilmListJson, PublicProfile } from '@filmes/engine'
 import { LISTS_OPEN, PROFILE_WORDS } from '@filmes/finder/profile-words'
 import { followerViewPath, myTastePath, publicStatsPath } from '#/content/paths'
-import { profilePath } from '#/content/person-action'
+import { profilePath } from '#/content/moderation-form'
 import { HISTORY_PATH } from '#/content/history-paths'
 import { MY_LISTS } from '#/content/session-request'
 import type { ProfileFavorite } from '#/platform/favorites'
@@ -38,6 +38,7 @@ export function ProfileScreen({
   profile,
   avatar,
   own = false,
+  switches = myTastePath('conta', 'perfil'),
   back,
   banner,
   notice,
@@ -52,6 +53,8 @@ export function ProfileScreen({
   avatar?: string
   /** Her own Perfil: the numbers open her own pages. */
   own?: boolean
+  /** Where her Perfil opens and closes. */
+  switches?: string
   /** The way back (`useProfileBack`); none for a visitor. */
   back?: ScreenBack
   /** Over everything: the follower's-view bar (#1683). */
@@ -127,7 +130,7 @@ export function ProfileScreen({
                   ...PROFILE_WORDS.asFollower,
                 },
                 {
-                  href: myTastePath('conta', 'perfil'),
+                  href: switches,
                   ...PROFILE.own.settings,
                 },
               ]

@@ -44,7 +44,7 @@ import {
   type EngineError,
   Environment,
 } from '../runtime/EngineError.ts'
-import { AccountAccess, Run } from '../runtime/Run.ts'
+import { AccountAccess, ownSignIn, Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
 import {
@@ -92,6 +92,7 @@ import {
 import { dropInvite } from '../social/friend-invite.ts'
 import { readPublicComments } from '../social/comments.ts'
 import { householdsAround } from '../households/Household.ts'
+import { pinSalt } from '../households/pin-salt.ts'
 import { addDays } from '../compat/days.ts'
 
 // What the app's Pessoas screens show beyond a Pessoa's own file (#273): how much the filmes knows of each one (her
@@ -332,6 +333,7 @@ export const personDelete = (
 > =>
   writePerson(input, `pessoa remover ${input.person}`, (db) =>
     Effect.gen(function* () {
+      yield* ownSignIn
       const person = yield* resolvePerson(input.person)
       if (person.owner)
         return yield* engineError(
@@ -385,6 +387,10 @@ export interface PersonLogin {
   /** In lower case, as the login compares it. */
   readonly email: string
   readonly admin: boolean
+  /** Her Avatar from the gallery, if she chose one. */
+  readonly avatar?: string
+  /** Her profile has a PIN (`accountLogin` alone says it). */
+  readonly pinned?: true
   /** The strip about the Relatórios de falha she still has (#2925). */
   readonly failureNotice?: Exclude<FailureNotice, null>
 }
@@ -440,6 +446,7 @@ const loginOf = ({
   name: person.name,
   email,
   admin: person.admin,
+  ...(person.avatar && { avatar: person.avatar }),
   ...(person.audioProfile?.theme && { theme: person.audioProfile.theme }),
 })
 
@@ -583,6 +590,7 @@ const REVOKE_LIVE =
  * only she can be handed over. */
 const claimable = (input: { readonly person: string }) =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const person = yield* resolvePerson(input.person)
     const access = yield* AccountAccess
     if (access !== null && access.self === person.slug)
@@ -635,6 +643,7 @@ export const createClaimLink = (input: { readonly person: string }) =>
 /** Revokes the Pessoa's links still unused; says how many. */
 export const revokeClaimLinks = (input: { readonly person: string }) =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const person = yield* resolvePerson(input.person)
     const { today } = yield* Run
     const revoked = yield* writeAccounts(
@@ -646,6 +655,7 @@ export const revokeClaimLinks = (input: { readonly person: string }) =>
 /** Whether the Pessoa can be handed over, and her live link. */
 export const claimLinkState = (slug: string) =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const person = yield* resolvePerson(slug)
     const { today } = yield* Run
     return yield* readAccounts((db): ClaimLinkState => {
@@ -946,6 +956,7 @@ const finishClaim = (account: Account, person: Person) =>
  * removes her keepers. A run with no Conta (a script) sees everything. */
 const herself = (name: string) =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const person = yield* resolvePerson(name)
     const access = yield* AccountAccess
     if (access !== null && access.self !== person.slug)
@@ -1352,6 +1363,13 @@ const ownerCache = connectionCache<{
   file: string | null
 }>()
 
+/** That `whose` profile has a PIN. Apart from the login's cache, which a new PIN
+ * does not renew. */
+const pinOf = (
+  db: Parameters<typeof noticeOf>[0],
+  whose: { readonly person: string | null } | null,
+) => whose && pinSalt(db, whose.person) !== null && { pinned: true as const }
+
 /** The `self` Pessoa of a logged-in account, while she is Dono; null for an
  * account that is not there, whose Pessoa is gone or not Dono, or that has
  * not given the sign-up step (#2534, `accountConsent`). `beforeConsent`
@@ -1362,7 +1380,7 @@ export const accountLogin = (
   options: { readonly beforeConsent?: boolean } = {},
 ) =>
   Effect.gen(function* () {
-    const { cache, version, hit, account, notice, pending } =
+    const { cache, version, hit, account, notice, pin, pending } =
       yield* readAccounts((db) => {
         const state = ownerCache(db)
         const cached = state.cache.get(id, state.version)
@@ -1376,6 +1394,7 @@ export const accountLogin = (
           pending: missing,
           account: found,
           notice: noticeOf(db, found),
+          pin: pinOf(db, cached?.login ?? found),
         }
       })
     const slug = hit?.login.person ?? account?.person
@@ -1389,7 +1408,7 @@ export const accountLogin = (
           .pipe(Effect.orElseSucceed(() => null))
       : null
     if (store.fileVersion && !file) return null
-    if (hit && hit.file === file) return { ...hit.login }
+    if (hit && hit.file === file) return { ...hit.login, ...pin }
     const person = yield* readPersonBySlug(slug).pipe(
       Effect.orElseSucceed(() => null),
     )
@@ -1399,7 +1418,7 @@ export const accountLogin = (
       ...(notice && { failureNotice: notice }),
     }
     if (login && !pending) cache.set(id, version, { login: { ...login }, file })
-    return login
+    return login && { ...login, ...pin }
   })
 
 /** Reconfirm an existing Google identity without creating or updating an account. */
@@ -1442,6 +1461,7 @@ const BACKUP_DAYS = 30
 
 /** What goes, read for the request's Conta. */
 const plan = Effect.gen(function* () {
+  yield* ownSignIn
   const access = yield* AccountAccess
   if ((yield* Environment).dataStore !== 'sqlite')
     return yield* engineError(

@@ -699,3 +699,124 @@ void test('returning from playback replaces even a recent shelf and keeps it off
     { position: 900 },
   )
 })
+
+void test('a PIN given while the profiles are read stays given (#3671)', async () => {
+  const asked: string[] = []
+  let answer = () => {}
+  const pages = authorizedPages(async (action) => {
+    asked.push(action)
+    if (action === 'perfis' && asked.length > 1)
+      await new Promise<void>((done) => (answer = done))
+    return action === 'perfis'
+      ? { profiles: [{ person: 'ana' }, { person: 'teo', locked: true }] }
+      : {}
+  }, memoryStore())
+  await pages.request('perfis')
+  // A play asks for the terms again, and she changes to Teo meanwhile.
+  const terms = pages.request('perfis')
+  const unlocking = pages.request('desbloquear', { person: 'teo', pin: '1234' })
+  await new Promise(setImmediate)
+  // The device drops the PIN it holds when the older answer says "locked".
+  assert.deepEqual(asked, ['perfis', 'perfis'])
+  answer()
+  await Promise.all([terms, unlocking])
+  assert.deepEqual(asked, ['perfis', 'perfis', 'desbloquear'])
+  assert.equal(pages.locked(['teo']), false)
+})
+
+void test('the pages of an opened profile stay hers: kept only while it opens, and changed only by what is done in it (#3680)', async () => {
+  const store = memoryStore()
+  let locked = false
+  let reads = 0
+  const pages = authorizedPages(async (action, body) => {
+    if (action === 'perfis')
+      return { profiles: [{ person: 'ana', locked }, { person: 'bia' }] }
+    if (body?.op === 'agir') return { ok: true }
+    return { of: body?.person, read: ++reads }
+  }, store)
+  const lists = (person: string) =>
+    pages.request('pessoal', { person, op: 'ler', path: 'listas' })
+  // Not before the Casa says that her profile opens.
+  await lists('ana')
+  assert.equal(store.pages.size, 0)
+  await pages.request('perfis')
+  assert.deepEqual(await lists('ana'), { of: 'ana', read: 2 })
+  assert.deepEqual(await lists('bia'), { of: 'bia', read: 3 })
+  assert.deepEqual(await lists('ana'), { of: 'ana', read: 2 })
+  await pages.request('pessoal', {
+    person: 'ana',
+    op: 'agir',
+    path: 'lista-criar',
+    body: { title: 'Noite' },
+  })
+  assert.deepEqual(await lists('ana'), { of: 'ana', read: 4 })
+  assert.deepEqual(await lists('bia'), { of: 'bia', read: 3 })
+  // A PIN set meanwhile: what was kept goes, and nothing is kept until it is given.
+  locked = true
+  await pages.request('perfis')
+  assert.deepEqual(store.forgotten, ['ana'])
+  const kept = store.pages.size
+  await lists('ana')
+  assert.equal(store.pages.size, kept)
+})
+
+void test('Para ver is kept as it opens, and read again after what changes it (#3684)', async () => {
+  const store = memoryStore()
+  const person = 'iara'
+  let asked = 0
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person }] }
+    if (['para-ver', 'pessoal'].includes(action))
+      return { films: [], total: asked++, next: null }
+    return {}
+  }, store)
+  await pages.request('perfis')
+  const phone = { person, op: 'ler', path: 'para-ver' }
+  const opened = [
+    ['para-ver', { person }],
+    ['pessoal', phone],
+  ] as const
+  for (const [action, body] of opened) await pages.request(action, body)
+  for (const [action, body] of opened) await pages.request(action, body)
+  assert.equal(asked, 2)
+  // A filter and a next page are asked each time, and not kept.
+  await pages.request('para-ver', { person, situacao: 'comecados' })
+  await pages.request('para-ver', { person, cursor: 'two' })
+  await pages.request('pessoal', { ...phone, query: { ordem: 'titulo' } })
+  assert.equal(asked, 5)
+  assert.equal(store.pages.size, 2)
+  for (const [action, change] of [
+    ['remover', { film: 'tt1' }],
+    ['acao', { film: 'tt1', acao: 'quero' }],
+    ['assistida', { film: 'tt1', viewers: [{ person }] }],
+    ['desmarcar-episodio', { episode: 'tt2' }],
+    ['diario', { entry: {} }],
+  ] as const) {
+    asked = 0
+    await pages.request(action, { person, ...change })
+    for (const [read, body] of opened) await pages.request(read, body)
+    assert.equal(asked, 2, action)
+  }
+})
+
+void test('a Para ver asked for before a change does not come back after it (#3684)', async () => {
+  const person = 'iara'
+  let finish!: (value: unknown) => void
+  const late = new Promise((resolve) => {
+    finish = resolve
+  })
+  let removed = false
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person }] }
+    if (action === 'remover') removed = true
+    if (action !== 'para-ver') return {}
+    return removed ? 'new' : late
+  }, memoryStore())
+  await pages.request('perfis')
+  const before = pages.request('para-ver', { person })
+  await settle()
+  await pages.request('remover', { person, film: 'tt1' })
+  finish('old')
+  await before
+  assert.equal(await pages.request('para-ver', { person }), 'new')
+})

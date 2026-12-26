@@ -291,14 +291,17 @@ test('the draft keeps the list filters, the film and the running time she tapped
   await toStep(page, 'genero')
   await expect(drama).toHaveAttribute('data-state', 'include')
 
-  // A film a link brought stays once the link is gone.
-  await page.goto('/sessoes/nova?parecido=tt0000001')
+  // A title a link brought stays once the link is gone, and is named both
+  // times, a série too (#3759).
+  await page.goto('/sessoes/nova?parecido=tt9050701')
   await newSessionReady(page)
+  await expect(nightLine(page)).toContainText('parecidos com Vila Serena')
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
+  await expect(nightLine(page)).toContainText('parecidos com Vila Serena')
   await toStep(page, 'parecido')
   await expect(
-    page.getByRole('button', { name: 'Desmarcar tt0000001' }),
+    page.getByRole('button', { name: 'Desmarcar Vila Serena (2019)' }),
   ).toBeVisible()
   await toStep(page, 'genero')
   await expect(drama).toHaveAttribute('data-state', 'include')
@@ -694,7 +697,7 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
   await ask(page)
   await expect(page.getByRole('alert')).toContainText('Parecido com')
   // The refusal is of the Parecido: the form comes back on that step.
-  await page.getByRole('button', { name: 'Desmarcar tt0000001' }).click()
+  await page.getByRole('button', { name: 'Desmarcar Título escolhido' }).click()
 
   await callPresente(page, 'Quim')
   await toStep(page, 'ajuste')

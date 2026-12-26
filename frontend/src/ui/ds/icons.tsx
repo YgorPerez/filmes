@@ -92,8 +92,6 @@ const PATHS = {
       <path d="M7 11.5V8.5h3M17 12.5v3h-3" />
     </>
   ),
-  // Aparência da legenda: a large T beside a small one.
-  textSize: <path d="M9.5 6h11M15 6v12.5M3.5 11h7M7 11v7.5" />,
   // A Curtida: filled once she hearted it.
   heart: (
     <path d="M12 19s-7.25-4.4-7.25-9.5A3.75 3.75 0 0 1 12 7.6a3.75 3.75 0 0 1 7.25 1.9C19.25 14.6 12 19 12 19z" />
@@ -101,6 +99,13 @@ const PATHS = {
   // A comment: a speech balloon.
   comment: (
     <path d="M5 6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v8a1.5 1.5 0 0 1-1.5 1.5H11l-4 3.5V16h-.5A1.5 1.5 0 0 1 5 14.5z" />
+  ),
+  // Ver na TV: a screen on its foot.
+  tv: (
+    <>
+      <rect x="3.5" y="5" width="17" height="12" rx="2" />
+      <path d="M9 20h6" />
+    </>
   ),
   // Denunciar: a flag on its pole.
   flag: <path d="M6 20V4.5M6 5h10.5l-2 3.75 2 3.75H6" />,

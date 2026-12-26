@@ -29,9 +29,12 @@ internal fun audioRole(name: String?): AudioRole? = when {
     else -> null
 }
 
+/** Whether [tag] says a language, and not that there is none or many. */
+internal fun namesLanguage(tag: String?) = !tag.isNullOrBlank() && language(tag) !in setOf("", "und", "mul", "zxx")
+
 internal data class VoiceTrack(val position: Int, val language: String? = null, val channels: Int? = null, val role: AudioRole? = null) {
     /** Whether the file says which language the track speaks. */
-    val namesLanguage get() = !language.isNullOrBlank() && language(language) !in setOf("", "und", "mul", "zxx")
+    val namesLanguage get() = namesLanguage(language)
 
     val label get() = if (namesLanguage) spokenName(language!!) else UNKNOWN_LANGUAGE.replaceFirstChar { it.titlecase(portuguese) }
 
@@ -57,8 +60,11 @@ internal data class VoiceRow(val label: String, val note: String? = null) {
 
 private val ISO_639_1 by lazy { Locale.getISOLanguages().associateBy { Locale.forLanguageTag(it).isO3Language } }
 
+/** A language's tag without its region: `ger`, `deu` and `de-DE` are all `de`. */
+internal fun languageBase(tag: String) = ISO_639_1[language(tag)] ?: tag.substringBefore('-')
+
 /** A language without its region, by name: `ger`, `deu` and `de-DE` are all `Alemão`. */
-internal fun spokenName(tag: String) = languageName(ISO_639_1[language(tag)] ?: tag.substringBefore('-'))
+internal fun spokenName(tag: String) = languageName(languageBase(tag))
 
 /** What each track of one language says that the others do not; those still alike give their number. */
 private fun notesOf(alike: List<VoiceTrack>): List<String?> {

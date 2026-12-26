@@ -18,6 +18,7 @@ type FoundTitle = {
   year?: number | string | null
   kind?: 'film' | 'show'
   anime?: true
+  poster?: string | null
 }
 
 const TAKEN = 'Esse título já está aqui.'

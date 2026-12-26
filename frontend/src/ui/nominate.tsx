@@ -1259,7 +1259,7 @@ function Choice({
       disabled={busy}
       onClick={onChoose}
       data-chosen={busy && chosen ? '' : undefined}
-      className="flex min-h-[64px] cursor-pointer flex-col items-stretch gap-2 rounded-md border border-line bg-raised p-2 text-left text-control-m text-fg hover:border-fg active:border-fg disabled:cursor-default disabled:opacity-60 data-[chosen]:border-2 data-[chosen]:border-fg data-[chosen]:opacity-100"
+      className="flex min-h-16 cursor-pointer flex-col items-stretch gap-2 rounded-md border border-line bg-raised p-2 text-left text-control-m text-fg hover:border-fg active:border-fg disabled:cursor-default disabled:opacity-60 data-[chosen]:border-2 data-[chosen]:border-fg data-[chosen]:opacity-100"
     >
       <SessionCover
         poster={film.poster}

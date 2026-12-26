@@ -32,11 +32,9 @@ export class App {
 
   constructor(fixture: Fixture, vars: Vars = {}) {
     const engine = makeEngine({ ...fixture.vars, ...vars })
-    this.handler = mcpHandler(
-      () => engine,
-      undefined,
-      (news) => this.told.push(news),
-    )
+    this.handler = mcpHandler(() => engine, undefined, {
+      tellAdmins: (news) => this.told.push(news),
+    })
     onTestFinished(async () => {
       await this.handler.close()
       await engine.dispose()

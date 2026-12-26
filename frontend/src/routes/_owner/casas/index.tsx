@@ -26,6 +26,7 @@ function HouseholdsPage() {
       households={Route.useLoaderData()}
       deleted={feito === 'excluida'}
       gone={erro === 'casa'}
+      borrowed={Route.useRouteContext().owner.borrowed}
     />
   )
 }

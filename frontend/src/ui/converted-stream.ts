@@ -13,6 +13,8 @@ import {
   pieceAddress,
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
+import { secondsAhead } from '@filmes/finder/playback-outcome'
+import { FilmAhead, isFull } from './film-ahead'
 import {
   attach,
   covers,
@@ -24,9 +26,6 @@ import {
 } from './embedded-file'
 
 const TYPE = 'video/mp4; codecs="avc1.640028, mp4a.40.2"'
-/** Seconds of film past the playhead before the next piece is asked for: a
- * piece takes some 3 s to start and comes at twice the film's speed. */
-const AHEAD = 30
 /** Seconds before the playhead kept for a short seek back. */
 const BEHIND = 15
 /** Pieces in a row that may bring nothing, and the wait after each: at times
@@ -236,6 +235,7 @@ class Pieces {
   /** Hears a failure once the element plays. */
   lost?: (error: EmbeddedSwitchError) => void
   private readonly stopped = new AbortController()
+  private readonly ahead: FilmAhead
 
   constructor(
     private readonly element: HTMLVideoElement,
@@ -244,6 +244,16 @@ class Pieces {
     private readonly audio: string,
   ) {
     this.buffer = media.addSourceBuffer(TYPE)
+    this.ahead = new FilmAhead(
+      element,
+      // A fresh element says 0 until the first piece gives it metadata.
+      () =>
+        element.readyState === HTMLMediaElement.HAVE_NOTHING
+          ? Math.max(element.currentTime, this.from)
+          : element.currentTime,
+      secondsAhead,
+      this.stopped.signal,
+    )
     element.addEventListener(
       'seeking',
       () => {
@@ -291,7 +301,7 @@ class Pieces {
       await this.update(() => this.buffer.remove(0, Infinity), signal)
     while (!signal.aborted) {
       this.asked = at
-      await this.room(at, signal)
+      await this.ahead.room(at, signal)
       if (signal.aborted) return
       const reached = await this.piece(
         at,
@@ -352,11 +362,13 @@ class Pieces {
       for (;;) {
         const { done, value } = await reader.read()
         if (done || signal.aborted) break
-        heard()
+        // A full buffer waits for the film to go on, not for the converter.
+        window.clearTimeout(timer)
         for (const fragment of fragments.add(value)) {
           await this.append(fragment, first ? at : undefined, signal)
           first = false
         }
+        heard()
       }
     } catch (error) {
       // The network's failures are TypeErrors; the buffer's are not.
@@ -375,30 +387,6 @@ class Pieces {
       if (buffered.start(index) <= at + 0.5 && buffered.end(index) > at)
         return buffered.end(index)
     return at
-  }
-
-  /** Waits while the film is buffered AHEAD seconds past the playhead. */
-  private room(at: number, signal: AbortSignal) {
-    const { element } = this
-    // A fresh element says 0 until the first piece gives it metadata.
-    const near = () =>
-      at <=
-      AHEAD +
-        (element.readyState === HTMLMediaElement.HAVE_NOTHING
-          ? Math.max(element.currentTime, this.from)
-          : element.currentTime)
-    if (near()) return
-    return new Promise<void>((resolve) => {
-      const stop = new AbortController()
-      const check = () => {
-        if (!signal.aborted && !near()) return
-        stop.abort()
-        resolve()
-      }
-      element.addEventListener('timeupdate', check, { signal: stop.signal })
-      element.addEventListener('seeking', check, { signal: stop.signal })
-      signal.addEventListener('abort', check, { signal: stop.signal })
-    })
   }
 
   private idle() {
@@ -424,13 +412,19 @@ class Pieces {
     signal: AbortSignal,
   ) {
     const { buffer } = this
-    const until = this.element.currentTime - BEHIND
-    if (buffer.buffered.length && buffer.buffered.start(0) < until)
-      await this.update(() => buffer.remove(0, until), signal)
-    await this.update(() => {
-      if (offset !== undefined) buffer.timestampOffset = offset
-      buffer.appendBuffer(fragment)
-    }, signal)
+    for (;;) {
+      const until = this.element.currentTime - BEHIND
+      if (buffer.buffered.length && buffer.buffered.start(0) < until)
+        await this.update(() => buffer.remove(0, until), signal)
+      try {
+        return await this.update(() => {
+          if (offset !== undefined) buffer.timestampOffset = offset
+          buffer.appendBuffer(fragment)
+        }, signal)
+      } catch (error) {
+        if (!isFull(error) || !(await this.ahead.full(signal))) throw error
+      }
+    }
   }
 
   private async end(signal: AbortSignal) {

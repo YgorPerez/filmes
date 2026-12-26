@@ -146,7 +146,7 @@ open class SuppliedActivity : Activity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
         val exo = ExoPlayer.Builder(this, TitleRenderers(this, null))
-            .setLoadControl(videoAhead(this))
+            .setLoadControl(VideoAhead(this))
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource()))
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .build()

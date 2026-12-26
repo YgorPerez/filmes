@@ -17,6 +17,8 @@ export const FIND_PEOPLE = {
   /** What the row's button is called: what it does, and to whom. */
   action: (name: string, following: boolean) =>
     following ? `Seguindo ${name}, deixar de seguir` : `Seguir ${name}`,
+  /** All there is of Amigos in a profile without a Conta (#3680). */
+  noConta: 'Este perfil não tem Conta. Amigos é só para quem tem.',
   refused: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
 } as const
 

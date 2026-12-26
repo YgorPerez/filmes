@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
-import { Icon, InlineIcon, type IconName } from './icons'
+import { Icon, type IconName, InlineIcon } from './icons'
 
-// A notice in the page (#993): what the last form did, or what is true of the page for whoever reads it ("só você vê
-// esta página"). It stays where it is, beside what it is about, unlike the toast. `ok` says something went through,
-// with the check; `alert` is a refusal or a failure, with the alert mark and `role="alert"`; `info` is a plain fact,
-// a polite status. Never told by colour alone: the mark and the words say it.
+// A notice in the page (#993): what the last form did, or what is true of the page for whoever reads it ("Seu Perfil
+// está fechado para os outros"). It stays where it is, beside what it is about, unlike the toast. `ok` says something
+// went through, with the check; `alert` is a refusal or a failure, with the alert mark and `role="alert"`; `info` is a
+// plain fact, a polite status. Never told by colour alone: the mark and the words say it.
 
 export type NoticeTone = 'info' | 'ok' | 'alert'
 

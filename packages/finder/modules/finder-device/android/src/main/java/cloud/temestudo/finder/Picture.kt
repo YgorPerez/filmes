@@ -15,17 +15,20 @@ internal class Picture(context: Context, private val film: String) {
         "Esticar" to AspectRatioFrameLayout.RESIZE_MODE_FILL
     )
 
-    fun applyTo(view: PlayerView) {
+    private val chosen get() = modes.firstOrNull { it.second == saved.getInt(film, -1) }?.second ?: modes.first().second
+
+    /** With [whole], beside an open panel, Preencher waits: it would cut the film (#3648). */
+    fun applyTo(view: PlayerView, whole: Boolean = false) {
         view.setBackgroundColor(view.token(R.color.finder_subtitle_edge))
         view.setShutterBackgroundColor(view.token(R.color.finder_subtitle_edge))
-        view.resizeMode = modes.firstOrNull { it.second == saved.getInt(film, -1) }?.second ?: modes.first().second
+        view.resizeMode = chosen.takeUnless { whole && it == AspectRatioFrameLayout.RESIZE_MODE_ZOOM } ?: AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
 
-    fun section(view: PlayerView) = PanelSection("picture", PlayerOptions.label("picture"),
+    fun section(view: PlayerView, whole: Boolean = false) = PanelSection("picture", PlayerOptions.label("picture"),
         modes.map { (label, mode) ->
-            PanelChoice(label, view.resizeMode == mode) {
-                view.resizeMode = mode
+            PanelChoice(label, chosen == mode) {
                 saved.edit().putInt(film, mode).apply()
+                applyTo(view, whole)
             }
         })
 }

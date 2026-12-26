@@ -20,7 +20,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A temporary chooser belongs to one phone's connection and never changes the shell's selection. */
+/** A temporary chooser belongs to the phone that sent it and never changes the shell's selection. */
 internal class CastHandoff(
     private val tv: ViewingActivity,
     private val token: String,
@@ -149,7 +149,7 @@ internal class CastHandoff(
                     title(audience, proof)
                 }, refused = {
                     checking = false
-                    wrong.text = if (it.wait) "Muitas tentativas. Tente de novo em um minuto." else "PIN incorreto. Tente de novo."
+                    wrong.text = pinRefusalWords(it)
                     wrong.visibility = View.VISIBLE
                     pin?.text?.clear()
                     pin?.requestFocus()

@@ -1,12 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { homeRows } from '@filmes/finder/home'
-import {
-  FINDER_MENU_ITEM,
-  FinderBarActions,
-  FinderHome,
-  type HomeFilm,
-} from './finder-home'
+import { FinderHome, type HomeFilm } from './finder-home'
 import farolBackdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import { dark, SAMPLE_FILMS } from './theme-decorators'
 
@@ -227,41 +222,6 @@ export const ContinueWatching: Story = {
 /** Nothing yet. */
 export const Empty: Story = {
   args: { rows: [] },
-}
-
-/** The viewers' avatars, whose menu holds Trocar de perfil and the
- * settings: they show only once the avatars are tapped. */
-export const BarActions: StoryObj<typeof FinderBarActions> = {
-  render: () => (
-    <div className="flex justify-end pb-48">
-      <FinderBarActions
-        viewers={[
-          { name: 'Iara', avatar: { initial: 'I', color: 2 } },
-          { name: 'Teo', avatar: { initial: 'T', color: 4 } },
-        ]}
-      >
-        <p className="px-3 pt-1 pb-2 text-caption text-fg-2">Casa do Bruno</p>
-        <a href="#perfis" className={FINDER_MENU_ITEM}>
-          Trocar de perfil
-        </a>
-        <a href="#perfil" className={FINDER_MENU_ITEM}>
-          Perfil
-        </a>
-      </FinderBarActions>
-    </div>
-  ),
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(body.queryByRole('link', { name: 'Perfil' })).toBeNull()
-    await userEvent.click(page.getByLabelText('Menu do perfil'))
-    const perfil = await body.findByRole('link', { name: 'Perfil' })
-    await waitFor(() => expect(perfil).toBeVisible())
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() =>
-      expect(body.queryByRole('link', { name: 'Perfil' })).toBeNull(),
-    )
-  },
 }
 
 export const CardActions: Story = {

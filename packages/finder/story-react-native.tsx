@@ -18,6 +18,7 @@ import {
 } from 'react'
 import {
   Image as WebImage,
+  Modal as WebModal,
   Pressable as WebPressable,
   StyleSheet,
   Text as WebText,
@@ -27,6 +28,8 @@ import {
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Icon, InlineIcon, type IconName } from '../../frontend/src/ui/ds/icons'
 import { Logo } from '../../frontend/src/ui/ds/logo'
+import { flagNames, flagSvg } from './language-flags'
+import { drawableSvg, REMOTE_ICONS } from './player-drawable'
 import { theme } from './theme'
 
 export * from 'react-native'
@@ -127,10 +130,19 @@ export function TVFocusGuideView({
   return <View {...props} {...says} className={undefined} />
 }
 
+/** What took the focus behind an open Modal. Each Android window keeps a focus
+ * of its own; react-native-web's Modal holds the page's one until it is gone. */
+let behind: HTMLElement | undefined
+
+function takeFocus(piece: HTMLElement) {
+  piece.focus()
+  if (document.activeElement !== piece) behind = piece
+}
+
 /** What react-native-tvos gives every View to take the remote's focus. */
 Object.assign(HTMLElement.prototype, {
   requestTVFocus(this: HTMLElement) {
-    this.focus()
+    takeFocus(this)
   },
 })
 
@@ -157,11 +169,60 @@ export function findNodeHandle() {
   return null
 }
 
-/** Android's Back, which a browser does not have: the primitives' Dialog
- * listens to it, and react-native-web's warns. Esc closes the Modal. */
+type BackListener = () => boolean | null | undefined
+const backListeners: BackListener[] = []
+
+/** Android's Back, which a browser does not have: react-native-web's
+ * warns. `hardwareBack` asks the last listener first, as React Native does. */
 export const BackHandler = {
-  addEventListener: () => ({ remove: () => undefined }),
+  addEventListener(_: string, listener: BackListener) {
+    backListeners.push(listener)
+    return {
+      remove() {
+        const at = backListeners.indexOf(listener)
+        if (at >= 0) backListeners.splice(at, 1)
+      },
+    }
+  },
   exitApp: () => undefined,
+}
+
+const openModals: (() => void)[] = []
+
+/** react-native-web's Modal, whose Back `hardwareBack` finds. */
+export function Modal(props: ComponentProps<typeof WebModal>) {
+  const { visible = true, onRequestClose } = props
+  const requestClose = useEffectEvent(() =>
+    onRequestClose?.({} as Parameters<typeof onRequestClose>[0]),
+  )
+  useEffect(() => {
+    if (!visible) return
+    const close = () => requestClose()
+    openModals.push(close)
+    return () => void openModals.splice(openModals.indexOf(close), 1)
+  }, [visible])
+  return (
+    <WebModal
+      {...props}
+      onDismiss={() => {
+        props.onDismiss?.()
+        behind?.focus()
+        behind = undefined
+      }}
+    />
+  )
+}
+
+/** The device's Back, by Android's route: the window of the Modal on top
+ * takes it and only asks to close (`ReactModalHostView`), and with none open
+ * it goes to the listeners. Returns whether anyone took it. */
+export function hardwareBack() {
+  const modal = openModals.at(-1)
+  if (modal) {
+    modal()
+    return true
+  }
+  return [...backListeners].reverse().some((listener) => listener())
 }
 
 /** Android's toast, which a browser does not have. */
@@ -200,6 +261,21 @@ const WORDMARK =
       .replace('currentColor', fg),
   )
 
+/** The Android player's own icons, on the TV's remote (#3764). */
+const DRAWABLES = import.meta.glob<string>(
+  './modules/finder-device/android/src/main/res/drawable/player_*.xml',
+  { query: '?raw', import: 'default', eager: true },
+)
+const playerIcon = (name: string) =>
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    drawableSvg(
+      Object.entries(DRAWABLES).find(([file]) =>
+        file.endsWith(`/player_${name}.xml`),
+      )![1],
+    ),
+  )
+
 const STAR = '3 3 18 18'
 
 const DRAWN: Record<string, string> = {
@@ -214,6 +290,15 @@ const DRAWN: Record<string, string> = {
     (['back', 'check', 'close', 'more', 'undo'] as const).map((name) => [
       `asset:/${name}.png`,
       drawn(name),
+    ]),
+  ),
+  ...Object.fromEntries(
+    REMOTE_ICONS.map((name) => [`asset:/player-${name}.png`, playerIcon(name)]),
+  ),
+  ...Object.fromEntries(
+    flagNames.map((flag) => [
+      `asset:/flag-${flag}.png`,
+      'data:image/svg+xml,' + encodeURIComponent(flagSvg(flag)),
     ]),
   ),
   // The TV menu's (#3263).

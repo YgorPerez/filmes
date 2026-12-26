@@ -42,7 +42,7 @@ class SubtitleListTest {
             Triple("Francês", true, listOf("Francês 1")),
             Triple("Inglês", true, listOf("Inglês 1"))
         ), sections.map { s -> Triple(s.name, s.folded, s.entries.map { it.label }) })
-        assertEquals(SubtitleEntry("d", "Português 2", "do título · OpenSubtitles"), sections[0].entries[1])
+        assertEquals(SubtitleEntry("d", "Português 2", "do título · OpenSubtitles", language = "pt", spoken = "Português 2"), sections[0].entries[1])
     }
 
     @Test fun anEntrysNoteLeavesOutTheTracksNameWhenItOnlyRepeatsTheLanguage() {

@@ -1,15 +1,15 @@
 import { deadline } from './page-read.ts'
-import type { Destination } from './navigation.ts'
+import type { DeviceDestination } from './navigation.ts'
 import type { PageShape } from './page-shape.ts'
 
-// The app's shell while a page opens (#2148): the header and the tabs of her
-// last shelves stay, and only the content area shows the page's skeleton.
+// The app's shell while a page opens (#2148): the tabs of her last shelves stay, and only the content area shows the page's skeleton.
 
 /** A tab of the phone's bar and the TV's rail. */
-export type Tab = Destination
+export type Tab = DeviceDestination
 
 type Screen = {
   switching?: boolean
+  entering?: boolean
   kind: string
   search?: unknown
   tab?: Tab
@@ -18,6 +18,8 @@ type Screen = {
   film?: unknown
   from?: unknown
   fromSession?: unknown
+  /** The Você that opened it. */
+  menu?: unknown
 }
 
 /** The page on its way, in place of the content. */
@@ -31,6 +33,9 @@ export type Opening = {
   /** At a cold launch, her shell once the phone knows whose Início is on
    * its way (#2170). */
   shell?: unknown
+  /** Another profile, which the server has not taken yet (#3671): the shell
+   * keeps its place, with nobody in it. */
+  entering?: boolean
 }
 
 const TABS: Readonly<Record<string, Tab>> = {
@@ -61,23 +66,35 @@ export function screenTab(screen: Screen): Tab | undefined {
     if (screen.film && screen.from) return screenTab(screen.from as Screen)
     return screen.search ? 'explore' : 'today'
   }
+  // A page of Você on the phone, and an item of the TV's menu (#3684).
+  if (screen.kind === 'toWatch') return screen.menu ? 'you' : 'toWatch'
   // An error keeps the tab of the page that failed (#2170).
   if (screen.kind === 'start' || screen.kind === 'error') return screen.tab
   return TABS[screen.kind]
 }
 
-/** The shelf screen whose header and tabs stay on her other pages; the
+/** The shelf screen whose tabs stay on her other pages; the
  * picker, the login and the pairing leave it behind. Her Início on its way
  * at a cold launch brings its own. */
-export function shellAfter<S extends Screen>(
+export function shellAfter<S extends Screen & { back?: unknown }>(
   shell: S | undefined,
   screen: S,
 ): S | undefined {
   if (screen.kind === 'shelf') return screen
+  // Its shelves know what she played or took out from here (#3684).
+  if (['toWatch', 'menu'].includes(screen.kind) && screen.back)
+    return screen.back as S
   if (screen.kind === 'start' && screen.switching) return undefined
   if (screen.kind === 'start' && screen.shell) return screen.shell as S
+  if (screen.kind === 'start' && screen.entering) return undefined
   if (['profiles', 'login', 'pair'].includes(screen.kind)) return undefined
   return shell
+}
+
+/** On the way to another profile or to the picker: whoever was in has left, and
+ * nothing of theirs stays under the wait (#3671). */
+export function nobodyIn(screen: Screen): boolean {
+  return screen.kind === 'start' && !!(screen.entering || screen.switching)
 }
 
 /** The screen she is on, with the shell behind it. */
@@ -121,15 +138,23 @@ export function opening(
   current: Screen,
   {
     switching = false,
+    entering = false,
     shelves = false,
     shape,
     tab,
-  }: { switching?: boolean; shelves?: boolean; shape?: PageShape; tab?: Tab },
+  }: {
+    switching?: boolean
+    entering?: boolean
+    shelves?: boolean
+    shape?: PageShape
+    tab?: Tab
+  },
 ): Opening {
   return {
     kind: 'start',
     shape: shape ?? (shelves ? 'home' : 'text'),
     shelves,
+    ...(entering && { entering }),
     ...(switching ? { switching } : { tab: tab ?? screenTab(current) }),
   }
 }

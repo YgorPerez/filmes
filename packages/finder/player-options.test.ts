@@ -20,11 +20,11 @@ void test('Android reads the same order and labels as the web', () => {
   })
 })
 
-void test('Velocidade is right below Fonte and the rarely used rows come after', () => {
+void test('Velocidade comes first, and Qualidade and Fonte are only in the bar', () => {
   const labels = PLAYER_OPTION_ROWS.map((row) => row.label)
-  assert.equal(labels.indexOf('Velocidade'), labels.indexOf('Fonte') + 1)
-  assert.ok(labels.indexOf('Janela flutuante') > labels.indexOf('Qualidade'))
-  assert.ok(labels.indexOf('Transmitir') > labels.indexOf('Qualidade'))
+  assert.deepEqual(labels.slice(0, 2), ['Velocidade', 'Imagem'])
+  assert.ok(!labels.some((label) => ['Qualidade', 'Fonte'].includes(label)))
+  assert.ok(PLAYER_BAR_ACTIONS.includes('Qualidade'))
   assert.deepEqual(labels.slice(-2), ['Você › Reprodução', 'Relatar problema'])
   assert.ok(!PLAYER_BAR_ACTIONS.includes('Velocidade' as never))
 })

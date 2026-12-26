@@ -28,11 +28,13 @@ import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TraktRouteImport } from './routes/trakt'
+import { Route as VoltarRouteImport } from './routes/voltar'
 import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
+import { Route as OwnerParaVerRouteImport } from './routes/_owner/para-ver'
 import { Route as OwnerReproducaoRouteImport } from './routes/_owner/reproducao'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
@@ -233,6 +235,11 @@ const TraktRoute = TraktRouteImport.update({
   path: '/trakt',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VoltarRoute = VoltarRouteImport.update({
+  id: '/voltar',
+  path: '/voltar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DotwellKnownAssetlinksDotjsonRoute =
   DotwellKnownAssetlinksDotjsonRouteImport.update({
     id: '/.well-known/assetlinks.json',
@@ -257,6 +264,11 @@ const OwnerFeedRoute = OwnerFeedRouteImport.update({
 const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
   id: '/operacoes',
   path: '/operacoes',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerParaVerRoute = OwnerParaVerRouteImport.update({
+  id: '/para-ver',
+  path: '/para-ver',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerReproducaoRoute = OwnerReproducaoRouteImport.update({
@@ -831,11 +843,13 @@ export interface FileRoutesByFullPath {
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
+  '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/para-ver': typeof OwnerParaVerRoute
   '/reproducao': typeof OwnerReproducaoRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
@@ -960,11 +974,13 @@ export interface FileRoutesByTo {
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
+  '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/para-ver': typeof OwnerParaVerRoute
   '/reproducao': typeof OwnerReproducaoRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
@@ -1092,11 +1108,13 @@ export interface FileRoutesById {
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
+  '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/_owner/chegou': typeof OwnerChegouRoute
   '/_owner/dica': typeof OwnerDicaRoute
   '/_owner/feed': typeof OwnerFeedRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
+  '/_owner/para-ver': typeof OwnerParaVerRoute
   '/_owner/reproducao': typeof OwnerReproducaoRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
@@ -1224,11 +1242,13 @@ export interface FileRouteTypes {
     | '/saude'
     | '/termos'
     | '/trakt'
+    | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/chegou'
     | '/dica'
     | '/feed'
     | '/operacoes'
+    | '/para-ver'
     | '/reproducao'
     | '/tv'
     | '/voce'
@@ -1353,11 +1373,13 @@ export interface FileRouteTypes {
     | '/saude'
     | '/termos'
     | '/trakt'
+    | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/chegou'
     | '/dica'
     | '/feed'
     | '/operacoes'
+    | '/para-ver'
     | '/reproducao'
     | '/tv'
     | '/voce'
@@ -1484,11 +1506,13 @@ export interface FileRouteTypes {
     | '/saude'
     | '/termos'
     | '/trakt'
+    | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/_owner/chegou'
     | '/_owner/dica'
     | '/_owner/feed'
     | '/_owner/operacoes'
+    | '/_owner/para-ver'
     | '/_owner/reproducao'
     | '/_owner/tv'
     | '/_owner/voce'
@@ -1616,6 +1640,7 @@ export interface RootRouteChildren {
   SaudeRoute: typeof SaudeRoute
   TermosRoute: typeof TermosRoute
   TraktRoute: typeof TraktRoute
+  VoltarRoute: typeof VoltarRoute
   DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
   AceiteExcluirContaRoute: typeof AceiteExcluirContaRoute
   AppAtualizacaoRoute: typeof AppAtualizacaoRouteWithChildren
@@ -1807,6 +1832,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TraktRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/voltar': {
+      id: '/voltar'
+      path: '/voltar'
+      fullPath: '/voltar'
+      preLoaderRoute: typeof VoltarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/.well-known/assetlinks.json': {
       id: '/.well-known/assetlinks.json'
       path: '/.well-known/assetlinks.json'
@@ -1840,6 +1872,13 @@ declare module '@tanstack/react-router' {
       path: '/operacoes'
       fullPath: '/operacoes'
       preLoaderRoute: typeof OwnerOperacoesRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/para-ver': {
+      id: '/_owner/para-ver'
+      path: '/para-ver'
+      fullPath: '/para-ver'
+      preLoaderRoute: typeof OwnerParaVerRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/reproducao': {
@@ -2585,6 +2624,7 @@ interface OwnerRouteChildren {
   OwnerDicaRoute: typeof OwnerDicaRoute
   OwnerFeedRoute: typeof OwnerFeedRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
+  OwnerParaVerRoute: typeof OwnerParaVerRoute
   OwnerReproducaoRoute: typeof OwnerReproducaoRoute
   OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
@@ -2637,6 +2677,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerDicaRoute: OwnerDicaRoute,
   OwnerFeedRoute: OwnerFeedRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
+  OwnerParaVerRoute: OwnerParaVerRoute,
   OwnerReproducaoRoute: OwnerReproducaoRoute,
   OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,
@@ -2742,6 +2783,7 @@ const rootRouteChildren: RootRouteChildren = {
   SaudeRoute: SaudeRoute,
   TermosRoute: TermosRoute,
   TraktRoute: TraktRoute,
+  VoltarRoute: VoltarRoute,
   DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
   AceiteExcluirContaRoute: AceiteExcluirContaRoute,
   AppAtualizacaoRoute: AppAtualizacaoRouteWithChildren,

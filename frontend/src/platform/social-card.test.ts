@@ -73,7 +73,7 @@ vi.mock('#/content/social-preview', async () => {
       ),
   }
 })
-vi.mock('#/content/owner', async (original) => ({
+vi.mock('#/content/profile-reads', async (original) => ({
   ...(await original<object>()),
   readFollowState: () => Promise.resolve(null),
 }))

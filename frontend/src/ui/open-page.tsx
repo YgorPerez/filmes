@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useLocation, useRouteContext } from '@tanstack/react-router'
-import { readSearchCovers } from '#/content/film-page'
+import { readSearchCovers } from '#/content/search-covers'
 import { loginBack, signInPath, tabPath } from '#/content/paths'
 import type { PushStatus } from '@filmes/engine'
 import { SearchCoversProvider } from './search-covers'
@@ -80,10 +80,10 @@ export function OpenPagePending() {
 
 /** An open page's `errorComponent` (#2710): the error in its frame, so the
  * tab bar stays. */
-export function OpenPageFailed() {
+export function OpenPageFailed({ error }: { error?: unknown }) {
   return (
     <OpenPage>
-      <LoadFailed />
+      <LoadFailed error={error} />
     </OpenPage>
   )
 }

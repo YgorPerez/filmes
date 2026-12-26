@@ -13,11 +13,8 @@ import type { CardMarks } from '../card-marks'
 import { FinderHero, HeroActions } from './finder-hero'
 import { FinderCard } from './finder-card'
 import { CardMenu } from './card-menu'
-import { Avatar } from './avatar'
 import { buttonClass, HERO_FOCUS } from './button-class'
 import { cx } from './cx'
-import { Popover } from './popover'
-import { Icon } from './icons'
 
 // The Finder's home (#1953): a hero with the first of Para você (muted
 // trailer where there is one and the device can afford it), then the rows,
@@ -157,66 +154,6 @@ function FinderRow({
         ))}
       </ol>
     </section>
-  )
-}
-
-type BarViewer = {
-  name: string
-  avatar?: { initial: string; color?: number; id?: string }
-}
-
-/** The avatars that open the menu; a person on the picker, before anyone
- * is chosen. */
-function MenuFace({ viewers }: { viewers: readonly BarViewer[] }) {
-  if (!viewers.length) return <Icon name="you" />
-  return (
-    <span className="flex -space-x-1.5">
-      {viewers.slice(0, 3).map((viewer) => (
-        <Avatar
-          key={viewer.name}
-          person={{
-            name: viewer.name,
-            initial: viewer.avatar?.initial ?? viewer.name.slice(0, 1),
-            color: viewer.avatar?.color ?? 1,
-            ...(viewer.avatar?.id && { id: viewer.avatar.id }),
-          }}
-        />
-      ))}
-    </span>
-  )
-}
-
-/** A row of the avatar menu. */
-export const FINDER_MENU_ITEM =
-  'flex min-h-11 items-center rounded-md px-3 text-body-m text-fg no-underline hover:bg-sunken aria-[current=page]:text-brand-ink ' +
-  HERO_FOCUS
-
-/** The viewers' avatars open profile switching and settings. */
-export function FinderBarActions({
-  viewers,
-  children,
-}: {
-  viewers: readonly BarViewer[]
-  children: ReactNode
-}) {
-  return (
-    <Popover
-      label="Menu do perfil"
-      align="end"
-      triggerClassName={cx(
-        'inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full px-2 text-fg hover:bg-sunken',
-        HERO_FOCUS,
-      )}
-      trigger={
-        <>
-          <MenuFace viewers={viewers} />
-          <Icon name="chevronDown" size={16} className="text-fg-2" />
-        </>
-      }
-      popupClassName="w-64 p-2"
-    >
-      {children}
-    </Popover>
   )
 }
 

@@ -65,6 +65,7 @@ const KEPT = [
   'setUnanswered',
   'setViewingRevision',
   'skip',
+  'toWatch',
   'watch',
 ]
 
@@ -78,6 +79,7 @@ const SHOWS: Record<Page, Change[]> = {
     'playback',
     'posterWidth',
     'rail',
+    'verifiedPerson',
     'viewingRevision',
     'width',
   ],
@@ -96,9 +98,17 @@ const SHOWS: Record<Page, Change[]> = {
   sessions: [],
   ask: [],
   session: ['cardWidth'],
-  you: ['waiting'],
+  toWatch: [
+    'household',
+    'marks',
+    'playback',
+    'posterSize',
+    'verifiedPerson',
+    'width',
+  ],
+  you: ['household', 'playback', 'verifiedPerson', 'waiting'],
   settings: ['verifiedPerson'],
-  personal: ['inShell'],
+  personal: ['inShell', 'posterSize', 'verifiedPerson'],
   social: ['inShell', 'verifiedPerson'],
   importing: [],
   site: [],
@@ -115,7 +125,7 @@ const SHOWS: Record<Page, Change[]> = {
   reports: [],
   error: [],
   about: ['phone'],
-  remote: [],
+  remote: ['viewer'],
   connect: [],
   start: [
     'cardWidth',
@@ -126,7 +136,7 @@ const SHOWS: Record<Page, Change[]> = {
     'width',
   ],
   together: [],
-  around: ['phone', 'rail', 'stage', 'verifiedPerson', 'width'],
+  around: ['inShell', 'phone', 'rail', 'stage', 'verifiedPerson', 'width'],
 }
 
 /** The app's drawings: its actions are made anew each time, as the hook makes

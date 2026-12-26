@@ -12,7 +12,7 @@ import { groupLimit } from '../households/child-limit.ts'
 import { requireAdmin } from '../households/playback-gate.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import { engineError, TIME_ZONE } from '../runtime/EngineError.ts'
-import { AccountAccess, Run } from '../runtime/Run.ts'
+import { accountBehind, Run } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import {
@@ -41,7 +41,7 @@ export const failureReportTakesWords = (watchers: readonly string[]) =>
  * someone without a Conta: nothing kept says that a child did. */
 const reporterOf = Effect.fnUntraced(function* (watchers: readonly string[]) {
   if (!(yield* failureReportTakesWords(watchers))) return null
-  const access = yield* AccountAccess
+  const access = yield* accountBehind
   if (access !== null) return access.account
   const [first] = watchers
   if (first === undefined || !(yield* existingUsers)) return null

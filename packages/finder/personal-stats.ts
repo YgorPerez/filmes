@@ -203,7 +203,7 @@ export type PersonalStats = {
   shows: {
     started?: number
     withoutDuration?: number
-    mostWatched?: { title: string | null; episodes: number }[]
+    mostWatched?: { id?: string; title: string | null; episodes: number }[]
     shows: number
     episodes: number
     minutes: number

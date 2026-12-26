@@ -14,6 +14,7 @@ import {
   followWords,
   listSaveBody,
   moveItem,
+  openedProfile,
   personalClient,
   signedInState,
   writeupDetails,
@@ -567,4 +568,63 @@ void test('without a Casa, her own Conta is who uses the phone (#3198)', async (
   assert.equal((await signedInState(account)).kind, 'locked')
   casa = undefined
   assert.equal((await signedInState(account)).kind, 'locked')
+})
+
+await test('the profile of someone else reads and writes by the Casa, and opens nothing of a sign-in (#3680)', async () => {
+  const calls: unknown[] = []
+  const request = async (action: string, body: Record<string, unknown>) => {
+    calls.push([action, body])
+    return { rows: [], id: 'x', ok: true }
+  }
+  const bruno = personalClient(openedProfile(request, 'bruno'))
+  assert.deepEqual(await bruno.access(), {
+    person: 'bruno',
+    signedIn: true,
+    alone: false,
+  })
+  assert.equal(await bruno.reader(), 'bruno')
+  assert.deepEqual(calls, [])
+  await bruno.act('seguir', { handle: 'iara', on: true })
+  await bruno.edits('bruno').pending()
+  assert.deepEqual(calls, [
+    [
+      'pessoal',
+      {
+        person: 'bruno',
+        op: 'agir',
+        path: 'seguir',
+        body: { handle: 'iara', on: true },
+      },
+    ],
+    ['conta', { op: 'edicoes', person: 'bruno', rows: undefined }],
+  ])
+  calls.length = 0
+  const refused = { code: 'refused' }
+  await assert.rejects(bruno.openSite('/casas', 'bruno'), refused)
+  await assert.rejects(bruno.signOut(), refused)
+  await assert.rejects(bruno.start(), refused)
+  await assert.rejects(bruno.askBrowser(), refused)
+  assert.deepEqual(calls, [])
+})
+
+await test('Para ver is read by her Conta, in all her Casas (#3684)', async () => {
+  const asked: unknown[] = []
+  const view = { films: [], total: 0, next: null }
+  const account = personalClient(async (action, body) => {
+    asked.push([action, body])
+    return view
+  })
+  assert.deepEqual(await account.toWatch({ situacao: 'comecados' }, '40'), view)
+  assert.deepEqual(asked, [
+    [
+      'conta',
+      {
+        op: 'ler',
+        path: 'para-ver',
+        query: { situacao: 'comecados', cursor: '40' },
+      },
+    ],
+  ])
+  const old = personalClient(async () => ({ error: 'x' }))
+  await assert.rejects(old.toWatch({}))
 })

@@ -15,7 +15,7 @@ import {
 import { Combobox } from './ds/combobox'
 import { CHIP_LINE, FIELD } from './ds/button-class'
 import { FieldLabel } from './ds/chip'
-import { InlineIcon as Icon, InlineIcon, Icon as DsIcon } from './ds/icons'
+import { Icon as DsIcon, InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { Missing } from './billboard-lines'
 import { buttonVariants } from './session-actions'
 import { SESSIONS, TONIGHT } from './billboard-lines'
@@ -312,7 +312,7 @@ export function SessionTonight({
 function ConfirmedMark() {
   return (
     <span className="inline-flex items-center gap-1 text-caption font-semibold text-fg">
-      <InlineIcon name="check" className="size-[14px] text-ok" />
+      <InlineIcon name="check" className="size-3.5 text-ok" />
       {TONIGHT.confirmedMark}
     </span>
   )
@@ -1154,7 +1154,7 @@ export function LinkPicker({
               data-route
               className={buttonVariants({
                 variant: 'option',
-                className: 'min-h-[56px] w-full justify-start gap-2.5',
+                className: 'min-h-14 w-full justify-start gap-2.5',
               })}
             >
               <span aria-hidden="true">

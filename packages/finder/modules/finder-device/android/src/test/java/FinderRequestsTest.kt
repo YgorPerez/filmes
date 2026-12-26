@@ -615,7 +615,9 @@ class FinderRequestsTest {
                 .code(if (input.getString("pin") == "0042") 200 else 403)
                 .message("result").body(response.toResponseBody()).build()
         }.build(), store)
-        assertFalse(api.unlockDownloads("iara", "0041"))
+        // The site says that it was wrong; about a device it no longer knows, it does not.
+        val wrong = runCatching { api.unlockDownloads("iara", "0041") }
+        if (revoked) assertFalse(wrong.getOrThrow()) else assertNull((wrong.exceptionOrNull() as PinRefused).wait)
         assertNull(store.localFile("iara", film.id))
         assertTrue(api.unlockDownloads("iara", "0042"))
         assertEquals(token, store.bearer(token))
@@ -788,6 +790,26 @@ class FinderRequestsTest {
                 .code(200).message("OK").body("""{"unlock":"$proof"}""".toResponseBody()).build()
         }.build()
         FinderRequests(client, store).request("desbloquear", token, """{"person":"iara","pin":"0042"}""")
+    }
+
+    @Test fun aProfileThatWaitsSaysForHowLong() {
+        store.pair(token)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(429).message("Busy").body("{\"error\":\"busy\",\"wait\":300}".toResponseBody()).build()
+        }.build()
+        val api = FinderRequests(client, store)
+        val (status, data) = api.request("desbloquear", token, "{\"person\":\"iara\",\"pin\":\"0042\"}")
+        assertEquals(300, pinRefused(status, data)!!.wait)
+        val refused = runCatching { api.castPin(token, "iara", "0042") }.exceptionOrNull() as PinRefused
+        assertEquals("Muitas tentativas. Tente de novo em 5 minutos.", pinRefusalWords(refused))
+        assertEquals("Muitas tentativas. Tente de novo em 1 minuto.", pinRefusalWords(PinRefused(1)))
+        assertEquals("Muitas tentativas. Tente de novo em 6 horas.", pinRefusalWords(PinRefused(21600)))
+        assertEquals("Confira o PIN e tente de novo.", pinRefusalWords(pinRefused(403, "{}")!!))
+        assertEquals(60, pinRefused(429, "")!!.wait)
+        // Not the site's: nothing says whether the PIN was wrong.
+        assertNull(pinRefused(403, ""))
+        assertNull(pinRefused(503, "{}"))
     }
 
     @Test fun unlockIsOnlySentToFinderUntilThePickerReopens() {
@@ -1030,6 +1052,8 @@ class FinderRequestsTest {
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val paths = mutableListOf<String>()
         val bodies = mutableListOf<JSONObject>()
+        /** What the resolver says beside the source. */
+        var more = JSONObject()
         var completionFailures = 0
         var pinRequired = true
         var offlineHistory = false
@@ -1074,6 +1098,7 @@ class FinderRequestsTest {
                         source.put("sources", org.json.JSONArray("[1,2]")).put("next", input.optInt("from") + 1)
                         if (input.optBoolean("title") && input.optInt("from") == 0) source.put("title", "Maré Baixa")
                     }
+                    more.keys().forEach { source.put(it, more.get(it)) }
                     source.toString()
                 }
                     else """{"position":${input.optInt("position")},"revisions":$revisions}"""
@@ -1104,8 +1129,13 @@ class FinderRequestsTest {
         }
     }
 
-    /** A player opened for a title Teo's phone sent as [chooser] (#3037). */
-    private fun sentTitle(chooser: String, check: QueuedPlayer.() -> Unit) {
+    /** What the TV of [sentTitle] said to its phones. */
+    private val said = mutableListOf<JSONObject>()
+    private fun answers() = said.filter { it.getString("type") == "title" }.map { it.getString("answer") }.also { said.clear() }
+
+    /** A player opened for a title Teo's phone sent as [chooser] (#3037), from [place] when it was playing there (#3768). */
+    private fun sentTitle(chooser: String, place: Int? = null, film: String = """"film":"tt9000101"""", more: String = "{}",
+        check: QueuedPlayer.() -> Unit) {
         org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
         val paired = store
         paired.pair(token)
@@ -1113,7 +1143,7 @@ class FinderRequestsTest {
         val socket = object : okhttp3.WebSocket {
             override fun request(): okhttp3.Request = error("Unused")
             override fun queueSize() = 0L
-            override fun send(text: String) = true
+            override fun send(text: String) = said.add(JSONObject(text))
             override fun send(bytes: okio.ByteString) = true
             override fun close(code: Int, reason: String?) = true
             override fun cancel() = Unit
@@ -1130,8 +1160,9 @@ class FinderRequestsTest {
         val intent = android.content.Intent().putExtra("viewing", """{"films":[],"household":"home","chooser":"iara","attendees":["bruno","iara"],
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "autoplay":false,"subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"},
-            "cast":{"type":"title","film":"tt9000101","chooser":"$chooser","controller":"phone"}}""")
+            "cast":{"type":"title",$film,"chooser":"$chooser","controller":"phone"${place?.let { ""","position":$it""" }.orEmpty()}}}""")
         val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
+        controller.get().more = JSONObject(more)
         controller.get().store = paired
         controller.get().live = live
         val activity = controller.setup().get()
@@ -1176,6 +1207,125 @@ class FinderRequestsTest {
         }
         assertEquals(androidx.media3.common.Player.STATE_ENDED,media.playbackState)
         drain()
+    }
+
+    /** What the TV says to the phone that asked for a panel, or took a row of it. */
+    private fun QueuedPlayer.ask(name: String, what: String, more: JSONObject.() -> Unit = {}): JSONObject {
+        said.clear()
+        receive(JSONObject().put("type", "panel").put("name", name).put("do", what).put("controller", "phone").apply(more))
+        return said.last { it.getString("type") == "panel" }
+    }
+    private fun JSONObject.labels() = getJSONArray("sections").let { all -> List(all.length()) { all.getJSONObject(it) } }
+        .flatMap { section -> section.optJSONArray("rows")?.let { rows -> List(rows.length()) { rows.getJSONObject(it).getString("label") } }.orEmpty() }
+
+    /** Voz, Legenda and Qualidade of the remote (#3765) are the player's, and the film shows whole. */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aPhoneOpensThePlayersPanelsWithNothingOverTheFilm() = sentTitle("iara") {
+        repeat(2) { drain() }
+        settledMedia()
+        val asked = resolutions().size
+        assertEquals("Voz", ask("voice", "open").getString("title"))
+        assertEquals("Legenda", ask("subtitles", "open").getString("title"))
+        val quality = ask("quality", "open")
+        assertEquals("Qualidade", quality.getString("title"))
+        assertEquals("Automática", quality.labels().first())
+        val panel = window.decorView.allViews.filterIsInstance<PlayerPanel>().single()
+        assertFalse(panel.isOpen)
+        assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        // Each quality closes the panel, as on the TV, and the player looks for its file.
+        val closed = ask("quality", "take") { put("sample", quality.getLong("sample")).put("row", 1) }
+        assertTrue("$closed", closed.optBoolean("closed"))
+        drain()
+        assertEquals(asked + 1, resolutions().size)
+        assertFalse(panel.isOpen)
+        // Her remote shows what she chose: the TV says nothing once it opens either.
+        settledMedia()
+        drain()
+        assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    /** Episódios, Detalhes and Opções of the remote (#3766), and the skip while the player offers it. */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aPhoneHasTheRestOfThePlayerToo() = sentTitle("iara", film =
+        """"film":"tt9050701","episodeId":"tt9050713","season":2,"episode":1""", more =
+        """{"markers":{"intro":{"start":10,"end":30}},"allEpisodes":[
+            {"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1","label":"T2E1 · Inverno","current":true},
+            {"episode":"tt9050714","season":3,"number":1,"title":"Verão","code":"T3E1","label":"T3E1 · Verão","current":false}]}""") {
+        repeat(2) { drain() }
+        val media = settledMedia()
+        fun at(ms: Long) {
+            media.seekTo(ms)
+            reports.clear()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        }
+        assertFalse(state().has("skip"))
+        at(12_000)
+        assertEquals("""{"label":"Pular abertura","to":30000}""", reports.last().getJSONObject("skip").toString())
+        at(30_000)
+        assertFalse(reports.last().has("skip"))
+
+        val details = ask("details", "open")
+        assertEquals("Detalhes", details.getString("title"))
+        assertFalse("The phone opens the page by itself", details.toString().contains("Ver mais detalhes"))
+        assertTrue("$details", details.toString().contains("Em reprodução"))
+
+        val options = ask("options", "open")
+        assertEquals(listOf("Velocidade", "Imagem", "Volume do filme", "Relatar problema"), options.labels())
+        val report = ask("options", "take") { put("sample", options.getLong("sample")).put("row", 3) }
+        assertEquals("Relatar problema", report.getString("title"))
+        assertNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
+
+        val playing = ask("episodes", "open")
+        assertEquals(listOf("T2E1 · Inverno"), playing.labels())
+        val next = ask("episodes", "take") { put("sample", playing.getLong("sample")).put("row", 0).put("by", 1) }
+        assertEquals(listOf("T3E1 · Verão"), next.labels())
+        assertFalse(window.decorView.allViews.filterIsInstance<PlayerPanel>().single().isOpen)
+        val closed = ask("episodes", "take") { put("sample", next.getLong("sample")).put("row", 1) }
+        assertTrue("$closed", closed.optBoolean("closed"))
+        repeat(3) { drain() }
+        assertEquals("tt9050714", resolutions().last().getString("episodeId"))
+    }
+
+    /** The places this TV asked the site to keep. */
+    private fun QueuedPlayer.kept() = paths.indices.filter { paths[it].endsWith("posicao") && bodies[it].has("revisions") }
+        .map { bodies[it].getInt("position") }
+    private fun letGo() = said.count { it.getString("type") == "here" }
+    private fun here(film: String = "tt9000101") =
+        JSONObject().put("type", "here").put("film", film).put("controller", "phone")
+
+    /** Ver aqui (#3767). */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aFilmThePhoneShowsNowIsKeptAndClosedOnItsPageBeforeTheTvSaysSo() = sentTitle("iara") {
+        repeat(2) { drain() }
+        settledMedia().seekTo(13_000)
+        drain()
+        settledMedia()
+        drain()
+        said.clear()
+        // It moved on by itself: what plays goes on.
+        receive(here("tt9000102"))
+        assertEquals(1, letGo())
+        assertFalse(isFinishing)
+        said.clear()
+
+        val pages = mutableListOf<JSONObject>()
+        PlaybackSettingsLink.details = { pages += JSONObject(it) }
+        try {
+            receive(here())
+            assertEquals("The place is not kept yet", 0, letGo())
+            assertFalse(settledMedia().playWhenReady)
+            drain()
+            assertTrue(isFinishing)
+            assertEquals(13_000, kept().last())
+            assertEquals("tt9000101", pages.single().getString("film"))
+            assertEquals("phone", said.single { it.getString("type") == "here" }.getString("controller"))
+            // From here only the phone writes.
+            val writes = kept().size
+            drain()
+            assertEquals(writes, kept().size)
+        } finally {
+            PlaybackSettingsLink.details = null
+        }
     }
 
     @Config(shadows = [PausedTitle::class])
@@ -1226,7 +1376,7 @@ class FinderRequestsTest {
         // A wrong PIN says so and leaves the question open for another try.
         assertTrue(question.isShowing)
         assertEquals("", pin.text.toString())
-        assertTrue(question.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && "PIN incorreto" in it.text })
+        assertTrue(question.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && "Confira o PIN e tente de novo." in it.text })
         pin.setText("0042")
         dialog().getButton(-1).performClick()
         repeat(4) { drain() }
@@ -1237,12 +1387,68 @@ class FinderRequestsTest {
         assertEquals(token, store.bearer(token))
         settledMedia().seekTo(15000)
         receive(phones(connected = true, other = false))
-        assertFalse(isFinishing)
+        // The phone closed its remote, or lost its connection (#3758).
         receive(phones(connected = false))
+        assertFalse(isFinishing)
+        receive(left("other"))
+        assertFalse(isFinishing)
+        receive(left("phone"))
         assertTrue(isFinishing)
         drain()
         assertEquals(15000, bodies.last().getInt("position"))
         assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aTitleSentWithItsPlaceStartsThere() = sentTitle("iara", 21_000) {
+        repeat(3) { drain() }
+        assertEquals(21_000, settledMedia().currentPosition.toInt())
+        assertEquals(listOf("opening"), answers())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aTitleWithNoPlaceIsNotAnswered() = sentTitle("iara") {
+        repeat(3) { drain() }
+        assertEquals(0, settledMedia().currentPosition.toInt())
+        receive(state().apply { remove("position") }.put("type", "replace").put("film", "tt9000102").put("chooser", "iara").put("controller", "phone"))
+        repeat(4) { drain() }
+        assertEquals("tt9000102", resolutions().last().getString("film"))
+        assertEquals(emptyList<String>(), answers())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aPlaceTakesTheOneOfWhatPlaysAndTheNextTitleHasItsOwn() = sentTitle("iara") {
+        repeat(3) { drain() }
+        settledMedia().seekTo(5000)
+        fun replace(film: String) = state().apply { remove("position") }.put("type", "replace").put("film", film).put("chooser", "iara").put("controller", "phone")
+        // The same film, from the phone's place.
+        receive(replace("tt9000101").put("position", 33_000))
+        repeat(4) { drain() }
+        assertEquals(33_000, settledMedia().currentPosition.toInt())
+        assertEquals(listOf("opening"), answers())
+        receive(replace("tt9000102"))
+        repeat(4) { drain() }
+        assertEquals(0, settledMedia().currentPosition.toInt())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aPlaceForAnotherProfileWaitsForTheTvAndIsToldEitherWay() {
+        fun question() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        sentTitle("teo", 21_000) {
+            answers()
+            question().getButton(-2).performClick()
+            drain()
+            assertEquals(listOf("declined"), answers())
+            assertTrue(isFinishing)
+        }
+        sentTitle("teo", 21_000) {
+            question().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("0042")
+            answers()
+            question().getButton(-1).performClick()
+            repeat(5) { drain() }
+            assertEquals(listOf("opening"), answers())
+            assertEquals(21_000, settledMedia().currentPosition.toInt())
+        }
     }
 
     /** Enviar on the phone, or the keyboard's Enter, leaves the TV one OK away from the answer (#3034). */
@@ -1295,6 +1501,34 @@ class FinderRequestsTest {
         receive(phones(connected = false))
         assertTrue(isFinishing)
         assertTrue(resolutions().isEmpty())
+    }
+
+    /** Sair do controle on [phone]. */
+    private fun left(phone: String) = JSONObject().put("type", "left").put("controller", phone)
+
+    private fun acceptedForTeo(check: QueuedPlayer.() -> Unit) = sentTitle("teo", 21_000) {
+        val question = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        question.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("0042")
+        question.getButton(-1).performClick()
+        repeat(5) { drain() }
+        check()
+    }
+
+    /** Ver aqui (#3767) asks the phones of whoever is not in this list. */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun thePhonesHearWhoWatchesOnceTheProfileIsHandedOver() = acceptedForTeo {
+        val viewings = said.withIndex().filter { it.value.getString("type") == "viewing" }
+        assertEquals(listOf("""["bruno","iara"]""", """["teo"]"""), viewings.map { it.value.getJSONArray("attendees").toString() }.distinct())
+        assertTrue("Teo's film is told as Teo's", said.withIndex().filter { it.value.optString("film") == "tt9000101" }
+            .all { it.index > viewings.last().index })
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aRemovedPhoneTakesItsProfileWithIt() = acceptedForTeo {
+        receive(phones(connected = false))
+        assertFalse(isFinishing)
+        receive(JSONObject("""{"type":"remotes","remotes":[{"id":"other","name":"Celular de Bruno","connected":true}]}"""))
+        assertTrue(isFinishing)
     }
 
     @Config(shadows = [PausedTitle::class])
@@ -1501,7 +1735,7 @@ class FinderRequestsTest {
         ready()
         activity.window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!.seekTo(17000)
         val controls = activity.window.decorView.allViews
-        val seek = controls.filterIsInstance<android.widget.SeekBar>().single()
+        val seek = controls.filterIsInstance<android.widget.SeekBar>().single { it.contentDescription == "Posição de reprodução" }
         val toggle = controls.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Pausar" }
         assertTrue(toggle.isFocusable)
         assertEquals(60000, seek.max)
@@ -1656,5 +1890,82 @@ class FinderRequestsTest {
         // At the picker nobody is in: the Casa's login names no one.
         assertEquals(List(2) { "Bearer fixture.grant" }, loginsOf(false, emptyList(), account))
         assertEquals(List(2) { "Bearer conta" }, loginsOf(false, emptyList(), account, token = null))
+    }
+
+    /** The site for one Casa of Iara, with no PIN, and Bruno, with one: what each request asked, by path. */
+    private fun openedSite(answers: MutableList<Pair<Int, String>>, asked: MutableList<okhttp3.Request>, casa: () -> Int = { 200 }) =
+        OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            asked.add(request)
+            val (code, text) = when (request.url.encodedPath) {
+                "/api/tv/perfis" -> casa() to """{"household":"home","profiles":[{"person":"iara"},{"person":"bruno","locked":true}]}"""
+                "/api/tv/desbloquear" -> 200 to """{"unlock":"$proof"}"""
+                else -> answers.removeAt(0)
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(code).message("").body(text.toResponseBody()).build()
+        }.build()
+
+    @Test fun aProfileOfTheCasaReadsAndWritesAsHerselfWithNoContasTokenAndOnlyWhileItIsOpen() {
+        val device = store
+        device.pair(token)
+        val asked = mutableListOf<okhttp3.Request>()
+        val answers = mutableListOf(200 to """{"items":[]}""", 200 to """{"ok":true}""")
+        val requests = FinderRequests(openedSite(answers, asked), device)
+        requests.request("perfis", token)
+        asked.clear()
+        // Behind her PIN nothing is asked of the site.
+        assertEquals(403, requests.personal("bruno", "historico", emptyMap(), null).first)
+        assertEquals(403, requests.personal("ninguem", "historico", emptyMap(), null).first)
+        assertEquals(0, asked.size)
+        requests.request("desbloquear", token, """{"person":"bruno","pin":"0123"}""")
+        asked.clear()
+        assertEquals(200 to """{"items":[]}""", requests.personal("bruno", "historico", mapOf("antes" to "x"), null))
+        assertEquals(200, requests.personal("bruno", "seguir", emptyMap(), """{"handle":"iara","on":true}""").first)
+        assertEquals(listOf("/api/pessoal/historico", "/api/pessoal/seguir"), asked.map { it.url.encodedPath })
+        assertEquals(listOf("GET", "POST"), asked.map { it.method })
+        asked.forEach {
+            assertEquals("Bearer $token.$proof", it.header("Authorization"))
+            assertEquals("bruno", it.header("X-Finder-Profile"))
+        }
+        // What takes her own sign-in never leaves this phone.
+        for (path in listOf("site", "casa", "autorizar-perfil", "exportar", "pacote", "relatorios"))
+            assertThrows(IllegalArgumentException::class.java) { requests.personal("bruno", path, emptyMap(), "{}") }
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun onlyTheCasasOwnRouteEndsTheAccessWhenAPersonalOneRefusesIt() {
+        val device = store
+        device.pair(token)
+        var casa = 200
+        val answers = mutableListOf(401 to "", 401 to "")
+        val requests = FinderRequests(openedSite(answers, mutableListOf()) { casa }, device)
+        requests.request("perfis", token)
+        // A site that does not know the Casa here yet.
+        assertEquals(503, requests.personal("iara", "listas", emptyMap(), null).first)
+        assertEquals(token, device.deviceToken())
+        casa = 401
+        assertEquals(401, requests.personal("iara", "listas", emptyMap(), null).first)
+        assertNull(device.deviceToken())
+    }
+
+    @Test fun editsWaitByPessoaAndOnlyAnOpenProfileReadsOrChangesThem() {
+        val device = store
+        device.pair(token)
+        val requests = FinderRequests(openedSite(mutableListOf(), mutableListOf()), device)
+        requests.request("perfis", token)
+        val account = PersonalAccount(OkHttpClient(), queue)
+        fun rows(person: String, rows: String? = null) = account.edits(
+            JSONObject().put("person", person).apply { rows?.let { put("rows", org.json.JSONArray(it)) } }, device::opens,
+        ).getJSONArray("rows").length()
+        assertEquals(1, rows("iara", """[{"id":"one"}]"""))
+        assertThrows(IllegalArgumentException::class.java) { rows("bruno") }
+        requests.request("desbloquear", token, """{"person":"bruno","pin":"0123"}""")
+        assertEquals(0, rows("bruno"))
+        assertEquals(1, rows("bruno", """[{"id":"two"}]"""))
+        assertEquals(1, rows("iara"))
+        device.lockProfiles()
+        assertThrows(IllegalArgumentException::class.java) { rows("bruno") }
+        assertThrows(IllegalArgumentException::class.java) { rows("iara"); device.disconnect(); rows("iara") }
     }
 }

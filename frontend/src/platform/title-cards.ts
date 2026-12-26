@@ -1,5 +1,6 @@
 import {
   filmTileMeta,
+  personSeenElsewhereOf,
   personSeenOf,
   personWatchlistOf,
   type Engine,
@@ -10,6 +11,8 @@ import type {
   SeenMark,
   TitleCard,
 } from '@filmes/finder/title-card'
+import { ownSourceText } from '#/ui/account-labels'
+import { FILM_ACTIONS } from '#/ui/film-declared'
 import { playbackFractions } from './playback-fractions'
 
 // The title card's view model (#2151, ADR 0017): the one place the server
@@ -25,6 +28,9 @@ const NO_LISTS: Readonly<Record<string, string>> = {}
 
 /** A visitor's Já vi of the titles: none. */
 const NO_MARKS: Readonly<Record<string, SeenMark>> = {}
+
+/** Where a visitor's Já vistos came from: nowhere. */
+const NO_SOURCES: Readonly<Record<string, readonly string[]>> = {}
 
 /** Which list of hers each title is on, in one read (#2841); none when the
  * engine refused, as with her Já vi. */
@@ -45,6 +51,27 @@ async function seenOf(
     owner: person,
   })
   return seen.exitCode === 0 ? seen.output : {}
+}
+
+/** What an import or a Sessão that saw `film` for her is called. */
+export const seenElsewhereText = (sources: readonly string[] = []) =>
+  sources.length > 0
+    ? FILM_ACTIONS.seenElsewhere(
+        sources.map((from) => ownSourceText(from) ?? from),
+      )
+    : null
+
+/** Why Não vi cannot take her Já vi off, of the titles where it cannot
+ * (#3789): the app's cards offer it without asking first. */
+async function elsewhereOf(
+  engine: Engine,
+  person: string,
+  films: string[],
+): Promise<Readonly<Record<string, readonly string[]>>> {
+  const found = await engine.run(personSeenElsewhereOf({ person, films }), {
+    owner: person,
+  })
+  return found.exitCode === 0 ? found.output : {}
 }
 
 /** The Catálogo's facts of a card, without the poster. */
@@ -82,9 +109,10 @@ export async function titleCards(
 ): Promise<TitleCard[]> {
   const ids = [...new Set(titles.map((title) => title.id))]
   const owner = person === null ? {} : { owner: person }
-  const [tiles, marks, lists, fractions] = await Promise.all([
+  const [tiles, marks, elsewhere, lists, fractions] = await Promise.all([
     engine.run(filmTileMeta(ids), owner),
     person === null ? NO_MARKS : seenOf(engine, person, ids),
+    person === null ? NO_SOURCES : elsewhereOf(engine, person, ids),
     person === null ? NO_LISTS : listsOf(engine, person, ids),
     person === null ? NO_PROGRESS : playbackFractions(engine, person, ids),
   ])
@@ -108,6 +136,7 @@ export async function titleCards(
         poster: tileOf.get(id)?.poster,
         imdbRating: tile.imdbRating,
         seen: marks[id],
+        seenElsewhere: seenElsewhereText(elsewhere[id]),
         watchlist: lists[id],
         predicted,
         progress: fractions[id],
@@ -145,15 +174,20 @@ export async function withMarks<F extends { id: string }>(
   engine: Engine,
   person: string,
   films: readonly F[],
-): Promise<(F & Pick<TitleCard, 'watchlist' | 'seen'>)[]> {
+): Promise<(F & Pick<TitleCard, 'watchlist' | 'seen' | 'seenElsewhere'>)[]> {
   const ids = [...new Set(films.map((film) => film.id))]
   if (!ids.length) return []
-  const [lists, marks] = await Promise.all([
+  const [lists, marks, elsewhere] = await Promise.all([
     listsOf(engine, person, ids),
     seenOf(engine, person, ids),
+    elsewhereOf(engine, person, ids),
   ])
   return films.map((film) => ({
     ...film,
-    ...present({ watchlist: lists[film.id], seen: marks[film.id] }),
+    ...present({
+      watchlist: lists[film.id],
+      seen: marks[film.id],
+      seenElsewhere: seenElsewhereText(elsewhere[film.id]),
+    }),
   }))
 }

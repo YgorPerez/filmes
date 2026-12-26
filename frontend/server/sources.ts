@@ -14,6 +14,7 @@ import {
   linkTracks,
   speaksAny,
 } from './direct-tracks'
+import { isUnstated, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
 import { readsLinks } from './self-sufficient'
@@ -260,6 +261,10 @@ export type Ranking = {
   /** The profile's audio language (`pt-BR`, `en`...), or the title's original
    * ones when the profile asks for the original (#2702). */
   language: string | readonly string[]
+  /** The title's original languages, when they are known: on one that is not
+   * in English, a release that names no language is not taken for it
+   * (#3778). */
+  original?: readonly string[]
   /** The audio she picked for this play: it ranks in place of the profile's
    * language (#2575). */
   requestedAudio?: string
@@ -268,11 +273,18 @@ export type Ranking = {
   avoidAudio?: string
   /** The device's maximum height; none prefers the highest. */
   cap?: number
-  /** What asks, when it says (#2594): a phone prefers 1080p (#3240). */
+  /** What asks, when it says (#2594). */
   device?: PlaybackContext['device']
   /** She picked a quality above 1080p in the player for this play: the
    * highest leads, whatever would start sooner (#3240). */
   pickedQuality?: boolean
+  /** The one height she picked for this title (#3652): its files lead, then
+   * the next heights down, then the ones above it, up to `cap`. */
+  exactQuality?: number
+  /** She picked `exactQuality` for this very play, whatever language it has:
+   * every file of it goes before the next height down. A height kept from
+   * another play goes down before it leaves her language. */
+  anyAudio?: boolean
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
   browser?: boolean
   /** The browser's computer runs the Motor do filmes with ffmpeg, which
@@ -716,15 +728,17 @@ const held = (s: Stream, { debrid, cached }: Ranking) =>
 /** 1 sorts after 0. */
 const last = (yes: boolean) => (yes ? 1 : 0)
 
-/** Whether the stream has audio in `language`, or in one of them. */
-const speaks = (s: Stream, language: string | readonly string[]) =>
-  [language]
-    .flat()
-    .some(
-      (wanted) =>
-        s.audio.some((tag) => languageBase(tag) === languageBase(wanted)) ||
-        (wanted === 'en' && s.assumedEnglish === true),
-    )
+/** Whether the stream has audio in `language`, or in one of them: by its
+ * tracks where they are known, else by its listing. */
+function speaks(s: Stream, language: string | readonly string[]) {
+  const languages = [language].flat()
+  if (s.heard) return speaksAny(s.heard, languages)
+  return languages.some(
+    (wanted) =>
+      s.audio.some((tag) => languageBase(tag) === languageBase(wanted)) ||
+      (wanted === 'en' && s.assumedEnglish === true),
+  )
+}
 
 /** Whether it is in the language to play in: the requested one, or any but
  * the one she stopped waiting for. */
@@ -749,20 +763,14 @@ function sharedOrder(
   return [last(assumed || seeds === 0), -seeds]
 }
 
-/** Outside a browser, a file Real-Debrid already holds leads a torrent of
- * higher quality from 1080p up (#3240). */
-const heldInFullHd = (
-  s: Stream,
-  route: PlaybackRoute,
-  language: string | readonly string[],
-  ranking: Ranking,
-) =>
-  !ranking.browser &&
+/** A file Real-Debrid already holds, in the wanted language, leads a torrent of
+ * higher quality from 1080p up, unless she picked a quality above it (#3240,
+ * #3735). */
+const heldInFullHd = (s: Stream, route: PlaybackRoute, ranking: Ranking) =>
   !ranking.pickedQuality &&
   route === 'debrid' &&
   (s.resolution ?? 0) >= 1080 &&
-  held(s, ranking) &&
-  wanted(s, language, ranking)
+  held(s, ranking)
 
 /** Known to play by itself, it goes ahead of better pictures (#3315), unless
  * she picked a quality it does not have (#3240). */
@@ -771,29 +779,17 @@ const leadsAlone = (
   { pickedQuality, cap = Infinity }: Ranking,
 ) => !pickedQuality || resolution >= cap
 
-/** The highest first; on a phone 1080p leads, then the highest (#3240). */
-const qualityOrder = (
-  { resolution = 0 }: Stream,
-  { device, pickedQuality }: Ranking,
-) =>
-  device === 'phone' && !pickedQuality && resolution === 1080
-    ? -Infinity
-    : -resolution
+/** The highest first (#3735). */
+const qualityOrder = ({ resolution = 0 }: Stream) => -resolution
 
 /** A browser reaches the BitTorrent peers of few releases (#2638): in the
- * requested language, one that arrives at once leads the rest, a file
- * Real-Debrid already holds over HTTP, or one the device already received.
- * Between those, what the device saw still decides. */
-const readyInBrowser = (
-  s: Stream,
-  route: PlaybackRoute,
-  language: string | readonly string[],
-  ranking: Ranking,
-  seen?: Observation,
-) =>
+ * wanted language, a file the device already received leads the rest, unless
+ * she picked a quality above it (#3735). A held Real-Debrid file leads only
+ * from 1080p up (`heldInFullHd`). */
+const readyInBrowser = (ranking: Ranking, seen?: Observation) =>
   ranking.browser === true &&
-  speaks(s, language) &&
-  ((route === 'debrid' && held(s, ranking)) || (seen?.throughput ?? 0) > 0)
+  !ranking.pickedQuality &&
+  (seen?.throughput ?? 0) > 0
 
 /** More throughput, then more peers, the device saw first. */
 const seenOrder = (seen?: Observation) => [
@@ -834,14 +830,16 @@ function playsHere(s: Stream, asked: Ranking) {
  * or at the quality she picked above it for this play (#3240), or at what she
  * limits the play to when that is less. */
 export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
-  const { requestedAudio, language } = ranking
+  const { requestedAudio, language, exactQuality } = ranking
   return (
     !s.camera &&
+    (exactQuality === undefined || s.resolution === exactQuality) &&
     (s.resolution ?? 0) >= Math.min(leastHeight(ranking), limit) &&
     wanted(s, requestedAudio ?? language, ranking) &&
     !(
       !isDirect(s) &&
       s.ambiguousAudio === true &&
+      !s.heard &&
       askedLanguages(ranking) !== undefined
     ) &&
     // A debrid may have ready what another addon still lists.
@@ -852,8 +850,10 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
 }
 
 /** The height that is all she asked for. */
-const leastHeight = ({ pickedQuality, cap = 2160 }: Ranking) =>
-  pickedQuality ? cap : Math.min(1080, cap)
+const leastHeight = ({ pickedQuality, exactQuality, cap = 2160 }: Ranking) => {
+  if (exactQuality !== undefined) return exactQuality
+  return pickedQuality ? cap : Math.min(1080, cap)
+}
 
 /** Whether a page plays the link. It sends no headers: this server does, for
  * one that reads through it (#3619). */
@@ -905,9 +905,12 @@ const debridPlays = (s: Ranked, asked: Ranking) =>
   s.route !== 'torrent' ||
   delivery(s, throughKey(s, asked), 'debrid') !== undefined
 
+/** Whether a link is read for any language: it says "Multi", or nothing. */
+const mayHaveAny = (s: Stream) => s.ambiguousAudio === true || isUnstated(s)
+
 /** Whether a Direct HTTP link has, or may have, the wanted language: its
  * learned tracks settle it; before they are read, a "Multi" link may have any
- * language (#3660). */
+ * language (#3660), and so may an unstated one (#3778). */
 function linkWanted(s: Stream, asked: Omit<Ranking, 'debrid'>) {
   const target = asked.requestedAudio ?? asked.language
   if (asked.avoidAudio) {
@@ -924,7 +927,30 @@ function linkWanted(s: Stream, asked: Omit<Ranking, 'debrid'>) {
     const heard = linkAudio(s)
     if (heard) return speaksAny(heard, languages)
   }
-  return wanted(s, target, asked) || s.ambiguousAudio === true
+  return wanted(s, target, asked) || mayHaveAny(s)
+}
+
+/** Whether a link only may have the wanted language: nobody read it yet. */
+const linkUnproven = (s: Stream, asked: Omit<Ranking, 'debrid'>) =>
+  !asked.avoidAudio &&
+  mayHaveAny(s) &&
+  !linkAudio(s) &&
+  !wanted(s, asked.requestedAudio ?? asked.language, asked)
+
+/** The greatest height that a file or a link in the wanted language has here,
+ * by its listing or its tracks, held or not. */
+function heightInLanguage(streams: readonly Stream[], asked: Ranking) {
+  const inLanguage = (s: Stream) =>
+    isDirect(s)
+      ? takesLink(s, asked) && linkWanted(s, asked) && !linkUnproven(s, asked)
+      : arrivalOf(s, asked) === 'ready' &&
+        wanted(s, asked.requestedAudio ?? asked.language, asked)
+  return Math.max(
+    0,
+    ...streams
+      .filter((s) => !s.camera && withinCap(s, asked) && inLanguage(s))
+      .map(({ resolution = 0 }) => resolution),
+  )
 }
 
 /** How far the audio and the picture are from what was asked: 0 is in the
@@ -934,7 +960,8 @@ const missesOf = (s: Stream, asked: Omit<Ranking, 'debrid'>) =>
     last(
       !(isDirect(s)
         ? linkWanted(s, asked)
-        : wanted(s, asked.requestedAudio ?? asked.language, asked)),
+        : isUnstated(s) ||
+          wanted(s, asked.requestedAudio ?? asked.language, asked)),
     ) +
   last(s.camera === true)
 
@@ -943,7 +970,9 @@ export const beatsPeers = (
   link: Stream,
   file: Stream,
   asked: Omit<Ranking, 'debrid'>,
-) => missesOf(link, asked) <= missesOf(file, asked)
+) =>
+  (before(exactPlace(link, asked), exactPlace(file, asked)) ||
+    missesOf(link, asked) - missesOf(file, asked)) <= 0
 
 /** Where a file or a link stands for the links to find their place. */
 function placeIn(asked: Ranking) {
@@ -952,7 +981,8 @@ function placeIn(asked: Ranking) {
     const arrives = arrivalOf(s, asked)
     const height = Math.min(s.resolution ?? 0, least)
     const misses = missesOf(s, asked)
-    return { arrives, height, misses }
+    const picture = s.resolution ?? 0
+    return { arrives, height, misses, picture, unstated: isUnstated(s) }
   }
 }
 
@@ -974,9 +1004,9 @@ type Ranked = Stream & {
  * the requested language, else the profile's > no camera recording
  * (#3598) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
- * saw > held by Real-Debrid from 1080p up (#3240); for a browser, held at any
- * quality or already received (#2638) > quality, 1080p first on a phone
- * (#3240) > nothing to convert > the throughput and peers the device
+ * saw > held by Real-Debrid from 1080p up (#3240, #3735); for a browser, also
+ * already received (#2638) > highest quality (#3735) > a language it is known
+ * to have, over one the server still has to read (#3778) > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
  * devices (#2576) > already cached in Real-Debrid, below 1080p a tie-break only (#2567) >
  * a language the listing states, with someone sharing it, over one it leaves
@@ -984,8 +1014,17 @@ type Ranked = Stream & {
  * A stream the device can also play itself on a Casa with Real-Debrid ranks
  * by the better of the two routes, and says when that is its own peers
  * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
- * break it, goes by the device's peers, which need nothing fetched first. */
-function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
+ * break it, goes by the device's peers, which need nothing fetched first.
+ * `onlyOne`: the play has nothing besides this one file. `inLanguage`: the
+ * greatest height of the play in the wanted language (`heightInLanguage`). What
+ * is ready leads though the server still has to read it, but only above that
+ * height (#3778). */
+function rankFiles(
+  streams: readonly Stream[],
+  asked: Ranking,
+  onlyOne: boolean,
+  inLanguage: number,
+): Ranked[] {
   const language = asked.requestedAudio ?? asked.language
   const standing = standingOf(asked)
   const known = asked.debrid ? knownSufficient(streams, asked) : undefined
@@ -998,18 +1037,24 @@ function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
     const alone = opensAlone(s, ranking, route)
     const way = alone ? 'direct' : delivery(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
+    // The device's own peers bring a file that nobody read.
+    const unstated = isUnstated(s) && route === 'debrid'
+    const leads =
+      wanted(s, language, ranking) ||
+      (unstated && (s.resolution ?? 0) > inLanguage)
     return [
       last(way === undefined),
       last(mustWait(s, ranking, route)),
-      last(!wanted(s, language, ranking)),
+      last(!wanted(s, language, ranking) && !unstated),
       last(s.camera === true),
       last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
       last(
-        !heldInFullHd(s, route, language, ranking) &&
-          !readyInBrowser(s, route, language, ranking, seen),
+        !leads ||
+          !(heldInFullHd(s, route, ranking) || readyInBrowser(ranking, seen)),
       ),
-      qualityOrder(s, ranking),
+      qualityOrder(s),
+      last(unstated),
       last(!alone),
       last(way === 'converted'),
       ...seenOrder(seen),
@@ -1041,18 +1086,30 @@ function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
     .filter((s) => reachable(s, asked) && withinCap(s, asked))
     .map((listed) => {
       const heard = known?.get(listed)
-      const alone: Ranked = heard ? asKnown(listed, heard) : listed
-      const ranking = throughKey(alone, asked)
-      const stream = readByPage(ranking) ? listed : alone
-      const route = routeOf(stream, ranking)
+      const sufficient: Ranked = heard ? asKnown(listed, heard) : listed
+      const ranking = throughKey(sufficient, asked)
+      const stream = readByPage(ranking) ? listed : sufficient
+      // The debrid lets the server read an unstated file, which is of use only
+      // where there is another one to play instead.
+      const compared = onlyOne
+        ? { ...stream, unstatedAudio: undefined }
+        : stream
+      const route = routeOf(compared, ranking)
       return { stream, route, key: key(stream, route, ranking) }
     })
   keyed.sort((a, b) => before(a.key, b.key))
   return keyed.map(({ stream: { assumedEnglish, ...listed }, route }) => {
-    const stream = { ...listed, saysMulti: listed.ambiguousAudio }
+    // Known only of a device that says what it plays.
+    const unplayable =
+      asked.capabilities !== undefined && arrivalOf(listed, asked) === 'never'
+    const stream = {
+      ...listed,
+      saysMulti: listed.ambiguousAudio,
+      ...(unplayable && { unplayable }),
+    }
     const routed =
       asked.debrid && route === 'torrent'
-        ? { ...stream, route: 'torrent' as const }
+        ? { ...stream, route: 'torrent' as const, unstatedAudio: undefined }
         : stream
     return heardAs(routed, assumedEnglish)
   })
@@ -1063,27 +1120,17 @@ const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
 
 const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
   assumedEnglish && !stream.audio.length
-    ? { ...stream, audio: ['en'], ambiguousAudio: true }
+    ? { ...stream, audio: ['en'], ambiguousAudio: true, assumedAudio: true }
     : stream
 
 /** The links the device plays, best first. */
 function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
   const placeOf = placeIn(asked)
-  const target = asked.requestedAudio ?? asked.language
-  const unconfirmedMulti = (s: Stream) =>
-    !asked.avoidAudio &&
-    s.ambiguousAudio === true &&
-    !linkAudio(s) &&
-    !wanted(s, target, asked)
   return links
     .filter((s) => withinCap(s, asked) && takesLink(s, asked))
     .map((s) => ({
       s,
-      key: [
-        placeOf(s).misses,
-        qualityOrder(s, asked),
-        last(unconfirmedMulti(s)),
-      ],
+      key: [placeOf(s).misses, qualityOrder(s), last(linkUnproven(s, asked))],
     }))
     .sort((a, b) => before(a.key, b.key))
     .map(({ s: { assumedEnglish, ...stream } }) =>
@@ -1091,15 +1138,84 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
     )
 }
 
+/** The place of a height beside the one she picked: that one, then the next
+ * ones down; the ones above it are one group, in the usual order. */
+export const groupOf = (
+  { resolution = 0 }: Pick<Stream, 'resolution'>,
+  exact: number,
+) => (resolution > exact ? Infinity : exact - resolution)
+
+/** Which group of `rankExact` the file is in: none without a quality. */
+const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
+  const { exactQuality: exact, anyAudio, requestedAudio, language } = asked
+  if (exact === undefined) return [0, 0]
+  const other =
+    !anyAudio && !isUnstated(s) && !wanted(s, requestedAudio ?? language, asked)
+  return [last(other), groupOf(s, exact)]
+}
+
+/** The files at the exact quality she picked, then the next ones down, then
+ * the rest (#3652), each group in the usual order. As in any play, what the
+ * debrid has to fetch first and what does not play here go to the end. */
+function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
+  const { exactQuality: exact = 0, ...asked } = picked
+  const groups = new Map<string, { place: number[]; streams: Stream[] }>()
+  for (const s of streams) {
+    const place = exactPlace(s, picked)
+    const key = place.join()
+    const group = groups.get(key) ?? { place, streams: [] }
+    group.streams.push(s)
+    groups.set(key, group)
+  }
+  const { cap = Infinity } = asked
+  const ranked = [...groups.values()]
+    .filter(({ place: [, down] }) => down === Infinity || exact - down! <= cap)
+    .sort((a, b) => before(a.place, b.place))
+    .flatMap(({ place: [, down], streams: group }) =>
+      rankEvery(
+        group,
+        {
+          ...asked,
+          // All that is asked of a group is its own height.
+          cap: down === Infinity ? asked.cap : exact - down!,
+        },
+        streams.length === 1,
+      ),
+    )
+  const late = (s: Ranked) => {
+    if (arrivalOf(s, asked) === 'never') return 2
+    return last(!isDirect(s) && mustWait(s, throughKey(s, asked), 'debrid'))
+  }
+  return [0, 1, 2].flatMap((n) => ranked.filter((s) => late(s) === n))
+}
+
+export function rank(streams: readonly Stream[], asked: Ranking) {
+  const told = withHeardAudio(
+    streams,
+    asked,
+    (s) => arrivalOf(s, asked) === 'ready',
+  )
+  return asked.exactQuality === undefined
+    ? rankEvery(told, asked, told.length === 1)
+    : rankExact(told, asked)
+}
+
 /** The files and the links of a play, best first (`rankFiles`), with the links
  * of the addons after what a debrid has ready in the wanted language and
  * quality, and before the device's own peers (`direct-rank.ts`, #3602). */
-export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
+function rankEvery(
+  streams: readonly Stream[],
+  asked: Ranking,
+  onlyOne: boolean,
+): Ranked[] {
   const links = streams.filter(isDirect)
-  if (!links.length) return rankFiles(streams, asked)
+  const height = streams.some(isUnstated) ? heightInLanguage(streams, asked) : 0
+  if (!links.length) return rankFiles(streams, asked, onlyOne, height)
   const files = rankFiles(
     streams.filter((s) => !isDirect(s)),
     asked,
+    onlyOne,
+    height,
   )
   const placeOf = placeIn(asked)
   const placed = withLinks(files, rankLinks(links, asked), placeOf)

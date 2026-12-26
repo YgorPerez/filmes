@@ -7,18 +7,25 @@ import {
   useTags,
   Outlet,
   Scripts,
+  redirect,
   useLocation,
 } from '@tanstack/react-router'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import css from '../ui/app.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
 import { POSTER_SIZE_SCRIPT } from '#/ui/poster-size-script'
-import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
+import {
+  type ThemePreference,
+  viewingPath,
+  viewerTheme,
+} from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
+import { ProfileRefusals } from '#/ui/profile-refusals'
 import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
 import { OutsideShell, VisitorNotFound } from '#/ui/outside-shell'
+import { LoadFailed } from '#/ui/lost-page'
 import { reportSheet } from '#/ui/report-sheet'
 import { useTrackCameFrom } from '#/ui/came-from'
 import {
@@ -82,11 +89,18 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   // navigation does not wait for the server to say it again (#995). The
   // site's address is every page's, for its link preview (#1994): a page's
   // `head` reads it as `match.context.origin`.
-  beforeLoad: async ({ context: { queryClient } }) => {
+  beforeLoad: async ({ context: { queryClient }, location, preload }) => {
     const [owner, origin] = await Promise.all([
       queryClient.ensureQueryData(ownerQuery),
       siteOrigin(),
     ])
+    // Another tab opened another profile (#3677): nothing on this page is of
+    // it, so the next one starts from nothing.
+    if (!import.meta.env.SSR && !preload) {
+      const { profile } = document.documentElement.dataset
+      if (profile && profile !== owner?.person)
+        throw redirect({ href: location.href, reloadDocument: true })
+    }
     return { owner, origin }
   },
   // Each page's title, from the deepest match (`ui/page-title.ts`); an
@@ -99,7 +113,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: titleOf(matches) },
       ...rootPreview(
-        match.context.origin,
+        // Unknown when the root did not open: the page still needs its CSS.
+        match.context.origin || '',
         matches.at(-1)?.pathname ?? match.pathname,
       ),
     ],
@@ -114,6 +129,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     ],
   }),
   component: Root,
+  errorComponent: RootFailed,
   notFoundComponent: RootNotFound,
 })
 
@@ -149,18 +165,60 @@ function ContentFirstHead() {
   )
 }
 
+/** On Explore, title pages and a visitor's Início. */
+const readsFirst = (pathname: string, visitor: boolean) =>
+  (visitor && pathname === '/') ||
+  /^\/(explorar$|filme\/|serie\/)/.test(pathname)
+
 function Root() {
   const { owner } = Route.useRouteContext()
   const { pathname } = useLocation()
-  const staticLogin = import.meta.env.SSR && pathname === '/entrar'
-  const contentFirst =
-    staticLogin ||
-    (!owner && pathname === '/') ||
-    /^\/(explorar$|filme\/|serie\/)/.test(pathname)
   useServiceWorker()
   useTrackCameFrom()
   useEffect(sendWaitingFailures, [])
   useEffect(pageReady, [])
+  return (
+    // The Casa's page names whom it shows, which may not be who was open.
+    <Document owner={pathname === '/perfis' ? null : owner}>
+      <Intro />
+      <Outlet />
+      <NavigationRecovery />
+      <ProfileRefusals />
+      <AppInvite />
+      {import.meta.env.DEV && (
+        <ClientOnly>
+          <Suspense>
+            <Devtools />
+          </Suspense>
+        </ClientOnly>
+      )}
+    </Document>
+  )
+}
+
+/** The page where the root itself did not open: with nobody's profile, only
+ * the picker (#3678). In a document of its own, as nothing else draws one. */
+function RootFailed({ error }: { error: unknown }) {
+  return (
+    <Document owner={null} failed>
+      <LoadFailed error={error} />
+    </Document>
+  )
+}
+
+function Document({
+  owner,
+  failed = false,
+  children,
+}: {
+  owner: { person: string; theme?: ThemePreference } | null
+  /** Not the page of this address: it always comes alive. */
+  failed?: boolean
+  children: ReactNode
+}) {
+  const { pathname } = useLocation()
+  const staticLogin = import.meta.env.SSR && !failed && pathname === '/entrar'
+  const contentFirst = !failed && (staticLogin || readsFirst(pathname, !owner))
   return (
     // `data-build` is the version this tab is on (`ui/next-version.ts`).
     // Two scripts mark <html> before hydration: the size of the posters and
@@ -168,6 +226,8 @@ function Root() {
     <html
       lang="pt-BR"
       data-build={import.meta.env.FINDER_BUILD}
+      // Whose page this is (`@filmes/finder/web-profile`).
+      data-profile={owner?.person}
       data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
       suppressHydrationWarning
     >
@@ -175,19 +235,9 @@ function Root() {
       <body>
         <script>{POSTER_SIZE_SCRIPT}</script>
         <script>{HIDE_ANDROID_PROMPT}</script>
-        <Intro />
-        <Outlet />
-        <NavigationRecovery />
-        <AppInvite />
-        {import.meta.env.DEV && (
-          <ClientOnly>
-            <Suspense>
-              <Devtools />
-            </Suspense>
-          </ClientOnly>
-        )}
+        {children}
         {staticLogin ? (
-          <script>{`try {localStorage.removeItem('finder.pages.v1');localStorage.removeItem('finder.failures')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+          <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (
           <Scripts />
         )}

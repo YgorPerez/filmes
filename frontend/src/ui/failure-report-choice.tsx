@@ -1,13 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import type { FailureReportChoice } from '@filmes/engine'
+import type { FailureReportChoice, PushStatus } from '@filmes/engine'
 import { SETTINGS } from '@filmes/finder/settings'
 import { saveFailureReportChoice } from '#/content/failure-reports'
 import { ownerQuery, type ownerView } from '#/content/owner'
 import { ACCOUNT_PAGE } from '#/content/paths'
 import { PRIVACY_PATH } from '#/content/terms'
 import { AppLink, Button } from './ds/button'
+import { Icon } from './ds/icons'
 import { Alert } from './ds/notice'
+import { FRAME } from './ds/page-title'
 import { Panel } from './ds/panel'
 import { Switch } from './shadcn/switch'
 
@@ -142,5 +144,38 @@ export function FailureReportSwitch({
         {SETTINGS.reports.more}
       </AppLink>
     </Panel>
+  )
+}
+
+// The shell's other strip is here for the two to be one small file.
+
+const PUSH_BANNER = {
+  text: (pending: number, failures: number) =>
+    `O envio dos dados falhou ${failures} vezes seguidas. ${pending === 1 ? '1 commit' : `${pending} commits`} na fila.`,
+  link: 'Ver Operações',
+}
+
+/** The strip over the page while pushes keep failing (`alert`, after
+ * three in a row), for an admin: the sunken tone, the alert mark and the
+ * way to Operações. */
+export function PushStrip({ status }: { status: PushStatus }) {
+  return (
+    <div className="border-b border-line bg-sunken font-ui text-fg">
+      <p
+        role="alert"
+        className={`mx-auto flex items-start gap-2 px-gutter py-3 text-body-m ${FRAME}`}
+      >
+        <Icon name="alert" size={20} className="mt-px shrink-0" />
+        <span>
+          {PUSH_BANNER.text(status.pending, status.failures)}{' '}
+          <AppLink
+            href="/operacoes#envio"
+            className="font-semibold text-brand-ink underline underline-offset-3"
+          >
+            {PUSH_BANNER.link}
+          </AppLink>
+        </span>
+      </p>
+    </div>
   )
 }

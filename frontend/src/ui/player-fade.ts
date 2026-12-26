@@ -13,9 +13,13 @@ export function fadeControls(
 ) {
   let release: (() => void) | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  // A finger that drags a bar keeps the controls, and brings back the faded
+  // ones: it sends no tap until it is up (#3762).
+  const dragging = () => frame.querySelector('[data-dragging]') !== null
   const hide = () => {
     clearTimeout(timer)
     if (!release) return
+    if (dragging()) return wake()
     release()
     release = undefined
     store.toggleControls(false)
@@ -28,14 +32,15 @@ export function fadeControls(
     timer = setTimeout(hide, CONTROLS_IDLE_MS)
   }
   const point = (event: PointerEvent) => {
-    if (event.pointerType !== 'touch') wake()
+    if (event.pointerType !== 'touch' || dragging()) wake()
   }
-  // A tap on a faded control only brings the controls back, as on a phone.
+  // A tap on a faded control only brings the controls back, as on a phone. The
+  // volume's level is one whole, not only its thumb.
   let swallow = false
   const tapped = (event: PointerEvent) => {
     if (event.pointerType !== 'touch') return
     const control = (event.target as Element).closest(
-      'button,[role=slider],dialog',
+      'button,[role=slider],[data-volume-slider],dialog',
     )
     swallow = !release && Boolean(control?.closest('[data-idle]'))
     if (release && !control) hide()

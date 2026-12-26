@@ -46,7 +46,7 @@ type ChoiceProps = {
  * room to spare: not on a phone held sideways. */
 const STAYS = '[@media(min-height:600px)]:sticky z-5 -mx-1 px-1 py-2'
 const PLACE = {
-  top: 'calc(var(--page-top, 0px) + var(--tabs-room, 0px))',
+  top: 'calc(var(--page-top, 0px) + var(--player-top, 0px) + var(--tabs-room, 0px))',
   background: 'var(--ground, var(--color-canvas))',
 }
 

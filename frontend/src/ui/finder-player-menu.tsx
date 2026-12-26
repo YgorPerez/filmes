@@ -1,6 +1,7 @@
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import type { Source } from '@filmes/finder/web-player'
 import {
+  use,
   useEffect,
   useEffectEvent,
   useRef,
@@ -9,18 +10,24 @@ import {
 } from 'react'
 import { Icon } from './ds/icons'
 import { Choices, PanelFrame, type PanelGroup } from './finder-player-panel'
+import type { OpenPanel } from './player-loading'
+import { PanelBack, focusInPanel } from './player-panel-shape'
 
 // Opções (#2043, map #2041): a menu of rows in the player's side panel. Each row says what is chosen now and opens its own
 // submenu, with the way back to the menu; a row may also be a control that acts at once (Janela flutuante, Transmitir) or
-// a link out of the player. A later ticket adds its row (Qualidade, Aparência da legenda, Você › Reprodução) to the list
-// the skin hands over, without touching this file.
+// a link out of the player. A later ticket adds its row (Qualidade, Você › Reprodução) to the list the skin hands over,
+// without touching this file. Legenda is a menu too (finder-player-subtitles.tsx, #3551).
 
 export type MenuRow = {
   /** Unique in the menu: names the row and the submenu it opens. */
   label: string
+  /** The submenu's heading, when it is not the label. */
+  heading?: string
   /** What is chosen now, at the row's right. */
   value?: string
   icon?: ReactNode
+  /** How many its submenu has, after the label: "Outros idiomas (3)". */
+  count?: number
 } & (
   | {
       /** Opens the group's choices, one radio each. */
@@ -31,13 +38,21 @@ export type MenuRow = {
       page: ReactNode
     }
   | {
+      /** Opens a menu of more rows, one level down. */
+      rows: readonly MenuRow[]
+    }
+  | {
+      /** Opens another panel in this one's place. */
+      enter: () => void
+    }
+  | {
       /** A row the caller draws, which acts at once (a Video.js button, a
        * link): it gets the row's class and body. */
       render: (row: { className: string; children: ReactNode }) => ReactNode
     }
 )
 
-const rowClass =
+export const rowClass =
   'flex min-h-12 w-full shrink-0 items-center gap-3 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg data-disabled:opacity-40 data-hidden:hidden [&_svg]:shrink-0'
 
 function RowBody({
@@ -57,7 +72,10 @@ function RowBody({
           {row.icon}
         </span>
       )}
-      <span className="flex-1">{row.label}</span>
+      <span className="flex-1">
+        {row.label}
+        {row.count !== undefined && ` (${row.count})`}
+      </span>
       {row.value && (
         <span className="min-w-0 truncate text-fg-2">{row.value}</span>
       )}
@@ -84,7 +102,7 @@ function Row({
     <button
       type="button"
       data-menu-row={row.label}
-      onClick={open}
+      onClick={'enter' in row ? row.enter : open}
       className={rowClass}
     >
       <RowBody row={row} opens icons={icons} />
@@ -94,11 +112,14 @@ function Row({
 
 const visible = (element: HTMLElement) => element.getClientRects().length > 0
 
-/** Whether the focused control answers the key itself: a select, or a slider's
+/** Whether the focused control answers the key itself: a select, a list's
+ * radio (up and down), or a slider's
  * arrows, which the player's hotkeys must not take either. */
 function keepsKey(event: KeyboardEvent) {
   const { target } = event
   if (target instanceof HTMLSelectElement) return true
+  if (target instanceof HTMLInputElement && target.type === 'radio')
+    return event.key === 'ArrowUp' || event.key === 'ArrowDown'
   const slides =
     target instanceof HTMLInputElement &&
     target.type === 'range' &&
@@ -107,31 +128,49 @@ function keepsKey(event: KeyboardEvent) {
   return slides
 }
 
+/** ← and → go between − and +; at the last of them the key ends there, so the
+ * film does not move. ← on − is the way back. */
+function movesStep(event: KeyboardEvent, target: HTMLElement) {
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+  const steps = target.closest('[data-steps]')?.querySelectorAll('button')
+  if (!by || !steps) return false
+  const next = [...steps][[...steps].indexOf(target as HTMLButtonElement) + by]
+  next?.focus()
+  if (next || by > 0) event.preventDefault()
+  return Boolean(next) || by > 0
+}
+
+/** Up and down: the row before or after this one. Among radios they are the
+ * browser's own. */
+const rowStep = ({ key }: KeyboardEvent, target: HTMLElement) =>
+  target instanceof HTMLInputElement && target.type === 'radio'
+    ? undefined
+    : { ArrowUp: -1, ArrowDown: 1 }[key]
+
 /** The arrows as a remote's D-pad: up and down along the menu, right into a
  * row's submenu, left back out of it. Handled here, before the player's
  * hotkeys (which seek and change the volume on the arrows) see them. */
 function menuKeys(
   dialog: HTMLDialogElement,
-  view: () => string | undefined,
-  back: () => void,
+  /** False with nowhere to go back to. */
+  back: () => boolean,
 ) {
   const listener = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement
-    if (keepsKey(event)) return
-    if (view() !== undefined) {
-      if (event.key !== 'ArrowLeft' && event.key !== 'Backspace') return
+    if (keepsKey(event) || movesStep(event, target)) return
+    const leaves = event.key === 'ArrowLeft' || event.key === 'Backspace'
+    if (leaves && back()) {
       event.preventDefault()
-      back()
       return
     }
-    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key]
+    const step = rowStep(event, target)
     if (event.key === 'ArrowRight' && target.dataset.menuRow) {
       event.preventDefault()
       target.click()
     } else if (step) {
       const items = [
         ...dialog.querySelectorAll<HTMLElement>(
-          'button:enabled,a[href],select',
+          'button:enabled,a[href],select,summary,input:checked',
         ),
       ].filter(visible)
       event.preventDefault()
@@ -142,96 +181,117 @@ function menuKeys(
   return () => dialog.removeEventListener('keydown', listener)
 }
 
-/** Where focus lands when the view changes: the chosen item of a submenu,
- * or, back in the menu, the row that opened it. */
+/** Where focus lands in a view: the chosen item, or the first of a submenu
+ * with none. */
 function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
   const body = dialog.querySelector('[data-menu-body]')
   const target = opened
     ? (body?.querySelector<HTMLElement>('input:checked') ??
       body?.querySelector<HTMLElement>('button,a[href],input'))
-    : body?.querySelector<HTMLElement>('[aria-current="true"]')
-  if (!target) return
-  // In the middle of the panel, clear of its sticky head: the browser would
-  // scroll it to the top edge, under the head, and scroll the page too.
-  target.focus({ preventScroll: true })
-  const offset =
-    target.getBoundingClientRect().top - dialog.getBoundingClientRect().top
-  dialog.scrollTop += offset - dialog.clientHeight / 2
+    : body?.querySelector<HTMLElement>('[aria-current="true"],input:checked')
+  if (target) focusInPanel(dialog, target)
 }
 
-/** Which submenu is open, with the menu's keys and the focus each view takes. */
-function useMenuView(first?: string, onView?: (view?: string) => void) {
-  const [opened, setOpened] = useState(first)
+/** Which submenu is open, by the rows that led to it, with the menu's keys and
+ * the focus each view takes. */
+function useMenuView(onView?: (view?: string) => void, last?: string) {
+  const up = use(PanelBack)
+  const [path, setPath] = useState<string[]>([])
+  const opened = path.at(-1)
   // Turning the phone draws the panel anew, as a sheet or beside the picture:
   // its keys and the place she had in it go to the new one.
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
-  const view = useRef(opened)
-  const left = useRef<string>(undefined)
-  const go = (next?: string) => {
-    setOpened(next)
-    onView?.(next)
+  const left = useRef(last)
+  const go = (next: string[]) => {
+    setPath(next)
+    onView?.(next.at(-1))
+  }
+  const open = (label: string) => {
+    left.current = undefined
+    go([...path, label])
   }
   const back = () => {
-    left.current = view.current
-    go()
+    left.current = opened
+    go(path.slice(0, -1))
   }
-  const backByKey = useEffectEvent(back)
+  const backByKey = useEffectEvent(() => {
+    if (opened) back()
+    else up?.()
+    return Boolean(opened ?? up)
+  })
   useEffect(() => {
-    view.current = opened
-  }, [opened])
-  useEffect(() => {
-    if (dialog)
-      return menuKeys(
-        dialog,
-        () => view.current,
-        () => backByKey(),
-      )
+    if (dialog) return menuKeys(dialog, () => backByKey())
   }, [dialog])
   useEffect(() => {
     if (!dialog) return
-    if (!opened && left.current)
-      dialog
-        .querySelector<HTMLElement>(
-          `[data-menu-row="${CSS.escape(left.current)}"]`,
-        )
-        ?.focus()
+    // The line that opened the page she left; a pick there may take it away.
+    const line =
+      left.current &&
+      dialog.querySelector<HTMLElement>(
+        `[data-menu-row="${CSS.escape(left.current)}"]`,
+      )
+    if (line) focusInPanel(dialog, line)
     else focusView(dialog, opened)
   }, [dialog, opened])
-  return { opened, go, setDialog, back }
+  return { path, open, setDialog, back }
 }
 
-/** Opções: the menu, or the submenu of one of its rows. */
+/** The row whose submenu is open, or none for the menu itself. */
+function openRow(rows: readonly MenuRow[], path: readonly string[]) {
+  let row: MenuRow | undefined
+  for (const label of path) {
+    row = rows.find((r) => r.label === label)
+    rows = row && 'rows' in row ? row.rows : []
+  }
+  return row
+}
+
+/** A menu, or the submenu of one of its rows. */
 export function PlayerMenu({
   title,
+  kind,
   rows,
   busy = false,
-  view,
+  top,
+  last,
   onView,
   onClose,
 }: {
   title: string
+  kind: OpenPanel['kind']
   rows: readonly MenuRow[]
   /** A source is loading: the lists wait for it. */
   busy?: boolean
-  /** The submenu it starts in, for who draws the menu anew. */
-  view?: string
+  /** Over the rows. */
+  top?: ReactNode
+  /** The row she came back to. */
+  last?: string
+  /** Told the submenu that opens, or none back at the menu. */
   onView?: (view?: string) => void
   onClose: () => void
 }) {
-  const { opened, go, setDialog, back } = useMenuView(view, onView)
-  const row = rows.find((r) => r.label === opened)
+  const { path, open, setDialog, back } = useMenuView(onView, last)
+  const row = openRow(rows, path)
+  const menu = row ? 'rows' in row && row.rows : rows
   const icons = rows.some((r) => r.icon)
   return (
     <PanelFrame
-      title={row?.label ?? title}
+      title={row ? (row.heading ?? row.label) : title}
+      kind={kind}
       frame={setDialog}
       onClose={onClose}
       onBack={row && back}
     >
       <div data-menu-body className="flex flex-col gap-1">
-        {!row &&
-          rows.map((r) => (
-            <Row key={r.label} row={r} icons={icons} open={() => go(r.label)} />
+        {!row && top}
+        {menu &&
+          menu.map((r) => (
+            <Row
+              key={r.label}
+              row={r}
+              icons={icons}
+              open={() => open(r.label)}
+            />
           ))}
         {row && 'list' in row && (
           <Choices group={row.list} disabled={busy} legend={false} />
@@ -308,5 +368,12 @@ export function EpisodeMenu({
       ),
     })
   }
-  return <PlayerMenu title="Episódios" rows={rows} onClose={onClose} />
+  return (
+    <PlayerMenu
+      title="Episódios"
+      kind="episodes"
+      rows={rows}
+      onClose={onClose}
+    />
+  )
 }

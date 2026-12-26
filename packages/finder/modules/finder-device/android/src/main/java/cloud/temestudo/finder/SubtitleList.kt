@@ -11,7 +11,9 @@ import java.util.Locale
  * or "embutida" for the file's own; [short] is the one note of its line in Legenda.
  */
 internal data class ListedTrack(val value: String, val language: String, val description: String, val short: String? = null)
-internal data class SubtitleEntry(val value: String, val label: String, val note: String, val short: String? = null)
+/** A track of the list. [spoken] is its [label] with the language told in full: `Espanhol latino 1`. */
+internal data class SubtitleEntry(val value: String, val label: String, val note: String, val short: String? = null,
+                                  val language: String = "", val spoken: String = label)
 
 /** One language of the list; [folded] when it is not one of hers. */
 internal data class SubtitleSection(val name: String, val folded: Boolean, val entries: List<SubtitleEntry>)
@@ -44,7 +46,10 @@ internal fun subtitleSections(tracks: List<ListedTrack>, languages: List<String>
     val byName = Collator.getInstance(portuguese)
     return groups.map { (code, list) ->
         val name = if (code.isEmpty()) "Sem idioma" else languageName(code)
-        val entries = list.mapIndexed { i, track -> SubtitleEntry(track.value, "$name ${i + 1}", withoutLanguage(track.description, code), track.short) }
+        val entries = list.mapIndexed { i, track ->
+            val spoken = if (code.isEmpty()) name else languageInWords(track.language).replaceFirstChar { it.titlecase(portuguese) }
+            SubtitleEntry(track.value, "$name ${i + 1}", withoutLanguage(track.description, code), track.short, track.language, "$spoken ${i + 1}")
+        }
         Triple(if (code in hers) hers.indexOf(code) else hers.size, name, SubtitleSection(name, code !in hers, entries))
     }.sortedWith(compareBy<Triple<Int, String, SubtitleSection>> { it.first }.thenComparator { a, b -> byName.compare(a.second, b.second) })
         .map { it.third }
@@ -60,7 +65,7 @@ internal fun subtitleNote(
     forced && image -> "forçada em imagem"
     forced -> "forçada"
     image -> "imagem"
-    origin == SubtitleOrigin.HASH -> "deste arquivo"
+    origin == SubtitleOrigin.HASH -> "combina com este arquivo"
     synced -> "sincronizada"
     sameRelease -> "mesmo lançamento"
     origin == SubtitleOrigin.EMBEDDED -> "embutida"

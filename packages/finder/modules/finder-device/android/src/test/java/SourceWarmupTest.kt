@@ -63,6 +63,18 @@ class SourceWarmupTest {
         assertTrue(removed().isEmpty())
     }
 
+    /** #3653: the play asks for the quality she keeps, so what waits is of that one. */
+    @Test fun theQualitySheKeepsIsLookedForHereToo() {
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9000102", 720)
+        list = answer(file('b', 1, "de"), file('c', 2, "de"))
+        warmup.prepare(viewing())
+        run()
+        warmup.prepare(viewing("tt9000200"))
+        run()
+        assertEquals(720, asked[0].getInt("exactQuality"))
+        assertFalse(asked[1].has("exactQuality"))
+    }
+
     @Test fun leavingThePageClosesThem() {
         list = answer(file('b', 1, "de"))
         warmup.prepare(viewing())

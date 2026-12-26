@@ -123,9 +123,16 @@ function stage() {
     sourceSha256: digest(archive),
   })
   writeFileSync(join(folder, 'versions.json'), JSON.stringify(releases))
+  // The server deletes old releases (`finder-release.ts`), and never the one
+  // whose page a channel shows: only that one has links.
+  const links = `
+    <p><a href="/android/${next.code}/Finder.apk">Baixar APK</a> · <a href="/android/${next.code}/source.tar.gz">Código-fonte (GPLv3)</a></p>`
   const items = releases.map(
-    ({ code, name, sha256 }) => `<li><strong>${name} · ${code}</strong>
-    <p><a href="/android/${code}/Finder.apk">Baixar APK</a> · <a href="/android/${code}/source.tar.gz">Código-fonte (GPLv3)</a></p>
+    ({
+      code,
+      name,
+      sha256,
+    }) => `<li><strong>${name} · ${code}</strong>${code === next.code ? links : ''}
     <small>SHA-256 · ${sha256}</small></li>`,
   )
   writeFileSync(
@@ -134,7 +141,7 @@ function stage() {
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Finder para Android</title>
 <style>body{margin:3rem auto;max-width:40rem;padding:0 1rem;background:#170f15;color:white;font:18px/1.5 system-ui}a{color:#ffcb6b}ol{padding:0;list-style:none}li{margin:1rem 0;background:#2c1f28;padding:1rem;border-radius:12px}small{overflow-wrap:anywhere;color:#dbcdd5}</style>
 <h1>Finder para Android</h1><p>Celular, Android TV e Fire TV · ARM 32 e 64 bits</p>
-<h2>Histórico de versões</h2><p>Inclui versões de teste. Para instalar a versão estável, use o <a href="/android/estavel/Finder.apk">APK estável</a>.</p><ol>${items.join('')}</ol></html>`,
+<h2>Histórico de versões</h2><p>Inclui versões de teste. As anteriores ficam só como registro, sem download. Para instalar a versão estável, use o <a href="/android/estavel/Finder.apk">APK estável</a> (<a href="/android/estavel/source.tar.gz">código-fonte</a>).</p><ol>${items.join('')}</ol></html>`,
   )
   renameSync(folder, join(root, String(next.code)))
   point('teste', next.code)

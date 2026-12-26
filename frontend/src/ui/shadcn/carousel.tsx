@@ -224,7 +224,7 @@ export function Carousel({
   )
 }
 
-// Each row's room. The viewport bleeds past the column, by the page's gutter (16px) or by a pick's ring (4px); the
+// Each row's room. The viewport bleeds past the column, by the page's gutter (16px), by a focus ring (4px) or by a pick's ring and its gap (6px); the
 // list's padding puts the first card at the column's edge, and under Embla the last slot's margin ends the last one
 // there. The Galeria's links wrap from 900px.
 const GUTTER = {
@@ -254,8 +254,11 @@ const VARIANTS = {
   },
   /** The cast in a card's Ficha técnica. */
   compact: { viewport: RING.viewport, list: `${RING.list} gap-2.5 pb-1.5` },
-  /** The Grade de sementes: room for a pick's ring. */
-  seeds: { viewport: RING.viewport, list: `${RING.list} gap-2.5 py-1.5` },
+  /** The Grade de sementes: room for a pick's ring, and between two. */
+  seeds: {
+    viewport: '-mx-1.5',
+    list: 'scroll-px-1.5 gap-3 px-1.5 py-1.5 group-data-[carousel=on]/carousel:[&>li:last-child]:mr-1.5',
+  },
   /** The Galeria's editorial shelves, as links. */
   links: {
     viewport: `${GUTTER.viewport} ${WRAPS.viewport}`,

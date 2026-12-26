@@ -10,6 +10,7 @@ import {
 import { reportFailure } from '@filmes/finder/failure-report'
 import { ownerQuery } from '#/content/owner'
 import { CONFIRM_PATH } from '#/content/paths'
+import { refusedByProfile } from '#/content/required'
 
 export type Submit = (address: string, form: FormData) => Promise<object>
 
@@ -163,7 +164,8 @@ export function useMutationSubmit(
         setFailed(true)
       })
       .catch((error) => {
-        reportFailure({ operation: 'action', error })
+        if (!refusedByProfile(error))
+          reportFailure({ operation: 'action', error })
         setFailed(true)
       })
       .finally(() => {

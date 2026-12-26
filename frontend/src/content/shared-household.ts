@@ -27,19 +27,23 @@ export const readSharedHousehold = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const { householdView, householdTitle } =
-      await import('#/platform/households')
-    const view = await householdView(
-      getRequest(),
-      data.person,
-      data.session,
-      data.explore,
-      data.film,
-      data.refresh ? 'refresh' : 'saved',
-    )
-    return (
-      view && { ...view, title: await householdTitle(view.selected, data.film) }
-    )
+    const [{ goToProfiles, householdTitle }, { asCasaBrowser }] =
+      await Promise.all([
+        import('#/platform/households'),
+        import('#/platform/server-env'),
+      ])
+    return asCasaBrowser(async () => {
+      const view = await goToProfiles(getRequest(), {
+        ...data,
+        mode: data.refresh ? 'refresh' : 'saved',
+      })
+      return (
+        view && {
+          ...view,
+          title: await householdTitle(view.selected, data.film),
+        }
+      )
+    })
   })
 
 export type SharedHouseholdView = NonNullable<

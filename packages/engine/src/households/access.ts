@@ -3,9 +3,14 @@ import type { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { readAccounts, writeAccounts } from '../data/DataStore.ts'
 import { engineError, Today } from '../runtime/EngineError.ts'
-import { Owner } from '../runtime/Run.ts'
+import { Owner, ownSignIn } from '../runtime/Run.ts'
 import { type Household, readHouseholdFile } from './Household.ts'
-import { approvedByCode, requester, visible } from './households.ts'
+import {
+  approvedByCode,
+  requester,
+  visible,
+  visibleSettings,
+} from './households.ts'
 import { type Sealed, seal, sealedOf, sealingKey, unseal } from './sealed.ts'
 
 // The Acesso compartilhado, as it is kept (#2135, #3205). Sign-in uses the
@@ -71,6 +76,7 @@ export const login = (h: Household) => {
 /** The Casa and its login, to a Dono member on her own Conta: not to a
  * device she approved by code, nor to a run with no Dono. */
 export const inPerson = Effect.fnUntraced(function* (household: string) {
+  yield* ownSignIn
   if (!(yield* Owner) || (yield* approvedByCode))
     return yield* engineError(
       'invalid_usage',
@@ -179,7 +185,7 @@ const passwordRow = (db: DatabaseSync, household: string, revision: string) =>
 export const readHouseholdAccess = Effect.fnUntraced(function* (input: {
   readonly household: string
 }) {
-  const h = yield* visible(input.household, yield* requester)
+  const h = yield* visibleSettings(input.household, yield* requester)
   const saved = login(h)
   if (saved === null) return null
   const today = yield* (yield* Today).date

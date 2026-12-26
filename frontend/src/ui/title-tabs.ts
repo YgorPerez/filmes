@@ -44,10 +44,17 @@ function writeHash(hash: string) {
 
 const sheetOf = (bar: Element) => bar.closest('[data-sheet-body]')
 
+/** What the small player takes of a sheet's top (stuck-player.tsx). */
+const roomIn = (sheet: Element) =>
+  parseFloat(getComputedStyle(sheet).scrollPaddingTop) || 0
+
 /** Where the row of tabs sticks, from the top of the window. */
-const edgeOf = (bar: Element) =>
-  sheetOf(bar)?.getBoundingClientRect().top ??
-  parseFloat(getComputedStyle(bar).top)
+function edgeOf(bar: Element) {
+  const sheet = sheetOf(bar)
+  return sheet
+    ? sheet.getBoundingClientRect().top + roomIn(sheet)
+    : parseFloat(getComputedStyle(bar).top)
+}
 
 const isStuck = (bar: Element) =>
   bar.getBoundingClientRect().top < edgeOf(bar) + 1
@@ -59,7 +66,10 @@ const panelOf = (bar: Element, tab: TitleTab) =>
  * page jump back to its top. */
 function hold(bar: HTMLElement, tab: TitleTab) {
   const panel = panelOf(bar, tab)
-  const height = sheetOf(bar)?.clientHeight ?? window.innerHeight - edgeOf(bar)
+  const sheet = sheetOf(bar)
+  const height = sheet
+    ? sheet.clientHeight - roomIn(sheet)
+    : window.innerHeight - edgeOf(bar)
   if (panel) panel.style.minHeight = `${height - bar.offsetHeight}px`
 }
 

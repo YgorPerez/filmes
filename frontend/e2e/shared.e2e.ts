@@ -5,6 +5,7 @@ import {
   createHousehold,
   pairTv,
   setHouseholdLogin,
+  setProfilePin,
 } from '@filmes/engine'
 import { finderQrUrl } from '@filmes/finder/finder-qr'
 import {
@@ -14,7 +15,10 @@ import {
   notice,
   snap,
   test,
+  landingLink,
   loginAsBruno,
+  openFaces,
+  tab,
   reactHydrated,
   pastSignUpStep,
   velvets,
@@ -110,8 +114,12 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
-  await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  await openFaces(page)
+  await page.getByRole('link', { name: 'Assistir em grupo' }).click()
+  await expect(page.getByRole('status')).toHaveText(
+    'Comece por quem escolhe o título.',
+  )
+  await page.goto('/perfis')
   await expectGroupRestored(page, ['Bruno', 'Iara'], 'Bruno')
 }
 
@@ -177,10 +185,17 @@ async function configureCasa(
   })
   expect(signIn.status()).toBe(403)
 
-  // Leave real admin forms open. Each will post with only the shared cookie.
+  // Leave real admin forms open. Each will post with only the shared cookie:
+  // these tabs do not follow the profile open in another (#3678), so what
+  // refuses them is the server.
   const [members, services, devices] = await Promise.all(
     [1, 2, 3].map(async () => {
       const tab = await context.newPage()
+      await tab.addInitScript(() => {
+        const unheard = (event: Event) => event.stopImmediatePropagation()
+        for (const change of ['storage', 'visibilitychange', 'pageshow'])
+          window.addEventListener(change, unheard, { capture: true })
+      })
       await tab.goto(casa)
       return tab
     }),
@@ -321,7 +336,7 @@ test(
     await checkSettings(page, info)
     await page.goto('/perfis')
     const shared = await context.cookies()
-    await openProfileMenu(page)
+    await openFaces(page)
     await page.getByRole('link', { name: 'Este aparelho' }).click()
     await page
       .getByRole('button', { name: 'Sair da Casa neste navegador' })
@@ -382,12 +397,21 @@ async function savePassword(page: Page, info: TestInfo) {
   return access
 }
 
+/** Opens a Link da Casa and waits for what the page asks about it. The page
+ * asks once its scripts run: on a busy machine they start after more than an
+ * `expect` waits (#3737). */
+async function openLink(page: Page, url: string) {
+  const answer = page.waitForResponse('**/api/casa/convite')
+  await page.goto(url)
+  await answer
+}
+
 /** Her own browser opens the link and keeps its Conta. */
 async function openSignedIn(page: Page, info: TestInfo, url: string) {
   const own = await page.context().newPage()
   // No Finder intro over the page.
   await own.emulateMedia({ reducedMotion: 'reduce' })
-  await own.goto(url)
+  await openLink(own, url)
   await expect(own.locator('body')).toContainText(
     'Você já entrou com a sua Conta',
   )
@@ -402,7 +426,7 @@ async function openSignedIn(page: Page, info: TestInfo, url: string) {
 async function enterByLink(guest: Page, info: TestInfo, url: string) {
   const asked: string[] = []
   guest.on('request', (request) => asked.push(request.url()))
-  await guest.goto(url)
+  await openLink(guest, url)
   await expect(guest.getByRole('heading', { level: 1 })).toContainText(
     'Casa do link',
   )
@@ -446,7 +470,7 @@ test(
     await access.getByRole('button', { name: 'Cancelar link' }).click()
     await expect(access.getByText(/^Link cancelado/)).toBeVisible()
     await other.clearCookies()
-    await guest.goto(url)
+    await openLink(guest, url)
     await expect(guest.getByRole('heading', { level: 1 })).toHaveText(
       'Este link não abre a Casa',
     )
@@ -455,9 +479,121 @@ test(
   },
 )
 
-/** The settings live behind the avatars in the bar (#1953). */
-async function openProfileMenu(page: Page) {
-  await page.getByLabel('Menu do perfil').click()
+/** A Casa of Bruno, Iara and `name`, who has a PIN, open on Bruno's home in
+ * a browser with no Conta. */
+async function openCasaWithPin(
+  page: Page,
+  info: TestInfo,
+  { name, pin }: { name: string; pin: string },
+) {
+  await loginAsBruno(page)
+  await addPerson(name)
+  const slug = name.toLowerCase().replace(' ', '-')
+  const key = 'rosto-' + info.project.name
+  const password = ['f', 'a', 'c', 'e', '1'].join('')
+  await engineRun(async (engine) => {
+    const asBruno = { owner: 'bruno' }
+    const casa = { name: 'Casa ' + key, members: ['iara', slug] }
+    const { household } = await engine
+      .run(createHousehold(casa), asBruno)
+      .then((made) => made.output as { household: string })
+    await engine.run(setHouseholdLogin(household, key, password), asBruno)
+    return engine.run(setProfilePin(slug, pin), asBruno)
+  })
+  await page.context().clearCookies()
+  await page.goto('/perfis')
+  await page.getByLabel('Identificador da Casa').fill(key)
+  await page.getByLabel('Senha da Casa').fill(password)
+  await page.getByRole('button', { name: 'Entrar na Casa' }).click()
+  await page.getByRole('link', { name: 'Bruno', exact: true }).click()
+}
+
+test(
+  'the face changes profile: one tap, a PIN typed in the menu, and back',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const name = 'Nina ' + info.project.name
+    await openCasaWithPin(page, info, { name, pin: '0482' })
+    const shelves = (who: string) =>
+      page.getByRole('heading', { name: 'Prateleiras de ' + who })
+    await expect(shelves('Bruno')).toBeVisible()
+
+    // The way to it stays in sight wherever she is on the page: her face from
+    // 900px, and the tab with her face on a phone, which has no header.
+    const phone = info.project.name === 'mobile'
+    const inBar = page.getByRole('button', {
+      name: 'Perfil de Bruno, trocar perfil',
+    })
+    await page.locator('ol a').last().scrollIntoViewIfNeeded()
+    await expect(phone ? tab(page, 'Você') : inBar).toBeInViewport()
+    if (phone) await expect(inBar).toBeHidden()
+    const faces = await openFaces(page)
+    const bruno = faces.getByRole('button', { name: /^Bruno/ })
+    await expect(bruno).toHaveAttribute('aria-current', 'true')
+    await snap(page, info, 'face-menu')
+
+    const address = page.url()
+    const locked = faces.getByRole('button', { name })
+    await locked.click()
+    const field = faces.getByLabel('PIN de ' + name)
+    await expect(field).toBeFocused()
+    await field.fill('0000')
+    await field.press('Enter')
+    await expect(faces).toContainText('Confira o PIN e tente de novo.')
+    await snap(page, info, 'face-menu-pin')
+    expect(page.url()).toBe(address)
+    await expect(field).toHaveValue('')
+    await field.fill('0482')
+    await field.press('Enter')
+    await expect(shelves(name)).toBeVisible()
+
+    // Back with one tap; her PIN is asked again after it.
+    await openFaces(page)
+    await bruno.click()
+    await expect(shelves('Bruno')).toBeVisible()
+    await openFaces(page)
+    await locked.click()
+    await expect(field).toBeFocused()
+    if (phone) {
+      await faces.getByRole('button', { name: 'Cancelar' }).click()
+      await expect(locked).toBeFocused()
+      await expect(bruno).toHaveAttribute('aria-current', 'true')
+      return
+    }
+    await page.keyboard.press('Escape')
+    await expect(faces).toBeHidden()
+    await expect(inBar).toBeFocused()
+    await expect(shelves('Bruno')).toBeVisible()
+  },
+)
+
+/** Opens one of the settings of this browser for Iara: behind the avatars in
+ * the bar (#1953), and on a phone, Este aparelho alone, on Você (#3685). */
+async function openSettings(
+  page: Page,
+  name: 'Editar perfil' | 'Este aparelho' | 'Minha Casa',
+) {
+  const menu = await openFaces(page)
+  if (test.info().project.name !== 'mobile')
+    await snap(page, test.info(), 'profile-menu')
+  await menu.getByRole('link', { name }).click()
+}
+
+/** What a phone's Você has in the place of the other two: the pages
+ * themselves, which open there too. */
+async function checkYouPages(page: Page) {
+  const you = await openFaces(page)
+  await you.getByRole('link', { name: 'Editar perfil' }).click()
+  await expect(page).toHaveURL(/\/voce\/perfil$/u)
+  await expect(
+    page.getByRole('heading', { level: 1, name: /^Editar perfil/ }),
+  ).toBeVisible()
+  await openFaces(page)
+  await landingLink(page, 'Casa').click()
+  await expect(page).toHaveURL(/\/casas$/u)
+  await expect(page.getByRole('main')).toContainText(
+    'Só quem entra com a própria conta cria uma Casa.',
+  )
 }
 
 /** The profile follows the viewer, the quality stays here, and administration needs a Conta. */
@@ -465,24 +601,12 @@ async function checkSettings(page: Page, info: TestInfo) {
   await page.goto('/perfis?pessoa=iara')
   await page.emulateMedia({ colorScheme: 'light' })
   await expectDarkRoom(page)
-  const menu = page.getByRole('navigation', { name: 'Configurações' })
-  await expect(menu).toBeHidden()
-  await openProfileMenu(page)
-  await expect(menu).toBeVisible()
-  await snap(page, info, 'profile-menu')
-  await menu.getByRole('link', { name: 'Meu perfil' }).click()
-  const profile = page.getByRole('region', { name: 'Meu perfil · Iara' })
-  await expect(profile).toContainText('Idioma de áudio preferido')
   await expect(
-    profile.getByRole('link', { name: 'Mudar avatar, PIN e tema' }),
-  ).toHaveAttribute('href', '/voce/perfil')
-  await expect(
-    profile.getByRole('link', { name: 'Mudar a reprodução' }),
-  ).toHaveAttribute('href', '/reproducao')
-  await expect(profile).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-  await snap(page, info, 'settings-profile', profile)
-  await openProfileMenu(page)
-  await menu.getByRole('link', { name: 'Este aparelho' }).click()
+    page.getByRole('navigation', { name: 'Configurações' }),
+  ).toBeHidden()
+  if (info.project.name === 'mobile') await checkYouPages(page)
+  else await checkProfileSettings(page, info)
+  await openSettings(page, 'Este aparelho')
   const device = page.getByRole('region', { name: 'Este aparelho' })
   await device.getByLabel(/^Qualidade máxima/).selectOption('720')
   await expect(
@@ -491,14 +615,7 @@ async function checkSettings(page: Page, info: TestInfo) {
   await expect(device.getByText(/Administrar a Casa/)).toHaveCount(0)
   await expect(device).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await snap(page, info, 'settings-device', device)
-  await openProfileMenu(page)
-  await menu.getByRole('link', { name: 'Minha Casa' }).click()
-  const household = page.getByRole('region', { name: /^Minha Casa/ })
-  await expect(
-    household.getByRole('link', { name: /Administrar a Casa/ }),
-  ).toBeVisible()
-  await expect(household.getByRole('combobox')).toHaveCount(0)
-  await snap(page, info, 'settings-household', household)
+  if (info.project.name !== 'mobile') await checkHouseholdSettings(page, info)
   await page.goto('/perfis?pessoa=bruno&ajustes=aparelho')
   await page.reload()
   await expect(
@@ -506,6 +623,30 @@ async function checkSettings(page: Page, info: TestInfo) {
       .getByRole('region', { name: 'Este aparelho' })
       .getByLabel(/^Qualidade máxima/),
   ).toHaveValue('720')
+}
+
+async function checkProfileSettings(page: Page, info: TestInfo) {
+  await openSettings(page, 'Editar perfil')
+  const profile = page.getByRole('region', { name: 'Editar perfil · Iara' })
+  await expect(profile).toContainText('Idioma de áudio preferido')
+  await expect(
+    profile.getByRole('link', { name: 'Mudar avatar e tema' }),
+  ).toHaveAttribute('href', '/voce/perfil')
+  await expect(
+    profile.getByRole('link', { name: 'Mudar a reprodução' }),
+  ).toHaveAttribute('href', '/reproducao')
+  await expect(profile).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await snap(page, info, 'settings-profile', profile)
+}
+
+async function checkHouseholdSettings(page: Page, info: TestInfo) {
+  await openSettings(page, 'Minha Casa')
+  const household = page.getByRole('region', { name: /^Minha Casa/ })
+  await expect(
+    household.getByRole('link', { name: /Administrar a Casa/ }),
+  ).toBeVisible()
+  await expect(household.getByRole('combobox')).toHaveCount(0)
+  await snap(page, info, 'settings-household', household)
 }
 
 async function checkProfileShelves(page: Page, info: TestInfo) {
@@ -521,7 +662,8 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await expect(navigation.getByRole('link')).toHaveText([
     'Início',
     'Explorar',
-    'Você',
+    // On a phone, after the face of who watches.
+    /Você$/,
   ])
   await navigation.getByRole('link', { name: 'Explorar' }).click()
   await expect(
@@ -560,16 +702,22 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await snap(page, info, 'film')
   await page.goBack()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
-  await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  await openFaces(page)
+  await page.getByRole('link', { name: 'Assistir em grupo' }).click()
+  // From the menu she puts another group together (#3672); the last one waits on the page itself.
+  await expect(page.getByRole('status')).toHaveText(
+    'Comece por quem escolhe o título.',
+  )
+  await page.goto('/perfis')
   await expectGroupRestored(page, ['Iara', 'Teo'], 'Iara')
   await snap(page, info, 'picker-restored')
   await page.getByRole('button', { name: 'Assistir sozinho' }).click()
   await page.getByRole('link', { name: 'Iara', exact: true }).click()
   await exploreTitles(page, info)
   await exploreServicesAndGroup(page, info)
-  await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  // The page has remembered who watches once it is alive.
+  await reactHydrated(page.getByLabel('trocar perfil'))
+  await page.goto('/perfis')
 }
 
 async function rateFromResults(
@@ -653,6 +801,8 @@ async function exploreTitles(page: Page, info: TestInfo) {
     page.getByRole('button', { name, exact: true }).click()
   await page.getByRole('link', { name: 'Explorar' }).click()
   const covers = page.locator('ol').getByRole('link')
+  // The arrows move once the page is alive.
+  await reactHydrated(covers.first())
   await covers.first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(covers.nth(1)).toBeFocused()

@@ -1,5 +1,5 @@
 // What more than one of the `playback-*.e2e.ts` files does with the player.
-import { shownSubtitle } from './playback-support'
+import { shownSubtitle, openPlayerPanel, wholePlayer } from './playback-support'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { setHouseholdLogin } from '@filmes/engine'
 import { engineRun, expect, reactHydrated } from './support'
@@ -58,7 +58,7 @@ export async function describedSources(
 
 /** Voz' tracks. */
 export async function audioGroup(page: Page) {
-  await page.getByRole('button', { name: 'Voz', exact: true }).click()
+  await openPlayerPanel(page, 'Voz')
   return page
     .getByRole('dialog', { name: 'Voz', exact: true })
     .getByRole('group', { name: 'Voz', exact: true })
@@ -66,8 +66,16 @@ export async function audioGroup(page: Page) {
 
 /** Legenda, open. */
 export async function subtitlesPanel(page: Page) {
-  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  await openPlayerPanel(page, 'Legenda')
   return page.getByRole('dialog', { name: 'Legenda', exact: true })
+}
+
+const TIME = 'Legenda fora de tempo?'
+
+/** From Legenda, already open: the page that moves the subtitle in time. */
+export async function subtitleTime(page: Page) {
+  await page.getByRole('button', { name: TIME }).press('Enter')
+  return page.getByRole('dialog', { name: TIME })
 }
 
 export async function pauseWithSubtitles(video: Locator, position = 56) {
@@ -80,21 +88,32 @@ export async function pauseWithSubtitles(video: Locator, position = 56) {
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
 }
 
-/** Detalhes (#2055), from the top bar: each line of Em reprodução, as
- * Opções, Voz and Legenda name it. */
+/** Detalhes (#2055), from the top bar, with "Dados técnicos" opened by the
+ * keyboard (#3760): Space is not the player's pause there. */
+export async function openTechnical(page: Page) {
+  await wholePlayer(page)
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: 'Detalhes' })
+  const paused = () =>
+    page.evaluate(() => document.querySelector('video')?.paused)
+  const before = await paused()
+  await panel.locator('summary').press('Space')
+  await expect(panel.locator('details')).toHaveAttribute('open')
+  expect(await paused()).toBe(before)
+  return panel
+}
+
+/** Lines of "Dados técnicos", by name. */
 export async function expectPlaying(
   page: Page,
   facts: Record<string, (string | RegExp)[]>,
 ) {
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
-  const playing = page
-    .getByRole('dialog', { name: 'Detalhes' })
-    .getByRole('region', { name: 'Em reprodução' })
+  const panel = await openTechnical(page)
   for (const [label, lines] of Object.entries(facts))
     await expect(
-      playing
-        .locator('div')
+      panel
+        .locator('dl > div')
         .filter({
           has: page.getByRole('term').getByText(label, { exact: true }),
         })
@@ -114,22 +133,27 @@ export const CUT_PROMPT = /^Acertar o corte · Toque ou Espaço/
 export const inFullscreen = (page: Page) =>
   page.evaluate(() => Boolean(document.fullscreenElement))
 
-/** Opções › Fonte, the list of the other sources (#1939, #2043). */
+/** Qualidade › Ver todas as fontes, the list of the other sources (#3652). */
 export async function openSources(page: Page) {
-  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await openPlayerPanel(page, 'Qualidade')
   await page
-    .getByRole('dialog', { name: 'Opções' })
-    .getByRole('button', { name: /^Fonte/ })
-    .click()
+    .getByRole('dialog', { name: 'Qualidade' })
+    .getByRole('button', { name: /^Ver todas as fontes/ })
+    // A new player may take the panel away here: `choosePlaying` opens it again.
+    .click({ timeout: 5000 })
   return page.getByRole('dialog', { name: 'Fonte' })
 }
+
+/** A source of the list, by its number: the card does not say it (#3645). */
+export const sourceRadio = (panel: Locator, next: number) =>
+  panel.locator(`input[type="radio"][value="${next}"]`)
 
 /** The player's side panel offers the other sources (#1939). */
 export async function switchSource(page: Page, shown?: () => Promise<void>) {
   const panel = await openSources(page)
-  await expect(panel.getByRole('radio', { name: /Fonte 1/ })).toBeChecked()
+  await expect(sourceRadio(panel, 1)).toBeChecked()
   await shown?.()
-  await panel.getByRole('radio', { name: /Fonte 2/ }).click()
+  await sourceRadio(panel, 2).click()
 }
 
 /** The new source plays in a new player, whose panel has it checked. */
@@ -138,7 +162,7 @@ export async function choosePlaying(page: Page) {
   // A fallback after a media error swaps the player on its own time.
   await expect(async () => {
     if (!(await panel.count())) await openSources(page)
-    await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toBeChecked({
+    await expect(sourceRadio(panel, 2)).toBeChecked({
       timeout: 1000,
     })
   }).toPass()
@@ -185,12 +209,11 @@ export const ANDROID_PHONE = {
 /** Plays another source from the panel: the new player has it checked. */
 export async function chooseSource(page: Page, name: string) {
   const panel = await openSources(page)
-  await panel.getByRole('radio', { name: new RegExp(name) }).click()
+  const source = sourceRadio(panel, Number(name.replace('Fonte ', '')))
+  await source.click()
   await expect(panel).toHaveCount(0)
   await openSources(page)
-  await expect(
-    panel.getByRole('radio', { name: new RegExp(name) }),
-  ).toBeChecked()
+  await expect(source).toBeChecked()
   await page.keyboard.press('Escape')
 }
 
@@ -366,4 +389,38 @@ export async function filmPage(page: Page) {
   })
   await reactHydrated(start)
   return start
+}
+
+/** A finger or the mouse on the player's bar (#3762), at seconds of the film.
+ * `cancel` is the browser taking the finger away, not she letting go. */
+export async function barPointer(page: Page, video: Locator, finger: boolean) {
+  const touch = finger ? await page.context().newCDPSession(page) : undefined
+  // The slider itself has no size.
+  const bar = page.getByRole('slider', { name: 'Buscar' }).locator('xpath=..')
+  if (!finger) await bar.hover()
+  const at = async (second: number, beside = 0) => {
+    const { x, y, width, height } = (await bar.boundingBox())!
+    const duration = await video.evaluate((v: HTMLVideoElement) => v.duration)
+    return { x: x + (second / duration) * width + beside, y: y + height / 2 }
+  }
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+    touchPoints: { x: number; y: number }[] = [],
+  ) => touch!.send('Input.dispatchTouchEvent', { type, touchPoints })
+  return {
+    bar,
+    async press(second: number) {
+      const point = await at(second)
+      if (touch) return send('touchStart', [point])
+      await page.mouse.move(point.x, point.y)
+      await page.mouse.down()
+    },
+    async move(second: number, beside = 0) {
+      const point = await at(second, beside)
+      if (touch) return send('touchMove', [point])
+      await page.mouse.move(point.x, point.y, { steps: 4 })
+    },
+    release: () => (touch ? send('touchEnd') : page.mouse.up()),
+    cancel: () => send('touchCancel'),
+  }
 }

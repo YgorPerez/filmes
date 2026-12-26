@@ -1,3 +1,4 @@
+import { siteFetch } from '@filmes/finder/web-profile'
 import {
   phoneVotesMutation,
   tonightMutation,
@@ -9,17 +10,17 @@ import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
 import { isNoteToken, isReplyRefusal, isSessionNotice } from '#/content/owner'
 import { within } from '#/content/form-fields'
 import {
+  readPhoneDeal,
   readRequestOptions,
   readSessionPage,
-  surpriseParam,
 } from '#/content/sessions'
+import { surpriseParam } from '#/content/session-request'
 import { CardWanted } from '#/ui/household-settings'
 import { NotFound } from '#/ui/not-found'
 import { SessionAttendees } from '#/ui/session-link'
 import { SessionScreen, type Surprise } from '#/ui/sessions'
 import { sessionNoteQuery, surpriseQuery } from '#/ui/my-taste-queries'
 import { pendingShape } from '#/ui/page-pending'
-import { readPhoneDeal } from '#/content/sessions'
 import {
   forgetPhoneAsk,
   onOpenVoting,
@@ -209,7 +210,8 @@ async function sendTurn(session: string, post: PhonePost): Promise<boolean> {
         moods: post.moods ?? [],
       },
     },
-    fetch: (input, init) => fetch(input, { ...init, keepalive: true }),
+    fetch: (input, init) =>
+      siteFetch(input as string, { ...init, keepalive: true }),
   }).catch(() => null)
   return sent !== null && 'status' in sent && sent.status === 204
 }

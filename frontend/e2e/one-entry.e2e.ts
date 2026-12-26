@@ -50,4 +50,10 @@ test('a work listed twice is one entry, and each page links to the other', async
   await page.goto('/')
   await expect(page.getByRole('link', { name: /Vila Serena/u })).toHaveCount(1)
   await snap(page, info, 'one-entry-home')
+
+  // Picked by the other release's id, it has the name of the one shown.
+  await page.goto(`/sessoes/nova?parecido=${RELEASE}`)
+  await expect(page.locator('[data-action-bar] p').last()).toContainText(
+    'parecidos com Vila Serena',
+  )
 })

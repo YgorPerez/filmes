@@ -12,6 +12,7 @@ import type { HomeSessions } from '@filmes/finder/home-sessions'
 import {
   draftOf,
   guideFields,
+  similarOf,
   type AskDraft,
   type AskedRequest,
 } from '@filmes/finder/request-guide'
@@ -30,6 +31,7 @@ import {
   tvOrigin,
 } from '../../test/finder'
 import { makeAnime } from '../../../packages/engine/test/make-anime.ts'
+import { RECORDINGS } from '../../../packages/engine/test/sources/support.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 // The Sessões of a Casa on its TV and phone (#2156): the device reads the
@@ -783,6 +785,25 @@ test('Editar o pedido opened and saved with no change keeps every value (#2980)'
   expect(names.get('Q9000001')).not.toMatch(/^Q/u)
   expect(await save(opened, opened.draft)).toEqual({ ok: true })
   expect(await draft()).toEqual(before)
+})
+
+test('Editar o pedido opens with the cover of the film it is like (#3759)', async () => {
+  const fixture = useFixture()
+  const { open } = await requestEditor(
+    {
+      ...fixture,
+      vars: {
+        ...fixture.vars,
+        FILMES_TMDB_CHAVE: 'x',
+        FILMES_GRAVACOES: RECORDINGS,
+      },
+    },
+    { guide: { parecido: ['tt9000104'] } },
+  )
+  const { draft } = await open()
+  const [pick] = similarOf(draft)
+  expect(pick).toMatchObject({ id: 'tt9000104', label: 'As Horas Lentas' })
+  expect(pick?.poster).toContain('/hOrAsLeNtAs9104.jpg')
 })
 
 test('Editar o pedido takes off what the screen no longer holds, reads new words, and says a refusal by its field (#2980)', async () => {

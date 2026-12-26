@@ -1,3 +1,4 @@
+import { siteFetch } from '@filmes/finder/web-profile'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import {
   episodeCounts,
@@ -176,11 +177,14 @@ export function CasaPlayer(
     shared: selected,
     person: chooser.person,
     film: item.id,
-    // A series' wide image comes with its page (#3178).
-    details:
-      item.kind === 'show'
-        ? { ...item, backdrop: item.backdrop ?? title?.about.backdrop }
-        : item,
+    details: {
+      ...item,
+      // A series' wide image comes with its page (#3178).
+      backdrop:
+        item.backdrop ??
+        (item.kind === 'show' ? title?.about.backdrop : undefined),
+      originalLanguages: title?.about.originalLanguages,
+    },
     position: 0,
     profile: chooser.playbackProfile,
   }
@@ -255,7 +259,7 @@ function CasaShow({
 function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
   const [failed, fail] = useState(false)
   async function dismiss() {
-    const response = await fetch('/api/casa/posicao', {
+    const response = await siteFetch('/api/casa/posicao', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

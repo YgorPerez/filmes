@@ -110,7 +110,7 @@ internal object AppCrashes {
     fun failureOf(error: Throwable): JSONObject {
         val causes = causes(error)
         val frames = causes.last().stackTrace.toList() + causes.dropLast(1).reversed().flatMap { it.stackTrace.filter(::isOurs) }
-        return JSONObject().put("code", causes.last().javaClass.simpleName.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase())
+        return JSONObject().put("code", causes.last().kind())
             .put("stack", JSONArray(places(frames.map { it.toString() })))
     }
 

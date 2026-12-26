@@ -13,6 +13,7 @@ const READS: Readonly<
   titulo: true,
   episodios: true,
   explorar: true,
+  'para-ver': true,
   buscar: true,
   estatisticas: true,
   perfil: true,
@@ -24,7 +25,9 @@ const READS: Readonly<
   // `favorites` saves the four of them (#3197).
   gosto: (body) => !body.action && !body.favorites,
   conta: (body) => body.op === 'ler',
+  pessoal: (body) => body.op === 'ler',
   amigos: (body) => body.op === 'ler',
+  'meu-perfil': (body) => body.action === 'open',
   administrar: (body) => body.action === 'home',
 }
 

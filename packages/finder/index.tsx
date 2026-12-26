@@ -6,11 +6,18 @@ import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { device, network } from './app-device'
-import { tvLink, useFollowTvs, useTvLink, useTvNotice } from './app-remote'
+import {
+  tvLink,
+  useFollowTvs,
+  usePlayerToTv,
+  useTvLink,
+  useTvNotice,
+} from './app-remote'
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
 import { phoneShell } from './launch-shell'
+import { nobodyIn } from './loading'
 import { leaveByLink } from './household-leave'
 import { leavingAs } from './household-link-flow'
 import { HouseholdLinkScreen } from './household-link-screen'
@@ -21,12 +28,13 @@ import { holdHint, HOLD_KEY, HOLD_OK } from './hold-hint'
 import { EXIT_HINT } from './last-viewers'
 import { pageFrame } from './page-frame'
 import { Palette } from './palette'
-import { PhoneHeader } from './phone-header'
+import { RailFace } from './profile-menu-view'
 import { launchTabs, PhoneTabs } from './phone-tabs'
 import { PlaybackTermsScreen } from './playback-terms-screen'
 import { Questions } from './questions'
+import { Announcements } from './announcements'
 import { Routes, type FinderRoutes } from './phone-page'
-import { Transient } from './route-page'
+import { Transient, UnderPage } from './route-page'
 import { inShellPath } from './routes'
 import { TvBar } from './tv-bar'
 import { TvShell } from './tv-shell'
@@ -36,6 +44,7 @@ import { useLaunchShell } from './use-launch-shell'
 import { viewerTheme, viewingScreen } from './viewer-theme'
 import { ViewportRoot } from './viewport-root'
 import { tvBar } from './watch-on-tv'
+import { watching } from './watching'
 
 const holding = holdHint({
   read: () => network('catalogo-local', { key: HOLD_KEY }),
@@ -78,7 +87,6 @@ function Finder({ children }: { children: ReactNode }) {
     downloads,
     enterHousehold,
     exiting,
-    goHome,
     householdLink,
     invitation,
     leaveUnopened,
@@ -90,6 +98,7 @@ function Finder({ children }: { children: ReactNode }) {
     phone,
     playbackTerms,
     preference,
+    profileMenu,
     rail,
     report,
     screen,
@@ -106,6 +115,7 @@ function Finder({ children }: { children: ReactNode }) {
   const follower = device.television ? undefined : shelfShell
   useFollowTvs(follower?.household, follower?.chooser.person)
   useTvNotice(screen.kind === 'remote')
+  usePlayerToTv(openRemote)
   const launching = useLaunchShell(screen)
   const chrome = phoneShell({
     screen,
@@ -121,6 +131,18 @@ function Finder({ children }: { children: ReactNode }) {
       still={screen.kind === 'start' && !!screen.shell}
       current={tvSearch ? 'search' : tab}
       items={navigation(shelfShell)}
+      face={
+        rail
+          ? (item) => (
+              <RailFace
+                {...item}
+                origin={device.origin}
+                viewers={watching(shelfShell)}
+                menu={profileMenu(shelfShell)}
+              />
+            )
+          : undefined
+      }
     />
   )
   // A page on its way or one that failed has no path of its own: it stands
@@ -173,16 +195,16 @@ function Finder({ children }: { children: ReactNode }) {
     onItsWay: taken,
     framed: (screen: Screen, frame) => framed(pages, screen, frame),
     transient: transient || undefined,
+    nobody: nobodyIn(screen),
     inShell,
     chrome: {
       tabs: tabBar && (
         <PhoneTabs
           still={chrome === 'still'}
           current={tab || 'today'}
+          origin={device.origin}
           items={
-            shelfShell
-              ? navigation(shelfShell)
-              : launchTabs(launching ?? {}, device.online())
+            shelfShell ? navigation(shelfShell) : launchTabs(launching ?? {})
           }
         >
           <OpenTvs openRemote={openRemote} />
@@ -244,7 +266,6 @@ function Finder({ children }: { children: ReactNode }) {
           decline={playbackTerms.decline}
         />
       )}
-      {tabBar && <PhoneHeader onHome={goHome} />}
       <WaysOut value={{ home: leaveUnopened, downloads }}>
         {/* An absolute page ignores the padding that keeps clear of the
          * system bars: this box is already inside it (#3170). */}
@@ -255,6 +276,7 @@ function Finder({ children }: { children: ReactNode }) {
                 path={shownPath}
                 screen={screen}
                 beside={beside}
+                nobody={nobodyIn(screen)}
                 draw={(screen, frame) => framed(pages, screen, frame)}
                 menu={rail && menu}
                 offline={note}
@@ -262,10 +284,13 @@ function Finder({ children }: { children: ReactNode }) {
               />
             </HoldHintContext>
           )}
-          <Routes value={routes}>{children}</Routes>
+          <Routes value={routes}>
+            <UnderPage covered={!!transient && !inShell}>{children}</UnderPage>
+          </Routes>
           {transient && !inShell && <Transient>{transient}</Transient>}
         </View>
       </WaysOut>
+      <Announcements />
       <Questions />
     </Palette>
   )

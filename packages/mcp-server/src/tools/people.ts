@@ -81,7 +81,7 @@ export const historyTool = defineTool({
     `nova para a mais velha pelo dia em que viu, com "não lembro" no fim, ${HISTORY_PAGE_SIZE} por página. Cada vez traz ` +
     'o filme, o título, o dia (ou null), a Fonte, a Nota de 1 a 10, o que ela achou (text, com spoiler), a Reprise e a ' +
     'visibilidade; `next` é o cursor da página seguinte. `counts` diz quanto ela viu: filmes vistos (films), vezes ' +
-    '(viewings) e séries vistas (shows), os mesmos números de `stats` e de `person` view (watched). Sem `person`, o da Pessoa logada, com o que só ela vê; o de outra ' +
+    '(viewings) e séries vistas (shows), os mesmos números de `stats` e de `person` view (watched). Sem `person`, o da Pessoa logada, com o que é privado; o de outra ' +
     'Pessoa só com o que o Perfil dela mostra a quem pergunta. Para registrar uma vez, use `person` com `seen`.',
   input: z.object({
     person: z
@@ -292,7 +292,8 @@ export const householdTool = defineTool({
         'collection_add: disc (DVD, Blu-ray) ou file (arquivo no computador)',
       ),
   }),
-  run: (i) => {
+  run: (i, { tellNewcomers }) => {
+    const told = Effect.tap(() => Effect.sync(() => tellNewcomers?.()))
     switch (i.action) {
       case 'list':
         return asRequestOwner(
@@ -312,7 +313,7 @@ export const householdTool = defineTool({
           ? invalidUsage('create precisa de name')
           : asRequestOwner(
               createHousehold({ name: i.name, members: i.members ?? [] }),
-            )
+            ).pipe(told)
       default: {
         if (i.household === undefined)
           return invalidUsage(`${i.action} precisa de household`)
@@ -336,7 +337,7 @@ export const householdTool = defineTool({
         const input = { household: i.household, person: i.person }
         return asRequestOwner(
           i.action === 'add_member'
-            ? addHouseholdMember(input)
+            ? addHouseholdMember(input).pipe(told)
             : removeHouseholdMember(input),
         )
       }
@@ -596,7 +597,7 @@ const input = z.object({
     .boolean()
     .optional()
     .describe(
-      'seen, edit de Já visto: "só eu", só a própria Pessoa vê esta vez no Diário',
+      'seen, edit de Já visto: "só eu", esta vez não aparece no Perfil dela nem para quem a segue',
     ),
   seenBefore: z
     .boolean()

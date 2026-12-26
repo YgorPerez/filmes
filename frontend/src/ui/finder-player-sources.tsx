@@ -1,37 +1,24 @@
-import { Fragment, useId } from 'react'
+import { useId } from 'react'
+import { detailsOf, type ListedSources } from '@filmes/finder/source-details'
 import {
-  detailsOf,
   sourceGroups,
-  type ListedSources,
-} from '@filmes/finder/source-details'
+  type Listener,
+  type SourceRow,
+} from '@filmes/finder/source-card'
 import { InlineIcon } from './ds/icons'
+import { SourceCardFace } from './source-card-face'
 
-// Opções › Fonte (#2046, map #2041): the Fontes de reprodução by resolution, each with what it is (codec, HDR, size,
-// audio, seeders, provider) and its release name, the one playing checked and the best ranked "recomendada".
-
-/** A release name may break after each dot, not mid-word. */
-const breakable = (release: string) =>
-  release.split('.').map((part, i, parts) => (
-    <Fragment key={i}>
-      {part}
-      {i < parts.length - 1 && (
-        <>
-          .<wbr />
-        </>
-      )}
-    </Fragment>
-  ))
-
-const badge =
-  'rounded-xs border border-line px-1.5 text-caption tabular-nums whitespace-nowrap'
+// Qualidade › Ver todas as fontes (#2046, #3645, #3652): the Fontes de reprodução by resolution, each a card of two lines: the picture and the
+// size, then the languages and the channels. The number, codec, addons and release name are in Detalhes. What a card
+// says is `sourceCard`'s, the same in the app.
 
 function Row({
-  row,
+  row: { next, card },
   name,
   checked,
   choose,
 }: {
-  row: ReturnType<typeof sourceGroups>[number]['rows'][number]
+  row: SourceRow
   name: string
   checked: boolean
   choose: () => void
@@ -41,42 +28,18 @@ function Row({
       <input
         type="radio"
         name={name}
-        value={row.next}
+        value={next}
         checked={checked}
         onChange={choose}
+        aria-label={card.spoken}
         className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
       />
       <InlineIcon
         name="check"
-        className="mt-0.5 size-[18px] shrink-0 opacity-0 peer-checked:opacity-100"
+        className="mt-1 size-[18px] shrink-0 opacity-0 peer-checked:opacity-100"
       />
-      <span className="flex min-w-0 flex-col gap-1">
-        <span className="flex flex-wrap gap-1">
-          {row.badges.map((text) => (
-            <Fragment key={text}>
-              <span className={badge}>{text}</span>{' '}
-            </Fragment>
-          ))}
-        </span>{' '}
-        {row.release && (
-          <span className="line-clamp-2 text-caption wrap-anywhere text-fg-2">
-            {breakable(row.release)}
-          </span>
-        )}{' '}
-        {row.notes.length > 0 && (
-          <span className="text-caption font-semibold">
-            {row.notes.map((note, i) => (
-              <Fragment key={note}>
-                {i > 0 && ' · '}
-                {/* The app's pick wears its light (DESIGN, Two Lights). */}
-                <span className={note === 'recomendada' ? 'text-mark-ink' : ''}>
-                  {note}
-                </span>
-              </Fragment>
-            ))}
-          </span>
-        )}
-      </span>
+      {/* A screen reader hears the card once, in words, from the radio. */}
+      <SourceCardFace card={card} />
     </label>
   )
 }
@@ -84,10 +47,13 @@ function Row({
 /** The list, one group per resolution. */
 export function SourceList({
   source,
+  languages,
   disabled = false,
   choose,
 }: {
   source: ListedSources
+  /** The profile's audio languages, the first wanted first. */
+  languages: Listener['languages']
   disabled?: boolean
   choose: (next: number) => void
 }) {
@@ -96,6 +62,7 @@ export function SourceList({
   const groups = sourceGroups(
     detailsOf(source).filter((file) => available.has(file.next)),
     source.next,
+    { languages, original: source.originalAudio },
   )
   return (
     <div className="flex min-w-0 flex-col gap-4">

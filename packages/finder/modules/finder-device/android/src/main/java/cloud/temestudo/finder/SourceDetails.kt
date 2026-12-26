@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 // What the player says of each Fonte de reprodução (#2056, map #2041): the port of
 // packages/finder/source-details.ts. The resolver sends `sourceDetails` beside the sources'
-// numbers, and Opções › Fonte groups them by resolution, as the web does. Every label is
+// numbers, and Qualidade › Fonte lists them as cards (SourceCard.kt). Every label here is
 // numbered (#2097); PlayLabelsTest reads the web's examples, play-labels-golden.json.
 
 /** A source as the server read it from the addons; only [next] is sure. */
@@ -23,6 +23,12 @@ internal data class SourceDetail(
     val channels: String? = null,
     val addons: List<String> = emptyList(),
     val ambiguousAudio: Boolean = false,
+    /** Nobody named the language: the server assumed English (#3645). */
+    val assumedAudio: Boolean = false,
+    /** A browser plays it as it is; every file here does (`fallbackTiers`). */
+    val selfSufficient: Boolean = false,
+    /** Nothing of the Casa or the device plays it here: no quality is offered for its sake, and it is tried last. */
+    val unplayable: Boolean = false,
     val fileId: String? = null
 ) {
     companion object {
@@ -48,6 +54,9 @@ internal data class SourceDetail(
                 size = item.optLong("size").takeIf { it > 0 },
                 audio = texts("audio"),
                 ambiguousAudio = item.optBoolean("ambiguousAudio"),
+                assumedAudio = item.optBoolean("assumedAudio"),
+                selfSufficient = item.optBoolean("selfSufficient"),
+                unplayable = item.optBoolean("unplayable"),
                 channels = text("channels"),
                 addons = texts("addons"),
                 fileId = text("fileId")
@@ -55,10 +64,6 @@ internal data class SourceDetail(
         }
     }
 }
-
-/** A source as Opções › Fonte lists it: its number and what it is, its release, and `recomendada` / `em reprodução`. */
-internal data class SourceRow(val next: Int, val badges: List<String>, val release: String?, val notes: List<String>)
-internal data class SourceGroup(val label: String, val rows: List<SourceRow>)
 
 private val ADDONS = mapOf("torrentio" to "Torrentio", "mediafusion" to "MediaFusion", "comet" to "Comet", "brazuca" to "Brazuca")
 
@@ -73,7 +78,7 @@ internal fun resolutionLabel(height: Int?) = when {
 /** `Fonte 2`: the number a source keeps in every list and notice. */
 internal fun sourceNumber(next: Int) = "Fonte $next"
 
-private fun sizeLabel(bytes: Long): String {
+internal fun sizeLabel(bytes: Long): String {
     val gb = bytes / 1024.0 / 1024 / 1024
     val (amount, unit) = if (gb >= 1) gb to "GB" else bytes / 1024.0 / 1024 to "MB"
     val format = NumberFormat.getNumberInstance(Locale.forLanguageTag("pt-BR"))
@@ -81,12 +86,7 @@ private fun sizeLabel(bytes: Long): String {
     return format.format(amount) + " " + unit
 }
 
-private fun audioLabel(audio: List<String>, channels: String?): String? {
-    val languages = if (audio.size > 3) "${audio.size} idiomas" else audio.joinToString(" · ") { it.uppercase() }
-    return listOf(languages, channels.orEmpty()).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { null }
-}
-
-private fun providerLabel(detail: SourceDetail): String? =
+internal fun providerLabel(detail: SourceDetail): String? =
     detail.addons.joinToString(" + ") { ADDONS[it] ?: it }.ifEmpty { null }
 
 /**
@@ -128,47 +128,14 @@ internal fun sourceAudioSection(data: JSONObject, choices: List<Int>, active: In
         note = "Em cinza, o Finder ainda precisa procurar uma fonte.".takeIf { all.any { it.unsure } })
 }
 
-/** The languages a source speaks, by name, then its channels: `Inglês e Português 7.1`. */
-internal fun spokenLabel(audio: List<String>, channels: String? = null): String? {
+/** The languages a source speaks, by name: `Inglês e Português`. */
+internal fun spokenLabel(audio: List<String>): String? {
     val names = audio.map(::spokenName).distinct()
     if (names.isEmpty()) return null
-    val joined = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " e " + names.last()
-    return listOfNotNull(joined, channels?.takeIf { it.isNotBlank() }).joinToString(" ")
+    return inOneBreath(names)
 }
 
-/** Detalhes (#2055): the source's number, picture and size, who lists it, its release and its audio by language. */
-internal fun playingDetails(details: JSONArray?, playing: Int): PlayingDetails {
-    val detail = SourceDetail.list(details).firstOrNull { it.next == playing } ?: return PlayingDetails(sourceNumber(playing))
-    val picture = listOfNotNull(sourceNumber(playing), detail.resolution?.let(::resolutionLabel), detail.codec,
-        detail.hdr.joinToString(" · ").ifEmpty { null }, detail.size?.let(::sizeLabel))
-    return PlayingDetails(picture.joinToString(" · "), providerLabel(detail), detail.release,
-        spokenLabel(detail.audio, detail.channels))
-}
-
-private fun badgesOf(detail: SourceDetail): List<String> = listOfNotNull(
-    sourceNumber(detail.next),
-    detail.codec,
-    detail.hdr.joinToString(" · ").ifEmpty { null },
-    detail.size?.let(::sizeLabel),
-    audioLabel(detail.audio, detail.channels),
-    providerLabel(detail)
-)
-
-/** The sources by resolution, the highest first and the unknown last; in a group, the server's rank. */
-internal fun sourceGroups(details: List<SourceDetail>, playing: Int): List<SourceGroup> {
-    val best = details.minOfOrNull { it.next }
-    val sorted = details.sortedWith(compareByDescending<SourceDetail> { it.resolution ?: -1 }.thenBy { it.next })
-    return sorted.groupBy { resolutionLabel(it.resolution) }.map { (label, group) ->
-        SourceGroup(label, group.map { detail ->
-            SourceRow(detail.next, badgesOf(detail), detail.release, listOfNotNull(
-                "recomendada".takeIf { detail.next == best },
-                "em reprodução".takeIf { detail.next == playing }
-            ))
-        })
-    }
-}
-
-/** A source in short, for the row of Opções that opens the list: `Fonte 2 · 1080p · HEVC · 2,8 GB`. */
+/** A source in short: `Fonte 2 · 1080p · HEVC · 2,8 GB`. */
 internal fun sourceSummary(detail: SourceDetail): String = listOfNotNull(sourceNumber(detail.next),
     detail.resolution?.let(::resolutionLabel), detail.codec, detail.hdr.firstOrNull(), detail.size?.let(::sizeLabel))
     .joinToString(" · ")
@@ -177,7 +144,8 @@ internal fun sourceSummary(detail: SourceDetail): String = listOfNotNull(sourceN
 internal fun sourceLabel(detail: SourceDetail): String =
     listOfNotNull(sourceSummary(detail), providerLabel(detail)).joinToString(" · ")
 
-private fun playingDetail(details: JSONArray?, playing: Int) =
+/** What the resolver said of the playing source, else its number. */
+internal fun playingDetail(details: JSONArray?, playing: Int) =
     SourceDetail.list(details).firstOrNull { it.next == playing } ?: SourceDetail(playing)
 
 /** The release name of the playing source, when the resolver said it. */
@@ -198,13 +166,3 @@ internal fun sourceSummary(details: JSONArray?, playing: Int): String? =
 /** The playing source whole, for the notice after a switch; none before one plays. */
 internal fun sourceLabel(details: JSONArray?, playing: Int): String? =
     if (playing <= 0) null else sourceLabel(playingDetail(details, playing))
-
-/** Opções › Fonte (#2056): a heading per resolution, each source with its badges, release and notes; [choose] gets its number. */
-internal fun sourceSection(details: List<SourceDetail>, playing: Int, choose: (Int) -> Unit) = PanelSection("source", "Fonte",
-    sourceGroups(details, playing).flatMap { group ->
-        group.rows.map { row ->
-            // A long release name breaks after its dots, not mid-word.
-            PanelChoice(row.badges.joinToString(" · "), row.next == playing, row.release?.replace(".", ".\u200B"), row.notes, lit = "recomendada",
-                section = group.label) { choose(row.next) }
-        }
-    })

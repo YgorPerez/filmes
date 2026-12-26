@@ -14,7 +14,7 @@ import {
   withoutHouseholdLogin,
 } from '../../households/Household.ts'
 import { zipStored } from '../../imports/zip.ts'
-import { AccountAccess, Run } from '../../runtime/Run.ts'
+import { AccountAccess, ownSignIn, Run } from '../../runtime/Run.ts'
 import type { EngineServices } from '../../runtime/Engine.ts'
 import { engineError, type EngineError } from '../../runtime/EngineError.ts'
 import type { SqliteError } from '../../sqlite/Sqlite.ts'
@@ -306,6 +306,8 @@ export const exportMyData = (
   input: MyDataInput,
 ): Effect.Effect<MyData, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
+    // The Conta is the input's: whoever opened her profile may not name it.
+    yield* ownSignIn
     const found = yield* findAccount(input.account)
     if (found === null)
       return yield* engineError('invalid_usage', 'Conta desconhecida')

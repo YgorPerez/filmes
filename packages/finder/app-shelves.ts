@@ -55,15 +55,16 @@ export const newerHome = newerShelves({
 })
 
 /** Her shelves, or the group's, remembered for the next time she picks them.
- * `asOwn` says that Início opens now, and whether as her own Conta. */
+ * `asOwn` says that Início opens now, and whether as her own Conta;
+ * `live`, that only the server's answer will do, and no copy kept here. */
 export async function shelfFor(
   viewers: Profile[],
   chooser: Profile,
-  asOwn?: boolean,
+  { asOwn, live }: { asOwn?: boolean; live?: boolean } = {},
 ) {
   newerHome.pick()
   const [shelf] = await Promise.all([
-    newerHome.read(viewers, chooser),
+    newerHome.read(viewers, chooser, live),
     sessionsReady(
       homeSessions,
       chooser.person,

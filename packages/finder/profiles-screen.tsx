@@ -48,7 +48,7 @@ export const ProfilesPage = memo(function ProfilesPage({
       origin={device.origin}
       profiles={screen.profiles}
       last={screen.last}
-      pinProfile={'pinProfile' in screen ? screen.pinProfile : undefined}
+      group={'group' in screen && screen.group}
       editing={device.editingForm}
       cancelTarget={target ? forgetTarget : undefined}
       choose={(viewers, chooser) => {
@@ -68,7 +68,7 @@ export const ProfilesPage = memo(function ProfilesPage({
             chooser,
             profiles: screen.profiles,
           })
-          void openViewers(screen, viewers, chooser).then(
+          void openViewers(screen, viewers, chooser, { shown: true }).then(
             ({ shelf }) =>
               setScreen((current) =>
                 current.kind === 'shelf' && current.viewers === viewers
@@ -82,12 +82,9 @@ export const ProfilesPage = memo(function ProfilesPage({
         void open(
           async (isCurrent) => {
             if (!target)
-              return openViewers(
-                screen,
-                viewers,
-                chooser,
-                verifiedPerson === chooser.person,
-              )
+              return openViewers(screen, viewers, chooser, {
+                asOwn: verifiedPerson === chooser.person,
+              })
             void client
               .remember(
                 screen.household,

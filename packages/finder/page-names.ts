@@ -1,4 +1,5 @@
 import type { SocialRoute } from './social-parts'
+import { TO_WATCH } from './to-watch-words.ts'
 
 /** What a page is called on the way back to it ("‹ Amigos"). */
 export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
@@ -15,6 +16,7 @@ export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
   lists: 'Listas',
   favorites: 'Favoritos',
   people: 'Adicionar amigos',
+  toWatch: TO_WATCH.title,
 }
 
 /** Where Voltar goes from the top page of `stack`: the page under it, or

@@ -10,7 +10,7 @@ import {
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
 import { childAgeOn } from '../people/Person.ts'
 import { readPersonBySlug } from '../people/people.ts'
-import { AccountAccess, Run } from '../runtime/Run.ts'
+import { accountBehind, Run } from '../runtime/Run.ts'
 import {
   engineError,
   type EngineError,
@@ -115,7 +115,7 @@ const sameToken = (a: string, b: string) =>
 
 /** Who makes or accepts one: an adult, by her own Conta. */
 const adult = Effect.gen(function* () {
-  const access = yield* AccountAccess
+  const access = yield* accountBehind
   if (access === null)
     return yield* engineError(
       'invalid_usage',

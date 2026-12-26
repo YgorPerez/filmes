@@ -1,4 +1,4 @@
-import { onAccessChange } from './access-changes'
+import { onAccessChange, onNewcomer } from './access-changes'
 import { expect, test, vi, onTestFinished } from 'vite-plus/test'
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
@@ -269,7 +269,10 @@ test('Casa administration writes as the approving member, with no profile or acc
       expect.objectContaining({ person: 'iara' }),
     ]),
   })
+  let told = 0
+  onNewcomer(() => told++)
   await change({ action: 'por', person: 'iara' })
+  expect(told).toBe(1)
   await change({ action: 'disconnect', device: other.id })
   expect((await api('perfis', other.deviceToken)).status).toBe(401)
   await change({ action: 'servicos', services: ['8'] })

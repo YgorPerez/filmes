@@ -60,12 +60,24 @@ export function authorize<Owner extends object>(
 }
 // Storybook loads the form helpers without Start's server transform. Resolve
 // the account and environment only when a server handler needs them.
+/** The login and the site's origin, strict (#3676): it fails in a profile
+ * someone else opened. An ordinary form asks `actingIdentity`. */
 export async function identity(request: Request) {
   const [{ currentOwner }, { serverEnv }] = await Promise.all([
     import('./owners'),
     import('./server-env'),
   ])
   return { owner: await currentOwner(request), origin: serverEnv().APP_ORIGIN }
+}
+
+/** As `identity`, for a form of an ordinary page (#3676): the Pessoa whose
+ * profile is in use, also when someone else opened it. */
+export async function actingIdentity(request: Request) {
+  const [{ currentActor }, { serverEnv }] = await Promise.all([
+    import('./owners'),
+    import('./server-env'),
+  ])
+  return { owner: await currentActor(request), origin: serverEnv().APP_ORIGIN }
 }
 
 const BROKEN = new Set(['outdated_database', 'missing_database', 'internal'])

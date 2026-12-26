@@ -17,9 +17,9 @@ export const Route = createFileRoute('/entrar')({
   }),
   loaderDeps: ({ search }) => ({ voltar: search.voltar }),
   // A Dono already logged in has nothing to do here: she goes on to the
-  // page she came for.
+  // page she came for. On a Casa's browser nobody is, whoever's profile is open.
   beforeLoad: ({ context, search }) => {
-    if (context.owner)
+    if (context.owner && !context.owner.casa)
       throw search.voltar
         ? redirect({ href: search.voltar })
         : redirect({ to: '/' })

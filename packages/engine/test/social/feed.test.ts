@@ -20,6 +20,7 @@ import {
   profileWatched,
   publicComments,
   publicProfile,
+  hasAccount,
   recommendSession,
   recordFeedback,
   reloadData,
@@ -981,6 +982,17 @@ describe('profile', () => {
           fixture.run(publicProfile({ handle, viewer: 'ana' }), {}, ana.as),
         ),
       ).toBe('not_found')
+  })
+
+  test('her follows open to herself also without a Conta, so only `hasAccount` tells', async () => {
+    const fixture = useFixture()
+    await signUp(fixture, 'ana', 'Ana')
+
+    expect(await fixture.ok(hasAccount('ana'))).toBe(true)
+    expect(await fixture.ok(hasAccount('bruno'))).toBe(false)
+    expect(
+      await fixture.ok(following({ handle: 'bruno', viewer: 'bruno' })),
+    ).toMatchObject({ total: 0 })
   })
 
   test('only her own Conta turns it on or off, not a keeper', async () => {

@@ -104,27 +104,21 @@ it('each player names its own play, the same in all it asks, with the quality it
   expect(first!.pickedQuality).toBe(false)
 })
 
-const atLimit = (maxResolution: 0 | 2160): FilmPlayerProps => ({
-  ...film,
-  profile: { ...film.profile, maxResolution },
-})
-
-it('"Até 4K" is her choice also when the profile allows no more than that (#3359)', async () => {
-  const { result: player } = renderHook(() =>
-    usePlayer(atLimit(2160), () => {}),
-  )
+it('what a play goes on to ask keeps the quality she picked, beside her ceiling (#3652)', async () => {
+  const props: FilmPlayerProps = {
+    ...film,
+    profile: { ...film.profile, maxResolution: 2160 },
+  }
+  const { result: player } = renderHook(() => usePlayer(props, () => {}))
   await act(() => player.current.play(0))
   expect(asked.at(-1)).toMatchObject({ maxResolution: 2160 })
-  expect(asked.at(-1)!.pickedQuality).toBe(false)
+  expect(asked.at(-1)).not.toHaveProperty('exactQuality')
   await act(() => player.current.chooseQuality(1080))
-  expect(asked.at(-1)).toMatchObject({ maxResolution: 1080 })
-  expect(asked.at(-1)!.pickedQuality).toBe(false)
-  await act(() => player.current.chooseQuality(2160))
-  const picked = asked.at(-1)!
-  expect(picked).toMatchObject({ maxResolution: 2160, pickedQuality: true })
-  // What it goes on to ask keeps her choice: another file, or one she picks.
+  const picked = { maxResolution: 2160, exactQuality: 1080, anyAudio: true }
+  expect(asked.at(-1)).toMatchObject(picked)
+  // Another file, or one she picks.
   await act(() => player.current.play(1, true))
-  expect(asked.at(-1)).toMatchObject({ pickedQuality: true })
-  await act(() => player.current.chooseQuality(0))
-  expect(asked.at(-1)!.pickedQuality).toBe(false)
+  expect(asked.at(-1)).toMatchObject(picked)
+  await act(() => player.current.chooseQuality())
+  expect(asked.at(-1)).not.toHaveProperty('exactQuality')
 })

@@ -45,6 +45,20 @@ describe('household', () => {
   })
 })
 
+test('putting someone in a Casa asks for her Aviso, and only what went through does (#3671)', async () => {
+  let asked = 0
+  const c = await connect(useFixture(), 'bruno', undefined, {
+    tellNewcomers: () => void asked++,
+  })
+  const add = { action: 'add_member', household: 'casa-do-bruno' }
+  await c.ok('household', { ...add, person: 'vera' })
+  assert.equal(asked, 1)
+  await c.error('household', { ...add, person: 'ninguem' })
+  assert.equal(asked, 1)
+  await c.ok('household', { action: 'create', name: 'Praia' })
+  assert.equal(asked, 2)
+})
+
 describe('household shared access', () => {
   // Only the site, with her own Conta, gives them back (#3205).
   test('no tool gives the password of the Casa or its link, not even to her Dono', async () => {

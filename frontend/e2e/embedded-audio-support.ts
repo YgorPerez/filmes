@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
 import { BOX_PER_SECOND, BOX_SECONDS, LEFT, RIGHT } from './hdr-clip'
-import { shownSubtitle } from './playback-support'
+import { shownSubtitle, openPlayerPanel } from './playback-support'
 import { expect, reactHydrated } from './support'
 
 // A film whose file has tracks the page reads itself, and what the speaker
@@ -185,8 +185,7 @@ export async function pauseAt(video: Locator, time: number, subtitle: boolean) {
 
 export async function audioGroup(page: Page) {
   const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
-  if (!(await panel.isVisible()))
-    await page.getByRole('button', { name: 'Voz', exact: true }).click()
+  if (!(await panel.isVisible())) await openPlayerPanel(page, 'Voz')
   return panel.getByRole('group', { name: 'Voz', exact: true })
 }
 

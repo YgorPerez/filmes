@@ -124,7 +124,7 @@ export function FilePicker({
         </label>
       )}
       <label
-        className={`flex min-h-[64px] cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-fg hover:border-fg ${
+        className={`flex min-h-16 cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-fg hover:border-fg ${
           problem
             ? 'border-2 border-fg'
             : 'border-(length:--border-width-stroke) border-line-strong'

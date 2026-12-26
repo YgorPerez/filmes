@@ -1,7 +1,8 @@
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
-import { cachedBackdrops, seasonDetails } from '../catalog/same-work.ts'
+import { cachedBackdrops } from '../catalog/same-work.ts'
+import { labelOfEpisode, seasonWithNames } from '../catalog/episode-names.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -53,9 +54,10 @@ import {
 } from '../recommendation/shelves.ts'
 import { releases } from '../catalog/availability.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
-import { engineError, Environment } from '../runtime/EngineError.ts'
+import { dayThere, engineError, Environment } from '../runtime/EngineError.ts'
 import {
   AccountAccess,
+  ownSignIn,
   Owner,
   requestToday,
   Run,
@@ -98,6 +100,7 @@ import { offered } from '../stats/reports.ts'
 import {
   type Household,
   isBrowserRemote,
+  membershipOf,
   type RemoteGrant,
   type TvGrant,
   readHouseholds,
@@ -107,7 +110,17 @@ import {
   writeHousehold,
 } from './Household.ts'
 import { linked } from './household-link.ts'
-import { change, readHousehold, requester, visible } from './households.ts'
+import { checkPin, invalidPin } from './pin-limit.ts'
+import { PIN_PROOF_MS, pinSalt } from './pin-salt.ts'
+import {
+  change,
+  changeSettings,
+  reader,
+  readHousehold,
+  requester,
+  visible,
+  visibleSettings,
+} from './households.ts'
 import { playingCredentialOf } from './platform-keys.ts'
 import {
   playbackTermsOf,
@@ -244,7 +257,7 @@ export function pairedDevices(h: Household, today?: string) {
 
 export const householdTvs = Effect.fnUntraced(function* (household: string) {
   yield* signedIn
-  const h = yield* visible(household, yield* requester)
+  const h = yield* visibleSettings(household, yield* requester)
   return pairedDevices(h, yield* requestToday)
 })
 
@@ -312,6 +325,7 @@ export const pairTv = Effect.fnUntraced(function* (
   target = false,
   installation?: string,
 ) {
+  yield* ownSignIn
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
@@ -324,7 +338,7 @@ export const revokeTv = Effect.fnUntraced(function* (
   id: string,
 ) {
   yield* signedIn
-  yield* change(household, 'revoke TV', (h) => removeGrant(h, id))
+  yield* changeSettings(household, 'revoke TV', (h) => removeGrant(h, id))
 })
 
 /** Limpar (#3204): disconnects the devices she was shown, but for one used
@@ -335,7 +349,7 @@ export const disconnectUnused = Effect.fnUntraced(function* (
 ) {
   yield* signedIn
   const today = yield* requestToday
-  return yield* change(household, 'disconnect unused devices', (h) =>
+  return yield* changeSettings(household, 'disconnect unused devices', (h) =>
     Effect.gen(function* () {
       const grants = tvGrants(h)
       const before = grants.size
@@ -375,7 +389,7 @@ const paired = Effect.fnUntraced(function* (token: string) {
   }
 })
 
-const currentMembers = Effect.fnUntraced(function* (h: Household) {
+export const currentMembers = Effect.fnUntraced(function* (h: Household) {
   const people = new Map((yield* readPeople).map((p) => [p.slug, p]))
   return h.members.flatMap((slug) => people.get(slug) ?? [])
 })
@@ -540,7 +554,8 @@ export const forgetRemote = (token: string, remote: string) =>
   })
 
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
-  const { h, all, locked, id, target, deviceName } = yield* paired(token)
+  const known = yield* paired(token)
+  const { h, all, id, target, deviceName } = known
   // The Termos de reprodução (#2611): the device asks a profile in `pending` before its first play.
   const terms = yield* playbackTermsOf(
     h.slug,
@@ -550,7 +565,7 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
     id,
     target,
     ...(deviceName && { deviceName }),
-    ...profileList(h, all, locked, yield* requestToday, id),
+    ...profileList(known, yield* requestToday, id),
     playback: terms !== null,
     ...(terms?.pending.length && { playbackTerms: terms }),
   }
@@ -568,6 +583,7 @@ export const setHouseholdLogin = Effect.fnUntraced(function* (
     password.length > 128
   )
     return yield* loginDenied()
+  yield* ownSignIn
   yield* visible(household, yield* requester)
   const id = identifierHash(identifier)
   const salt = newSalt()
@@ -620,7 +636,11 @@ export const signInHousehold = Effect.fnUntraced(function* (
   }
 })
 
-const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
+/** The Casa a browser or device entered by its password or link, while that
+ * password is still the one; it fails with `household_access_ended`. */
+export const sharedHousehold = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+) {
   const h = yield* readHouseholdFile(access.household)
   if (!h || !access.revision || login(h)?.salt !== access.revision)
     return yield* engineError(
@@ -670,42 +690,44 @@ export const sharedProfiles = Effect.fnUntraced(function* (
   proofs: string[] = [],
 ) {
   const h = yield* sharedHousehold(access)
-  const { all, locked } = yield* roster(h, access.session, proofs)
-  return profileList(h, all, locked, yield* requestToday)
+  const known = yield* roster(h, access.session, proofs)
+  return profileList(known, yield* requestToday)
 })
 
-function membershipOf(h: Household, person: string) {
-  const value = h.rest.get('membership_' + person)
-  return typeof value === 'string' ? value : ''
-}
+type Roster = Effect.Success<ReturnType<typeof roster>>
+
+/** A profile as every picker and menu draws it. */
+export const faceOf = (member: Person, today: string) => ({
+  person: member.slug,
+  name: member.name,
+  avatar: {
+    initial: member.name.slice(0, 1).toUpperCase(),
+    color: personColors([member.slug]).get(member.slug),
+    // Her Avatar from the gallery (#1951); without it, the initial.
+    ...(member.avatar !== undefined && { id: member.avatar }),
+  },
+  // "Infantil" on the picker, and what the Finder shows her (#1957).
+  ...childOf(member, today),
+})
 
 function profileList(
-  h: Household,
-  members: readonly Person[],
-  locked: Map<string, string>,
+  { h, all, locked, pins }: Pick<Roster, 'h' | 'all' | 'locked' | 'pins'>,
   today: string,
   device?: string,
 ) {
-  const colors = personColors(h.members)
   return {
     household: h.slug,
     name: h.name,
-    profiles: members.map((member) => ({
+    profiles: all.map((member) => ({
+      // Asked again at each change to her, also while she is unlocked in a
+      // group (#3674).
+      ...(pins.has(member.slug) && { pin: true }),
       ...(locked.has(member.slug) && {
         locked: true,
         ...(device && { recovery: localKey(device, locked.get(member.slug)!) }),
       }),
-      person: member.slug,
       membership: membershipOf(h, member.slug),
-      name: member.name,
-      avatar: {
-        initial: member.name.slice(0, 1).toUpperCase(),
-        color: colors.get(member.slug),
-        // Her Avatar from the gallery (#1951); without it, the initial.
-        ...(member.avatar !== undefined && { id: member.avatar }),
-      },
-      // "Infantil" on the picker, and what the Finder shows her (#1957).
-      ...childOf(member, today),
+      ...faceOf(member, today),
       // Her audio and subtitle choices (#1811); the TV picks the tracks.
       playbackProfile: member.audioProfile ?? DEFAULT_AUDIO_PROFILE,
     })),
@@ -900,6 +922,14 @@ export const unambiguousEpisodes = (episodes: readonly EpisodeJson[]) => {
 }
 
 type Position = NonNullable<Person['playbackPositions']>[number]
+/** Where she stopped; `day` for a series known by her episodes alone. */
+type Stop = Position & { day?: string }
+
+/** When she stopped, as text that sorts: the day, then the instant. */
+const stoppedOn = ({ at, day }: Stop) =>
+  at === undefined
+    ? {}
+    : { stopped: { day: day ?? dayThere(at), at: day ? 0 : at } }
 
 const yearAndRuntime = Effect.fnUntraced(function* (
   db: Connection,
@@ -932,7 +962,7 @@ function cardProgress(p: Position, row: Row | undefined) {
 const addWatchedShows = Effect.fnUntraced(function* (
   person: Person,
   household: string,
-  positions: Position[],
+  positions: Stop[],
 ) {
   const { shows } = yield* episodeProgress({ person: person.slug })
   const { same } = yield* otherReleases
@@ -946,6 +976,7 @@ const addWatchedShows = Effect.fnUntraced(function* (
       position: 0,
       revision: 0,
       at: Date.parse(show.date),
+      day: show.date,
     })
   }
   positions.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
@@ -975,6 +1006,8 @@ interface Unfinished {
   dismissed?: boolean
   kind?: 'show'
   episode?: EpisodeJson & { code: string }
+  /** The last time she played it, or marked an episode: `at` is 0 where only the day is known. */
+  stopped?: { day: string; at: number }
 }
 
 const unfinished = Effect.fnUntraced(function* (
@@ -991,7 +1024,9 @@ const unfinished = Effect.fnUntraced(function* (
   const playing = new Map(
     paused.toReversed().map((p) => [shown(p.film), p.film]),
   )
-  const positions = paused.filter((p) => playing.get(shown(p.film)) === p.film)
+  const positions: Stop[] = paused.filter(
+    (p) => playing.get(shown(p.film)) === p.film,
+  )
   if (finderHousehold)
     yield* addWatchedShows(person, finderHousehold, positions)
   if (!positions.length) return []
@@ -1014,7 +1049,10 @@ const unfinished = Effect.fnUntraced(function* (
           title,
           position,
           household,
-          ...(finderHousehold && cardProgress(p, byId.get(id))),
+          ...(finderHousehold && {
+            ...cardProgress(p, byId.get(id)),
+            ...stoppedOn(p),
+          }),
         }
         if (!p.episode) return [card]
         const list = unambiguousEpisodes(read(id))
@@ -1034,14 +1072,33 @@ const unfinished = Effect.fnUntraced(function* (
   )
 })
 
-/** Her Continuar assistindo on the signed-in home (#2027): what the
- * Finder's home lists in each Casa she is in (`finderProgress`), the Casa
- * she played in last first, each title once. */
-export const unfinishedFilms = Effect.fnUntraced(function* (
+/** What she stopped in the middle of in the Casa, within what the youngest child of `attendees` may see. */
+const startedIn = Effect.fnUntraced(function* (
+  viewer: Person,
+  household: string,
+  available?: Availability,
+  attendees: ReadonlyArray<string> = [viewer.slug],
+) {
+  return yield* forChildren(
+    attendees,
+    yield* unfinished(viewer, new Set([household]), available, household),
+  )
+})
+
+const withTiles = Effect.fnUntraced(function* (entries: readonly Unfinished[]) {
+  const tiles = yield* filmTileMeta(entries.map((e) => e.id))
+  return entries.map((entry) => {
+    const { stopped: _, ...shown } = entry
+    return { ...shown, poster: tiles.find((t) => t.id === entry.id)?.poster }
+  })
+})
+
+/** What she stopped in the middle of in each Casa she is in, the Casa she
+ * played in last first, each title once. */
+const startedEverywhere = Effect.fnUntraced(function* (
+  person: Person,
   available?: Availability,
 ) {
-  yield* signedIn
-  const person = yield* requester
   const played = (person.playbackPositions ?? [])
     .toSorted((a, b) => (b.at ?? 0) - (a.at ?? 0))
     .map((p) => p.household)
@@ -1049,15 +1106,20 @@ export const unfinishedFilms = Effect.fnUntraced(function* (
     .filter((h) => h.members.includes(person.slug))
     .map((h) => h.slug)
     .toSorted((a, b) => rankOf(played, a) - rankOf(played, b))
-  const seen = new Set<string>()
-  const entries = []
+  const entries = new Map<string, Unfinished>()
   for (const slug of houses)
-    for (const entry of yield* finderProgress(person, slug, available))
-      if (!seen.has(entry.id)) {
-        seen.add(entry.id)
-        entries.push(entry)
-      }
-  return entries
+    for (const entry of yield* startedIn(person, slug, available))
+      if (!entries.has(entry.id)) entries.set(entry.id, entry)
+  return [...entries.values()]
+})
+
+/** Her Continuar assistindo on the signed-in home (#2027): what the
+ * Finder's home lists in each Casa she is in. */
+export const unfinishedFilms = Effect.fnUntraced(function* (
+  available?: Availability,
+) {
+  yield* signedIn
+  return yield* withTiles(yield* startedEverywhere(yield* reader, available))
 })
 
 const rankOf = (order: readonly string[], slug: string) => {
@@ -1069,17 +1131,40 @@ const finderProgress = Effect.fnUntraced(function* (
   viewer: Person,
   household: string,
   available?: Availability,
-  attendees: ReadonlyArray<string> = [viewer.slug],
+  attendees?: ReadonlyArray<string>,
 ) {
-  const entries = yield* forChildren(
-    attendees,
-    yield* unfinished(viewer, new Set([household]), available, household),
+  return yield* withTiles(
+    yield* startedIn(viewer, household, available, attendees),
   )
-  const tiles = yield* filmTileMeta(entries.map((e) => e.id))
-  return entries.map((entry) => ({
-    ...entry,
-    poster: tiles.find((t) => t.id === entry.id)?.poster,
-  }))
+})
+
+/** Whose titles a device or the Casa's browser asks for: a profile of the
+ * Casa and, in a group, who is with her (`attendees`). */
+export interface ProfileAsked {
+  readonly access: GroupAccess
+  readonly person: string
+  readonly attendees?: readonly string[]
+}
+
+/** The Pessoa who asks and what she stopped in the middle of: the one whose
+ * profile is in use (`reader`) in all her Casas, or a profile in the Casa of its access. */
+export const startedTitles = Effect.fnUntraced(function* (
+  profile: ProfileAsked | null,
+  available?: Availability,
+) {
+  if (profile === null) {
+    yield* signedIn
+    const viewer = yield* reader
+    const started = yield* startedEverywhere(viewer, available)
+    return { viewer, attendees: [viewer.slug], started }
+  }
+  const { access, person, attendees = [person] } = profile
+  const { h, members } = yield* playbackGroup(access, [person], '')
+  if (!attendees.includes(person) || !includesAll(members, attendees))
+    return yield* invalid()
+  const viewer = members.find((m) => m.slug === person)!
+  const started = yield* startedIn(viewer, h.slug, available, attendees)
+  return { viewer, attendees, started }
 })
 
 export const sharedProgress = Effect.fnUntraced(function* (
@@ -1142,8 +1227,8 @@ export const sharedShelves = Effect.fnUntraced(function* (
 ) {
   const h = yield* sharedHousehold(access)
   const members = yield* currentMembers(h)
-  if ((yield* lockedProfiles(members, access.session, [unlock])).has(person))
-    return yield* invalidPin()
+  const { locked } = yield* lockedProfiles(members, access.session, [unlock])
+  if (locked.has(person)) return yield* invalidPin()
   return yield* memberShelves(h, members, person, available, attendees)
 })
 
@@ -1431,9 +1516,9 @@ const roster = Effect.fnUntraced(function* (
   proofs: string[],
 ) {
   const all = yield* currentMembers(h)
-  const locked = yield* lockedProfiles(all, binding, proofs)
+  const { locked, pins } = yield* lockedProfiles(all, binding, proofs)
   const members = all.filter((p) => !locked.has(p.slug))
-  return { h, all, locked, members }
+  return { h, all, locked, pins, members }
 })
 
 export const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
@@ -1601,7 +1686,7 @@ const playbackGroup = Effect.fnUntraced(function* (
     return group
   }
   yield* signedIn
-  const owner = yield* requester
+  const owner = yield* reader
   const h = yield* visible(access.household, owner)
   if (!includesAll([owner], attendees)) return yield* denied()
   return { h, members: [owner] }
@@ -1773,7 +1858,7 @@ export const tvPosition = Effect.fnUntraced(function* (
  * poster shows one. */
 export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
   yield* signedIn
-  const person = yield* requester
+  const person = yield* reader
   // Saves are prepended. A newer zero must hide an older pause too.
   const latest = new Map<string, Position>()
   for (const point of person.playbackPositions ?? []) {
@@ -1824,7 +1909,7 @@ const recordEpisode = Effect.fnUntraced(function* (
   if (!item) return null
   const showLabel = yield* targetLabel(db, show)
   date ??= yield* requestToday
-  const episodeLabel = item.code + ' ' + item.title
+  const episodeLabel = labelOfEpisode(item)
   const { episode } = item
   const line = { date, show, showLabel, episode, episodeLabel, rating }
   let added = false
@@ -1872,22 +1957,11 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   show: string,
   season: number,
 ) {
+  // First the names, which the list then has.
+  const { details, failure } = yield* seasonWithNames(show, season)
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
-  const { details, broke } = yield* seasonDetails(show, season, episodes).pipe(
-    Effect.map((read) => ({ details: read, broke: undefined })),
-    Effect.catch((error) =>
-      Effect.succeed({
-        details: undefined,
-        broke: 'code' in error ? error.code : error._tag,
-      }),
-    ),
-  )
-  // A source that did not answer breaks nothing here: the request says it.
-  const failure = (yield* (yield* Run).failure) ?? broke
-  // The kind alone: the season keeps the Catálogo's titles.
-  if (failure) yield* Effect.logWarning(`season details: ${failure}`)
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
       'SELECT id, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
@@ -1903,9 +1977,9 @@ export const seasonPreviews = Effect.fnUntraced(function* (
     /** Something of it did not come, and may at another try. */
     ...(failure && { sourceFailed: true }),
     episodes: episodes.map((item) => ({
+      ...(item.number === null ? undefined : details?.get(item.number)),
       ...item,
       runtime: runtimes.get(item.episode) ?? null,
-      ...(item.number === null ? undefined : details?.get(item.number)),
     })),
   }
 })
@@ -1927,13 +2001,11 @@ export const tvTitles = Effect.fnUntraced(function* (
   return kept.map((title) => title.id)
 })
 
-const invalidPin = () =>
-  engineError('invalid_usage', 'Confira o PIN do perfil.', 'profile_locked')
-
 export const setProfilePin = Effect.fnUntraced(function* (
   person: string,
   pin: string | null,
 ) {
+  yield* ownSignIn
   const access = yield* AccountAccess
   if (!access?.people.has(person) || (pin !== null && !/^\d{4}$/.test(pin)))
     return yield* invalidPin()
@@ -1967,18 +2039,21 @@ const localKey = (id: string, salt: string) => `local.${id}.${mac(salt, id)}`
 const proof = (binding: string, salt: string, expires: string) =>
   mac(pinKey, JSON.stringify([binding, salt, expires]))
 
-const lockedProfiles = Effect.fnUntraced(function* (
+/** Of `members`, who has a PIN and who is still locked to `binding` with
+ * those `proofs`. */
+export const lockedProfiles = Effect.fnUntraced(function* (
   members: readonly Person[],
   binding: string,
   proofs: string[],
 ) {
   const now = yield* Clock.currentTimeMillis
   return yield* readAccounts((db) => {
-    const lookup = db.prepare('SELECT salt FROM profile_pins WHERE person = ?')
     const locked = new Map<string, string>()
+    const pins = new Set<string>()
     for (const { slug } of members) {
-      const salt = lookup.get(slug)?.salt
-      if (typeof salt !== 'string') continue
+      const salt = pinSalt(db, slug)
+      if (salt === null) continue
+      pins.add(slug)
       const unlocked = proofs.some((value) => {
         const expires = value.slice(0, 13)
         return (
@@ -1987,7 +2062,7 @@ const lockedProfiles = Effect.fnUntraced(function* (
       })
       if (!unlocked) locked.set(slug, salt)
     }
-    return locked
+    return { locked, pins }
   })
 })
 
@@ -2007,22 +2082,18 @@ export const unlockProfile = Effect.fnUntraced(function* (
         : yield* currentMembers(yield* sharedHousehold(access))
     if (!includesAll(members, [person])) return yield* invalidPin()
   }
-  const sql = 'SELECT salt,verifier FROM profile_pins WHERE person = ?'
-  const row = yield* readAccounts((db) => db.prepare(sql).get(person))
-  if (typeof row?.salt !== 'string' || typeof row.verifier !== 'string')
-    return yield* invalidPin()
-  if (device && access !== localKey(device, row.salt))
-    return yield* invalidPin()
-  const actual = yield* derive(pin, row.salt)
-  if (!crypto.timingSafeEqual(actual, Buffer.from(row.verifier, 'hex')))
-    return yield* invalidPin()
+  const salt = yield* checkPin(
+    person,
+    pin,
+    (salt) => !device || access === localKey(device, salt),
+  )
   if (device) return { unlock: '' }
-  const expires = String((yield* Clock.currentTimeMillis) + 6 * 60 * 60 * 1000)
+  const expires = String((yield* Clock.currentTimeMillis) + PIN_PROOF_MS)
   const binding =
     typeof access === 'string'
       ? access.split('.').slice(0, 2).join('.')
       : access.session
-  return { unlock: expires + proof(binding, row.salt, expires) }
+  return { unlock: expires + proof(binding, salt, expires) }
 })
 
 type CastEntry = { film: string; title: string; item?: EpisodeJson }

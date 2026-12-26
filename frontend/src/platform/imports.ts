@@ -82,6 +82,7 @@ import {
   type Mutation,
   type Result,
   authorize,
+  actingIdentity,
   identity,
   isResult,
   destination,
@@ -184,12 +185,10 @@ export async function traktLink(
   const env = serverEnv(variables)
   if (!env.FILMES_TRAKT_CLIENT_ID) return { available: false, connected: false }
   const options = traktOptions(env)
-  const identity = options && (await peopleDirectory(appEngine()).bySlug(slug))
+  const found = options && (await peopleDirectory(appEngine()).bySlug(slug))
   return {
     available: true,
-    connected: Boolean(
-      options && identity && new Trakt(options).connected(identity),
-    ),
+    connected: Boolean(options && found && new Trakt(options).connected(found)),
   }
 }
 
@@ -996,14 +995,19 @@ const exportLists = async (person: string) => {
 }
 
 /** The page with what it needs of Trakt (#269): whether the server reads
- * it, and whether she connected hers; on her own page, her Listas. */
-export const appImportsPage = async (person: string, viewer: string) => {
-  const page = await importsPage(person, viewer, appImports())
+ * it, and whether she connected hers; on her own page, her Listas to take
+ * away. */
+export const appImportsPage = async (person: string, viewer: Owner) => {
+  const page = await importsPage(person, viewer.person, appImports())
   return page && page !== 'unknown'
     ? {
         ...page,
-        traktLink: await traktLink(page.person),
-        ...(page.own && { lists: await exportLists(page.person) }),
+        // Her Trakt and her files take her own sign-in (#3677).
+        traktLink: viewer.borrowed
+          ? { available: false, connected: false }
+          : await traktLink(page.person),
+        ...(page.own &&
+          !viewer.borrowed && { lists: await exportLists(page.person) }),
       }
     : page
 }
@@ -1014,12 +1018,12 @@ export const appCsvPreview = (request: CsvPreviewRequest) =>
   csvPreview(request, appImports())
 
 export const serveImportAction = async (request: Mutation, person: string) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return importAction(request, person, owner, appImports(), origin)
 }
 
 export const serveQueueAction = async (request: QueueActionCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return queueAction(request, owner, appImports(), origin)
 }
 
@@ -1044,7 +1048,7 @@ export const appRatingsOf = (
 
 /** Pronto's route for the app: the logged-in Dono, the process's engine. */
 export const serveRate = async (request: RateCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return rateAction(request, owner, appRatings(), origin)
 }
 

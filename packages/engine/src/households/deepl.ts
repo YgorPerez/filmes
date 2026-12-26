@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { readAccounts, writeAccounts } from '../data/DataStore.ts'
 import { engineError, Today } from '../runtime/EngineError.ts'
-import { requester, visible } from './households.ts'
+import { requester, visibleSettings } from './households.ts'
 import { seal, sealedOf, sealingKey, unseal } from './sealed.ts'
 
 // A Casa's DeepL Free key (#1944, map #1932): the server translates a
@@ -36,7 +36,7 @@ export const readHouseholdDeepl = Effect.fnUntraced(function* (input: {
   readonly household: string
 }) {
   const dono = yield* requester
-  yield* visible(input.household, dono)
+  yield* visibleSettings(input.household, dono)
   const found = yield* readAccounts((db) => row(db, input.household))
   return found === null
     ? null
@@ -51,7 +51,7 @@ export const setHouseholdDeepl = Effect.fnUntraced(function* (input: {
   readonly key: string
 }) {
   const dono = yield* requester
-  yield* visible(input.household, dono)
+  yield* visibleSettings(input.household, dono)
   const clear = input.key.trim()
   if (clear.length === 0 || clear.length > KEY_MAX || /\s/.test(clear))
     return yield* engineError('invalid_usage', 'a chave do DeepL é inválida')
@@ -75,7 +75,7 @@ export const setHouseholdDeepl = Effect.fnUntraced(function* (input: {
         sealed.ciphertext,
       )
     },
-    visible(input.household, dono),
+    visibleSettings(input.household, dono),
   )
   return { configuredOn } satisfies HouseholdDeeplStatus
 })
@@ -90,7 +90,7 @@ export const removeHouseholdDeepl = Effect.fnUntraced(function* (input: {
         input.household,
       )
     },
-    visible(input.household, dono),
+    visibleSettings(input.household, dono),
   )
 })
 

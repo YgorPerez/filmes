@@ -35,7 +35,7 @@ import type {
   PushStatus,
   SessionsReplay,
 } from '@filmes/engine'
-import { MODERATION_ACTION, profilePath } from '#/content/person-action'
+import { MODERATION_ACTION, profilePath } from '#/content/moderation-form'
 import { buttonClass } from './ds/button-class'
 import { ValidatedForm, useHydrated } from './post-form'
 import {
@@ -1542,7 +1542,7 @@ function Verdict({
       </p>
       {people.people < SMALL_SAMPLE && (
         <p className="flex items-start gap-2 text-caption">
-          <InlineIcon name="alert" className="mt-px size-[16px] shrink-0" />
+          <InlineIcon name="alert" className="mt-px size-4 shrink-0" />
           {EVALUATION_COPY.smallSample}
         </p>
       )}

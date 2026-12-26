@@ -4,7 +4,7 @@ import { type ReactNode, type ComponentProps } from 'react'
 import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
-import { Page } from './lost-page'
+import { Page } from './lost-page-frame'
 import { ReportProblem } from './report-button'
 import { SHELL, goesBack } from './came-from'
 import { plainClick } from './plain-click'
@@ -93,7 +93,7 @@ export function VisitorNotFound() {
 
 // "Pular para o conteúdo" (#1060): the first stop of the Tab key on every page, hidden until it has the focus, so the
 // keyboard skips the tab bar and lands on the page. The shells (`shell.tsx`, `outside-shell.tsx`) and the offline
-// page (`offline-page.tsx`) draw it first and wrap the page in `SkipTarget`. Small on purpose: the entry chunk carries it (AGENTS.md, "Peso do JavaScript").
+// page (`offline-page.tsx`) draw it first and wrap the page in `SkipTarget`. Small on purpose: the entry chunk carries it (docs/agents/frontend.md).
 
 const TARGET = 'conteudo'
 
@@ -142,32 +142,6 @@ function Brand() {
   )
 }
 
-/** The design system's raised bar, as `OutsideShell` draws it (#1035: the
- * guest flow went from this black bar to the light pages), with the Finder
- * mark as a name, not a link, over a page someone opens without a Conta
- * (`/entrar`, the Session link): there, the start page would only be
- * Entrar again. `column` is the page's width, so the mark sits over its
- * left edge (#921: the guest's page had no name of the site at all). */
-export function BrandBar({
-  column,
-  aside,
-}: {
-  column: string
-  /** At the bar's right. */
-  aside?: ReactNode
-}) {
-  return (
-    <header className="border-b border-line bg-raised font-ui">
-      <div
-        className={`mx-auto flex min-h-14 items-center justify-between gap-4 px-4 text-fg ${column}`}
-      >
-        <Logo variant="bar" height={24} />
-        {aside}
-      </div>
-    </header>
-  )
-}
-
 type OutsideShellProps = {
   /** "Entrar" at the bar's right, for a public page a visitor reads
    * (the Perfil, #594); a path is where it leads, when the login comes
@@ -182,7 +156,9 @@ type OutsideShellProps = {
   /** The bar's column: the page's 720px, or the signed-in shell's for the
    * screens they share. */
   column?: string
-  /** The tab bar is on the page (the Casa's): the end of the page clears it. */
+  /** The tab bar is on the page (the Casa's): the end of the page clears it,
+   * and the bar at the top stays in sight, with the face in it (#3674). A
+   * phone has no bar at the top then, only the tabs of `aside` (#3685). */
   tabs?: boolean
   /** What sits at the bar's right instead of "Entrar": the home's search
    * and profiles. */
@@ -190,6 +166,39 @@ type OutsideShellProps = {
   /** The profiles in use, on a Casa's browser. */
   watchers?: readonly string[]
   children: ReactNode
+}
+
+/** The bar at the top of a page with tabs, from 900px. A phone keeps only what
+ * is in it: the tabs (#3685). */
+function TabsHeader({
+  wide,
+  column,
+  children,
+}: {
+  wide: boolean
+  column: string
+  children: ReactNode
+}) {
+  return (
+    <header
+      className={cx(
+        'sticky top-0 z-10 flex h-16 items-center font-ui text-fg max-[899px]:contents',
+        wide ? 'bg-canvas' : 'border-b border-line bg-raised',
+      )}
+    >
+      <div
+        className={cx(
+          'flex w-full items-center justify-between max-[899px]:contents',
+          wide ? 'px-gutter-wide' : cx('mx-auto px-gutter', column),
+        )}
+      >
+        <div className="max-[899px]:hidden">
+          <Brand />
+        </div>
+        {children}
+      </div>
+    </header>
+  )
 }
 
 /** A page with no Dono (the 404 and the error outside the shell,
@@ -214,42 +223,40 @@ export function OutsideShell({
       data-theme={dark ? 'dark' : palette}
       className={cx(
         'flex min-h-dvh flex-col has-[[data-action-bar]]:pb-0',
-        tabs ? 'pb-tab-room min-[900px]:pb-section' : 'pb-section',
+        tabs
+          ? 'group/shell pb-tab-room min-[900px]:pb-section min-[900px]:[--page-top:4rem]'
+          : 'pb-section',
         (dark || palette) && 'bg-canvas font-ui text-fg',
         (dark || palette === 'dark') && 'scheme-dark',
         palette === 'light' && 'scheme-light',
       )}
     >
       <SkipLink />
-      <header
-        className={
-          wide
-            ? 'bg-canvas font-ui text-fg'
-            : 'border-b border-line bg-raised font-ui text-fg'
-        }
-      >
-        <div
-          className={
-            wide
-              ? 'flex min-h-16 items-center justify-between px-gutter min-[900px]:px-gutter-wide'
-              : cx(
-                  'mx-auto flex min-h-14 items-center justify-between px-gutter',
-                  column,
-                )
-          }
-        >
-          <Brand />
+      {tabs ? (
+        <TabsHeader wide={wide} column={column}>
           {aside}
-          {!aside && signIn && (
-            <AppLink
-              href={typeof signIn === 'string' ? signIn : '/entrar'}
-              className={buttonClass({ variant: 'secondary' })}
-            >
-              {SHELL.signIn}
-            </AppLink>
-          )}
-        </div>
-      </header>
+        </TabsHeader>
+      ) : (
+        <header className="border-b border-line bg-raised font-ui text-fg">
+          <div
+            className={cx(
+              'mx-auto flex min-h-14 items-center justify-between px-gutter',
+              column,
+            )}
+          >
+            <Brand />
+            {aside}
+            {!aside && signIn && (
+              <AppLink
+                href={typeof signIn === 'string' ? signIn : '/entrar'}
+                className={buttonClass({ variant: 'secondary' })}
+              >
+                {SHELL.signIn}
+              </AppLink>
+            )}
+          </div>
+        </header>
+      )}
       <SkipTarget>{children}</SkipTarget>
       <ReportProblem watchers={watchers} />
     </div>

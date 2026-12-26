@@ -1,7 +1,7 @@
 import { extendTailwindMerge } from 'tailwind-merge'
 
 // Class lists merged the Tailwind way: of two classes that set the same thing, the later one stays. A primitive puts
-// the caller's `className` last, so `formButtonClass({ className: 'min-h-[64px]' })` replaces the variant's
+// the caller's `className` last, so `formButtonClass({ className: 'min-h-16' })` replaces the variant's
 // `min-h-control` instead of losing to it in the CSS order (#268).
 //
 // tailwind-merge only knows Tailwind's own scales; these are the room's (`ui/ds/tokens.css`), so it can tell

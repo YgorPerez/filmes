@@ -5,13 +5,9 @@ import { CUT_HINT_MS, cutIdle } from '@filmes/finder/cut-game'
 import FinderPlayer from './finder-player'
 import farolBackdrop from './fixture-posters/tt9000101-backdrop.svg?url'
 import {
-  FilmFacts,
-  PlayingFacts,
   LoadingScreen,
   PauseScreen,
   PlayerPanel,
-  DelayStepper,
-  SyncControls,
   type PanelGroup,
 } from './finder-player-panel'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
@@ -20,6 +16,7 @@ import { dark } from './ds/theme-decorators'
 import { OverPicture, SkipButton } from './finder-skip'
 import { NextEpisodeCard } from './next-episode-card'
 import { profile, storyPlayer } from './player.fixture'
+import { wholeBar } from './player-device.fixture'
 
 // The skin with no media behind it (top bar, middle and bottom row, as when a file fails to load), the loading screen at
 // each step, then the side panels and the pause screen on their own.
@@ -29,6 +26,7 @@ const idle = () => undefined
 const meta = {
   title: 'Finder/Web player',
   component: FinderPlayer,
+  beforeEach: wholeBar,
   args: {
     film: 'story',
     player: storyPlayer,
@@ -62,7 +60,7 @@ export const Keys: StoryObj<typeof meta> = {
       })
     const { video, button } = await waitFor(() => ({
       video: canvasElement.querySelector('video')!,
-      button: within(canvasElement).getByRole('button', { name: 'Opções' }),
+      button: within(canvasElement).getByRole('button', { name: 'Voz' }),
     }))
     button.focus()
     await userEvent.keyboard('?')
@@ -204,41 +202,18 @@ export const LoadingSteps: StoryObj<typeof meta> = {
 
 const choose = () => undefined
 
-const [voice, subtitles]: [PanelGroup, PanelGroup] = [
-  {
-    label: 'Voz',
-    value: 'pt',
-    choices: [
-      { value: 'pt', label: 'Português' },
-      { value: 'en', label: 'Inglês' },
-    ],
-    empty: '',
-    choose,
-  },
-  {
-    label: 'Legenda',
-    value: 'ass0',
-    choices: [
-      { value: 'off', label: 'Sem legendas' },
-      { value: 'en', label: 'Inglês' },
-      { value: 'ass0', label: 'Português', note: 'com estilo' },
-    ],
-    empty: '',
-    choose,
-  },
-]
+const voice: PanelGroup = {
+  label: 'Voz',
+  value: 'pt',
+  choices: [
+    { value: 'pt', label: 'Português' },
+    { value: 'en', label: 'Inglês' },
+  ],
+  empty: '',
+  choose,
+}
 
-const [source, speed]: PanelGroup[] = [
-  {
-    label: 'Fonte',
-    value: '1',
-    choices: [
-      { value: '1', label: 'Fonte 1', note: 'em reprodução' },
-      { value: '2', label: 'Fonte 2' },
-    ],
-    empty: '',
-    choose,
-  },
+const [speed]: PanelGroup[] = [
   {
     label: 'Velocidade',
     value: '1',
@@ -307,100 +282,14 @@ export const VoiceAlone: StoryObj<typeof meta> = {
   ),
 }
 
-/** Legenda (#2949): the subtitles and their delay. */
-export const SubtitlesPanel: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Legenda"
-      groups={[subtitles]}
-      onClose={choose}
-      footer={<DelayStepper value="+0,3 s" onLess={idle} onMore={idle} />}
-    />
-  ),
-}
-
-/** A subtitle the server aligned (#2048): the sync above the delay. */
-export const SyncedSubtitle: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Legenda"
-      groups={[subtitles]}
-      onClose={choose}
-      footer={
-        <>
-          <SyncControls state="synced" onUndo={idle} onAgain={idle} />
-          <DelayStepper value="+0,3 s" onLess={idle} onMore={idle} />
-        </>
-      }
-    />
-  ),
-}
-
-/** A subtitle synced by the audio in the browser (#2641). */
-export const SpeechSyncedSubtitle: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Legenda"
-      groups={[subtitles]}
-      onClose={choose}
-      footer={
-        <>
-          <SyncControls state="speech" onUndo={idle} onAgain={idle} />
-          <DelayStepper value="0,0 s" onLess={idle} onMore={idle} />
-        </>
-      }
-    />
-  ),
-}
-
-/** The audio of another site that this page cannot read (#2641): the
- * delay is left to her. */
-export const UnreadableAudio: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Legenda"
-      groups={[subtitles]}
-      onClose={choose}
-      footer={
-        <>
-          <SyncControls state="unreadable" onUndo={idle} onAgain={idle} />
-          <DelayStepper value="0,0 s" onLess={idle} onMore={idle} />
-        </>
-      }
-    />
-  ),
-}
-
 /** Opções (#2043): each row shows its value and opens its list; Janela
  * flutuante acts at once. */
 const optionRows: MenuRow[] = [
-  {
-    label: 'Fonte',
-    value: 'Fonte 1',
-    icon: <Icon name="list" size={20} />,
-    list: source,
-  },
   { label: 'Velocidade', value: 'Normal', list: speed },
-  {
-    label: 'Qualidade',
-    value: 'Melhor disponível',
-    icon: <Icon name="film" size={20} />,
-    list: speed,
-  },
   {
     label: 'Imagem',
     value: 'Ajustar',
     icon: <Icon name="picture" size={20} />,
-    list: speed,
-  },
-  {
-    label: 'Aparência da legenda',
-    value: 'Padrão',
-    icon: <Icon name="textSize" size={20} />,
     list: speed,
   },
   {
@@ -416,7 +305,12 @@ const optionRows: MenuRow[] = [
 export const Options: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
-    <PlayerMenu title="Opções" rows={optionRows} onClose={choose} />
+    <PlayerMenu
+      title="Opções"
+      kind="options"
+      rows={optionRows}
+      onClose={choose}
+    />
   ),
 }
 
@@ -425,52 +319,6 @@ export const Speed: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
     <PlayerPanel title="Velocidade" groups={[speed]} onClose={choose} />
-  ),
-}
-
-export const Details: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Detalhes"
-      groups={[]}
-      onClose={choose}
-      footer={
-        <div className="flex flex-col gap-6">
-          <PlayingFacts
-            facts={[
-              {
-                label: 'Fonte',
-                value: 'Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB',
-                notes: [
-                  'Torrentio + MediaFusion',
-                  'Vila.Serena.S01E02.2160p.WEB-DL.DV.HEVC',
-                ],
-              },
-              { label: 'Voz', value: 'Faixa 1 · Inglês · 5.1 · AC-3' },
-              {
-                label: 'Legenda',
-                value: 'Português 1',
-                notes: ['deste arquivo · OpenSubtitles', 'Atraso de +0,5 s'],
-              },
-            ]}
-          />
-          <FilmFacts
-            title="Vila Serena"
-            episode="T1E2 · A volta"
-            facts={[2019, '45 min', 'Drama']}
-            ageRating="14"
-            ratings={[
-              { text: 'Nota prevista: 4 de 5 estrelas', predicted: true },
-              { text: 'IMDb 7,9' },
-            ]}
-            synopsis="Na cidade pequena, a chegada de uma família muda o verão."
-            directors={[{ name: 'Ana Souza' }]}
-            cast={[{ name: 'Bia Lima' }, { name: 'Caio Reis' }]}
-          />
-        </div>
-      }
-    />
   ),
 }
 
@@ -491,26 +339,6 @@ export const PanelAudioBySource: StoryObj<typeof meta> = {
             { value: '2', label: 'Português' },
           ],
           empty: '',
-          choose,
-        },
-      ]}
-    />
-  ),
-}
-
-/** A source with no subtitle. */
-export const NoSubtitles: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Legenda"
-      onClose={choose}
-      groups={[
-        {
-          label: 'Legenda',
-          value: '',
-          choices: [],
-          empty: 'Nenhuma legenda disponível nesta fonte.',
           choose,
         },
       ]}

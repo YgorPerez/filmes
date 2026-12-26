@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { profileMiddleware } from './owner'
 import { sessionLinkSearch } from './paths'
 import { countOf, isQueueNotice, isQueueRefusal } from './gallery-search'
 
@@ -41,8 +42,10 @@ export const filmParam = (value: unknown): string | undefined =>
 
 /** The Catálogo search of a page's `?buscar=` (`catalogSearch`). It reads
  * the Catálogo alone, nothing of a Pessoa, so a visitor's "Com" in
- * Explorar's filter sheet has it too (map #2059). */
+ * Explorar's filter sheet has it too (map #2059); a child's profile finds only
+ * what is within her limit (#3677). */
 const readCatalogSearch = createServerFn({ method: 'GET' })
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const { query, scope } = (value ?? {}) as Record<string, unknown>
     const text = searchParam(query)

@@ -12,7 +12,6 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.SimpleCache
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.facebook.cache.disk.DiskCacheConfig
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.react.bridge.BridgeReactContext
@@ -39,7 +38,10 @@ internal object VideoCache {
     internal fun budget(available: Long, limit: Int) =
         minOf(available.coerceAtLeast(0) / 10, limit.coerceIn(0, 4096) * MB)
     private var current: SimpleCache? = null
-    private var capacity = 0L
+    private var evictor: EdgesLast? = null
+    @Volatile private var capacity = 0L
+    /** How much of it a film may take ahead of the player (#3722): the oldest goes first, and it is the newest. */
+    internal fun ahead() = capacity / 2
     private fun settings(context: Context) = context.getSharedPreferences("video-cache", Context.MODE_PRIVATE)
     private fun maximum(context: Context) = if (context.isTelevision()) 4096 else 1024
     private fun limit(context: Context) = settings(context).getInt("limit", 4096).coerceAtMost(maximum(context))
@@ -109,14 +111,20 @@ internal object VideoCache {
         return if (bytes >= 8 * MB) bytes else 0
     }
 
+    /** One cache for the whole process. Free space falls as a film is kept, so the limit falls too, but the cache
+     * stays open: the film on screen reads from it, and a closed one fails its next read, a jump's (#3719). */
     @Synchronized private fun shared(app: Context, bytes: Long): SimpleCache {
-        if (current == null || bytes < capacity) {
-            release()
-            capacity = bytes
-            current = SimpleCache(File(app.cacheDir, "video"), EdgesLast(bytes),
-                StandaloneDatabaseProvider(app))
+        current?.let {
+            if (bytes < capacity) {
+                capacity = bytes
+                evictor?.shrink(it, bytes)
+            }
+            return it
         }
-        return requireNotNull(current)
+        val room = EdgesLast(bytes)
+        capacity = bytes
+        evictor = room
+        return SimpleCache(File(app.cacheDir, "video"), room, StandaloneDatabaseProvider(app)).also { current = it }
     }
 
     /** Whether the device still has the start of the file kept under [key]. */
@@ -342,7 +350,7 @@ internal object VideoCache {
         return Phone(BufferedReads(sending)) { null }.also { it.did = null }
     }
 
-    fun factory(context: Context, url: String): DefaultMediaSourceFactory? {
+    fun factory(context: Context, url: String): DataSource.Factory? {
         val key = identity(url) ?: return null
         val app = context.applicationContext
         val bytes = videoBudget(app)
@@ -351,6 +359,6 @@ internal object VideoCache {
             .setUpstreamDataSourceFactory(EngineUpstream(DefaultDataSource.Factory(app)))
             .setCacheKeyFactory { spec -> if (spec.uri.toString() == url) key else digest(spec.uri.toString()) }
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        return DefaultMediaSourceFactory(BufferedReads(cached))
+        return BufferedReads(cached)
     }
 }

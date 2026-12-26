@@ -1,6 +1,13 @@
 // The pages Você opens on the TV.
-import { memo } from 'react'
-import { device, network, client, liveClient, siteQr } from './app-device'
+import { memo, useMemo } from 'react'
+import {
+  accountOf,
+  device,
+  network,
+  client,
+  liveClient,
+  siteQr,
+} from './app-device'
 import { type Screen } from './app-screens'
 import { ImportScreen } from './import-screen'
 import { PersonalStatsArea } from './personal-stats-screen'
@@ -22,6 +29,17 @@ export const SocialPage = memo(function SocialPage({
   const openTitle = inShell
     ? (id: string) => openTitleFrom(screen, id)
     : undefined
+  // On the phone the Perfil reads and acts as the profile in use (#3680).
+  const social = useMemo(
+    () =>
+      device.television
+        ? client
+        : {
+            ...client,
+            friends: (person: string) => accountOf(person, verifiedPerson),
+          },
+    [verifiedPerson],
+  )
   if (screen.section === 'taste')
     return (
       <TasteScreen
@@ -86,13 +104,13 @@ export const SocialPage = memo(function SocialPage({
     <OwnProfile
       origin={device.origin}
       key={screen.person}
-      client={client}
+      client={social}
       person={screen.person}
       name={screen.menu.back?.chooser.name ?? screen.person}
       open={(section) => setScreen({ ...screen, section, back: screen })}
       friends={
-        // The Amigos tab is only her own Conta's, on a phone.
-        device.television || verifiedPerson !== screen.person
+        // The phone has a tab for it.
+        device.television
           ? () => setScreen({ ...screen, section: 'friends', back: screen })
           : undefined
       }

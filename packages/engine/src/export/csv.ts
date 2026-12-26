@@ -4,6 +4,7 @@ import { pyRepr } from '../compat/text.ts'
 import type { EngineError, Environment } from '../runtime/EngineError.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { resolvePerson } from '../people/people.ts'
+import { ownSignIn } from '../runtime/Run.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { listGet } from '../social/lists.ts'
 import type { Viewer } from '../social/visibility.ts'
@@ -288,6 +289,7 @@ export const exportRatings = (
   Environment | Sqlite | DataStore
 > =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const { slug } = yield* resolvePerson(person)
     const file = yield* FILES[format](slug)
     return { person: slug, format, ...file }
@@ -330,6 +332,7 @@ export const exportFilmList = (
   DataStore | Sqlite | Environment
 > =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const list = yield* listGet(input)
     const sqlite = yield* Sqlite
     const rows = yield* sqlite.read((db) =>

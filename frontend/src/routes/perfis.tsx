@@ -1,6 +1,9 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { ownerQuery } from '#/content/owner'
 import { readSharedHousehold, searchText } from '#/content/shared-household'
+import { noteProfile } from '#/ui/profile-follow'
 import { SharedHouseholdPage } from '#/ui/shared-household'
 
 export const Route = createFileRoute('/perfis')({
@@ -14,6 +17,9 @@ export const Route = createFileRoute('/perfis')({
     erro: ['perfis', 'limite', 'pin', 'entrada'].find(
       (error) => error === search.erro,
     ),
+    /** The seconds until another PIN is taken (#3675): the page reads them. */
+    espera: search.espera as string | number | undefined,
+    grupo: search.grupo === 'sim' ? ('sim' as const) : undefined,
     ajustes: (['perfil', 'aparelho', 'casa'] as const).find(
       (area) => area === search.ajustes,
     ),
@@ -25,7 +31,7 @@ export const Route = createFileRoute('/perfis')({
     explore: search.explorar,
   }),
   beforeLoad: ({ context }) => {
-    if (context.owner) throw redirect({ to: '/' })
+    if (context.owner && !context.owner.casa) throw redirect({ to: '/' })
   },
   loader: ({ deps }) => readSharedHousehold({ data: deps }),
   headers: () => ({ 'Cache-Control': 'private, no-store' }),
@@ -48,8 +54,19 @@ function useVerifiedHome() {
   return { data, stale: !!id && update.isError }
 }
 
+/** Opening this page changed whose the others are (#3679): the next one asks
+ * again, and the other tabs follow. */
+function useOpened(person: string | undefined) {
+  const client = useQueryClient()
+  useEffect(() => {
+    client.removeQueries({ queryKey: ownerQuery.queryKey, exact: true })
+    if (person) noteProfile(person)
+  }, [client, person])
+}
+
 function Profiles() {
   const { data, stale } = useVerifiedHome()
+  useOpened(data?.selected?.chooser)
   return (
     <SharedHouseholdPage
       data={data}

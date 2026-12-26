@@ -25,7 +25,7 @@ import {
   destination,
   rejected,
   failureOf,
-  identity,
+  actingIdentity,
 } from './form-post'
 import {
   answerGroupPick,
@@ -1338,7 +1338,7 @@ export const servePhoneVotes = (request: PhoneVotesCommand, id: string) =>
   // Held from the moment it arrives: the hand-off does not wait for it,
   // and a Cartaz read meanwhile waits instead (#1584).
   holding(id, async () => {
-    const { owner, origin } = await identity(request.http)
+    const { owner, origin } = await actingIdentity(request.http)
     return phoneVoteAction(
       request,
       owner,
@@ -1493,7 +1493,7 @@ export const appNominateCheck = (
 
 /** The Indicação's route, for the app. */
 export const serveNominate = async (request: NominateCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return nominateAction(
     request,
     appEngine(),
@@ -1734,7 +1734,7 @@ async function nominateFromGalleryAction(
 export const serveNominateFromGallery = async (
   request: NominateFromGalleryCommand,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return nominateFromGalleryAction(request, owner, appEngine(), origin)
 }
 

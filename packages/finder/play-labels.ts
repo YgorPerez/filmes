@@ -3,6 +3,7 @@
 // is PlayLabels.kt. play-labels-golden.json holds the examples both read.
 
 import { clockText } from './clock.ts'
+import type { LeftSource } from './playback-recovery.ts'
 import { languageName } from './subtitles.ts'
 
 /** What a track says when the file does not name its language. */
@@ -79,18 +80,24 @@ export function audioTrackLabel(track: AudioTrack) {
 /** A switch the player tells in a short notice: which source, audio or
  * subtitle took over, by its label. */
 export type Switch =
-  | { kind: 'source'; label: string; automatic?: boolean }
+  /** `previous`: what made the player leave the last one by itself. */
+  | { kind: 'source'; label: string; previous?: LeftSource }
   | { kind: 'audio'; label: string }
   /** `label` null: the subtitles went off. */
   | { kind: 'subtitle'; label: string | null }
 
+const PREVIOUS_SOURCE: Record<LeftSource, string> = {
+  unopened: 'A fonte anterior não abriu. ',
+  stopped: 'A fonte anterior parou de carregar. ',
+}
+
 /** The notice after a switch, made by her or by the player (a source that
- * did not open). */
+ * did not open, or that stopped). */
 export function switchNotice(change: Switch) {
   switch (change.kind) {
     case 'source':
       return (
-        (change.automatic ? 'A fonte anterior não abriu. ' : '') +
+        (change.previous ? PREVIOUS_SOURCE[change.previous] : '') +
         'Tocando: ' +
         change.label
       )

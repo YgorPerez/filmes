@@ -20,6 +20,7 @@ import {
   statsOf,
 } from './personal-stats.ts'
 import { statsReads } from './stats-reads.ts'
+import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
@@ -104,8 +105,14 @@ export type ShowProgress = {
   next: string | null
 }
 
-export function personalClient(request: Request, origin = '') {
-  const queues = new Map<string, ReturnType<typeof editQueue>>()
+type Queues = Map<string, ReturnType<typeof editQueue>>
+
+/** `queues`: of the clients of one device, which write the same kept edits. */
+export function personalClient(
+  request: Request,
+  origin = '',
+  queues: Queues = new Map(),
+) {
   const listeners = new Set<(author: string, sent: number) => void>()
   /** Whether her Conta may open here, and whether the phone is in no Casa
    * (#3198): the native side's word for both (`AccountGuard.kt`). `person`:
@@ -309,6 +316,10 @@ export function personalClient(request: Request, origin = '') {
         (view) =>
           typeof view.profile?.handle === 'string' && Array.isArray(view.lists),
       )
+    },
+    /** A page of Para ver [to watch], in all her Casas (#3684). */
+    async toWatch(this: void, fields: ToWatchFields, cursor?: string) {
+      return toWatchView(await read('para-ver', { ...fields, cursor }))
     },
     async history(
       this: void,
@@ -526,6 +537,37 @@ export function personalClient(request: Request, origin = '') {
 }
 
 export type PersonalClient = ReturnType<typeof personalClient>
+
+/** What a `PersonalClient` asks of her Conta, asked instead of the Casa for the
+ * profile of `person`, which this phone has open (#3680). Nobody signed in
+ * there: a page of the site and the steps of a sign-in are refused here, and by
+ * the server. */
+export function openedProfile(
+  request: (
+    action: 'conta' | 'pessoal',
+    body: Record<string, unknown>,
+  ) => Promise<unknown>,
+  person: string,
+): Request {
+  return async (_, body) => {
+    switch (body.op) {
+      case 'estado':
+        return { signedIn: true, casa: true, person }
+      case 'leitor':
+        return { person }
+      // The phone keeps them by Pessoa, whoever sends them.
+      case 'edicoes':
+        return request('conta', { ...body, person })
+      case 'ler':
+      case 'agir':
+        return request('pessoal', { person, ...body })
+      default:
+        throw Object.assign(new Error('Not signed in as her'), {
+          code: 'refused',
+        })
+    }
+  }
+}
 
 /** "20/11/2026", as a field takes a day. */
 export const dayText = (day: string) => {

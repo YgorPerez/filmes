@@ -6,18 +6,31 @@ import {
   ratingModeSearch,
   gallerySearch,
   isSagaId,
+  type GallerySearch,
 } from './gallery-search'
-import { ownerMiddleware, requireOwner } from './owner'
+import { profileMiddleware, requireOwner } from './owner'
 import type { TagAnswer } from '#/platform/people'
 import {
-  GRID_PAGE,
-  ROW_PAGE,
   releasesAskForAPessoa,
   releasesSearch,
   type ReleasesSearch,
 } from './paths'
 import { input, type Command, submit, segment } from './form-fields'
 import { requestContext, parameter } from '#/platform/form-post'
+
+/** `search` within the limit of a child whose profile someone else opened
+ * (#3677). */
+async function childFilters<S extends GallerySearch>(
+  owner: { person: string; borrowed?: true } | null,
+  search: S,
+) {
+  if (!owner?.borrowed) return search
+  const [child, { appEngine }] = await Promise.all([
+    import('#/platform/child-profile'),
+    import('#/platform/engine'),
+  ])
+  return child.childFilters(appEngine(), owner, search)
+}
 
 /** What a page of a list asks for: the query and the cursor the last
  * page gave (none for the first, #894). */
@@ -45,12 +58,14 @@ function pageQuery<S>(read: (search: Record<string, unknown>) => S) {
  * and "Na minha lista" read. With no Dono, as a visitor reads it (#2061):
  * the Catálogo alone, the same for every visitor. */
 export const readGallery = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pageQuery(gallerySearch))
   .handler(async ({ context, data }) => {
     const { appGallery, appVisitorGallery } = await import('#/platform/people')
-    if (context.owner)
-      return appGallery(context.owner.person, data.search, data.cursor)
+    if (context.owner) {
+      const search = await childFilters(context.owner, data.search)
+      return appGallery(context.owner.person, search, data.cursor)
+    }
     if (asksForAPessoa(data.search)) requireOwner(context.owner)
     return appVisitorGallery(data.search, data.cursor)
   })
@@ -58,7 +73,7 @@ export const readGallery = createServerFn({ method: 'GET' })
 // The grid and its two menus share a request on entry. Filter changes and later pages still read the grid alone. A
 // visitor (#2061) gets the grid alone: Chegou and the Indicação are a Dono's.
 export const readExploreLanding = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) =>
     gallerySearch((value ?? {}) as Record<string, unknown>),
   )
@@ -80,7 +95,7 @@ export const readExploreLanding = createServerFn({ method: 'GET' })
         import('#/platform/session-votes'),
       ])
     const [gallery, arrivals, sessions] = await Promise.all([
-      appGallery(viewer, data),
+      appGallery(viewer, await childFilters(context.owner, data)),
       appArrivalsPage(viewer).catch(() => null),
       appNominationSessions(viewer).catch(() => []),
     ])
@@ -104,7 +119,7 @@ const countAsked = (value: unknown) => {
  * sheet's button as she taps: about `pessoa` in the rating mode, the
  * logged-in Dono otherwise, and with no Dono as a visitor (#2061). */
 export const readGalleryCount = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(countAsked)
   .handler(async ({ context, data }) => {
     const { appGalleryCount, appVisitorGalleryCount } =
@@ -113,7 +128,8 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
       if (asksForAPessoa(data.search)) requireOwner(context.owner)
       return appVisitorGalleryCount(data.search)
     }
-    return appGalleryCount(context.owner.person, data.search, data.pessoa)
+    const search = await childFilters(context.owner, data.search)
+    return appGalleryCount(context.owner.person, search, data.pessoa)
   })
 
 const filtersAsked = (value: unknown) => {
@@ -133,11 +149,12 @@ const filtersAsked = (value: unknown) => {
 /** Every tag with a title under the filters she has on, in its group
  * (#3371), as the count reads them. */
 export const readTagMenu = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(filtersAsked)
   .handler(async ({ context, data }) => {
     const { appTagMenu } = await import('#/platform/people')
-    const { search, pessoa, query: _, ...asked } = data
+    const { search: chosen, pessoa, query: _, ...asked } = data
+    const search = await childFilters(context.owner, chosen)
     const person = context.owner?.person ?? null
     const menu = await appTagMenu({ person, search, subject: pessoa }, asked)
     if (!menu) throw new Error('unavailable')
@@ -146,12 +163,13 @@ export const readTagMenu = createServerFn({ method: 'GET' })
 
 /** The tags a search in Filtros finds, under the same filters. */
 export const readTagsFound = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(filtersAsked)
   .handler(async ({ context, data }) => {
     const { appTagsFound } = await import('#/platform/people')
     const person = context.owner?.person ?? null
-    const { search, pessoa, query } = data
+    const { pessoa, query } = data
+    const search = await childFilters(context.owner, data.search)
     const found = await appTagsFound({ person, search, subject: pessoa }, query)
     if (!found) throw new Error('unavailable')
     return found
@@ -160,7 +178,7 @@ export const readTagsFound = createServerFn({ method: 'GET' })
 /** The open Sessions where the logged-in Dono is a Presente, for the
  * posters' Indicação (#567). */
 export const readNominationSessions = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appNominationSessions } = await import('#/platform/session-votes')
@@ -171,12 +189,16 @@ export const readNominationSessions = createServerFn({ method: 'GET' })
  * `pessoa` (the Dono's own when absent) has not seen, if the Dono may rate
  * for her. */
 export const readRatingMode = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pageQuery(ratingModeSearch))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appRatingMode } = await import('#/platform/people')
-    return appRatingMode(context.owner, data.search, data.cursor)
+    return appRatingMode(
+      context.owner,
+      await childFilters(context.owner, data.search),
+      data.cursor,
+    )
   })
 
 /** The Galeria's saga and credit searches (#1692): the Catálogo's, so a
@@ -215,49 +237,8 @@ const readTagSearch = createServerFn({ method: 'GET' })
 export const searchTagsFor = (text: string): Promise<TagAnswer> =>
   readTagSearch({ data: text })
 
-// The home's Prateleiras (#654) and a page of one of them (#1479), for the row that loads more as it scrolls and the
-// shelf's own page. Shared by the page and the server, so nothing here imports the engine outside a handler.
-
-/** The home's Prateleiras (`appHomeShelves`), for the logged-in Dono. A
- * request with no Dono is refused: the page gate does not protect a
- * server function. */
-export const readHomeShelves = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .handler(async ({ context }) => {
-    requireOwner(context.owner)
-    const { appHomeShelves } = await import('#/platform/sessions')
-    return appHomeShelves(context.owner.person)
-  })
-
-const shelfRequest = (data: unknown) => {
-  const given = (data ?? {}) as {
-    slug?: unknown
-    cursor?: unknown
-    size?: unknown
-  }
-  const slug =
-    typeof given.slug === 'string' && given.slug.length <= 80 ? given.slug : ''
-  const cursor = Number(given.cursor ?? 0)
-  return {
-    slug,
-    cursor: Number.isInteger(cursor) && cursor >= 0 ? cursor : 0,
-    size: given.size === GRID_PAGE ? GRID_PAGE : ROW_PAGE,
-  }
-}
-
-/** A page of the logged-in Dono's shelf `slug` from `cursor`: 'unknown'
- * for a shelf she has none of today, null when the engine refused. */
-export const readShelfPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator(shelfRequest)
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appShelfPage } = await import('#/platform/sessions')
-    return appShelfPage(context.owner.person, data)
-  })
-
 export const readOwnerSagaCards = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: { query: string | null }) => {
     const { query } = data
     if (query !== null && typeof query !== 'string')
@@ -274,7 +255,7 @@ export const readOwnerSagaCards = createServerFn({ method: 'GET' })
   })
 
 export const readOwnerSagaFilms = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: { saga: string; person?: string }) => {
     if (
       !isSagaId(data.saga) ||
@@ -296,7 +277,7 @@ export const readOwnerSagaFilms = createServerFn({ method: 'GET' })
  * the order and the filters of the address. With no Dono, as a visitor
  * reads it (#2062): the Catálogo's part alone, the same for every visitor. */
 export const readReleases = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) =>
     releasesSearch(
       typeof value === 'object' && value !== null
@@ -304,25 +285,33 @@ export const readReleases = createServerFn({ method: 'GET' })
         : {},
     ),
   )
-  .handler(({ context, data }) => {
+  .handler(async ({ context, data }) => {
     if (!context.owner && releasesAskForAPessoa(data))
       requireOwner(context.owner)
-    return releasesPage(context.owner?.person ?? null, data)
+    return releasesPage(context.owner, data)
   })
 
 /** The Lançamentos for `viewer`, or as a visitor reads them with none
  * (`platform/open-releases.ts`, kept 10 minutes). Server only: the imports
  * are inside, so the browser bundle never sees the engine. */
 export async function releasesPage(
-  viewer: string | null,
+  viewer: { person: string; borrowed?: true } | null,
   search: ReleasesSearch,
 ) {
-  const [{ appEngine, logEngineError }, { readReleasesPage }] =
+  const [{ appEngine, logEngineError }, { readReleasesPage }, { childRating }] =
     await Promise.all([
       import('#/platform/engine'),
       import('#/platform/open-releases'),
+      import('#/platform/child-profile'),
     ])
-  return readReleasesPage(appEngine(), logEngineError, viewer, search)
+  const maxRating = await childRating(appEngine(), viewer)
+  return readReleasesPage(
+    appEngine(),
+    logEngineError,
+    viewer?.person ?? null,
+    search,
+    maxRating,
+  )
 }
 
 // The Lançamentos' link preview (#2065, map #2059): the page's loader reads its tags here, as a visitor reads the

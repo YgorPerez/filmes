@@ -1,6 +1,6 @@
 # Operação: banco, store e backups
 
-O que `AGENTS.md` ("Rodar o motor") deixa para quem mexe na VPS, no `db:pull`, no store de dados de usuário ou no backup da noite.
+O que `docs/agents/engine.md` deixa para quem mexe na VPS, no `db:pull`, no store de dados de usuário ou no backup da noite.
 
 O `db:pull` usa o mesmo acesso do `db:publish` (as variáveis `VPS_*`; `set -a; . ./.env.deploy; set +a` antes) e baixa o banco que a VPS serve para `FILMES_BANCO` ou `[paths] database` do `config/local.toml`, com o rsync mandando só o que mudou. Ele recusa quando o schema do banco publicado não é o `SCHEMA_VERSION` deste checkout: rode-o de um checkout do código que está no ar. Se só o WAL remoto tem o novo schema, aguarde o checkpoint antes de baixar o arquivo principal. Um `-wal` com páginas ao lado do banco local também é recusa. A saída não mostra o host nem a chave.
 
@@ -55,7 +55,9 @@ O deploy e o rollback tentam o WireGuard antes do SSH direto. Na VPS, o serviço
 `wg-quick@wg-filmes` escuta em UDP 51820. A interface usa `10.203.197.1/32`,
 aceita um peer em `10.203.197.2/32` e permite apenas TCP para a porta SSH no
 endereço do túnel. As regras de entrada e de encaminhamento acompanham a
-interface. Mantenha a exclusão mútua do grupo `deploy` porque o peer é único.
+interface. O peer é único: dois jobs no túnel ao mesmo tempo derrubam a conexão
+do primeiro. Por isso todo job que roda o `deploy-tunnel.sh` espera a vez no
+grupo `vps-tunnel`, com `queue: max`, que não cancela quem espera.
 
 No ambiente `production`, o secret `VPS_WIREGUARD` contém, na mesma linha,
 a chave privada do runner e a chave pública da VPS separadas por um espaço.

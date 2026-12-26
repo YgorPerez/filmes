@@ -2,7 +2,11 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { failedRequest, isCancelled } from '@filmes/finder/error-facts'
 import { isNotFound, isRedirect } from '@tanstack/react-router'
-import { ADMIN_REQUIRED, OWNER_REQUIRED } from '#/content/required'
+import {
+  ADMIN_REQUIRED,
+  OWNER_REQUIRED,
+  refusedByProfile,
+} from '#/content/required'
 
 // A failure of the server (#2929): an error nobody expected, once for each request, on its way to the Relatórios de
 // falha. `operations.ts` keeps it; before that names itself, and in a test, it goes nowhere. Server only.
@@ -63,7 +67,8 @@ const isExpected = (error: unknown) =>
   isRedirect(error) ||
   isNotFound(error) ||
   error instanceof Response ||
-  (error instanceof Error && EXPECTED.has(error.message))
+  (error instanceof Error &&
+    (EXPECTED.has(error.message) || refusedByProfile(error)))
 
 /** Reports what a server function throws and nobody expected. The page gets
  * the request's number in place of the error, so the two reports are one,

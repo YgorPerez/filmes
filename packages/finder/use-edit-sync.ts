@@ -2,11 +2,12 @@ import { useEffect } from 'react'
 import { AppState, DeviceEventEmitter } from 'react-native'
 import type { personalClient } from './personal'
 export function useEditSync(
-  account: ReturnType<typeof personalClient>,
+  /** Of whoever may have edits waiting here; none, nothing to send. */
+  account: ReturnType<typeof personalClient> | undefined,
   television: boolean,
 ) {
   useEffect(() => {
-    if (television) return
+    if (television || !account) return
     const sync = () => void account.reconnect().catch(() => {})
     const network = DeviceEventEmitter.addListener('FinderSync', sync)
     const foreground = AppState.addEventListener('change', (state) => {

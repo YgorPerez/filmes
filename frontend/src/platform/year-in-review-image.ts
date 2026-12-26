@@ -3,7 +3,7 @@ import { searchKind } from '#/content/stats-search'
 import { YearInReviewCard } from '#/ui/year-in-review-card'
 import { cardTitles, type CardFormat } from '#/ui/year-in-review-words'
 import { appYearInReviewImagePage } from './stats'
-import { currentOwner } from './owners'
+import { currentActor } from './owners'
 import type { FetchImage } from './card-image'
 import { serverEnv } from './server-env'
 
@@ -102,7 +102,7 @@ export const serveYearInReviewImage = async (
   request: Request,
   address: { handle: string; year: number; path: string },
 ) => {
-  const owner = await currentOwner(request)
+  const owner = await currentActor(request)
   const search = new URL(request.url).searchParams
   const format: CardFormat = search.get('formato') === 'story' ? 'story' : 'og'
   return yearInReviewImageResponse(

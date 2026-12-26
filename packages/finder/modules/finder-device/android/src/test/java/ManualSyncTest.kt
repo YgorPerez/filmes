@@ -97,7 +97,7 @@ class ManualSyncTest {
     }
 
     private fun Screen.press(label: String, remote: Boolean = false) {
-        val button = window.decorView.allViews.filterIsInstance<Button>().firstOrNull { it.isShown && it.text.toString() == label }
+        val button = window.decorView.allViews.filterIsInstance<Button>().firstOrNull { it.isShown && it.text.toString().substringBefore('\n') == label }
             ?: error("Missing $label")
         if (remote) {
             assertTrue(button.requestFocus())
@@ -156,22 +156,24 @@ class ManualSyncTest {
         assertEquals(300, sent.last().getJSONObject("alignment").getJSONArray("speech").length())
     }
 
-    @Test fun undoWhileWaitingKeepsOriginalTiming() = viewing { playback ->
+    @Test fun theOriginalTimeComesBackWhileWaiting() = viewing { playback ->
         playback.hear(0)
-        press("Desfazer")
+        press("Legenda fora de tempo?")
+        press("Voltar ao tempo original")
         reply()
         assertEquals(SyncState.RAW, playback.syncState("1:finder-imdb-0"))
-        playback.assertLineAt(50_300)
-        press("Sincronizar de novo")
+        // Her own steps go too.
+        playback.assertLineAt(50_000)
+        press("Sincronizar automaticamente")
         // Undo is available even before the next scene has enough speech.
-        press("Desfazer")
+        press("Voltar ao tempo original")
         assertNull(playback.speech)
-        assertTrue(saved.isEmpty())
+        assertEquals(listOf(0L), saved.map { it.getLong("delay") })
     }
 
     @Test fun remoteTurnsCaptionsOffBeforeMedia3ReportsTheChange() = viewing(tv = true) { playback ->
         playback.hear(0)
-        press("Sem legendas", remote = true)
+        press("Desligada", remote = true)
         reply()
         val player = window.decorView.allViews.filterIsInstance<PlayerView>().single().player!!
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
@@ -189,10 +191,11 @@ class ManualSyncTest {
         var restored = 0L
         viewing { playback ->
             playback.hear(0)
-            press("+0,1 s")
+            press("Legenda fora de tempo?")
+            press("+")
             reply()
             playback.assertLineAt(45_200)
-            press("Sincronizar de novo")
+            press("Sincronizar automaticamente")
             // Keep the last good fit while gathering fresh evidence.
             playback.assertLineAt(45_200)
             playback.hear(10_000)
@@ -207,12 +210,13 @@ class ManualSyncTest {
             val speech = sent.last().getJSONObject("alignment").getJSONArray("speech")
             assertEquals(30_500L, speech.getJSONArray(0).getLong(0))
             playback.assertLineAt(47_200)
-            press("Desfazer")
-            playback.assertLineAt(50_400)
             val step = saved.single()
             assertEquals("8e245d9679d31e12", step.getString("hash"))
             restored = step.getLong("delay")
             assertEquals(400L, restored)
+            press("Voltar ao tempo original")
+            playback.assertLineAt(50_000)
+            assertEquals(0L, saved.last().getLong("delay"))
         }
         viewing(delay = restored) { playback ->
             playback.assertLineAt(50_400)
@@ -238,14 +242,14 @@ class ReferenceControlsTest {
             playback.speechSync = SpeechSync(playback, JSONObject(), listOf(subtitle),
                 android.os.Handler(Looper.getMainLooper()), { it.run() }, { JSONObject() }, {})
             playback.speechSync!!.select(tracks)
-            fun sync() = trackSections(media, playback) {}.single { it.key == "sync" }
+            fun sync() = trackSections(media, playback) {}.single { it.key == "options" }.choices.single().page!!.content().single { it.key == "sync" }
             fun loaded() = player.currentMediaItem!!.localConfiguration!!.subtitleConfigurations.single().uri.toString()
             player.seekTo(42_000)
-            sync().choices.first { it.label == "Desfazer" }.pick()
+            sync().choices.first { it.label == "Voltar ao tempo original" }.pick()
             assertEquals(subtitle.raw, loaded())
             playback.speechSync!!.select(tracks)
             assertNull(playback.speech)
-            sync().choices.single().pick()
+            sync().choices.first { it.label == "Sincronizar automaticamente" }.pick()
             assertEquals("$ORIGIN/aligned.vtt?desde=42", loaded())
         } finally {
             player.release()

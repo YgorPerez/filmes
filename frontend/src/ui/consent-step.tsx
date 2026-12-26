@@ -1,4 +1,4 @@
-import { forgetLinks } from '@filmes/finder/kept-links'
+import { forgetLinks } from '@filmes/finder/forget-links'
 import { useQueryClient } from '@tanstack/react-query'
 import { browserStorage } from '@filmes/finder/settings'
 import { Checkbox } from './shadcn/checkbox'
@@ -10,7 +10,7 @@ import { Option, OptionHint } from './ds/option'
 import { buttonClass } from './ds/button-class'
 import { Button, AppLink } from './ds/button'
 import { Icon } from './ds/icons'
-import { BrandBar } from './outside-shell'
+import { BrandBar } from './brand-bar'
 import { SiteFooter } from './feed'
 import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 
@@ -70,7 +70,7 @@ const VISIBILITIES = [
   [
     'privado',
     'Perfil privado',
-    'Só você abre o seu Perfil. Ninguém segue você nem vê nele o que você viu.',
+    'Os outros não abrem o seu Perfil nem seguem você. Quem é da sua Casa ainda pode entrar como você e ver o que você viu.',
   ],
 ] as const
 

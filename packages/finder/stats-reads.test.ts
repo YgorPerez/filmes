@@ -47,7 +47,7 @@ await test('a query no client sends is refused', () => {
 await test('an installed APK lets every name of the query through', () => {
   const kotlin = readFileSync(
     new URL(
-      'modules/finder-device/android/src/main/java/cloud/temestudo/finder/PersonalAccount.kt',
+      'modules/finder-device/android/src/main/java/cloud/temestudo/finder/PersonalRoutes.kt',
       import.meta.url,
     ),
     'utf8',

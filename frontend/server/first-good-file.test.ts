@@ -143,6 +143,11 @@ test.each<[string, Partial<Stream>, SourceOptions]>([
     {},
     { ...pt, cap: 2160, pickedQuality: true },
   ],
+  [
+    'above the exact quality she picked',
+    {},
+    { ...pt, exactQuality: 720, anyAudio: true },
+  ],
   ['other than her last', {}, { ...pt, preferredFile: fileOf('b') }],
 ])(
   'a file %s is not enough: the other addon is waited for',
@@ -423,15 +428,15 @@ test('at a quality she picked in the player, a file of that quality is enough', 
   expect(found).toMatchObject({ next: 1, more: true })
 })
 
-test('on a phone, 1080p leads what arrived, and a late 1080p goes after the files she has', async () => {
+test('on a phone, 4K leads what arrived, and a late 1080p goes after the files she has (#3735)', async () => {
   const [quick, slow] = [held('quick'), held('slow')]
   const phone: SourceOptions = { ...pt, device: 'phone' }
   quick.answer(stream('a', { resolution: 2160 }), stream('b'))
   const addons = [quick.addon, slow.addon]
-  expect(numbers(await play(addons, phone))).toEqual({ b: 1, a: 2 })
+  expect(numbers(await play(addons, phone))).toEqual({ a: 1, b: 2 })
   slow.answer(stream('c', { seeds: 500 }))
   const whole = await torrentSources(film, phone, addons, true)
-  expect(numbers(whole)).toEqual({ b: 1, a: 2, c: 3 })
+  expect(numbers(whole)).toEqual({ a: 1, b: 2, c: 3 })
 })
 
 test('a held 1080p leads the better torrent that arrived with it', async () => {

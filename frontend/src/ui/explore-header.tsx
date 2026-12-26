@@ -33,7 +33,6 @@ import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { Icon, InlineIcon } from './ds/icons'
 import { Popover } from './ds/popover'
 import { Segmented } from './ds/segmented'
-import { useVisitorSignIn } from './visitor-sign-in'
 import { choosePosterSize, usePosterRoom, usePosterSize } from './poster-grid'
 
 // Explorar's header (#2715, spec #2709 D5 and D6): at most two rows over
@@ -59,7 +58,6 @@ export function ExploreHeader({
   rate?: ReactNode
   row: Partial<Record<ExploreRowPart, ReactNode>>
 }) {
-  const tabs = useVisitorSignIn() === null
   return (
     <>
       <h1 className="sr-only">{EXPLORE_WORDS.title}</h1>
@@ -68,14 +66,8 @@ export function ExploreHeader({
         {search}
       </div>
       {/* The chips stick to the top, on the canvas, so the posters pass
-          under them; from 900px, under the bar of the tabs, which a visitor
-          has not, so Dar notas is there wherever she is in the list. */}
-      <div
-        className={cx(
-          'sticky top-0 z-5 -mx-gutter border-b border-line bg-canvas px-gutter',
-          tabs && 'min-[900px]:top-16',
-        )}
-      >
+          under them, or under the bar that is there, so Dar notas is there wherever she is in the list. */}
+      <div className="sticky top-(--page-top,0px) z-5 -mx-gutter border-b border-line bg-canvas px-gutter">
         <ChipRow lead={rate}>
           {EXPLORE_ROW.map((part) => (
             <Fragment key={part}>{row[part]}</Fragment>

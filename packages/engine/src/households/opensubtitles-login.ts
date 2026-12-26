@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { readAccounts, writeAccounts } from '../data/DataStore.ts'
 import { engineError, Today } from '../runtime/EngineError.ts'
-import { requester, visible } from './households.ts'
+import { requester, visibleSettings } from './households.ts'
 import { type Sealed, seal, sealedOf, sealingKey, unseal } from './sealed.ts'
 
 // The Casa's OpenSubtitles.com login (#1956, map #1932): the app's API key
@@ -45,7 +45,7 @@ export const readHouseholdOpenSubtitles = Effect.fnUntraced(function* (input: {
   readonly household: string
 }) {
   const dono = yield* requester
-  yield* visible(input.household, dono)
+  yield* visibleSettings(input.household, dono)
   const row = yield* rowOf(input.household)
   return row === null
     ? null
@@ -60,7 +60,7 @@ export const setHouseholdOpenSubtitles = Effect.fnUntraced(function* (input: {
   readonly password: string
 }) {
   const dono = yield* requester
-  yield* visible(input.household, dono)
+  yield* visibleSettings(input.household, dono)
   const username = input.username.trim()
   if (
     username.length === 0 ||
@@ -95,7 +95,7 @@ export const setHouseholdOpenSubtitles = Effect.fnUntraced(function* (input: {
         sealed.ciphertext,
       )
     },
-    visible(input.household, dono),
+    visibleSettings(input.household, dono),
   )
   return { username, configuredOn }
 })
@@ -110,7 +110,7 @@ export const removeHouseholdOpenSubtitles = Effect.fnUntraced(
           'DELETE FROM household_opensubtitles WHERE household = ?',
         ).run(input.household)
       },
-      visible(input.household, dono),
+      visibleSettings(input.household, dono),
     )
   },
 )

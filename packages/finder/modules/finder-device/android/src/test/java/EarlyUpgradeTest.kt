@@ -70,8 +70,11 @@ class EarlyUpgradeTest {
         }
         /** What is got ready beside the video, by file, and its answer. */
         val beside = linkedMapOf<String, (JSONObject) -> Unit>()
+        /** What is asked of the list alone, and its answer. */
+        val lists = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
         override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
-            beside[body.getString("expectedFile")] = done
+            if (body.optBoolean("list")) lists += JSONObject(body.toString()) to done
+            else beside[body.getString("expectedFile")] = done
         }
     }
 
@@ -151,9 +154,13 @@ class EarlyUpgradeTest {
         idle()
     }
     private fun Viewing.quality(label: String) {
-        tap { it.contentDescription == "Opções" }
-        tap { it.tag == "menu:Qualidade" }
-        tap { it is Button && it.text.toString().removePrefix("✓  ") == label }
+        openQuality()
+        tap { it is Button && (it.tag as? String)?.startsWith("quality:") == true && it.text.lines().first().removePrefix("✓  ") == label }
+    }
+    private fun Viewing.openQuality() = tap { it.contentDescription?.startsWith("Qualidade: ") == true }
+    private fun Viewing.sources() {
+        openQuality()
+        tap { it.contentDescription?.startsWith("Ver todas as fontes") == true }
     }
 
     private val hd = File(1, 720)
@@ -250,9 +257,8 @@ class EarlyUpgradeTest {
 
     @Test fun aSourceShePickedStays() {
         val viewing = playing(hd, fullHd.copy(n = 2), File(3, 2160))
-        viewing.tap { it.contentDescription == "Opções" }
-        viewing.tap { it.tag == "menu:Fonte" }
-        viewing.tap { it is Button && it.text.startsWith("Fonte 2") }
+        viewing.sources()
+        viewing.tap { it is SourceCardView && it.contentDescription.startsWith("1080p") }
         viewing.answer(answer(files[1]))
         idle()
         plays()
@@ -262,42 +268,90 @@ class EarlyUpgradeTest {
         assertTrue(viewing.beside.isEmpty())
     }
 
-    /** The one already marked counts too (#3240): the phone in 1080p goes to the 4K she asks for. */
-    @Test fun tappingTheMarkedQualityIsAChoice() {
+    /** #3653: the phone in 1080p goes to the 4K she asks for, above what it moves to by itself. */
+    @Test fun aHigherQualityShePicksIsAskedForOnce() {
         val viewing = playing(fullHd, fourK, tv = false)
-        viewing.quality("Até 4K")
+        viewing.quality("4K")
         assertEquals(2, viewing.asked.size)
-        assertTrue(viewing.asked.last().getBoolean("pickedQuality"))
+        assertEquals(2160, viewing.asked.last().getInt("exactQuality"))
         viewing.answer(answer(fourK))
         idle()
         plays()
         // Asked and answered: once more changes nothing.
-        viewing.quality("Até 4K")
+        viewing.quality("4K")
         assertEquals(2, viewing.asked.size)
+        assertTrue(viewing.lists.isEmpty())
     }
 
-    @Test fun aMarkedQualityThatTheFileAlreadyHasKeepsTheVideoAndStopsTheMove() {
+    @Test fun theQualityThatPlaysAlreadyKeepsTheVideoAndStopsTheMove() {
         val viewing = playing(hd, fullHd.copy(n = 2), cap = 1080)
         viewing.watch(1)
-        viewing.quality("Até 1080p")
+        viewing.quality("720p")
         assertEquals(1, viewing.asked.size)
         viewing.gotReady(files[1])
         viewing.watch(2)
         assertEquals(hd.url, viewing.player().url)
     }
 
-    /** #3359: the server numbers the files by the choice too, and a tap that looks for nothing moves none. */
-    @Test fun aMarkedQualityThatPlaysAlreadyKeepsTheNumbers() {
+    /** #3359: the server numbers the files by the choice too, so the list is asked for again and the video plays on. */
+    @Test fun theQualityThatPlaysAlreadyGivesTheListItsNewNumbers() {
         val viewing = playing(fourK.copy(n = 1), fullHd.copy(n = 2))
-        viewing.quality("Até 4K")
+        viewing.quality("4K")
         assertEquals(1, viewing.asked.size)
-        viewing.tap { it.contentDescription == "Opções" }
-        viewing.tap { it.tag == "menu:Fonte" }
-        viewing.tap { it is Button && it.text.startsWith("Fonte 2") }
+        val (request, answered) = viewing.lists.single()
+        assertEquals(2160, request.getInt("exactQuality"))
+        assertEquals(viewing.asked.single().getString("play"), request.getString("play"))
+        answered(JSONObject().put("sources", JSONArray("[4,7]")).put("sourceDetails",
+            JSONArray(listOf(files[0].detail().put("next", 4), files[1].detail().put("next", 7)))))
+        idle()
+        viewing.sources()
+        viewing.tap { it is SourceCardView && it.contentDescription.startsWith("1080p") }
+        assertEquals(6, viewing.asked.last().getInt("from"))
+        assertEquals(files[0].url, viewing.player().url)
+    }
+
+    @Test fun aSourceIsAskedForByItsFileWhenTheNewNumbersDoNotCome() {
+        val viewing = playing(fourK.copy(n = 1), fullHd.copy(n = 2))
+        viewing.quality("4K")
+        viewing.lists.single().second(JSONObject().put("error", "network_error"))
+        idle()
+        viewing.sources()
+        viewing.tap { it is SourceCardView && it.contentDescription.startsWith("1080p") }
+        assertEquals(files[1].id, viewing.asked.last().getString("expectedFile"))
+        // In the order of her quality it has another number.
+        viewing.answer(answer(files[1]).put("next", 1))
+        idle()
+        plays()
+        assertEquals(files[1].url, viewing.player().url)
+    }
+
+    /** #3653: the 4K it moved to by itself is hers once she picks 4K, and is not taken back for the one before. */
+    @Test fun aMoveShePicksIsNoLongerOnTrial() {
+        val viewing = playing(fullHd, fourK, File(3, 2160))
+        viewing.watch(4)
+        viewing.gotReady(fourK)
+        plays()
+        viewing.quality("4K")
+        assertEquals(1, viewing.asked.size)
+        // While a list is still to come, a single file is raced and not asked of the resolver's own step.
+        viewing.lists.single().second(JSONObject().put("sources", JSONArray(files.map { it.n }))
+            .put("sourceDetails", JSONArray(files.map { it.detail() })))
+        idle()
+        repeat(2) {
+            viewing.stops(2_000)
+            viewing.watch(1)
+        }
+        assertEquals(fourK.url, viewing.player().url)
+        fails()
+        // The other 4K goes before the 1080p it came from.
         assertEquals(2, viewing.asked.size)
-        val (first, then) = viewing.asked
-        assertFalse(then.getBoolean("pickedQuality"))
-        assertEquals(first.getString("play"), then.getString("play"))
+        val asked = viewing.asked.last()
+        assertEquals(2160, asked.getInt("exactQuality"))
+        assertEquals("""["${fourK.id}"]""", asked.getJSONArray("failedFiles").toString())
+        viewing.answer(answer(files[2]))
+        idle()
+        plays()
+        assertEquals(files[2].url, viewing.player().url)
     }
 
     @Test fun oneThatDoesNotOpenGivesTheVideoBack() {
@@ -402,6 +456,96 @@ class EarlyUpgradeTest {
         viewing.watch(10)
         assertTrue(viewing.beside.isEmpty())
         assertEquals(fullHd.url, viewing.player().url)
+    }
+
+    /** The 1080p of a link plays, another waits beside it, and she jumps to a part it does not have. */
+    private fun jumped(): Viewing {
+        val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080))
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        fails()
+        viewing.gotReady(files[2])
+        plays()
+        viewing.gotReady(files[1])
+        viewing.watch(2)
+        viewing.jump(30_000)
+        return viewing
+    }
+
+    private fun Viewing.jump(to: Long) {
+        val from = player().currentPosition
+        player().seekTo(to)
+        player().settle()
+        fun at(ms: Long) = Player.PositionInfo(null, 0, null, null, 0, ms, ms, -1, -1)
+        Waiting.listener.onPositionDiscontinuity(at(from), at(to), Player.DISCONTINUITY_REASON_SEEK)
+    }
+
+    /** The player waits for [seconds] while the network sends it [bytes] in each. */
+    private fun waits(seconds: Int, bytes: Int) {
+        Waiting.stuck = true
+        val source = androidx.media3.datasource.ByteArrayDataSource(ByteArray(1))
+        val spec = androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY)
+        repeat(seconds) {
+            openedPlayback!!.arrivals.onBytesTransferred(source, spec, true, bytes)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        }
+        Waiting.stuck = false
+    }
+
+    /** #3720: a link that still sends what she jumped to keeps its place, and each jump has its own time. */
+    @Test fun aJumpKeepsALinkThatStillSends() {
+        val viewing = jumped()
+        val playing = viewing.player().url
+        waits(17, bytes = 100_000)
+        assertEquals(playing, viewing.player().url)
+        viewing.jump(50_000)
+        waits(17, bytes = 100_000)
+        assertEquals(playing, viewing.player().url)
+        waits(5, bytes = 100_000)
+        assertNotEquals(playing, viewing.player().url)
+    }
+
+    @Test fun aLinkThatSendsNothingAfterAJumpGivesWayAtEightSeconds() {
+        val viewing = jumped()
+        val playing = viewing.player().url
+        waits(6, bytes = 0)
+        assertEquals(playing, viewing.player().url)
+        waits(4, bytes = 0)
+        assertNotEquals(playing, viewing.player().url)
+    }
+
+    /** She picked Fonte 2, which leaves none ready beside it, and jumps to a part it does not have. */
+    private fun pickedAndJumped(): Viewing {
+        val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080))
+        viewing.sources()
+        viewing.screen().allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.elementAt(1).performClick()
+        idle()
+        viewing.answer(answer(files[1]))
+        idle()
+        plays()
+        viewing.beside.clear()
+        viewing.watch(2)
+        viewing.jump(30_000)
+        return viewing
+    }
+
+    /** Requests for any file since the one she picked. */
+    private fun Viewing.lookedFor() = asked.size - 2 + beside.size
+
+    @Test fun aSourceShePickedKeepsItsPlaceAfterAJumpWhileItSends() {
+        val viewing = pickedAndJumped()
+        waits(20, bytes = 100_000)
+        assertEquals(files[1].url, viewing.player().url)
+        assertEquals(0, viewing.lookedFor())
+    }
+
+    /** With none ready to take over, the wait is the one of before, not the eight seconds: the same file again, then others. */
+    @Test fun aSourceShePickedThatSendsNothingAfterAJumpGivesWayAsBefore() {
+        val viewing = pickedAndJumped()
+        waits(10, bytes = 0)
+        assertEquals(files[1].url, viewing.player().url)
+        assertEquals(0, viewing.lookedFor())
+        waits(35, bytes = 0)
+        assertTrue(viewing.lookedFor() > 0)
     }
 
     @Test fun oneThatStopsInItsFirstMinuteGivesTheVideoBack() {

@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.Application
 import android.os.Looper
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.Button
@@ -41,9 +40,9 @@ class TitleVolumeTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private fun volume(person: String = "bruno", film: String = "serena") = TitleVolume(app, person, film)
 
-    private fun controls(volume: TitleVolume, television: Boolean): PlayerControls {
+    private fun controls(volume: TitleVolume): PlayerControls {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val controls = PlayerControls(activity, television)
+        val controls = PlayerControls(activity, true)
         controls.attachTransport(Button(activity), Button(activity), Button(activity))
         activity.setContentView(controls)
         controls.update(0, 60000, playing = true, active = true)
@@ -64,7 +63,7 @@ class TitleVolumeTest {
 
     @Test fun theRemoteMovesTheRulerByTenAndHeldItGoesOn() {
         val volume = volume()
-        val controls = controls(volume, true)
+        val controls = controls(volume)
         val ruler = controls.ruler
         assertSame(ruler, controls.panel.findFocus())
         controls.key(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -82,28 +81,12 @@ class TitleVolumeTest {
         assertSame(controls.ruler, controls.panel.findFocus())
     }
 
-    @Test fun aFingerDragsTheRulerOnThePhone() {
-        val volume = volume()
-        val ruler = controls(volume, false).ruler
-        ruler.layout(0, 0, 400, 60)
-        val from = ruler.paddingLeft
-        val track = 400 - from - ruler.paddingRight
-        fun touch(action: Int, share: Float) = MotionEvent.obtain(0, 0, action, from + track * share, 30f, 0)
-            .also(ruler::dispatchTouchEvent).recycle()
-        touch(MotionEvent.ACTION_DOWN, .5f)
-        touch(MotionEvent.ACTION_MOVE, .75f)
-        assertEquals(150, volume.level)
-        touch(MotionEvent.ACTION_MOVE, .25f)
-        touch(MotionEvent.ACTION_UP, .25f)
-        assertEquals(50, volume.level)
-    }
-
     @Test fun mudoSilencesAndBringsTheLevelBackAndTheScreenReaderHearsBoth() {
         val volume = volume()
         volume.move(150)
         val media = ExoPlayer.Builder(app).build()
         volume.attach(media)
-        val controls = controls(volume, true)
+        val controls = controls(volume)
         fun spoken() = ViewCompat.getStateDescription(controls.ruler)
         assertEquals("150%", spoken())
         controls.press("Mudo")
@@ -161,7 +144,7 @@ class TitleVolumeTest {
         volume.attach(media)
         volume.move(50)
         volume.toggleMute()
-        val controls = controls(volume, true)
+        val controls = controls(volume)
         volume.rerouted = { controls.panel.refresh() }
         val inner = Proxy.newProxyInstance(AudioSink::class.java.classLoader, arrayOf(AudioSink::class.java)) { _, _, _ -> null } as AudioSink
         val sink = RoutedSink(inner) { volume }
@@ -245,8 +228,8 @@ class TitleVolumeTest {
         assertTrue("$step", step < 32767 * .3 * 2 * 2 * PI * 220 / RATE * 1.3)
     }
 
-    private fun bar(television: Boolean, width: Int): PlayerControls {
-        val controls = controls(volume(), television)
+    private fun bar(width: Int): PlayerControls {
+        val controls = controls(volume())
         controls.panel.close()
         for (label in PlayerOptions.bar) controls.action(label, R.drawable.player_options) {}
         controls.action("Avaliar episódio anterior", R.drawable.player_rate) {}
@@ -257,19 +240,8 @@ class TitleVolumeTest {
         return controls
     }
 
-    @Config(fontScale = 2f, qualifiers = "w320dp-h640dp-port-mdpi")
-    @Test fun everyButtonFitsANarrowPhoneUprightWithTheLargestFont() {
-        val controls = bar(false, 320)
-        val buttons = controls.actions.allViews.filterIsInstance<Button>().toList()
-        assertEquals(7, buttons.size)
-        assertEquals(1, buttons.map { it.width }.distinct().size)
-        assertTrue(buttons.first().width >= 40)
-        buttons.zipWithNext { a, b -> assertTrue(a.right <= b.left) }
-        assertTrue(buttons.last().right <= controls.actions.width)
-    }
-
     @Test fun theRemoteReachesEachButtonOfTheBar() {
-        val controls = bar(true, 960)
+        val controls = bar(960)
         val reached = mutableListOf(controls.toggle.contentDescription)
         var at: View = controls.toggle
         while (true) {

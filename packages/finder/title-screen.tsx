@@ -4,7 +4,14 @@ import { memo, type ReactNode, useCallback, useEffect, useState } from 'react'
 import { AppState, Text, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Choice, label, Ratings, ProfileAvatar } from './access'
-import { device, network, pages, client, account } from './app-device'
+import {
+  device,
+  network,
+  pages,
+  client,
+  account,
+  accountOf,
+} from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
@@ -126,7 +133,7 @@ function Title({
   const films = film.kind !== 'show' && plays
   const remove = (close: () => void) => () => {
     close()
-    removeContinue(app, screen, film.id, true)
+    void removeContinue(app, screen, film.id, true)
   }
   const rare: RareActions = (menu, close) => [
     films && (
@@ -199,7 +206,11 @@ function Title({
             />
           )
         }
-        account={account}
+        account={
+          device.television
+            ? account
+            : accountOf(chooser.person, app.verifiedPerson)
+        }
         key={JSON.stringify([chooser.person, film.id])}
         revision={viewingRevision}
         name={chooser.name}

@@ -386,7 +386,18 @@ test(
     await episode(105).evaluate((card) => card.scrollIntoView())
     await expect(range).toHaveText('101–200')
     await expect(range).toBeInViewport({ ratio: 1 })
-    // The card stops under the selectors, not behind them.
+    // The card stops under the selectors, not behind them. The jump above went
+    // over cards the browser had only guessed the height of, and as it draws
+    // them it may hold the one before, half under the selectors, in place of
+    // this one (#3711). So it is asked again, once that one is drawn.
+    await expect
+      .poll(() =>
+        heading(104).evaluate((title) =>
+          title.checkVisibility({ contentVisibilityAuto: true }),
+        ),
+      )
+      .toBe(true)
+    await episode(105).evaluate((card) => card.scrollIntoView())
     const [bar, card] = await Promise.all([
       range.boundingBox(),
       episode(105).boundingBox(),
@@ -502,9 +513,9 @@ test('a visitor browses the Temporadas and no read of one leaves the page', asyn
   await choose.hover()
   await choose.click()
   await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
-  // The Catálogo's title, which TMDB has another for.
-  await expect(page.getByRole('heading', { name: /^T2E1 · / })).toContainText(
-    'Inverno',
-  )
+  // The Catálogo's title, or TMDB's once a page has read it (#3790).
+  await expect(
+    page.getByRole('heading', { name: /^T2E1 · (Inverno|O inverno chega)$/ }),
+  ).toBeVisible()
   expect(reads).toHaveLength(0)
 })

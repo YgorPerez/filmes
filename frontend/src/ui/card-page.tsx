@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BrandBar } from './outside-shell'
+import { BrandBar } from './brand-bar'
 
 /** A page of one card under the Finder mark, as `/entrar`'s: what someone
  * opens to answer one question (`/confirmar`, the Link da Casa). `title` is

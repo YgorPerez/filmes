@@ -162,7 +162,7 @@ async function casa(
     },
   )
   vi.stubEnv('APP_ORIGIN', tvOrigin)
-  const signedIn = vi.spyOn(owners, 'currentOwner').mockResolvedValue(tvOwner)
+  const signedIn = vi.spyOn(owners, 'currentActor').mockResolvedValue(tvOwner)
   const site = async (body: object = page) =>
     read(
       await tvRequest(
@@ -323,7 +323,7 @@ test("a browser of the Casa reads what it opened with the Casa's cookie, and no 
   const mine = { headers: { cookie } }
   expect((await video(played.proxy!, mine)).status).toBe(200)
   expect((await video(played.proxy!)).status).toBe(401)
-  vi.mocked(owners.currentOwner).mockResolvedValue(tvOwner)
+  vi.mocked(owners.currentActor).mockResolvedValue(tvOwner)
   expect((await video(played.proxy!)).status).toBe(403)
 })
 

@@ -102,8 +102,8 @@ it('another quality searches again with it, also when a source was starting', as
   expect(opened.player().source).toBeUndefined()
   expect(opened.player().pending).toBe(true)
   expect(asked).toHaveLength(2)
-  expect(asked[1]!.body.maxResolution).toBe(720)
-  expect(opened.player().maxResolution).toBe(720)
+  expect(asked[1]!.body).toMatchObject({ exactQuality: 720, anyAudio: true })
+  expect(opened.player().pickedQuality).toBe(720)
 })
 
 it('another subtitle restarts nothing, and shows with the film', async () => {
@@ -148,7 +148,7 @@ it('the choices hold for this viewing: the next one is the profile’s', async (
   expect(next.player().viewing.audio).toBe('pt-BR')
 })
 
-it('Ver mais detalhes saves the place, and closes the player', async () => {
+it('closing the player saves the place', async () => {
   const opened = open()
   await opened.play()
   await asked[0]!.answer(found('first'))
@@ -165,7 +165,7 @@ it('Ver mais detalhes saves the place, and closes the player', async () => {
   ).toContainEqual(expect.objectContaining({ position: 620_000 }))
 })
 
-it('Ver mais detalhes gives the search up', async () => {
+it('closing the player gives the search up', async () => {
   const opened = open()
   await opened.play()
   await opened.pick((viewing) => viewing.pickAudio('en'))

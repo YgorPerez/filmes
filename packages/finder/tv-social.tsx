@@ -2,6 +2,8 @@ import { useCallback, useState, useMemo } from 'react'
 import { Text } from 'react-native'
 import { NotOpened } from './not-opened'
 import { Choice, label } from './access'
+import { body } from './cinema'
+import { FIND_PEOPLE } from './find-people'
 import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
 import { FavoritesScreen } from './favorites-screen'
 import { FindPeopleScreen } from './find-people-screen'
@@ -273,24 +275,28 @@ export function PairedFriends({
   back,
   openTitle,
 }: {
-  client: { friends: (person: string) => PersonalClient }
+  client: Pick<Reads, 'socialProfile'> & {
+    friends: (person: string) => PersonalClient
+  }
   person: string
   back: () => void
   openTitle?: OpenTitle
 }) {
   const account = useMemo(() => client.friends(person), [client, person])
-  const { value, again } = useRead(account.profile)
+  // Not of Amigos, which a profile without a Conta does not have.
+  const read = useCallback(
+    async () => (await client.socialProfile(person, true)).profile,
+    [client, person],
+  )
+  const { value, again } = useRead(read)
   const { stack, top, pop, go } = useStack()
   if (value === 'busy') return <Busy />
-  if (value === 'failed') return <NotOpened again={again} />
-  if (typeof value !== 'object' || value.profile.handle !== person)
+  if (typeof value !== 'object') return <NotOpened again={again} />
+  if (value.noConta)
     return (
       <>
         <BackLink label="Perfil" onPress={back} />
-        <Failed>
-          Para abrir Amigos, escolha um perfil com Conta e desbloqueie se
-          precisar.
-        </Failed>
+        <Text className={body}>{FIND_PEOPLE.noConta}</Text>
       </>
     )
   const nav: SocialNav = {

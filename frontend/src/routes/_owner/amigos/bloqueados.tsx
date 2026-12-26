@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readMyModeration } from '#/content/owner'
+import { readMyModeration } from '#/content/profile-reads'
 import { moderationSearch } from '#/content/moderation-search'
 import { BlockedScreen, BlockedSkeleton, ModerationNotice } from '#/ui/profile'
 

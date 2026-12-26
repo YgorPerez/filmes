@@ -12,7 +12,7 @@ import { TAB_IDS } from './film-sections'
 import type { useTitleTabs } from './title-tabs'
 
 // The tabs of a title's page (#2975, map #2937 D25), over the part she reads: Episódios, Sobre, Elenco, Parecidos. They stay at the
-// top while she scrolls: under the desktop's bar (`--page-top`, which the shell says), at the very top of a phone, and
+// top while she scrolls: under the bar at the top (`--page-top`, which the shell says), at the very top of a phone, and
 // under the sheet's header. The parts not open stay in the page, hidden, so what she opened in one is as she left it.
 
 type Tabs = ReturnType<typeof useTitleTabs>
@@ -60,7 +60,7 @@ export function FilmTabs({
         // The sheet's body has a margin around it, which the row covers, and
         // one pixel more: a rounded scroll showed the text under it.
         linked
-          ? 'top-(--page-top,0px) bg-canvas'
+          ? 'top-[calc(var(--page-top,0px)+var(--player-top,0px))] bg-canvas'
           : '-top-[17px] -mx-4 bg-raised px-4 pt-px',
       )}
     >

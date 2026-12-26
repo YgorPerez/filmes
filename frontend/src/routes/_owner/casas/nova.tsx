@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { withOwnSignIn } from '#/content/own-sign-in'
 import { isHouseholdRefusal } from '#/content/session-request'
 import { readNewHousehold } from '#/content/household-collection'
 import { NewHousehold } from '#/ui/household'
@@ -10,7 +11,8 @@ export const Route = createFileRoute('/_owner/casas/nova')({
     erro: isHouseholdRefusal(search.erro) ? search.erro : undefined,
     nome: typeof search.nome === 'string' ? search.nome : undefined,
   }),
-  loader: () => readNewHousehold(),
+  loader: ({ context }) =>
+    withOwnSignIn(context.owner, () => readNewHousehold()),
   component: NewHouseholdPage,
 })
 

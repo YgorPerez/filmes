@@ -12,7 +12,7 @@
 
 import { MARK_MIDDLE, MARK_SHADE, MARK_STEM, MARK_TOP } from './ds/logo'
 
-const SEEN_KEY = 'finder-intro'
+export const SEEN_KEY = 'finder-intro'
 
 /** Runs once, synchronously, before the overlay is in the document. */
 const SCRIPT = `(function(){var d=document.documentElement;try{if(sessionStorage.getItem('${SEEN_KEY}')||matchMedia('(prefers-reduced-motion: reduce)').matches)return;sessionStorage.setItem('${SEEN_KEY}','1')}catch(e){return}d.setAttribute('data-intro','');function end(e){if(e.type==='animationend'&&e.target.id!=='intro')return;d.removeAttribute('data-intro');['pointerdown','keydown','animationend'].forEach(function(t){removeEventListener(t,end,true)})}['pointerdown','keydown','animationend'].forEach(function(t){addEventListener(t,end,true)})})()`

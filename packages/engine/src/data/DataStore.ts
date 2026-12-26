@@ -354,6 +354,19 @@ const USERS_MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE platform_key_opens ADD COLUMN checks INTEGER NOT NULL DEFAULT 0;
   `,
+  // The wrong PINs of each profile and when it takes another (#3675), and
+  // apart the ones typed with her own Conta. A table of its own, since the
+  // image before it still writes `profile_pins` by position; a new PIN, or
+  // none, takes the row with it.
+  `
+  CREATE TABLE profile_pin_attempts (
+    person TEXT PRIMARY KEY REFERENCES profile_pins (person) ON DELETE CASCADE,
+    wrong INTEGER NOT NULL,
+    waits_until INTEGER NOT NULL,
+    own_wrong INTEGER NOT NULL,
+    own_waits_until INTEGER NOT NULL
+  ) STRICT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
@@ -482,18 +495,25 @@ export const readAccounts = <A>(step: (db: DatabaseSync) => A) =>
   withAccountConnection((db) => Effect.sync(() => step(db)))
 
 type EditReceipt = { payload: string; destination: string }
+/** `email`: of the account that wrote; empty when someone else opened her profile (#3680), and it is then her own. */
 type EditKey = { person: string; email: string; operation: string }
+const EDIT_ACCOUNT = "(email=? OR (?='' AND accounts.person=?))"
 
 export const editReceipt = ({ person, email, operation }: EditKey) =>
   readAccounts(
     (db) =>
       (db
         .prepare(
-          'SELECT payload,destination FROM edit_receipts JOIN accounts ON accounts.id=edit_receipts.account WHERE edit_receipts.person=? AND email=? AND operation=?',
+          'SELECT payload,destination FROM edit_receipts JOIN accounts ON accounts.id=edit_receipts.account WHERE edit_receipts.person=? AND ' +
+            EDIT_ACCOUNT +
+            ' AND operation=?',
         )
-        .get(person, email, operation) as EditReceipt | undefined) ?? null,
+        .get(person, email, email, person, operation) as
+        | EditReceipt
+        | undefined) ?? null,
   )
 
+/** False when there is no such account; a Pessoa without a Conta has none. */
 export const saveEditReceipt = (
   { person, email, operation }: EditKey,
   { payload, destination }: EditReceipt,
@@ -502,9 +522,11 @@ export const saveEditReceipt = (
     (db) =>
       db
         .prepare(
-          'INSERT INTO edit_receipts SELECT ?,id,?,?,? FROM accounts WHERE email=?',
+          'INSERT INTO edit_receipts SELECT ?,id,?,?,? FROM accounts WHERE ' +
+            EDIT_ACCOUNT,
         )
-        .run(person, operation, payload, destination, email).changes === 1,
+        .run(person, operation, payload, destination, email, email, person)
+        .changes === 1,
   )
 
 const accountOf = (row: Record<string, unknown> | undefined): Account | null =>

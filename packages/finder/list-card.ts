@@ -35,14 +35,14 @@ export const NEW_LIST = {
   /** The page's button, and the sheet it opens. */
   title: 'Nova Lista',
   field: 'Título',
-  hint: 'Só você vê. Deixe pública quando estiver pronta.',
+  hint: 'Começa privada. Deixe pública quando estiver pronta.',
   submit: 'Criar Lista',
   missing: 'Dê um título à Lista.',
   failed: 'Não deu para criar a Lista. Tente de novo.',
   /** In the sheet of a card. */
   fromCard: 'Pôr numa nova Lista',
   /** What the form says there. */
-  starts: (film: string) => `Começa com ${film}. Só você vê.`,
+  starts: (film: string) => `Começa privada, com ${film}.`,
   made: (title: string) => `Está na sua nova Lista “${title}”.`,
   back: 'Voltar',
 } as const

@@ -1,0 +1,5 @@
+# O MCP do Finder no Claude Code
+
+Leia quando o servidor `filmes` do `.mcp.json` não conecta, ou ao preparar uma máquina nova.
+
+O `.mcp.json` da raiz dá a toda sessão do Claude Code neste repositório, as do T3 também, o servidor `filmes` do site, sem o OAuth do Claude Code (que só volta para um `localhost` e não funciona com o navegador no celular, #551). Uma vez por máquina, rode `node frontend/scripts/mcp-token.ts login`, abra o link em qualquer aparelho e confirme com a conta Google de um Dono: o token fica em `~/.config/filmes/mcp-token.json` (`FILMES_MCP_LOGIN_FILE` troca o caminho, `FILMES_MCP_ORIGIN` o site), fora do repositório, e o `headersHelper` (`... headers`) o renova sozinho. O Claude Code só roda o `headersHelper` de um `.mcp.json` numa pasta em que se confiou: aceite o diálogo de confiança abrindo `claude` uma vez na pasta, ou, numa sessão do SDK como as do T3, ponha `projects["<pasta>"].hasTrustDialogAccepted: true` no `.claude.json` do diretório de configuração. Sem token, o helper imprime `{}` e o Claude Code cai no OAuth dele.

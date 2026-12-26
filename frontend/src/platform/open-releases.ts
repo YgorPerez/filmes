@@ -2,6 +2,7 @@ import {
   releases,
   requestToday,
   TMDB_GENRES,
+  type ClassIndRating,
   type Engine,
   type ErrorOutput,
   type Release,
@@ -75,6 +76,7 @@ async function releasesPage(
   log: Log,
   viewer: string | null,
   search: ReleasesSearch,
+  maxAgeRating?: ClassIndRating | null,
 ): Promise<ReleasesPage | null> {
   const asked = viewer === null ? visitorReleasesSearch(search) : search
   const request = releasesRequestOf(asked)
@@ -86,6 +88,7 @@ async function releasesPage(
         ...(viewer !== null && { viewer }),
         ...request,
         ...(genres !== undefined && { genres }),
+        ...(maxAgeRating && { maxAgeRating }),
       }),
       viewer === null ? {} : { owner: viewer },
     ),
@@ -114,8 +117,10 @@ export function readReleasesPage(
   log: Log,
   viewer: string | null,
   search: ReleasesSearch,
+  maxAgeRating?: ClassIndRating | null,
 ): Promise<ReleasesPage | null> {
-  if (viewer !== null) return releasesPage(engine, log, viewer, search)
+  if (viewer !== null)
+    return releasesPage(engine, log, viewer, search, maxAgeRating)
   const asked = visitorReleasesSearch(search)
   return visitorReleases.read(releasesHref(asked), () =>
     releasesPage(engine, log, null, asked),

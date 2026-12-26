@@ -1,24 +1,12 @@
 {
   "rows": [
     {
-      "key": "source",
-      "label": "Fonte"
-    },
-    {
       "key": "speed",
       "label": "Velocidade"
     },
     {
-      "key": "quality",
-      "label": "Qualidade"
-    },
-    {
       "key": "picture",
       "label": "Imagem"
-    },
-    {
-      "key": "appearance",
-      "label": "Aparência da legenda"
     },
     {
       "key": "download",
@@ -31,6 +19,10 @@
     {
       "key": "cast",
       "label": "Transmitir"
+    },
+    {
+      "key": "tv",
+      "label": "Ver na TV"
     },
     {
       "key": "connect",
@@ -49,5 +41,13 @@
       "label": "Relatar problema"
     }
   ],
-  "bar": ["Próximo episódio", "Episódios", "Voz", "Legenda", "Volume", "Opções"]
+  "bar": [
+    "Volume",
+    "Qualidade",
+    "Voz",
+    "Legenda",
+    "Episódios",
+    "Próximo episódio",
+    "Opções"
+  ]
 }

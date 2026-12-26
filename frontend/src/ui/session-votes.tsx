@@ -1,4 +1,5 @@
 import { Textarea } from './shadcn/textarea'
+import { buzz } from './buzz'
 import { SessionButton } from './session-button'
 import {
   practiceSteps,
@@ -575,13 +576,13 @@ function VotingCard({
       {voteLines(film.namedVotes).map((line) => (
         <p
           key={line}
-          className="mx-auto w-full max-w-[30rem] px-4 text-center text-body-m wrap-anywhere"
+          className="mx-auto w-full max-w-120 px-4 text-center text-body-m wrap-anywhere"
         >
           {line}
         </p>
       ))}
       {status && (
-        <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-1.5 px-4 pb-1.5">
+        <div className="mx-auto flex w-full max-w-120 flex-col gap-1.5 px-4 pb-1.5">
           {status}
         </div>
       )}
@@ -797,7 +798,7 @@ function DeckBar({
   const live = useHydrated()
   return (
     <>
-      <div className="mx-auto w-full max-w-[30rem] px-4 pt-top-safe">
+      <div className="mx-auto w-full max-w-120 px-4 pt-top-safe">
         <div className="flex items-center gap-2">
           {deckNavigation(step, live, () => setQuitting(true))}
           {voter && (
@@ -2667,7 +2668,7 @@ type ReactionPromptProps = {
 function ReactionPrompt({ stage, film, cast, practice }: ReactionPromptProps) {
   const question = sharedQuestion(stage)
   return (
-    <div className="m-auto flex w-full max-w-[30rem] flex-col gap-3.5 px-4 py-3.5">
+    <div className="m-auto flex w-full max-w-120 flex-col gap-3.5 px-4 py-3.5">
       <div className="flex items-center gap-3">
         <MatchPoster film={film} />
         <div className="min-w-0">
@@ -3163,7 +3164,7 @@ function PhoneDialog({
   return (
     <VotingDialog>
       <div
-        className={`mx-auto flex w-full max-w-[30rem] flex-1 flex-col items-center justify-center px-4 pt-top-safe pb-sheet-foot text-center wrap-anywhere ${compact ? 'min-h-0 gap-2' : 'gap-2.5'}`}
+        className={`mx-auto flex w-full max-w-120 flex-1 flex-col items-center justify-center px-4 pt-top-safe pb-sheet-foot text-center wrap-anywhere ${compact ? 'min-h-0 gap-2' : 'gap-2.5'}`}
       >
         {children}
       </div>
@@ -3264,10 +3265,7 @@ function rise(element: HTMLElement | null) {
 }
 
 /** The phone says it too, where it can. */
-function buzz() {
-  if (typeof navigator !== 'undefined' && 'vibrate' in navigator)
-    navigator.vibrate([40, 60, 120])
-}
+const buzzMatch = () => buzz([40, 60, 120])
 
 /** A promise already settled: nothing waits yet. */
 const SETTLED: Promise<unknown> = Promise.resolve()
@@ -3322,7 +3320,7 @@ function Match({
   status,
 }: MatchProps) {
   const { match } = PHONE_SWIPE
-  useEffect(buzz, [film?.id])
+  useEffect(buzzMatch, [film?.id])
   const leave = useConfirmMatch(film?.id, settled, confirm, close)
   if (!film) return null
   return (
@@ -3459,7 +3457,7 @@ function PracticeHeader({
   close: () => void
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-[30rem] items-center gap-2 px-4 pt-top-safe">
+    <div className="mx-auto flex w-full max-w-120 items-center gap-2 px-4 pt-top-safe">
       <span className="text-title-s">Treino</span>
       <StepDots place={place} total={practiceSteps.length} />
       <SessionButton type="button" onClick={close} variant="tool">
@@ -3499,7 +3497,7 @@ function SwipeTutorial({ close, film }: { close: () => void; film?: Film }) {
         <>
           <SwipeTint cue={cue} held={swipe.held} />
           <DeckStage motion={practice} film={example} />
-          <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-1.5 px-4 py-2">
+          <div className="mx-auto flex w-full max-w-120 flex-col gap-1.5 px-4 py-2">
             <h2
               key={expected}
               ref={focusHeading}

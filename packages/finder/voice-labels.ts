@@ -10,7 +10,7 @@ import {
   UNKNOWN_LANGUAGE,
   type AudioTrack,
 } from './play-labels.ts'
-import { languageBase, languageName } from './subtitles.ts'
+import { languageBase, languageName, namesLanguage } from './subtitles.ts'
 
 /** A track, with what it is for when the file or the browser says it. */
 export type VoiceTrack = AudioTrack & { role?: AudioRole }
@@ -26,10 +26,6 @@ function regionName(code: string) {
     return undefined
   }
 }
-
-/** Whether the file says which language the track speaks. */
-export const namesLanguage = (code?: string) =>
-  !['', 'mul', 'zxx'].includes(languageBase(code ?? ''))
 
 function rowLabel({ language = '' }: VoiceTrack) {
   const name = namesLanguage(language)

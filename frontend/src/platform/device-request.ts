@@ -133,9 +133,9 @@ const NAMES: Readonly<
   ),
 }
 
-/** The names of the films, people, tags and other items the request holds:
- * the app knows only the values its guide lists. */
-async function labelsOf(engine: Engine, fields: Record<string, string[]>) {
+/** The names of the films, people, tags and other items the request holds,
+ * and the films' covers: the app knows only the values its guide lists. */
+async function namesOf(engine: Engine, fields: Record<string, string[]>) {
   const films = fields.parecido ?? []
   const lookups = Object.entries(NAMES).flatMap(([group, find]) => {
     const { include, exclude } = SESSION_PARAMS[group as 'people']
@@ -158,10 +158,15 @@ async function labelsOf(engine: Engine, fields: Record<string, string[]>) {
       : [],
     Promise.all(lookups),
   ])
-  return Object.fromEntries([
-    ...cards.map((card) => [card.id, card.title] as const),
-    ...named.flat(),
-  ])
+  return {
+    labels: Object.fromEntries([
+      ...cards.map((card) => [card.id, card.title] as const),
+      ...named.flat(),
+    ]),
+    posters: Object.fromEntries(
+      cards.flatMap(({ id, poster }) => (poster ? [[id, poster]] : [])),
+    ),
+  }
 }
 
 /** The current request of the Sessão, for the app's screen to start with. */
@@ -176,7 +181,7 @@ export async function askedRequest(engine: Engine, model: Billboard) {
     ok: true,
     version: model.version,
     fields,
-    labels: await labelsOf(engine, fields),
+    ...(await namesOf(engine, fields)),
     ...(asked.request && { words: asked.request }),
   } satisfies AskedRequest & { ok: true })
 }

@@ -374,10 +374,12 @@ export type AccountPage =
       saved: boolean
     }
   | {
+      /** The PIN and the files wait for her Conta. */
       confirmPin?: boolean
       person: string
       name: string
-      public: boolean
+      /** Null for a profile without a Conta, which has no Perfil. */
+      public: boolean | null
       showHistory: boolean
       /** Her playback preferences and whether a PIN guards her profile (#1952). */
       playback: PlaybackPreferences
@@ -428,7 +430,7 @@ export function AccountAdministration({
         action="history"
         title="Mostrar meu Diário no Perfil"
         on={showHistory}
-        description="Quem abre o seu Perfil ou segue você vê os filmes que você viu e as suas notas, também os importados. O que está como “só eu” continua privado."
+        description="Quem abre o seu Perfil ou segue você vê os filmes que você viu e as suas notas, também os importados. O que está como “só eu” não aparece."
       />
     </>
   )

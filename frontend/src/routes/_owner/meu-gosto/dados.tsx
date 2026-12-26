@@ -1,3 +1,4 @@
+import { withOwnSignIn } from '#/content/own-sign-in'
 import { createFileRoute } from '@tanstack/react-router'
 import { MyTastePage } from '#/ui/my-taste-page'
 import { loadMyTaste } from '#/ui/my-taste-queries'
@@ -11,13 +12,15 @@ export const Route = createFileRoute('/_owner/meu-gosto/dados')({
   validateSearch: myTasteSearch,
   loaderDeps: ({ search }) => ({ restaurar: search.restaurar }),
   loader: ({ context, deps, cause }) =>
-    loadMyTaste({
-      queryClient: context.queryClient,
-      person: context.owner.person,
-      part: 'dados',
-      restaurar: deps.restaurar,
-      switching: cause === 'stay',
-    }),
+    withOwnSignIn(context.owner, () =>
+      loadMyTaste({
+        queryClient: context.queryClient,
+        person: context.owner.person,
+        part: 'dados',
+        restaurar: deps.restaurar,
+        switching: cause === 'stay',
+      }),
+    ),
   component: MyDataRoute,
   pendingComponent: pendingShape('person'),
 })

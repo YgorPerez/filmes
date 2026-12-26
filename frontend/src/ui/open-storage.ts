@@ -3,9 +3,10 @@
 export function openStorage(): Storage | null {
   try {
     const store = window.localStorage
-    const probe = 'filmes-cartaz:probe'
-    store.setItem(probe, '1')
-    store.removeItem(probe)
+    // It stays there: the same value again is no change, so the other tabs
+    // hear nothing. They open the storage at each change, and two tabs that
+    // both changed it would wake each other for ever (#3788).
+    store.setItem('filmes-cartaz:probe', '1')
     return store
   } catch {
     return null

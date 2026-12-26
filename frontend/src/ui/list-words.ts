@@ -60,7 +60,7 @@ export const LIST_EDITOR = {
     public: 'Pública',
     publicHint: 'Aparece no seu Perfil para qualquer pessoa.',
     private: 'Privada',
-    privateHint: 'Só você vê.',
+    privateHint: 'Fora do seu Perfil.',
   },
   films: {
     title: 'Títulos',

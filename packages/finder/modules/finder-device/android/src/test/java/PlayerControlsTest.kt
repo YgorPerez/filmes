@@ -159,16 +159,16 @@ class PlayerControlsTest {
         var speed = 1f
         var floated = false
         controls.openMenu("Opções") {
-            optionRows(speed = speedSection(speed) { speed = it }, quality = qualitySection(0) {}, float = { floated = true })
+            optionRows(speed = speedSection(speed) { speed = it }, picture = PanelSection("picture", "Imagem", listOf(PanelChoice("Ajustar", true) {})), float = { floated = true })
         }
-        assertTrue(controls.texts().containsAll(listOf("Opções", "Velocidade", "Normal", "Qualidade", "Auto", "Janela flutuante")))
+        assertTrue(controls.texts().containsAll(listOf("Opções", "Velocidade", "Normal", "Imagem", "Ajustar", "Janela flutuante")))
         assertTrue(controls.allViews.none { it.isShown && it.contentDescription == "Voltar ao menu" })
         assertSame(controls.row("Velocidade"), controls.panel.findFocus())
         assertEquals("Velocidade, Normal", controls.row("Velocidade").contentDescription)
         // → opens the row on the D-pad, as a tap does.
         controls.key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertTrue(controls.allViews.any { it.isShown && it.contentDescription == "Voltar ao menu" })
-        assertFalse(controls.texts().contains("Qualidade"))
+        assertFalse(controls.texts().contains("Imagem"))
         assertEquals("✓  Normal", (controls.panel.findFocus() as Button).text.toString())
         controls.button("1,5×").performClick()
         assertEquals(1.5f, speed)
@@ -177,10 +177,10 @@ class PlayerControlsTest {
         controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
         assertSame(controls.row("Velocidade"), controls.panel.findFocus())
         assertTrue(controls.texts().contains("1,5×"))
-        controls.row("Qualidade").performClick()
+        controls.row("Imagem").performClick()
         assertTrue(controls.back())
         assertTrue(controls.panel.isOpen)
-        assertSame(controls.row("Qualidade"), controls.panel.findFocus())
+        assertSame(controls.row("Imagem"), controls.panel.findFocus())
         // A row that acts closes the panel.
         controls.row("Janela flutuante").performClick()
         assertTrue(floated)
@@ -191,7 +191,7 @@ class PlayerControlsTest {
         val controls = controls(true)
         controls.update(0, 60000, playing = true, active = true)
         var look = SubtitleAppearance(position = "7%")
-        controls.openMenu("Opções", "Aparência da legenda") { listOf(appearanceRow(look, false, {}) { look = it }) }
+        controls.openMenu("Opções", APPEARANCE) { listOf(appearanceRow(look, false, {}) { look = it }) }
         shadowOf(Looper.getMainLooper()).idle()
         val slider = controls.panel.allViews.filterIsInstance<SeekBar>().single()
         assertTrue(slider.requestFocus())
@@ -205,7 +205,7 @@ class PlayerControlsTest {
         assertSame(slider, controls.panel.findFocus())
         assertTrue(controls.button("✓  Personalizada").requestFocus())
         controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertSame(controls.row("Aparência da legenda"), controls.panel.findFocus())
+        assertSame(controls.row(APPEARANCE), controls.panel.findFocus())
     }
 
     @Test fun leftGoesFromPlusToMinusAndStopsThere() {
@@ -227,8 +227,7 @@ class PlayerControlsTest {
         val controls = controls(true)
         controls.update(0, 60000, playing = true, active = true)
         controls.openMenu("Opções") {
-            optionRows(source = PanelSection("source", "Fonte", listOf(PanelChoice("Fonte 1", true) {})),
-                speed = speedSection(1f) {}, quality = qualitySection(0) {}, float = {}, settings = {})
+            optionRows(speed = speedSection(1f) {}, picture = PanelSection("picture", "Imagem"), float = {}, settings = {})
         }
         shadowOf(Looper.getMainLooper()).idle()
         val reached = mutableListOf<Any?>()
@@ -237,8 +236,8 @@ class PlayerControlsTest {
             reached += at.tag
             at = at.focusSearch(View.FOCUS_DOWN)?.takeIf { it !== at && it.tag !in reached } ?: break
         }
-        assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Janela flutuante", "menu:Você › Reprodução"), reached)
-        val first = controls.row("Fonte")
+        assertEquals(listOf("menu:Velocidade", "menu:Imagem", "menu:Janela flutuante", "menu:Você › Reprodução"), reached)
+        val first = controls.row("Velocidade")
         assertSame(first, first.focusSearch(View.FOCUS_LEFT) ?: first)
         assertTrue(generateSequence(first.focusSearch(View.FOCUS_UP)?.parent) { it.parent }.any { it === controls.panel })
     }
@@ -246,20 +245,23 @@ class PlayerControlsTest {
     private fun PlayerControls.described(label: String) = allViews.filterIsInstance<Button>().single { it.contentDescription == label }
 
     /** The bar's panels as ViewingActivity adds them, in [PlayerOptions.bar]'s order: no Velocidade, which is in Opções. */
-    private fun PlayerControls.panels() {
+    private fun PlayerControls.panels(television: Boolean) {
+        // The phone has mute and the level at the left (#3649).
+        if (television) action("Volume", R.drawable.player_volume) {}
+        attachQuality {}
+        showQuality("1080p")
         action("Voz", R.drawable.player_speech) {}
         action("Legenda", R.drawable.player_tracks) {}
-        action("Volume", R.drawable.player_volume) {}
         action("Opções", R.drawable.player_options) {}
     }
 
     @Test fun onTvTheBarHasTheTransportAtTheLeftTheTitleInTheMiddleAndThePanelsAtTheRight() {
         val controls = controls(true)
-        controls.panels()
+        controls.panels(true)
         controls.describe(FilmFacts("Maré Baixa"), "T1E2 · A Ponte")
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Voz", "Legenda", "Volume", "Opções"),
+        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Volume", "Qualidade: 1080p", "Voz", "Legenda", "Opções"),
             bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa · T1E2 · A Ponte", (bar[3] as TextView).text.toString())
         // Detalhes is the ⓘ beside Voltar, at the top.
@@ -271,11 +273,11 @@ class PlayerControlsTest {
 
     @Test fun onThePhoneTheTransportStaysInTheMiddleOfThePicture() {
         val controls = controls(false)
-        controls.panels()
+        controls.panels(false)
         controls.describe(FilmFacts("Maré Baixa"), null)
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf(null, "Voz", "Legenda", "Volume", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
+        assertEquals(listOf(null, "Qualidade: 1080p", "Voz", "Legenda", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa", (bar[0] as TextView).text.toString())
         assertNotSame(controls.actions, controls.toggle.parent)
         assertTrue(controls.described("Detalhes").isShown)
@@ -294,16 +296,24 @@ class PlayerControlsTest {
         controls.describe(mare, null)
         controls.update(5000, 60000, playing = true, active = true)
         controls.onDetails = {
-            controls.openPanel("Detalhes", { listOf(
-                PanelSection("film", "Detalhes", facts = filmFacts(mare, null)),
-                PanelSection("playing", "Em reprodução", facts = listOf(PanelFact("1080p · H.264", "Fonte",
-                    listOf("Torrentio", "Mare.2015.1080p.WEB"))))) })
+            controls.openPanel("Detalhes", { 
+                detailsPanel(mare, null) { NowPlaying(SourceDetail(1, 1080, "Mare.2015.1080p.WEB", "H.264", addons = listOf("torrentio")),
+                    Listener(emptyList())) } })
         }
         controls.described("Detalhes").performClick()
         val shown = controls.texts().map { it.replace("\u200B", "") }
-        assertTrue(shown.containsAll(listOf("Maré Baixa", "2015 · 1h38 · Drama · Romance · 14 anos", "Nota prevista: 4 de 5 estrelas",
+        assertTrue(shown.containsAll(listOf("Maré Baixa", "2015 · 1h38 · Drama · Romance", "14", "Nota prevista: 4 de 5 estrelas",
             "Uma cidade espera a maré voltar.", "Direção", "Helena Prado", "Elenco", "Ana Luz, Rui Mar, Bia Sol, Teo Lua",
-            "Em reprodução", "Fonte", "1080p · H.264", "Torrentio", "Mare.2015.1080p.WEB")))
+            "Em reprodução", "1080p", "Dados técnicos")))
+        assertFalse(shown.contains("Mare.2015.1080p.WEB"))
+        // OK on the TV opens the page, and Back returns to its line, then closes the panel.
+        val line = controls.allViews.filterIsInstance<Button>().single { it.text.toString() == "Dados técnicos" }
+        assertTrue(line.requestFocus())
+        line.performClick()
+        assertTrue(controls.texts().map { it.replace("\u200B", "") }.containsAll(listOf("Fonte", "Fonte 1", "Arquivo",
+            "Mare.2015.1080p.WEB", "Add-ons", "Torrentio", "Vídeo", "H.264", "Legenda", "Sem legendas")))
+        assertTrue(controls.back())
+        assertEquals("Dados técnicos", (controls.findFocus() as Button).text.toString())
         assertTrue(controls.back())
         assertTrue(controls.shown)
         assertFalse(controls.texts().contains("Uma cidade espera a maré voltar."))
@@ -344,7 +354,7 @@ class PlayerControlsTest {
     @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theDimmingReachesTheEdgesBesideTheCameraAndTheControlsClearIt() {
         val controls = controls(false)
-        controls.panels()
+        controls.panels(false)
         controls.update(0, 60000, playing = true, active = true)
         controls.camera(80)
         val bitmap = Bitmap.createBitmap(800, 360, Bitmap.Config.ARGB_8888)
@@ -373,10 +383,10 @@ class PlayerControlsTest {
         shadowOf(Looper.getMainLooper()).idle()
         val sections = trackSections(media, playback) {}
         val subtitles = sections.single { it.key == "subtitles" }
-        // The web's words; nothing to choose, not even Sem legendas.
+        // The web's words; nothing to choose, not even Desligada.
         assertEquals("Nenhuma legenda disponível nesta fonte.", subtitles.note)
         assertTrue(subtitles.choices.isEmpty())
-        assertTrue(sections.none { it.key == "delay" })
+        assertEquals(listOf("audio", "subtitles"), sections.map { it.key })
         assertEquals(View.GONE, PlayerPanel(activity) {}.visibility)
         media.release()
     }

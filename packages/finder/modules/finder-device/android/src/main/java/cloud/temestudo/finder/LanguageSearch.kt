@@ -129,6 +129,7 @@ internal class LanguageOffer(activity: Activity, television: Boolean, accept: ()
     private val card = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         visibility = View.GONE
+        holdTouches()
         setBackgroundColor(token(R.color.finder_canvas).seenThrough(.93f))
         setPadding(dp(12), dp(8), dp(12), dp(8))
         addView(note)

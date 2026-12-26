@@ -1,6 +1,6 @@
 import { householdTvs, setHouseholdLogin } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
-import { onAccessChange } from '../../server/access-changes'
+import { onAccessChange, onNewcomer } from '../../server/access-changes'
 import {
   type Fixture,
   useFixture,
@@ -145,6 +145,26 @@ test('a device disconnected on its page has its live connection checked then', a
   await disconnect(tvOwner)
   expect(told).toEqual([tvCasa])
   expect((await open(deviceToken)).status).toBe(401)
+})
+
+test('a Pessoa put in the Casa is news for whoever sends the Avisos (#3671)', async () => {
+  householdRequests(useFixture(), '203.0.113.9')
+  let told = 0
+  onNewcomer(() => told++)
+  const post = (action: string, person: string) =>
+    runHouseholdAction(
+      {
+        headers: new Headers({ origin: tvOrigin }),
+        data: { action, person },
+      } as Parameters<typeof runHouseholdAction>[0],
+      tvCasa,
+      tvOwner,
+      tvOrigin,
+    )
+  await post('tirar', 'iara')
+  expect(told).toBe(0)
+  await post('por', 'iara')
+  expect(told).toBe(1)
 })
 
 test('a service’s refused form goes back to that service, and a removed one to the list', async () => {

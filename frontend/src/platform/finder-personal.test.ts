@@ -215,7 +215,7 @@ test('CSV validates the profile and format and returns each export without cachi
 })
 
 test('Entrada pessoal: only a live finder token opens her screens; a cookie, an MCP token or another verb do not (#2102)', async () => {
-  const { ask, bearer } = await signedIn(useFixture())
+  const { account, ask, bearer, readers } = await signedIn(useFixture())
   expect((await ask('perfil')).status).toBe(401)
   expect(
     (await ask('perfil', { headers: { cookie: '__Host-session=x' } })).status,
@@ -228,6 +228,12 @@ test('Entrada pessoal: only a live finder token opens her screens; a cookie, an 
   const mcp = await ask('perfil', bearer('mcp'))
   expect(mcp.status).toBe(403)
   expect(await mcp.json()).toEqual({ error: 'insufficient_scope' })
+  // A client of the ChatGPT pilot has the Sessions tools only (ADR 0007).
+  const pilot = { account, owner: tvOwner, chatgpt: true }
+  readers.set('chatgpt', pilot)
+  const chatgpt = await ask('perfil', bearer('chatgpt'))
+  expect(chatgpt.status).toBe(403)
+  expect(await chatgpt.json()).toEqual({ error: 'insufficient_scope' })
   expect(
     (await ask('perfil', { ...bearer('phone'), method: 'POST' })).status,
   ).toBe(405)
@@ -358,10 +364,9 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
     minutes: mine.output.shows.minutes,
     started: mine.output.shows.started,
     withoutDuration: mine.output.shows.withoutDuration,
-    mostWatched: mine.output.shows.mostWatched.map(({ title, episodes }) => ({
-      title,
-      episodes,
-    })),
+    mostWatched: mine.output.shows.mostWatched.map(
+      ({ showId, title, episodes }) => ({ id: showId, title, episodes }),
+    ),
   })
   expect(all.years).toEqual(mine.output.tabs.years)
   expect(all.ratings.count).toBe(mine.output.ratings.count)

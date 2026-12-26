@@ -46,18 +46,36 @@ self.addEventListener('push', (event) => {
   )
 })
 
+/** The address of an Aviso, by way of the profile of who signed in, whom it
+ * is for (#3678): `/voltar` goes on to it in hers alone. */
+function inHerOwn(url) {
+  const { pathname, search, hash } = new URL(url)
+  const query = new URLSearchParams({ ir: pathname + search + hash })
+  return new URL('/voltar?' + query, self.location.origin).href
+}
+
+/** Whether her own profile is open, so that `way` goes on. With no answer the
+ * tab stays as it is. */
+const goesOn = (way) =>
+  fetch(way, { redirect: 'manual' }).then(
+    (response) => response.type === 'opaqueredirect',
+    () => true,
+  )
+
 /** The tab of this site to use: one already at `url`, else any. */
 async function openAt(url) {
   const tabs = await self.clients.matchAll({
     type: 'window',
     includeUncontrolled: true,
   })
+  const way = inHerOwn(url)
   const same = tabs.find((tab) => tab.url === url)
-  if (same) return same.focus()
+  if (same && (await goesOn(way))) return same.focus()
   // `navigate` refuses a tab this worker does not control.
-  const moved = tabs[0] ? await tabs[0].navigate(url).catch(() => null) : null
+  const [tab] = same ? [same] : tabs
+  const moved = tab ? await tab.navigate(way).catch(() => null) : null
   if (moved) return moved.focus().catch(() => moved)
-  return self.clients.openWindow(url)
+  return self.clients.openWindow(way)
 }
 
 /** The Pessoa clicked an Aviso: its address opens, in a tab of the site

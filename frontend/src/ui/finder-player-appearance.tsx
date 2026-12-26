@@ -9,13 +9,21 @@ import {
 } from '@filmes/finder/subtitle-appearance'
 import { Choices, type PanelGroup } from './finder-player-panel'
 import type { MenuRow } from './finder-player-menu'
-import { Icon, InlineIcon } from './ds/icons'
+import { InlineIcon } from './ds/icons'
 
-// Opções › Aparência da legenda (#2045, map #2041): the presets, then Personalizar with each option; every choice
+// Legenda › Aparência (#2045, #3551): the presets, then Personalizar with each option; every choice
 // changes the cue over the picture at once (a sample line stands in while none shows) and is saved on the account. The
 // same choices are in Você › Reprodução (`subtitle-appearance-fields.tsx`).
 
 const CUSTOM = 'personalizada'
+
+/** How the subtitle looks now, and what changes it. */
+export type Look = {
+  appearance: SubtitleAppearance
+  change: (next: SubtitleAppearance) => void
+  /** The page is open: the picture shows a sample line. */
+  preview: (open: boolean) => void
+}
 
 function presetGroup(
   appearance: SubtitleAppearance,
@@ -50,16 +58,7 @@ function fieldGroups(
   }))
 }
 
-function AppearancePage({
-  appearance,
-  change,
-  preview,
-}: {
-  appearance: SubtitleAppearance
-  change: (next: SubtitleAppearance) => void
-  /** The page is open: the picture shows a sample line. */
-  preview: (open: boolean) => void
-}) {
+function AppearancePage({ appearance, change, preview }: Look) {
   useEffect(() => {
     preview(true)
     return () => preview(false)
@@ -106,22 +105,9 @@ function AppearancePage({
   )
 }
 
-/** The row of Opções, with the preset chosen now. */
-export function appearanceRow(
-  appearance: SubtitleAppearance,
-  change: (next: SubtitleAppearance) => void,
-  preview: (open: boolean) => void,
-): MenuRow {
-  return {
-    label: 'Aparência da legenda',
-    value: presetOf(appearance)?.label ?? 'Personalizada',
-    icon: <Icon name="textSize" size={20} />,
-    page: (
-      <AppearancePage
-        appearance={appearance}
-        change={change}
-        preview={preview}
-      />
-    ),
-  }
-}
+/** Legenda's line, with the preset chosen now. */
+export const appearanceRow = (look: Look): MenuRow => ({
+  label: 'Aparência',
+  value: presetOf(look.appearance)?.label ?? 'Personalizada',
+  page: <AppearancePage {...look} />,
+})

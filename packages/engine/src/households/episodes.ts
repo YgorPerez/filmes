@@ -1,3 +1,4 @@
+import { labelOfEpisode } from '../catalog/episode-names.ts'
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
@@ -32,7 +33,7 @@ import {
   type Household,
   type HouseholdEpisode,
 } from './Household.ts'
-import { requester, visible } from './households.ts'
+import { reader, requester, visible } from './households.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
 // The Progresso da Casa [household progress] (#526): where a Casa stopped in each Série de TV, kept in its own
@@ -149,7 +150,7 @@ export const householdProgress = (input: {
   DataStore | Sqlite | Run
 > =>
   Effect.gen(function* () {
-    const h = yield* visible(input.household, yield* requester)
+    const h = yield* visible(input.household, yield* reader)
     return yield* (yield* Sqlite).read((db) => progressOf(db, h))
   })
 
@@ -279,7 +280,7 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
             show: input.show,
             showLabel: title,
             episode: e.episode,
-            episodeLabel: e.code === null ? e.title : `${e.code} ${e.title}`,
+            episodeLabel: labelOfEpisode(e),
             rating: null,
           })
           const due = new Map<string, EpisodesDue>()
