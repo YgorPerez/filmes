@@ -109,6 +109,13 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   expect(ficha.about.cast?.map((member) => member.name)).toContain(
     'Zeca Prates',
   )
+  // Of its crew, only who edited, designed and dressed it is known (#3813).
+  expect((await read('tt9381101')).about.ficha).toEqual([
+    { label: 'Duração', value: '1h37' },
+    { label: 'Montagem', value: 'Noemi Prado' },
+    { label: 'Direção de arte', value: 'Olga Serra' },
+    { label: 'Figurino', value: 'Tito Vidal' },
+  ])
   // Only the FSK's 6, on ClassInd's scale (#1222): another country's, in words.
   expect((await read('tt9000103')).about.ageRating).toBe('10 (Alemanha)')
   // Fronteira II's series, as cards with Bruno's 5 of 5 on Fronteira.

@@ -78,12 +78,14 @@ const DETAILS: FilmDetails = {
   crew: {
     director: [entity('Q9000001', 'Helena Prado')],
     writer: [entity('Q9000002', 'Rui Valença')],
+    originalAuthor: [],
     cinematography: [],
-    producer: [],
-    music: [],
     editor: [],
-    costumeDesigner: [],
+    music: [],
+    producer: [],
+    casting: [],
     productionDesigner: [],
+    costumeDesigner: [],
   },
   cast: [
     { id: 'Q9000011', name: 'Marta Lume', photo: null, character: 'Ilda' },
