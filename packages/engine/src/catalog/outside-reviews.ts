@@ -123,41 +123,50 @@ const inOrder = (comments: readonly Comment[]) =>
       Number(isPortuguese(b)) - Number(isPortuguese(a)),
   )
 
-/** Whether no later page, whose comments have fewer likes, can change the
- * first ones: they are reviews, each with more likes than the last read. */
-const settled = (comments: readonly Comment[]) => {
-  const fifth = inOrder(comments)[SHOWN - 1]
-  const last = comments.at(-1)
-  return !!fifth?.review && !!last && last.likes < fifth.likes
+/** Whether the pages between those read `inTurn` and the last one, whose
+ * comments have fewer likes, cannot change the first five: they are reviews,
+ * each with more likes than the last one read in turn. */
+const settled = (inTurn: readonly Comment[], lastPage: readonly Comment[]) => {
+  const fifth = inOrder([...inTurn, ...lastPage])[SHOWN - 1]
+  const least = inTurn.at(-1)
+  return !!fifth?.review && !!least && least.likes < fifth.likes
 }
 
-/** The comments of the title Trakt lists under `path`, the most liked
- * first, a page at a time and only as far as the first five need. Trakt
- * leaves comments out after it cuts a page, so a short one, or an empty one,
- * is not the last: its headers say how many there are. One try a page: she is
- * waiting, and Trakt asks for a pause after a 429. */
+/** The comments of the title Trakt lists under `path`, a page at a time and
+ * only as far as the first five need. Trakt's list by likes is not all in
+ * order: its last page may end with some of the most liked. So the last page
+ * is always read, right after the first, and the ones between them in turn.
+ * Trakt also leaves comments out after it cuts a page, so a short one, or an
+ * empty one, is not the last: its headers say how many there are. One try a
+ * page: she is waiting, and Trakt asks for a pause after a 429. */
 const readComments = (path: string, film: string, clientId: string) =>
   Effect.gen(function* () {
     const transport = yield* Transport
-    const comments: Comment[] = []
-    for (let page = 1; page <= PAGES; page++) {
-      const answer = yield* transport.answer(
-        PROFILE,
-        `comments-${film}-${page}`,
-        getPage(
-          `https://api.trakt.tv/${path}/${film}/comments/likes?page=${page}&limit=${PAGE}`,
-          { 'trakt-api-key': clientId, 'trakt-api-version': '2' },
-        ).pipe(
-          Effect.mapError(
-            ({ reason }) => new SourceFailure({ reason, transient: false }),
+    const read = (page: number) =>
+      Effect.map(
+        transport.answer(
+          PROFILE,
+          `comments-${film}-${page}`,
+          getPage(
+            `https://api.trakt.tv/${path}/${film}/comments/likes?page=${page}&limit=${PAGE}`,
+            { 'trakt-api-key': clientId, 'trakt-api-version': '2' },
+          ).pipe(
+            Effect.mapError(
+              ({ reason }) => new SourceFailure({ reason, transient: false }),
+            ),
           ),
         ),
+        (answer) => ({
+          comments: list(field(answer, 'items')).flatMap(commentOf),
+          pages: Number(field(answer, 'pages')) || 1,
+        }),
       )
-      comments.push(...list(field(answer, 'items')).flatMap(commentOf))
-      const pages = Number(field(answer, 'pages')) || 1
-      if (page >= pages || settled(comments)) break
-    }
-    return inOrder(comments)
+    const { comments: inTurn, pages } = yield* read(1)
+    const lastPage = pages > 1 ? (yield* read(pages)).comments : []
+    const end = Math.min(pages, PAGES)
+    for (let page = 2; page < end && !settled(inTurn, lastPage); page++)
+      inTurn.push(...(yield* read(page)).comments)
+    return inOrder([...inTurn, ...lastPage])
       .slice(0, SHOWN)
       .map(({ kept }) => kept)
   })

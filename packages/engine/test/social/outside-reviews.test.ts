@@ -177,7 +177,7 @@ test('a page with comments left out is not the last one', async () => {
     [comment(900, { likes: 4, review: true })],
   ])
   expect(await ids()).toEqual([900, 1, 2, 3, 4])
-  expect(asked).toEqual([1, 2, 3])
+  expect(asked).toEqual([1, 3, 2])
 })
 
 test('a title with one page of comments costs one request', async () => {
@@ -186,13 +186,39 @@ test('a title with one page of comments costs one request', async () => {
   expect(asked).toEqual([1])
 })
 
-test('five reviews with more likes than the rest cost one request', async () => {
-  const liked = Array.from({ length: 6 }, (_, i) =>
-    comment(i + 1, { likes: 50 - i, review: true }),
-  )
-  const { asked, ids } = overNetwork(useFixture(), [liked, [comment(900)]])
+/** A page of six reviews, with 50 likes and down. */
+const liked = Array.from({ length: 6 }, (_, i) =>
+  comment(i + 1, { likes: 50 - i, review: true }),
+)
+
+test('five reviews with more likes than the rest cost the first page and the last', async () => {
+  const { asked, ids } = overNetwork(useFixture(), [
+    liked,
+    [comment(800, { likes: 3 })],
+    [comment(900)],
+  ])
   expect(await ids()).toEqual([1, 2, 3, 4, 5])
-  expect(asked).toEqual([1])
+  expect(asked).toEqual([1, 3])
+})
+
+test('a much liked review out of order at the end of the last page has its place', async () => {
+  const { asked, ids } = overNetwork(useFixture(), [
+    liked,
+    [comment(800, { likes: 3 })],
+    [comment(900), comment(901, { likes: 48, review: true }), comment(902)],
+  ])
+  // As many likes as the third, which Trakt lists before it.
+  expect(await ids()).toEqual([1, 2, 3, 901, 4])
+  expect(asked).toEqual([1, 3])
+})
+
+test('a title with more pages than are read still has its last one read', async () => {
+  const { asked, ids } = overNetwork(useFixture(), [
+    ...Array.from({ length: 7 }, (_, i) => [comment(i + 1, { likes: 9 - i })]),
+    [comment(900, { likes: 60, review: true })],
+  ])
+  expect(await ids()).toEqual([900, 1, 2, 3, 4])
+  expect(asked).toEqual([1, 8, 2, 3, 4])
 })
 
 test("a child's profile gets none and is offered none", async () => {
