@@ -312,7 +312,11 @@ open class ViewingActivity : Activity() {
         val file = source.subtitleFile ?: return
         val device = token ?: return
         if (source.subtitleNeeds.isEmpty()) return
-        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, send = { requests.subtitles(device, it) })
+        // The play this reading belongs to: another may be on when it fails.
+        val trace = trace
+        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, WifiCheck(this)::now,
+            send = { requests.subtitles(device, it) },
+            failed = { trace.note("embedded_text", it.kind(), "status" to it.status()) })
         reading = source to read
         read.start(playback)
     }

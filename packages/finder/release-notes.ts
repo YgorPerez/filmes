@@ -26,6 +26,7 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'No celular com a sua Conta, o aplicativo reabre na última pessoa que usou. Se ela tem PIN, ele pergunta quem vai assistir.',
       'No aplicativo, pular para outro ponto do filme não troca mais de fonte enquanto a que toca ainda recebe o vídeo.',
       'No Wi-Fi, cerca de 2 minutos de filme ficam carregados à frente, no aplicativo e no site. Nos dados móveis, nada muda.',
+      'No aplicativo, a imagem de um filme pesado volta mais rápido depois de um pulo. Nos dados móveis, ele não lê mais o arquivo inteiro para preparar legendas.',
       'As miniaturas da barra chegam antes, sem travar o filme, e continuam lá quando a fonte muda.',
       'O aviso de troca de fonte diz se a anterior parou de carregar, e não conta mais as que nem chegaram a abrir.',
       'Ao arrastar a barra do player, o filme só pula quando você solta. Uma marca mostra onde você estava, e o tempo diz quanto você avança ou volta.',
