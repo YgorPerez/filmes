@@ -1884,27 +1884,36 @@ async function closeGroupFilm(
   }
 }
 
+/** The film at a second of it, with the bar under a mouse or a finger;
+ * `data-seeks` counts the seeks from there on. */
+async function atSecond(page: Page, second: number, finger: boolean) {
+  await loginAsBruno(page)
+  const video = await startFilm(page, await filmPage(page))
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await video.evaluate((v: HTMLVideoElement, to) => {
+    v.currentTime = to
+  }, second)
+  await expect.poll(time).toBeGreaterThan(second)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.dataset.seeks = '0'
+    v.addEventListener('seeking', () => {
+      v.dataset.seeks = String(Number(v.dataset.seeks) + 1)
+    })
+  })
+  const pointer = await barPointer(page, video, finger)
+  const mark = pointer.bar.locator('[data-seek-mark]')
+  return { video, time, pointer, mark, says: pointer.bar.getByRole('status') }
+}
+
 test(
-  'the film goes on while she drags the bar and seeks once when she lets go, in the page and in full screen (#3762)',
+  'the film goes on while she drags the bar and seeks once when she lets go (#3762)',
   { tag: '@layout' },
   async ({ page, isMobile }, info) => {
-    await loginAsBruno(page)
-    const video = await startFilm(page, await filmPage(page))
-    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
-    await video.evaluate((v: HTMLVideoElement) => {
-      v.currentTime = 10
-    })
-    await expect.poll(time).toBeGreaterThan(10)
-    await video.evaluate((v: HTMLVideoElement) => {
-      v.dataset.seeks = '0'
-      v.addEventListener('seeking', () => {
-        v.dataset.seeks = String(Number(v.dataset.seeks) + 1)
-      })
-    })
-    const pointer = await barPointer(page, video, isMobile)
-    const mark = pointer.bar.locator('[data-seek-mark]')
-    const says = pointer.bar.getByRole('status')
-
+    const { video, time, pointer, mark, says } = await atSecond(
+      page,
+      10,
+      isMobile,
+    )
     await pointer.press(10)
     for (const second of [20, 30, 40]) await pointer.move(second)
     await expect(mark).toBeVisible()
@@ -1917,14 +1926,24 @@ test(
     await expect.poll(time).toBeGreaterThan(38)
     await expect(video).toHaveAttribute('data-seeks', '1')
     await expect(mark).toHaveCount(0)
+  },
+)
 
-    // In full screen, back at the mark: nothing moves. The film is stopped,
-    // so that the mark is a place the test knows.
+test(
+  'a drag that ends near where she was does not move the film, in full screen (#3762)',
+  { tag: '@layout' },
+  async ({ page, isMobile }, info) => {
+    const { video, time, pointer, mark, says } = await atSecond(
+      page,
+      10,
+      isMobile,
+    )
+    // Stopped, so that the mark is a place the test knows.
     await video.evaluate((v: HTMLVideoElement) => {
       v.pause()
       v.currentTime = 30
     })
-    await expect(video).toHaveAttribute('data-seeks', '2')
+    await expect(video).toHaveAttribute('data-seeks', '1')
     await page.getByRole('button', { name: 'Tela cheia' }).click()
     await expect.poll(() => inFullscreen(page)).toBe(true)
     await pointer.press(30)
@@ -1938,6 +1957,7 @@ test(
     // Nor does a small slip of the hand that takes the thumb.
     await pointer.press(30)
     await pointer.move(30, 6)
+    await expect(mark).toBeVisible()
     await expect(says).toHaveText('0:30')
     await pointer.release()
     await expect(mark).toHaveCount(0)
@@ -1949,6 +1969,6 @@ test(
       await expect(mark).toHaveCount(0)
     }
     expect(await time()).toBe(30)
-    await expect(video).toHaveAttribute('data-seeks', '2')
+    await expect(video).toHaveAttribute('data-seeks', '1')
   },
 )
