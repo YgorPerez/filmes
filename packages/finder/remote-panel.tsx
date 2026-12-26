@@ -15,6 +15,7 @@ import { Image } from './image'
 import {
   aimedWords,
   rowWords,
+  sectionKey,
   type OpenPanel,
   type PanelRow,
   type PanelSection,
@@ -325,9 +326,9 @@ const Sections = ({
   panel: OpenPanel
   take: Take
 }) =>
-  sections.map((section, index) => (
+  sections.map((section) => (
     <Section
-      key={index}
+      key={sectionKey(section)}
       section={section}
       named={section.title !== title && section.title !== ''}
       take={take}

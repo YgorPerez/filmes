@@ -164,6 +164,11 @@ export function rowWords({ label, spoken = label, note, opens }: PanelRow) {
   return note ? `${spoken}, ${note}` : spoken
 }
 
+/** Tells a section from the others of its page, which may share its title: by
+ * the first number in it. */
+export const sectionKey = ({ title, rows, slider, stepper }: PanelSection) =>
+  `${title} ${(rows?.[0] ?? slider ?? stepper)?.row}`
+
 /** The value she aims at with a slider, in the TV's words for the one it
  * has. */
 export const aimedWords = (
