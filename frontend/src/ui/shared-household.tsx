@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react'
-import { forgetLinks } from '@filmes/finder/kept-links'
+import { forgetLinks } from '@filmes/finder/forget-links'
 import { changeRefusal, waitSeconds } from '@filmes/finder/pin-wait'
 import { browserStorage } from '@filmes/finder/settings'
 import {

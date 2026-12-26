@@ -13,7 +13,7 @@ import type {
   SeedGridFilters,
   PlaybackProfileJson,
 } from '@filmes/engine'
-import { CHOICE_LINKS, type ChoiceLink } from './person-action'
+import { CHOICE_LINKS, type ChoiceLink } from './choice-form'
 import { oneOf } from './form-fields'
 import type { SeedAnswer, SeedExpansionAnswer } from '#/platform/people'
 

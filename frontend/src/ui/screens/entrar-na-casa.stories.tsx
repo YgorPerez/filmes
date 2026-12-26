@@ -56,6 +56,16 @@ export const InTheApp: Story = {
   },
 }
 
+/** The link is still being read (#3737). */
+export const Opening: Story = {
+  args: { invite: null },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Abrindo a página',
+    )
+  },
+}
+
 export const Closed: Story = { args: { invite: null, refused: 'closed' } }
 
 export const Failed: Story = { args: { invite: null, refused: 'failed' } }

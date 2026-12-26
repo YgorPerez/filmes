@@ -29,14 +29,14 @@ export async function openPlayerPanel(
 ) {
   // Qualidade says which one plays: "Qualidade: 1080p".
   const own = page.getByRole('button', { name: new RegExp(`^${name}(: |$)`) })
-  const choices = playerChoices(page)
-  await expect(own.or(choices).first()).toBeVisible()
-  if (!(await choices.isVisible())) return own.click()
-  await choices.click()
-  await page
-    .getByRole('dialog', { name: 'Qualidade, voz e legenda' })
-    .getByRole('button', { name: new RegExp('^' + name) })
-    .click()
+  // One click on whichever is there: entering full screen changes one for the
+  // other, and may do it between a look and the click (#3775).
+  await own.or(playerChoices(page)).click()
+  const choices = page.getByRole('dialog', { name: 'Qualidade, voz e legenda' })
+  const panel = page.getByRole('dialog', { name, exact: true })
+  await expect(choices.or(panel)).toBeVisible()
+  if (await choices.isVisible())
+    await choices.getByRole('button', { name: new RegExp('^' + name) }).click()
 }
 
 /** Answers the page's own position writes in the document, so a synthetic

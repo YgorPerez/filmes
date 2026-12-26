@@ -1,5 +1,5 @@
 import type { ProfileChange } from '@filmes/finder/profile-menu-words'
-import { forgetLinks } from '@filmes/finder/kept-links'
+import { forgetLinks } from '@filmes/finder/forget-links'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { loginBack, signInPath } from '#/content/paths'

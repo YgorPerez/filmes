@@ -10,12 +10,6 @@ export const SHELL = {
   signIn: 'Entrar',
   /** The first stop of the Tab key, past the bars (#1060). */
   skip: 'Pular para o conteúdo',
-  /** The strip under the bar while pushes keep failing, for an admin
-   * (here, not in `operations`, so the shell does not load the
-   * Operações copy, #898). */
-  pushBanner: (pending: number, failures: number) =>
-    `O envio dos dados falhou ${failures} vezes seguidas. ${pending === 1 ? '1 commit' : `${pending} commits`} na fila.`,
-  pushBannerLink: 'Ver Operações',
 } as const
 
 // Which of the tabs (#987, map #985) each address belongs to: the tab the bar marks while the page is open.

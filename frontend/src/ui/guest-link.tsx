@@ -21,7 +21,8 @@ import {
   useContext,
   type MouseEvent,
 } from 'react'
-import { buttonVariants, controlValues } from './session-actions'
+import { controlValues } from './control-values'
+import { buttonVariants } from './session-actions'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { FieldLabel } from './ds/chip'
 import { ScreenBackLink } from './ds/screen-back-link'

@@ -3,7 +3,7 @@ import { moved, MOVED_TO } from '#/content/paths'
 import { personSearch, readProblemParam } from '#/content/person-search'
 import { showSearch } from '#/content/show-search'
 import { readPersonPage, readShows } from '#/content/people'
-import { readShowDone } from '#/content/person-action'
+import { readShowDone } from '#/content/show-done'
 import { PersonScreen, UnknownPerson } from '#/ui/people'
 import { pendingShape } from '#/ui/page-pending'
 

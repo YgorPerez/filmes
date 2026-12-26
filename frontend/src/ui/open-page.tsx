@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useLocation, useRouteContext } from '@tanstack/react-router'
-import { readSearchCovers } from '#/content/film-page'
+import { readSearchCovers } from '#/content/search-covers'
 import { loginBack, signInPath, tabPath } from '#/content/paths'
 import type { PushStatus } from '@filmes/engine'
 import { SearchCoversProvider } from './search-covers'

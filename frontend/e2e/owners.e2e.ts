@@ -127,6 +127,8 @@ async function writeOwnTaste(page: Page, dono: Dono) {
   const area = section(page, 'O que você disse')
   await area.getByText('Dizer do que gosto', { exact: true }).click()
   const form = area.getByRole('form', { name: 'Dizer do que gosto' })
+  // The form takes no text before it hydrates: a fill then is lost.
+  await reactHydrated(form)
   await form.getByLabel('O que foi dito').fill(`a ${dono.name} gosta de drama`)
   await form.getByRole('button', { name: 'Salvar' }).click()
   // The notice shows in the section that posted; Meu gosto has other
@@ -215,6 +217,7 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
   const form = told.getByRole('form', { name: 'Acrescentar Relato' })
   await expect(form).toContainText('descrição de Bruno')
   await snap(bruno, info, 'relato-bruno-on-vera-form')
+  await reactHydrated(form)
   await form.getByLabel('O que foi dito').fill('a Vera adora suspense')
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(notice(bruno)).toHaveText('Relato salvo.')
