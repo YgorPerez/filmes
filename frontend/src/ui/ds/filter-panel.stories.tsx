@@ -149,6 +149,25 @@ export const PageOfTags: Story = {
   },
 }
 
+/** "Só com todas elas" (#3843), over the tags: one tap on, one off, and no
+ * chip changes place. */
+export const PageOfTagsEveryOne: Story = {
+  args: {
+    navigation: openFilters('tag'),
+    opened: { tag: 'psicologia,morte' },
+    filters: { tag: 'psicologia,morte' },
+  },
+  play: async () => {
+    const first = await panel().findByRole('button', { name: /^morte/ })
+    const place = top(first)
+    const every = () =>
+      panel().getByRole('button', { name: /^Só com todas elas/ })
+    await userEvent.click(every())
+    await expect(every()).toHaveAccessibleName(/, incluído$/)
+    await expect(top(first)).toBe(place)
+  },
+}
+
 /** A group's next tags on their way: the button that asked keeps the focus
  * until they come. */
 export const PageOfTagsMoreLoading: Story = {

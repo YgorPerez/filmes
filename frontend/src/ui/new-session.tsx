@@ -2449,7 +2449,7 @@ const PAGE_FIELDS: Record<AskPageKey, (props: PageProps) => ReactNode> = {
       />
       {form.asked.filters?.allTags && (
         <Option shape="seat" name="todas-tags" defaultChecked>
-          {EXPLORE_WORDS.allTags}
+          {EXPLORE_WORDS.allTagsChip}
         </Option>
       )}
       {groups(['tags'])}

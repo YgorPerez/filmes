@@ -148,7 +148,7 @@ export const FILTER_HINTS: Readonly<Record<string, string>> = {
   [field('services')]:
     'Cada título é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
   oferta: 'Sem escolher, contam assinatura e grátis.',
-  [ALL_TAGS_PARAM]: 'Desligado, basta o título ter uma delas.',
+  [ALL_TAGS_PARAM]: 'Sem marcar, basta o título ter uma.',
   [AGE_RATING_PARAM.include]: 'Título sem classificação fica de fora.',
 }
 

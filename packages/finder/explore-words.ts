@@ -85,7 +85,8 @@ export const EXPLORE_WORDS = {
   },
   filmList: 'Lista de filmes',
   /** Over the tags in Filtros, and its chip in Explorar (#3843). */
-  allTags: 'Só com todas as tags escolhidas',
+  allTagsTitle: 'Com mais de uma tag',
+  allTags: 'Só com todas elas',
   allTagsChip: 'Com todas as tags',
   services: 'Onde assistir',
   clearSearch: 'Limpar a busca',

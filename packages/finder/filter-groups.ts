@@ -105,7 +105,7 @@ export function discoveryGroups(
     ...listGroups(options),
     {
       key: ALL_TAGS_PARAM,
-      title: words.allTags,
+      title: words.allTagsTitle,
       options: yes(words.allTags),
     },
     limit(

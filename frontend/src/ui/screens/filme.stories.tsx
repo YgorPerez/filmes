@@ -178,6 +178,15 @@ export const ParecidosPorTema: StoryObj<typeof FilmScreen> = {
       within(row).getByRole('link', { name: /^Central do Brasil/ }),
     ).toBeVisible()
     await expect(canvas.getByRole('region', { name: 'Família' })).toBeVisible()
+    // Themes together (#3843) ask Explorar for all of their tags.
+    await expect(
+      canvas.getByRole('link', {
+        name: 'Cidade pequena, família, aconchegante',
+      }),
+    ).toHaveAttribute(
+      'href',
+      '/explorar?tag=small+town%2Cfamily%2Cfeel-good&todas_tags=sim',
+    )
   },
 }
 
