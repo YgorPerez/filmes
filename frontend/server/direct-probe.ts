@@ -16,6 +16,7 @@ import {
   type LinkTracks,
 } from './direct-tracks'
 import { audioOf, isUnclear, isUntold } from './heard-audio'
+import { playbackFile } from './playback-file'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 
 /** What is read here of a file of a play, link or not. */
@@ -121,6 +122,8 @@ type Asked = Device &
     play?: string
     /** She picked the file by hand: that one is always asked for. */
     manual?: boolean
+    /** The last file she watched of the title. */
+    preferredFile?: string
     signal?: AbortSignal
     /** The time for the ones that name no language is over (#3778). */
     enough?: AbortSignal
@@ -240,21 +243,22 @@ function mayHave(file: Stream, languages: readonly string[]) {
 function verdictOf(
   file: Stream,
   { tracks }: OpenLink,
-  { languages, picked, othersMay }: Wanted,
+  { languages, picked, yields }: Wanted,
 ) {
   if (lacksAudio(tracks, languages, file.saysMulti)) return 'other language'
   if (unproven(file, tracks, picked)) return 'unproven'
-  const proven =
-    !languages || !isUntold(file) || speaksAny(linkAudio(file) ?? [], languages)
-  return proven || !othersMay ? undefined : 'unproven'
+  const proven = languages && speaksAny(linkAudio(file) ?? [], languages)
+  return proven || !yields ? undefined : 'unproven'
 }
 
 type Wanted = {
   languages?: readonly string[]
   /** The language she picked in the player. */
   picked?: string
-  /** Whether a file after this one may have it. */
-  othersMay: boolean
+  /** Whether the link names no language, and a file after it may have it. Not
+   * the last one she watched of the title: that one waits only for proof
+   * (#2705). */
+  yields: boolean
 }
 
 /** The first of `files` that is no link, or whose link answers, and the links
@@ -285,16 +289,18 @@ export async function firstAnswering<F extends Stream>(
       links.putBehind({ file })
       continue
     }
-    const othersMay =
+    const yields =
       languages !== undefined &&
+      isUntold(file) &&
+      playbackFile(file) !== asked.preferredFile &&
       files.slice(i + 1).some((other) => mayHave(other, languages))
-    if (isUntold(file) && othersMay && links.untoldOver()) {
+    if (yields && links.untoldOver()) {
       links.putBehind({ file, untold: true })
       continue
     }
     const link = await links.open(file)
     if (!link) continue
-    const against = verdictOf(file, link, { languages, picked, othersMay })
+    const against = verdictOf(file, link, { languages, picked, yields })
     if (!against) return { file, link, failed, behind: [] }
     console.info('Finder resolver direct tracks', against)
     links.putBehind({ file, link, untold: against === 'unproven' })

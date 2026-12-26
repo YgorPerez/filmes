@@ -1806,6 +1806,36 @@ test("an untold file the debrid does not have ready goes to the device's own pee
   })
 })
 
+test('a title opened again goes back to its untold file or link while nobody can tell its language, and not once its tracks lack hers (#3778, #2705)', async () => {
+  const debrid = await casa(useFixture(), [], {
+    key: 'fake-key-untold-last',
+    held: [
+      ['1', untold()],
+      ['2', untold('eng')],
+      ['3', lower],
+    ],
+  })
+  holds(debrid.rd!, '123')
+  const { sourceDetails } = await debrid.device({ list: true })
+  const fileOf = (n: number) => sourceDetails[n]!.fileId
+  for (let i = 0; i < 2; i++)
+    expect(await debrid.device({ preferredFile: fileOf(0) })).toMatchObject({
+      url: cdn('1'),
+    })
+  expect(await debrid.device({ preferredFile: fileOf(1) })).toMatchObject({
+    url: cdn('3'),
+  })
+  forgetAddonAnswers()
+  const links = await casa(useFixture(), [
+    link('untold.mp4', { name: '2160p', title: 'Filme' }),
+    link('pt.mp4', { name: '720p' }),
+  ])
+  const listed = await links.device({ list: true })
+  expect(
+    await links.device({ preferredFile: listed.sourceDetails[0]!.fileId }),
+  ).toMatchObject({ url: at('untold.mp4') })
+})
+
 test('a play asks the debrid for no more than six untold files, ready or not (#3778)', async () => {
   const unready = [1, 2, 3, 4, 5, 6, 7, 8].map((n): [string, Listed] => [
     String(n),

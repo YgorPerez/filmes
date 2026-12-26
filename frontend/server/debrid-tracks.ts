@@ -112,7 +112,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
       if (!tracks) continue
       if (lacksAudio(tracks, this.#languages)) this.#behind.set(file, undefined)
       else if (this.#proves(tracks)) this.#proven.add(file)
-      else if (isUntold(file)) this.#unread.set(file, undefined)
+      else if (this.#yields(file)) this.#unread.set(file, undefined)
     }
   }
 
@@ -134,9 +134,15 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     )
   }
 
+  /** Whether the file is untold, and so gives way unread. Not the last one she
+   * watched of the title: that one waits only for proof (#2705). */
+  #yields(file: F) {
+    return isUntold(file) && playbackFile(file) !== this.asked.preferredFile
+  }
+
   /** Whether the file is untold and was not read yet. */
   #toRead(file: F) {
-    return isUntold(file) && this.#doubts(file) && !this.#unread.has(file)
+    return this.#yields(file) && this.#doubts(file) && !this.#unread.has(file)
   }
 
   /** Whether nobody is to read the untold file any more. */
@@ -168,7 +174,9 @@ export class FileLanguages<F extends Listed, O extends Opened> {
   /** Whether an untold file that nobody can tell gives way: another one may have
    * her language, or gave way for the same before it. */
   #givesWay(file: F) {
-    return isUntold(file) && (this.#unread.size > 0 || this.#othersMay(file))
+    return (
+      this.#yields(file) && (this.#unread.size > 0 || this.#othersMay(file))
+    )
   }
 
   /** `files` with the ones that lack her language, and the untold ones that
