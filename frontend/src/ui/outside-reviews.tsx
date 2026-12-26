@@ -8,12 +8,18 @@ import {
 import { TITLE_PAGE } from '@filmes/finder/title-page'
 import { useRef, useState, type ReactNode } from 'react'
 import { readOutsideReviews } from '#/content/outside-reviews'
+import {
+  browserTranslator,
+  useTranslation,
+  type BrowserTranslator,
+} from './browser-translator'
 import { AppLink, PendingLine } from './ds/button'
 import { FoldRow } from './ds/fold-row'
 
 // The reviews from Trakt (#3833, spec #3810), below the Finder's Resenhas on the page of a film and of a series: a
 // closed section that asks for them when it opens. Strangers wrote them, so the text comes from the server as marked
-// runs, never as HTML, and what is closed is not in the page at all.
+// runs, never as HTML, and what is closed is not in the page at all. One in another language has Traduzir where her
+// browser translates by itself (#3847): the text never leaves her device, and the translation goes with the page.
 
 const WORDS = TITLE_PAGE.outside
 
@@ -31,11 +37,17 @@ type Loaded = readonly OutsideReviewView[] | 'idle' | 'loading' | 'failed'
 
 export function OutsideReviews({
   id,
+  names,
   load = read,
+  translator = browserTranslator(),
 }: {
   /** The title's. */
   id: string
+  /** The title's and its people's: a translation leaves them. */
+  names: readonly string[]
   load?: LoadOutsideReviews
+  /** None where the browser has none. */
+  translator?: BrowserTranslator | null
 }) {
   const [loaded, setLoaded] = useState<Loaded>('idle')
   // One that failed is asked again when she opens it again.
@@ -55,7 +67,12 @@ export function OutsideReviews({
       {typeof loaded === 'object' && loaded.length > 0 ? (
         <ul className="flex flex-col">
           {loaded.map((review) => (
-            <Review key={review.id} review={review} />
+            <Review
+              key={review.id}
+              review={review}
+              names={names}
+              translator={translator}
+            />
           ))}
         </ul>
       ) : (
@@ -73,9 +90,18 @@ export function OutsideReviews({
   )
 }
 
-function Review({ review }: { review: OutsideReviewView }) {
+function Review({
+  review,
+  names,
+  translator,
+}: {
+  review: OutsideReviewView
+  names: readonly string[]
+  translator: BrowserTranslator | null
+}) {
   const [taken, setTaken] = useState(0)
-  const { next, dir, blocks } = reading(review, taken)
+  const { shown, said, turn, press } = useTranslation(review, names, translator)
+  const { next, dir, blocks } = reading(shown, taken)
   // The button may go with its press: the focus goes on to what it opened.
   const text = useRef<HTMLDivElement>(null)
   return (
@@ -85,11 +111,12 @@ function Review({ review }: { review: OutsideReviewView }) {
           <bdi>{review.author}</bdi>
         </span>{' '}
         <span className="tabular-nums">{WORDS.when(review)}</span>
+        <span role="status">{said && ` · ${WORDS.translation[said]}`}</span>
       </p>
       <div
         ref={text}
         tabIndex={-1}
-        lang={review.language}
+        lang={shown.language}
         dir={dir}
         className="flex max-w-[65ch] flex-col gap-2 text-body-m text-pretty break-words whitespace-pre-line outline-none"
       >
@@ -109,6 +136,18 @@ function Review({ review }: { review: OutsideReviewView }) {
             }}
           >
             {WORDS.step[next]}
+          </button>
+        )}
+        {/* One closed whole has nothing to translate in sight. */}
+        {turn && blocks.length > 0 && (
+          <button
+            type="button"
+            aria-label={WORDS.of(WORDS.translation[turn], review.author)}
+            aria-disabled={said === 'making'}
+            className={`${ACTION} aria-disabled:text-fg-2 aria-disabled:no-underline`}
+            onClick={press}
+          >
+            {WORDS.translation[turn]}
           </button>
         )}
         <Outside

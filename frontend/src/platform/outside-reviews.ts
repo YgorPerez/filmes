@@ -1,7 +1,7 @@
 import { outsideReviews, type Engine } from '@filmes/engine'
 import { excerpt } from '@filmes/finder/excerpt'
 import {
-  withoutSpoilers,
+  textInSight,
   type OutsideReviewView,
 } from '@filmes/finder/outside-reviews'
 import type { Allowed, Log } from './title-page'
@@ -31,9 +31,7 @@ export async function outsideReviewViews(
   }
   return (
     found.output?.map((review) => {
-      const text = withoutSpoilers(review.blocks)
-        .map(({ runs }) => runs.map((run) => run.text).join(''))
-        .join('\n\n')
+      const text = textInSight(review.blocks)
       const start = excerpt(text)
       return { ...review, start: start === text ? null : start }
     }) ?? null
