@@ -42,7 +42,8 @@ export const storyPlayer = {
   languageOffer: undefined,
   languageElsewhere: undefined,
   inFile: undefined,
-  maxResolution: 0,
+  pickedQuality: undefined,
+  ceiling: 2160,
   failure: undefined,
   play: () => Promise.resolve(),
   chooseSource: () => Promise.resolve(),
@@ -65,7 +66,7 @@ export const storyPlayer = {
   preferredInApp: undefined,
   subtitleDelay: { value: 0, shift: idle },
   subtitleSync: {
-    provider: () => undefined,
+    subtitle: () => undefined,
     state: () => undefined,
     undo: idle,
     again: idle,

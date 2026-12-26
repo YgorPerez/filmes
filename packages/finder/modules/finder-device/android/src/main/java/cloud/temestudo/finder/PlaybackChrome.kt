@@ -12,9 +12,13 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.*
+import androidx.core.widget.TextViewCompat
 import kotlin.math.roundToInt
 
 internal fun View.dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
@@ -31,7 +35,7 @@ internal fun View.shade(bottom: Boolean) = token(R.color.finder_canvas).let { ca
     ).apply { setDither(true) }
 }
 
-private fun pill(fill: Int, radius: Int) = GradientDrawable().apply {
+internal fun pill(fill: Int, radius: Int) = GradientDrawable().apply {
     cornerRadius = radius.toFloat()
     setColor(fill)
 }
@@ -66,9 +70,10 @@ internal fun Button.cinemaStyle(primary: Boolean = false) {
 
 /**
  * A round icon button over the frame (#1941): only the icon, the white disc of the focus on TV,
- * the brand disc when pressed. [number] is drawn inside the icon.
+ * the brand disc when pressed. [number] is drawn inside the icon. With a [disc], as wide as it says,
+ * the icon always has a dark circle behind it, for the middle of the picture (#3648).
  */
-internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: String? = null) {
+internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: String? = null, disc: Int = 0) {
     minWidth = 0
     minimumWidth = 0
     minHeight = 0
@@ -79,14 +84,21 @@ internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: Strin
     text = ""
     contentDescription = label
     val fg = token(R.color.finder_fg)
+    fun circle(fill: Int) = pill(fill, size).let { if (disc == 0) it else InsetDrawable(it, (size - disc) / 2) }
     background = StateListDrawable().apply {
-        addState(press, pill(token(R.color.finder_brand), size))
-        addState(focus, pill(fg, size))
-        addState(normal, pill(Color.TRANSPARENT, size))
+        addState(press, circle(token(R.color.finder_brand)))
+        addState(focus, circle(fg))
+        addState(normal, circle(if (disc == 0) Color.TRANSPARENT else token(R.color.finder_canvas).seenThrough(.6f)))
     }
     setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), fg)))
     layoutParams = LinearLayout.LayoutParams(size, size)
     setIcon(icon, number)
+}
+
+/** A card over the player keeps the touches on it, between its buttons too; the remote's focus passes it by. */
+internal fun View.holdTouches() {
+    isClickable = true
+    isFocusable = false
 }
 
 /** Swaps the icon of an [iconStyle] button, centred. */
@@ -99,6 +111,25 @@ internal fun Button.setIcon(icon: Int, number: String? = null) {
     setCompoundDrawables(drawable, null, null, null)
     compoundDrawableTintList = textColors
     setPadding(((layoutParams?.width ?: dp(56)) - side) / 2, 0, 0, 0)
+}
+
+/** A round button of the bar with a word for an icon, such as "1080p": in smaller letters where it does not fit. */
+internal fun Button.wordStyle(size: Int) {
+    iconStyle(R.drawable.player_quality, size, "")
+    setCompoundDrawables(null, null, null, null)
+    setPadding(0, 0, 0, 0)
+    isAllCaps = false
+    gravity = Gravity.CENTER
+    typeface = cinemaFont("archivo-strong")
+    maxLines = 1
+    val largest = resources.getDimensionPixelSize(R.dimen.finder_text_caption)
+    TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, minOf(dp(6), largest - 1), largest, 1, TypedValue.COMPLEX_UNIT_PX)
+}
+
+/** The button of Volume says when the film is [silent]. */
+internal fun Button.volumeIcon(silent: Boolean) {
+    setIcon(if (silent) R.drawable.player_muted else R.drawable.player_volume)
+    contentDescription = TitleVolume.LABEL + if (silent) ", mudo" else ""
 }
 
 /** A button of the bottom row: its icon over a short label, clear until focused or pressed. */

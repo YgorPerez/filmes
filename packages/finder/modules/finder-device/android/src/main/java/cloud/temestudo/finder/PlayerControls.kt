@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Outline
+import android.graphics.Rect
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
@@ -31,8 +32,8 @@ import java.util.Locale
  * - top, over a gradient: Voltar and the ⓘ of Detalhes;
  * - centre, on the phone: −10 s, play or pause, +10 s;
  * - bottom, over a gradient: the seek bar between the elapsed and the remaining time, and under
- *   it one row of [actions] (#2053): on TV the transport at the left, then the title, then the
- *   icons that open the one [panel], Opções among them.
+ *   it one row of [actions] (#2053): at the left the transport on TV, or mute and the level on the
+ *   phone (#3649), then the title, then the icons that open the one [panel], Opções among them.
  *
  * Everything fades after 5 s without input and comes back on a touch or a key. Paused, 5 s after
  * the last input, the pause screen shows (#2050, #2057): what is on, as the web's, over a gradient
@@ -40,9 +41,12 @@ import java.util.Locale
  * keep inside the overscan safe area.
  *
  * On TV the left and right arrows move the title on the bar ([move]), also with the controls away (#3554).
+ * On the phone two taps at a side do ([SideTaps]).
  */
 internal class PlayerControls(context: Context, private val television: Boolean) : FrameLayout(context) {
     var onSeek: (Int) -> Unit = {}
+    /** Where the arrows or the taps at a side leave the title, once they stop. */
+    var onJump: (Int) -> Unit = { onSeek(it) }
     var onBack: () -> Unit = {}
     /** Called when the controls hide or show, so the phone can hide the system bars again. */
     var onShown: (Boolean) -> Unit = {}
@@ -170,10 +174,40 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     /**
      * The bottom row, as the web's (#2043): on TV −10 s, play and +10 s at the left; the title in
-     * the middle; then Próximo episódio, Episódios, Voz, Legenda, Volume and Opções at the right ([PlayerOptions.bar]). On the
+     * the middle; then Volume, Qualidade, Voz, Legenda, Episódios, Próximo episódio and Opções at the right ([PlayerOptions.bar]). On the
      * phone, as on a touch screen on the web, the transport stays in the middle of the picture.
      */
     val actions: LinearLayout = Row(context, fits = true).apply { gravity = Gravity.CENTER_VERTICAL }
+    /** Mute and the level on the phone (#3649), and the film's volume they move. */
+    private var volume: () -> TitleVolume? = { null }
+    private val mute = Button(context)
+    private var quality: Button? = null
+    private val level = LevelBar(context, { to -> volume()?.move(to); show() }, ::explainVolume)
+    /** Why they do nothing while the sound goes undecoded, over the seek bar until the controls hide. */
+    private val volumeNote = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular").apply {
+        text = TitleVolume.UNDECODED
+        setPadding(dp(14), dp(10), dp(14), dp(10))
+        background = pill(token(R.color.finder_raised), dp(12))
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        visibility = GONE
+        setOnClickListener { visibility = GONE }
+    }
+    /** Which way the taps at a side take the title, and how far, over that side. */
+    private val jump = text(R.dimen.finder_text_control_m, R.color.finder_fg, "archivo-strong").apply {
+        gravity = Gravity.CENTER
+        fontFeatureSettings = "tnum"
+        compoundDrawablePadding = dp(2)
+        setPadding(dp(8), dp(14), dp(8), 0)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(token(R.color.finder_canvas).seenThrough(.6f))
+        }
+        visibility = GONE
+    }
+    private val hideJump = Runnable { jump.visibility = GONE }
+    /** Where the title was before the taps. */
+    private var jumpFrom = 0
+    private val taps = SideTaps(this, ::sideAt, ::onControl, { performClick() }, ::jumpTo, ::settle)
     lateinit var toggle: Button
         private set
     /** −10 s, play and +10 s, which on TV stand in [actions]. */
@@ -208,11 +242,54 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private val edge = if (television) dp(27) else dp(10)
     private var camera = Insets.NONE
 
-    /** Only what she reads and touches clears the camera [cut]: the bands' gradients reach the edges (#3184). */
-    private fun clearCamera(cut: Insets) {
-        camera = cut
-        top.setPadding(side - dp(6) + cut.left, edge + cut.top, side + cut.right, dp(44))
-        bottom.setPadding(side + cut.left, dp(56), side + cut.right, edge)
+    /**
+     * Where an open [panel] leaves the film on a screen [width] by [height], whole and clear of the camera (#3648):
+     * beside it, or over it on a phone that is upright. With no panel, the whole screen.
+     */
+    fun filmRoom(width: Int, height: Int): Rect = when {
+        !panel.isOpen -> Rect(0, 0, width, height)
+        upright(width, height) -> Rect(camera.left, camera.top, width - camera.right, height - sheetHeight(width, height))
+        else -> Rect(camera.left, camera.top, width - sideWidth(width), height - camera.bottom)
+    }
+
+    private fun upright(width: Int, height: Int) = !television && height > width
+
+    /** The side panel's rows clear the camera, and its background goes under it. */
+    private fun sideWidth(width: Int) =
+        dp(panelWidthDp((width / resources.displayMetrics.density).toInt(), television)) + camera.right
+
+    /** Under a film of 16:9, or under as much as the controls need to stand clear of play. */
+    private fun sheetHeight(width: Int, height: Int) =
+        height - minOf(maxOf(width * 9 / 16, dp(CONTROLS_DP)) + camera.top, height / 2)
+
+    /**
+     * The panel where [filmRoom] ends, and the controls in what it leaves, play in the middle of the film. Only what
+     * she reads and touches clears the camera: the bands' gradients reach the edges (#3184).
+     */
+    private fun arrange(width: Int, height: Int) {
+        val upright = upright(width, height)
+        val beside = panel.isOpen && !upright
+        val room = filmRoom(width, height)
+        (panel.layoutParams as LayoutParams).apply {
+            this.width = if (upright) -1 else sideWidth(width)
+            this.height = if (upright) sheetHeight(width, height) else -1
+            gravity = if (upright) Gravity.BOTTOM else Gravity.END
+        }
+        panel.setPadding(if (upright) camera.left else 0, 0, camera.right, camera.bottom)
+        level.wanted = !upright && !beside
+        val end = if (beside) room.right else width
+        (chrome.layoutParams as LayoutParams).setMargins(0, 0, width - end, height - room.bottom)
+        // Beside the panel there is no edge of the screen to keep off.
+        val right = if (beside) dp(20) else side + camera.right
+        top.setPadding(side - dp(6) + camera.left, edge + camera.top, right, dp(44))
+        bottom.setPadding(side + camera.left, dp(56), right, edge)
+        transport.translationX = room.exactCenterX() - end / 2f
+        transport.translationY = room.exactCenterY() - room.bottom / 2f
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        arrange(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     init {
@@ -227,7 +304,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
         addView(dim, LayoutParams(-1, -1))
         addView(chrome, LayoutParams(-1, -1))
-        clearCamera(Insets.NONE)
         top.addView(Button(context).apply {
             iconStyle(R.drawable.player_back, dp(48), "Voltar")
             setOnClickListener { onBack() }
@@ -259,22 +335,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bar.apply {
             contentDescription = "Posição de reprodução"
             setPadding(dp(10), 0, dp(10), 0)
-            val accent = token(R.color.finder_brand)
-            val fg = token(R.color.finder_fg)
-            progressTintList = ColorStateList.valueOf(accent)
-            progressBackgroundTintList = ColorStateList.valueOf(fg.seenThrough(.32f))
-            secondaryProgressTintList = ColorStateList.valueOf(fg.seenThrough(.5f))
-            thumb = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
-                setColor(fg)
-                setSize(dp(14), dp(14))
-            }
-            thumbTintList = ColorStateList.valueOf(accent)
-            setOnFocusChangeListener { _, focused ->
-                progressTintList = ColorStateList.valueOf(if (focused) fg else accent)
-                thumbTintList = ColorStateList.valueOf(if (focused) fg else accent)
-                if (focused) show()
-            }
+            trackStyle()
             if (television) setOnKeyListener { _, code, event -> barKey(code, event) }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar) {
@@ -291,6 +352,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
                 }
             })
         }
+        bottom.addView(volumeNote, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(4) })
         bottom.addView(seekRow.apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(elapsed)
@@ -301,15 +363,36 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bottom.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         chrome.addView(bottom, LayoutParams(-1, -2, Gravity.BOTTOM))
         chrome.addView(preview, LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
-        val metrics = resources.displayMetrics
-        addView(panel, LayoutParams(dp(panelWidthDp((metrics.widthPixels / metrics.density).toInt(), television)), -1, Gravity.END))
+        addView(jump, LayoutParams(dp(96), dp(96), Gravity.CENTER))
+        addView(panel, LayoutParams(-1, -1))
         if (!television) ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            clearCamera(cut)
+            camera = cut
+            requestLayout()
             pauseInfo.translationX = cut.left.toFloat()
             insets
         }
         reset()
+    }
+
+    /** The look of a slider of the controls, which keeps them up while it has the focus. */
+    private fun SeekBar.trackStyle() {
+        val accent = token(R.color.finder_brand)
+        val fg = token(R.color.finder_fg)
+        progressTintList = ColorStateList.valueOf(accent)
+        progressBackgroundTintList = ColorStateList.valueOf(fg.seenThrough(.32f))
+        secondaryProgressTintList = ColorStateList.valueOf(fg.seenThrough(.5f))
+        thumb = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(10).toFloat()
+            setColor(fg)
+            setSize(dp(14), dp(14))
+        }
+        thumbTintList = ColorStateList.valueOf(accent)
+        setOnFocusChangeListener { _, focused ->
+            progressTintList = ColorStateList.valueOf(if (focused) fg else accent)
+            thumbTintList = ColorStateList.valueOf(if (focused) fg else accent)
+            if (focused) show()
+        }
     }
 
     private fun text(size: Int, color: Int, font: String) = TextView(context).apply {
@@ -332,15 +415,15 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         if (television) {
             listOf(back to R.drawable.player_replay, toggle to R.drawable.player_play, forward to R.drawable.player_forward)
                 .forEachIndexed { index, (button, icon) ->
-                    button.iconStyle(icon, dp(48), "", if (button === toggle) null else "10")
+                    button.iconStyle(icon, dp(48), "", if (button === toggle) null else "10", disc = dp(48))
                     actions.addView(button, index)
                 }
             back.contentDescription = "Voltar 10 segundos"
             forward.contentDescription = "Avançar 10 segundos"
         } else {
-            back.iconStyle(R.drawable.player_replay, dp(60), "Voltar 10 segundos", "10")
-            forward.iconStyle(R.drawable.player_forward, dp(60), "Avançar 10 segundos", "10")
-            toggle.iconStyle(R.drawable.player_play, dp(84), "Reproduzir")
+            back.iconStyle(R.drawable.player_replay, dp(60), "Voltar 10 segundos", "10", disc = dp(48))
+            forward.iconStyle(R.drawable.player_forward, dp(60), "Avançar 10 segundos", "10", disc = dp(48))
+            toggle.iconStyle(R.drawable.player_play, dp(84), "Reproduzir", disc = dp(PLAY_DISC_DP))
             (toggle.layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(36); marginEnd = dp(36) }
             transport.addView(back)
             transport.addView(toggle)
@@ -349,11 +432,57 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         displayAction(false)
     }
 
+    /** Mute and the level at the left of the phone's bottom row, for the volume of the title on screen. */
+    fun attachVolume(of: () -> TitleVolume?) {
+        volume = of
+        mute.iconStyle(R.drawable.player_volume, dp(48), TitleVolume.LABEL)
+        mute.setOnClickListener {
+            val now = volume() ?: return@setOnClickListener
+            if (now.undecoded) explainVolume() else now.toggleMute()
+            show()
+        }
+        level.trackStyle()
+        level.setPadding(dp(12), 0, dp(12), 0)
+        actions.addView(mute, 0)
+        actions.addView(level, 1, LinearLayout.LayoutParams(0, dp(48)))
+        showVolume()
+    }
+
+    /** The volume changed, or is another title's. */
+    fun showVolume() {
+        val now = volume() ?: return
+        mute.volumeIcon(now.silent)
+        level.show(now)
+        for (view in listOf(mute, level)) view.alpha = if (now.undecoded) .4f else 1f
+        if (!now.undecoded) volumeNote.visibility = GONE
+    }
+
+    private fun explainVolume() {
+        volumeNote.visibility = VISIBLE
+        show()
+    }
+
     /** A button at the right of the bottom row: its [icon], named [label] for TalkBack. */
     fun action(label: String, icon: Int, click: () -> Unit) = Button(context).apply {
         iconStyle(icon, dp(48), label)
         setOnClickListener { click() }
         actions.addView(this)
+    }
+
+    /** The button that says the quality playing now ([showQuality]), and opens Qualidade (#3653). */
+    fun attachQuality(click: () -> Unit) {
+        quality = Button(context).apply {
+            wordStyle(dp(48))
+            setOnClickListener { click() }
+            actions.addView(this)
+        }
+    }
+
+    fun showQuality(now: String) {
+        val button = quality ?: return
+        if (button.text.toString() == now) return
+        button.text = now
+        button.contentDescription = PlayerOptions.QUALITY + ": " + now
     }
 
     /** What is on: the bar's title, and the pause screen as the web's `PauseScreen`. */
@@ -408,7 +537,10 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         val appeared = active && !prepared
         this.playing = playing && active
         prepared = active
-        if (!active) stay()
+        if (!active) {
+            stay()
+            taps.drop()
+        }
         finished = active && !playing && duration > 0 && at >= duration - END_MS
         displayAction(this.playing)
         bar.isEnabled = duration > 0 && active
@@ -432,7 +564,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         remaining.text = if (bar.max > 0) "−" + time((bar.max - at).coerceAtLeast(0)) else ""
     }
 
-    /** Where the arrows are taking the title, until they stop and [onSeek] goes there, once. */
+    /** Where the arrows or the taps are taking the title, until they stop and [onJump] goes there, once. */
     private var aim: Int? = null
     private val settleLater = Runnable(::settle)
 
@@ -474,10 +606,75 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     fun settle() {
         val at = aim ?: return
         stay()
-        onSeek(at)
+        onJump(at)
     }
 
-    /** Forgets the arrows' point: the title stays where it is. */
+    /** The side of a tap, a third of the player each, while there is a title to move. */
+    private fun sideAt(x: Float) = when {
+        television || floating || !bar.isEnabled -> 0
+        x < width / 3f -> -1
+        x >= width * 2 / 3f -> 1
+        else -> 0
+    }
+
+    /** Between two buttons too, where she missed one. The bands' gradients are the picture's. */
+    private fun onControl(x: Float, y: Float): Boolean {
+        val at = IntArray(2)
+        getLocationInWindow(at)
+        val left = at[0]
+        val above = at[1]
+        fun View.holds(over: Int = 0, under: Int = 0): Boolean {
+            getLocationInWindow(at)
+            return x + left >= at[0] && x + left < at[0] + width && y + above >= at[1] + over && y + above < at[1] + height - under
+        }
+        return shown && (transport.holds() || top.holds(under = top.paddingBottom) || bottom.holds(over = bottom.paddingTop))
+    }
+
+    /** The controls the first tap brought up go softly, and leave the circle of the jump alone. */
+    private fun fade() {
+        if (!shown || fading) return
+        fading = true
+        chrome.animate().alpha(0f).setDuration(FADE_MS).withEndAction { hide() }
+    }
+
+    private var fading = false
+
+    private fun endFade() {
+        if (!fading) return
+        fading = false
+        chrome.animate().cancel()
+        chrome.alpha = 1f
+    }
+
+    /** One more tap at a [side]: the bar, the time and the words follow at once, and the title goes there when they stop. */
+    private fun jumpTo(side: Int) {
+        val from = aim ?: bar.progress.also { jumpFrom = it }
+        val at = (from + side * STEP_MS).coerceIn(0, bar.max)
+        // Over, there is nothing further on, and ending twice would count twice.
+        if (!finished || side < 0) {
+            aim = at
+            bar.progress = at
+            clock(at)
+        }
+        jump.text = when (at) {
+            0 -> "Início"
+            bar.max -> "Fim"
+            else -> (if (at < jumpFrom) "−" else "+") + "${kotlin.math.abs(at - jumpFrom) / 1000} s"
+        }
+        val icon = requireNotNull(context.getDrawable(if (side < 0) R.drawable.player_replay else R.drawable.player_forward))
+        icon.setBounds(0, 0, dp(32), dp(32))
+        jump.setCompoundDrawables(null, icon, null, null)
+        jump.translationX = side * width / 3f
+        jump.visibility = VISIBLE
+        fade()
+        removeCallbacks(hideJump)
+        postDelayed(hideJump, 1000)
+    }
+
+    /** After each touch down in the player, wherever it was. */
+    fun touched(down: MotionEvent) = taps.after(down)
+
+    /** Forgets where the arrows or the taps were going: the title stays where it is. */
     private fun stay() {
         removeCallbacks(settleLater)
         aim = null
@@ -523,8 +720,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         chrome.importantForAccessibility = if (editing) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
 
-    val captionInset get() = if (panel.isOpen) panel.layoutParams.width.coerceAtLeast(0) else 0
-
     /**
      * What the controls leave of [picture] to the subtitle (#3184), measured on the controls and not
      * on their gradients; null while they are hidden. The picture of a wide film is shorter than the
@@ -536,17 +731,17 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         fun View.windowTop() = getLocationInWindow(at).let { at[1] }
         val start = picture.windowTop()
         val tall = picture.height.toFloat()
-        val icon = if (television) null else toggle.compoundDrawables[0]
         return CaptionRoom(
             top = (top.windowTop() + top.height - top.paddingBottom - start) / tall,
             bottom = (start + tall - seekRow.windowTop()) / tall,
-            // The disc round play is clear: the icon is what the lines keep off.
-            ceiling = icon?.let { (start + tall - toggle.windowTop() - (toggle.height + it.bounds.height()) / 2 - dp(4)) / tall }
+            // The lines keep off the circle of play, which is smaller than what takes the touch.
+            ceiling = if (television) null
+                else (start + tall - toggle.windowTop() - (toggle.height + dp(PLAY_DISC_DP)) / 2 - dp(4)) / tall
         )
     }
     val shown get() = chrome.visibility == VISIBLE
 
-    private val hideLater = Runnable { if (prepared && !panel.isOpen && !finished) hide(idle = true) }
+    private val hideLater = Runnable { if (prepared && !panel.isOpen && !finished && !level.isPressed) hide(idle = true) }
 
     private fun scheduleHide() {
         removeCallbacks(hideLater)
@@ -554,10 +749,19 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     /** Before the first frame only the buttons are ours: the rest of the screen is the loading screen's. */
-    override fun onTouchEvent(event: MotionEvent) = (prepared || panel.isOpen) && super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent) = when {
+        panel.isOpen -> super.onTouchEvent(event)
+        !prepared -> false
+        else -> taps.touch(event) || super.onTouchEvent(event)
+    }
 
-    /** With the panel open, a tap anywhere outside it only closes it, over a button too. */
-    override fun onInterceptTouchEvent(event: MotionEvent) = panel.isOpen && event.x < panel.left
+    /**
+     * With the panel open, a tap anywhere outside it only closes it, over a button too. The second tap at a side is
+     * the pair's, over whatever control the first one brought up there (#3650).
+     */
+    override fun onInterceptTouchEvent(event: MotionEvent) =
+        if (panel.isOpen) event.x < panel.left || event.y < panel.top
+        else prepared && event.actionMasked == MotionEvent.ACTION_DOWN && taps.goesOn(event)
 
     /** A touch on the bar or a button keeps the controls up for another while. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -569,6 +773,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     fun show(onBar: Boolean = false) {
         if (floating) return
         val was = shown
+        endFade()
         rested = false
         removeCallbacks(rest)
         chrome.visibility = VISIBLE
@@ -633,6 +838,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         hidePreview.run()
         val was = shown
         chrome.visibility = INVISIBLE
+        volumeNote.visibility = GONE
+        endFade()
         rested = idle
         removeCallbacks(rest)
         if (!idle) postDelayed(rest, 2000)
@@ -659,6 +866,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     private fun beforePanel() {
+        taps.end()
         show()
         removeCallbacks(hideLater)
         if (!panel.isOpen) opener = findFocus()
@@ -682,6 +890,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     fun pictureMode(active: Boolean) {
         floating = active
         if (active) {
+            taps.end()
+            hideJump.run()
             panel.close()
             hide()
         } else show()
@@ -691,6 +901,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         removeCallbacks(hideLater)
         removeCallbacks(hidePreview)
         removeCallbacks(rest)
+        removeCallbacks(hideJump)
+        taps.drop()
         stay()
         super.onDetachedFromWindow()
     }
@@ -698,6 +910,11 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     companion object {
         /** One press of an arrow. */
         const val STEP_MS = 10_000
+        /** How wide the circle behind play is on the phone. */
+        private const val PLAY_DISC_DP = 64
+        /** How tall the film's room is at least on an upright phone: play in its middle clears the bars. */
+        private const val CONTROLS_DP = 288
+        private const val FADE_MS = 200L
         /** How near the end counts as the end: the last frame may stop a moment short. */
         private const val END_MS = 500
         /** How long after the last arrow the title goes to its point: presses closer than this are one jump. */
@@ -716,7 +933,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 /**
  * A row of the controls where left and right stay inside it: on TV, left from the first button
  * of the bottom row would otherwise reach the back arrow, and one more select would leave.
- * One that [fits] narrows its buttons together where a narrow phone has no room for all of them.
+ * One that [fits] narrows its buttons together where a narrow phone has no room for all of them, and
+ * gives the level of the volume what they leave.
  */
 private class Row(context: Context, private val fits: Boolean = false) : LinearLayout(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -732,6 +950,8 @@ private class Row(context: Context, private val fits: Boolean = false) : LinearL
             button.layoutParams.width = side
             button.setPadding((side - (button.compoundDrawables[0]?.bounds?.width() ?: side)) / 2, 0, 0, 0)
         }
+        val level = (0 until childCount).map(::getChildAt).firstOrNull { it is LevelBar } as? LevelBar ?: return
+        level.fit(width, taken = buttons.sumOf { it.layoutParams.width })
     }
 
     override fun focusSearch(focused: View?, direction: Int): View? {

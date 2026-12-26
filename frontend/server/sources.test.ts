@@ -200,6 +200,79 @@ test('A language listed only as a subtitle is not audio, and German release name
   ])
 })
 
+test('only a language no release names is told as assumed, and Dual stays ambiguous (#3645)', async () => {
+  const releases: [string, string[], true | undefined, true | undefined][] = [
+    // The title, its audio, `ambiguousAudio` and `assumedAudio`.
+    ['Film 2021 1080p Dual Áudio Dublado', ['pt-BR'], true, undefined],
+    ['Film.2021.1080p.Dual.Audio\n🇧🇷 / 🇬🇧', ['pt-BR', 'en'], true, undefined],
+    ['Film.2021.1080p.Dual.Audio', ['en'], true, true],
+    ['Film.2021.1080p.Legendado', ['en'], true, true],
+    ['Film.2021.1080p.WEB.H264', ['en'], true, true],
+    ['Film.2021.English.1080p', ['en'], undefined, undefined],
+  ]
+  const streams = releases.map(([title], i) => ({
+    title,
+    infoHash: String(i + 1).repeat(40),
+  }))
+  stub({ torrentio: () => Response.json({ streams }) })
+  const { choices } = await torrentSources(film, pt, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+  ])
+  expect(
+    streams.map(({ title, infoHash }) => {
+      const found = choices?.find((choice) => choice.hash === infoHash)
+      return [title, found?.audio, found?.ambiguousAudio, found?.assumedAudio]
+    }),
+  ).toEqual(releases)
+})
+
+test('Latin American Spanish is told apart when the release says so, and still ranks and matches as Spanish (#3645)', async () => {
+  const releases: [string, string][] = [
+    ['Film.2021.Latino.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois', 'es-419'],
+    ['Film.2021.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois\n🇲🇽', 'es-419'],
+    // One track, whose two words the addon draws as two flags.
+    [
+      'Film.2021.Spanish.Latino.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois\n🇪🇸 / 🇲🇽',
+      'es-419',
+    ],
+    ['Film.2021.Spanish.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois', 'es'],
+    ['Film.2021.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois\n🇪🇸', 'es'],
+    [
+      'Film.2021.Castellano.Latino.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois',
+      'es es-419',
+    ],
+    ['Film.2021.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois\n🇪🇸 / 🇲🇽', 'es es-419'],
+    // Latin American subtitles are not Spanish audio, whichever the flag.
+    [
+      'Film.2021.ITA.1080p.WEB.H264.Sub.Latino.mkv\n👤 9 ⚙️ IndiceDois\n🇮🇹 / 🇪🇸',
+      'it',
+    ],
+    ['Film.2021.English.2160p.WEB.H265.mkv\n👤 90 ⚙️ IndiceDois', 'en'],
+  ]
+  const streams = releases.map(([title], i) => ({
+    name: 'Torrentio ' + (title.includes('2160p') ? '2160p' : '1080p'),
+    title,
+    infoHash: (i + 1).toString(16).repeat(40),
+  }))
+  stub({ torrentio: () => Response.json({ streams }) })
+  const { choices } = await torrentSources(film, { language: 'es' }, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+  ])
+  const audio = streams.map(({ infoHash }) =>
+    choices
+      ?.find((choice) => choice.hash === infoHash)
+      ?.audio.toSorted()
+      .join(' '),
+  )
+  expect(audio).toEqual(releases.map(([, languages]) => languages))
+  // Asked for Spanish, every Spanish one leads the larger English picture.
+  expect(
+    choices
+      ?.slice(0, 7)
+      .every((c) => c.audio.some((tag) => tag.startsWith('es'))),
+  ).toBe(true)
+})
+
 test('a browser on Real-Debrid plays a German release the account holds before uncached ones over HTTP (#2638)', async () => {
   const titles = [clarao, gerEng, russian('Eng'), filmesDuna]
   const streams = titles.map((title, i) => ({
@@ -1178,6 +1251,113 @@ test('A phone gets 1080p before 4K, in the wanted language; a TV, a tablet and a
 test('A quality above 1080p she picked in the player comes first, whatever starts sooner', async () => {
   const picked = { ...app, device: 'phone' as const, pickedQuality: true }
   expect((await ranking(heights, picked, [hashOf(2)]))[0]).toBe('de-2160.mkv')
+})
+
+// Her exact quality leads, then the next ones down, then what is above it
+// (#3652).
+const everyHeight = [
+  { name: '4k', title: 'Film 2160p 🇩🇪 👤 900', file: 'de-2160.mkv' },
+  { name: '1080p', title: 'Film 🇩🇪 👤 90', file: 'de-1080.mkv' },
+  { name: '1080p', title: 'Film 🇬🇧 👤 900', file: 'en-1080.mkv' },
+  { name: '720p', title: 'Film 🇩🇪 👤 50', file: 'de-720.mkv' },
+  { name: '720p', title: 'Film 🇬🇧 👤 500', file: 'en-720.mkv' },
+  { name: '480p', title: 'Film 🇩🇪 👤 5', file: 'de-480.mkv' },
+]
+
+test('The exact quality she picks leads in every language, hers first, then the next one down, and the higher ones last', async () => {
+  const picked = { ...app, exactQuality: 1080, anyAudio: true }
+  const expected = [
+    'de-1080.mkv',
+    'en-1080.mkv',
+    'de-720.mkv',
+    'en-720.mkv',
+    'de-480.mkv',
+    'de-2160.mkv',
+  ]
+  expect(await ranking(everyHeight, picked)).toEqual(expected)
+  // Neither what the debrid holds nor a phone's taste for 1080p passes it.
+  expect(await ranking(everyHeight, picked, [hashOf(0)])).toEqual(expected)
+  const phone = { ...picked, device: 'phone' as const, exactQuality: 720 }
+  expect(await ranking(everyHeight, phone, [hashOf(1)])).toEqual([
+    'de-720.mkv',
+    'en-720.mkv',
+    'de-480.mkv',
+    'de-1080.mkv',
+    'de-2160.mkv',
+    'en-1080.mkv',
+  ])
+  // Never above her ceiling.
+  expect(
+    await ranking(everyHeight, { ...picked, exactQuality: 720, cap: 720 }),
+  ).toEqual(['de-720.mkv', 'en-720.mkv', 'de-480.mkv'])
+})
+
+test('A file the device cannot play says so, once it told what it plays', async () => {
+  const hevc = { name: '4k', title: 'Film 🇩🇪 👤 9', file: 'Film.x265.mkv' }
+  await ranking([hevc, everyHeight[1]!], app)
+  const unplayable = async (options: Parameters<typeof refreshAddon>[2]) => {
+    const { choices } = await refreshAddon(film, 'quality-key', options)
+    return choices?.filter((c) => c.unplayable).map((c) => c.filename)
+  }
+  expect(await unplayable(app)).toEqual([])
+  const decodes = { ...app, capabilities: { video: ['H.264'] } }
+  expect(await unplayable(decodes)).toEqual([hevc.file])
+})
+
+test('An app that knows only the ceiling gets the order it always got', async () => {
+  const underFullHd = [
+    'de-1080.mkv',
+    'de-720.mkv',
+    'de-480.mkv',
+    'en-1080.mkv',
+    'en-720.mkv',
+  ]
+  expect(await ranking(everyHeight, { ...app, cap: 1080 })).toEqual(underFullHd)
+  const to4K = { ...app, cap: 2160, device: 'phone' as const }
+  expect(await ranking(everyHeight, to4K, [hashOf(3)])).toEqual([
+    'de-1080.mkv',
+    'de-2160.mkv',
+    'de-720.mkv',
+    'de-480.mkv',
+    'en-1080.mkv',
+    'en-720.mkv',
+  ])
+  expect(
+    await ranking(everyHeight, { ...to4K, pickedQuality: true }, [hashOf(1)]),
+  ).toEqual(['de-2160.mkv', ...underFullHd])
+})
+
+test('A quality kept from another play gives way to her language: it goes down before it plays another one', async () => {
+  const kept = { ...app, exactQuality: 1080 }
+  expect(await ranking(everyHeight, kept)).toEqual([
+    'de-1080.mkv',
+    'de-720.mkv',
+    'de-480.mkv',
+    'de-2160.mkv',
+    'en-1080.mkv',
+    'en-720.mkv',
+  ])
+})
+
+test('Inside the exact quality the order is the usual one, and a file the device does not decode is no source of it', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x265 👤 900', file: 'hevc.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 👤 90', file: 'shared.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 👤 9', file: 'held.mkv' },
+    { name: '720p', title: 'Film 🇩🇪 x264 👤 9', file: 'lower.mkv' },
+  ]
+  const picked = {
+    ...app,
+    exactQuality: 1080,
+    anyAudio: true,
+    capabilities: { video: ['H.264'] },
+  }
+  expect(await ranking(streams, picked, [hashOf(2)])).toEqual([
+    'held.mkv',
+    'shared.mkv',
+    'lower.mkv',
+    'hevc.mkv',
+  ])
 })
 
 test('A 1080p the device cannot sustain gives way to 720p; a faster file wins a tie', async () => {

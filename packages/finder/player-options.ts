@@ -1,6 +1,6 @@
 // Opções in the player (#2098, map #2090): one order and one set of labels for
 // the web's `PlayerMenu` and Android's `optionRows` (phone and TV). A host
-// leaves out a row it cannot offer (only the phone has Baixar, a download has no Fonte, a browser without
+// leaves out a row it cannot offer (only the phone has Baixar, a browser without
 // a device to cast to has no Transmitir, only a TV
 // has Conectar celular and Controles conectados), never reorders or renames one. Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.
@@ -10,16 +10,13 @@ import timing from './player-timing.json' with { type: 'json' }
 /** Android reads the same timeout into BuildConfig for phone and TV. */
 export const CONTROLS_IDLE_MS = timing.controlsIdleMs
 
-/** The rows of Opções, in order: what changes the picture first (Fonte opens
- * its own list, so Velocidade is one row below it, never under the sources),
- * then the rarely used ones that act at once, then the way out of the player,
- * and last what is wrong with what is on the screen. */
+/** The rows of Opções, in order: Velocidade and the picture first, then the
+ * rarely used ones that act at once, then the way out of the player, and last
+ * what is wrong with what is on the screen. Qualidade and Fonte have a button
+ * of their own in the bar (#3652, #3653). */
 export const PLAYER_OPTION_ROWS = [
-  { key: 'source', label: 'Fonte' },
   { key: 'speed', label: 'Velocidade' },
-  { key: 'quality', label: 'Qualidade' },
   { key: 'picture', label: 'Imagem' },
-  { key: 'appearance', label: 'Aparência da legenda' },
   { key: 'download', label: 'Baixar' },
   { key: 'float', label: 'Janela flutuante' },
   { key: 'cast', label: 'Transmitir' },
@@ -38,16 +35,20 @@ const LABELS = Object.fromEntries(
 /** The label of a row of Opções. */
 export const optionRowLabel = (key: PlayerOptionKey) => LABELS[key]
 
+/** The list of every source of the title, a page of Qualidade. */
+export const SOURCES_LABEL = 'Fonte'
+
 /** The bar's buttons at the right, in order, on a touch screen and on a TV,
- * web and Android: Velocidade is only in Opções. Volume is the app's (#3556):
- * the web leaves it out, and with a mouse has its own volume, Velocidade
- * after Legenda, and Tela cheia last. */
+ * web and Android: Velocidade is only in Opções. Volume here is the TV's
+ * (#3556): the web and the phone have mute and a level at the left. With a
+ * mouse the web has Velocidade before Opções, and Tela cheia last. */
 export const PLAYER_BAR_ACTIONS = [
-  'Próximo episódio',
-  'Episódios',
+  'Volume',
+  'Qualidade',
   'Voz',
   'Legenda',
-  'Volume',
+  'Episódios',
+  'Próximo episódio',
   'Opções',
 ] as const
 
