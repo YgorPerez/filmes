@@ -676,7 +676,7 @@ await test('additional nonempty shelves keep their order and cast titles', async
   const shelf = await client.shelf('bruno')
   assert.ok(shelf)
   assert.deepEqual(shelf.rows, more)
-  assert.deepEqual(afterViewing({ shelf }, film.id).film, film)
+  assert.deepEqual(afterViewing({ shelf }, film.id)?.film, film)
 })
 
 await test('the active profile can continue films without losing the regular shelf', async () => {
@@ -693,7 +693,7 @@ await test('the active profile can continue films without losing the regular she
   assert.equal(shelf?.title, 'Para você')
   assert.ok(shelf)
   assert.deepEqual(shelf.unfinished, [film])
-  assert.equal(afterViewing({ shelf }, film.id).film, film)
+  assert.equal(afterViewing({ shelf }, film.id)?.film, film)
   assert.deepEqual(shelf?.series, [show])
   assert.deepEqual((await client.shelf('iara'))?.unfinished, [])
 })
@@ -1201,12 +1201,13 @@ await test('Back from a cast outside the TV search keeps the catalog title and l
     shelf: { title: 'TV', films: [] },
   }
   const next = afterViewing(screen, cast.id, cast.title)
+  assert.ok(next)
   assert.deepEqual(next, { ...screen, film: cast })
-  assert.equal(afterViewing(next, film.id).film, film)
+  assert.equal(afterViewing(next, film.id)?.film, film)
   const card = { ...cast, year: 2015 }
   const shelf = { ...screen.shelf, films: [card] }
   assert.equal(
-    afterViewing({ ...screen, shelf }, cast.id, cast.title).film,
+    afterViewing({ ...screen, shelf }, cast.id, cast.title)?.film,
     card,
   )
 })
@@ -1220,6 +1221,7 @@ await test('a replacement on the TV changes the rated film and keeps the TV view
     shelf: { title: 'TV', films: [a, b] },
   }
   const next = afterViewing(screen, b.id)
+  assert.ok(next)
   assert.equal(next.film, b)
   const client = finderClient(async (action, body) => {
     assert.equal(action, 'assistida')
@@ -1229,10 +1231,19 @@ await test('a replacement on the TV changes the rated film and keeps the TV view
     })
   })
   await client.watched(next.film.id, next.viewers, { bruno: 8 })
-  assert.deepEqual(afterViewing(screen, 'tt9000104').film, {
-    id: 'tt9000104',
-    title: 'tt9000104',
-  })
+})
+
+await test('the page a link opened keeps its title and year after a play the player does not name (#3709)', () => {
+  const film = { id: 'tt9000104', title: 'As Horas Lentas', year: 2021 }
+  const screen = { film, shelf: { title: 'TV', films: [] } }
+  assert.equal(afterViewing(screen, film.id, null), screen)
+  assert.equal(afterViewing(screen, film.id, film.title), screen)
+})
+
+await test('a film no shelf has and the player does not name is never called by its id (#3709)', () => {
+  const screen = { shelf: { title: 'TV', films: [] } }
+  assert.equal(afterViewing(screen, 'tt9000104', null), undefined)
+  assert.equal(afterViewing(screen, 'tt9000104', ''), undefined)
 })
 
 await test('a viewer can open the series shelf and choose a season by its catalog number', async () => {

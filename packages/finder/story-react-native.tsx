@@ -33,7 +33,9 @@ import { theme } from './theme'
 export * from 'react-native'
 
 /** What a library written for React Native calls the page's own object, as
- * Metro gives it on a device: FlashList asks it for its frames (#3472). */
+ * Metro gives it on a device: FlashList asks it for its frames (#3472), and
+ * Reanimated as it loads (#3482). Both import `react-native`, so this runs
+ * first. */
 Object.assign(globalThis, { global: globalThis })
 
 /** The phone's font size, which a browser does not have: a story gives one, and a `Text` grows by it up to its

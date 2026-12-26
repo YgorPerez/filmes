@@ -5,6 +5,7 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { stremioAddon } from '../../server/addons/stremio'
 import { forgetDirectLinks } from '../../server/direct-probe'
+import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetAddonAnswers } from '../../server/sources'
 import {
@@ -90,6 +91,7 @@ beforeEach(() => {
   logged = []
   names.clear()
   forgetDirectLinks()
+  closeFileTracks()
   forgetAddonAnswers()
   forgetKeyFailures()
   vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 20, 12) })
@@ -153,7 +155,7 @@ async function casa(
       }
       if (url.pathname.startsWith('/public/stream/'))
         return Response.json({ streams: theirs })
-      if (/^(?:torrentio|brazuca)\.test$|^api\./.test(url.host)) {
+      if (/^(?:torrentio|brazuca)\.test$|^api\.|^cdn\./.test(url.host)) {
         if (others) return others(input, init)
         throw new TypeError('fetch failed')
       }
@@ -1342,4 +1344,164 @@ test('a playlist nobody can read leaves the link to play, and the log says only 
       'Finder resolver direct tracks ' + line,
     ])
   }
+})
+
+const reader = {
+  video: ['H.264'],
+  audio: [],
+  nativeContainers: ['mp4', 'webm', 'mkv'],
+  repackage: ['mkv'],
+}
+/** The files the account of `rd` has, ready to open. */
+const holds = (
+  { torrents }: ReturnType<typeof realDebrid>,
+  letters: string,
+) => {
+  for (const letter of letters)
+    torrents.set('H' + letter, {
+      hash: hashOf(letter),
+      status: 'downloaded',
+      selected: [1],
+    })
+}
+const opensOf = ({ log }: ReturnType<typeof realDebrid>) =>
+  log.filter((path) => path === 'unrestrict/link').length
+const cdn = (letter: string) => `https://cdn.example/${letter}1.mkv`
+// The server remembers what an account did with a torrent, so each test has
+// torrents of its own.
+const dual = { name: 'Filme Dublado Dual' }
+
+test('a 1080p link goes ahead of a 720p the debrid holds, even with a 1080p of the debrid after it (#3660)', async () => {
+  const { site, rd } = await casa(useFixture(), [link('one.mp4')], {
+    held: [
+      ['1', { name: 'Filme Dublado', quality: '720p' }],
+      ['2', dubbed],
+    ],
+  })
+  holds(rd!, '1')
+  const order: string[] = []
+  const failedFiles: string[] = []
+  for (let i = 0; i < 3; i++) {
+    const { url, fileId } = await site({ capabilities: reader, failedFiles })
+    order.push(url!)
+    failedFiles.push(fileId)
+  }
+  expect(order).toEqual([at('one.mp4'), cdn('1'), cdn('2')])
+})
+
+test('a "Dual" file of the debrid without her language gives way to a link that has it, and is not opened again (#3660)', async () => {
+  const { device, rd } = await casa(useFixture(), [link('pt.mkv')], {
+    held: [['3', { ...dual, language: 'hin' }]],
+    probe: mkvs({ 'pt.mkv': inMkv('por') }),
+  })
+  const played = await device({ audio: 'original' })
+  expect(played).toMatchObject({ status: 200, url: at('pt.mkv') })
+  // It works, and only speaks another language.
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(opensOf(rd!)).toBe(1)
+  expect(await device()).toMatchObject({ url: at('pt.mkv') })
+  expect(opensOf(rd!)).toBe(1)
+  // Once the player failed on the link, it is what is left.
+  expect(await device({ failedFiles: [played.fileId] })).toMatchObject({
+    url: cdn('3'),
+  })
+})
+
+test('a "Dual" file of the debrid gives way to the next one it holds, after a failure and for a client that does not go file by file too (#3660)', async () => {
+  const held: [string, Listed][] = [
+    ['4', { ...dual, language: 'hin' }],
+    ['5', { ...dual, language: 'eng' }],
+    ['6', { ...dual, language: 'por' }],
+  ]
+  const older = await casa(useFixture(), [], { held })
+  expect(await older.download()).toMatchObject({ url: cdn('6') })
+  closeFileTracks()
+  const { device, rd } = await casa(useFixture(), [], { held })
+  holds(rd!, '456')
+  expect(await device({ failedFiles: ['f'.repeat(64)] })).toMatchObject({
+    url: cdn('6'),
+  })
+})
+
+test('a "Dual" file without her language still plays when nothing has it, opened once, before what does not either (#3660)', async () => {
+  const { device, rd } = await casa(
+    useFixture(),
+    [link('gone.mp4'), link('en.mp4', { title: 'Film English' })],
+    {
+      held: [['7', { ...dual, language: 'hin' }]],
+      probe: ({ url }) =>
+        url.endsWith('gone.mp4') ? found({ status: 404 }) : video(),
+    },
+  )
+  const played = await device()
+  expect(played).toMatchObject({ status: 200, url: cdn('7') })
+  expect(played.rejectedFiles).toHaveLength(1)
+  expect(opensOf(rd!)).toBe(1)
+})
+
+test('with the language she picked in the player, no "Dual" file without it plays; one she picks by hand does (#3660)', async () => {
+  const { device } = await casa(useFixture(), [], {
+    held: [['8', { ...dual, language: 'hin' }]],
+  })
+  // No peers of its own: it has only the debrid.
+  const only = { torrents: undefined }
+  for (let i = 0; i < 2; i++)
+    expect(await device({ ...only, requestedAudio: 'pt' })).toMatchObject({
+      status: 404,
+      error: 'no_source',
+    })
+  const byHand = await device({
+    ...only,
+    step: undefined,
+    failedFiles: undefined,
+    manual: true,
+    requestedAudio: 'pt',
+  })
+  expect(byHand).toMatchObject({ status: 200, url: cdn('8') })
+  // Her last file, picked by hand, too.
+  const again = { preferredFile: byHand.sourceDetails[0]!.fileId }
+  expect(await device({ ...only, ...again, pickedFile: true })).toMatchObject({
+    url: cdn('8'),
+  })
+})
+
+test('a "Dual" file whose tracks do not prove it lacks her language plays (#3660)', async () => {
+  const unstated = await casa(useFixture(), [link('one.mp4')], {
+    held: [['9', dual]],
+  })
+  expect(await unstated.device()).toMatchObject({ url: cdn('9') })
+  closeFileTracks()
+  const { device, rd } = await casa(useFixture(), [link('one.mp4')], {
+    held: [['0', { ...dual, language: 'hin' }]],
+  })
+  rd!.hooks.set('read', () => new Response(null, { status: 503 }))
+  expect(await device()).toMatchObject({ url: cdn('0') })
+})
+
+test('a file of the debrid that does not say "Dual" is not read for a play (#3660)', async () => {
+  const { device, rd } = await casa(useFixture(), [link('one.mp4')], {
+    held: [['e', { ...dubbed, language: 'hin' }]],
+  })
+  expect(await device()).toMatchObject({ url: cdn('e') })
+  expect(rd!.reads).toEqual([])
+})
+
+test("Real-Debrid's own list of tracks proves it too, when the start of the file cannot be read (#3660)", async () => {
+  const { device, rd } = await casa(useFixture(), [link('one.mp4')], {
+    held: [['f', dual]],
+  })
+  rd!.repeats = true
+  rd!.hooks.set('read', () => new Response(null, { status: 503 }))
+  rd!.hooks.set('streaming/mediaInfos/DOWNLOADf1', () =>
+    Response.json({
+      details: {
+        video: { und1: { codec: 'h264' } },
+        audio: {
+          hin1: { lang_iso: 'hin', codec: 'aac', channels: 2 },
+          eng1: { lang_iso: 'eng', codec: 'aac', channels: 2 },
+        },
+      },
+    }),
+  )
+  expect(await device()).toMatchObject({ url: at('one.mp4') })
 })

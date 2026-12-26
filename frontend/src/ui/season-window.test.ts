@@ -9,7 +9,7 @@ import {
   openAt,
   openEarlier,
   reach,
-} from './season-window'
+} from '@filmes/finder/season-window'
 
 const season = (length: number, playing = -1) => ({
   length,

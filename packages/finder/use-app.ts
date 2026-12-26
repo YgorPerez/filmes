@@ -100,7 +100,7 @@ import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
 import { nextLaunch } from './launch-shell'
 import { FRESH_MS } from './page-cache'
 import type { ProfileMenuSource } from './profile-menu-view'
-import { filledFilm } from './title-page'
+import { filledFilm, type TitlePage } from './title-page'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
@@ -128,6 +128,20 @@ async function readTerms() {
   if (next.kind !== 'profiles') throw new Error('No profiles')
   return next.playbackTerms
 }
+
+/** The film of a title with no card, from its page. */
+const linkedFilm = (page: TitlePage, lookupCode?: string) =>
+  filledFilm(
+    {
+      lookupCode,
+      id: page.id,
+      title: page.title ?? '',
+      year: page.year,
+      kind: page.kind ?? ('film' as const),
+      anime: page.anime,
+    },
+    page,
+  )
 
 /** The step of a failed play that asks the Termos de reprodução (#2611), with
  * the play's household and attendees after it, from the native player. */
@@ -344,22 +358,41 @@ export function useApp() {
   // goes back to that card, as on Netflix (#2103): only a film that started
   // elsewhere (a phone, the next film) opens its page to be rated.
   const [homeResume] = useVisitState('homeResume', homeResumeState)
+  const showPlayed = useEffectEvent((id: string, title: string | null) => {
+    if (screen.kind !== 'shelf') return
+    if (afterViewing(screen, id, title))
+      return setScreen((current) =>
+        current.kind === 'shelf'
+          ? (afterViewing(current, id, title) ?? current)
+          : current,
+      )
+    // Its page says its name (#3709). Until then she keeps the page she is on,
+    // which `open` would take from under the player.
+    const { chooser, film: before } = screen
+    void client.title(chooser.person, id).then(
+      (page) =>
+        setScreen((current) =>
+          current.kind === 'shelf' &&
+          current.chooser.person === chooser.person &&
+          current.film?.id === before?.id
+            ? { ...current, film: linkedFilm(page) }
+            : current,
+        ),
+      // A play with no connection: she comes back to the page she left.
+      () => undefined,
+    )
+  })
   useEffect(() => {
     if (!device.television) return
     return visit.listen(
       'FinderPlaying',
       ({ id, title }: { id: string; title: string | null }) => {
         const fromHome = homeResume.consume(id)
-        if (!fromHome)
-          setScreen((current) =>
-            current.kind === 'shelf'
-              ? afterViewing(current, id, title)
-              : current,
-          )
+        if (!fromHome) showPlayed(id, title)
         setSelected(id)
       },
     )
-  }, [setScreen, homeResume, setSelected])
+  }, [homeResume, setSelected])
   const [column, rememberColumn] = useState<number>()
   const [snapshot, setSnapshot] = useState<{
     key: string
@@ -1280,17 +1313,7 @@ export function useApp() {
         return {
           ...returnToShelf(shell),
           from,
-          film: filledFilm(
-            {
-              lookupCode,
-              id: page.id,
-              title: page.title ?? '',
-              year: page.year,
-              kind: page.kind ?? ('film' as const),
-              anime: page.anime,
-            },
-            page,
-          ),
+          film: linkedFilm(page, lookupCode),
         }
       },
       { shape: 'film' },

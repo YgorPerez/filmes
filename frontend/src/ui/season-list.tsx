@@ -23,7 +23,7 @@ import {
   openEarlier,
   reach,
   type SeasonWindow,
-} from './season-window'
+} from '@filmes/finder/season-window'
 
 // The cards of a Temporada, one after the other from the one to play (#2976). A long one is a list for each of its
 // Faixas de episódios (#3474), so a screen reader hears which one it is in, and they follow one another as she

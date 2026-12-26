@@ -276,15 +276,29 @@ export function discoveryViewers(
   ]
 }
 
+/** `screen` on the page of the film the player played: as it is when that is
+ * its film (#3709). None for a film it does not have and the player does not
+ * name, as in a play from the copy on the device. */
 export function afterViewing<
-  T extends { shelf: ShelfData; search?: { films?: readonly Film[] } },
->(screen: T, id: string, title?: string | null) {
+  T extends {
+    film?: Film
+    shelf: ShelfData
+    search?: { films?: readonly Film[] }
+  },
+>(
+  screen: T,
+  id: string,
+  title?: string | null,
+): (T & { film?: Film }) | undefined {
+  if (screen.film?.id === id) return screen
   const matches = (item: Film) => item.id === id
-  const film = screen.search?.films?.find(matches) ??
+  const film =
+    screen.search?.films?.find(matches) ??
     screen.shelf.films.find(matches) ??
     screen.shelf.rows?.flatMap((row) => row.films).find(matches) ??
-    screen.shelf.unfinished?.find(matches) ?? { id, title: title || id }
-  return { ...screen, film }
+    screen.shelf.unfinished?.find(matches) ??
+    (title ? { id, title } : undefined)
+  return film && { ...screen, film }
 }
 
 export type TasteChange =

@@ -102,6 +102,25 @@ const rnPrimitives: Plugin = {
   },
 }
 
+/** The three of the vote's swipe (#3482) read Vitest's `NODE_ENV`, "test", as
+ * Jest, and then Reanimated and Worklets put a timer in the place of the
+ * page's `requestAnimationFrame`, for every story: a play that waits some
+ * frames waits a quarter of their time. For them it is "development", as in
+ * Storybook's own page. For them alone: under "test" react-native-web's
+ * `Animated` is its still stand-in, which the other stories are written on. */
+const noJest = {
+  name: 'finder-no-jest',
+  transform(code: string, id: string) {
+    if (
+      !/[\\/]react-native-(gesture-handler|reanimated|worklets)[\\/](?!.*[\\/]node_modules[\\/])/.test(
+        id,
+      )
+    )
+      return
+    return code.replaceAll("process.env.NODE_ENV === 'test'", 'false')
+  },
+}
+
 /** uniwind's plugin with its Vite 8 options. It reads Vite's major version
  * to pick them, and Vite+ reports its own (1.x): it would pick Vite 7's
  * esbuild options and an alias that sends `react-native` to its components
@@ -123,8 +142,15 @@ function finderTheme(): Plugin {
       // React Native's flag, which uniwind reads for its warnings.
       define: { __DEV__: JSON.stringify(mode !== 'production') },
       optimizeDeps: {
-        // The app reaches react-native-web through the finder.
-        include: ['@filmes/finder > react-native-web'],
+        // The app reaches all four through the finder. The three of the vote's
+        // swipe (#3482) ask for `react-native`, which `reactNative` routes,
+        // and for CommonJS packages, which only a bundled one may.
+        include: [
+          '@filmes/finder > react-native-web',
+          '@filmes/finder > react-native-gesture-handler',
+          '@filmes/finder > react-native-reanimated',
+          '@filmes/finder > react-native-worklets',
+        ],
         // FlashList asks for `react-native`, which `reactNative` routes.
         exclude: [
           'uniwind',
@@ -133,7 +159,23 @@ function finderTheme(): Plugin {
           ...RN_PRIMITIVES,
         ],
         rolldownOptions: {
-          plugins: [{ name: 'uniwind-rolldown-plugin', resolveId: styleSheet }],
+          plugins: [
+            { name: 'uniwind-rolldown-plugin', resolveId: styleSheet },
+            noJest,
+          ],
+          // The bundle of the dependencies does not read `resolve.extensions`
+          // below: its own list, with Gesture Handler's web files first.
+          resolve: {
+            extensions: [
+              '.web.js',
+              '.tsx',
+              '.ts',
+              '.jsx',
+              '.js',
+              '.css',
+              '.json',
+            ],
+          },
         },
       },
     }),
@@ -157,7 +199,8 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
     // react-native-web's order: a `.web` file before the shared one, as
-    // `platform.tsx` stands before `platform.native.tsx`, and FlashList's
+    // `platform.tsx` stands before `platform.native.tsx`, Gesture Handler's
+    // `HostGestureDetector.web.js` before Android's and FlashList's
     // `measureLayout.web.js` before the one that asks Android. After `.mjs`,
     // which rn-primitives' own web files have too.
     extensions: [
