@@ -433,6 +433,11 @@ test('an episode of a giant Temporada plays on while she looks at another range'
     if (r) {
       r.subscribe('onBeforeLoad', () => log.push('ONBEFORELOAD ' + performance.now()))
       const p = r.preloadRoute, l = r.load
+      const h = r as unknown as { history: Record<string, (...a: unknown[]) => unknown>; invalidate: (...a: unknown[]) => unknown }
+      for (const [o, k] of [[h.history, 'notify'], [h, 'invalidate'], [h, 'commitLocation'], [h, 'navigate']] as [Record<string, (...a: unknown[]) => unknown>, string][]) {
+        const real = o[k]!
+        o[k] = (...a) => { log.push('CALL ' + k + ' ' + performance.now() + ' ' + new Error().stack); return real.apply(o, a) }
+      }
       r.preloadRoute = (...a) => { log.push('PRELOAD ' + JSON.stringify(a[0])?.slice(0, 200) + new Error().stack); return p.apply(r, a) }
       r.load = (...a) => { log.push('LOAD ' + new Error().stack); return l.apply(r, a) }
     }
@@ -441,6 +446,8 @@ test('an episode of a giant Temporada plays on while she looks at another range'
       log.push('FETCH ' + (a[0] instanceof Request ? a[0].url : String(a[0])).slice(0, 200) + ' ' + performance.now() + new Error().stack)
       return net(...a)
     }
+    window.addEventListener('popstate', () => log.push('POP capture'), true)
+    document.addEventListener('visibilitychange', () => log.push('VISCHANGE'))
     window.addEventListener('popstate', () => log.push('POP reached the router ' + JSON.stringify(history.state)))
     for (const e of ['focus', 'blur', 'visibilitychange', 'pageshow', 'hashchange']) window.addEventListener(e, (v) => v.target === window && log.push('WINDOW ' + e))
     const back = history.back.bind(history)
