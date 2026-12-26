@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from 'react'
+import { takeBack } from './back-first'
 
 // Back closes an open popover of the web before it leaves the page (#2712, spec #2709). The shadcn pieces over Base UI
 // (`popover.tsx`, `menu.tsx`, the comboboxes, #2745) close on a second tap of what opened them, a press outside and
@@ -6,10 +7,11 @@ import { type RefObject, useLayoutEffect, useRef } from 'react'
 //
 // Back is a history entry of the popovers' own: one, pushed while any is open, on the address the page already has.
 // It goes in past the router's patched `pushState` (the router's `popstate` would load the same page again), and the
-// `popstate` that leaves it is taken before the router's listener hears it. A popover closed any other way takes its
-// entry out again, unless it is loading another document. Nothing that moves the page leaves the entry behind, so one
-// Back from the new address returns to this one: a link chosen in a popover is held, the entry goes, and the same link
-// is clicked again; an address the router pushes by code while the entry is the current one takes its place.
+// `popstate` that leaves it is taken before the router's listener hears it (`back-first.ts`). A popover closed any
+// other way takes its entry out again, unless it is loading another document. Nothing that moves the page leaves the
+// entry behind, so one Back from the new address returns to this one: a link chosen in a popover is held, the entry
+// goes, and the same link is clicked again; an address the router pushes by code while the entry is the current one
+// takes its place.
 
 /** The mark of the popovers' history entry. */
 const MARK = 'filmesPopover'
@@ -30,8 +32,7 @@ let leaving = false
 let listening = false
 
 function listen() {
-  // At the window, a capture listener runs before the router's.
-  window.addEventListener('popstate', onPop, { capture: true })
+  takeBack(onPop)
   window.addEventListener('beforeunload', () => (leaving = true))
   window.addEventListener('pageshow', () => (leaving = false))
   // Where the Navigation API is, it says so as the link is followed.
@@ -56,18 +57,18 @@ function listen() {
   listening = true
 }
 
-const onPop = (event: PopStateEvent) => {
-  if (!pushed && ours === 0) return
-  event.stopImmediatePropagation()
+function onPop() {
+  if (!pushed && ours === 0) return false
   if (ours > 0) {
     ours--
     const next = ours === 0 ? afterOurs : undefined
     if (ours === 0) afterOurs = undefined
     next?.()
-    return
+    return true
   }
   pushed = false
   for (const popover of [...opened].reverse()) popover.close()
+  return true
 }
 
 function push() {

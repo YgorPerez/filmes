@@ -44,6 +44,9 @@ function placeOf(film: string): SheetPlace | undefined {
   return kept?.film === film ? kept.place : undefined
 }
 
+/** Whether Back opened the sheet of `film` again. */
+export const isRestored = (film: string) => placeOf(film) !== undefined
+
 /** The tab the sheet of `film` was left on, when Back opened it again. */
 export const restoredTab = (film: string): string | null =>
   placeOf(film)?.tab ?? null

@@ -94,7 +94,8 @@ internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(tru
     }
 
     companion object {
-        private val client by lazy { LiveSocket.http.newBuilder().followRedirects(true).build() }
+        /** The site's own client follows no redirect; a file's link may. The connections are the same. */
+        val client by lazy { LiveSocket.http.newBuilder().followRedirects(true).build() }
         val factory = DataSource.Factory { LinkSource(client) }
 
         /** How long what opens a film took, in the device's own log (#3640): never which film, nor its address. */
