@@ -1209,7 +1209,7 @@ function rankEvery(
   onlyOne: boolean,
 ): Ranked[] {
   const links = streams.filter(isDirect)
-  const height = heightInLanguage(streams, asked)
+  const height = streams.some(isUnstated) ? heightInLanguage(streams, asked) : 0
   if (!links.length) return rankFiles(streams, asked, onlyOne, height)
   const files = rankFiles(
     streams.filter((s) => !isDirect(s)),
