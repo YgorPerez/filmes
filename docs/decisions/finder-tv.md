@@ -356,3 +356,8 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - Depois de um salto, o filme carrega primeiro. A miniatura que já estava sendo lida termina, e nenhuma outra começa antes dos 20 segundos.
   - Uma leitura que falha não acaba com as miniaturas do filme. O app abre o arquivo de novo depois de 10 segundos, e a espera dobra a cada falha seguida, até 2 minutos. Com 10 falhas seguidas, ele desiste daquele arquivo até a próxima vez que o filme abrir.
   - Um filme baixado segue a mesma regra. Como nada vem da rede, os 20 segundos chegam logo.
+- **O aviso de troca de fonte diz o que aconteceu.** Vale para o celular, a TV e o site. "Trocamos de fonte: 6 fontes não abriram" contava também os arquivos que o debrid tinha recusado antes de qualquer um abrir. Decisão do Dono de 2026-12-26 (#3721, spec #3719); os detalhes são do agente:
+  - Conta só a fonte que chegou ao player e não mostrou imagem. O que o debrid recusou, o torrent sem ninguém e o que perdeu a disputa antes de tocar ficam de fora. Se só houve recusas, não há aviso.
+  - A fonte que já mostrava o filme e parou aparece como "a anterior parou de carregar", e a conta recomeça nela. Se a seguinte não abre, o aviso diz os dois: "a anterior parou de carregar e outra não abriu".
+  - O aviso curto sobre o vídeo e os Detalhes do site seguem a mesma regra: "A fonte anterior parou de carregar. Tocando: …".
+  - A mensagem do fim, "Tentamos 3 fontes deste título e nenhuma abriu", continua contando os arquivos recusados, porque ali eles são o motivo.

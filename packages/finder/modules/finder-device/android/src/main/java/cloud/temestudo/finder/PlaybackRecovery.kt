@@ -149,11 +149,35 @@ internal object PlaybackRecovery {
         }
     }
 
-    /** What the loading screen says in the place of its step when the play switched sources on its own. */
-    fun switchedNote(skipped: Int): String? = when {
-        skipped <= 0 -> null
-        skipped == 1 -> "Trocamos de fonte: a anterior não abriu"
-        else -> "Trocamos de fonte: $skipped fontes não abriram"
+    /** Why the player left a source by itself: it began to open and showed no picture, or it played and stopped loading. */
+    enum class LeftSource { UNOPENED, STOPPED }
+
+    /**
+     * The sources the player left by itself since the last one that played (#3721): how many did not open, and
+     * whether that one [stopped]. A file refused before the player had it is not one.
+     */
+    data class SourceChange(val unopened: Int = 0, val stopped: Boolean = false) {
+        /** Once the player also left a source that [played] or not. */
+        fun leaving(played: Boolean) = if (played) SourceChange(stopped = true) else copy(unopened = unopened + 1)
+
+        /** What the notice after the switch says: of the last source she watched, or of the ones that did not open. */
+        val left get() = when {
+            stopped -> LeftSource.STOPPED
+            unopened > 0 -> LeftSource.UNOPENED
+            else -> null
+        }
+
+        /** What the loading screen says in the place of its step when the play switched sources on its own. */
+        val note: String? get() {
+            val others = if (unopened == 1) "outra não abriu" else "outras $unopened não abriram"
+            val what = when {
+                stopped -> "a anterior parou de carregar" + if (unopened > 0) " e $others" else ""
+                unopened <= 0 -> return null
+                unopened == 1 -> "a anterior não abriu"
+                else -> "$unopened fontes não abriram"
+            }
+            return "Trocamos de fonte: $what"
+        }
     }
 }
 

@@ -156,9 +156,17 @@
       "change": {
         "kind": "source",
         "label": "Fonte 2 · 4K · HEVC",
-        "automatic": true
+        "previous": "unopened"
       },
       "notice": "A fonte anterior não abriu. Tocando: Fonte 2 · 4K · HEVC"
+    },
+    {
+      "change": {
+        "kind": "source",
+        "label": "Fonte 2 · 4K · HEVC",
+        "previous": "stopped"
+      },
+      "notice": "A fonte anterior parou de carregar. Tocando: Fonte 2 · 4K · HEVC"
     },
     {
       "change": {

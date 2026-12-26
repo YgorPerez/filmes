@@ -369,13 +369,44 @@ export function resolverRecovery(
   }
 }
 
+/** Why the player left a source by itself: it began to open and showed no
+ * picture, or it played and then stopped loading. */
+export type LeftSource = 'unopened' | 'stopped'
+
+/** The sources the player left by itself since the last one that played
+ * (#3721): how many did not open, and whether that one `stopped`. A file
+ * refused before the player had it is not one. */
+export type SourceChange = { unopened: number; stopped: boolean }
+
+export const NO_CHANGE: SourceChange = { unopened: 0, stopped: false }
+
+/** `change`, once the player also left a source that `played` or not. */
+export const leaving = (
+  { unopened, stopped }: SourceChange,
+  played: boolean,
+): SourceChange =>
+  played ? { unopened: 0, stopped: true } : { unopened: unopened + 1, stopped }
+
+/** What the notice after the switch says of the last source she watched, or
+ * of the ones that did not open. */
+export const leftSource = ({
+  unopened,
+  stopped,
+}: SourceChange): LeftSource | undefined =>
+  stopped ? 'stopped' : unopened > 0 ? 'unopened' : undefined
+
 /** What the loading screen says before its step when the play switched
  * sources on its own; nothing when it did not. */
-export function switchedNote(skipped: number) {
-  if (skipped <= 0) return undefined
-  return skipped === 1
-    ? 'Trocamos de fonte: a anterior não abriu'
-    : `Trocamos de fonte: ${skipped} fontes não abriram`
+export function switchedNote({ unopened, stopped }: SourceChange) {
+  if (!stopped && unopened <= 0) return undefined
+  const others =
+    unopened === 1 ? 'outra não abriu' : `outras ${unopened} não abriram`
+  const what = stopped
+    ? 'a anterior parou de carregar' + (unopened > 0 ? ' e ' + others : '')
+    : unopened === 1
+      ? 'a anterior não abriu'
+      : `${unopened} fontes não abriram`
+  return 'Trocamos de fonte: ' + what
 }
 
 /** The Casa took out who watches on the site (#3373), and the film ended. */
