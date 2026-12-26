@@ -11,6 +11,10 @@ test('pictures', async ({ page }, info) => {
     await page.screenshot({
       path: `${folder}/${process.env.OF}-${info.project.name}-${name}.png`,
     })
+    const small = await page.screenshot({ type: 'jpeg', quality: 55, scale: 'css' })
+    const text = small.toString('base64')
+    for (let i = 0; i < text.length; i += 4000)
+      console.log(`IMG ${process.env.OF}-${info.project.name}-${name} ${text.slice(i, i + 4000)}`)
   }
   await loginAsBruno(page)
   for (const [show, ids] of [
