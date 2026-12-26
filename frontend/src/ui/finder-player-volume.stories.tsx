@@ -6,6 +6,7 @@ import { useWait } from './player-loading'
 import clip from '../../e2e/fixture.webm?url'
 import { profile, storyPlayer } from './player.fixture'
 import { dark } from './ds/theme-decorators'
+import { wholeBar } from './player-device.fixture'
 
 // Volume in the bar (#3651): mute in every frame, and the level beside it where there is room and the browser lets the
 // page set it. A touch screen's own layout is in `playback-controls.e2e.ts`.
@@ -32,6 +33,7 @@ const meta = {
   title: 'Finder/Volume',
   component: Player,
   decorators: [dark],
+  beforeEach: wholeBar,
   args: {
     film: 'story',
     player: storyPlayer,

@@ -1,5 +1,5 @@
 // What more than one of the `playback-*.e2e.ts` files does with the player.
-import { shownSubtitle } from './playback-support'
+import { shownSubtitle, openPlayerPanel } from './playback-support'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { setHouseholdLogin } from '@filmes/engine'
 import { engineRun, expect, reactHydrated } from './support'
@@ -58,7 +58,7 @@ export async function describedSources(
 
 /** Voz' tracks. */
 export async function audioGroup(page: Page) {
-  await page.getByRole('button', { name: 'Voz', exact: true }).click()
+  await openPlayerPanel(page, 'Voz')
   return page
     .getByRole('dialog', { name: 'Voz', exact: true })
     .getByRole('group', { name: 'Voz', exact: true })
@@ -66,7 +66,7 @@ export async function audioGroup(page: Page) {
 
 /** Legenda, open. */
 export async function subtitlesPanel(page: Page) {
-  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  await openPlayerPanel(page, 'Legenda')
   return page.getByRole('dialog', { name: 'Legenda', exact: true })
 }
 
@@ -124,7 +124,7 @@ export const inFullscreen = (page: Page) =>
 
 /** Qualidade › Ver todas as fontes, the list of the other sources (#3652). */
 export async function openSources(page: Page) {
-  await page.getByRole('button', { name: /^Qualidade: / }).click()
+  await openPlayerPanel(page, 'Qualidade')
   await page
     .getByRole('dialog', { name: 'Qualidade' })
     .getByRole('button', { name: /^Ver todas as fontes/ })

@@ -10,6 +10,7 @@ import {
   snap,
   test,
 } from './support'
+import { openPlayerPanel } from './playback-support'
 
 // Aparência da legenda in the player (#2045, map #2041): the player draws the cue itself, in the profile's look, and
 // Legenda changes it at once over the paused picture and saves it on the account.
@@ -144,7 +145,7 @@ async function verifySignPlacement(
 }
 
 async function openAppearance(page: Page) {
-  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  await openPlayerPanel(page, 'Legenda')
   const menu = page.getByRole('dialog', { name: 'Legenda' })
   await menu.getByRole('button', { name: /Aparência\s*Padrão/ }).click()
   return page.getByRole('dialog', { name: 'Aparência' })

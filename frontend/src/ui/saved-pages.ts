@@ -41,7 +41,7 @@ function capture(path: string): SavedPage | null {
   const copy = main.cloneNode(true) as HTMLElement
   copy
     .querySelectorAll(
-      'script,style,form,a,button,svg,[hidden],[aria-hidden=true],.sr-only',
+      'script,style,form,a,button,svg,[hidden],[data-closed-range],[aria-hidden=true],.sr-only',
     )
     .forEach((node) => node.remove())
   const text = [...copy.querySelectorAll('h2,h3,p,dt,dd,li')]

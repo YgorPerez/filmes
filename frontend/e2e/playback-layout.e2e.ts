@@ -1,12 +1,13 @@
 // This file gets a fresh fixture, and both projects share its server and
 // Bruno's progress on Estação Norte: every series test starts T1E2, so none
 // may leave it watched or saved past the 60-second clip's end (#2624).
-import type { Page } from '@playwright/test'
+import type { Locator, Page, TestInfo } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 import {
   holdResolver,
   keepPositionsInPage,
+  openPlayerPanel,
   shownSubtitle,
   stubAudioTracks,
 } from './playback-support'
@@ -19,7 +20,7 @@ async function openPanel(page: Page, name: 'Voz' | 'Legenda') {
     await page.keyboard.press('Escape')
     await expect(open).toHaveCount(0)
   }
-  await page.getByRole('button', { name, exact: true }).click()
+  await openPlayerPanel(page, name)
   return page.getByRole('dialog', { name, exact: true })
 }
 
@@ -65,12 +66,116 @@ test(
   },
 )
 
+/** Where the film is on the screen, rounded. */
+const pictureAt = (video: Locator) =>
+  video.evaluate((v) => {
+    const { x, y, width, height } = v.getBoundingClientRect()
+    return [x, y, width, height].map(Math.round)
+  })
+
+/** The picture as wide as an upright phone, at its top. */
+function atTheTop(page: Page) {
+  const { width } = page.viewportSize()!
+  return [0, 0, width, Math.round((width * 9) / 16)]
+}
+
+async function expectClearUnderIt(page: Page, info: TestInfo, video: Locator) {
+  const top = atTheTop(page)
+  // The tabs stick under it, and a focused control stops clear of it.
+  const tabs = page.getByRole('tablist', { name: 'Partes da página' })
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+  await expect.poll(() => pictureAt(video)).toEqual(top)
+  const under = async (locator: Locator) =>
+    expect((await locator.boundingBox())!.y).toBeGreaterThanOrEqual(top[3]! - 1)
+  await under(tabs)
+  await snap(page, info, 'episode-stuck-scrolled')
+  const first = page.getByRole('button', { name: /^Escolher temporada/ })
+  await first.focus()
+  await under(first)
+  await page.evaluate(() => scrollTo(0, 0))
+  await under(page.getByRole('heading', { level: 1 }))
+}
+
+async function expectSameVideo(page: Page, video: Locator) {
+  const top = atTheTop(page)
+  const { width, height } = page.viewportSize()!
+  await video.evaluate((v) => (v.dataset.same = 'yes'))
+  // Turned and in full screen, it is the same video.
+  await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+    .toBe(true)
+  await page.evaluate(() => document.exitFullscreen())
+  await expect.poll(() => pictureAt(video)).toEqual(top)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await page.setViewportSize({ width: height, height: width })
+  await expect(video).toBeInViewport({ ratio: 0.9 })
+  await page.setViewportSize({ width, height })
+  await expect.poll(() => pictureAt(video)).toEqual(top)
+  await expect(video).toHaveAttribute('data-same', 'yes')
+}
+
+async function expectOtherEpisode(page: Page, video: Locator) {
+  const top = atTheTop(page)
+  // It stays while she looks at another season.
+  await page.getByRole('button', { name: /Escolher temporada/ }).click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  await expect.poll(() => pictureAt(video)).toEqual(top)
+  await expect(video).toBeVisible()
+
+  // Another episode plays in the same place.
+  await page.getByRole('button', { name: /^Reproduzir T2E1\b/ }).click()
+  const next = page.getByLabel('Reprodução de T2E1')
+  await expect(next).toBeVisible()
+  await expect(page.locator('video')).toHaveCount(1)
+  expect(await pictureAt(next)).toEqual(top)
+
+  // Its own place closes it.
+  const other = page.locator('[id="tt9050733"]')
+  const at = (await other.boundingBox())!
+  await other.getByRole('button', { name: 'Fechar o player' }).click()
+  await expect(page.locator('video')).toHaveCount(0)
+  await expect(
+    other.getByRole('button', { name: /^Reproduzir T2E1\b/ }),
+  ).toBeFocused()
+  expect((await other.boundingBox())!.y).toBeCloseTo(at.y, 0)
+}
+
+/** On an upright phone (#3654): as wide as the screen, at its top while the
+ * page scrolls under it, the same video in every place, and another episode
+ * plays right there. Opening and closing it moves nothing. */
+async function expectStuck(page: Page, info: TestInfo) {
+  await page.goto('/serie/tt9050703')
+  const card = page.locator('[id="tt9050732"]')
+  const start = card.getByRole('button', { name: /^Reproduzir T1E2\b/ })
+  await reactHydrated(start)
+  await start.scrollIntoViewIfNeeded()
+  const place = () =>
+    card.evaluate((li) => {
+      const at = li.getBoundingClientRect()
+      return [at.top, at.height].map(Math.round)
+    })
+  const before = await place()
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await expect.poll(time).toBeGreaterThan(0)
+  await video.evaluate((v: HTMLVideoElement) => (v.loop = true))
+  expect(await pictureAt(video)).toEqual(atTheTop(page))
+  expect(await place()).toEqual(before)
+  await snap(page, info, 'episode-stuck')
+  await expectClearUnderIt(page, info, video)
+  await expectSameVideo(page, video)
+  await expectOtherEpisode(page, video)
+}
+
 test(
-  'an episode plays in its picture and moves nothing around it',
+  'an episode plays in its picture, or at the top of an upright phone, and moves nothing around it',
   { tag: '@layout' },
-  async ({ page }, info) => {
+  async ({ page, isMobile }, info) => {
     await loginAsBruno(page)
     await keepPositionsInPage(page)
+    if (isMobile) return expectStuck(page, info)
     await page.goto('/serie/tt9050703')
     const card = page.locator('[id="tt9050732"]')
     const start = card.getByRole('button', { name: 'Reproduzir T1E2' })
@@ -144,8 +249,31 @@ test(
   },
 )
 
+/** Right under the sheet's header, wherever the sheet is scrolled (#3654). */
+async function expectUnderHeader(page: Page, sheet: Locator, video: Locator) {
+  const body = sheet.locator('[data-sheet-body]')
+  for (const top of [0, 5000]) {
+    await body.evaluate((b, to) => b.scrollTo(0, to), top)
+    await expect
+      .poll(async () => {
+        const [film, scroller] = [
+          await video.boundingBox(),
+          await body.boundingBox(),
+        ]
+        return [Math.abs(film!.y - scroller!.y) < 1, film!.width]
+      })
+      .toEqual([true, page.viewportSize()!.width])
+  }
+  const [film, tabs] = [
+    (await video.boundingBox())!,
+    (await sheet.getByRole('tablist').boundingBox())!,
+  ]
+  expect(tabs.y).toBeGreaterThanOrEqual(film.y + film.height - 1)
+}
+
 test('a playing sheet keeps its video through the title URL and Back @layout', async ({
   page,
+  isMobile,
 }, info) => {
   await stubAudioTracks(page)
   await loginAsBruno(page)
@@ -157,6 +285,7 @@ test('a playing sheet keeps its video through the title URL and Back @layout', a
   await sheet.getByRole('button', { name: 'Reproduzir T1E2' }).click()
   const video = sheet.getByLabel('Reprodução de T1E2')
   await expect(video).toBeVisible()
+  if (isMobile) await expectUnderHeader(page, sheet, video)
   await video.evaluate(async (v: HTMLVideoElement) => {
     await v.play()
     v.pause()
@@ -193,6 +322,7 @@ test('a playing sheet keeps its video through the title URL and Back @layout', a
   await expect(sheet).toHaveAttribute('data-size', 'page')
   await expectPausedEpisode()
   await expect(video).toBeInViewport({ ratio: 0.99 })
+  if (isMobile) await expectUnderHeader(page, sheet, video)
   await snap(page, info, 'expanded-episode', sheet)
   await page.goBack()
   await expect(sheet).toHaveAttribute('data-size', 'tall')
@@ -392,6 +522,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
 
 test('an episode of a giant Temporada plays on while she looks at another range', async ({
   page,
+  isMobile,
 }) => {
   await loginAsBruno(page)
   await keepPositionsInPage(page)
@@ -414,7 +545,8 @@ test('an episode of a giant Temporada plays on while she looks at another range'
   )
 
   await open('Episódios 1 a 100')
-  await expect(video).toBeHidden()
+  // An upright phone has it at the top, whatever range she reads (#3654).
+  await expect(video).toBeVisible({ visible: isMobile })
   const left = await time()
   await expect.poll(time).toBeGreaterThan(left)
 
@@ -425,12 +557,16 @@ test('an episode of a giant Temporada plays on while she looks at another range'
 
 test('the episode menu keeps touch targets and returns focus after browsing seasons @layout', async ({
   page,
+  isMobile,
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
+  // The small player leaves it to the page under it; full screen has it.
+  if (isMobile)
+    await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
   const opener = page.getByRole('button', { name: 'Episódios', exact: true })
   await opener.click()
   const menu = page.getByRole('dialog', { name: 'Episódios' })

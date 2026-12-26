@@ -4,44 +4,13 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import FinderPlayer from './finder-player'
 import { useWait } from './player-loading'
 import clip from '../../e2e/fixture.webm?url'
+import { choicesLabel } from './player-choices'
 import { profile, storyPlayer } from './player.fixture'
+import { hold, turn } from './player-device.fixture'
 import { dark } from './ds/theme-decorators'
 
 // The shapes a panel takes (#3647): a window over its button under a mouse, the side of the picture on a phone held
 // sideways, a sheet under it on an upright phone. Each story holds its device whatever the browser it runs in.
-
-type Device = 'computer' | 'sideways' | 'upright'
-
-let device: Device = 'computer'
-
-/** The page asks these two of the device; every other query is the browser's. */
-function answer(query: string) {
-  if (query.includes('orientation: portrait')) return device === 'upright'
-  if (query === '(pointer: fine)') return device === 'computer'
-  return undefined
-}
-
-function hold(next: Device) {
-  return () => {
-    const browser = window.matchMedia
-    device = next
-    window.matchMedia = (query) => {
-      const says = answer(query)
-      return browser.call(
-        window,
-        says === undefined ? query : says ? 'all' : 'not all',
-      )
-    }
-    return () => {
-      window.matchMedia = browser
-    }
-  }
-}
-
-function turn(next: Device) {
-  device = next
-  document.dispatchEvent(new Event('fullscreenchange'))
-}
 
 function Player(props: Omit<ComponentProps<typeof FinderPlayer>, 'wait'>) {
   return <FinderPlayer {...props} wait={useWait()} />
@@ -72,7 +41,15 @@ const panel = (name: string) =>
 const box = (element: Element) => element.getBoundingClientRect()
 
 async function open(canvas: HTMLElement, name: string) {
-  await userEvent.click(button(canvas, name))
+  const small = within(canvas).queryByRole('button', { name: choicesLabel })
+  if (small) {
+    // The small player's one button, and the line of the panel (#3654).
+    await userEvent.click(small)
+    const choices = await panel(choicesLabel)
+    await userEvent.click(
+      within(choices).getByRole('button', { name: (n) => n.startsWith(name) }),
+    )
+  } else await userEvent.click(button(canvas, name))
   const dialog = await panel(name)
   return {
     dialog,

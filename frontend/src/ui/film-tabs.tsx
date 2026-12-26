@@ -52,7 +52,7 @@ export function FilmTabs({
         // The sheet's body has a margin around it, which the row covers, and
         // one pixel more: a rounded scroll showed the text under it.
         linked
-          ? 'top-(--page-top,0px) bg-canvas'
+          ? 'top-[calc(var(--page-top,0px)+var(--player-top,0px))] bg-canvas'
           : '-top-[17px] -mx-4 bg-raised px-4 pt-px',
       )}
     >

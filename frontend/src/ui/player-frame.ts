@@ -16,14 +16,21 @@ export const frameClass =
 
 /** The button of the panel `kind` on the screen: the one pressed may have left
  * with the loading screen. */
-export const shownOpener = (kind: string) =>
+const openerOf = (kind: string) =>
   Array.from(
     document.querySelectorAll<HTMLElement>(`[data-opens="${kind}"]`),
   ).find((button) => !button.closest('[hidden]'))
 
+/** On the small player one button opens them all (#3654); turned sideways,
+ * the panel it opened is Opções'. */
+export const shownOpener = (kind: string) =>
+  openerOf(kind) ?? openerOf(kind === 'choices' ? 'options' : 'choices')
+
 /** Brings the whole player into view as it starts (it may sit below the
  * ficha's header), and leaves it alone when it already is. */
 export function reveal(frame: HTMLElement | null) {
+  // At the top of an upright phone it is in view already (#3654).
+  if (frame?.closest('[data-stuck]')) return
   // A statement: a browser's scrollIntoView may return a promise, which
   // React would take for a cleanup.
   frame?.scrollIntoView({ block: 'nearest' })

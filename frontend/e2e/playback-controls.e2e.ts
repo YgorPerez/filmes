@@ -1,5 +1,10 @@
 // The player's bar, its panels, the phone's layout, and what the Casa's viewers record.
-import { browseSeason, keepPositionsInPage } from './playback-support'
+import {
+  browseSeason,
+  keepPositionsInPage,
+  openPlayerPanel,
+  playerChoices,
+} from './playback-support'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import {
   editSessionAttendees,
@@ -164,7 +169,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
     v.pause()
     v.currentTime = 18
   })
-  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await openPlayerPanel(page, 'Opções')
   await expect(video).toHaveCSS('object-fit', 'contain')
   await expect(video).toHaveCSS('background-color', 'rgb(0, 0, 0)')
   await page.getByRole('button', { name: /^Imagem.*Ajustar/ }).click()
@@ -465,16 +470,8 @@ async function expectTouchVolume(page: Page, info: TestInfo, video: Locator) {
 /** Each panel of the bar opens over the page's foot, under the picture,
  * which stays in view whole above it (#2051). */
 async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
-  const row = page.getByRole('group', { name: 'Controles' })
-  const panels: Array<[Locator, string]> = [
-    [row.getByRole('button', { name: 'Opções' }), 'Opções'],
-    [row.getByRole('button', { name: /^Qualidade: / }), 'Qualidade'],
-    [row.getByRole('button', { name: 'Voz', exact: true }), 'Voz'],
-    [row.getByRole('button', { name: 'Legenda', exact: true }), 'Legenda'],
-    [page.getByRole('button', { name: 'Detalhes', exact: true }), 'Detalhes'],
-  ]
-  for (const [opener, name] of panels) {
-    await opener.click()
+  for (const name of ['Opções', 'Qualidade', 'Voz', 'Legenda'] as const) {
+    await openPlayerPanel(page, name)
     const sheet = page.getByRole('dialog', { name, exact: true })
     await expect(sheet).toBeVisible()
     // The controls stay while a sheet is open, past their 5 s (#2052).
@@ -561,17 +558,10 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectPhoneBar(row)
   await expectTargets(frame)
   await snap(page, info, 'bar-portrait', undefined)
-  // The bar's buttons fit the narrowest phone too (#2949).
+  // The small player has one button for the choices (#3654).
   await page.setViewportSize({ width: 360, height: 780 })
   const narrow = (await frame.boundingBox())!
-  for (const name of [
-    /^Silenciar$/,
-    /^Qualidade: /,
-    /^Voz$/,
-    /^Legenda$/,
-    /^Opções$/,
-    /^Tela cheia$/,
-  ]) {
+  for (const name of ['Silenciar', 'Qualidade, voz e legenda', 'Tela cheia']) {
     const at = (await row.getByRole('button', { name }).boundingBox())!
     expect(at.x).toBeGreaterThanOrEqual(narrow.x)
     expect(at.x + at.width).toBeLessThanOrEqual(narrow.x + narrow.width)
@@ -610,12 +600,13 @@ async function expectOnlyCloses(
   target: Locator,
   position?: { x: number; y: number },
 ) {
-  const opener = page
-    .getByRole('group', { name: 'Controles' })
-    .getByRole('button', { name: 'Opções' })
+  const row = page.getByRole('group', { name: 'Controles' })
+  const choices = 'Qualidade, voz e legenda'
+  const small = await playerChoices(page).isVisible()
+  const opener = row.getByRole('button', { name: small ? choices : 'Opções' })
   const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
   await opener.click()
-  const panel = page.getByRole('dialog', { name: 'Opções' })
+  const panel = page.getByRole('dialog', { name: small ? choices : 'Opções' })
   await expect(panel).toBeVisible()
   const [before, url] = [await time(), page.url()]
   const box = (await target.boundingBox())!
@@ -653,6 +644,7 @@ test('a tap outside a side panel only closes it and gives the focus back (#2891)
   // Sideways, the panel is at the picture's side, over the bar's buttons.
   if (isMobile) {
     await page.setViewportSize({ width: 844, height: 390 })
+    await expect(playerChoices(page)).toHaveCount(0)
     await expectOnlyCloses(page, video, picture, corner)
   }
   // The timeline near its start: the slider's thumb is where the film stopped,
@@ -703,9 +695,7 @@ test('on a phone held upright a pause leaves only the controls, and turning it s
   // Upright, inline: a pause shows the controls and never the pause screen.
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   await expect(row).toBeVisible()
-  await expect(
-    video.locator('..').getByRole('button', { name: 'Voltar' }),
-  ).toBeVisible()
+  await expect(playerChoices(page)).toBeVisible()
   await page.clock.runFor(6000)
   await expect(watching).toHaveCount(0)
   await snap(page, info, 'paused-upright', undefined)
@@ -879,7 +869,7 @@ test('on an upright phone the subtitle keeps the picture’s width with a panel 
   })
   const lines = frame.locator('[data-cue-area]')
   const expectWhole = async (name: string) => {
-    await frame.getByRole('button', { name: 'Opções' }).click()
+    await openPlayerPanel(page, 'Opções')
     await expect(page.getByRole('dialog', { name: 'Opções' })).toBeVisible()
     const box = (await frame.boundingBox())!
     await expect
@@ -925,10 +915,9 @@ test('the film plays on through a panel that opens, turns with the phone and clo
     await expect.poll(time).not.toBe(before)
     await expect(video).toHaveAttribute('data-heard', '')
   }
-  const opener = frame.getByRole('button', { name: 'Legenda', exact: true })
   const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   const choice = panel.getByRole('radio', { checked: true })
-  await opener.click()
+  await openPlayerPanel(page, 'Legenda')
   await expect(choice).toBeFocused()
   await playsOn()
 
@@ -973,7 +962,7 @@ test('the film plays on through a panel that opens, turns with the phone and clo
   await expect(choice).toBeFocused()
   await panel.getByRole('button', { name: 'Fechar' }).click()
   await expect(panel).toHaveCount(0)
-  await expect(opener).toBeFocused()
+  await expect(playerChoices(page)).toBeFocused()
   await playsOn()
 })
 

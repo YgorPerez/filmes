@@ -3,6 +3,7 @@ import {
   browseSeason,
   keepPositionsInPage,
   stubAudioTracks,
+  openPlayerPanel,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
@@ -343,7 +344,7 @@ test.describe('Continuar no app', () => {
       v.pause()
       v.currentTime = 13
     })
-    await page.getByRole('button', { name: 'Opções', exact: true }).click()
+    await openPlayerPanel(page, 'Opções')
     const app = page
       .getByRole('dialog', { name: 'Opções' })
       .getByRole('link', { name: 'Continuar no app' })

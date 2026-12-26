@@ -1,4 +1,4 @@
-import { useCallback, useRef, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useRef, useSyncExternalStore } from 'react'
 import type { OpenPanel } from './player-loading'
 import { shownOpener } from './player-frame'
 
@@ -43,6 +43,10 @@ function watchShape(change: () => void) {
     expanded.disconnect()
   }
 }
+
+/** The way back from a whole panel, to the small player's sheet it was opened
+ * from (#3654). */
+export const PanelBack = createContext<(() => void) | undefined>(undefined)
 
 /** Where a sheet is drawn, over the page; the other shapes, and the server,
  * draw the panel in the player. */
@@ -102,7 +106,7 @@ function holdWindow(
  * than 60% of the screen, so a short page still leaves the sheet room. */
 function holdSheet({ style }: HTMLElement, frame: HTMLElement) {
   const { top, bottom } = frame.getBoundingClientRect()
-  if (top < 0 || bottom > innerHeight / 2)
+  if (!frame.closest('[data-stuck]') && (top < 0 || bottom > innerHeight / 2))
     frame.scrollIntoView({ block: 'start' })
   const place = () => {
     const foot = Math.max(frame.getBoundingClientRect().bottom, 0)
@@ -117,17 +121,34 @@ function holdSheet({ style }: HTMLElement, frame: HTMLElement) {
   }
 }
 
+const useShape = () =>
+  useSyncExternalStore(watchShape, shapeNow, (): PanelShape => 'side')
+
+/** Whether the player is the small one of an upright phone (#3654): few
+ * controls, one button for the choices, and no game. */
+export const useSmallPlayer = () => useShape() === 'sheet'
+
+function watchUpright(change: () => void) {
+  const upright = matchMedia(PORTRAIT)
+  upright.addEventListener('change', change)
+  return () => upright.removeEventListener('change', change)
+}
+
+/** Whether the phone is held upright, in full screen or not. */
+export const useUpright = () =>
+  useSyncExternalStore(
+    watchUpright,
+    () => matchMedia(PORTRAIT).matches,
+    () => false,
+  )
+
 /** The shape now, and the refs that put the panel in its place: `anchor` where
  * a sheet would be, were it in the player, and `hold` on the dialog. */
 export function usePanelShape(
   kind?: OpenPanel['kind'],
   frame?: (dialog: HTMLDialogElement | null) => void,
 ) {
-  const shape = useSyncExternalStore(
-    watchShape,
-    shapeNow,
-    (): PanelShape => 'side',
-  )
+  const shape = useShape()
   const anchor = useRef<HTMLSpanElement>(null)
   const own = useRef<HTMLDialogElement>(null)
   // A sheet is another dialog: the caller hears of each.

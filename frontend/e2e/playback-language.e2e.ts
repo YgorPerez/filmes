@@ -4,6 +4,7 @@ import {
   clearOfControls,
   shownSubtitle,
   stubAudioTracks,
+  openPlayerPanel,
 } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, Route, TestInfo } from '@playwright/test'
@@ -1198,7 +1199,7 @@ test.describe('automatic language', () => {
     await expect(
       page.getByRole('region', { name: 'Áudio no app' }),
     ).toHaveCount(0)
-    await page.getByRole('button', { name: 'Voz', exact: true }).click()
+    await openPlayerPanel(page, 'Voz')
     const offer = page
       .getByRole('dialog', { name: 'Voz', exact: true })
       .getByRole('region', { name: 'Áudio no app' })

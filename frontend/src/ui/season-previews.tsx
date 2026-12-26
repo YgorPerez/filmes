@@ -248,7 +248,11 @@ export function useSeason<E extends Listed>({
     list: (_: number, children: ReactNode, part: Part<E>) => (
       <div
         key={partId(part)}
-        hidden={part !== open}
+        // A class, which the player at the top of a phone overrides: it stays,
+        // whatever range she reads (finder-player.css, #3654). `[hidden]` is
+        // `!important`.
+        className={part === open ? undefined : 'hidden'}
+        data-closed-range={part !== open || undefined}
         // Escolher episódio reads it (`show-controls.tsx`).
         data-hers={
           part === open ? hersIn(open, { stopped, next })?.episode : undefined

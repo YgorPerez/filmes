@@ -1,6 +1,7 @@
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import type { Source } from '@filmes/finder/web-player'
 import {
+  use,
   useEffect,
   useEffectEvent,
   useRef,
@@ -10,7 +11,7 @@ import {
 import { Icon } from './ds/icons'
 import { Choices, PanelFrame, type PanelGroup } from './finder-player-panel'
 import type { OpenPanel } from './player-loading'
-import { focusInPanel } from './player-panel-shape'
+import { PanelBack, focusInPanel } from './player-panel-shape'
 
 // Opções (#2043, map #2041): a menu of rows in the player's side panel. Each row says what is chosen now and opens its own
 // submenu, with the way back to the menu; a row may also be a control that acts at once (Janela flutuante, Transmitir) or
@@ -39,6 +40,10 @@ export type MenuRow = {
   | {
       /** Opens a menu of more rows, one level down. */
       rows: readonly MenuRow[]
+    }
+  | {
+      /** Opens another panel in this one's place. */
+      enter: () => void
     }
   | {
       /** A row the caller draws, which acts at once (a Video.js button, a
@@ -97,7 +102,7 @@ function Row({
     <button
       type="button"
       data-menu-row={row.label}
-      onClick={open}
+      onClick={'enter' in row ? row.enter : open}
       className={rowClass}
     >
       <RowBody row={row} opens icons={icons} />
@@ -147,16 +152,15 @@ const rowStep = ({ key }: KeyboardEvent, target: HTMLElement) =>
  * hotkeys (which seek and change the volume on the arrows) see them. */
 function menuKeys(
   dialog: HTMLDialogElement,
-  view: () => string | undefined,
-  back: () => void,
+  /** False with nowhere to go back to. */
+  back: () => boolean,
 ) {
   const listener = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement
     if (keepsKey(event) || movesStep(event, target)) return
     const leaves = event.key === 'ArrowLeft' || event.key === 'Backspace'
-    if (leaves && view() !== undefined) {
+    if (leaves && back()) {
       event.preventDefault()
-      back()
       return
     }
     const step = rowStep(event, target)
@@ -190,14 +194,14 @@ function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
 
 /** Which submenu is open, by the rows that led to it, with the menu's keys and
  * the focus each view takes. */
-function useMenuView(onView?: (view?: string) => void) {
+function useMenuView(onView?: (view?: string) => void, last?: string) {
+  const up = use(PanelBack)
   const [path, setPath] = useState<string[]>([])
   const opened = path.at(-1)
   // Turning the phone draws the panel anew, as a sheet or beside the picture:
   // its keys and the place she had in it go to the new one.
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
-  const view = useRef(opened)
-  const left = useRef<string>(undefined)
+  const left = useRef(last)
   const go = (next: string[]) => {
     setPath(next)
     onView?.(next.at(-1))
@@ -210,17 +214,13 @@ function useMenuView(onView?: (view?: string) => void) {
     left.current = opened
     go(path.slice(0, -1))
   }
-  const backByKey = useEffectEvent(back)
+  const backByKey = useEffectEvent(() => {
+    if (opened) back()
+    else up?.()
+    return Boolean(opened ?? up)
+  })
   useEffect(() => {
-    view.current = opened
-  }, [opened])
-  useEffect(() => {
-    if (dialog)
-      return menuKeys(
-        dialog,
-        () => view.current,
-        () => backByKey(),
-      )
+    if (dialog) return menuKeys(dialog, () => backByKey())
   }, [dialog])
   useEffect(() => {
     if (!dialog) return
@@ -253,6 +253,7 @@ export function PlayerMenu({
   rows,
   busy = false,
   top,
+  last,
   onView,
   onClose,
 }: {
@@ -263,11 +264,13 @@ export function PlayerMenu({
   busy?: boolean
   /** Over the rows. */
   top?: ReactNode
+  /** The row she came back to. */
+  last?: string
   /** Told the submenu that opens, or none back at the menu. */
   onView?: (view?: string) => void
   onClose: () => void
 }) {
-  const { path, open, setDialog, back } = useMenuView(onView)
+  const { path, open, setDialog, back } = useMenuView(onView, last)
   const row = openRow(rows, path)
   const menu = row ? 'rows' in row && row.rows : rows
   const icons = rows.some((r) => r.icon)

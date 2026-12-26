@@ -204,6 +204,21 @@ dialog[data-shape='foot'] {
   );
 }
 
+/* At the top of an upright phone it runs from edge to edge (#3654). */
+[data-stuck] {
+  visibility: visible;
+}
+[data-stuck] [data-player] {
+  border-radius: 0;
+}
+/* It stays while she looks at another range of episodes than its own. */
+[data-closed-range]:has([data-stuck]) {
+  display: block;
+  visibility: hidden;
+  height: 0;
+  overflow: clip;
+}
+
 /* The expanded sheet has a persistent header of its own. */
 dialog[data-size='page'] [data-player]:not(:fullscreen) {
   --player-room: calc(6rem + var(--tabs-room, 0px));

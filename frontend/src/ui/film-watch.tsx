@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -46,6 +47,8 @@ import { PlaybackTerms } from './playback-terms'
 import { type MediaLook, SuppliedMedia } from './supplied-media'
 import { OpenInFinder } from './continue-in-app'
 import { PlayIcon } from './ds/icons'
+import { useUpright } from './player-panel-shape'
+import { StuckPlayer, useKeptHeight } from './stuck-player'
 import { NextEpisodeCard } from './next-episode-card'
 import { StarScale } from './ds/star-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
@@ -391,7 +394,7 @@ function InPicture({
 }
 
 /** Draws an episode's picture, with its play button. */
-type Still = (play: () => void) => ReactNode
+type Still = (play?: () => void) => ReactNode
 
 export type FilmPlayerSlots = {
   /** Where her own media and the download go (`Extras`). */
@@ -421,6 +424,76 @@ function showTitle(player: HTMLElement | null) {
   about.focus({ preventScroll: true })
 }
 
+/** Once she left the player, the page shows its title; from the small player's
+ * place in the page (#3654), which this closes, the focus goes to the play
+ * button that comes back there, and nothing scrolls. */
+function useLeaving(
+  root: RefObject<HTMLDivElement | null>,
+  { left, leave }: Pick<ReturnType<typeof usePlayer>, 'left' | 'leave'>,
+) {
+  const closed = useRef(false)
+  useEffect(() => {
+    if (!left) return
+    if (closed.current)
+      root.current?.querySelector('button')?.focus({ preventScroll: true })
+    else showTitle(root.current)
+    closed.current = false
+  }, [root, left])
+  return () => {
+    closed.current = true
+    leave()
+  }
+}
+
+/** What the page has in the place of a player at the top of the screen
+ * (#3654): an episode's picture, or the row Assistir was in, and the way to
+ * close it, which the small player leaves out. */
+function PlaceOfPlayer({
+  still,
+  fullWidth,
+  close,
+}: {
+  still?: Still
+  fullWidth?: boolean
+  close: () => void
+}) {
+  const button = (
+    <Button
+      variant="secondary"
+      size={fullWidth ? 'lg' : 'md'}
+      className={fullWidth ? 'w-full' : undefined}
+      onClick={close}
+    >
+      Fechar o player
+    </Button>
+  )
+  if (!still)
+    return <div className={fullWidth ? HEAD_COLUMN : undefined}>{button}</div>
+  return (
+    <div className="relative w-full">
+      {still()}
+      <div className="absolute inset-0 grid place-items-center">{button}</div>
+    </div>
+  )
+}
+
+/** The player, in its place or, on an upright phone, at the top of the screen. */
+function PlayerPlace({
+  stuck,
+  children,
+  ...place
+}: Parameters<typeof PlaceOfPlayer>[0] & {
+  stuck: boolean
+  children: ReactNode
+}) {
+  return (
+    <>
+      <StuckPlayer stuck={stuck}>{children}</StuckPlayer>
+      {stuck && <PlaceOfPlayer {...place} />}
+    </>
+  )
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -438,11 +511,8 @@ export function FilmPlayer({
     player.pending || player.source !== undefined,
   )
   const removal = useRemoval(props, player.left)
-  const { source, left } = player
-  const root = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (left) showTitle(root.current)
-  }, [left])
+  const { source } = player
+  const stuck = useUpright()
   const markers = useAudioMarkers(props, source)
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = player.viewing
@@ -451,6 +521,8 @@ export function FilmPlayer({
     ? !player.failure?.mediaFailed
     : player.pending && !player.torrents
   const inPicture = !opened && still
+  const root = useKeptHeight(opened && stuck)
+  const close = useLeaving(root, player)
   const actions = (
     <SourceActions
       fullWidth={fullWidth}
@@ -468,30 +540,23 @@ export function FilmPlayer({
       className="flex w-full flex-col items-start gap-3"
     >
       {opened && (
-        <OpenedPlayer
-          key={props.film}
-          film={props.film}
-          source={source}
-          player={player}
-          profile={profile}
-          onAppearance={saveAppearance}
-          onDetails={player.leave}
-          details={props.details}
-          episode={props.episode}
-          advance={props.advance}
-          ended={player.ended}
-          markers={markers}
-          overlay={
-            source?.nextEpisode &&
-            props.advance && (
-              <NextEpisode
-                next={source.nextEpisode}
-                autoplay={profile.autoplay}
-                advance={props.advance}
-              />
-            )
-          }
-        />
+        <PlayerPlace stuck={stuck} {...{ still, fullWidth, close }}>
+          <OpenedPlayer
+            key={props.film}
+            film={props.film}
+            source={source}
+            player={player}
+            profile={profile}
+            onAppearance={saveAppearance}
+            onDetails={player.leave}
+            details={props.details}
+            episode={props.episode}
+            advance={props.advance}
+            ended={player.ended}
+            markers={markers}
+            overlay={nextOffer(source, profile.autoplay, props.advance)}
+          />
+        </PlayerPlace>
       )}
       {inPicture && (
         <InPicture player={player} still={inPicture}>
@@ -1232,6 +1297,21 @@ function EpisodeGap({
     </div>
   )
 }
+
+/** What comes after the episode, when there is one to go to. */
+const nextOffer = (
+  source: Source | undefined,
+  autoplay: boolean,
+  advance: FilmPlayerProps['advance'],
+) =>
+  source?.nextEpisode &&
+  advance && (
+    <NextEpisode
+      next={source.nextEpisode}
+      autoplay={autoplay}
+      advance={advance}
+    />
+  )
 
 function NextEpisode({
   next,

@@ -8,7 +8,13 @@ import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
 import { reveal, tap } from './player-frame'
 import { PlayerLoading, Searching } from './player-loading-screen'
-import { DetailsBody, PanelButton, QualityButton } from './player-panels'
+import {
+  ChoicesMenu,
+  DetailsBody,
+  PanelButton,
+  QualityButton,
+} from './player-panels'
+import { PanelBack, useSmallPlayer } from './player-panel-shape'
 import {
   chosen,
   control,
@@ -1082,6 +1088,7 @@ type PanelProps = Pick<
   /** Draws the sheet of "Relatar problema" outside the panel, which a turned
    * phone draws again from nothing, her words with it. */
   report: (sheet: ReactNode) => void
+  wait: Wait
   onClose: () => void
 }
 
@@ -1106,6 +1113,16 @@ function Panel(props: PanelProps) {
         source={props.source}
         advance={props.advance}
         onClose={onClose}
+      />
+    )
+  if (kind === 'choices')
+    return (
+      <ChoicesMenu
+        wait={props.wait}
+        quality={qualityNow(player, props.source)}
+        voice={voice}
+        subtitles={subtitles}
+        options
       />
     )
   if (kind === 'quality')
@@ -1491,8 +1508,16 @@ function back(frame: Element | null) {
 }
 
 /** What is playing: the title and, for an episode, its code and name. */
-function Playing(props: Pick<Props, 'details' | 'episode'>) {
+function Playing({
+  small,
+  ...props
+}: Pick<Props, 'details' | 'episode'> & { small: boolean }) {
+  if (!props.details) return null
   const line = episodeLine(props)
+  if (small)
+    return [props.episode?.code, props.details?.title]
+      .filter(Boolean)
+      .join(' · ')
   return (
     <>
       {props.episode && (
@@ -1689,7 +1714,15 @@ function Transport() {
  * of the picture holds play and the jumps, and Velocidade is in Opções alone,
  * as on Android's phone and TV (#2098). A 360 px phone fits eight buttons:
  * there they touch, and an episode's code leaves the bar (#3651). */
-function Row({ title, ...actions }: BarActionsProps & { title?: ReactNode }) {
+function Row({
+  title,
+  small,
+  ...actions
+}: BarActionsProps & {
+  title?: ReactNode
+  /** The small player's (#3654): one button for the choices. */
+  small: boolean
+}) {
   return (
     <Controls.Group
       aria-label="Controles"
@@ -1706,7 +1739,14 @@ function Row({ title, ...actions }: BarActionsProps & { title?: ReactNode }) {
         {title}
       </p>
       <div className="flex items-center justify-end @lg:gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
-        <BarActions {...actions} />
+        {small ? (
+          <>
+            <PanelButton kind="choices" open={actions.open} />
+            <Fullscreen />
+          </>
+        ) : (
+          <BarActions {...actions} />
+        )}
       </div>
     </Controls.Group>
   )
@@ -1726,7 +1766,7 @@ function BarActions({ open, next, episodes, quality }: BarActionsProps) {
       <QualityButton
         now={quality}
         open={open}
-        // Eight buttons do not fit a card's frame on a 360 px phone.
+        // Eight buttons do not fit a 320 px phone in full screen.
         className={next && episodes ? ' @max-[22rem]:hidden' : ''}
       />
       <PanelButton kind="voice" open={open} />
@@ -1882,6 +1922,11 @@ function dpad(event: KeyboardEvent) {
   next.focus()
 }
 
+function withDpad(element: HTMLElement | null) {
+  element?.addEventListener('keydown', dpad)
+  return () => element?.removeEventListener('keydown', dpad)
+}
+
 /** On a phone, turning it sideways while the film plays puts it in
  * fullscreen, and turning it upright again leaves it, as a streaming app
  * does (#2052). */
@@ -1958,7 +2003,7 @@ function Chrome({
   src,
   ...row
 }: Pick<Props, 'details' | 'episode'> &
-  Omit<Parameters<typeof Row>[0], 'title'> & {
+  Omit<Parameters<typeof Row>[0], 'title' | 'small'> & {
     frame: HTMLElement | null
     /** A side panel is open: it takes the place of the pause screen. */
     panel: boolean
@@ -1969,12 +2014,9 @@ function Chrome({
   }) {
   const idle = useFade(frame, panel)
   useTurnToFullscreen(frame)
+  const small = useSmallPlayer()
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
-  const keys = useCallback((element: HTMLElement | null) => {
-    element?.addEventListener('keydown', dpad)
-    return () => element?.removeEventListener('keydown', dpad)
-  }, [])
   return (
     <Controls.Root>
       {!panel && <Pause idle={idle} details={details} episode={episode} />}
@@ -1984,7 +2026,7 @@ function Chrome({
         className={'pointer-events-none absolute inset-0 ' + fade}
       />
       <Controls.Content
-        ref={keys}
+        ref={withDpad}
         hidden={opening}
         data-controls-content
         data-idle={idle || undefined}
@@ -1992,7 +2034,7 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        <TopBar open={details && row.open} />
+        {!small && <TopBar open={details && row.open} />}
         {!panel && <Center />}
         <div
           data-controls-bottom
@@ -2001,7 +2043,8 @@ function Chrome({
           <Progress src={src} />
           <Row
             {...row}
-            title={details && <Playing details={details} episode={episode} />}
+            small={small}
+            title={<Playing {...{ details, episode, small }} />}
           />
         </div>
       </Controls.Content>
@@ -2532,7 +2575,7 @@ function PlaybackControls({
     source,
     advance,
   )
-  const { panel, open, close } = useFilmPanel(wait, opening)
+  const { panel, open, close, back } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
   const keyList = useKeyList(video)
   return (
@@ -2557,12 +2600,15 @@ function PlaybackControls({
         gapRequest={gapRequest}
       />
       {panel && (
-        <Panel
-          kind={panel.kind}
-          {...props}
-          onClose={close}
-          report={setReport}
-        />
+        <PanelBack value={back}>
+          <Panel
+            kind={panel.kind}
+            {...props}
+            wait={wait}
+            onClose={close}
+            report={setReport}
+          />
+        </PanelBack>
       )}
       {keyList}
       {report}

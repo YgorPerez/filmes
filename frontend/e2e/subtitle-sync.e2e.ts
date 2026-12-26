@@ -12,6 +12,7 @@ import {
   snap,
   test,
 } from './support'
+import { openPlayerPanel } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import { subtitleTime } from './playback-steps'
 
@@ -250,7 +251,7 @@ async function playSal(page: Page) {
 
 /** Opens Legenda and chooses the subtitle found by the title. */
 async function chooseByTitle(page: Page) {
-  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  await openPlayerPanel(page, 'Legenda')
   const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   const byTitle = panel.getByRole('radio', { name: /^Português 2/ })
   await byTitle.click()
@@ -452,7 +453,7 @@ const lineStart = (video: Locator, text: string) =>
  * an earlier test may have left this film with none. */
 async function choosePortuguese(page: Page, video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  await openPlayerPanel(page, 'Legenda')
   const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   const portuguese = panel.getByRole('radio', { name: /^Português/ })
   await portuguese.click()
