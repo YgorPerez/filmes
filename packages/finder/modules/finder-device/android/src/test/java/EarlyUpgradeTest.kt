@@ -459,6 +459,41 @@ class EarlyUpgradeTest {
         assertNotEquals(playing, viewing.player().url)
     }
 
+    /** She picked Fonte 2, which leaves none ready beside it, and jumps to a part it does not have. */
+    private fun pickedAndJumped(): Viewing {
+        val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080))
+        viewing.tap { it.contentDescription == "Opções" }
+        viewing.tap { it.tag == "menu:Fonte" }
+        viewing.tap { it is Button && it.text.startsWith("Fonte 2") }
+        viewing.answer(answer(files[1]))
+        idle()
+        plays()
+        viewing.beside.clear()
+        viewing.watch(2)
+        viewing.jump(30_000)
+        return viewing
+    }
+
+    /** Requests for any file since the one she picked. */
+    private fun Viewing.lookedFor() = asked.size - 2 + beside.size
+
+    @Test fun aSourceShePickedKeepsItsPlaceAfterAJumpWhileItSends() {
+        val viewing = pickedAndJumped()
+        waits(20, bytes = 100_000)
+        assertEquals(files[1].url, viewing.player().url)
+        assertEquals(0, viewing.lookedFor())
+    }
+
+    /** With none ready to take over, the wait is the one of before, not the eight seconds: the same file again, then others. */
+    @Test fun aSourceShePickedThatSendsNothingAfterAJumpGivesWayAsBefore() {
+        val viewing = pickedAndJumped()
+        waits(10, bytes = 0)
+        assertEquals(files[1].url, viewing.player().url)
+        assertEquals(0, viewing.lookedFor())
+        waits(35, bytes = 0)
+        assertTrue(viewing.lookedFor() > 0)
+    }
+
     @Test fun oneThatStopsInItsFirstMinuteGivesTheVideoBack() {
         val viewing = playing(fullHd, fourK)
         viewing.watch(4)
