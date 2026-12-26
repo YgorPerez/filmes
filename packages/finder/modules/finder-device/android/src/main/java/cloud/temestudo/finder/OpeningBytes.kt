@@ -16,7 +16,7 @@ import okhttp3.Response
 
 /**
  * The bytes that open a file behind a link (#3235): its start, asked for as soon as the link is known, and its
- * end, as soon as the first answer says how long the file is. The subtitles' hash and the player's parsers read
+ * end, at once when the server said the file's [bytes] (#3640), else as soon as the first answer does. The subtitles' hash and the player's parsers read
  * both ends, one after the other, and each read was a new connection to Real-Debrid. What is not here, or did
  * not come, is read as before.
  *
@@ -24,7 +24,7 @@ import okhttp3.Response
  * last bytes, asked for by their count, from the first one. So each part is asked for by its first byte, and its
  * answer is closed once the part is whole.
  */
-internal class OpeningBytes(private val client: OkHttpClient, private val link: String) {
+internal class OpeningBytes(private val client: OkHttpClient, private val link: String, private val bytes: Long? = null) {
     /** What the server says of the file; [tag] only when it is strong and [link] answered by itself. */
     class File(val size: Long, val tag: String?, val keeps: Boolean)
 
@@ -37,6 +37,14 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
 
     init {
         ask(head, 0, HEAD)
+        bytes?.takeIf { it > 0 }?.let(::askEnd)
+    }
+
+    private fun askEnd(size: Long) {
+        val last = maxOf(0, size - EDGE)
+        ask(edge, last, size - last)
+        val rest = maxOf(HEAD, size - END)
+        if (rest < last) ask(index, rest, last - rest) else end(index)
     }
 
     /** A run of the file from [from] on; the bytes up to [filled] are here, and [over] says no more come. */
@@ -68,7 +76,7 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
     private fun end(part: Part) = synchronized(lock) {
         part.over = true
         // Without the size, the end is never asked for.
-        if (file == null && head.over) {
+        if (file == null && head.over && bytes == null) {
             edge.over = true
             index.over = true
         }
@@ -90,12 +98,7 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
             lock.notifyAll()
             known == null
         }
-        if (first) {
-            val last = maxOf(0, size - EDGE)
-            ask(edge, last, size - last)
-            val rest = maxOf(HEAD, size - END)
-            if (rest < last) ask(index, rest, last - rest) else end(index)
-        }
+        if (first && bytes == null) askEnd(size)
         val body = response.body!!.byteStream()
         while (true) {
             // Only this thread writes, past what the readers may see. Nothing is read of what follows the part.
@@ -120,7 +123,7 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
 
     /** Blocks until the server says what the file is; null when it does not. */
     fun file(): File? = synchronized(lock) {
-        await { file != null || head.over }
+        await { file != null || head.over && (bytes == null || edge.over && index.over) }
         file
     }
 

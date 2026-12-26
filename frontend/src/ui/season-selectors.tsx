@@ -10,10 +10,8 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactNode,
   type RefObject,
 } from 'react'
-import { Button } from './ds/button'
 import { buttonClass, MENU_ROW } from './ds/button-class'
 import { OptionsSheet } from './ds/card-menu'
 import { cx } from './ds/cx'
@@ -127,97 +125,59 @@ export function SeasonSelectors({
   )
 }
 
-const WIDE = '(min-width: 900px)'
+const isWide = () => window.matchMedia('(min-width: 900px)').matches
 
-function onWide(change: () => void) {
-  const query = window.matchMedia(WIDE)
-  query.addEventListener('change', change)
-  return () => query.removeEventListener('change', change)
-}
-
-function Choice({ face, ...choice }: ChoiceProps) {
-  const wide = useSyncExternalStore(
-    onWide,
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  )
-  const words =
-    face ?? choice.options.find(({ value }) => value === choice.current)?.text
-  const trigger = (
-    <>
-      {words}
-      <Icon name="chevronDown" size={20} />
-    </>
-  )
-  return wide ? (
-    <ChoiceMenu {...choice} trigger={trigger} />
-  ) : (
-    <ChoiceSheet {...choice} trigger={trigger} />
-  )
-}
-
-type Opened = Omit<ChoiceProps, 'face'> & { trigger: ReactNode }
-
-function ChoiceSheet({ title, label, trigger, select, ...rows }: Opened) {
-  const [open, setOpen] = useState(false)
+/** One button on every screen, whose press tells which of the two opens: were
+ * the page to swap it once it knows how wide she is, what she had just
+ * focused or pressed would be gone. */
+function Choice({ title, label, face, select, ...rows }: ChoiceProps) {
+  const [sheet, setSheet] = useState(false)
   const chosen = useRef<HTMLButtonElement>(null)
+  /** Closed first: the season she chose may take the button away. */
+  const after = (close: () => void) => (value: number) => {
+    close()
+    select(value)
+  }
+  const words =
+    face ?? rows.options.find(({ value }) => value === rows.current)?.text
+  const closeSheet = () => setSheet(false)
   return (
     <>
-      <Button
-        type="button"
-        variant="secondary"
-        className="min-h-12"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={label}
-        onClick={() => setOpen(true)}
+      <Popover
+        title={title}
+        label={label}
+        trigger={
+          <>
+            {words}
+            <Icon name="chevronDown" size={20} />
+          </>
+        }
+        triggerClassName={CHOICE_BUTTON}
+        popupClassName="w-64 p-1"
+        instead={() => {
+          const narrow = !isWide()
+          setSheet(narrow)
+          return narrow
+        }}
       >
-        {trigger}
-      </Button>
+        {(close) => <Options {...rows} focus select={after(close)} />}
+      </Popover>
       <OptionsSheet
-        open={open}
-        onClose={() => setOpen(false)}
+        open={sheet}
+        onClose={closeSheet}
         title={title}
         initialFocus={chosen}
       >
-        <Options
-          {...rows}
-          chosen={chosen}
-          select={(value) => {
-            setOpen(false)
-            select(value)
-          }}
-        />
+        <Options {...rows} chosen={chosen} select={after(closeSheet)} />
       </OptionsSheet>
     </>
   )
 }
 
-function ChoiceMenu({ title, label, trigger, select, ...rows }: Opened) {
-  return (
-    <Popover
-      title={title}
-      label={label}
-      trigger={trigger}
-      triggerClassName={buttonClass({
-        variant: 'secondary',
-        className: 'min-h-12',
-      })}
-      popupClassName="w-64 p-1"
-    >
-      {(close) => (
-        <Options
-          {...rows}
-          focus
-          select={(value) => {
-            close()
-            select(value)
-          }}
-        />
-      )}
-    </Popover>
-  )
-}
+const CHOICE_BUTTON = buttonClass({
+  variant: 'secondary',
+  className: 'min-h-12',
+})
 
 /** The choices, one under the other, with the ✓ on the one she is at. */
 function Options({

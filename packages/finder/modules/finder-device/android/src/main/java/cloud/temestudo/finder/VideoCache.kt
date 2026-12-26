@@ -190,7 +190,7 @@ internal object VideoCache {
         val size = keptUnder?.substringBefore('/')?.toLongOrNull()
             ?: opening?.file()?.takeIf { it.keeps }?.size ?: return null
         val key = keptUnder ?: "$size/${digest(JSONArray(listOf("link", scope, fileId)).toString())}"
-        val http = DefaultHttpDataSource.Factory()
+        val http = LinkSource.factory
         val origin = DataSource.Factory { SizedLink(http.createDataSource(), size, link) }
         return Triple(key, size, checked(app, bytes, key).setUpstreamDataSourceFactory(opening?.over(origin) ?: origin))
     }
@@ -253,12 +253,17 @@ internal object VideoCache {
                 }
                 override fun open(spec: DataSpec): Long {
                     val main = spec.uri.toString() == url || spec.uri.toString() == link
+                    val began = android.os.SystemClock.elapsedRealtime()
                     val video = if (main) cached?.second.also { if (phone.did != null) phone.did = if (it == null) "none" else "answered" } else null
                     val source = (video ?: if (main) plain else other).createDataSource()
                     active = source
                     listeners.forEach(source::addTransferListener)
                     return source.open(if (video == null) spec else spec.buildUpon()
                         .setUri(if (torrent) url else link).setFlags(spec.flags or DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION).build())
+                        .also {
+                            if (main) LinkSource.say("player, ${if (keptUnder != null) "kept" else if (video != null) "keeping" else "not kept"},",
+                                spec.position, android.os.SystemClock.elapsedRealtime() - began)
+                        }
                 }
                 override fun read(buffer: ByteArray, offset: Int, length: Int) =
                     checkNotNull(active).read(buffer, offset, length)
