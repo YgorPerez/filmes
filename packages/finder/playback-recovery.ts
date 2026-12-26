@@ -369,13 +369,44 @@ export function resolverRecovery(
   }
 }
 
+/** Why the player left a source by itself: it began to open and showed no
+ * picture, or it played and then stopped loading. */
+export type LeftSource = 'unopened' | 'stopped'
+
+/** The sources the player left by itself since the last one that played
+ * (#3721): how many did not open, and whether that one `stopped`. A file
+ * refused before the player had it is not one. */
+export type SourceChange = { unopened: number; stopped: boolean }
+
+export const NO_CHANGE: SourceChange = { unopened: 0, stopped: false }
+
+/** `change`, once the player also left a source that `played` or not. */
+export const leaving = (
+  { unopened, stopped }: SourceChange,
+  played: boolean,
+): SourceChange =>
+  played ? { unopened: 0, stopped: true } : { unopened: unopened + 1, stopped }
+
+/** What the notice after the switch says of the last source she watched, or
+ * of the ones that did not open. */
+export const leftSource = ({
+  unopened,
+  stopped,
+}: SourceChange): LeftSource | undefined =>
+  stopped ? 'stopped' : unopened > 0 ? 'unopened' : undefined
+
 /** What the loading screen says before its step when the play switched
  * sources on its own; nothing when it did not. */
-export function switchedNote(skipped: number) {
-  if (skipped <= 0) return undefined
-  return skipped === 1
-    ? 'Trocamos de fonte: a anterior não abriu'
-    : `Trocamos de fonte: ${skipped} fontes não abriram`
+export function switchedNote({ unopened, stopped }: SourceChange) {
+  if (!stopped && unopened <= 0) return undefined
+  const others =
+    unopened === 1 ? 'outra não abriu' : `outras ${unopened} não abriram`
+  const what = stopped
+    ? 'a anterior parou de carregar' + (unopened > 0 ? ' e ' + others : '')
+    : unopened === 1
+      ? 'a anterior não abriu'
+      : `${unopened} fontes não abriram`
+  return 'Trocamos de fonte: ' + what
 }
 
 /** The Casa took out who watches on the site (#3373), and the film ended. */
@@ -404,17 +435,73 @@ export const POSITION_FAILURE = {
   fromStart: 'Começando do início. Esta vez não muda o progresso salvo.',
 } as const
 
-/** A source is stalled only while neither playback nor its buffer advances. */
+/** Where the film held around `at` ends: of the stretches that begin by then,
+ * the end of the last one. A jump back leaves others further on, which say
+ * nothing of what arrives at the new place (#3726). */
+export function heldUntil(held: TimeRanges, at: number) {
+  let until = 0
+  for (let index = 0; index < held.length; index++)
+    if (held.start(index) <= at + 0.5) until = held.end(index)
+  return until
+}
+
+const QUIET_MS = 15_000
+/** The longest wait without the video moving, however much still arrives. */
+const STUCK_MS = 40_000
+
+/** A source is stalled only while neither playback nor its buffer advances.
+ * Bytes of a torrent that `arrived`, by the same clock, buy it time: a part of
+ * it shows only once it is whole (#2794, #3726). */
 export function stallWatch() {
   let last = 0
   let position = -1
   let buffered = -1
-  return (now: number, at: number, end: number, waiting: boolean) => {
+  return (
+    now: number,
+    at: number,
+    end: number,
+    waiting: boolean,
+    arrived = 0,
+  ) => {
     if (!waiting || at !== position || end > buffered) last = now
     position = at
     buffered = end
-    if (now - last < 15000) return false
+    if (now - last < STUCK_MS && now - Math.max(last, arrived) < QUIET_MS)
+      return false
     last = now
     return true
   }
+}
+
+/** Bytes a second from which a torrent still brings the film. */
+const ARRIVING = 64 * 1024
+
+/** Looks at `video` twice a second, and says each time it is `stalled`;
+ * `speed` gives the bytes a second its torrent gets. Returns how to stop. */
+export function watchStalls(
+  video: HTMLVideoElement,
+  speed: () => Promise<number>,
+  stalled: () => void,
+) {
+  const check = stallWatch()
+  let arrived = 0
+  let asking = false
+  const ask = async () => {
+    if (asking) return
+    asking = true
+    if ((await speed()) >= ARRIVING) arrived = performance.now()
+    asking = false
+  }
+  const timer = window.setInterval(() => {
+    const at = video.currentTime
+    const end = heldUntil(video.buffered, at)
+    const waiting =
+      !video.paused &&
+      !video.ended &&
+      !video.error &&
+      video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+    if (waiting) void ask()
+    if (check(performance.now(), at, end, waiting, arrived)) stalled()
+  }, 500)
+  return () => window.clearInterval(timer)
 }

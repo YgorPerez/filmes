@@ -157,13 +157,16 @@ internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone
  * past it to the end of the file (#3626): that is not read.
  */
 internal fun okhttp3.Call.readRange(count: Long): Pair<String?, ByteArray> = execute().use {
-    check(it.code == 206) { "no range ${it.code}" }
+    if (it.code != 206) throw NoRange(it.code)
     val body = it.body!!.source()
     body.request(count)
     val bytes = body.buffer.readByteArray(minOf(count, body.buffer.size))
     if (it.body!!.contentLength() !in 0..count) cancel()
     it.header("Content-Range") to bytes
 }
+
+/** A server that did not give the range asked for. */
+internal class NoRange(val status: Int) : java.io.IOException("no range $status")
 
 private fun hashEnds(size: Long, head: ByteArray, tail: ByteArray): Pair<String, Long> {
     var hash = size
