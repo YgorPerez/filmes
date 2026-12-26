@@ -191,6 +191,8 @@ internal object VideoCache {
             ?: opening?.file()?.takeIf { it.keeps }?.size ?: return null
         val key = keptUnder ?: "$size/${digest(JSONArray(listOf("link", scope, fileId)).toString())}"
         val landing = Landing(opening)
+        // What the device kept lasts a few seconds: the way to the rest opens meanwhile.
+        if (keptUnder != null && opening == null) landing.ahead(link())
         val origin = DataSource.Factory { SizedLink(LinkSource.factory.createDataSource(), size, link, landing) }
         return Triple(key, size, checked(app, bytes, key).setUpstreamDataSourceFactory(opening?.over(origin) ?: origin))
     }
@@ -207,6 +209,17 @@ internal object VideoCache {
         fun learn(link: String, address: String) {
             last = link to address
         }
+        /** Finds where [link] leads and leaves the connection open: one byte. */
+        fun ahead(link: String) = LinkSource.client.newCall(Request.Builder().url(link)
+            .header("Range", "bytes=0-0").header("Accept-Encoding", "identity").build()).enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = Unit
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) = response.use {
+                    if (it.code != 206) return@use
+                    learn(link, it.request.url.toString())
+                    // Read to its end, the connection serves the next read.
+                    if (it.body?.contentLength() == 1L) runCatching { it.body?.bytes() }
+                }
+            })
     }
 
     /** Reads the file behind [link] as long as it has [size] bytes; the cache never learns where it redirected. */
