@@ -7,7 +7,12 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,8 +22,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class EmbeddedTextTest {
-    private fun fixture(name: String) = Uri.fromFile(File(javaClass.classLoader!!.getResource(name).toURI()))
-
     private fun read(name: String) = embeddedText(FileDataSource(), fixture(name), speed = Double.POSITIVE_INFINITY)
 
     @Test fun theFullEnglishTrackComesAsWebVtt() {
@@ -42,8 +45,10 @@ class EmbeddedTextTest {
         assertNull(embeddedText(FileDataSource(), Uri.fromFile(file), speed = Double.POSITIVE_INFINITY))
     }
 
+    private val clock = SteppedClock()
+
     private fun read(source: WatchedFile, waits: () -> Boolean) =
-        embeddedText(source, fixture("embedded-en.mkv"), speed = Double.POSITIVE_INFINITY, waits = waits)
+        embeddedText(source, fixture("embedded-en.mkv"), speed = Double.POSITIVE_INFINITY, clock = clock, waits = waits)
 
     /** #3694: a heavy film needs the whole network. */
     @Test(timeout = 20_000) fun nothingIsAskedOfTheSourceUntilTheFilmHasWhatItWants() {
@@ -88,25 +93,35 @@ class EmbeddedTextTest {
         assertEquals(read("embedded-en.mkv"), read(source) { false })
         assertEquals(listOf(0L, source.closed.first()), source.opened)
         val lost = WatchedFile(breaks = 10)
-        assertNull(read(lost) { false })
+        assertThrows(IOException::class.java) { read(lost) { false } }
+        assertEquals(2, lost.opened.size)
+    }
+
+    @Test(timeout = 20_000) fun aFirstOpenThatFailsIsTriedAgainOnce() {
+        val source = WatchedFile(refusals = 1)
+        assertEquals(read("embedded-en.mkv"), read(source) { false })
+        assertEquals(listOf(0L, 0L), source.opened)
+        val lost = WatchedFile(refusals = 10)
+        assertThrows(IOException::class.java) { read(lost) { false } }
         assertEquals(2, lost.opened.size)
     }
 
     @Test(timeout = 20_000) fun aWaitDoesNotCountForThePace() {
+        fun readMs(waits: () -> Boolean) = SteppedClock().also {
+            assertNotNull(embeddedText(FileDataSource(), fixture("embedded-en.mkv"), speed = 2.0, clock = it, waits = waits))
+        }.nowMs()
+        val unwaited = readMs { false }
+        assertTrue(unwaited > 0)
         var steps = 0
-        var ended = 0L
-        // At twice the speed of play the last line, at two seconds, is a second away. The wait is longer.
-        embeddedText(FileDataSource(), fixture("embedded-en.mkv"), speed = 2.0, waits = {
-            if (ended == 0L && ++steps > 6) ended = System.nanoTime()
-            ended == 0L
-        })
-        assertTrue(System.nanoTime() - ended >= 500_000_000)
+        // Ten steps of 200 ms, longer than the whole reading.
+        assertTrue(unwaited < 2_000)
+        assertEquals(unwaited + 2_000, readMs { ++steps <= 10 })
     }
 
     @Test(timeout = 20_000) fun aClosedViewingEndsAReadingThatWaits() {
         val source = WatchedFile()
         var steps = 0
-        assertNull(embeddedText(source, fixture("embedded-en.mkv"), cancelled = { steps >= 3 }, waits = { ++steps; true }))
+        assertNull(embeddedText(source, fixture("embedded-en.mkv"), cancelled = { steps >= 3 }, clock = clock, waits = { ++steps; true }))
         assertEquals(3, steps)
         assertTrue(source.opened.isEmpty())
     }
@@ -116,8 +131,48 @@ class EmbeddedTextTest {
     }
 }
 
-/** A file that comes in small pieces, and says where it was opened and closed. After 900 bytes the connection [breaks] so many times. */
-internal class WatchedFile(private var breaks: Int = 0, private val file: DataSource = FileDataSource()) : DataSource by file {
+private fun fixture(name: String) = Uri.fromFile(File(EmbeddedTextTest::class.java.classLoader!!.getResource(name).toURI()))
+
+/** Time passes only when the reading sleeps. */
+private class SteppedClock : ReadingClock() {
+    private var ms = 0L
+    override fun nowMs() = ms
+    override fun sleep(ms: Long) {
+        this.ms += ms
+    }
+}
+
+/** The text of a real file read as the app does, beside the film. */
+internal class FixtureReading(onWifi: () -> Boolean = { true }) {
+    val source = WatchedFile()
+    /** Several steps of the reading that found it still has to wait. */
+    private val waited = CountDownLatch(3)
+    val sent = CompletableFuture<JSONObject>()
+    val reasons = CopyOnWriteArrayList<String>()
+    lateinit var working: Thread
+    val file = FileReading(
+        SubtitleFile(JSONObject().put("hash", "8e245d9679d31e12").put("size", 1812).put("language", "pt-BR"), 0), "", listOf("embedded"),
+        { work -> working = thread { work.run() } }, onWifi, { sent.complete(it) }, { reasons += it.kind() }
+    ) { _, cancelled, waits ->
+        embeddedText(source, fixture("embedded-en.mkv"), cancelled, Double.POSITIVE_INFINITY) {
+            waits().also { if (it) waited.countDown() }
+        }
+    }
+
+    fun assertWaits() {
+        assertTrue(waited.await(10, TimeUnit.SECONDS))
+        assertTrue(source.opened.isEmpty())
+        assertFalse(sent.isDone)
+    }
+
+    fun assertSent() = assertEquals("en", sent.get(10, TimeUnit.SECONDS).getJSONObject("embedded").getString("language"))
+}
+
+/** A file that comes in small pieces, and says where it was opened and closed. It refuses the first [refusals] opens,
+ * and after 900 bytes the connection [breaks] so many times. */
+internal class WatchedFile(
+    private var breaks: Int = 0, private var refusals: Int = 0, private val file: DataSource = FileDataSource(),
+) : DataSource by file {
     val opened = CopyOnWriteArrayList<Long>()
     val closed = CopyOnWriteArrayList<Long>()
     @Volatile var position = 0L
@@ -125,6 +180,10 @@ internal class WatchedFile(private var breaks: Int = 0, private val file: DataSo
     override fun open(dataSpec: DataSpec): Long {
         opened += dataSpec.position
         position = dataSpec.position
+        if (refusals > 0) {
+            refusals--
+            throw IOException("no network")
+        }
         return file.open(dataSpec)
     }
 

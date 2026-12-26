@@ -19,6 +19,8 @@ internal class FileReading(
     /** Asked many times a second, from the reading's thread. */
     private val onWifi: () -> Boolean,
     private val send: (JSONObject) -> Unit,
+    /** Told why the embedded text could not be read, from the reading's thread. */
+    private val failed: (Throwable) -> Unit,
     private val read: (String, () -> Boolean, () -> Boolean) -> Embedded? = { at, cancelled, waits ->
         embeddedText(DefaultHttpDataSource.Factory().createDataSource(), Uri.parse(at), cancelled, waits = waits)
     },
@@ -31,14 +33,13 @@ internal class FileReading(
         if ("speech" in needs) playback.speech = HeardSpeech(file.query)
         if ("embedded" !in needs) return
         worker.execute {
-            val embedded = runCatching { read(url, { stopped }, { waits(playback) }) }.getOrNull() ?: return@execute
+            val embedded = runCatching { read(url, { stopped }, { playback.wantsMore || !onWifi() }) }
+                .onFailure(failed).getOrNull() ?: return@execute
             if (stopped) return@execute
             val track = embedded.track?.let { JSONObject().put("language", it.language).put("vtt", it.vtt) }
             sendSafely(body().put("embedded", track ?: false))
         }
     }
-
-    private fun waits(playback: TitlePlayback) = playback.loading || playback.ahead?.more == true || !onWifi()
 
     /** The file stops playing: the reading stops, and the speech heard so far is sent. */
     fun stop(playback: TitlePlayback) {

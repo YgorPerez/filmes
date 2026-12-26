@@ -120,26 +120,36 @@ private class ReadTracks(private val pace: (Long) -> Unit) : ExtractorOutput {
     )
 }
 
+/** The time a reading goes by, and how it waits. */
+internal open class ReadingClock {
+    open fun nowMs() = System.nanoTime() / 1_000_000
+    open fun sleep(ms: Long) = Thread.sleep(ms)
+}
+
 /** Holds the reading to [speed] times the speed of play: a torrent is not fetched all at once. */
-private class Pacer(private val speed: Double, private val cancelled: () -> Boolean, private val waits: () -> Boolean) {
-    private var began = System.nanoTime()
+private class Pacer(
+    private val speed: Double, private val clock: ReadingClock,
+    private val cancelled: () -> Boolean, private val waits: () -> Boolean,
+) {
+    private var beganMs = clock.nowMs()
 
     fun pace(timeUs: Long) {
         if (cancelled()) throw IOException("cancelled")
         if (speed.isInfinite() || timeUs <= 0) return
-        val aheadMs = timeUs / 1000 / speed - (System.nanoTime() - began) / 1e6
-        if (aheadMs > 0) Thread.sleep(aheadMs.toLong())
+        val aheadMs = timeUs / 1000 / speed - (clock.nowMs() - beganMs)
+        if (aheadMs > 0) clock.sleep(aheadMs.toLong())
     }
 
-    /** Stands still while the reading [waits], and for [least] steps. The time does not count for the pace. [long] is told of a wait past [KEPT] steps. */
-    fun giveWay(least: Int = 0, long: () -> Unit) {
-        val from = System.nanoTime()
-        var steps = 0
-        while (!cancelled() && (steps < least || waits())) {
-            if (steps++ == KEPT) long()
-            Thread.sleep(WAIT_MS)
+    /** Stands still while the reading [waits], and for [atLeastMs]. The time does not count for the pace. Past
+     * [KEPT_MS], [onLongWait] is called at each step. */
+    fun giveWay(atLeastMs: Long, onLongWait: () -> Unit) {
+        val fromMs = clock.nowMs()
+        fun waitedMs() = clock.nowMs() - fromMs
+        while (!cancelled() && (waitedMs() < atLeastMs || waits())) {
+            if (waitedMs() >= KEPT_MS) onLongWait()
+            clock.sleep(STEP_MS)
         }
-        if (steps > 0) began += System.nanoTime() - from
+        beganMs += waitedMs()
         if (cancelled()) throw IOException("cancelled")
     }
 }
@@ -153,15 +163,14 @@ private class YieldingReader(private val source: DataSource, private val uri: Ur
     private var position = 0L
     private var end = C.LENGTH_UNSET.toLong()
     private var connected = false
-    /** Where a read last failed. */
+    /** Where the source last failed. */
     private var failedAt = -1L
 
     /** Opens the file at [at], and gives where it ends, if the source says. */
     fun open(at: Long): Long {
         close()
         position = at
-        pacer.giveWay { }
-        val length = connect()
+        val length = retried(::connect)
         end = if (length == C.LENGTH_UNSET.toLong()) length else at + length
         return end
     }
@@ -173,22 +182,30 @@ private class YieldingReader(private val source: DataSource, private val uri: Ur
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
-        var least = 0
+        // A source asked for what comes after the last byte refuses.
+        if (position == end) return C.RESULT_END_OF_INPUT
+        return retried {
+            if (!connected) connect()
+            val count = source.read(buffer, offset, length)
+            if (count > 0) position += count
+            count
+        }
+    }
+
+    /** What [step] gets of the source, once the film gives it the network. */
+    private inline fun <T> retried(step: () -> T): T {
+        var atLeastMs = 0L
         while (true) {
-            // A source asked for what comes after the last byte refuses.
-            if (position == end) return C.RESULT_END_OF_INPUT
-            pacer.giveWay(least, ::close)
+            pacer.giveWay(atLeastMs, ::close)
             try {
-                if (!connected) connect()
-                val count = source.read(buffer, offset, length)
-                if (count > 0) position += count
-                return count
+                return step()
             } catch (error: IOException) {
-                // Leaving Wi-Fi breaks the read before the device says so: it is tried once more, and a second failure there ends the reading.
+                // Leaving Wi-Fi breaks the connection before the device says so: it is tried once more, and a second
+                // failure there ends the reading. The first says nothing the second would not.
                 close()
                 if (failedAt == position) throw error
                 failedAt = position
-                least = RETRY
+                atLeastMs = RETRY_MS
             }
         }
     }
@@ -203,13 +220,14 @@ private class YieldingReader(private val source: DataSource, private val uri: Ur
 
 /**
  * The file's embedded text track, read from [uri] through [source]; null when it cannot say (not a
- * Matroska file, a read that failed or was [cancelled]). While it [waits] it asks nothing of [source].
+ * Matroska file, or the reading was [cancelled]). While it [waits] it asks nothing of [source].
+ * Throws what ended a reading that failed.
  */
 internal fun embeddedText(
     source: DataSource, uri: Uri, cancelled: () -> Boolean = { false }, speed: Double = SPEED,
-    waits: () -> Boolean = { false },
+    clock: ReadingClock = ReadingClock(), waits: () -> Boolean = { false },
 ): Embedded? {
-    val pacer = Pacer(speed, cancelled, waits)
+    val pacer = Pacer(speed, clock, cancelled, waits)
     val reader = YieldingReader(source, uri, pacer)
     val output = ReadTracks(pacer::pace)
     val extractor = MatroskaExtractor(
@@ -218,7 +236,9 @@ internal fun embeddedText(
     )
     return try {
         if (!extracted(extractor, output, reader)) null else Embedded(output.chosen())
-    } catch (_: IOException) {
+    } catch (error: IOException) {
+        // She left the film: no failure.
+        if (!cancelled()) throw error
         null
     } finally {
         reader.close()
@@ -248,8 +268,9 @@ private fun extracted(extractor: Extractor, output: ExtractorOutput, reader: Yie
 
 /** Eight times the speed of play: the track of a two-hour film in a quarter of an hour. */
 private const val SPEED = 8.0
-private const val WAIT_MS = 200L
-/** Steps of a wait that keeps its connection: one second. */
-private const val KEPT = 5
-/** Steps before a failed read is tried again: two seconds, more than [WifiCheck] keeps an answer. */
-private const val RETRY = 10
+/** How often a reading that waits asks whether it still has to. */
+private const val STEP_MS = 200L
+/** A wait shorter than this keeps its connection. */
+private const val KEPT_MS = 1_000L
+/** The wait before the source is tried again after a failure: more than [WifiCheck] keeps an answer. */
+private const val RETRY_MS = 2_000L

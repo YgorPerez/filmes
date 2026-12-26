@@ -83,6 +83,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** The player still fetches the film ahead of the picture: what else reads the file waits. */
     @Volatile var loading = true
+    /** The film still wants more ahead, in the player's memory or on the disk. */
+    internal val wantsMore get() = loading || ahead?.more == true
 
     /** Velocidade (#2053), kept across sources; 1 is Normal. */
     var speed = 1f
