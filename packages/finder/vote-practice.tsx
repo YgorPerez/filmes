@@ -24,14 +24,13 @@ import {
   PosterWords,
   ReactionDeck,
   Stage,
+  StageCard,
   Stamp,
-  SwipeCard,
+  Swiped,
   useBeside,
-  useStill,
-  useSwipe,
-  wordsOf,
 } from './vote-stage'
 import { usePageBack } from './use-page-back'
+import { useStill } from './use-still'
 
 const EXAMPLE = { id: 'practice', title: sharedVoting.practice.card }
 
@@ -164,12 +163,6 @@ export function Practice({ tv, close }: { tv: boolean; close: () => void }) {
     if (next) setState(next)
     else close()
   }
-  const swipe = useSwipe({
-    tv,
-    answer: (side) => attempt(sharedSides.vote[side]),
-    short: () => attempt('short'),
-    onHold: setHeld,
-  })
   const header = <PracticeHeader tv={tv} at={state.at} close={close} />
   const hint =
     state.hint ||
@@ -208,53 +201,68 @@ export function Practice({ tv, close }: { tv: boolean; close: () => void }) {
       {EXAMPLE.title}
     </Text>
   )
-  const answers = (
-    <Answers
-      key={step.vote}
-      tv={tv}
-      name={(side, said) => name(said, side === step.side)}
-      preferred={step.side}
-      shown={lost ? step.side : undefined}
-      cue={swipe.cue}
-      press={(side) => attempt(sharedSides.vote[side])}
-    />
-  )
   return (
-    <Stage tv={tv} cue={swipe.cue}>
-      {header}
-      <PosterRoom
-        tv={tv}
-        beside={beside}
-        poster={(size) => (
-          <Demonstration
-            step={step}
-            cue={practiceCue(state, held)}
-            still={still}
-            reach={beside ? 16 : 44}
-          >
-            <SwipeCard swipe={swipe} size={size} stamp={wordsOf}>
-              <Poster film={EXAMPLE}>
-                {!beside && <PosterWords>{title}</PosterWords>}
-                {!swipe.cue.answers && (
-                  <Stamp side={step.side}>
-                    {still ? step.arrow + ' ' + step.title : step.title}
-                  </Stamp>
-                )}
-              </Poster>
-            </SwipeCard>
-          </Demonstration>
-        )}
-      >
-        {title}
-        {words}
-        {answers}
-      </PosterRoom>
-      {!beside && (
-        <Foot tv={tv}>
-          {words}
-          {answers}
-        </Foot>
-      )}
-    </Stage>
+    <Swiped
+      tv={tv}
+      // The example comes back, whatever she answers.
+      answer={(side) => {
+        attempt(sharedSides.vote[side])
+        return false
+      }}
+      short={() => attempt('short')}
+      onHold={setHeld}
+    >
+      {(swipe) => {
+        const answers = (
+          <Answers
+            key={step.vote}
+            tv={tv}
+            name={(side, said) => name(said, side === step.side)}
+            preferred={step.side}
+            shown={lost ? step.side : undefined}
+            cue={swipe?.cue}
+            press={(side) => attempt(sharedSides.vote[side])}
+          />
+        )
+        return (
+          <Stage tv={tv} cue={swipe?.cue}>
+            {header}
+            <PosterRoom
+              tv={tv}
+              beside={beside}
+              poster={(size) => (
+                <Demonstration
+                  step={step}
+                  cue={practiceCue(state, held)}
+                  still={still}
+                  reach={beside ? 16 : 44}
+                >
+                  <StageCard swipe={swipe} size={size}>
+                    <Poster film={EXAMPLE}>
+                      {!beside && <PosterWords>{title}</PosterWords>}
+                      {!swipe?.cue.answers && (
+                        <Stamp side={step.side}>
+                          {still ? step.arrow + ' ' + step.title : step.title}
+                        </Stamp>
+                      )}
+                    </Poster>
+                  </StageCard>
+                </Demonstration>
+              )}
+            >
+              {title}
+              {words}
+              {answers}
+            </PosterRoom>
+            {!beside && (
+              <Foot tv={tv}>
+                {words}
+                {answers}
+              </Foot>
+            )}
+          </Stage>
+        )
+      }}
+    </Swiped>
   )
 }

@@ -2,6 +2,7 @@ import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
+import type { EpisodeRange } from './episode-ranges'
 import { EPISODE_MENU, episodeMark } from './episode-marks'
 import { BackLink } from './page-parts'
 import type { Season, ShelfData } from './client'
@@ -11,6 +12,7 @@ import { PlayLabel } from './play-action'
 import { phoneDestination } from './send-to-phone'
 import type { Film } from './screens'
 import {
+  firstCard,
   SeasonRowView,
   SeasonSheet,
   useKeptSeason,
@@ -30,8 +32,8 @@ import {
   LONG_PAGE,
   LONG_PROGRESS,
   LONG_SEASONS,
+  LONGER_SEASONS,
   LONG_SHOW,
-  longSynopsis,
   noChoices,
   SEASONS,
   SHOW,
@@ -69,8 +71,8 @@ import { ViewingChoices } from './viewing-choices'
 
 export default {
   title: 'Screens/Serie',
-  // The phone's long Temporada has a file of its own.
-  excludeStories: ['Serie', 'LONG', 'LOOKED_FOR'],
+  // The long Temporada has a file of its own.
+  excludeStories: ['Serie', 'LONG', 'LONGER', 'LOOKED_FOR'],
   decorators: [framed],
   parameters: { layout: 'fullscreen' },
 }
@@ -125,6 +127,9 @@ export const LONG: Series = {
   progress: LONG_PROGRESS,
   reads: titleClient(LONG_PAGE),
 }
+
+/** The same with 350, and a second Temporada. */
+export const LONGER: Series = { ...LONG, seasons: LONGER_SEASONS }
 
 /** She never saw it, and looked for its 250th Episódio. */
 export const LOOKED_FOR: Series = {
@@ -190,7 +195,10 @@ function Episodes({
   const interrupted = resume?.episode?.episode
   const [current, setCurrent] = useState<number>()
   const [undo, setUndo] = useState<string>()
-  const [turn, setTurn] = useState(lookupCode ? 1 : 0)
+  // The TV's remote goes to a card: hers, or the first there is.
+  const [landing, land] = useState<'hers' | 'first' | undefined>(
+    lookupCode ? 'hers' : undefined,
+  )
   const progress = marked(series, undo)
   const now = viewer && progress
   const { play: primary } = showAction(
@@ -203,15 +211,15 @@ function Episodes({
     next: now?.next,
   })!
   const total = seasons.reduce((sum, row) => sum + row.episodes.length, 0)
-  const { start, target } = seasonPlace(chosen.episodes, {
+  const { target, ...places } = seasonPlace(chosen.episodes, {
     lookupCode,
     interrupted,
     viewer: now,
   })
-  const kept = useKeptSeason(chosen.number, start, television)
-  const rows = seasonRows(chosen, {
+  const kept = useKeptSeason(chosen, places, { television, lookupCode })
+  const rows = seasonRows(kept, {
     progress: true,
-    earlier: kept.earlier,
+    next: seasons[seasons.indexOf(chosen) + 1]?.number,
     // Every other one has a still, at an address of its own.
     details: new Map(
       chosen.episodes
@@ -259,6 +267,22 @@ function Episodes({
         )
       : undefined,
   }
+  const selector = {
+    seasons,
+    chosen,
+    select: (number: number) => {
+      setCurrent(number)
+      kept.choseSeason()
+    },
+    ranges: kept.whole.ranges,
+    first: kept.window.first,
+    selectRange: (range: EpisodeRange) => {
+      land('first')
+      kept.chooseRange(range)
+    },
+    reading: kept.reading,
+    television,
+  }
   return layout({
     play: (
       <View className="flex-row flex-wrap items-center gap-2">
@@ -271,7 +295,8 @@ function Episodes({
         <Choice
           onPress={() => {
             open()
-            setTurn((now) => now + 1)
+            kept.reach(target?.episode)
+            land('hers')
           }}
         >
           <Text className={label}>{chooseEpisode}</Text>
@@ -281,10 +306,12 @@ function Episodes({
     under: null,
     episodes: {
       rows,
-      going:
-        target && turn > 0
-          ? { row: target.episode, turn, opening: turn === 1 && !!lookupCode }
-          : undefined,
+      going: kept.going(rows, target),
+      landing:
+        landing && (landing === 'first' ? firstCard(rows) : target?.episode),
+      long: kept.whole.ranges.length
+        ? { reading: kept.reading, bar: <SeasonSelector {...selector} /> }
+        : undefined,
       draw: (row) => (
         <SeasonRowView
           {...shared}
@@ -297,9 +324,7 @@ function Episodes({
           }
           controls={
             <SeasonSelector
-              seasons={seasons}
-              chosen={chosen}
-              select={setCurrent}
+              {...selector}
               download={
                 plays && (
                   <DownloadAction
@@ -314,6 +339,11 @@ function Episodes({
             />
           }
           play={press}
+          onward={(to) => {
+            land('first')
+            if ('season' in to) setCurrent(to.season)
+            kept.wentOn('range' in to ? to.range : undefined)
+          }}
           seriesImage={show.backdrop}
         />
       ),
@@ -408,9 +438,12 @@ type Page = Play & {
   }
 }
 
-/** The episodes come with her progress, once the page is read. */
+/** The episodes come with her progress, once the page is read. With 100 or
+ * fewer in the season, nothing offers its ranges (#3475). */
 const episodes = async ({ canvas }: Page) => {
   await canvas.findByText('Continuar T2:E4')
+  if (document.querySelector('[aria-label^="Escolher faixa"]'))
+    throw new Error('A short season has ranges')
 }
 
 /** The ⋯ of the episode she is on: marked, Vi até aqui is its own undo,
@@ -439,77 +472,6 @@ async function other(page: Page) {
     `Outro lançamento: ${SHOW.title} (2024)`,
   )
   link.scrollIntoView({ block: 'center' })
-}
-
-/** The Episódios on the page, in order, by what their cards say. */
-const shown = () =>
-  [...document.querySelectorAll('[aria-label]')]
-    .map((node) => /^Reproduzir (\S+)/.exec(node.getAttribute('aria-label')!))
-    .flatMap((found) => found?.[1] ?? [])
-
-function opensOn(first: string, count: number) {
-  const codes = shown()
-  if (codes[0] !== first || codes.length !== count)
-    throw new Error(
-      `${codes.length} from ${codes[0]}, not ${count} from ${first}`,
-    )
-}
-
-/** 291 Episódios (#3471): her next one first, and the 249 before it one press
- * away, there and back. The TV draws them all until its own ticket (#3473). */
-async function long(page: Page) {
-  await page.canvas.findByText('Assistir T1:E250')
-  const click = pressing(page.userEvent)
-  opensOn('T1:E250', 42)
-  await click('Ver os 249 episódios anteriores')
-  opensOn('T1:E1', 291)
-  await click('Recolher os anteriores')
-  opensOn('T1:E250', 42)
-}
-
-/** What she opened in a tab is as she left it: the Episódios before hers, and
- * a role's names in Sobre. */
-async function tabs(page: Page) {
-  await page.canvas.findByText('Assistir T1:E250')
-  const click = pressing(page.userEvent)
-  const tab = async (name: string) =>
-    page.userEvent.click(await find('[role=tab]', name))
-  await click('Ver os 249 episódios anteriores')
-  await tab('Sobre')
-  await click('Roteiro: mais 2')
-  await tab('Episódios')
-  opensOn('T1:E1', 291)
-  await tab('Sobre')
-  await page.canvas.findByText(
-    'Helena Prates, Caio Vilela, Iara Souto, Dora Lins, Beto Maia',
-  )
-}
-
-/** What of the page says `words`, one node for each time it is drawn. */
-const saying = (words: string) =>
-  [...document.querySelectorAll<HTMLElement>('div, span, h1, h2, h3')].filter(
-    (node) => !node.childElementCount && node.textContent === words,
-  )
-
-/** A synopsis is on its card once, and one that two lines cut is read whole
- * (#3471): in the sheet, or, for an Episódio with nothing to do, in the card. */
-async function synopsis(page: Page) {
-  await page.canvas.findByText('Assistir T1:E250')
-  const click = pressing(page.userEvent)
-  await click('Ver os 249 episódios anteriores')
-  // Nothing to do on it but Vi até aqui, and its synopsis is whole.
-  await find('[role=button]', `Vi até aqui, T1:E250, ${ANA.name}`)
-  // This one is cut, so it has a sheet too.
-  await find('[role=button]', 'Mais sobre T1:E252')
-  // She saw it: nothing at all to do.
-  const [seen, ...copies] = saying(longSynopsis(249))
-  if (!seen || copies.length) throw new Error(`${copies.length} copies`)
-  // Drawn whole once its lines were told, some frames after the press.
-  const cut = () => seen.scrollHeight > seen.clientHeight
-  for (let i = 0; i < 60 && cut(); i++) await new Promise(requestAnimationFrame)
-  if (cut()) throw new Error('The synopsis is cut, with nowhere to read it')
-  await click('Mais sobre T1:E252')
-  await find('[role=dialog] *', longSynopsis(252))
 }
 
 const phonePage = { ...phone, render: () => <Serie television={false} /> }
@@ -600,14 +562,4 @@ export const TVOtherRelease = {
   ...tv,
   render: () => <Serie television series={TWICE} />,
   play: other,
-}
-/** One Temporada of 291 Episódios. */
-const tvLong = { ...tv, render: () => <Serie television series={LONG} /> }
-export const TVLong = { ...tvLong, play: long }
-export const TVLongTabs = { ...tvLong, play: tabs }
-/** A Casa that does not play: no episode has downloads. */
-export const TVSynopsis = {
-  ...tv,
-  render: () => <Serie television series={LONG} plays={false} />,
-  play: synopsis,
 }

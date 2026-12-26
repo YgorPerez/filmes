@@ -58,14 +58,15 @@ export function IconButton({
   atEdge,
   onPress,
 }: {
-  icon: keyof typeof EDGES
+  icon: keyof typeof EDGES | 'close'
   label: string
   expanded?: boolean
   /** The first or the last of its line. */
   atEdge?: boolean
   onPress: () => void
 }) {
-  const edge = (atEdge ?? icon === 'back') ? EDGES[icon] : undefined
+  const edge =
+    icon !== 'close' && (atEdge ?? icon === 'back') ? EDGES[icon] : undefined
   return (
     <Button
       variant="quiet"

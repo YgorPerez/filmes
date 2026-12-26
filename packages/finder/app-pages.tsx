@@ -108,7 +108,7 @@ function shelfPage(pages: Pages, screen: ShelfScreen, frame: PageFrame) {
   if (film)
     return (
       <PageFrameContext value={frame}>
-        <TitlePage {...pages.title} screen={screen} film={film} frame={frame} />
+        <TitlePage {...pages.title} screen={screen} film={film} />
       </PageFrameContext>
     )
   if (search)

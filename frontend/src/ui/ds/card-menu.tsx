@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { CARD_MENU } from '@filmes/finder/card-menu-words'
 import { Button } from './button'
 import type { HomeFilm } from './finder-home'
@@ -60,7 +60,7 @@ function Options(props: CardOptionsProps) {
 }
 
 /** What a ⋯ opens, a card's or an episode's (#2977): named by the title it
- * is of, its actions one under the other. */
+ * is of, its actions one under the other. A choice's rows come in one too. */
 export function OptionsSheet({
   children,
   ...sheet
@@ -69,6 +69,8 @@ export function OptionsSheet({
   onClose: () => void
   title: string
   action?: ReactNode
+  /** Takes the focus as it opens: the row she is at. */
+  initialFocus?: RefObject<HTMLElement | null>
   children: ReactNode
 }) {
   return (

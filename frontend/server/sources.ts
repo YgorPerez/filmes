@@ -925,9 +925,7 @@ function placeIn(asked: Ranking) {
     const arrives = arrivalOf(s, asked)
     const height = Math.min(s.resolution ?? 0, least)
     const misses = missesOf(s, asked)
-    const matches =
-      !isDirect(s) && arrives === 'ready' && misses === 0 && height === least
-    return { arrives, height, misses, matches }
+    return { arrives, height, misses }
   }
 }
 
@@ -1023,7 +1021,8 @@ function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
       return { stream, route, key: key(stream, route, ranking) }
     })
   keyed.sort((a, b) => before(a.key, b.key))
-  return keyed.map(({ stream: { assumedEnglish, ...stream }, route }) => {
+  return keyed.map(({ stream: { assumedEnglish, ...listed }, route }) => {
+    const stream = { ...listed, saysMulti: listed.ambiguousAudio }
     const routed =
       asked.debrid && route === 'torrent'
         ? { ...stream, route: 'torrent' as const }
@@ -1048,7 +1047,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
     .map((s) => ({ s, key: [placeOf(s).misses, qualityOrder(s, asked)] }))
     .sort((a, b) => before(a.key, b.key))
     .map(({ s: { assumedEnglish, ...stream } }) =>
-      heardAs(stream, assumedEnglish),
+      heardAs({ ...stream, saysMulti: stream.ambiguousAudio }, assumedEnglish),
     )
 }
 

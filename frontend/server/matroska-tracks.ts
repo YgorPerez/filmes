@@ -112,6 +112,7 @@ export function statedLanguage(tag: string | undefined) {
   try {
     return Intl.getCanonicalLocales(tag)[0] ?? null
   } catch {
+    // No language tag at all: the file states none.
     return null
   }
 }

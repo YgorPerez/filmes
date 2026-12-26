@@ -15,7 +15,7 @@ class LocalReadingTest {
     private val url = "http://127.0.0.1:40000/abc/0"
 
     private fun reading(needs: List<String>, embedded: Embedded?, sent: MutableList<JSONObject>, asked: MutableList<String> = mutableListOf()) =
-        FileReading(file, url, needs, { it.run() }, { sent += it }) { at, _ -> asked += at; embedded }
+        FileReading(file, url, needs, { it.run() }, { sent += it }) { at, _, _ -> asked += at; embedded }
 
     @Test fun theEmbeddedTrackGoesAsTextUnderTheFilesQuery() {
         val sent = mutableListOf<JSONObject>()
