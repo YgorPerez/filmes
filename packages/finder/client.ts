@@ -74,6 +74,8 @@ async function launchPerson(account: LaunchAccount) {
 
 export type Profile = {
   locked?: boolean
+  /** She has a PIN, asked at each change to her, also when it is in. */
+  pin?: boolean
   /** Her initial and colour, and the gallery's Avatar she chose (#1951),
    * by its id: `avatarImage` says where its picture is. */
   avatar?: { initial: string; color?: number; id?: string }
@@ -84,9 +86,6 @@ export type Profile = {
   child?: { age: number; maxRating: string }
   playbackProfile: PlaybackPreferences
 }
-/** The badge a child profile carries on the picker (#1957). */
-export const CHILD_BADGE = 'Infantil'
-
 /** What the Finder keeps a group to: the youngest child's badge among
  * `viewers`, or null with no child. */
 export function childRating(viewers: readonly Pick<Profile, 'child'>[]) {
@@ -793,6 +792,20 @@ export function finderClient(request: Request) {
     },
     async unlock(this: void, person: string, pin: string) {
       await request('desbloquear', { person, pin })
+    },
+    /** Closes on the device every PIN but the one of `person`, who comes in
+     * without a new reading of the profiles (#3672): what is behind the PIN
+     * of who leaves, her downloads too, asks it again. */
+    async closeOthers(
+      this: void,
+      profiles: readonly Pick<Profile, 'person' | 'locked'>[],
+      person: string,
+      pin?: string,
+    ) {
+      if (!profiles.some((p) => p.locked && p.person !== person)) return
+      // Kept on the device: it waits for no server, and closes them all.
+      await request('downloads', { kept: true })
+      if (pin) await request('desbloquear', { person, pin })
     },
     /** The profile accepts the Termos de reprodução of `version` (#2611). */
     async acceptPlaybackTerms(

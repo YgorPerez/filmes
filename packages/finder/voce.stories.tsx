@@ -68,7 +68,6 @@ function Voce({
           report: press,
         }}
       >
-        {choice('Trocar perfil')}
         {!television && choice('Sair do perfil')}
       </YouMenuPage>
     </ScreenFrame>

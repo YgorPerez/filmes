@@ -24,6 +24,8 @@ type Search = {
 export type BackScreen = {
   kind: string
   shelves?: boolean
+  /** Another profile on its way in (#3672). */
+  entering?: boolean
   film?: unknown
   fromSession?: unknown
   /** What opened this title: a Histórico (#2885), or another title (#2978). */
@@ -46,6 +48,9 @@ export type BackScreen = {
 export type BackStep<S> =
   /** Início: the first press warns, a second soon after closes the app. */
   | { step: 'exit' }
+  /** Quem vai assistir?: gives up the change of profile on its way. Whoever
+   * was in has left, and their PIN is due again (#3671). */
+  | { step: 'picker' }
   /** Not the app's: the picker's PIN prompt takes it, or the app closes. */
   | { step: 'system' }
   /** Her Início, the shelves she has. */
@@ -88,6 +93,7 @@ function nextStep<S extends BackScreen>(
   const show = (to: unknown): BackStep<S> => ({ step: 'show', to: to as S })
   switch (screen.kind) {
     case 'start':
+      if (screen.entering) return { step: 'picker' }
       if (screen.shelves) return { step: 'exit' }
       return shell ? { step: 'home' } : { step: 'system' }
     case 'error':

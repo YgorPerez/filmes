@@ -122,10 +122,16 @@ export function newerShelves({
   }
 
   return {
-    /** The shelves of who she picked, as the device or the server has them. */
-    async read(viewers: Profile[], chooser: Profile): Promise<ShelfData> {
+    /** The shelves of who she picked, as the device or the server has them.
+     * `asked`: only the server's, which also says whether they open for her
+     * (#3671). */
+    async read(
+      viewers: Profile[],
+      chooser: Profile,
+      asked = false,
+    ): Promise<ShelfData> {
       if (viewers.length === 1)
-        return (await kept.shelf(viewers[0].person)) ?? NOTHING
+        return (await (asked ? live : kept).shelf(viewers[0].person)) ?? NOTHING
       const [group, own] = await Promise.all([
         kept.group(people(viewers), { chooser: chooser.person }),
         // The group still has what it was recommended.

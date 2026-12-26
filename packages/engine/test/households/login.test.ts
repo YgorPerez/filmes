@@ -287,6 +287,11 @@ test('profile PIN requires a personal account with access and binds an unlock to
   const { unlock } = await f.ok(unlockProfile(deviceToken, 'iara', pin))
   const authorized = deviceToken + '.' + unlock
   await f.ok(tvShelves(authorized, 'iara'))
+  // Unlocked, she still says she has a PIN: a change to her asks it (#3674).
+  const [bruno, iara] = (await f.ok(tvProfiles(authorized))).profiles
+  expect(iara).toMatchObject({ pin: true })
+  expect(iara).not.toHaveProperty('locked')
+  expect(bruno).not.toHaveProperty('pin')
   const other = await f.ok(pairTv(CASA), {}, AS_BRUNO)
   await refuses(f.run(tvShelves(other.deviceToken + '.' + unlock, 'iara')))
   await f.ok(set('5683'), {}, AS_BRUNO)
