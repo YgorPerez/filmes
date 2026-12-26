@@ -1858,6 +1858,7 @@ await test('Without Real-Debrid the page opens the title in the app: an intent o
   const target = { film: 'tt9000102', season: 2, episode: 7 } as const
   const page = 'https://finder.temestudo.cloud/filme/tt9000102'
   assert.deepEqual(appLink(target, 'Windows', page), {
+    kind: 'app',
     label: 'Abrir no app',
     href: 'finder://play/tt9000102/2/7',
   })
@@ -2315,4 +2316,26 @@ await test('external playback refuses embedded credentials and intent fragments'
       )
     }
   }
+})
+
+await test('Para ver on the TV is of who chooses, with who watches too (#3684)', async () => {
+  const asked: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    asked.push([action, body])
+    return { films: [], total: 0, next: null }
+  })
+  await client.toWatch('ana', { ordem: 'curtos' }, '40', ['ana', 'theo'])
+  await client.toWatch('ana', {})
+  assert.deepEqual(asked, [
+    [
+      'para-ver',
+      {
+        person: 'ana',
+        attendees: ['ana', 'theo'],
+        ordem: 'curtos',
+        cursor: '40',
+      },
+    ],
+    ['para-ver', { person: 'ana' }],
+  ])
 })

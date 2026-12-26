@@ -144,7 +144,7 @@ const HomePage = memo(function HomePage({
         shelf={shelf}
         tv={device.television}
         marks={marks}
-        remove={(item) => removeContinue(app, screen, item.id)}
+        remove={(item) => void removeContinue(app, screen, item.id)}
         select={(item) => {
           setSelected(item.id)
           setScreen({ ...screen, film: item })

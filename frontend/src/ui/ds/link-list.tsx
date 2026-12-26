@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { AppLink } from './button'
+import { cx } from './cx'
 import { Icon } from './icons'
 
 // A list of places (#987): what lives under a tab, one row per screen, the name and one short line of what is there,
@@ -14,6 +15,8 @@ export interface LinkListItem {
   hint?: string
   /** At the row's right, before the chevron (a count, "falhando"). */
   aside?: ReactNode
+  /** Below 900px alone: a place the wide page opens from elsewhere. */
+  phone?: boolean
 }
 
 export function LinkList({
@@ -40,7 +43,10 @@ export function LinkList({
         {items.map((item) => (
           <li
             key={item.href}
-            className="not-first:border-t not-first:border-line"
+            className={cx(
+              'not-first:border-t not-first:border-line',
+              item.phone && 'min-[900px]:hidden',
+            )}
           >
             <LinkRow item={item} />
           </li>

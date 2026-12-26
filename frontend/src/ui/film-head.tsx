@@ -157,10 +157,12 @@ function playerDetails(
   page: FilmPage,
   viewer: NonNullable<FilmPage['viewer']>,
 ) {
-  const { ageRating, convertedRating, backdrop } = page.details
+  const { ageRating, convertedRating, backdrop, originalLanguages } =
+    page.details
   return {
     ...page,
     backdrop,
+    originalLanguages,
     ageRating: ageRating ?? convertedRating?.rating,
     score: scoreOf(viewer),
     evidence: strongestLine(viewer),

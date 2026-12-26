@@ -38,9 +38,9 @@ import { YouNotices, type YouNoticesProps } from './you-notices'
 
 const hint = 'text-body-m text-fg-2'
 
-/** A row of Você or of Ajustes, by what it opens; `preview`, her face and
- * name over Você, which open her Perfil. */
-export type MenuRow = YouRow | SettingsRow | 'preview' | 'remote' | 'connect'
+/** A row of Você or of Ajustes, by what it opens; `preview`, her Perfil: her
+ * face and name over the TV's Você, and a row of the phone's (#3686). */
+export type MenuRow = YouRow | SettingsRow | 'remote' | 'connect'
 
 type MenuRows = {
   /** What each row opens. A row with nothing to open is not drawn: Conta on
@@ -77,9 +77,10 @@ function rowsOf(
   return { shown, start: focus && rows[focus] ? focus : shown[0]?.id }
 }
 
-/** Você (#2972): her face and name, which open her Perfil, then one row for
- * each of her pages and the ways out of the profile. */
+/** Você (#2972): who is watching, then one row for each of her pages and the
+ * ways out of the profile. */
 export function YouMenuPage({
+  faces,
   name,
   avatar,
   rows,
@@ -87,9 +88,12 @@ export function YouMenuPage({
   back,
   waiting,
   notice,
+  lead,
   version,
   children,
 }: MenuRows & {
+  /** The phone's (#3686): the faces of the Casa, in the place of hers. */
+  faces?: ReactNode
   name?: string
   /** Her face over the menu (#1951): her Avatar, or her initial. */
   avatar?: ReactNode
@@ -99,12 +103,17 @@ export function YouMenuPage({
   waiting?: YouNoticesProps
   /** Over the rows: an update that waits. */
   notice?: ReactNode
+  /** Over the rows on the phone, under what waits: Para ver (#3684). */
+  lead?: ReactNode
   /** The running version, beside Sobre o Finder (#2945). */
   version?: string
   /** The phone's Sair do perfil: an action, not a page. */
   children?: ReactNode
 }) {
-  const { shown, start } = rowsOf(APP_ROWS, { rows, focus })
+  const { shown, start } = rowsOf(
+    faces ? APP_ROWS : APP_ROWS.filter(({ id }) => id !== 'preview'),
+    { rows, focus },
+  )
   const first = useRef<ViewNode>(null)
   // With something waiting the TV opens on it: on the first row, the page
   // could scroll past it. One that comes later does not take the remote.
@@ -116,7 +125,9 @@ export function YouMenuPage({
   return (
     <>
       {back && <BackLink label="Início" preferred={!start} onPress={back} />}
-      {rows.preview ? (
+      {faces ? (
+        <View className="gap-4">{faces}</View>
+      ) : rows.preview ? (
         <Button
           ref={start === 'preview' ? first : undefined}
           variant="quiet"
@@ -146,6 +157,7 @@ export function YouMenuPage({
           <YouNotices {...waiting} opens={opens} top={!focus} start={first} />
         )}
         {notice}
+        {lead}
         <RowGroup>
           {shown.map(({ id, label: words, open }) => (
             <ListRow

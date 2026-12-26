@@ -1,8 +1,14 @@
 // What a play sends to the player, for the pages that start one.
 import { client, device, request } from './app-device'
-import { type ShelfScreen } from './app-screens'
+import {
+  nextVisit,
+  type Menu,
+  type Screen,
+  type ShelfScreen,
+  type ToWatchScreen,
+} from './app-screens'
 import { newerHome } from './app-shelves'
-import { discoveryViewers, type Episode } from './client'
+import { discoveryViewers, type Episode, type ShelfData } from './client'
 import {
   playbackChooser,
   playbackDetails,
@@ -10,10 +16,11 @@ import {
   viewingFromTv,
   type targetViewing,
 } from './handoff'
-import { withoutContinue } from './home'
+import { returnToShelf, withoutContinue } from './home'
 import type { TvTitle } from './live'
 import { REMOVE_CONTINUE } from './remove-continue'
 import { toast } from './toast'
+import type { ToWatchCard } from './to-watch'
 import { type Pages } from './use-app'
 
 /** What a Casa an admin has not let play shows in place of the play action (#2610). */
@@ -31,6 +38,40 @@ export function showViewing(
   else if (!opened.notice) toast('Não foi possível encontrar esse episódio.')
 }
 
+/** Para ver, or the Você with its row, over other shelves: Início's, and
+ * those of the Você that opened it. */
+export function withShelf<S extends ToWatchScreen | Menu>(
+  screen: S,
+  shelf: ShelfData,
+): S {
+  const { back } = screen
+  const menu = screen.kind === 'toWatch' ? screen.menu : undefined
+  return {
+    ...screen,
+    back: back && { ...back, shelf },
+    ...(menu && { menu: withShelf(menu, shelf) }),
+  }
+}
+
+/** The screen once `film` is out of the Continuar assistindo of `person`. */
+function removedFrom(
+  current: Screen,
+  person: string,
+  film: string,
+  leave: boolean,
+): Screen {
+  if (current.kind === 'toWatch' && current.back.chooser.person === person)
+    return withShelf(current, withoutContinue(current.back.shelf, film))
+  if (current.kind !== 'shelf' || current.chooser.person !== person)
+    return current
+  const shelf = withoutContinue(current.shelf, film)
+  const { from } = current
+  // Its page opened from Para ver goes back to it (#3684).
+  if (leave && (from?.kind === 'toWatch' || from?.kind === 'menu'))
+    return { ...withShelf(from, shelf), visit: nextVisit() }
+  return { ...current, ...(leave && { film: undefined }), shelf }
+}
+
 /** Ver aqui (#3767): what the TV plays goes on in this phone's player. The TV
  * plays on when it does not open. */
 export const showFromTv = (
@@ -46,34 +87,63 @@ export const showFromTv = (
     () => toast('Não foi possível abrir aqui. O título continua na TV.'),
   )
 
-/** Who watches from a shelf screen, its films and the play of one of them. */
 /** Remover de Continuar assistindo, from a card or the title's page, for the
- * one who chooses. `leave` closes that page once the title is out. */
+ * one who chooses, and whether it is out. `leave` closes that page then. */
 export function removeContinue(
   { setScreen }: Pick<Pages['home'], 'setScreen'>,
   shell: ShelfScreen,
   film: string,
   leave = false,
-) {
-  const { chooser } = shell
-  request('remover', { person: chooser.person, film }).then(
+): Promise<boolean> {
+  const { person } = shell.chooser
+  return request('remover', { person, film }).then(
     () => {
-      setScreen((current) =>
-        current.kind === 'shelf' && current.chooser.person === chooser.person
-          ? {
-              ...current,
-              ...(leave && { film: undefined }),
-              shelf: withoutContinue(current.shelf, film),
-            }
-          : current,
-      )
+      setScreen((current) => removedFrom(current, person, film, leave))
       // The TV's shelves for her next visit still had it (#3422).
       if (device.television) void newerHome.renew(shell, true)
+      return true
     },
-    () => toast(REMOVE_CONTINUE.failed),
+    () => {
+      toast(REMOVE_CONTINUE.failed)
+      return false
+    },
   )
 }
 
+/** What a press on a card of Para ver does (#3684), on its page and in the
+ * row of it in Você: it resumes a started title and opens the page of any
+ * other. One she started in another Casa opens its page too, since only that
+ * Casa has where she stopped. `from`: where Back returns to. */
+export function toWatchPress(
+  app: Pick<Pages['you'], 'household' | 'playback' | 'setScreen' | 'watch'>,
+  back: ShelfScreen,
+  from: NonNullable<ShelfScreen['from']>,
+) {
+  const shell = returnToShelf(back)
+  const { attendees, view } = shelfPlay({ ...app, marks: undefined }, shell)
+  const resumes = (card: ToWatchCard) =>
+    !!card.started && card.household === app.household
+  const plays = shell.playback !== false
+  const open = (film: ToWatchCard) => app.setScreen({ ...shell, film, from })
+  const play = (film: ToWatchCard) => {
+    const { episode } = resumes(film) ? film : {}
+    if (!plays) return open(film)
+    if (!episode) return view(film.id, undefined, attendees, film)
+    const { season, number } = episode
+    // The player asks for an episode by its numbers: her page has the others.
+    if (season === null || number === null) return open(film)
+    return view(film.id, { ...episode, season, number }, attendees, film)
+  }
+  return {
+    /** Whether she stopped it in this Casa. */
+    resumes,
+    open,
+    play,
+    press: (film: ToWatchCard) => (resumes(film) ? play : open)(film),
+  }
+}
+
+/** Who watches from a shelf screen, its films and the play of one of them. */
 export function shelfPlay(
   {
     marks,

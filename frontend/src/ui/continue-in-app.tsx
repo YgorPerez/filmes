@@ -9,7 +9,7 @@ import { buttonClass } from './ds/button-class'
 import { ApkLink, useStableApk } from './finder-apk'
 
 /** Instalar o Finder, only while the stable APK is there to download. */
-function InstallFinder() {
+export function InstallFinder() {
   const { data: ready } = useStableApk()
   if (!ready) return null
   return <ApkLink>Instalar o Finder</ApkLink>
@@ -18,7 +18,7 @@ function InstallFinder() {
 /** Abrir no Finder and Instalar o Finder, when the browser's options ran
  * out (#2577). With continueInApp, her place is held first (#2571); this page
  * stays if the app does not open. */
-export function OpenInFinder({
+function OpenInFinder({
   href,
   label,
   continueInApp,

@@ -610,7 +610,7 @@ test("TV: a child's Retrospectiva says nothing of a first and last title over he
   expect(JSON.stringify(story)).not.toMatch(/tt9000104|As Horas Lentas/)
 })
 
-test('Meu perfil and Reprodução open in a profile of the Casa, and its PIN does not (#3671)', async () => {
+test('Editar perfil and Reprodução open in a profile of the Casa, and its PIN does not (#3671)', async () => {
   const { api, partial, complete, engine } = await protectedPair(useFixture())
   const ask = (token: string, person: string, body: object) =>
     api('meu-perfil', token, { person, ...body })

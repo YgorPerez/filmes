@@ -209,6 +209,20 @@ export class DebridFailure extends Failure {
   }
 }
 
+/** How it failed, in fixed words, for the log: the service's own code says more
+ * than its status. */
+export function debridKind(error: DebridFailure) {
+  const how = error.diagnostic?.split('/').at(-1)
+  if (how === 'timeout' || how === 'malformed' || how === 'unsafe') return how
+  if (how === 'transport') return 'unreachable'
+  if (error.upstreamStatus === undefined) return 'failed'
+  const code = error.upstreamCode
+  return (
+    `status ${error.upstreamStatus}` +
+    (code === undefined ? '' : ` code ${code}`)
+  )
+}
+
 /** What a `Retry-After` header asks for: seconds, or a date. */
 export function retryAfter({ headers }: Response) {
   const asked = headers.get('retry-after')?.trim()

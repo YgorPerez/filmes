@@ -12,11 +12,17 @@ import java.util.TreeSet
  * and its end, where its index is, are read once when it opens: a long play would push them out, and
  * without them its next play has to wait for the torrent.
  */
-internal class EdgesLast(private val capacity: Long) : CacheEvictor {
+internal class EdgesLast(private var capacity: Long) : CacheEvictor {
     private val oldest = compareBy<CacheSpan> { it.lastTouchTimestamp }.thenComparing { a, b -> a.compareTo(b) }
     private val middle = TreeSet(oldest)
     private val edges = TreeSet(oldest)
     private var size = 0L
+
+    /** Lowers the limit of a [cache] in use. The cache calls the rest of this class under its own lock. */
+    fun shrink(cache: Cache, bytes: Long) = synchronized(cache) {
+        capacity = bytes
+        makeRoom(cache, 0)
+    }
 
     override fun requiresCacheSpanTouches() = true
     override fun onCacheInitialized() = Unit

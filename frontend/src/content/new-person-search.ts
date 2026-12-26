@@ -1,7 +1,7 @@
 import { within } from './form-fields'
 
 // A page with the "Acrescentar Pessoa" form: what it reads from its query. The route's `validateSearch` reads this, so it loads on every page
-// (AGENTS.md, "Peso do JavaScript"): keep forms, their parsers and server functions out of here.
+// (docs/agents/frontend.md): keep forms, their parsers and server functions out of here.
 
 /** Why not, in `?erro=`. */
 const PERSON_CREATE_REFUSALS = [

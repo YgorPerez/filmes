@@ -72,8 +72,10 @@ export default defineConfig({
     ],
     categories: { correctness: 'error' },
     options: {
-      typeAware: true,
-      typeCheck: true,
+      // The commit hook turns them off (`scripts/pre-commit.ts`): with types,
+      // three files take 10 s.
+      typeAware: process.env['FILMES_LINT_TYPES'] !== '0',
+      typeCheck: process.env['FILMES_LINT_TYPES'] !== '0',
       denyWarnings: true,
       // A suppression that no longer suppresses anything fails lint.
       reportUnusedDisableDirectives: 'deny',

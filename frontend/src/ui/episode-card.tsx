@@ -14,8 +14,8 @@ import type { Preview } from './season-previews'
 // series' page, in its sheet and in the Casa's `/perfis`: the picture as wide
 // as the column, and under it the name, the facts, two lines of the synopsis.
 // Play turns the picture into the player, in its place and at its size, so
-// nothing around it moves; what fails is said there too (`FilmPlayer`'s
-// `still`). What is said once it plays goes on lines the card already has,
+// nothing around it moves; what fails is said there too
+// (`player-failure.tsx`). What is said once it plays goes on lines the card already has,
 // and everything else she may do is behind the ⋯ (`episode-menu.tsx`).
 
 /** On a desktop's page the words stand beside the picture, so more than one
@@ -26,7 +26,7 @@ const BESIDE =
 /** No wider than the player goes (`fit` in `finder-player.tsx`), so the
  * picture and the video that takes its place are one size on a low window. */
 const CARD =
-  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] in-[dialog[data-size=page]]:[--player-room:calc(6rem+var(--tabs-room,0px))] w-full max-w-[calc((100dvh-var(--player-room)-var(--bar-room,1rem))*16/9)] outline-none'
+  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] in-[dialog[data-size=page]]:[--player-room:calc(6rem+var(--tabs-room,0px))] w-full max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] outline-none'
 
 /** Off screen it keeps its place, and the browser does not lay it out. The room
  * around it is for the focus rings, which its box would cut. */

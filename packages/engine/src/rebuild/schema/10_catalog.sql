@@ -139,6 +139,14 @@ CREATE TABLE episodios (
 );
 CREATE INDEX episodios_por_serie ON episodios(serie_id, temporada, numero);
 
+-- O nome de cada episódio lido do TMDB (#3790): em português, senão em inglês;
+-- '' quando ele não tem nenhum. Sem linha, a temporada ainda não foi lida. O
+-- `rebuild` a deixa vazia, e o app a preenche do cache das fontes.
+CREATE TABLE nomes_de_episodios (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id),
+    titulo      TEXT NOT NULL
+) WITHOUT ROWID;
+
 -- A Galeria em ordem de título (#554): a chave da busca (search_key, sem
 -- acento nem caixa), que a etapa 22_chaves_de_titulo preenche depois de
 -- carregar os filmes, com o id para desempatar.

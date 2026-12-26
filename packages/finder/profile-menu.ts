@@ -1,6 +1,7 @@
 // The menu of the face (#3671): whose profile is open, the faces of the Casa
 // and what comes after them. The words, the order and what a tap does, the
-// same on the phone, the TV and the site; each draws it in its own shape.
+// same on the phone, the TV and the site; each draws it in its own shape, and
+// the phone draws it on Você (#3686).
 
 import { listed } from './words.ts'
 
@@ -30,8 +31,6 @@ export const MENU_ROWS = {
   },
 } as const
 
-export const CONNECT_ROW = MENU_ROWS.connect
-
 export type ProfileMenuRow = keyof typeof MENU_ROWS
 
 /** What the face does, under her name in the TV's open menu. */
@@ -59,6 +58,10 @@ export const menuTitle = (
   return `${names(viewers)} ${viewers.length > 1 ? 'estão assistindo' : 'está assistindo'}`
 }
 
+/** The title of Você, where the faces are on the phone (#3686). */
+export const pageTitle = (viewers: readonly unknown[], casa = true) =>
+  casa || viewers.length ? 'Quem está assistindo' : NO_NAME
+
 /** What the menu shows. `profiles` in the order of "Quem vai assistir?", so
  * each face keeps its place; none on the site's picker. `casa`: she is in
  * one. */
@@ -80,6 +83,8 @@ export function profileMenu<P extends Face>({
     rows: rowsOf(profiles.length, casa),
   }
 }
+
+export type ProfileMenuView<P extends Face> = ReturnType<typeof profileMenu<P>>
 
 function rowsOf(faces: number, casa: boolean) {
   if (!casa) return [MENU_ROWS.create, MENU_ROWS.connect]

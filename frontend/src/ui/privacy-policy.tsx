@@ -143,9 +143,9 @@ function InTheHousehold() {
         você ao PIN.
       </p>
       <p>
-        <strong>Um PIN fecha o seu perfil.</strong> Você o cria em Meu perfil, e
-        o Finder o pede a cada troca para o seu perfil. Num perfil sem conta,
-        quem cuida dele cria o PIN. Sem PIN, o perfil abre num toque, e o
+        <strong>Um PIN fecha o seu perfil.</strong> Você o cria em Editar
+        perfil, e o Finder o pede a cada troca para o seu perfil. Num perfil sem
+        conta, quem cuida dele cria o PIN. Sem PIN, o perfil abre num toque, e o
         navegador ou o celular pode reabrir direto nele. O PIN tem limites:
       </p>
       <List>

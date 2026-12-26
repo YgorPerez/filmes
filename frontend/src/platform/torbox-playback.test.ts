@@ -48,8 +48,8 @@ test.each([
 
 test('what TorBox has cached goes as what a Real-Debrid account holds, ahead of what cannot open', async () => {
   const { box, device } = await casa(useFixture(), [
-    ['a', { name: 'Filme 2160p', filename: 'a.2160p.mkv' }],
-    ['b', { name: 'Filme 720p', filename: 'b.720p.mkv', cached: true }],
+    ['a', { name: 'Filme Dublado 2160p', filename: 'a.2160p.mkv' }],
+    ['b', { name: 'Filme Dublado 720p', filename: 'b.720p.mkv', cached: true }],
     ['c', { cached: true }],
     ['d', {}],
   ])
@@ -198,8 +198,11 @@ test('on the website a file only a converter could open goes behind the ones tha
 
 test('a file known to play by itself leads only while TorBox has it cached', async () => {
   const files = (cached: boolean): [string, TorBoxFile][] => [
-    ['a', { cached, name: 'Filme 720p', filename: 'a.720p.mkv' }],
-    ['b', { cached: true, name: 'Filme 1080p', filename: 'b.1080p.mp4' }],
+    ['a', { cached, name: 'Filme Dublado 720p', filename: 'a.720p.mkv' }],
+    [
+      'b',
+      { cached: true, name: 'Filme Dublado 1080p', filename: 'b.1080p.mp4' },
+    ],
   ]
   recordTracks(idOf('a'), {
     source: 'header',
@@ -424,9 +427,9 @@ const preparing = (letter: string) => ({
 
 test('without a cached file, TorBox fetches the best one, once, and it plays when it is there', async () => {
   const files: [string, TorBoxFile][] = [
-    ['a', { name: 'Filme 720p', filename: 'a.720p.mkv' }],
+    ['a', { name: 'Filme Dublado 720p', filename: 'a.720p.mkv' }],
     ['b', {}],
-    ['c', { name: 'Filme 480p', filename: 'c.480p.mkv' }],
+    ['c', { name: 'Filme Dublado 480p', filename: 'c.480p.mkv' }],
   ]
   const { box, device, site } = await casa(useFixture(), files)
   // Nothing after it is tried: TorBox would fetch that one too.
@@ -492,7 +495,7 @@ test('a torrent that waits in the queue of TorBox is being prepared too', async 
 test('a file TorBox gave up on, or that is too large for the plan, gives way to the next', async () => {
   const { box, device } = await casa(useFixture(), [
     ['a', {}],
-    ['b', { name: 'Filme 720p', filename: 'b.720p.mkv' }],
+    ['b', { name: 'Filme Dublado 720p', filename: 'b.720p.mkv' }],
   ])
   const next = {
     status: 202,
@@ -549,8 +552,11 @@ test('through the Chave do Finder nothing is fetched: the next cached file plays
   const { box, device } = await casa(
     useFixture(),
     [
-      ['a', { name: 'Filme 2160p', filename: 'a.2160p.mkv' }],
-      ['b', { name: 'Filme 720p', filename: 'b.720p.mkv', cached: true }],
+      ['a', { name: 'Filme Dublado 2160p', filename: 'a.2160p.mkv' }],
+      [
+        'b',
+        { name: 'Filme Dublado 720p', filename: 'b.720p.mkv', cached: true },
+      ],
     ],
     true,
   )
@@ -589,7 +595,7 @@ test('her last file is not fetched while a cached one plays, and is when none do
   const files: [string, TorBoxFile][] = [
     ['a', {}],
     ['b', { cached: true }],
-    ['c', { name: 'Filme 720p', filename: 'c.720p.mkv' }],
+    ['c', { name: 'Filme Dublado 720p', filename: 'c.720p.mkv' }],
   ]
   const { box, device } = await casa(useFixture(), files)
   const last = { ...stepped, preferredFile: idOf('c') }

@@ -208,6 +208,43 @@
       ]
     },
     {
+      "name": "a quality whose best source names no language is not called only in English, though the next one is",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": []
+        },
+        {
+          "next": 2,
+          "resolution": 2160,
+          "audio": ["en"]
+        },
+        {
+          "next": 3,
+          "resolution": 1080,
+          "audio": ["en"]
+        }
+      ],
+      "ceiling": 2160,
+      "languages": ["original"],
+      "original": ["de"],
+      "lines": [
+        {
+          "label": "Automática"
+        },
+        {
+          "quality": 2160,
+          "label": "4K"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p",
+          "note": "só em inglês"
+        }
+      ]
+    },
+    {
       "name": "a language nobody named is not called another one",
       "details": [
         {

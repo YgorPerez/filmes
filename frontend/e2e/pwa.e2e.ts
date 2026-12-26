@@ -9,6 +9,7 @@ import type { Page } from '@playwright/test'
 import {
   expect,
   test,
+  expectYouOf,
   loginAsBruno,
   offlineEdits,
   tab,
@@ -227,7 +228,7 @@ test('a verified tab can read its saved page but a cold tab cannot', async ({
   await tab(page, 'Você').click()
   await expect(page).toHaveURL(/\/voce$/)
   await saved(page)
-  await expect(page.locator('h1')).toContainText('Bruno')
+  await expectYouOf(page, 'Bruno')
   const response = await page.goto('/filme/tt9000601')
   expect(response?.headers()['cache-control']).toContain('no-store')
   await saved(page)

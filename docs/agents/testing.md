@@ -1,0 +1,53 @@
+# Testes e CI
+
+Leia antes de escrever ou mudar um teste, de mexer no CI e quando um check do PR falha. O que rodar na máquina está em "Verificar" do `AGENTS.md`.
+
+## Regras de teste
+
+- **Teto de tempo por arquivo.** Um arquivo de teste fora de `.github/test-ceiling.json` tem 20 s, e um listado tem o tempo dele; todo teto tem 10% de folga, e o verificador roda de novo, sozinhos, só os arquivos acima dele: reprova apenas o que estourar nas duas vezes. Decisão do Dono de 2026-12-09 (#1190, mapa #1189; teto padrão elevado para 20 s em #1780).
+- Teste o comportamento, não a fiação. Um teste que precisa de timer ou sleep para passar está errado.
+- Uma regra do motor se prova no teste do motor. O teste de `frontend/src/platform/` prova o que a plataforma faz (cookie, cabeçalho, redirect, limite, cache, a recusa de cada erro) e leva um teste por caminho até o motor: a operação certa, com o Dono certo. Decisão do Dono de 2026-12-09 (#1195, mapa #1189).
+- Uma supressão nova (`oxlint-disable`, `@ts-expect-error`) leva o motivo no mesmo comentário; sem ele, reprova. Prefira consertar: o código não tem nenhuma. Decisão do Dono de 2026-12-22 (#3000).
+- **Um store num PR.** As suítes do motor e do MCP são dois projetos do Vitest, um por `DataStore`. O `sqlite`, o store da produção, roda a suíte inteira. O `git` roda só os testes do próprio store, listados em `GIT_STORE_TESTS` no `packages/engine/vite.config.ts`: a costura do `DataStore`, o store em git, o `data:import` e o `data:export`, o export da noite e o que só o git faz (`test/data/git-folder.test.ts`); no MCP, nenhum. Um teste novo sobre a pasta ou o repositório do filmes-dados vai para um arquivo dessa lista; todo o resto roda só no `sqlite`. `FILMES_TEST_STORES=all pnpm test` roda os dois projetos inteiros, como antes, e é o que a suíte da noite usa. Decisão do Dono de 2026-12-09 (#1191, mapa #1189).
+- **Testes só pelas costuras.** Motor: `useFixture()` (`packages/engine/test/fixture.ts`) dá uma cópia da fixture já construída e roda as operações públicas por `makeEngine`, a mesma borda do app e do MCP; nada de importar o interno de uma área. MCP: cliente do SDK sobre `InMemoryTransport`, com o motor de verdade (`packages/mcp-server/test/connect.ts`). Nenhum teste usa rede.
+- **Saída do motor.** Verifique o comportamento por `makeEngine` com a fixture, usando exemplos curtos de ordem, Evidência e Força. Ao mexer no cálculo do `fato_id`, confira os IDs conhecidos e a estabilidade entre reconstruções (#1748).
+- **Fixture.** `tests/fixture/catalogo/<tabela>.csv` vai direto para a tabela de mesmo nome; coluna `fato_id` ausente é calculada do conteúdo da linha. O `LEIAME.md` da fixture diz quem deu Nota a quê; acrescente filmes com IDs novos em vez de mudar os existentes.
+
+## Histórias e e2e
+
+Uma primitiva nova em `frontend/src/ui/ds/` leva uma história no mesmo PR (`frontend/lint/stories.ts`). A história recebe os dados por props: de `@filmes/engine` e `#/platform/*` ela só importa tipos. O CI roda as histórias no job `stories`.
+
+O e2e do app (Playwright) faz o build, sobe o app com um Google falso (`frontend/e2e/fake-google.ts`) e as Pessoas da fixture; o CI o divide com o `--shard` do Playwright, cada parte com o build dela: dez depois do merge, com os pesos do `pr.yml`, e três à noite. O projeto `mobile` roda só os testes com a tag `@layout` (`test('…', { tag: '@layout' }, …)`): os que dependem do layout do celular (as abas embaixo, uma folha, uma barra presa, o swipe, uma captura a 390). `E2E_ALL_MOBILE=1` roda o celular em todo teste. Um teste sem a tag que grava num dado que os dois projetos dividem continua com o `test.skip` de um projeto só, sempre o `desktop`. Decisão do Dono de 2026-12-09 (#1193, mapa #1189).
+
+O servidor de cada arquivo de e2e sobe com o primeiro teste dele e fica no máximo um por worker (`frontend/e2e/run.ts`); as portas são escolhidas na hora. Fora do CI, o e2e, as histórias e o Vitest tiram o número de workers dos núcleos e da memória livres no começo (`scripts/local-workers.ts`). Nada sobrevive à execução, nem com SIGKILL: um processo que um teste ou um script sobe recebe `--import` do `frontend/e2e/end-with-parent.ts` e um stdin em `pipe`, e a execução cai com o comando que a chamou (`scripts/end-with-runner.ts`). Decisão do Dono de 2026-12-22 (#2886).
+
+## O CI
+
+Precisa de pnpm e Node 24, que roda `.ts` direto, sem build. O CI roda em três momentos:
+
+- **No PR** (`.github/workflows/pr.yml`), para o `master` ou um `spec/*`: só o que o diff afeta, pelo plano de `scripts/affected.ts`: o Vitest `--changed` nas pastas que o plano escolhe (tudo, quando o diff mexe no lockfile, num config ou no CI), as histórias, o build com o limite de peso, formato, lint, tipos e o code health contra a base. Os três testes lentos do motor (`SLOW_ENGINE_TESTS`) só rodam quando o diff mexe no que eles provam. Num PR para um `spec/*`, as histórias, o build e o code health ficam para o PR do spec no `master` (#3863). **O PR não roda e2e.** Decisão do Dono de 2026-12-22 (#3001).
+- **Depois do merge no `master`** (`.github/workflows/master.yml`): a suíte inteira, com o e2e, em paralelo com o deploy e sem segurá-lo. Um merge novo cancela a execução anterior. Uma falha de verdade abre a issue `master-red` com os PRs suspeitos, e o site fica como está até o conserto. Quem fez o merge acompanha essa execução e conserta o que quebrou. Decisão do Dono de 2026-12-22 (#3001).
+- **Toda noite** (`.github/workflows/nightly.yml`): a suíte inteira e completa (`FILMES_TEST_STORES=all`, `E2E_ALL_MOBILE=1` e os três testes lentos do motor) no `master` e em cada `spec/*` ainda não mesclado nele. Uma noite vermelha abre uma issue com o label `nightly`, ou comenta na que está aberta, com o ramo, os jobs que falharam e o link da execução; a primeira noite verde a fecha (`.github/scripts/nightly-issue.ts`). Um ramo que não mudou desde a última noite verde dele fica de fora (`.github/scripts/nightly-branches.ts`). Decisão do Dono de 2026-12-09 (#1192, mapa #1189); a noite sem novidade, de 2026-12-24.
+
+**Não rode a suíte completa à mão antes de um merge, nem peça ao Dono para rodar.** O merge espera só os checks do PR. O `master.yml` roda o e2e depois do merge, e a suíte da noite cobre o dia em que os merges o cancelaram. `gh workflow run nightly.yml --ref <ramo> -f branch=<ramo>` é só para quando o Dono pedir. Decisão do Dono de 2026-12-24.
+
+**O app Android no CI** (`.github/workflows/finder.yml`): os testes em TypeScript rodam em todo PR que mexe no app; o APK e os testes em Kotlin, só quando muda o que o APK compila ou carrega (a versão de runtime, `packages/finder/fingerprint.config.cjs`) ou o que os testes em Kotlin leem. Um push num `spec/*` não o roda: o PR do ramo já roda. Decisão do Dono de 2026-12-24. As telas antes e depois só são capturadas num PR com o label `screens` (`screens.yml`, #3863).
+
+**Teste que falha no CI.** Com até 5 falhas, o `.github/scripts/run-tests.ts` roda cada uma de novo sozinha, até 2 vezes. A que passa é instável, e a que também falha na base não é do PR: as duas ganham uma issue própria (`flaky` ou `broken-on-base`, com `urgent` na terceira vez em 7 dias) e não seguram o merge. Um teste instável num arquivo que o PR muda segura: conserte-o no próprio PR. Consertar é achar a causa; aumentar o tempo, pôr um sleep ou pular o teste não conta. O resumo de cada job diz o veredito de cada teste, e o artefato `e2e-failures-*` traz as capturas e os traces. Decisão do Dono de 2026-12-22 (#2999).
+
+**Code health.** O fallow e o React Doctor só reprovam o que o PR piorou em relação à base (`scripts/check-code-health.ts`), e não há exceção: conserte o que piorou. O CI conserta formato e lint e commita no ramo do PR, então puxe o ramo antes do próximo push. Um comentário único no PR diz o que piorou, quanto o código cresceu (só aviso, `scripts/code-size.ts`) e o veredito de cada teste que falhou. Decisão do Dono de 2026-12-22 (#3000).
+
+## Ganchos e comandos
+
+Os ganchos entram com `node scripts/install-hooks.ts`, uma vez por clone. O de commit (`scripts/pre-commit.ts`) conserta formato e lint dos arquivos do commit, sem tipos, e para se um deles também tem mudança fora do commit. O de push confere as supressões e a proteção do `master` e, quando o `.git/config` do clone os define, recusa commits com e-mail de um domínio em `filmes.refusedEmailDomain` e, no `origin`, commits e tags que descendem de um `filmes.refusedRoot`. O script de instalação diz como definir os dois. Os testes ficam no CI.
+
+```sh
+pnpm install      # uma vez: o workspace inteiro, e o patch do @effect/tsgo no prepare
+pnpm check        # formato e lint (Oxfmt, Oxlint com tipos), tipos, testes, fallow e React Doctor
+pnpm check:static # só formato, lint e tipos (`vp check`), um por vez na máquina: use este, nunca `vp check` direto
+pnpm typecheck    # só os tipos, também em vez: num pacote, `pnpm --filter <pacote> typecheck`, nunca `tsc` direto
+pnpm --filter frontend e2e   # o app no Chrome da máquina
+pnpm test:stories # cada história do Storybook no Chrome, no celular e no desktop
+pnpm storybook    # o Storybook na porta 6006
+pnpm dev          # o app em desenvolvimento, com o TanStack Devtools (o que o Query e o Router guardam) na aba da borda direita; o build o recusa
+```

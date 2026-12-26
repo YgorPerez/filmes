@@ -11,12 +11,15 @@ import {
   type ShelfScreen,
   type Shortcut,
 } from './app-screens'
-import { connectCasa, inNoCasa } from './own-face'
+import { connectCasa, inNoCasa } from './no-casa'
 import { PersonalArea } from './personal-screens'
 import { reportsOf } from './reports-screen'
 import { SettingsPage, type MenuRow } from './settings-screens'
 import { toast } from './toast'
+import { YouToWatch } from './to-watch-screen'
 import { type Pages } from './use-app'
+import { menuSource } from './watching'
+import { YouFaces } from './you-faces'
 
 type MenuProps = { screen: Menu }
 
@@ -68,25 +71,65 @@ const PinPage = memo(function PinPage({
   )
 })
 
-/** Her Perfil, her pages and Ajustes. */
+/** Who is watching, her pages and Ajustes. */
 const YouPage = memo(function YouPage({
   back,
+  changeTo,
   downloadsFrom,
+  household,
   notices,
   openHousehold,
+  playback,
+  profileSettings,
   report,
   scanQr,
   screen,
   setScreen,
   shortcut,
   switchProfile,
+  verifiedPerson,
   waiting,
+  watch,
+  watchTogether,
 }: Pages['you'] & MenuProps) {
   const { back: shelf, home } = screen
   const from = (focus: MenuRow) => ({ ...screen, focus })
   const to = (kind: Shortcut) => () => shortcut(screen, kind)
+  const edit = home.id
+    ? () => profileSettings(from('profile'), 'profile')
+    : undefined
+  // On the TV they are in the menu of her face (#3673).
+  const faces = shelf && !device.television && (
+    <YouFaces
+      {...menuSource(shelf, () => home, {
+        changeTo,
+        openHousehold,
+        switchProfile,
+        watchTogether,
+      })}
+      origin={device.origin}
+      edit={edit}
+    />
+  )
   return (
     <YouMenu
+      faces={faces}
+      lead={
+        shelf &&
+        !device.television && (
+          <YouToWatch
+            // Another profile's row starts over.
+            key={shelf.chooser.person}
+            household={household}
+            playback={playback}
+            screen={screen}
+            setScreen={setScreen}
+            shelf={shelf}
+            verifiedPerson={verifiedPerson}
+            watch={watch}
+          />
+        )
+      }
       name={shelf?.chooser.name}
       avatar={
         shelf && (
@@ -120,6 +163,8 @@ const YouPage = memo(function YouPage({
           : undefined
       }
       rows={{
+        // Beside the faces, where they are.
+        profile: faces ? undefined : edit,
         ...(shelf && {
           preview: to('preview'),
           taste: to('taste'),
@@ -150,7 +195,6 @@ const YouPage = memo(function YouPage({
         report: () => report(),
       }}
     >
-      {/* Changing profile is in the menu of her face (#3672, #3673). */}
       {shelf &&
         !device.television &&
         way('Sair do perfil', () => {
@@ -188,7 +232,6 @@ const YouSettingsPage = memo(function YouSettingsPage({
       back={back}
       rows={{
         ...(home.id && {
-          profile: () => profileSettings(from('profile'), 'profile'),
           playback: () => profileSettings(from('playback'), 'playback'),
         }),
         device: () => setScreen({ kind: 'device', home, menu: from('device') }),
@@ -233,6 +276,7 @@ export const PersonalPage = memo(function PersonalPage({
   open,
   openPlace,
   openTitleFrom,
+  posterSize,
   screen,
   verifiedPerson,
 }: Pages['personal'] & {
@@ -273,6 +317,15 @@ export const PersonalPage = memo(function PersonalPage({
       })}
       {...(inNoCasa(screen) && {
         connect: connectCasa(open, screen.back),
+        toWatch: {
+          posterSize,
+          title: ({ id, kind }) =>
+            openPlace({
+              page: 'site',
+              path: (kind === 'show' ? '/serie/' : '/filme/') + id,
+            }),
+          explore: () => openPlace({ page: 'site', path: '/explorar' }),
+        },
       })}
       account={reads}
       listen={own ? pages.listen : openedEvents}

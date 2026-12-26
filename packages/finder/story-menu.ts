@@ -54,7 +54,7 @@ export const menuOver =
       )
         throw new Error('Under the menu: ' + piece.textContent)
     const names = items.map((item) => item.ariaLabel?.split(',')[0]).join(', ')
-    if (names !== 'Início, Explorar, Sessões, Buscar, Você')
+    if (names !== 'Início, Explorar, Para ver, Sessões, Buscar, Você')
       throw new Error('A screen reader hears ' + names)
     // react-native-web drops `accessibilityState`: the ground tells.
     const here = items.filter(
@@ -69,7 +69,7 @@ export const menuOver =
     await until('page at rest', () => still === (still = places()))
     await focus(here[0]!)
     await until('open menu', () => box(menu).width === 240)
-    if (!menu.textContent?.includes('InícioExplorarSessõesBuscarVocê'))
+    if (!menu.textContent?.includes('InícioExplorarPara verSessõesBuscarVocê'))
       throw new Error('The open menu says ' + menu.textContent)
     if (places() !== still) throw new Error('The page moved under the menu')
     here[0]!.blur()

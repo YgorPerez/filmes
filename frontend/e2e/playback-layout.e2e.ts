@@ -5,6 +5,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 import {
+  expectApart,
   holdResolver,
   keepPositionsInPage,
   openPlayerPanel,
@@ -63,6 +64,7 @@ test(
       const box = (await control.boundingBox())!
       expect(button.y + button.height).toBeLessThanOrEqual(box.y)
     }
+    await expectApart(video.locator('..'))
     await skip.click()
   },
 )
@@ -131,10 +133,10 @@ async function expectOtherEpisode(page: Page, video: Locator) {
   await expect(page.locator('video')).toHaveCount(1)
   expect(await pictureAt(next)).toEqual(top)
 
-  // Its own place closes it.
+  // Its own place closes it, as the × on the picture does.
   const other = page.locator('[id="tt9050733"]')
   const at = (await other.boundingBox())!
-  await other.getByRole('button', { name: 'Fechar o player' }).click()
+  await other.getByText('Fechar o player', { exact: true }).click()
   await expect(page.locator('video')).toHaveCount(0)
   await expect(
     other.getByRole('button', { name: /^Reproduzir T2E1\b/ }),
@@ -232,6 +234,9 @@ test(
           li.querySelector('h3')!.getBoundingClientRect().top - at.top,
           at.height,
           li.closest('ul')!.getBoundingClientRect().height,
+          // Its place in the page: the player's stylesheet took the bar over
+          // it out of the page once (#3753).
+          at.top + scrollY,
         ].map(Math.round)
       })
     const before = await around()
@@ -607,6 +612,15 @@ test('an episode of a giant Temporada plays on while she looks at another range'
   await expect(video).not.toHaveAttribute('data-sought')
 })
 
+/** Episódios is a row of Opções (#3780). */
+async function openEpisodes(page: Page) {
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Opções' })
+    .getByRole('button', { name: 'Episódios', exact: true })
+    .click()
+}
+
 test('the episode menu keeps touch targets and returns focus after browsing seasons @layout', async ({
   page,
 }, info) => {
@@ -617,8 +631,8 @@ test('the episode menu keeps touch targets and returns focus after browsing seas
   await start.click()
   // The small player leaves it to the page under it; full screen has it.
   await wholePlayer(page)
-  const opener = page.getByRole('button', { name: 'Episódios', exact: true })
-  await opener.click()
+  const opener = page.getByRole('button', { name: 'Opções', exact: true })
+  await openEpisodes(page)
   const menu = page.getByRole('dialog', { name: 'Episódios' })
   const season = menu.getByRole('combobox', { name: 'Temporada' })
   const current = menu.getByRole('button', { name: /T1E2/ })
@@ -643,6 +657,15 @@ test('the episode menu keeps touch targets and returns focus after browsing seas
   await season.selectOption('2')
   await expect(menu.getByRole('button', { name: /T2E1/ })).toBeVisible()
   await expect(season).toBeFocused()
+  // Back in Opções, on the row it came from.
+  await menu.getByRole('button', { name: 'Voltar ao menu' }).click()
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Opções' })
+      .getByRole('button', { name: 'Episódios', exact: true }),
+  ).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(opener).toBeFocused()
@@ -657,7 +680,7 @@ test('turning the phone keeps the place in an open episode menu', async ({
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
-  await page.getByRole('button', { name: 'Episódios', exact: true }).click()
+  await openEpisodes(page)
   const menu = page.getByRole('dialog', { name: 'Episódios' })
   const current = menu.getByRole('button', { name: /T1E2/ })
   await expect(current).toBeFocused()
@@ -880,10 +903,9 @@ for (const episode of [true, false])
       await expect(video).toHaveJSProperty('currentTime', long ? 2220 : 32)
     })
 
-test('a restricted episode can discover a new file without opening the blocked one again @layout', async ({
-  page,
-}, info) => {
-  await loginAsBruno(page)
+/** The one file of T1E2 is blocked; only a new search, by `Buscar novas
+ * fontes`, brings another. `held` keeps the first answer. */
+async function blockedThenNew(page: Page, held = Promise.resolve()) {
   const requests: string[] = []
   await page.route('**/api/tv/resolver', async (route) => {
     const body = route.request().postDataJSON() as {
@@ -893,6 +915,7 @@ test('a restricted episode can discover a new file without opening the blocked o
     }
     if (!requests.length) {
       requests.push('blocked')
+      await held
       return route.fulfill({
         status: 202,
         json: {
@@ -928,14 +951,100 @@ test('a restricted episode can discover a new file without opening the blocked o
   await page.goto('/serie/tt9050703', { waitUntil: 'domcontentloaded' })
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
+  return { requests, start }
+}
+
+/** Everything in the picture shows whole, and nothing covers another. */
+async function expectFits(picture: Locator) {
+  const at = (await picture.boundingBox())!
+  const parts = [
+    picture.getByRole('alert'),
+    ...(await picture.getByRole('button').all()),
+  ]
+  const boxes = await Promise.all(
+    parts.map(async (part) => (await part.boundingBox())!),
+  )
+  for (const box of boxes) {
+    expect(box.y).toBeGreaterThanOrEqual(at.y)
+    expect(box.y + box.height).toBeLessThanOrEqual(at.y + at.height)
+    expect(box.x + box.width).toBeLessThanOrEqual(at.x + at.width)
+  }
+  // The buttons; the message's own box goes on under the ×.
+  for (const [i, a] of boxes.slice(1).entries())
+    for (const b of boxes.slice(i + 2))
+      expect(
+        a.x < b.x + b.width &&
+          b.x < a.x + a.width &&
+          a.y < b.y + b.height &&
+          b.y < a.y + a.height,
+      ).toBe(false)
+}
+
+const focusInPlayer = (page: Page) =>
+  page.evaluate(() => document.activeElement?.closest('[data-whole]') != null)
+
+test('a restricted episode can discover a new file without opening the blocked one again @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  await loginAsBruno(page)
+  if (isMobile) await page.setViewportSize({ width: 360, height: 740 })
+  const { requests, start } = await blockedThenNew(page)
   await start.click()
-  const find = page.getByRole('button', { name: 'Buscar novas fontes' })
+  // What failed and the way on are in the player's own picture (#3777).
+  const picture = page.locator('[data-player]')
+  const find = picture.getByRole('button', { name: 'Buscar novas fontes' })
   await expect(find).toBeVisible()
-  await snap(page, info, 'episode-restricted', find.locator('..'))
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await expect(picture.getByRole('alert')).toContainText('T1E2')
+  if (isMobile) {
+    expect(await pictureAt(picture)).toEqual(atTheTop(page))
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+    await expect.poll(() => pictureAt(picture)).toEqual(atTheTop(page))
+  }
+  await expectFits(picture)
+  await snap(page, info, 'episode-restricted', picture)
+
+  // Closed, the page is as before the play.
+  await picture.getByRole('button', { name: 'Fechar o player' }).click()
+  await expect(picture).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(start).toBeFocused()
+  requests.length = 0
+
+  await start.click()
+  await expect(find).toBeVisible()
+  const [, , ...size] = await pictureAt(picture)
   await find.click()
+  expect(await focusInPlayer(page)).toBe(true)
   await expect(page.getByLabel('Reprodução de T1E2')).toHaveAttribute(
     'src',
     /fixture.webm\?new/,
   )
+  expect((await pictureAt(picture)).slice(2)).toEqual(size)
+  expect(await focusInPlayer(page)).toBe(true)
   expect(requests).toEqual(['blocked', 'refresh', 'new'])
+})
+
+test('a search that fails in full screen is told there, and the next one stays there (#3777) @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const held = Promise.withResolvers<void>()
+  const { start } = await blockedThenNew(page, held.promise)
+  await start.click()
+  await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  const whole = page.locator(':fullscreen')
+  await expect(whole).toHaveCount(1)
+  held.resolve()
+  const find = whole.getByRole('button', { name: 'Buscar novas fontes' })
+  await expect(find).toBeVisible()
+  await expect(whole.getByRole('alert')).toHaveCount(1)
+  await expectFits(whole.locator('[data-player]'))
+  await snap(page, info, 'failed-whole')
+  await find.click()
+  await expect(whole.getByLabel('Reprodução de T1E2')).toHaveAttribute(
+    'src',
+    /fixture.webm\?new/,
+  )
 })
