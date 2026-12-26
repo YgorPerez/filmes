@@ -31,16 +31,19 @@ test('pictures', async ({ page }, info) => {
     await page.getByRole('button', { name: 'Episódios 1 a 100', exact: true }).click()
     const card = (n: number) =>
       page.locator(`[id="${ids}${show === 'tt9347101' ? '1' : '0'}${String(n).padStart(3, '0')}"]`)
-    for (let n = 1; n <= 100; n += n === 97 ? 3 : 8) {
-      const there = await card(n).count()
-      console.log(process.env.OF, info.project.name, show, n, there, await page.locator('li[id^="tt934"]').count())
-      if (!there) await page.waitForTimeout(1000)
-      await page.evaluate((id) => {
-        document.getElementById(id)?.scrollIntoView({ block: 'center' })
-      }, `${ids}${show === 'tt9347101' ? '1' : '0'}${String(n).padStart(3, '0')}`)
+    // To the last card drawn, until the hundredth is one of them and the next range had its time.
+    for (let i = 0; i < 40; i++) {
+      if (await card(100).count()) break
+      await page.evaluate(() => {
+        const cards = document.querySelectorAll('li[id^="tt934"]:not([hidden])')
+        cards[cards.length - 1]?.scrollIntoView({ block: 'center' })
+      })
       await page.waitForTimeout(150)
     }
-    await page.mouse.wheel(0, 700)
+    await card(100).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await page.waitForTimeout(600)
+    await card(100).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await page.mouse.wheel(0, 250)
     await snap(show + '-3-depois-do-100')
     console.log(show, info.project.name, 'cards', await page.locator('li[id^="tt934"]').count(), 'faixa', await range.textContent())
     if (process.env.OF === 'after') {
