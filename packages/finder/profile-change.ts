@@ -20,7 +20,7 @@ import type { homePlace } from './home-place.ts'
 
 type Client = Pick<
   ReturnType<typeof finderClient>,
-  'leaveProfile' | 'closeOthers'
+  'leaveProfile' | 'closeOthers' | 'remember'
 >
 
 type App = {
@@ -41,12 +41,34 @@ type App = {
     home: ProfilesHome,
     viewers: Profile[],
     chooser: Profile,
-    how: { asOwn: boolean; live: boolean },
+    how: { asOwn: boolean; live: boolean; wanted: () => boolean },
   ) => Promise<ShelfScreen>
   /** The shelves someone last saw in this run. */
   recall: (person: string) => ShelfData | undefined
   /** The way to "Quem vai assistir?": the profiles read again and kept. */
   readHome: () => Promise<Screen>
+}
+
+/** Opens a profile by `read`, and only then has the device `remember` it as
+ * the last one: a refused one never opened, and the picker would mark it as
+ * "Última vez" (#3671). `wanted`: whether she still waits for it. `shown`: her
+ * last shelves are on the screen already, so it has opened. */
+export async function openedAs<T>(
+  read: () => Promise<T>,
+  remember: () => Promise<void>,
+  {
+    wanted = () => true,
+    shown = false,
+  }: { wanted?: () => boolean; shown?: boolean } = {},
+) {
+  const keep = () => {
+    // Not kept, the next picker marks who was there before.
+    if (wanted()) void remember().catch(() => undefined)
+  }
+  if (shown) keep()
+  const opened = await read()
+  if (!shown) keep()
+  return opened
 }
 
 const isRefused = (error: unknown) =>
@@ -117,6 +139,7 @@ export function changeProfile(
       return await app.openViewers(home, viewers, chooser, {
         asOwn: account === person,
         live: isOnline(),
+        wanted: isLast,
       })
     } catch (error) {
       // Of a change she gave up, no one waits for the answer.
@@ -155,8 +178,14 @@ export function changeProfile(
             : current,
         )
       },
-      // As on the picker, the last ones stay; `load` has told why.
-      () => undefined,
+      // As on the picker, the last ones stay, and so does she; `load` has told
+      // why.
+      () => {
+        if (isLast())
+          void app.client
+            .remember(home.household, viewers, chooser)
+            .catch(() => undefined)
+      },
     )
     return
   }
@@ -172,6 +201,11 @@ export function changeProfile(
       if (isCurrent()) app.place.clear()
       return opened
     },
-    { shelves: true, tab: 'today', entering: true },
+    {
+      shelves: true,
+      tab: 'today',
+      entering: true,
+      own: account === person,
+    },
   )
 }

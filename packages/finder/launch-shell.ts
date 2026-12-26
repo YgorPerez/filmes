@@ -82,6 +82,23 @@ export function launchMemory(
 
 type Screen = Parameters<typeof screenTab>[0]
 
+/** Whether the tabs that only take their place have Amigos, as the ones that
+ * come will: only whose Conta is on this phone has it (#3671). */
+export function friendsExpected({
+  screen,
+  launching,
+  online,
+}: {
+  screen: Screen
+  launching: LaunchShell | null | undefined
+  /** With no connection a launch does not hear whose Conta it is. */
+  online: boolean
+}) {
+  if (screen.entering) return !!screen.own
+  // What an app of before #3416 kept may not say whose Início it was.
+  return online && launching?.viewer?.asOwn !== false
+}
+
 /** Her shell around the phone's page: `live` once it is known whose it is,
  * and `still`, drawn in its place and answering no tap, while a launch only
  * expects it or another profile is on its way in. */

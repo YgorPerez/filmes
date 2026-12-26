@@ -74,11 +74,35 @@ export function Transient({ children }: { children: ReactNode }) {
   )
 }
 
+/** The phone's pages under a `Transient`, which takes every tap: no screen
+ * reader goes past it either. */
+export function UnderPage({
+  covered,
+  children,
+}: {
+  covered: boolean
+  children: ReactNode
+}) {
+  // The TV's routes draw nothing, and `TvShell` hides its own page.
+  if (Platform.isTV) return children
+  return (
+    <View
+      testID="pages"
+      style={StyleSheet.absoluteFill}
+      importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+      accessibilityElementsHidden={covered}
+    >
+      {children}
+    </View>
+  )
+}
+
 /** Her shell on the phone (#2170): the bar under her pages. The TV's is
  * `TvShell`. */
 export function ShellLayout() {
   const routes = use(Routes)
   const chrome = routes?.chrome
+  const covered = !!routes?.inShell && !!routes.transient
   if (Platform.isTV) return <PageStack />
   return (
     <>
@@ -91,10 +115,10 @@ export function ShellLayout() {
         </Text>
       )}
       <View style={{ flex: 1 }}>
-        <PageStack />
-        {routes?.inShell && routes.transient && (
-          <Transient>{routes.transient}</Transient>
-        )}
+        <UnderPage covered={covered}>
+          <PageStack />
+        </UnderPage>
+        {covered && <Transient>{routes?.transient}</Transient>}
       </View>
       {chrome?.tabs}
     </>

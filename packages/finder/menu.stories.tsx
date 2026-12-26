@@ -69,9 +69,12 @@ const TAUGHT = memory({ known: true })
 /** The app's own moves between Início and Você, the skeleton between them. */
 function Shell({
   exiting,
+  changing = false,
   device = TAUGHT,
 }: {
   exiting?: boolean
+  /** Whatever she opens is another profile, which never comes. */
+  changing?: boolean
   device?: ReturnType<typeof memory>
 }) {
   const { height } = useViewport()
@@ -80,9 +83,11 @@ function Shell({
   const holds = useHoldHint(holding, page.kind === 'home')
   const [place] = useState(homePlace)
   const beside = page.kind !== 'home'
+  const nobody = changing && page.kind === 'opening'
   const open = (id: string) => {
     if (id === 'today') return show(HOME)
     show(OPENING)
+    if (changing) return
     setTimeout(() => show(YOU), 100)
   }
   const shell = (
@@ -90,6 +95,7 @@ function Shell({
       path={PATHS[page.kind]}
       screen={page}
       beside={beside}
+      nobody={nobody}
       draw={({ kind }) => {
         if (kind === 'opening')
           return <PageSkeleton shape="list" poster={116} tv />
@@ -116,15 +122,18 @@ function Shell({
         )
       }}
       menu={
-        <TvMenu
-          current={beside ? 'you' : 'today'}
-          items={items.map(({ id, label, icon }) => ({
-            id,
-            name: label,
-            icon,
-            go: () => open(id),
-          }))}
-        />
+        // On the way to another profile there is no menu.
+        !nobody && (
+          <TvMenu
+            current={beside ? 'you' : 'today'}
+            items={items.map(({ id, label, icon }) => ({
+              id,
+              name: label,
+              icon,
+              go: () => open(id),
+            }))}
+          />
+        )
       }
       hint={exiting ? EXIT_HINT : holds ? HOLD_OK : undefined}
     />
@@ -211,6 +220,29 @@ export const TVPages = {
     watcher.disconnect()
     if (wrong.length) throw new Error(wrong.join('; '))
     if (seen.size !== 3) throw new Error('Saw only ' + [...seen].join(', '))
+  },
+}
+
+/** On the way to another profile nothing of whoever was in is there (#3671):
+ * the remote, which was in their menu, waits on a point with nothing to
+ * press. */
+export const TVWaitsForProfile = {
+  ...tv,
+  render: () => <Shell changing />,
+  play: async ({ canvasElement }: Room) => {
+    const you = canvasElement.querySelector<HTMLElement>(
+      '[data-testid="menu/you"]',
+    )!
+    you.focus()
+    you.click()
+    await until(
+      'remote on the wait',
+      () => document.activeElement?.getAttribute('data-testid') === 'waiting',
+    )
+    if (canvasElement.querySelector('[data-testid^="poster/"]'))
+      throw new Error('A poster of the last profile is still there')
+    if (canvasElement.querySelector('[data-testid^="menu/"]'))
+      throw new Error('The menu is still there')
   },
 }
 
