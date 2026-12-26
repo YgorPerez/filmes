@@ -81,7 +81,7 @@ type Props = {
   inUse?: string
   /** What of her profile the page is about (#2961). */
   section?: ProfileSection
-  /** Meu perfil also leads to Reprodução, under the same authorization. */
+  /** Editar perfil also leads to Reprodução, under the same authorization. */
   both?: boolean
   /** The app's address, where the Avatars are (#1951). */
   origin: string
@@ -419,7 +419,13 @@ export function Manage({
           }}
         >
           <BackLink
-            label={shown === section ? 'Ajustes' : PROFILE_TITLES[section]}
+            label={
+              shown !== section
+                ? PROFILE_TITLES[section]
+                : section === 'profile'
+                  ? 'Você'
+                  : 'Ajustes'
+            }
             preferred={checkingSession || Boolean(data)}
             onPress={back}
           />

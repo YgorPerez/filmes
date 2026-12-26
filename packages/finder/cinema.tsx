@@ -138,13 +138,13 @@ export function Brand({ onHome }: { onHome?: () => void }) {
     </Pressable>
   )
 }
-/** `image`: her Avatar on the avatar menu's entry (#1951), in the icon's place. */
 type Destination = {
   id?: string
   icon: string
   name: string
   go: () => void
-  image?: string | null
+  /** In the icon's place: the face of whoever is watching (#3686). */
+  picture?: ReactNode
   /** Something waits for her there (#3425). */
   waits?: boolean
 }
@@ -262,7 +262,7 @@ export function Navigation({
         named,
         focused: active === 'face',
       })}
-      {items.map(({ name, go, icon, image, id, waits }, index) => {
+      {items.map(({ name, go, icon, picture, id, waits }, index) => {
         const here = current === (id ?? icon)
         const focus = active === icon
         const tint = focus ? color.fg : here ? color.brandInk : color.fg2
@@ -285,12 +285,7 @@ export function Navigation({
               />
             )}
             <View>
-              {image ? (
-                <Image
-                  source={{ uri: image }}
-                  className="size-6 rounded-full"
-                />
-              ) : (
+              {picture ?? (
                 <Image
                   source={asset(icon)}
                   tintColor={tint}

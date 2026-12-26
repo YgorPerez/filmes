@@ -38,8 +38,8 @@ import { YouNotices, type YouNoticesProps } from './you-notices'
 
 const hint = 'text-body-m text-fg-2'
 
-/** A row of Você or of Ajustes, by what it opens; `preview`, her face and
- * name over Você, which open her Perfil. */
+/** A row of Você or of Ajustes, by what it opens; `preview`, her Perfil: her
+ * face and name over the TV's Você, and a row of the phone's (#3686). */
 export type MenuRow = YouRow | SettingsRow | 'preview' | 'remote' | 'connect'
 
 type MenuRows = {
@@ -52,8 +52,8 @@ type MenuRows = {
 
 /** Você's rows, with the two ends of the remote after Ler QR: the phone's
  * Controlar TV (#3037), where the TV's code is typed, and the TV's Conectar
- * celular (#3424), which shows it. They are not in `YOU_ROWS`, which the site
- * loads. */
+ * celular (#3424), which shows it; and her Perfil. They are not in `YOU_ROWS`,
+ * which the site loads. */
 const APP_ROWS = YOU_ROWS.flatMap<{ id: MenuRow; label: string }>((row) =>
   row.id === 'scan'
     ? [
@@ -61,7 +61,9 @@ const APP_ROWS = YOU_ROWS.flatMap<{ id: MenuRow; label: string }>((row) =>
         { id: 'remote', label: 'Controlar TV' },
         { id: 'connect', label: 'Conectar celular' },
       ]
-    : [row],
+    : row.id === 'settings'
+      ? [row, { id: 'preview', label: 'Seu Perfil' }]
+      : [row],
 )
 
 /** The rows of a menu that open something; the TV starts on the one she
@@ -77,9 +79,10 @@ function rowsOf(
   return { shown, start: focus && rows[focus] ? focus : shown[0]?.id }
 }
 
-/** Você (#2972): her face and name, which open her Perfil, then one row for
- * each of her pages and the ways out of the profile. */
+/** Você (#2972): who is watching, then one row for each of her pages and the
+ * ways out of the profile. */
 export function YouMenuPage({
+  faces,
   name,
   avatar,
   rows,
@@ -90,6 +93,8 @@ export function YouMenuPage({
   version,
   children,
 }: MenuRows & {
+  /** The phone's (#3686): the faces of the Casa, in the place of hers. */
+  faces?: ReactNode
   name?: string
   /** Her face over the menu (#1951): her Avatar, or her initial. */
   avatar?: ReactNode
@@ -104,7 +109,10 @@ export function YouMenuPage({
   /** The phone's Sair do perfil: an action, not a page. */
   children?: ReactNode
 }) {
-  const { shown, start } = rowsOf(APP_ROWS, { rows, focus })
+  const { shown, start } = rowsOf(
+    faces ? APP_ROWS : APP_ROWS.filter(({ id }) => id !== 'preview'),
+    { rows, focus },
+  )
   const first = useRef<ViewNode>(null)
   // With something waiting the TV opens on it: on the first row, the page
   // could scroll past it. One that comes later does not take the remote.
@@ -116,7 +124,9 @@ export function YouMenuPage({
   return (
     <>
       {back && <BackLink label="Início" preferred={!start} onPress={back} />}
-      {rows.preview ? (
+      {faces ? (
+        <View className="gap-4">{faces}</View>
+      ) : rows.preview ? (
         <Button
           ref={start === 'preview' ? first : undefined}
           variant="quiet"
