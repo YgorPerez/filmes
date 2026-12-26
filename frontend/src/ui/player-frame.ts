@@ -30,9 +30,9 @@ const openerOf = (kind: string) =>
   })
 
 /** On the small player one button opens them all (#3654); turned sideways,
- * the panel it opened is Opções'. */
+ * the panel it opened is Opções', as Episódios always is there (#3780). */
 export const shownOpener = (kind: string) =>
-  openerOf(kind) ?? openerOf(kind === 'choices' ? 'options' : 'choices')
+  openerOf(kind) ?? openerOf('choices') ?? openerOf('options')
 
 /** Brings the whole player into view as it starts (it may sit below the
  * ficha's header), and leaves it alone when it already is. */

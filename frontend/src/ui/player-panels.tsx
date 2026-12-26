@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { PanelBack, useSmallPlayer } from './player-panel-shape'
+import { TopBar } from './player-top-bar'
 import { WholeButton } from './player-whole-button'
 import {
   CaptionsOnIcon,
@@ -212,8 +213,10 @@ type Opening = About & {
 function OpeningChoices({
   player,
   episode,
+  ways,
   open,
 }: Pick<Opening, 'player' | 'episode'> & {
+  ways: ReactNode
   open: ReturnType<typeof usePanel>['open']
 }) {
   // Her own file or link was not searched for: there is nothing to pick.
@@ -221,6 +224,7 @@ function OpeningChoices({
   if (useSmallPlayer())
     return (
       <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
+        {ways}
         {chooses && <PanelButton kind="choices" open={open} />}
         <WholeButton />
       </div>
@@ -237,13 +241,8 @@ function OpeningChoices({
       <span className="hidden pointer-fine:@lg:contents">
         <span className="size-11" />
       </span>
-      {/* Episódios and next, then Opções, which has nothing to pick yet. */}
-      {episode && (
-        <>
-          <span className="size-11" />
-          <span className="size-11" />
-        </>
-      )}
+      {/* Next, then Opções, which has nothing to pick yet. */}
+      {episode && <span className="size-11" />}
       <span className="size-11" />
       <WholeButton />
     </div>
@@ -257,7 +256,11 @@ export function OpeningBar({
   wait,
   details,
   episode,
-}: Pick<Opening, 'player' | 'wait' | 'details' | 'episode'>) {
+  ways,
+}: Pick<Opening, 'player' | 'wait' | 'details' | 'episode'> & {
+  /** The small player's ways out of a slow search. */
+  ways: ReactNode
+}) {
   const { open } = usePanel(wait, true)
   const focused = useRef<PanelKind>(undefined)
   useEffect(
@@ -280,12 +283,11 @@ export function OpeningBar({
       }}
       className="pointer-events-none absolute inset-0 z-40 flex flex-col text-fg"
     >
-      <div className="flex gap-1 px-3 pt-3 @lg:px-5 [&>button]:pointer-events-auto">
-        <span className="size-11" />
+      <TopBar leave={player.leave}>
         {details && !small && <PanelButton kind="details" open={open} />}
-      </div>
+      </TopBar>
       <div data-controls-bottom className="mt-auto px-3 @lg:px-5 @lg:pb-3">
-        <OpeningChoices player={player} episode={episode} open={open} />
+        <OpeningChoices {...{ player, episode, ways, open }} />
       </div>
     </div>
   )

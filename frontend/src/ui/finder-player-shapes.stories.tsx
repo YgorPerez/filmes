@@ -90,7 +90,7 @@ export const OverItsButton: Story = {
   },
 }
 
-/** Detalhes is at the top: its window opens under it, at the left. */
+/** Detalhes is at the top: its window opens under it, at the right. */
 export const UnderATopButton: Story = {
   beforeEach: hold('computer'),
   play: async ({ canvasElement }) => {
@@ -98,8 +98,8 @@ export const UnderATopButton: Story = {
     await expectInside(box(dialog), box(frame))
     const middle = (box(frame).left + box(frame).right) / 2
     const opener = box(button(canvasElement, 'Detalhes'))
-    await expect(opener.left).toBeLessThan(middle)
-    await expect(box(dialog).left).toBeLessThanOrEqual(opener.right)
+    await expect(opener.left).toBeGreaterThan(middle)
+    await expect(box(dialog).right).toBeGreaterThanOrEqual(opener.left)
     await userEvent.click(button(dialog, 'Fechar'))
     await expect(button(canvasElement, 'Detalhes')).toHaveFocus()
   },
