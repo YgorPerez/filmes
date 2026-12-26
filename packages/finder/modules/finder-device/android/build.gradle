@@ -40,6 +40,9 @@ android {
         downloads.waiting.each { status, label ->
             buildConfigField 'String', "DOWNLOAD_${status.toUpperCase(Locale.ROOT)}", groovy.json.JsonOutput.toJson(label)
         }
+        // The languages' codes and drawn flags, which the site reads too (#3646).
+        buildConfigField 'String', 'LANGUAGE_FLAGS', groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(
+            new groovy.json.JsonSlurper().parse(new File(finder, 'language-flags.json'))))
         def timing = new groovy.json.JsonSlurper().parse(new File(finder, 'player-timing.json'))
         buildConfigField 'long', 'CONTROLS_IDLE_MS', "${timing.controlsIdleMs}L"
         buildConfigField 'String', 'ORIGIN', fixture ? '"http://localhost:5182"' : '"https://finder.temestudo.cloud"'

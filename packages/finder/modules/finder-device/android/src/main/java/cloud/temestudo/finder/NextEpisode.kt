@@ -50,6 +50,7 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         panel = LinearLayout(activity).apply {
             gravity = Gravity.CENTER
             orientation = LinearLayout.VERTICAL
+            holdTouches()
             setBackgroundColor(token(R.color.finder_canvas).seenThrough(.93f))
             setPadding(dp(16), dp(20), dp(16), dp(16))
             addView(title)

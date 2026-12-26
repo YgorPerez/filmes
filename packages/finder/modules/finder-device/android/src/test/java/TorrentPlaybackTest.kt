@@ -120,7 +120,7 @@ class TorrentPlaybackTest {
         playing('a')
         screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
         screen.allViews.single { it.isShown && it.tag == "menu:Fonte" }.performClick()
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fonte 2" }.performClick()
+        screen.allViews.filterIsInstance<SourceCardView>().single { it.isShown && it.contentDescription.startsWith("Fonte 2") }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.asked.last().getInt("from"))
         phone.answer(torrent('b', 2))

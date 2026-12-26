@@ -658,6 +658,11 @@ open class ViewingActivity : Activity() {
             broughtToEnd = titleView.takeIf { television && nearEnd(value) }
             seekTo(value)
         }
+        if (!television) overlay.onJump = { value ->
+            broughtToEnd = titleView.takeIf { nearEnd(value) }
+            if (broughtToEnd != null && nextEpisode.counting) nextEpisode.cancelCountdown()
+            seekTo(value)
+        }
         overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
         overlay.onDetails = ::openDetails
@@ -1009,12 +1014,19 @@ open class ViewingActivity : Activity() {
         resolve(titleId, number - 1, manual = true)
     }
 
+    /** Whom the cards of Fonte are for: the profile's languages, and the title's own. */
+    private fun listener(): Listener {
+        val original = prepared?.data?.optJSONArray("originalAudio")
+        return Listener(listOfNotNull(plan?.audioLanguage, plan?.fallbackAudioLanguage),
+            List(original?.length() ?: 0) { original!!.optString(it) })
+    }
+
     /** Opções (#2053), in the order the web shares (PlayerOptions, #2098). */
     private fun optionMenu(): List<MenuRow> {
         val online = download == null
         val details = prepared?.data?.optJSONArray("sourceDetails")
         val source = if (online && choices.isNotEmpty() && !arriving)
-            sourceSection(SourceDetail.of(details, choices), active, ::switchSource) else null
+            sourceSection(SourceDetail.of(details, choices), active, listener(), ::switchSource) else null
         val quality = if (online) qualitySection(qualityLimit) { cap ->
             overlay.panel.close()
             // The one already marked is a choice too: it stops the move of #3251, and "Até 4K" looks for more than plays (#3240).
@@ -1117,7 +1129,7 @@ open class ViewingActivity : Activity() {
         titleView?.player?.takeIf { download != null }?.seekTo(value.toLong())
     }
 
-    /** The title she took to its end with the TV's arrows (#3554): the next episode is offered there and starts only on OK. */
+    /** The title she took to its end with the TV's arrows (#3554) or the phone's taps (#3650): the next episode is offered there and starts only on OK. */
     private var broughtToEnd: PlayerView? = null
 
     /** In the credits, or so close to the end that it comes before she could tell. */

@@ -352,10 +352,12 @@ class SourceTest {
         player.seekTo(13000)
     }
 
+    private fun sourceCards() = screen.allViews.filterIsInstance<SourceCardView>().filter { it.isShown }
+
     /** Opções › Fonte lists the sources; the first source not on screen is picked. */
     private fun switch() {
         option("Fonte", "Fechar")
-        screen.allViews.filterIsInstance<Button>().first { it.isShown && it.text.lines().first().matches(Regex("Fonte \\d+")) }.performClick()
+        sourceCards().first { !it.isSelected }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -409,9 +411,9 @@ class SourceTest {
     /** The source Opções › Fonte marks as on screen; the panel is closed again after. */
     private fun sourceOnScreen(): String {
         option("Fonte", "Fechar")
-        val row = screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.lines().first().matches(Regex("✓  Fonte \\d+")) }
+        val card = sourceCards().single { it.isSelected }
         closePanel()
-        return row.text.lines().first().removePrefix("✓  ")
+        return card.contentDescription.toString().substringBefore(",")
     }
 
     private fun error(events: Player.Listener = PlayerEvents.listener) {
@@ -841,23 +843,20 @@ class SourceTest {
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun opcoesFonteGroupsTheSourcesByResolutionAndSaysWhatEachOneIs() {
-        phone.answer(source(1).put("sources", org.json.JSONArray(listOf(1, 2))).put("sourceDetails", org.json.JSONArray("""[
+        phone.answer(source(1).put("sources", org.json.JSONArray(listOf(1, 2))).put("originalAudio", org.json.JSONArray("""["en"]""")).put("sourceDetails", org.json.JSONArray("""[
             {"next":1,"resolution":1080,"release":"A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay","codec":"H.264","size":2995739771,
              "audio":["pt-BR","en"],"channels":"5.1","addons":["torrentio"]},
             {"next":2,"resolution":2160,"codec":"HEVC","hdr":["DV","HDR10"],"addons":["torrentio","mediafusion"]}]""")))
         ready()
         assertEquals("Fonte 1 · 1080p · H.264 · 2,8 GB", optionValue("Fonte"))
         option("Fonte", "Fechar")
-        val shown = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString().replace("\u200B", "") }.toList()
-        // The web's groups and order: 4K, then 1080p.
-        assertTrue(shown.indexOf("4K") in 0 until shown.indexOf("1080p"))
+        // The web's groups and order: 4K, then 1080p. What tells one file from another by name is in Detalhes.
+        assertEquals(listOf("4K, Dolby Vision", "1080p, 2,8 GB, áudio em português e inglês, dublado, 5.1, recomendada, em reprodução"),
+            sourceCards().map { it.contentDescription }.toList())
         // A group reads as the rest of the player, "1080p", not in the panel's caps (#2189).
-        val group = screen.allViews.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.toString() == "1080p" }
+        val group = screen.allViews.filterIsInstance<android.widget.TextView>().first { it.isShown && it.text.toString() == "1080p" }
         assertEquals("1080p", (group.transformationMethod?.getTransformation(group.text, group) ?: group.text).toString())
-        assertEquals(listOf("Fonte 2 · HEVC · DV · HDR10 · Torrentio + MediaFusion"), shown.filter { it.contains("HEVC") })
-        assertEquals(listOf("✓  Fonte 1 · H.264 · 2,8 GB · PT-BR · EN 5.1 · Torrentio\nA.Noite.dos.Mortos.Vivos.1968.1080p.BluRay\nrecomendada · em reprodução"),
-            shown.filter { it.contains("H.264") })
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.startsWith("Fonte 2 · HEVC") }.performClick()
+        sourceCards().single { it.contentDescription.startsWith("4K") }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.request.getInt("from"))
     }
@@ -1719,9 +1718,7 @@ class SourceTest {
         assertEquals(2, phone.resolutions)
         shownButton("Trocar fonte").performClick()
         val n = if (exhausted) 1 else 2
-        screen.allViews.filterIsInstance<Button>().single {
-            it.isShown && it.text.lines().first() == "Fonte $n"
-        }.performClick()
+        sourceCards().single { it.contentDescription.startsWith("Fonte $n") }.performClick()
         assertTrue(phone.request.getBoolean("manual"))
         assertEquals(n - 1, phone.request.getInt("from"))
         phone.answer(source(n))
@@ -1821,7 +1818,7 @@ class SourceTest {
         error()
         phone.answer(JSONObject("""{"error":"no_source"}"""))
         shownButton("Trocar fonte").performClick()
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.lines().first() == "Fonte 2" }.performClick()
+        sourceCards().single { it.contentDescription.startsWith("Fonte 2") }.performClick()
         assertTrue(phone.request.getBoolean("manual"))
         phone.answer(answer(2, files))
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
