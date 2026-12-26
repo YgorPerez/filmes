@@ -471,10 +471,10 @@ function CardFacts({
   const half = prediction !== undefined && nearestHalf(prediction) % 2 === 1
   return (
     <View
-      className="flex-row flex-wrap gap-x-2 overflow-hidden"
+      className="flex-row flex-wrap gap-x-1 overflow-hidden"
       style={{ height: LINE * fontScale * (fontScale < 1.3 ? 1 : 2) }}
     >
-      {!!when && <Text className={facts}>{when}</Text>}
+      {!!when && <Text className={`mr-1 ${facts}`}>{when}</Text>}
       {prediction !== undefined ? (
         <>
           <Stars
@@ -484,7 +484,7 @@ function CardFacts({
             size={13}
           />
           <Text
-            className={`-ml-1 tv:ml-0 ${factsType} font-strong text-mark-ink`}
+            className={`${factsType} font-strong text-mark-ink`}
             // A whole star counts the ",5" it lacks, so the cards of a shelf
             // all have these words or none has.
             style={{ marginRight: half ? 0 : 10 * fontScale }}

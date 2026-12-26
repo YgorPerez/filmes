@@ -305,6 +305,12 @@ function wholeCard({ canvasElement }: Room) {
       const { top } = text.getBoundingClientRect()
       if (top < picture.top) throw new Error('Cut: ' + text.textContent)
     }
+  // "pra você" goes to a line of its own in a larger font.
+  for (const text of canvasElement.querySelectorAll('.overflow-hidden > *')) {
+    const { left } = text.getBoundingClientRect()
+    if (left < text.parentElement!.getBoundingClientRect().left)
+      throw new Error('Cut: ' + text.textContent)
+  }
 }
 
 /** The title in the picture, its facts and its synopsis right below, and the
