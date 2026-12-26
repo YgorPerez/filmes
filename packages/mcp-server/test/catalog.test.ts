@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
 import { useFixture, ROOT } from '../../engine/test/fixture.ts'
 import { ORIGINAL, RELEASE, addReleases } from '../../engine/test/releases.ts'
+import { crowdedCatalog } from '../../engine/test/titled-catalog.ts'
 import { connect } from './connect.ts'
 import { RECORDINGS, RECORDED } from '../../engine/test/sources/support.ts'
 import { join } from 'node:path'
@@ -321,6 +322,34 @@ describe('search catalog', () => {
 
       assert.deepEqual(helena.links, ['director'])
       assert.ok(JSON.stringify(view).includes(helena.id))
+    })
+
+    test('a title of another country finds the film, which keeps its title (#3816)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const { films } = await c.ok('search_catalog', { query: '砂の灯台' })
+
+      assert.deepEqual(
+        films.map((f: Record<string, unknown>) => [
+          f.id,
+          f.title,
+          f.otherCountry,
+        ]),
+        [['tt9000101', 'O Farol de Areia', true]],
+      )
+    })
+
+    test('a whole title of another country keeps a place among partial matches (#3816)', async () => {
+      const fixture = useFixture()
+      const { partial } = await crowdedCatalog(fixture)
+      const c = await connect(fixture, 'bruno')
+
+      const { films } = await c.ok('search_catalog', { query: 'alecrim' })
+
+      assert.deepEqual(
+        films.map((f: { id: string }) => f.id),
+        [...partial.slice(0, 7), 'tt9000102'],
+      )
     })
 
     test('kinds: ["anime"] finds the anime, films and séries (#3189)', async () => {
