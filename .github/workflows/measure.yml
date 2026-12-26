@@ -15,7 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: back, mobile: '1', args: popovers global-search home name-page billboard profile follow-feed }
           - { name: pwa, mobile: '', args: "pwa -g 'a waiting version holds' --repeat-each 10" }
     name: e2e ${{ matrix.name }}
     runs-on: ubuntu-latest
