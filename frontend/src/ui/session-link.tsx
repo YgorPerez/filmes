@@ -15,7 +15,7 @@ import {
 import { Combobox } from './ds/combobox'
 import { CHIP_LINE, FIELD } from './ds/button-class'
 import { FieldLabel } from './ds/chip'
-import { InlineIcon as Icon, InlineIcon, Icon as DsIcon } from './ds/icons'
+import { Icon as DsIcon, InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { Missing } from './billboard-lines'
 import { buttonVariants } from './session-actions'
 import { SESSIONS, TONIGHT } from './billboard-lines'

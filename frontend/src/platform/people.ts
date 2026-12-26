@@ -137,6 +137,12 @@ import {
 } from './form-post'
 import { ownSignInOf } from './profile-session'
 import {
+  choiceBack,
+  choicePersonOf,
+  isReset,
+  parseChoiceForm,
+} from '#/content/choice-form'
+import {
   formProblem,
   isAccessAction,
   parseAction,
@@ -151,11 +157,7 @@ import {
   typedPerson,
   type NewPersonForm,
   type TypedPerson,
-  choiceBack,
-  choicePersonOf,
-  isReset,
-  parseChoiceForm,
-} from '#/content/person-action'
+} from '#/content/person-form'
 import { type PersonNotice, type PersonRefusal } from '#/content/person-search'
 import { type PersonCreateRefusal } from '#/content/new-person-search'
 import type { CatalogScope } from '#/content/catalog-search'

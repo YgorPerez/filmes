@@ -23,7 +23,6 @@ import android.widget.TextView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import java.util.Locale
 
 /**
  * Our own player controls (#1941), the same on phone and TV, over the title's Media3 view
@@ -41,7 +40,7 @@ import java.util.Locale
  * keep inside the overscan safe area.
  *
  * On TV the left and right arrows move the title on the bar ([move]), also with the controls away (#3554).
- * On the phone two taps at a side do ([SideTaps]).
+ * On the phone two taps at a side do ([SideTaps]), and a drag on the bar when she lets go ([TitleBar]).
  */
 internal class PlayerControls(context: Context, private val television: Boolean) : FrameLayout(context) {
     var onSeek: (Int) -> Unit = {}
@@ -143,7 +142,13 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     private val elapsed = clockText()
     private val remaining = clockText()
-    private val bar = SeekBar(context)
+    private val bar: TitleBar = TitleBar(context, { at, from ->
+        show()
+        preview(at, from)
+    }) { to ->
+        hidePreview.run()
+        if (to != null) onSeek(to)
+    }
     /** The bar's first line: the seek bar between its times. */
     private val seekRow = LinearLayout(context)
     private val previewFrame = ImageView(context).apply {
@@ -169,6 +174,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     /** The centre row steps aside while the preview shows, which would cover it on a TV. */
     private val hidePreview = Runnable {
         preview.visibility = GONE
+        bar.mark = null
         transport.alpha = 1f
         onPreview(false)
     }
@@ -338,11 +344,9 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             trackStyle()
             if (television) setOnKeyListener { _, code, event -> barKey(code, event) }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onStartTrackingTouch(bar: SeekBar) {
-                    show()
-                    preview(bar.progress)
-                }
-                override fun onStopTrackingTouch(bar: SeekBar) = hidePreview.run()
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+                // A key on the phone, or the screen reader.
                 override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
                     if (user) {
                         onSeek(value)
@@ -550,7 +554,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
         // The arrows' point stays on the bar until the title goes there.
         if (aim == null) {
-            if (!bar.isPressed) bar.progress = at
+            if (!bar.touching) bar.progress = at
             clock(at)
         }
         bar.secondaryProgress = buffered
@@ -560,12 +564,14 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     private fun clock(at: Int) {
-        elapsed.text = time(at)
-        remaining.text = if (bar.max > 0) "−" + time((bar.max - at).coerceAtLeast(0)) else ""
+        elapsed.text = barClock(at)
+        remaining.text = if (bar.max > 0) "−" + barClock((bar.max - at).coerceAtLeast(0)) else ""
     }
 
     /** Where the arrows or the taps are taking the title, until they stop and [onJump] goes there, once. */
     private var aim: Int? = null
+    /** Where the title was before the arrows. */
+    private var moveFrom = 0
     private val settleLater = Runnable(::settle)
 
     /** Whether the arrows can move the title: it is on a TV's screen, with a known length and no panel over it. */
@@ -591,13 +597,14 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             // A long title in seconds, and a short one not in a blink.
             else -> maxOf(3 * STEP_MS, bar.max / 100)
         }
+        if (aim == null) moveFrom = bar.progress
         val at = ((aim ?: bar.progress) + if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -step else step).coerceIn(0, bar.max)
         // Over, there is nothing further on, and ending twice would count twice.
         if (finished && at >= bar.max - END_MS) return stay()
         aim = at
         bar.progress = at
         clock(at)
-        preview(at)
+        preview(at, moveFrom)
         // Letting go settles it. A key that never comes up does too.
         postDelayed(settleLater, LOST_KEY_MS)
     }
@@ -741,7 +748,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     val shown get() = chrome.visibility == VISIBLE
 
-    private val hideLater = Runnable { if (prepared && !panel.isOpen && !finished && !level.isPressed) hide(idle = true) }
+    private val hideLater = Runnable { if (prepared && !panel.isOpen && !finished && !level.isPressed && !bar.touching) hide(idle = true) }
 
     private fun scheduleHide() {
         removeCallbacks(hideLater)
@@ -806,17 +813,21 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     fun focusTop() = opening && shown && topActions.requestFocus()
     fun focusBar() = opening && shown && actions.requestFocus()
 
-    /** Shows the frame and the time at [at] over that point of the bar; with keys, until they stop. */
-    private fun preview(at: Int) {
+    /**
+     * Shows the frame and the time at [at] over that point of the bar; with keys, until they stop. With [from], where
+     * the title was, the mark there and the difference too.
+     */
+    private fun preview(at: Int, from: Int? = null) {
+        bar.mark = from
         val frame = thumbnail(at.toLong())
         previewFrame.setImageBitmap(frame)
         previewFrame.visibility = if (frame != null) VISIBLE else GONE
-        previewTime.text = time(at)
+        previewTime.text = if (from == null) barClock(at) else seekText(at, from)
         preview.visibility = VISIBLE
         transport.alpha = 0f
         onPreview(true)
         removeCallbacks(hidePreview)
-        if (!bar.isPressed) postDelayed(hidePreview, 1200)
+        if (!bar.touching) postDelayed(hidePreview, 1200)
         preview.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         var x = bar.left
         var y = bar.top
@@ -835,6 +846,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 
     fun hide(idle: Boolean = false) {
         if (panel.isOpen) return
+        bar.drop()
         hidePreview.run()
         val was = shown
         chrome.visibility = INVISIBLE
@@ -921,12 +933,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         private const val SETTLE_MS = 500L
         /** Longer than the wait before a held key repeats. */
         private const val LOST_KEY_MS = 1000L
-    }
-
-    private fun time(ms: Int): String {
-        val s = ms / 1000
-        return if (s < 3600) String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
-        else String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
     }
 }
 

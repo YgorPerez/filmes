@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
-import { Icon, InlineIcon, type IconName } from './icons'
+import { Icon, type IconName, InlineIcon } from './icons'
 
 // A notice in the page (#993): what the last form did, or what is true of the page for whoever reads it ("Seu Perfil
 // está fechado para os outros"). It stays where it is, beside what it is about, unlike the toast. `ok` says something

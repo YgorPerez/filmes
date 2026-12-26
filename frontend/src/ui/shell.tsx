@@ -1,5 +1,4 @@
 import { PendingEdits } from './pending-edits'
-import { AppLink } from './ds/button'
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
@@ -7,7 +6,6 @@ import { SlimHeader } from './ds/slim-header'
 import type { MenuFace } from './ds/profile-menu-props'
 import { SiteProfileMenu } from './site-profile-menu'
 import { useProfileFollow } from './profile-follow'
-import { Icon } from './ds/icons'
 import { FRAME } from './ds/page-title'
 import {
   Brand,
@@ -16,9 +14,8 @@ import {
   SkipTarget,
   VisitorNotFound,
 } from './outside-shell'
-import { NotFound } from './not-found'
 import { ReportProblem } from './report-button'
-import { SHELL, TAB_HREFS, tabOf } from './came-from'
+import { TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
 import { reportFailure } from '@filmes/finder/failure-report'
 
@@ -34,6 +31,16 @@ import { reportFailure } from '@filmes/finder/failure-report'
 // Once per Conta: every other page goes without it (`perf-budget.e2e.ts`).
 const FailureNoticeStrip = lazy(async () => ({
   default: (await import('./failure-report-choice')).FailureNoticeStrip,
+}))
+
+// Only an admin's page has it, while pushes fail.
+const PushStrip = lazy(async () => ({
+  default: (await import('./failure-report-choice')).PushStrip,
+}))
+
+/** The 404's words load with a 404 alone. */
+export const NotFound = lazy(async () => ({
+  default: (await import('./not-found')).NotFound,
 }))
 
 /** Reports each request of this page that the server says failed (#2929), the
@@ -95,31 +102,6 @@ function useActionBarRoom() {
       root.style.removeProperty('--action-bar-room')
     }
   }, [])
-}
-
-/** The strip over the page while pushes keep failing (`alert`, after
- * three in a row), for an admin: the sunken tone, the alert mark and the
- * way to Operações. */
-function PushStrip({ status }: { status: PushStatus }) {
-  return (
-    <div className="border-b border-line bg-sunken font-ui text-fg">
-      <p
-        role="alert"
-        className={`mx-auto flex items-start gap-2 px-gutter py-3 text-body-m ${FRAME}`}
-      >
-        <Icon name="alert" size={20} className="mt-px shrink-0" />
-        <span>
-          {SHELL.pushBanner(status.pending, status.failures)}{' '}
-          <AppLink
-            href="/operacoes#envio"
-            className="font-semibold text-brand-ink underline underline-offset-3"
-          >
-            {SHELL.pushBannerLink}
-          </AppLink>
-        </span>
-      </p>
-    </div>
-  )
 }
 
 /** The Dono logged in: her name, her slug (her own pages are Você's) and
@@ -191,7 +173,11 @@ export function AppShell({
         <SiteProfileMenu owner={owner} />
       </SlimHeader>
       {/* On Operações the push's own section says it, first. */}
-      {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
+      {alert && !path.startsWith('/operacoes') && (
+        <Suspense fallback={null}>
+          <PushStrip status={alert} />
+        </Suspense>
+      )}
       {owner.failureNotice && (
         <Suspense fallback={null}>
           <FailureNoticeStrip state={owner.failureNotice} frame={FRAME} />
