@@ -240,6 +240,48 @@ describe('content', () => {
     })
   })
 
+  // #3811: a Declarado reaches every credit of the person, the editor,
+  // the costume designer and the production designer among them.
+  test('a Declarado names the new crew roles in words, after the roles from before', async () => {
+    const fixture = useFixture()
+    const read = (name: string) =>
+      readFileSync(join(ROOT, 'tests/fixture/catalogo', name), 'utf8')
+    const edge = (film: string, role: string) =>
+      `${film},${role},Q9381101,Wikidata,2026-11-20\n`
+    const vars = await titledCatalog(fixture, {
+      files: {
+        'entidades.csv': `${read('entidades.csv')}Q9381101,Lia Moura\n`,
+        'arestas.csv':
+          read('arestas.csv') +
+          edge('tt9001904', 'diretor_de_arte') +
+          edge('tt9001902', 'figurinista') +
+          edge('tt9001902', 'roteiro'),
+      },
+    })
+    await fixture.ok(
+      personState({
+        person: 'bruno',
+        text: 'adoro a Lia Moura',
+        target: 'Q9381101',
+        reaction: 'like',
+      }),
+      vars,
+    )
+
+    const out = await all(fixture, 100, vars)
+    const lines = (title: string) =>
+      evidenceOf(out, title, 'bruno')
+        .map(([text]) => text)
+        .filter((text) => text.includes('Lia Moura'))
+
+    expect(lines('Poeira')).toEqual([
+      'disse "adoro a Lia Moura"; direção de arte: Lia Moura',
+    ])
+    expect(lines('Voo Noturno')).toEqual([
+      'disse "adoro a Lia Moura"; roteiro: Lia Moura',
+    ])
+  })
+
   // Credits
 
   // The credits page's list (#292): every source the engine reads, with the

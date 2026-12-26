@@ -81,6 +81,9 @@ const DETAILS: FilmDetails = {
     cinematography: [],
     producer: [],
     music: [],
+    editor: [],
+    costumeDesigner: [],
+    productionDesigner: [],
   },
   cast: [
     { id: 'Q9000011', name: 'Marta Lume', photo: null, character: 'Ilda' },
