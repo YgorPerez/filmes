@@ -20,7 +20,7 @@ import type { SourceKind } from './source-kind'
 /** How long a play waits for the tracks of one file. */
 const WAIT_MS = 2500
 /** The files whose tracks one request waits for. */
-const MOST_READ = 3
+const MOST_READ = 6
 
 /** What is read here of a file of a play, link or not. */
 type Listed = {
