@@ -11,12 +11,11 @@ import {
   askedLanguages,
   heardIn,
   lacksAudio,
-  linkAudio,
   speaksAny,
   type AskedAudio,
 } from './direct-tracks'
 import { knownTracks, type FileTracks } from './file-tracks'
-import { audioOf, isUntold } from './heard-audio'
+import { isUntold, mayHaveOneOf, yieldsUnread } from './heard-audio'
 import { learnTracks } from './learn-tracks'
 import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
 import { playCounter } from './play-counter'
@@ -118,7 +117,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
       if (!tracks) continue
       if (lacksAudio(tracks, this.#languages)) this.#behind.set(file, undefined)
       else if (this.#proves(tracks)) this.#proven.add(file)
-      else if (this.#yields(file)) this.#unread.set(file, undefined)
+      else if (yieldsUnread(file, asked)) this.#unread.set(file, undefined)
     }
   }
 
@@ -140,19 +139,17 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     )
   }
 
-  /** Whether the file is untold, and so gives way unread. Not the last one she
-   * watched of the title: that one waits only for proof (#2705). */
-  #yields(file: F) {
-    return isUntold(file) && playbackFile(file) !== this.asked.preferredFile
-  }
-
   /** Whether the file is untold and was not read yet. */
   #toRead(file: F) {
-    return this.#yields(file) && this.#doubts(file) && !this.#unread.has(file)
+    return (
+      yieldsUnread(file, this.asked) &&
+      this.#doubts(file) &&
+      !this.#unread.has(file)
+    )
   }
 
   /** Whether nobody is to read the untold file any more. */
-  #late(file: F) {
+  #late(file: F): boolean {
     return (
       this.#toRead(file) &&
       (this.#reads >= MOST_READ || this.enough.aborted || this.#triedEnough())
@@ -183,13 +180,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
   #mayHave(file: F) {
     if (!this.#languages || this.#behind.has(file) || this.#unread.has(file))
       return false
-    const heard = linkAudio(file)
-    if (heard) return speaksAny(heard, this.#languages)
-    return (
-      speaksAny(audioOf(file), this.#languages) ||
-      (isUntold(file) && !this.#late(file)) ||
-      (isDirect(file) && file.saysMulti === true)
-    )
+    return !this.#late(file) && mayHaveOneOf(file, this.#languages)
   }
 
   /** Whether another file after this one may have it. */
@@ -203,7 +194,8 @@ export class FileLanguages<F extends Listed, O extends Opened> {
    * her language, or gave way for the same before it. */
   #givesWay(file: F) {
     return (
-      this.#yields(file) && (this.#unread.size > 0 || this.#othersMay(file))
+      yieldsUnread(file, this.asked) &&
+      (this.#unread.size > 0 || this.#othersMay(file))
     )
   }
 

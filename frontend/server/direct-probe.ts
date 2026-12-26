@@ -15,8 +15,7 @@ import {
   type AskedAudio,
   type LinkTracks,
 } from './direct-tracks'
-import { audioOf, isUnclear, isUntold } from './heard-audio'
-import { playbackFile } from './playback-file'
+import { mayHaveOneOf, yieldsUnread } from './heard-audio'
 import { playCounter } from './play-counter'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 
@@ -227,17 +226,6 @@ class Links<F extends Stream> {
   }
 }
 
-/** Whether the listing or the tracks of the file say that it may have one of
- * the `languages`. */
-function mayHave(file: Stream, languages: readonly string[]) {
-  const heard = linkAudio(file)
-  if (heard) return speaksAny(heard, languages)
-  return (
-    speaksAny(audioOf(file), languages) ||
-    (isDirect(file) ? isUnclear(file) : isUntold(file))
-  )
-}
-
 /** What the tracks of an open link say of the language asked for. */
 function verdictOf(
   file: Stream,
@@ -254,9 +242,7 @@ type Wanted = {
   languages?: readonly string[]
   /** The language she picked in the player. */
   picked?: string
-  /** Whether the link names no language, and a file after it may have it. Not
-   * the last one she watched of the title: that one waits only for proof
-   * (#2705). */
+  /** Whether it gives way unread, and a file after it may have the language. */
   yields: boolean
 }
 
@@ -279,7 +265,7 @@ export async function firstAnswering<F extends Stream>(
   for (const [i, file] of files.entries()) {
     if (!isDirect(file)) {
       const sooner =
-        languages && !mayHave(file, languages)
+        languages && !mayHaveOneOf(file, languages)
           ? await links.another()
           : undefined
       return { ...(sooner ?? { file }), failed, behind: links.left() }
@@ -290,9 +276,8 @@ export async function firstAnswering<F extends Stream>(
     }
     const yields =
       languages !== undefined &&
-      isUntold(file) &&
-      playbackFile(file) !== asked.preferredFile &&
-      files.slice(i + 1).some((other) => mayHave(other, languages))
+      yieldsUnread(file, asked) &&
+      files.slice(i + 1).some((other) => mayHaveOneOf(other, languages))
     if (yields && links.untoldOver()) {
       console.info(
         'Finder resolver direct tracks',

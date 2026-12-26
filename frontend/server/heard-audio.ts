@@ -3,7 +3,8 @@
 // names none is taken for English, but not on a title made in another
 // language: there it says nothing until someone reads the file.
 import { languageBase, namesLanguage } from '@filmes/finder/source-details'
-import { heardIn, type AskedAudio } from './direct-tracks'
+import { isDirect, type DirectHttp } from './direct-http'
+import { heardIn, linkAudio, speaksAny, type AskedAudio } from './direct-tracks'
 import { knownTracks, type FileTracks } from './file-tracks'
 import { mayBeDefinite, playbackFile } from './playback-file'
 import type { SourceKind } from './source-kind'
@@ -109,3 +110,27 @@ export const isUnclear = (
 /** The languages the file has, as far as anyone knows. */
 export const audioOf = ({ audio, heard }: Pick<Told, 'audio' | 'heard'>) =>
   heard ?? audio
+
+type File = Listed &
+  Pick<Told, 'audio' | 'heard' | 'unstatedAudio'> & {
+    direct?: DirectHttp
+    saysMulti?: boolean
+  }
+
+/** Whether the listing or the tracks of the file say that it may have one of
+ * the `languages`. A debrid's "Multi" says no more than the ones it names. */
+export function mayHaveOneOf(file: File, languages: readonly string[]) {
+  const learned = linkAudio(file)
+  if (learned) return speaksAny(learned, languages)
+  return (
+    speaksAny(audioOf(file), languages) ||
+    (isDirect(file) ? isUnclear(file) : isUntold(file))
+  )
+}
+
+/** Whether the file is untold, and so gives way unread. Not the last one she
+ * watched of the title: that one waits only for proof (#2705). */
+export const yieldsUnread = (
+  file: File,
+  { preferredFile }: { preferredFile?: string },
+) => isUntold(file) && playbackFile(file) !== preferredFile
