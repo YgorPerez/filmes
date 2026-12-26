@@ -258,9 +258,11 @@ export const VoiceOfATitleInTwoLanguages: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(button(canvasElement, 'Voz'))
     const voice = within(await panel('Voz'))
-    await expect(
-      voice.getByRole('radio', { name: 'Áudio original (alemão e inglês)' }),
-    ).toBeVisible()
+    const original = voice.getByRole('radio', {
+      name: 'Áudio original (alemão e inglês)',
+    })
+    await userEvent.click(original)
+    await expect(original).toBeChecked()
     await userEvent.click(voice.getByRole('radio', { name: 'Alemão' }))
     await expect(searched).toHaveBeenLastCalledWith('de')
   },

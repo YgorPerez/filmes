@@ -27,6 +27,7 @@ import {
   watchForGaps,
   openPlayerPanel,
 } from './playback-support'
+import { barPointer } from './playback-steps'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 
 // A picture the browser cannot decode, which the page decodes itself: HEVC
@@ -50,7 +51,16 @@ test('an HEVC file the browser cannot decode plays converted by the page, with i
   await listen(video)
   await expectTone(page, GERMAN)
   await expectMoving(video)
-  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 15))
+  // A drag on the bar converts from where she lets go (#3762).
+  const pointer = await barPointer(page, video, false)
+  await pointer.press(5)
+  await pointer.move(10)
+  await pointer.move(15)
+  await expect(pointer.bar.locator('[data-seek-mark]')).toBeVisible()
+  await pointer.release()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(14)
   await expectTone(page, GERMAN)
   await expectMoving(video)
   const english = (await audioGroup(page)).getByRole('radio', {

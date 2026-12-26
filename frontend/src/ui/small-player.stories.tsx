@@ -10,6 +10,7 @@ import { hold, turn } from './player-device.fixture'
 import { useWait } from './player-loading'
 import { Searching } from './player-loading-screen'
 import { useUpright } from './player-panel-shape'
+import { RefusedOverFilm } from './player-failure'
 import { profile, storyPlayer } from './player.fixture'
 import { StuckPlayer } from './stuck-player'
 
@@ -101,6 +102,55 @@ export const Loading: Story = {
     await waitFor(() =>
       expect(screen.queryByText(CUT_WORDS.prompt.web)).toBeNull(),
     )
+  },
+}
+
+/** A change of source that failed, over the film with the most ways on it has
+ * (#3777): whole in the narrowest phone's picture, clear of Voltar and the ×. */
+export const RefusedSwitch: Story = {
+  decorators: [
+    (Story) => (
+      <div style={{ width: 360 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  args: {
+    refused: (
+      <RefusedOverFilm
+        player={storyPlayer}
+        failure={{
+          mediaFailed: false,
+          actions: ['settings', 'retry'],
+          message:
+            'Nenhuma fonte deste episódio combina com o áudio, a qualidade e a reprodução do perfil.',
+        }}
+        household="casa-do-bruno"
+        episode="T1E2"
+        gone={() => undefined}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await controls(canvasElement)
+    const inside = within(player(canvasElement))
+    const box = (element: Element) => element.getBoundingClientRect()
+    const said = inside.getByRole('alert')
+    const notice = box(said.closest('[data-refused]')!)
+    await expect(notice.bottom).toBeLessThanOrEqual(
+      box(player(canvasElement)).bottom,
+    )
+    await expect(notice.left).toBeGreaterThanOrEqual(
+      box(inside.getByRole('button', { name: 'Voltar' })).right,
+    )
+    await expect(notice.right).toBeLessThanOrEqual(
+      box(inside.getByRole('button', { name: 'Fechar o player' })).left,
+    )
+    for (const way of [
+      inside.getByRole('link', { name: 'Você › Reprodução' }),
+      inside.getByRole('button', { name: 'Tentar novamente' }),
+    ])
+      await expect(box(way).height).toBeGreaterThanOrEqual(44)
   },
 }
 

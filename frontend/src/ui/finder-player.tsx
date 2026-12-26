@@ -33,6 +33,7 @@ import {
   type PanelKind,
 } from './player-choices'
 import { openStorage } from './billboard-marks'
+import { spokenPlace, useSeekDrag, type BarDrag } from './seek-drag'
 import {
   lazy,
   Suspense,
@@ -108,6 +109,7 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
+import { seekText } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
   PauseScreen,
@@ -223,6 +225,8 @@ export type FinderPlayerProps = {
   onDetails?: () => void
   /** The Aparência da legenda changed in Legenda: save it for her. */
   onAppearance?: (appearance: SubtitleAppearance) => void
+  /** What a change of source that failed says while the film goes on. */
+  refused?: ReactNode
 }
 type Props = FinderPlayerProps & { source: Source }
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
@@ -1591,9 +1595,16 @@ type SeekFrames = {
   /** Those of the title's earlier sources. */
   kept: KeptThumbnails
 }
+
 /** Over the bar, where the pointer is: the frame there, when the Motor on
- * this computer made it (#1948), over the time. */
-function SeekPreview({ video, src, kept }: SeekFrames) {
+ * this computer made it (#1948), over the time, which in a drag also says how
+ * far that is (#3762). */
+function SeekPreview({
+  video,
+  src,
+  kept,
+  drag,
+}: SeekFrames & { drag?: BarDrag }) {
   const duration = useMediaStore((s) => s.duration)
   const frames = useSeekThumbnails(video, src, duration, kept)
   return (
@@ -1612,24 +1623,46 @@ function SeekPreview({ video, src, kept }: SeekFrames) {
       )}
       <TimeSlider.Value
         type="pointer"
+        format={drag && (() => seekText(drag.to * 1000, drag.from * 1000))}
         className="rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
       />
     </TimeSlider.Preview>
   )
 }
 
+/** While she drags, the thumb is where she goes and a mark stays where she
+ * was; the film goes there when she lets go (#3762). */
 function Progress(frames: SeekFrames) {
+  const { drag, bar } = useSeekDrag(useMediaStore((s) => s.duration))
   const time = 'min-w-12 text-caption tabular-nums'
   return (
     <div data-dpad className="flex items-center gap-3">
       <Time.Value type="current" className={time} />
-      <TimeSlider.Root className="group relative flex h-6 flex-1 cursor-pointer items-center">
+      <TimeSlider.Root
+        render={(props, film) => (
+          <div {...bar(props, film)} data-dragging={drag && ''} />
+        )}
+        className="group relative flex h-6 flex-1 cursor-pointer items-center"
+      >
         <TimeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30 transition-[height] group-hover:h-1.5">
           <TimeSlider.Buffer className="absolute inset-y-0 left-0 w-(--media-slider-buffer) rounded-full bg-fg/40" />
-          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark" />
+          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark group-data-dragging:w-(--media-slider-pointer)" />
+          {drag && (
+            <span
+              data-seek-mark
+              style={{ left: (drag.from / drag.duration) * 100 + '%' }}
+              className="absolute -inset-y-1.5 w-0.75 -translate-x-1/2 rounded-full bg-fg"
+            />
+          )}
         </TimeSlider.Track>
-        <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 focus-visible:scale-100" />
-        <SeekPreview {...frames} />
+        <TimeSlider.Thumb
+          {...(drag && {
+            'aria-valuenow': drag.to,
+            'aria-valuetext': spokenPlace(drag),
+          })}
+          className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 group-data-dragging:left-(--media-slider-pointer) group-data-dragging:scale-100 focus-visible:scale-100"
+        />
+        <SeekPreview {...frames} drag={drag} />
       </TimeSlider.Root>
       <Time.Value type="remaining" className={time + ' text-right'} />
     </div>
@@ -2549,6 +2582,7 @@ function Skin(
           />
           {drawing && <DrawnCanvas drawing={drawing} picture={picture.value} />}
           {asking.notice}
+          {!preview && <RefusedSwitch>{props.refused}</RefusedSwitch>}
           {asking.controls && (
             <>
               <Subtitles
@@ -2630,22 +2664,42 @@ function useSwitchNotice(source: Source, loading: boolean) {
   return { text: loading ? null : text, tell: setText }
 }
 
-/** The notice over the picture: under the top bar, or in it on the small
- * player, whose bar has room. */
-function SwitchNotice({ text }: { text: string | null }) {
+/** The place of a notice over the picture: under the top bar, or in it on the
+ * small player, whose bar has room. */
+function useNoticePlace() {
   const small = useSmallPlayer()
+  return {
+    style: small ? { insetInline: '4rem' } : undefined,
+    className:
+      'absolute inset-x-2 m-auto size-fit rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m ' +
+      (small ? 'top-3 group-has-[[data-skip]]/player:top-14' : 'top-14'),
+  }
+}
+
+function SwitchNotice({ text }: { text: string | null }) {
+  const { style, className } = useNoticePlace()
   if (!text) return null
   return (
     <p
       role="status"
-      style={small ? { insetInline: '4rem' } : undefined}
-      className={
-        'pointer-events-none absolute inset-x-2 z-30 m-auto line-clamp-2 size-fit rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m ' +
-        (small ? 'top-3 group-has-[[data-skip]]/player:top-14' : 'top-14')
-      }
+      style={style}
+      className={className + ' pointer-events-none z-30 line-clamp-2'}
     >
       {text}
     </p>
+  )
+}
+
+/** The change of source that failed, in the same place, with its way on. It
+ * shows over a loading screen too. */
+function RefusedSwitch({ children }: { children?: ReactNode }) {
+  const place = useNoticePlace()
+  return (
+    children && (
+      <div data-refused {...place} className={place.className + ' z-40 py-2'}>
+        {children}
+      </div>
+    )
   )
 }
 

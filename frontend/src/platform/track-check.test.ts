@@ -725,11 +725,11 @@ test('what the check learned of the tracks orders the files for the app too (#37
 })
 
 test('the check looks first at the files that name her language, and then at better ones that name none (#3778)', async () => {
-  const untold = ['a', 'b', 'c', 'd', 'e'].map((l): [string, Listed] => [
+  const unstated = ['a', 'b', 'c', 'd', 'e'].map((l): [string, Listed] => [
     l,
     { language: 'eng', name: 'Filme 2160p', quality: '2160p' },
   ])
-  const site = await website(useFixture(), ...untold, [
+  const site = await website(useFixture(), ...unstated, [
     'f',
     { language: 'ger', name: 'Filme German' },
   ])

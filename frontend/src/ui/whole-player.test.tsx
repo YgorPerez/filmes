@@ -43,7 +43,7 @@ const change = (to: Element | null) => {
   document.dispatchEvent(new Event('fullscreenchange'))
 }
 
-let answer: (source: object) => Promise<void>
+let answer: (source: object, init?: ResponseInit) => Promise<void>
 
 beforeEach(() => {
   localStorage.clear()
@@ -81,15 +81,17 @@ beforeEach(() => {
     if (refuses) throw new TypeError('Permissions check failed')
     change(this)
   }
-  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     if (url.endsWith('posicao'))
       return Promise.resolve(Response.json({ position: 0, revisions: [1] }))
-    const { list } = JSON.parse(init.body as string) as { list?: boolean }
+    const { list } = JSON.parse((init?.body as string) ?? '{}') as {
+      list?: boolean
+    }
     if (!url.endsWith('resolver') || list)
       return Promise.resolve(Response.json({ subtitles: [], sources: [] }))
     return new Promise<Response>((resolve) => {
-      answer = (source) =>
-        act(async () => resolve(Response.json(source))) as Promise<void>
+      answer = (source, init) =>
+        act(async () => resolve(Response.json(source, init))) as Promise<void>
     })
   })
 })
@@ -166,6 +168,22 @@ it('a search that fails in full screen is told there, and looks again there (#37
   await answer({ sources: [2], sourceDetails: [{ next: 2, fileId: 'new' }] })
   await answer({ ...SOURCE, next: 2, fileId: 'new', sources: [2] })
   expect(whole?.contains(await picture())).toBe(true)
+})
+
+it('Voltar on what failed leaves full screen, and then the page, as on the loading screen (#3777)', async () => {
+  const left = vi.spyOn(history, 'back').mockImplementation(() => {})
+  await open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Tela cheia' }))
+  await answer(BLOCKED)
+  const failed = await screen.findByRole('alert')
+  const back = screen.getByRole('button', { name: 'Voltar' })
+  await act(async () => fireEvent.click(back))
+  expect(whole).toBeNull()
+  expect(failed.isConnected).toBe(true)
+  expect(left).not.toHaveBeenCalled()
+  fireEvent.click(back)
+  expect(left).toHaveBeenCalledOnce()
+  left.mockRestore()
 })
 
 it('Mais opções leaves the whole screen for the list in the page (#3777)', async () => {
@@ -292,4 +310,79 @@ it('where only a video goes full screen, the player fills the page as it loads, 
   expect(whole).toBeNull()
   expect(expanded()).not.toBeNull()
   expect(pill()).toBeNull()
+})
+
+/** Over the film in full screen, she picks what `pick` does, and it fails. */
+async function failTheSwitch(pick = anotherFonte) {
+  await open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Tela cheia' }))
+  await answer({
+    ...SOURCE,
+    sources: [1, 2],
+    sourceDetails: [
+      { next: 1, fileId: SOURCE.fileId, audio: ['de'] },
+      { next: 2, fileId: 'b'.repeat(64), audio: ['fr'] },
+    ],
+  })
+  const video = await show(false)
+  await pick()
+  vi.useFakeTimers()
+  await answer({ error: 'invalid_key' }, { status: 401 })
+  return video
+}
+
+const choose = (name: RegExp) =>
+  act(async () => fireEvent.click(await screen.findByRole('radio', { name })))
+async function anotherFonte() {
+  fireEvent.click(screen.getByRole('button', { name: /^Qualidade/u }))
+  fireEvent.click(
+    await screen.findByRole('button', { name: /^Ver todas as fontes/u }),
+  )
+  await choose(/francês/iu)
+}
+async function anotherVoice() {
+  fireEvent.click(screen.getByRole('button', { name: 'Voz' }))
+  await choose(/francês/iu)
+}
+
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+it('a change of source that fails is told once over the film, in full screen too, and then under it (#3777)', async () => {
+  const video = await failTheSwitch()
+  const said = screen.getByRole('alert')
+  expect(whole?.contains(said)).toBe(true)
+  expect(video.isConnected).toBe(true)
+  // The way on is with it.
+  const casa = () => screen.getAllByRole('link', { name: 'Abrir a Casa' })
+  expect(casa()).toHaveLength(1)
+  expect(whole?.contains(casa()[0]!)).toBe(true)
+  const words = said.textContent!
+  expect(screen.getAllByText(words)).toHaveLength(1)
+  await pass(9000)
+  // It was heard already: the page only keeps it.
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(whole?.contains(screen.getByText(words))).toBe(false)
+  expect(casa()).toHaveLength(1)
+})
+
+it('what failed over the film stays while the focus is on its way on (#3777)', async () => {
+  await failTheSwitch()
+  const casa = screen.getByRole('link', { name: 'Abrir a Casa' })
+  casa.focus()
+  await pass(30_000)
+  expect(casa.isConnected).toBe(true)
+  casa.blur()
+  await pass(9000)
+  expect(casa.isConnected).toBe(false)
+})
+
+it('with Voz open, what failed is told there and not over the film as well (#3777)', async () => {
+  await failTheSwitch(anotherVoice)
+  const said = screen.getByRole('alert')
+  expect(said.closest('dialog')).not.toBeNull()
+  expect(whole?.contains(said)).toBe(true)
+  // The page keeps the way on.
+  expect(
+    whole?.contains(screen.getByRole('link', { name: 'Abrir a Casa' })),
+  ).toBe(false)
 })
