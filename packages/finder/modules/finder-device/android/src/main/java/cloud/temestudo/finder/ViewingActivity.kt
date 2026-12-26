@@ -1250,6 +1250,12 @@ open class ViewingActivity : Activity() {
     /** The language the next automatic request is limited to: none while a quality she picked goes before it. */
     private val requestedAudio get() = language.requested.takeUnless { exact?.anyAudio == true }
 
+    /**
+     * The language a file that names none is read for before it plays (#3778): none once any language plays, or when
+     * she picked a quality she knew to be in another.
+     */
+    private val readFor get() = language.requested.takeUnless { exact?.foreign == true }
+
     private fun recallQuality(title: String) {
         exact = store.qualities.of(session.getString("household"), chooser, title)?.takeIf { it <= ceiling }?.let { ExactQuality(it) }
         toldQuality = null
@@ -1259,11 +1265,20 @@ open class ViewingActivity : Activity() {
     private fun askedQuality(quality: ExactQuality) = AskedQuality(quality.height,
         listOfNotNull(language.preferred.takeIf { language.avoided == null && !quality.foreign }), anyAudio = quality.anyAudio)
 
+    /** The files of [data] still to be tried, those left to the server ([beforeUnread]) too, but the ones it gave their turn. */
+    private fun raceable(data: JSONObject, failed: Int?, first: String? = null) =
+        raceCandidates(data, failed, failedFiles + blockedFiles + preparingFiles, ceiling, requestedAudio, first, unread = readFor != null)
+            .filterNot { file -> readFor != null && isUnread(file) && passedAbove?.let { file.optInt("resolution") > it } == true }
+
+    /** The height above which the server gave its turn to every file that names no language ([readAbove]). */
+    private var passedAbove: Int? = null
+
     /** Those of [files] that are tried now: with a quality picked, its files, then each tier only once the one before it failed. */
     private fun firstTier(files: List<JSONObject>): List<JSONObject> {
-        val asked = askedQuality(exact ?: return files)
-        val tier = fallbackTiers(SourceDetail.list(JSONArray(files)), asked).firstOrNull().orEmpty().map { it.next }.toSet()
-        return files.filter { it.optInt("next") in tier }
+        val tier = exact?.let { fallbackTiers(SourceDetail.list(JSONArray(files)), askedQuality(it)) }
+            ?.firstOrNull().orEmpty().map { it.next }.toSet()
+        val now = if (exact == null) files else files.filter { it.optInt("next") in tier }
+        return readFor?.let { beforeUnread(now, it) } ?: now
     }
 
     /** The quality of the Download in play, offline or in place of a source. */
@@ -1340,13 +1355,7 @@ open class ViewingActivity : Activity() {
         val height = (details.find { it.next == source.next } ?: return null).resolution
         if (toldQuality == (height ?: 0)) return null
         toldQuality = height ?: 0
-        val files = details.filter { it.resolution == wanted.height }
-        val has = when {
-            files.isEmpty() -> HasQuality.NONE
-            wanted.anyAudio || files.any(askedQuality(wanted)::speaks) -> HasQuality.HERS
-            else -> HasQuality.OTHER
-        }
-        return qualityNotice(wanted.height, height, has)
+        return qualityNotice(wanted.height, height, qualityHas(details, askedQuality(wanted)))
     }
 
     /** She chose this very file, now or in another play. */
@@ -3238,13 +3247,15 @@ open class ViewingActivity : Activity() {
      * ([lateFiles]). The best ready one plays. With none that
      * opened, or a failure of the provider as a whole, the resolver's own [step] goes on, and says
      * what it says; with one file and no more to come, or none, [alone] does. With a quality picked, the whole of it
-     * fails before the next one down gets ready ([firstTier], #3653).
+     * fails before the next one down gets ready ([firstTier], #3653). A file that names no language is left to
+     * [step], which has the server read it before it plays (#3778).
      */
     private fun raceFiles(
         id: String, data: JSONObject, failed: Int?, step: () -> Unit, alone: () -> Unit = step, first: String? = null,
     ) {
+        passedAbove = readFor?.let { readAbove(data, it) }
         fun left(): List<JSONObject> {
-            val early = raceCandidates(data, failed, failedFiles + blockedFiles + preparingFiles, ceiling, requestedAudio, first)
+            val early = raceable(data, failed, first)
             return early + lateFiles.beyond { file -> early.any { it.getString("fileId") == file } }
         }
         val every = left()
@@ -3787,7 +3798,7 @@ open class ViewingActivity : Activity() {
 
         /** Those that may still be tried, best first, but the ones already [known]. */
         fun beyond(known: (String) -> Boolean) = list(titleId)?.let {
-            raceCandidates(it, null, failedFiles + blockedFiles + preparingFiles, ceiling, requestedAudio)
+            raceable(it, null)
         }.orEmpty().filterNot { known(it.getString("fileId")) }
     }
 
