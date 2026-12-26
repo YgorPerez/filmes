@@ -122,21 +122,23 @@ async function casa(
   {
     files,
     held,
+    key = 'fake-key-direct',
     theirs = [],
     probe = video,
   }: {
     files?: [string, TorBoxFile][]
     held?: [string, Listed][]
+    key?: string
     theirs?: object[]
     probe?: Probe
   } = {},
 ) {
   const { api, engine, deviceToken } = await pairedDevice(fixture)
   if (files) {
-    await saveDebrid(engine, 'torbox', 'fake-key-direct')
+    await saveDebrid(engine, 'torbox', key)
     fakeTorBox(files)
   }
-  if (held) await saveDebrid(engine, 'real-debrid', 'fake-key-direct')
+  if (held) await saveDebrid(engine, 'real-debrid', key)
   const rd = held && realDebrid(held)
   const others = files || held ? globalThis.fetch : undefined
   const asked: Asked[] = []
@@ -1371,7 +1373,7 @@ const cdn = (letter: string) => `https://cdn.example/${letter}1.mkv`
 // torrents of its own.
 const dual = { name: 'Filme Dublado Dual' }
 
-test('a 1080p link goes ahead of a 720p the debrid holds, even with a 1080p of the debrid after it (#3660)', async () => {
+test('a 1080p debrid file and a 1080p link both go ahead of a 720p the debrid holds in a browser (#3660, #3735)', async () => {
   const { site, rd } = await casa(useFixture(), [link('one.mp4')], {
     held: [
       ['1', { name: 'Filme Dublado', quality: '720p' }],
@@ -1386,7 +1388,7 @@ test('a 1080p link goes ahead of a 720p the debrid holds, even with a 1080p of t
     order.push(url!)
     failedFiles.push(fileId)
   }
-  expect(order).toEqual([at('one.mp4'), cdn('1'), cdn('2')])
+  expect(order).toEqual([cdn('2'), at('one.mp4'), cdn('1')])
 })
 
 test('a "Dual" file of the debrid without her language gives way to a link that has it, and is not opened again (#3660)', async () => {
@@ -1543,5 +1545,60 @@ test('a "Dual" debrid file without fileIdx still has its tracks checked before p
   expect(await device({ audio: 'pt-BR' })).toMatchObject({
     status: 200,
     url: at('pt.mkv'),
+  })
+})
+
+test('up to six "Dual" debrid files without her language are inspected and skipped (#3736)', async () => {
+  const { device, rd } = await casa(useFixture(), [link('pt.mkv')], {
+    key: 'fake-key-dual-four',
+    held: [
+      ['1', { ...dual, language: 'hin' }],
+      ['2', { ...dual, language: 'eng' }],
+      ['3', { ...dual, language: 'fre' }],
+      ['4', { ...dual, language: 'spa' }],
+    ],
+    probe: mkvs({ 'pt.mkv': inMkv('por') }),
+  })
+  const played = await device({ audio: 'original' })
+  expect(played).toMatchObject({ status: 200, url: at('pt.mkv') })
+  expect(rd!.reads).toEqual(['1', '2', '3', '4'])
+  closeFileTracks()
+  const capped = await casa(useFixture(), [link('pt.mkv')], {
+    key: 'fake-key-dual-cap',
+    held: [
+      ['1', { ...dual, language: 'hin' }],
+      ['2', { ...dual, language: 'eng' }],
+      ['3', { ...dual, language: 'fre' }],
+      ['4', { ...dual, language: 'spa' }],
+      ['5', { ...dual, language: 'ita' }],
+      ['6', { ...dual, language: 'jpn' }],
+      ['7', { ...dual, language: 'kor' }],
+    ],
+    probe: mkvs({ 'pt.mkv': inMkv('por') }),
+  })
+  expect(await capped.device({ audio: 'original' })).toMatchObject({
+    status: 200,
+    url: cdn('7'),
+  })
+  expect(capped.rd!.reads).toEqual(['1', '2', '3', '4', '5', '6'])
+  closeFileTracks()
+  const none = await casa(
+    useFixture(),
+    [link('en.mp4', { title: 'Film English' })],
+    {
+      key: 'fake-key-dual-none',
+      held: [
+        ['1', { ...dual, language: 'hin' }],
+        ['2', { ...dual, language: 'eng' }],
+        ['3', { ...dual, language: 'fre' }],
+        ['4', { ...dual, language: 'spa' }],
+      ],
+    },
+  )
+  expect(
+    await none.device({ audio: 'original', torrents: undefined }),
+  ).toMatchObject({
+    status: 200,
+    url: cdn('4'),
   })
 })
