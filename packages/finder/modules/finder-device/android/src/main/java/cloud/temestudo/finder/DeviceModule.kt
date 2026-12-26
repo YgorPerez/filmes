@@ -190,7 +190,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     init {
         context.addActivityEventListener(csv)
         context.addActivityEventListener(playback)
-        if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
+        if (!context.isTelevision()) {
+            PlaybackSettingsLink.downloads = downloads
+            HandToTv.tell = { frame -> reactApplicationContext.emitDeviceEvent("FinderHandToTv", frame) }
+        }
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
         PlaybackSettingsLink.details = { title -> reactApplicationContext.emitDeviceEvent("FinderPlayerDetails", title) }
@@ -244,6 +247,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
         PlaybackSettingsLink.details = null
+        HandToTv.tell = null
         if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
         FinderStore.Refused.listener = null
         connectivity?.unregisterNetworkCallback(network)
@@ -289,6 +293,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                 "open" -> store.deviceToken()?.let { remote.connect(it, body) }
                 "send" -> remote.send(body)
                 "close" -> remote.close()
+                "hand" -> HandToTv.player?.invoke(JSONObject(body))
                 // The phone's side buttons belong to the TV while its remote is on the screen (#3036).
                 "volume" -> VolumeKeys.open = if (body == "on") VolumeKeys { change ->
                     reactApplicationContext.emitDeviceEvent("FinderVolumeKey", change)

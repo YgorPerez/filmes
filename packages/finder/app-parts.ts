@@ -224,7 +224,7 @@ const PARTS = {
   /** Sobre o Finder. */
   about: ['back', 'phone'],
   /** The TV's remote, on the phone. */
-  remote: ['back'],
+  remote: ['back', 'openTitleFrom', 'viewer', 'watchHere'],
   /** Conectar celular, on the TV. */
   connect: ['back'],
   /** A page on its way. */
@@ -297,6 +297,7 @@ export const ACTIONS = [
   'shortcut',
   'showShelf',
   'switchProfile',
+  'watchHere',
   'watchTogether',
 ] as const
 

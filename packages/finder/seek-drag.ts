@@ -41,7 +41,7 @@ export function seekDrag(
 }
 
 /** "15:23", and "1:02:03" from the first hour on. */
-function barClock(milliseconds: number) {
+export function barClock(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
   const two = (value: number) => String(value % 60).padStart(2, '0')
   const minutes = Math.floor(seconds / 60)

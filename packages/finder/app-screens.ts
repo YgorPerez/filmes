@@ -192,7 +192,8 @@ export type Screen =
       film?: Film & { lookupCode?: string }
       fromSession?: Extract<Screen, { kind: 'session' }>
       /** What opened this title: the Histórico with it in a row (#2885), or
-       * the page of another (#2978), or Para ver or its row in Você (#3684). */
+       * the page of another (#2978), or Para ver or its row in Você (#3684),
+       * or the TV's remote (#3766). */
       from?: Extract<
         Screen,
         {
@@ -204,6 +205,7 @@ export type Screen =
             | 'facet'
             | 'toWatch'
             | 'menu'
+            | 'remote'
         }
       >
       /** The title whose theme opened this Explorar (#3842), or the page of a
