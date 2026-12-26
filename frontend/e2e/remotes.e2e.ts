@@ -610,7 +610,9 @@ test('the film goes on on the TV from here, and this player closes only once the
   const ask = await send()
   ask('asking')
   const asking = page.getByRole('dialog', { name: /Confirme na TV/ })
-  await asking.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(asking).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(asking).toHaveCount(0)
   await expect.poll(paused).toBe(false)
 
   const accept = await send()

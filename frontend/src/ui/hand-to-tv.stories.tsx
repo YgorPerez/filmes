@@ -55,8 +55,11 @@ export const Replaces: Story = {
     },
   },
   play: async ({ args }) => {
-    await dialog('Substituir o que está passando na TV?')
-    await userEvent.keyboard('{Escape}')
-    await expect(args.cancel).toHaveBeenCalled()
+    const replace = await dialog('Substituir o que está passando na TV?')
+    await expect(replace.getByText('Maré Baixa entra no lugar.')).toBeVisible()
+    await userEvent.click(
+      replace.getByRole('button', { name: 'Substituir na TV' }),
+    )
+    await expect(args.answer).toHaveBeenLastCalledWith(0)
   },
 }
