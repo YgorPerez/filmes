@@ -19,7 +19,7 @@ import { Button, PendingLine } from './ds/button'
 import { cx } from './ds/cx'
 import { Icon, InlineIcon } from './ds/icons'
 import { LanguageMark } from './ds/language-flag'
-import { Sheet } from './ds/sheet'
+import Sheet from './ds/sheet-dialog'
 import { SourceCardFace } from './source-card-face'
 
 type Take = RemotePanelLink['take']
