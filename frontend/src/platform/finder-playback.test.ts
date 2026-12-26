@@ -2125,7 +2125,7 @@ test('an app from before #3240 leads with the highest quality on a phone, since 
     heights({ ...oldAppPlay, pickedQuality: false, exactQuality })
   expect(await exact(2160)).toEqual([2160, 1080])
   expect(await exact(1080)).toEqual([1080, 2160])
-  expect(await exact('4K')).toEqual([1080, 2160])
+  expect(await exact('4K')).toEqual([2160, 1080])
 })
 
 test('a player that goes on file by file starts before the slowest addon and then gets the rest of the list; an older one gets it whole (#3239)', async () => {

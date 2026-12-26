@@ -1416,12 +1416,8 @@ test('An app that knows only the ceiling gets the order it always got', async ()
   expect(await ranking(everyHeight, { ...app, cap: 1080 })).toEqual(underFullHd)
   const to4K = { ...app, cap: 2160, device: 'phone' as const }
   expect(await ranking(everyHeight, to4K, [hashOf(3)])).toEqual([
-    'de-1080.mkv',
     'de-2160.mkv',
-    'de-720.mkv',
-    'de-480.mkv',
-    'en-1080.mkv',
-    'en-720.mkv',
+    ...underFullHd,
   ])
   expect(
     await ranking(everyHeight, { ...to4K, pickedQuality: true }, [hashOf(1)]),
