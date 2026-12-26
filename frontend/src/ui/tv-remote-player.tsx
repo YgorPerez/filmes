@@ -207,7 +207,7 @@ function Bar(film: Film) {
   const at = percent(to, duration)
   return (
     // Room over it for what a drag says, clear of the words.
-    <div className="remote-low mt-4">
+    <div data-remote="low" className="mt-4">
       <div
         {...bar}
         className="relative flex h-control cursor-pointer touch-none items-center"
@@ -347,7 +347,7 @@ function Panels({
   const more = page && (page.show ? '/serie/' : '/filme/') + page.id
   return (
     <>
-      <div className="remote-low mx-auto flex w-full max-w-md flex-wrap">
+      <div data-remote="low" className="mx-auto flex w-full max-w-md flex-wrap">
         {ask.map(({ name, label }) => (
           <PanelButton
             key={name}
@@ -407,7 +407,10 @@ function Words({
 }: Pick<RemotePlayerProps, 'tv' | 'playing' | 'title'>) {
   const episode = episodeOf(playing, title?.episodes)
   return (
-    <div className="remote-words flex min-w-0 flex-col items-baseline gap-x-3 gap-y-0.5">
+    <div
+      data-remote="words"
+      className="flex min-w-0 flex-col items-baseline gap-x-3 gap-y-0.5"
+    >
       {title && <h4 className="line-clamp-2 text-title-l">{title.title}</h4>}
       {episode && <p className="line-clamp-2">{episode}</p>}
       <p className="text-fg-2">{playingOn(tv)}</p>
@@ -417,7 +420,7 @@ function Words({
 
 /** The room over the picture, deeper where the words and the bar are. */
 const Shade = () => (
-  <div className="remote-shade absolute inset-0 hidden">
+  <div data-remote="shade" className="absolute inset-0 hidden">
     <div className="absolute inset-0 bg-canvas opacity-60" />
     <div
       className="absolute inset-x-0 top-0 rotate-180 hero-fade"
@@ -451,7 +454,10 @@ function Skip({
  * one. */
 function Picture({ title }: Pick<RemotePlayerProps, 'title'>) {
   return (
-    <div className="remote-picture inset-0 aspect-video w-full overflow-hidden rounded-sm bg-sunken">
+    <div
+      data-remote="picture"
+      className="inset-0 aspect-video w-full overflow-hidden rounded-sm bg-sunken"
+    >
       {title?.picture && (
         <>
           <TmdbImage
@@ -508,21 +514,23 @@ export function RemotePlayer({ tv, title, ...player }: RemotePlayerProps) {
     <section
       aria-label="Player da TV"
       data-theme="dark"
-      className="remote-player relative flex flex-col overflow-hidden rounded-sm bg-canvas text-fg scheme-dark"
+      data-remote="player"
+      className="relative flex flex-col overflow-hidden rounded-sm bg-canvas text-fg scheme-dark"
     >
       <Picture title={title} />
       <div className="relative flex grow flex-col gap-3 p-3">
         {/* Over the picture, or beside the words with the controls over it:
             it moves none of them. */}
         <div
-          className="remote-foot absolute right-3 pb-3"
+          data-remote="foot"
+          className="absolute right-3 pb-3"
           style={{ bottom: '100%' }}
         >
           <Skip {...player} />
         </div>
         <div className="flex items-start justify-between gap-3">
           <Words tv={tv} playing={player.playing} title={title} />
-          <div className="remote-top hidden shrink-0">
+          <div data-remote="top" className="hidden shrink-0">
             <Skip {...player} />
           </div>
         </div>
