@@ -13,19 +13,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One project at a time: together they share a file's server, and break each other.
-        project: [desktop, mobile]
-        spec:
-          - playback-controls
-          - playback-layout
-          - playback-handoff subtitle-appearance
-          - playback-recovery
-          - playback-start drawn-picture
-          - playback-language
+        ref: [measure/3777, master]
+        spec: [playback-start, playback-controls]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -43,11 +38,11 @@ jobs:
         env:
           E2E_BUILT: '1'
           SPECS: ${{ matrix.spec }}
-        run: pnpm exec playwright test $SPECS --project=${{ matrix.project }} --retries=1 --reporter=list
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: results-${{ strategy.job-index }}
-          path: frontend/test-results/
-          if-no-files-found: ignore
-          retention-days: 5
+        run: pnpm exec playwright test $SPECS --project=desktop --reporter=list
+      - name: What the page showed
+        if: ${{ failure() }}
+        working-directory: frontend
+        run: |
+          find test-results -name error-context.md | head -12 | while read -r f; do
+            echo "##### $f"; head -c 6000 "$f"; echo
+          done
