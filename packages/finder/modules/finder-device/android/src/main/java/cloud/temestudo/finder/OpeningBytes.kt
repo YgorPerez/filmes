@@ -24,10 +24,13 @@ import okhttp3.Response
  * last bytes, asked for by their count, from the first one. So each part is asked for by its first byte, and its
  * answer is closed once the part is whole.
  */
-internal class OpeningBytes(private val client: OkHttpClient, private val link: String, private val bytes: Long? = null) {
+internal class OpeningBytes(private val client: OkHttpClient, internal val link: String, private val bytes: Long? = null) {
     /** What the server says of the file; [tag] only when it is strong and [link] answered by itself. */
     class File(val size: Long, val tag: String?, val keeps: Boolean)
 
+    /** Where [link] led, for the reads that follow to go straight there. */
+    @Volatile var landed: String? = null
+        private set
     private val lock = Object()
     private var file: File? = null
     private val head = Part()
@@ -59,7 +62,10 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
         client.newCall(Request.Builder().url(link).header("Range", "bytes=$start-${start + count - 1}")
             .header("Accept-Encoding", "identity").build())
             .enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) = end(part)
+                override fun onFailure(call: Call, e: IOException) {
+                    LinkSource.say("opening, ${e.javaClass.simpleName},", start, 0)
+                    end(part)
+                }
                 override fun onResponse(call: Call, response: Response) =
                     try {
                         fill(part, start, count, response)
@@ -84,6 +90,8 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
     }
 
     private fun fill(part: Part, start: Long, count: Long, response: Response) {
+        LinkSource.say("opening, ${response.code}${if (response.priorResponse != null) " after a redirect" else ""},",
+            start, response.receivedResponseAtMillis - response.sentRequestAtMillis)
         val (from, to, size) = RANGE.matchEntire(response.header("Content-Range").orEmpty())
             ?.destructured?.toList()?.map { it.toLong() } ?: return
         if (response.code != 206 || from != start || to >= size) return
@@ -95,6 +103,7 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
             if (known == null) file = File(size,
                 response.header("ETag")?.takeIf { it.matches(STRONG) && response.request.url == link.toHttpUrl() },
                 !response.cacheControl.noStore)
+            landed = response.request.url.toString()
             lock.notifyAll()
             known == null
         }
