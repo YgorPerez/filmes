@@ -13,6 +13,7 @@ import {
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   type Ref,
 } from 'react'
 import {
@@ -25,6 +26,7 @@ import {
 } from '@filmes/finder/live'
 import {
   FACE_BUTTON,
+  whereItPlays,
   type RemoteTitle,
   type remoteKeys,
 } from '@filmes/finder/remote-control'
@@ -38,7 +40,7 @@ import { Icon } from './ds/icons'
 import { Alert } from './ds/notice'
 import { Input } from './shadcn/input'
 import { Label } from './shadcn/label'
-import { Countdown, RemotePlayer } from './tv-remote-player'
+import { Countdown, RemoteLoading, RemotePlayer } from './tv-remote-player'
 import './tv-remote-player.css'
 
 export type TvRemoteViewProps = Pick<
@@ -163,7 +165,7 @@ export function TvRemoteView(props: TvRemoteViewProps) {
   const { root, pad } = useKeptFocus(() => keys.release())
   useRelease(keys)
   const now = useRemoteFace(keys, screen, tv && frame)
-  const change = now.playing && {
+  const change = (now.playing ?? now.loading) && {
     children: FACE_BUTTON[now.face],
     onClick: now.change,
   }
@@ -445,7 +447,7 @@ type Face = ReturnType<typeof useRemoteFace>
 /** What the TV takes now besides the keys: its field, and what it plays. */
 function Now({
   tv,
-  now: { note, field, playing, waiting, idle, face },
+  now: { note, field, playing, loading, waiting, idle, face },
   write,
   submit,
   ...props
@@ -473,6 +475,14 @@ function Now({
       {playing && (
         <Playing {...props} tv={tv.name} playing={playing} face={face} />
       )}
+      {loading && (
+        <Faces
+          face={face}
+          line={<Line title={props.title}>{whereItPlays(tv.name, true)}</Line>}
+        >
+          <RemoteLoading tv={tv.name} playing={loading} title={props.title} />
+        </Faces>
+      )}
       {idle && (
         <p className="text-pretty text-fg-2">
           Use as setas para andar pela TV. Quando ela estiver num campo de
@@ -489,6 +499,25 @@ type PlayingProps = Pick<TvRemoteViewProps, 'title' | 'playback'> & {
 
 /** The player, which is beside the keys where both fit; where they do not,
  * the keys have a line about it. */
+function Faces({
+  face,
+  line,
+  children,
+}: Pick<Face, 'face'> & { line: ReactNode; children: ReactNode }) {
+  const onKeys = face === 'keys'
+  return (
+    <>
+      {onKeys && line}
+      <div
+        data-remote={onKeys ? 'other' : undefined}
+        className={cx('flex-col', onKeys && 'hidden')}
+      >
+        {children}
+      </div>
+    </>
+  )
+}
+
 function Playing({
   tv,
   face,
@@ -507,28 +536,21 @@ function Playing({
     tv: string
     face: Face['face']
   }) {
-  const onKeys = face === 'keys'
   return (
-    <>
-      {onKeys && <PlayingLine {...film} />}
-      <div
-        data-remote={onKeys ? 'other' : undefined}
-        className={cx('flex-col', onKeys && 'hidden')}
-      >
-        <PlayerFace
-          {...film}
-          // An open panel goes with the face.
-          key={face}
-          ask={ask}
-          said={panel}
-          accepts={accepts}
-          watchHere={watchHere}
-          tv={tv}
-          mute={() => volume('mute')}
-          muted={screen?.volume?.muted ?? false}
-        />
-      </div>
-    </>
+    <Faces face={face} line={<PlayingLine {...film} />}>
+      <PlayerFace
+        {...film}
+        // An open panel goes with the face.
+        key={face}
+        ask={ask}
+        said={panel}
+        accepts={accepts}
+        watchHere={watchHere}
+        tv={tv}
+        mute={() => volume('mute')}
+        muted={screen?.volume?.muted ?? false}
+      />
+    </Faces>
   )
 }
 
@@ -547,16 +569,32 @@ function PlayerFace({
 
 function PlayingLine({ title, playing, playback }: PlayingProps) {
   return (
+    <Line
+      title={title}
+      more={
+        playing.countdown !== undefined && (
+          <Countdown steps={playbackSteps(playing, playback)} />
+        )
+      }
+    >
+      {playbackStatus({ ...playing, source: undefined })}
+    </Line>
+  )
+}
+
+/** The title and what the TV does with it, over the keys. */
+function Line({
+  title,
+  more,
+  children,
+}: Pick<TvRemoteViewProps, 'title'> & { more?: ReactNode; children: string }) {
+  return (
     <div data-remote="alone" className="flex flex-col gap-3">
       <div>
         {title && <h4 className="text-title-s">{title.title}</h4>}
-        <p className="text-fg-2 tabular-nums">
-          {playbackStatus({ ...playing, source: undefined })}
-        </p>
+        <p className="text-fg-2 tabular-nums">{children}</p>
       </div>
-      {playing.countdown !== undefined && (
-        <Countdown steps={playbackSteps(playing, playback)} />
-      )}
+      {more}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { seekDrag, seekText, type SeekDrag } from './seek-drag.ts'
+import { reached, seekDrag, seekText, type SeekDrag } from './seek-drag.ts'
 
 // The examples every player's bar and remote follow (#3762).
 const golden = JSON.parse(
@@ -40,3 +40,16 @@ for (const { name, steps } of golden.drags)
       steps.map((step) => step.thumb),
     )
   })
+
+void test('the thumb waits where she let go until the TV reports that place', () => {
+  const asked = { to: 3_150_000, from: 1_520_000 }
+  // A report from before the TV went there.
+  assert.equal(reached(asked, 1_520_000), false)
+  assert.equal(reached(asked, 1_520_500), false)
+  assert.equal(reached(asked, 3_150_000), true)
+  // A frame before it, or after playing on for a moment.
+  assert.equal(reached(asked, 3_149_200), true)
+  assert.equal(reached(asked, 3_152_400), true)
+  // A step back whose old place is near the new one.
+  assert.equal(reached({ to: 60_000, from: 63_000 }, 63_000), false)
+})

@@ -32,12 +32,17 @@ export type Playback = {
   /** Who holds this remote is among those who watch there (#3767); only from
    * a TV that accepts `here`. */
   mine?: boolean
+  /** It plays, and waits for its file. */
+  buffering?: boolean
   nonce: string
 }
 export type RemoteFrame =
   | Playback
-  | { type: 'ready'; nonce: string }
-  | { type: 'idle' | 'closed' }
+  | ({ type: 'ready'; nonce: string } & Loading)
+  | ({ type: 'idle' | 'closed' } & Loading)
+/** The title its player looks for or opens, with nothing to control yet. An
+ * older TV does not say it. */
+type Loading = { loading?: TvTitle }
 // The frames of the remote for all of Finder (#3034), on the same socket
 // `/api/tv/ao-vivo` as the ones above, which stay as they are.
 
@@ -288,12 +293,17 @@ export function playbackSteps(
 
 export function playbackStatus({
   playing,
+  buffering,
   position,
   duration,
   source,
-}: Pick<Playback, 'playing' | 'position' | 'duration' | 'source'>) {
+}: Pick<
+  Playback,
+  'playing' | 'buffering' | 'position' | 'duration' | 'source'
+>) {
+  const playback = playing ? 'Em reprodução' : 'Em pausa'
   return (
-    (playing ? 'Em reprodução' : 'Em pausa') +
+    (buffering ? 'Carregando' : playback) +
     ' · ' +
     barClock(position) +
     ' / ' +

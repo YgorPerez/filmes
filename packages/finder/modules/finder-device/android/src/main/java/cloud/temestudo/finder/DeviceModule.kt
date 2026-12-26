@@ -238,6 +238,13 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     }
 
     /** An error of the screens that ends the app (app-errors.ts). */
+    /** The thumb of the remote's bar came back to the mark (#3769), as [TitleBar] says it: the phone's own touch
+     * feedback, which asks for no permission. */
+    fun tick() {
+        val window = reactApplicationContext.currentActivity?.window ?: return
+        window.decorView.post { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+    }
+
     fun crashed(failure: String) = AppCrashes.screens(reactApplicationContext, JSONObject(failure))
 
     override fun invalidate() {
