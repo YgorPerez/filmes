@@ -50,6 +50,9 @@ const WAYS = {
     '/api/casa/senha',
     '/api/casa/compartilhar',
     '/api/casa/cancelar',
+    // A new Casa, which outlives the profile too.
+    'readNewHousehold',
+    'householdCreateMutation',
     // This browser's Avisos, and what it may report.
     'readPushSettings',
     '/avisos/inscricao',
@@ -130,7 +133,6 @@ const WAYS = {
     'readHouseholdStats',
     'readDefaultsChoices',
     'readHouseholdsList',
-    'readNewHousehold',
     'readHouseholdPage',
     'readHouseholdServiceStatus',
     'readReactions',
@@ -146,7 +148,6 @@ const WAYS = {
     'householdListMutation',
     'householdDefaultsMutation',
     'householdShowsMutation',
-    'householdCreateMutation',
     'linkListMutation',
     'cloneList',
     'historyMutation',

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
 import { SettingsLanding, YouLanding } from '../you-landing'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 
@@ -49,4 +50,19 @@ export const Settings: StoryObj<typeof YouLanding> = {
   render: () => (
     <SettingsLanding handle={STORY_OWNER.person} admin pushFailing={false} />
   ),
+}
+
+/** In Iara's profile, opened by Bruno (#3671): what only answers that it takes
+ * her own sign-in has no row. */
+export const BorrowedSettings: StoryObj<typeof YouLanding> = {
+  ...onScreen('/voce/ajustes'),
+  render: () => (
+    <SettingsLanding handle="iara" admin={false} borrowed pushFailing={false} />
+  ),
+  play: async ({ canvasElement }) => {
+    const rows = within(canvasElement.querySelector('main')!)
+      .getAllByRole('link')
+      .map((row) => row.getAttribute('href'))
+    await expect(rows).toEqual(['/voce', '/voce/perfil', '/reproducao'])
+  },
 }

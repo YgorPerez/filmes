@@ -344,6 +344,44 @@ test("a child's profile reads her Casas and watches in them", async () => {
   ).not.toBe(0)
 })
 
+test("a child's profile does not touch her own age, whoever opened it", async () => {
+  const f = useFixture()
+  await household(f)
+  const year = (birthYear: number | null) =>
+    childBirthYearSet({ person: 'teo', birthYear })
+  await f.ok(year(2016), {}, AS_BRUNO)
+  const reason = reasonAs(f, 'teo')
+  expect(await reason(year(null))).toBe('borrowed_profile')
+  expect(await reason(year(2010))).toBe('borrowed_profile')
+  expect(
+    await f.ok(titlesOverLimit(['teo'], ['tt9000101', 'tt9000104'])),
+  ).toEqual(['tt9000104'])
+  await f.ok(year(null), {}, AS_BRUNO)
+  expect(await reason(year(2016))).toBe('borrowed_profile')
+  expect(await f.ok(titlesOverLimit(['teo'], ['tt9000104']))).toEqual([])
+})
+
+test('nobody is brought into a Casa from a profile someone else opened', async () => {
+  const f = useFixture()
+  const { bruno } = await household(f)
+  // Bruno keeps Rosa, and Vera is in the Casa of both.
+  const byVera = { borrowed: 'bruno', openedBy: 'vera' }
+  const refused = async (run: ReturnType<typeof addHouseholdMember>) =>
+    (await errorOf(f.run(run, {}, byVera)))?.reason
+  expect(await refused(addHouseholdMember({ ...casa, person: 'rosa' }))).toBe(
+    'borrowed_profile',
+  )
+  expect(
+    await refused(
+      createHousehold({ name: 'Outra', members: ['vera', 'rosa'] }),
+    ),
+  ).toBe('borrowed_profile')
+  expect((await f.ok(listHouseholds({}), {}, bruno)).households).toHaveLength(1)
+  expect((await f.ok(readHousehold(casa), {}, bruno)).members).not.toContain(
+    'rosa',
+  )
+})
+
 test("a child's profile reaches no title over her limit", async () => {
   const f = useFixture()
   await household(f)

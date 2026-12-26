@@ -257,6 +257,56 @@ test('what of an ordinary form needs Google is refused before Google', async () 
   expect((await fixture.ok(personView('teo'))).person).toBe('teo')
 })
 
+test('nobody comes into a Casa from an opened profile, and no Casa is made there', async () => {
+  const { route, form, read, fixture } = await site('bruno', useFixture())
+  const households = await import('./households')
+  const refused = (ask: () => Promise<unknown>) =>
+    route(async () => {
+      await ask()
+      return new Response('done')
+    }).then(said)
+  expect(
+    await refused(() =>
+      households.serveHouseholdAction(
+        form({ action: 'por', person: 'rosa' } as never),
+        CASA,
+      ),
+    ),
+  ).toEqual(CLOSED)
+  expect(
+    await refused(() =>
+      households.serveHouseholdCreate(form({ name: 'Outra' } as never)),
+    ),
+  ).toEqual(CLOSED)
+  expect(
+    (await fixture.ok(readHousehold({ household: CASA }))).members,
+  ).not.toContain('rosa')
+  // The page does not offer whom he keeps.
+  expect(
+    await read(null, (owner) => households.appHouseholdPage(CASA, owner)),
+  ).toMatchObject({ others: null })
+})
+
+test('the switches of her Perfil answer on a page that opens', async () => {
+  const { form, scope, read } = await site('bruno', useFixture())
+  const { serveProfileSwitch, serveShowHistory, appProfileSwitch } =
+    await import('./lists')
+  const location = async (
+    ask: () => ReturnType<typeof serveProfileSwitch>,
+  ): Promise<unknown> => scope.withRequestScope(ask)
+  expect(
+    await location(() => serveProfileSwitch(form({ publicProfile: 'nao' }))),
+  ).toMatchObject({ to: '/voce/perfil?perfil=fechado#perfil' })
+  expect(
+    await location(() => serveShowHistory(form({ show: 'nao' }))),
+  ).toMatchObject({ to: '/voce/perfil?perfil=esconde#perfil' })
+  expect(await read(null, appProfileSwitch)).toMatchObject({
+    handle: 'bruno',
+    public: false,
+    showHistory: false,
+  })
+})
+
 test('her page and her imports keep back who has Acesso, her Trakt and her files', async () => {
   const borrowed = await site('bruno', useFixture())
   const [{ appPersonPage }, { appImportsPage }] = await Promise.all([

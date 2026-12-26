@@ -263,10 +263,12 @@ export interface CreateHouseholdInput {
   readonly members?: readonly string[]
 }
 
-/** A new Casa, with the Dono who creates it as its first member. */
+/** A new Casa, with the Dono who creates it as its first member. It takes her
+ * own sign-in, as `addHouseholdMember` does. */
 export const createHousehold = Effect.fnUntraced(function* (
   input: CreateHouseholdInput,
 ) {
+  yield* ownSignIn
   const dono = yield* requester
   const name = yield* nameOf(input.name)
   const others = yield* Effect.forEach(input.members ?? [], resolvePerson)
@@ -548,10 +550,13 @@ export interface MemberInput {
 }
 
 /** Puts the Pessoa in the Casa; one already in it changes nothing. She
- * and every other member with a Conta follow each other (#1153). */
+ * and every other member with a Conta follow each other (#1153). In a profile
+ * someone else opened it refuses: she would bring whom that profile sees into
+ * a Casa of hers, and open them there for good (#3671). */
 export const addHouseholdMember = Effect.fnUntraced(function* (
   input: MemberInput,
 ) {
+  yield* ownSignIn
   const today = (yield* Run).today
   const claimed = yield* claimedSet
   return yield* changeSettings(

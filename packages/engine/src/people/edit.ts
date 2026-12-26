@@ -2,7 +2,13 @@ import { Effect } from 'effect'
 import { profileApproval } from './profile-approval.ts'
 import { dropInvite } from '../social/friend-invite.ts'
 import { closeUnownedHouseholds } from '../social/moderation.ts'
-import { requestToday, ownSignIn, Run, Owner } from '../runtime/Run.ts'
+import {
+  AccountAccess,
+  Owner,
+  ownSignIn,
+  requestToday,
+  Run,
+} from '../runtime/Run.ts'
 import {
   childAgeOn,
   finderSource,
@@ -119,7 +125,8 @@ export interface ChildBirthYearResult {
 
 /** Sets the year a child was born, or takes it out: anyone who sees her
  * (#516), as her Como o app escolhe; never on a Dono. The year gives an age of 0 to
- * 17 today. */
+ * 17 today. A child's profile that someone else opened does not touch its
+ * own: that would open what the year keeps from her (#3671). */
 export const childBirthYearSet = (
   input: ChildBirthYearSetInput,
 ): Effect.Effect<
@@ -129,6 +136,8 @@ export const childBirthYearSet = (
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
+    const access = yield* AccountAccess
+    if (access?.self === person.slug) yield* ownSignIn
     const today = yield* requestToday
     const year = input.birthYear
     if (year !== null) yield* checkBirthYear(year, person, today)

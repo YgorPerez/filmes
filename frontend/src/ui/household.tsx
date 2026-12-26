@@ -1429,17 +1429,27 @@ function MemberEditing({
           )}
         />
       </ul>
-      {household.others.length === 0 ? (
+      {household.others === null ? (
+        <NeedsOwnSignIn>
+          Só quem está na Casa e entra com a própria conta põe alguém nela.
+        </NeedsOwnSignIn>
+      ) : household.others.length === 0 ? (
         <p className="text-caption text-fg-2">{page.everyone}</p>
       ) : (
-        <AddMember household={household} />
+        <AddMember household={household} others={household.others} />
       )}
     </>
   )
 }
 
 /** "Pôr na Casa": whom, among the Pessoas not in it. */
-function AddMember({ household }: { household: HouseholdPage }) {
+function AddMember({
+  household,
+  others,
+}: {
+  household: HouseholdPage
+  others: readonly HouseholdPerson[]
+}) {
   return (
     <HouseholdForm
       slug={household.household}
@@ -1454,7 +1464,7 @@ function AddMember({ household }: { household: HouseholdPage }) {
             choose={page.choose}
             name="pessoa"
             className="min-w-0 flex-1"
-            options={household.others.map((p) => ({
+            options={others.map((p) => ({
               value: p.person,
               label: p.name,
             }))}
@@ -1780,16 +1790,23 @@ function HouseholdRest({ household, shows, year, stats }: HouseholdPartsProps) {
   )
 }
 
-/** Hers alone, by her own sign-in: no Casa's browser has them (#3679). */
-function ClosedSettings() {
+/** Why a part takes her own sign-in, with the way to it on a Casa's browser
+ * (#3679), where nobody is signed in. */
+function NeedsOwnSignIn({ children }: { children: ReactNode }) {
   const signIn = useCasaSignIn()
   return (
     <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
-      Os ajustes desta Casa só abrem para quem está nela e entra com a própria
-      conta. {signIn && <AppLink href={signIn}>Entrar</AppLink>}
+      {children} {signIn && <AppLink href={signIn}>Entrar</AppLink>}
     </p>
   )
 }
+
+const ClosedSettings = () => (
+  <NeedsOwnSignIn>
+    Os ajustes desta Casa só abrem para quem está nela e entra com a própria
+    conta.
+  </NeedsOwnSignIn>
+)
 
 // The Casas (#487): the list of the Dono's (`/casas`) and the new-Casa form (`/casas/nova`). A Casa's own page is
 // `household.tsx`. Casas live under Você (#994), and the way back goes there.
@@ -1823,8 +1840,11 @@ export function HouseholdList({
   households,
   deleted = false,
   gone = false,
+  borrowed = false,
 }: {
   households: HouseholdEntry[] | null
+  /** Someone else opened this profile: a new Casa takes her own sign-in. */
+  borrowed?: boolean | undefined
   /** A Casa was just deleted. */
   deleted?: boolean
   /** The Casa a form was about is gone, or she is no longer in it. */
@@ -1836,7 +1856,8 @@ export function HouseholdList({
       title={HOUSEHOLDS.title}
       back={YOU_BACK}
       actions={
-        households !== null && (
+        households !== null &&
+        !borrowed && (
           <AppLink href={NEW_HOUSEHOLD_PATH} className={buttonClass()}>
             <Icon name="plus" size={20} />
             {HOUSEHOLDS.create}
@@ -1846,6 +1867,11 @@ export function HouseholdList({
     >
       {deleted && <PlainNotice>{HOUSEHOLDS.deleted}</PlainNotice>}
       {gone && <Alert>{HOUSEHOLDS.gone}</Alert>}
+      {borrowed && (
+        <NeedsOwnSignIn>
+          Só quem entra com a própria conta cria uma Casa.
+        </NeedsOwnSignIn>
+      )}
       {households === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (

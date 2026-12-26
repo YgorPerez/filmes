@@ -975,8 +975,9 @@ export type HouseholdPage = HouseholdHome & {
   /** How it is set up, below, was not read: someone else opened this profile
    * (#3677), and either she is not in this Casa or its Pessoa manages none. */
   closed?: true
-  /** The Pessoas not in it, who the Dono can put in. */
-  others: HouseholdPerson[]
+  /** The Pessoas not in it, who the Dono can put in; null in a profile someone
+   * else opened, which puts nobody in a Casa (#3671). */
+  others: HouseholdPerson[] | null
   /** What a Session started from it takes (#489). */
   defaults: HouseholdDefaults
   services: HouseholdServices
@@ -1536,7 +1537,9 @@ async function householdPage(
       new Map(people.map((p) => [p.person, p.name])),
     ),
     createdOn: h.createdOn,
-    others: pickable.output.filter((p) => !members.has(p.person)),
+    others: owner.borrowed
+      ? null
+      : pickable.output.filter((p) => !members.has(p.person)),
     defaults: h.defaults,
     services,
     history: await historyOf(households, history, people),
@@ -1765,7 +1768,7 @@ export const appHouseholdServiceStatus = (household: string, owner: Owner) =>
   appHouseholds().serviceStatus(household, owner)
 
 export const serveHouseholdCreate = async (request: HouseholdCreateCommand) => {
-  const { owner, origin } = await actingIdentity(request.http)
+  const { owner, origin } = await identity(request.http)
   return householdCreateAction(request, owner, appHouseholds(), origin)
 }
 
@@ -1777,6 +1780,7 @@ export const serveHouseholdAction = async (
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const action = parseHouseholdAction(request.data)
+  if (typeof action !== 'string' && action.kind === 'add') ownSignInOf(poster)
   if (typeof action !== 'string' && action.kind === 'delete') {
     ownSignInOf(poster)
     const prompt = confirmation(request.http, {
