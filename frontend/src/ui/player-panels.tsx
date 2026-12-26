@@ -8,8 +8,9 @@ import {
   SpeedIcon,
 } from '@videojs/react/icons'
 import type { FilmPlayerProps, usePlayer } from '@filmes/finder/web-player'
-import { LANGUAGES, PREFERRED_AUDIO } from '@filmes/finder/settings'
+import { LANGUAGES } from '@filmes/finder/settings'
 import { starsLabel } from '@filmes/finder/stars'
+import { titleVoices } from '@filmes/finder/voice-labels'
 import { Icon, InlineIcon } from './ds/icons'
 import {
   FilmFacts,
@@ -288,6 +289,13 @@ export function OpeningBar({
   )
 }
 
+/** The title's original languages: the page's own, or what came with a source
+ * where the page does not know them. */
+function originalOf({ player, details }: Pick<Opening, 'player' | 'details'>) {
+  const known = details?.originalLanguages?.flatMap(({ code }) => code ?? [])
+  return known?.length ? known : (player.source?.originalAudio ?? [])
+}
+
 const choicesOf = (options: typeof LANGUAGES) =>
   options.map(([value, label]) => ({ value, label }))
 
@@ -296,16 +304,19 @@ const OFF = 'off'
 /** Voz and Legenda before there is a file: the languages of Reprodução. */
 function languageGroup(
   kind: 'voice' | 'subtitles',
-  { viewing }: Opening['player'],
+  title: Pick<Opening, 'player' | 'details'>,
 ): PanelGroup {
-  if (kind === 'voice')
+  const { viewing } = title.player
+  if (kind === 'voice') {
+    const { value, choices } = titleVoices(originalOf(title), viewing.audio)
     return {
       label: voiceLabel,
-      value: viewing.audio,
-      choices: choicesOf(PREFERRED_AUDIO),
+      value,
+      choices: choicesOf(choices),
       empty: '',
       choose: viewing.pickAudio,
     }
+  }
   const depends =
     !viewing.picked && viewing.profile.subtitlesOnlyWhenAudioDiffers
   return {
@@ -340,10 +351,11 @@ export function OpeningPanel({ player, wait, ...about }: Opening) {
     },
   })
   const { source, viewing } = player
+  const title = { player, details: about.details }
   const groups = {
     quality: () => qualityGroup(player, source, viewing.pickQuality),
-    voice: () => languageGroup('voice', player),
-    subtitles: () => languageGroup('subtitles', player),
+    voice: () => languageGroup('voice', title),
+    subtitles: () => languageGroup('subtitles', title),
   }
   if (kind === 'choices')
     return (

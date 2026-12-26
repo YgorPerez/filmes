@@ -315,6 +315,7 @@ async function aboutOf(
     imdbUrl: page.imdbUrl,
     ...present({
       ...catalogDetails(details),
+      originalLanguages: details.originalLanguages,
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
       related: await relatedOf(engine, page, person, allowed),
