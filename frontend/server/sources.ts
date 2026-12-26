@@ -365,6 +365,9 @@ export type Capabilities = {
   /** The app sends a link's own headers with it, and plays a list of pieces
    * (HLS, #3602). An older one says nothing, nor does a Download. */
   linkHeaders?: true
+  /** The page reads through this server a link whose host lets no page read it
+   * (#3619). An older one says nothing. */
+  proxy?: true
 }
 
 const words = (value: unknown): value is string[] =>
@@ -398,6 +401,7 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     nativeContainers: nativeContainers as string[] | undefined,
     extension: typeof extension === 'boolean' ? extension : undefined,
     linkHeaders: value.linkHeaders === true || undefined,
+    proxy: value.proxy === true || undefined,
   }
 }
 
@@ -527,9 +531,8 @@ const nativeDelivery = (stream: Stream, capabilities?: Capabilities) =>
     ? 'direct'
     : undefined
 
-/** How a browser plays a link of a debrid that converts nothing: by itself,
- * container and all. No page reads those links, not even with the Extensão do
- * Finder, so what it repackages or converts does not count (#3453). */
+/** How a browser plays by itself a link that nothing converts: container and
+ * all. What the page repackages or converts does not count (#3453). */
 const ownDelivery = (
   stream: Stream,
   capabilities: Capabilities = {},
@@ -540,6 +543,26 @@ const ownDelivery = (
   audioConversion(stream, capabilities) === false
     ? 'direct'
     : undefined
+
+/** Whether the page reads through this server (#3619). With a Motor that
+ * remuxes, the Motor reads the link. */
+const readsByServer = ({ remux, capabilities }: Ranking) =>
+  capabilities?.proxy === true && !remux
+
+/** How a page plays a link of a debrid that converts nothing, or of an addon:
+ * by itself, or reading it, from its host or through this server. */
+const pageDelivery = (stream: Stream, ranking: Ranking): Delivery =>
+  ownDelivery(stream, ranking.capabilities) ??
+  (readsByServer(ranking)
+    ? probedDelivery(stream, ranking.capabilities ?? {})
+    : undefined)
+
+/** Whether a browser plays the link of an addon by itself, from its host and
+ * without the headers it asks for. */
+export const opensLink = (stream: Stream, capabilities?: Capabilities) =>
+  !stream.direct?.headers &&
+  !stream.direct?.notWebReady &&
+  ownDelivery(stream, capabilities) !== undefined
 
 const remuxedDelivery = (
   stream: Stream,
@@ -613,10 +636,10 @@ function delivery(
   route: PlaybackRoute,
 ): Delivery {
   if (route === 'debrid' && ranking.debrid) {
-    const { debrid, browser, motor, remux, capabilities } = ranking
+    const { debrid, browser, motor, remux } = ranking
     if (!mayOpen(stream, ranking)) return undefined
     if (!debrid.converts && (browser || motor) && !remux)
-      return ownDelivery(stream, capabilities)
+      return pageDelivery(stream, ranking)
   }
   if (ranking.motor) return motorDelivery(stream, ranking, route)
   const { debrid, browser, torrents, remux, capabilities } = ranking
@@ -820,18 +843,21 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
 const leastHeight = ({ pickedQuality, cap = 2160 }: Ranking) =>
   pickedQuality ? cap : Math.min(1080, cap)
 
-/** Whether the device plays the link (#3602). A page cannot send headers, nor
- * read what it does not open; only an app that says so sends them. */
+/** Whether a page plays the link. It sends no headers: this server does, for
+ * one that reads through it (#3619). */
+const pageTakesLink = (stream: Stream, ranking: Ranking) =>
+  !stream.direct!.hls &&
+  (opensLink(stream, ranking.capabilities) ||
+    (readsByServer(ranking) && pageDelivery(stream, ranking) !== undefined))
+
+/** Whether the device plays the link (#3602). Only an app that says so sends
+ * its headers. */
 function takesLink(stream: Stream, ranking: Ranking) {
-  const { headers, hls, notWebReady } = stream.direct!
+  const { headers, hls } = stream.direct!
   const { browser, motor, capabilities } = ranking
-  const plain = !headers && !hls
-  if (browser || motor)
-    return (
-      plain && !notWebReady && ownDelivery(stream, capabilities) !== undefined
-    )
+  if (browser || motor) return pageTakesLink(stream, ranking)
   return (
-    (plain || capabilities?.linkHeaders === true) &&
+    ((!headers && !hls) || capabilities?.linkHeaders === true) &&
     nativeDelivery(stream, capabilities) !== undefined
   )
 }

@@ -28,6 +28,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useEffectEvent,
   useRef,
   Fragment,
@@ -138,6 +139,7 @@ import { DrawnCanvas } from './drawn-picture/drawn-canvas'
 import { followDrawn } from './drawn-picture/drawn-cues'
 import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
+import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
@@ -2010,6 +2012,9 @@ function Media({
     ? 'Reprodução de ' + episode.code
     : `Reprodução do ${titleWord({ anime: details?.anime }).toLowerCase()}`
   const hls = HLS.test(source.url)
+  const { converted, proxy } = source
+  // The same object while the file is: the element's ref depends on it.
+  const others = useMemo(() => ({ converted, proxy }), [converted, proxy])
   const committed = useCommittedSource(
     source.url,
     attach,
@@ -2023,7 +2028,7 @@ function Media({
       !source.selfSufficient
       ? player.fileStart
       : undefined,
-    source.converted,
+    others,
     player.note,
     Boolean(source.converted || source.selfSufficient),
   )
@@ -2096,7 +2101,7 @@ function useCommittedSource(
   scope: string,
   torrent: boolean,
   fileStart: ((file?: string) => ReturnType<FileStart>) | undefined,
-  converted: Source['converted'],
+  others: OtherReaders,
   note: PlayerControls['note'],
   unreadable: boolean,
 ) {
@@ -2116,7 +2121,7 @@ function useCommittedSource(
       const stop = keepsStart(video, url)
         ? undefined
         : afterWorker(file, () =>
-            startFile(video, url, () => fileStart(fileId), converted),
+            startFile(video, url, () => fileStart(fileId), others),
           )
       return () => {
         stop?.()
@@ -2124,17 +2129,7 @@ function useCommittedSource(
         leaveStart(video)
       }
     },
-    [
-      attach,
-      url,
-      fileId,
-      scope,
-      torrent,
-      fileStart,
-      converted,
-      note,
-      unreadable,
-    ],
+    [attach, url, fileId, scope, torrent, fileStart, others, note, unreadable],
   )
 }
 
