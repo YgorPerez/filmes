@@ -1,0 +1,50 @@
+# Throwaway (never merged): the e2e specs of the screens spec #3777 changes.
+name: Measure 3777
+'on':
+  push:
+    branches: [measure/3777]
+permissions:
+  contents: read
+concurrency:
+  group: measure-3777
+  cancel-in-progress: true
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        spec:
+          - playback-controls
+          - playback-layout playback-handoff
+          - playback-recovery
+          - playback-start drawn-picture
+          - playback-language
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        env:
+          FILMES_SOURCE_MAPS_KEY: e2e-source-maps-key
+          FINDER_EXTENSION: e2e-extension
+        run: pnpm build
+      - name: E2E
+        working-directory: frontend
+        env:
+          E2E_BUILT: '1'
+          SPECS: ${{ matrix.spec }}
+        run: pnpm exec playwright test $SPECS --retries=1 --reporter=list
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ strategy.job-index }}
+          path: frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 5
