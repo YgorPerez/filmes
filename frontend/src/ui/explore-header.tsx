@@ -61,6 +61,19 @@ export function ExploreHeader({
   return (
     <>
       <h1 className="sr-only">{EXPLORE_WORDS.title}</h1>
+      <FilterRows search={search} rate={rate} row={row} />
+    </>
+  )
+}
+
+/** The two rows alone, for a page with a title of its own (#3817). */
+export function FilterRows({
+  search,
+  rate,
+  row,
+}: Parameters<typeof ExploreHeader>[0]) {
+  return (
+    <>
       {/* The box is as tall as the buttons beside it (#2942). */}
       <div className="flex min-h-11 items-center gap-2 [&_[data-slot=input]]:min-h-control">
         {search}

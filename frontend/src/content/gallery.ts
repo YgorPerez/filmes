@@ -1,4 +1,5 @@
 import { personalAction } from '@filmes/finder/edits'
+import { facetOf } from '@filmes/finder/facet-page'
 import { createServerFn } from '@tanstack/react-start'
 import { searchParam } from './catalog-search'
 import {
@@ -34,6 +35,12 @@ async function childFilters<S extends GallerySearch>(
   return child.childFilters(appEngine(), owner, search)
 }
 
+/** The page of a studio, a country or a language a read is about (#3817). */
+const withinOf = (value: unknown) => {
+  const within = facetOf((value as { within?: unknown } | null)?.within)
+  return within && { within }
+}
+
 /** What a page of a list asks for: the query and the cursor the last
  * page gave (none for the first, #894). */
 function pageQuery<S>(read: (search: Record<string, unknown>) => S) {
@@ -61,15 +68,18 @@ function pageQuery<S>(read: (search: Record<string, unknown>) => S) {
  * the Catálogo alone, the same for every visitor. */
 export const readGallery = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])
-  .validator(pageQuery(gallerySearch))
+  .validator((value: unknown) => ({
+    ...pageQuery(gallerySearch)(value),
+    ...withinOf(value),
+  }))
   .handler(async ({ context, data }) => {
     const { appGallery, appVisitorGallery } = await import('#/platform/people')
     if (context.owner) {
       const search = await childFilters(context.owner, data.search)
-      return appGallery(context.owner.person, search, data.cursor)
+      return appGallery(context.owner.person, search, data.cursor, data.within)
     }
     if (asksForAPessoa(data.search)) requireOwner(context.owner)
-    return appVisitorGallery(data.search, data.cursor)
+    return appVisitorGallery(data.search, data.cursor, data.within)
   })
 
 // The grid and its two menus share a request on entry. Filter changes and later pages still read the grid alone. A
@@ -114,6 +124,7 @@ const countAsked = (value: unknown) => {
     search: gallerySearch((search ?? {}) as Record<string, unknown>),
     ...(typeof pessoa === 'string' &&
       /^[a-z0-9][a-z0-9-]{0,63}$/.test(pessoa) && { pessoa }),
+    ...withinOf(value),
   }
 }
 
@@ -128,10 +139,13 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
       await import('#/platform/people')
     if (!context.owner) {
       if (asksForAPessoa(data.search)) requireOwner(context.owner)
-      return appVisitorGalleryCount(data.search)
+      return appVisitorGalleryCount(data.search, data.within)
     }
     const search = await childFilters(context.owner, data.search)
-    return appGalleryCount(context.owner.person, search, data.pessoa)
+    return appGalleryCount(context.owner.person, search, {
+      subject: data.pessoa,
+      within: data.within,
+    })
   })
 
 const filtersAsked = (value: unknown) => {
@@ -155,10 +169,13 @@ export const readTagMenu = createServerFn({ method: 'GET' })
   .validator(filtersAsked)
   .handler(async ({ context, data }) => {
     const { appTagMenu } = await import('#/platform/people')
-    const { search: chosen, pessoa, query: _, ...asked } = data
+    const { search: chosen, pessoa, within, query: _, ...asked } = data
     const search = await childFilters(context.owner, chosen)
     const person = context.owner?.person ?? null
-    const menu = await appTagMenu({ person, search, subject: pessoa }, asked)
+    const menu = await appTagMenu(
+      { person, search, subject: pessoa, within },
+      asked,
+    )
     if (!menu) throw new Error('unavailable')
     return menu
   })
@@ -170,9 +187,12 @@ export const readTagsFound = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { appTagsFound } = await import('#/platform/people')
     const person = context.owner?.person ?? null
-    const { pessoa, query } = data
+    const { pessoa, within, query } = data
     const search = await childFilters(context.owner, data.search)
-    const found = await appTagsFound({ person, search, subject: pessoa }, query)
+    const found = await appTagsFound(
+      { person, search, subject: pessoa, within },
+      query,
+    )
     if (!found) throw new Error('unavailable')
     return found
   })
