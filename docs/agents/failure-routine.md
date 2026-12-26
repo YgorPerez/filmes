@@ -56,7 +56,7 @@ Qualquer pessoa, sem login, pode mandar um relatório. A rotina é feita para co
 
 ## Os PRs dela
 
-Valem as regras de "Pull requests" do `AGENTS.md`, menos estas:
+Valem as regras de "Issues e pull requests" do `AGENTS.md`, menos estas:
 
 - **Sem ticket.** O ramo é `routine/failure-<n>-<…>`, o PR vai direto para o `master`, o título é `Reported failure <n>: fix <código>` e não há `Closes`. O registro é a Falha em Operações.
 - **O corpo é do script:** a parte técnica do relatório, a causa nas palavras do agente e os testes que falharam antes e passam depois.

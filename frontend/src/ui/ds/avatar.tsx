@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { personFill } from './person-fill'
 
 // A Presente's colour (DESIGN.md, As cores das Pessoas): one per Pessoa by her slug
@@ -84,37 +84,6 @@ export function Avatar({
       {named || bar || medium || large
         ? Array.from(person.initial)[0]
         : person.initial}
-    </span>
-  )
-}
-
-// A file name that wraps only where it has a separator (#1363): a break after each `_`, `-`, `.` or `/`, so
-// "minhas_notas_2024.csv" goes to the next line as "minhas_" and "notas_2024.csv", never "minhas_no" and
-// "tas_2024.csv". A word longer than the line, with no separator in it, still breaks, so nothing runs out of the
-// card.
-
-const SEPARATED = /(?<=[_\-./])/
-
-/** Each part with where it starts in the text: its key. */
-const pieces = (text: string) => {
-  let at = 0
-  return text.split(SEPARATED).map((part) => {
-    const piece = { at, part }
-    at += part.length
-    return piece
-  })
-}
-
-export function Breakable({ text }: { text: string }) {
-  const parts = pieces(text)
-  return (
-    <span className="break-words">
-      {parts.map(({ at, part }, i) => (
-        <Fragment key={at}>
-          {part}
-          {i < parts.length - 1 && <wbr />}
-        </Fragment>
-      ))}
     </span>
   )
 }

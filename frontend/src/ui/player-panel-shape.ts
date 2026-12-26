@@ -17,11 +17,13 @@ const PORTRAIT = '(orientation: portrait) and (max-width: 899px)'
 const NARROW = '(orientation: portrait) and (max-width: 32rem)'
 const MOUSE = '(pointer: fine)'
 
+const wholeNow = () =>
+  Boolean(document.fullscreenElement) ||
+  // Where the browser has no full screen for it (an iPhone).
+  document.querySelector('[data-expanded]') !== null
+
 function shapeNow(): PanelShape {
-  const whole =
-    document.fullscreenElement ??
-    // Where the browser has no full screen for it (an iPhone).
-    document.querySelector('[data-player][data-expanded]')
+  const whole = wholeNow()
   if (!whole && matchMedia(PORTRAIT).matches) return 'sheet'
   if (whole && matchMedia(NARROW).matches) return 'foot'
   return matchMedia(MOUSE).matches ? 'window' : 'side'
@@ -110,7 +112,7 @@ function holdWindow(
  * than 60% of the screen, so a short page still leaves the sheet room. */
 function holdSheet(dialog: HTMLElement, frame: HTMLElement) {
   const { style } = dialog
-  // In a title's sheet it is fixed to that (stuck-player.tsx), not the screen.
+  // A title's sheet holds it (stuck-player.tsx), not the screen.
   const around = dialog.parentElement?.closest('dialog')
   const { top, bottom } = frame.getBoundingClientRect()
   if (!frame.closest('[data-stuck]') && (top < 0 || bottom > innerHeight / 2))
@@ -135,6 +137,11 @@ const useShape = () =>
 /** Whether the player is the small one of an upright phone (#3654): few
  * controls, one button for the choices, and no game. */
 export const useSmallPlayer = () => useShape() === 'sheet'
+
+/** Whether the player is over the whole screen, by the browser's full screen
+ * or by filling the page. */
+export const useWholePlayer = () =>
+  useSyncExternalStore(watchShape, wholeNow, () => false)
 
 function watchUpright(change: () => void) {
   const upright = matchMedia(PORTRAIT)

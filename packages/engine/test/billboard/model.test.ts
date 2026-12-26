@@ -78,7 +78,7 @@ describe('model', () => {
       const hours = out.billboard.films.find((f) => f.id === 'tt9000104')!
       expect(hours.details).toMatchObject({
         ageRating: '12',
-        originalLanguages: [{ id: 'Q5146', name: 'português' }],
+        originalLanguages: [{ id: 'Q5146', name: 'português', code: 'pt' }],
         crew: { director: [{ id: 'Q9000001', name: 'Helena Prado' }] },
       })
     })

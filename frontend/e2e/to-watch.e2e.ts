@@ -1,0 +1,110 @@
+// Para ver [to watch] on the site (#3683, spec #3671): from Você to the page, back to the same place in it, a started
+// film resumed, and one taken out of Continuar assistindo as its sheet closes. The Casa is of this run alone.
+import { pairTv, tvPosition, watchlistAdd } from '@filmes/engine'
+import type { Page } from '@playwright/test'
+import {
+  engineRun,
+  expect,
+  letPlay,
+  loginAs,
+  ownCasa,
+  reactHydrated,
+  snap,
+  test,
+} from './support'
+
+const STARTED = 'tt9000102'
+const SAVED = [101, 103, 104, 105, 106, 201, 202, 203, 301].map(
+  (n) => `tt9000${n}`,
+)
+
+/** Bruno of a Casa of his own, with films on his list and one he stopped at
+ * 40 minutes. */
+async function toWatch(page: Page) {
+  const { bruno, household, as } = await ownCasa()
+  letPlay(household)
+  await engineRun(async (engine) => {
+    for (const film of SAVED)
+      await engine.run(watchlistAdd({ person: bruno.person, film }), as)
+    const { output } = await engine.run(pairTv(household), as)
+    if (!('deviceToken' in output)) throw new Error('no device')
+    return engine.run(
+      tvPosition(
+        output.deviceToken,
+        [bruno.person],
+        STARTED,
+        2_400_000,
+        [0],
+        '',
+        bruno.person,
+        6_000_000,
+      ),
+    )
+  })
+  await loginAs(page, bruno.email)
+}
+
+const cards = (page: Page) =>
+  page.getByRole('list', { name: 'Para ver' }).getByRole('listitem')
+
+test(
+  'Para ver opens from Você, and Voltar finds the same filter and the same place',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await toWatch(page)
+    await page.goto('/voce')
+    await page.getByRole('link', { name: 'Ver todos: Para ver' }).click()
+    await expect(page).toHaveURL(/\/para-ver$/)
+    await expect(page.getByText('10 títulos', { exact: true })).toBeVisible()
+    await snap(page, info, 'to-watch')
+
+    await page.getByRole('link', { name: 'Minha lista', exact: true }).click()
+    await expect(page).toHaveURL(/\/para-ver\?situacao=minha-lista$/)
+    await expect(page.getByText('9 títulos', { exact: true })).toBeVisible()
+    const last = cards(page).last().getByRole('link')
+    await last.scrollIntoViewIfNeeded()
+    const place = await page.evaluate(() => scrollY)
+    expect(place).toBeGreaterThan(0)
+    await last.click()
+    await expect(page).toHaveURL(/\/filme\/tt\d+/)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/para-ver\?situacao=minha-lista$/)
+    await expect(last).toBeInViewport()
+    await expect
+      .poll(() => page.evaluate(() => scrollY))
+      .toBeGreaterThanOrEqual(place - 1)
+  },
+)
+
+test('a started film resumes from Para ver, and leaves it as its sheet closes', async ({
+  page,
+}, info) => {
+  await toWatch(page)
+  await page.goto('/para-ver?situacao=comecados')
+  await expect(page.getByText('1 título', { exact: true })).toBeVisible()
+  const resolver = page.waitForRequest('**/api/tv/resolver')
+  await cards(page)
+    .getByRole('link', { name: /continuar assistindo$/ })
+    .click()
+  expect((await resolver).postDataJSON()).toMatchObject({ film: STARTED })
+
+  await page.goto('/para-ver?situacao=comecados')
+  const remove = page.getByRole('button', {
+    name: 'Remover de Continuar assistindo',
+  })
+  const options = cards(page).getByRole('button', { name: /^Opções: / })
+  await reactHydrated(options)
+  await options.click()
+  await remove.click()
+  await expect(remove).toHaveAttribute('aria-pressed', 'true')
+  // Until the sheet closes, it is there and nothing was sent.
+  await expect(cards(page)).toHaveCount(1)
+  const sent = page.waitForResponse('**/api/tv/remover')
+  await page.keyboard.press('Escape')
+  expect((await sent).ok()).toBe(true)
+  await expect(cards(page)).toHaveCount(0)
+  await snap(page, info, 'to-watch-removed')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Para ver' })).toBeVisible()
+  await expect(cards(page)).toHaveCount(0)
+})

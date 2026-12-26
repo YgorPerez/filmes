@@ -177,11 +177,14 @@ export function CasaPlayer(
     shared: selected,
     person: chooser.person,
     film: item.id,
-    // A series' wide image comes with its page (#3178).
-    details:
-      item.kind === 'show'
-        ? { ...item, backdrop: item.backdrop ?? title?.about.backdrop }
-        : item,
+    details: {
+      ...item,
+      // A series' wide image comes with its page (#3178).
+      backdrop:
+        item.backdrop ??
+        (item.kind === 'show' ? title?.about.backdrop : undefined),
+      originalLanguages: title?.about.originalLanguages,
+    },
     position: 0,
     profile: chooser.playbackProfile,
   }

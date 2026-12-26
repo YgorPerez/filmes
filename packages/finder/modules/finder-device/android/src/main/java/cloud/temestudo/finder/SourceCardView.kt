@@ -14,20 +14,21 @@ import android.widget.TextView
 /**
  * A [SourceCard] in two lines (#3646), as the web's `SourceList`: the picture with the size at the right, then the
  * languages and the channels. The check marks the one [playing]. [ink] is a color as the row's focus and press change it.
+ * With no [playing], the card only tells what plays, in Detalhes: no check and no pick.
  * A screen reader stops on the card once and hears it in words.
  */
-internal class SourceCardView(context: Context, card: SourceCard, playing: Boolean, television: Boolean,
+internal class SourceCardView(context: Context, card: SourceCard, private val playing: Boolean?, television: Boolean,
                               private val ink: (Int) -> ColorStateList) : LinearLayout(context) {
     /** The size of what stands around the picture and the size: smaller on the phone, where the panel is narrow. */
     private val small = if (television) R.dimen.finder_text_body_m else R.dimen.finder_text_caption
 
     init {
         isFocusable = true
-        isSelected = playing
+        isSelected = playing == true
         contentDescription = card.spoken
         minimumHeight = dp(48)
         setPadding(dp(10), dp(8), dp(10), dp(8))
-        addView(word("✓", R.dimen.finder_text_body_l, "archivo-strong").apply {
+        if (playing != null) addView(word("✓", R.dimen.finder_text_body_l, "archivo-strong").apply {
             if (!playing) visibility = INVISIBLE
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LayoutParams(-2, -2).apply { marginEnd = dp(6) })
@@ -41,7 +42,7 @@ internal class SourceCardView(context: Context, card: SourceCard, playing: Boole
         }, LayoutParams(0, -2, 1f))
     }
 
-    override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
+    override fun getAccessibilityClassName(): CharSequence = (if (playing == null) View::class.java else Button::class.java).name
 
     private fun first(card: SourceCard) = WrappingLine(context, card.size?.let { size ->
         word(size, R.dimen.finder_text_body_l).apply {
@@ -61,6 +62,8 @@ internal class SourceCardView(context: Context, card: SourceCard, playing: Boole
         if (card.more > 0) add(word("+${card.more}", small, color = R.color.finder_fg2))
         if (card.dubbed) add(badge("Dublado"))
         card.channels?.let { add(word(it, small, color = R.color.finder_fg2)) }
+        // The check says which one plays, and the first line which is recommended.
+        for (note in card.notes) if (note != RECOMMENDED && note != PLAYING) add(word(note, small, color = R.color.finder_fg2))
     }
 
     private fun word(value: String, size: Int, font: String = "archivo-regular", color: Int = R.color.finder_fg) = TextView(context).apply {

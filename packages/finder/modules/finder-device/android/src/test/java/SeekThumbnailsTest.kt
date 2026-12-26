@@ -304,12 +304,14 @@ class SeekThumbnailsTest {
     }
 
     /** A film whose key frame at 10 s is far past the first bytes read. */
-    private fun longFilm(): ByteArray {
+    private fun longFilm(width: Int? = null, height: Int = 0): ByteArray {
         val file = File(folder.root, "long.mp4")
         val short = File(folder.root, "short.mkv").apply { writeBytes(film) }
         val extractor = MediaExtractorCompat(DefaultExtractorsFactory(), FileDataSource.Factory())
         extractor.setDataSource(Uri.fromFile(short), 0)
-        val video = MediaFormatUtil.createFormatFromMediaFormat(extractor.getTrackFormat(0))
+        val video = MediaFormatUtil.createFormatFromMediaFormat(extractor.getTrackFormat(0)).let {
+            if (width == null) it else it.buildUpon().setWidth(width).setHeight(height).build()
+        }
         extractor.release()
         Mp4Muxer.Builder(FileOutputStream(file)).build().use { muxer ->
             val track = muxer.addTrack(video)
@@ -365,6 +367,36 @@ class SeekThumbnailsTest {
         assertTrue(given.none { it.exists() })
     }
 
+    /** #3719: a TV that plays a 4K film refuses a second decoder of a file that says it is above 1080p. */
+    @Test fun aFrameTheDeviceRefusesIsSaidToBeSmaller() {
+        fun size(file: File): Pair<Int, Int> {
+            val extractor = MediaExtractorCompat(DefaultExtractorsFactory(), FileDataSource.Factory())
+            try {
+                extractor.setDataSource(Uri.fromFile(file), 0)
+                val format = extractor.getTrackFormat(0)
+                return format.getInteger(MediaFormat.KEY_WIDTH) to format.getInteger(MediaFormat.KEY_HEIGHT)
+            } finally {
+                extractor.release()
+            }
+        }
+        val asked = mutableListOf<Pair<Int, Int>>()
+        val frames = mutableListOf<ByteArray>()
+        val readers = KeyFrameReaders { file, width ->
+            val size = size(file)
+            asked += size
+            frames += samples(file)[0].second
+            if (size.first > 1920) null else Bitmap.createBitmap(width, 180, Bitmap.Config.ARGB_8888)
+        }
+        val film = File(folder.root, "4k.mp4").apply { writeBytes(longFilm(3840, 1608)) }
+        readers.open(film.path, RaceCancel()).use { reader ->
+            assertNotNull(reader.frame(0, 320))
+            // The next one does not ask for what was refused.
+            assertNotNull(reader.frame(10_000, 320))
+        }
+        assertEquals(listOf(3840 to 1608, 1920 to 804, 1920 to 804), asked)
+        assertArrayEquals(frames[0], frames[1])
+    }
+
     /** #3410: the end of the reading ends the work too, whether the player closed or the source was lost. */
     @Test fun aSourceThatGoesAwayGivesTheDeviceNothing() {
         for (closed in listOf(true, false)) MockWebServer().use { server ->
@@ -412,6 +444,61 @@ class SeekThumbnailsTest {
             repeat(3) { assertEquals(-1, lost.readAt(140_000, ByteArray(10), 0, 10)) }
             assertEquals(4, server.requestCount)
         }
+    }
+
+    /** #3725: Real-Debrid's host promises the whole range past the end of the file, where a film's index is, and closes each time. */
+    @Test fun theEndOfAFileIsReadFromAHostThatPromisesMore() {
+        val film = ByteArray(300_000) { (it % 251).toByte() }
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val (start, end) = request.getHeader("Range")!!.removePrefix("bytes=").split("-").map(String::toInt)
+                    return MockResponse().setResponseCode(206).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END)
+                        .setBody(Buffer().write(film.copyOfRange(start, minOf(end + 1, film.size))))
+                        .setHeader("Content-Length", end + 1 - start).setHeader("Content-Range", "bytes $start-$end/${film.size}")
+                }
+            }
+            val source = RangeSource(server.url("/film.mkv").toString(), OkHttpClient(), RaceCancel())
+            assertEquals(300_000L, source.size)
+            val end = ByteArray(1_000)
+            assertEquals(100, source.readAt(299_900, end, 0, 1_000))
+            assertArrayEquals(film.copyOfRange(299_900, 300_000), end.copyOf(100))
+            assertNull(source.lost)
+        }
+    }
+
+    /** #3725: a 4K key frame has megabytes, and each request costs that host a second or more. */
+    @Test fun aReadingThatGoesOnAsksForMoreAtOnce() {
+        val film = ByteArray(3_000_000) { (it % 251).toByte() }
+        MockWebServer().use { server ->
+            val source = RangeSource(serve(server, film), OkHttpClient(), RaceCancel())
+            source.size
+            val frame = ByteArray(2_000_000)
+            var read = 0
+            while (read < frame.size) read += source.readAt(500_000L + read, frame, read, frame.size - read)
+            assertArrayEquals(film.copyOfRange(500_000, 2_500_000), frame)
+            assertTrue("${server.requestCount} requests", server.requestCount <= 4)
+        }
+    }
+
+    /** #3725: the link leads to the same place each time; once that place refuses, the link leads to another. */
+    @Test fun aLinkIsFollowedOnceUntilThePlaceItLedToRefuses() {
+        val film = ByteArray(3_000_000) { (it % 251).toByte() }
+        MockWebServer().use { link -> MockWebServer().use { host ->
+            var gone = false
+            val place = serve(host, film) { gone.also { gone = false } }
+            link.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse().setResponseCode(302).setHeader("Location", place)
+            }
+            val source = RangeSource(link.url("/d/film").toString(), OkHttpClient(), RaceCancel())
+            fun byteAt(at: Int) = ByteArray(1).also { assertEquals(1, source.readAt(at.toLong(), it, 0, 1)) }[0]
+            for (at in listOf(0, 1_000_000, 2_000_000)) assertEquals(film[at], byteAt(at))
+            assertEquals(1, link.requestCount)
+            gone = true
+            assertEquals(film[2_900_000], byteAt(2_900_000))
+            assertEquals(2, link.requestCount)
+            assertNull(source.lost)
+        } }
     }
 
     @Test fun aReplayIsReadFromTheEngineOnceItOpened() {

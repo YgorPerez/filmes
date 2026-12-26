@@ -435,6 +435,21 @@ it('only a source in her language is prepared beside one that has it', async () 
   expect(player().failure).toBeUndefined()
 })
 
+it('one that names no language is prepared beside another only when none in hers is left (#3778)', async () => {
+  files = [file(1, 'a', []), file(2, 'b', []), file(3, 'c')]
+  const first = await open()
+  await first.waits()
+  await pass(2000)
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, C])
+  first.unmount()
+  files = files.slice(0, 2)
+  resolved = []
+  const alone = await open()
+  await alone.waits()
+  await pass(2000)
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+})
+
 it('one that turns out to play another language beside is not taken for hers', async () => {
   const { player, files, waits } = await open()
   await waits()

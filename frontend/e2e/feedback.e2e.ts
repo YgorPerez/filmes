@@ -204,7 +204,7 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
 
   // Trocar brings the posters back, and another film takes its place.
   await page.getByLabel('Comentário: Teo').fill('')
-  await page.getByRole('button', { name: 'Trocar' }).click()
+  await page.getByRole('button', { name: 'Trocar', exact: true }).click()
   await other.click()
   await field.fill('Café Amargo')
   await page.getByRole('option', { name: /^Café Amargo/ }).click()
