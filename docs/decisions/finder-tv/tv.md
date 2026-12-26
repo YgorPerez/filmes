@@ -75,3 +75,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - A linha some durante a contagem do próximo episódio.
   - Se a TV já passou para outro título quando a imagem aparece aqui, ela continua nele.
   - No site, o player abre na página do título, no episódio certo.
+- **Uma página da TV se dissolve na outra.** A página que ela deixou some por cima da nova, primeiro as palavras e depois a imagem, sem tela preta entre as duas. O foco e o OK são da página nova desde o primeiro quadro, e a que ela deixou não volta a aparecer. Com as animações do sistema desligadas, a troca é de uma vez. Abrir e fechar o player não espera por nada. Decisão do Dono de 2026-12-26 (#3958, spec #3954); muda a troca seca do #3327. O celular e o site não mudam. Do agente:
+  - A dissolução leva 250 ms, e uma imagem que não estava na memória aparece em 400 ms. Uma imagem que já estava na memória vem com as palavras.
+  - Uma seta apertada durante a dissolução a termina na hora. O player por cima do app também: sem isso, a página de antes apareceria ao sair dele.
+  - O esqueleto de uma página a caminho só começa a aparecer depois de 150 ms. Até lá fica a página em que ela está, e uma que chega antes disso vem sem esqueleto.
+  - Ao trocar de perfil nada se dissolve na saída: a página de quem estava some na hora, como no #3671.
+  - Uma folha aberta sobre a página que ela deixou fecha na hora.

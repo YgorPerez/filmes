@@ -23,12 +23,29 @@ class RailFocusTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val root = LinearLayout(activity).also { activity.setContentView(it) }
     private val told = mutableListOf<String>()
-    private val rail = RailFocus(root) { _, key -> told += key }
+    private var arrows = 0
+    private val rail = RailFocus(root, pressed = { arrows++ }) { _, key -> told += key }
 
     private fun item(key: String?) = Button(activity).apply {
         tag = key
         isFocusableInTouchMode = true
         root.addView(this)
+    }
+
+    @Test fun anArrowIsToldAsItGoesDownOnceWhileHeldAndEvenWhenTheRailTakesIt() {
+        item("poster/0/film").requestFocus()
+        item("menu/today").requestFocus()
+        fun key(action: Int, code: Int, repeat: Int = 0) = rail.dispatchKeyEvent(KeyEvent(0, 0, action, code, repeat))
+        assertTrue(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals(1, arrows)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, repeat = 1)
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
+        assertEquals(1, arrows)
+        for (code in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
+            key(KeyEvent.ACTION_DOWN, code)
+        assertEquals(4, arrows)
     }
 
     @Test fun rightAfterWalkingTheRailReturnsToTheSameFilmInTheSameRow() {

@@ -353,7 +353,9 @@ Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **sta
 
 O swipe (`ui/vote-sides.ts`) é o outro momento: o cartão segue o dedo e, ao votar, voa para o lado do Voto, girando, com a cor do lado e o carimbo; o botão daquele lado cresce e acende. Uma vibração curta, onde o navegador deixa, marca o ponto em que soltar vota.
 
-Com `prefers-reduced-motion`, nada se move: a folha aparece, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
+Na TV, uma página se dissolve na seguinte (#3958): a que ela deixou some em 250ms por cima da nova, que já está inteira embaixo, e uma imagem que ainda não estava na memória termina de aparecer aos 400ms, depois das palavras. Uma seta corta o movimento.
+
+Com `prefers-reduced-motion`, nada se move: a folha aparece, a página da TV troca de uma vez, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
 
 ## Components
 

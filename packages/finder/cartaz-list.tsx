@@ -4,7 +4,8 @@
 // page: each Presente's reasons with the Força and the Fonte (only on a
 // Presente's own phone, ADR 0017), Trocar, Já vi and the film's details.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Modal, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
+import { Modal } from './page-modal'
 import type { ViewNode } from './native-refs'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
