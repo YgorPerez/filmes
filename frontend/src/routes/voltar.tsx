@@ -14,9 +14,9 @@ export const Route = createFileRoute('/voltar')({
     const search = new URLSearchParams(location.searchStr)
     const to = ownDestination(search.get('ir'))
     const recusa = search.get('recusa')
-    if (!owner?.borrowed)
+    if (!owner?.borrowed || owner.casa)
       throw redirect({
-        href: owner ? to : signInPath(loginBack(to) ?? '/'),
+        href: owner && !owner.casa ? to : signInPath(loginBack(to) ?? '/'),
         replace: true,
       })
     return {

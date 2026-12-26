@@ -40,6 +40,7 @@ import {
   type ErrorOutput,
   type FilmListJson,
   followSuggestions,
+  hasAccount,
   searchProfiles,
   type Outcome,
   followers,
@@ -551,6 +552,7 @@ export async function followState(
   owner: Owner | null,
 ): Promise<{ following: boolean } | null> {
   if (owner === null || owner.person === handle) return null
+  if (outputOf(await engine.run(hasAccount(owner.person))) !== true) return null
   // Her own list, a page of 50 at a time, until the Perfil shows up.
   for (let page = 1; ; page++) {
     const list = await engine.run(
@@ -907,6 +909,8 @@ export async function profileSearch(
   query: string,
 ): Promise<ProfileSearchView> {
   const options = { owner: viewer }
+  if (outputOf(await engine.run(hasAccount(viewer))) === false)
+    return { query, results: [], suggestions: [], follows: null, noConta: true }
   if (query !== '') {
     const found = await engine.run(searchProfiles({ viewer, query }), options)
     return { query, results: outputOf(found) ?? [], suggestions: [] }

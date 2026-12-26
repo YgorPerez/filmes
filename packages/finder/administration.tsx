@@ -428,7 +428,7 @@ export function AccountAdministration({
         action="history"
         title="Mostrar meu Diário no Perfil"
         on={showHistory}
-        description="Quem abre o seu Perfil ou segue você vê os filmes que você viu e as suas notas, também os importados. O que está como “só eu” continua privado."
+        description="Quem abre o seu Perfil ou segue você vê os filmes que você viu e as suas notas, também os importados. O que está como “só eu” não aparece."
       />
     </>
   )

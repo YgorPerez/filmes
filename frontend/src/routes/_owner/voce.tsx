@@ -36,6 +36,7 @@ function YouRoute() {
       email={me.email}
       handle={me.person}
       stats={statsPath(me.person)}
+      casa={me.casa}
     />
   )
 }

@@ -119,6 +119,7 @@ import {
   authFromEnvironment,
   clientNetworkHash,
   FINDER_SCOPE,
+  fromCasaBrowser,
   requestLimit,
   type Owner,
 } from './owners'
@@ -1229,7 +1230,13 @@ async function phoneOwner(token: string) {
  * nobody is a refusal: its report would be kept as a stranger's. */
 async function senderOf(request: Request) {
   const sent = request.headers.get('authorization')
-  if (sent === null) return { ...(await identity(request)), device: undefined }
+  if (sent === null) {
+    // A Casa's browser says who watched, whatever profile it has open (#3679).
+    const who = fromCasaBrowser(request)
+      ? { owner: null, origin: serverEnv().APP_ORIGIN }
+      : await identity(request)
+    return { ...who, device: undefined }
+  }
   const token = /^Bearer ([\w.-]+)$/i.exec(sent)?.[1] ?? ''
   const owner = token.includes('.') ? undefined : await phoneOwner(token)
   if (owner instanceof Response) return owner

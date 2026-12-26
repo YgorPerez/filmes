@@ -3,7 +3,14 @@ import { readAccounts } from '../data/DataStore.ts'
 import { readPeople } from '../people/people.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { accountBehind, ownSignIn, requestToday } from '../runtime/Run.ts'
-import { faceOf } from './history.ts'
+import type { Person } from '../people/Person.ts'
+import {
+  currentMembers,
+  faceOf,
+  type HouseholdAccess,
+  lockedProfiles,
+  sharedHousehold,
+} from './history.ts'
 import { membershipOf, readHouseholdFile, readHouseholds } from './Household.ts'
 import { checkPin, invalidPin } from './pin-limit.ts'
 
@@ -117,35 +124,78 @@ export const profileInUse = Effect.fnUntraced(function* (
     return null
   const person = yield* personOf(opened.person)
   if (!person) return null
-  const theme = person.audioProfile?.theme
-  return {
-    person: person.slug,
-    name: person.name,
-    ...(person.avatar && { avatar: person.avatar }),
-    /** The Conta's own profile, not someone else's. */
-    own: person.slug === self,
-    ...(theme && { theme }),
-  }
+  /** `own`: the Conta's own profile, not someone else's. */
+  return { ...drawn(person), own: person.slug === self }
 })
 
-/** The profiles a signed-in Conta may open (#3678): hers, and those of each
- * Casa she is in, by the Casa's name. `pin`: asked at each change to her.
- * `child` says only that the face is a child's: whoever holds the browser reads
- * this in any profile, and the age and the limit are not for them. */
-export const openableProfiles = Effect.gen(function* () {
-  const self = yield* signed
+/** What the pages of `person` say of her. */
+function drawn({ slug, name, avatar, audioProfile }: Person) {
+  const theme = audioProfile?.theme
+  return {
+    person: slug,
+    name,
+    ...(avatar && { avatar }),
+    ...(theme && { theme }),
+  }
+}
+
+// A browser that entered with the Casa's password (#3679): the Casa stands
+// where the Conta does, and nobody is signed in. `proofs` are of the PINs typed
+// there (`unlockProfile`), each for six hours.
+
+const inCasa = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+  person: string,
+  proofs: readonly string[],
+) {
+  const h = yield* sharedHousehold(access)
+  const member = (yield* currentMembers(h)).find((p) => p.slug === person)
+  if (!member) return null
+  const { locked } = yield* lockedProfiles([member], access.session, [
+    ...proofs,
+  ])
+  if (locked.size > 0) return null
+  const opened: OpenedProfile = {
+    person,
+    household: h.slug,
+    membership: membershipOf(h, person),
+    signedMembership: '',
+    pin: yield* pinOf(person),
+  }
+  return { member, opened }
+})
+
+/** The profile of `person` as that browser opens it now; null when she is not
+ * in the Casa, or is locked. Fails once the password is another. */
+export const openInCasa = (
+  access: HouseholdAccess,
+  person: string,
+  proofs: readonly string[],
+) =>
+  Effect.map(inCasa(access, person, proofs), (found) => found && found.opened)
+
+/** The profile opened there as `opened`, or null when something of it
+ * changed. */
+export const profileInCasa = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+  opened: OpenedProfile,
+  proofs: readonly string[],
+) {
+  const now = yield* inCasa(access, opened.person, proofs)
+  return now !== null &&
+    now.opened.household === opened.household &&
+    now.opened.membership === opened.membership &&
+    now.opened.pin === opened.pin
+    ? drawn(now.member)
+    : null
+})
+
+/** The faces of `slugs`, for any of them. */
+const facesAmong = Effect.fnUntraced(function* (slugs: readonly string[]) {
   const people = new Map((yield* readPeople).map((p) => [p.slug, p]))
   const today = yield* requestToday
-  // As who signed in: `listHouseholds` reads as the run's Dono.
-  const casas = (yield* readHouseholds)
-    .filter((h) => h.members.includes(self))
-    .toSorted(
-      (a, b) =>
-        a.name.localeCompare(b.name, 'pt-BR') || a.slug.localeCompare(b.slug),
-    )
-  const slugs = [...new Set([self, ...casas.flatMap((h) => h.members)])]
-  const pins = yield* pinnedAmong(slugs)
-  const facesOf = (members: readonly string[]) =>
+  const pins = yield* pinnedAmong([...new Set(slugs)])
+  return (members: readonly string[]) =>
     members.flatMap((slug) => {
       const person = people.get(slug)
       if (!person) return []
@@ -158,6 +208,22 @@ export const openableProfiles = Effect.gen(function* () {
         },
       ]
     })
+})
+
+/** The profiles a signed-in Conta may open (#3678): hers, and those of each
+ * Casa she is in, by the Casa's name. `pin`: asked at each change to her.
+ * `child` says only that the face is a child's: whoever holds the browser reads
+ * this in any profile, and the age and the limit are not for them. */
+export const openableProfiles = Effect.gen(function* () {
+  const self = yield* signed
+  // As who signed in: `listHouseholds` reads as the run's Dono.
+  const casas = (yield* readHouseholds)
+    .filter((h) => h.members.includes(self))
+    .toSorted(
+      (a, b) =>
+        a.name.localeCompare(b.name, 'pt-BR') || a.slug.localeCompare(b.slug),
+    )
+  const facesOf = yield* facesAmong([self, ...casas.flatMap((h) => h.members)])
   return {
     own: facesOf([self])[0] ?? null,
     households: casas.map((h) => ({
@@ -165,5 +231,18 @@ export const openableProfiles = Effect.gen(function* () {
       name: h.name,
       faces: facesOf(h.members),
     })),
+  }
+})
+
+/** As `openableProfiles`, for a browser that entered the Casa of `access`:
+ * the faces of that Casa alone, and nobody's own. */
+export const openableInCasa = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+) {
+  const h = yield* sharedHousehold(access)
+  const facesOf = yield* facesAmong(h.members)
+  return {
+    own: null,
+    households: [{ id: h.slug, name: h.name, faces: facesOf(h.members) }],
   }
 })

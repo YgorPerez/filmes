@@ -215,7 +215,8 @@ const FRAME = {
   },
 }
 
-/** A Casa session opens only the shared catalog and settings. */
+/** Você is a page of the site, of who chooses (#3679); the face has the
+ * settings of this browser. */
 function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
   const { selected } = data
   return (
@@ -232,7 +233,7 @@ function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
           }
           hrefs={{
             ...homeLinks(selected, search.explorar),
-            you: settingsPath(search, 'perfil'),
+            you: '/voce',
           }}
         />
       )}

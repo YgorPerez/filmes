@@ -172,12 +172,14 @@ const readsFirst = (pathname: string, visitor: boolean) =>
 
 function Root() {
   const { owner } = Route.useRouteContext()
+  const { pathname } = useLocation()
   useServiceWorker()
   useTrackCameFrom()
   useEffect(sendWaitingFailures, [])
   useEffect(pageReady, [])
   return (
-    <Document owner={owner}>
+    // The Casa's page names whom it shows, which may not be who was open.
+    <Document owner={pathname === '/perfis' ? null : owner}>
       <Intro />
       <Outlet />
       <NavigationRecovery />

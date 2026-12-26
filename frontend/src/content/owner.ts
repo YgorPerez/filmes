@@ -137,6 +137,8 @@ type OwnerView = {
   /** Hers alone: absent when someone else opened her profile (`borrowed`). */
   email?: string
   borrowed?: true
+  /** On a Casa's browser (#3679): the Casa's own page of who watches. */
+  casa?: string
   /** Her Avatar of the gallery, for the face in the bar (#3678). */
   avatar?: string
   theme?: ThemePreference
@@ -151,6 +153,7 @@ export const ownerView = (
     admin: boolean
     email: string
     borrowed?: true
+    casa?: string
     avatar?: string
     theme?: ThemePreference
     failureNotice?: 'new' | 'shown'
@@ -162,6 +165,7 @@ export const ownerView = (
         person: owner.person,
         admin: owner.admin,
         ...(owner.borrowed ? { borrowed: true } : { email: owner.email }),
+        ...(owner.casa && { casa: owner.casa }),
         ...(owner.avatar && { avatar: owner.avatar }),
         ...(owner.theme && { theme: owner.theme }),
         // The strip about the Relatórios de falha (#2925).

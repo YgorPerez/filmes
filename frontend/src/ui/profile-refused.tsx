@@ -9,6 +9,7 @@ import {
 } from '#/content/profile-reasons'
 import { buttonClass } from './ds/button-class'
 import { Page } from './lost-page-frame'
+import { useCasaSignIn } from './profile-follow'
 
 // What the profile in use does not open (#3677): the page in its place, and the line over the page for what she did
 // there. `profile-refusals.tsx` loads it when the site refuses something.
@@ -35,13 +36,22 @@ const Home = () => (
   </a>
 )
 
+/** To the login, from a Casa's browser (#3679), where nobody is signed in. */
+const SignIn = ({ href }: { href: string }) => (
+  <a href={href} className={buttonClass({ variant: 'primary' })}>
+    Entrar
+  </a>
+)
+
 /** The page the server refused, `reason` why. */
 export function RefusedPage({
   reason,
   name,
+  signIn,
 }: {
   reason: string
   name?: string
+  signIn?: string
 }) {
   if (reason === BORROWED_PROFILE)
     return (
@@ -49,6 +59,7 @@ export function RefusedPage({
         title="Esta página pede o login próprio"
         lead={`Você está no perfil de ${name ?? 'outra pessoa'}. Só quem entra com a própria conta Google abre esta página.`}
       >
+        {signIn && <SignIn href={signIn} />}
         <Home />
       </Page>
     )
@@ -92,6 +103,7 @@ const openDialog = () => [...document.querySelectorAll('dialog[open]')].at(-1)
  * longer shows whose profile is open. A new object `refused` is another one. */
 function Line({ refused }: { refused: Refused }) {
   const [seen, setSeen] = useState<Refused>()
+  const signIn = useCasaSignIn()
   const passes = PASSING.includes(refused.reason)
   useEffect(() => {
     if (!passes) return
@@ -107,6 +119,9 @@ function Line({ refused }: { refused: Refused }) {
     >
       <p>{LINES[refused.reason]}</p>
       {!passes && <Reload />}
+      {signIn && refused.reason === BORROWED_PROFILE && (
+        <SignIn href={signIn} />
+      )}
     </div>
   )
   return dialog ? createPortal(line, dialog) : line
@@ -117,10 +132,11 @@ type Refused = { readonly reason: string }
 function InPlace({ reason }: Refused) {
   // The root itself may be what did not open: it has no owner then.
   const { owner } = useRouteContext({ strict: false })
+  const signIn = useCasaSignIn()
   return (
     // `refusedStays` looks for it (`refused-stays.ts`).
     <div id="refused" className="contents">
-      <RefusedPage reason={reason} name={owner?.name} />
+      <RefusedPage reason={reason} name={owner?.name} signIn={signIn} />
     </div>
   )
 }

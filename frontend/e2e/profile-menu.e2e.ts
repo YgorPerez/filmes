@@ -1,6 +1,6 @@
 // Changing profile from the face on the site signed in with a Conta (#3678): a
 // tap, a PIN, and every way back to Vera's pages without hers.
-import { setProfilePin } from '@filmes/engine'
+import { setHouseholdLogin, setProfilePin } from '@filmes/engine'
 import type { Page } from '@playwright/test'
 import { expect, test } from './server-test'
 import { engineRun, loginAsBruno, reactHydrated, snap } from './support'
@@ -138,3 +138,88 @@ test('Sair leaves from the picker and from another profile', async ({
   await page.getByRole('button', { name: 'Sair' }).click()
   await expect(page).toHaveURL(/\/entrar$/)
 })
+
+/** Enters Bruno's Casa with its password, as nobody's Conta. */
+async function enterCasa(page: Page) {
+  const password = 'uma senha da fixture'
+  const save = () =>
+    engineRun((engine) =>
+      engine.run(setHouseholdLogin('casa-do-bruno', 'sala-3679', password), as),
+    )
+  await save()
+  await page.goto('/perfis')
+  const entered = await page.request.post('/api/casa/entrar', {
+    headers: { origin: new URL(page.url()).origin },
+    form: { identificador: 'sala-3679', senha: password },
+  })
+  expect(entered.ok()).toBe(true)
+  /** The Casa has another password from here on. */
+  return save
+}
+
+test(
+  'a browser that entered with the Casa’s password opens every page of who watches',
+  { tag: '@layout' },
+  async ({ page, context }, info) => {
+    await pin('iara', '1357')
+    const newPassword = await enterCasa(page)
+    await page.goto('/perfis?pessoa=teo')
+    await page.getByRole('link', { name: 'Você', exact: true }).click()
+    await expect(page).toHaveURL(/\/voce$/)
+    await isOf(page, 'teo')
+    await expect(page.getByRole('button', { name: 'Sair' })).toHaveCount(0)
+    await expect(
+      page.getByRole('link', { name: 'Este aparelho' }),
+    ).toBeVisible()
+    await snap(page, info, 'casa-voce')
+    for (const path of [
+      '/diario',
+      '/listas',
+      '/meu-gosto',
+      '/amigos',
+      '/pessoas/teo/estatisticas',
+      '/reproducao',
+    ]) {
+      expect((await page.goto(path))?.status(), path).toBe(200)
+      await isOf(page, 'teo')
+    }
+    const second = await context.newPage()
+    await second.goto('/diario')
+    await isOf(second, 'teo')
+
+    // Início there is the Casa's own page.
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/perfis\?pessoa=teo$/)
+    await page.goto('/diario')
+    const menu = await openMenu(page, 'Teo')
+    await expect(
+      menu.getByRole('button', { name: 'Esqueci o PIN' }),
+    ).toHaveCount(0)
+    await menu.getByRole('button', { name: /^Iara/ }).click()
+    await menu.getByLabel('PIN de Iara').fill('1357')
+    await menu.getByRole('button', { name: 'Desbloquear' }).click()
+    await expect(page).toHaveURL(/\/perfis\?pessoa=iara$/)
+    await isOf(second, 'iara')
+
+    // What takes her own sign-in says so, and leads to the login.
+    expect((await page.goto('/meu-gosto/conta'))?.status()).toBe(403)
+    await expect(
+      page.getByRole('heading', { name: 'Esta página pede o login próprio' }),
+    ).toBeVisible()
+    await snap(page, info, 'casa-own-sign-in')
+    await page.getByRole('link', { name: 'Entrar', exact: true }).click()
+    await expect(page).toHaveURL(/\/entrar/)
+
+    // Another PIN asks for it again; another password ends the Casa there.
+    await pin('iara', '2468')
+    await page.goto('/diario')
+    await expect(page).toHaveURL(/\/perfis\?pessoa=iara$/)
+    await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+    await page.goto('/perfis?pessoa=teo')
+    await newPassword()
+    await page.goto('/diario')
+    await expect(
+      page.getByRole('button', { name: 'Entrar na Casa' }),
+    ).toBeVisible()
+  },
+)

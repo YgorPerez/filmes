@@ -19,6 +19,10 @@ export default {
 type Story = StoryObj<typeof RefusedPage>
 
 export const OwnSignIn: Story = {}
+/** On a browser that entered with the Casa's password (#3679). */
+export const OwnSignInOnCasaBrowser: Story = {
+  args: { signIn: '/entrar' },
+}
 export const OverTheLimit: Story = { args: { reason: CHILD_LIMIT } }
 export const AnotherProfile: Story = { args: { reason: OTHER_PROFILE } }
 

@@ -6,7 +6,9 @@ import {
   THEME_OPTIONS,
 } from '@filmes/finder/settings'
 import { AvatarGallery, GalleryAvatar } from './ds/avatar-gallery'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
+import { useCasaSignIn } from './profile-follow'
 import { FoldRow } from './ds/fold-row'
 import { Alert, PlainNotice } from './ds/notice'
 import { Halves } from './ds/halves'
@@ -130,6 +132,7 @@ function PinSection({
   done?: string | undefined
   refusal?: boolean
 }) {
+  const signIn = useCasaSignIn()
   return (
     <Panel
       id="pin"
@@ -140,12 +143,28 @@ function PinSection({
           : SETTINGS.withoutPin
       }
     >
-      <p className="text-body-m text-fg-2">{SETTINGS.pinAccess}</p>
+      <p className="text-body-m text-fg-2">
+        {signIn
+          ? 'O PIN só muda com o login do Google de quem é dono do perfil.'
+          : SETTINGS.pinAccess}
+      </p>
       {done && Object.hasOwn(DONE, done) && (
         <PlainNotice>{DONE[done]}</PlainNotice>
       )}
       {refusal && <Alert>Não deu para salvar o PIN. Use quatro números.</Alert>}
-      <PinForm profile={profile} />
+      {signIn ? (
+        <AppLink
+          href={signIn}
+          className={buttonClass({
+            variant: 'secondary',
+            className: 'self-start',
+          })}
+        >
+          Entrar
+        </AppLink>
+      ) : (
+        <PinForm profile={profile} />
+      )}
     </Panel>
   )
 }

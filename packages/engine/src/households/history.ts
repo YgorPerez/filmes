@@ -387,7 +387,7 @@ const paired = Effect.fnUntraced(function* (token: string) {
   }
 })
 
-const currentMembers = Effect.fnUntraced(function* (h: Household) {
+export const currentMembers = Effect.fnUntraced(function* (h: Household) {
   const people = new Map((yield* readPeople).map((p) => [p.slug, p]))
   return h.members.flatMap((slug) => people.get(slug) ?? [])
 })
@@ -634,7 +634,11 @@ export const signInHousehold = Effect.fnUntraced(function* (
   }
 })
 
-const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
+/** The Casa a browser or device entered by its password or link, while that
+ * password is still the one; it fails with `household_access_ended`. */
+export const sharedHousehold = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+) {
   const h = yield* readHouseholdFile(access.household)
   if (!h || !access.revision || login(h)?.salt !== access.revision)
     return yield* engineError(
@@ -1981,7 +1985,9 @@ const localKey = (id: string, salt: string) => `local.${id}.${mac(salt, id)}`
 const proof = (binding: string, salt: string, expires: string) =>
   mac(pinKey, JSON.stringify([binding, salt, expires]))
 
-const lockedProfiles = Effect.fnUntraced(function* (
+/** Of `members`, who has a PIN and who is still locked to `binding` with
+ * those `proofs`. */
+export const lockedProfiles = Effect.fnUntraced(function* (
   members: readonly Person[],
   binding: string,
   proofs: string[],

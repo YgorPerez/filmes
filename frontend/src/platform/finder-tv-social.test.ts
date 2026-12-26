@@ -97,7 +97,7 @@ test('the selected TV viewer creates privately, shares ordered notes and withdra
   expect((await open(false)).status).toBe(404)
 })
 
-test('TV: her Perfil and Listas as her followers see them, never what only she sees (#2155)', async () => {
+test('TV: asked for the preview, her Perfil and Listas come as her followers see them (#2155)', async () => {
   const { api, deviceToken, shown, hidden } =
     await pairedWithLists(useFixture())
   const reply = await api('perfil', deviceToken, { person: 'bruno' })

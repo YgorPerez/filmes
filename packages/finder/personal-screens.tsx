@@ -17,6 +17,7 @@ import { Choice, label, link } from './access'
 import { body } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FavoritesScreen } from './favorites-screen'
+import { FIND_PEOPLE } from './find-people'
 import { FindPeopleScreen } from './find-people-screen'
 import { FriendsSection } from './friends-screens'
 import { ListScreen, MyLists } from './personal-lists'
@@ -58,9 +59,6 @@ const NOTICES = {
   denied:
     'Uma Pessoa do Finder já tem esse e-mail. Reivindique-a no site e entre de novo.',
 }
-
-/** A profile of the Casa that has no Conta has no Amigos. */
-const NO_FRIENDS = 'Este perfil não tem Conta. Amigos é só para quem tem.'
 
 /** The screen a route opens over the tabs. */
 function RouteScreen({
@@ -604,7 +602,7 @@ function SignedIn({
     return (
       <>
         <PageTitle>Amigos</PageTitle>
-        <Text className={body}>{NO_FRIENDS}</Text>
+        <Text className={body}>{FIND_PEOPLE.noConta}</Text>
       </>
     )
   if (friendsOnly)
