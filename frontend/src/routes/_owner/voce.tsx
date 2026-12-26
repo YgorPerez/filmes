@@ -1,7 +1,7 @@
 import { readYou } from '#/content/profile-reads'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { statsPath, yearInReviewPath } from '#/content/paths'
-import { facesQuery, siteMenu } from '#/ui/site-profile-menu'
+import { facesQuery, siteMenu } from '#/ui/site-menu'
 import { YouLanding } from '#/ui/you-landing'
 import { pendingShape } from '#/ui/page-pending'
 
