@@ -1,20 +1,45 @@
 // Who reads a file for the page: the page itself, or, for a Real-Debrid link,
 // which no page may read (#2879), its converter. With the Finder's extension
 // the page reads the link too, and the converter is what is left when that
-// fails (#3116).
+// fails (#3116). What neither gives comes through the Finder's server, as does
+// a file of another host that lets no page read it (#3619, #3620).
 
 import type { Conversion } from '@filmes/finder/converted-file'
 import { leaveLink, neutralLink, readsLink } from '@filmes/finder/extension'
-import type {
-  EmbeddedFile,
-  EmbeddedPlayback,
-  Lost,
-  SwitchFailure,
+import {
+  failureOf,
+  type ConverterAnswer,
+  type EmbeddedFile,
+  type EmbeddedPlayback,
+  type Lost,
+  type SwitchFailure,
+  type Unread,
 } from './embedded-file'
 
-async function readFile(url: string) {
+/** Why a reader no longer gives the file. */
+export type Left = {
+  reader: EmbeddedFile['reader']
+  reason: SwitchFailure
+  /** What the converter did, when it was that. */
+  said?: ConverterAnswer
+}
+
+/** What else gives the file when this page does not read it. */
+export type OtherReaders = {
+  /** A Real-Debrid link's converter. */
+  converted?: Conversion
+  /** The Finder's own path to a file no page may read. */
+  proxy?: string
+  /** Hears that another reader gives the file from now on. */
+  moved?: (left: Left) => void
+  /** Hears why the Finder's own path gave no file. */
+  unread?: (why: Unread) => void
+}
+
+async function readFile(url: string, { proxy, unread }: OtherReaders = {}) {
   const stream = await import('./embedded-audio-stream')
-  return stream.openFile(url)
+  const path = proxy && new URL(proxy, location.href).href
+  return stream.openFile(url, path, unread)
 }
 
 /** The file as the converter gives it; undefined when it gives none. */
@@ -28,24 +53,42 @@ async function convertFile({ ask }: Conversion) {
 /** The file's tracks and how to play them; undefined when nobody reads it. */
 export async function openTracks(
   url: string,
-  converted?: Conversion,
+  others: OtherReaders = {},
 ): Promise<EmbeddedFile | undefined> {
-  if (!converted) return readFile(url)
-  if (!readsLink(url)) return (await convertFile(converted)) ?? readFile(url)
-  const file = await readFile(neutralLink(url))
-  if (file) return new LinkFile(url, byPosition(file), converted)
-  leaveLink(url)
-  return convertFile(converted)
+  const { converted, proxy, moved } = others
+  if (!converted) return readFile(url, others)
+  const convert = () => convertFile(converted)
+  const byFinder = proxy === undefined ? [] : [() => readLink(url, others)]
+  if (readsLink(url)) {
+    const file = await readFile(neutralLink(url))
+    const leave = () => {
+      leaveLink(url)
+      return convert()
+    }
+    if (file) return new LinkFile(byPosition(file), [leave, ...byFinder], moved)
+    leaveLink(url)
+  }
+  const file = await convert()
+  return file ? new LinkFile(file, byFinder, moved) : readLink(url, others)
+}
+
+/** The link without its converter: hardly ever from its host. */
+async function readLink(url: string, others: OtherReaders) {
+  const file = await readFile(url, others)
+  return file && byPosition(file)
 }
 
 /** The file's tracks for the audio list; undefined when one audio track plays
  * as it is, or `openTracks` gives none. A converter that rests still lists
  * them (#2936): choosing one tries it again. */
-export async function listTracks(url: string, converted?: Conversion) {
-  const file = await openTracks(
-    url,
-    converted && { ...converted, ask: converted.about },
-  )
+export async function listTracks(
+  url: string,
+  { converted, proxy }: OtherReaders = {},
+) {
+  const file = await openTracks(url, {
+    converted: converted && { ...converted, ask: converted.about },
+    proxy,
+  })
   if (!file || file.tracks.length > 1 || file.tracks[0]?.converts) return file
   file.dispose()
   return undefined
@@ -66,18 +109,21 @@ function byPosition(file: EmbeddedFile): EmbeddedFile {
   }
 }
 
-/** A Real-Debrid link the page reads, until a read of it fails: from there
- * on, the converter gives the same track. */
+/** Gives the file another way; undefined when it does not. */
+type NextReader = () => Promise<EmbeddedFile | undefined>
+
+/** A Real-Debrid link, which the next reader gives once one of them fails, by
+ * the same track and at the same place. */
 class LinkFile implements EmbeddedFile {
   private disposed = false
   private changing?: Promise<boolean>
   /** What the page read of the link holds when the converter plays it. */
-  readonly wrongColours?: boolean
+  wrongColours?: boolean
 
   constructor(
-    private readonly url: string,
     private file: EmbeddedFile,
-    private readonly converted: Conversion,
+    private next: NextReader[],
+    private readonly moved?: (left: Left) => void,
   ) {
     this.wrongColours = file.wrongColours
   }
@@ -109,29 +155,34 @@ class LinkFile implements EmbeddedFile {
     this.file.dispose()
   }
 
-  /** The converter's file in place of the page's own reading, once. */
-  private convert() {
-    this.changing ??= (async () => {
-      leaveLink(this.url)
-      const file = await convertFile(this.converted).catch(() => undefined)
-      if (!file) return false
-      this.file.dispose()
-      this.file = file
-      if (this.disposed) file.dispose()
-      return !this.disposed
-    })()
-    return this.changing
+  /** Leaves `file`, once whoever plays it. Whether another reader gives the
+   * link now; one that does not is asked again the next time. */
+  private async leave(file: EmbeddedFile, why: Omit<Left, 'reader'>) {
+    if (file === this.file) {
+      this.changing ??= this.change(why).finally(
+        () => (this.changing = undefined),
+      )
+      await this.changing
+    }
+    return file !== this.file && !this.disposed
   }
 
-  /** The converter's play of `track` from `at`; undefined when it gives none. */
-  private async follow(
-    { way, at }: Place,
-    element: HTMLVideoElement,
-    track: number,
-    lost: Lost,
-  ) {
-    if (!(await this.convert())) return undefined
-    return this.file[way](element, track, at, lost).catch(() => undefined)
+  private async change(why: Omit<Left, 'reader'>) {
+    for (const [index, read] of this.next.entries()) {
+      if (this.disposed) return false
+      // One that throws is one that gives nothing: `why` is what she hears.
+      const file = await read().catch(() => undefined)
+      if (!file) continue
+      const { reader } = this.file
+      this.file.dispose()
+      this.file = file
+      this.next = this.next.slice(index + 1)
+      this.wrongColours ||= file.wrongColours
+      if (this.disposed) file.dispose()
+      else this.moved?.({ reader, ...why })
+      return true
+    }
+    return false
   }
 
   private async run(
@@ -142,27 +193,36 @@ class LinkFile implements EmbeddedFile {
     lost: Lost = () => undefined,
   ): Promise<EmbeddedPlayback> {
     const { file } = this
-    if (file.reader === 'converter')
-      return file[way](element, track, time, lost)
+    if (!this.next.length) return file[way](element, track, time, lost)
     let stopped = false
     let playback: EmbeddedPlayback | undefined
-    const leave = async (reason: SwitchFailure) => {
+    const goOn = async (reason: SwitchFailure, said?: ConverterAnswer) => {
       const place = placeOf(element, { way, at: time })
       // Its reads end, and so does what it does on a seek.
       playback?.stop()
-      playback = await this.follow(place, element, track, lost)
+      playback = undefined
+      if ((await this.leave(file, { reason, said })) && !stopped)
+        playback = await this.run(
+          place.way,
+          element,
+          track,
+          place.at,
+          lost,
+          // `lost` tells why the first reader stopped, as when none is left.
+        ).catch(() => undefined)
       if (stopped) playback?.stop()
-      else if (!playback) lost(reason)
+      else if (!playback) lost(reason, said)
     }
     try {
       playback = await file[way](
         element,
         track,
         time,
-        (reason) => void leave(reason),
+        (reason, said) => void goOn(reason, said),
       )
     } catch (error) {
-      if (!(await this.convert())) throw error
+      const { reason, converter: said } = failureOf(error, 'format')
+      if (!(await this.leave(file, { reason, said }))) throw error
       return this.run(way, element, track, time, lost)
     }
     return {

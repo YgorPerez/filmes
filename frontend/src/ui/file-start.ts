@@ -19,7 +19,12 @@ import {
   type ConverterAnswer,
   type SwitchFailure,
 } from './embedded-file'
-import { openTracks } from './open-file'
+import {
+  listTracks,
+  openTracks,
+  type Left,
+  type OtherReaders,
+} from './open-file'
 
 /** Where a play starts, the languages she wants to hear, and what hears that
  * the file has hers and only another plays here (#2904), then again with its
@@ -66,6 +71,13 @@ function startTrack(
   return tracks[0]
 }
 
+/** Who reads the file, as the steps of a play name it. */
+const READERS: Record<EmbeddedFile['reader'], string> = {
+  page: 'device',
+  proxy: 'proxy',
+  converter: 'server',
+}
+
 const starts = new WeakMap<HTMLVideoElement, Start>()
 
 /** The page's own start of the file on `video`, when it plays that way. */
@@ -91,8 +103,9 @@ class Start {
     private readonly video: HTMLVideoElement,
     readonly url: string,
     private readonly from: FileStart,
-    converted?: Conversion,
+    { converted, proxy }: OtherReaders,
   ) {
+    this.proxy = proxy
     this.converted = converted && {
       ...converted,
       ask: () => {
@@ -103,6 +116,7 @@ class Start {
   }
 
   private readonly converted?: Conversion
+  private readonly proxy?: string
 
   private waits(on: boolean) {
     this.from().converting?.(on)
@@ -160,19 +174,44 @@ class Start {
         read ? this.takeOver(read.track) : this.fail(),
       )
     })
-    const read = (await reading) ? await this.read() : undefined
+    const read =
+      (await reading) || (await this.unheardHere())
+        ? await this.read()
+        : undefined
     if (refused || this.stopped) return
     if (!read?.needed) return this.waits(false)
     this.native.abort()
     if (!(await this.play(read.track))) this.asItIs()
   }
 
+  /** The converter rests, and says that the browser cannot play the file as it
+   * is: the Finder's own path is left (#3620). */
+  private async unheardHere() {
+    if (this.proxy === undefined || this.stopped) return false
+    const { converted } = this
+    // What the converter did is in the steps already: with no list of tracks,
+    // the browser goes on with the file as it is.
+    const file = await listTracks(this.url, { converted }).catch(
+      () => undefined,
+    )
+    file?.dispose()
+    return Boolean(file?.pictureConverts || file?.tracks[0]?.converts)
+  }
+
   /** The track to start on, and whether only the page can play it. */
   private async read() {
-    const file = await openTracks(
-      new URL(this.url, location.href).href,
-      this.converted,
-    ).catch(() => undefined)
+    const file = await openTracks(new URL(this.url, location.href).href, {
+      converted: this.converted,
+      proxy: this.proxy,
+      moved: (left) => this.moved(left),
+      unread: (why) =>
+        this.from().note?.({
+          step: 'link',
+          reason: 'unread',
+          format: READERS.proxy,
+          ...why,
+        }),
+    }).catch(() => undefined)
     if (this.stopped) {
       file?.dispose()
       return undefined
@@ -180,11 +219,25 @@ class Start {
     const track = file && startTrack(file.tracks, this.from().languages)
     if (!file || !track) return undefined
     this.file = file
+    this.tellReader(file)
     // A browser without the picture's decoder may play the sound alone.
     const needed =
       track !== file.tracks[0] || track.converts || file.pictureConverts
     if (!needed) this.plays(track.id)
     return { track: track.id, needed }
+  }
+
+  private tellReader({ reader }: EmbeddedFile) {
+    if (reader === 'proxy')
+      this.from().note?.({ step: 'link', reason: 'read', format: reader })
+  }
+
+  /** The Finder reads a link its converter gave nothing of (#3620): the steps
+   * say why. */
+  private moved({ reader, reason, said }: Left) {
+    if (this.file?.reader !== 'proxy') return
+    this.note('failed', reason, said, reader)
+    this.tellReader(this.file)
   }
 
   private async takeOver(track: number) {
@@ -240,13 +293,13 @@ class Start {
     reason: string,
     failure?: SwitchFailure,
     said?: ConverterAnswer,
+    reader = this.file?.reader,
   ) {
-    const converter = this.file?.reader === 'converter'
-    const format = converter ? 'server' : 'device'
+    const format = reader && READERS[reader]
     this.from().note?.({
       step: 'conversion',
       reason,
-      format,
+      ...(format && { format }),
       ...(failure && { origin: said ? `${failure}/${said.answer}` : failure }),
       ...(said?.status && { status: said.status }),
     })
@@ -373,10 +426,10 @@ export function startFile(
   video: HTMLVideoElement,
   url: string,
   from: FileStart,
-  converted?: Conversion,
+  others: OtherReaders = {},
 ) {
   starts.get(video)?.stop()
-  const start = new Start(video, url, from, converted)
+  const start = new Start(video, url, from, others)
   starts.set(video, start)
   void start.open()
 }
