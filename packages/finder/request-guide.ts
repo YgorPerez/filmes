@@ -41,7 +41,7 @@ import {
 import type { FilterPage } from './filter-layout.ts'
 import { isOrigin, LIST_FILTERS, offered } from './filter-options.ts'
 import { SESSION_PARAMS } from './filter-query.ts'
-import { MAX_SEEDS } from './seed-tiles.ts'
+import { MAX_SEEDS, pickNames, type SeedPick } from './seed-tiles.ts'
 
 export type RequestGuide = {
   lists: Parameters<typeof offered>[0]
@@ -53,8 +53,12 @@ export type RequestGuide = {
  * list has: a film, a person, a saga, a tag. */
 export type AskDraft = {
   filters: Filters
-  found: readonly Option[]
+  found: readonly Found[]
 }
+
+/** A title's has the cover it was found with too: the tiles that suggest a
+ * Parecido com may not have the title (#3759). */
+type Found = Option & Pick<SeedPick, 'poster'>
 
 /** The current request of a Sessão, as Editar o pedido reads it (#2980):
  * the form's fields, and the names of the values the guide does not list. */
@@ -62,6 +66,8 @@ export type AskedRequest = {
   version: number
   fields: Record<string, string[]>
   labels: Record<string, string>
+  /** The covers of the titles; an older server sends none. */
+  posters?: Record<string, string>
   words?: string
 }
 
@@ -77,14 +83,22 @@ const LISTS: ReadonlySet<string> = new Set([
 ])
 
 /** The draft the screen starts with, for the request `asked`. */
-export function draftOf({ fields, labels }: AskedRequest): AskDraft {
+export function draftOf({
+  fields,
+  labels,
+  posters = {},
+}: AskedRequest): AskDraft {
   const filters: Filters = {}
   for (const [name, values] of Object.entries(fields))
     if (values.length > 0) filters[name] = values.join(',')
   if (filters.servico) filters[ONLY_OURS_FIELD] = 'sim'
   return {
     filters,
-    found: Object.entries(labels).map(([value, label]) => ({ value, label })),
+    found: Object.entries(labels).map(([value, label]) => ({
+      value,
+      label,
+      poster: posters[value],
+    })),
   }
 }
 
@@ -92,17 +106,18 @@ export function draftOf({ fields, labels }: AskedRequest): AskDraft {
 export const similarDraft = (title: {
   id: string
   title: string
+  poster?: string | null
   kind?: 'film' | 'show' | null
   anime?: boolean | null
 }): AskDraft => {
-  const { id, title: label, kind, anime } = title
+  const { id, title: label, poster, kind, anime } = title
   return {
     filters: {
       parecido: id,
       ...((kind === 'show' || anime) &&
         kindFields({ kind: kind ?? 'film', anime: !!anime })),
     },
-    found: [{ value: id, label }],
+    found: [{ value: id, label, poster }],
   }
 }
 
@@ -321,27 +336,27 @@ export function pressMood(guide: RequestGuide, filters: Filters, mood: string) {
   return next
 }
 
-/** The films of Parecido com, with their names. */
+/** The films of Parecido com, with their names and covers. */
 export const similarOf = ({ filters, found }: AskDraft) =>
-  listIn(filters, 'parecido').map((id) => ({
-    id,
-    label: found.find(({ value }) => value === id)?.label ?? id,
-  }))
+  listIn(filters, 'parecido').map((id): SeedPick => {
+    const { label, poster } = found.find(({ value }) => value === id) ?? {}
+    return { id, label, poster }
+  })
 
 /** A film taken for Parecido com, or taken off; at the most, only off. */
 export function pressSeed(
   { filters, found }: AskDraft,
-  film: { id: string; label: string },
+  { id, label, poster }: SeedPick & { label: string },
   max = MAX_SEEDS,
 ): AskDraft {
   const chosen = listIn(filters, 'parecido')
-  const next = turned(chosen, film.id)
+  const next = turned(chosen, id)
   if (next.length > Math.max(max, chosen.length)) return { filters, found }
   return {
     filters: withField(filters, 'parecido', next),
     found: [
-      ...found.filter(({ value }) => value !== film.id),
-      { value: film.id, label: film.label },
+      ...found.filter(({ value }) => value !== id),
+      { value: id, label, poster },
     ],
   }
 }
@@ -429,7 +444,7 @@ export function saidOf(
     request: requestLine(fields, {
       steps,
       tags,
-      similar: similarOf(draft).map((film) => film.label),
+      similar: pickNames(similarOf(draft)),
       label,
     }),
     rows: askRowLines(fields, { label, panel: steps, tags, preset }),

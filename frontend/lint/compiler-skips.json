@@ -50,7 +50,6 @@
     "packages/finder/web-player.ts": {
       "useAudioMarkers": "Returns what the source or the state holds: there is nothing to keep between draws",
       "useLocalEngine": "The site's player: taking the values out of its `try`s is a change of its own, with the player's tests",
-      "useSeekThumbnails": "Returns what the state holds, or an empty list",
       "useSource": "The site's player: it changes the video, its props and its state by hand, and only a rewrite of its own takes it out",
       "useViewing": "What the player says once a title was seen: a message and its buttons"
     }

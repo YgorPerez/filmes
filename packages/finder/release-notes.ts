@@ -24,6 +24,10 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'No aplicativo do celular, Amigos, Diário, Listas e Estatísticas agora são de quem está assistindo, em qualquer perfil.',
       'Meu perfil e Reprodução também abrem no perfil em que você está. O PIN só muda com a conta de quem é dono dele.',
       'No celular com a sua Conta, o aplicativo reabre na última pessoa que usou. Se ela tem PIN, ele pergunta quem vai assistir.',
+      'No aplicativo, pular para outro ponto do filme não troca mais de fonte enquanto a que toca ainda recebe o vídeo.',
+      'No Wi-Fi, cerca de 2 minutos de filme ficam carregados à frente, no aplicativo e no site. Nos dados móveis, nada muda.',
+      'As miniaturas da barra chegam antes, sem travar o filme, e continuam lá quando a fonte muda.',
+      'O aviso de troca de fonte diz se a anterior parou de carregar, e não conta mais as que nem chegaram a abrir.',
     ],
   },
   {
