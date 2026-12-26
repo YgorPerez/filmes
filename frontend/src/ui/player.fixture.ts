@@ -66,7 +66,7 @@ export const storyPlayer = {
   preferredInApp: undefined,
   subtitleDelay: { value: 0, shift: idle },
   subtitleSync: {
-    provider: () => undefined,
+    subtitle: () => undefined,
     state: () => undefined,
     undo: idle,
     again: idle,

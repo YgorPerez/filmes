@@ -216,7 +216,7 @@ function OpenedPlayer(props: Omit<FinderPlayerProps, 'wait'>) {
   )
 }
 
-/** Saves each Aparência da legenda Opções picks, in the order picked. */
+/** Saves each Aparência da legenda Legenda picks, in the order picked. */
 function useAppearanceSave(props: FilmPlayerProps) {
   const [unsaved, setUnsaved] = useState(false)
   const saving = useRef<Promise<void>>(undefined)

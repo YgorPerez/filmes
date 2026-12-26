@@ -1,5 +1,5 @@
 import { EstimateBar } from './estimate-bar'
-import type { SyncState } from '@filmes/finder/web-player'
+import type { LanguageMark as Mark } from '@filmes/finder/language-flags'
 import type { CutPlay } from '@filmes/finder/cut-game'
 import { loadingLine, loadingPhase } from '@filmes/finder/loading-screen'
 import { useEstimate } from '@filmes/finder/progress'
@@ -7,6 +7,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
+import { LanguageMark } from './ds/language-flag'
 import { Stars } from './ds/stars'
 import { CutGame } from './ds/cut-game'
 import { CUT_RECORD, type OpenPanel } from './player-loading'
@@ -29,10 +30,12 @@ export type PanelChoice = {
   detail?: string
   /** A line under the label, such as "atual" for the source in play. */
   note?: string
-  /** The heading it sits under, such as a subtitle's language (#2047). */
+  /** The heading it sits under, such as the source of an audio. */
   section?: string
-  /** Its section is under "Mostrar mais", closed until opened. */
-  folded?: boolean
+  /** A subtitle's language, as its flag and code before the label, and the
+   * label as a screen reader says it, the language in full (#3551). */
+  mark?: Mark
+  spoken?: string
 }
 
 export type PanelGroup = {
@@ -49,6 +52,13 @@ export type PanelGroup = {
   credit?: { text: string; url: string } | null
 }
 
+/** The small line under a row's label. */
+export const Note = ({ children }: { children: ReactNode }) => (
+  <span data-note className="text-caption break-words text-fg-2">
+    {children}
+  </span>
+)
+
 function ChoiceRow({
   choice,
   name,
@@ -64,6 +74,10 @@ function ChoiceRow({
         type="radio"
         name={name}
         value={choice.value}
+        aria-label={
+          choice.spoken &&
+          [choice.spoken, choice.note].filter(Boolean).join(', ')
+        }
         checked={choice.value === group.value}
         onChange={() => group.choose(choice.value)}
         onKeyDownCapture={(event) => {
@@ -77,12 +91,15 @@ function ChoiceRow({
         className="size-[18px] shrink-0 opacity-0 peer-checked:opacity-100"
       />
       <span className="flex min-w-0 flex-col">
-        {choice.label}
-        {choice.note && (
-          <span className="text-caption break-words text-fg-2">
-            {choice.note}
+        {choice.mark ? (
+          <span className="flex flex-wrap items-center gap-x-2">
+            <LanguageMark mark={choice.mark} />
+            <span data-name>{choice.label}</span>
           </span>
+        ) : (
+          <span data-name>{choice.label}</span>
         )}
+        {choice.note && <Note>{choice.note}</Note>}
       </span>
       {choice.detail && (
         <span className="ml-auto text-fg-2">{choice.detail}</span>
@@ -92,15 +109,8 @@ function ChoiceRow({
 }
 
 /** The choices in order, each section under its heading. */
-function Rows({
-  choices,
-  name,
-  group,
-}: {
-  choices: readonly PanelChoice[]
-  name: string
-  group: PanelGroup
-}) {
+function Rows({ name, group }: { name: string; group: PanelGroup }) {
+  const { choices } = group
   return choices.map((choice, index) => (
     <div key={choice.value} className="contents">
       {choice.section && choice.section !== choices[index - 1]?.section && (
@@ -112,9 +122,20 @@ function Rows({
   ))
 }
 
+/** Who provided a list's subtitles, as their terms ask (map #2650). */
+export const Credit = ({ text, url }: { text: string; url: string }) => (
+  <a
+    href={url}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="mt-2 flex min-h-11 items-center rounded-sm px-2 text-caption text-fg-2 underline hover:text-fg focus-visible:outline-2 focus-visible:outline-fg"
+  >
+    {text}
+  </a>
+)
+
 /** A group's choices, one radio each; the legend names them unless the
- * panel's heading already does. Folded sections go under "Mostrar mais",
- * open when the choice in use is there. */
+ * panel's heading already does. */
 export function Choices({
   group,
   disabled = false,
@@ -125,8 +146,6 @@ export function Choices({
   legend?: boolean
 }) {
   const name = useId()
-  const open = group.choices.filter((choice) => !choice.folded)
-  const folded = group.choices.filter((choice) => choice.folded)
   return (
     <fieldset
       className="flex flex-col gap-1"
@@ -142,32 +161,8 @@ export function Choices({
       {!group.choices.length && (
         <p className="text-body-m text-fg-2">{group.empty}</p>
       )}
-      <Rows choices={open} name={name} group={group} />
-      {folded.length > 0 && (
-        <details
-          open={folded.some((choice) => choice.value === group.value)}
-          className="group flex flex-col gap-1"
-        >
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-sm px-2 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg">
-            Mostrar mais
-            <InlineIcon
-              name="chevron"
-              className="size-5 transition-transform group-open:rotate-180"
-            />
-          </summary>
-          <Rows choices={folded} name={name} group={group} />
-        </details>
-      )}
-      {group.credit && (
-        <a
-          href={group.credit.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-2 flex min-h-11 items-center rounded-sm px-2 text-caption text-fg-2 underline hover:text-fg focus-visible:outline-2 focus-visible:outline-fg"
-        >
-          {group.credit.text}
-        </a>
-      )}
+      <Rows name={name} group={group} />
+      {group.credit && <Credit {...group.credit} />}
     </fieldset>
   )
 }
@@ -638,108 +633,3 @@ export function LoadingScreen({
 /** A panel's button that acts at once. */
 export const outlined =
   'min-h-11 rounded-full border border-line px-3 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
-
-/** What the sync says of the chosen subtitle. */
-const SYNC_STATUS: Record<SyncState, string> = {
-  synced: 'Sincronizada automaticamente',
-  speech: 'Legenda sincronizada pelo áudio',
-  raw: 'No tempo original da legenda',
-  reading: 'Sincronizando a legenda pelo áudio…',
-  unreadable:
-    'Não deu para ler o áudio deste arquivo. Acerte a legenda pelo atraso.',
-}
-
-/** Sincronização automática (#2048), under the subtitles when the chosen one
- * came aligned to the file or is synced by the audio (#2641): Desfazer puts
- * back the timing it came with, and Sincronizar de novo aligns it again
- * around what is playing now. The delay below still moves it on top. */
-export function SyncControls({
-  state,
-  onUndo,
-  onAgain,
-}: {
-  state: SyncState
-  onUndo: () => void
-  onAgain: () => void
-}) {
-  const heading = useId()
-  return (
-    <section aria-labelledby={heading} className="flex flex-col gap-2">
-      <h3 id={heading} className="text-title-s">
-        Sincronização
-      </h3>
-      <p role="status" className="text-body-m">
-        {SYNC_STATUS[state]}
-      </p>
-      <div className="flex gap-2">
-        {(state === 'synced' || state === 'speech') && (
-          <button type="button" className={outlined} onClick={onUndo}>
-            Desfazer
-          </button>
-        )}
-        <button type="button" className={outlined} onClick={onAgain}>
-          Sincronizar de novo
-        </button>
-      </div>
-      <p className="text-caption text-fg-2">
-        Sincronizar de novo acerta a legenda pelo trecho que está passando.
-      </p>
-    </section>
-  )
-}
-
-/** The subtitle delay (#1943), under the subtitles: − and + move it a tenth
- * of a second, and it is kept for the file on every device. */
-export function DelayStepper({
-  value,
-  onLess,
-  onMore,
-  disabled = false,
-}: {
-  /** As it reads: "+0,3 s". */
-  value: string
-  onLess: () => void
-  onMore: () => void
-  disabled?: boolean
-}) {
-  const heading = useId()
-  const step =
-    'grid size-11 place-items-center rounded-full border border-line text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg disabled:opacity-50'
-  return (
-    <section aria-labelledby={heading} className="flex flex-col gap-2">
-      <h3 id={heading} className="text-title-s">
-        Atraso da legenda
-      </h3>
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          className={step}
-          aria-label="0,1 s antes"
-          disabled={disabled}
-          onClick={onLess}
-        >
-          −
-        </button>
-        <output
-          aria-live="polite"
-          className="min-w-16 text-center text-body-m tabular-nums"
-        >
-          {value}
-        </output>
-        <button
-          type="button"
-          className={step}
-          aria-label="0,1 s depois"
-          disabled={disabled}
-          onClick={onMore}
-        >
-          +
-        </button>
-      </div>
-      <p className="text-caption text-fg-2">
-        Legenda depois da fala? Toque −. Antes da fala? Toque +. Vale para este
-        arquivo em todos os aparelhos.
-      </p>
-    </section>
-  )
-}

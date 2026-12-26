@@ -541,7 +541,7 @@ test('manual source changes retain styled subtitles by language and explicit off
   await startFilm(page, start)
   const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   const portuguese = panel.getByRole('radio', { name: /Português.*com estilo/ })
-  const off = panel.getByRole('radio', { name: /Sem legendas/ })
+  const off = panel.getByRole('radio', { name: 'Desligada' })
   await subtitlesPanel(page)
   await off.click()
   await portuguese.click()

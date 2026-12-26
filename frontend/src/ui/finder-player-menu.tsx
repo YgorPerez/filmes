@@ -14,8 +14,8 @@ import { focusInPanel } from './player-panel-shape'
 
 // Opções (#2043, map #2041): a menu of rows in the player's side panel. Each row says what is chosen now and opens its own
 // submenu, with the way back to the menu; a row may also be a control that acts at once (Janela flutuante, Transmitir) or
-// a link out of the player. A later ticket adds its row (Qualidade, Aparência da legenda, Você › Reprodução) to the list
-// the skin hands over, without touching this file.
+// a link out of the player. A later ticket adds its row (Qualidade, Você › Reprodução) to the list the skin hands over,
+// without touching this file. Legenda is a menu too (finder-player-subtitles.tsx, #3551).
 
 export type MenuRow = {
   /** Unique in the menu: names the row and the submenu it opens. */
@@ -25,6 +25,8 @@ export type MenuRow = {
   /** What is chosen now, at the row's right. */
   value?: string
   icon?: ReactNode
+  /** How many its submenu has, after the label: "Outros idiomas (3)". */
+  count?: number
 } & (
   | {
       /** Opens the group's choices, one radio each. */
@@ -35,13 +37,17 @@ export type MenuRow = {
       page: ReactNode
     }
   | {
+      /** Opens a menu of more rows, one level down. */
+      rows: readonly MenuRow[]
+    }
+  | {
       /** A row the caller draws, which acts at once (a Video.js button, a
        * link): it gets the row's class and body. */
       render: (row: { className: string; children: ReactNode }) => ReactNode
     }
 )
 
-const rowClass =
+export const rowClass =
   'flex min-h-12 w-full shrink-0 items-center gap-3 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg data-disabled:opacity-40 data-hidden:hidden [&_svg]:shrink-0'
 
 function RowBody({
@@ -61,7 +67,10 @@ function RowBody({
           {row.icon}
         </span>
       )}
-      <span className="flex-1">{row.label}</span>
+      <span className="flex-1">
+        {row.label}
+        {row.count !== undefined && ` (${row.count})`}
+      </span>
       {row.value && (
         <span className="min-w-0 truncate text-fg-2">{row.value}</span>
       )}
@@ -114,6 +123,25 @@ function keepsKey(event: KeyboardEvent) {
   return slides
 }
 
+/** ← and → go between − and +; at the last of them the key ends there, so the
+ * film does not move. ← on − is the way back. */
+function movesStep(event: KeyboardEvent, target: HTMLElement) {
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+  const steps = target.closest('[data-steps]')?.querySelectorAll('button')
+  if (!by || !steps) return false
+  const next = [...steps][[...steps].indexOf(target as HTMLButtonElement) + by]
+  next?.focus()
+  if (next || by > 0) event.preventDefault()
+  return Boolean(next) || by > 0
+}
+
+/** Up and down: the row before or after this one. Among radios they are the
+ * browser's own. */
+const rowStep = ({ key }: KeyboardEvent, target: HTMLElement) =>
+  target instanceof HTMLInputElement && target.type === 'radio'
+    ? undefined
+    : { ArrowUp: -1, ArrowDown: 1 }[key]
+
 /** The arrows as a remote's D-pad: up and down along the menu, right into a
  * row's submenu, left back out of it. Handled here, before the player's
  * hotkeys (which seek and change the volume on the arrows) see them. */
@@ -124,21 +152,21 @@ function menuKeys(
 ) {
   const listener = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement
-    if (keepsKey(event)) return
-    if (view() !== undefined) {
-      if (event.key !== 'ArrowLeft' && event.key !== 'Backspace') return
+    if (keepsKey(event) || movesStep(event, target)) return
+    const leaves = event.key === 'ArrowLeft' || event.key === 'Backspace'
+    if (leaves && view() !== undefined) {
       event.preventDefault()
       back()
       return
     }
-    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key]
+    const step = rowStep(event, target)
     if (event.key === 'ArrowRight' && target.dataset.menuRow) {
       event.preventDefault()
       target.click()
     } else if (step) {
       const items = [
         ...dialog.querySelectorAll<HTMLElement>(
-          'button:enabled,a[href],select',
+          'button:enabled,a[href],select,summary,input:checked',
         ),
       ].filter(visible)
       event.preventDefault()
@@ -149,8 +177,8 @@ function menuKeys(
   return () => dialog.removeEventListener('keydown', listener)
 }
 
-/** Where focus lands when the view changes: the chosen item of a submenu,
- * or, back in the menu, the row that opened it. */
+/** Where focus lands in a view: the chosen item, or the first of a submenu
+ * with none. */
 function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
   const body = dialog.querySelector('[data-menu-body]')
   const target = opened
@@ -160,17 +188,27 @@ function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
   if (target) focusInPanel(dialog, target)
 }
 
-/** Which submenu is open, with the menu's keys and the focus each view takes. */
-function useMenuView() {
-  const [opened, setOpened] = useState<string>()
+/** Which submenu is open, by the rows that led to it, with the menu's keys and
+ * the focus each view takes. */
+function useMenuView(onView?: (view?: string) => void) {
+  const [path, setPath] = useState<string[]>([])
+  const opened = path.at(-1)
   // Turning the phone draws the panel anew, as a sheet or beside the picture:
   // its keys and the place she had in it go to the new one.
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
   const view = useRef(opened)
   const left = useRef<string>(undefined)
+  const go = (next: string[]) => {
+    setPath(next)
+    onView?.(next.at(-1))
+  }
+  const open = (label: string) => {
+    left.current = undefined
+    go([...path, label])
+  }
   const back = () => {
-    left.current = view.current
-    setOpened(undefined)
+    left.current = opened
+    go(path.slice(0, -1))
   }
   const backByKey = useEffectEvent(back)
   useEffect(() => {
@@ -186,24 +224,36 @@ function useMenuView() {
   }, [dialog])
   useEffect(() => {
     if (!dialog) return
-    if (!opened && left.current)
-      dialog
-        .querySelector<HTMLElement>(
-          `[data-menu-row="${CSS.escape(left.current)}"]`,
-        )
-        ?.focus()
+    // The line that opened the page she left; a pick there may take it away.
+    const line =
+      left.current &&
+      dialog.querySelector<HTMLElement>(
+        `[data-menu-row="${CSS.escape(left.current)}"]`,
+      )
+    if (line) focusInPanel(dialog, line)
     else focusView(dialog, opened)
   }, [dialog, opened])
-  return { opened, go: setOpened, setDialog, back }
+  return { path, open, setDialog, back }
 }
 
-/** Opções: the menu, or the submenu of one of its rows. */
+/** The row whose submenu is open, or none for the menu itself. */
+function openRow(rows: readonly MenuRow[], path: readonly string[]) {
+  let row: MenuRow | undefined
+  for (const label of path) {
+    row = rows.find((r) => r.label === label)
+    rows = row && 'rows' in row ? row.rows : []
+  }
+  return row
+}
+
+/** A menu, or the submenu of one of its rows. */
 export function PlayerMenu({
   title,
   kind,
   rows,
   busy = false,
   top,
+  onView,
   onClose,
 }: {
   title: string
@@ -213,10 +263,13 @@ export function PlayerMenu({
   busy?: boolean
   /** Over the rows. */
   top?: ReactNode
+  /** Told the submenu that opens, or none back at the menu. */
+  onView?: (view?: string) => void
   onClose: () => void
 }) {
-  const { opened, go, setDialog, back } = useMenuView()
-  const row = rows.find((r) => r.label === opened)
+  const { path, open, setDialog, back } = useMenuView(onView)
+  const row = openRow(rows, path)
+  const menu = row ? 'rows' in row && row.rows : rows
   const icons = rows.some((r) => r.icon)
   return (
     <PanelFrame
@@ -228,9 +281,14 @@ export function PlayerMenu({
     >
       <div data-menu-body className="flex flex-col gap-1">
         {!row && top}
-        {!row &&
-          rows.map((r) => (
-            <Row key={r.label} row={r} icons={icons} open={() => go(r.label)} />
+        {menu &&
+          menu.map((r) => (
+            <Row
+              key={r.label}
+              row={r}
+              icons={icons}
+              open={() => open(r.label)}
+            />
           ))}
         {row && 'list' in row && (
           <Choices group={row.list} disabled={busy} legend={false} />

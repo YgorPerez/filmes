@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import FinderPlayer from './finder-player'
 import { useWait } from './player-loading'
+import clip from '../../e2e/fixture.webm?url'
 import { profile, storyPlayer } from './player.fixture'
 import { dark } from './ds/theme-decorators'
 
@@ -182,5 +183,49 @@ export const Turned: Story = {
     await expect(
       within(side).getByRole('radio', { checked: true }),
     ).toHaveFocus()
+  },
+}
+
+/** Legenda's pages in every shape: the open one stays through a turn, its way
+ * back finds the line it came from, and Esc closes it (#3551). */
+export const TurnedOnAPage: Story = {
+  args: { source: { url: clip, next: 1, sources: [1] } },
+  beforeEach: hold('computer'),
+  play: async ({ canvasElement }) => {
+    // Its subtitles come with the film, once the loading screen leaves.
+    await within(canvasElement).findByRole(
+      'group',
+      { name: 'Controles' },
+      { timeout: 10_000 },
+    )
+    canvasElement
+      .querySelector('video')!
+      .addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
+    const name = 'Legenda fora de tempo?'
+    const { dialog } = await open(canvasElement, 'Legenda')
+    await userEvent.click(
+      await within(dialog).findByRole('button', {
+        name: 'Legenda fora de tempo?',
+      }),
+    )
+    for (const next of ['sideways', 'upright', 'computer'] as const) {
+      const shape = { sideways: 'side', upright: 'sheet', computer: 'window' }
+      turn(next)
+      await waitFor(async () =>
+        expect(await panel(name)).toHaveAttribute('data-shape', shape[next]),
+      )
+      const page = await panel(name)
+      await expect(button(page, 'Adiantar a legenda 0,1 segundo')).toHaveFocus()
+      await userEvent.click(button(page, 'Voltar ao menu'))
+      const line = button(await panel('Legenda'), name)
+      await expect(line).toHaveFocus()
+      await userEvent.keyboard('{ArrowRight}')
+      await panel(name)
+    }
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(within(document.body).queryByRole('dialog')).toBeNull(),
+    )
+    await expect(button(canvasElement, 'Legenda')).toHaveFocus()
   },
 }

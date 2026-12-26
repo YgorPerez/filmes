@@ -89,7 +89,6 @@ import {
   delayLabel,
   NUDGE_STEP,
   steppedDelay,
-  subtitleCredit,
   subtitleSections,
   type ListedTrack,
 } from '@filmes/finder/web-player'
@@ -101,10 +100,9 @@ import {
 } from '@filmes/finder/player-options'
 import './finder-player.css'
 import {
-  DelayStepper,
-  SyncControls,
   PauseScreen,
   PlayerPanel,
+  type PanelChoice,
   type PanelGroup,
   type PlayingFact,
   Choices,
@@ -152,7 +150,13 @@ import {
   type PlayerKeyName,
 } from './player-keys'
 import { covered } from './panel-dismiss'
-import { appearanceRow } from './finder-player-appearance'
+import type { Look } from './finder-player-appearance'
+import {
+  SubtitlesMenu,
+  type SubtitleGroup,
+  type SubtitleTime,
+} from './finder-player-subtitles'
+import { subtitleNote } from '@filmes/finder/subtitle-pages'
 import { SubtitleCues, type CueRoom } from './subtitle-cue'
 import {
   appearanceOf,
@@ -206,7 +210,7 @@ export type FinderPlayerProps = {
   markers?: Source['markers']
   /** Leaves the player for what the page says of the title (#3466). */
   onDetails?: () => void
-  /** The Aparência da legenda changed in Opções: save it for her. */
+  /** The Aparência da legenda changed in Legenda: save it for her. */
   onAppearance?: (appearance: SubtitleAppearance) => void
 }
 type Props = FinderPlayerProps & { source: Source }
@@ -790,63 +794,90 @@ function trackDescription(
     .join(' · ')
 }
 
+/** A track the browser lists, as Legenda and Detalhes name it. */
+function listedTrack(
+  value: string,
+  track: { id: string; label?: string; language: string },
+  sync: PlayerControls['subtitleSync'],
+): ListedTrack {
+  const found = sync.subtitle(track.id)
+  const state = sync.state(track.id)
+  return {
+    value,
+    language: track.language,
+    description: trackDescription(track, sync),
+    short: subtitleNote({
+      origin: found && found.provider !== 'embedded' ? found.match : 'embedded',
+      synced: state === 'synced' || state === 'speech',
+      sameRelease: found?.sameRelease,
+    }),
+    provider: found?.provider,
+  }
+}
+
 /** The browser's subtitles and, "com estilo", the ASS ones JASSUB draws,
  * grouped by language, hers first (#2047). */
 function useSubtitleGroup(
   styled: ReturnType<typeof useStyledChoice>,
   sync: PlayerControls['subtitleSync'],
-): PanelGroup {
+): SubtitleGroup {
   const captions = useCaptionsOptions({ formatTrack: trackLabel })
   // The options carry only the track's id; its language comes from here.
-  const tracks = useMediaStore((s) => s.textTrackList)
+  const browser = useMediaStore((s) => s.textTrackList)
   const native = captions?.options ?? []
   const off = native[0]?.value ?? 'off'
-  const listed: ListedTrack[] = [
+  const tracks: ListedTrack[] = [
     ...native.slice(1).flatMap(({ value }) => {
-      const track = tracks.find((t) => t.id === value)
-      if (!track) return []
-      const description = trackDescription(track, sync)
-      const provider = sync.provider(track.id)
-      return [{ value, language: track.language, description, provider }]
+      const track = browser.find((t) => t.id === value)
+      return track ? [listedTrack(value, track, sync)] : []
     }),
     ...styled.styled.map((track, index) => ({
       value: 'ass' + index,
       language: track.language,
       description: ['com estilo', track.label].filter(Boolean).join(' · '),
+      short: 'com estilo',
     })),
   ]
-  const selected =
-    styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen
-  const tracksByPreference = subtitleSections(listed, styled.languages).flatMap(
-    (section) =>
-      section.entries.map((entry) => ({
-        ...entry,
-        section: section.name,
-        folded: styled.languages.length > 0 && section.folded,
-      })),
+  const entries = subtitleSections(tracks, styled.languages).flatMap(
+    (section) => section.entries,
   )
-  const preferred = new Set(
-    tracksByPreference
-      .filter((entry) => !entry.folded && entry.value !== selected)
-      .slice(0, 3),
-  )
-  const choices = tracksByPreference.map((entry) => ({
-    ...entry,
-    folded: entry.value !== selected && !preferred.has(entry),
-  }))
   return {
     label: subtitlesLabel,
-    value: selected,
-    choices: choices.length
-      ? [{ value: off, label: 'Sem legendas' }, ...choices]
+    value:
+      styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen,
+    tracks,
+    languages: styled.languages,
+    choices: entries.length
+      ? [{ value: off, label: 'Desligada' }, ...entries]
       : [],
     empty: 'Nenhuma legenda disponível nesta fonte.',
-    credit: subtitleCredit(listed),
     choose(value) {
       const index = value.startsWith('ass') ? Number(value.slice(3)) : null
       styled.choose(index)
       captions?.setValue(index === null ? value : off)
     },
+  }
+}
+
+/** "Legenda fora de tempo?" of the subtitle that is on: the delay, and the
+ * automatic sync when the server aligned it (#2048) or the audio does. */
+function subtitleTime(
+  { subtitleSync: sync, subtitleDelay: delay }: PlayerControls,
+  video: HTMLVideoElement | null,
+  chosen: string,
+): SubtitleTime {
+  const state = sync.state(chosen)
+  return {
+    value: delayLabel(delay.value),
+    less: () => delay.shift(-1),
+    more: () => delay.shift(1),
+    original() {
+      if (delay.value)
+        delay.shift(delay.value > 0 ? -1 : 1, Math.abs(delay.value))
+      if (state && state !== 'raw') sync.undo(chosen)
+    },
+    sync: state,
+    again: () => sync.again(chosen, video?.currentTime ?? 0),
   }
 }
 
@@ -926,7 +957,6 @@ const isElsewhere = (key: PlayerOptionKey): key is (typeof ELSEWHERE)[number] =>
 function optionRows(
   speed: PanelGroup,
   picture: PanelGroup,
-  appearance: MenuRow,
   report: MenuRow,
   app: PlayerControls['inApp'],
   floats: boolean,
@@ -947,7 +977,6 @@ function optionRows(
       icon: <Icon name="picture" size={20} />,
       list: picture,
     },
-    appearance,
     ...ACTION_ROWS,
     report,
   }
@@ -1059,11 +1088,12 @@ type PanelProps = Pick<
 function Panel(props: PanelProps) {
   const { kind, video, player, styled, look, tell, onClose } = props
   const store = useMediaStore()
-  const tracks = told(
-    [
-      useAudioGroup(video, props.source, player, props.embedded),
-      useSubtitleGroup(styled, player.subtitleSync),
-    ],
+  const voice = toldVoice(
+    useAudioGroup(video, props.source, player, props.embedded),
+    tell,
+  )
+  const subtitles = toldSubtitle(
+    useSubtitleGroup(styled, player.subtitleSync),
     tell,
   )
   const speed = useSpeedGroup()
@@ -1091,7 +1121,6 @@ function Panel(props: PanelProps) {
     const rows = optionRows(
       speed,
       props.picture,
-      appearanceRow(look.appearance, look.change, look.preview),
       reportRow(video, props.report),
       player.inApp,
       !drawn,
@@ -1106,21 +1135,31 @@ function Panel(props: PanelProps) {
       />
     )
   }
+  const busy = player.pending && !player.selectedSource
+  if (kind === 'subtitles')
+    return (
+      <SubtitlesMenu
+        group={subtitles}
+        time={subtitleTime(player, video, subtitles.value)}
+        look={look}
+        busy={busy}
+        onClose={onClose}
+      />
+    )
   return (
     <PlayerPanel
       title={panelTitle(kind)}
       kind={kind}
       groups={
         {
-          voice: tracks.slice(0, 1),
-          subtitles: tracks.slice(1),
+          voice: [voice],
           speed: [speed],
           details: [],
         }[kind]
       }
-      busy={player.pending && !player.selectedSource}
+      busy={busy}
       onClose={onClose}
-      footer={panelFooter(props, tracks)}
+      footer={panelFooter(props, voice, subtitles)}
     >
       {kind === 'voice' && <VoiceExtras {...props} />}
     </PlayerPanel>
@@ -1258,13 +1297,18 @@ function VlcOptions({
 }
 
 function panelFooter(
-  { kind, player, video, source, details, episode, onDetails }: PanelProps,
-  tracks: PanelGroup[],
+  { kind, player, source, details, episode, onDetails }: PanelProps,
+  voice: PanelGroup,
+  subtitles: PanelGroup,
 ) {
+  // The status over one row of buttons: a window over a card's picture is
+  // short, and the list must show over them.
   if (kind === 'voice' && player.pending && player.selectedSource)
     return (
-      <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-raised px-4 py-3">
-        <span role="status">{player.recovering}</span>
+      <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-raised px-4 py-2 text-caption">
+        <span role="status" className="w-full">
+          {player.recovering}
+        </span>
         {player.endSearch && (
           <button
             type="button"
@@ -1276,55 +1320,61 @@ function panelFooter(
         )}
         <button
           type="button"
-          className={tap + ' min-h-11 px-4 py-2'}
+          className={tap + ' min-h-11 px-2'}
           onClick={() => player.stopRecovery(false)}
         >
           Cancelar
         </button>
       </div>
     )
-  if (kind === 'subtitles') {
-    const subtitles = tracks[1]!
-    if (!subtitles.choices.length) return null
-    return (
-      <SubtitlesFooter player={player} video={video} chosen={subtitles.value} />
-    )
-  }
   if (kind === 'details')
     return (
       <DetailsBody
         details={details}
         episode={episode}
         onDetails={onDetails}
-        playing={playingFacts(source, tracks, player.subtitleDelay.value)}
+        playing={playingFacts(
+          source,
+          voice,
+          subtitles,
+          player.subtitleDelay.value,
+        )}
       />
     )
   return null
 }
 
-/** Voz and Legenda, each switch told in a notice (#2097). An audio that
- * is another source's is told when that source plays. */
-function told(
-  groups: PanelGroup[],
-  tell: (notice: string) => void,
-): PanelGroup[] {
-  return groups.map((group, index) => ({
+/** `group`, with each switch told in a notice (#2097). */
+function told<Group extends PanelGroup>(
+  group: Group,
+  say: (choice: PanelChoice) => void,
+): Group {
+  return {
     ...group,
-    choose(value) {
+    choose(value: string) {
       group.choose(value)
       const choice = group.choices.find((c) => c.value === value)
-      if (!choice || value === group.value) return
-      if (index === 0) {
-        // A track read from the file is told once it plays (embedded-audio.ts).
-        if (!value.startsWith(EMBEDDED) && !value.startsWith(OTHER_SOURCE))
-          tell(switchNotice({ kind: 'audio', label: voiceName(choice) }))
-        return
-      }
-      const off = group.choices[0] === choice
-      tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
+      if (choice && value !== group.value) say(choice)
     },
-  }))
+  }
 }
+
+/** An audio that is another source's is told when that source plays, and a
+ * track read from the file once it plays (embedded-audio.ts). */
+const toldVoice = (group: PanelGroup, tell: PanelProps['tell']) =>
+  told(group, (choice) => {
+    if (
+      !choice.value.startsWith(EMBEDDED) &&
+      !choice.value.startsWith(OTHER_SOURCE)
+    )
+      tell(switchNotice({ kind: 'audio', label: voiceName(choice) }))
+  })
+
+const toldSubtitle = (group: SubtitleGroup, tell: PanelProps['tell']) =>
+  told(group, (choice) => {
+    const off = group.choices[0]?.value === choice.value
+    tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
+  })
 
 /** The source, audio and subtitle in play, named as the list of sources and
  * Legenda name them; the audio by its technical name, which Voz leaves out
@@ -1332,11 +1382,15 @@ function told(
  * carries. */
 function playingFacts(
   source: Source,
-  [audio, subtitles]: PanelGroup[],
+  audio: PanelGroup,
+  subtitles: PanelGroup,
   delay: number,
 ): PlayingFact[] {
   const playing = playingDetails(source)
-  const subtitle = subtitles.choices.find((c) => c.value === subtitles.value)
+  // The first choice is none.
+  const subtitle = subtitles.choices
+    .slice(1)
+    .find((c) => c.value === subtitles.value)
   return [
     {
       label: 'Fonte',
@@ -1360,37 +1414,6 @@ function playingFacts(
       ],
     },
   ]
-}
-
-/** Under the subtitles: the automatic sync of the chosen subtitle,
- * when the server aligned it (#2048), and the delay on top. */
-function SubtitlesFooter({
-  player,
-  video,
-  chosen,
-}: {
-  player: PlayerControls
-  video: HTMLVideoElement | null
-  chosen: string
-}) {
-  const { subtitleSync: sync, subtitleDelay: delay } = player
-  const state = sync.state(chosen)
-  return (
-    <>
-      {state && (
-        <SyncControls
-          state={state}
-          onUndo={() => sync.undo(chosen)}
-          onAgain={() => sync.again(chosen, video?.currentTime ?? 0)}
-        />
-      )}
-      <DelayStepper
-        value={delayLabel(delay.value)}
-        onLess={() => delay.shift(-1)}
-        onMore={() => delay.shift(1)}
-      />
-    </>
-  )
 }
 
 /** True once the film has sat paused about 5 s with no move, tap or key
@@ -1987,7 +2010,7 @@ function Chrome({
 }
 
 /** While a subtitle shows, G and H move its delay 0,5 s (#2642), saved for
- * the file as the panel's Atraso da legenda, and the notice says where it is:
+ * the file as Legenda's − and + are, and the notice says where it is:
  * its buttons are only in Legenda (#3183). */
 function DelayKeys(props: {
   delay: PlayerControls['subtitleDelay']
@@ -2711,8 +2734,11 @@ function SwitchNotice({ text }: { text: string | null }) {
 }
 
 /** The Aparência da legenda of this player: the profile's, then what
- * Opções chooses, each choice saved in order. */
-function useLook({ profile, onAppearance }: Props) {
+ * Legenda chooses, each choice saved in order. */
+function useLook({
+  profile,
+  onAppearance,
+}: Props): Look & { previewing: boolean } {
   const [appearance, setAppearance] = useState(() => appearanceOf(profile))
   const [previewing, preview] = useState(false)
   const change = useCallback(

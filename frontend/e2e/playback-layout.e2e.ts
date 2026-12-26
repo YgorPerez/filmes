@@ -351,7 +351,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
   })
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
   await openPanel(page, 'Legenda')
-  await page.getByRole('radio', { name: 'Sem legendas' }).click()
+  await page.getByRole('radio', { name: 'Desligada' }).click()
   await expect.poll(() => shownSubtitle(video)).toBeUndefined()
   await openPanel(page, 'Voz')
   const german = page.getByRole('radio', {
@@ -387,7 +387,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
     v.addTextTrack('subtitles', 'Português', 'pt-BR')
   })
   await openPanel(page, 'Legenda')
-  await expect(page.getByRole('radio', { name: 'Sem legendas' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Desligada' })).toBeChecked()
 })
 
 test('an episode of a giant Temporada plays on while she looks at another range', async ({
@@ -646,7 +646,7 @@ for (const episode of [true, false])
           await (
             await openPanel(page, 'Legenda')
           )
-            .getByRole('radio', { name: 'Sem legendas' })
+            .getByRole('radio', { name: 'Desligada' })
             .click()
           await openPanel(page, 'Voz')
           await video.evaluate((v: HTMLVideoElement) => {

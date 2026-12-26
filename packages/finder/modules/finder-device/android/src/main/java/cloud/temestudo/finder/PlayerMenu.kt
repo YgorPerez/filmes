@@ -43,7 +43,7 @@ internal fun qualitySection(current: Int, choose: (Int) -> Unit) = PanelSection(
 /**
  * The rows of Opções and the bar's buttons, in the order and with the labels of
  * packages/finder/player-options.ts, which the web uses too (#2098); PlayerMenuTest holds them to
- * its player-options-golden.json. Aparência da legenda is the web's until #3551: here it is in Legenda (#3655).
+ * its player-options-golden.json.
  */
 internal object PlayerOptions {
     val rows = listOf(
@@ -51,7 +51,6 @@ internal object PlayerOptions {
         "speed" to "Velocidade",
         "quality" to "Qualidade",
         "picture" to "Imagem",
-        "appearance" to "Aparência da legenda",
         "download" to "Baixar",
         "float" to "Janela flutuante",
         "cast" to "Transmitir",
