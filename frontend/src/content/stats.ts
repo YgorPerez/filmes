@@ -1,6 +1,6 @@
 import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import { createServerFn } from '@tanstack/react-start'
-import { ownerMiddleware, requireOwner, pathSlug } from './owner'
+import { profileMiddleware, requireOwner, pathSlug } from './owner'
 import { searchYear } from './stats-search'
 import type { StatsListId, StatsListOrder } from '@filmes/engine'
 
@@ -14,7 +14,7 @@ export function slugList(value: unknown): string[] {
  * stats and posters as the Dono logged in sees them, `'unknown'` for a
  * name of no one, null when the engine cannot run. */
 export const readGroupStatsPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const { people, year } = (value ?? {}) as Record<string, unknown>
     return { people: slugList(people), year: searchYear(year) }
@@ -45,7 +45,7 @@ export function groupReviewAddress(value: unknown): { who: Who; year: number } {
  * the Retrospectiva and its posters as the Dono logged in sees them,
  * `'unknown'` for the 404, null when the engine cannot run. */
 export const readGroupYearInReviewPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(groupReviewAddress)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -112,7 +112,7 @@ export function statsAddress(value: unknown): {
  * counts (#1085), `'unknown'` for no one, null when the engine cannot
  * run. */
 export const readStatsPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => ({
     ...statsAddress(value),
     whole: isWhole(value),
@@ -126,7 +126,7 @@ export const readStatsPage = createServerFn({ method: 'GET' })
 /** More titles behind a value of that page (#3193); null when they cannot
  * be read. */
 export const readStatsTitles = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => ({
     ...statsAddress(value),
     page: titlesPage(value),
@@ -140,7 +140,7 @@ export const readStatsTitles = createServerFn({ method: 'GET' })
 
 /** More of a list of that page (#3194); null when it cannot be read. */
 export const readStatsEntries = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => ({
     ...statsAddress(value),
     page: entriesPage(value),
@@ -162,7 +162,7 @@ export function pairOfSlugs(value: unknown): { a: string; b: string } {
  * `'unknown'` for no one or one Pessoa twice, null when the engine cannot
  * run. */
 export const readComparePage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pairOfSlugs)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -191,7 +191,7 @@ export function reviewAddress(value: unknown): {
  * tab counts, `'unknown'` for no one or a year not
  * offered, null when the engine cannot run. */
 export const readYearInReviewPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => ({
     ...reviewAddress(value),
     whole: isWhole(value),
@@ -221,7 +221,7 @@ export function publicStatsAddress(value: unknown): {
 /** What `/u/<handle>/estatisticas` shows: `'unknown'` where she has no
  * Perfil for the viewer, null when the engine cannot run. */
 export const readPublicStatsPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => ({
     ...publicStatsAddress(value),
     whole: isWhole(value),
@@ -240,7 +240,7 @@ export const readPublicStatsPage = createServerFn({ method: 'GET' })
 /** More titles behind a value of that page (#3193), as who looks sees
  * them; null when they cannot be read. */
 export const readPublicStatsTitles = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => ({
     ...publicStatsAddress(value),
     page: titlesPage(value),
@@ -254,7 +254,7 @@ export const readPublicStatsTitles = createServerFn({ method: 'GET' })
 
 /** More of a list of that page (#3194), as who looks sees it. */
 export const readPublicStatsEntries = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => ({
     ...publicStatsAddress(value),
     page: entriesPage(value),
@@ -281,7 +281,7 @@ export function publicReviewAddress(value: unknown): {
  * no Perfil for the viewer or the year is not offered, null when the
  * engine cannot run. */
 export const readPublicYearInReviewPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => ({
     ...publicReviewAddress(value),
     whole: isWhole(value),

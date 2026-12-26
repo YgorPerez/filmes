@@ -189,6 +189,12 @@ export function ownOwner(request: Request, session: ProfileSession) {
   return opened && opened.actor
 }
 
+/** What of an ordinary form takes her own sign-in: refused before it goes to
+ * Google, which would confirm who opened the profile. */
+export function ownSignInOf(owner: Owner) {
+  if (owner.borrowed) throw new ProfileRefused(BORROWED_PROFILE)
+}
+
 /** The answer of a route that ended in `ProfileRefused`, or null for any
  * other error. */
 export const profileRefusal = (error: unknown) =>

@@ -7,7 +7,7 @@ import {
   gallerySearch,
   isSagaId,
 } from './gallery-search'
-import { ownerMiddleware, requireOwner } from './owner'
+import { profileMiddleware, requireOwner } from './owner'
 import type { TagAnswer } from '#/platform/people'
 import {
   GRID_PAGE,
@@ -45,7 +45,7 @@ function pageQuery<S>(read: (search: Record<string, unknown>) => S) {
  * and "Na minha lista" read. With no Dono, as a visitor reads it (#2061):
  * the Catálogo alone, the same for every visitor. */
 export const readGallery = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pageQuery(gallerySearch))
   .handler(async ({ context, data }) => {
     const { appGallery, appVisitorGallery } = await import('#/platform/people')
@@ -58,7 +58,7 @@ export const readGallery = createServerFn({ method: 'GET' })
 // The grid and its two menus share a request on entry. Filter changes and later pages still read the grid alone. A
 // visitor (#2061) gets the grid alone: Chegou and the Indicação are a Dono's.
 export const readExploreLanding = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) =>
     gallerySearch((value ?? {}) as Record<string, unknown>),
   )
@@ -104,7 +104,7 @@ const countAsked = (value: unknown) => {
  * sheet's button as she taps: about `pessoa` in the rating mode, the
  * logged-in Dono otherwise, and with no Dono as a visitor (#2061). */
 export const readGalleryCount = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(countAsked)
   .handler(async ({ context, data }) => {
     const { appGalleryCount, appVisitorGalleryCount } =
@@ -133,7 +133,7 @@ const filtersAsked = (value: unknown) => {
 /** Every tag with a title under the filters she has on, in its group
  * (#3371), as the count reads them. */
 export const readTagMenu = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(filtersAsked)
   .handler(async ({ context, data }) => {
     const { appTagMenu } = await import('#/platform/people')
@@ -146,7 +146,7 @@ export const readTagMenu = createServerFn({ method: 'GET' })
 
 /** The tags a search in Filtros finds, under the same filters. */
 export const readTagsFound = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(filtersAsked)
   .handler(async ({ context, data }) => {
     const { appTagsFound } = await import('#/platform/people')
@@ -160,7 +160,7 @@ export const readTagsFound = createServerFn({ method: 'GET' })
 /** The open Sessions where the logged-in Dono is a Presente, for the
  * posters' Indicação (#567). */
 export const readNominationSessions = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appNominationSessions } = await import('#/platform/session-votes')
@@ -171,7 +171,7 @@ export const readNominationSessions = createServerFn({ method: 'GET' })
  * `pessoa` (the Dono's own when absent) has not seen, if the Dono may rate
  * for her. */
 export const readRatingMode = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pageQuery(ratingModeSearch))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -222,7 +222,7 @@ export const searchTagsFor = (text: string): Promise<TagAnswer> =>
  * request with no Dono is refused: the page gate does not protect a
  * server function. */
 export const readHomeShelves = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appHomeShelves } = await import('#/platform/sessions')
@@ -248,7 +248,7 @@ const shelfRequest = (data: unknown) => {
 /** A page of the logged-in Dono's shelf `slug` from `cursor`: 'unknown'
  * for a shelf she has none of today, null when the engine refused. */
 export const readShelfPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(shelfRequest)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -257,7 +257,7 @@ export const readShelfPage = createServerFn({ method: 'GET' })
   })
 
 export const readOwnerSagaCards = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: { query: string | null }) => {
     const { query } = data
     if (query !== null && typeof query !== 'string')
@@ -274,7 +274,7 @@ export const readOwnerSagaCards = createServerFn({ method: 'GET' })
   })
 
 export const readOwnerSagaFilms = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: { saga: string; person?: string }) => {
     if (
       !isSagaId(data.saga) ||
@@ -296,7 +296,7 @@ export const readOwnerSagaFilms = createServerFn({ method: 'GET' })
  * the order and the filters of the address. With no Dono, as a visitor
  * reads it (#2062): the Catálogo's part alone, the same for every visitor. */
 export const readReleases = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) =>
     releasesSearch(
       typeof value === 'object' && value !== null

@@ -2772,11 +2772,15 @@ export const handleAuthRequest = (request: Request, finishAsked: FinishAsked) =>
 export const currentlyAsked = async (request: Request) =>
   authFromEnvironment().asked(request)
 
+/** One reading of the session for all the request asks of it. */
+const sessionOf = (request: Request) =>
+  requestMemo('profile', () => authFromEnvironment().profileSession(request))
+
 /** The Dono of this request, in her own profile: what every route asks unless
  * it opts in. In someone else's, it fails with a 403 (`ProfileRefused`). */
 export const currentOwner = (request: Request) =>
   requestMemo('owner', async () =>
-    authFromEnvironment().current(request, await currentProfile(request)),
+    authFromEnvironment().current(request, await sessionOf(request)),
   )
 
 /** The Pessoa whose profile is in use, for an ordinary page or write (#3676):
@@ -2784,13 +2788,12 @@ export const currentOwner = (request: Request) =>
  * asks `currentOwner`. */
 export const currentActor = (request: Request) =>
   requestMemo('actor', async () =>
-    authFromEnvironment().acting(request, await currentProfile(request)),
+    authFromEnvironment().acting(request, await sessionOf(request)),
   )
 
 /** Who signed in and whose profile is in use, for what shows or changes it:
  * the only answer with a login whose profile closed. */
-export const currentProfile = (request: Request) =>
-  requestMemo('profile', () => authFromEnvironment().profileSession(request))
+export const currentProfile = (request: Request) => sessionOf(request)
 
 /** The sign-up step this request's session still has to give (#2534). */
 export const currentConsent = (request: Request) =>

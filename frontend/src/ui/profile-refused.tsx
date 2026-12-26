@@ -28,7 +28,13 @@ function Reload() {
 }
 
 /** The page the server refused, `reason` why. */
-export function RefusedPage({ reason, name }: { reason: string; name?: string }) {
+export function RefusedPage({
+  reason,
+  name,
+}: {
+  reason: string
+  name?: string
+}) {
   if (reason === BORROWED_PROFILE)
     return (
       <Page

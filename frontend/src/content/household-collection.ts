@@ -2,7 +2,12 @@ import { searchYear } from './stats-search'
 import { within } from './form-fields'
 import { LIST_NOTICES } from './session-request'
 import { createServerFn } from '@tanstack/react-start'
-import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+import {
+  ownerMiddleware,
+  profileMiddleware,
+  pathSlug,
+  requireOwner,
+} from './owner'
 import { setResponseHeaders } from '@tanstack/react-start/server'
 import { claimSearch, isClaimKey, sessionLinkHeaders } from './paths'
 import { reactionTarget } from './person-action'
@@ -13,7 +18,7 @@ import { reactionTarget } from './person-action'
 /** Which members of the Casa saw the films the Queremos ver search found
  * (#1104): film → the line beside it. */
 export const readHouseholdSeen = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const input = (value ?? {}) as Record<string, unknown>
     const ids = input.ids
@@ -44,7 +49,7 @@ export const householdListSearch = (search: Record<string, unknown>) => ({
 /** `/casas/<slug>`: the Casa's shows (`householdShowsOf`); null when the
  * engine cannot say. */
 export const readHouseholdShows = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -58,7 +63,7 @@ export const readHouseholdShows = createServerFn({ method: 'GET' })
 /** The Casa's group stats; null when the engine cannot read them here or
  * the Casa is not hers (the page is the 404 then anyway). */
 export const readHouseholdStats = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const { household, year } = (value ?? {}) as Record<string, unknown>
     return { household: pathSlug(household), year: searchYear(year) }
@@ -114,7 +119,7 @@ export const readClaimKeeperPage = createServerFn({ method: 'GET' })
 /** The Climas, and the ones "Nada de" can turn away; null when the engine
  * cannot run here. */
 export const readDefaultsChoices = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appDefaultsChoices } = await import('#/platform/households')
@@ -126,7 +131,7 @@ export const readDefaultsChoices = createServerFn({ method: 'GET' })
 
 /** `/casas`: her Casas (`householdsList`). */
 export const readHouseholdsList = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appHouseholdsList } = await import('#/platform/households')
@@ -135,7 +140,7 @@ export const readHouseholdsList = createServerFn({ method: 'GET' })
 
 /** `/casas/nova`: the Pessoas she can put in it (`newHouseholdPage`). */
 export const readNewHousehold = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appNewHouseholdPage } = await import('#/platform/households')
@@ -144,7 +149,7 @@ export const readNewHousehold = createServerFn({ method: 'GET' })
 
 /** `/casas/<slug>`: the Casa (`householdPage`). */
 export const readHouseholdPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -155,7 +160,7 @@ export const readHouseholdPage = createServerFn({ method: 'GET' })
 /** The live status of the services the Casa configured (#2132), which the
  * page asks for after it opens, so a slow service never holds it. */
 export const readHouseholdServiceStatus = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -170,7 +175,7 @@ export const readHouseholdServiceStatus = createServerFn({ method: 'GET' })
  * nobody) sees them; null when it is not there for her, or the engine
  * cannot run. A list page's loader: `readReactions({ data: { target } })`. */
 export const readReactions = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => {
     const { target } = (data ?? {}) as { target?: unknown }
     return { target: reactionTarget(target) }

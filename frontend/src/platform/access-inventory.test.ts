@@ -570,7 +570,8 @@ test('what is signed never opens to another profile, and what is public asks no 
     names.filter((name) => found.has(name))
   expect(asks(WAYS.signed, OPENED)).toEqual([])
   expect(asks(WAYS.signed, STRICT)).toEqual(known(WAYS.signed))
-  expect(asks(WAYS.acting, [...STRICT, ...OPENED])).toEqual(known(WAYS.acting))
+  expect(asks(WAYS.acting, OPENED)).toEqual(known(WAYS.acting))
+  expect(asks(WAYS.acting, STRICT)).toEqual([])
   expect(asks(WAYS.public, [...STRICT, ...OPENED])).toEqual([])
 })
 

@@ -136,11 +136,14 @@ import type {
 import {
   type Result,
   authorize,
+  actingIdentity,
   identity,
   isResult,
   destination,
   failureOf,
 } from './form-post'
+import { serverEnv } from './server-env'
+import { ownSignInOf } from './profile-session'
 import {
   AUDIO_LANGUAGES,
   setHouseholdLogin,
@@ -752,7 +755,7 @@ export const serveHouseholdCollection = async (
   request: HouseholdCollectionCommand,
   household: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return householdCollectionAction(request, household, owner, appPort(), origin)
 }
 
@@ -880,7 +883,7 @@ export const serveHouseholdDefaults = async (
   request: HouseholdDefaultsCommand,
   household: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return householdDefaultsAction(
     request,
     household,
@@ -1745,7 +1748,7 @@ export const appHouseholdServiceStatus = (household: string, owner: Owner) =>
   appHouseholds().serviceStatus(household, owner)
 
 export const serveHouseholdCreate = async (request: HouseholdCreateCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return householdCreateAction(request, owner, appHouseholds(), origin)
 }
 
@@ -1753,11 +1756,12 @@ export const serveHouseholdAction = async (
   request: HouseholdActionCommand,
   household: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const action = parseHouseholdAction(request.data)
   if (typeof action !== 'string' && action.kind === 'delete') {
+    ownSignInOf(poster)
     const prompt = confirmation(request.http, {
       action: 'casa',
       target: household,
@@ -5167,7 +5171,7 @@ export async function serveTv(request: Request, action: string) {
   if (action === 'administrar')
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') {
-    const { owner, origin } = await identity(request)
+    const { owner, origin } = await actingIdentity(request)
     const id = owner && authFromEnvironment().browserRemote(request)
     if (
       !origin ||
@@ -5198,11 +5202,12 @@ export async function serveTv(request: Request, action: string) {
       personalAction(action)) &&
     !request.headers.has('authorization')
   ) {
-    const { owner, origin } = await identity(request)
+    // A device gets what outlives the profile: from her own sign-in.
+    const who = action === 'aprovar' ? identity : actingIdentity
+    const { owner, origin } = await who(request)
     return tvRequest(request, action, appEngine(), pairing, origin, owner)
   }
-  const origin =
-    action === 'codigo' ? (await identity(request)).origin : undefined
+  const origin = action === 'codigo' ? serverEnv().APP_ORIGIN : undefined
   return tvRequest(request, action, appLinkEngine(), pairing, origin)
 }
 
@@ -5345,8 +5350,20 @@ function sharedRedirect(location: string, token?: string, secure = false) {
 const browserCookie = (token: string, secure: boolean) =>
   `${cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? sharedLifetime : 0}${secure ? '; Secure' : ''}`
 
+/** The actions of `/api/casa/` that take her own sign-in (#3677): what they
+ * set outlives the profile. The others are a shared browser's, or anyone's by
+ * the link: they only ask whether someone is signed in. */
+const OWN_HOUSEHOLD_ACTIONS: ReadonlySet<string> = new Set([
+  'pin',
+  'salvar',
+  'senha',
+  'compartilhar',
+  'cancelar',
+])
+
 export async function serveHouseholdLogin(request: Request, action: string) {
-  const { owner, origin } = await identity(request)
+  const who = OWN_HOUSEHOLD_ACTIONS.has(action) ? identity : actingIdentity
+  const { owner, origin } = await who(request)
   if (
     !origin ||
     request.headers.get('origin') !== origin ||
