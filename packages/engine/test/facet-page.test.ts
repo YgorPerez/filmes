@@ -43,7 +43,7 @@ const idsOf = async (fixture: Fixture, request: BrowseRequest) =>
     .map(({ id }) => id)
     .sort()
 
-describe('the header of a page', () => {
+describe('the page an address opens', () => {
   test('a variant opens the page of the whole, with the titles the filter finds', async () => {
     const fixture = useVariant()
     const variant: FacetRef = { kind: 'country', id: 'Q80282' }
@@ -60,6 +60,24 @@ describe('the header of a page', () => {
     )
   })
 
+  test('a language opens its page by name, as a title', async () => {
+    expect(
+      await useFixture().ok(facetPage({ kind: 'language', id: 'Q5146' })),
+    ).toMatchObject({ name: 'Português', total: 8 })
+  })
+
+  test.for([
+    { kind: 'studio', id: 'Q9055401' },
+    { kind: 'country', id: 'Q999999999' },
+    { kind: 'language', id: 'inglês' },
+  ] satisfies FacetRef[])('$kind $id is no page', async (facet) => {
+    const outcome = await useFixture().run(facetPage(facet))
+
+    expect(outcome.output).toMatchObject({ error: { code: 'unknown_target' } })
+  })
+})
+
+describe('the counts of a page', () => {
   test('counts the whole page and what she saw, and nothing of anyone for a visitor', async () => {
     const fixture = useFixture()
 
@@ -72,12 +90,6 @@ describe('the header of a page', () => {
       seen: 1,
     })
     expect((await fixture.ok(facetPage(BRASIL))).seen).toBeNull()
-  })
-
-  test('a language opens its page by name, as a title', async () => {
-    expect(
-      await useFixture().ok(facetPage({ kind: 'language', id: 'Q5146' })),
-    ).toMatchObject({ name: 'Português', total: 8 })
   })
 
   test('says what she saw as soon as she sees it', async () => {
@@ -108,16 +120,6 @@ describe('the header of a page', () => {
     expect(
       (await fixture.ok(facetPage({ ...AURORA, maxAgeRating: '12' }))).total,
     ).toBe(0)
-  })
-
-  test.for([
-    { kind: 'studio', id: 'Q9055401' },
-    { kind: 'country', id: 'Q999999999' },
-    { kind: 'language', id: 'inglês' },
-  ] satisfies FacetRef[])('$kind $id is no page', async (facet) => {
-    const outcome = await useFixture().run(facetPage(facet))
-
-    expect(outcome.output).toMatchObject({ error: { code: 'unknown_target' } })
   })
 })
 
