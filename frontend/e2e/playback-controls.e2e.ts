@@ -2,6 +2,7 @@
 import {
   browseSeason,
   expectApart,
+  holdResolver,
   keepPositionsInPage,
   openPlayerPanel,
   playerChoices,
@@ -208,6 +209,66 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   await expect(
     page.getByRole('combobox', { name: 'Qualidade', exact: true }),
   ).toHaveValue('0')
+})
+
+test('a quality answers at once, and the film goes on until its file is ready (#3914)', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  await page.goto('/filme/tt9000106')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 18
+    v.dataset.original = 'yes'
+  })
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const frame = page.locator('[data-player]')
+  let answer = await holdResolver(page)
+  const pick = async (now: string, quality: string) => {
+    await frame.hover()
+    const list = await openQualities(page, now)
+    await list.getByRole('radio', { name: quality, exact: true }).click()
+    await page.keyboard.press('Escape')
+  }
+  await pick('4K', '720p')
+  const changing = page.getByRole('button', {
+    name: 'Qualidade: 720p, mudando',
+  })
+  await expect(changing).toBeVisible()
+  const notice = frame
+    .getByRole('status')
+    .filter({ hasText: 'Mudando para 720p…' })
+  await expect(notice).toHaveCount(1)
+  const before = await time()
+  await expect.poll(time).toBeGreaterThan(before)
+  await expect(video).toHaveAttribute('data-original', 'yes')
+  await snap(page, info, 'quality-changing', frame)
+
+  // A tap on what plays: the answer to the first pick changes nothing.
+  await pick('720p, mudando', '4K')
+  await expect(frame.getByText('Continua em 4K.')).toBeVisible()
+  answer()
+  await expect(
+    page.getByRole('button', { name: 'Qualidade: 4K', exact: true }),
+  ).toBeVisible()
+  await expect(video).toHaveAttribute('data-original', 'yes')
+
+  answer = await holdResolver(page)
+  await pick('4K', '720p')
+  await expect(changing).toBeVisible()
+  const left = await time()
+  answer()
+  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(frame.getByText('Tocando em 720p.')).toBeVisible()
+  await expect(video).toHaveJSProperty('paused', false)
+  expect(await time()).toBeGreaterThanOrEqual(left)
+  await snap(page, info, 'quality-changed', frame)
 })
 
 test('a quality picked in an episode is there in the next one, from the same place (#3652)', async ({
