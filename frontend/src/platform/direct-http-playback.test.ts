@@ -1872,37 +1872,41 @@ test('a play asks the debrid for no more than six unstated files, ready or not (
   )
 })
 
+/** What the log says of `one`, tried before a 720p that names her language. */
+async function leaves(
+  fixture: Fixture,
+  name: string,
+  one: Listed,
+  stage: (rd: ReturnType<typeof realDebrid>) => void = () => undefined,
+) {
+  logged.length = 0
+  closeFileTracks()
+  const { device, rd } = await casa(fixture, [], {
+    key: 'fake-key-unstated-log-' + name,
+    held: [
+      ['1', one],
+      ['2', lower],
+    ],
+  })
+  holds(rd!, '2')
+  stage(rd!)
+  expect(await device()).toMatchObject({ url: cdn('2') })
+  return logged.filter((line) => line.includes('debrid tracks'))
+}
+
 test('the log says why an unstated file was left: what its tracks do not say, a start that did not come, one not ready or refused, or the time (#3778)', async () => {
-  const leaves = async (
-    name: string,
-    one: Listed,
-    stage: (rd: ReturnType<typeof realDebrid>) => void = () => undefined,
-    body: object = {},
-  ) => {
-    logged.length = 0
-    closeFileTracks()
-    const { device, rd } = await casa(useFixture(), [], {
-      key: 'fake-key-unstated-log-' + name,
-      held: [
-        ['1', one],
-        ['2', lower],
-      ],
-    })
-    holds(rd!, '2')
-    stage(rd!)
-    expect(await device(body)).toMatchObject({ url: cdn('2') })
-    return logged.filter((line) => line.includes('debrid tracks'))
-  }
   const left = 'Finder resolver debrid tracks '
-  expect(await leaves('unsaid', unstated())).toEqual([left + 'no language'])
+  expect(await leaves(useFixture(), 'unsaid', unstated())).toEqual([
+    left + 'no language',
+  ])
   expect(
-    await leaves('unread', unstated(), (rd) =>
+    await leaves(useFixture(), 'unread', unstated(), (rd) =>
       rd.hooks.set('read', () => new Response(null, { status: 503 })),
     ),
   ).toEqual([left + 'unread'])
-  expect(await leaves('unready', { ...unstated(), neverReady: true })).toEqual([
-    left + 'not ready',
-  ])
+  expect(
+    await leaves(useFixture(), 'unready', { ...unstated(), neverReady: true }),
+  ).toEqual([left + 'not ready'])
   // The time for such files is over while Real-Debrid still answers.
   const timeout = AbortSignal.timeout.bind(AbortSignal)
   let over = new AbortController()
@@ -1911,7 +1915,7 @@ test('the log says why an unstated file was left: what its tracks do not say, a 
   )
   const end = () => over.abort(new DOMException('', 'TimeoutError'))
   expect(
-    await leaves('late', unstated(), (rd) =>
+    await leaves(useFixture(), 'late', unstated(), (rd) =>
       rd.hooks.set('torrents/addMagnet', end),
     ),
   ).toEqual([left + 'time over'])
@@ -1927,7 +1931,7 @@ test('the log says why an unstated file was left: what its tracks do not say, a 
     { highWaterMark: 0 },
   )
   expect(
-    await leaves('refused', unstated(), (rd) =>
+    await leaves(useFixture(), 'refused', unstated(), (rd) =>
       rd.hooks.set(
         'torrents/addMagnet',
         () => new Response(refusal, { status: 451 }),

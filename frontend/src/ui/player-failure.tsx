@@ -209,14 +209,13 @@ export function RefusedOverFilm({
   ...failed
 }: PlayingFailed & { gone: (failure: Failure) => void }) {
   const box = useRef<HTMLDivElement>(null)
-  const { failure } = failed
   const leave = useEffectEvent(() => {
-    if (!box.current?.contains(document.activeElement)) gone(failure)
+    if (!box.current?.contains(document.activeElement)) gone(failed.failure)
   })
   useEffect(() => {
     const timer = setInterval(() => leave(), REFUSED_MS)
     return () => clearInterval(timer)
-  }, [failure])
+  }, [])
   return (
     <div ref={box}>
       <PlayingFailure {...failed} over />

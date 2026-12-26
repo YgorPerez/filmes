@@ -6,14 +6,14 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
 
-type File = {
+type Listed = {
   next: number
   fileId: string
   resolution: number
   audio: string[]
-  /** What the server finds in one that names no language. */
-  has?: string
 }
+/** `has`: what the server finds in one that names no language. */
+type File = Listed & { has?: string }
 
 const file = (
   next: number,
@@ -77,7 +77,14 @@ beforeEach(() => {
       audio: opens.has ? [opens.has] : opens.audio,
       url: 'https://link.example/' + opens.next,
       sources: files.map((f) => f.next),
-      sourceDetails: files.map(({ has: _, ...f }) => f),
+      sourceDetails: files.map(
+        ({ next, fileId, resolution, audio }): Listed => ({
+          next,
+          fileId,
+          resolution,
+          audio,
+        }),
+      ),
       originalAudio: ['de'],
     })
   })
