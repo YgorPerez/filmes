@@ -2862,7 +2862,7 @@ describe('oauth-server', () => {
     const start = (scope: string) =>
       server.post('/oauth/device_authorization', { client_id: clientId, scope })
     expect(await error(await start('finder'))).toBe('invalid_scope')
-    expect((await start('mcp')).status).toBe(200)
+    expect((await start('mcp'))?.status).toBe(200)
   })
 
   it('Entrada pessoal: a phone gets a finder token without mcp, which the MCP refuses and no refresh widens (#2102)', async () => {
