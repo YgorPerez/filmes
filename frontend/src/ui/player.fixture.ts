@@ -62,6 +62,7 @@ export const storyPlayer = {
   attach: () => undefined,
   dismissFailure: () => undefined,
   inApp: undefined,
+  comeAndPlay: idle,
   toTv: {
     ready: () => true,
     hold: () => Promise.resolve(754_000),

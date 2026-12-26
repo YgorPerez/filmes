@@ -1,11 +1,14 @@
 // The remote of a Casa's TVs in this browser (#3040), for
 // `tv-remote-view.tsx` to draw. It loads when she opens it.
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useRouter } from '@tanstack/react-router'
+import type { TvTitle } from '@filmes/finder/live'
 import { remoteNow } from '@filmes/finder/remote-control'
 import { usePlaybackRemote } from '@filmes/finder/use-playback-remote'
 import { useRemoteTitle } from '@filmes/finder/use-remote-title'
 import { readRemoteTitle } from '#/content/season-previews'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
+import { bring } from './from-tv'
 import { TvRemoteView } from './tv-remote-view'
 
 // In the remote's chunk: the player reaches for a TV before it is the remote.
@@ -16,20 +19,33 @@ const readTitle = (film: string) => readRemoteTitle({ data: film })
 export default function TvRemote({
   close,
   connection,
+  here,
   ...viewer
 }: Viewer & {
   close: () => void
   /** One already open, on the TV she sent the film to (#3768). */
   connection?: BrowserLink
+  /** Ver aqui (#3767) in the page that has the remote: whether the title is
+   * its own, and plays there. */
+  here?: (title: TvTitle) => boolean
 }) {
-  const [{ link, keys, start }] = useState(
-    () => connection ?? browserLink(viewer),
-  )
+  const [mine] = useState(() => connection ?? browserLink(viewer))
+  const { link, keys, start } = mine
+  const router = useRouter()
   useEffect(start, [start])
   const state = useSyncExternalStore(link.subscribe, link.state, link.state)
   const playback = usePlaybackRemote(link.send, state.frame)
   const { playing } = remoteNow(state.screen, state.frame)
   const title = useRemoteTitle(playing, readTitle)
+  function watchHere(title: TvTitle) {
+    const { film, episodeId } = title
+    bring(mine, title)
+    if (here?.(title)) return
+    const href = episodeId
+      ? `/serie/${film}#${episodeId}`
+      : `/filme/${film}#continuar`
+    void router.navigate({ href })
+  }
   return (
     <TvRemoteView
       {...state}
@@ -43,6 +59,7 @@ export default function TvRemote({
       control={link.control}
       claim={link.claim}
       leave={() => link.release()}
+      watchHere={watchHere}
       close={close}
     />
   )
