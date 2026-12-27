@@ -204,6 +204,14 @@ const byNeed = (a: Asked, b: Asked) =>
   a.fetched.localeCompare(b.fetched) ||
   a.film.localeCompare(b.film)
 
+/** The films never answered for start from another one each day, so the same
+ * few that TMDB does not answer for cannot hide the rest for good. */
+const turned = (asked: ReadonlyArray<Asked>, today: string) => {
+  const films = [...new Set(asked.map(({ film }) => film))]
+  const start = (Date.parse(today) / 86_400_000) % Math.max(films.length, 1)
+  return [...films.slice(start), ...films.slice(0, start)]
+}
+
 /** The films to ask TMDB about today, each once. */
 const toAsk = (
   wanted: ReadonlyArray<Wanted>,
@@ -217,10 +225,18 @@ const toAsk = (
     if (dates === null) return []
     return askFor(film, before.get(person)?.[film], dates, today) ?? []
   })
-  return [...new Set(asked.toSorted(byNeed).map(({ film }) => film))].slice(
-    0,
-    FILMS_A_DAY,
-  )
+  const sorted = asked.toSorted(byNeed)
+  const films = (some: ReadonlyArray<Asked>) => some.map(({ film }) => film)
+  return [
+    ...new Set([
+      ...films(sorted.filter(({ due }) => due)),
+      ...turned(
+        sorted.filter(({ fetched }) => fetched === ''),
+        today,
+      ),
+      ...films(sorted),
+    ]),
+  ].slice(0, FILMS_A_DAY)
 }
 
 /** The dates TMDB gave today, by film. */
