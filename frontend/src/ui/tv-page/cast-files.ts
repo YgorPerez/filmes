@@ -100,12 +100,19 @@ type Voice = {
   name: string
   selected: boolean
   track?: number
-  other?: { detail: SourceDetail; language: string }
+  choices: SourceDetail[]
+  language: string
 }
 
 function alternatives(file: Found, detail: SourceDetail) {
   const { audio, assumedAudio, ambiguousAudio } = detail
-  if (!audio || assumedAudio || detail.next === file.detail.next) return []
+  if (
+    !audio ||
+    assumedAudio ||
+    detail.next === file.detail.next ||
+    (detail.fileId && detail.fileId === file.detail.fileId)
+  )
+    return []
   if (
     (audio.length > 1 || ambiguousAudio) &&
     (file.converts.never || !file.converts.download)
@@ -114,32 +121,57 @@ function alternatives(file: Found, detail: SourceDetail) {
   return audio
 }
 
-/** The receiver keeps the file and language behind each numbered row. */
+// Keep one numbered row per language. A track without a language stands alone.
 function castVoices(file: Found, choices: SourceDetail[], profile: AudioLists) {
   const accepts = (tag: string) =>
     acceptsAudio(profile, [tag], file.converts.original)
-  const tracks = file.film && file.film.voices
   const rows: Voice[] = []
+  function voice(language: string, name?: string) {
+    const known =
+      namesLanguage(language) && rows.find((row) => row.language === language)
+    if (known) return known
+    const row: Voice = {
+      name: name ?? voiceName(language),
+      language,
+      selected: false,
+      choices: [],
+    }
+    rows.push(row)
+    return row
+  }
+  const tracks = file.film?.voices
   if (tracks)
     tracks.names.forEach((name, track) => {
-      const language = tracks.languages && tracks.languages[track]
+      const language = languageBase(tracks.languages?.[track] ?? '')
       const selected = tracks.on() === track
-      if (selected || !namesLanguage(language) || accepts(language!))
-        rows.push({ name, selected, track })
+      if (!selected && namesLanguage(language) && !accepts(language)) return
+      const row = voice(language, name)
+      row.track ??= track
+      row.selected ||= selected
     })
-
-  // Keep direct voices in source order, even after switching files.
-  const direct =
-    !tracks && !file.detail.assumedAudio ? languageBase(file.audio ?? '') : ''
-  const seen = new Set(tracks && tracks.languages)
-  if (namesLanguage(direct)) {
-    seen.add(direct)
-    rows.push({ name: voiceName(direct), selected: true })
+  else if (!file.detail.assumedAudio) {
+    const direct = languageBase(file.audio ?? '')
+    if (namesLanguage(direct)) voice(direct).selected = true
   }
-  addVoices(file, choices, seen, accepts, rows)
+
+  for (const detail of choices) {
+    for (const tag of alternatives(file, detail)) {
+      const language = languageBase(tag)
+      if (!namesLanguage(language) || !accepts(language)) continue
+      const copies = voice(language).choices
+      if (
+        !copies.some(
+          (copy) =>
+            (copy.fileId || copy.next) === (detail.fileId || detail.next),
+        )
+      )
+        copies.push(detail)
+    }
+  }
+  // Keep direct voices in source order, even after switching files.
   if (!tracks) {
     const rank = (row: Voice) =>
-      row.other ? row.other.detail.next : (file.detail.next ?? 0)
+      row.selected ? file.detail.next! : row.choices[0]!.next
     rows.sort((a, b) => rank(a) - rank(b))
   }
   return rows
@@ -152,27 +184,5 @@ function voiceReport(rows: Voice[]) {
     audio: rows.map((_, index) => index + 1),
     audioNames: rows.map((row) => row.name),
     selectedAudio: selected < 0 ? undefined : selected + 1,
-  }
-}
-
-function addVoices(
-  file: Found,
-  choices: SourceDetail[],
-  seen: Set<string>,
-  accepts: (tag: string) => boolean,
-  rows: Voice[],
-) {
-  for (const detail of choices) {
-    for (const tag of alternatives(file, detail)) {
-      const language = languageBase(tag)
-      if (!namesLanguage(language) || seen.has(language) || !accepts(language))
-        continue
-      seen.add(language)
-      rows.push({
-        name: voiceName(language),
-        selected: false,
-        other: { detail, language },
-      })
-    }
   }
 }
