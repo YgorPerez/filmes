@@ -85,8 +85,9 @@ export const tmdbNumbersOf = (db: Connection, kind: TmdbKind, item: string) =>
   )
 
 /** What the credits of a title are read from. */
-export type CreditedExtras = Pick<Extras, 'cast'> &
-  Partial<Pick<Extras, 'crew' | 'studios'>>
+export type CreditedExtras = {
+  readonly cast: ReadonlyArray<Pick<Extras['cast'][number], 'tmdbId' | 'name'>>
+} & Partial<Pick<Extras, 'crew' | 'studios'>>
 
 /** Writes TMDB's credits of `film`, a Fato each. The name is not in the
  * `fato_id`: TMDB may correct it. */
@@ -228,8 +229,7 @@ export const creditedName = (db: Connection, kind: TmdbKind, tmdbId: number) =>
  * those TMDB lists now. Its name is undefined when neither knows it. */
 export const companyTitles = (tmdbId: number) =>
   Effect.gen(function* () {
-    const company = yield* (yield* Tmdb).company(tmdbId)
-    const filmOf = yield* catalogTitles(company?.titles ?? [])
+    const tmdb = yield* Tmdb
     const stored = yield* (yield* Sqlite).read((db) =>
       Effect.all({
         name: creditedName(db, 'company', tmdbId),
@@ -239,10 +239,15 @@ export const companyTitles = (tmdbId: number) =>
         ),
       }),
     )
+    const credited = stored.name !== undefined
+    const company = yield* tmdb.company({ tmdbId, credited })
+    const filmOf = yield* catalogTitles(company?.titles ?? [])
     const films = new Set([
       ...stored.films.map((row) => text(row, 'filme_id')),
       ...(company?.titles ?? []).flatMap((title) => filmOf(title) ?? []),
     ])
+    if (company !== null && films.size === 0)
+      yield* tmdb.forget('company', tmdbId)
     return { name: company?.name ?? stored.name, films: [...films] }
   })
 

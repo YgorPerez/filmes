@@ -222,7 +222,9 @@ export const fullCrew = ({
           ),
         { concurrency: ON_DEMAND_CONCURRENCY },
       )).flatMap(([id, person]) =>
-        id === undefined ? [] : [[id, person] as const],
+        id === undefined
+          ? []
+          : [[id, { id: person.id, name: person.name }] as const],
       ),
     ])
     return {

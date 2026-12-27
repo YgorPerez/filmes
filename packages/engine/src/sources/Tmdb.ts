@@ -16,9 +16,13 @@ import {
   type WatchProviders,
 } from './Source.ts'
 import { createHash } from 'node:crypto'
-import { Context, Effect, Fiber, Layer, Option } from 'effect'
+import { Clock, Context, Effect, Fiber, Layer, Option } from 'effect'
 import { classIndBadge, type ClassIndRating } from '../catalog/credits.ts'
-import type { EngineError, Environment } from '../runtime/EngineError.ts'
+import {
+  type EngineError,
+  engineError,
+  Environment,
+} from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
@@ -230,15 +234,20 @@ const POSTERS: SourceProfile = {
   withoutIt: 'os filmes saem sem capa, sem título em português e sem sinopse',
 }
 
+/** How long "nothing found" is kept for the pages of TMDB's numbers (#3808). */
+const NOTHING_DAYS = 1
+
 const PEOPLE: SourceProfile = {
   ...SEARCH,
   id: 'tmdb-people',
+  notFoundDays: NOTHING_DAYS,
   withoutIt: 'a página do nome sai sem foto e sem resumo',
 }
 
 const COMPANIES: SourceProfile = {
   ...SEARCH,
   id: 'tmdb-companies',
+  notFoundDays: NOTHING_DAYS,
   withoutIt: 'a página do estúdio sai só com os títulos que já estão gravados',
 }
 
@@ -319,7 +328,14 @@ export interface TmdbPersonEntry {
 /** Who to look for: someone of the Catálogo, or TMDB's own number. */
 type TmdbPersonRef =
   | { readonly imdb: string | null; readonly wikidata: string }
-  | { readonly tmdbId: number }
+  | TmdbNumber
+
+/** TMDB's number of a person or a studio, and whether a stored title credits
+ * it: only one that none does counts for `UNKNOWN_PER_MINUTE`. */
+interface TmdbNumber {
+  readonly tmdbId: number
+  readonly credited: boolean
+}
 
 /** A studio's entry on TMDB (#3819), with its most voted titles. */
 interface TmdbCompany {
@@ -329,6 +345,18 @@ interface TmdbCompany {
 
 /** The pages of films and of series a studio's page reads at most. */
 const COMPANY_PAGES = 3
+
+/** The people and studios no title credits that the process asks TMDB about in
+ * a minute, over everyone: their pages are open, and any number is an address
+ * (#3808). */
+const UNKNOWN_PER_MINUTE = 20
+const MINUTE_MS = 60_000
+
+/** The cache's keys of a person's or a studio's own answers. */
+const personKeys = (id: string | number) =>
+  [`pessoa-${id}-pt-BR`, `pessoa-${id}-en-US`] as const
+const companyKeys = (id: number) =>
+  [`estudio-${id}`, `estudio-${id}-movie`, `estudio-${id}-tv`] as const
 
 const titleOf = (entry: unknown, kind: TmdbTitle['kind']): TmdbTitle | null => {
   const film = kind === 'film'
@@ -1282,15 +1310,23 @@ export class Tmdb extends Context.Service<
     >
     /** A name's photo, birth and biography (#1536) and her titles (#3819),
      * found by her IMDb id (nm...), else by her Wikidata id, or by TMDB's
-     * own; `null` when TMDB does not know her or is out. */
+     * own; `null` when TMDB does not know her or is out. Fails
+     * `rate_limited` past `UNKNOWN_PER_MINUTE`, as `company` does. */
     readonly person: (
       who: TmdbPersonRef,
     ) => Effect.Effect<TmdbPersonEntry | null, SourceError, Run>
     /** A studio by TMDB's number (#3819); `null` when TMDB does not know it
      * or is out. */
     readonly company: (
-      tmdbId: number,
+      number: TmdbNumber,
     ) => Effect.Effect<TmdbCompany | null, SourceError, Run>
+    /** Keeps "nothing found" for a day in the place of TMDB's answer about
+     * someone with no title in the Catálogo: any number has one, and it is
+     * large. */
+    readonly forget: (
+      kind: 'person' | 'company',
+      tmdbId: number,
+    ) => Effect.Effect<void, SourceError, Run>
     /** The same person's photo alone, from the one lookup that finds her:
      * a list of names asks for many (#3194). */
     readonly personPhoto: (ids: {
@@ -1351,6 +1387,35 @@ export class Tmdb extends Context.Service<
       const obtain = yield* makeObtain
       const cache = yield* SourceCache
       const scope = yield* Effect.scope
+
+      const { sourceKeys } = yield* Environment
+      let unknown = { since: 0, asked: 0 }
+      /** Counts a question about `number`, unless a title credits it or the
+       * cache answers it. */
+      const admit = (
+        profile: SourceProfile,
+        key: string,
+        { credited }: TmdbNumber,
+      ) =>
+        Effect.gen(function* () {
+          const run = yield* Run
+          if (
+            credited ||
+            sourceKeys[profile.keyVariable] === undefined ||
+            (yield* run.isSourceDisabled(profile.id)) ||
+            (yield* cache.read(profile.folder, key, run.today)) !== undefined
+          )
+            return
+          const now = yield* Clock.currentTimeMillis
+          if (now - unknown.since >= MINUTE_MS)
+            unknown = { since: now, asked: 0 }
+          if (unknown.asked >= UNKNOWN_PER_MINUTE)
+            return yield* engineError(
+              'rate_limited',
+              'O TMDB já recebeu perguntas demais sobre quem não está no Catálogo; tente de novo em um minuto',
+            )
+          unknown.asked += 1
+        })
 
       const ask = askWith(obtain)
       const search = searchWith(ask)
@@ -1670,14 +1735,17 @@ export class Tmdb extends Context.Service<
           Effect.map(findPerson(ids), (body) => foundPhoto(body)),
         person: (who) =>
           Effect.gen(function* () {
+            if ('tmdbId' in who)
+              yield* admit(PEOPLE, personKeys(who.tmdbId)[0], who)
             const id =
               'tmdbId' in who
                 ? String(who.tmdbId)
                 : foundPersonId(yield* findPerson(who))
             if (id === undefined) return null
+            const [ptKey, enKey] = personKeys(id)
             const pt = yield* ask(
               PEOPLE,
-              `pessoa-${id}-pt-BR`,
+              ptKey,
               `/person/${id}`,
               {
                 language: 'pt-BR',
@@ -1690,19 +1758,18 @@ export class Tmdb extends Context.Service<
             const inPortuguese = personOf(pt?.body, undefined)
             const en =
               inPortuguese.biography === null
-                ? yield* ask(PEOPLE, `pessoa-${id}-en-US`, `/person/${id}`, {
+                ? yield* ask(PEOPLE, enKey, `/person/${id}`, {
                     language: 'en-US',
                   })
                 : undefined
             return personEntryOf(Number(id), pt?.body, en?.body)
           }),
-        company: (id) =>
+        company: (number) =>
           Effect.gen(function* () {
-            const answer = yield* ask(
-              COMPANIES,
-              `estudio-${id}`,
-              `/company/${id}`,
-            )
+            const id = number.tmdbId
+            const [key] = companyKeys(id)
+            yield* admit(COMPANIES, key, number)
+            const answer = yield* ask(COMPANIES, key, `/company/${id}`)
             const name = jsonText(field(answer?.body, 'name'))
             if (name === '') return null
             const [films, shows] = yield* Effect.all(
@@ -1710,6 +1777,26 @@ export class Tmdb extends Context.Service<
               { concurrency: 2 },
             )
             return { name, titles: [...films, ...shows] }
+          }),
+        forget: (kind, tmdbId) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            const [profile, keys] =
+              kind === 'person'
+                ? [PEOPLE, personKeys(tmdbId)]
+                : [COMPANIES, companyKeys(tmdbId)]
+            yield* Effect.forEach(
+              keys,
+              (key) =>
+                cache.write(
+                  profile.folder,
+                  key,
+                  profile.notFound,
+                  today,
+                  NOTHING_DAYS,
+                ),
+              { discard: true },
+            )
           }),
         extras: (tconst) =>
           Effect.gen(function* () {
@@ -1732,6 +1819,13 @@ export class Tmdb extends Context.Service<
               SHOW_EXTRAS_WAIT,
             )
             if (Option.isSome(answer)) return extrasOf(Number(id), answer.value)
+            const { today } = yield* Run
+            const older = yield* cache.read(
+              POSTERS.folder,
+              `extras-tv-${id}`,
+              today,
+            )
+            if (older !== undefined) return extrasOf(Number(id), older)
             yield* (yield* Run).warn(
               'TMDB demorou a responder; a série sai sem as fotos do elenco, sem a imagem larga e só com a equipe e os estúdios do Catálogo',
             )

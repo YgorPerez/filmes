@@ -5,7 +5,8 @@
 //   VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] \
 //     pnpm db:publish <file.sqlite> [--version <name>] [--sha <commit>] [--dry-run]
 //   … pnpm db:publish --build [--data <filmes-dados>] [--config <config>]
-//     [--force] [--version <name>] [--sha <commit>] [--dry-run]
+//     [--force] [--allow-missing-dumps] [--version <name>] [--sha <commit>]
+//     [--dry-run]
 //   … pnpm db:publish --rollback [<version>] [--dry-run]
 //
 // `--build` first asks the live database for its `SCHEMA_VERSION`
@@ -15,7 +16,9 @@
 // filmes-dados (`--data`,
 // or `FILMES_DADOS`) and the config (`--config`, the repo's `config/` by
 // default), read where they are (`db-build.ts`); the dumps
-// come from the caller's environment. It refuses a filmes-dados with
+// come from the caller's environment. A manifest (`catalog-versions.json`)
+// without a group of dumps this code loads stops it, since the database would
+// come without what they give; `--allow-missing-dumps` goes on. It refuses a filmes-dados with
 // changes or behind its remote. A dry run
 // builds too, and keeps the file to look at; a publish deletes it after the
 // swap, and keeps it when the publish stops, to send again by path.
@@ -148,12 +151,13 @@ type Command =
       version?: string
       sha?: string
       force: boolean
+      allowMissingDumps: boolean
       dryRun: boolean
     }
   | { mode: 'rollback'; version?: string; dryRun: boolean }
 
 const USAGE =
-  'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] pnpm db:publish <file.sqlite> | --build [--data <filmes-dados>] [--config <config>] [--force], then [--version <name>] [--sha <commit>] [--dry-run] | --rollback [<version>] [--dry-run]'
+  'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] pnpm db:publish <file.sqlite> | --build [--data <filmes-dados>] [--config <config>] [--force] [--allow-missing-dumps], then [--version <name>] [--sha <commit>] [--dry-run] | --rollback [<version>] [--dry-run]'
 
 /** A publish's command line: a file, or `--build` and its folders. */
 function parsePublish(args: string[], dryRun: boolean): Command | string {
@@ -169,6 +173,7 @@ function parsePublish(args: string[], dryRun: boolean): Command | string {
         data: { type: 'string' },
         config: { type: 'string' },
         force: { type: 'boolean' },
+        'allow-missing-dumps': { type: 'boolean' },
       },
     })
   } catch {
@@ -177,6 +182,7 @@ function parsePublish(args: string[], dryRun: boolean): Command | string {
   const { positionals, values } = parsed
   if (values.version === '' || values.sha === '') return USAGE
   const { version, sha, build, data, config, force } = values
+  const allowMissingDumps = values['allow-missing-dumps'] ?? false
   if (build)
     return positionals.length === 0
       ? {
@@ -186,6 +192,7 @@ function parsePublish(args: string[], dryRun: boolean): Command | string {
           version,
           sha,
           force: force ?? false,
+          allowMissingDumps,
           dryRun,
         }
       : USAGE
@@ -195,7 +202,8 @@ function parsePublish(args: string[], dryRun: boolean): Command | string {
     extra.length > 0 ||
     data !== undefined ||
     config !== undefined ||
-    force
+    force ||
+    allowMissingDumps
   )
     return USAGE
   return { mode: 'publish', file, version, sha, dryRun }
@@ -298,7 +306,8 @@ function buildAndPublish({
   )
   say(`building ${version} from ${data} with ${config}, for sha-${sha}`)
   try {
-    buildDatabase({ data, config, database: file, env, run })
+    const { allowMissingDumps } = command
+    buildDatabase({ data, config, database: file, env, allowMissingDumps, run })
   } catch (error) {
     rmSync(dirname(file), { recursive: true, force: true })
     throw error

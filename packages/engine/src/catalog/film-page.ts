@@ -1601,13 +1601,19 @@ const nameOf = (id: string) =>
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb
     const tmdbId = tmdbNumberOf('person', id)
-    const known = yield* sqlite.read((db) =>
+    const { known, credited } = yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const item =
           tmdbId === undefined
             ? id
             : (yield* tmdbMatches(db, 'person', [tmdbId])).get(tmdbId)?.id
-        return item === undefined ? undefined : yield* entityNamed(db, item)
+        return {
+          known: item === undefined ? undefined : yield* entityNamed(db, item),
+          credited:
+            tmdbId === undefined
+              ? undefined
+              : yield* creditedName(db, 'person', tmdbId),
+        }
       }),
     )
     if (known !== undefined) {
@@ -1615,23 +1621,56 @@ const nameOf = (id: string) =>
       return { known, entry: yield* tmdb.person({ imdb, wikidata }) }
     }
     if (tmdbId === undefined) return yield* outOfCatalog(id)
-    const entry = yield* tmdb.person({ tmdbId })
-    return yield* sqlite.read((db) =>
-      Effect.gen(function* () {
-        const match = entry === null ? undefined : yield* entityOf(db, entry)
-        if (match !== undefined) return { known: match, entry }
-        const credited = yield* creditedName(db, 'person', tmdbId)
-        if (entry?.adult === true) return yield* outOfCatalog(id)
-        const known = {
-          id,
-          name: entry?.name ?? credited,
-          imdb: null,
-          tmdbIds: [tmdbId],
-          withPeople: credited !== undefined,
-        }
-        return { known, entry }
-      }),
-    )
+    const entry = yield* tmdb.person({
+      tmdbId,
+      credited: credited !== undefined,
+    })
+    const match =
+      entry === null
+        ? undefined
+        : yield* sqlite.read((db) => entityOf(db, entry))
+    if (match !== undefined) return { known: match, entry }
+    if (entry?.adult === true) {
+      // A credited one keeps the answer that says why she has no page.
+      if (credited === undefined) yield* tmdb.forget('person', tmdbId)
+      return yield* outOfCatalog(id)
+    }
+    return {
+      known: {
+        id,
+        name: entry?.name ?? credited,
+        imdb: null,
+        tmdbIds: [tmdbId],
+        withPeople: credited !== undefined,
+      },
+      entry,
+    }
+  })
+
+/** `nameOf` with what her titles are read by: TMDB's numbers of her and the
+ * films its entry lists. */
+const nameAndFilms = (asked: string) =>
+  Effect.gen(function* () {
+    const { known, entry } = yield* nameOf(asked)
+    return {
+      known,
+      entry,
+      listed: yield* creditedFilms(entry),
+      tmdbIds: [...known.tmdbIds, ...(entry ? [entry.tmdbId] : [])],
+    }
+  })
+
+/** Refuses `asked`, who has no title in the Catálogo; of someone only TMDB
+ * knows, its large answer goes too. */
+const withNoTitle = (
+  asked: string,
+  { known, entry }: { known: KnownName; entry: TmdbPersonEntry | null },
+) =>
+  Effect.gen(function* () {
+    const tmdbId = tmdbNumberOf('person', known.id)
+    if (tmdbId !== undefined && entry !== null)
+      yield* (yield* Tmdb).forget('person', tmdbId)
+    return yield* outOfCatalog(asked)
   })
 
 /** The whole biography of the name `id` (#3837), which her page asks for on
@@ -1642,8 +1681,17 @@ export const nameBiography = ({
 }: Pick<NamePageRequest, 'id'>): Effect.Effect<
   NameBiography | null,
   EngineError | SqliteError,
-  Sqlite | Environment | Tmdb | Run
-> => Effect.map(nameOf(id), ({ entry }) => entry?.person.biography ?? null)
+  Sqlite | Environment | DataStore | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    const found = yield* nameAndFilms(id)
+    const { known, entry, listed, tmdbIds } = found
+    const rows = yield* (yield* Sqlite).read((db) =>
+      filmsOf(db, { id: known.id, tmdbIds }, undefined, listed),
+    )
+    if (rolesOf(rows, false).length === 0) return yield* withNoTitle(id, found)
+    return entry?.person.biography ?? null
+  })
 
 /** The films TMDB's entry lists that the Catálogo has. */
 const creditedFilms = (entry: TmdbPersonEntry | null) =>
@@ -1671,15 +1719,14 @@ const computeNamePage = ({
       viewer === undefined
         ? new Map<string, number>()
         : yield* linkFactors(viewer)
-    const { known, entry } = yield* nameOf(asked)
+    const found = yield* nameAndFilms(asked)
+    const { known, entry, listed, tmdbIds } = found
     const { id, name = asked } = known
-    const read = yield* creditedFilms(entry)
-    const tmdbIds = [...known.tmdbIds, ...(entry ? [entry.tmdbId] : [])]
     const page = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
-        const rows = yield* filmsOf(db, { id, tmdbIds }, viewer, read)
+        const rows = yield* filmsOf(db, { id, tmdbIds }, viewer, listed)
         const roles = rolesOf(rows, viewer !== undefined)
-        if (roles.length === 0) return yield* outOfCatalog(asked)
+        if (roles.length === 0) return undefined
         return {
           id,
           name,
@@ -1699,6 +1746,7 @@ const computeNamePage = ({
         }
       }),
     )
+    if (page === undefined) return yield* withNoTitle(asked, found)
     const person = namePersonOf(entry?.person ?? null)
     return {
       ...page,

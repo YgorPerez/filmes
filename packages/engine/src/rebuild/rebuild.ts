@@ -36,6 +36,7 @@ import {
 } from '../catalog/credits.ts'
 import { loadReview, loadModelTags } from '../catalog/availability.ts'
 import {
+  missingGroups,
   readVersions,
   type Dumps,
   EMBEDDINGS,
@@ -136,6 +137,21 @@ const applyCompaction = (db: Connection): Effect.Effect<void, SqliteError> =>
 /** The checked manifest of each rebuild, so `12_subgeneros` does not hash
  * the gigabytes of dumps a second time (Python read it twice). */
 const checked = new WeakMap<Connection, Dumps>()
+
+/** The Wikidata dumps this code loads and the manifest lacks (`wikidata-tmdb`);
+ * none for a catalog of ready tables. The rebuild goes on without them, so
+ * who publishes its database asks first. */
+export const missingDumps: Effect.Effect<
+  ReadonlyArray<string>,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
+  const environment = yield* Environment
+  const catalog = yield* environment.path('catalog')
+  return existsSync(join(catalog, 'filmes.csv'))
+    ? []
+    : missingGroups(yield* environment.path('versions'))
+})
 
 /** The pinned dumps, or `undefined` for a catalog of ready tables. */
 const pinnedDumps = (

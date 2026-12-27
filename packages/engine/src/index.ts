@@ -1339,7 +1339,12 @@ export {
   type TraktWatchRemoveInput,
   type TraktWatchResult,
 } from './imports/trakt-edit.ts'
-export { rebuild, type Rebuilt, schemaHash } from './rebuild/rebuild.ts'
+export {
+  missingDumps,
+  rebuild,
+  type Rebuilt,
+  schemaHash,
+} from './rebuild/rebuild.ts'
 export * from './rebuild/schema-version.ts'
 import { Effect } from 'effect'
 import * as migration from './rebuild/migrations.ts'

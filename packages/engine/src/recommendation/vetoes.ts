@@ -261,6 +261,8 @@ export const applyVetoes = <A>(
     readonly remaining: ReadonlyMap<string, A>
     readonly acted: ReadonlyArray<VetoReport>
     readonly lifted: ReadonlyArray<LiftedVeto>
+    /** The Vetos whose target this version does not know. */
+    readonly unknown: ReadonlyArray<LiftedVeto>
     /** Film → the tag of the Veto by tag group that removed it (#537). */
     readonly removedByTag: ReadonlyMap<string, TagRemoval>
   },
@@ -273,6 +275,7 @@ export const applyVetoes = <A>(
         remaining: candidates,
         acted: [],
         lifted: [],
+        unknown: [],
         removedByTag: new Map(),
       }
     const vetoes = yield* db.all(
@@ -282,7 +285,9 @@ export const applyVetoes = <A>(
     const remaining = new Map(candidates)
     const acted: VetoReport[] = []
     const liftedVetoes: LiftedVeto[] = []
+    const unknown: LiftedVeto[] = []
     const removedByTag = new Map<string, TagRemoval>()
+    const groups = yield* readTagGroups
     // Only the Candidates can be removed, so SQL looks at no other film.
     const within = JSON.stringify([...candidates.keys()])
     // Those only TMDB has, by their credits and their match (#3820).
@@ -292,8 +297,12 @@ export const applyVetoes = <A>(
     )
     for (const veto of vetoes) {
       const target = targetOf(text(veto, 'alvo'))
-      if (lifted.has(target)) {
-        liftedVetoes.push({
+      // A target saved by a newer version and read after a rollback, or a group
+      // that left the file: it must not refuse her every Recomendação (#3808).
+      const known = !isTagGroup(target) || groups.has(target)
+      if (!known || lifted.has(target)) {
+        const which = known ? liftedVetoes : unknown
+        which.push({
           person: text(veto, 'pessoa'),
           text: text(veto, 'texto'),
           target,
@@ -323,5 +332,5 @@ export const applyVetoes = <A>(
           byPath,
         })
     }
-    return { remaining, acted, lifted: liftedVetoes, removedByTag }
+    return { remaining, acted, lifted: liftedVetoes, unknown, removedByTag }
   })

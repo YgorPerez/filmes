@@ -213,12 +213,42 @@ describe('constraints', () => {
     )
   }
 
+  const withLopo = async (fixture: Fixture) => {
+    await fixture.ok(personCreate({ name: 'Lopo', slug: 'lopo' }))
+    return fixture
+  }
+
   const lopo = (fixture: Fixture, moods: string[]) =>
     engineRecommendation(fixture, {
       attendees: ['dono', 'lopo'],
       count: 100,
       moods,
     })
+
+  // As after a rollback: a newer version saved what it is about (#3808).
+  test('a Veto whose target this version does not know removes nothing, with a warning', async () => {
+    const fixture = useFixture()
+    const before = titles(await lopo(await withLopo(fixture), []))
+    const path = 'people/lopo.md'
+    fixture.docs.write(
+      path,
+      fixture.docs
+        .read(path)
+        .replace(
+          'vetoes: []',
+          "vetoes:\n- {text: nunca, target: studio-of-tomorrow-7, label: Alguém, date: '2026-11-20'}",
+        ),
+    )
+    expect(fixture.docs.read(path)).toContain('studio-of-tomorrow-7')
+    await fixture.ok(rebuild)
+
+    const out = await lopo(fixture, [])
+
+    expect(titles(out)).toEqual(before)
+    expect(out.warnings).toContain(
+      'Lopo tem o Veto "nunca", mas esta versão não conhece o alvo dele: o Veto não vale nesta Recomendação',
+    )
+  })
 
   test('the Clima romântico lifts a Veto to romance, with a warning', async () => {
     const fixture = useFixture()
