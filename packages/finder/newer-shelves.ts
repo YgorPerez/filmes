@@ -4,6 +4,7 @@
 import { actionFailed } from './app-failure-report.ts'
 import type { Screen, ShelfScreen } from './app-screens.ts'
 import type { Profile, ShelfData } from './client.ts'
+import { homeTimeZone, shelfRequest } from './home-sessions.ts'
 import { isOnline } from './connection.ts'
 import { pageKey, type PageEvent } from './page-cache.ts'
 
@@ -24,7 +25,7 @@ const NOTHING: ShelfData = { title: 'Sem títulos nas Prateleiras', films: [] }
 const people = (viewers: readonly Profile[]) => viewers.map((v) => v.person)
 
 const ownerOf = ({ household, viewers, chooser }: Home) =>
-  JSON.stringify([household, people(viewers), chooser.person])
+  JSON.stringify([household, people(viewers), chooser.person, homeTimeZone()])
 
 /** A group's home (#1953): its recommendation is Para você, and the other
  * rows and the progress are the chooser's, within the youngest child's
@@ -175,9 +176,10 @@ export function newerShelves({
       const { person } = home.chooser
       if (attendees.length === 1)
         return void (
-          event.key === pageKey('prateleiras', { person }) && renew(home)
+          event.key === pageKey('prateleiras', shelfRequest(person)) &&
+          renew(home)
         )
-      if (event.key === pageKey('prateleiras', { person, attendees }))
+      if (event.key === pageKey('prateleiras', shelfRequest(person, attendees)))
         return void renew(home)
       if (event.key !== pageKey('sessao', { chooser: person, attendees }))
         return

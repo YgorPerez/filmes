@@ -2212,23 +2212,30 @@ const SHOW_RELEASES = releasesHref({ tipo: 'serie' })
 async function homeShelves(
   engine: Engine,
   person: string,
+  timeZone?: string,
 ): Promise<HomeShelves> {
   const options = { owner: person }
   const rows = valueOf(await engine.run(accountShelves(person), options))
   if (!rows) return NONE
   const hero = homeHero(clientRows({ shelves: rows }))?.id
-  const { shelves } = await homeRows(engine, person, rows, (film, card) =>
-    card
-      ? [
-          {
-            ...card,
-            ...(film.id === hero && heroFacts(film)),
-            ...(film.newSeason !== undefined && {
-              newSeason: film.newSeason,
-            }),
-          },
-        ]
-      : [],
+  const { shelves } = await homeRows(
+    engine,
+    person,
+    rows,
+    (film, card) =>
+      card
+        ? [
+            {
+              ...card,
+              ...(film.id === hero && heroFacts(film)),
+              ...(film.newSeason !== undefined && {
+                newSeason: film.newSeason,
+              }),
+            },
+          ]
+        : [],
+    undefined,
+    timeZone,
   )
   return {
     shelves: shelves.map((row) =>
@@ -2301,8 +2308,8 @@ async function shelfPageView(
   }
 }
 
-export const appHomeShelves = (person: string) =>
-  homeShelves(appEngine(), person)
+export const appHomeShelves = (person: string, timeZone?: string) =>
+  homeShelves(appEngine(), person, timeZone)
 
 export const appShelfPage = (
   person: string,

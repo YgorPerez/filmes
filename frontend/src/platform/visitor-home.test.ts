@@ -1,3 +1,10 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  TITAN,
+  TITAN_SEASONS,
+  useAnime,
+} from '../../../packages/engine/test/anime-shows.ts'
 import { homeRows } from './shelf-context'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
@@ -423,4 +430,45 @@ test('only the follower gets the next broadcast, on the card of the show', async
   const child = childBirthYearSet({ person: 'teo', birthYear: 2018 })
   expect((await engine.run(child, { owner: person })).exitCode).toBe(0)
   expect(await deviceRow([person, 'teo'])).toBeUndefined()
+})
+
+test('the seventh evening in Manaus is already day eight in São Paulo', async () => {
+  const { fixture, vars, recordings, add, update } = useAnime()
+  add(TITAN, TITAN_SEASONS)
+  await update()
+  writeFileSync(
+    join(recordings, 'anime', 'calendar-2026-11.json'),
+    JSON.stringify({
+      calendar: [
+        {
+          simkl_id: 931899,
+          date: '2026-11-27T03:30:00Z',
+          has_time: true,
+          episode: { episode: 1 },
+        },
+      ],
+      metadata: { 931899: { url: '/anime/931899/attack-on-titan' } },
+    }),
+  )
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...vars, FILMES_SIMKL_CLIENT_ID: 'test' },
+  })
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T14:00Z'))
+  const person = 'bruno'
+  await engine.run(watchlistAdd({ person, film: TITAN }), { owner: person })
+  const row = (page: { shelves: readonly ShelfView[] }) =>
+    page.shelves.find((shelf) => shelf.key === 'episodes')
+  const zone = 'America/Manaus'
+  const expected = { films: [{ id: TITAN, airing: { date: '2026-11-26' } }] }
+  expect(row(await appHomeShelves(person, zone))).toMatchObject(expected)
+  expect(row(await appHomeShelves(person, 'America/Sao_Paulo'))).toBeUndefined()
+  const response = await api('prateleiras', deviceToken, {
+    person,
+    timeZone: zone,
+  })
+  expect(
+    row((await response.json()) as { shelves: ShelfView[] }),
+  ).toMatchObject(expected)
 })

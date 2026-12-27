@@ -10,10 +10,15 @@ import { GRID_PAGE, ROW_PAGE } from './paths'
  * server function. */
 export const readHomeShelves = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])
-  .handler(async ({ context }) => {
+  .validator((timeZone: string) =>
+    typeof timeZone === 'string' && timeZone.length <= 100
+      ? timeZone
+      : undefined,
+  )
+  .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appHomeShelves } = await import('#/platform/sessions')
-    return appHomeShelves(context.owner.person)
+    return appHomeShelves(context.owner.person, data)
   })
 
 const shelfRequest = (data: unknown) => {

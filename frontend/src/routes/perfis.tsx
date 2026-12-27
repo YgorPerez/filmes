@@ -1,3 +1,4 @@
+import { homeTimeZone } from '@filmes/finder/home-sessions'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
@@ -25,6 +26,7 @@ export const Route = createFileRoute('/perfis')({
     ),
   }),
   loaderDeps: ({ search }) => ({
+    timeZone: homeTimeZone(),
     person: search.pessoa,
     film: search.filme,
     session: search.sessao,
@@ -33,24 +35,30 @@ export const Route = createFileRoute('/perfis')({
   beforeLoad: ({ context }) => {
     if (context.owner && !context.owner.casa) throw redirect({ to: '/' })
   },
-  loader: ({ deps }) => readSharedHousehold({ data: deps }),
+  loader: async ({ deps }) => {
+    const { timeZone } = deps
+    const initial = await readSharedHousehold({ data: deps })
+    return { initial, timeZone }
+  },
   headers: () => ({ 'Cache-Control': 'private, no-store' }),
   component: Profiles,
 })
 
 function useVerifiedHome() {
-  const initial = Route.useLoaderData()
+  const { initial, timeZone: loadedZone } = Route.useLoaderData()
+  const timeZone = homeTimeZone()
   const deps = Route.useLoaderDeps()
   const id = initial && 'refreshId' in initial ? initial.refreshId : undefined
   const update = useQuery({
-    queryKey: ['refresh-home', id],
-    enabled: !!id,
-    queryFn: () => readSharedHousehold({ data: { ...deps, refresh: true } }),
+    queryKey: ['refresh-home', id, deps, timeZone],
+    enabled: !!id || (!!initial?.selected && loadedZone !== timeZone),
+    queryFn: () =>
+      readSharedHousehold({ data: { ...deps, timeZone, refresh: true } }),
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
   })
-  const data = id && update.isSuccess ? update.data : initial
+  const data = update.isSuccess ? update.data : initial
   return { data, stale: !!id && update.isError }
 }
 

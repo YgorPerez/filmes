@@ -646,7 +646,13 @@ function HomeShows({
 }
 
 /** Continuar assistindo, the Finder's row (#2027). */
-function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
+function ContinueWatching({
+  unfinished = [],
+  onRemoved,
+}: {
+  unfinished?: HomeProps['unfinished']
+  onRemoved: (film: HomeFilm) => void
+}) {
   const marks = useContext(Marks)
   if (!unfinished.length) return null
   return (
@@ -656,6 +662,7 @@ function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
         unfinished={unfinished}
         href={continueHref}
         labels={REMOVE_CONTINUE}
+        onRemoved={onRemoved}
         onRemove={(film) => removeFromContinue({ ...film, film: film.id })}
       />
     </Suspense>
@@ -736,13 +743,18 @@ function HomeCatalog({
   shelves,
   rowOf,
   shows = null,
-  unfinished,
+  unfinished: original,
   showDone,
   hero,
 }: HomeProps & { hero: boolean }) {
+  // A later position, including an undo, supplies a new progress record.
+  const [removed, setRemoved] = useState<ReadonlySet<HomeFilm>>(new Set())
+  const onRemoved = (film: HomeFilm) =>
+    setRemoved((films) => new Set(films).add(film))
+  const unfinished = original?.filter((film) => !removed.has(film))
   return (
     <>
-      <ContinueWatching unfinished={unfinished} />
+      <ContinueWatching unfinished={unfinished} onRemoved={onRemoved} />
       <HomeShows shows={shows} showDone={showDone} unfinished={unfinished} />
       {shelves && (
         <PlaybackFractions value={fractions}>

@@ -45,15 +45,31 @@ export type ShelfRow = {
 async function upcomingEpisodes(
   engine: Engine,
   viewer: string,
+  timeZone = 'America/Sao_Paulo',
   attendees?: readonly string[],
 ) {
   const owner = { owner: viewer }
-  const today = valueOrCode('home day', await engine.run(requestToday, owner))
-  if (!today) return []
+  const day = valueOrCode('home day', await engine.run(requestToday, owner))
+  if (!day) return []
+  // Today is the São Paulo day. Shift that day by the difference between
+  // the two local calendars at the same instant, preserving fixture dates.
+  const now = Date.now()
+  const localDay = (zone: string) =>
+    new Date(now).toLocaleDateString('sv-SE', { timeZone: zone })
+  let today = day
+  try {
+    const offset =
+      Date.parse(localDay(timeZone)) - Date.parse(localDay('America/Sao_Paulo'))
+    today = addDays(day, offset / 86_400_000)
+  } catch {
+    // Only the category is safe to log for a device-supplied zone.
+    console.error('home calendar: invalid time zone')
+    return []
+  }
   const through = addDays(today, 6)
   const week = (date: string) =>
     engine.run(
-      episodeCalendar({ viewer, followed: true, view: 'week', date }),
+      episodeCalendar({ viewer, followed: true, view: 'week', date, timeZone }),
       owner,
     )
   const first = valueOrCode('home calendar', await week(today))
@@ -65,7 +81,6 @@ async function upcomingEpisodes(
   }
   const episodes = new Map(items.map((item) => [item.id, item]))
   const shows = new Set<string>()
-  const now = Date.now()
   const upcoming = [...episodes.values()].flatMap((item) => {
     const { show, date, number, season, airsAt } = item
     if (
@@ -97,6 +112,7 @@ export async function homeRows<Row extends ShelfRow, Film>(
   rows: readonly Row[],
   present: (film: Row['films'][number], card?: TitleCard) => Film[],
   attendees?: readonly string[],
+  timeZone?: string,
 ) {
   const films = new Map<string, CardSource>()
   for (const row of rows)
@@ -105,7 +121,7 @@ export async function homeRows<Row extends ShelfRow, Film>(
       if (!first || (!first.predicted && film.predicted))
         films.set(film.id, film)
     }
-  const upcoming = await upcomingEpisodes(engine, person, attendees)
+  const upcoming = await upcomingEpisodes(engine, person, timeZone, attendees)
   for (const film of upcoming) if (!films.has(film.id)) films.set(film.id, film)
   const [context, cards] = await Promise.all([
     shelfContext(engine, person),

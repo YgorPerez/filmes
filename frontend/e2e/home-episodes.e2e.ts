@@ -10,6 +10,8 @@ import {
   test,
 } from './support'
 
+test.use({ timezoneId: 'America/Manaus' })
+
 test('the next airing opens the show even across a week boundary', async ({
   page,
 }, info) => {

@@ -37,6 +37,8 @@ type HomeShelves = Awaited<ReturnType<typeof readHomeShelves>>
 type ShelfPage = Awaited<ReturnType<typeof readShelfPage>>
 
 const reads = vi.hoisted(() => ({
+  unfinished: vi.fn<() => object[]>(() => []),
+  remove: vi.fn<() => Promise<boolean>>(),
   shelves: vi.fn<() => Promise<HomeShelves>>(),
   page: vi.fn<(asked: { data: { cursor: number } }) => Promise<ShelfPage>>(),
 }))
@@ -55,9 +57,13 @@ vi.mock('#/content/sessions', async (original) => ({
       mcpUrl: null,
     },
     shows: null,
-    unfinished: [],
+    unfinished: reads.unfinished(),
     fractions: {},
   }),
+}))
+vi.mock('#/content/continue-watching', async (original) => ({
+  ...(await original<object>()),
+  removeFromContinue: reads.remove,
 }))
 // The app's frame is not under test.
 vi.mock('./open-page', () => ({
@@ -398,4 +404,73 @@ it('keeps what she marked on a title the row brought', async () => {
   await page.leave()
   await page.back()
   expect(link(115)?.getAttribute('aria-label')).toContain('Já vi')
+})
+
+it('moves the show only on successful removal and honors resumed progress', async () => {
+  const film = { id: 'tt9050701', kind: 'show' as const, title: 'Vila Serena' }
+  const playing = () => [
+    { ...film, household: 'casa', episode: { code: 'T1:E1' } },
+  ]
+  reads.unfinished.mockImplementation(playing)
+  onTestFinished(() => {
+    reads.unfinished.mockImplementation(() => [])
+  })
+  reads.remove.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const page = await open()
+  const name = 'Próximos episódios'
+  const upcoming: HomeShelves = {
+    shelves: [
+      ...shelf('Leve').shelves,
+      {
+        key: 'episodes',
+        slug: 'proximos-episodios',
+        title: name,
+        total: 1,
+        films: [
+          {
+            ...film,
+            airing: { date: '2026-11-22', season: 1, number: 2, airsAt: null },
+          },
+        ],
+      },
+    ],
+  }
+  await answer(0, upcoming)
+  const remove = async () => {
+    const menu = await screen.findByLabelText('Opções: Vila Serena')
+    await act(async () => menu.click())
+    const button = await screen.findByText('Remover de Continuar assistindo')
+    await act(async () => button.click())
+  }
+  expect(row(name)).toBeNull()
+  await remove()
+  await screen.findByText('Não foi possível remover. Tente novamente.')
+  expect(row(name)).toBeNull()
+  await remove()
+  expect(reads.remove).toHaveBeenCalledTimes(2)
+  await waitFor(() => expect(row(name)).not.toBeNull())
+  expect(row('Continuar assistindo')).toBeNull()
+  expect(asked).toHaveLength(1)
+  await act(async () => page.router.invalidate())
+  await answer(1, upcoming)
+  await waitFor(() => expect(row('Continuar assistindo')).not.toBeNull())
+  expect(row(name)).toBeNull()
+})
+
+it('does not reuse a shelf from another time zone', async () => {
+  const options = Intl.DateTimeFormat().resolvedOptions()
+  const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+  onTestFinished(() => {
+    zone.mockRestore()
+  })
+  zone.mockReturnValue({ ...options, timeZone: 'America/Manaus' })
+  const page = await open()
+  expect(reads.shelves).toHaveBeenCalledWith({ data: 'America/Manaus' })
+  await answer(0, shelf('Em Manaus'))
+  await page.leave()
+  zone.mockReturnValue({ ...options, timeZone: 'America/Sao_Paulo' })
+  await page.back()
+  expect(row('Em Manaus')).toBeNull()
+  await answer(1, shelf('Em São Paulo'))
+  expect(row('Em São Paulo')).not.toBeNull()
 })

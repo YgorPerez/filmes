@@ -1,6 +1,6 @@
 import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
-import { shownSessions } from './home-sessions.ts'
+import { shelfRequest, shownSessions } from './home-sessions.ts'
 import { personalClient, type SessionListed } from './personal.ts'
 import {
   reviewOf,
@@ -1536,10 +1536,10 @@ export function finderClient(request: Request) {
     /** Her rows; in a group's home, `attendees` keeps them to the
      * youngest child among them (#1957). */
     async shelf(person: string, attendees?: readonly string[]) {
-      const { shelves, unfinished, invite } = (await request('prateleiras', {
-        person,
-        ...(attendees && { attendees }),
-      })) as {
+      const { shelves, unfinished, invite } = (await request(
+        'prateleiras',
+        shelfRequest(person, attendees),
+      )) as {
         invite?: boolean
         shelves: ShelfData[]
         unfinished?: ShelfData['unfinished']
