@@ -1,3 +1,4 @@
+import { RefreshSeasons, type EpisodeDetails } from './tmdb-season.ts'
 import { ON_DEMAND_CONCURRENCY } from './concurrency.ts'
 import { pyStrip, letterboxdSlug } from '../compat/text.ts'
 import { field, jsonText, list, truthy } from './json.ts'
@@ -1405,18 +1406,6 @@ const showArtIn = (
       ),
   )
 
-export interface EpisodeDetails {
-  readonly synopsisLanguage?: 'pt' | 'en'
-  readonly directors?: readonly string[]
-  readonly writers?: readonly string[]
-  readonly guests?: readonly string[]
-  readonly airDate?: string
-  readonly year?: number
-  readonly title?: string
-  readonly synopsis?: string
-  readonly still?: string
-}
-
 /** How many episodes each regular season has, in order. */
 export type SeasonSizes = ReadonlyMap<number, number>
 
@@ -1587,12 +1576,6 @@ function listedEpisodes(body: unknown, season: number) {
   }
   return details
 }
-
-// The daily job waits for the new calendar. A page with a cached one never does.
-export const RefreshSeasons = Context.Reference<boolean>(
-  '@filmes/engine/sources/RefreshSeasons',
-  { defaultValue: () => false },
-)
 
 export class Tmdb extends Context.Service<
   Tmdb,
