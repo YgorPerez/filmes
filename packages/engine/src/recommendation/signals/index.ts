@@ -1265,6 +1265,9 @@ interface Edge {
   readonly link: string
 }
 
+const isOwnRating = ({ facts, row }: LinkedSeed): boolean =>
+  facts.kind === 'rating' && num(row, 'par_a_par') !== 1
+
 /** Her Notas on the titles of the edge's entity (#3825), out of the seeds
  * already read: no "ama" nor pairwise answer, which are no Nota she gave. */
 const ratedLink = (path: LinkPath, edge: Edge): RatedLink | null => {
@@ -1272,8 +1275,9 @@ const ratedLink = (path: LinkPath, edge: Edge): RatedLink | null => {
   const kinds = new Set<string>()
   let sum = 0
   let only: string | null = null
-  for (const { row, film, facts } of edge.linked) {
-    if (facts.kind !== 'rating' || num(row, 'par_a_par') === 1) continue
+  for (const seed of edge.linked) {
+    if (!isOwnRating(seed)) continue
+    const { row, film, facts } = seed
     if (films.has(film)) continue
     films.add(film)
     kinds.add(text(row, 'kind'))

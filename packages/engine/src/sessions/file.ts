@@ -700,6 +700,15 @@ const bodyReason = (
     : { text: match[1] ?? '', against, weight: Number(match[3]), evidence }
 }
 
+interface ParsedFilm {
+  position: number
+  id: string
+  onlyGuesses: boolean
+  evidence: Record<string, BodyEvidence[]>
+  reasons: Record<string, BodyReason[]>
+  filmLines: BodyEvidence[]
+}
+
 /** The inverse of `sessionBody` (`arquivo.filmes_do_corpo`): per film, its
  * position, id, whether it was only guesses, and each Presente's Evidence
  * in the written order. The groups go to the Presentes in order; the one
@@ -708,14 +717,7 @@ export const filmsInBody = (
   attendees: ReadonlyArray<string>,
   body: string,
 ): ReadonlyArray<FilmInBody> => {
-  const films: Array<{
-    position: number
-    id: string
-    onlyGuesses: boolean
-    evidence: Record<string, BodyEvidence[]>
-    reasons: Record<string, BodyReason[]>
-    filmLines: BodyEvidence[]
-  }> = []
+  const films: ParsedFilm[] = []
   let withReasons = false
   let current: (typeof films)[number] | undefined
   let group: string | undefined

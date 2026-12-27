@@ -278,16 +278,21 @@ const originalOf = (film: YamlMapping): string | null => {
   return typeof original === 'string' ? original : null
 }
 
-const readRecommendation = (
-  front: YamlMapping,
-  body: string,
-  owner: unknown,
-): ReadonlyMap<number, SessionFilm> => {
+const filmsByPosition = (front: YamlMapping) => {
   const listed = front.get('recommendation')
   const byPosition = new Map<string, YamlMapping>()
   for (const item of isSequence(listed) ? listed : [])
     if (isMapping(item))
       byPosition.set(pyStrValue(item.get('position') ?? null), item)
+  return byPosition
+}
+
+const readRecommendation = (
+  front: YamlMapping,
+  body: string,
+  owner: unknown,
+): ReadonlyMap<number, SessionFilm> => {
+  const byPosition = filmsByPosition(front)
   const attendeesValue = front.get('attendees')
   const attendees = isSequence(attendeesValue) ? attendeesValue : []
 
@@ -371,6 +376,16 @@ const quote = (label: string, quoted: Quoted): string =>
 const sourced = (text: string, source: string | null): string[] =>
   source === null ? [text] : [text, `${text} (${source})`]
 
+const addReasons = (
+  lines: Set<string>,
+  card: Billboard['films'][number],
+  labelsOf: (slugs: ReadonlyArray<string>) => string[],
+): void => {
+  for (const { person, reasons } of card.reasons ?? [])
+    for (const reason of reasons)
+      for (const label of labelsOf([person])) lines.add(quote(label, reason))
+}
+
 /** What the Cartaz says of each film, as `billboard` gives it. */
 const addCards = (
   films: ReadonlyMap<number, SessionFilm>,
@@ -386,9 +401,7 @@ const addCards = (
   for (const card of cards) {
     const lines = linesOf.get(card.id)
     if (lines === undefined) continue
-    for (const { person, reasons } of card.reasons ?? [])
-      for (const reason of reasons)
-        for (const label of labelsOf([person])) lines.add(quote(label, reason))
+    addReasons(lines, card, labelsOf)
     for (const { people, text, source, against } of card.lines)
       for (const label of labelsOf(people))
         for (const words of sourced(text, source))

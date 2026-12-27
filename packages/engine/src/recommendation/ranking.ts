@@ -1347,6 +1347,28 @@ const predictedRatingsOf = (
     return predicted
   })
 
+/** A reason points into the same person's visible evidence, in its displayed order. */
+const reasonsAndEvidence = (
+  shownTo: ReadonlyMap<string, ReadonlyArray<Evidence>>,
+  weights: Weights,
+): Pick<RecommendedFilm, 'evidence' | 'reasons'> => ({
+  evidence: Object.fromEntries(
+    [...shownTo].map(([p, hers]) => [
+      p,
+      hers.map((e) => evidenceToJson(e, weights)),
+    ]),
+  ),
+  reasons: Object.fromEntries(
+    [...shownTo].map(([p, hers]) => [
+      p,
+      rankReasons(hers, weights).map(({ members, ...reason }) => ({
+        ...reason,
+        evidence: members.map((e) => hers.indexOf(e)),
+      })),
+    ]),
+  ),
+})
+
 const recommendedFilm = (
   r: Ranking,
   finish: Finish,
@@ -1393,21 +1415,7 @@ const recommendedFilm = (
       ...(predicted.length > 0 && {
         predictedRating: Object.fromEntries(predicted),
       }),
-      evidence: Object.fromEntries(
-        [...shownTo].map(([p, hers]) => [
-          p,
-          hers.map((e) => evidenceToJson(e, weights)),
-        ]),
-      ),
-      reasons: Object.fromEntries(
-        [...shownTo].map(([p, hers]) => [
-          p,
-          rankReasons(hers, weights).map(({ members, ...reason }) => ({
-            ...reason,
-            evidence: members.map((e) => hers.indexOf(e)),
-          })),
-        ]),
-      ),
+      ...reasonsAndEvidence(shownTo, weights),
       filmLines: lines.map((e) => evidenceToJson(e, weights)),
       ...(regenerate !== undefined && { new: isNew(regenerate, film.id) }),
       ...(isBet && { bet: true as const }),
