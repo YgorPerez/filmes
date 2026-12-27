@@ -409,6 +409,7 @@ test.each(['rebuild', 'migration'])(
       {
         using db = new DatabaseSync(database)
         db.exec(`
+        DROP INDEX adultos_por_filme;
         DROP TABLE siglas_de_titulos;
         ALTER TABLE pessoas DROP COLUMN nomes;
         ALTER TABLE filmes DROP COLUMN titulo_en;
