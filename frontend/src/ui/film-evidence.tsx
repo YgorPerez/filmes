@@ -18,12 +18,7 @@ import { PredictedStars } from './reaction-line'
 import { sureness } from './ds/nota'
 import { starsLabel } from '@filmes/finder/stars'
 import { BILLBOARD } from './billboard-lines'
-import {
-  StrengthMark,
-  EvidenceText,
-  AgainstMark,
-  EvidenceDetails,
-} from './ds/film-header'
+import { EvidenceText, AgainstMark, EvidenceDetails } from './ds/film-header'
 import { sessionSourceText } from './account-labels'
 import { Hint } from './ds/hint'
 import { type LineLink, lineLink } from '@filmes/engine/line-link'
@@ -205,7 +200,7 @@ function ExplainedPredicted({
 /** Their names as the Cartaz says them: the Dono who looks is "Você" (#277). */
 const namesOf = (people: readonly BillboardPerson[]) => BILLBOARD.names(people)
 
-/** One line of "Por que": the Força, then whose it is and the engine's text, with the Fonte below. A line against the film
+/** One line of "Por que" of a Sessão from before the reasons with their numbers (#3826): whose it is and the engine's text, with the Fonte below. A line against the film
  * (a Já visto) says "pesa contra" after it, never read as a reason to like it (#272). */
 export function BillboardEvidence({
   line,
@@ -216,35 +211,30 @@ export function BillboardEvidence({
 }) {
   const who = line.people.flatMap((slug) => people.get(slug) ?? [])
   return (
-    <li className="grid grid-cols-[max-content_minmax(0,1fr)] gap-2.5 text-body-m wrap-anywhere">
-      <span className="flex h-lh items-center">
-        <StrengthMark strength={line.strength} against={line.against} />
-      </span>
-      <span>
-        {who.length > 0 && (
-          <>
-            <span className="font-semibold">{namesOf(who)}:</span>{' '}
-          </>
-        )}
-        <EvidenceText text={line.text} />
-        {line.against && (
-          <>
-            {' '}
-            <AgainstMark />
-          </>
-        )}
-        {line.source && (
-          <span className="block text-caption text-fg-2">
-            {sessionSourceText(line.source)}
-          </span>
-        )}
-        {line.details && line.details.length > 0 && (
-          <EvidenceDetails
-            details={line.details}
-            sourceText={sessionSourceText}
-          />
-        )}
-      </span>
+    <li className="text-body-m wrap-anywhere">
+      {who.length > 0 && (
+        <>
+          <span className="font-semibold">{namesOf(who)}:</span>{' '}
+        </>
+      )}
+      <EvidenceText text={line.text} />
+      {line.against && (
+        <>
+          {' '}
+          <AgainstMark />
+        </>
+      )}
+      {line.source && (
+        <span className="block text-caption text-fg-2">
+          {sessionSourceText(line.source)}
+        </span>
+      )}
+      {line.details && line.details.length > 0 && (
+        <EvidenceDetails
+          details={line.details}
+          sourceText={sessionSourceText}
+        />
+      )}
     </li>
   )
 }

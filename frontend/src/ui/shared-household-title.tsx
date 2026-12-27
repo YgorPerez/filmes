@@ -1,17 +1,14 @@
 import { WATCH, offerGroups } from '@filmes/finder/watch-offers'
 import {
   TITLE_PAGE,
+  reasonsOn,
   type CastEntry,
   type TitlePage,
 } from '@filmes/finder/title-page'
 import type { Viewer } from '@filmes/finder/web-discovery'
 import { useId, type ReactNode } from 'react'
 import { Avatar } from './ds/avatar'
-import {
-  EvidenceKey,
-  EvidenceLine,
-  type EvidenceStrength,
-} from './ds/film-header'
+import { TitleReasons } from './title-reasons'
 import { ServiceLogo } from './explore-tabs'
 import {
   Carousel,
@@ -84,38 +81,6 @@ function Section({
 const Quiet = ({ children }: { children: string }) => (
   <p className="text-body-m text-fg-2">{children}</p>
 )
-
-const STRENGTH: Readonly<Record<string, EvidenceStrength>> = {
-  forte: 'strong',
-  moderada: 'moderate',
-  fraca: 'weak',
-}
-
-function Why({ you }: { you: TitlePage['you'] }) {
-  if (!you?.why.length)
-    return (
-      <Section title={TITLE_PAGE.why}>
-        <Quiet>{TITLE_PAGE.noReasons}</Quiet>
-      </Section>
-    )
-  return (
-    <Section title={you.whyTitle}>
-      <EvidenceKey />
-      <ul className="flex flex-col gap-2">
-        {you.why.map((line) => (
-          <EvidenceLine
-            key={line.text}
-            strength={STRENGTH[line.strength] ?? 'weak'}
-            against={line.against}
-            source={line.source}
-          >
-            {line.text}
-          </EvidenceLine>
-        ))}
-      </ul>
-    </Section>
-  )
-}
 
 function Watch({ watch }: { watch: TitlePage['watch'] }) {
   if (!watch)
@@ -221,7 +186,7 @@ export function CasaSections({ page }: { page: TitlePage }) {
   return (
     <>
       <Watch watch={watch} />
-      {you && <Why you={you} />}
+      {you && <TitleReasons sections={reasonsOn(you)} />}
       {!!about.cast?.length && <Cast cast={about.cast} />}
       {!!about.ficha?.length && <Ficha rows={about.ficha} />}
     </>

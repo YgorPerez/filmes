@@ -2,7 +2,7 @@ import { Effect, Result, Clock, DateTime, Duration } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../../data/DataStore.ts'
 import {
   readHouseholdFile,
-  readHouseholds,
+  sortedHouseholds,
   newcomersOf,
   withNewcomers,
   writeHousehold,
@@ -19,7 +19,7 @@ import { readPeople, personFile } from '../../people/people.ts'
 import { wantedFilms, whoseList } from '../../households/households.ts'
 import {
   Environment,
-  type EngineError,
+  EngineError,
   engineError,
   TIME_ZONE,
 } from '../../runtime/EngineError.ts'
@@ -66,10 +66,42 @@ import { releasesDue, type DueRelease } from './release.ts'
 // Netflix", to the film's page. The first check of a film only records. Once per film and Casa, ever: the Casa
 // keeps it in `arrivals:`, written with the checks in one commit when it is found, so the kind needs no Session
 // field and a second run that day finds nothing new. A push that reaches none of her browsers is not tried again.
+// A Casa with a file that cannot be read is passed over, and logged (`eachHousehold`, #4246).
 // Without the TMDB key nothing is checked; a TMDB failure stops that Casa's checks for the day, keeping the ones
 // before it.
 
 const NAME = 'arrival'
+
+/** What `act` finds in each Casa for the Avisos of `kind`. A Casa with a file
+ * that cannot be read finds nothing, and the others go on (#4246). The log has
+ * its slug and the error's code: the message may quote the file. */
+const eachHousehold = <A, E, R>(
+  kind: string,
+  act: (
+    household: Household,
+  ) => Effect.Effect<ReadonlyArray<A>, E | EngineError, R>,
+) =>
+  Effect.gen(function* () {
+    const skip = (slug: string, code: string) =>
+      Effect.as(
+        Effect.logWarning(
+          `notifications: ${kind} skipped Casa ${slug}, a file it needs cannot be read: ${code}`,
+        ),
+        [],
+      )
+    const { readable, unreadable } = yield* sortedHouseholds
+    for (const { slug, error } of unreadable) yield* skip(slug, error.code)
+    const found = yield* Effect.forEach(readable, (household) =>
+      act(household).pipe(
+        Effect.catchIf(
+          (error) =>
+            error instanceof EngineError && error.code === 'invalid_data',
+          () => skip(household.slug, 'invalid_data'),
+        ),
+      ),
+    )
+    return found.flat()
+  })
 
 /** The services offering the film without paying for it alone. */
 const freeToUs = (offers: WatchProviders | null) =>
@@ -197,11 +229,11 @@ const arrival: NotificationKind = {
       const names = new Map(
         (yield* readPeople).map((p) => [p.slug, p.name] as const),
       )
-      const due: FilmNotification[] = []
-      for (const household of yield* readHouseholds)
-        if (household.services.length > 0)
-          due.push(...(yield* householdArrivals(household, today, names)))
-      return due
+      return yield* eachHousehold(NAME, (household) =>
+        household.services.length > 0
+          ? householdArrivals(household, today, names)
+          : Effect.succeed([]),
+      )
     }),
 }
 
@@ -566,15 +598,14 @@ const takeNewcomers = (slug: string, told: ReadonlySet<string>) =>
   })
 
 const dueNewcomers = Effect.gen(function* () {
-  const due: Notification[] = []
   const names = new Map((yield* readPeople).map((p) => [p.slug, p.name]))
-  for (const household of yield* readHouseholds) {
-    const ready = yield* reachable(newcomersOf(household).keys())
-    if (ready.size === 0) continue
-    const told = yield* takeNewcomers(household.slug, ready)
-    const pinned = yield* pinnedAmong(told.map(({ person }) => person))
-    for (const { person, by, name } of told)
-      due.push({
+  return yield* eachHousehold(NewcomerNAME, (household) =>
+    Effect.gen(function* () {
+      const ready = yield* reachable(newcomersOf(household).keys())
+      if (ready.size === 0) return []
+      const told = yield* takeNewcomers(household.slug, ready)
+      const pinned = yield* pinnedAmong(told.map(({ person }) => person))
+      return told.map(({ person, by, name }): Notification => ({
         kind: NewcomerNAME,
         session: null,
         person,
@@ -584,9 +615,9 @@ const dueNewcomers = Effect.gen(function* () {
           : 'Quem é desta Casa abre seu perfil inteiro. Crie um PIN para fechar.',
         target: 'pin',
         tag: `${NewcomerNAME}:${household.slug}`,
-      })
-  }
-  return due
+      }))
+    }),
+  )
 })
 
 const newcomer: NotificationKind = {
@@ -601,16 +632,16 @@ const newcomer: NotificationKind = {
 
 const RELEASE = 'release'
 
+/** The news itself; the title is the film alone, because a closed notification
+ * on a phone cuts it after some ten letters (#4287). */
 const RELEASE_WORDS = {
   cinema: {
-    today: 'estreia hoje nos cinemas',
-    since: (day: string) => `Nos cinemas desde ${day}. Está na sua lista`,
-    late: 'estreou nos cinemas',
+    today: 'Estreia hoje nos cinemas',
+    since: (day: string) => `Nos cinemas desde ${day}`,
   },
   digital: {
-    today: 'sai hoje em digital',
-    since: (day: string) => `Em digital desde ${day}. Está na sua lista`,
-    late: 'saiu em digital',
+    today: 'Sai hoje em digital',
+    since: (day: string) => `Em digital desde ${day}`,
   },
 } as const
 
@@ -624,9 +655,8 @@ const releaseNotification = (
     session: null,
     film,
     person,
-    title: `${title} ${date === today ? words.today : words.late}`,
-    body:
-      date === today ? 'Está na sua lista' : words.since(dayMonthText(date)),
+    title,
+    body: `${date === today ? words.today : words.since(dayMonthText(date))}. Está na sua lista`,
     target: 'film',
     tag: `${RELEASE}:${type}:${film}`,
   }

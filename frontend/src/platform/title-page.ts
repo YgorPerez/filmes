@@ -44,7 +44,12 @@ import {
   hasCrew,
   ratingCountry,
 } from '#/ui/ficha-words'
-import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
+import {
+  FILM_PAGE,
+  viewerFacts,
+  viewerReasons,
+  whyTitle,
+} from '#/ui/film-declared'
 import { seenElsewhereText, titleCards, type CardSource } from './title-cards'
 import { newsOffered } from './title-news'
 
@@ -492,12 +497,12 @@ function youOf(
     whyTitle: whyTitle(viewer),
     why: viewer.lines.map((line) => ({
       text: evidenceInStars(line.text),
-      strength: line.strength,
       ...present({
         against: line.against ? (true as const) : null,
         source: ownSourceText(line.source),
       }),
     })),
+    reasons: viewerReasons(viewer),
     actions: actionsOf(viewer),
     ...present({
       seenElsewhere: seenElsewhereText(viewer.seenElsewhere),

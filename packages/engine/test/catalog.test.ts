@@ -66,6 +66,7 @@ import {
   tasteWeights,
   engineRecommendation,
   film,
+  loveHelena,
 } from './recommendation/support.ts'
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import {
@@ -908,6 +909,7 @@ describe('catalog filters', () => {
 
     test('Hoje é este carries its card’s (#482)', async () => {
       const fixture = useFixture()
+      await loveHelena(fixture)
       const session = await fixture.ok(
         recommendSession({ attendees: ['dono'] }),
       )

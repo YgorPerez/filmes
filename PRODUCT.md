@@ -35,7 +35,7 @@ Deu certo quando a escolha sai em poucos minutos e ninguém da sala sente que fo
 
 ## Positioning
 
-Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fonte, data, Força e Tipo. Quando não há Fato sobre um Presente, a linha diz "sem fato" em vez de inventar. O motor junta o gosto de todos os Presentes, respeita os Vetos de cada um e favorece quem saiu menos satisfeito das últimas Sessões. Streaming e apps de recomendação não sabem quem está na sala nem dizem de onde vem a sugestão.
+Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com os números das Notas da própria Pessoa e a Fonte. Quando não há Fato sobre um Presente, a linha diz "sem fato" em vez de inventar. O motor junta o gosto de todos os Presentes, respeita os Vetos de cada um e favorece quem saiu menos satisfeito das últimas Sessões. Streaming e apps de recomendação não sabem quem está na sala nem dizem de onde vem a sugestão.
 
 ## Operating Context
 
@@ -46,11 +46,11 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 - Login com Google; só entra quem tem o e-mail numa Pessoa que é Dono.
 - Pessoas e Sessões são Markdown no repo privado filmes-dados. Cada gravação é um commit em nome de quem está logado. Push que falha fica na fila, e o admin vê um aviso quando falha de novo e de novo.
 - Uma Sessão pode começar de uma Casa, que traz os Presentes e os padrões dela; o pedido vence os padrões (mapa #456).
-- Vocabulário em `GLOSSARY.md`. Os termos dele (Sessão, Presentes, Veto, Clima, Restrição, Evidência, Força, Já visto, Trocar, Regerar) são os da interface.
+- Vocabulário em `GLOSSARY.md`. Os termos dele (Sessão, Presentes, Veto, Clima, Restrição, Evidência, Já visto, Trocar, Regerar) são os da interface.
 
 ## Capabilities and Constraints
 
-- A Recomendação tem 5 filmes. Por filme: capa e título em português do TMDB, título original, sinopse, ano, duração, gêneros, nota e votos do IMDb, um ponto por Presente (cheio com Fato, vazado sem), e a Evidência mais forte de cada Presente com a Força em três degraus (forte, moderada, fraca).
+- A Recomendação tem 5 filmes. Por filme: capa e título em português do TMDB, título original, sinopse, ano, duração, gêneros, nota e votos do IMDb, um ponto por Presente (cheio com Fato, vazado sem), e os Motivos de cada Presente, a favor e contra, cada um com os números das Notas dele.
 - No Cartaz, por filme: Já vi por Presente (com nota de 1 a 10 e o que achou), Trocar, estrelas de 1 a 5 e comentário; no fim, o acrescentar. Regerar mantém o que não caiu no mesmo número, marca os que entram com "novo" e diz o que saiu e por quê.
 - Estatísticas (mapa #586): as de cada Pessoa (totais, horas, Notas, gêneros, países, equipe, listas, Séries de filmes, Climas, por ano e de sempre), as de um grupo e as de uma Casa (Sessões, Filme escolhido, Puxou a escolha, Satisfação, Aposta), e a Retrospectiva do ano de uma Pessoa, de um grupo ou de uma Casa. O motor as conta na hora, das Notas, dos Já vistos, das Assistidas e das Sessões, sem guardar nada novo. Público, só as seções da própria Pessoa e a Retrospectiva dela: nada de Sessão, grupo, nome de outra Pessoa, Relato, Satisfação, Aposta nem Diário privado.
 - Todo texto de Evidência sai do motor. A interface nunca escreve nem reescreve uma linha de Evidência.
@@ -69,7 +69,7 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 
 - Voz: PT-BR coloquial, direta, de quem conhece o gosto de cada um. Usa os termos do GLOSSARY. Nada de "IA", "algoritmo" ou entusiasmo de app de streaming.
 - "Sem fato" é dito com todas as letras. Falta de dado nunca vira "não gosta".
-- A Força nunca aparece só como cor: vai com o marcador e a palavra para o leitor de tela.
+- Um Motivo não tem grau nem marcador: os números da frase dizem o quanto ele pesa. O que pesa contra diz isso em palavras.
 - Cada Presente tem uma cor só dentro de uma Sessão, a mesma no ponto da capa e no avatar da Evidência.
 
 ## Evidence on Hand
@@ -91,5 +91,5 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 
 - WCAG 2.2 AA nos dois temas, claro e escuro, porque o WebView do Claude segue o tema do celular.
 - Celular primeiro, a partir de 360px de largura. Alvos de toque de 44px no Cartaz e no app.
-- Força, Já visto e "sem fato" nunca só por cor. A cor de cada Presente vem sempre com a inicial.
+- Já visto, "pesa contra" e "sem fato" nunca só por cor. A cor de cada Presente vem sempre com a inicial.
 - Funciona sem arrastar e com teclado.

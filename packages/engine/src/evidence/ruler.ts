@@ -18,7 +18,7 @@ export const KINDS = [
 ] as const
 export type Kind = (typeof KINDS)[number]
 
-/** The content links of the taste path, by their `[path.weight]` keys. */
+/** What links two titles in the Catálogo. The taste path reads only the ones of `[path.weight]` (`ContentLink`). */
 export type Link =
   | 'director'
   | 'writer'
@@ -73,12 +73,23 @@ export interface RatingScale {
   readonly cuts: RatingPercentile
   /** Her own Notas, or the MovieLens population's. */
   readonly source: 'own' | 'population'
+  /** The average of her own Notas, even on the population's scale; null
+   * with none. */
+  readonly ownMean: number | null
 }
 
 const total = (counts: ReadonlyMap<number, number>): number => {
   let n = 0
   for (const count of counts.values()) n += count
   return n
+}
+
+const meanOf = (counts: ReadonlyMap<number, number>): number | null => {
+  const n = total(counts)
+  if (n === 0) return null
+  let sum = 0
+  for (const [value, count] of counts) sum += value * count
+  return sum / n
 }
 
 /** The Pessoa's scale: her own Notas from `min_ratings` on, or with no
@@ -89,8 +100,8 @@ export const ratingScale = (
   cuts: RatingPercentile,
 ): RatingScale =>
   total(own) >= cuts.min_ratings || total(population) === 0
-    ? { counts: own, cuts, source: 'own' }
-    : { counts: population, cuts, source: 'population' }
+    ? { counts: own, cuts, source: 'own', ownMean: meanOf(own) }
+    : { counts: population, cuts, source: 'population', ownMean: meanOf(own) }
 
 /** Percentil da Nota [rating percentile]: the share of the scale's Notas
  * below `rating`, plus half of the equal ones, from 0 to 1. One half on an
@@ -259,21 +270,14 @@ export const castStrength = (
   principal: boolean | null,
 ): Strength => (principal === false ? 'weak' : strength)
 
+/** The links the taste path reads; the others left with no measured gain (#3823). */
+export type ContentLink = Extract<Link, 'series' | 'cast'>
+
 /** The strongest each content link can be (the Dono's decision of
- * 2026-11-22): the same director or series says more than the same actor.
- * The cinematographer and the producer are weak at most (the Dono's
- * decision of 2026-11-27, #283): above weak, `evaluate` found their hits
- * below the base rate. A Série de TV's creator is strong at most, like the
- * director (#509). */
+ * 2026-11-22): the same series says more than the same actor. */
 export const LINK_CEILING: Readonly<Record<string, Strength>> = {
-  director: 'strong',
   series: 'strong',
-  writer: 'moderate',
   cast: 'moderate',
-  genre: 'weak',
-  cinematography: 'weak',
-  producer: 'weak',
-  creator: 'strong',
 }
 
 /** The weaker of the given strength (the seed's or the node's) and the
@@ -283,13 +287,7 @@ export const linkStrength = (strength: Strength, predicate: string): Strength =>
 
 /** The content links whose Evidence needs an IMDb genre in common
  * between the seed and the Candidate (#535). */
-const GENRE_CAPPED_LINKS: ReadonlySet<string> = new Set([
-  'director',
-  'writer',
-  'cast',
-  'cinematography',
-  'producer',
-])
+const GENRE_CAPPED_LINKS: ReadonlySet<string> = new Set(['cast'])
 
 const DOCUMENTARY = 'Documentary'
 
@@ -305,7 +303,7 @@ export const sharesGenre = (
   return a.some((genre) => b.includes(genre))
 }
 
-/** On a person link (director, writer, cast, cinematography, producer), a
+/** On the cast, a
  * Candidate with no IMDb genre in common with the seeds gives weak at most
  * (the Dono's decision of 2026-12-06, #535): Scorsese's music documentaries
  * said nothing to a light romance. `shares` is whether any seed shares one. */
@@ -546,6 +544,22 @@ export const nominationStrength = (): Strength => 'strong'
  * a fact of the Casa, as exact as an award. */
 export const householdListStrength = (): Strength => 'strong'
 
+/** What her own Notas say of an elo [link] (#3825): the titles she rated
+ * with that person, series or collection, but the one she looks at. On the
+ * scale of 0,5 to 5, as they are stored. */
+export interface RatedLink {
+  readonly link: ContentLink | 'tmdbCollection'
+  /** "Rui Tavares". */
+  readonly name: string
+  readonly titles: 'film' | 'show' | 'both'
+  readonly count: number
+  readonly mean: number
+  /** `mean` less the average of all her Notas. */
+  readonly difference: number
+  /** The title, "Cais (2010)", when it is the only one. */
+  readonly only: string | null
+}
+
 // Evidência [Evidence]: the use of a Fato as a Motivo, with a Força and a Tipo (`evidencia/__init__.py`).
 //
 // The strength comes only from the ruler (`ruler.ts`). The recommendation signals make Evidence with a `base` (a
@@ -577,18 +591,22 @@ export interface Evidence {
    * ("cast:Q123"): the content path's Evidence; null for the rest. Only
    * the strongest Evidence through an elo counts whole (#1535). */
   readonly link: string | null
+  /** Her Notas on that elo's titles; null with none of them. */
+  readonly rated: RatedLink | null
 }
 
-/** An Evidence; `seen` is false, `countsAsFact` and `shown` true and
- * `link` null unless given. */
+type Defaulted = 'seen' | 'countsAsFact' | 'shown' | 'link' | 'rated'
+
+/** An Evidence; `seen` is false, `countsAsFact` and `shown` true, `link`
+ * and `rated` null unless given. */
 export const makeEvidence = (
-  fields: Omit<Evidence, 'seen' | 'countsAsFact' | 'shown' | 'link'> &
-    Partial<Pick<Evidence, 'seen' | 'countsAsFact' | 'shown' | 'link'>>,
+  fields: Omit<Evidence, Defaulted> & Partial<Pick<Evidence, Defaulted>>,
 ): Evidence => ({
   seen: false,
   countsAsFact: true,
   shown: true,
   link: null,
+  rated: null,
   ...fields,
 })
 

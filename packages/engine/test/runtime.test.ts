@@ -4,6 +4,7 @@ import {
   withWarnings,
   recordingsCopy,
 } from './sources/support.ts'
+import { linkedFilms } from './recommendation/support.ts'
 import * as names from './python-names.ts'
 import {
   readFileSync,
@@ -54,9 +55,9 @@ import {
   Tmdb,
   filmCard,
   evaluate,
+  type EvaluateRequest,
   openSessions,
   progressTo,
-  type Evaluation,
   type EvaluationProgress,
   replaySessions,
   dumpReportYaml,
@@ -797,40 +798,8 @@ describe('evaluate', () => {
 describe('metrics', () => {
   // Metrics
 
-  // The metrics `evaluate` gained in #171: Força calibration, the predicted
-  // rating's error, the top 5's similarity, and satisfaction and disagreement.
-
-  const evaluated = async (
-    fixture: Fixture,
-    vars: Record<string, string | undefined> = {},
-  ): Promise<Evaluation> =>
-    JSON.parse(
-      JSON.stringify(
-        await fixture.ok(evaluate(), {
-          FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
-          ...vars,
-        }),
-      ),
-    ) as Evaluation
-
-  describe('evaluate: Força calibration', () => {
-    test('counts the held-out Notas by the strongest Força in favour', async () => {
-      const fixture = useFixture()
-      const calibration = (await evaluated(fixture)).offline.people.calibration
-      // Bruno's three newest films are held out: O Farol de Areia (5) and
-      // O Último Bonde (4), each with a 4,5 of the same director before the
-      // cut (strong), and Barulho (1), with only a 2 of its director (nothing
-      // in favour). One Força alone says nothing about rising.
-      expect(calibration.people['bruno']).toEqual({
-        weak: { heldOut: 0, hits: 0, hitRate: null },
-        moderate: { heldOut: 0, hits: 0, hitRate: null },
-        strong: { heldOut: 2, hits: 2, hitRate: 1 },
-        none: { heldOut: 1, hits: 0, hitRate: 0 },
-        rises: null,
-      })
-      expect(calibration.overall.rises).not.toBe(false)
-    })
-  })
+  // The metrics `evaluate` gained in #171: the predicted rating's error, the
+  // top 5's similarity, and satisfaction and disagreement.
 
   describe('evaluate --replay-sessions (#553)', () => {
     test('without Sessions, the summary has nothing to average', async () => {
@@ -933,6 +902,174 @@ describe('movielens', () => {
           code: 'invalid_versions',
           message: `${join(fixture.root, 'none.json')}: sem fonte e data de ml-32m.zip ([Errno 2] No such file or directory: '${join(fixture.root, 'none.json')}')`,
         },
+      })
+    })
+  })
+
+  test('another seed draws other users, and the report says which', async () => {
+    const fixture = useFixture()
+    const vars = {
+      FILMES_CATALOGO: catalogWith(fixture, {
+        'links.csv': links,
+        'ratings.csv': manyRatings(150),
+      }),
+      FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
+    }
+    const usual = await fixture.ok(evaluate(), vars)
+    const other = await fixture.ok(evaluate({ seed: 28 }), vars)
+
+    expect(usual.movielensSample).toEqual({ seed: 27, users: 1000 })
+    expect(other.movielensSample).toEqual({ seed: 28, users: 1000 })
+    expect(other.offline.movielens).not.toEqual(usual.offline.movielens)
+    expect(readFileSync(other.file, 'utf8')).toContain(
+      'usou a semente 28 e sorteou 1000 usuários',
+    )
+  })
+
+  describe('evaluate: each signal taken out (#3822)', () => {
+    /** 5,000 users, 1,000 of them on films of the fixture, so about 200 of
+     * the sample. Half dislike the films of one series. The others like them:
+     * some then like its fifth, and some, with all five seen, Fronteira,
+     * which is not in it and which those who dislike it dislike. The
+     * last films of each are the ones held out. */
+    const FRONTEIRA = 8
+    const BARULHO = 9
+    const tastes = () => {
+      const rows: string[] = []
+      for (let user = 1; user <= 5000; user++) {
+        const kind = user % 10
+        const rating = kind >= 5 ? 5 : 1
+        const rated: ReadonlyArray<readonly [number, number]> =
+          user > 1000
+            ? [[7, 3]]
+            : [
+                ...[1, 2, 3, 4, 5].map((film) => [film, rating] as const),
+                ...(kind >= 8
+                  ? []
+                  : [[BARULHO, 3] as const, [FRONTEIRA, rating] as const]),
+              ]
+        for (const [at, [film, value]] of rated.entries())
+          rows.push(`${user},${film},${value},${1_600_000_000 + at * 7}`)
+      }
+      return ratings(rows)
+    }
+
+    const measured = async (
+      fixture: Fixture,
+      ratingsCsv = tastes(),
+      signals: EvaluateRequest['signals'] = true,
+    ) => {
+      await linkedFilms(
+        fixture,
+        'serie',
+        ['Q9382302', 'Série do Farol'],
+        FILMS.slice(0, 5).map((id) => `tt${id}`),
+      )
+      const catalog = catalogWith(fixture, {
+        'links.csv': `${links}${FRONTEIRA},9000401,8\r\n${BARULHO},9000501,9\r\n`,
+        'ratings.csv': ratingsCsv,
+      })
+      return fixture.ok(evaluate({ signals }), {
+        FILMES_CATALOGO: catalog,
+        FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
+      })
+    }
+
+    test('gives each signal its change and margin, the same twice', async () => {
+      const fixture = useFixture()
+      const result = await measured(fixture)
+      const report = readFileSync(result.file, 'utf8')
+      const { movielens, people } = result.signals!
+
+      const byName = new Map(movielens.map((s) => [s.signal, s]))
+      const series = byName.get('series')
+      if (series === undefined || series.status === 'not_measured')
+        throw new Error('series was not measured')
+      // Its fifth film falls without it.
+      const { place } = series.changes
+      expect(place.margin).toBeGreaterThan(0)
+      expect(place.change).toBeGreaterThan(place.margin)
+      expect(series).toMatchObject({ status: 'gain', worse: [] })
+      // Only the neighbourhood knows who will like Fronteira.
+      expect(byName.get('neighbors')).toMatchObject({
+        status: 'gain',
+        worse: [],
+      })
+      expect(Object.keys(series.changes)).toEqual([
+        'place',
+        'recall50',
+        'coverageTop5',
+        'strengthOrder',
+        'similarityTop5',
+      ])
+      // Nobody of MovieLens states a taste, vetoes or keeps a watchlist, and
+      // the critics are asked on demand: not measured, never "no gain".
+      for (const name of ['stated', 'vetoes', 'watchlist', 'critics', 'moods'])
+        expect(byName.get(name)?.status).toBe('not_measured')
+
+      // Four Pessoas are too few: no number of theirs comes out.
+      expect(people.length).toBe(movielens.length)
+      for (const signal of people)
+        expect(Object.keys(signal).sort()).toEqual([
+          'reason',
+          'signal',
+          'status',
+        ])
+      const section = report.slice(
+        report.indexOf('## Sinais'),
+        report.indexOf('## Online'),
+      )
+      for (const { signal } of movielens)
+        expect(section).toContain(`| ${signal} |`)
+      expect(section).not.toMatch(/bruno|iara|rosa|teo/i)
+
+      expect((await measured(fixture)).signals).toEqual(result.signals)
+      expect(readFileSync(result.file, 'utf8')).toBe(report)
+    })
+
+    test('signals named together leave together', async () => {
+      const fixture = useFixture()
+      const alone = await measured(fixture)
+      const sets = await measured(fixture, tastes(), [
+        ['neighbors'],
+        ['neighbors', 'imdb_rating'],
+      ])
+
+      const [one, both] = sets.signals!.movielens
+      expect(sets.signals!.movielens).toHaveLength(2)
+      expect(one).toEqual(
+        alone.signals!.movielens.find((s) => s.signal === 'neighbors'),
+      )
+      if (one?.status !== 'gain' || both?.status !== 'gain')
+        throw new Error('the sets were not measured')
+      expect(both.signal).toBe('neighbors + imdb_rating')
+      expect(both.changes.place).not.toEqual(one.changes.place)
+      expect(readFileSync(sets.file, 'utf8')).toContain(
+        '| neighbors + imdb_rating |',
+      )
+    })
+
+    test('a signal that moves no held-out film up is no gain, over the order the Recomendação gives', async () => {
+      const result = await measured(useFixture(), manyRatings(150))
+      const series = result.signals!.movielens.find(
+        (s) => s.signal === 'series',
+      )
+      if (series === undefined || series.status === 'not_measured')
+        throw new Error('series was not measured')
+      expect(series).toMatchObject({
+        status: 'no_gain',
+        changes: { place: { change: 0 } },
+      })
+      // It makes the top 5 more alike by more than the margin: the number is
+      // shown, and never counts against it (the Owner, 2026-12-26).
+      const { similarityTop5 } = series.changes
+      expect(similarityTop5.change).toBeGreaterThan(similarityTop5.margin)
+      expect(series.worse).toEqual([])
+      const { retrieved, filmsTop5, withEvidence } = result.offline.movielens
+      expect(result.signals!.whole).toMatchObject({
+        retrieved,
+        filmsTop5,
+        withEvidence,
       })
     })
   })

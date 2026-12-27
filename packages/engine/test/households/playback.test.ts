@@ -41,6 +41,7 @@ import {
   dismissPlayback,
 } from '../../src/index.ts'
 import { ROOT, useFixture, FIXTURE_TODAY } from '../fixture.ts'
+import { loveHelena } from '../recommendation/support.ts'
 import { RECORDINGS } from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 import {
@@ -158,6 +159,7 @@ test('Finder TV: even two guests can watch together, and only this TV can confir
 
 test('Finder TV: the home leads with a trailer where TMDB has one and lists the Lançamentos it can play', async () => {
   const { f, token } = await viewingFixture(useFixture())
+  await loveHelena(f)
   const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
   const home = async (person: string) =>
     (await f.ok(tvShelves(token, person), tmdb)).shelves

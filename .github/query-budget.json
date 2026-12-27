@@ -1,6 +1,6 @@
 {
   "home": {
-    "filmesQueries": 59,
+    "filmesQueries": 44,
     "rowsReturned": 309,
     "usersOpens": 0,
     "usersQueries": 6,
@@ -8,7 +8,7 @@
   },
   "billboard": {
     "filmesQueries": 14,
-    "rowsReturned": 24,
+    "rowsReturned": 20,
     "usersOpens": 0,
     "usersQueries": 5,
     "gitForks": 0

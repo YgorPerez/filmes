@@ -22,6 +22,7 @@ import {
 } from './stars.ts'
 import type { OutsideReviewView, ReviewStep } from './outside-reviews.ts'
 import type { TitleCard } from './title-card.ts'
+import { reasonSections, type ReasonSection } from './title-reasons.ts'
 import type { HiddenNoticeView, SocialCounts } from './social-views.ts'
 
 /** Someone with a Perfil, as the social sections name her. */
@@ -133,8 +134,6 @@ export type PredictionBreakdownView = {
 /** One line of "Por que", already in words. */
 export type WhyLine = {
   readonly text: string
-  /** The Força: `forte`, `moderada`, `fraca`. */
-  readonly strength: string
   /** It weighs against the title. */
   readonly against?: true
   /** Where it comes from, in words. */
@@ -223,6 +222,9 @@ export type TitleYou = {
   /** "Por que pode ser para você", or "O que o Finder sabe". */
   readonly whyTitle: string
   readonly why: readonly WhyLine[]
+  /** What the page shows in the place of `why`, which stays for an app from
+   * before #3825. Empty without a reason. */
+  readonly reasons?: readonly ReasonSection[]
   /** Her Nota, 1 to 10. */
   readonly derived?: boolean
   readonly rating?: number
@@ -381,11 +383,23 @@ export function breakdownLines(
   ]
 }
 
+/** Her sections on a title page; on one an older server built or this device
+ * kept, its old lines, each on its side. */
+export const reasonsOn = (you: TitleYou): readonly ReasonSection[] =>
+  you.reasons ??
+  reasonSections(
+    you.why.map(({ text, source, against = false }) => ({
+      text,
+      against,
+      ...(source && { source }),
+    })),
+    you.watched ?? false,
+  )
+
 /** The words of the title page on the phone and the TV. */
 export const TITLE_PAGE = {
   rating: (rating: string) => `Classificação: ${rating}`,
-  why: 'Por que',
-  noReasons: 'Ainda não há motivos para mostrar.',
+  predicted: 'Nota prevista',
   friends: 'Amigos que viram',
   friendsAverage: (average: number) =>
     `Média dos amigos: ${meanStarsLabel(average)}`,

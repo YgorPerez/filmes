@@ -4,7 +4,7 @@ import { addDays } from '../../compat/days.ts'
 import { DataStore, ENGINE_AUTHOR } from '../../data/DataStore.ts'
 import { required } from '../../people/actions.ts'
 import { personFile } from '../../people/people.ts'
-import { readHouseholds } from '../../households/Household.ts'
+import { namesPerson, sortedHouseholds } from '../../households/Household.ts'
 import { WANTED } from '../../recommendation/signals/index.ts'
 import { engineError, Environment } from '../../runtime/EngineError.ts'
 import {
@@ -25,6 +25,8 @@ import { Sqlite, type Connection } from '../../sqlite/Sqlite.ts'
 //   was settled of each type: the day she was told, or `out` when it is not to be told (it was out already, came too
 //   late, or a Chegou was first). A settled type never sends again, wherever its date moves. A film that left the list
 //   or that she has seen loses its `since`, and keeps what she was told.
+// - Whoever is named in a Casa that cannot be read waits for a run that reads it (#4246): only the Casa says what its
+//   Chegou told her. Her films keep their `since`, and nothing is settled.
 // - `notifications/last-release-check.json` has the day of the last check. A film new to the list since then counts from
 //   the day she added it, never from before that check. The first check of all counts every film from that day, so it
 //   sends nothing.
@@ -275,16 +277,22 @@ const todaysDates = (
     return dates
   })
 
-/** The films a Chegou already told of, by member of the Casa. */
-const arrivedFor = Effect.map(readHouseholds, (households) => {
-  const arrived = new Map<string, Set<string>>()
-  for (const { members, arrivals } of households)
-    for (const member of members)
-      arrived.set(
-        member,
-        new Set([...(arrived.get(member) ?? []), ...arrivals.keys()]),
-      )
-  return arrived
+/** The films a Chegou already told each Pessoa of; null for one named in a
+ * Casa that cannot be read, which is logged by its slug and the error's code. */
+const arrivedFor = Effect.gen(function* () {
+  const { readable, unreadable } = yield* sortedHouseholds
+  for (const { slug, error } of unreadable)
+    yield* Effect.logWarning(
+      `notifications: release waits for whoever is in Casa ${slug}, which cannot be read: ${error.code}`,
+    )
+  return (person: string): ReadonlySet<string> | null =>
+    unreadable.some((casa) => namesPerson(casa, person))
+      ? null
+      : new Set(
+          readable
+            .filter(({ members }) => members.includes(person))
+            .flatMap(({ arrivals }) => [...arrivals.keys()]),
+        )
 })
 
 /** What a day's check knows. */
@@ -331,11 +339,12 @@ const toldOf = (before: Notices) => {
   return told
 }
 
-/** Her notices after the check, and what she is to hear. */
+/** Her notices after the check, and what she is to hear: nothing yet when what
+ * `arrived` for her is not known. */
 const settle = (
   before: Notices,
   wanted: ReadonlyArray<Wanted>,
-  arrived: ReadonlySet<string>,
+  arrived: ReadonlySet<string> | null,
   check: Check,
 ) => {
   const after = { ...toldOf(before) }
@@ -345,7 +354,10 @@ const settle = (
       ...before[one.film],
       since: sinceOf(one.added, before[one.film]?.since, check),
     }
-    const out = newlyOut(one, notice, arrived.has(one.film), check)
+    const out =
+      arrived === null
+        ? []
+        : newlyOut(one, notice, arrived.has(one.film), check)
     after[one.film] = {
       ...notice,
       ...Object.fromEntries(
@@ -418,7 +430,7 @@ const settleAll = <E, R>(
             const { after, due } = settle(
               before,
               wanted.filter((one) => one.person === person),
-              arrived.get(person) ?? new Set(),
+              arrived(person),
               { today, last, dates },
             )
             all.push(...due)

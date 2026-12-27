@@ -47,7 +47,7 @@ O código é em inglês: arquivos, identificadores, comentários, logs, nomes da
 - **Domínio.** Um termo do domínio usa o nome em código do `GLOSSARY.md`, entre colchetes ali. Busque o termo nele em vez de ler o arquivo inteiro. O que falta entra no glossário antes de virar identificador.
 - **Decisões.** Antes de mudar como o motor, o site ou o app se comporta, ache a área em `docs/decisions/README.md` e leia o arquivo dela. As de arquitetura estão em `docs/adr/`.
 - **Testes pelas costuras.** Motor: `useFixture()` e as operações de `makeEngine`. MCP: `packages/mcp-server/test/connect.ts`. Nenhum teste usa rede.
-- **Força** só sai da régua (`packages/engine/src/evidence/ruler.ts`), por regra fixa. Números que se calibram ficam em `config/weights.toml`.
+- **Força** só sai da régua (`packages/engine/src/evidence/ruler.ts`), por regra fixa, e só ordena dentro do motor: nenhuma tela, ferramenta ou resposta a mostra (#3829). Números que se calibram ficam em `config/weights.toml`.
 - **Fato** tem `fato_id` estável entre reconstruções, Fonte e data.
 - **Hoje** vem do serviço `Today` (`FILMES_HOJE` o fixa; os testes usam `2026-11-20`), nunca do relógio direto.
 - **Effect.** O motor usa o Effect v4, que difere do que você lembra. Antes de escrever código Effect, leia `.repos/effect-smol/LLMS.md` e `.repos/effect-smol/packages/effect/src/`. Leia; nunca importe nem edite de lá.

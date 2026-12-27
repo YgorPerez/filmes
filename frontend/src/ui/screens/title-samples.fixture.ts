@@ -3,6 +3,7 @@ import type {
   SubtitleAppearance,
   FilmDetails,
   FilmPage,
+  FilmPageViewer,
   ListsWithFilm,
   NamePage,
 } from '@filmes/engine'
@@ -100,6 +101,81 @@ const DETAILS: FilmDetails = {
   attributions: [],
 }
 
+/** Bruno's reasons, as the engine writes them (`evidence/reasons.ts`), the one
+ * that counts most first. */
+export const REASONS_FOR: FilmPageViewer['reasons'] = [
+  {
+    text: 'Você deu nota a 6 filmes com Marta Lume: média 8,9, 1,4 acima da sua média.',
+    against: false,
+    weight: 0.42,
+    link: { link: 'cast', name: 'Marta Lume' },
+    rated: { count: 6, mean: 8.9, difference: 1.4 },
+    source: null,
+    details: [
+      {
+        text: 'Você deu 10 a Cais (2010), também com Marta Lume.',
+        source: 'letterboxd-2026-11-02.zip',
+      },
+      {
+        text: 'Com Marta Lume no elenco, como 4 filmes a que você deu nota alta, entre eles Cais (2010), Maré Baixa (2015) e Vento Sul (2019).',
+        source: 'Wikidata',
+      },
+    ],
+  },
+  {
+    text: 'Você deu 9 a Ponte Aérea (2016); das 1.204 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este.',
+    against: false,
+    weight: 0.3,
+    link: null,
+    rated: null,
+    source: 'MovieLens',
+    details: [],
+  },
+  {
+    text: 'Você disse "amo o Caio Pena"; com Caio Pena no elenco.',
+    against: false,
+    weight: 0.28,
+    link: null,
+    rated: null,
+    source: 'filmes',
+    details: [],
+  },
+]
+
+/** The ones past the first three. */
+export const MORE_REASONS: FilmPageViewer['reasons'] = [
+  {
+    text: '23 pessoas de gosto parecido deram 8,6 em média a este título.',
+    against: false,
+    weight: 0.2,
+    link: null,
+    rated: null,
+    source: 'MovieLens',
+    details: [],
+  },
+  {
+    text: 'Você deu 8 a Vento Sul (2019), também com Ana Serra.',
+    against: false,
+    weight: 0.1,
+    link: { link: 'cast', name: 'Ana Serra' },
+    rated: null,
+    source: 'Wikidata',
+    details: [],
+  },
+]
+
+export const REASONS_AGAINST: FilmPageViewer['reasons'] = [
+  {
+    text: 'Você deu nota a 2 filmes da série Faróis do Norte: média 3,0, 4,5 abaixo da sua média.',
+    against: true,
+    weight: 0.5,
+    link: { link: 'series', name: 'Faróis do Norte' },
+    rated: { count: 2, mean: 3, difference: -4.5 },
+    source: 'Wikidata',
+    details: [],
+  },
+]
+
 /** O Farol de Areia's page as Bruno sees it: his Nota prevista and why. */
 export const FILM_PAGE: FilmPage = {
   id: 'tt9000101',
@@ -144,12 +220,14 @@ export const FILM_PAGE: FilmPage = {
     predicted: { value: 8.4, text: '8,4', raters: 12, confidence: 0.72 },
     lines: [
       {
-        strength: 'moderate',
         text: 'dirigido por Helena Prado, como 2 filmes a que você deu nota alta',
         source: 'Wikidata',
         against: false,
       },
     ],
+    topLine:
+      'dirigido por Helena Prado, como 2 filmes a que você deu nota alta',
+    reasons: REASONS_FOR,
     progress: null,
   },
 }
@@ -185,6 +263,7 @@ export const SHOW_PAGE: FilmPage = {
     ...FILM_PAGE.viewer!,
     predicted: null,
     lines: [],
+    reasons: [],
     progress: {
       watched: ['tt9000711'],
       last: 'T1E1',
