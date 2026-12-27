@@ -1,4 +1,5 @@
 // After fetching both branches: node .github/scripts/merge-rehearsal.ts spec/123-name [--json] [expectedMaster expectedSpec]
+import { processFailure } from '../../scripts/process-failure.ts'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 
@@ -15,14 +16,19 @@ type Report = {
 const git = (...args: string[]) =>
   spawnSync('git', args, { encoding: 'utf8', windowsHide: true })
 
+class LookupFailure extends Error {}
+
 function tip(branch: string) {
-  const result = git(
-    'show-ref',
-    '--verify',
-    '--hash',
-    'refs/remotes/origin/' + branch,
-  )
-  return result.status === 0 ? result.stdout.trim() : null
+  const ref = 'refs/remotes/origin/' + branch
+  // --verify alone exits 128 for a missing ref. --quiet distinguishes absence.
+  const check = git('show-ref', '--verify', '--quiet', ref)
+  if (!check.error && check.status === 1) return null
+  if (check.error || check.status !== 0)
+    throw new LookupFailure('show-ref ' + processFailure(check))
+  const result = git('show-ref', '--verify', '--hash', ref)
+  if (result.error || result.status !== 0)
+    throw new LookupFailure('show-ref ' + processFailure(result))
+  return result.stdout.trim()
 }
 
 function rehearse(
@@ -31,55 +37,67 @@ function rehearse(
   expectedSpec?: string,
   completed: Report[] = [],
 ): Report {
-  const master = tip('master')
-  const spec = tip(branch)
-  const base = { branch, master, spec, paths: [] }
-  if (!master || !spec)
-    return {
+  try {
+    const master = tip('master')
+    const spec = tip(branch)
+    const base = { branch, master, spec, paths: [] }
+    if (!master || !spec)
+      return {
+        ...base,
+        status: 'unavailable',
+        reason: 'missing ' + (!master ? 'master' : branch),
+      }
+    const stale: Report = {
       ...base,
-      status: 'unavailable',
-      reason: 'missing ' + (!master ? 'master' : branch),
+      status: 'stale',
+      reason: 'tips changed, rerun with current tips',
     }
-  const stale: Report = {
-    ...base,
-    status: 'stale',
-    reason: 'tips changed, rerun with current tips',
-  }
-  if (
-    (expectedMaster && expectedMaster !== master) ||
-    (expectedSpec && expectedSpec !== spec)
-  )
-    return stale
-  const previous = completed.find(
-    (entry) =>
-      entry.master === master &&
-      entry.spec === spec &&
-      (entry.status === 'clean' || entry.status === 'conflicting'),
-  )
-  if (previous) return { ...previous, branch, reused: true }
-  const result = git(
-    'merge-tree',
-    '--write-tree',
-    '--name-only',
-    '--no-messages',
-    '-z',
-    master,
-    spec,
-  )
-  if (result.error || (result.status !== 0 && result.status !== 1))
+    if (
+      (expectedMaster && expectedMaster !== master) ||
+      (expectedSpec && expectedSpec !== spec)
+    )
+      return stale
+    const previous = completed.find(
+      (entry) =>
+        entry.master === master &&
+        entry.spec === spec &&
+        (entry.status === 'clean' || entry.status === 'conflicting'),
+    )
+    if (previous) return { ...previous, branch, reused: true }
+    const result = git(
+      'merge-tree',
+      '--write-tree',
+      '--name-only',
+      '--no-messages',
+      '-z',
+      master,
+      spec,
+    )
+    if (result.error || (result.status !== 0 && result.status !== 1))
+      return {
+        ...base,
+        status: 'unavailable',
+        reason: `merge-tree ${processFailure(result)}`,
+      }
+    if (tip('master') !== master || tip(branch) !== spec) return stale
+    const paths = result.stdout.split('\0').slice(1).filter(Boolean)
     return {
-      ...base,
-      status: 'unavailable',
-      reason: `merge-tree ${result.error?.name ?? result.status}`,
+      branch,
+      master,
+      spec,
+      status: result.status === 0 ? 'clean' : 'conflicting',
+      paths,
     }
-  if (tip('master') !== master || tip(branch) !== spec) return stale
-  const paths = result.stdout.split('\0').slice(1).filter(Boolean)
-  return {
-    branch,
-    master,
-    spec,
-    status: result.status === 0 ? 'clean' : 'conflicting',
-    paths,
+  } catch (error) {
+    if (!(error instanceof LookupFailure)) throw error
+    return {
+      branch,
+      master: null,
+      spec: null,
+      paths: [],
+      status: 'unavailable',
+      reason: error.message,
+    }
   }
 }
 

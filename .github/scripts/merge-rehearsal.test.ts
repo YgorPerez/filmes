@@ -120,3 +120,41 @@ test('nightly skips the last completed pair but checks a master-only move', () =
     { status: 'conflicting', master: next, spec },
   ])
 })
+
+test('reports a failed Git lookup safely, including during the final tip check', () => {
+  const { cwd } = repository()
+  for (const [after, status, code] of [
+    [0, 128, null],
+    [0, null, 'ENOENT'],
+    [4, null, 'ETIMEDOUT'],
+  ] as const) {
+    const preload = `
+      import child from 'node:child_process'
+      import { syncBuiltinESMExports } from 'node:module'
+      const spawn = child.spawnSync
+      let remaining = ${after}
+      child.spawnSync = (file, args, options) => {
+        if (args[0] !== 'show-ref' || remaining-- > 0) return spawn(file, args, options)
+        const code = ${JSON.stringify(code)}
+        return { status: ${status}, stderr: 'private', error: code && Object.assign(new Error('private'), { code }) }
+      }
+      syncBuiltinESMExports()
+    `
+    const output = execFileSync(
+      process.execPath,
+      [
+        '--import',
+        'data:text/javascript,' + encodeURIComponent(preload),
+        join(import.meta.dirname, 'merge-rehearsal.ts'),
+        'spec/test',
+        '--json',
+      ],
+      { cwd, env: envWithoutHookGit(), windowsHide: true, encoding: 'utf8' },
+    )
+    expect(JSON.parse(output)).toMatchObject({
+      status: 'unavailable',
+      reason: 'show-ref ' + (code ?? status),
+    })
+    expect(output).not.toContain('private')
+  }
+})

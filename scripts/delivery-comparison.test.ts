@@ -44,6 +44,7 @@ function compare(data: object) {
   return JSON.parse(
     execFileSync(process.execPath, ['scripts/delivery-comparison.ts'], {
       input: JSON.stringify(data),
+      windowsHide: true,
       encoding: 'utf8',
     }),
   )
@@ -163,6 +164,7 @@ it('rejects incompatible exports without echoing private input', () => {
     process.execPath,
     ['scripts/delivery-comparison.ts'],
     {
+      windowsHide: true,
       encoding: 'utf8',
       input: JSON.stringify({
         ...input,

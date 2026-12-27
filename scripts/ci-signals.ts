@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process'
+import { processFailure } from './process-failure.ts'
+import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { envWithoutHookGit } from './git-env.ts'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -78,12 +79,15 @@ function nextAction(pull: Pull, current: Check[], failed: boolean) {
 }
 
 function claim(pull: Pull, fixture: boolean) {
-  const common = execFileSync('git', ['rev-parse', '--git-common-dir'], {
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const result = spawnSync('git', ['rev-parse', '--git-common-dir'], {
+    stdio: ['ignore', 'pipe', 'ignore'],
     encoding: 'utf8',
     windowsHide: true,
     env: envWithoutHookGit(),
-  }).trim()
+  })
+  if (result.error || result.status !== 0)
+    throw new SignalError('git-read', processFailure(result))
+  const common = result.stdout.trim()
   const folder = join(common, fixture ? 'ci-signals-fixture' : 'ci-signals')
   mkdirSync(folder, { recursive: true })
   try {
@@ -151,24 +155,33 @@ function summarize({ pull, checks }: Snapshot, now: number, fixture: boolean) {
   }
 }
 
-class SignalError extends Error {}
+class SignalError extends Error {
+  code?: string | number
+  constructor(reason: string, code?: string | number) {
+    super(reason)
+    this.code = code
+  }
+}
 
 function github<T>(args: string[]): T {
-  try {
-    return JSON.parse(
-      execFileSync('gh', args, {
-        encoding: 'utf8',
-        timeout: 15000,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      }),
-    )
-  } catch (error) {
+  const result = spawnSync('gh', args, {
+    encoding: 'utf8',
+    timeout: 15000,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })
+  if (result.error || result.status !== 0) {
+    const code = processFailure(result)
     throw new SignalError(
-      (error as NodeJS.ErrnoException).code === 'ETIMEDOUT'
-        ? 'github-timeout'
-        : 'github-read',
+      code === 'ETIMEDOUT' ? 'github-timeout' : 'github-read',
+      code,
     )
+  }
+  try {
+    return JSON.parse(result.stdout)
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    throw new SignalError('github-invalid-json')
   }
 }
 
@@ -242,6 +255,12 @@ try {
       : error instanceof SyntaxError || error instanceof TypeError
         ? 'invalid-input'
         : 'storage'
-  console.error(JSON.stringify({ version: 1, error: reason }))
+  console.error(
+    JSON.stringify({
+      version: 1,
+      error: reason,
+      code: error instanceof SignalError ? error.code : undefined,
+    }),
+  )
   process.exitCode = 1
 }
