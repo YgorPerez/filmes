@@ -77,6 +77,11 @@ const REPO = resolve(import.meta.dirname, '../..')
 
 export type Env = Record<string, string | undefined>
 
+/** The line of `GITHUB_OUTPUT` with why a job stopped, for the issue
+ * (`.github/scripts/weekly-issue.ts`): the sentences of the public log. */
+export const stoppedOutput = (reasons: readonly string[]) =>
+  `stopped=${JSON.stringify(reasons)}\n`
+
 /** What a command gave back. */
 type Ran = { status: number | null; stdout: string; stderr: string }
 
@@ -362,6 +367,8 @@ type Weekly = {
   summarize: (text: string) => void
   /** Leaves the plan for the job that publishes. */
   handOver: (plan: WeeklyPlan) => void
+  /** Leaves why it stopped for the job that opens the issue. */
+  stopped: (problems: readonly string[]) => void
   peaks: () => Peaks
   paths?: VpsPaths
 }
@@ -668,6 +675,7 @@ export function runWeekly(weekly: Weekly): boolean {
     ]
   }
   for (const problem of problems) weekly.say(`Stopped. ${problem}`)
+  if (problems.length > 0) weekly.stopped(problems)
   weekly.summarize(
     reportOf(report, problems, weekly.peaks(), publishes(weekly.env)),
   )
@@ -770,6 +778,8 @@ function main() {
       summarize: (text) => appendFileSync(GITHUB_STEP_SUMMARY, text),
       handOver: (plan) =>
         appendFileSync(GITHUB_OUTPUT, `plan=${JSON.stringify(plan)}\n`),
+      stopped: (problems) =>
+        appendFileSync(GITHUB_OUTPUT, stoppedOutput(problems)),
       peaks: () => peaksOf(readFileSync(log, 'utf8'), start.disk),
     })
     if (!passed) process.exitCode = 1

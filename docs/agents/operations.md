@@ -68,6 +68,8 @@ Quando o `publish` para:
 - **o manifesto não entra no `master`:** o banco novo fica no ar. Rode de novo o job que falhou (`gh run rerun <id> --failed`), que só põe o manifesto. O log tem o manifesto, para o commit à mão;
 - **um deploy tomou a vez enquanto ele esperava:** o Actions o cancela, e nada mudou. Rode de novo o job do mesmo jeito.
 
+Uma execução que devia publicar e não publicou abre uma issue com o label `weekly-catalog`, ou comenta na que está aberta, com a etapa, o motivo e o link; a próxima que publicar a fecha (`.github/scripts/weekly-issue.ts`, #4081). Uma execução cancelada conta como falha. O ensaio não abre nem fecha nada.
+
 O commit do manifesto sai com o token do job, e por isso não inicia nenhum workflow: nem deploy, nem testes. O próximo push publica como sempre. Como esse commit não tem imagem na VPS, um `db:publish --build` com ele no `HEAD` pede `--sha` com o commit da imagem no ar.
 
 O envio é lento de propósito: no fim de um envio de 590 MB, o site parou por uns 10 segundos. O rsync tem limite de 8 MB/s, e ele e a conferência do SHA-256 na VPS só usam a CPU e o disco que sobram.

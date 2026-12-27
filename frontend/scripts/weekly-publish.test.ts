@@ -107,6 +107,7 @@ async function publishing(asked: Asked = {}, vps = aReadyVps()) {
   }
 
   let summary = ''
+  let reasons: readonly string[] = []
   const passed = await publishWeekly({
     env: {
       VPS_HOST: 'vps.example',
@@ -141,9 +142,15 @@ async function publishing(asked: Asked = {}, vps = aReadyVps()) {
     summarize: (text) => {
       summary = text
     },
+    stopped: (found) => {
+      reasons = found
+    },
     paths: vps.paths,
   })
   const log = said.join('\n')
+  // The issue says only what the public log said.
+  for (const reason of reasons) expect(log).toContain(reason)
+  expect(reasons.length > 0).toBe(!passed)
   expect(`${log}${summary}`).not.toMatch(
     /vps\.example|gh-token|vps-key|the log of/,
   )
@@ -151,6 +158,7 @@ async function publishing(asked: Asked = {}, vps = aReadyVps()) {
     passed,
     log,
     summary,
+    reasons,
     visits,
     commits,
     waited,
@@ -215,6 +223,10 @@ describe.skipIf(NO_BASH)('the publication of the weekly update', () => {
     expect(run.summary).toContain(
       'Open real pages: /filme/tt0111161 took more than 8 s.',
     )
+    expect(run.reasons).toEqual([
+      'Open real pages: /filme/tt0111161 took more than 8 s.',
+      'The site went back to the database v2.',
+    ])
     expect(run.summary).toContain('The site went back to the database v2.')
     expect(run.live).toBe('v2')
     expect(run.opens).toBe('FILMES_DATABASE=/data/db/v2.sqlite')

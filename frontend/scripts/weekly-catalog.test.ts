@@ -129,6 +129,7 @@ function dryRun(asked: Asked = {}) {
   const calls: { line: string; env: Record<string, string | undefined> }[] = []
 
   const publishes = asked.env?.['PUBLISH'] === 'true'
+  const reasons: string[] = []
   /** What the VPS was asked to change, in order. */
   const onVps: string[] = []
   const vps: Vps = {
@@ -228,9 +229,13 @@ function dryRun(asked: Asked = {}) {
       summary = text
     },
     handOver: (plan) => plans.push(plan),
+    stopped: (problems) => reasons.push(...problems),
     peaks: () => ({ memory: 4 * 1024 ** 3, disk: 9 * 1024 ** 3 }),
   })
   const log = said.join('\n')
+  // The issue says only what the public log said.
+  for (const reason of reasons) expect(log).toContain(`Stopped. ${reason}`)
+  expect(reasons.length > 0).toBe(!passed)
   const all = `${log}\n${summary}`
   return { passed, log, summary, calls, all, onVps, plans }
 }
@@ -560,6 +565,20 @@ describe('the workflow', () => {
   it('never names the secret of the port, whose digits would vanish from every number', () => {
     const text = readFileSync(join(folder, 'weekly-catalog.yml'), 'utf8')
     expect(text).not.toContain('secrets.VPS_PORT')
+  })
+
+  it('opens the issue after both jobs, whatever happened to them, and never on a dry run', () => {
+    const issue = own.jobs['issue']!
+    expect(issue.needs).toEqual(['build', 'publish'])
+    expect(issue.if).toBe(
+      "always() && (github.event_name == 'schedule' || !inputs.dry_run)",
+    )
+    expect(issue.permissions).toEqual({ contents: 'read', issues: 'write' })
+    // The reasons it reads are outputs the two jobs have.
+    for (const job of ['build', 'publish'])
+      expect(own.jobs[job]!.outputs.stopped).toBe(
+        `\${{ steps.${job}.outputs.stopped }}`,
+      )
   })
 
   it('keeps nothing in an artifact or a cache', () => {
