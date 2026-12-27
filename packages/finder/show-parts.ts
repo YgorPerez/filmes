@@ -20,6 +20,13 @@ export type Part = {
   readonly rating: { readonly value: number; readonly date: string } | null
 }
 
+/** The server's answer for the web and the app, including a partial read. */
+export type ShowPartsView = {
+  readonly show: string
+  readonly parts: readonly Part[]
+  readonly sourceFailed?: true
+}
+
 export const PART_WORDS = {
   title: 'Partes',
   go: 'Ver os episódios',

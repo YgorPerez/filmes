@@ -12,6 +12,7 @@ import {
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { makeAnime } from '../../../packages/engine/test/make-anime.ts'
+import { recordFailure } from '../../../packages/engine/test/sources/support.ts'
 import { pairedDevice, protectedPair } from '../../test/finder'
 import * as signing from './signing-key'
 
@@ -78,6 +79,27 @@ test('the app reads the parts the site has, and the absolute number of each Epis
   }
   const [plain] = await client.seasons(person, 'tt9050701')
   expect(plain?.episodes[0]).not.toHaveProperty('absolute')
+})
+
+test('the app identifies the show and keeps its parts when TMDB fails', async () => {
+  const fixture = await animeIn(useFixture())
+  recordFailure(fixture.vars.FILMES_GRAVACOES, 'tmdb', `find-${TITAN}-pt-BR`, {
+    motivo: 'HTTP 503',
+  })
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const response = await api('titulo', deviceToken, {
+    person,
+    film: TITAN,
+    part: 'parts',
+  })
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({
+    show: TITAN,
+    sourceFailed: true,
+    parts: expect.arrayContaining([
+      expect.objectContaining({ label: 'Temporada 3, parte 2' }),
+    ]),
+  })
 })
 
 test('a part is marked once, ends a Pausado, and its undo takes out only what it marked', async () => {
