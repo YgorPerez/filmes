@@ -84,9 +84,8 @@ export const Abas: StoryObj<typeof FilmScreen> = {
 
 const ABOUT: TitlePage['about'] = { imdbUrl: FILM_PAGE.imdbUrl }
 
-/** When it opens (#3812): Brazil's dates in the header, the first ones of
- * the other countries in a rail, and all of them in the sheet, by type and
- * date or by country. */
+/** When it opens (#3812): Brazil's dates in the header, and in the timeline
+ * among the other countries' (#4522). */
 export const Estreias: StoryObj<typeof FilmScreen> = {
   args: {
     view: {
@@ -103,30 +102,20 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
     await expect(canvas.getByText(/^No Brasil: 14 jun 2012/)).toBeVisible()
     const section = canvas.getByRole('region', { name: RELEASES.title })
     section.scrollIntoView()
-    await within(section).findByText('Pré-estreia: 20 abr 2012 · TP')
-    await expect(within(section).queryByText('Brasil')).toBeNull()
+    await userEvent.click(
+      await within(section).findByRole('button', { name: /^14 jun 2012/ }),
+    )
+    await expect(
+      within(section).getByText('Bósnia e Herzegovina'),
+    ).toBeVisible()
     await userEvent.click(
       canvas.getByRole('button', { name: PREVIEW.allOf(RELEASES.title) }),
     )
     const sheet = within(
       await screen.findByRole('dialog', { name: RELEASES.title }),
     )
-    await expect(await sheet.findByText('Pré-estreia')).toBeVisible()
-    const byDate = await sheet.findByRole('radio', { name: 'Por data' })
-    await expect(byDate).toBeChecked()
-    // The arrows move between the two, as a screen reader says.
-    byDate.focus()
-    await userEvent.keyboard('{ArrowRight}')
-    await expect(sheet.getByRole('radio', { name: 'Por país' })).toBeChecked()
-    await expect(sheet.queryByText('Pré-estreia')).toBeNull()
-    await expect(sheet.getByText('Limitada: 1 jun 2012 · PG-13')).toBeVisible()
-    const first = sheet.getByText('África do Sul')
-    await expect(
-      first.compareDocumentPosition(sheet.getByText('Alemanha')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    await userEvent.click(byDate)
-    await expect(sheet.getByText('Pré-estreia')).toBeVisible()
+    await userEvent.click(sheet.getByRole('button', { name: /^França/ }))
+    await expect(sheet.getByText('20 abr 2012: Pré-estreia · TP')).toBeVisible()
   },
 }
 

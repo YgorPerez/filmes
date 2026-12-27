@@ -540,26 +540,15 @@ const whole = async (play: Play, title: string) => {
     )
 }
 
-/** Estreias em outros países (#3812): the first ones, and all of them by type
- * and date, or by country. */
+/** Estreias em outros países (#3812), as a timeline (#4522). */
 export const PhoneEstreias = {
   ...phone,
   render: () => <Filme television={false} />,
   play: async (play: Play) => {
     await section(play, FOREIGN)
     await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
-    await play.canvas.findByText('Pré-estreia: 20 abr 2012 · TP')
-    const said = await whole(play, FOREIGN)
-    const says = (words: string) => {
-      if (!said(words)) throw new Error('No ' + words)
-    }
-    says('Pré-estreia')
-    const pick = (name: string) => find('[role=radio]', name)
-    if ((await pick('Por data')).getAttribute('aria-checked') !== 'true')
-      throw new Error('Not by date')
-    await play.userEvent.click((await pick('Por país')) as HTMLElement)
-    await settles(() => says('Limitada: 1 jun 2012 · PG-13'))
-    if (said('Pré-estreia')) throw new Error('Still by type of release')
+    await play.userEvent.click(await play.canvas.findByText('20 abr 2012'))
+    await play.canvas.findByText('Pré-estreia · TP')
   },
 }
 
@@ -682,7 +671,7 @@ export const PhoneEstreiasFailed = {
     await section(play, FOREIGN)
     await play.canvas.findByText('Não deu para carregar as estreias.')
     await play.userEvent.click(button(PREVIEW.again))
-    await play.canvas.findByText('Pré-estreia: 20 abr 2012 · TP')
+    await play.canvas.findByText('20 abr 2012')
   },
 }
 
@@ -749,7 +738,7 @@ export const TVOrdem = {
   play: (play: Play) =>
     inOrder(
       play,
-      ORDER.filter((title) => ![VIDEOS, FOREIGN, NAMES].includes(title)),
+      ORDER.filter((title) => ![VIDEOS, NAMES].includes(title)),
     ),
 }
 
@@ -972,10 +961,10 @@ export const TV = {
       throw new Error('The remote stops on the poster')
     titleOnScreen(play.canvasElement, FILM.synopsis!)
     readable(play.canvasElement)
-    // Brazil's dates alone (#3812).
     await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
-    if (play.canvas.queryByText(FOREIGN) || play.canvas.queryByText(NAMES))
-      throw new Error('The TV lists the other countries')
+    await play.canvas.findByText(FOREIGN)
+    if (play.canvas.queryByText(NAMES))
+      throw new Error('The TV lists the other titles')
     // Not yet: #4521.
     if (play.canvas.queryByText(VIDEOS))
       throw new Error('The TV lists the videos')
