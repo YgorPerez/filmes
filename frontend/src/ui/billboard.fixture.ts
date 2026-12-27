@@ -357,6 +357,7 @@ const longFilm = (title: string, i: number): Billboard['films'][number] => {
             against: false,
           },
         ],
+    ...(none ? {} : { rowLine: { section: 0, list: 0 } }),
     withoutFact: none ? ['bruno', 'iara'] : both ? [] : ['iara'],
     predictedRatings:
       i % 4 === 2
