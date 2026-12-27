@@ -74,7 +74,7 @@ const PARTS = {
     'setScreen',
     'width',
   ],
-  /** The page of a studio, a country or a language, on the phone. */
+  /** The page of a studio, a country or a language. */
   facet: [
     'back',
     'choosePosters',
