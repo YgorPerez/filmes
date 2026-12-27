@@ -391,11 +391,17 @@ describe('what stops it', () => {
 })
 
 describe.skipIf(NO_BASH)('what is live on the VPS', () => {
-  it('comes from the live image and database, only read', () => {
-    const { database } = useFixture()
+  /** A fake VPS with the app live, and no database yet. */
+  const aVps = () => {
     const vps = fakeVps()
     mkdirSync(join(vps.paths.data, 'db'), { recursive: true })
     vps.seedLiveImage()
+    return vps
+  }
+
+  it('comes from the live image and database, only read', () => {
+    const { database } = useFixture()
+    const vps = aVps()
     writeFileSync(join(vps.paths.folder, 'db-live'), 'v1\n')
     const file = join(vps.paths.data, 'db', 'v1.sqlite')
     writeFileSync(file, readFileSync(database))
@@ -411,8 +417,7 @@ describe.skipIf(NO_BASH)('what is live on the VPS', () => {
   })
 
   it('fails with no live database', () => {
-    const vps = fakeVps()
-    vps.seedLiveImage()
+    const vps = aVps()
     expect(() => vps.vps.run(liveProbe(vps.paths))).toThrow(
       'No app or no database is live',
     )
