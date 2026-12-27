@@ -1,7 +1,6 @@
-import { withOwnSignIn } from '#/content/own-sign-in'
 import { isTvCode } from '@filmes/finder/tv-code'
 import { createFileRoute } from '@tanstack/react-router'
-import { readHouseholdsList } from '#/content/household-collection'
+import { readTvHouseholds } from '#/content/household-collection'
 import { sessionLinkHeaders } from '#/content/paths'
 import { TvPairingScreen } from '#/ui/household'
 import { pendingShape } from '#/ui/page-pending'
@@ -23,8 +22,7 @@ export const Route = createFileRoute('/_owner/tv')({
         ? erro
         : undefined,
   }),
-  loader: ({ context }) =>
-    withOwnSignIn(context.owner, () => readHouseholdsList()),
+  loader: () => readTvHouseholds(),
   headers: () => sessionLinkHeaders,
   component: TvPage,
   pendingComponent: pendingShape('person'),
@@ -35,6 +33,7 @@ function TvPage() {
   return (
     <TvPairingScreen
       households={Route.useLoaderData()}
+      inCasa={Route.useRouteContext().owner.casa !== undefined}
       phone={celular === 'sim'}
       code={codigo ?? ''}
       error={erro}

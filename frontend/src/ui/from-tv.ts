@@ -14,6 +14,23 @@ type Coming = {
 }
 let coming: Coming | undefined
 
+/** The players of the page's episodes, open or closed, by the episode: one
+ * already there takes no new tap to come back. */
+const players = new Map<string, () => void>()
+
+export function takesEpisode(episode: string, play: () => void) {
+  players.set(episode, play)
+  return () => {
+    if (players.get(episode) === play) players.delete(episode)
+  }
+}
+/** Plays the episode in the player it has. False when it has none. */
+export function playEpisode(episode: string) {
+  const play = players.get(episode)
+  play?.()
+  return play !== undefined
+}
+
 /** How long the title's page has to open. */
 const PAGE_MS = 30_000
 

@@ -50,13 +50,21 @@ import { RowArrow } from './ds/row-arrow'
 import tmdbLogo from './tmdb-logo.svg?url'
 import type { ReactNode } from 'react'
 
-export function HouseholdLoginForm({ household }: { household?: string }) {
+/** `back`: the TV's page she came from; the server takes no other (#4068). */
+export function HouseholdLoginForm({
+  household,
+  back,
+}: {
+  household?: string
+  back?: string
+}) {
   return (
     <form
       method="post"
       action={household ? '/api/casa/salvar' : '/api/casa/entrar'}
     >
       {household && <input type="hidden" name="casa" value={household} />}
+      {back && <input type="hidden" name="voltar" value={back} />}
       <HouseholdSignIn
         setting={!!household}
         field={(name, label) => (
@@ -241,7 +249,9 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
               {googleButtonLabel(refusal)}
             </a>
             <a
-              href="/perfis"
+              href={
+                back ? `/perfis?voltar=${encodeURIComponent(back)}` : '/perfis'
+              }
               data-reload
               className={buttonClass({ variant: 'secondary' })}
             >
@@ -660,7 +670,7 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   Metacritic: 'O Metascore, pelo OMDb, na linha do filme.',
   'Does the Dog Die': 'Os avisos de conteúdo ("um cachorro morre").',
   Trakt:
-    'O histórico, as notas e a lista para ver que cada Pessoa importa. Quem conecta a conta recebe lá o que viu e a nota que deu.',
+    'O histórico, as notas e a lista para ver que cada Pessoa importa. Quem conecta a conta recebe lá o que viu e a nota que deu. E as resenhas de fora, na página do título.',
   Letterboxd:
     'O histórico, as notas e a lista para ver do export que cada Pessoa baixa.',
   Simkl:
@@ -677,6 +687,8 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
     'A tradução da legenda em inglês, com a chave da Casa, quando nenhuma fonte tem legenda no idioma do perfil.',
   IntroDB:
     'Onde começam o resumo, a abertura e os créditos de cada episódio, para os botões de pular.',
+  'The Guardian':
+    'As manchetes sobre um filme, em Notícias, na página dele. Ficam em inglês, como vieram.',
 }
 
 // `/creditos` (#292): every source Finder reads, linked, with what it gives (`CREDIT_USES`) and the notice its terms

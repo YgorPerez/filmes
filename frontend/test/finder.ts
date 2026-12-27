@@ -37,6 +37,7 @@ import * as owners from '#/platform/owners'
 import {
   serveHouseholdLogin,
   tvAction,
+  tvConfirmAction,
   tvPairing,
   tvRequest,
 } from '#/platform/households'
@@ -194,17 +195,19 @@ export function tvPairingSetup(
     user: typeof tvOwner | null = tvOwner,
     from = tvOrigin,
     device?: string,
-  ) =>
-    tvAction(
-      {
-        headers: new Headers({ origin: from }),
-        data: { code, household: tvCasa, ...(device && { device }) },
-      },
-      user,
-      tvOrigin,
-      engine,
-      pairing,
-    )
+  ) => {
+    const headers = new Headers({ origin: from })
+    const data = { household: tvCasa }
+    return device
+      ? tvAction({ headers, data: { ...data, device } }, user, tvOrigin, engine)
+      : tvConfirmAction(
+          { headers, data: { ...data, code } },
+          user,
+          tvOrigin,
+          engine,
+          pairing,
+        )
+  }
   return {
     engine,
     api,

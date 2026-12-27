@@ -1,5 +1,6 @@
 import { LIVE_CLOSE } from '@filmes/finder/live'
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
+import { serveWebTv } from '#/platform/web-tv'
 import { accessChanged } from './access-changes'
 
 // The live connections over a stand-in of the app (#3035): what the e2e
@@ -16,6 +17,9 @@ let unanswered: number
 let removed: boolean
 /** The site's login, which a sign-out ends. */
 let signedIn: boolean
+
+const SITE = 'http://finder.test'
+const PAGE_TOKEN = 'casa-do-bruno.' + 'a'.repeat(43)
 
 vi.mock('nitro/app', () => ({
   serverFetch: (path: string, init: { headers: object; body?: string }) => {
@@ -34,34 +38,53 @@ vi.mock('nitro/app', () => ({
     }
     if (path === '/api/tv/controle') {
       const { person } = JSON.parse(init.body!) as { person: string }
-      const id = new Headers(init.headers as HeadersInit).get('cookie')
+      const headers = new Headers(init.headers as HeadersInit)
+      const id = headers.get('cookie')
       return Promise.resolve(
-        signedIn && members.includes(person)
+        signedIn &&
+          members.includes(person) &&
+          // As the site refuses a page drawn for another profile (#4068).
+          headers.get('x-finder-profile') === person
           ? Response.json({ id })
           : new Response(null, { status: 403 }),
       )
     }
-    if (removed) return Promise.resolve(new Response(null, { status: 401 }))
-    const { remember, forget } = JSON.parse(init.body!) as {
-      remember?: { phone: string; person: string }
-      forget?: string
-    }
-    if (remember) {
-      const { phone: id, person } = remember
-      remotes = [...remotes, { id, name: 'Celular de ' + person, person }]
-    }
-    remotes = remotes.filter((r) => r.id !== forget)
+    const asked = new Request(SITE + path, init as RequestInit)
+    // The step that turns the TV page's cookie into its grant is the real one.
+    if (asked.headers.has('x-finder-device'))
+      return serveWebTv(asked, 'controles', SITE, (inside) =>
+        Promise.resolve(
+          inside.headers.get('authorization') === 'Bearer ' + PAGE_TOKEN
+            ? controls(init.body!)
+            : new Response(null, { status: 401 }),
+        ),
+      )
     return Promise.resolve(
-      Response.json({
-        id: 'tv-da-sala',
-        household,
-        deviceName: 'TV da sala',
-        members,
-        remotes,
-      }),
+      asked.headers.has('authorization')
+        ? controls(init.body!)
+        : new Response(null, { status: 401 }),
     )
   },
 }))
+function controls(body: string) {
+  if (removed) return new Response(null, { status: 401 })
+  const { remember, forget } = JSON.parse(body) as {
+    remember?: { phone: string; person: string }
+    forget?: string
+  }
+  if (remember) {
+    const { phone: id, person } = remember
+    remotes = [...remotes, { id, name: 'Celular de ' + person, person }]
+  }
+  remotes = remotes.filter((r) => r.id !== forget)
+  return Response.json({
+    id: 'tv-da-sala',
+    household,
+    deviceName: 'TV da sala',
+    members,
+    remotes,
+  })
+}
 
 type Said = Record<string, unknown> & { type: string }
 type Peer = {
@@ -157,6 +180,27 @@ test('an app that cannot answer tells the device to try again, not that it was r
   down = true
   tv.say({ type: 'idle' })
   expect(await tv.closed()).toBe(LIVE_CLOSE.again)
+})
+
+test('a phone hears beside its TVs that the site casts, only from one with a receiver (#4030)', async () => {
+  const watch = { type: 'watch', household, person: 'iara' }
+  const before = connect('celular')
+  before.say(watch)
+  expect(await before.next('tvs')).toEqual({ type: 'tvs', tvs: [] })
+  before.leave()
+  vi.stubEnv('FILMES_CAST_RECEIVER', '0A1B2C3D')
+  try {
+    const phone = connect('celular')
+    phone.say(watch)
+    expect(await phone.next('tvs')).toEqual({
+      type: 'tvs',
+      tvs: [],
+      cast: true,
+    })
+    phone.leave()
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
 
 test('a code whose connection could not be saved still works', async () => {
@@ -839,6 +883,43 @@ test('the place goes with a title, a start and a replacement, and only as a time
   tv.leave()
 })
 
+test('a report that crosses a press leaves it good, and one press spends every report (#4138)', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  const heard = async (sample: number, more = {}) => {
+    tv.say({ ...reported, sample, ...more })
+    for (;;) {
+      const state = await phone.next('state')
+      if (state.sample === sample) return state.nonce
+    }
+  }
+  // She presses on the first, and the TV has said the second already.
+  const first = await heard(1)
+  const second = await heard(2)
+  phone.say({ type: 'pause', nonce: first })
+  expect(await tv.next('pause')).toEqual({
+    type: 'pause',
+    generation: 1,
+    sample: 2,
+  })
+  // The second is spent too, and the third while the server checks her press.
+  phone.say({ type: 'pause', nonce: second })
+  const third = await heard(3)
+  phone.say({ type: 'play', nonce: third })
+  tv.say({ ...reported, sample: 4 })
+  expect(await tv.next('play')).toMatchObject({ generation: 1 })
+  expect(tv.heard().filter((type) => type === 'pause')).toHaveLength(1)
+  // Of another title, it is not what she saw.
+  const stale = await heard(5)
+  const next = await heard(1, { generation: 2, film: 'tt9000102' })
+  phone.say({ type: 'pause', nonce: stale })
+  phone.say({ type: 'seek', position: 9000, nonce: next })
+  expect(await tv.next('seek')).toMatchObject({ generation: 2, sample: 1 })
+  expect(tv.heard().filter((type) => type === 'pause')).toHaveLength(1)
+  phone.leave()
+  tv.leave()
+})
+
 test('Ver aqui: the TV hears whose picture is on, and its answer goes to that remote alone', async () => {
   const { tv, phone } = await controlled(['here'])
   tv.say({ type: 'viewing', attendees: ['bruno', 'iara'] })
@@ -922,4 +1003,88 @@ test('a TV from before Ver aqui hears nothing of it, and its remote no word of w
   expect(tv.heard()).not.toContain('here')
   phone.leave()
   tv.leave()
+})
+
+const TV_COOKIE = 'local-tv=' + PAGE_TOKEN
+/** The page of a TV's browser: a socket whose handshake sets no header. */
+const tvPage = (headers: Record<string, string> = {}) =>
+  connection({ cookie: TV_COOKIE, origin: SITE, ...headers })
+
+test("the page of a TV's browser opens with its cookie, and shows the QR it is given", async () => {
+  const page = tvPage()
+  page.say({ type: 'open', household, accepts: [] })
+  expect(await page.next('opened')).toMatchObject({ id: 'tv-da-sala' })
+  page.say({ type: 'invite' })
+  const { code, qrSvg } = await page.next('invite')
+  expect(qrSvg).toContain('<svg')
+  const phone = connect('celular')
+  phone.say(claim(code))
+  expect(await phone.next('connected')).toMatchObject({ tv: 'tv-da-sala' })
+  expect(await page.next('claimed')).toMatchObject({ code })
+  // Disconnected on the site, with nothing being said.
+  removed = true
+  accessChanged(household)
+  expect(await page.closed()).toBe(LIVE_CLOSE.revoked)
+  phone.leave()
+})
+
+test('a socket from another origin, or that says none, opens no TV with the cookie', async () => {
+  for (const origin of [
+    'https://other.example',
+    // Same-site, so the browser sends the cookie along.
+    'http://other.finder.test',
+    'null',
+    '',
+  ]) {
+    const page = connection({ cookie: TV_COOKIE, ...(origin && { origin }) })
+    page.say({ type: 'open', household })
+    expect([origin, await page.closed()]).toEqual([origin, LIVE_CLOSE.revoked])
+    expect(page.heard()).toEqual([])
+  }
+})
+
+test("the cookie opens a TV and nothing else: the site's remote on the same browser is as without it", async () => {
+  // Every other first word, from a browser with no login.
+  for (const word of [
+    { type: 'watch', person: 'iara' },
+    { type: 'claim', person: 'iara', code: 'ABCDEFGH' },
+    { type: 'list', person: 'iara' },
+    { type: 'host', attendees: ['iara'] },
+  ]) {
+    signedIn = false
+    const page = tvPage()
+    page.say({ household, ...word })
+    expect([word.type, await page.closed()]).toEqual([
+      word.type,
+      LIVE_CLOSE.revoked,
+    ])
+  }
+  // Signed in, it is a remote: of its login, and not of the TV's grant.
+  signedIn = true
+  const tv = await openTv()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const login = 'local-session=vera; ' + TV_COOKIE
+  const remote = tvPage({ cookie: login })
+  remote.say(claim(code))
+  expect(await remote.next('connected')).toMatchObject({ tv: 'tv-da-sala' })
+  expect((await tv.next('remotes')).remotes).toMatchObject([{ id: login }])
+  // And a login opens no TV.
+  const site = browser('local-session=vera')
+  site.say({ type: 'open', household })
+  expect(await site.closed()).toBe(LIVE_CLOSE.revoked)
+  tv.leave()
+  remote.leave()
+})
+
+test('the page open twice keeps the newer one, and tells the other why', async () => {
+  const first = tvPage()
+  first.say({ type: 'open', household })
+  await first.next('opened')
+  const second = tvPage()
+  second.say({ type: 'open', household })
+  await second.next('opened')
+  // As revoked it would come back, and the two would take turns.
+  expect(await first.closed()).toBe(LIVE_CLOSE.taken)
+  second.leave()
 })

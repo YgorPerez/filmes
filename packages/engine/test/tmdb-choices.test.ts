@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
+  browseCount,
   exportMyData,
   makeEngine,
   namePage,
@@ -32,6 +33,7 @@ import {
   type Tmdb,
   useCredits,
   useTmdb,
+  wikidataSays,
 } from './tmdb-support.ts'
 
 const idsOf = (films: ReadonlyArray<{ id: string }>) =>
@@ -205,6 +207,54 @@ describe('in the Recomendação', () => {
   })
 })
 
+describe("a studio of the Catálogo, with TMDB's credits (#4149)", () => {
+  /** Estúdio Aurora, whom Wikidata credits on no film of these. */
+  const AURORA = 'Q9055807'
+  const isNine = (tmdb: Tmdb) => wikidataSays(tmdb, `company,950,${AURORA}`)
+  const session = async (tmdb: Tmdb, more: object) =>
+    tmdb.ok(recommendSession({ attendees: ['teo'], ...more }), asTeo)
+
+  test('a Sessão by it has the titles of its page, and the count before it says as many', async () => {
+    const tmdb = await useCredits()
+    await isNine(tmdb)
+    const filters = { include: { studios: [AURORA] } }
+
+    const opened = await session(tmdb, { filters })
+    const redone = await session(tmdb, { session: opened.session.id })
+    const { total } = await tmdb.ok(
+      browseCount({ ...filters, candidates: true }),
+    )
+
+    expect(idsOf(opened.films)).toEqual(NINES)
+    expect(idsOf(redone.films)).toEqual(NINES)
+    expect(total).toBe(NINES.length)
+  })
+
+  test('a film kept by a refazer stays when only TMDB credits the excluded studio on it', async () => {
+    const tmdb = await useCredits()
+    const opened = await session(tmdb, {
+      count: 60,
+      filters: { exclude: { studios: [AURORA] } },
+    })
+    // The two per director leave one of the studio's.
+    const shown = idsOf(opened.films).find((id) => NINES.includes(id))!
+    await isNine(tmdb)
+    const redo = async (more: object) =>
+      idsOf(
+        (
+          await session(tmdb, {
+            session: opened.session.id,
+            count: 60,
+            ...more,
+          })
+        ).films,
+      )
+
+    expect(await redo({ keep: [shown] })).toContain(shown)
+    expect(await redo({})).not.toContain(shown)
+  })
+})
+
 describe('someone of a Lançamento', () => {
   test('is found, and is in the filter, as soon as the title comes in', async () => {
     const tmdb = useTmdb()
@@ -219,6 +269,74 @@ describe('someone of a Lançamento', () => {
       GUARDIOES,
     ])
   })
+})
+
+/** Whom Wikidata has only as an editor. */
+const EDITOR = 'Q9381111'
+/** TMDB's 900 is `item`: the cast of one film and the editor of another. */
+const credit = async (tmdb: Tmdb, item: string) => {
+  await tmdb.rebuildWith(
+    'creditos_tmdb',
+    'filme_id,tipo,tmdb_id,papel,nome,fonte,data',
+    'tt9000201,person,900,cast,Nilo Faria,TMDB,2026-11-20',
+    'tt9000202,person,900,editor,Nilo Faria,TMDB,2026-11-20',
+  )
+  await wikidataSays(tmdb, `person,900,${item}`)
+}
+const opens = async (tmdb: Tmdb, more: object) =>
+  tmdb.ok(recommendSession({ attendees: ['teo'], count: 60, ...more }), asTeo)
+
+test("a Sessão with a person of the Catálogo has TMDB's credits in the roles that count, and the count before it says as many (#4227)", async () => {
+  const tmdb = useTmdb()
+  await credit(tmdb, HELENA)
+  const filters = { include: { people: [HELENA] } }
+
+  const opened = await opens(tmdb, { withPeople: [HELENA] })
+  const redone = await opens(tmdb, { session: opened.session.id })
+  const filtered = await opens(tmdb, { filters })
+  const { total } = await tmdb.ok(browseCount({ ...filters, candidates: true }))
+
+  expect(idsOf(opened.films)).toContain('tt9000201')
+  expect(idsOf(opened.films)).not.toContain('tt9000202')
+  expect(idsOf(redone.films)).toEqual(idsOf(opened.films))
+  expect(idsOf(filtered.films)).toEqual(idsOf(opened.films))
+  expect(total).toBe(opened.films.length)
+})
+
+test('someone only TMDB credits in one of those roles is taken, and with none is not (#4227)', async () => {
+  const tmdb = useTmdb()
+  await credit(tmdb, EDITOR)
+
+  expect(idsOf(await recommended(tmdb, { withPeople: [EDITOR] }))).toEqual([
+    'tt9000201',
+  ])
+  expect(await tmdb.ok(namePage({ id: EDITOR }))).toMatchObject({
+    withPeople: true,
+  })
+  const without = await useTmdb().run(
+    recommend({ attendees: ['teo'], withPeople: [EDITOR] }),
+    asTeo,
+  )
+  expect(without.output).toMatchObject({ error: { code: 'unknown_target' } })
+})
+
+test('a film kept by a refazer stays when only TMDB credits the excluded person on it (#4227)', async () => {
+  const tmdb = useTmdb()
+  const opened = await opens(tmdb, {
+    filters: { exclude: { people: [HELENA] } },
+  })
+  expect(idsOf(opened.films)).toContain('tt9000201')
+  await tmdb.rebuildWith(
+    'creditos_tmdb',
+    'filme_id,tipo,tmdb_id,papel,nome,fonte,data',
+    'tt9000201,person,900,cast,Nilo Faria,TMDB,2026-11-20',
+  )
+  await match(tmdb)
+  const redo = async (more: object) =>
+    idsOf((await opens(tmdb, { session: opened.session.id, ...more })).films)
+
+  expect(await redo({ keep: ['tt9000201'] })).toContain('tt9000201')
+  expect(await redo({})).not.toContain('tt9000201')
 })
 
 describe('her data', () => {

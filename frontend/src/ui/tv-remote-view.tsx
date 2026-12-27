@@ -32,9 +32,11 @@ import {
 } from '@filmes/finder/remote-control'
 import { connectCode, type RemoteLinkState } from '@filmes/finder/remote-link'
 import type { PanelAsk } from '@filmes/finder/remote-panels'
+import { TV_GUIDE, tvGuidePath } from '@filmes/finder/tv-guide'
 import { useRemoteFace } from '@filmes/finder/use-remote-face'
 import { useRemotePanel } from '@filmes/finder/use-remote-panel'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Alert } from './ds/notice'
@@ -63,6 +65,8 @@ export type TvRemoteViewProps = Pick<
   submit: () => void
   /** Presses a button of the TV's loading screen (#3999), by its words. */
   choose: (words: string) => void
+  /** Sends the title that did not open once more (#4174). */
+  again: (title: TvTitle) => void
   /** Takes one of the open TVs. */
   control: (id: string) => void
   /** Spends the code of a TV's Conectar celular. */
@@ -292,6 +296,12 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
         Você › Conectar celular na TV, escolha “Não consigo ler o QR” e digite
         aqui o código que aparece. A TV passa a lembrar deste navegador.
       </p>
+      <AppLink
+        href={tvGuidePath()}
+        className={cx(buttonClass({ variant: 'quiet' }), '-ml-2 self-start')}
+      >
+        {TV_GUIDE.open}
+      </AppLink>
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
@@ -451,13 +461,28 @@ function Keys({
 
 type Face = ReturnType<typeof useRemoteFace>
 
+/** The title that did not open there, and why. */
+function Failed({
+  failed,
+  again,
+}: Pick<Face, 'failed'> & Pick<TvRemoteViewProps, 'again'>) {
+  if (!failed) return null
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <Alert>{failed.why}</Alert>
+      <Button onClick={() => again(failed)}>Tentar de novo</Button>
+    </div>
+  )
+}
+
 /** What the TV takes now besides the keys: its field, and what it plays. */
 function Now({
   tv,
-  now: { note, field, playing, loading, waiting, idle, face },
+  now: { note, field, playing, loading, failed, waiting, idle, face },
   write,
   submit,
   choose,
+  again,
   ...props
 }: TvRemoteViewProps & {
   tv: NonNullable<TvRemoteViewProps['tv']>
@@ -498,6 +523,7 @@ function Now({
           </RemoteLoading>
         </Faces>
       )}
+      <Failed failed={failed} again={again} />
       {idle && (
         <p className="text-pretty text-fg-2">
           Use as setas para andar pela TV. Quando ela estiver num campo de

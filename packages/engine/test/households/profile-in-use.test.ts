@@ -29,6 +29,7 @@ import {
   orderHouseholdDebrid,
   pageSpeeds,
   pairTv,
+  playsThroughDebrid,
   personCreate,
   personDelete,
   personKeepers,
@@ -306,6 +307,16 @@ test('how a Casa is set up stays closed to who opened the profile and is not in 
   const byBruno = { borrowed: 'vera', openedBy: 'bruno' }
   expect(await refusals(vera, byBruno)).toEqual(all)
   expect(await refusals(casa, borrowed('vera'))).toEqual(all)
+  // Whether it plays is no setting to a browser of the Casa, where nobody
+  // signed in (#4068); to a Conta that is not in it, it is.
+  const playing = playsThroughDebrid('casa-da-vera')
+  expect(await f.ok(playing, {}, borrowed('vera'))).toBe(false)
+  expect((await errorOf(f.run(playing, {}, byBruno)))?.reason).toBe(
+    'borrowed_profile',
+  )
+  expect((await errorOf(f.run(playing, {}, borrowed('bruno'))))?.code).toBe(
+    'unknown_household',
+  )
   // What is on it is still hers to see and to change.
   const film = 'tt9000301'
   expect(await f.ok(readHousehold(vera), {}, byBruno)).toMatchObject({

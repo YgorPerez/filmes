@@ -8,6 +8,8 @@ export function useInSight(ask: (() => void) | undefined, ahead = '0px') {
     if (!node || !ask) return
     const observer = new IntersectionObserver(
       (entries) => {
+        // A busy page tells several changes in one call: the first may be from
+        // before it came on screen (#4139).
         if (entries.some((entry) => entry.isIntersecting)) ask()
       },
       { rootMargin: `${ahead} 0px` },
