@@ -1,6 +1,7 @@
-// "Vídeos" on the phone (#3838, #4520), as the site's: a rail of the title's
-// videos by their stills, the trailer first and largest. Each opens in YouTube.
-// The list, and with it the stills, is asked for once the section is near.
+// "Vídeos" on the phone (#3838, #4520) and the TV (#4521), as the site's: a rail
+// of the title's videos by their stills, the trailer first and largest. Each
+// opens in YouTube on the phone, and over the whole TV in a player of ours. The
+// list, and with it the stills, is asked for once the section is near.
 import { use, useState } from 'react'
 import { Linking, Text, useWindowDimensions, View } from 'react-native'
 import { reportFailure } from './failure-report'
@@ -18,60 +19,74 @@ import { useColors } from './palette'
 import { PlayGlyph } from './play-action'
 import { PreviewCard, PreviewSection } from './preview-section'
 import { toast } from './toast'
+import { TvVideoPlayer } from './tv-video-player'
 import { VideoStills } from './video-stills'
 
 export type OtherVideosClient = {
   otherVideos(person: string, film: string): Promise<readonly OtherVideo[]>
 }
 
-export const TitleVideos = ({
+export function TitleVideos({
   client,
   person,
   film,
   title,
   about: { trailer, otherVideos },
+  television,
 }: {
   client: OtherVideosClient
   person: string
   film: string
   title: string
   about: { readonly trailer?: string; readonly otherVideos?: true }
-}) => {
+  television: boolean
+}) {
   const { trailerWidth, ...card } = useVideoCard()
+  const [playing, play] = useState<PageVideo>()
   return (
-    <PreviewSection
-      name={`videos ${film}`}
-      words={OTHER_VIDEOS}
-      read={async () =>
-        titleVideos({
-          title,
-          trailer,
-          others: otherVideos ? await client.otherVideos(person, film) : [],
-        })
-      }
-      card={card}
-      television={false}
-    >
-      {(videos) =>
-        videos.map((video) => (
-          <PreviewCard
-            key={video.link}
-            {...(video.leads && { width: trailerWidth })}
-            accessibilityLabel={videoLabel(video)}
-            onPress={() =>
-              void Linking.openURL(video.link).catch((error: unknown) => {
-                toast('Não foi possível abrir o vídeo.')
-                reportFailure({ operation: 'action', error })
-              })
-            }
-          >
-            <VideoCard video={video} />
-          </PreviewCard>
-        ))
-      }
-    </PreviewSection>
+    <>
+      <PreviewSection
+        name={`videos ${film}`}
+        words={OTHER_VIDEOS}
+        read={async () =>
+          titleVideos({
+            title,
+            trailer,
+            others: otherVideos ? await client.otherVideos(person, film) : [],
+          })
+        }
+        card={card}
+        television={television}
+      >
+        {(videos) =>
+          videos.map((video) => (
+            <PreviewCard
+              key={video.link}
+              {...(video.leads && { width: trailerWidth })}
+              accessibilityLabel={videoLabel(video)}
+              onPress={() => (television ? play(video) : openInYouTube(video))}
+            >
+              <VideoCard video={video} />
+            </PreviewCard>
+          ))
+        }
+      </PreviewSection>
+      {playing && (
+        <TvVideoPlayer
+          video={playing}
+          film={film}
+          close={() => play(undefined)}
+        />
+      )}
+    </>
   )
 }
+
+const openInYouTube = ({ link }: PageVideo) =>
+  void Linking.openURL(link).catch((error: unknown) => {
+    toast('Não foi possível abrir o vídeo.')
+    reportFailure({ operation: 'action', error })
+  })
 
 /** The focus ring's room around a card. */
 const RING = 6

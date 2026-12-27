@@ -170,7 +170,8 @@ export function PreviewSection<T extends readonly unknown[]>({
   return (
     <View {...place} className="gap-3">
       <TVFocusGuideView
-        autoFocus
+        // With no "Ver tudo" to take the remote to, it would stop Down here.
+        autoFocus={!!list && !!sheet}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}
       >
         <View className="flex-1">

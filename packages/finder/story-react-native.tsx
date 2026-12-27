@@ -131,18 +131,21 @@ function useTextLayout(
 
 /** The TV's focus guide: on the web, focus moves by itself. It takes no
  * `className` on a device, so none here either (#2918). Where Up stops is in
- * the page, for a story to read (#3421). */
+ * the page, for a story to read (#3421), and so is a guide that takes the
+ * remote for what is in it: with nothing there it would keep it (#4521). */
 export function TVFocusGuideView({
+  autoFocus,
   trapFocusUp,
   trapFocusLeft: _left,
   trapFocusRight: _right,
   ...props
 }: ComponentProps<typeof View> & {
+  autoFocus?: boolean
   trapFocusUp?: boolean
   trapFocusLeft?: boolean
   trapFocusRight?: boolean
 }) {
-  const says = { dataSet: { trapUp: trapFocusUp } }
+  const says = { dataSet: { trapUp: trapFocusUp, guides: autoFocus } }
   return <View {...props} {...says} className={undefined} />
 }
 

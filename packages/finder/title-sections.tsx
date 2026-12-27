@@ -510,8 +510,13 @@ function AboutPart({
             <Text className={quiet}>{WATCH.unavailable}</Text>
           </Section>
         ))}
-      {!television && (page?.about.trailer || page?.about.otherVideos) && (
-        <TitleVideos {...reads} title={title} about={page.about} />
+      {(page?.about.trailer || page?.about.otherVideos) && (
+        <TitleVideos
+          {...reads}
+          title={title}
+          about={page.about}
+          television={television}
+        />
       )}
       {page && (
         <TitlePrizes
