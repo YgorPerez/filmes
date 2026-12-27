@@ -324,10 +324,11 @@ function Filters({
 }) {
   const { situacao, ordem, ...kinds } = fields
   return (
-    <View className="flex-row flex-wrap items-center gap-x-4 gap-y-2">
+    <View className="flex-row flex-wrap items-center gap-x-4 gap-y-3">
       <View
         accessibilityLabel={TO_WATCH.situation}
-        className="flex-row flex-wrap gap-2"
+        // Five of them take more than a line of a phone.
+        className="max-w-full flex-row flex-wrap gap-2"
       >
         {situationChoices(fields).map(({ key, label, on, next }) => (
           <Seat
@@ -342,7 +343,7 @@ function Filters({
           </Seat>
         ))}
       </View>
-      <View className="flex-row flex-wrap items-center gap-2">
+      <View className="max-w-full flex-row flex-wrap items-center gap-2">
         <KindSeats
           kinds={kinds}
           held={TO_WATCH_KINDS}
@@ -363,11 +364,14 @@ function Filters({
 /** No title: how one gets here, or the way out of the filters. */
 function Nothing({
   filtered,
+  aside,
   preferred,
   explore,
   clear,
 }: {
   filtered: boolean
+  /** She has séries under Pausadas or Larguei. */
+  aside: boolean
   preferred: boolean
   explore: () => void
   clear: () => void
@@ -376,7 +380,9 @@ function Nothing({
   return (
     <View className="items-start gap-3 pt-4">
       <SectionTitle>{title}</SectionTitle>
-      <Text className="text-body-l text-fg-2">{body}</Text>
+      <Text className="text-body-l text-fg-2">
+        {!filtered && aside ? TO_WATCH.onlyAside : body}
+      </Text>
       <Button
         // Another button: the one she pressed goes with its titles.
         key={String(filtered)}
@@ -490,6 +496,7 @@ export function ToWatchArea({
       ) : view && total === 0 ? (
         <Nothing
           filtered={filtered}
+          aside={!!view.aside}
           preferred={!!landing}
           explore={explore}
           clear={() => choose(withoutFilters(fields), true)}

@@ -90,3 +90,13 @@ void test('a série she put aside stays there, whatever she says of it', () => {
   assert.equal(afterSheet(card, { ...NOTHING, seen: true }), 'stays')
   assert.equal(afterSheet(card, { ...NOTHING, watchlist: null }), 'stays')
 })
+
+void test('Pausado and Larguei take a card to a filter of their own (#4230)', () => {
+  const started = { started: true, watchlist: 'filmes' } as const
+  assert.equal(afterSheet(started, { ...NOTHING, state: null }), 'stays')
+  assert.equal(afterSheet(started, { ...NOTHING, state: 'paused' }), 'leaves')
+  const paused = { state: 'paused', watchlist: 'filmes' } as const
+  assert.equal(afterSheet(paused, { ...NOTHING, state: 'paused' }), 'stays')
+  assert.equal(afterSheet(paused, { ...NOTHING, state: 'left' }), 'leaves')
+  assert.equal(afterSheet(paused, { ...NOTHING, state: null }), 'leaves')
+})

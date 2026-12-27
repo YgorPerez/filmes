@@ -21,6 +21,7 @@ export function homePlace() {
   /** She has been on a card since the page opened. */
   let landed = false
   const steps = heard()
+  const landings = heard()
   let y = 0
   const across = new Map<string, number>()
   const tall = new Map<string, number>()
@@ -50,6 +51,12 @@ export function homePlace() {
     left() {
       landed = false
     },
+    /** The remote goes back to the card she was on, or to the one in its
+     * place (#4230): what stood over the page, and had it, is gone. */
+    land() {
+      if (!away) landings.tell()
+    },
+    onLand: landings.listen,
     down: () => y,
     along: (row: string) => across.get(row) ?? 0,
     /** How tall a shelf was with its cards, which it stays without them
