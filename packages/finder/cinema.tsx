@@ -700,7 +700,7 @@ function ShelfCard({
   /** It opened, or is open in another place of the shelf. */
   opened: (index: number) => void
   /** What stood in the open card's place. */
-  before: () => Film | 'poster' | undefined
+  before: () => Film | undefined
   still: boolean
   /** What plays in it while it is open (#3956). */
   trailer?: ReactNode
@@ -1117,7 +1117,7 @@ function ShelfTrack({
   const cameFrom = () => (tv && !still ? place.cameFrom() : undefined)
   const before = () => {
     const from = cameFrom()
-    if (from?.row !== row.key) return from && 'poster'
+    if (from?.row !== row.key) return undefined
     return films.find(({ id }) => id === from.id)
   }
   const line = (

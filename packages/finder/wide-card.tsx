@@ -92,11 +92,8 @@ function usePicture(film: Film, fades: boolean, ready?: () => void) {
   } as const
 }
 
-/** What stood where the card opens (#3957): the open card of the title she
- * stepped from, or in another row the title's own poster. None as the page
- * opens, with the arrow held or with the system's animations off. */
-type Before = Film | 'poster'
-
+/** Only a step along the row has another picture to fade over. On a step
+ * down or up, waiting for the fade left the poster alone in a dark card. */
 export function WideCard({
   film,
   box,
@@ -108,7 +105,7 @@ export function WideCard({
 }: {
   film: Film
   box: Box
-  before: () => Before | undefined
+  before: () => Film | undefined
   /** The system's animations are off. */
   still: boolean
   /** The episode and her Já vi, over the title. */
@@ -118,13 +115,7 @@ export function WideCard({
   /** Along the card's edges. */
   children?: ReactNode
 }) {
-  const { under, opacity, ready, late } = useCrossfade(() => {
-    const was = before()
-    // Over the poster alone, one in memory leaves no room without a picture.
-    return was === 'poster' && loaded.has(pictureOf(film) ?? '')
-      ? undefined
-      : was
-  }, true)
+  const { under, opacity, ready, late } = useCrossfade(before, true)
   return (
     <View
       testID="wide-card"
@@ -143,7 +134,7 @@ export function WideCard({
           className="absolute inset-y-0 left-0 aspect-[2/3]"
         />
       )}
-      {under && under !== 'poster' && (
+      {under && (
         <View testID="under" className="absolute inset-0">
           <Behind film={under} />
         </View>
@@ -151,7 +142,7 @@ export function WideCard({
       <Animated.View style={[StyleSheet.absoluteFill, { opacity }]}>
         <Face
           film={film}
-          fades={late && !still}
+          fades={!!under && late && !still}
           marks={marks}
           trailer={trailer}
           ready={ready}
