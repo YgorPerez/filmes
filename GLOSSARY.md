@@ -26,6 +26,12 @@ A página de Ajustes onde a Pessoa ajusta seu Perfil de reprodução. Com a opç
 **Perfil de reprodução** [playback profile, `PlaybackProfile`]:
 As preferências de uma Pessoa no Finder para o áudio que aceita, em ordem (original ou um idioma [`audioLanguages`]), as legendas (idiomas em ordem [`subtitleLanguage`, `subtitleFallbacks`], regra de exibição e Aparência da legenda), o "Só estes" de cada uma das duas listas [`onlyAudioLanguages`, `onlySubtitleLanguages`], com o qual nenhum outro idioma começa sozinho, a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
 
+**Linha do idioma** [language line, `LanguageLine`; cada versão [`LanguageVersion`]]:
+A linha de um idioma em Legenda ou em Voz, no player e no controle remoto. O toque nela liga a melhor versão do idioma, ou mantém a que já toca. Uma versão é uma faixa ou uma legenda daquele idioma; com duas ou mais, elas ficam atrás da seta da linha. A ordem e o que "Só estes" esconde estão em `packages/finder/language-lines.ts` (#3938, #3939).
+
+**Pergunta do idioma** [asked language, `AskedLanguage`; cada idioma oferecido [`OfferedLanguage`]]:
+O que o player pergunta quando "Só estes" está ligado e nada do título toca nos idiomas de áudio da Pessoa: a frase, que diz o que foi procurado, e um botão para cada outro idioma que o título tem. Um oferecido sem código aceita qualquer idioma. O servidor a escreve, e a resposta vale só para aquele título (#3940).
+
 **Continuar no app** [handoff, `HandoffPlace`]:
 O lugar de um filme ou Episódio que o navegador deixa para o player do Finder no Android: o áudio escolhido, a posição, a pausa e a legenda, desligada inclusive. O servidor o guarda por 30 minutos, preso à Casa e ao perfil, e o app o toma uma vez só, depois de conferir de novo o acesso. O link que abre o app leva só o código dele, nunca o link do vídeo nem uma credencial (#2571).
 

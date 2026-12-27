@@ -844,6 +844,75 @@ test('with "Só estes" a file of several languages plays only converted, in hers
   expect(of('resolver').at(-1)).toMatchObject({ failedFiles: ['a'] })
 })
 
+const question = {
+  message: 'Quer assistir em outro idioma?',
+  languages: [{ code: 'en', label: 'Inglês' }],
+}
+
+test('with "Só estes" it asks also when the debrid blocked all of hers (#3940)', async () => {
+  const { on } = await playing({
+    tastes: HERS,
+    site: {
+      resolver: () => ({
+        status: 451,
+        body: { error: 'file_restricted', asks: question },
+      }),
+    },
+  })
+  expect(on.shown()).toMatchObject({ view: { at: 'ask', asks: question } })
+})
+
+test('with "Só estes" it asks once it stops trying hers, and says why without it (#3940)', async () => {
+  const site = {
+    resolver: ({ failedFiles, from, askOnly }: Body) => {
+      if (askOnly)
+        return { status: 404, body: { error: 'no_source', asks: question } }
+      const at = (failedFiles as string[] | undefined)?.length ?? Number(from)
+      return ok({
+        url: `file-${at}`,
+        next: at + 1,
+        fileId: `f${at}`,
+        audio: ['de'],
+      })
+    },
+  }
+  const opens = () => 'media_error'
+  const { on, of } = await playing({ tastes: HERS, site, opens })
+  expect(on.shown()).toMatchObject({ view: { at: 'ask', asks: question } })
+  const asked = of('resolver')
+  expect(asked).toHaveLength(9)
+  expect(asked.at(-1)).toMatchObject({ askOnly: true })
+  expect(asked.at(-1)!.failedFiles).toHaveLength(8)
+
+  const any = await playing({ site, opens })
+  expect(any.of('resolver')).toHaveLength(8)
+  expect(any.on.shown().failure).toMatch(/^Tentamos 8 fontes/)
+})
+
+test('with "Só estes" it asks once the converter gives nothing (#3940)', async () => {
+  const { on, of } = await playing({
+    tastes: HERS,
+    site: {
+      resolver: ({ failedFiles, askOnly }) => {
+        if (askOnly)
+          return { status: 404, body: { error: 'no_source', asks: question } }
+        const at = (failedFiles as string[]).length
+        return ok({
+          url: `file-${at}`,
+          next: at + 1,
+          fileId: `f${at}`,
+          download: `D${at}`,
+          remux: true,
+          audio: ['de'],
+        })
+      },
+      conversao: () => ({ status: 502, body: null }),
+    },
+  })
+  expect(of('conversao')).toHaveLength(3)
+  expect(on.shown()).toMatchObject({ view: { at: 'ask', asks: question } })
+})
+
 test('without "Só estes" the server is told of no limit', async () => {
   const { of } = await playing()
   expect(of('resolver')[0]?.acceptedAudio).toBeUndefined()

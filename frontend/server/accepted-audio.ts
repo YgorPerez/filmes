@@ -102,6 +102,9 @@ export async function throughAccepted(
   codes: readonly string[],
   play: (body: Body) => Promise<Response>,
 ): Promise<Response> {
+  // The page of a TV stops before the files end, and has the question left.
+  if (body.askOnly === true)
+    return withQuestion(body, codes, nothingLeft(), play)
   const asks = asksOf(body, codes)
   let first: Response | undefined
   for (const [i, { code, ask }] of asks.entries()) {
@@ -113,13 +116,12 @@ export async function throughAccepted(
     // A file on its way, or a torrent for the app, says more than nothing.
     if (!first || first.status === 404) first = answer
   }
-  return withQuestion(
-    body,
-    codes,
-    first ?? Response.json({ error: 'no_source' }, { status: 404 }),
-    play,
-  )
+  return withQuestion(body, codes, first ?? nothingLeft(), play)
 }
+const nothingLeft = () => Response.json({ error: 'no_source' }, { status: 404 })
+
+/** No file, or only files that the debrid blocked. */
+const LEFT_WITH_NONE = [404, 451]
 
 /** Nothing of hers is left: the answer asks her which other language of the
  * title plays (#3940). */
@@ -130,7 +132,11 @@ async function withQuestion(
   play: (body: Body) => Promise<Response>,
 ) {
   // The app at one of her languages has the others to come.
-  if (answer.status !== 404 || body.requestedAudio !== undefined) return answer
+  if (
+    !LEFT_WITH_NONE.includes(answer.status) ||
+    body.requestedAudio !== undefined
+  )
+    return answer
   const { originalAudio } = body
   const listed = await play({ ...body, list: true, sources: true })
   if (listed.status !== 200) {

@@ -104,6 +104,30 @@ test('a question has its buttons, with the arrows on one of them', () => {
   )
 })
 
+test('the question of another language is said once, and not again as the arrows go (#3940)', () => {
+  const press = vi.fn<() => void>()
+  const asks = { message: 'Quer assistir em outro idioma?', languages: [] }
+  const shown = {
+    view: { at: 'ask', asks, playing },
+    row: 3,
+  } as const
+  const buttons = ['Inglês', 'Cancelar'].map((label) => ({ label, press }))
+  drawn({ ...shown, buttons })
+  const said = document.querySelector('[role=alert]')
+  expect(said!.textContent).toBe('Quer assistir em outro idioma?')
+  const other = vi.fn<() => void>()
+  drawn({
+    ...shown,
+    buttons: buttons.map((each) => ({ ...each, press: other })),
+    at: 1,
+  })
+  expect(document.querySelector('[role=alert]')).toBe(said)
+  expect(document.activeElement!.textContent).toBe('Cancelar')
+  document.querySelector('button')!.click()
+  expect(other).toHaveBeenCalledOnce()
+  expect(press).not.toHaveBeenCalled()
+})
+
 test('the keys go to what is on, and the rest stay with the browser', () => {
   const heard: string[] = []
   let on = true
@@ -305,4 +329,16 @@ test('a subtitle takes the look of the profile: the default, sliders and colours
     size: '1.5em',
     bottom: '40%',
   })
+})
+
+test('a tall and large subtitle keeps its three lines in the picture, as in the app', () => {
+  const at = (subtitleScale: number, subtitlePosition: string) =>
+    Number.parseFloat(dressed({ subtitleScale, subtitlePosition }).bottom)
+  // The size of `.cues` in a picture of 16:9, by the height of its line.
+  const line = 2.8 * (16 / 9) * 1.3
+  for (const scale of [50, 100, 155, 200])
+    for (const position of ['80%', 'top', '60%'])
+      expect(at(scale, position) + (3 * line * scale) / 100).toBeLessThan(100)
+  expect(at(50, '80%')).toBe(80)
+  expect(at(200, '40%')).toBe(40)
 })

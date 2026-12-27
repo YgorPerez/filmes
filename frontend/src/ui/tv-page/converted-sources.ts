@@ -1,7 +1,13 @@
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
 import type { Asking } from './site'
-import { fileSources, type Found, type NoSource, type Sources } from './sources'
+import {
+  type Files,
+  fileSources,
+  type Found,
+  type NoSource,
+  type Sources,
+} from './sources'
 import { troubles } from './trouble'
 
 // The debrid's converted version of what this TV did not open (#4026), after
@@ -91,7 +97,7 @@ function whyNone(why: NoSource, asked: number, never: boolean): NoSource {
 }
 
 class TitleSources implements Sources {
-  readonly #files: Sources
+  readonly #files: Files
   readonly #opensMkv: boolean
   readonly #converted: ReturnType<typeof converter>
   readonly #judge: Judge
@@ -126,7 +132,10 @@ class TitleSources implements Sources {
     for (;;) {
       const found = await this.#fromKept()
       if (found) return found
-      const ended = this.#over()
+      if (this.#converting && this.#converted.isOut())
+        this.#end ??= await this.#files.end()
+      const ended =
+        this.#end && whyNone(this.#end, this.#converted.asked(), this.#never)
       if (ended) return this.#unsaid.shift() ?? ended
       const opens = await this.#listed()
       if (opens) return opens
@@ -144,14 +153,6 @@ class TitleSources implements Sources {
       if (found) return found
     }
     return undefined
-  }
-  /** Whether the list or the converter has no more to give. */
-  #over(): NoSource | undefined {
-    const tried = this.#converted.asked()
-    if (this.#end) return whyNone(this.#end, tried, this.#never)
-    return this.#converting && this.#converted.isOut()
-      ? { error: 'conversion', tried }
-      : undefined
   }
   /** The next file of the list, when it is one to open now. */
   async #listed() {

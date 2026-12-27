@@ -328,9 +328,11 @@ export function FailedPlayer(props: FailedProps) {
             failure={failure}
             episode={episode}
             quiet={player.torrents?.chosen !== undefined && !failure.position}
-            // Clear of the buttons in the corners; a phone's picture has room
+            // Clear of the one button in a corner; a phone's picture has room
             // for three lines over two rows of buttons.
-            className="px-10 text-caption @lg:text-body-m"
+            className={
+              (whole ? 'pl-10' : 'pr-10') + ' text-caption @lg:text-body-m'
+            }
           />
           <div className="flex flex-wrap items-center gap-2">
             <Ways {...props} />

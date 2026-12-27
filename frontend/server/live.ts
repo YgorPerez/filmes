@@ -308,13 +308,21 @@ function episodeFields(m: Frame) {
   if (filmId(m.episodeId) && [m.season, m.episode].every(sourceNumber))
     return { episodeId: m.episodeId, season: m.season, episode: m.episode }
 }
+/** The first 12 buttons of the loading screen; the last one, which leaves it,
+ * is never the one cut. */
+function loadingChoices(m: Frame) {
+  const names = choiceNames(m.choices)
+  return names && names.length > 12
+    ? [...names.slice(0, 11), ...names.slice(-1)]
+    : names
+}
 /** The title the player looks for or opens, as the phones hear it. */
 function loadingTitle({ loading }: Frame) {
   if (typeof loading !== 'object' || loading === null) return
   const { film, ...m } = loading as Frame
   const target = episodeFields(m)
   if (target && filmId(film))
-    return { film, ...target, choices: choiceNames(m.choices)?.slice(0, 12) }
+    return { film, ...target, choices: loadingChoices(m) }
 }
 /** Where a title goes on from (#3768), in ms. */
 const place = ({ position }: Frame) => (integer(position) ? { position } : {})

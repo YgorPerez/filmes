@@ -2379,6 +2379,59 @@ test('with "Só estes" only a file in one of her languages starts, in their orde
   })
 })
 
+test('with "Só estes" the question also comes when the debrid blocked every file of hers, and when the device stops before the end (#3940)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'blocked-audio'
+  await saveDebrid(engine, 'real-debrid', key)
+  const file = (hash: string, says: string) => ({
+    name: 'Torrentio 720p',
+    title: `Film.2021.${says}.720p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois`,
+    infoHash: hash.repeat(40),
+    fileIdx: 0,
+  })
+  const { account } = stubRealDebrid(key, undefined, [
+    file('b', 'English'),
+    file('c', 'Italian'),
+  ])
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  account.reject = () =>
+    Response.json({ error: 'infringing_file', error_code: 35 }, { status: 451 })
+  const ask = async (more: object) => {
+    const answer = await post('resolver', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      audio: 'it',
+      ...more,
+    })
+    const said = (await answer.json()) as { asks?: AskedLanguage }
+    return {
+      ...said,
+      status: answer.status,
+      labels: said.asks?.languages.map(({ label }) => label),
+    }
+  }
+  // Nothing is in Korean, which comes after the files that are blocked.
+  const blocked = await ask({ acceptedAudio: ['it', 'ko'] })
+  expect(blocked).toMatchObject({ status: 451, error: 'file_restricted' })
+  expect(blocked.labels).toContain('Inglês')
+  expect(blocked.labels).not.toContain('Italiano')
+  // Without "Só estes" there is no question.
+  expect(await ask({ requestedAudio: 'it' })).toMatchObject({
+    status: 451,
+    labels: undefined,
+  })
+  const stopped = await ask({
+    acceptedAudio: ['it'],
+    askOnly: true,
+    failedFiles: ['x', 'y'],
+  })
+  expect(stopped).toMatchObject({ status: 404, error: 'no_source' })
+  expect(stopped.asks?.message).toMatch(/^Tentamos 2 fontes .* em italiano /)
+  expect(stopped.labels).toContain('Inglês')
+})
+
 test('with "Só estes" a file that says no language does not start (#3937)', async () => {
   const { post } = personalPlayback(useFixture())
   const unstated = {

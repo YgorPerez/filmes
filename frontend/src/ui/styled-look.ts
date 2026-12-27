@@ -5,6 +5,7 @@ import {
   assStyle,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
+import { errorCode } from '@filmes/finder/failure-report'
 import { redraw } from './drawn-picture/drawn-cues'
 import { drawingOf } from './drawn-picture/drawing'
 
@@ -36,6 +37,18 @@ async function readScript(renderer: JASSUB, text: string) {
   }
 }
 
+/** The file is read once; a read that fails is not kept, and the next look
+ * reads it again. */
+function scriptOf(renderer: JASSUB, text: string) {
+  const known = scripts.get(renderer) ?? readScript(renderer, text)
+  scripts.set(renderer, known)
+  known.catch(() => {
+    // `restyle` says why.
+    scripts.delete(renderer)
+  })
+  return known
+}
+
 /** Draws the dialogue of `text`, the file `renderer` has, in `appearance`, at
  * once even while the film is paused. A placed sign keeps its own look. */
 export async function restyle(
@@ -45,9 +58,7 @@ export async function restyle(
   appearance: SubtitleAppearance,
 ) {
   try {
-    const known = scripts.get(renderer) ?? readScript(renderer, text)
-    scripts.set(renderer, known)
-    const { styles, main, height, scaledEdges } = await known
+    const { styles, main, height, scaledEdges } = await scriptOf(renderer, text)
     if (!main) return
     const look = assStyle(appearance, main, height)
     const units = STYLE_HEIGHT / height / OVERRIDE_SCALE
@@ -72,7 +83,11 @@ export async function restyle(
       }),
     )
     await redraw(renderer, video)
-  } catch {
+  } catch (error) {
     // A renderer gone or failing keeps the file's look: the film plays on.
+    console.warn(
+      'ASS subtitle look not drawn',
+      errorCode((error as Error).name),
+    )
   }
 }

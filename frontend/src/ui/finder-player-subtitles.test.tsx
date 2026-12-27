@@ -13,8 +13,7 @@ import {
   PADRAO,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
-import { subtitleLines } from '@filmes/finder/language-lines'
-import { subtitleNote } from '@filmes/finder/subtitle-pages'
+import { subtitleLines, subtitleNote } from '@filmes/finder/language-lines'
 import type { ListedTrack } from '@filmes/finder/web-player'
 import { SubtitlesMenu, type SubtitleTime } from './finder-player-subtitles'
 

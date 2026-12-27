@@ -65,6 +65,8 @@ export type NoSource = {
   asks?: AskedLanguage
 }
 export type Sources = { next: () => Promise<Found | NoSource> }
+/** `end`: no other of them is wanted, and why there is none. */
+export type Files = Sources & { end: () => Promise<NoSource> }
 
 /** So that a TV that opens nothing says so, and spends no more of the
  * debrid's account. */
@@ -124,7 +126,7 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
     nextEpisode,
   }
 }
-function refusalOf(answer: Answer) {
+function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   if (!answer) return { error: 'network_error' }
   const { debrid, error, asks } = (answer.body ?? {}) as Refused
   // With `debrid`, the Casa has one, and it refused the account.
@@ -135,21 +137,31 @@ function refusalOf(answer: Answer) {
 export function fileSources(
   ask: Asking,
   { audio, ...body }: { audio: string } & Record<string, unknown>,
-): Sources {
+): Files {
   const only = Boolean(body.acceptedAudio)
   let opened: string[] = []
   let from = 0
   let tried = 0
+  const resolve = (more?: object) =>
+    ask('resolver', {
+      ...body,
+      audio,
+      from,
+      // Each of her languages starts from the first file, less these.
+      failedFiles: only ? opened : undefined,
+      ...more,
+    })
+  /** Her languages may have more files, and the others still have a turn if
+   * she says so (#3940). */
+  async function end(): Promise<NoSource> {
+    const { asks } = only ? refusalOf(await resolve({ askOnly: true })) : {}
+    return { error: 'no_source', tried, asks }
+  }
   return {
+    end,
     async next() {
-      if (tried >= MOST) return { error: 'no_source', tried }
-      const answer = await ask('resolver', {
-        ...body,
-        audio,
-        from,
-        // Each of her languages starts from the first file, less these.
-        failedFiles: only ? opened : undefined,
-      })
+      if (tried >= MOST) return end()
+      const answer = await resolve()
       if (answer?.status !== 200) return { ...refusalOf(answer), tried }
       const said = answer.body as Resolved
       opened = opened.concat(said.fileId || [])

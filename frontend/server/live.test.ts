@@ -697,6 +697,16 @@ test('the phone hears what the TV loads, and that what plays waits for its file'
     type: 'idle',
     loading: { ...film, choices },
   })
+  // A title of many languages (#3940) still has the way out.
+  const many = Array.from({ length: 14 }, (_, at) => `Idioma ${at + 1}`)
+  tv.say({
+    type: 'idle',
+    loading: { ...film, choices: [...many, 'Cancelar'] },
+  })
+  expect(await phone.next('idle')).toEqual({
+    type: 'idle',
+    loading: { ...film, choices: [...many.slice(0, 11), 'Cancelar'] },
+  })
   phone.say({ type: 'choose', value: 'Cancelar', more: 1 })
   expect(await tv.next('choose')).toEqual({ type: 'choose', value: 'Cancelar' })
   const ready = { type: 'ready', generation: 0, sample: 1 }
