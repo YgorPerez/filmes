@@ -36,12 +36,11 @@ function snapshot() {
     if (icons.length !== 1 || !visible(icons[0]!))
       throw new Error('ambiguous symbol')
     const svg = icons[0]!
-    return (
-      svg.outerHTML +
-      Array.from(svg.children, (child) => getComputedStyle(child).fill).join(
-        ',',
-      )
+    const fills = Array.from(
+      svg.children,
+      (child) => getComputedStyle(child).fill,
     )
+    return svg.outerHTML + fills.join(',')
   }
   const film = one('h2', /^filme$/i)
   const where = one('h2', /^cinema, dia e horário$/i)
@@ -52,6 +51,12 @@ function snapshot() {
     .map((e) => e.textContent!.trim())
   const screen = one('p', /^(screen|tela)$/i).parentElement!
   const grid = screen.previousElementSibling!
+  const readCell = (cell: Element) => {
+    if (!visible(cell)) throw new Error('hidden cell')
+    const p = cell.querySelector('p')
+    const number = p && visible(p) ? p.innerText.trim() : ''
+    return { ...box(cell), icon: icon(cell), number }
+  }
   const rows = Array.from(grid.children).flatMap((row) => {
     const cells = Array.from(row.children)
     const letter = cells.pop()?.querySelector('p')
@@ -59,49 +64,42 @@ function snapshot() {
       return []
     if (!letter || !visible(letter) || !/^[A-Z]$/.test(letter.innerText.trim()))
       throw new Error('unlabeled row')
-    return [
-      {
-        name: letter.innerText.trim(),
-        cells: cells.map((cell) => {
-          if (!visible(cell)) throw new Error('hidden cell')
-          const number = cell.querySelector('p')
-          return {
-            ...box(cell),
-            icon: icon(cell),
-            number: number && visible(number) ? number.innerText.trim() : '',
-          }
-        }),
-      },
-    ]
+    return { name: letter.innerText.trim(), cells: cells.map(readCell) }
   })
-  return {
-    summary,
-    screen: box(screen),
-    rows,
-    free: icon(one('p', /^(available|disponível|livre)$/i).parentElement!),
-    taken: icon(
-      one('p', /^(unavailable|indisponível|ocupado)$/i).parentElement!,
-    ),
-  }
+  const free = icon(one('p', /^(available|disponível|livre)$/i).parentElement!)
+  const taken = icon(
+    one('p', /^(unavailable|indisponível|ocupado)$/i).parentElement!,
+  )
+  return { summary, screen: box(screen), rows, free, taken }
 }
+
+const checkedAt = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+})
 
 type View = ReturnType<typeof snapshot>
 function close(a: number, b: number) {
   return Math.abs(a - b) < 1
 }
-function normalize(before: View, after: View): SeatMap {
-  const { free, taken, rows, screen } = before
+
+function verifyLegend(before: View, after: View) {
+  const { free, taken } = before
   if (
     !free ||
     !taken ||
     free === taken ||
     free !== after.free ||
-    taken !== after.taken ||
-    !rows.length ||
-    rows.length !== after.rows.length ||
-    rows.length > 80
+    taken !== after.taken
   )
     throw new Error('legend')
+}
+
+function grid({ rows, screen }: View, after: View) {
   const first = rows[0]!.cells
   if (first.length < 2 || first.length > 120) throw new Error('columns')
   const start = first[0]!.x
@@ -113,6 +111,28 @@ function normalize(before: View, after: View): SeatMap {
     !close(screen.width, after.screen.width)
   )
     throw new Error('screen')
+  return { start, pitch, columns: first.length }
+}
+
+type Cell = View['rows'][number]['cells'][number]
+function verifyPosition(cell: Cell, numbered: Cell, x: number, y: number) {
+  if (
+    !close(cell.x, x) ||
+    !close(cell.y, y) ||
+    !close(cell.x, numbered.x) ||
+    !close(y, numbered.y) ||
+    !close(cell.width, numbered.width)
+  )
+    throw new Error('geometry')
+}
+
+function normalize(before: View, after: View): SeatMap {
+  verifyLegend(before, after)
+  const count = before.rows.length
+  if (!count || count !== after.rows.length || count > 80)
+    throw new Error('legend')
+  const { start, pitch, columns } = grid(before, after)
+  const { free, taken, rows, screen } = before
   let incomplete = false
   const labels = new Set<string>()
   const names = new Set<string>()
@@ -121,7 +141,7 @@ function normalize(before: View, after: View): SeatMap {
     if (
       names.has(name) ||
       other.name !== name ||
-      cells.length !== first.length ||
+      cells.length !== columns ||
       other.cells.length !== cells.length
     )
       throw new Error('row')
@@ -131,14 +151,7 @@ function normalize(before: View, after: View): SeatMap {
       throw new Error('orientation')
     return cells.map((cell, c) => {
       const numbered = other.cells[c]!
-      if (
-        !close(cell.x, start + c * pitch) ||
-        !close(cell.y, y) ||
-        !close(cell.x, numbered.x) ||
-        !close(y, numbered.y) ||
-        !close(cell.width, numbered.width)
-      )
-        throw new Error('geometry')
+      verifyPosition(cell, numbered, start + c * pitch, y)
       if (
         cell.icon === free &&
         !numbered.icon &&
@@ -149,29 +162,25 @@ function normalize(before: View, after: View): SeatMap {
         labels.add(label)
         return { label, status: 'available' as const, dBox: false }
       }
-      if (
-        (cell.icon && cell.icon !== taken) ||
-        numbered.number ||
-        cell.icon !== numbered.icon
-      )
-        incomplete = true
+      if (uncertain(cell, numbered, taken)) incomplete = true
       return null
     })
   })
   return {
-    checkedAt: new Intl.DateTimeFormat('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: 'America/Sao_Paulo',
-    }).format(new Date()),
+    checkedAt: checkedAt.format(new Date()),
     screenCenter: (screen.x - start) / pitch,
     screenWidth: screen.width / pitch,
     rows: physical.reverse(),
     incomplete,
   }
+}
+
+function uncertain(cell: Cell, numbered: Cell, taken: string) {
+  return (
+    (cell.icon && cell.icon !== taken) ||
+    numbered.number ||
+    cell.icon !== numbered.icon
+  )
 }
 
 const fold = (value: string) =>
@@ -217,20 +226,29 @@ function verify(view: View, expected: Screening) {
     venue !== cinema
   )
     throw new Error('identity')
-  const [day, time, ...rest] = when!.split(' - ')
-  const features = format!.split(/, | - /)
+  verifyFeatures(format!, expected)
+  verifyTime(when!, expected)
+}
+
+function verifyTime(when: string, expected: Screening) {
+  const [day, time, ...rest] = when.split(' - ')
   if (
     rest.length ||
     time !== expected.time.replace(':', 'h') ||
-    !matchesDay(day!, expected) ||
-    !expected.features.every((f) => features.includes(fold(f)))
+    !matchesDay(day!, expected)
   )
+    throw new Error('identity')
+}
+
+function verifyFeatures(format: string, expected: Screening) {
+  const features = new Set(format.split(/, | - /))
+  if (!expected.features.every((f) => features.has(fold(f))))
     throw new Error('identity')
   for (const group of [
     ['legendado', 'dublado', 'nacional'],
     ['2d', '3d'],
   ]) {
-    if (group.filter((f) => features.includes(f)).length > 1)
+    if (group.filter((f) => features.has(f)).length > 1)
       throw new Error('identity')
   }
 }

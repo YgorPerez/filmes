@@ -108,6 +108,11 @@ type SeatMatch =
   | { status: 'available'; block: SeatBlock }
   | { status: 'unverified' | 'unavailable'; block?: never }
 
+function groupDBox(group: { dBox: boolean | null }[]) {
+  const first = group[0]!.dBox
+  return group.every((place) => place.dBox === first) ? first : null
+}
+
 function seatBlock(
   map: Showtime['seatMap'],
   partySize: number,
@@ -116,7 +121,7 @@ function seatBlock(
 ): SeatMatch {
   if (!map) return { status: 'unverified' }
   let best: SeatBlock | undefined
-  let unresolved = false
+  let unresolved = map.incomplete
   for (const { row, offset, group } of availableGroups(
     map,
     partySize,
@@ -128,9 +133,7 @@ function seatBlock(
       unresolved = true
       continue
     }
-    const dBox = group.every((place) => place.dBox === group[0]!.dBox)
-      ? group[0]!.dBox
-      : null
+    const dBox = groupDBox(group)
     if (!betterBlock(best, offset, dBox, choice)) continue
     best = {
       dBox,
@@ -141,7 +144,7 @@ function seatBlock(
     }
   }
   if (best) return { status: 'available', block: best }
-  return { status: unresolved || map.incomplete ? 'unverified' : 'unavailable' }
+  return { status: unresolved ? 'unverified' : 'unavailable' }
 }
 
 function checkFeatures(

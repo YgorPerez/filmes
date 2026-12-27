@@ -61,17 +61,9 @@ function choose({ expected, label }: { expected: Screening; label: string }) {
       visible(button) && fold(button.innerText) === fold(expected.title),
   )
   if (titles.length !== 1) return false
-  const matches = [...document.querySelectorAll('p')].filter((p) => {
-    if (!visible(p) || p.innerText.trim() !== expected.time.replace(':', 'h'))
-      return false
-    const day = p.previousElementSibling
-    if (
-      !(day instanceof HTMLElement) ||
-      !visible(day) ||
-      fold(day.innerText) !== fold(label)
-    )
-      return false
-    const room = p.parentElement?.parentElement?.parentElement?.parentElement
+  const languages = new Set(['legendado', 'dublado', 'nacional'])
+  const projections = new Set(['2d', '3d'])
+  const matchesRoom = (room: HTMLElement | null | undefined) => {
     const venue = room?.parentElement?.parentElement
     if (
       !venue ||
@@ -83,11 +75,25 @@ function choose({ expected, label }: { expected: Screening; label: string }) {
     const parts = fold(room.innerText.split('\n')[0]!).split(' · ')
     if (parts.pop() !== fold(expected.room).replace(/^sala /, 'room '))
       return false
+    const features = new Set(parts)
     return (
-      expected.features.every((f) => parts.includes(fold(f))) &&
-      parts.filter((f) => ['legendado', 'dublado', 'nacional'].includes(f))
-        .length <= 1 &&
-      parts.filter((f) => ['2d', '3d'].includes(f)).length <= 1
+      expected.features.every((f) => features.has(fold(f))) &&
+      parts.filter((f) => languages.has(f)).length <= 1 &&
+      parts.filter((f) => projections.has(f)).length <= 1
+    )
+  }
+  const matches = [...document.querySelectorAll('p')].filter((p) => {
+    if (!visible(p) || p.innerText.trim() !== expected.time.replace(':', 'h'))
+      return false
+    const day = p.previousElementSibling
+    if (
+      !(day instanceof HTMLElement) ||
+      !visible(day) ||
+      fold(day.innerText) !== fold(label)
+    )
+      return false
+    return matchesRoom(
+      p.parentElement?.parentElement?.parentElement?.parentElement,
     )
   })
   if (matches.length !== 1) return false
