@@ -364,10 +364,12 @@ function OutsideServices() {
         <li>
           <strong>O trailer e os vídeos.</strong> O player é do YouTube (Google,
           Estados Unidos), pelo endereço youtube-nocookie.com. Num computador e
-          na TV, o Início carrega e toca sozinho, sem som, o trailer do filme em
-          destaque, depois de alguns segundos. Num celular, com pouca memória ou
-          com o aparelho pedindo menos movimento ou economia de dados, ele não
-          carrega sozinho. Na página de um filme ou de uma série, a seção
+          na TV, dois trailers carregam e tocam sozinhos, sem som, depois de
+          alguns segundos: o do filme em destaque no Início e o do topo da
+          página de um filme ou de uma série. O YouTube recebe então o seu IP e
+          qual trailer foi pedido. Num celular, com pouca memória ou com o
+          aparelho pedindo menos movimento ou economia de dados, eles não
+          carregam sozinhos. Na página de um filme ou de uma série, a seção
           &quot;Vídeos&quot; mostra a imagem de cada vídeo, que vem direto do
           YouTube (i.ytimg.com): quando você chega perto da seção, ele recebe o
           seu IP e quais imagens foram pedidas, mesmo que você não toque em
@@ -658,7 +660,9 @@ function Changes() {
         <strong>Versão 12:</strong> na página de um filme ou de uma série, as
         imagens da seção &quot;Vídeos&quot; vêm direto do YouTube, e as fotos da
         seção &quot;Notícias&quot;, do The Guardian. Cada um recebe o seu IP
-        quando você chega perto da seção dele.
+        quando você chega perto da seção dele. Esta página passou a dizer também
+        que, no computador e na TV, o trailer do topo da página de um título
+        toca sozinho.
       </p>
     </>
   )
