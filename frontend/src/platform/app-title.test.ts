@@ -989,7 +989,18 @@ test('paired phone and TV can toggle filler on their profile and only on a class
   const { api, deviceToken } = await pairedDevice(f)
   const act = (acao: string, film = NARUTO) =>
     api('acao', deviceToken, { person: 'bruno', film, acao })
+  const season = async () =>
+    (
+      (await (
+        await api('episodios', deviceToken, { person: 'bruno', show: NARUTO })
+      ).json()) as { episodes: { skipFiller?: boolean }[] }
+    ).episodes.slice(-2)
+  expect((await season())[0]?.skipFiller).toBeUndefined()
   const on = await act('pular-fillers')
+  expect(await season()).toMatchObject([
+    { episodeKind: 'filler', skipFiller: true },
+    { episodeKind: 'mixed' },
+  ])
   expect(on.status).toBe(200)
   expect(
     ((await on.json()) as TitleActionDone).page.you?.actions,

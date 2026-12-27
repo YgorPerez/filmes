@@ -58,9 +58,9 @@ export type FilmAction =
   // Não vi (#2029): her app Já visto, Nota and logged watch of the film deleted; and "Desfazer", which brings them back.
   | { kind: 'unsee' }
   | { kind: 'restore' }
-  // Pausado or Larguei of a série (#4190), or neither.
   | { kind: 'skipFiller' }
   | { kind: 'includeFiller' }
+  // Pausado or Larguei of a série (#4190), or neither.
   | { kind: 'showState'; state: ShowState | null }
 
 /** What she says of the watch of her Nota (#1742): the day (`today`, a date, or null for "não lembro"), "já tinha visto", "o

@@ -714,12 +714,12 @@ interface Pooled {
   readonly file: string
 }
 
-/** A connection just opened, with what reads its pairs. */
 const FillerToml = Schema.Struct({
   enabled: Schema.Boolean,
   shows: Schema.Record(Schema.String, Schema.String),
 })
 
+/** A connection just opened, with what reads its pairs. */
 interface Opened {
   readonly filler: Connection['filler']
   readonly db: DatabaseSync

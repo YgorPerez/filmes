@@ -112,3 +112,31 @@ test('turning off classifications leaves a prior opt-in dormant', async () => {
   expect(page.viewer?.progress?.next?.code).toBe('T1E1')
   expect(page.seasons[0]?.episodes[0]?.episodeKind).toBeUndefined()
 })
+
+test('the second IMDb series of Ranma starts at absolute 19 in the source and has its own choice', async () => {
+  const { add, fixture } = useAnime()
+  const original = 'tt0096686',
+    nettohen = 'tt0096685'
+  add(original, [19])
+  add(nettohen, [4])
+  const { profile } = await fixture.ok(audioProfile({ person }))
+  await fixture.ok(
+    audioProfileSet({
+      person,
+      profile: { ...profile, skipFiller: [original] },
+    }),
+  )
+  const catalog = async (id: string) =>
+    (await fixture.ok(showEpisodes({ show: id, viewer: { person } }))).episodes
+  const first = await catalog(original)
+  expect(first.at(-1)?.episodeKind).toBeUndefined()
+  expect(first[13]?.skipFiller).toBe(true)
+  const second = await catalog(nettohen)
+  expect(second.map((e) => e.episodeKind)).toEqual([
+    'canon',
+    'canon',
+    'filler',
+    'mixed',
+  ])
+  expect(second[2]?.skipFiller).toBeUndefined()
+})

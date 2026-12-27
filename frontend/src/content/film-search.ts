@@ -14,9 +14,9 @@ const FILM_NOTICES = [
   // On her Lista do Finder, or off it (#970).
   'na-lista',
   'fora-da-lista',
-  // Pausado, Larguei, or neither any more (#4190).
   'sem-fillers',
   'com-fillers',
+  // Pausado, Larguei, or neither any more (#4190).
   'pausada',
   'largada',
   'retomada',
