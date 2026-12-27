@@ -6,6 +6,10 @@
   "dynamicallyLoaded": [
     // Nitro loads these handlers by path in vite.config.ts.
     "server/live.ts",
+    // The isolated cinema reader image and its offline smoke job run these by path.
+    "server/cinemark-reader.ts",
+    "e2e/cinemark-smoke.ts",
+    "e2e/cinemark.ts",
     "server/old-audio.ts",
     "server/check-variables.ts",
     "server/process-exit.ts",
