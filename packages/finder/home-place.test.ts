@@ -25,6 +25,29 @@ void test('a card she only passes with the arrow held is told from one she steps
   assert.equal(place.passing(), false)
 })
 
+void test('a step moves from the card before it, unless it is too quick or the page just opened (#3957)', (t) => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const place = homePlace()
+  t.mock.timers.tick(5000)
+  place.onCard(card('irlandes'))
+  assert.equal(place.cameFrom(), undefined, 'the page opens still')
+  t.mock.timers.tick(1000)
+  place.onCard(card('ela', 1))
+  assert.deepEqual(place.cameFrom(), card('irlandes'))
+  // The card drawn again later does not move again.
+  t.mock.timers.tick(300)
+  assert.equal(place.cameFrom(), undefined)
+  place.onCard(card('chegada', 2))
+  t.mock.timers.tick(50)
+  place.onCard(card('lua', 3))
+  assert.equal(place.cameFrom(), undefined, 'the arrow is held')
+  // She comes back to the page on another card.
+  t.mock.timers.tick(1000)
+  place.left()
+  place.onCard(card('ela', 1))
+  assert.equal(place.cameFrom(), undefined)
+})
+
 void test('Início comes back to the same card, shelf and scroll', () => {
   const place = homePlace()
   assert.equal(place.last(), undefined)

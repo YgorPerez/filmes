@@ -17,6 +17,7 @@ import { cn } from './cn'
 import { useColors } from './palette'
 import { light, theme } from './theme'
 import {
+  Animated,
   useWindowDimensions,
   Pressable,
   ScrollView,
@@ -71,7 +72,9 @@ import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
 import { SectionTitle } from './page-parts'
 import { Hero } from './home-hero'
-import { WideCard, WideWords } from './wide-card'
+import { WideCard, WideWords, type Before } from './wide-card'
+import { SLIDE_CURVE, SLIDE_MS, useGlide } from './shelf-slide'
+import { useStill } from './use-still'
 import { trailerSwitch, type TrailerSwitch } from './hero-trailer'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the
@@ -615,6 +618,8 @@ type ShelfProps = {
   trailers?: TrailerSwitch
   /** Whether that card of that row is the open one, on the TV (#3955). */
   isOpen: (row: string, id: string) => boolean
+  /** The system's animations are off (#3957). */
+  still: boolean
 }
 
 type TrackProps = ShelfProps & {
@@ -658,6 +663,9 @@ function ShelfCard({
   index,
   attach,
   opened,
+  before,
+  still,
+  slide,
   passing,
   play,
   wantsFocus,
@@ -677,6 +685,11 @@ function ShelfCard({
   attach: (node: ViewNode | null) => void
   /** It opened, or is open in another place of the shelf. */
   opened: (index: number) => void
+  /** What stood in the open card's place. */
+  before: () => Before | undefined
+  still: boolean
+  /** How far the cards beside the open one are from their place (#3957). */
+  slide: Animated.Value
   passing: () => boolean
   /** Its OK plays it. */
   play?: string | null
@@ -739,6 +752,8 @@ function ShelfCard({
         <WideCard
           film={film}
           box={box}
+          before={before}
+          still={still}
           passing={passing}
           marks={<PictureMarks film={film} />}
         >
@@ -751,10 +766,16 @@ function ShelfCard({
   )
   if (!tv) return card
   return (
-    <View style={{ width: across }}>
+    <Animated.View
+      style={[
+        { width: across },
+        // The open one stays in the spot, over those that slide under it.
+        open ? { elevation: 1 } : { transform: [{ translateX: slide }] },
+      ]}
+    >
       {card}
-      {open && <WideWords film={film} box={box} />}
-    </View>
+      {open && <WideWords film={film} box={box} before={before} />}
+    </Animated.View>
   )
 }
 
@@ -821,8 +842,7 @@ function Shelf({
   return (
     <View
       ref={whole}
-      // On the TV its top is the page's while the remote is on it, in the frame
-      // it gets there (#3955).
+      // On the TV its top is the page's while the remote is on it (#3955).
       scrollSnapAlign={tv ? 'start' : undefined}
       className="gap-1.5"
       style={!shown && { height: away }}
@@ -850,8 +870,8 @@ function Shelf({
             row={row}
             {...track}
             bring={() => {
-              // Android scrolled to it already, unless the page had no layout
-              // yet as the focus came.
+              // Android scrolls to it, unless the page had no layout yet as the
+              // focus came.
               if (tv && whole.current) page.keep(whole.current, (_, top) => top)
             }}
           />
@@ -891,6 +911,7 @@ function ShelfTrack({
   remove,
   trailers,
   isOpen,
+  still,
   bring,
 }: TrackProps & {
   /** Brings the whole shelf onto the page. */
@@ -960,6 +981,15 @@ function ShelfTrack({
   useEffect(() => {
     if (tv) aimAtSpot(films)
   }, [tv, films])
+  const slide = useGlide(0)
+  /** The card she came from, while the row may still move from there. */
+  const cameFrom = () => (tv && !still ? place.cameFrom() : undefined)
+  const before = (film: Film): Before | undefined => {
+    const from = cameFrom()
+    if (from?.row !== row.key) return from && { film, poster: true }
+    const last = films.find(({ id }) => id === from.id)
+    return last && { film: last }
+  }
   const line = (
     <ScrollView
       ref={scroll}
@@ -968,6 +998,9 @@ function ShelfTrack({
       // An arrow only moves the focus. Without this, Right on the last card
       // scrolled the row into the room after it, away from the ring (#3955).
       snapToAlignment={tv ? 'item' : undefined}
+      // The row goes to the open card in one movement: Android jumped to one out
+      // of sight at the left first (#3957).
+      scrollsChildToFocus={!tv}
       onScroll={(event) => {
         place.scrolledAlong(row.key, event.nativeEvent.contentOffset.x)
         look()
@@ -1029,7 +1062,17 @@ function ShelfTrack({
                   place.scrolledAlong(row.key, x)
                   scroll.current?.scrollTo({ x, animated: false })
                   aimAt(index, films)
+                  // The others start from where they were: a step away, or
+                  // beside the poster this card was.
+                  const from = cameFrom()
+                  if (!from) slide.end()
+                  else if (from.row === row.key)
+                    slide.from((index - from.index) * step)
+                  else slide.from(poster - openCard(poster, fontScale).width)
                 }}
+                before={() => before(film)}
+                still={still}
+                slide={slide.value}
                 hold={hold}
                 film={film}
                 testID={'poster/' + number + '/' + item.id}
@@ -1044,7 +1087,7 @@ function ShelfTrack({
                 width={card}
                 focus={(node) => {
                   page.rest(node)
-                  bring()
+                  if (index === focusIndex) bring()
                   here()
                 }}
                 press={go(plays ? resume : select)}
@@ -1163,6 +1206,7 @@ export function Catalog({
     const open = openTitle(rows, place.last(), first)
     return open?.row === row && open.film.id === id
   }
+  const still = useStill()
   const edge = tv ? 'px-1.5' : 'px-gutter'
   // The shelf she was on, or the first: where the page opens.
   const [from] = useState(() =>
@@ -1187,6 +1231,7 @@ export function Catalog({
     remove,
     trailers,
     isOpen,
+    still,
   }
   const invited = useRef<ViewNode>(null)
   const invitation = dismissInvitation && (
@@ -1256,10 +1301,12 @@ export function Catalog({
             scrolled(event)
             place.scrolledDown(event.nativeEvent.contentOffset.y)
           }}
-          // On the TV each shelf stops at the page's top (`scrollSnapAlign`),
-          // at once.
+          // On the TV each shelf slides to the page's top (`scrollSnapAlign`),
+          // by Android's own scroll, which its animations turned off turn off.
+          // An arrow ends it, and one held skips it (FinderHost.kt, #3957).
           snapToAlignment={tv ? 'item' : undefined}
-          scrollAnimationEnabled={!tv}
+          scrollAnimationDuration={SLIDE_MS}
+          scrollAnimationEasing={SLIDE_CURVE}
           className="flex-1"
           // The poster keeps the page's margin over it too.
           contentContainerClassName={
