@@ -190,7 +190,6 @@ export function cardLabel(film: CardProgress & { title: string }) {
     airing?.when,
     airing?.source,
     percent > 0 && 'visto ' + Math.round(percent) + '%',
-    !film.secondTitle && film.release?.originalTitle,
     film.release?.date,
     film.release?.place,
   ]

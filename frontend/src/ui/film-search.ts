@@ -174,9 +174,12 @@ export type SearchItem = {
   film?: true
 }
 
-// Search keeps the raw catalog fields for matching. Only the engine knows the reader's choice.
+// An earlier search answer has only the raw catalog fields. Never infer a second name.
 export function foundTitle(film: FoundTitle) {
-  return { title: film.mainTitle, original: film.secondTitle ?? null }
+  return {
+    title: film.mainTitle ?? film.brTitle ?? film.title,
+    original: film.secondTitle ?? null,
+  }
 }
 
 /** "Lia Couto · 12 mil votos", after "Anime" or "Série" on one (#3188), a

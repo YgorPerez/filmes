@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { Stars } from './ds/stars'
 import { AppLink } from './ds/button'
 import { ReportProblem } from './report-button'
@@ -433,7 +434,7 @@ function FeedRow({ item, onHeart }: { item: FeedCard; onHeart?: OnHeart }) {
             href={href}
             className="tap-target text-fg underline-offset-3 hover:underline"
           >
-            {film.title}
+            {item.kind === 'list' ? item.list.title : titleLine(item.watch)}
           </AppLink>
         </h2>
         {item.kind === 'list' ? (
@@ -524,7 +525,9 @@ export function WatchTile({
     <AppLink
       href={watchPagePath(handle, watch)}
       aria-label={
-        rating === null ? watch.title : `${watch.title}, ${starsLabel(rating)}`
+        rating === null
+          ? titleLine(watch)
+          : `${titleLine(watch)}, ${starsLabel(rating)}`
       }
       className="flex flex-col gap-1"
     >

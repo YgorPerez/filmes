@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 // `/transmitir` (#4030): the title that plays in the app, opened in Chrome from
 // its point. One tap casts it to a Chromecast, by Finder's receiver (#4029),
 // and the page is then its remote.
@@ -40,9 +41,9 @@ export type CastPageProps = {
 }
 
 /** The title as the player says it, and the Casa of hers that plays it. */
-function whatPlays({ title: name, ...page }: FilmPage, title: TvTitle) {
+function whatPlays(page: FilmPage, title: TvTitle) {
   const { film, episodeId, season, episode } = title
-  const details = { title: name }
+  const details = { title: titleLine(page) }
   const { playbackPosition, episodePlayback } = page.viewer ?? {}
   if (episodeId === undefined)
     return {
@@ -274,7 +275,7 @@ export function CastPage({
   const { remote, shown } = casting
   return (
     <CastView
-      name={page.title}
+      name={titleLine(page)}
       code={code}
       state={stateOf(household, cast)}
       over={casting.over}

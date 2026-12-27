@@ -989,6 +989,12 @@ await test('a Lançamento’s card says its opening after the title (#4086)', ()
   const release = { date: '25 dez', place: 'Temporada 2' }
   const card = { title: 'Vila', kind: 'show', newSeason: 2, release }
   assert.equal(cardLabel(card), 'Vila, 25 dez, Temporada 2')
+  const listed = { ...card, release: { ...release, originalTitle: 'Village' } }
+  assert.equal(cardLabel(listed), 'Vila, 25 dez, Temporada 2')
+  assert.equal(
+    cardLabel({ ...listed, secondTitle: 'Mura' }),
+    'Vila, Mura, 25 dez, Temporada 2',
+  )
 })
 
 void test('upcoming shows yield only to a playable episode in Continue', () => {

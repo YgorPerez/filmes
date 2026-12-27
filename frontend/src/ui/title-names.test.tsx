@@ -8,6 +8,7 @@ import { Billboard } from './billboard'
 import { MODEL } from './billboard.fixture'
 
 import { FilmListScreen } from './film-list'
+import { WriteupsList } from './feed'
 import { DiaryEntry } from './diary-entry'
 afterEach(cleanup)
 
@@ -110,4 +111,42 @@ it('uses the second name instead of the raw original in a diary entry', async ()
   )
   expect(await screen.findByText('Toudai')).toBeTruthy()
   expect(screen.queryByText('The Lighthouse')).toBeNull()
+})
+
+it('links a public review under the names the reader chose', () => {
+  render(
+    <WriteupsList
+      page={{
+        next: null,
+        items: [
+          {
+            kind: 'watch',
+            person: { name: 'Lia', handle: 'lia' },
+            at: '2026-11-20',
+            target: 'watch',
+            popular: false,
+            poster: null,
+            watch: {
+              id: 'watch',
+              film: found.id,
+              title: 'O Farol',
+              secondTitle: 'Toudai',
+              originalTitle: null,
+              year: 2026,
+              kind: 'film',
+              day: null,
+              recorded: '2026-11-20',
+              rating: null,
+              text: 'Gostei.',
+              spoiler: false,
+              rewatch: false,
+              target: 'watch',
+              source: { kind: 'app', name: 'Finder', session: null },
+            },
+          },
+        ],
+      }}
+    />,
+  )
+  expect(screen.getByRole('link', { name: 'O Farol · Toudai' })).toBeTruthy()
 })

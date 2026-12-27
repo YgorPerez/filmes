@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 // The site's connection to Finder's receiver on a Chromecast (#4029), in the
 // frames of the live connection, so that Ver na TV and the remote take it as
 // one more TV. What the server does for those is done here: it numbers the
@@ -272,6 +273,6 @@ export const casting = (
     around,
     castLink(viewer, context, () => {
       const { details, episode } = around.now()
-      return details && { title: details.title, code: episode?.code }
+      return details && { title: titleLine(details), code: episode?.code }
     }),
   )

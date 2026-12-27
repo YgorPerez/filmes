@@ -10,6 +10,7 @@ import { searchFieldOf } from '#/content/person-form'
 import {
   CATALOG_SEARCH,
   filmItem,
+  foundTitle,
   filmOptions,
   entityLinks,
   nameItem,
@@ -47,11 +48,13 @@ import { TextField } from './ds/field'
 // com". Apart from `person-parts`, so a page with only a section and a field does not load the search (#898).
 
 /** A picked title keeps the names its search result showed. */
-const foundText = ({ mainTitle, secondTitle, year }: FoundTitle) =>
-  titleLine({
-    title: year === null ? mainTitle : `${mainTitle} (${year})`,
-    secondTitle,
+const foundText = (film: FoundTitle) => {
+  const { title } = foundTitle(film)
+  return titleLine({
+    title: film.year === null ? title : `${title} (${film.year})`,
+    secondTitle: film.secondTitle,
   })
+}
 
 /** "Usar": the button that takes the film in place. */
 export function PickFilm({

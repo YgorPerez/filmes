@@ -469,8 +469,9 @@ export async function closedSessionLink(
 export async function cardsById(
   engine: Engine,
   ids: readonly string[],
+  reader?: string,
 ): Promise<ReadonlyMap<string, PublicFilmCard>> {
-  const cards = await engine.run(filmCards(ids))
+  const cards = await engine.run(filmCards(ids), reader ? { reader } : {})
   return new Map(cards.exitCode === 0 ? cards.output.map((c) => [c.id, c]) : [])
 }
 
