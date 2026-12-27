@@ -1725,7 +1725,9 @@ function VolumePercent() {
     <span
       aria-hidden
       data-volume-percent
-      className="pointer-events-none absolute right-0 bottom-full rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
+      // Between the seek bar and the level.
+      style={{ top: -6 }}
+      className="pointer-events-none absolute right-0 rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
     >
       {Math.round(volume * 100)}%
     </span>

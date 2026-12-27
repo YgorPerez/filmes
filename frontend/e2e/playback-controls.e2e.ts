@@ -2090,6 +2090,15 @@ test(
     await expect(says).toHaveText('0:30')
     await pointer.release()
     await expect(mark).toHaveCount(0)
+    // With the finger up, second by second and back to the mark (#3942).
+    await pointer.press(30)
+    await pointer.move(30, 0, 60)
+    await pointer.move(35, 0, 60)
+    await expect(says).toHaveText('0:35')
+    await pointer.move(30, 0, 60)
+    await expect(says).toHaveText('0:30')
+    await pointer.release()
+    await expect(mark).toHaveCount(0)
     if (isMobile) {
       await pointer.press(30)
       await pointer.move(50.5)
