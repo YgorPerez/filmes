@@ -19,6 +19,7 @@ import {
   snap,
   test,
   engineRun,
+  inventNames,
   type OwnCasa,
 } from './support'
 
@@ -42,6 +43,35 @@ async function chooseAvatarAndTheme(page: Page, info: TestInfo) {
   await page.getByLabel('Tema no celular e na web').selectOption('dark')
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await snap(page, info, 'my-profile')
+}
+
+/** The two names of a title (#4187): chosen in Editar perfil, read on its
+ * page. */
+async function chooseTitleNames(page: Page, info: TestInfo) {
+  inventNames('tt9000601', 'Small Miracles', 'Pequeños milagros')
+  await page.goto('/voce/perfil')
+  const main = page.getByLabel('Nome principal')
+  await expect(main).toHaveValue('brazilian')
+  await main.selectOption('english')
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await page.getByLabel('Segundo nome').selectOption('brazilian')
+  await expect
+    .poll(async () => {
+      const { titleNames } = await engineRun((engine) =>
+        engine.run(audioProfile({ person: 'bruno' }), { owner: 'bruno' }),
+      )
+      return titleNames
+    })
+    .toEqual({ main: 'english', second: 'brazilian' })
+  await snap(page, info, 'title-names')
+  await page.goto('/filme/tt9000601')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Small Miracles' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('main').getByText('Pequenos Milagres', { exact: true }),
+  ).toBeVisible()
+  await snap(page, info, 'title-names-page')
 }
 
 async function setLanguages(page: Page) {
@@ -103,6 +133,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await chooseAvatarAndTheme(page, info)
   // The theme alone went, and every other setting kept its value (#2961).
   expect(await savedProfile()).toEqual({ ...profile, theme: 'dark' })
+  await chooseTitleNames(page, info)
   const other = await browser.newContext()
   try {
     const second = await other.newPage()
