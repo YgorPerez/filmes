@@ -817,7 +817,7 @@ function TileButton({
       aria-pressed={picked}
       aria-disabled={dim || undefined}
       onClick={() => !dim && onToggle(tile)}
-      className={`relative flex flex-col gap-1.5 rounded-md text-left ${picked ? 'ring-4 ring-fg ring-offset-2 ring-offset-raised' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
+      className={`relative flex flex-col gap-1.5 rounded-md text-left ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
     >
       <SessionCover
         poster={tile.poster}
@@ -825,6 +825,15 @@ function TileButton({
         sizes={sizes}
         className="w-full"
       />
+      {/* Not `ring-*`, whose first use brings fifteen rules to every page,
+       * nor the button's own outline, which is its focus. */}
+      {picked && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-md"
+          style={{ outline: '4px solid var(--color-fg)', outlineOffset: 2 }}
+        />
+      )}
       {picked && (
         <span
           aria-hidden
