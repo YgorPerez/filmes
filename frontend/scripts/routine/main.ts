@@ -72,11 +72,11 @@ function numberOf(id: unknown) {
 }
 
 /** Codes the hourly routine records as not_repeated for the Owner to read. */
-function skipLacking(code: string): string[] | undefined {
-  if (code.startsWith('missed_')) return ['file']
+function skipLacking(code: string) {
+  if (code.startsWith('missed_')) return ['file'] as const
   // Slow playback starts and UI frame drops stay for the Owner to read (#4420).
-  if (code === 'slow_start') return ['network']
-  if (code === 'low_fps') return ['device']
+  if (code === 'slow_start') return ['network'] as const
+  if (code === 'low_fps') return ['device'] as const
   return undefined
 }
 
