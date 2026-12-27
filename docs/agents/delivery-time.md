@@ -1,4 +1,4 @@
-﻿# Tempo até a publicação
+# Tempo até a publicação
 
 Com o gh da conta YgorPerez e o histórico completo de origin/master atualizado, rode na raiz do repositório. O comando só consulta metadados por GET e lê o Git local. Omitir `--json` mostra o resumo em horário de Brasília.
 
@@ -39,16 +39,24 @@ Na consulta de 27/12/2026 acima, a #4274 chegou pelo PR #4278 à verificação d
       "reworkAt": ["2026-12-12T12:00:00.000Z"]
     }
   ],
-  "features": [{ "id": 7, "acceptedAt": "2026-12-10T16:00:00.000Z" }]
+  "features": [
+    {
+      "id": 7,
+      "client": "web",
+      "size": "S",
+      "target": "spec",
+      "acceptedAt": "2026-12-10T16:00:00.000Z"
+    }
+  ]
 }
 ```
 
-Uma observação por ticket. Use `web`, `android`, `tv`, `extension`, `engine`, `tooling` ou `multi`. O alvo vem do PR. Conte execuções que falharam e reversões confirmadas na janela, atribuindo cada ocorrência e custo medido em centavos de dólar uma única vez. Omita o que desconhece. Zero exige medição. Em `features`, registre o primeiro aceite explícito, use null para uma funcionalidade confirmadamente sem aceite e omita o registro se desconhecido. Publicação sozinha não comprova aceite.
+Uma observação por ticket. Use `web`, `android`, `tv`, `extension`, `engine`, `tooling` ou `multi`. O alvo vem do PR. Conte execuções que falharam e reversões confirmadas na janela, atribuindo cada ocorrência e custo medido em centavos de dólar uma única vez. Omita o que desconhece. Zero exige medição. Em `features`, inclua todas as funcionalidades aceitas nas duas semanas, mesmo sem ticket criado nelas, e as funcionalidades dos tickets observados. Use uma linha por ID para as duas semanas juntas. Fixe cliente, porte e alvo da funcionalidade (`master` ou `spec`) antes de dividir o trabalho. Registre o primeiro aceite explícito, use null para uma funcionalidade confirmadamente sem aceite e omita o registro se desconhecido. Publicação sozinha não comprova aceite.
 
 ### Leitura do resultado v1
 
 - Cada semana acompanha os tickets criados nela até o fim exclusivo. `open` conta os sem publicação verificada. Veja os percentis em segundos do tempo total e do CI junto de `n` e `missing`. A semana traz limites UTC e em Brasília.
-- `accepted` conta funcionalidades distintas desses tickets aceitas dentro da própria janela. Uma funcionalidade que atravessa grupos aparece em cada grupo envolvido e uma só vez no total semanal. Não some grupos. Se faltar vínculo ou decisão, consulte o mínimo conhecido em `knownAccepted`. Aceites de trabalho iniciado em semanas anteriores ficam fora desta medida.
+- `accepted` conta cada funcionalidade na semana do primeiro aceite, do início inclusivo ao fim exclusivo. Vale a data de aceite mesmo que o trabalho tenha começado antes das duas semanas. Só a classificação da funcionalidade determina seu grupo. Abrir outro ticket ligado ao mesmo ID não muda o volume. Se faltar vínculo ou decisão, consulte o mínimo conhecido em `knownAccepted`. Um aceite sem classificação entra no total semanal e em `unclassifiedAccepted` e impede o cálculo das razões por grupo.
 - `acceptedRatio` divide o volume posterior pelo inicial apenas para semanas completas alinhadas e grupos presentes em ambas com mesmo cliente, porte e alvo (master ou spec), decisões conhecidas e base positiva. Confira `unclassified`, a cobertura e a capacidade antes de interpretar a razão. Uma amostra pequena ou uma queda no P50 do CI não demonstra ganho de 10 vezes. O comando não infere causalidade nem certifica ganho.
 - `measured` soma os valores disponíveis e `total` exige cobertura integral. Uma espera vai de wait ao resume imediatamente seguinte. Empates e intervalos incompletos invalidam a medida do ticket. Zero sem espera exige início e fim registrados.
 - `rework7d` conta em `affected` cada ticket publicado com ao menos uma correção desde a publicação até antes de completar 168 horas. Informe `reworkAt: []` quando conferiu e não houve correção. Só entram em `n` os acompanhados pelo período inteiro com essa lista. Os demais publicados ficam em `missing`. Reexecute após completar a observação, sem alterar os cortes originais.

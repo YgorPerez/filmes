@@ -28,15 +28,16 @@ const observations = [1, 2, 3, 4].map((issue) => ({
   size: 'S',
   feature: issue <= 2 ? 1 : issue,
 }))
+const group = { client: 'web', size: 'S', target: 'spec' }
 const input = {
   baseline,
   followUp,
   observations,
   work: [],
   features: [
-    { id: 3, acceptedAt: null },
-    { id: 1, acceptedAt: at(4) },
-    { id: 4, acceptedAt: at(9) },
+    { ...group, id: 3, acceptedAt: null },
+    { ...group, id: 1, acceptedAt: at(4) },
+    { ...group, id: 4, acceptedAt: at(9) },
   ],
 }
 function compare(data: object) {
@@ -185,4 +186,72 @@ it('keeps unexpected metadata out of the public report', () => {
   })
   expect(JSON.stringify(report)).not.toContain('private')
   expect(report.followUp.ciSeconds).toMatchObject({ n: 0, missing: 1 })
+})
+
+it('counts acceptance by date even when work predates both windows or splits later', () => {
+  const carried = Array.from({ length: 9 }, (_, i) => 10 + i)
+  const data = {
+    ...input,
+    features: [
+      ...input.features,
+      { ...group, id: 2, acceptedAt: at(8) },
+      ...Array.from({ length: 9 }, (_, i) => ({
+        ...group,
+        id: i + 10,
+        acceptedAt: at(10),
+      })),
+      { ...group, id: 20, acceptedAt: at(15) },
+    ],
+    baseline: { ...baseline, tickets: [...baseline.tickets, ticket(5, 5, 1)] },
+    followUp: {
+      ...followUp,
+      tickets: [...followUp.tickets, ...carried.map((id) => ticket(id, 9, 1))],
+    },
+    observations: [
+      ...observations,
+      ...carried.map((id) => ({ ...observations[0], issue: id, feature: id })),
+      { ...observations[0], issue: 5, feature: 2 },
+    ],
+  }
+  const split = {
+    ...data,
+    followUp: {
+      ...followUp,
+      tickets: [...data.followUp.tickets, ticket(6, 12, 1), ticket(7, 12, 1)],
+    },
+    observations: [
+      ...data.observations,
+      { ...observations[0], issue: 6, feature: 2 },
+      { ...observations[0], issue: 7, feature: 10 },
+    ],
+  }
+  for (const report of [
+    compare(data),
+    compare(split),
+    compare({
+      ...data,
+      baseline: { ...baseline, tickets: [] },
+      followUp: { ...followUp, tickets: [] },
+      observations: [],
+    }),
+  ]) {
+    expect(report.baseline.accepted).toBe(1)
+    expect(report.followUp.accepted).toBe(11)
+    expect(report.cohorts[0]).toMatchObject({
+      baseline: { accepted: 1 },
+      followUp: { accepted: 11 },
+      acceptedRatio: 11,
+    })
+  }
+})
+it('keeps unclassified acceptances in the weekly count without inventing a cohort ratio', () => {
+  const report = compare({
+    ...input,
+    features: [...input.features, { id: 10, acceptedAt: at(9) }],
+  })
+  expect(report.followUp).toMatchObject({
+    accepted: 2,
+    unclassifiedAccepted: 1,
+  })
+  expect(report.cohorts[0].acceptedRatio).toBeNull()
 })

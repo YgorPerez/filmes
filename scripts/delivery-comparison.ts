@@ -26,7 +26,13 @@ type Observation = {
   observedThrough?: string
   reworkAt?: string[]
 }
-type Feature = { id: number; acceptedAt: string | null }
+type Feature = {
+  id: number
+  acceptedAt: string | null
+  client?: string
+  size?: string
+  target?: string
+}
 type Input = {
   baseline: Window
   followUp: Window
@@ -172,27 +178,25 @@ function validate({ baseline, followUp, observations, features, work }: Input) {
   }
 }
 
+function acceptedIn({ acceptedAt }: Feature, window: Window) {
+  return (
+    acceptedAt !== null && acceptedAt >= window.from && acceptedAt < window.to
+  )
+}
+
 function compare({ baseline, followUp, observations, features, work }: Input) {
   const histories = Map.groupBy(replayWorkEvents(work), (event) => event.ticket)
   const metadata = new Map(observations.map((o) => [o.issue, o]))
   const decisions = new Map(features.map((f) => [f.id, f]))
-  function summarize(tickets: Ticket[], window: Window) {
+  function summarize(tickets: Ticket[], window: Window, ledger: Feature[]) {
     const records = tickets.map((t) => metadata.get(t.issue))
     const ids = new Set(
       records.map((r) => r?.feature).filter((id) => id !== undefined),
     )
-    let accepted = 0
-    let unknown = records.filter((r) => r?.feature === undefined).length
-    for (const id of ids) {
-      const decision = decisions.get(id)
-      if (!decision) unknown++
-      else if (
-        decision.acceptedAt &&
-        decision.acceptedAt >= window.from &&
-        decision.acceptedAt < window.to
-      )
-        accepted++
-    }
+    const accepted = ledger.filter((f) => acceptedIn(f, window)).length
+    const unknown =
+      records.filter((r) => r?.feature === undefined).length +
+      [...ids].filter((id) => !decisions.has(id)).length
     return {
       tickets: tickets.length,
       open: tickets.filter((t) => !t.liveAt).length,
@@ -211,8 +215,8 @@ function compare({ baseline, followUp, observations, features, work }: Input) {
       leadSeconds: distribution(tickets.map((t) => t.seconds.lead)),
     }
   }
-  function dimensions(ticket: Ticket) {
-    const o = metadata.get(ticket.issue)
+  function dimensions(item: Ticket | Feature) {
+    const o = 'issue' in item ? metadata.get(item.issue) : item
     return {
       client:
         [
@@ -225,13 +229,17 @@ function compare({ baseline, followUp, observations, features, work }: Input) {
           'multi',
         ].find((c) => c === o?.client) ?? null,
       size: ['S', 'M', 'L'].find((s) => s === o?.size) ?? null,
-      target: ['master', 'spec'].find((t) => t === ticket.target) ?? null,
+      target: ['master', 'spec'].find((t) => t === item.target) ?? null,
     }
   }
   function overview(window: Window) {
     return {
       ...bounds(window),
-      ...summarize(window.tickets, window),
+      ...summarize(window.tickets, window, features),
+      unclassifiedAccepted: features.filter(
+        (f) =>
+          acceptedIn(f, window) && Object.values(dimensions(f)).includes(null),
+      ).length,
       unclassified: window.tickets.filter((t) =>
         Object.values(dimensions(t)).includes(null),
       ).length,
@@ -245,18 +253,28 @@ function compare({ baseline, followUp, observations, features, work }: Input) {
     first.to <= second.from &&
     (Date.parse(second.from) - Date.parse(first.from)) % week === 0
   const groups = Map.groupBy(
-    [...baseline.tickets, ...followUp.tickets],
+    [
+      ...baseline.tickets,
+      ...followUp.tickets,
+      ...features.filter(
+        (f) => acceptedIn(f, baseline) || acceptedIn(f, followUp),
+      ),
+    ],
     (ticket) => JSON.stringify(dimensions(ticket)),
   )
-  const cohorts = Array.from(groups.values(), (tickets) => {
-    const { client, size, target } = dimensions(tickets[0])
+  const cohorts = Array.from(groups.values(), (items) => {
+    const tickets = items.filter((item) => 'issue' in item)
+    const ledger = items.filter((item) => 'id' in item)
+    const { client, size, target } = dimensions(items[0])
     const before = summarize(
       tickets.filter((t) => baseline.tickets.includes(t)),
       baseline,
+      ledger,
     )
     const after = summarize(
       tickets.filter((t) => followUp.tickets.includes(t)),
       followUp,
+      ledger,
     )
     return {
       client,
@@ -269,7 +287,9 @@ function compare({ baseline, followUp, observations, features, work }: Input) {
         client &&
         size &&
         target &&
-        after.tickets &&
+        !first.unclassifiedAccepted &&
+        !second.unclassifiedAccepted &&
+        (after.tickets || after.knownAccepted) &&
         before.accepted &&
         after.accepted !== null
           ? after.accepted / before.accepted
