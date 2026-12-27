@@ -431,7 +431,15 @@ open class ViewingActivity : Activity() {
             report()
         }
         if (online == null || source == null || view == null || markers?.inCredits(position) != true) return
-        if (online.isPlaying && !overlay.panel.isOpen && !nextEpisode.offered) offerNext(titleId, source, view)
+        if (online.isPlaying && !overlay.panel.isOpen && !nextEpisode.offered && source.data.has("nextEpisode")) {
+            offerEnding(titleId, source, view)
+        }
+    }
+
+    /** Credits may advance before the last frame. Keep their countdown when the player reaches the end. */
+    private fun offerEnding(id: String, source: Source, view: PlayerView) {
+        if (!nextEpisode.offered) offerNext(id, source, view)
+        if (episode != null && !session.optBoolean("noConversation")) nextEpisode.comments(titlePage(conversation = true))
     }
 
     /** The skip the phones' remotes know of, by its label. */
@@ -742,7 +750,10 @@ open class ViewingActivity : Activity() {
     private fun finishDownload(person: String, current: Download) {
         saveDownload(true)
         val at = completion
-        if (!ended && current.show != null) offerDownload(person, current)
+        if (!ended && current.show != null) {
+            offerDownload(person, current)
+            nextEpisode.comments(titlePage(conversation = true))
+        }
         if (at == null || ended || store.deviceToken() == null || !store.member(person)) return
         fun rate() {
             askNota(current.title) { rating ->
@@ -1942,14 +1953,16 @@ open class ViewingActivity : Activity() {
 
     /** Ver mais detalhes (#3466): the player keeps the place and closes, and the app opens the title's page, a show's
      * on this episode. None for a download without a connection, which has no page to open. */
-    private fun titlePage(): (() -> Unit)? {
+    private fun titlePage(conversation: Boolean = false): (() -> Unit)? {
         val open = PlaybackSettingsLink.details ?: return null
         val local = download
         if (local != null && getSystemService(ConnectivityManager::class.java)?.activeNetwork == null) return null
         val film = (if (local != null) local.show ?: local.id else titleId).ifBlank { return null }
         val code = if (local?.show != null) "T${local.season}E${local.number}" else episode?.code
         return {
-            open(JSONObject().put("film", film).put("code", code).toString())
+            val page = JSONObject().put("film", film).put("code", code)
+            if (conversation) page.put("conversation", true).put("person", local?.person ?: chooser)
+            open(page.toString())
             finish()
         }
     }
@@ -4923,8 +4936,7 @@ open class ViewingActivity : Activity() {
                     if (controls.player == null || replacing) return
                     completePlayback()
                     phone?.refreshAction()
-                    // The credits may already have offered it (#1946): the countdown goes on as it was.
-                    if (!nextEpisode.offered) offerNext(id, source, view)
+                    offerEnding(id, source, view)
                 } else if (state == Player.STATE_READY) {
                     if (soundAlone(media.currentTracks)) return
                     stages.ready()

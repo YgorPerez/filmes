@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Option, Queue, Schema } from 'effect'
-import { animeIdsOf } from '../catalog/anime-entries.ts'
+import { animeIdsOf, animeTitlesOf } from '../catalog/anime-entries.ts'
 import { keywordLabeller, tagLabels } from '../catalog/title.ts'
 import { Run } from '../runtime/Run.ts'
 import { Fetch, SourceFailure, Transport } from './Source.ts'
@@ -223,6 +223,44 @@ export const aniListTags = Effect.gen(function* () {
   return names.flatMap((name) => {
     const label = labelOf(name)
     return label ? [{ name: name.toLowerCase(), label }] : []
+  })
+}).pipe(
+  Effect.catch((error) =>
+    Effect.as(Effect.logWarning('AniList', error._tag), []),
+  ),
+)
+
+const namesByEntry = (entries: Iterable<readonly [string, unknown]>) => {
+  const names = new Map<number, string[]>()
+  for (const [key, body] of entries) {
+    const answer = Schema.decodeUnknownOption(Media)(body)
+    if (Option.isSome(answer))
+      names.set(
+        Number(key),
+        answer.value.tags.map((tag) => tag.name),
+      )
+  }
+  return names
+}
+
+/** Invert fresh answers only. Browsing cannot enqueue an entry. */
+export const cachedAnimeTags = Effect.gen(function* () {
+  if (!(yield* AniList).enabled) return []
+  const cache = yield* (yield* SourceCache).index(
+    profile.folder,
+    (yield* Run).today,
+    namesByEntry,
+  )
+  if (!cache.size) return []
+  const titles = yield* animeTitlesOf('anilist', [...cache.keys()])
+  const labelOf = keywordLabeller(yield* tagLabels)
+  return [...cache].flatMap(([id, names]) => {
+    const title = titles?.get(id)
+    if (!title) return []
+    return names.flatMap((name) => {
+      const label = labelOf(name)
+      return label ? [{ title, id: name.toLowerCase(), label }] : []
+    })
   })
 }).pipe(
   Effect.catch((error) =>

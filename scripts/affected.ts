@@ -1,6 +1,9 @@
 // What the PR's CI runs for a diff, like pesquisa-relacionamentos' `affected.ts`.
 //
-// Vitest tests pick themselves: `--changed <base>` follows the import graph
+// `plan-run.ts` asks it for each suite, with the files that changed since the
+// commit that suite is compared with (#4261).
+//
+// Vitest tests pick themselves: `--changed <commit>` follows the import graph
 // from what changed. What is left to decide here is when to run everything,
 // because the graph does not see what changes outside it (the lockfile, a
 // config, the CI), and which folders to run Vitest in. No e2e: the whole
@@ -8,7 +11,6 @@
 //
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
-
 export type Plan = {
   /** Why everything runs, or `null` when only the affected part runs. */
   readonly full: string | null
@@ -75,7 +77,7 @@ const RUNS_SLOW_ENGINE_TESTS = [
  * pieces (`ui/`), routes (`app/`), styles and stories (#2722). */
 const RUNS_STORIES = [
   /^packages\/finder\/((ui|app)\/.+|(?![^/]*\.test\.ts$)[^/]+)\.(tsx?|css)$/,
-  /^frontend\/src\/ui\//,
+  /^frontend\/src\/ui\/(?!.*\.test\.tsx?$)/,
   /^frontend\/src\/styles\.css$/,
   /^frontend\/src\/fonts\//,
   /^frontend\/src\/platform\/storybook\//,
@@ -83,6 +85,11 @@ const RUNS_STORIES = [
   /^frontend\/public\//,
   /^frontend\/lint\/stories\.ts$/,
 ]
+
+/** Whether no test reads a file. Markdown under config/ or a test folder is data
+ * the tests read, not text. */
+export const isText = (file: string) =>
+  TEXT_ONLY.test(file) && !CONFIG.test(file) && !TEST_DATA.test(file)
 
 /** The plan for a run, from the files the diff changed, with paths from the
  * repo root. */
@@ -104,9 +111,7 @@ export function planForDiff(files: readonly string[]): Plan {
         stories: true,
         skip,
       }
-    // Markdown under config/ or a test folder is data the tests read, not text.
-    if (TEXT_ONLY.test(file) && !CONFIG.test(file) && !TEST_DATA.test(file))
-      continue
+    if (isText(file)) continue
     read.push(file)
     if (ENGINE_FIXTURE.test(file)) {
       vitest.add('packages/engine')
@@ -133,30 +138,4 @@ export function planForDiff(files: readonly string[]): Plan {
     stories,
     skip,
   }
-}
-
-// The PR's CI (`.github/workflows/pr.yml`): `node scripts/affected.ts <base>`
-// prints the plan of the diff from `<base>` to HEAD as `key=value` lines for
-// `$GITHUB_OUTPUT`: `full` (empty when only the affected part runs),
-// `vitest` and `skip` (space-separated), and `stories` (`true`/`false`).
-if (import.meta.main) {
-  const { execFileSync } = await import('node:child_process')
-  const base = process.argv[2]
-  if (!base) throw new Error('usage: node scripts/affected.ts <base ref>')
-  const files = execFileSync(
-    'git',
-    ['diff', '--name-only', '--no-renames', `${base}...HEAD`],
-    { encoding: 'utf8' },
-  )
-    .split('\n')
-    .filter(Boolean)
-  const plan = planForDiff(files)
-  console.log(
-    [
-      `full=${plan.full ?? ''}`,
-      `vitest=${plan.vitest.join(' ')}`,
-      `stories=${plan.stories}`,
-      `skip=${plan.skip.join(' ')}`,
-    ].join('\n'),
-  )
 }

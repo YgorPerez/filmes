@@ -2414,6 +2414,21 @@ await test('the phone or TV asks to reveal one episode for this profile only', a
   assert.equal(season.episodes[0].title, 'Inverno')
 })
 
+await test('the player offers no episode conversation with a child watching', () => {
+  const child = {
+    ...profile,
+    person: 'child',
+    child: { age: 7, maxRating: 'L' },
+  }
+  const people = [profile, child]
+  assert.equal(viewingSelection(people, profile).noConversation, true)
+  assert.equal(
+    viewingSelection(people, profile, undefined, [profile.person])
+      .noConversation,
+    undefined,
+  )
+})
+
 await test('a covered download names the series and code alone', async () => {
   const client = finderClient(async (_, body) => body?.episodes)
   assert.deepEqual(

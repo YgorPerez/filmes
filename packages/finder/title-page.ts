@@ -153,6 +153,12 @@ export type TitleAbout = {
   /** It has videos besides the trailer (#3838), which the page reads when she
    * opens their section. */
   readonly otherVideos?: true
+  readonly watchOrder?: readonly {
+    card: TitleCard
+    label: string
+    next: boolean
+    simkl?: string
+  }[]
   readonly animeThemes?: readonly AnimeTheme[]
   /** When it opens in Brazil (#3812): "No Brasil: 1 ago 2019 nos cinemas". */
   readonly brazil?: string
@@ -364,6 +370,7 @@ export function breakdownLines(
 
 /** The words of the title page on the phone and the TV. */
 export const TITLE_PAGE = {
+  watchOrder: 'Ordem para assistir',
   animeThemes: 'Aberturas e encerramentos',
   rating: (rating: string) => `Classificação: ${rating}`,
   why: 'Por que',

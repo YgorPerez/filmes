@@ -342,6 +342,9 @@ export function viewingSelection(
   return {
     attendees,
     chooser: selected.person,
+    ...(viewers.some((p) => p.child && attendees.includes(p.person)) && {
+      noConversation: true,
+    }),
     playbackProfile: selected.playbackProfile,
     ...(episode && { episode }),
   }
