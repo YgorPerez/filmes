@@ -615,6 +615,10 @@ A moldura das seções longas da página do título (#4517), no site (`frontend/
 - A seção ocupa a largura que recebe e não sabe o que há ao lado dela.
 - Na TV, a fileira segura a direita no último cartão, subir leva a "Ver tudo" e descer sai para a próxima seção.
 
+### Retrato: `person-portrait.tsx`
+
+O rosto grande de uma pessoa (#4525), no site (`frontend/src/ui/ds/`) e no app (`packages/finder/`): a foto em 4:5, com o canto `md`, sobre o nome e as funções. Quem tem página é um link só, foto e nome. A foto que falha dá lugar às iniciais, na mesma caixa. Quem não tem foto não leva retrato numa lista longa: vai para a lista compacta depois dele, só com o nome e as funções (`PersonWords` no site, `PersonName` no app). O retrato ocupa a largura do lugar que recebe; `packages/finder/portrait.ts` guarda a proporção e escolhe o tamanho da foto.
+
 ### Esqueletos: `skeleton.tsx`
 
 O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`FinderCardSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto do card, `shape="md"`), em sunken, pulsando devagar. Nenhum spinner, texto, barra ou estimativa. O esqueleto de uma página inteira vai dentro de `UntilOpen` (`ui/lost-page.tsx`; o `PageSkeleton` já vem), que aos 10 segundos mostra "Esta página não abriu". Uma busca que pergunta ao servidor usa o `useTypedSearch` (`packages/finder/typed-search.ts`, #3370), que diz quando ela está a caminho, falhou ou não achou nada: enquanto não responde, uma peça de `ds/searching.tsx` (`SearchingChips`, `SearchingRows`, `SearchingTags`) fica no lugar da resposta.
