@@ -186,6 +186,23 @@ describe('in the Recomendação', () => {
       tt9000201: ['disse "adoro o jeito dele"; montagem: Nilo Faria'],
     })
   })
+
+  test('a Declarado names him as the director, whatever else he did', async () => {
+    const tmdb = useTmdb()
+    await tmdb.rebuildWith(
+      'creditos_tmdb',
+      'filme_id,tipo,tmdb_id,papel,nome,fonte,data',
+      ...['originalAuthor', 'casting', 'director'].map(
+        (role) => `tt9000102,person,900,${role},Nilo Faria,TMDB,2026-11-20`,
+      ),
+    )
+
+    await state(tmdb)
+
+    expect(await told(tmdb)).toEqual({
+      tt9000102: ['disse "adoro o jeito dele"; dirigido por Nilo Faria'],
+    })
+  })
 })
 
 describe('someone of a Lançamento', () => {
@@ -280,8 +297,8 @@ describe('after Wikidata says who he is', () => {
     expect(films).toEqual(
       expect.arrayContaining(await browsed(tmdb, { people: [HELENA] })),
     )
-    // The Catálogo has him now, under one id.
-    expect(people).toEqual([])
+    // His name on TMDB is not Helena's: it still finds him, once.
+    expect(people.map(({ id }) => id)).toEqual([NILO])
   })
 
   test('the Veto takes out the titles of both, and is one with the entity', async () => {

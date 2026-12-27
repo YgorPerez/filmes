@@ -382,7 +382,7 @@ export const filmDetailsTool = defineTool({
     '`cast` (até 10, na ordem dos créditos), ' +
     '`ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `tags` e `backdrop`; ' +
     'cada pessoa, estúdio e lugar vem como {id Q..., name}; quem só o TMDB conhece vem com o ID dele (`tmdb-person-7`, `tmdb-company-7`), ' +
-    'que nenhuma outra ferramenta aceita, e um lugar que só ele dá vem com `id` null. `text` resume a Ficha numa linha ' +
+    'que `recommend`, `browse_catalog` e `people` aceitam como um Q..., e um lugar que só ele dá vem com `id` null. `text` resume a Ficha numa linha ' +
     '("Brasil, 2002 · 2h10 · 16 anos · Direção: Fernando Meirelles · Elenco: ..."), que você pode citar como está. ' +
     'O que o Catálogo não sabe fica de fora: nunca diga "desconhecido". ' +
     'Use quando o Dono perguntar do elenco, do país, do idioma ou da classificação de um filme; a Recomendação (`recommend`) ' +

@@ -28,7 +28,14 @@ A person or a studio had a page only when Wikidata knew it. TMDB fills the roles
 | a person's page            | `/person/<id>` with `combined_credits` and `external_ids` appended: the request the page already made, with more in the answer. One cached before this is asked again once | 0, plus the checks below |
 | an unmatched studio's page | `/company/<id>` and up to 3 pages each of `/discover/movie` and `/discover/tv`                                                                                             | up to 7 per studio       |
 
-A title in those on-demand lists becomes a tconst through Wikidata's TMDB ids (P4947 and P4983: 83% of the Catálogo's films and 69% of its Séries de TV, on the database of 2026-12-08) or the list of the Filmes acrescentados. One without either, but with the title and year of a Catálogo title, is confirmed by its `external_ids`, 20 per page at most. Every answer stays in the sources' cache for 6 months, as TMDB's terms ask.
+A title in those on-demand lists becomes a tconst through Wikidata's TMDB ids (P4947 and P4983: 83% of the Catálogo's films and 69% of its Séries de TV, on the database of 2026-12-08) or the list of the Filmes acrescentados. One without either, but with the title and year of a Catálogo title, is confirmed by its `external_ids`, 20 per page at most. Every answer stays in the sources' cache for 6 months, as TMDB's terms ask, but for "nothing found", below.
+
+These pages are open to anyone, and any number is an address, so what they ask of TMDB has a limit (review of #3808):
+
+- **Only a number no stored title credits, and that matches no entity, counts.** The process asks about 20 of those a minute, over all visitors (`UNKNOWN_PER_MINUTE`). Past that the read fails with `rate_limited` and says to try again in a minute. A number with a credit, a match or a cached answer never counts. We did not require a stored credit: the whole crew list of a title outside the Candidatos leads to people no table has.
+- **One request names at most 20 studios by TMDB's number**, over what it includes and excludes.
+- **"Nothing found" is kept for a day.** That is TMDB's 404, and also the answer about someone with no title in the Catálogo, which is replaced by an empty one: it is large, and any number has one.
+- **An older cached answer serves when the new question fails**, as with a `/person` cached before #3819.
 
 A page never writes to the database. A write under the Catálogo's scope would empty its memo and its cached reads for everyone (ADR 0018).
 
@@ -42,7 +49,7 @@ A page never writes to the database. A write under the Catálogo's scope would e
 ## Consequences
 
 - `tmdb-person-<n>` in an address, a saved choice or an API answer is permanent.
-- Without the `wikidata-tmdb` dump the pages still work. People match only when their page opens, and no studio matches. The dump is optional in the manifest, as every group added after the first.
+- Without the `wikidata-tmdb` dump the pages still work. People match only when their page opens, and no studio matches. The dump is optional in the manifest, as every group added after the first, but `db:publish --build` refuses a manifest without it unless `--allow-missing-dumps` is passed.
 - A title Wikidata has no TMDB id for can be missing from an unmatched person's page if TMDB is out.
 - `creditos_tmdb` adds about 60 MB to the served database (14 thousand Candidatos at some 30 credits each) and `itens_tmdb` at most 14 MB, on 2.8 GB. The first is an estimate from synthetic rows at the real counts, since the dump on hand predates the crew and studios of #3813.
 - `nomes_tmdb`, the names a search looks in, adds about 25 MB: 158 thousand names with their trigram index, on synthetic credits at the real counts. The rebuild fills it, and a Lançamento that joins adds its own.

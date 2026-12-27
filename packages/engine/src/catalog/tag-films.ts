@@ -144,10 +144,11 @@ export const ownTags = (
 
 /** The tags people gave each of `films`, with how many gave each: MovieLens's,
  * and the TMDB keywords of a title with no genome, which one person wrote for
- * all and so count as its most used tag. */
+ * all and so count as its most used tag, and as no fewer than `enough`. */
 export const saidTags = (
   db: Connection,
   films: ReadonlyArray<string>,
+  enough: number,
 ): Effect.Effect<
   ReadonlyMap<string, ReadonlyMap<string, number>>,
   SqliteError
@@ -170,7 +171,7 @@ export const saidTags = (
       const film = text(row, 'film')
       const tag = text(row, 'tag')
       const tags = said.get(film) ?? new Map<string, number>()
-      const most = tags.values().next().value ?? 1
+      const most = Math.max(enough, tags.values().next().value ?? 0)
       const users = row['users'] === null ? most : Number(row['users'])
       tags.set(tag, Math.max(tags.get(tag) ?? 0, users))
       said.set(film, tags)
