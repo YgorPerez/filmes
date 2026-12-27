@@ -956,9 +956,7 @@ export const TV = {
     await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
     await play.canvas.findByText(FOREIGN)
     await play.canvas.findByText(NAMES)
-    // Not yet: #4521.
-    if (play.canvas.queryByText(VIDEOS))
-      throw new Error('The TV lists the videos')
+    await play.canvas.findByText(VIDEOS)
     // It fits: Sobre does not say it again.
     await shownIn(FILM.synopsis!, [true])
   },
@@ -1025,6 +1023,30 @@ export const TVTrailer = {
       await new Promise(requestAnimationFrame)
     }
     titleOnScreen(play.canvasElement, FILM.synopsis!)
+  },
+}
+
+/** The page's own trailer stops while a video of the title plays over it
+ * (#4521), and plays again after. */
+export const TVVideos = {
+  ...tv,
+  render: () => <Filme television reads={withTrailer(FILM_PAGE.about)} />,
+  play: async (play: Play) => {
+    await section(play, VIDEOS)
+    const playing = (room: string) =>
+      document.querySelectorAll(`${room} [data-testid="trailer"]`).length
+    await until('the trailer plays', () => playing('') === 1)
+    const teaser = await find('[role=button]', TEASER + ', Teaser')
+    await play.userEvent.click(teaser as HTMLElement)
+    await until(
+      'the video plays alone',
+      () => playing('[role="dialog"]') === 1 && playing('') === 1,
+    )
+    hardwareBack()
+    await until(
+      'the trailer is back',
+      () => playing('[role="dialog"]') === 0 && playing('') === 1,
+    )
   },
 }
 

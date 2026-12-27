@@ -29,6 +29,12 @@ export const OTHER_VIDEOS = {
   title: 'Vídeos',
   failed: 'Não deu para carregar os vídeos.',
   close: 'Fechar o vídeo',
+  /** On the TV's player (#4521). */
+  opening: 'Abrindo o vídeo',
+  play: 'Continuar',
+  pause: 'Pausar',
+  again: 'Tentar de novo',
+  back: 'Voltar',
 } as const
 
 export const videoType = ({ type }: OtherVideo) => TYPES[type]
