@@ -213,16 +213,21 @@ function FailureReports() {
     <>
       <p>
         <strong>Dos relatórios de falha.</strong> Quando algo falha no site ou
-        no app do celular e da TV (um filme que não abre, trava ou fica sem som,
-        um erro numa página, uma ação que o servidor recusa ou não consegue
-        fazer), o Finder manda um relatório ao nosso servidor, para a gente
-        repetir a falha e consertar. O relatório tem:
+        no app do celular e da TV (um filme que não abre, trava, fica sem som ou
+        não toca na qualidade ou no idioma que você pediu, um erro numa página,
+        uma ação que o servidor recusa ou não consegue fazer), o Finder manda um
+        relatório ao nosso servidor, para a gente repetir a falha e consertar. O
+        relatório tem:
       </p>
       <List>
         <li>a sua conta;</li>
         <li>
           o título ou episódio, em que ponto estava, e o áudio e a legenda
           escolhidos;
+        </li>
+        <li>
+          quantas vezes e por quanto tempo o filme travou, e a qualidade que
+          você pediu e a que havia;
         </li>
         <li>
           o arquivo: nome, tamanho, formato, faixas de áudio e de legenda, de
@@ -362,7 +367,8 @@ function OutsideServices() {
           destaque, depois de alguns segundos. Num celular, com pouca memória ou
           com o aparelho pedindo menos movimento ou economia de dados, ele não
           carrega sozinho. Na página de um filme, ele só carrega quando você
-          toca em &quot;Ver o trailer&quot;.
+          toca em &quot;Ver o trailer&quot;, e cada um dos outros vídeos, quando
+          você toca nele.
         </li>
       </List>
     </>
@@ -622,6 +628,11 @@ function Changes() {
         passou a abrir o seu perfil inteiro no site, no celular e na TV, com o
         que é privado. Um PIN o fecha. Passamos a guardar também quantos PINs
         errados um perfil recebeu e qual perfil está em uso em cada navegador.
+      </p>
+      <p>
+        <strong>Versão 10:</strong> os relatórios de falha passaram a dizer
+        também quantas vezes e por quanto tempo um filme travou, e quando ele
+        não tocou na qualidade ou no idioma que você pediu.
       </p>
     </>
   )

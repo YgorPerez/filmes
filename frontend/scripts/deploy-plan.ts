@@ -1524,7 +1524,7 @@ ${pruneOlderDatabasesBody(paths)}
 `
 }
 
-/** Publishing a database built on servidor-azul (ADR 0005): the upload to
+/** Publishing a database built on the Owner's PC (ADR 0005): the upload to
  * `db/<version>.sqlite`, then the swap onto it, then the retention. The
  * swap starts the live image, or with `sha` that commit's (#258): when the
  * schema changes, the deploy of the new code is refused on the old database,

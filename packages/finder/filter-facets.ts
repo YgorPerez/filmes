@@ -7,7 +7,7 @@ import {
 } from './discovery.ts'
 import type { TriState } from './filter-cycle.ts'
 import type { ExploreChrome, QuickChipId } from './explore-chrome.ts'
-import { GALLERY_PARAMS } from './filter-fields.ts'
+import { ALL_TAGS_PARAM, GALLERY_PARAMS, KIND_PARAM } from './filter-fields.ts'
 import { singleKind } from './kind-choices.ts'
 import { asOn, optionOf } from './option-names.ts'
 import { clearGallery } from './title-search.ts'
@@ -21,6 +21,12 @@ export type FacetValue = {
   label: string
   state: TriState
 }
+
+/** Filtros over the Parecidos of a title (#3841), which have one kind and one
+ * order. */
+export const similarGroups = <G extends { readonly key: string }>(
+  groups: readonly G[],
+) => groups.filter(({ key }) => key !== 'ordem' && key !== KIND_PARAM.include)
 
 const NOUNS = {
   filme: { one: 'filme', many: 'filmes', none: 'Nenhum filme' },
@@ -46,15 +52,18 @@ export const FILTER_SCREEN_WORDS = {
   },
 }
 
+const TAG = GALLERY_PARAMS.tags.include
+
 const values = (field?: string) => (field ? field.split(',') : [])
 
 /** The groups a screen of these filters shows: a group drops what only one
- * person orders (Ordenar, Lista), and the offer shows only with a
- * service. */
+ * person orders (Ordenar, Lista), the offer shows only with a service, and
+ * "all of the tags" only beside them. */
 export function shownGroups(groups: readonly Group[], filters: Filters) {
   return groups.filter(
     ({ key }) =>
       !(filters.grupo && ['ordem', 'lista'].includes(key)) &&
+      !(key === ALL_TAGS_PARAM && !groups.some((group) => group.key === TAG)) &&
       !(key === 'oferta' && !filters.servico && !filters['sem-servico']),
   )
 }

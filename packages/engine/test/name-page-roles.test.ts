@@ -39,12 +39,16 @@ test('a composer with no other role has a page, the newest title first', async (
   ])
 })
 
-test('someone who directed and composed has both roles, Música last', async () => {
+test('someone who directed, composed and more has every role, Música last', async () => {
   const fixture = useFixture()
-  alsoIn(fixture, [['tt9055801', 'diretor']])
+  alsoIn(fixture, [
+    ['tt9055801', 'diretor'],
+    ['tt9055801', 'figurinista'],
+  ])
 
   expect(await rolesOf(fixture)).toEqual([
     ['director', ['tt9055801']],
+    ['costumeDesigner', ['tt9055801']],
     ['music', ['tt9055801']],
   ])
 })

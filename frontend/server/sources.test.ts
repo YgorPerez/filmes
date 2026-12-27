@@ -2169,6 +2169,87 @@ test('The next play skips a torrent Real-Debrid refused, for that account only (
   expect(calls()).toBe(2)
 })
 
+test('A magnet rejected with file_not_found (add/rejected) is cached per account and skipped on openBeside/openCached until TTL expires (#4049)', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const { calls } = magnetAnswers((n) =>
+    n === 1 ? Response.json({ error_code: 24 }, { status: 404 }) : undefined,
+  )
+  const beside = () => ({ ...pt, readyDebrid: true })
+  const first = await resolveAddon(film, 'rejected-404', beside(), allow)
+  expect(first).toMatchObject({
+    error: 'no_source',
+    diagnostic: 'add/rejected',
+  })
+  expect(calls()).toBe(1)
+
+  // Subsequent openBeside for the same account skips Real-Debrid and keeps no_source.
+  const again = await resolveAddon(film, 'rejected-404', beside(), allow)
+  expect(again).toMatchObject({
+    error: 'no_source',
+    diagnostic: 'add/rejected',
+  })
+  expect(calls()).toBe(1)
+
+  // A different account is not affected by the cached refusal.
+  expect(await resolveAddon(film, 'other-404', beside(), allow)).toMatchObject({
+    next: 1,
+  })
+  expect(calls()).toBe(2)
+
+  // After the 6-hour refusal TTL expires, the original account tries again.
+  vi.setSystemTime(Date.now() + 6 * 60 * 60_000)
+  expect(
+    await resolveAddon(film, 'rejected-404', beside(), allow),
+  ).toMatchObject({ next: 1 })
+  expect(calls()).toBe(3)
+})
+
+test('Transient network failures and account-level errors are not cached as file refusals (#4049)', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const beside = () => ({ ...pt, readyDebrid: true })
+
+  // Transient network failure (TypeError -> add/transport account_down)
+  const net = magnetAnswers((n) => {
+    if (n === 1) throw new TypeError('network down')
+    return undefined
+  })
+  expect(
+    await resolveAddon(film, 'transient-net', beside(), allow),
+  ).toMatchObject({ error: 'provider_unavailable' })
+  expect(net.calls()).toBe(1)
+  // After the 1-minute key rest (well inside the 6-hour refusal TTL), the hash is retried.
+  vi.setSystemTime(Date.now() + 2 * 60_000)
+  expect(
+    await resolveAddon(film, 'transient-net', beside(), allow),
+  ).toMatchObject({ next: 1 })
+  expect(net.calls()).toBe(2)
+
+  // Account-level error (HTTP 401 -> account_refused)
+  const auth = magnetAnswers((n) =>
+    n === 1 ? Response.json({ error_code: 8 }, { status: 401 }) : undefined,
+  )
+  expect(
+    await resolveAddon(film, 'transient-auth', beside(), allow),
+  ).toMatchObject({ error: 'invalid_key' })
+  expect(auth.calls()).toBe(1)
+  // After the 15-minute key rest (well inside the 6-hour refusal TTL), the hash is retried.
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  expect(
+    await resolveAddon(film, 'transient-auth', beside(), allow),
+  ).toMatchObject({ next: 1 })
+  expect(auth.calls()).toBe(2)
+})
+
 test('An alternative named by its file opens after the ranking moved it (#2696)', async () => {
   const hashes = ['a', 'b', 'c'].map((c) => c.repeat(40))
   const addon = {

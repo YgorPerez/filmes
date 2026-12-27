@@ -187,6 +187,13 @@ O que quebrou para quem usava o Finder, com um código do próprio cliente (`no_
 **Tela lenta** [slow screen, `slow`]:
 O código da Falha de uma tela ou lista que não ficou pronta em 3 segundos, contados de quando a pessoa a pediu. A operação é `page`, e o relatório leva a rota, com o nome dos parâmetros, e quanto demorou [`took`]. Sai um por abertura [opening], quando a tela abre ou a pessoa desiste dela. O tempo com a página escondida ou sem conexão não conta. A mesma rota no mesmo cliente é uma Falha só. Reprodução, Download, import e gravar uma mudança nunca a geram (#3167).
 
+**Travada** [stutter, `Stutter`]:
+O filme que não corre liso, mesmo quando o player se recupera sozinho. São duas Falhas: a pausa para carregar [`media_paused`], em que o filme para e depois segue, e a imagem que trava [`picture_stutter`], em que ele segue e os quadros se perdem ou congelam. A abertura e um pulo não contam. O relatório diz quantas vezes, quanto tempo e quantos quadros (#4057). A parada em que o player age continua sendo `media_stalled`.
+_Evitar_: lag, engasgo
+
+**Fora do pedido** [missed preference, `Missed`]:
+A reprodução que não ficou como a pessoa pediu: abaixo da qualidade [`missed_quality`] ou em outro idioma [`missed_audio`]. O relatório diz o que ela pediu, a maior qualidade encontrada e a maior no idioma dela (#4057). Um arquivo que ela mesma escolheu nunca é. Se o arquivo prometia o idioma e não tocou nele, é `wrong_audio`.
+
 **Estado da falha** [failure state, `FailureState`]:
 Em que pé a Falha está: Nova [`new`], Em análise [`investigating`], Corrigida numa versão [`fixed`], Não deu para repetir [`not_repeated`], Ignorada [`ignored`] ou Voltou [`returned`], que é a corrigida que falhou de novo numa versão posterior à da correção (#2927). O que faltou para repetir, ou a decisão do Dono que ela espera, fica junto [`lacking`, `FailureLack`] (#2933).
 
@@ -583,6 +590,10 @@ _Evitar_: desejo, mood, preferência
 Uma tag que está entre as que mais distinguem o filme: no Tag Genome, pela relevância acima da média da tag; no MovieLens, pelos usuários que a deram ao filme. Só uma tag própria sustenta um Clima. A relevância sozinha não basta, porque quase todo filme muito votado tem relevância alta em quase tudo.
 _Evitar_: tag forte, tag principal
 
+**Linha por tema** [similar theme, `SimilarTheme`]:
+Os Parecidos de um título que têm em comum com ele uma Tag própria, na ordem do Parecido, sob o rótulo da tag em português ("Cidade pequena"). As linhas são a escolha "Por tema" da aba Parecidos. Depois delas vêm as de dois ou três temas juntos ("Natal, comédia"), com os títulos que têm todos.
+_Evitar_: categoria, prateleira, coleção
+
 **Tags do modelo** [model tags, `model_tags`, `tags_do_modelo`]:
 O tom de um filme que não tem genoma, lido do enredo da Wikipedia ou da sinopse do TMDB por subagentes do Claude Code, com a rubrica do #388. Cada tag traz uma confiança de 0 a 1. Entram no Clima e na Parecença como o genoma e tiram filme só com confiança alta (Veto por grupo, Nada de um Clima). Não são Fato nem Evidência: nenhuma linha do filme as cita. O motor nunca chama um modelo; o arquivo é gerado fora dele.
 _Evitar_: tags da IA, tags geradas
@@ -641,13 +652,52 @@ Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temp
 **Lançamento** [release, `Release`, `releases`]:
 Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias. O que tem ID do IMDb no TMDB está sempre no Catálogo: o que faltava entra como Filme acrescentado quando a lista é lida (#2459). Só o que o TMDB não liga ao IMDb fica fora, e aí vem só com o título, o cartaz e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
 
+**Estreias** [film releases, `FilmReleases`, `filmReleases`]:
+Os dias em que um filme estreia: no Brasil, nos cinemas e em digital, e em cada outro país, por tipo (pré-estreia, limitada, cinema, digital, física, TV), com a classificação daquele país. As datas são do TMDB, e a do Brasil nos cinemas é a mesma do Lançamento. Uma Série de TV não tem (#3812).
+
+**Outros títulos** [other titles, `OtherTitle`, `otherTitles`]:
+Os títulos de um filme ou de uma Série de TV nos outros países, do `title.akas` do IMDb, cada um com os países que o usam. O Título brasileiro e o original não entram (#3815).
+
+**Vídeos** [other videos, `OtherVideos`, `otherVideos`]:
+Os vídeos oficiais de um filme ou de uma Série de TV no TMDB, além do trailer da página: outros trailers, teasers, cenas, bastidores. Cada um tem o nome, o tipo e o idioma, português ou inglês (#3838).
+
 **Filme acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
 Um Lançamento com ID do IMDb que entrou no Catálogo quando a lista foi lida, abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Fica para sempre na lista dos Filmes acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um filme como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`.
 
 **Prateleira** [shelf, `Shelf`, `shelves`]:
 Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomendação com ela sozinha como Presente e sem o que ela já viu. "Para você" é a ordem da Regra; há uma por Clima (os 3 mais pedidos nas últimas Sessões dela), "Da sua lista" (a Watchlist dela) e "Aposta" (as 5 melhores Apostas). Os Vetos dela valem, Restrição de Sessão nenhuma. Calculada uma vez por dia e guardada em memória; nada é gravado.
 **Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:
-O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, fotografia, produção, música), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
+O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, Autoria original, fotografia, Montagem, música, produção, Produção de elenco, Direção de arte e Figurino), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
+
+**Toda a equipe** [full crew, `FullCrew`, `fullCrew`]:
+Todos os que o TMDB credita por trás das câmeras num filme ou numa Série de TV, por departamento, cada pessoa uma vez com todas as funções dela. Abre pela Ficha técnica, que mostra só as dez funções principais.
+_Evitar_: créditos completos, elenco (quem atua)
+
+**Pessoa e estúdio só do TMDB** [TMDB entry, `tmdb-person-<n>`, `tmdb-company-<n>`]:
+Quem o TMDB credita e o Catálogo não conhece. O ID é o número do TMDB com o tipo na frente, e tem página como qualquer outro (`/nome/`, `/estudio/`). Quando passa a casar com alguém do Catálogo, por um ID e nunca pelo nome, o endereço antigo leva à página dessa pessoa ou estúdio, e o que alguém escolheu sobre ele vale para os dois (ADR 0022).
+_Evitar_: pessoa sem página
+
+**Crédito do TMDB** [TMDB credit, `creditos_tmdb`]:
+Um Fato que liga um título a uma pessoa ou a um estúdio do TMDB, com a função, a Fonte e o dia. Está nas páginas e na Ficha técnica. Não é Elo nem está em `arestas`: a Recomendação só o lê por uma escolha que a Pessoa fez sobre quem só o TMDB tem, um filtro, um Veto ou um Declarado (ADR 0022).
+
+**Autoria original** [original author, `originalAuthor`]:
+Quem escreveu a obra de que o filme saiu: o livro, o conto, a peça, o quadrinho. Vem só do TMDB, está na Ficha técnica e não é Elo.
+_Evitar_: roteiro (quem escreveu o filme), autor original
+
+**Produção de elenco** [casting, `casting`]:
+Quem escolheu o elenco do filme. Vem só do TMDB, está na Ficha técnica e não é Elo.
+_Evitar_: casting, elenco (quem atua)
+
+**Montagem** [editor, `editor`]:
+Quem montou o filme: o `film editor` do Wikidata (P1040). No banco, o predicado `montador` de `arestas`. Está na Ficha técnica e não é Elo.
+_Evitar_: edição, local de filmagem (P915, que o Catálogo não carrega)
+
+**Figurino** [costume designer, `costumeDesigner`]:
+Quem fez o figurino do filme: o `costume designer` do Wikidata (P2515). No banco, o predicado `figurinista`. Está na Ficha técnica e não é Elo.
+
+**Direção de arte** [production designer, `productionDesigner`]:
+Quem desenhou o visual do filme, dos cenários aos objetos: o `production designer` do Wikidata (P2554). No banco, o predicado `diretor_de_arte`. Está na Ficha técnica e não é Elo.
+_Evitar_: cenografia
 
 **Dica** [tip, `Tip`, `tip`]:
 Um filme só para uma Pessoa, fora de uma Sessão: ela diz filme ou série, um Clima e onde quer ver, e sai um, sorteado entre os primeiros da Recomendação dela sozinha. Não abre Sessão nem grava Fato (#1179).
@@ -673,6 +723,10 @@ O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não �
 O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota, que ela também pode tirar (`topRated`, `notTopRated`) (os Destaques da Galeria, #658, que não são Prateleiras) e, para uma Pessoa, visto ou não e na Watchlist ou fora dela (`onWatchlist`, `notOnWatchlist`). Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
 _Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
+**Página de estúdio, país ou idioma** [facet page, `FacetPage`]:
+A página dos Títulos de um estúdio, de um País do filme ou de um idioma original, no site em `/estudio/<id>`, `/pais/<id>` e `/idioma/<id>` (#3817). Os Títulos e os filtros são os da Galeria, com `within` dizendo a página; o total e quanto a Pessoa já viu são da página inteira. Uma variante que os filtros juntam abre a página do conjunto.
+_Evitar_: categoria, coleção
+
 **Barra de Explorar** [explore chrome, `ExploreChrome`]:
 O que fica em cima dos resultados de Explorar, a tela da Galeria no site, no celular e na TV: a ordem, os chips rápidos (gênero, década, nota, serviço, Já vi), os chips dos filtros ligados, cada um com o jeito de tirá-lo, e quantos filtros estão ligados no botão Filtros. Sai da busca uma vez (`exploreChrome`, em `packages/finder`) e cada tela a desenha (ADR 0017); visitante não tem a ordem da Nota prevista, Onde assistir nem Já vi. A fileira de chips tem uma ordem só, a de `EXPLORE_ROW`: tipo, Destaques, filtros rápidos e o que está ligado (#2715). Ordenar fica fora dela, ao lado de Filtros, e guarda também o Tamanho dos pôsteres (#2942).
 _Evitar_: toolbar, cabeçalho de filtros
@@ -686,7 +740,7 @@ Um chip dos Destaques do Explorar: uma prateleira editorial da Galeria (um prêm
 _Evitar_: aba, vitrine
 
 **Filtros de lista** [list filters, `ListFilters`, `list_filters`]:
-Os filtros que levam uma lista de valores (gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga (`sagas`), compositor (`composers`) e estúdio (`studios`)), cada um com os valores a incluir e a excluir, na Galeria e na Recomendação. Incluir é OU dentro do campo e E entre campos; excluir tira o filme com qualquer um dos valores. Na Recomendação são uma Restrição (#988).
+Os filtros que levam uma lista de valores (gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga (`sagas`), compositor (`composers`) e estúdio (`studios`)), cada um com os valores a incluir e a excluir, na Galeria e na Recomendação. Incluir é OU dentro do campo e E entre campos; excluir tira o filme com qualquer um dos valores. Só nas tags dá para pedir todas as incluídas de uma vez (`allTags`, #3843). Na Recomendação são uma Restrição (#988).
 _Evitar_: filtro negativo, blacklist
 
 **Candidato** [candidate, `Candidate`]:

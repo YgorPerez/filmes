@@ -1,6 +1,6 @@
 import { SAVE_REFUSALS } from '@filmes/finder/words'
-import { sessionListState } from '#/content/request-fields'
-import { LIST_FILTERS } from './gallery-query'
+import { pullingTags, sessionListState } from '#/content/request-fields'
+import { LIST_FILTERS } from '@filmes/finder/filter-options'
 import type { KeyboardEvent } from 'react'
 import { type FeedbackRefusal } from '#/content/session-request'
 import type { SessionRequestForm } from '#/content/request-form'
@@ -228,12 +228,10 @@ export const labelOf = (tag: Pick<TagMatch, 'name' | 'label'>) =>
  * of them is the tag; a tag that keeps only its films is on the filter
  * sheet instead. */
 export function startingTags(
-  asked: { tags?: readonly string[]; onlyTags?: readonly string[] },
+  asked: Parameters<typeof pullingTags>[0],
   popular: readonly PopularTag[],
 ): TagChip[] {
-  const only = new Set(asked.onlyTags)
-  const names = [...new Set(asked.tags ?? [])].filter((n) => !only.has(n))
-  return names.map((name) => {
+  return pullingTags(asked).map((name) => {
     const known = popular.find((tag) => tag.name === name)
     return { name, label: known ? labelOf(known) : name }
   })

@@ -11,12 +11,8 @@ import {
 } from 'react'
 import type { FilterState } from './ds/filter-state'
 import { Toast, ToastRegion } from './ds/toast'
-import {
-  LIST_FILTERS,
-  type Learned,
-  ITEM_SEARCHES,
-  labelIn,
-} from './gallery-query'
+import { type Learned, ITEM_SEARCHES, labelIn } from './gallery-query'
+import { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { AppLink } from './ds/button'
 import { cx } from './ds/cx'
 
@@ -34,7 +30,7 @@ export function useLearned(state: ListState) {
     (group: string, option: FilterOption) =>
       setLearned((now) => ({
         ...now,
-        [group]: { ...now[group], [option.value]: option.label },
+        [group]: { ...now[group], [option.value]: option.chip ?? option.label },
       })),
     [],
   )

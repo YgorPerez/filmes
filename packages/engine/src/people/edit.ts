@@ -49,6 +49,7 @@ import {
   type StatementJson,
   importedStated,
   addVeto,
+  vetoOn,
 } from './actions.ts'
 import {
   checkBirthYear,
@@ -580,9 +581,7 @@ export const personVeto = (
       if (added) yield* savePersonAndSync(db, updated)
       const kept = added
         ? veto
-        : (person.vetoes.find((v) =>
-            releasesIn(db).same(v.target, input.target),
-          ) ?? veto)
+        : ((yield* vetoOn(db, person, input.target)) ?? veto)
       return {
         person: person.slug,
         veto: vetoJson(person.slug, kept),

@@ -473,6 +473,54 @@ export const Relatorio: StoryObj<typeof Operations> = {
   render: () => <FailureReportScreen kept={FAILED} />,
 }
 
+/** A film whose picture did not follow it (#4057). */
+export const Travada: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          client: 'tv',
+          code: 'picture_stutter',
+          stutter: {
+            times: 9,
+            total: 41_200,
+            longest: 7600,
+            played: 640_000,
+            shown: 14_020,
+            dropped: 890,
+          },
+        },
+      }}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('9 vezes')).toBeVisible()
+    await expect(canvas.getByText('41,2 s')).toBeVisible()
+  },
+}
+
+/** A film with no file in 4K in the language asked for (#4057). */
+export const ForaDoPedido: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          client: 'tv',
+          code: 'missed_quality',
+          missed: { resolution: 2160, listed: 2160, inLanguage: 1080 },
+        },
+      }}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Maior no idioma pedido')).toBeVisible()
+  },
+}
+
 /** `/operacoes/relatorios/14`, one of the server itself. */
 export const Servidor: StoryObj<typeof Operations> = {
   render: () => <FailureReportScreen kept={{ ...SERVER, image: null }} />,

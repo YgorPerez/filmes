@@ -44,13 +44,15 @@ import { arrivalsTab } from '#/ui/social-queries'
 import { FilmSheetHost, GalleryScreen } from '#/ui/gallery'
 import { LoadFailed } from '#/ui/lost-page'
 import {
-  ratingModeQuery,
-  galleryQuery,
-  galleryViewOf,
   nominationSessionsQuery,
   postNominate,
   cardSends,
 } from '#/ui/gallery-query'
+import {
+  ratingModeQuery,
+  galleryQuery,
+  galleryViewOf,
+} from '#/ui/gallery-pages'
 import {
   GridRate,
   NO_MARKS,
