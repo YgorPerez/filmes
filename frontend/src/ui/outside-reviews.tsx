@@ -1,4 +1,3 @@
-import { reportFailure } from '@filmes/finder/failure-report'
 import {
   reading,
   type OutsideReviewView,
@@ -13,8 +12,8 @@ import {
   useTranslation,
   type BrowserTranslator,
 } from './browser-translator'
-import { AppLink, PendingLine } from './ds/button'
-import { FoldRow } from './ds/fold-row'
+import { AppLink } from './ds/button'
+import { AskedFold } from './film-fold-read'
 
 // The reviews from Trakt (#3833, spec #3810), below the Finder's Resenhas on the page of a film and of a series: a
 // closed section that asks for them when it opens. Strangers wrote them, so the text comes from the server as marked
@@ -34,8 +33,6 @@ const ACTION =
   'inline-flex min-h-11 items-center text-control-s underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 const READY = `${ACTION} text-fg hover:underline`
 
-type Loaded = readonly OutsideReviewView[] | 'idle' | 'loading' | 'failed'
-
 export function OutsideReviews({
   id,
   names,
@@ -50,24 +47,11 @@ export function OutsideReviews({
   /** None where the browser has none. */
   translator?: BrowserTranslator | null
 }) {
-  const [loaded, setLoaded] = useState<Loaded>('idle')
-  // One that failed is asked again when she opens it again.
-  const open = () => {
-    if (loaded !== 'idle' && loaded !== 'failed') return
-    setLoaded('loading')
-    load(id).then(
-      (reviews) => setLoaded(reviews ?? 'failed'),
-      (error: unknown) => {
-        reportFailure({ operation: 'page', error })
-        setLoaded('failed')
-      },
-    )
-  }
   return (
-    <FoldRow summary={WORDS.title} onOpen={open}>
-      {typeof loaded === 'object' && loaded.length > 0 ? (
+    <AskedFold words={WORDS} ask={() => load(id)} note="text-caption">
+      {(reviews) => (
         <ul className="-mt-2 flex flex-col">
-          {loaded.map((review) => (
+          {reviews.map((review) => (
             <Review
               key={review.id}
               review={review}
@@ -76,18 +60,8 @@ export function OutsideReviews({
             />
           ))}
         </ul>
-      ) : (
-        <p role="status" className="text-caption text-fg-2">
-          {typeof loaded === 'object' ? (
-            WORDS.none
-          ) : loaded === 'failed' ? (
-            WORDS.failed
-          ) : (
-            <PendingLine label={WORDS.loading} />
-          )}
-        </p>
       )}
-    </FoldRow>
+    </AskedFold>
   )
 }
 

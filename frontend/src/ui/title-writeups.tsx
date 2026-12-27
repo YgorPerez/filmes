@@ -16,8 +16,7 @@ import { readTitleWriteups } from '#/content/title-writeups'
 import { watchPagePath } from '#/content/person-action'
 import { shortDate } from './dates'
 import { AppLink } from './ds/button'
-import { Stars } from './ds/stars'
-import { Answers, LoadMoreFoot, SpoilerFold } from './feed'
+import { Answers, LoadMoreFoot, Said } from './feed'
 import { FEED, REACTIONS } from './social-labels'
 
 // Resenhas (#3832, spec #3810), on the page of a film and of a series, for whoever opens it: what was written of it in
@@ -36,9 +35,6 @@ const readPage: LoadWriteups = (id, cursor) =>
 
 const LINK =
   'inline-flex min-h-11 items-center text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
-
-const TEXT =
-  'max-w-[65ch] text-body-m text-pretty break-words whitespace-pre-line'
 
 /** The Resenhas in sight, and the way to the ones after them. */
 function useWriteups(id: string, first: TitleWriteupsView, load: LoadWriteups) {
@@ -133,10 +129,8 @@ function Writeup({ item }: { item: TitleWriteupView }) {
           hearted: given,
           hearts: counts.hearts + Number(given) - Number(before),
         }
-  const text = excerpt(item.text)
   const { of, whole, open, when } = TITLE_PAGE.writeups
-  const words = text === item.text ? open : whole
-  const body = <p className={TEXT}>{text}</p>
+  const words = excerpt(item.text) === item.text ? open : whole
   return (
     <li className="flex flex-col gap-1 border-t border-line py-3">
       {hidden && (
@@ -153,21 +147,7 @@ function Writeup({ item }: { item: TitleWriteupView }) {
         </AppLink>{' '}
         <span className="tabular-nums">{when(item)}</span>
       </p>
-      {item.rating !== null && (
-        <p>
-          <Stars rating={item.rating} className="text-control-s text-fg" />
-        </p>
-      )}
-      {item.spoiler ? (
-        <SpoilerFold
-          className="text-body-m"
-          summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3"
-        >
-          {body}
-        </SpoilerFold>
-      ) : (
-        body
-      )}
+      <Said rating={item.rating} text={item.text} spoiler={item.spoiler} />
       <div className="flex flex-wrap items-center gap-x-4">
         <Answers
           item={{ counts: now, target: item.target }}
