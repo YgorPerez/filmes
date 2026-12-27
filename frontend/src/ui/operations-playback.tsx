@@ -13,7 +13,8 @@ import { Meta } from './meta-line'
 import { ValidatedForm } from './post-form'
 
 // Reprodução liberada (#2610): every Casa on Operações, with the switch that lets it play, and the one
-// that lets it use the Chaves do Finder (#3448). Both off for a new Casa.
+// that lets it use the Chaves do Finder (#3448). Both off for a new Casa. The Casas that asked for the key (#4022) come
+// first, each with one answer that turns on both.
 
 const COPY = {
   title: 'Reprodução nas Casas',
@@ -41,11 +42,27 @@ const COPY = {
   noOpens: 'Nenhuma abertura pela Chave do Finder em 90 dias',
   notPlaying:
     'A Casa precisa da reprodução liberada para usar a Chave do Finder.',
+  requests: 'Pedidos da Chave do Finder',
+  requestsLead:
+    'Aprovar libera a reprodução e autoriza a Chave do Finder para a Casa, de uma vez.',
+  all: 'Todas as Casas',
+  requestedOn: (day: string) => `Pedida em ${shortDate(day)}`,
+  approve: 'Aprovar',
+  approving: 'Aprovando…',
+  approveFor: (casa: string) =>
+    `Aprovar ${casa}: liberar a reprodução e a Chave do Finder`,
+  refuse: 'Recusar',
+  refusing: 'Recusando…',
+  refuseFor: (casa: string) => `Recusar o pedido de ${casa}`,
+  answered: 'Esse pedido já foi respondido.',
   done: {
     liberada: 'Casa liberada para reproduzir.',
     bloqueada: 'A Casa não reproduz mais.',
     autorizada: 'Casa autorizada a usar a Chave do Finder.',
     desautorizada: 'A Casa não usa mais a Chave do Finder.',
+    'pedido-aprovado':
+      'Pedido aprovado: a Casa reproduz e usa a Chave do Finder.',
+    'pedido-recusado': 'Pedido recusado.',
   } as Partial<Record<OperationsNotice, string>>,
 }
 
@@ -98,6 +115,85 @@ function KeyToggle({ casa }: { casa: PlaybackHousehold }) {
         </Submit>
       )}
     </ValidatedForm>
+  )
+}
+
+/** One of the two answers to a Casa's request. */
+function Answer({
+  casa,
+  approve,
+}: {
+  casa: PlaybackHousehold
+  approve: boolean
+}) {
+  const label = approve ? COPY.approve : COPY.refuse
+  const sendingLabel = approve ? COPY.approving : COPY.refusing
+  return (
+    <ValidatedForm
+      submit={platformKeySubmit}
+      values={{
+        casa: casa.household,
+        acao: approve ? 'aprovar-pedido' : 'recusar-pedido',
+      }}
+      action={PLATFORM_KEYS_PATH}
+    >
+      {(sending) => (
+        <Submit
+          disabled={sending}
+          aria-label={(approve ? COPY.approveFor : COPY.refuseFor)(casa.name)}
+        >
+          {sending ? sendingLabel : label}
+        </Submit>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** The Casas that wait for an answer, the first to ask first, and the heading
+ * of the list after them; nothing without one. */
+function Requests({
+  households,
+}: {
+  households: readonly PlaybackHousehold[]
+}) {
+  const asking = households
+    .filter((casa) => casa.keyRequestedOn !== null)
+    .toSorted((a, b) => a.keyRequestedOn!.localeCompare(b.keyRequestedOn!))
+  if (asking.length === 0) return null
+  return (
+    <>
+      <section
+        aria-labelledby="pedidos-chave"
+        className="flex flex-col gap-2 border-b border-line pb-4"
+      >
+        <h3 id="pedidos-chave" className="text-title-s">
+          {COPY.requests}
+        </h3>
+        <p className="text-body-m text-fg-2">{COPY.requestsLead}</p>
+        <Items empty="">
+          {asking.map((casa) => (
+            <Item
+              key={casa.household}
+              actions={
+                <div className="flex flex-wrap gap-2">
+                  <Answer casa={casa} approve />
+                  <Answer casa={casa} approve={false} />
+                </div>
+              }
+            >
+              <span className="font-semibold">{casa.name}</span>
+              <Meta
+                parts={[
+                  COPY.members(casa.members),
+                  COPY.requestedOn(casa.keyRequestedOn!),
+                ]}
+              />
+            </Item>
+          ))}
+        </Items>
+      </section>
+      <h3 className="text-title-s">{COPY.all}</h3>
+    </>
   )
 }
 
@@ -176,11 +272,13 @@ export function PlaybackSection({
   return (
     <Section id="reproducao" title={COPY.title} lead={COPY.lead}>
       {refusal === 'sem-reproducao' && <Alert>{COPY.notPlaying}</Alert>}
+      {refusal === 'pedido-respondido' && <Alert>{COPY.answered}</Alert>}
       {done && (
         <p role="status" className="text-caption text-fg-2">
           {done}
         </p>
       )}
+      {households && <Requests households={households} />}
       {households === null ? (
         <p className="text-fg-2">{COPY.unavailable}</p>
       ) : (

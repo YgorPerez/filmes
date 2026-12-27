@@ -17,6 +17,7 @@ import {
 } from '@filmes/finder/household-page'
 import { PickField } from './household-field'
 import { HouseholdForm } from './household-forms'
+import { HouseholdTvs } from './household-devices'
 import { TechnicalScreen, useOldAddress } from './household-technical'
 import {
   type ReactNode,
@@ -50,7 +51,7 @@ import type { ApprovalRequest } from './approval-request'
 import { ServiceLogo } from './explore-tabs'
 import {
   householdCollectionSubmit,
-  tvSubmit,
+  tvConfirmSubmit,
   householdDefaultsSubmit,
   householdListSubmit,
   householdActionSubmit,
@@ -1761,7 +1762,13 @@ function HouseholdParts({
 
 /** What the Casa did: its series, its Sessões and its Estatísticas; last,
  * the way to Ajustes técnicos (#2990). */
-function HouseholdRest({ household, shows, year, stats }: HouseholdPartsProps) {
+function HouseholdRest({
+  household,
+  self,
+  shows,
+  year,
+  stats,
+}: HouseholdPartsProps) {
   return (
     <>
       {shows && <HouseholdShows {...shows} />}
@@ -1774,7 +1781,10 @@ function HouseholdRest({ household, shows, year, stats }: HouseholdPartsProps) {
         <HouseholdStatsSection stats={stats} year={year} />
       )}
       {household.closed ? (
-        <ClosedSettings />
+        <>
+          <HouseholdTvs household={household.household} self={self} />
+          <ClosedSettings />
+        </>
       ) : (
         <LinkList
           items={[
@@ -2232,8 +2242,24 @@ const pairingErrors = {
   limite: 'Muitas tentativas. Tente de novo em um minuto.',
 }
 
+/** What to do on `/tv`: on what, with a code or none, and in which Casa. */
+function pairingLead(phone: boolean, code: string, inCasa: boolean) {
+  const casa = inCasa ? '' : ' e escolha a Casa de quem vai assistir'
+  if (!code)
+    return phone
+      ? `Digite o código do app Finder (toque em “Mostrar o código”)${casa}.`
+      : `Digite o código da TV (escolha nela “Não consigo ler o QR”)${casa}.`
+  const next = inCasa ? 'confirme' : 'escolha a Casa de quem vai assistir'
+  return phone
+    ? `Se foi você quem abriu esta página pelo app Finder, ${next}.`
+    : `Se você leu este QR na sua TV, ${next}.`
+}
+
+/** `inCasa`: a browser that entered with the Casa's password (#4068), which
+ * has no other to choose. */
 export function TvPairingScreen({
   phone = false,
+  inCasa = false,
   households,
   code,
   error,
@@ -2241,21 +2267,14 @@ export function TvPairingScreen({
   households: HouseholdEntry[] | null
   code: string
   phone?: boolean
+  inCasa?: boolean
   error: keyof typeof pairingErrors | undefined
 }) {
   return (
     <Screen
       beside
       title={phone ? 'Conectar este celular' : 'Conectar o Finder TV'}
-      lead={
-        code
-          ? phone
-            ? 'Se foi você quem abriu esta página pelo app Finder, escolha a Casa de quem vai assistir.'
-            : 'Se você leu este QR na sua TV, escolha a Casa de quem vai assistir.'
-          : phone
-            ? 'Digite o código do app Finder (toque em “Mostrar o código”) e escolha a Casa de quem vai assistir.'
-            : 'Digite o código da TV (escolha nela “Não consigo ler o QR”) e escolha a Casa de quem vai assistir.'
-      }
+      lead={pairingLead(phone, code, inCasa)}
       back={{ href: '/casas', label: 'Casas' }}
     >
       {error && <Alert>{pairingErrors[error]}</Alert>}
@@ -2275,7 +2294,7 @@ export function TvPairingScreen({
           </AppLink>
         </>
       ) : (
-        <TvPairingForm phone={phone} households={households} code={code} />
+        <TvPairingForm {...{ phone, inCasa, households, code }} />
       )}
     </Screen>
   )
@@ -2298,8 +2317,10 @@ function TvPairingForm({
   households,
   code,
   phone,
+  inCasa,
 }: {
   phone: boolean
+  inCasa: boolean
   households: HouseholdEntry[]
   code: string
 }) {
@@ -2307,7 +2328,7 @@ function TvPairingForm({
   return (
     <ValidatedForm
       action="/tv"
-      submit={tvSubmit}
+      submit={tvConfirmSubmit}
       className="flex w-full max-w-[60ch] flex-col gap-3"
     >
       {(busy) => (
@@ -2329,11 +2350,18 @@ function TvPairingForm({
               defaultValue={code}
             />
           </div>
-          <HouseholdPicker households={households} />
+          {inCasa ? (
+            <p className="text-title-s">{households[0]!.name}</p>
+          ) : (
+            <HouseholdPicker households={households} />
+          )}
           <p className="text-body-m text-fg-2">
             Quem usar {phone ? 'este celular' : 'esta TV'} poderá abrir o perfil
             de cada pessoa da Casa, ver o que é privado e gravar nele. Um PIN
-            fecha o perfil. Dá para desconectar nos Ajustes técnicos da Casa.
+            fecha o perfil.{' '}
+            {inCasa
+              ? `Se a senha da Casa mudar, ${phone ? 'o celular' : 'a TV'} sai dela.`
+              : 'Dá para desconectar nos Ajustes técnicos da Casa.'}
           </p>
           <Button type="submit" disabled={busy}>
             <BusyLabel

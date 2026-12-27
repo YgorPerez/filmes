@@ -7,10 +7,12 @@ import {
   lastUse,
   namedDevices,
 } from '@filmes/finder/household-page'
+import { TV_GUIDE, tvGuidePath } from '@filmes/finder/tv-guide'
 import type { ApprovalRequest } from './approval-request'
 import { shortDate } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass, FIELD } from './ds/button-class'
+import { cx } from './ds/cx'
 import { FoldRow } from './ds/fold-row'
 import { InlineIcon } from './ds/icons'
 import { LinkList } from './ds/link-list'
@@ -62,7 +64,18 @@ export function HouseholdDevices({
         <Alert>Não foi possível consultar os aparelhos desta Casa.</Alert>
       )}
       {household.tvs?.length === 0 && (
-        <p className="text-body-m text-fg-2">Nenhum aparelho conectado.</p>
+        <>
+          <p className="text-body-m text-fg-2">Nenhum aparelho conectado.</p>
+          <AppLink
+            href={tvGuidePath()}
+            className={cx(
+              buttonClass({ variant: 'quiet' }),
+              '-ml-2 self-start',
+            )}
+          >
+            {TV_GUIDE.open}
+          </AppLink>
+        </>
       )}
       {devices.length > 0 && (
         <LinkList
@@ -77,6 +90,29 @@ export function HouseholdDevices({
     </section>
   )
 }
+
+/** What whoever is in the Casa does with its TVs (#4068), where the Ajustes
+ * técnicos are closed: connecting one and controlling one. */
+export const HouseholdTvs = ({
+  household,
+  self,
+}: {
+  household: string
+  self: string
+}) => (
+  <section aria-labelledby="tvs-titulo" className="flex flex-col gap-2">
+    <h2 id="tvs-titulo" className="text-title-m">
+      TV
+    </h2>
+    <HouseholdRemote household={household} self={self} />
+    <AppLink
+      href="/tv"
+      className={cx(buttonClass({ variant: 'quiet' }), '-ml-2 self-start')}
+    >
+      Conectar uma TV
+    </AppLink>
+  </section>
+)
 
 /** Limpar: the devices it would disconnect, then the button. */
 function Clean({

@@ -1,3 +1,4 @@
+import { signInPath } from '#/content/paths'
 import { useState, type ComponentProps } from 'react'
 import { forgetLinks } from '@filmes/finder/forget-links'
 import { changeRefusal, waitSeconds } from '@filmes/finder/pin-wait'
@@ -117,7 +118,11 @@ export function SharedHouseholdPage({ data, stale, search, ask }: PageProps) {
             settings={frame.settings}
           />
         ) : (
-          <SharedLogin erro={search.erro} />
+          // The router keeps the keys `validateSearch` does not list.
+          <SharedLogin
+            erro={search.erro}
+            back={(search as { voltar?: string }).voltar}
+          />
         )}
       </div>
     </OutsideShell>
@@ -324,7 +329,7 @@ function accessError(error: string | undefined, message: string) {
   )
 }
 
-function SharedLogin({ erro }: { erro?: string }) {
+function SharedLogin({ erro, back }: { erro?: string; back?: string }) {
   return (
     <div className={panel}>
       <h1 className="text-display font-stretch-condensed">
@@ -335,8 +340,12 @@ function SharedLogin({ erro }: { erro?: string }) {
         as páginas dele.
       </p>
       {accessError(erro, 'Confira o identificador e a senha da Casa.')}
-      <HouseholdLoginForm />
-      <AppLink href="/entrar" data-reload className={quiet}>
+      <HouseholdLoginForm back={back} />
+      <AppLink
+        href={back ? signInPath(back) : '/entrar'}
+        data-reload
+        className={quiet}
+      >
         Voltar para a entrada
       </AppLink>
     </div>

@@ -13,15 +13,18 @@ class Decoders : ExternalResource() {
     override fun after() = only()
 
     /** The device has [decoders] alone, each with the one profile. */
-    fun only(vararg decoders: Pair<String, Int>) {
+    fun only(vararg decoders: Pair<String, Int>) = have(false, 1920, 1080, *decoders)
+
+    /** The same, in [hardware] and up to a size. */
+    fun have(hardware: Boolean, width: Int, height: Int, vararg decoders: Pair<String, Int>) {
         ShadowMediaCodecList.reset()
-        for ((mime, best) in decoders) ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName("decoder.$mime")
+        for ((mime, best) in decoders) ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName("decoder.$mime").setIsHardwareAccelerated(hardware)
             .setCapabilities(MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
-                .setMediaFormat(MediaFormat.createVideoFormat(mime, 1920, 1080))
+                .setMediaFormat(MediaFormat.createVideoFormat(mime, width, height))
                 .setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible))
                 .setProfileLevels(arrayOf(MediaCodecInfo.CodecProfileLevel().apply {
                     profile = best
-                    level = if (mime == "video/avc") MediaCodecInfo.CodecProfileLevel.AVCLevel41 else 1 shl 10
+                    level = if (mime == "video/avc") MediaCodecInfo.CodecProfileLevel.AVCLevel41 else if (height > 1088) MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel51 else 1 shl 10
                 })).build()).build())
         MediaCodecUtil.clearDecoderInfoCache()
     }

@@ -33,6 +33,13 @@ const ORDER: Record<SubtitleOrigin, number> = {
   imdb: 2,
   translated: 3,
 }
+/** An ASS one drawn with its styles starts only when no other does. */
+const STYLED = 4
+
+/** Where a track comes in the order one of its language is chosen by: the
+ * file's own, then by how it was found; a forced one last. */
+export const subtitleRank = ({ origin, forced }: Partial<SubtitleCandidate>) =>
+  (origin ? ORDER[origin] : STYLED) + (forced ? STYLED + 1 : 0)
 
 /** Which subtitle starts showing, or null for none. With the audio in the
  * profile's language, only a forced track, unless the profile asks for
@@ -71,7 +78,7 @@ export function chooseSubtitle(
     .filter(({ candidate }) => !candidate.forced)
     .sort(
       (a, b) =>
-        ORDER[a.candidate.origin] - ORDER[b.candidate.origin] ||
+        subtitleRank(a.candidate) - subtitleRank(b.candidate) ||
         a.index - b.index,
     )
   return full[0]?.index ?? forced?.index ?? null
@@ -132,6 +139,9 @@ export type ListedTrack = {
   value: string
   language: string
   description: string
+  /** How it came, none for an ASS one drawn with its styles. */
+  origin?: SubtitleOrigin
+  forced?: boolean
   /** The one short note of its line in Legenda (`subtitleNote`);
    * `description` is for Detalhes. */
   short?: string
@@ -146,25 +156,31 @@ export type SubtitleSection = {
   entries: { value: string; label: string; note: string }[]
 }
 
-const LANGUAGE_NAMES = new Intl.DisplayNames(['pt-BR'], { type: 'language' })
+const NAMES = new Map<string, Intl.DisplayNames>()
+/** The names of the languages in `locale`, made when first asked for: the page
+ * of a TV loads this file on browsers from before `Intl.DisplayNames`. */
+function namesIn(locale: string) {
+  const known =
+    NAMES.get(locale) ?? new Intl.DisplayNames([locale], { type: 'language' })
+  NAMES.set(locale, known)
+  return known
+}
 
 /** A language code by its name in Portuguese: `Inglês`. */
 export function languageName(code: string) {
   try {
-    const name = LANGUAGE_NAMES.of(code) ?? code
+    const name = namesIn('pt-BR').of(code) ?? code
     return name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1)
   } catch {
     return code
   }
 }
 
-const ENGLISH_NAMES = new Intl.DisplayNames(['en'], { type: 'language' })
-
 /** A note without a part that only names the language ("embutida ·
  * Português" under Português): the heading already says it. */
 function withoutLanguage(note: string, code: string) {
   if (!code) return note
-  const names = [languageName(code), ENGLISH_NAMES.of(code), code].map((n) =>
+  const names = [languageName(code), namesIn('en').of(code), code].map((n) =>
     n?.toLocaleLowerCase('pt-BR'),
   )
   return note

@@ -20,6 +20,7 @@ import {
   type Outcome,
   filmCovers,
   filmPage,
+  playbackGate,
   playbackPositions,
   unfinishedFilms,
   audioProfile,
@@ -59,7 +60,7 @@ import {
 } from '@filmes/engine'
 import { type SessionLinkSearch, ownVotePath } from '#/content/paths'
 import { appEngine, logEngineError, appLinkEngine } from './engine'
-import { serverEnv } from './server-env'
+import { playableHere, serverEnv } from './server-env'
 import {
   signedSession,
   linkAttendee,
@@ -314,6 +315,7 @@ async function filmPageFor(
           ...page.viewer,
           playbackFraction: context.saved?.fraction,
           ...context.off,
+          ...context.terms,
           ...playback,
         },
       }
@@ -341,6 +343,17 @@ function assignEpisodeHouseholds(
   }
 }
 
+/** Whether she has the Termos de reprodução to accept before the Casa plays. */
+async function owesTerms(
+  run: Engine['run'],
+  household: string | undefined,
+  viewer: string,
+) {
+  if (household === undefined) return false
+  const gate = await run(playbackGate(household, [viewer]), { owner: viewer })
+  return gate.exitCode === 0 && gate.output === 'terms'
+}
+
 async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   const owner = { owner: viewer }
   const [saved, houses, audio] = await Promise.all([
@@ -350,13 +363,15 @@ async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   ])
   if (houses.exitCode !== 0 || saved.exitCode !== 0 || audio.exitCode !== 0)
     return
-  const { households } = houses.output
+  const households = playableHere(houses.output.households)
   const members = await playingHouseholds(run, households)
   // Her Casas exist, and none plays.
   const closed = households.length > 0 && members.length === 0
+  const terms = await owesTerms(run, members[0]?.household, viewer)
   return {
     members,
     off: closed ? { playbackOff: true as const } : {},
+    terms: terms ? { playbackTerms: true as const } : {},
     profile: audio.output.profile,
     saved: saved.output[id],
   }

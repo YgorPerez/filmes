@@ -14,10 +14,11 @@ import {
   genreInPortuguese,
 } from './title.ts'
 import type { FilmRef } from './search.ts'
-import { type TmdbKind, tmdbNumberOf } from './tmdb-credits.ts'
+import { orCredited, type TmdbKind, tmdbNumberOf } from './tmdb-credits.ts'
 import {
   entryKnownFor,
   byRank,
+  entitiesOf,
   entryNames,
   type EntryMatch,
   isTmdbEntry,
@@ -1373,6 +1374,9 @@ interface ClauseOptions {
   readonly kind?: TitleKind
   /** The titles TMDB lists now for each studio only it has (#3820). */
   readonly studioTitles?: ReadonlyMap<string, ReadonlyArray<string>>
+  /** A studio of the Catálogo also has the titles TMDB credits it on, as on
+   * its page (#4128). Explorar's; a Sessão reads `arestas` (ADR 0022). */
+  readonly studioCredits?: boolean
 }
 
 /** The test of one field's values: a film with any of them. Fails
@@ -1382,7 +1386,7 @@ const fieldClause = (
   db: Connection,
   field: Exclude<ListFilterField, 'services' | YearField>,
   values: ReadonlyArray<string | number>,
-  { awardStatus, kind, studioTitles }: Required<ClauseOptions>,
+  { awardStatus, kind, studioTitles, studioCredits }: Required<ClauseOptions>,
 ): Effect.Effect<Clause, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
@@ -1467,8 +1471,8 @@ const fieldClause = (
         }
       }
       case 'composers':
-      case 'studios':
-        return yield* withEntries(
+      case 'studios': {
+        const named = yield* withEntries(
           db,
           values.map(String),
           (items) => ({
@@ -1478,6 +1482,10 @@ const fieldClause = (
           CREDIT_ROLES[field],
           studioTitles,
         )
+        if (field !== 'studios' || !studioCredits) return named
+        const studios = yield* entitiesOf(db, values.map(String))
+        return yield* orCredited(db, [...new Set(studios.values())], named)
+      }
       case 'people': {
         const roles =
           kind === 'show'
@@ -1557,6 +1565,7 @@ export const listFilterClauses = (
     awardStatus = 'won',
     kind = 'film',
     studioTitles = new Map(),
+    studioCredits = false,
   }: ClauseOptions = {},
 ): Effect.Effect<
   {
@@ -1569,7 +1578,7 @@ export const listFilterClauses = (
   Effect.gen(function* () {
     yield* checkListFilters(filters)
     const { today } = yield* Run
-    const options = { awardStatus, kind, studioTitles }
+    const options = { awardStatus, kind, studioTitles, studioCredits }
     const clauses: Clause[] = [
       ...yearClause(filters.include, today),
       ...yearClause(filters.exclude, today).map(without),

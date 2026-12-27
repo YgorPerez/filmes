@@ -19,7 +19,6 @@ import {
   withChoice,
   type SubtitleAppearance,
 } from './subtitle-appearance'
-import { tokens } from './theme.gen'
 import { Dialog, DialogContent } from './ui/dialog'
 import { focusRoom, PageFrameContext } from './use-landing'
 import { BarRoom } from './viewport-root'
@@ -128,7 +127,7 @@ function Choices({ look, update }: Look) {
   // Its own scroll, not the page's behind it.
   const [frame] = useState(pageFrame)
   // Where the TV's remote starts; from then on it is hers.
-  const [first] = useState(look.subtitleSize)
+  const [first] = useState(String(look.subtitleScale))
   return (
     <ScrollView
       ref={(node) => frame.attach(node)}
@@ -155,7 +154,7 @@ function Choices({ look, update }: Look) {
                   key={id}
                   compact
                   selected={id === value}
-                  preferred={field === 'subtitleSize' && id === first}
+                  preferred={field === 'subtitleScale' && id === first}
                   accessibilityLabel={title + ', ' + text}
                   onPress={() =>
                     id !== value && update(withChoice(look, field, id))
@@ -172,13 +171,6 @@ function Choices({ look, update }: Look) {
   )
 }
 
-const { color } = tokens
-const COLORS: Record<string, string> = {
-  white: color['subtitle-white'],
-  yellow: color['subtitle-yellow'],
-  cyan: color['subtitle-cyan'],
-  green: color['subtitle-green'],
-}
 const FAMILIES: Record<string, string> = {
   sans: 'sans-serif',
   serif: 'serif',
@@ -188,13 +180,13 @@ const EDGES: Record<string, { offset: number; blur: number }> = {
   shadow: { offset: 1.5, blur: 3 },
   raised: { offset: 1, blur: 1 },
 }
-/** React Native strokes no letter: the outline is the line in black, drawn
+/** React Native strokes no letter: the outline is the line in its colour, drawn
  * on each side of it. */
 const OUTLINE = [
-  [-1.2, 0],
-  [1.2, 0],
-  [0, -1.2],
-  [0, 1.2],
+  [-0.012, 0],
+  [0.012, 0],
+  [0, -0.012],
+  [0, 0.012],
 ] as const
 
 function CaptionLine({
@@ -221,10 +213,14 @@ function CaptionLine({
           <Text
             maxFontSizeMultiplier={1}
             key={left + ',' + top}
-            className="absolute inset-0 text-subtitle-edge"
+            className="absolute inset-0"
             style={{
               ...letters,
-              transform: [{ translateX: left }, { translateY: top }],
+              color: look.subtitleEdgeColor,
+              transform: [
+                { translateX: left * look.subtitleEdgeWidth },
+                { translateY: top * look.subtitleEdgeWidth },
+              ],
             }}
           >
             {SAMPLE_CUE}
@@ -235,9 +231,9 @@ function CaptionLine({
         maxFontSizeMultiplier={1}
         style={{
           ...letters,
-          color: COLORS[look.subtitleStyle],
+          color: look.subtitleColor,
           ...(edge && {
-            textShadowColor: color['subtitle-edge'],
+            textShadowColor: look.subtitleEdgeColor,
             textShadowOffset: { width: edge.offset, height: edge.offset },
             textShadowRadius: edge.blur,
           }),
@@ -279,8 +275,11 @@ function CaptionPreview({
       >
         <View>
           <View
-            className="absolute inset-0 rounded-sm bg-subtitle-edge"
-            style={{ opacity: look.subtitleBackground / 100 }}
+            className="absolute inset-0 rounded-sm"
+            style={{
+              backgroundColor: look.subtitleBackgroundColor,
+              opacity: look.subtitleBackground / 100,
+            }}
           />
           <CaptionLine look={look} medium={medium} />
         </View>

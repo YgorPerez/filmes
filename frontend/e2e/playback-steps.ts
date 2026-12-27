@@ -64,6 +64,21 @@ export async function audioGroup(page: Page) {
     .getByRole('group', { name: 'Voz', exact: true })
 }
 
+/** Picks one version of a language, behind the arrow of its line in Voz or
+ * Legenda, already open, and comes back to the line. */
+export async function pickVersion(
+  page: Page,
+  language: string,
+  version: RegExp,
+) {
+  await page.getByRole('button', { name: 'Versões: ' + language }).click()
+  await page
+    .getByRole('dialog', { name: language, exact: true })
+    .getByRole('radio', { name: version })
+    .click()
+  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
+}
+
 /** Legenda, open. */
 export async function subtitlesPanel(page: Page) {
   await openPlayerPanel(page, 'Legenda')
@@ -426,4 +441,14 @@ export async function barPointer(page: Page, video: Locator, finger: boolean) {
     release: () => (touch ? send('touchEnd') : page.mouse.up()),
     cancel: () => send('touchCancel'),
   }
+}
+
+/** What the browser heard of the TVs is in: the row is there, or never will be. */
+export async function openOptions(page: Page) {
+  const heard = page
+    .waitForEvent('websocket')
+    .then((socket) => socket.waitForEvent('framereceived'))
+  await openPlayerPanel(page, 'Opções')
+  await heard
+  return page.getByRole('dialog', { name: 'Opções' })
 }

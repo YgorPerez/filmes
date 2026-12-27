@@ -268,6 +268,10 @@ void test('the remote stays on the player while the TV loads a title, and hears 
 
 void test('the remote says where the title plays, and that the TV loads it', () => {
   assert.equal(whereItPlays('TV da sala'), 'Tocando na TV da sala')
+  assert.equal(
+    whereItPlays('Chromecast da sala'),
+    'Tocando no Chromecast da sala',
+  )
   assert.equal(whereItPlays('TV da sala', true), 'Carregando na TV da sala…')
 })
 

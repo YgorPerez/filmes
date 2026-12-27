@@ -13,7 +13,7 @@ import {
   position,
   type Tone,
 } from './embedded-audio-support'
-import { openTechnical } from './playback-steps'
+import { openTechnical, pickVersion } from './playback-steps'
 import { clearOfControls, shownSubtitle } from './playback-support'
 import { expect, loginAsBruno, onMobileData, snap, test } from './support'
 
@@ -37,11 +37,9 @@ test(
     const german = audio.getByRole('radio', {
       name: /^Alemão$/,
     })
-    const commentary = audio.getByRole('radio', {
-      name: /^Alemão\s*comentário$/,
-    })
     await expect(english).toBeChecked()
-    await expect(commentary).toBeVisible()
+    // One line per language: the commentary is behind the arrow.
+    await expect(audio.getByRole('radio')).toHaveCount(2)
     await snap(page, info, 'embedded-tracks', video.locator('..'))
     await german.click()
     await expect(page.getByText('Áudio: Alemão', { exact: true })).toBeVisible()
@@ -69,11 +67,8 @@ test(
     await expect.poll(() => shownSubtitle(video)).toBe(undefined)
     const time = (await position(video)).time
     const germanStream = await video.getAttribute('src')
-    await (
-      await audioGroup(page)
-    )
-      .getByRole('radio', { name: /comentário/ })
-      .click()
+    await audioGroup(page)
+    await pickVersion(page, 'Alemão', /comentário/)
     // The list marks the track as soon as she taps it: the switch is over
     // once the element has the new stream.
     await expect(video).not.toHaveAttribute('src', germanStream!)
@@ -215,11 +210,7 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   const german = audio.getByRole('radio', {
     name: /^Alemão\s*mono$/,
   })
-  const commentary = audio.getByRole('radio', {
-    name: /^Alemão\s*comentário · estéreo$/,
-  })
   await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
-  await expect(commentary).toBeVisible()
   // Listing the tracks does not load the decoder; choosing one does.
   expect(loads).toEqual([])
   await german.click()
@@ -252,11 +243,8 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   // From one converted track to another, paused where it was.
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   const time = (await position(video)).time
-  await (
-    await audioGroup(page)
-  )
-    .getByRole('radio', { name: /comentário/ })
-    .click()
+  await audioGroup(page)
+  await pickVersion(page, 'Alemão', /comentário · estéreo$/)
   await expect(
     (await audioGroup(page)).getByRole('radio', { name: /comentário/ }),
   ).toBeChecked()
@@ -300,9 +288,7 @@ test('an MKV with German DTS sound starts converted, and its TrueHD commentary p
   await expect(
     audio.getByRole('radio', { name: /^Alemão\s*mono$/ }),
   ).toBeChecked()
-  await audio
-    .getByRole('radio', { name: /^Alemão\s*comentário · estéreo$/ })
-    .click()
+  await pickVersion(page, 'Alemão', /comentário · estéreo$/)
   await expect(video).not.toHaveAttribute('src', dts!)
   await page.keyboard.press('Escape')
   await expectTone(page, COMMENTARY)

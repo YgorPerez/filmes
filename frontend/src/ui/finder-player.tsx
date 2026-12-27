@@ -11,7 +11,12 @@ import { PlayerLoading, Searching } from './player-loading-screen'
 import { toggleWhole, UPRIGHT, useNativeWhole } from './player-whole'
 import { TopBar } from './player-top-bar'
 import { WholeButton } from './player-whole-button'
-import { ChoicesMenu, PanelButton, QualityButton } from './player-panels'
+import {
+  ChoicesMenu,
+  originalOf,
+  PanelButton,
+  QualityButton,
+} from './player-panels'
 import { DetailsBody } from './player-details'
 import { PanelBack, useSmallPlayer } from './player-panel-shape'
 import {
@@ -97,6 +102,7 @@ import {
   delayLabel,
   NUDGE_STEP,
   steppedDelay,
+  subtitleCandidate,
   subtitleSections,
   type ListedTrack,
 } from '@filmes/finder/web-player'
@@ -107,7 +113,13 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
-import { audioList } from '@filmes/finder/language-lists'
+import {
+  isSearch,
+  subtitleLines,
+  voiceLines,
+  type Voices,
+} from '@filmes/finder/language-lines'
+import { audioList, subtitleList } from '@filmes/finder/language-lists'
 import { barClock } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
@@ -126,20 +138,16 @@ import {
   type LanguageWay,
 } from './finder-player-language'
 import {
-  audioSources,
   sourceLabel,
-  sourceNumber,
-  type SourceDetail,
   spokenLabel,
   languageBase,
-  namesLanguage,
   detailsOf,
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import type { NowPlaying } from '@filmes/finder/details-panel'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
-import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
+import { voiceName } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
@@ -149,11 +157,16 @@ import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
-import { useHandToTv, type ToTv } from './hand-to-tv'
+import {
+  useCastToTv,
+  useHandToTv,
+  type OwnCast,
+  type ToTv,
+} from './use-hand-to-tv'
 import type { HandedTo } from './handing'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
-import { AUDIO_PROFILE_PATH } from '#/content/paths'
+import { AUDIO_PROFILE_PATH, TV_GUIDE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
 import { KeyList } from './finder-player-keys'
 import {
@@ -165,6 +178,7 @@ import {
 } from './player-keys'
 import { covered } from './panel-dismiss'
 import type { Look } from './finder-player-appearance'
+import { restyle } from './styled-look'
 import {
   SubtitlesMenu,
   type SubtitleGroup,
@@ -174,7 +188,6 @@ import { subtitleNote } from '@filmes/finder/subtitle-pages'
 import { SubtitleCues, type CueRoom } from './subtitle-cue'
 import {
   appearanceOf,
-  assStyle,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 
@@ -249,32 +262,10 @@ function styledRenderer(
   return import('jassub').then(({ default: JASSUB }) => {
     if (!canvas.isConnected) return undefined
     // An element with no picture tells JASSUB neither its size nor its frames.
-    const renderer = new JASSUB(
+    return new JASSUB(
       drawn ? { canvas, subContent } : { video, canvas, subContent },
     )
-    const height = Number(/^PlayResY:\s*(\d+)/imu.exec(subContent)?.[1])
-    scriptHeights.set(renderer, height || 288)
-    return renderer
   })
-}
-
-const scriptHeights = new WeakMap<object, number>()
-
-/** The Aparência da legenda over the file's first style; Padrão gives the
- * file its own styles back. */
-async function restyle(
-  renderer: NonNullable<Renderer>,
-  appearance: SubtitleAppearance,
-) {
-  try {
-    const [style] = await renderer.renderer.getStyles()
-    const look =
-      style && assStyle(appearance, style, scriptHeights.get(renderer))
-    if (look) await renderer.renderer.styleOverride(look)
-    else await renderer.renderer.disableStyleOverride()
-  } catch {
-    // A renderer gone or failing keeps the file's look: the film plays on.
-  }
 }
 
 /** Out of the controls' way, as the plain cues (`CueArea`). */
@@ -291,13 +282,16 @@ const lift = (appearance: SubtitleAppearance, room: CueRoom) =>
 /** Keeps the renderer in the latest look, and the look for the next one. */
 function useRestyle(
   renderer: { current: Renderer | undefined },
+  video: HTMLVideoElement,
+  script: string | undefined,
   appearance: SubtitleAppearance,
 ) {
   const look = useRef(appearance)
   useEffect(() => {
     look.current = appearance
-    if (renderer.current) void restyle(renderer.current, appearance)
-  }, [renderer, appearance])
+    if (renderer.current && script)
+      void restyle(renderer.current, video, script, appearance)
+  }, [renderer, video, script, appearance])
   return look
 }
 
@@ -331,7 +325,7 @@ function StyledSubtitles({
   const script = useSubtitleScript(subtitle.url)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const renderer = useRef<Renderer>(undefined)
-  const look = useRestyle(renderer, appearance)
+  const look = useRestyle(renderer, video, script, appearance)
   // JASSUB draws the cue of `time + timeOffset`: a later subtitle reads back.
   const offset = -delay / 1000
   const latest = useRef(offset)
@@ -353,7 +347,7 @@ function StyledSubtitles({
       if (!r) return
       r.timeOffset = latest.current
       if (drawn) followDrawn(r, video, canvas, stop.signal)
-      await restyle(r, look.current)
+      await restyle(r, video, script, look.current)
     }
     void attach()
     return () => {
@@ -424,7 +418,6 @@ function useStyledChoice(
     }
   }, [video, tracks, profile, hint, manual])
   const styled = tracks ?? []
-  const languages = [profile.subtitleLanguage, ...profile.subtitleFallbacks]
   const match =
     manual &&
     (styled.find((track) => track === manual) ??
@@ -437,183 +430,26 @@ function useStyledChoice(
     chosen:
       manual === undefined ? chosen : match ? styled.indexOf(match) : null,
     choose,
-    languages,
   }
 }
 
-/** What is known of a source Voz lists; a blocked one is not listed. */
-const audioStatus = {
-  pending: 'Testando…',
-  incompatible: 'Incompatível com o navegador',
-  unconfirmed: 'Áudio não confirmado',
-  missing: 'Indisponível',
-  playable: 'Reprodução confirmada',
-}
-
-const audioRow =
-  'flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
-
-function AudioFile({
-  file,
-  result,
-  onPick,
-}: {
-  file: SourceDetail
-  result: PlayerControls['audioResults'][number] | undefined
-  onPick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      disabled={result === 'pending'}
-      onClick={onPick}
-      className={audioRow + ' flex-col items-start py-2 wrap-anywhere'}
-    >
-      <span>{sourceLabel(file)}</span>
-      {file.release && (
-        <span className="line-clamp-2 text-caption text-fg-2">
-          {file.release}
-        </span>
-      )}
-      <span className="text-caption">
-        {result && result !== 'restricted'
-          ? audioStatus[result]
-          : 'Não testada'}
-      </span>
-    </button>
-  )
-}
-
-/** The source she tried for a language, when it is the one that just failed. */
-function failedSource(
-  player: PlayerControls,
-  language: string,
-  source: number | undefined,
-): number | undefined {
-  const tried =
-    player.selectedLanguage === language && player.selectedSource === source
-  return player.failure && tried ? source : undefined
-}
-
-function AudioFiles({
-  files,
-  language,
-  player,
-}: {
-  files: SourceDetail[]
-  language: string
-  player: PlayerControls
-}) {
-  const [open, setOpen] = useState(false)
-  const [manual, setManual] = useState<number>()
-  const name = spokenLabel([language])?.toLocaleLowerCase('pt-BR')
-  const failed = failedSource(player, language, manual)
-  const tryOthers = failed !== undefined && (
-    <button
-      type="button"
-      className={tap + ' min-h-11 px-4 underline'}
-      onClick={() => {
-        setManual(undefined)
-        void player.chooseSource(failed, language, 'others')
-      }}
-    >
-      Tentar outras
-    </button>
-  )
-  return (
-    <div className="ml-6 border-l border-line pl-1">
-      <button
-        type="button"
-        className={audioRow}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {files.length === 1
-          ? '1 fonte indica '
-          : files.length + ' fontes indicam '}
-        {name}
-        <InlineIcon
-          name="chevron"
-          className={'size-5 shrink-0 ' + (open ? 'rotate-180' : '')}
-        />
-      </button>
-      {open &&
-        files.map((file) => (
-          <div key={file.fileId ?? file.next}>
-            <AudioFile
-              file={file}
-              result={player.audioResults[file.next]}
-              onPick={() => {
-                setManual(file.next)
-                void player.chooseSource(file.next, language, 'only')
-              }}
-            />
-            {manual === file.next && tryOthers}
-          </div>
-        ))}
-      {/* The one she tried was blocked, so its row is gone. */}
-      {open && files.every((file) => file.next !== manual) && tryOthers}
-    </div>
-  )
-}
-
-/** The sources known to be blocked, by their number. */
-const blockedSources = ({ audioResults }: PlayerControls) =>
-  new Set(
-    Object.keys(audioResults)
-      .map(Number)
-      .filter((next) => audioResults[next] === 'restricted'),
-  )
-
-function audioAlternatives(
-  source: Source,
-  player: PlayerControls,
-  others: ReturnType<typeof audioSources>['others'],
-  blocked: ReadonlySet<number>,
-) {
-  const details = [...(source.sourceDetails ?? [])].sort(
-    (a, b) => a.next - b.next,
-  )
+/** The other files Voz may open, the best first: not the one that plays under
+ * another number, nor one known to be blocked. */
+function otherSources(source: Source, { audioResults }: PlayerControls) {
+  const details = detailsOf(source)
   const playing =
     source.fileId ?? details.find((d) => d.next === source.next)?.fileId
-  return others.flatMap((other) => {
-    const seen = new Set([playing ?? source.next])
-    const files = details.filter((file) => {
-      const id = file.fileId ?? file.next
-      if (
-        file.next === source.next ||
-        seen.has(id) ||
-        blocked.has(file.next) ||
-        !file.audio?.some((code) => languageBase(code) === other.language)
-      )
-        return false
-      seen.add(id)
-      return true
-    })
-    const first = files[0]
-    if (!first) return []
-    const opening =
-      player.pending &&
-      player.selectedLanguage === other.language &&
-      files.find((file) => file.next === player.selectedSource)
-    return [
-      {
-        language: other.language,
-        first,
-        value: OTHER_SOURCE + other.language,
-        label: other.label,
-        details: (
-          <AudioFiles files={files} language={other.language} player={player} />
-        ),
-        note: opening ? 'Abrindo ' + sourceLabel(opening) : undefined,
-      },
-    ]
-  })
+  return details
+    .filter(
+      ({ next, fileId }) =>
+        next !== source.next &&
+        (!fileId || fileId !== playing) &&
+        audioResults[next] !== 'restricted',
+    )
+    .toSorted((a, b) => a.next - b.next)
 }
 
 const EMBEDDED = 'embedded:'
-const OTHER_SOURCE = 'source:'
-
 /** The file's tracks are worth listing: several, or one the browser plays
  * only once the device converts it (#2572). */
 const listsEmbedded = ({ tracks }: EmbeddedAudio) =>
@@ -622,105 +458,54 @@ const listsEmbedded = ({ tracks }: EmbeddedAudio) =>
 type AudioOptions = ReturnType<typeof useAudioTrackOptions>
 type ListedAudio = readonly { id: string; language?: string; label?: string }[]
 
-/** What Voz lists of the file: its rows, the one that plays, and that one's
- * technical name, for Detalhes. */
-type FileAudio = Pick<PanelGroup, 'choices' | 'value' | 'playing'>
+/** The file's own tracks: the browser's list, or those read from the file
+ * (#2570), which Brave and Chrome hide after the first. None while nobody
+ * listed them. `playing` is the technical name of the one heard, for
+ * Detalhes. */
+type FileAudio = Pick<Voices, 'tracks' | 'on' | 'heard'> & { playing?: string }
 
-/** The file's own tracks: the browser's list, those read from the file
- * (#2570), or the source's audio as one. */
 function fileAudio(
   audio: AudioOptions,
   listed: ListedAudio,
   embedded: EmbeddedAudio,
-  section: string | undefined,
-  current: string | undefined,
 ): FileAudio {
   const options = audio?.options ?? []
-  if (options.length > 1)
-    return nativeAudio(options, audio?.value ?? '', listed, section)
-  if (listsEmbedded(embedded)) return embeddedAudio(embedded, section)
-  return sourceAudio(current ?? onlyTrack(listed[0]), section)
-}
-
-/** The browser's own list of the file's tracks. */
-function nativeAudio(
-  options: readonly { value: string }[],
-  value: string,
-  listed: ListedAudio,
-  section: string | undefined,
-): FileAudio {
-  const tracks = options.map((option, index) => {
-    const track = listed.find((t) => t.id === option.value)
+  if (options.length > 1) {
+    const tracks = options.map(({ value }, index) => {
+      const track = listed.find((t) => t.id === value)
+      return {
+        value,
+        position: index + 1,
+        language: track?.language,
+        label: track?.label,
+      }
+    })
+    const playing = tracks.find(({ value }) => value === audio?.value)
     return {
-      position: index + 1,
-      language: track?.language,
-      label: track?.label,
+      tracks,
+      on: audio?.value,
+      playing: playing && audioTrackLabel(playing),
     }
-  })
-  const rows = voiceRows(tracks)
-  const playing = tracks[options.findIndex((option) => option.value === value)]
-  return {
-    choices: options.map((option, index) => ({
-      value: option.value,
-      section,
-      ...rows[index]!,
-    })),
-    value,
-    playing: playing && audioTrackLabel(playing),
   }
-}
-
-/** The file's own tracks read from the file, when the browser lists none
- * (#2570): Brave and Chrome play an MKV's first and hide the rest. */
-function embeddedAudio(
-  { tracks, switching, playing }: EmbeddedAudio,
-  section: string | undefined,
-): FileAudio {
-  const rows = voiceRows(tracks)
+  if (!listsEmbedded(embedded))
+    return { tracks: [], heard: listed[0]?.language }
+  const { tracks, switching, playing } = embedded
   const heard = tracks.find((track) => track.id === playing)
   return {
-    choices: tracks.map((track, index) => ({
-      value: EMBEDDED + track.id,
-      section,
-      ...rows[index]!,
-      ...(switching === track.id && { note: 'Trocando o áudio' }),
-    })),
-    value: EMBEDDED + (switching ?? playing),
+    tracks: tracks.map((track) => ({ ...track, value: EMBEDDED + track.id })),
+    on: EMBEDDED + (switching ?? playing),
     playing: heard && embeddedLabel(heard),
   }
 }
 
-/** The language of the only track the browser lists, when it says one. */
-const onlyTrack = (track: ListedAudio[number] | undefined) =>
-  namesLanguage(track?.language)
-    ? voiceRows([{ position: 1, language: track?.language }])[0]?.label
-    : undefined
-
-/** The source's audio as one track. */
-function sourceAudio(
-  label: string | undefined,
-  section: string | undefined,
-): FileAudio {
-  return {
-    choices: [
-      { section, value: 'current', label: label ?? 'Áudio desta fonte' },
-    ],
-    value: 'current',
-  }
-}
-
-/** The languages of the file's tracks, when the player knows them. */
-function fileLanguages(
-  audio: AudioOptions,
-  listed: ListedAudio,
-  embedded: EmbeddedAudio,
-) {
-  if ((audio?.options.length ?? 0) > 1)
-    return listed.map((t) => t.language ?? '')
-  if (listsEmbedded(embedded))
-    return embedded.tracks.map((t) => t.language ?? '')
-  return undefined
-}
+/** What the source that plays was opened for. */
+const askedAudio = (source: Source, player: PlayerControls) =>
+  source.chosen &&
+  !player.pending &&
+  !player.failure &&
+  player.selectedSource === source.next
+    ? (player.selectedLanguage ?? player.viewing.audio)
+    : player.viewing.audio
 
 /** A track of the file: the browser switches its own; one read from the
  * file plays through `embedded`. */
@@ -739,52 +524,74 @@ function chooseFileTrack(
   list?.dispatchEvent(new Event('change'))
 }
 
-/** Áudio (#2049): the file's tracks and the alternatives for each missing language. */
+/** Voz (#2049, #3938): a line per language, of the file's tracks and of the
+ * other sources (`voiceLines`). */
 function useAudioGroup(
   video: HTMLVideoElement | null,
   source: Source,
   player: PlayerControls,
   embedded: EmbeddedAudio,
+  { profile, details }: Pick<PanelProps, 'profile' | 'details'>,
 ): PanelGroup {
   const audio = useAudioTrackOptions({ formatTrack: trackLabel })
   // The options carry only the track's id; its language comes from here.
   const listed = useMediaStore((s) => s.audioTrackList)
   const native = (audio?.options.length ?? 0) > 1
-  const { request } = embedded
+  const { request, switching } = embedded
   useEffect(() => {
     if (!native) request()
   }, [native, request])
-  const blocked = blockedSources(player)
-  const { current, others } = audioSources(
-    source,
-    fileLanguages(audio, listed, embedded),
-    blocked,
-  )
-  const section =
-    player.audioResults[source.next] === 'playable'
-      ? sourceNumber(source.next) + ' · ' + audioStatus.playable
-      : undefined
-  const file = fileAudio(audio, listed, embedded, section, current)
-  const alternatives = audioAlternatives(source, player, others, blocked)
-  // Her language goes when its last source turns out to be blocked: what plays
-  // is then the one marked.
-  const wanted =
-    player.pending &&
-    alternatives.find((item) => item.language === player.selectedLanguage)
+  const file = fileAudio(audio, listed, embedded)
+  const { selectedLanguage, selectedSource } = player
+  const { lines, value: heard } = voiceLines({
+    ...file,
+    said:
+      detailsOf(source).find((d) => d.next === source.next)?.audio ??
+      source.audio,
+    asked: askedAudio(source, player),
+    sources: otherSources(source, player),
+    profile,
+    original: originalOf(details, source),
+    opening:
+      player.pending && selectedLanguage
+        ? languageBase(selectedLanguage)
+        : undefined,
+  })
+  const next =
+    selectedSource !== source.next &&
+    detailsOf(source).find((d) => d.next === selectedSource)
+  /** What the line that is on says while its audio is on the way. */
+  const changing =
+    switching !== undefined && heard === EMBEDDED + switching
+      ? 'Trocando o áudio'
+      : player.pending &&
+          next &&
+          lines.some((l) => l.search && l.value === heard)
+        ? 'Abrindo ' + sourceLabel(next)
+        : undefined
+  const told = <Choice extends PanelChoice>(choice: Choice): Choice =>
+    changing && choice.value === heard ? { ...choice, note: changing } : choice
   return {
     label: voiceLabel,
     playing: file.playing,
     error:
-      player.selectedSource && player.failure
-        ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
+      selectedSource && player.failure
+        ? 'Fonte ' + selectedSource + ' · ' + player.failure.message
         : embedded.failure,
-    value: wanted ? wanted.value : file.value,
-    choices: [...file.choices, ...alternatives],
+    value: heard ?? '',
+    choices: lines.map((line) => ({
+      ...told(line),
+      versions: line.versions.map(told),
+    })),
     empty: '',
     choose(value) {
-      const other = alternatives.find((item) => item.value === value)
-      if (other)
-        return void player.chooseSource(other.first.next, other.language)
+      const other = lines.find((line) => line.value === value)
+      // No other file says it: the search goes on from the one that plays.
+      if (other?.search)
+        return void player.chooseSource(
+          other.source ?? source.next,
+          other.search,
+        )
       player.vlc?.dismiss()
       // Her own track goes back to what plays; it is no word on a quality.
       if (player.pick ? player.pick.kind === 'voice' : player.pending)
@@ -821,12 +628,16 @@ function listedTrack(
 ): ListedTrack {
   const found = sync.subtitle(track.id)
   const state = sync.state(track.id)
+  const { origin, forced } = subtitleCandidate(track)
   return {
     value,
     language: track.language,
+    origin,
+    forced,
     description: trackDescription(track, sync),
     short: subtitleNote({
       origin: found && found.provider !== 'embedded' ? found.match : 'embedded',
+      forced,
       synced: state === 'synced' || state === 'speech',
       sameRelease: found?.sameRelease,
     }),
@@ -834,11 +645,12 @@ function listedTrack(
   }
 }
 
-/** The browser's subtitles and, "com estilo", the ASS ones JASSUB draws,
- * grouped by language, hers first (#2047). */
+/** The browser's subtitles and, "com estilo", the ASS ones JASSUB draws, a
+ * line per language, hers first (`subtitleLines`). */
 function useSubtitleGroup(
   styled: ReturnType<typeof useStyledChoice>,
   sync: PlayerControls['subtitleSync'],
+  profile: PanelProps['profile'],
 ): SubtitleGroup {
   const captions = useCaptionsOptions({ formatTrack: trackLabel })
   // The options carry only the track's id; its language comes from here.
@@ -857,17 +669,19 @@ function useSubtitleGroup(
       short: 'com estilo',
     })),
   ]
-  const entries = subtitleSections(tracks, styled.languages).flatMap(
-    (section) => section.entries,
-  )
+  const value =
+    styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen
+  const lines = subtitleLines(tracks, profile, value)
+  const entry = subtitleSections(tracks, subtitleList(profile))
+    .flatMap((section) => section.entries)
+    .find((track) => track.value === value)
   return {
     label: subtitlesLabel,
-    value:
-      styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen,
+    value,
     tracks,
-    languages: styled.languages,
-    choices: entries.length
-      ? [{ value: off, label: 'Desligada' }, ...entries]
+    showing: entry,
+    choices: tracks.length
+      ? [{ value: off, label: 'Desligada' }, ...lines]
       : [],
     empty: 'Nenhuma legenda disponível nesta fonte.',
     choose(value) {
@@ -962,11 +776,8 @@ function QualityMenu({
   )
 }
 
-/** Rows the web's Opções leaves out: Conectar celular and Controles
- * conectados are a TV's, and Baixar the phone app's. */
-const ELSEWHERE = ['connect', 'remote', 'download'] as const
-const isElsewhere = (key: PlayerOptionKey): key is (typeof ELSEWHERE)[number] =>
-  (ELSEWHERE as readonly PlayerOptionKey[]).includes(key)
+/** What Opções shows by what is there now: null leaves a row out. */
+type RowsNow = Record<'float' | 'tv' | 'guide' | 'cast', MenuRow | null>
 
 /** Opções (#2043): a row per submenu, each with its current value, then
  * the rows that act at once or leave the player, in the order and with the
@@ -976,13 +787,9 @@ function optionRows(
   picture: PanelGroup,
   report: MenuRow,
   app: PlayerControls['inApp'],
-  floats: boolean,
-  tv: MenuRow | false,
+  now: RowsNow,
 ): MenuRow[] {
-  const rows: Record<
-    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number] | 'tv'>,
-    MenuRow
-  > = {
+  const rows: Record<PlayerOptionKey, MenuRow | null> = {
     speed: {
       label: optionRowLabel('speed'),
       value: chosen(speed),
@@ -995,17 +802,37 @@ function optionRows(
       icon: <Icon name="picture" size={20} />,
       list: picture,
     },
-    ...ACTION_ROWS,
+    // Conectar celular and Controles conectados are a TV's, and Baixar the
+    // phone app's.
+    connect: null,
+    remote: null,
+    download: null,
+    settings: ACTION_ROWS.settings,
     report,
+    ...now,
   }
-  // Only the web leads to the app.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
-    if (isElsewhere(key)) return []
-    if (key === 'tv') return tv ? [tv] : []
-    if (key === 'float' && !floats) return []
-    return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
+    const row = rows[key]
+    if (!row) return []
+    // Only the web leads to the app.
+    return key === 'settings' && app ? [appRow(app), row] : [row]
   })
 }
+
+/** Transmitir and the TVs: Finder's own receiver where there is one, and one
+ * row for a TV that is open or the guide of them. */
+const tvRows = (
+  { offered, start }: ToTv,
+  cast: OwnCast,
+  video: HTMLVideoElement | null,
+  onClose: () => void,
+): Omit<RowsNow, 'float'> => ({
+  tv: offered === 'tv' ? tvRow(() => start(onClose)) : null,
+  guide: offered === 'guide' ? guideRow(video) : null,
+  cast: cast.own ? ownCastRow(cast, onClose) : ACTION_ROWS.cast,
+})
+const ownCastRow = ({ offered, start }: OwnCast, onClose: () => void) =>
+  offered ? castRow(() => start(onClose)) : null
 
 /** Continuar no app (#3186), at this place, on an Android phone. */
 const appRow = (app: NonNullable<PlayerControls['inApp']>): MenuRow => ({
@@ -1070,6 +897,34 @@ const tvRow = (start: () => void): MenuRow => ({
   icon: <Icon name="tv" size={20} />,
 })
 
+/** Transmitir by Finder's own receiver (#4029). */
+const castRow = (start: () => void): MenuRow => ({
+  ...ACTION_ROWS.cast,
+  render: ({ className, children }) => (
+    <button type="button" className={className} onClick={start}>
+      {children}
+    </button>
+  ),
+})
+
+/** The guide of the TVs (#4027), in a tab of its own: the film waits here,
+ * stopped at its place. */
+const guideRow = (video: HTMLVideoElement | null): MenuRow => ({
+  label: optionRowLabel('guide'),
+  render: ({ className, children }) => (
+    <a
+      href={TV_GUIDE_PATH}
+      target="_blank"
+      rel="noreferrer"
+      className={className}
+      onClick={() => video?.pause()}
+    >
+      {children}
+    </a>
+  ),
+  icon: <Icon name="tv" size={20} />,
+})
+
 /** "Relatar problema" (#2928): a report is about what is on the screen,
  * so the film stops there while she writes. */
 const reportRow = (
@@ -1104,6 +959,7 @@ type PanelProps = Pick<
   /** Says a switch in a short notice over the picture. */
   tell: (notice: string) => void
   toTv: ToTv
+  toCast: OwnCast
   /** Draws the sheet of "Relatar problema" outside the panel, which a turned
    * phone draws again from nothing, her words with it. */
   report: (sheet: ReactNode) => void
@@ -1121,20 +977,26 @@ function OptionsMenu({
   video,
   player,
   wait,
-  toTv: { look, offered, start },
+  toTv,
+  toCast,
   onClose,
   ...props
 }: PanelProps & { speed: PanelGroup }) {
   const small = useSmallPlayer()
   const { enter } = usePanel(wait)
+  const { look } = toTv
   useEffect(look, [look])
+  const { look: lookCast } = toCast
+  useEffect(lookCast, [lookCast])
   const rows = optionRows(
     speed,
     props.picture,
     reportRow(video, props.report),
     player.inApp,
-    !useDrawing(video),
-    offered && tvRow(() => start(onClose)),
+    {
+      float: useDrawing(video) ? null : ACTION_ROWS.float,
+      ...tvRows(toTv, toCast, video, onClose),
+    },
   )
   const episodes = source.allEpisodes ?? source.seasonEpisodes
   if (!small && advance && episodes?.length)
@@ -1160,11 +1022,11 @@ function Panel(props: PanelProps) {
   const { kind, video, player, styled, look, tell, onClose } = props
   const store = useMediaStore()
   const voice = toldVoice(
-    useAudioGroup(video, props.source, player, props.embedded),
+    useAudioGroup(video, props.source, player, props.embedded, props),
     tell,
   )
   const subtitles = toldSubtitle(
-    useSubtitleGroup(styled, player.subtitleSync),
+    useSubtitleGroup(styled, player.subtitleSync, props.profile),
     tell,
   )
   const speed = useSpeedGroup()
@@ -1209,23 +1071,28 @@ function Panel(props: PanelProps) {
         onClose={onClose}
       />
     )
+  const footer = panelFooter(props, voice, subtitles)
+  if (kind === 'voice')
+    return (
+      <PlayerMenu
+        title={voiceLabel}
+        kind={kind}
+        intro={<VoiceExtras {...props} />}
+        rows={[{ label: voiceLabel, lines: voice }]}
+        busy={busy}
+        footer={footer}
+        onClose={onClose}
+      />
+    )
   return (
     <PlayerPanel
       title={panelTitle(kind)}
       kind={kind}
-      groups={
-        {
-          voice: [voice],
-          speed: [speed],
-          details: [],
-        }[kind]
-      }
+      groups={kind === 'speed' ? [speed] : []}
       busy={busy}
       onClose={onClose}
-      footer={panelFooter(props, voice, subtitles)}
-    >
-      {kind === 'voice' && <VoiceExtras {...props} />}
-    </PlayerPanel>
+      footer={footer}
+    />
   )
 }
 
@@ -1362,7 +1229,7 @@ function VlcOptions({
 function panelFooter(
   { kind, player, source, profile, details, episode }: PanelProps,
   voice: PanelGroup,
-  subtitles: PanelGroup,
+  subtitles: SubtitleGroup,
 ) {
   // The status over one row of buttons: a window over a card's picture is
   // short, and the list must show over them.
@@ -1399,7 +1266,7 @@ function panelFooter(
           source,
           audioLanguages(profile),
           voice.playing,
-          subtitles,
+          subtitles.showing,
           player.subtitleDelay.value,
         )}
       />
@@ -1416,7 +1283,12 @@ function told<Group extends PanelGroup>(
     ...group,
     choose(value: string) {
       group.choose(value)
-      const choice = group.choices.find((c) => c.value === value)
+      // One picked behind an arrow is told by its own name.
+      const choice =
+        group.choices.find((c) => c.value === value) ??
+        group.choices
+          .flatMap((c) => c.versions ?? [])
+          .find((c) => c.value === value)
       if (choice && value !== group.value) say(choice)
     },
   }
@@ -1426,10 +1298,7 @@ function told<Group extends PanelGroup>(
  * track read from the file once it plays (embedded-audio.ts). */
 const toldVoice = (group: PanelGroup, tell: PanelProps['tell']) =>
   told(group, (choice) => {
-    if (
-      !choice.value.startsWith(EMBEDDED) &&
-      !choice.value.startsWith(OTHER_SOURCE)
-    )
+    if (!choice.value.startsWith(EMBEDDED) && !isSearch(choice.value))
       tell(switchNotice({ kind: 'audio', label: voiceName(choice) }))
   })
 
@@ -1450,13 +1319,9 @@ function nowPlaying(
   source: Source,
   languages: readonly string[],
   track: string | undefined,
-  subtitles: PanelGroup,
+  subtitle: SubtitleGroup['showing'],
   delay: number,
 ): NowPlaying {
-  // The first choice is none.
-  const subtitle = subtitles.choices
-    .slice(1)
-    .find((c) => c.value === subtitles.value)
   const shown = {
     track,
     subtitle: subtitle && { label: subtitle.label, note: subtitle.note, delay },
@@ -2521,6 +2386,7 @@ function PlaybackControls({
     | 'look'
     | 'tell'
     | 'toTv'
+    | 'toCast'
     | 'embedded'
     | 'way'
   > &
@@ -2617,6 +2483,10 @@ function Skin(
     pick: preview ? undefined : player.pick,
   })
   const { dialog, ...toTv } = useHandToTv({ ...props, tell: notice.tell })
+  const { dialog: castDialog, ...toCast } = useCastToTv({
+    ...props,
+    tell: notice.tell,
+  })
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const way = useLanguageWay(player, embedded)
   const line = useLanguageLine(frame, {
@@ -2656,7 +2526,7 @@ function Skin(
                 delay={player.subtitleDelay.value}
                 look={look}
               />
-              <GoogleCast />
+              {!toCast.own && <GoogleCast />}
               <Loading
                 player={player}
                 wait={props.wait}
@@ -2676,6 +2546,7 @@ function Skin(
                 look={look}
                 tell={notice.tell}
                 toTv={toTv}
+                toCast={toCast}
                 embedded={embedded}
                 way={way}
               />
@@ -2691,6 +2562,7 @@ function Skin(
         {/* Out of the player, which hears every tap inside it and would play the
             film. */}
         {dialog}
+        {castDialog}
       </Player>
     </I18nProvider>
   )

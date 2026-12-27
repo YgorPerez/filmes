@@ -41,16 +41,20 @@ export type LinkStep =
   | { step: 'reading' }
   | ({ step: 'invite'; busy: boolean } & LinkInvite)
   | { step: 'refused'; why: InviteRefusal }
+  /** In: a phone is offered Finder on the TV, once (#4027). */
+  | { step: 'joined' }
 
 type Ask = { op: 'abrir'; link?: string } | { op: 'entrar' | 'esquecer' }
 
 export function householdLinkFlow({
   ask,
   show,
+  television,
 }: {
   /** The native `link-da-casa`. */
   ask: (body: Ask) => Promise<unknown>
   show: (step: LinkStep | null) => void
+  television: boolean
 }) {
   let current: LinkStep | null = null
   let turn = 0
@@ -95,7 +99,7 @@ export function householdLinkFlow({
       stopping = false
       put({ ...current, busy: true })
       if (!(await asked({ op: 'entrar' }))) return false
-      put(null)
+      put(television || stopping ? null : { step: 'joined' })
       return true
     },
     /** On its way in, the answer says which came first: this device stays

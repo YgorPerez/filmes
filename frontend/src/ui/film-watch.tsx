@@ -1,9 +1,11 @@
 import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
+import { pacedSave } from './paced-save'
 import { WholePlayer } from './whole-player'
 import type { FinderPlayerProps } from './finder-player'
 import type { BrowserLink } from './browser-link'
-import { comingTo } from './from-tv'
+import { comingTo, takesEpisode } from './from-tv'
+import { SendToTv } from './send-to-tv'
 import {
   lazy,
   Suspense,
@@ -245,22 +247,25 @@ function OpenedPlayer({
   )
 }
 
-/** Saves each Aparência da legenda Legenda picks, in the order picked. */
+/** Saves the Aparência da legenda Legenda picks, once a slider rests. */
 function useAppearanceSave(props: FilmPlayerProps) {
-  const [unsaved, setUnsaved] = useState(false)
-  const saving = useRef<Promise<void>>(undefined)
+  /** Whose look the profile did not keep. */
+  const [unsaved, setUnsaved] = useState<string>()
   const latest = useRef(props)
   useEffect(() => {
     latest.current = props
   })
-  const save = useCallback((appearance: object) => {
-    const target = latest.current
-    saving.current = (saving.current ?? Promise.resolve()).then(async () => {
-      const ok = await saveSubtitleAppearance(target, appearance)
-      if (target.person === latest.current.person) setUnsaved(!ok)
-    })
-  }, [])
-  const notice = unsaved && (
+  const [send] = useState(() =>
+    pacedSave(async (pick: { target: FilmPlayerProps; appearance: object }) => {
+      const ok = await saveSubtitleAppearance(pick.target, pick.appearance)
+      setUnsaved(ok ? undefined : pick.target.person)
+    }),
+  )
+  const save = useCallback(
+    (appearance: object) => send({ target: latest.current, appearance }),
+    [send],
+  )
+  const notice = unsaved !== undefined && unsaved === props.person && (
     <p role="status">
       A aparência da legenda vale só para esta reprodução. Não foi possível
       salvar no perfil.
@@ -492,7 +497,7 @@ const TvRemote = lazy(() => import('./tv-remote'))
 
 /** The remote of the TV the film went on on (#3768), where the player was, which
  * may be off the screen. */
-const RemoteInPlace = ({
+export const RemoteInPlace = ({
   below,
   ...props
 }: ComponentProps<typeof TvRemote> & {
@@ -513,6 +518,29 @@ const RemoteInPlace = ({
 
 type RemoteHere = ReturnType<typeof useState<BrowserLink>>
 
+/** Whether the Chromecast it was on ended its session (#4029), and how another
+ * TV takes its place. */
+function useCastOver([onTv, setOnTv]: RemoteHere) {
+  const [castOver, setCastOver] = useState(false)
+  useEffect(
+    () =>
+      onTv?.ends?.(() => {
+        setCastOver(true)
+        setOnTv(undefined)
+      }),
+    [onTv, setOnTv],
+  )
+  const accepted = useCallback(
+    (connection: BrowserLink) => {
+      setCastOver(false)
+      setOnTv(connection)
+    },
+    [setOnTv],
+  )
+  return { castOver, accepted }
+}
+const CastOver = () => <p role="status">A transmissão terminou.</p>
+
 /** Ver na TV (#3768): who watches, for the player to send the film as, and the
  * remote once the TV has it. A play that failed here (#3777) leaves the title
  * on the TV: the remote stands under what it says. */
@@ -523,9 +551,16 @@ function useOnTv(
   [onTv, setOnTv]: RemoteHere,
   root: RefObject<HTMLDivElement | null>,
 ) {
+  const { castOver, accepted } = useCastOver([onTv, setOnTv])
   const handed = useMemo(
-    () => ({ viewer: { household, person }, accepted: setOnTv }),
-    [household, person, setOnTv],
+    () => ({ viewer: { household, person }, accepted }),
+    [household, person, accepted],
+  )
+  const comes = useEffectEvent(comeAndPlay)
+  const waits = props.idle ? undefined : props.episode?.episodeId
+  useEffect(
+    () => (waits ? takesEpisode(waits, () => comes()) : undefined),
+    [waits],
   )
   /** Ver aqui (#3767): this title, or another episode of the page's show. */
   function here({ film, episodeId }: TvTitle) {
@@ -539,21 +574,32 @@ function useOnTv(
     props.advance(episodeId)
     return true
   }
-  const remote = onTv && !opened && (
-    <RemoteInPlace
-      {...handed.viewer}
-      below={failed}
-      connection={onTv}
-      here={here}
-      close={() => {
-        flushSync(() => setOnTv(undefined))
-        // Fechar was under the focus: the play button takes it.
-        root.current?.querySelector('button')?.focus()
-      }}
-    />
-  )
+  const remote =
+    !opened &&
+    (onTv ? (
+      <RemoteInPlace
+        {...handed.viewer}
+        below={failed}
+        connection={onTv}
+        here={here}
+        close={() => {
+          flushSync(() => setOnTv(undefined))
+          // Fechar was under the focus: the play button takes it.
+          root.current?.querySelector('button')?.focus()
+        }}
+      />
+    ) : (
+      castOver && <CastOver />
+    ))
   return { handed, remote }
 }
+
+/** Assistir na TV (#4023), of a film: an episode has it in its card. */
+const FilmToTv = ({
+  accepted,
+  ...title
+}: FilmPlayerProps & { accepted: (connection: BrowserLink) => void }) =>
+  !title.episode && <SendToTv title={title} accepted={accepted} />
 
 export function FilmPlayer({
   fullWidth,
@@ -638,6 +684,7 @@ export function FilmPlayer({
           household={props.household}
           episode={episode}
           anime={props.details?.anime}
+          tv={<FilmToTv {...props} accepted={onTv[1]} />}
           {...removal}
         />
       )}
@@ -793,6 +840,8 @@ type PlayRowProps = {
   /** Only on an anime film, which play names (#3189). */
   anime?: boolean
   start: number
+  /** Assistir na TV (#4023), on a film's page. */
+  tv?: ReactNode
   /** Remover de Continuar assistindo, true once it did (#2030). */
   onRemove?: () => Promise<boolean>
 }
@@ -803,6 +852,7 @@ function PlayRow({
   episode,
   anime,
   start,
+  tv,
   onRemove,
   play,
 }: PlayRowProps & { play: () => void }) {
@@ -823,6 +873,7 @@ function PlayRow({
               : `Assistir ${titleWord({ anime }).toLowerCase()}`}
         </Button>
       </div>
+      {tv}
       {onRemove && (
         <RemoveFromContinue
           resumes={start > 0}

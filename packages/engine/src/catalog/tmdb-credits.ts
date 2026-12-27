@@ -128,13 +128,15 @@ const MAX_CONFIRMED = 20
 
 const TMDB_PROPERTY = { film: 'P4947', show: 'P4983' } as const
 
-/** The Catálogo titles of TMDB's numbers, by Wikidata's TMDB ids. */
+/** The Catálogo titles of TMDB's numbers, by Wikidata's TMDB ids. The CROSS
+ * JOINs keep SQLite from starting at the IMDb ids: on the real Catálogo it
+ * read every one of them for ten numbers, 120 MB a name page (#4103). */
 const linkedTitles = (db: Connection, kind: TmdbTitle['kind'], ids: number[]) =>
   Effect.map(
     db.all(
       `SELECT t.valor, min(f.id) AS film FROM metadados_wikidata t
-       JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
-       JOIN filmes f ON f.id = i.valor AND f.kind = ?
+       CROSS JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
+       CROSS JOIN filmes f ON f.id = i.valor AND f.kind = ?
        WHERE t.propriedade = ? AND t.valor IN (SELECT CAST(value AS TEXT) FROM json_each(?))
        GROUP BY t.valor`,
       kind,
@@ -272,25 +274,24 @@ export const filmsClause = (films: ReadonlyArray<string>): Clause => ({
   params: [JSON.stringify(films)],
 })
 
-/** A Catálogo studio's titles: those of `clauses`, and those TMDB credits
- * it on. */
+/** The titles of the Catálogo studios `items`: those of `edges`, and those
+ * TMDB credits any of them on. */
 export const orCredited = (
   db: Connection,
-  item: string,
-  clauses: ReadonlyArray<Clause>,
+  items: ReadonlyArray<string>,
+  edges: Clause,
 ) =>
-  Effect.map(tmdbNumbersOf(db, 'company', item), (tmdbIds): Clause[] =>
-    tmdbIds.length === 0
-      ? [...clauses]
-      : [
-          {
-            sql: `(${clauses.map(({ sql }) => sql).join(' AND ')} OR f.id IN (
+  Effect.map(
+    Effect.forEach(items, (item) => tmdbNumbersOf(db, 'company', item)),
+    (numbers): Clause => {
+      const tmdbIds = numbers.flat()
+      return tmdbIds.length === 0
+        ? edges
+        : {
+            sql: `(${edges.sql} OR f.id IN (
                      SELECT filme_id FROM creditos_tmdb WHERE tipo = 'company'
                         AND tmdb_id IN (SELECT value FROM json_each(?))))`,
-            params: [
-              ...clauses.flatMap(({ params }) => params),
-              JSON.stringify(tmdbIds),
-            ],
-          },
-        ],
+            params: [...edges.params, JSON.stringify(tmdbIds)],
+          }
+    },
   )
