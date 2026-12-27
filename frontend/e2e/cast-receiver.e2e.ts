@@ -509,10 +509,11 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
 /** What the receiver finds for the title: the clip behind each file's name. */
 const WIDESCREEN = [
   { resolution: 1080, clip: 'fixture-wide-1080.webm', audio: 'en' },
+  // Another voice, listed before the 720p that keeps hers.
+  { resolution: 720, clip: 'fixture-wide-720.webm', audio: 'de' },
   { resolution: 720, clip: 'fixture-wide-720.webm', audio: 'en' },
   // Named 480p, and 48 lines tall.
   { resolution: 480, clip: 'fixture.webm', audio: 'en' },
-  { resolution: 1080, clip: 'fixture-wide-1080.webm', audio: 'de' },
 ]
 
 test('a quality pick on the Chromecast plays a widescreen file, and gives back the film for one that is not of that quality (#4605)', async ({
@@ -581,7 +582,7 @@ test('a quality pick on the Chromecast plays a widescreen file, and gives back t
     await snap(page, info, 'cast-quality-widescreen')
     await choice('720p').press('Enter')
     await expect(page.getByText('Tocando em 720p.')).toBeVisible()
-    await plays(2, 534, at)
+    await plays(3, 534, at)
     await snap(page, info, 'cast-quality-widescreen-picked')
 
     // The file that took over still seeks, and the next pick keeps that point.

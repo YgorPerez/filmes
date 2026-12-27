@@ -755,6 +755,7 @@ test.each<{ name: string; label: number; size: Size }>([
   { name: '2.35:1 in 576p', label: 576, size: [1024, 436] },
   { name: '2.40:1 in 480p', label: 480, size: [854, 356] },
   { name: 'as wide as a DVD in 480p', label: 480, size: [720, 304] },
+  { name: 'a cropped DVD in 480p', label: 480, size: [704, 304] },
 ])(
   'a quality pick plays a picture less tall than its label: $name',
   async ({ label, size }) => {
@@ -788,6 +789,7 @@ test.each<{ name: string; label: number; size: Size }>([
   { name: 'a 576p behind 720p', label: 720, size: [1024, 576] },
   { name: 'a widescreen 480p behind 720p', label: 720, size: [854, 356] },
   { name: 'a widescreen 1080p behind 720p', label: 720, size: [1920, 800] },
+  { name: 'a 480p behind 576p', label: 576, size: [864, 480] },
   { name: 'a 360p behind 480p', label: 480, size: [640, 360] },
 ])(
   'a quality pick refuses $name and restores the film',
