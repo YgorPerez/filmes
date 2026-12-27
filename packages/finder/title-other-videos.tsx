@@ -3,9 +3,11 @@
 // none.
 import { useCallback } from 'react'
 import { Linking } from 'react-native'
+import { reportFailure } from './failure-report'
 import { OTHER_VIDEOS, videoType, type OtherVideo } from './other-videos'
 import { ListRow, RowGroup } from './page-parts'
 import { FoldRead } from './title-fold-read'
+import { toast } from './toast'
 
 export type OtherVideosClient = {
   otherVideos(person: string, film: string): Promise<readonly OtherVideo[]>
@@ -45,7 +47,10 @@ export function OtherVideos({
               title={video.name}
               detail={videoType(video)}
               onPress={() =>
-                void Linking.openURL(video.link).catch(() => undefined)
+                void Linking.openURL(video.link).catch((error: unknown) => {
+                  toast('Não foi possível abrir o vídeo.')
+                  reportFailure({ operation: 'action', error })
+                })
               }
             />
           ))}

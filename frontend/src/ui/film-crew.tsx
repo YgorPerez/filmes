@@ -4,7 +4,7 @@ import {
   type CrewSection,
 } from '@filmes/finder/full-crew'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { AppLink, Button } from './ds/button'
 import { Sheet } from './ds/sheet'
 import { personHref } from './ficha-words'
@@ -66,7 +66,8 @@ function Departments({ sections }: { sections: readonly CrewSection[] }) {
 
 /** A row, not drawn while it is far from the screen: a big film has
  * hundreds. */
-function Person({ person: { id, name, photo, jobs } }: { person: CrewPerson }) {
+function Person({ person }: { person: CrewPerson }) {
+  const { id, name, photo, jobs, jobParts } = person
   return (
     <li className="flex items-center gap-4 border-b border-line py-2 [contain-intrinsic-height:auto_4.5rem] [content-visibility:auto]">
       <Face member={{ name, photo: photo ?? null }} />
@@ -81,7 +82,14 @@ function Person({ person: { id, name, photo, jobs } }: { person: CrewPerson }) {
         ) : (
           <span className="text-body-m break-words">{name}</span>
         )}
-        <span className="text-caption break-words text-fg-2">{jobs}</span>
+        <span className="text-caption break-words text-fg-2">
+          {jobParts?.map(({ text, language }, n) => (
+            <Fragment key={text}>
+              {n > 0 && ', '}
+              {language ? <span lang={language}>{text}</span> : text}
+            </Fragment>
+          )) ?? jobs}
+        </span>
       </span>
     </li>
   )

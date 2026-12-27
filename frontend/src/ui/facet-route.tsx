@@ -8,7 +8,7 @@ import {
 import type { ReactNode } from 'react'
 import { facetHref } from '@filmes/finder/facet-page'
 import { facetSearch } from '@filmes/finder/facet-search'
-import { signInPath } from '#/content/paths'
+import { loginBack, signInPath } from '#/content/paths'
 import { FACET_KINDS, type FacetLoaded, useFacetTitles } from './facet-load'
 import { FacetScreen, UnknownFacet } from './facet-screen'
 import { LoadFailed } from './lost-page'
@@ -32,12 +32,15 @@ function useFacet() {
   return { owner, facet }
 }
 
-/** The page's frame, at its own path. */
+/** The page's frame, at its own path. Entrar comes back to it with its
+ * filters (#3808), or without them when they are too long for the login. */
 function Frame({ children }: { children: ReactNode }) {
   const { owner, facet } = useFacet()
+  const search = useSearch({ strict: false, select: facetSearch })
   const path = facetHref(facet)
+  const back = loginBack(facetHref(facet, search)) ?? path
   return (
-    <OpenShell owner={owner} path={path} signIn={signInPath(path)}>
+    <OpenShell owner={owner} path={path} signIn={signInPath(back)}>
       {children}
     </OpenShell>
   )

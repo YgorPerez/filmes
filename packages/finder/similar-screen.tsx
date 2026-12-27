@@ -32,6 +32,7 @@ export function useSimilarList({
     screen.chooser.person,
     filtering?.filters ?? NONE,
     asked,
+    similarOn(screen)?.results,
   )
   const start = asked ? undefined : () => ask(true)
   return { read, start, opened: filtering && start, filtering }
@@ -48,7 +49,10 @@ function similarFiltering(
   const on = similarOn(screen)
   const filters = on?.filters ?? NONE
   const show = (search: Partial<SimilarSearch>) =>
-    setScreen({ ...screen, similar: { film, query: '', filters, ...search } })
+    setScreen({
+      ...screen,
+      similar: { film, query: '', filters, results: on?.results, ...search },
+    })
   return {
     filters,
     picked: on?.highlight,
@@ -113,6 +117,8 @@ export function SimilarFilters({
             film,
             query: '',
             filters: draft.filters,
+            // Its chips stay while the new titles come.
+            results,
             // The row then shows the chip she came from.
             highlight: straight ? search.facet : undefined,
           },

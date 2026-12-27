@@ -57,16 +57,18 @@ export function useStorySimilar({
 }): SimilarList {
   const [asked, ask] = useState(false)
   const [filters, apply] = useState(opened)
-  const first = asked && !failed ? answer(filters) : undefined
+  const [down, setDown] = useState(failed)
+  const first = asked && !down ? answer(filters) : undefined
   const start = asked ? undefined : () => ask(true)
   return {
     read: {
       titles: first && { first, films: first.films, next: null },
-      last: first,
-      failed: asked && failed,
+      // A filter goes over a list that came before.
+      last: first ?? (asked && filters.visto ? answer({}) : undefined),
+      failed: asked && down,
       reading: false,
       stopped: false,
-      retry: press,
+      retry: () => setDown(false),
       reorder: press,
     },
     start,

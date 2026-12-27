@@ -10,7 +10,9 @@ import type { Page } from '@playwright/test'
 import {
   engineRoot,
   expect,
+  inventFacets,
   loginAsBruno,
+  pastSignUpStep,
   reactHydrated,
   test,
 } from './support'
@@ -94,6 +96,42 @@ test('the grid reads on, and Back finds the filters and the scroll', async ({
   await expect(
     grid(page).getByRole('link', { name: name!, exact: true }),
   ).toBeInViewport()
+})
+
+test('out of a vote, Back finds the sheet the page was opened from', async ({
+  page,
+}) => {
+  inventFacets('tt9000102')
+  await loginAsBruno(page)
+  await page.goto('/explorar?q=mar%C3%A9+baixa')
+  const poster = page.getByRole('link', { name: /^Maré Baixa/ })
+  await reactHydrated(poster)
+  await poster.click()
+  const sheet = page.getByRole('dialog', { name: 'Filme' })
+  for (const path of ['/pais/', '/idioma/', '/estudio/']) {
+    await sheet.locator(`a[href^="${path}"]`).first().click()
+    await expect(page).toHaveURL(new RegExp(`${path}Q\\d+$`))
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Voltar à votação' }),
+    ).toHaveCount(0)
+    await page.goBack()
+    await expect(
+      sheet.getByRole('heading', { name: 'Maré Baixa' }),
+    ).toBeVisible()
+  }
+})
+
+test('Entrar brings a visitor back to the filters she had on', async ({
+  page,
+}) => {
+  await page.goto('/pais/Q9055401?genero=Drama')
+  await page.getByRole('link', { name: 'Entrar', exact: true }).click()
+  await page.getByRole('link', { name: 'Entrar com Google' }).click()
+  await page.getByLabel('E-mail').fill('bruno@example.org')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
+  await expect(page).toHaveURL('/pais/Q9055401?genero=Drama')
 })
 
 test('an id that is no country’s is a 404 in Portuguese', async ({ page }) => {

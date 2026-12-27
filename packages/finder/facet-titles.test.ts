@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   extended,
+  filteredOver,
   opened,
   refreshed,
   type FacetAnswer,
@@ -64,6 +65,18 @@ void test('read again in another order, only the counts change until she asks', 
   assert.equal(ids(now), 'ab')
   assert.equal(now.first.page?.seen, 2)
   assert.equal(ids(opened(now.offered!)), 'zab')
+})
+
+void test('Filtros opens over a filter that failed, with no count of it', () => {
+  const last = answer(['a'])
+  const now = answer(['b'])
+  const over = { last, failed: false }
+  assert.equal(filteredOver({ ...over, titles: opened(now) }), now)
+  assert.equal(filteredOver({ ...over, titles: undefined }), undefined)
+  const failed = filteredOver({ ...over, titles: undefined, failed: true })
+  assert.deepEqual(failed, { ...last, total: null })
+  const never = { titles: undefined, last: undefined, failed: true }
+  assert.equal(filteredOver(never), undefined)
 })
 
 void test('an answer with no header is of a site from before the page', () => {

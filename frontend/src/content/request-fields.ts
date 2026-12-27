@@ -45,6 +45,20 @@ export function sessionListState(asked: ListsAsked): ListState {
   return state
 }
 
+/** The tags of a request that only pull the order: the ones that keep their
+ * films alone, or every one of them (`allTags`, #3843), are the sheet's. */
+export function pullingTags({
+  tags = [],
+  onlyTags = [],
+  filters,
+}: Pick<
+  Partial<SessionRequestForm>,
+  'tags' | 'onlyTags' | 'filters'
+>): string[] {
+  const only = new Set([...onlyTags, ...(filters?.include?.tags ?? [])])
+  return [...new Set(tags)].filter((tag) => !only.has(tag))
+}
+
 const keyOf = <K extends string, V>(choices: Record<K, V>, value: V) =>
   (Object.keys(choices) as K[]).find((key) => choices[key] === value)
 
@@ -105,8 +119,7 @@ export function requestGuideOf(
     const offer = keyOf(SESSION_OFFERS, type)
     if (offer) put('oferta', offer)
   }
-  const only = new Set(asked.onlyTags)
-  for (const tag of asked.tags ?? []) if (!only.has(tag)) put('tags', tag)
+  for (const tag of pullingTags(asked)) put('tags', tag)
   for (const [name, value] of listFieldsOf(
     sessionListState(asked),
     SESSION_PARAMS,

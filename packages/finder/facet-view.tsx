@@ -11,7 +11,7 @@ import { DisplayChip, ExploreChips, FiltersChip } from './explore-chips'
 import { FACET_WORDS, facetCount, type Facet } from './facet-page'
 import type { FacetAnswer, FacetTitles } from './facet-titles'
 import { SORT_FACET } from './filter-facets'
-import { NotOpened } from './not-opened'
+import { NotOpened, TitlesNotOpened } from './not-opened'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { HeldGrid } from './held-grid'
@@ -25,7 +25,7 @@ type Titles = {
   titles: FacetTitles | undefined
   /** The last answer, whose header holds under any filter. */
   last: FacetAnswer | undefined
-  /** The page did not open. */
+  /** The titles did not come; with no `last`, the page did not open. */
   failed: boolean
   /** Reads the next titles; none at the end. */
   more?: () => void
@@ -59,7 +59,7 @@ export function FacetView(props: FacetViewProps) {
   const { facet, name, filters, read, posters, back } = props
   const page = read.last?.page
   const wayBack = <BackLink onPress={back} />
-  if (read.failed) return <NotOpened again={read.retry} />
+  if (read.failed && page === undefined) return <NotOpened again={read.retry} />
   if (page === null)
     return (
       <>
@@ -69,6 +69,7 @@ export function FacetView(props: FacetViewProps) {
       </>
     )
   const title = page?.name ?? name
+  const { ordem, ...narrowing } = filters
   // From a link, the page itself says its name.
   if (title === undefined)
     return <PageSkeleton shape="grid" poster={posters.cardWidth} />
@@ -103,6 +104,15 @@ export function FacetView(props: FacetViewProps) {
           </View>
           {read.titles ? (
             <Grid {...props} titles={read.titles} />
+          ) : read.failed ? (
+            <TitlesNotOpened
+              again={read.retry}
+              clear={
+                Object.keys(narrowing).length > 0
+                  ? () => props.apply(clearGallery({ ordem }))
+                  : undefined
+              }
+            />
           ) : (
             <ResultsSkeleton
               poster={posters.cardWidth}

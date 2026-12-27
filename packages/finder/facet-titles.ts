@@ -58,3 +58,17 @@ export function refreshed(titles: FacetTitles, now: FacetAnswer): FacetTitles {
     next: titles.films.length > shown.length ? titles.next : now.next,
   }
 }
+
+/** What Filtros opens over: the answer to the filters that are on; when that
+ * did not come, the last one, whose choices hold for them and whose count does
+ * not. */
+export const filteredOver = <T extends Discovery>({
+  titles,
+  last,
+  failed,
+}: {
+  titles: { readonly first: T } | undefined
+  last: T | undefined
+  failed: boolean
+}): T | undefined =>
+  titles?.first ?? (failed && last ? { ...last, total: null } : undefined)
