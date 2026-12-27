@@ -9,7 +9,7 @@ import { FULL_CREW, type CrewPerson, type CrewSection } from './full-crew'
 import { Image } from './image'
 import type { CreditVisit } from './title-page'
 import { PageSeen } from './page-seen'
-import { ReadBody } from './title-fold-read'
+import { ReadBody } from './read-body'
 import { Dialog, DialogContent } from './ui/dialog'
 import { initialsOf } from './words'
 

@@ -27,6 +27,7 @@ import {
   pathStrength,
   sharesGenre,
   type RatingScale,
+  type PictureOf,
   type RatedLink,
   statedStrength,
 } from '../../evidence/ruler.ts'
@@ -463,6 +464,13 @@ const imdbRating: Signal = {
 // content path and has the stated seed strength. A rating against is not a seed: liking Y when you liked X says
 // nothing about someone who did not like X.
 
+/** What a seed gives besides its strength: how much it faded, and the title
+ * the picture shows when it is a Nota of hers. */
+interface SeedExtras {
+  readonly decay?: number
+  readonly picture?: PictureOf | null
+}
+
 /** The review Evidence of a `vizinhos` row (`candidato`, `fato_id`, `base`,
  * `ambos`, `fonte`, `data`, and the Candidate's `avaliacoes` and `altas`
  * from `altas_movielens`) for a seed of strength `seed`, or none when its
@@ -475,7 +483,7 @@ const neighborEvidence = (
   row: Row,
   seed: Strength,
   line: (base: number, both: number) => string,
-  decay = 1,
+  { decay = 1, picture = null }: SeedExtras = {},
 ) => {
   const base = num(row, 'base')
   const both = num(row, 'ambos')
@@ -499,6 +507,7 @@ const neighborEvidence = (
       strength,
       kind: 'review',
       factId: text(row, 'fato_id'),
+      picture,
       base: round.weights.neighbors.weight * decay,
     }),
   ]
@@ -510,7 +519,7 @@ const neighborEvidence = (
 const NEIGHBORS = `
 SELECT v.vizinho_id AS candidato, v.fato_id, v.base, v.ambos, v.fonte, v.data,
        a.avaliacoes, a.altas,
-       n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo, ${displayTitleSql('f')} AS titulo, f.ano
+       n.filme_id AS semente, n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo, ${displayTitleSql('f')} AS titulo, f.ano
 FROM notas_vigentes n
 JOIN vizinhos v ON v.filme_id = n.filme_id
 JOIN filmes f   ON f.id = n.filme_id
@@ -519,7 +528,11 @@ WHERE n.pessoa = ?1 AND +v.vizinho_id IN (SELECT value FROM json_each(?2))
 ORDER BY v.vizinho_id, v.fato_id
 `
 
-/** The Nota seed of a neighbourhood row (`nota`, `nota_data`, `sessao`,
+/** A Nota she gave: no "ama" nor pairwise answer. */
+const isGivenNota = (kind: SeedKind, row: Row): boolean =>
+  kind === 'rating' && num(row, 'par_a_par') !== 1
+
+/** The Nota seed of a neighbourhood row (`semente`, `nota`, `nota_data`, `sessao`,
  * `par_a_par`, `nota_tipo`, `titulo` and `ano`, which may be null): its
  * strength, the line's opening ("deu 9 de 10 a X (2021)", with her own
  * scale's words) and its Decaimento; null for a Nota against, which seeds
@@ -541,11 +554,15 @@ const neighborSeed = (round: Round, person: string, row: Row) => {
   )
   if (direction < 0) return null
   const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
+  const picture: PictureOf | null = isGivenNota(kind, row)
+    ? { kind: 'titles', titles: [text(row, 'semente')] }
+    : null
   return {
     strength,
     film,
     opening: `${seedText(kind, rating, film)}${ownScaleText(kind, rating, [strength, direction])}`,
     belowCut: belowNeighborhoodCut(kind, rating),
+    picture,
     decay: seedDecay(
       kind,
       text(row, 'nota_data'),
@@ -570,7 +587,7 @@ const neighbors: Signal = {
           seed.strength,
           (base, both) =>
             `${seed.opening}; ${neighborhoodText(base, both, seed.belowCut)}`,
-          seed.decay,
+          seed,
         )
       })
     }),
@@ -614,6 +631,7 @@ const tasteNeighbors: Signal = {
             strength,
             kind: 'review',
             factId: factId(TASTE_NEIGHBORS_TABLE, person, filmId),
+            picture: { kind: 'people' },
             base: weight * 2 * tilt * p.freshness,
           }),
         )
@@ -629,7 +647,8 @@ const tasteNeighbors: Signal = {
 
 const RECOMMENDATIONS = `
 SELECT r.fato_id, r.recomendado_id AS candidato, r.fonte, r.data,
-       n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo,
+       n.filme_id AS semente, n.nota, n.data AS nota_data, n.sessao,
+       n.par_a_par, n.tipo AS nota_tipo,
        ${displayTitleSql('f')} AS titulo, f.ano
   FROM notas_vigentes n
   JOIN recomendacoes_tmdb r ON r.filme_id = n.filme_id
@@ -653,6 +672,7 @@ const evidence = (round: Round, person: string, row: Row) => {
       strength: tmdbRecommendationStrength(),
       kind: 'review',
       factId: text(row, 'fato_id'),
+      picture: seed.picture,
       base: round.weights.neighbors.weight * seed.decay,
     }),
   ]
@@ -1283,7 +1303,7 @@ interface Edge {
 }
 
 const isOwnRating = ({ facts, row }: LinkedSeed): boolean =>
-  facts.kind === 'rating' && num(row, 'par_a_par') !== 1
+  isGivenNota(facts.kind, row)
 
 /** Her Notas on the titles of the edge's entity (#3825), out of the seeds
  * already read: no "ama" nor pairwise answer, which are no Nota she gave. */
@@ -1315,6 +1335,16 @@ const ratedLink = (path: LinkPath, edge: Edge): RatedLink | null => {
   }
 }
 
+/** An actor or a series, with the titles of it she rated, her highest Notas
+ * first. */
+const edgePicture = (path: LinkPath, edge: Edge): PictureOf | null => {
+  const rated = new Set(edge.linked.filter(isOwnRating).map((s) => s.film))
+  const titles = [...rated]
+  if (path.link === 'cast')
+    return { kind: 'person', person: text(edge.row, 'entidade_id'), titles }
+  return titles.length === 0 ? null : { kind: 'titles', titles }
+}
+
 interface EvidenceOutput {
   readonly out: Evidence[]
   readonly seeds: Map<string, Evidence>
@@ -1324,7 +1354,7 @@ interface EvidenceOutput {
 const seedEvidence = (
   path: LinkPath,
   edge: Edge,
-  rated: RatedLink | null,
+  about: Pick<Evidence, 'rated' | 'picture'>,
   seeds: EvidenceOutput['seeds'],
 ) => {
   const { link, person, weight } = path
@@ -1363,7 +1393,7 @@ const seedEvidence = (
         kind,
         factId: facts.factId,
         link: edge.link,
-        rated,
+        ...about,
         base,
       }),
     )
@@ -1375,8 +1405,11 @@ const seedEvidence = (
 const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
   const { link, person, weight } = path
   const { candidate, linked } = edge
-  const rated = ratedLink(path, edge)
-  seedEvidence(path, edge, rated, into.seeds)
+  const about = {
+    rated: ratedLink(path, edge),
+    picture: edgePicture(path, edge),
+  }
+  seedEvidence(path, edge, about, into.seeds)
 
   const high = linked.filter((s) => s.facts.high)
   const nodeStrength = pathStrength(high.length, link)
@@ -1393,7 +1426,7 @@ const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
       kind: 'metadata',
       factId: text(edge.row, 'fato_id'),
       link: edge.link,
-      rated,
+      ...about,
       base: weight,
     }),
   )
@@ -1721,6 +1754,17 @@ const LATER_ROLES = [
   'producao_de_elenco',
 ]
 
+/** The predicates whose entity is a person. */
+const OF_PERSON: ReadonlySet<string> = new Set([
+  'diretor',
+  'roteiro',
+  'elenco',
+  'fotografia',
+  'produtor',
+  'criador',
+  ...LATER_ROLES,
+])
+
 /** The links of a row of `statedLinks`: its own edge, or those of the entry
  * it speaks of. */
 const linksOf = (
@@ -1821,6 +1865,9 @@ const stated: Signal = {
               kind,
               factId: text(fact, 'fato_id'),
               base: weight * direction,
+              picture: OF_PERSON.has(predicate)
+                ? { kind: 'person', person: text(fact, 'alvo'), titles: [] }
+                : null,
             }),
           )
         }

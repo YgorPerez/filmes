@@ -2,8 +2,9 @@ import type { FilmPage } from '@filmes/engine'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { ReactNode } from 'react'
 import {
-  FilmCollectionsAndReviews,
+  FilmCollections,
   FilmLinks,
+  FilmPrizes,
   FilmSynopsis,
   FilmViewWatch,
   OtherRelease,
@@ -21,11 +22,13 @@ import { OutsideReviews } from './outside-reviews'
 import { TitleNews } from './title-news'
 import { TitleWriteups } from './title-writeups'
 
-// Sobre, on a title's page (#2975): the synopsis, why it suits each person (hers, and in a Session each Presente's,
-// `people`), Onde assistir, the friends who watched it, the Finder's Resenhas (#3832), the ones from Trakt (#3833), the Notícias (#3850), the prizes and the critics, the films and the Listas it goes
-// with, the Ficha and the title elsewhere. A phone reads it in this order. From a 56rem column (the page from 900px,
-// never a sheet, #1360) it is two: what she reads at the left, the facts at the right. A visitor has no reasons, so the
-// left goes on until the Ficha.
+// Sobre, on a title's page (#2975), in the order of the spec #4515: the synopsis, why it suits each person (hers, and in
+// a Session each Presente's, `people`), Onde assistir, the videos, the prizes and the critics, the friends who watched
+// it, the Finder's Resenhas (#3832), the ones from Trakt (#3833), the Notícias (#3850), the films and the Listas it goes
+// with, the Ficha, its dates and its names in other countries, and the title elsewhere. A phone reads it in this order.
+// From a 56rem column (the page from 900px, never a sheet, #1360) it is two, which the same order fills one after the
+// other: whether to watch it at the left, who saw it and the facts at the right. A visitor has no reasons, so the left
+// goes on until the Ficha.
 
 const COLUMNS =
   'flex flex-col gap-section @min-[56rem]:grid @min-[56rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[56rem]:items-start @min-[56rem]:gap-x-12'
@@ -49,9 +52,8 @@ export function FilmAboutTab({
   people?: ReactNode
 }) {
   const why = hasWhy(page.viewer)
-  const around = (
+  const others = (
     <>
-      <FilmViewWatch providers={view?.watch ?? null} />
       {view?.friends && <FriendsWatched friends={view.friends} />}
       {view?.writeups && (
         <TitleWriteups key={view.id} id={view.id} writeups={view.writeups} />
@@ -64,7 +66,7 @@ export function FilmAboutTab({
         />
       )}
       {view?.news && <TitleNews key={`news-${view.id}`} id={view.id} />}
-      <FilmCollectionsAndReviews page={page} related={view?.about.related} />
+      <FilmCollections page={page} related={view?.about.related} />
       {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
     </>
   )
@@ -78,16 +80,18 @@ export function FilmAboutTab({
             <WhyLines viewer={page.viewer!} breakdown={view?.you?.breakdown} />
           )}
           {people}
-          {!full && around}
+          <FilmViewWatch providers={view?.watch ?? null} />
+          {page.otherVideos && <FilmVideos film={page.id} />}
+          <FilmPrizes page={page} />
+          {!full && others}
         </div>
         <div className={COLUMN}>
-          {full && around}
+          {full && others}
           <FilmViewDetails details={fichaOf(page)}>
             {hasCrew(page.details) && <FullCrew film={page.id} />}
           </FilmViewDetails>
           {view?.about.foreignReleases && <FilmReleases film={page.id} />}
           {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
-          {page.otherVideos && <FilmVideos film={page.id} />}
           <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
           <OtherRelease page={page} />
         </div>

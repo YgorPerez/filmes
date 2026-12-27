@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { dark } from './ds/theme-decorators'
 import {
-  FilmCollectionsAndReviews,
+  FilmCollections,
   FilmLinks,
+  FilmPrizes,
   FilmSynopsis,
   FilmViewWatch,
 } from './film-about'
@@ -53,9 +54,13 @@ export const WhereToWatchUnknown: Story = {
   render: () => <FilmViewWatch providers={null} />,
 }
 
-export const CollectionsPrizesAndCritics: Story = {
+export const PrizesAndCritics: Story = {
+  render: () => <FilmPrizes page={FILM_PAGE} />,
+}
+
+export const Collections: Story = {
   render: () => (
-    <FilmCollectionsAndReviews
+    <FilmCollections
       page={{
         ...FILM_PAGE,
         series: [

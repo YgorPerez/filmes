@@ -29,7 +29,7 @@ import {
 } from './page-parts'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import type { Film } from './screens'
-import { ReadBody } from './title-fold-read'
+import { ReadBody } from './read-body'
 import { TitlesGrid } from './titles-grid'
 import { TriSeat } from './tri-seat'
 import { initialsOf } from './words'

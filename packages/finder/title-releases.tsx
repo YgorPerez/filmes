@@ -1,16 +1,25 @@
-// "Estreias em outros países" on the phone (#3812), as the site's: closed, its
-// dates read when it opens, by type of release and date or by country. The TV
-// says Brazil's alone, in the header (title-header.tsx).
-import { useCallback, useState } from 'react'
+// "Estreias em outros países" on the phone (#3812), as the site's: a rail of the
+// first ones, and all of them in the sheet of "Ver tudo", by type of release
+// and date or by country. The TV says Brazil's alone, in the header
+// (title-header.tsx).
+import { useState } from 'react'
 import { Text, View } from 'react-native'
 import { CountryFlag } from './country-flag'
 import {
+  PreviewCard,
+  PreviewSection,
+  TextCard,
+  useTextCard,
+} from './preview-section'
+import { FEW_CARDS } from './preview-words'
+import {
   RELEASES,
+  releaseLine,
+  releasesAbroad,
   releaseSections,
   type FilmRelease,
   type ReleaseOrder,
 } from './release-dates'
-import { FoldRead } from './title-fold-read'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { Text as Words } from './ui/text'
 
@@ -18,36 +27,41 @@ export type ReleasesClient = {
   foreignReleases(person: string, film: string): Promise<readonly FilmRelease[]>
 }
 
-export function ForeignReleases({
+export const ForeignReleases = ({
   client,
   person,
   film,
-  open,
-  turn,
 }: {
   client: ReleasesClient
   person: string
   film: string
-  open: boolean
-  /** Opens it, or closes it. */
-  turn: () => void
-}) {
-  const read = useCallback(
-    () => client.foreignReleases(person, film),
-    [client, person, film],
-  )
-  return (
-    <FoldRead
-      title={RELEASES.title}
-      failed={RELEASES.failed}
-      open={open}
-      turn={turn}
-      read={read}
-    >
-      {(releases) => <Lists releases={releases} />}
-    </FoldRead>
-  )
-}
+}) => (
+  <PreviewSection
+    name={`releases ${film}`}
+    words={RELEASES}
+    read={() => client.foreignReleases(person, film)}
+    card={useTextCard()}
+    television={false}
+    sheet={(releases) => <Lists releases={releases} />}
+  >
+    {(releases) =>
+      releasesAbroad(releases)
+        .slice(0, FEW_CARDS)
+        .map((release) => {
+          const { country, type, date } = release
+          const line = releaseLine(release)
+          return (
+            <PreviewCard
+              key={country + type + date}
+              accessibilityLabel={`${country}, ${line}`}
+            >
+              <TextCard name={country} detail={line} />
+            </PreviewCard>
+          )
+        })
+    }
+  </PreviewSection>
+)
 
 function Lists({ releases }: { releases: readonly FilmRelease[] }) {
   const [order, setOrder] = useState<ReleaseOrder>('date')
