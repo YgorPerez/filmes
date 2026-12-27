@@ -24,12 +24,13 @@ import { wait } from './wait'
 
 type Now =
   /** `tried`: the files that did not open. */
-  | { at: 'loading'; tried: number }
+  | { at: 'loading'; tried: number; camera?: true; preparing?: true }
   /** Whether another language than hers plays (#3940). */
   | { at: 'ask'; asks: AskedLanguage }
   /** The browser waits for a key of the TV to start. */
   | { at: 'sound' }
-  | { at: 'playing' }
+  /** `camera`: it was recorded in a cinema. */
+  | { at: 'playing'; camera?: true }
   /** `seconds` until it goes by itself. */
   | { at: 'next'; episode: Episode; seconds?: number }
 export type View = { name?: string } & Now
@@ -64,6 +65,10 @@ const SAVES_MS = 60_000
 /** How long after a jump the place is where she wants it. */
 const SETTLES_MS = 1500
 const AGAIN_MS = [0, 2000, 5000]
+/** The debrid has nothing ready: how often it is asked again, and until when
+ * (#4174). */
+const PREPARING_MS = 10_000
+const PREPARING_TIMES = 12
 const LAST_AGAIN_MS = [5000, 15_000, 60_000]
 
 const CONTEXT = { device: 'tv', network: 'unknown' }
@@ -310,8 +315,8 @@ export class Viewing {
     this.#found = undefined
     for (let tried = 0; ; tried++) {
       this.#show({ at: 'loading', tried })
-      const next = await this.#files!.next()
-      if (mine !== this.#turn) return
+      const next = await this.#ready(tried, mine)
+      if (!next || mine !== this.#turn) return
       if ('error' in next) {
         const { asks } = next
         if (!asks) return this.#given.over(next)
@@ -319,6 +324,8 @@ export class Viewing {
         this.#title = { ...this.#title, position }
         return this.#show({ at: 'ask', asks })
       }
+      const { camera } = next.detail
+      if (camera) this.#show({ at: 'loading', tried, camera })
       const asked = Date.now()
       const reason = await this.#given.player.open(
         next.url,
@@ -345,10 +352,27 @@ export class Viewing {
       if (offered.label === label) this.#accepted = offered.code || ''
     void this.#open()
   }
+  /** The next file, waited for while the debrid prepares it; none when
+   * something else is on by then. */
+  async #ready(tried: number, mine: number) {
+    for (let asked = 0; ; asked++) {
+      const next = await this.#files!.next()
+      if (mine !== this.#turn) return undefined
+      const waits = 'error' in next && next.error === 'preparing'
+      if (!waits || asked >= PREPARING_TIMES) return next
+      this.#show({ at: 'loading', tried, preparing: true })
+      await wait(PREPARING_MS)
+      if (mine !== this.#turn) return undefined
+    }
+  }
   async #begin() {
     const mine = this.#turn
     const sounds = await this.#given.player.play()
-    if (mine === this.#turn) this.#show({ at: sounds ? 'playing' : 'sound' })
+    if (mine !== this.#turn) return
+    const camera = this.#found?.detail.camera
+    this.#show(
+      sounds ? { at: 'playing', ...(camera && { camera }) } : { at: 'sound' },
+    )
   }
 
   #heard(event: PlayerEvent) {

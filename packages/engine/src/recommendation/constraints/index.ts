@@ -634,7 +634,7 @@ const minVotesModule: ConstraintModule<MinVotesRequest> = {
 // "Classificação até" (#1531). Like any Restrição it never relaxes, and in a Session the version stores it: a
 // refazer without `filters` keeps it (`inherit`), new filters replace it, and empty ones (`filters: {}`) drop it.
 // Other filters do not replace the list: the Mantidos they break leave, as with any new Restrição, but for one that
-// only TMDB credits to an excluded studio (#4149).
+// only TMDB credits to an excluded studio or person (#4149, #4227).
 //
 // The services are asked on demand, up to `[watch_providers] reach`, as in Só o que temos (#496): past it, or a
 // film TMDB does not know, is out of an include and stays under an exclude. Without the TMDB key the services do
@@ -665,22 +665,22 @@ const passingClauses = (
     (rows) => rows.map((row) => text(row, 'id')),
   )
 
-/** The kept films that stay although TMDB alone credits an excluded studio
- * on them (#4149): they came in when the filter did not count it. */
+/** The kept films that stay although TMDB alone credits an excluded studio or
+ * person on them (#4149, #4227): they came in when the filter did not count it. */
 const keptPastCredits = (
   { db, kept }: ConstraintContext,
   filters: ListFilters,
   films: ReadonlyMap<string, Candidate>,
 ) =>
   Effect.gen(function* () {
-    const { studios = [], ...others } = filters.exclude ?? {}
+    const { studios = [], people = [], ...others } = filters.exclude ?? {}
     const ids = [...films.keys()].filter((id) => kept?.(id))
-    if (studios.length === 0 || ids.length === 0) return []
+    if (studios.length + people.length === 0 || ids.length === 0) return []
     const rest = yield* listFilterClauses(db, { ...filters, exclude: others })
     const edges = yield* listFilterClauses(
       db,
-      { exclude: { studios } },
-      { studioCredits: false },
+      { exclude: { studios, people } },
+      { credits: false },
     )
     return yield* passingClauses(db, ids, [...rest.clauses, ...edges.clauses])
   })

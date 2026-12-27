@@ -49,7 +49,17 @@ export function convertedFilm(
     languages,
     resolution,
     trouble,
-  }: { languages: string[]; resolution?: number; trouble: Troubles },
+    patience,
+    works,
+  }: {
+    languages: string[]
+    resolution?: number
+    trouble: Troubles
+    /** How long the converter has for its first film; none says the usual. */
+    patience?: () => number | undefined
+    /** It gave film. */
+    works?: () => void
+  },
 ): Found['film'] {
   const spoken = about.audio.map(({ language }) => baseOf(language))
   if (!plays() || spoken.length === 0) return undefined
@@ -75,6 +85,7 @@ export function convertedFilm(
         {
           works: () => {
             before = undefined
+            works?.()
           },
           lost: () => {
             if (before === undefined) return lost()
@@ -83,6 +94,7 @@ export function convertedFilm(
             turn(back)
           },
           trouble,
+          patience,
         },
       )
     },

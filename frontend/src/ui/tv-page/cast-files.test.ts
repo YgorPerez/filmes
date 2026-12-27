@@ -150,3 +150,46 @@ test('a file whose name does not say enough opens as it is once nothing converte
     played: ['converted file-1', 'file-1'],
   })
 })
+
+test('after a converted file that gave nothing the next one has less time, until one plays (#4173)', async () => {
+  type Given = {
+    patience?: () => number | undefined
+    works?: () => void
+  }
+  const given: Given[] = []
+  const sources = titleSources(
+    async (action, body) => {
+      if (action === 'conversao') return { status: 200, body: {} }
+      const next = (body as { from: number }).from + 1
+      const detail = { ...plain, next, codec: 'HEVC' }
+      return {
+        status: 200,
+        body: { url: 'file', next, download: 'a', sourceDetails: [detail] },
+      }
+    },
+    { audio: 'pt-BR', fallback: 'en', capabilities: CAST_CAPABILITIES },
+    async () => (_, more) => {
+      given.push(more)
+      return {
+        start: () => undefined,
+        stop: () => undefined,
+        voices: {
+          names: [],
+          on: () => 0,
+          language: () => 'pt',
+          hear: () => undefined,
+        },
+      }
+    },
+    castPlays,
+  )
+  const waits = () => given.at(-1)!.patience!()
+  await sources.next()
+  expect(waits()).toBeUndefined()
+  await sources.next()
+  expect(waits()).toBe(8000)
+  given.at(-1)!.works!()
+  expect(waits()).toBeUndefined()
+  await sources.next()
+  expect(waits()).toBeUndefined()
+})

@@ -152,13 +152,15 @@ export function remoteNow(screen?: TvScreen, frame?: RemoteFrame) {
     frame && frame.type !== 'state' && screen?.at !== 'app'
       ? frame.loading
       : undefined
+  const failed = frame?.type === 'idle' ? frame.failed : undefined
   return {
     note: volumeNote(screen?.volume),
     field,
     playing,
     loading,
+    failed,
     waiting: !screen,
-    idle: screen !== undefined && !field && !playing && !loading,
+    idle: screen !== undefined && !field && !playing && !loading && !failed,
   }
 }
 
