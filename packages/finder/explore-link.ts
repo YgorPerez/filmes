@@ -1,3 +1,4 @@
+import { nameGridSearch, type NameSearch } from './name-search.ts'
 import type { Filters } from './discovery'
 import { EXPLORE_HIGHLIGHTS } from './explore-chrome.ts'
 import { facetGallery } from './facet-page.ts'
@@ -64,6 +65,17 @@ export function facetLinkFilters(query: string): Filters | null {
   } catch {
     // A malformed escape: the browser says what it makes of it.
     return null
+  }
+}
+
+/** The filters of a link to a person's page (#4518). As on the site, what the
+ * page does not know, or cannot read, is left out. */
+export function nameLinkFilters(query: string): NameSearch {
+  try {
+    return nameGridSearch(fieldsOf(query, 'ano'))
+  } catch {
+    // A malformed escape: the page opens whole.
+    return {}
   }
 }
 

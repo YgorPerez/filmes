@@ -107,6 +107,7 @@ function Motivos({
         client={CLIENTS[shows]}
         television={television}
         open={press}
+        openName={press}
         explore={press}
         askSimilar={press}
         similarList={similarList}

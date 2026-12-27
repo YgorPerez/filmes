@@ -96,6 +96,7 @@ const SHOWS: Record<Page, Change[]> = {
   ],
   filters: ['posterSize', 'width'],
   facet: ['household', 'marks', 'playback', 'posterSize', 'width'],
+  name: ['household', 'marks', 'playback', 'posterSize', 'width'],
   sessions: [],
   ask: [],
   session: ['cardWidth'],

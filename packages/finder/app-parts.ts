@@ -87,6 +87,18 @@ const PARTS = {
     'watch',
     'width',
   ],
+  /** The page of a person. */
+  name: [
+    'askWith',
+    'back',
+    'household',
+    'marks',
+    'playback',
+    'posterSize',
+    'setScreen',
+    'watch',
+    'width',
+  ],
   /** The open Sessões. */
   sessions: ['back', 'enterSession', 'setScreen'],
   /** O que assistir? */
@@ -272,6 +284,7 @@ export const ACTIONS = [
   'administer',
   'askFilm',
   'askSimilar',
+  'askWith',
   'back',
   'changeGroup',
   'changeTo',

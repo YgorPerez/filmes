@@ -15,7 +15,7 @@ import {
 import { playOnTv, useTvOpen } from './app-remote'
 import { dismissCredit } from './back'
 import { FACET_PARAM } from './facet-page'
-import { facetScreen, type ShelfScreen } from './app-screens'
+import { facetScreen, nameScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
@@ -37,7 +37,7 @@ import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
-import { filledFilm, filmographyGroup, themeFilters } from './title-page'
+import { filledFilm, themeFilters, type CreditVisit } from './title-page'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { type Pages } from './use-app'
@@ -176,6 +176,14 @@ function Title({
       </Choice>
     ),
   ]
+  const openName = (credit: CreditVisit) =>
+    setScreen(
+      nameScreen(
+        // The phone keeps the title as she left it; the TV mounts it again.
+        device.television ? { ...screen, film: { ...film, credit } } : screen,
+        credit,
+      ),
+    )
   const wayBack = (
     <BackLink
       label={
@@ -222,11 +230,7 @@ function Title({
             : accountOf(chooser.person, app.verifiedPerson),
           go: (route) => setScreen({ kind: 'friends', back: screen, route }),
         }}
-        key={JSON.stringify([
-          chooser.person,
-          film.id,
-          filmographyGroup(attendees),
-        ])}
+        key={JSON.stringify([chooser.person, film.id])}
         revision={viewingRevision}
         name={chooser.name}
         listen={pages.listen}
@@ -238,19 +242,17 @@ function Title({
         synopsis={film.synopsis}
         room={pageRoom(width, device.television, 'film')}
         // Back from it brings her here again.
-        initialCredit={screen.film?.credit}
-        dismissCredit={() => setScreen(dismissCredit(screen))}
-        open={(card, credit) =>
+        open={(card) =>
           setScreen({
             ...screen,
             film: card,
-            from:
-              credit || screen.film?.credit
-                ? { ...screen, film: { ...film, credit } }
-                : screen,
+            from: screen,
             fromSession: undefined,
           })
         }
+        openName={openName}
+        returned={screen.film?.credit}
+        arrived={() => setScreen(dismissCredit(screen))}
         openFacet={
           device.television
             ? (facet) =>

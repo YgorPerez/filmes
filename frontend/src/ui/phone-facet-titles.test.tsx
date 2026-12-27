@@ -22,9 +22,6 @@ vi.mock('../../../packages/finder/app-device', () => {
   }
   return { request, pages: { request, listen: () => () => undefined } }
 })
-/** The app's own, which the site does not install. */
-const ROUTER = '../../../packages/finder/node_modules/expo-router'
-vi.doMock(ROUTER, () => ({ useIsFocused: () => true }))
 
 /** By a variable: Expo's own types, which the hook's module brings, would
  * change `process.env` for the whole site. */

@@ -85,6 +85,7 @@ function Ficha({ television }: { television: boolean }) {
         client={client}
         television={television}
         open={press}
+        openName={press}
         explore={press}
         openFacet={television ? undefined : (...facet) => void (opened = facet)}
         askSimilar={press}
