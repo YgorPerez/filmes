@@ -1235,13 +1235,13 @@ function RowReason({
   }
   return (
     <p className={`${look} text-fg`}>
-      <TitlesInItalics text={reason.text} />
+      {/* First, where the two lines never cut it off (#3826). */}
       {reason.against && (
         <>
-          {' '}
-          <AgainstMark />
+          <AgainstMark />{' '}
         </>
       )}
+      <TitlesInItalics text={reason.text} />
     </p>
   )
 }

@@ -147,23 +147,24 @@ const factsOf = ({ year, runtimeMinutes }: SessionCard) =>
     .filter(Boolean)
     .join(' · ')
 
-const AGAINST = ' · pesa contra'
-
-/** "Iara e Teo: gosta de X", and that it weighs against the film. */
-const reasonText = ({ text, who, against }: RowReason, everyone: number) =>
-  (who?.length && who.length < everyone ? joinNames(who) + ': ' : '') +
-  text +
-  (against ? AGAINST : '')
+/** "Iara e Teo: gosta de X". */
+const reasonText = ({ text, who }: RowReason, everyone: number) =>
+  (who?.length && who.length < everyone ? joinNames(who) + ': ' : '') + text
 
 /** The row's one reason in words: with its numbers where the Sessão has
- * them, else as it was saved. */
+ * them, else as it was saved. That it weighs against the film comes first,
+ * where the row's two lines never cut it off (#3826). */
 function rowText(
   { reasons, reason }: SessionCard,
   view: SessionView,
 ): string | undefined {
-  if (!reasons) return reason && reasonText(reason, view.members.length)
-  const { row } = reasons
-  return row && row.text + (row.against ? AGAINST : '')
+  const row = reasons
+    ? reasons.row
+    : reason && {
+        text: reasonText(reason, view.members.length),
+        against: reason.against,
+      }
+  return row && (row.against ? 'pesa contra · ' : '') + row.text
 }
 
 /** Nobody there has a Fato about the film. */
@@ -330,7 +331,7 @@ function SavedReasons({
               </Text>
             )}
             {line.text}
-            {line.against && AGAINST}
+            {line.against && ' · pesa contra'}
           </Text>
           {line.source && <Text className={small}>{line.source}</Text>}
         </ReadingRow>

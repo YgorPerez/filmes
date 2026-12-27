@@ -200,8 +200,14 @@ export const ThreeReasons: StoryObj<typeof SessionScreen> = {
 export const OnlyAgainst: StoryObj<typeof SessionScreen> = {
   args: Long.args,
   play: async (story) => {
-    await expect(story.canvas.getAllByRole('article')[2]!).toHaveTextContent(
-      '0,9 abaixo da sua média. pesa contra',
+    const mark = within(story.canvas.getAllByRole('article')[2]!).getByText(
+      'pesa contra',
+    )
+    // The row cuts the reason at two lines, never the mark.
+    const line = mark.parentElement!.getBoundingClientRect()
+    await expect(mark.getBoundingClientRect().bottom).toBeLessThan(line.bottom)
+    await expect(mark.parentElement).toHaveTextContent(
+      'pesa contra Você deu nota a 58 filmes',
     )
     const row = await opened(story, 2)
     await expect(
