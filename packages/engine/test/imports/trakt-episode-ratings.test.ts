@@ -911,3 +911,53 @@ test.each([null, 9])(
     }
   },
 )
+
+test.each([7, null, 9])(
+  'undo after a Trakt write echo restores the independent score (%s)',
+  async (rating) => {
+    const { engine, trakt, current, sync, history } = useEpisodeReads('all')
+    try {
+      trakt.does(person, { change: 'rated', title, rating: 7, at })
+      await current()
+      const input = { person, show, episodes: [episode] }
+      await ok(engine.run(markEpisodes({ ...input, rating: 5 })))
+      await sync()
+      expect(trakt.list(person)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ change: 'watched', title }),
+          expect.objectContaining({ change: 'rated', title, rating: 5 }),
+        ]),
+      )
+      await sync()
+      await ok(engine.run(reloadData))
+      if (rating !== 7) {
+        trakt.does(
+          person,
+          rating === null
+            ? { change: 'unrated', title }
+            : { change: 'rated', title, rating, at: '2026-11-22T15:00:00Z' },
+        )
+        await current()
+      }
+      await ok(engine.run(unmarkEpisodes(input)))
+      const expected = rating === null ? undefined : [null, rating]
+      const score = async () => {
+        const line = (await history()).find((row) => row.episode === episode)
+        return line && [line.date, line.rating]
+      }
+      expect(await score()).toEqual(expected)
+      await sync()
+      const sent = trakt.written.length
+      await sync()
+      await ok(engine.run(reloadData))
+      await sync()
+      expect(await score()).toEqual(expected)
+      expect(trakt.list(person)).toMatchObject(
+        rating === null ? [] : [{ change: 'rated', title, rating }],
+      )
+      expect(trakt.written).toHaveLength(sent)
+    } finally {
+      await engine.dispose()
+    }
+  },
+)

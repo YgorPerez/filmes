@@ -46,7 +46,7 @@ import {
 import type { Tmdb } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
-import { forgetAgreement } from './service-agreement.ts'
+import { agreements, forgetAgreement } from './service-agreement.ts'
 import { reloadPersonSimkl } from './backups.ts'
 import {
   byTitle,
@@ -365,6 +365,7 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
       if (!watch.ratingOnly && !others.has(episode)) others.set(episode, id)
   }
   const history = yield* readHistory(person.slug)
+  const ledger = yield* agreements(person.slug)
   const from = `${SERVICE_NAMES[service]} de `
   const lines = history.flatMap((line): readonly WatchedEpisode[] => {
     const id = db.releases().shownEpisode(line.episode)
@@ -382,10 +383,16 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
     const updateRating =
       ownsRating || (line.rating === null && watch?.rating !== undefined)
     const rating = updateRating ? (watch?.rating ?? null) : line.rating
-    // The rating underneath a temporary mark is still a service fact.
-    // Keep undo current without disturbing the visible override.
+    // A read confirming our own write is not a new score underneath
+    // the temporary mark. Only independent edits change what undo restores.
+    const score = ledger.get('rated ' + id)
+    const echo =
+      score?.awaiting?.[service] !== undefined &&
+      score.observed[service] === (watch?.rating ?? null)
     const saved =
-      line.beforeRatingService === service
+      line.beforeRatingService === service &&
+      previous.rating !== watch?.rating &&
+      !echo
         ? {
             ...line,
             beforeWatch: watch?.rating ?? null,
