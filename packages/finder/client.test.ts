@@ -921,6 +921,37 @@ await test('what the TV plays opens here at its place, for this profile alone (#
   })
 })
 
+await test('Ver aqui restores the anime identity when the chooser has an anime preference', async () => {
+  const film = 'tt9000102'
+  const viewer = {
+    ...profile,
+    playbackProfile: {
+      ...profile.playbackProfile,
+      animeAudio: 'subtitled' as const,
+    },
+  }
+  const viewing = await viewingFromTv(
+    { film, position: 10 },
+    'casa',
+    viewer,
+    finderClient(async (action) => {
+      assert.equal(action, 'titulo')
+      return { id: film, anime: true }
+    }),
+  )
+  assert.equal(viewing?.details?.anime, true)
+  assert.deepEqual(viewing?.resume, { position: 10, paused: false })
+  const offline = await viewingFromTv(
+    { film, position: 10 },
+    'casa',
+    viewer,
+    finderClient(async () => {
+      throw new Error('offline')
+    }),
+  )
+  assert.equal(offline?.resume.position, 10)
+})
+
 await test('only a unique catalog episode for the selected profile reaches the player', async () => {
   const target = { film: 'tt9000102', season: 2, episode: 7 }
   const entry = {

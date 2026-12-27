@@ -1,12 +1,15 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type JASSUB from 'jassub'
-import type { StyledSubtitle } from '@filmes/finder/web-player'
+import {
+  plainAlternative,
+  type StyledSubtitle,
+} from '@filmes/finder/web-player'
 import {
   presetOf,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
-import { CueArea, CueLine, type CueRoom } from './subtitle-cue'
+import { CueArea, CueLine, SubtitleCues, type CueRoom } from './subtitle-cue'
 import { followDrawn } from './drawn-picture/drawn-cues'
 
 type Props = {
@@ -224,6 +227,41 @@ export default function StyledSubtitles({
   useEffect(() => {
     if (fault) report(fault)
   }, [fault])
+  // Read the fallback's cues without selecting it in the browser. A native
+  // selection would make the player reconsider its automatic styled choice.
+  const findTrack = useMemo(
+    () => (element: HTMLVideoElement) => plainAlternative(element, subtitle),
+    [subtitle],
+  )
+  useEffect(() => {
+    if (!readFailure) return
+    const tracks = video.textTracks
+    const activated = new Set<TextTrack>()
+    function loadPlain() {
+      const track = findTrack(video)
+      if (track?.mode === 'disabled') {
+        activated.add(track)
+        track.mode = 'hidden'
+      }
+    }
+    loadPlain()
+    tracks.addEventListener('addtrack', loadPlain)
+    return () => {
+      tracks.removeEventListener('addtrack', loadPlain)
+      for (const track of activated)
+        if (track.mode === 'hidden') track.mode = 'disabled'
+    }
+  }, [readFailure, findTrack, video])
+  if (readFailure)
+    return (
+      <SubtitleCues
+        findTrack={findTrack}
+        video={video}
+        appearance={appearance}
+        room={room}
+        sample={false}
+      />
+    )
   const plain = lines.filter(
     (line) =>
       (fault || (custom && line.dialogue)) &&

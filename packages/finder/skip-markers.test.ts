@@ -159,3 +159,19 @@ void test('a scene after the ending is kept instead of starting the next episode
     source: 'chapter',
   })
 })
+
+void test('a chapter displaces the overlapping recap, not a safe lower priority recap', async () => {
+  const { episodeSkips } = await import('./skip-markers.ts')
+  const recap = { start: 0, end: 5, duration: 60, source: 'introdb' as const }
+  const selected = episodeSkips(
+    {
+      chapter: { intro: { start: 5, end: 20, source: 'chapter' } },
+      aniSkip: [
+        { kind: 'recap', start: 0, end: 10, source: 'aniskip', duration: 60 },
+      ],
+      recap,
+    },
+    60,
+  )
+  assert.deepEqual(selected?.recap, recap)
+})

@@ -181,6 +181,14 @@ export function absoluteEpisodeNumber() {
   return (episode: EpisodeJson) => codes.add(episode.code).size
 }
 
+/** New playback may pass a filler. Explicitly opening or resuming it never does. */
+export const followsEpisode = (
+  episode: EpisodeJson,
+  index: number,
+  after: number,
+  skipFiller: boolean | undefined,
+) => index > after && !(skipFiller && episode.episodeKind === 'filler')
+
 const episodeKinds: Readonly<Record<string, EpisodeJson['episodeKind']>> = {
   C: 'canon',
   M: 'mixed',
@@ -273,9 +281,8 @@ const progressIn = Effect.fnUntraced(function* (
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
     if (at < 0) continue
     const last = episodes[at],
-      next = episodes.find(
-        (e, i) =>
-          i > at && !(skipFiller?.includes(show) && e.episodeKind === 'filler'),
+      next = episodes.find((e, i) =>
+        followsEpisode(e, i, at, skipFiller?.includes(show)),
       )
     const title = titles.get(show)
     if (title === undefined) continue
