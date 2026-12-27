@@ -35,13 +35,37 @@ const tastes = {
 type Body = Record<string, unknown>
 type Answers = Record<string, (body: Body) => object | number | Promise<object>>
 
-/** A Chromecast with Finder on it, and the site it asks. */
-function chromecast(
-  more: Answers = {},
-  cast = fakeCast(),
-  film?: Parameters<typeof castTv>[0]['film'],
-  media?: Player,
-) {
+const defaults: Answers = {
+  resolver: ({ from }) =>
+    from === 0
+      ? {
+          url: 'https://debrid.example/film.mp4',
+          next: 1,
+          sourceDetails: [
+            {
+              next: 1,
+              resolution: 1080,
+              codec: 'H.264',
+              release: 'Filme.1080p.x264.AAC2.0',
+            },
+          ],
+        }
+      : 404,
+  legendas: () => ({
+    subtitles: [
+      {
+        id: 'a',
+        url: '/api/legendas/a.vtt',
+        language: 'pt-BR',
+        match: 'hash',
+      },
+    ],
+  }),
+  assistida: () => ({}),
+  desfecho: () => ({}),
+}
+
+function castRequests(more: Answers) {
   const asked: [string, Body][] = []
   let revision = 1
   const answers: Answers = {
@@ -56,33 +80,7 @@ function chromecast(
       position,
       revisions: [(revision += 1)],
     }),
-    resolver: ({ from }) =>
-      from === 0
-        ? {
-            url: 'https://debrid.example/film.mp4',
-            next: 1,
-            sourceDetails: [
-              {
-                next: 1,
-                resolution: 1080,
-                codec: 'H.264',
-                release: 'Filme.1080p.x264.AAC2.0',
-              },
-            ],
-          }
-        : 404,
-    legendas: () => ({
-      subtitles: [
-        {
-          id: 'a',
-          url: '/api/legendas/a.vtt',
-          language: 'pt-BR',
-          match: 'hash',
-        },
-      ],
-    }),
-    assistida: () => ({}),
-    desfecho: () => ({}),
+    ...defaults,
     ...more,
   }
   const request = async (url: unknown, { headers, body }: RequestInit = {}) => {
@@ -96,12 +94,17 @@ function chromecast(
       404: 'no_source',
       409: 'preparing',
       451: 'file_restricted',
+      503: 'provider_unavailable',
     }
     return Response.json(
       { error: refusal[answer] ?? 'unauthorized' },
       { status: answer },
     )
   }
+  return { request, asked }
+}
+
+function castPlayer() {
   const video = {
     url: '',
     playing: false,
@@ -135,6 +138,18 @@ function chromecast(
     },
     close: () => Object.assign(video, { url: '', playing: false, position: 0 }),
   }
+  return { video, player }
+}
+
+/** A Chromecast with Finder on it, and the site it asks. */
+function chromecast(
+  more: Answers = {},
+  cast = fakeCast(),
+  film?: Parameters<typeof castTv>[0]['film'],
+  media?: Player,
+) {
+  const { request, asked } = castRequests(more)
+  const { video, player } = castPlayer()
   const shows: (Shown | 'waiting' | 'opening')[] = []
   const { context, on } = fakeReceiver(cast)
   castTv({
@@ -249,7 +264,8 @@ test('Cast offers each playable quality once and confirms the decoded picture', 
   link.follow(connection.viewer)
   await connect()
   link.control(link.state().tvs![0]!.id)
-  player.height = () => (video.url.endsWith('/1') ? 576 : 1080)
+  player.height = () =>
+    video.url.endsWith('/1') ? 576 : video.url.endsWith('/4') ? 720 : 1080
   on.hears(title)
   await settle()
   on.hears({ ...last('state'), type: 'pause' })
@@ -273,12 +289,13 @@ test('Cast offers each playable quality once and confirms the decoded picture', 
   expect(video).toMatchObject({
     playing: false,
     position: 125_000,
-    url: 'https://private.example/1',
+    url: 'https://private.example/4',
   })
   on.hears({ type: 'hello' })
   expect(last('state')).toMatchObject({
-    quality: 576,
-    pick: 'Tocando em 576p.',
+    quality: 720,
+    source: 5,
+    pick: 'Tocando em 720p.',
   })
 })
 
@@ -449,6 +466,172 @@ test('a title tells each source refusal once, even after repeated picks', async 
     { trouble: 'source', status: 502 },
     { trouble: 'source', status: 503 },
   ])
+})
+
+test.each(['reset', 'no duration'])(
+  'a source that cannot resume (%s) restores the paused film without trying another copy',
+  async (failure) => {
+    const { on, last, player, video, of } = chromecast({
+      resolver: (body) => ({
+        ...listed(body),
+        sourceDetails: [files[0], files[1], { ...files[1], next: 3 }].map(
+          (file) => ({ ...file, audio: ['en'] }),
+        ),
+      }),
+    })
+    on.hears(title)
+    await settle()
+    video.playing = false
+    video.position = 147_000
+    const now = player.now
+    player.now = () =>
+      video.url.endsWith('/1')
+        ? {
+            ...now(),
+            ...(failure === 'reset' ? { position: 0 } : { duration: 0 }),
+          }
+        : now()
+    on.hears({ ...last('state'), type: 'source', value: 2 })
+    await settle()
+    expect(last('state')).toMatchObject({
+      source: 1,
+      selectedAudio: 1,
+      selectedSubtitles: 1,
+      playing: false,
+      position: 147_000,
+    })
+    expect(video).toMatchObject({
+      url: 'https://private.example/0',
+      subtitles: '/api/legendas/a.vtt',
+    })
+    expect(of('legendas')).toHaveLength(1)
+    expect(of('resolver').map((body) => body.from)).toEqual([0, 1])
+    expect(of('desfecho')).toContainEqual({
+      trouble: 'source',
+      reason: 'media_seek',
+    })
+  },
+)
+
+test.each([451, 404, 409, 503])(
+  'quality tries a distinct compatible copy after %i only for a file failure',
+  async (status) => {
+    const { on, last, of } = chromecast({
+      resolver: (body) => {
+        const ids = ['first', 'first', 'second', 'second', 'third']
+        if (body.from === 2) return status
+        return {
+          ...listed(body),
+          fileId: ids[Number(body.from)],
+          sourceDetails: ids.map((fileId, index) => ({
+            ...files[index ? 1 : 0],
+            fileId,
+            next: index + 1,
+          })),
+        }
+      },
+    })
+    on.hears(title)
+    await settle()
+    on.hears({ ...last('state'), type: 'quality', value: 720 })
+    await settle()
+    const blocked = status === 503
+    expect(of('resolver').map((body) => body.from)).toEqual(
+      blocked ? [0, 2] : [0, 2, 4],
+    )
+    expect(last('state')).toMatchObject({
+      source: blocked ? 1 : 5,
+      position: title.position,
+    })
+  },
+)
+
+test('a silent conversion gives way to a resumable copy and its late failure is ignored', async () => {
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    videoWidth: { value: 1280 },
+    currentTime: { writable: true, value: 0 },
+    src: { writable: true, value: '' },
+    duration: { value: 900 },
+  })
+  video.load = () => {
+    video.dispatchEvent(new Event('loadedmetadata'))
+    video.dispatchEvent(new Event('canplay'))
+  }
+  video.play = async () => undefined
+  const stop = vi.fn<() => void>()
+  let lost: (() => void) | undefined
+  const { on, last, of } = chromecast(
+    {
+      resolver: (body) => ({
+        ...listed(body),
+        converts: true,
+        download: 'private',
+        sourceDetails: [
+          files[0],
+          { ...files[1], codec: 'HEVC' },
+          { ...files[1], next: 3 },
+        ],
+      }),
+      conversao: () => ({}),
+      legendas: () => ({ subtitles: [] }),
+    },
+    fakeCast(),
+    async () => () => ({
+      start: (_video, _at, failed) => {
+        lost = failed
+      },
+      stop,
+      voices: {
+        names: [],
+        language: () => 'en',
+        on: () => 0,
+        hear: () => undefined,
+      },
+    }),
+    new VideoPlayer(video, document.createElement('span')),
+  )
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'quality', value: 720 })
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(stop).toHaveBeenCalledOnce()
+  lost!()
+  await settle()
+  expect(last('state')).toMatchObject({
+    source: 3,
+    quality: 720,
+    position: title.position,
+  })
+  expect(of('resolver').map((body) => body.from)).toEqual([0, 1, 2])
+})
+
+test('a late answer after the switch limit cannot replace the restored film', async () => {
+  const delayed = Promise.withResolvers<object>()
+  const listing = (body: Body) => ({
+    ...listed(body),
+    sourceDetails: [files[0], files[1], { ...files[1], next: 3 }],
+  })
+  const { on, last, player, video, of } = chromecast({
+    resolver: (body) => (body.from === 2 ? delayed.promise : listing(body)),
+  })
+  on.hears(title)
+  await settle()
+  vi.spyOn(player, 'open').mockImplementationOnce(async () => {
+    player.close()
+    return 'media_decoder'
+  })
+  on.hears({ ...last('state'), type: 'quality', value: 720 })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(video).toMatchObject({
+    url: 'https://private.example/0',
+    playing: true,
+    position: title.position,
+  })
+  delayed.resolve(listing({ from: 2 }))
+  await settle()
+  expect(last('state')).toMatchObject({ source: 1, position: title.position })
+  expect(of('posicao').some((body) => body.position === 0)).toBe(false)
 })
 
 test('a failed quality change restores the paused picture and the selected subtitle', async () => {
@@ -1304,6 +1487,7 @@ test('cancel discards an in-flight recheck even when another pick is waiting', a
     pick: expect.stringContaining('Tente novamente'),
   })
   expect(last('state')).not.toHaveProperty('waiting')
-  expect(checks).toBe(15)
+  // Two cancelled requests, then one immediate request and five rechecks in a minute.
+  expect(checks).toBe(8)
   expect(of('desfecho')).toContainEqual({ trouble: 'source', status: 409 })
 })
