@@ -9,6 +9,7 @@ import {
   FILM_PAGE,
   listen,
   titleClient,
+  writtenReader,
 } from './story-titles'
 import type { TitlePage } from './title-page'
 import { TitleSections } from './title-sections'
@@ -111,6 +112,7 @@ function Ficha({
         openFacet={television ? undefined : (...facet) => void (opened = facet)}
         askSimilar={press}
         similarList={similarList}
+        reader={writtenReader(television ? undefined : press)}
         room={pageRoom(pageWidth(width, television), television, 'film')}
       >
         {({ draw }) => draw(null)}

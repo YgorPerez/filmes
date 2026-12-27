@@ -279,8 +279,9 @@ describe('rebuild', () => {
         await fixture.run(rebuild, { FILMES_CATALOGO: missing }),
       )
       expect(error.code).toBe('invalid_versions')
-      expect(error.message).toMatch(
-        new RegExp(`: dump fixado ausente: ${missing}/[0-9a-f]{64}/`),
+      expect(error.message).toContain(': dump fixado ausente: ' + missing)
+      expect(error.message.split(missing).at(-1)).toMatch(
+        /^[/\\][0-9a-f]{64}[/\\]/,
       )
     })
   })
@@ -662,18 +663,18 @@ describe('catalog dumps', () => {
     }
   })
 
-  test("a Filme acrescentado under the floor takes the dump's data; one the dump lacks takes TMDB's (#2460)", async () => {
-    const appended =
-      (name: string, line: string) =>
-      (dumps: Array<readonly [string, Buffer]>) =>
-        dumps.map(([file, bytes]) =>
-          file === name
-            ? ([
-                file,
-                gzipSync(`${gunzipSync(bytes).toString()}${line}\n`),
-              ] as const)
-            : ([file, bytes] as const),
-        )
+  const appended =
+    (name: string, line: string) => (dumps: Array<readonly [string, Buffer]>) =>
+      dumps.map(([file, bytes]) =>
+        file === name
+          ? ([
+              file,
+              gzipSync(`${gunzipSync(bytes).toString()}${line}\n`),
+            ] as const)
+          : ([file, bytes] as const),
+      )
+
+  test("a Título acrescentado under the floor takes the dump's data; one the dump lacks takes TMDB's (#2460)", async () => {
     const pinned = usePinnedDumps((dumps) =>
       appended(
         'title.ratings.tsv.gz',
@@ -693,6 +694,7 @@ describe('catalog dumps', () => {
             store.addToCatalog([
               {
                 tconst: 'tt9200601',
+                kind: 'film',
                 tmdbId: 64006,
                 addedOn: '2026-11-20',
                 title: 'Guardiões: Hora Final',
@@ -702,6 +704,7 @@ describe('catalog dumps', () => {
               },
               {
                 tconst: 'tt9200602',
+                kind: 'film',
                 tmdbId: 64005,
                 addedOn: '2026-11-20',
                 title: 'Longe Demais',
@@ -838,7 +841,7 @@ describe('catalog dumps', () => {
       originalTitle: `Farol ${tconst}`,
       year: 1999,
       poster: null,
-      ...(kind && { kind }),
+      kind: kind ?? ('film' as const),
     })
     /** Rebuilds with three of them on the list of what an import brought. */
     const rebuiltFormats = async (pinned: Pinned) => {
@@ -946,6 +949,50 @@ describe('catalog dumps', () => {
       expect(await recommended()).toContain('tt9418501')
       expect(await recommended(10)).toEqual(['tt9418504'])
     })
+  })
+
+  test("an added show under the floor takes the dump's row and Episódios, with no rating yet (#4082)", async () => {
+    const pinned = usePinnedDumps((dumps) =>
+      appended(
+        'title.basics.tsv.gz',
+        'tt9408201\ttvSeries\tHarbour Lights\tHarbour Lights\t0\t2026\t\\N\t47\tDrama\n' +
+          'tt9408211\ttvEpisode\tLow Tide\tLow Tide\t0\t2026\t\\N\t47\tDrama',
+      )(appended('title.episode.tsv.gz', 'tt9408211\ttt9408201\t1\t1')(dumps)),
+    )
+    await pinned.fixture.ok(
+      Effect.flatMap(DataStore, (store) =>
+        store.transactionFiles(
+          { author: ENGINE_AUTHOR, message: 'catalog add' },
+          () =>
+            store.addToCatalog([
+              {
+                tconst: 'tt9408201',
+                kind: 'show',
+                tmdbId: 65001,
+                addedOn: '2026-11-20',
+                title: 'Luzes do Porto',
+                originalTitle: 'Harbour Lights',
+                year: 2026,
+                poster: null,
+              },
+            ]),
+        ),
+      ),
+      pinned.vars,
+    )
+
+    const query = await rebuilt(pinned)
+
+    expect(
+      await query(
+        "SELECT kind, titulo, titulo_br, duracao_min, votos, nota_imdb FROM filmes WHERE id = 'tt9408201'",
+      ),
+    ).toEqual([['show', 'Harbour Lights', 'Luzes do Porto', 47, 0, null]])
+    expect(
+      await query(
+        "SELECT id, temporada, numero, titulo FROM episodios WHERE serie_id = 'tt9408201'",
+      ),
+    ).toEqual([['tt9408211', 1, 1, 'Low Tide']])
   })
 
   test('takes a manifest without the IMDb episodes (#507)', async () => {
@@ -1186,7 +1233,7 @@ describe('update', () => {
       await failWithRecording(useCatalog(), 'title.basics.tsv', 'tcon'),
     ).toEqual({
       code: 'update_failed',
-      message: 'cabeçalho inesperado em title.basics.tsv.gz',
+      message: 'title.basics.tsv.gz: cabeçalho inesperado',
     })
   })
 
@@ -1199,7 +1246,8 @@ describe('update', () => {
       await failWithRecording(useCatalog(), 'wikipedia-competicoes.json', dump),
     ).toEqual({
       code: 'update_failed',
-      message: 'wikipedia-competicoes.json.gz fora do formato',
+      message:
+        'wikipedia-competicoes não foi baixado (wikipedia-competicoes.json.gz fora do formato), e o catálogo não tem a cópia anterior',
     })
   })
 

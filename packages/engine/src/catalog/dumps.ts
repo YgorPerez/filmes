@@ -20,6 +20,7 @@ import { ANIME_COUNTRIES, ANIME_LANGUAGES } from './title-kind.ts'
 import { basename, dirname, join } from 'node:path'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Readable } from 'node:stream'
+import type { PinnedDump } from './update.ts'
 import { badZip, decodeName, ZipError } from '../imports/zip.ts'
 
 // Python's `csv.reader` (default dialect, not strict) over a text stream opened with `newline=""`, fed a chunk at a
@@ -1453,6 +1454,30 @@ export const readVersions = (
         ),
     })
   })
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** The manifest's raw entries; none without the file. */
+export const manifestDumps = (versions: string): Record<string, unknown> => {
+  if (!existsSync(versions)) return {}
+  const parsed: unknown = JSON.parse(readFileSync(versions, 'utf8'))
+  return isRecord(parsed) && isRecord(parsed['dumps']) ? parsed['dumps'] : {}
+}
+
+/** The manifest's pin of `name` while its file is in the catalog: what
+ * `update` keeps when nothing newer comes. */
+export const keptDump = (
+  versions: string,
+  catalog: string,
+  name: string,
+): PinnedDump | undefined => {
+  const pin = manifestDumps(versions)[name]
+  if (!isRecord(pin) || typeof pin['sha256'] !== 'string') return undefined
+  return existsSync(join(catalog, pin['sha256'], name))
+    ? (pin as unknown as PinnedDump)
+    : undefined
+}
 
 /** Each key's keys sorted, as `json.dump(..., sort_keys=True)`. */
 const sortedKeys = (value: unknown): unknown =>

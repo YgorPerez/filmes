@@ -38,6 +38,12 @@ export { pyDecodeUtf8, type Decoded } from './compat/utf8.ts'
 export * from './consult/consult.ts'
 export * from './evidence/ruler.ts'
 export {
+  toHer,
+  toOthers,
+  type Reason,
+  type ReasonDetail,
+} from './evidence/reasons.ts'
+export {
   ratingText,
   type PluralWording,
   SEED_PLURALS,
@@ -88,6 +94,8 @@ export {
   titleWord,
   type KindSides,
   type TitleKindFields,
+  type ReleaseKind,
+  releaseTitleKind,
 } from './catalog/title-word.ts'
 export type { TitleKindMark } from './catalog/title-kind.ts'
 export { oneNamed } from './catalog/tmdb-choices.ts'
@@ -142,12 +150,21 @@ export {
 export * from './catalog/list-filter-fields.ts'
 export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
+export { RELEASES_AFTER, RELEASES_BEFORE } from './catalog/release-window.ts'
+export { refreshReleases } from './catalog/daily-releases.ts'
+export { refreshAgeRatings } from './catalog/additions.ts'
 export {
-  RELEASES_BEFORE,
-  RELEASES_AFTER,
+  filmNews,
+  filmNewsOffered,
+  type FilmNewsRequest,
+} from './catalog/film-news.ts'
+export type { GuardianHeadline } from './sources/Guardian.ts'
+export {
+  type OpeningShow,
+  openingShows,
   type ReleaseSort,
   RELEASE_MIN_PREDICTED,
-  TMDB_GENRES,
+  RELEASE_GENRES,
   type ReleasesRequest,
   type Release,
   type Releases,
@@ -940,7 +957,7 @@ export {
   type ErrorReason,
   EngineError,
   engineError,
-  databasePath,
+  localPaths,
   Environment,
   SOURCE_KEY_VARIABLES,
   type ConfigName,
@@ -1133,10 +1150,11 @@ export {
   SUBTITLE_SIZES,
   SUBTITLE_STYLES,
   SUBTITLE_EDGES,
-  SUBTITLE_BACKGROUNDS,
+  SUBTITLE_RANGES,
   SUBTITLE_FONTS,
   SUBTITLE_POSITIONS,
   SUBTITLE_APPEARANCE_FIELDS,
+  type AudioChoice,
   type AudioLanguage,
   type PlaybackProfile,
   type SubtitleAppearance,
@@ -1493,6 +1511,8 @@ export {
   type StatsRankingId,
 } from './stats/lists.ts'
 export * from './stats/compare.ts'
+export { refreshAddedEpisodes } from './catalog/added-episodes.ts'
+export { currentEpisode, formerEpisodes } from './episodes/move.ts'
 export { nameEpisodes, nameWatchedShows } from './catalog/episode-names.ts'
 export {
   ANIME_SITES,
@@ -1756,3 +1776,5 @@ export {
 export * from './social/people-search.ts'
 export { votingReport } from './sessions/voting-report.ts'
 export { presenteName } from './sessions/history.ts'
+export * from './catalog/outside-reviews.ts'
+export type { ReviewBlock, ReviewRun } from './catalog/review-text.ts'

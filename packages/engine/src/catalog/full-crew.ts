@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import type { TmdbCrewMember, TmdbJob } from '../sources/tmdb-crew.ts'
 import {
   CREW_ROLES,

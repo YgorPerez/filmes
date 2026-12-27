@@ -34,7 +34,8 @@ const release = (i: number, date = TODAY): Release => ({
   originalTitle: null,
   popularity: 100 - i,
   date,
-  kind: 'cinema',
+  kind: 'film',
+  where: 'cinema',
   poster: `https://image.tmdb.org/t/p/w185/release-${i}.jpg`,
   predicted: null,
   confidence: null,
@@ -174,28 +175,45 @@ describe('the card route', () => {
 })
 
 describe('the preview', () => {
-  it('is "Nos cinemas agora", with complete tags', () => {
-    const meta = tagsOf({ ordem: 'nota', lista: 'sim' })
+  it('is "Nos cinemas agora" with films alone, with complete tags', () => {
+    const meta = tagsOf({ tipo: 'filme', ordem: 'nota', lista: 'sim' })
     expect(tag(meta, 'og:title')).toMatchObject({
       content: 'Nos cinemas agora',
     })
     expect(tag(meta, 'og:url')).toMatchObject({
-      content: 'https://finder.example/explorar?destaque=lancamentos',
+      content:
+        'https://finder.example/explorar?destaque=lancamentos&tipo=filme',
     })
     expect(tag(meta, 'og:image:alt')).toMatchObject({
       content:
         'Nos cinemas agora: Os filmes nos cinemas do Brasil e os que estreiam nos próximos três meses, no Finder.',
     })
-    const { card } = releasesPreview({}, page())
+    const { card } = releasesPreview({ tipo: 'filme' }, page())
     expect(card.shows).toMatchObject({
       title: 'Nos cinemas agora',
       subtitle: '14 filmes em cartaz, dos mais populares',
     })
   })
 
+  it('says films and shows, or the shows alone (#4084)', () => {
+    const both = releasesPreview({}, page())
+    expect(both.title).toBe('Já estreou')
+    expect(both.description).toBe(
+      'Os filmes e as séries que acabaram de estrear e os que estreiam nos próximos três meses, no Finder.',
+    )
+    expect(both.card.shows.subtitle).toBe(
+      '14 títulos já estrearam, dos mais populares',
+    )
+    const shows = releasesPreview({ tipo: 'serie', genero: 'Drama' }, page())
+    expect(shows.title).toBe('Séries de Drama')
+    expect(shows.description).toBe(
+      '14 séries de Drama que acabaram de estrear e as que estreiam nos próximos três meses, no Finder.',
+    )
+  })
+
   it('says the genres and the order', () => {
     const { title, description, card } = releasesPreview(
-      { genero: 'Drama,Terror', ordem: 'data' },
+      { tipo: 'filme', genero: 'Drama,Terror', ordem: 'data' },
       page(),
     )
     expect(title).toBe('Drama e Terror nos cinemas agora')

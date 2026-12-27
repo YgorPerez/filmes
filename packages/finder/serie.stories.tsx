@@ -54,6 +54,7 @@ import {
   SHELF,
   SHOW_PROGRESS,
   titleClient,
+  writtenReader,
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
 import { cardInfo } from './title-card'
@@ -65,6 +66,7 @@ import {
 } from './title-page'
 import { TitleHeader } from './title-header'
 import { TITLE_PAGE } from './title-page'
+import { withSeason } from './title-page'
 import { seasonPlace, seasonRows } from './title-rows'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
@@ -123,6 +125,8 @@ type Series = {
   resume?: NonNullable<ShelfData['unfinished']>[number]
   /** The code she looked for (T1E250). */
   lookupCode?: string
+  /** The season its card stood for. */
+  opensAt?: number
 }
 
 const VILA: Series = {
@@ -206,10 +210,10 @@ function Episodes({
   }) => ReactNode
   viewer?: ShowProgressView
 }) {
-  const { show, seasons, resume, lookupCode } = series
+  const { show, seasons, resume, lookupCode, opensAt } = series
   const interrupted = resume?.episode?.episode
   const [opened, setOpened] = useState<string>()
-  const [current, setCurrent] = useState<number>()
+  const [current, setCurrent] = useState(opensAt)
   const [undo, setUndo] = useState<string>()
   // The TV's remote goes to a card: hers, or the first there is.
   const [landing, land] = useState<'hers' | 'first' | undefined>(
@@ -258,6 +262,7 @@ function Episodes({
     },
     target,
     markOf: (episode) => episodeMark(episode, { ...progress, undo }),
+    empty: chosen.episodes.length ? undefined : chosen.number,
   })
   const group = series.child
     ? [ANA, { ...ANA, person: 'teo', child: { age: 8, maxRating: 'L' } }]
@@ -366,7 +371,8 @@ function Episodes({
             <SeasonSelector
               {...selector}
               download={
-                plays && (
+                plays &&
+                chosen.episodes.length > 0 && (
                   <DownloadAction
                     client={downloads}
                     mode="season"
@@ -432,6 +438,7 @@ export function Serie({
         similarList={similarList}
         openWeb={press}
         explore={press}
+        reader={writtenReader(television ? undefined : press)}
         show
         synopsis={show.synopsis}
         room={pageRoom(pageWidth(width, television), television, 'film')}
@@ -524,6 +531,26 @@ const phonePage = { ...phone, render: () => <Serie television={false} /> }
 const tvPage = { ...tv, render: () => <Serie television /> }
 
 export const Phone = { ...phonePage, play: episodes }
+/** A season that is a Lançamento before the Catálogo has its Episódios
+ * (#4085, #4086). */
+const emptySeasonPage = (television: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Serie
+      television={television}
+      series={{
+        ...VILA,
+        seasons: withSeason(VILA.seasons, 9),
+        opensAt: 9,
+      }}
+    />
+  ),
+  play: async ({ canvas }: Page) => {
+    await canvas.findByText('Ainda não temos os episódios da Temporada 9.')
+  },
+})
+export const PhoneEmptySeason = emptySeasonPage(false)
+export const TVEmptySeason = emptySeasonPage(true)
 export const PhoneMenu = { ...phonePage, play: menu }
 export const PhoneCast = { ...phonePage, play: cast }
 export const PhoneOtherRelease = {

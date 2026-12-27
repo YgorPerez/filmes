@@ -15,7 +15,7 @@ import { homePlace, type HomeCard } from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
 import { keptSessions } from './kept-sessions'
 import { PageSkeleton } from './page-skeleton'
-import { withoutContinue, withShowState } from './home'
+import { SEE_ALL, withoutContinue, withShowState } from './home'
 import { newerShelves } from './newer-shelves'
 import { REMOVE_CONTINUE } from './remove-continue'
 import type { Film } from './screens'
@@ -101,7 +101,10 @@ function Inicio({
   'dismissInvitation' | 'marks' | 'notice' | 'remove'
 > &
   Partial<
-    Pick<ComponentProps<typeof Catalog>, 'place' | 'resume' | 'select'>
+    Pick<
+      ComponentProps<typeof Catalog>,
+      'place' | 'resume' | 'seeAll' | 'select'
+    >
   >) {
   const [listed, list] = useState(false)
   const [place] = useState(() => {
@@ -256,6 +259,105 @@ export const TVNothingToContinue = {
   render: () => <Inicio television shelf={{ ...SHELF, unfinished: [] }} />,
   play: ({ canvasElement }: Room) => {
     opensOn(canvasElement, 'poster/0/' + SHELF.home!.shelves[0]!.films[0]!.id)
+  },
+}
+
+/** The shows that open (#4087), the first a new season. */
+const OPENING: ShelfData = {
+  ...SHELF,
+  unfinished: [],
+  home: {
+    shelves: [
+      {
+        slug: 'lancamentos',
+        title: 'Lançamentos',
+        films: SHELF.home!.shelves[0]!.films,
+      },
+      {
+        slug: 'estreias',
+        title: 'Estreias de séries',
+        films: FULL_SHELF.slice(0, 5).map((film, i) => ({
+          ...film,
+          id: `tt940820${i}`,
+          kind: 'show' as const,
+          position: undefined,
+          episode: undefined,
+          ...(i === 0 && { newSeason: 4 }),
+        })),
+      },
+    ],
+  },
+}
+
+function saysSeason({ canvasElement }: Room) {
+  const card = canvasElement.querySelector('[data-testid="poster/1/tt9408200"]')
+  if (!card?.textContent?.includes('Temporada 4'))
+    throw new Error('The card says ' + card?.textContent)
+  if (!card.getAttribute('aria-label')?.includes('Temporada 4'))
+    throw new Error('Its name is ' + card.getAttribute('aria-label'))
+}
+
+const ALL_SHOWS = 'Ver todos: Estreias de séries'
+
+/** Ver todos opens the shows alone, in the Lançamentos (#4086). */
+async function opensAll(room: Room) {
+  saysSeason(room)
+  const all = room.canvasElement.querySelector<HTMLElement>(
+    `[aria-label="${ALL_SHOWS}"]`,
+  )
+  if (!all) throw new Error('The row has no Ver todos')
+  all.click()
+  const did = () =>
+    room.canvasElement.querySelector('[data-testid="all"]')?.textContent
+  for (let tries = 0; did() !== 'lancamentos serie'; tries++) {
+    if (tries > 50) throw new Error('Ver todos opened ' + did())
+    await new Promise(requestAnimationFrame)
+  }
+}
+
+function ShowsThatOpen({
+  television,
+  left,
+}: Pick<ComponentProps<typeof Inicio>, 'television' | 'left'>) {
+  const [all, open] = useState('')
+  return (
+    <>
+      <Inicio
+        television={television}
+        left={left}
+        shelf={OPENING}
+        seeAll={({ destaque, tipo }) => open(destaque + ' ' + tipo)}
+      />
+      <Text testID="all" className="absolute opacity-0">
+        {all}
+      </Text>
+    </>
+  )
+}
+
+export const PhoneShowsThatOpen = {
+  ...phone,
+  render: () => <ShowsThatOpen television={false} />,
+  play: opensAll,
+}
+
+export const TVShowsThatOpen = {
+  ...tv,
+  render: () => <ShowsThatOpen television />,
+  play: opensAll,
+}
+
+/** Back from the whole list: the remote is on Ver todos again. */
+export const TVBackFromAll = {
+  ...tv,
+  render: () => (
+    <ShowsThatOpen
+      television
+      left={{ id: SEE_ALL.id, row: 'estreias', number: 1, index: 5 }}
+    />
+  ),
+  play: ({ canvasElement }: Room) => {
+    opensOn(canvasElement, 'poster/1/' + SEE_ALL.id)
   },
 }
 

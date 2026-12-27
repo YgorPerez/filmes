@@ -3,6 +3,7 @@ import { EXPLORE_HIGHLIGHTS } from './explore-chrome.ts'
 import { facetGallery } from './facet-page.ts'
 import { facetSearch } from './facet-search.ts'
 import { discoverySearch } from './filter-query.ts'
+import { kindFields } from './kind-choices.ts'
 
 // The query of a link to Explorar (#2868), read by the site's own rules
 // (`discoverySearch` is `gallerySearch` without the personal lists), so the
@@ -80,7 +81,14 @@ export function linkFilters(query: string, only?: 'q'): Filters | null {
   const keys = Object.keys(fields)
   if (only && keys.some((key) => key !== only)) return null
   const highlight = EXPLORE_HIGHLIGHTS.find((key) => key === fields.destaque)
-  if (highlight) return keys.length === 1 ? { destaque: highlight } : null
+  if (highlight) {
+    // The Lançamentos keep the kinds (#4086), and none of their filters here.
+    const asked: Filters = {
+      destaque: highlight,
+      ...(highlight === 'lancamentos' && kindFields(fields)),
+    }
+    return keys.every((key) => Object.hasOwn(asked, key)) ? asked : null
+  }
   const search: Record<string, unknown> = discoverySearch(fields)
   if (!keys.every((key) => Object.hasOwn(search, key))) return null
   return texts(search)

@@ -81,9 +81,16 @@ export type HomeRow<F> = {
 }
 
 /** Where a row of the server's goes: Para você first, the mood
- * Prateleiras in their order, then the lists, the Lançamentos and the
- * Aposta. Series close the home. */
-const ORDER = ['para-voce', '*', 'da-sua-lista', 'lancamentos', 'aposta']
+ * Prateleiras in their order, then the lists, the Lançamentos, the Estreias de
+ * séries (#4087) and the Aposta. Series close the home. */
+const ORDER = [
+  'para-voce',
+  '*',
+  'da-sua-lista',
+  'lancamentos',
+  'estreias',
+  'aposta',
+]
 const LAST = ['series']
 
 function rank(slug: string | undefined) {
@@ -97,6 +104,14 @@ export function orderedShelves<S extends { slug?: string }>(
 ) {
   return [...shelves].sort((a, b) => rank(a.slug) - rank(b.slug))
 }
+
+/** What opens the whole list of a row: on the TV, a card after the last. */
+export const SEE_ALL = { id: 'ver-todos', text: 'Ver todos' }
+
+/** The list a row is the start of, as Explorar's filters: the Estreias de
+ * séries are the Lançamentos with the shows alone, as on the site (#4087). */
+export const listOf = (key: string): Record<string, string> | undefined =>
+  key === 'estreias' ? { destaque: 'lancamentos', tipo: 'serie' } : undefined
 
 export const START_TASTE = {
   title: 'Para começar',
@@ -315,7 +330,11 @@ export function shownCard<F extends { id: string }>(
   shown?: { id: string; row: string },
 ) {
   const row = rows.find(({ key }) => key === shown?.row)
-  const film = row?.films.find(({ id }) => id === shown?.id)
+  // On Ver todos, the card before it.
+  const film =
+    shown?.id === SEE_ALL.id
+      ? row?.films.at(-1)
+      : row?.films.find(({ id }) => id === shown?.id)
   return row && film && { film, row: row.key }
 }
 
@@ -348,7 +367,11 @@ export function cardMoved<F extends { id: string }>(
 ) {
   const spot = (rows: readonly HomeRow<F>[]) => {
     const number = rows.findIndex(({ key }) => key === row)
-    const index = rows[number]?.films.findIndex((film) => film.id === id) ?? -1
+    const films = rows[number]?.films
+    const index =
+      (id === SEE_ALL.id
+        ? films?.length
+        : films?.findIndex((film) => film.id === id)) ?? -1
     return index < 0 ? undefined : number + '/' + index
   }
   const now = spot(after)

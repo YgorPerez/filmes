@@ -3,6 +3,8 @@
 // app's `show-episodes.tsx` and the stories give the same pieces their data.
 import { useRef, useState, type ReactNode } from 'react'
 import { Platform, View } from 'react-native'
+import { label } from './access'
+import { emptySeason } from './title-page'
 import type { Episode, Season } from './client'
 import { type EpisodeRange, rangeName } from './episode-ranges'
 import { EpisodeSheet, type EpisodeHistory } from './episode-menu'
@@ -240,7 +242,9 @@ export function SeasonRowView({
         </View>
       )
     case 'notice':
-      return null
+      return row.empty === undefined ? null : (
+        <Text className={label}>{emptySeason(row.empty)}</Text>
+      )
   }
 }
 

@@ -1,0 +1,319 @@
+{
+  "subtitles": [
+    {
+      "name": "one line per language, hers first and in her order, the others by name; a tap turns on what would start by itself",
+      "list": ["pt-BR", "es"],
+      "only": false,
+      "tracks": [
+        { "language": "en", "from": "embedded" },
+        { "language": "pt-BR", "from": "imdb" },
+        { "language": "pt-PT", "from": "imdb", "sameRelease": true },
+        { "language": "pt-BR", "from": "hash" },
+        { "language": "es-419", "from": "translated" },
+        { "language": "de", "from": "imdb" }
+      ],
+      "lines": [
+        {
+          "label": "Português",
+          "spoken": "Português",
+          "code": "PT",
+          "track": 3,
+          "note": "combina com este arquivo",
+          "versions": [
+            "Português 1",
+            "Português 2 · mesmo lançamento",
+            "Português 3 · combina com este arquivo"
+          ]
+        },
+        {
+          "label": "Espanhol",
+          "spoken": "Espanhol latino",
+          "code": "LAT",
+          "track": 4
+        },
+        { "label": "Alemão", "spoken": "Alemão", "code": "DE", "track": 5 },
+        {
+          "label": "Inglês",
+          "spoken": "Inglês",
+          "code": "EN",
+          "track": 0,
+          "note": "embutida"
+        }
+      ]
+    },
+    {
+      "name": "the line of the language that is on stands for the version she picked",
+      "list": ["pt-BR"],
+      "only": false,
+      "tracks": [
+        { "language": "pt-BR", "from": "hash" },
+        { "language": "pt-BR", "from": "imdb", "synced": true, "on": true }
+      ],
+      "lines": [
+        {
+          "label": "Português",
+          "spoken": "Português",
+          "code": "PT",
+          "on": true,
+          "track": 1,
+          "note": "sincronizada",
+          "versions": [
+            "Português 1 · combina com este arquivo",
+            "Português 2 · sincronizada"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the file's own comes before one found for it, and a forced one after every other",
+      "list": ["pt-BR"],
+      "only": false,
+      "tracks": [
+        { "language": "pt-BR", "from": "embedded", "forced": true },
+        { "language": "pt-BR", "from": "hash" },
+        { "language": "pt-BR", "from": "embedded" }
+      ],
+      "lines": [
+        {
+          "label": "Português",
+          "spoken": "Português",
+          "code": "PT",
+          "track": 2,
+          "note": "embutida",
+          "versions": [
+            "Português 1 · forçada",
+            "Português 2 · combina com este arquivo",
+            "Português 3 · embutida"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Só estes hides the others, a forced one and one with no language too",
+      "list": ["pt-BR", "en"],
+      "only": true,
+      "tracks": [
+        { "language": "fr", "from": "embedded", "forced": true },
+        { "language": "por", "from": "imdb" },
+        { "language": "", "from": "embedded" },
+        { "language": "de", "from": "hash" }
+      ],
+      "lines": [
+        {
+          "label": "Português",
+          "spoken": "Português",
+          "code": "PT",
+          "track": 1
+        }
+      ]
+    },
+    {
+      "name": "Só estes keeps the one that is on, alone of its language",
+      "list": ["pt-BR"],
+      "only": true,
+      "tracks": [
+        { "language": "pt-BR", "from": "imdb" },
+        { "language": "fr", "from": "imdb" },
+        { "language": "fr", "from": "imdb", "on": true }
+      ],
+      "lines": [
+        {
+          "label": "Português",
+          "spoken": "Português",
+          "code": "PT",
+          "track": 0
+        },
+        {
+          "label": "Francês",
+          "spoken": "Francês",
+          "code": "FR",
+          "on": true,
+          "track": 2
+        }
+      ]
+    },
+    {
+      "name": "Só estes with none of hers leaves no line",
+      "list": ["pt-BR"],
+      "only": true,
+      "tracks": [{ "language": "fr", "from": "embedded" }],
+      "lines": []
+    },
+    {
+      "name": "a track without a language has a line of its own",
+      "list": ["pt-BR"],
+      "only": false,
+      "tracks": [{ "language": "", "from": "embedded" }],
+      "lines": [
+        {
+          "label": "Sem idioma",
+          "spoken": "Sem idioma",
+          "track": 0,
+          "note": "embutida"
+        }
+      ]
+    }
+  ],
+  "voice": [
+    {
+      "name": "the file's languages, then those of the other sources, one line each, with the original said",
+      "list": ["pt-BR", "en"],
+      "only": false,
+      "original": ["de"],
+      "tracks": [{ "language": "de", "on": true }, { "language": "en" }],
+      "sources": [["de"], ["pt-BR", "en"], ["hi"], ["por"]],
+      "lines": [
+        { "label": "Alemão (original)", "on": true, "track": 0 },
+        { "label": "Inglês", "track": 1 },
+        { "label": "Português", "source": 1 },
+        { "label": "Hindi", "source": 2 }
+      ]
+    },
+    {
+      "name": "tracks of one language are versions of its line; a tap plays the dialogue, in her country's version",
+      "list": ["pt-BR", "en"],
+      "only": false,
+      "original": [],
+      "tracks": [
+        { "language": "en", "channels": 6, "on": true },
+        { "language": "pt-PT" },
+        { "language": "pt-BR", "label": "Comentários do diretor" },
+        { "language": "pt-BR" },
+        { "language": "en", "channels": 2 }
+      ],
+      "sources": [],
+      "lines": [
+        {
+          "label": "Inglês",
+          "on": true,
+          "track": 0,
+          "note": "5.1",
+          "versions": ["Inglês · 5.1", "Inglês · estéreo"]
+        },
+        {
+          "label": "Português",
+          "track": 3,
+          "note": "Brasil",
+          "versions": [
+            "Português · Portugal",
+            "Português · comentário · Brasil",
+            "Português · Brasil"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a source that says two languages, with no tracks read, is two lines: the one it was opened for plays, and the other is looked for",
+      "list": ["pt-BR", "en"],
+      "only": false,
+      "original": [],
+      "said": ["en", "pt-BR"],
+      "asked": "pt-BR",
+      "sources": [["es"]],
+      "lines": [
+        { "label": "Inglês" },
+        { "label": "Português", "on": true, "track": "current" },
+        { "label": "Espanhol", "source": 0 }
+      ]
+    },
+    {
+      "name": "opened for the original, the original plays",
+      "list": ["original", "pt-BR"],
+      "only": false,
+      "original": ["ja"],
+      "said": ["pt-BR", "ja"],
+      "asked": "original",
+      "sources": [["pt-BR"]],
+      "lines": [
+        { "label": "Português", "source": 0 },
+        { "label": "Japonês (original)", "on": true, "track": "current" }
+      ]
+    },
+    {
+      "name": "the one track the browser lists says which of the two plays",
+      "list": ["pt-BR", "en"],
+      "only": false,
+      "original": [],
+      "said": ["pt-BR", "en"],
+      "heard": "eng",
+      "asked": "pt-BR",
+      "sources": [],
+      "lines": [
+        { "label": "Português" },
+        { "label": "Inglês", "on": true, "track": "current" }
+      ]
+    },
+    {
+      "name": "every language a title was made in says original",
+      "list": ["original"],
+      "only": false,
+      "original": ["de", "en"],
+      "said": ["en"],
+      "asked": "original",
+      "sources": [["de"], ["fr"]],
+      "lines": [
+        { "label": "Inglês (original)", "on": true, "track": "current" },
+        { "label": "Alemão (original)", "source": 0 },
+        { "label": "Francês", "source": 1 }
+      ]
+    },
+    {
+      "name": "a voice with no known language says so",
+      "list": ["pt-BR", "en"],
+      "only": false,
+      "original": [],
+      "said": [],
+      "asked": "pt-BR",
+      "sources": [["en"], []],
+      "lines": [
+        { "label": "Idioma não informado", "on": true, "track": "current" },
+        { "label": "Inglês", "source": 0 }
+      ]
+    },
+    {
+      "name": "Só estes hides the others, and keeps the voice with no known language",
+      "list": ["pt-BR", "original"],
+      "only": true,
+      "original": ["ko"],
+      "tracks": [
+        { "language": "pt-BR", "on": true },
+        { "language": "hi" },
+        { "language": "und" }
+      ],
+      "sources": [["ko"], ["en"]],
+      "lines": [
+        { "label": "Português", "on": true, "track": 0 },
+        { "label": "Idioma não informado", "track": 2 },
+        { "label": "Coreano (original)", "source": 0 }
+      ]
+    },
+    {
+      "name": "Só estes keeps the one that plays, alone of its language",
+      "list": ["pt-BR"],
+      "only": true,
+      "original": [],
+      "tracks": [
+        { "language": "en", "channels": 6 },
+        { "language": "en", "channels": 2, "on": true }
+      ],
+      "sources": [["pt-BR"], ["en"]],
+      "lines": [
+        { "label": "Inglês", "on": true, "track": 1, "note": "estéreo" },
+        { "label": "Português", "source": 0 }
+      ]
+    },
+    {
+      "name": "a language whose file opens is the one on, even one that is not hers",
+      "list": ["pt-BR"],
+      "only": true,
+      "original": [],
+      "tracks": [{ "language": "pt-BR", "on": true }],
+      "sources": [["fr"]],
+      "opening": "fr",
+      "lines": [
+        { "label": "Português", "track": 0 },
+        { "label": "Francês", "on": true, "source": 0 }
+      ]
+    }
+  ]
+}

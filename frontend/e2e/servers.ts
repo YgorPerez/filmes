@@ -90,6 +90,10 @@ export interface E2EServer {
 /** The run's own copy of the engine's fixture, in `E2E_SERVERS`: another
  * run in this checkout may replace the cached one meanwhile. */
 export const FIXTURE = '.fixture'
+/** The same after the daily read of the Lançamentos: no page waits for the
+ * shows (spec #4076), so the files about them start with them read. */
+export const FIXTURE_READ = '.fixture-read'
+const READ_FILES = new Set(['gallery', 'link-preview', 'releases'])
 
 /** What a file adds to its copy before its server starts: the server reads
  * the config once, so a `beforeAll` is too late for it. */
@@ -107,7 +111,8 @@ function copyFixture(root: string, folder: string) {
   const own = `${folder}.${process.pid}`
   mkdirSync(own)
   const engine = join(own, 'engine')
-  cpSync(join(root, FIXTURE), engine, { recursive: true })
+  const fixture = READ_FILES.has(basename(folder)) ? FIXTURE_READ : FIXTURE
+  cpSync(join(root, fixture), engine, { recursive: true })
   PREPARE.get(basename(folder))?.({
     database: join(engine, 'filmes.sqlite'),
     config: join(engine, 'config'),

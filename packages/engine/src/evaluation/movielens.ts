@@ -385,7 +385,7 @@ const sampledPerson = (
 const RATING_COLUMNS = ['userId', 'movieId', 'rating', 'timestamp'] as const
 
 /** links.csv's movieId → tconst, and the users drawn from ratings.csv. */
-const drawUsers = (linksCsv: string, ratingsCsv: string) => {
+const drawUsers = (linksCsv: string, ratingsCsv: string, seed: number) => {
   const films = new Map<number, string>()
   for (const [movieId, imdbId] of csvColumns(linksCsv, ['movieId', 'imdbId']))
     if (imdbId) films.set(int(movieId), `tt${imdbId}`)
@@ -396,7 +396,7 @@ const drawUsers = (linksCsv: string, ratingsCsv: string) => {
   // Partial Fisher-Yates with xorshift32 keeps the holdout reproducible
   // across runs and independent of the order of the ratings CSV.
   const count = Math.min(SAMPLE_SIZE, sorted.length)
-  let state = SEED
+  let state = seed
   for (let i = 0; i < count; i++) {
     state ^= state << 13
     state ^= state >>> 17
@@ -513,6 +513,7 @@ const splitRatings = (
 export const readSample = (
   folder: string,
   manifest: string,
+  seed: number,
   progress: Progress,
 ): Effect.Effect<Sample | null, EngineError> =>
   Effect.gen(function* () {
@@ -530,7 +531,7 @@ export const readSample = (
     const fail = (error: unknown) =>
       engineError('invalid_data', `${folder}: ${reason(error)}`)
     const drawing = yield* Effect.try({
-      try: () => drawUsers(linksCsv, ratingsCsv),
+      try: () => drawUsers(linksCsv, ratingsCsv, seed),
       catch: fail,
     })
     yield* progress(14, 'Separando as Notas de treino e da amostra')
@@ -608,6 +609,17 @@ const sampleTags = (
     )
   })
 
+/** The keys of the similarity's tables: a TEMP copy made with `AS SELECT` has none, and every similarity would then
+ * walk whole tables. */
+const SIMILARITY_KEYS = `
+  CREATE UNIQUE INDEX temp.catalogo_por_tag ON tags_no_catalogo(fonte, tag);
+  CREATE UNIQUE INDEX temp.normas_por_filme ON normas_tags_movielens(filme_id);
+  CREATE UNIQUE INDEX temp.posicoes_por_filme ON posicoes_das_tags(fonte, filme_id, tag);
+  CREATE UNIQUE INDEX temp.palavras_por_palavra ON palavras_tmdb_no_catalogo(palavra);
+  CREATE INDEX temp.palavras_por_chave ON palavras_tmdb_no_catalogo(chave);
+  CREATE UNIQUE INDEX temp.normas_palavras_por_filme ON normas_palavras_tmdb(filme_id);
+`
+
 /** `preparar`: TEMP `vizinhos` from the votes outside the sample (only for
  * films someone uses as a seed) and their base rates (`altas_movielens`), TEMP `tags_movielens` without the sampled
  * users, and a TEMP view of the taste neighbours' MovieLens ratings
@@ -657,6 +669,7 @@ export const prepareSample = (
     `)
     yield* sampleTags(db, folder, sample, progress)
     yield* db.exec(`
+      CREATE UNIQUE INDEX temp.tags_por_filme ON tags_movielens(filme_id, tag);
       CREATE TEMP TABLE tags_no_catalogo AS SELECT * FROM main.tags_no_catalogo WHERE 0;
       CREATE TEMP TABLE normas_tags_movielens AS SELECT * FROM main.normas_tags_movielens WHERE 0;
       CREATE TEMP TABLE posicoes_das_tags AS SELECT * FROM main.posicoes_das_tags WHERE 0;
@@ -665,4 +678,5 @@ export const prepareSample = (
       CREATE TEMP TABLE filmes_na_vizinhanca (filme_id TEXT PRIMARY KEY) WITHOUT ROWID;
     `)
     yield* similarity.load(db)
+    yield* db.exec(SIMILARITY_KEYS)
   })

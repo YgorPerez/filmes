@@ -531,6 +531,34 @@ void test('Lançamentos is a Destaque, and Chegou only with a Casa that has Serv
   )
 })
 
+void test('with the shows, a kind narrows the Lançamentos and stays in them (#4086)', () => {
+  const chrome = exploreChrome(
+    { tipo: 'serie', 'sem-tipo': 'anime', genero: 'Drama' },
+    options,
+    { highlight: 'lancamentos', kinds: true },
+  )
+  assert.deepEqual(
+    chrome.kinds.map((c) => [c.key, c.state, c.next]),
+    [
+      [
+        'filme',
+        'none',
+        {
+          destaque: 'lancamentos',
+          tipo: 'filme,serie',
+          'sem-tipo': 'anime',
+        },
+      ],
+      [
+        'serie',
+        'include',
+        { destaque: 'lancamentos', 'sem-tipo': 'serie,anime' },
+      ],
+      ['anime', 'exclude', { destaque: 'lancamentos', tipo: 'serie' }],
+    ],
+  )
+})
+
 void test('with Lançamentos on, the row has the kinds, the Destaques and nothing of the Galeria (#2716)', () => {
   const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
     highlight: 'lancamentos',

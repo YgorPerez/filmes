@@ -14,7 +14,10 @@ internal class AnimeAudio(context: Context, person: String, private val show: St
         shared = show?.let { base.optJSONObject("animeVoices")?.optString(it) }?.takeIf { it.isNotBlank() }
         val saved = if (show == null || preferences.getString("$key/shared", null) != shared) null else preferences.getString(key, null)
         val default = if (base.optString("animeAudio") == "dubbed") base.getString("subtitleLanguage") else "original"
-        return JSONObject(base.toString()).put("preferredAudioLanguage", saved ?: shared ?: default).put("animePlayback", true)
+        val audio = saved ?: shared ?: default
+        val order = listOf(audio) + LanguageLists.of(base).audio
+        return JSONObject(base.toString()).put("preferredAudioLanguage", audio)
+            .put("audioLanguages", org.json.JSONArray(order.distinct())).put("animePlayback", true)
     }
 
     fun synced(language: String) {
@@ -29,41 +32,25 @@ internal class AnimeAudio(context: Context, person: String, private val show: St
 
 /**
  * The player settings one Finder playback uses, from the Perfil de reprodução of whoever chose
- * the film (the designated chooser, #1859). Language codes are the player's (`pt-br`, `en`).
+ * the film (the designated chooser, #1859).
  *
  * [subtitlesOnlyWhenAudioDiffers] is the player's forced-subtitle mode: when the audio is in the
  * subtitle language, only forced subtitles show; otherwise the full ones do.
  */
 data class FinderPlaybackPlan(
-    val audioLanguage: String,
-    val fallbackAudioLanguage: String,
-    val subtitleLanguage: String,
+    /** Her languages in order, with "Só estes" (#3937). */
+    val lists: LanguageLists,
     val subtitlesOnlyWhenAudioDiffers: Boolean,
     /** The Aparência da legenda (#2057). */
     val appearance: SubtitleAppearance = SubtitleAppearance(),
-    /** Her other subtitle languages, in order (#2047): tried when none is in [subtitleLanguage]. */
-    val subtitleFallbacks: List<String> = emptyList(),
     val animeAudio: Boolean = false
 ) {
-    /** The player's second audio choice; none when it repeats the first. */
-    val secondaryAudioLanguage: String?
-        get() = fallbackAudioLanguage.takeIf { it != audioLanguage }
-
     companion object {
-        fun of(chooser: JSONObject): FinderPlaybackPlan {
-            return FinderPlaybackPlan(
-                audioLanguage = playerLanguage(chooser.getString("preferredAudioLanguage")),
-                fallbackAudioLanguage = playerLanguage(chooser.getString("fallbackAudioLanguage")),
-                subtitleLanguage = playerLanguage(chooser.getString("subtitleLanguage")),
-                subtitlesOnlyWhenAudioDiffers = chooser.getBoolean("subtitlesOnlyWhenAudioDiffers"),
-                appearance = SubtitleAppearance.of(chooser),
-                animeAudio = chooser.optBoolean("animePlayback"),
-                subtitleFallbacks = chooser.optJSONArray("subtitleFallbacks")
-                    ?.let { list -> List(list.length()) { playerLanguage(list.optString(it)) } }.orEmpty()
-            )
-        }
-
-        /** `pt-BR` is the player's `pt-br`; the other Finder codes are already its own. */
-        private fun playerLanguage(code: String) = code.trim().lowercase()
+        fun of(chooser: JSONObject) = FinderPlaybackPlan(
+            lists = LanguageLists.of(chooser),
+            subtitlesOnlyWhenAudioDiffers = chooser.getBoolean("subtitlesOnlyWhenAudioDiffers"),
+            appearance = SubtitleAppearance.of(chooser),
+            animeAudio = chooser.optBoolean("animePlayback"),
+        )
     }
 }

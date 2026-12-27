@@ -10,24 +10,15 @@ import { choicesLabel } from './player-choices'
 import { hold, turn } from './player-device.fixture'
 import { useWait } from './player-loading'
 import { Searching } from './player-loading-screen'
-import { useUpright } from './player-panel-shape'
 import { RefusedOverFilm } from './player-failure'
 import { profile, storyPlayer } from './player.fixture'
-import { StuckPlayer } from './stuck-player'
 
-// The small player of an upright phone (#3654): at the top of the page while it scrolls, with play, the two jumps, the
-// bar, mute, one button for the choices and full screen, the way back and the × (#3780). The page around it is `playback-layout.e2e.ts`'.
+// The small player of an upright phone (#3654): in its place in the page, which it scrolls with (#3941), with play, the
+// two jumps, the bar, mute, one button for the choices, full screen and the ×. The page around it is `playback-layout.e2e.ts`'.
 
 function Player(props: Omit<ComponentProps<typeof FinderPlayer>, 'wait'>) {
   const wait = useWait()
-  return (
-    <div style={{ minHeight: '200vh' }}>
-      <button type="button">Antes do player</button>
-      <StuckPlayer stuck={useUpright()}>
-        <FinderPlayer {...props} wait={wait} />
-      </StuckPlayer>
-    </div>
-  )
+  return <FinderPlayer {...props} wait={wait} />
 }
 
 function Search(props: Omit<ComponentProps<typeof Searching>, 'wait'>) {
@@ -83,7 +74,6 @@ export const Loading: Story = {
       'Procurando em outras fontes',
     )
     await expect(names(player(canvasElement))).toEqual([
-      'Voltar',
       'Fechar o player',
       'Cancelar',
       'Assistir em outro idioma',
@@ -107,7 +97,7 @@ export const Loading: Story = {
 }
 
 /** A change of source that failed, over the film with the most ways on it has
- * (#3777): whole in the narrowest phone's picture, clear of Voltar and the ×. */
+ * (#3777): whole in the narrowest phone's picture, clear of the ×. */
 export const RefusedSwitch: Story = {
   decorators: [
     (Story) => (
@@ -140,9 +130,6 @@ export const RefusedSwitch: Story = {
     const notice = box(said.closest('[data-refused]')!)
     await expect(notice.bottom).toBeLessThanOrEqual(
       box(player(canvasElement)).bottom,
-    )
-    await expect(notice.left).toBeGreaterThanOrEqual(
-      box(inside.getByRole('button', { name: 'Voltar' })).right,
     )
     await expect(notice.right).toBeLessThanOrEqual(
       box(inside.getByRole('button', { name: 'Fechar o player' })).left,
@@ -189,7 +176,7 @@ const slow = (width: number): Story => ({
       name: element.getAttribute('aria-label') ?? element.textContent,
       box: element.getBoundingClientRect(),
     }))
-    await expect(boxes).toHaveLength(9)
+    await expect(boxes).toHaveLength(8)
     const together = boxes.flatMap(({ name, box: a }, i) =>
       boxes
         .slice(i + 1)
@@ -203,7 +190,7 @@ const slow = (width: number): Story => ({
         .map((other) => [name, other.name]),
     )
     await expect(together).toEqual([])
-    const foot = boxes.slice(2, 7)
+    const foot = boxes.slice(1, 6)
     for (const { box } of foot) {
       await expect(box.bottom).toBeCloseTo(picture.bottom, 0)
       await expect(box.width).toBeGreaterThanOrEqual(44)
@@ -216,8 +203,7 @@ const slow = (width: number): Story => ({
 export const SlowSearch = slow(360)
 export const SlowSearchNarrowest = slow(320)
 
-/** Paused, with every control it has, at the top while the page scrolls. The
- * page makes room for it, and nothing in it moves. */
+/** Paused, with every control it has. */
 export const Paused: Story = {
   play: async ({ canvasElement }) => {
     const row = await controls(canvasElement)
@@ -230,19 +216,8 @@ export const Paused: Story = {
       'Retroceder 10 segundos',
       'Silenciar',
       'Tela cheia',
-      'Voltar',
     ])
     await expect(row).toHaveTextContent('T1E2 · Estação Norte')
-    const picture = player(canvasElement).getBoundingClientRect()
-    await expect(picture.width).toBe(document.documentElement.clientWidth)
-    await expect(picture.top).toBe(0)
-    const before = within(canvasElement).getByText('Antes do player')
-    before.scrollIntoView({ block: 'start' })
-    await expect(before.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      Math.floor(picture.bottom),
-    )
-    window.scrollTo({ top: 400, behavior: 'instant' })
-    await expect(player(canvasElement).getBoundingClientRect().top).toBe(0)
   },
 }
 

@@ -8,8 +8,8 @@ import {
 } from '../runtime/EngineError.ts'
 import { ownSignIn, type Run } from '../runtime/Run.ts'
 import { filmName, unknownToTrakt } from '../sessions/history.ts'
+import { field } from '../sources/json.ts'
 import {
-  field,
   type Transport,
   guardTraktSend,
   logServiceFailure,

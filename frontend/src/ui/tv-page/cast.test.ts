@@ -2,6 +2,7 @@
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
 import { liveController } from '@filmes/finder/live'
+import { remoteNow } from '@filmes/finder/remote-control'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
@@ -285,4 +286,33 @@ test('from the site: connects, plays, seeks, stops, and says when it is lost', a
   cast.resume()
   cast.end()
   expect(ended).toHaveBeenCalledTimes(2)
+})
+
+test('the site hears which title did not open, and why, and sends it again (#4174)', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
+  let there = false
+  const { cast, video } = chromecast({
+    resolver: () => (there ? { url: 'film', next: 1 } : 404),
+  })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => ({ title: 'O Farol' }),
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  const { type: _, code: __, named: ___, position: ____, ...film } = title
+  link.send({ type: 'title', ...film })
+  await settle()
+  const { failed } = remoteNow(link.state().screen, link.state().frame)
+  expect(failed).toEqual({ film: film.film, why: expect.any(String) })
+  there = true
+  link.send({ type: 'title', film: failed!.film, chooser: 'bruno' })
+  await settle()
+  expect(video.playing).toBe(true)
+  expect(remoteNow(link.state().screen, link.state().frame).failed).toBe(
+    undefined,
+  )
 })

@@ -64,7 +64,7 @@ class SubtitlesTest {
         val host = FileHost(file(300_000))
     }
 
-    private val plan = FinderPlaybackPlan("en", "en", "pt-br", true)
+    private val plan = FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = listOf("pt-br")), true)
 
     @Test fun animeFollowsTheVoiceAndKeepsAnExceptionForOneShow() {
         val profile = JSONObject("""{"preferredAudioLanguage":"es","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",

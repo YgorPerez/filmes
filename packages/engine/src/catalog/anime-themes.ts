@@ -3,11 +3,9 @@
 import { Effect, Result } from 'effect'
 import { Run } from '../runtime/Run.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
+import { field, jsonText, list } from '../sources/json.ts'
 import {
   failureKind,
-  field,
-  jsonText,
-  list,
   postJson,
   SourceFailure,
   Transport,

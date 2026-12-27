@@ -196,6 +196,7 @@ class PlaybackRecoveryTest {
                 from = case.optInt("from"),
                 tried = case.optInt("tried"),
                 others = case.optBoolean("others"),
+                onlyHers = case.optBoolean("onlyHers"),
             )
             val actions = case.getJSONArray("actions")
             assertEquals("case $i", case.getString("kind"), found.kind)

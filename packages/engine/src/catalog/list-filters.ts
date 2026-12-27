@@ -1,4 +1,5 @@
 import type { DiscoveryIndex } from './anime-discovery.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { num, text, numOrNull, LINK_PREDICATE } from '../sqlite/row.ts'
 import { originNames, readOrigins } from './origins.ts'
 import {
@@ -43,16 +44,13 @@ import {
 import { resolvePerson } from '../people/people.ts'
 import { cachedRead, Run } from '../runtime/Run.ts'
 import { SEARCH_MIN_LENGTH, SEARCH_LIMIT } from './search.ts'
-import {
-  ON_DEMAND_CONCURRENCY,
-  sameServiceIds,
-  type WatchProviders,
-} from '../sources/Source.ts'
+import { sameServiceIds, type WatchProviders } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
 import { ANIME_SQL } from './title-kind.ts'
 import {
   PERSON_PREDICATES,
+  PERSON_ROLES,
   moodMembership,
   tagMembership,
 } from '../recommendation/constraints/filters.ts'
@@ -1384,12 +1382,12 @@ interface ClauseOptions {
   /** The titles TMDB lists now for each studio only it has (#3820). */
   readonly studioTitles?: ReadonlyMap<string, ReadonlyArray<string>>
   readonly discovery?: DiscoveryIndex | null
-  /** The titles on the page of each person (#4134). Explorar's; a Sessão "com
-   * fulano" has its own read. */
+  /** The titles on the page of each person (#4134). Explorar's; without it, as
+   * in a Sessão, she has her titles in `PERSON_ROLES`. */
   readonly personTitles?: ReadonlyMap<string, ReadonlyArray<string>>
-  /** A studio of the Catálogo also has the titles TMDB credits it on, as on
-   * its page (#4128, #4149); with false, `arestas` alone. */
-  readonly studioCredits?: boolean
+  /** A studio or a person of the Catálogo also has the titles TMDB credits it
+   * on (#4128, #4149, #4227); with false, `arestas` alone. */
+  readonly credits?: boolean
 }
 
 const either = (one: Clause, other: Clause): Clause => ({
@@ -1410,7 +1408,7 @@ const fieldClause = (
     studioTitles,
     discovery,
     personTitles,
-    studioCredits,
+    credits,
   }: Required<ClauseOptions>,
 ): Effect.Effect<Clause, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
@@ -1515,9 +1513,15 @@ const fieldClause = (
           CREDIT_ROLES[field],
           studioTitles,
         )
-        if (field !== 'studios' || !studioCredits) return named
+        if (field !== 'studios' || !credits) return named
         const studios = yield* entitiesOf(db, values.map(String))
-        return yield* orCredited(db, [...new Set(studios.values())], named)
+        return yield* orCredited(
+          db,
+          'company',
+          [...new Set(studios.values())],
+          named,
+          [CREDIT_ROLES.studios],
+        )
       }
       case 'people': {
         const roles =
@@ -1530,9 +1534,16 @@ const fieldClause = (
           params: [...items, ...roles],
         }))
         const onPages = ids.flatMap((id) => personTitles.get(id) ?? [])
-        return onPages.length === 0
-          ? named
-          : either(named, filmsClause(onPages))
+        if (onPages.length > 0) return either(named, filmsClause(onPages))
+        if (!credits) return named
+        const people = yield* entitiesOf(db, ids)
+        return yield* orCredited(
+          db,
+          'person',
+          [...new Set(people.values())],
+          named,
+          PERSON_ROLES,
+        )
       }
     }
   })
@@ -1605,7 +1616,7 @@ export const listFilterClauses = (
     awardStatus = 'won',
     kind = 'film',
     studioTitles = new Map(),
-    studioCredits = true,
+    credits = true,
   }: ClauseOptions = {},
 ): Effect.Effect<
   {
@@ -1624,7 +1635,7 @@ export const listFilterClauses = (
       studioTitles,
       discovery,
       personTitles,
-      studioCredits,
+      credits,
     }
     const clauses: Clause[] = [
       ...yearClause(filters.include, today),

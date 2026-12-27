@@ -17,6 +17,9 @@ import {
   type ServerResponse,
 } from 'node:http'
 
+/** Read once: `finder-fixture.ts` gives `PORT` to the app after this one. */
+const PORT = Number(process.env.PORT ?? 4513)
+
 type Grant = { email: string; challenge: string }
 
 const grants = new Map<string, Grant>()
@@ -146,7 +149,7 @@ function openSubtitles(path: string): Reply {
   if (file) return file
   const hash = /videoHash=([0-9a-f]{16})/.exec(path)?.[1]
   if (!path.includes('/movie/tt9000105')) return json(200, { subtitles: [] })
-  const origin = `http://localhost:${process.env.PORT ?? 4513}/opensubtitles-v3/file/`
+  const origin = `http://localhost:${PORT}/opensubtitles-v3/file/`
   if (
     ['/dialogue.webm', '/dialogue-surround.mkv'].some(
       (clip) => clipHash(clip) === hash,
@@ -502,4 +505,4 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 
 export const google = createServer(
   (request, response) => void handle(request, response),
-).listen(Number(process.env.PORT ?? 4513), 'localhost')
+).listen(PORT, 'localhost')

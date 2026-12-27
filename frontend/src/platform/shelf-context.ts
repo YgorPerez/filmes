@@ -50,7 +50,13 @@ export async function homeRows<Row extends ShelfRow, Film>(
     titleCards(engine, person, [...films.values()]),
   ])
   const byId = new Map(cards.map((card) => [card.id, card]))
-  warmShelves(engine, person, rows, byId)
+  // What has just opened, or not yet, seldom has a source to play (#4087).
+  warmShelves(
+    engine,
+    person,
+    rows.filter((row) => row.slug !== 'estreias'),
+    byId,
+  )
   return {
     invite: context.invite,
     shelves: rows.map(({ films, ...row }) => ({

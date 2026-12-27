@@ -8,14 +8,13 @@ import {
   ENGINE_AUTHOR,
   makeEngine,
   rebuild,
-  releases,
   searchCatalog,
   type Vars,
 } from '../src/index.ts'
 import { engineUsersDb, onSqlite, useFixture, type Fixture } from './fixture.ts'
-import { OFFLINE, RECORDED } from './sources/support.ts'
+import { OFFLINE, RECORDED, releasesOfTheDay } from './sources/support.ts'
 
-// A Filme acrescentado keeps its credits and its Brazilian rating with its
+// A Título acrescentado keeps its credits and its Brazilian rating with its
 // entry on the list (#3808): `db:publish --build` has no TMDB key and a cache
 // that never saw the film.
 
@@ -67,7 +66,7 @@ const withoutKeptExtras = async (fixture: Fixture) => {
 
 test('a rebuild with no TMDB key keeps the credits and the rating, with the same Fatos', async () => {
   const fixture = useFixture()
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   const joined = await facts(fixture)
   expect(joined).toEqual([
     ['credit', expect.any(String), LIA.name, '2026-11-20'],
@@ -92,7 +91,7 @@ test('a rebuild with no TMDB key keeps the credits and the rating, with the same
 
 test('a film added before its extras were kept has them once the engine is up', async () => {
   const fixture = useFixture()
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   const joined = await facts(fixture)
   await withoutKeptExtras(fixture)
   // What a rebuild made of it: a title with no credits and no rating.
@@ -124,7 +123,7 @@ test('a film added before its extras were kept has them once the engine is up', 
 
 test('a database published without them gets them back from the list, with no TMDB', async () => {
   const fixture = useFixture()
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   const joined = await facts(fixture)
   const db = new DatabaseSync(fixture.database)
   for (const table of ['creditos_tmdb', 'faixas_etarias', 'classificacoes'])
@@ -135,24 +134,25 @@ test('a database published without them gets them back from the list, with no TM
 })
 
 test.skipIf(!onSqlite)(
-  'an older users.sqlite takes the column and keeps every film on its list',
+  'an older users.sqlite takes the columns and keeps every film on its list',
   async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const before = await fixture.ok(listed)
     const db = new DatabaseSync(engineUsersDb(fixture))
     const version = Number(
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
     // The Pedidos da Chave do Finder (#4022) and the proven kinds of TV (#4028)
-    // came after it, and the kind of a title added (#4185).
+    // came after it, along with the title kind (#4082) and episodes (#4083).
     db.exec('DROP TABLE platform_key_requests; DROP TABLE proven_tv_kinds')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN extras')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN kind')
+    db.exec('ALTER TABLE catalog_additions DROP COLUMN episodes')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 3,
+      version - 4,
     )
-    db.exec(`PRAGMA user_version = ${version - 4}`)
+    db.exec(`PRAGMA user_version = ${version - 5}`)
     const tables = () =>
       db
         .prepare(
@@ -169,7 +169,14 @@ test.skipIf(!onSqlite)(
 
     const after = await fixture.ok(listed, OFFLINE)
 
-    expect(after).toEqual(before.map((film) => ({ ...film, extras: null })))
+    expect(after).toEqual(
+      before.map((film) => ({
+        ...film,
+        kind: 'film',
+        extras: null,
+        episodes: null,
+      })),
+    )
     expect(tables()).toEqual(expect.arrayContaining(rows))
     expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(
       version,
@@ -178,9 +185,49 @@ test.skipIf(!onSqlite)(
   },
 )
 
+test.skipIf(!onSqlite)(
+  'a users.sqlite already at the version before the shows gains their kind and Episódios',
+  async () => {
+    const fixture = useFixture()
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
+    const before = await fixture.ok(listed)
+    const db = new DatabaseSync(engineUsersDb(fixture))
+    const version = Number(
+      db.prepare('PRAGMA user_version').get()?.['user_version'],
+    )
+    const last = () =>
+      db
+        .prepare(
+          'SELECT version FROM schema_migrations WHERE version > ? ORDER BY version',
+        )
+        .all(version - 2)
+        .map((row) => Number(row['version']))
+    // What `master` left: the Pedidos da Chave do Finder and the proven kinds
+    // of TV applied, and no word of a show.
+    db.exec('ALTER TABLE catalog_additions DROP COLUMN kind')
+    db.exec('ALTER TABLE catalog_additions DROP COLUMN episodes')
+    db.prepare('DELETE FROM schema_migrations WHERE version > ?').run(
+      version - 2,
+    )
+    db.exec(`PRAGMA user_version = ${version - 2}`)
+    db.exec("INSERT INTO proven_tv_kinds VALUES ('tizen', '2026-11-20')")
+
+    const after = await fixture.ok(listed, OFFLINE)
+
+    expect(after).toEqual(
+      before.map((film) => ({ ...film, kind: 'film', episodes: null })),
+    )
+    expect(last()).toEqual([version - 1, version])
+    expect(db.prepare('SELECT kind FROM proven_tv_kinds').all()).toEqual([
+      { kind: 'tizen' },
+    ])
+    db.close()
+  },
+)
+
 test('an entry already on the list never loses the extras it keeps', async () => {
   const fixture = useFixture()
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   const before = await fixture.ok(listed)
 
   await fixture.ok(

@@ -1,59 +1,37 @@
 {
-  "texts": [
+  "clocks": [
     {
-      "from": 937000,
-      "to": 923000,
-      "text": "15:23 (−0:14)"
+      "ms": 0,
+      "text": "0:00"
     },
     {
-      "from": 937000,
-      "to": 951000,
-      "text": "15:51 (+0:14)"
+      "ms": 5000,
+      "text": "0:05"
     },
     {
-      "from": 937000,
-      "to": 937000,
+      "ms": 65000,
+      "text": "1:05"
+    },
+    {
+      "ms": 937900,
       "text": "15:37"
     },
     {
-      "from": 937900,
-      "to": 937100,
-      "text": "15:37"
+      "ms": 3599999,
+      "text": "59:59"
     },
     {
-      "from": 937900,
-      "to": 923100,
-      "text": "15:23 (−0:14)"
+      "ms": 3605000,
+      "text": "1:00:05"
     },
     {
-      "from": 937100,
-      "to": 922900,
-      "text": "15:22 (−0:15)"
-    },
-    {
-      "from": 0,
-      "to": 5000,
-      "text": "0:05 (+0:05)"
-    },
-    {
-      "from": 65000,
-      "to": 0,
-      "text": "0:00 (−1:05)"
-    },
-    {
-      "from": 3590000,
-      "to": 3605000,
-      "text": "1:00:05 (+0:15)"
-    },
-    {
-      "from": 7384000,
-      "to": 61000,
-      "text": "1:01 (−2:02:03)"
+      "ms": 7384000,
+      "text": "2:03:04"
     }
   ],
-  "drags": [
+  "precise": [
     {
-      "name": "she takes the thumb, moves 6 and lets go: it stays",
+      "name": "she takes the thumb and moves 5: it follows the finger",
       "steps": [
         {
           "distance": 0,
@@ -66,14 +44,14 @@
           "thumb": "click"
         },
         {
-          "distance": 6,
-          "moved": 6,
-          "thumb": "held"
+          "distance": 5,
+          "moved": 5,
+          "thumb": "follows"
         }
       ]
     },
     {
-      "name": "she takes the thumb and leaves: past 16 it follows the finger",
+      "name": "she takes the thumb and moves 4: it stays, and past 4 it follows",
       "steps": [
         {
           "distance": 0,
@@ -81,29 +59,24 @@
           "thumb": "click"
         },
         {
-          "distance": -9,
-          "moved": 9,
+          "distance": 4,
+          "moved": 4,
           "thumb": "held"
         },
         {
-          "distance": -16,
-          "moved": 16,
+          "distance": -4,
+          "moved": 4,
           "thumb": "held"
         },
         {
-          "distance": -17,
-          "moved": 17,
-          "thumb": "follows"
-        },
-        {
-          "distance": -40,
-          "moved": 40,
+          "distance": -5,
+          "moved": 5,
           "thumb": "follows"
         }
       ]
     },
     {
-      "name": "away from the mark and back: it holds at 8, buzzes once and lets go past 16",
+      "name": "away from the mark and back: it holds at 2, buzzes once and lets go past 4",
       "steps": [
         {
           "distance": 0,
@@ -116,13 +89,13 @@
           "thumb": "follows"
         },
         {
-          "distance": -9,
-          "moved": 9,
+          "distance": -3,
+          "moved": 3,
           "thumb": "follows"
         },
         {
-          "distance": -8,
-          "moved": 8,
+          "distance": -2,
+          "moved": 2,
           "thumb": "back"
         },
         {
@@ -131,48 +104,18 @@
           "thumb": "held"
         },
         {
-          "distance": 12,
-          "moved": 12,
+          "distance": 4,
+          "moved": 4,
           "thumb": "held"
         },
         {
-          "distance": 16,
-          "moved": 16,
-          "thumb": "held"
-        },
-        {
-          "distance": 17,
-          "moved": 17,
+          "distance": 5,
+          "moved": 5,
           "thumb": "follows"
         },
         {
-          "distance": 8,
-          "moved": 8,
-          "thumb": "back"
-        }
-      ]
-    },
-    {
-      "name": "from far away to the mark",
-      "steps": [
-        {
-          "distance": 120,
-          "moved": 0,
-          "thumb": "click"
-        },
-        {
-          "distance": 60,
-          "moved": 60,
-          "thumb": "follows"
-        },
-        {
-          "distance": 9,
-          "moved": 111,
-          "thumb": "follows"
-        },
-        {
-          "distance": 7,
-          "moved": 113,
+          "distance": 2,
+          "moved": 2,
           "thumb": "back"
         }
       ]
@@ -189,31 +132,6 @@
           "distance": 50,
           "moved": 100,
           "thumb": "follows"
-        }
-      ]
-    },
-    {
-      "name": "from beside the mark, it follows the finger until 8",
-      "steps": [
-        {
-          "distance": 12,
-          "moved": 0,
-          "thumb": "click"
-        },
-        {
-          "distance": 18,
-          "moved": 6,
-          "thumb": "follows"
-        },
-        {
-          "distance": 10,
-          "moved": 2,
-          "thumb": "follows"
-        },
-        {
-          "distance": 8,
-          "moved": 4,
-          "thumb": "back"
         }
       ]
     },
@@ -241,12 +159,12 @@
       "name": "a tap beside the mark, with a finger that shakes",
       "steps": [
         {
-          "distance": 10,
+          "distance": 5,
           "moved": 0,
           "thumb": "click"
         },
         {
-          "distance": 7,
+          "distance": 2,
           "moved": 3,
           "thumb": "click"
         }
@@ -264,6 +182,262 @@
           "distance": 1,
           "moved": 30,
           "thumb": "held"
+        }
+      ]
+    },
+    {
+      "name": "the finger goes up 40: from there, 4 along the bar are one second",
+      "second": 0.05,
+      "steps": [
+        {
+          "distance": 0,
+          "moved": 0,
+          "up": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 50,
+          "moved": 50,
+          "up": 0,
+          "thumb": "follows"
+        },
+        {
+          "distance": 50,
+          "moved": 63,
+          "up": 39,
+          "thumb": "follows"
+        },
+        {
+          "distance": 50,
+          "moved": 64,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 1000
+        },
+        {
+          "distance": 54,
+          "moved": 67,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 1001
+        },
+        {
+          "distance": 62,
+          "moved": 74,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 1003
+        },
+        {
+          "distance": 42,
+          "moved": 58,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 998
+        }
+      ]
+    },
+    {
+      "name": "up from the mark: no hold, a second away it goes, and back at the mark it buzzes",
+      "second": 0.05,
+      "steps": [
+        {
+          "distance": 0,
+          "moved": 0,
+          "up": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 1,
+          "moved": 40,
+          "up": 40,
+          "thumb": "held",
+          "seconds": 0
+        },
+        {
+          "distance": 4,
+          "moved": 40,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 1
+        },
+        {
+          "distance": 5,
+          "moved": 40,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 1
+        },
+        {
+          "distance": 1,
+          "moved": 40,
+          "up": 40,
+          "thumb": "back",
+          "seconds": 0
+        },
+        {
+          "distance": -3,
+          "moved": 40,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": -1
+        }
+      ]
+    },
+    {
+      "name": "to the mark second by second, far from it on the screen",
+      "second": 2,
+      "steps": [
+        {
+          "distance": 0,
+          "moved": 0,
+          "up": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 6,
+          "moved": 6,
+          "up": 0,
+          "thumb": "follows"
+        },
+        {
+          "distance": 6,
+          "moved": 40,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 3
+        },
+        {
+          "distance": -2,
+          "moved": 40,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 1
+        },
+        {
+          "distance": -6,
+          "moved": 40,
+          "up": 40,
+          "thumb": "back",
+          "seconds": 0
+        },
+        {
+          "distance": -10,
+          "moved": 41,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": -1
+        }
+      ]
+    },
+    {
+      "name": "the finger comes down below 24: the thumb is under it again",
+      "second": 0.05,
+      "steps": [
+        {
+          "distance": 100,
+          "moved": 0,
+          "up": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 100,
+          "moved": 40,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 2000
+        },
+        {
+          "distance": 120,
+          "moved": 30,
+          "up": 24,
+          "thumb": "slow",
+          "seconds": 2005
+        },
+        {
+          "distance": 120,
+          "moved": 30,
+          "up": 23,
+          "thumb": "follows"
+        },
+        {
+          "distance": 120,
+          "moved": 44,
+          "up": 39,
+          "thumb": "follows"
+        },
+        {
+          "distance": 120,
+          "moved": 45,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 2400
+        }
+      ]
+    },
+    {
+      "name": "past the end of the bar the seconds go on",
+      "second": 0.05,
+      "steps": [
+        {
+          "distance": 300,
+          "moved": 0,
+          "up": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 300,
+          "moved": 50,
+          "up": 50,
+          "thumb": "slow",
+          "seconds": 6000
+        },
+        {
+          "distance": 300,
+          "moved": 64,
+          "up": 50,
+          "thumb": "slow",
+          "along": 340,
+          "seconds": 6010
+        }
+      ]
+    },
+    {
+      "name": "a short film, where a second is longer than 4 on the bar, goes at its own pace",
+      "second": 10,
+      "steps": [
+        {
+          "distance": 0,
+          "moved": 0,
+          "up": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 20,
+          "moved": 20,
+          "up": 0,
+          "thumb": "follows"
+        },
+        {
+          "distance": 20,
+          "moved": 45,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 2
+        },
+        {
+          "distance": 29,
+          "moved": 49,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 3
+        },
+        {
+          "distance": 40,
+          "moved": 57,
+          "up": 40,
+          "thumb": "slow",
+          "seconds": 4
         }
       ]
     }

@@ -24,7 +24,7 @@ import {
   RELEASE_MIN_PREDICTED,
   RELEASES_AFTER,
   RELEASES_BEFORE,
-  TMDB_GENRES,
+  RELEASE_GENRES,
   sagaFilms,
   SEARCH_KINDS,
   SEARCH_LIMIT,
@@ -467,19 +467,32 @@ export const releasesTool = defineTool({
     openWorldHint: true,
   },
   description:
-    `Os Lançamentos no Brasil: o que está nos cinemas e o que estreia logo, do TMDB, de ${RELEASES_BEFORE} dias antes ` +
-    `de hoje a ${RELEASES_AFTER} dias depois. Quando o TMDB informa o ID do IMDb, o filme entra no Catálogo e o ` +
-    '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId, filmId, ' +
-    'title, originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 mais populares, ' +
-    'senão a da lista), kind, poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
-    'filmes do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +
-    'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Filme sem `filmId` vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
-    'com o aviso em `warnings`. Os filtros se somam; com onWatchlist, seen ou minPredicted, os filmes sem `filmId` ' +
+    `Os Lançamentos no Brasil: os filmes que estão nos cinemas ou estreiam logo e as séries cuja primeira temporada, ou uma temporada nova, acabou de estrear ou estreia logo, do TMDB, de ${RELEASES_BEFORE} dias antes ` +
+    `de hoje a ${RELEASES_AFTER} dias depois. Sem \`kinds\`, vêm filmes e séries juntos; para só filmes, use \`kinds: {include: ["film"]}\`. ` +
+    'As temporadas novas são as das séries mais procuradas e as das que a Pessoa de `viewer` acompanha, já terminou ou tem na watchlist; estas só ela recebe. ' +
+    'Quando o TMDB informa o ID do IMDb, o título entra no Catálogo e o ' +
+    '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId (o número do TMDB, que só vale junto com o `kind`), filmId, ' +
+    'kind (film, show ou season, uma temporada nova, que entra com as séries em `kinds`), season (o número da temporada, só com kind season; o título, o tmdbId e o filmId são os da série), anime (true só no anime), where (cinema para um filme; para uma série, o serviço {id, name, logo} que a tem no Brasil, ou null quando o TMDB não diz), ' +
+    'title, originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 filmes mais populares, ' +
+    'senão a da lista; a de uma série é a do TMDB, que não a tem por país), poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
+    'títulos do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +
+    'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Título sem `filmId` vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
+    'com o aviso em `warnings`. Os filtros se somam; com onWatchlist, seen ou minPredicted, os títulos sem `filmId` ' +
     'saem e `outside` diz quantos. `genres` da resposta são os gêneros da janela, para o filtro.',
   input: z.object({
     viewer: personName(
       'de quem é a Nota prevista; sem isto, de quem está logado',
     ).optional(),
+    kinds: z
+      .object({
+        include: z.array(z.enum(FILTER_KINDS)).optional(),
+        exclude: z.array(z.enum(FILTER_KINDS)).optional(),
+      })
+      .optional()
+      .describe(
+        'os tipos: film, show e anime (que também é filme ou série). Vêm os de qualquer tipo em include (sem ele, todos), menos os de exclude: ' +
+          'séries sem anime é {include: ["show"], exclude: ["anime"]}',
+      ),
     from: day('a partir desta data, dentro da janela'),
     to: day('até esta data, dentro da janela'),
     sort: z
@@ -490,19 +503,19 @@ export const releasesTool = defineTool({
           'predicted, a maior nota segura (a Nota prevista descontada a dúvida) primeiro',
       ),
     genres: z
-      .array(z.enum(Object.values(TMDB_GENRES) as [string, ...string[]]))
+      .array(z.enum(RELEASE_GENRES as [string, ...string[]]))
       .optional()
-      .describe('gêneros do TMDB: o filme de qualquer um deles'),
+      .describe('gêneros do TMDB: o título de qualquer um deles'),
     where: z
       .array(z.union([z.literal('cinema'), z.number().int().positive()]))
       .optional()
       .describe(
-        'onde assistir: cinema (já estreou) ou o id de um serviço do TMDB que o tem por assinatura ou grátis; qualquer um',
+        'onde assistir: cinema (o filme que já estreou) ou o id de um serviço do TMDB que o tem por assinatura ou grátis; qualquer um',
       ),
     onWatchlist: z
       .boolean()
       .optional()
-      .describe('true: só os filmes da Watchlist dela que ela não viu'),
+      .describe('true: só os títulos da Watchlist dela que ela não viu'),
     seen: z
       .enum(['seen', 'unseen'])
       .optional()

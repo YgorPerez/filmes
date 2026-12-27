@@ -116,9 +116,19 @@ const notas = (fixture: Fixture, id: string) =>
   )
 
 /** The page, the search and her Nota of a title. */
-const shown = async (fixture: Fixture, id: string, title: string) => {
-  const page = await fixture.ok(filmPage({ id, viewer: 'bruno' }), OFFLINE)
-  const found = await fixture.ok(searchCatalog({ query: title }))
+const shown = async (
+  fixture: Fixture,
+  id: string,
+  title: string,
+  database = fixture.database,
+) => {
+  const page = await fixture.ok(filmPage({ id, viewer: 'bruno' }), {
+    ...OFFLINE,
+    FILMES_BANCO: database,
+  })
+  const found = await fixture.ok(searchCatalog({ query: title }), {
+    FILMES_BANCO: database,
+  })
   return {
     page: [page.kind, page.title, page.year, page.viewer?.rating?.value],
     search: [...found.films, ...found.shows].map((film) => film.id),
@@ -211,12 +221,21 @@ describe('an imported title joins the Catálogo', () => {
     await fixture.ok(ratings(OVA, SHOW), vars)
 
     for (const source of [vars, OFFLINE]) {
-      await fixture.ok(rebuild, source)
-      expect(await shown(fixture, OVA, 'farol de papel')).toMatchObject({
+      // Build into a fresh file: Windows can still hold the previous SQLite WAL open.
+      const database = join(
+        fixture.root,
+        source === vars ? 'online.sqlite' : 'offline.sqlite',
+      )
+      await fixture.ok(rebuild, { ...source, FILMES_BANCO: database })
+      expect(
+        await shown(fixture, OVA, 'farol de papel', database),
+      ).toMatchObject({
         page: ['film', 'Farol de Papel', 1998, 8],
         search: [OVA],
       })
-      expect(await shown(fixture, SHOW, 'glass streets')).toMatchObject({
+      expect(
+        await shown(fixture, SHOW, 'glass streets', database),
+      ).toMatchObject({
         page: ['show', 'Ruas de Vidro', 2009, 8],
         search: [SHOW],
       })
@@ -238,11 +257,14 @@ describe('an imported title joins the Catálogo', () => {
     )
     await fixture.ok(ratings(OVA, SHOW, RATED), vars)
 
-    const seen = () =>
-      fixture.ok(tvTitles(deviceToken, 'teo', [OVA, SHOW, RATED]))
+    const seen = (database = fixture.database) =>
+      fixture.ok(tvTitles(deviceToken, 'teo', [OVA, SHOW, RATED]), {
+        FILMES_BANCO: database,
+      })
     expect(await seen()).toEqual([RATED])
-    await fixture.ok(rebuild, OFFLINE)
-    expect(await seen()).toEqual([RATED])
+    const database = join(fixture.root, 'offline.sqlite')
+    await fixture.ok(rebuild, { ...OFFLINE, FILMES_BANCO: database })
+    expect(await seen(database)).toEqual([RATED])
   })
 
   test('the preview of the file counts them and adds nothing', async () => {

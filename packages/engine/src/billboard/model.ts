@@ -1,4 +1,5 @@
 import type { LinkDetail } from '../evidence/link-group.ts'
+import type { ReasonDetail } from '../evidence/reasons.ts'
 import type { Strength } from '../evidence/ruler.ts'
 import type { ChildRating } from '../recommendation/constraints/filters.ts'
 import type { Panel, PanelSlider } from '../recommendation/programs.ts'
@@ -18,7 +19,7 @@ import type { BillboardRemoved } from './wording.ts'
 //
 // Every text the page shows comes from here: the reading of the request at the top, the line of what left the
 // previous version and why, each film's header and, in "Por que cada um vai gostar", the strongest Evidence of each
-// Presente. Presentes with the same Evidence share a line; who has no Fato is on a line of her own, with no Força.
+// Presente. Presentes with the same Evidence share a line; who has no Fato is on a line of her own.
 //
 // The Evidence comes from the Session's body. The header (genres, rating, poster, Portuguese title, synopsis) is
 // rebuilt from the database and the TMDB, which answers from the cache; so is the trailer (#289), a YouTube link
@@ -111,7 +112,9 @@ export interface BillboardEarlier {
 export interface BillboardLine {
   /** The Presentes (slugs) whose strongest Evidence it is. */
   readonly people: ReadonlyArray<string>
-  readonly strength: Strength
+  /** The Força, only when `installedApp` asks for it: no other answer has
+   * it (#3829). */
+  readonly strength?: Strength
   readonly text: string
   readonly source: string | null
   /** It weighs against the film, as a Já visto does (#272): the Cartaz
@@ -120,6 +123,26 @@ export interface BillboardLine {
   /** The Evidências of one elo, when the line groups them (#1535): "ver de
    * onde vem", each with its Fonte. */
   readonly details?: ReadonlyArray<LinkDetail>
+}
+
+/** One of a Presente's reasons (#3826), a whole sentence: to her when she
+ * looks, else to go under her name. */
+export interface BillboardReason {
+  readonly text: string
+  readonly against: boolean
+  /** How much it counts for the film, always positive. */
+  readonly weight: number
+  /** Null when it joins several Evidências: each has its own. */
+  readonly source: string | null
+  readonly details: ReadonlyArray<ReasonDetail>
+}
+
+/** A Presente's reasons on a film, with nobody else's numbers. */
+export interface BillboardReasons {
+  readonly person: string
+  /** The one through the film's Motivo first, since the section's title says
+   * it, then the one that counts most. */
+  readonly reasons: ReadonlyArray<BillboardReason>
 }
 
 /** A Presente's Nota prevista [predicted rating] of a film (#174), as the
@@ -202,10 +225,10 @@ export interface BillboardFilm {
   readonly show?: string
   /** Only on an anime (#3188), a film or a Série de TV. */
   readonly anime?: true
-  /** The major awards and nominations saved with the version. */
+  /** The awards and nominations saved with a version from before #4017. */
   readonly awards?: ReadonlyArray<string>
-  /** The curated lists saved with the version: "na Criterion Collection",
-   * "na competição de Cannes" (#411). */
+  /** The curated lists saved with a version from before #3823: "na
+   * Criterion Collection", "na competição de Cannes" (#411). */
   readonly curatedLists?: ReadonlyArray<string>
   /** The critics' score saved with the version: "93% no Rotten
    * Tomatoes". */
@@ -229,9 +252,21 @@ export interface BillboardFilm {
   readonly synopsis: string | null
   /** "en" when the synopsis is the English overview; absent in pt-BR. */
   readonly synopsisLanguage?: 'en'
+  /** Each Presente's reasons (#3826), in the Presentes' order; who has none
+   * is left out. Absent in a Session from before them, which shows `lines`. */
+  readonly reasons?: ReadonlyArray<BillboardReasons>
   /** The strongest Evidence of each Presente with a Fato, the strongest
    * lines first. */
   readonly lines: ReadonlyArray<BillboardLine>
+  /** Of `lines`, the place of the one a row shows (#2957): the strongest
+   * for the film, its own before one that every film beside it has, and one
+   * against it only when there is no other. Absent without lines. */
+  readonly rowLine?: {
+    /** Beside the films of its section, as the site lists them. */
+    readonly section: number
+    /** Beside every film of the list, as the app does. */
+    readonly list: number
+  }
   /** The Presentes with no Fato about it, in order. */
   readonly withoutFact: ReadonlyArray<string>
   /** The Presentes the engine knows saw it (a Já visto), in order: the
@@ -373,6 +408,8 @@ export interface BillboardRequestInput {
    * film, in the Session's order; absent, everyone's (#377). The group
    * swipe shows a Presente only her own. */
   readonly viewers?: ReadonlyArray<string>
+  /** Each line's `strength` too, for the installed apps that draw it. */
+  readonly installedApp?: boolean
 }
 
 /** `cartaz`: the model, how many films it has and the warnings. */

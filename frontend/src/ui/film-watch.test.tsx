@@ -1247,10 +1247,7 @@ it.each([4, 5])(
     })
     const { result } = renderHook(() => usePlayer(film, () => {}))
     await act(() => result.current.play(0))
-    await act(() => result.current.chooseSource(chosen, 'fr', 'only'))
-    expect(attempts).toEqual([chosen])
-    expect(result.current.audioResults).toEqual({ [chosen]: 'missing' })
-    await act(() => result.current.chooseSource(chosen, 'fr', 'others'))
+    await act(() => result.current.chooseSource(chosen, 'fr'))
     expect(attempts).toEqual([chosen, 3])
     expect(result.current.audioResults).toEqual({
       3: 'missing',
@@ -1345,7 +1342,7 @@ it.each(['browser', 'vlc'])(
     }
     expect(result.current.source?.sources).toEqual([1, 4])
     await act(async () => {
-      void result.current.chooseSource(4, 'de', 'only')
+      void result.current.chooseSource(4, 'de')
     })
     await act(async () =>
       result.current.replacement?.check(document.createElement('video')),

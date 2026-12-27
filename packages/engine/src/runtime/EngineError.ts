@@ -307,8 +307,7 @@ const Weights = Schema.Struct({
     floor: Weight,
   }),
   path: Schema.Struct({
-    /** By content predicate (`director`, `writer`, `series`, `cast`,
-     * `genre`, `cinematography`, `producer`, `creator`), in file order. A predicate outside it is not a path. */
+    /** By content predicate (`series`, `cast`), in file order. A predicate outside it is not a path (#3823). */
     weight: Schema.Record(Schema.String, Weight),
   }),
   /** The cut points of the Nota ruler (#172): a Nota at or above a cut's
@@ -331,6 +330,9 @@ const Weights = Schema.Struct({
     same_link_weight: Weight,
   }),
   catalog: Schema.Struct({ min_votes: Count, min_imdb_rating: Weight }),
+  /** The show premieres that join the Catálogo with no service in Brazil
+   * (#4082): the first `popular` of the window. */
+  show_premieres: Schema.Struct({ popular: Count }),
   recommendation: Schema.Struct({ size: Count }),
   satisfaction: Schema.Struct({ factor: Weight, window: Count }),
   neighbors: Schema.Struct({
@@ -440,12 +442,6 @@ const Weights = Schema.Struct({
     min_removal: Weight,
   }),
   imdb_rating: Schema.Struct({ weight: Weight }),
-  awards: Schema.Struct({
-    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
-  }),
-  curated_lists: Schema.Struct({
-    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
-  }),
   critics: Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
@@ -482,6 +478,7 @@ const Weights = Schema.Struct({
     genome_tags_considered: Count,
     movielens_tags: Count,
     order_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    country_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
     plot_embedding_min_cosine: Weight.check(
       Schema.isBetween({ minimum: 0, maximum: 1 }),
     ),
@@ -541,8 +538,9 @@ export type SeedRankingWeights = Pick<
 //     FILMES_CACHE       the on-demand sources' cache         [paths] cache
 //     FILMES_GRAVACOES   recorded source answers, not the net [paths] recordings
 //     FILMES_AVALIACOES  `avaliar`'s reports                  [paths] evaluations
-//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE  the on-demand
-//                        sources' API keys (environment only, never local.toml)
+//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE
+//     FILMES_GUARDIAN_CHAVE  the on-demand sources' API keys (environment
+//                        only, never local.toml)
 //     FILMES_DEBRID_CHAVE the encryption key for Casa debrid credentials
 //     FILMES_DATA_REMOTE   where `DataStore` pushes filmes-dados (a git URL)
 //     FILMES_DATA_KEY      the deploy key's file for that push (a path; the
@@ -619,6 +617,7 @@ export const SOURCE_KEY_VARIABLES = [
   'FILMES_DDD_CHAVE',
   'FILMES_TMDB_CHAVE',
   'FILMES_ANNICT_CHAVE',
+  'FILMES_GUARDIAN_CHAVE',
 ] as const
 
 export type SourceKeyVariable = (typeof SOURCE_KEY_VARIABLES)[number]
@@ -984,13 +983,18 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   })
 })
 
-/** Where the derived SQLite lives on this machine (`FILMES_BANCO`, or
- * `[paths] database` in local.toml), for `pnpm db:pull`. */
-export const databasePath: Effect.Effect<string, EngineError, Environment> =
-  Effect.gen(function* () {
-    const environment = yield* Environment
-    return yield* environment.path('database')
+/** Where this machine keeps the derived SQLite, the pinned dumps, their
+ * manifest and the sources' cache, for `pnpm db:pull` and `pnpm
+ * catalog:store`. */
+export const localPaths = Effect.gen(function* () {
+  const { path } = yield* Environment
+  return yield* Effect.all({
+    database: path('database'),
+    catalog: path('catalog'),
+    versions: path('versions'),
+    cache: path('cache'),
   })
+})
 
 // Today's date, the engine's clock. `FILMES_HOJE` pins it (tests); otherwise it is the date in America/Sao_Paulo,
 // from Effect's `Clock`, so a `TestClock` moves it. Python's `date.today()` was the host's local date, which was BRT

@@ -7,6 +7,7 @@ import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
+import { ALL } from '../title-writeups.fixture'
 import { onScreen } from './screen.fixture'
 import {
   withOtherTitles,
@@ -32,6 +33,10 @@ export default {
 
 export const Web: StoryObj<typeof FilmScreen> = {
   play: async ({ canvas }) => {
+    // Nobody wrote of it here (#3832).
+    await expect(canvas.queryByRole('region', { name: 'Resenhas' })).toBeNull()
+    // Nor has the Guardian (#3850).
+    await expect(canvas.queryByText('Notícias')).toBeNull()
     // The still runs from edge to edge, at every width.
     const still = canvas.getByTestId('film-backdrop')
     await expect(still.offsetWidth).toBe(still.parentElement!.offsetWidth)
@@ -174,6 +179,54 @@ export const SemEstreiasNemTitulos: StoryObj<typeof FilmScreen> = {
     await expect(canvas.queryByText('Estreias em outros países')).toBeNull()
     await expect(canvas.queryByText('Outros títulos')).toBeNull()
     await expect(canvas.queryByText('Vídeos')).toBeNull()
+  },
+}
+
+/** Resenhas (#3832), after Onde assistir. */
+export const Resenhas: StoryObj<typeof FilmScreen> = {
+  args: {
+    view: {
+      id: FILM_PAGE.id,
+      about: { imdbUrl: `https://www.imdb.com/title/${FILM_PAGE.id}/` },
+      writeups: { total: 6, canReact: true, items: ALL.slice(0, 3) },
+      outside: true,
+    },
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const section = canvas.getByRole('region', { name: 'Resenhas' })
+    await expect(
+      canvasElement
+        .querySelector('#onde-assistir')!
+        .compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  },
+}
+
+/** Notícias (#3850), closed, after the Resenhas and the ones from Trakt
+ * (#3833). */
+export const Noticias: StoryObj<typeof FilmScreen> = {
+  args: {
+    view: {
+      id: FILM_PAGE.id,
+      about: { imdbUrl: `https://www.imdb.com/title/${FILM_PAGE.id}/` },
+      writeups: { total: 3, canReact: true, items: ALL.slice(0, 3) },
+      outside: true,
+      news: true,
+    },
+  },
+  play: async ({ canvas }) => {
+    const fold = canvas.getByText('Notícias')
+    await expect(fold.closest('details')).not.toHaveAttribute('open')
+    const order = [
+      canvas.getByRole('region', { name: 'Resenhas' }),
+      canvas.getByText('Resenhas do Trakt'),
+      fold,
+    ]
+    for (const [i, section] of order.slice(1).entries())
+      await expect(
+        order[i]!.compareDocumentPosition(section) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
   },
 }
 
