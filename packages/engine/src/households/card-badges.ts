@@ -27,8 +27,9 @@ import { Sqlite } from '../sqlite/Sqlite.ts'
 // It reads only the database: no source is asked, and the Evidence is the recommendation's own, on the titles shown.
 
 export interface CardBadge {
-  /** `group` is what the app thinks, drawn in amber; an `award` is a fact. */
-  readonly kind: 'group' | 'award'
+  /** `group` is what the app thinks, drawn in amber; new `episodes` and an
+   * `award` are facts. */
+  readonly kind: 'episodes' | 'group' | 'award'
   /** In Portuguese, as the card shows it and the screen reader says it. */
   readonly text: string
 }
@@ -39,6 +40,7 @@ type Viewer = Pick<Person, 'slug' | 'name'>
 interface Asked {
   readonly round: Round
   readonly viewers: ReadonlyArray<Viewer>
+  readonly news: ReadonlyMap<string, string>
 }
 
 const listed = (names: ReadonlyArray<string>) =>
@@ -129,14 +131,28 @@ const award = Effect.fnUntraced(function* ({ round }: Asked) {
   return badges
 })
 
-/** Why a card has a badge, the first that speaks of a title winning. New
- * Episódios (#3961) go in front. */
-const REASONS = [group, award]
+/** The new Episódios of a Série someone watching follows (#3961). */
+const episodes = ({ round, news }: Asked) =>
+  Effect.succeed(
+    new Map(
+      [...news]
+        .filter(([film]) => round.candidates.has(film))
+        .map(([film, text]): [string, CardBadge] => [
+          film,
+          { kind: 'episodes', text },
+        ]),
+    ),
+  )
 
-/** The badge of each of the titles `ids` for who is watching, by id. */
+/** Why a card has a badge, the first that speaks of a title winning. */
+const REASONS = [episodes, group, award]
+
+/** The badge of each of the titles `ids` for who is watching, by id; `news`
+ * is what `newEpisodes` says of them. */
 export const cardBadges = Effect.fnUntraced(function* (
   ids: ReadonlyArray<string>,
   viewers: ReadonlyArray<Viewer>,
+  news: ReadonlyMap<string, string>,
 ) {
   const people = viewers.map(({ slug }) => slug)
   const { links } = yield* attendeeValues(people)
@@ -158,6 +174,7 @@ export const cardBadges = Effect.fnUntraced(function* (
         const found = yield* reason({
           round: { ...round, candidates },
           viewers,
+          news,
         })
         for (const [id, badge] of found) badges.set(id, badge)
       }
