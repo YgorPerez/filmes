@@ -5,6 +5,7 @@
 import type { AccountPage } from './administration'
 import type { Menu, ProfilesHome } from './app-screens.ts'
 import type { ProfileSection } from './profile-sections'
+import { inSettings } from './you-words.ts'
 
 type Page = {
   kind: string
@@ -153,9 +154,10 @@ export function sameView(before: object, after: object) {
  * return and a fresh read of the profiles must restore the original row. */
 export function profileReturn(
   menu: Menu | undefined,
-  section: ProfileSection,
+  section: ProfileSection = 'profile',
   visit?: ProfileVisit,
 ) {
   const focus = menu?.focus ?? section
-  return { focus, kept: menu && visit?.home(menu.home) }
+  const label = inSettings(focus) ? 'Ajustes' : 'Você'
+  return { focus, label, kept: menu && visit?.home(menu.home) }
 }

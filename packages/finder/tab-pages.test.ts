@@ -226,3 +226,14 @@ void test('Conta keeps focus on cancel and save, even when the profiles need ano
     assert.equal(saved.kept?.profiles[0]?.name, pin ? 'Bia' : undefined)
   }
 })
+
+void test('the profile back link names the page that opened the editor (#3992)', () => {
+  const { home } = editing({ pin: false, teo: false })
+  const menu = { kind: 'menu', home } as const
+  const account = { ...menu, settings: true, focus: 'account' } as const
+  assert.equal(profileReturn(account, 'profile').label, 'Ajustes')
+  const direct = { ...menu, focus: 'profile' } as const
+  assert.equal(profileReturn(direct, 'profile').label, 'Você')
+  assert.equal(profileReturn(menu, 'playback').label, 'Ajustes')
+  assert.equal(profileReturn(undefined, 'profile').label, 'Você')
+})
