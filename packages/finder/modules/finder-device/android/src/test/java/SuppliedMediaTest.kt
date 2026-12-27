@@ -26,6 +26,7 @@ import okio.Buffer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -40,6 +41,7 @@ import org.robolectric.annotation.Config
 class SuppliedMediaTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val server = MockWebServer()
+    @get:Rule val decoders = Decoders()
     private var opened: ActivityController<SuppliedActivity>? = null
 
     /** Every request to the link gets [reply]: Media3 may ask more than once. */
@@ -209,8 +211,17 @@ class SuppliedMediaTest {
         assertFalse(check.has("problem"))
     }
 
-    private fun fixture() = File(app.cacheDir, "own.mkv").apply {
-        writeBytes(requireNotNull(SuppliedMediaTest::class.java.classLoader!!.getResourceAsStream("embedded-en.mkv")).readBytes())
+    @Test fun aFileThisPhoneDoesNotDecodeClosesAndOneThatIsOnlySoundPlays() {
+        Robolectric.setupContentProvider(Files::class.java, "fixture.supplied")
+        for ((name, plays) in listOf("theora.mkv" to false, "sound.mkv" to true)) {
+            fixture(name)
+            val check = play(Uri.parse("content://fixture.supplied/own.mkv"), "file") { it.opened }
+            assertEquals(name, plays, check.getBoolean("opened"))
+        }
+    }
+
+    private fun fixture(name: String = "embedded-en.mkv") = File(app.cacheDir, "own.mkv").apply {
+        writeBytes(requireNotNull(SuppliedMediaTest::class.java.classLoader!!.getResourceAsStream(name)).readBytes())
     }
 
     class Files : ContentProvider() {

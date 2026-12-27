@@ -18,7 +18,8 @@ import { Segmented } from './ds/segmented'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
 import { useKeptChoice } from './kept-choice'
 import { galleryHref, similarPath } from '#/content/gallery-search'
-import { FilmCard, FilmGrid, MarkedCards } from './home'
+import { FilmGrid } from './film-grid'
+import { FilmCard, MarkedCards } from './home'
 
 // Parecidos, the last tab of a title's page (#2978, map #2937 D25): what the Parecido finds from it, in its order, and
 // on top the Nova Sessão parecida that filters by it. "Todos" is the grid; "Por tema" (#3842) has the same titles in a
@@ -121,6 +122,17 @@ const VIEWS = (['all', 'themes'] as const).map((value) => ({
   label: SIMILAR_VIEWS[value],
 }))
 
+/** The name of a theme's row: 44px to tap, over the 24px of the title. */
+const ThemeLink = ({ href, children }: { href: string; children: string }) => (
+  <AppLink
+    href={href}
+    className="-my-2.5 inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:underline"
+  >
+    {children}
+    <Icon name="chevronRight" size={20} />
+  </AppLink>
+)
+
 /** A row per theme, or per themes together; its name opens Explorar with its
  * tags. */
 function Themes({ themes }: { themes: readonly SimilarThemeRow[] }) {
@@ -131,7 +143,11 @@ function Themes({ themes }: { themes: readonly SimilarThemeRow[] }) {
           key={tags.join()}
           deferDrag
           title={capitalized(label)}
-          href={galleryHref(themeFilters(tags))}
+          name={(title) => (
+            <ThemeLink href={galleryHref(themeFilters(tags))}>
+              {title}
+            </ThemeLink>
+          )}
         >
           {titles.map((film) => (
             <ShelfItem key={film.id}>

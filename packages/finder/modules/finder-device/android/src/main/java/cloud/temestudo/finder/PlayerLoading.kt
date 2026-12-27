@@ -353,6 +353,9 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     /** Nothing loads any more, and a message says why. */
     var onStopped: () -> Unit = {}
 
+    /** The buttons on the screen while it loads: the phones' remotes offer the same (#3999). */
+    val offers get() = if (loading) listOf(action, alternative).filter { it.visibility == VISIBLE } else emptyList()
+
     val loading get() = visibility == VISIBLE && bar.visibility == VISIBLE
     /** A message is on the screen, and not a step. */
     val failed get() = visibility == VISIBLE && bar.visibility != VISIBLE

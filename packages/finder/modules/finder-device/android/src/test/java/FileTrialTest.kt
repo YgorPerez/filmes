@@ -32,7 +32,7 @@ class FileTrialTest {
     @After fun release() = other.release()
 
     @Test fun theFileTriedBesideTheFilmSaysWhyItIsNotKept() {
-        FileTrial(app, url, null, 0, { told += it.kind() }) {}.cancel()
+        FileTrial(app, url, null, { null }, { told += it.kind() }) {}.cancel()
         assertEquals(listOf("illegal_state_exception"), told)
     }
 

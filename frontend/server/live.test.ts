@@ -632,6 +632,15 @@ test('the phone hears what the TV loads, and that what plays waits for its file'
   await phone.next('idle')
   tv.say({ type: 'idle', loading: { ...loading, more: 1 } })
   expect(await phone.next('idle')).toEqual({ type: 'idle', loading })
+  // Its loading screen's buttons (#3999), which the phone presses by words.
+  const choices = ['Assistir em outro idioma', 'Cancelar']
+  tv.say({ type: 'idle', loading: { ...film, choices } })
+  expect(await phone.next('idle')).toEqual({
+    type: 'idle',
+    loading: { ...film, choices },
+  })
+  phone.say({ type: 'choose', value: 'Cancelar', more: 1 })
+  expect(await tv.next('choose')).toEqual({ type: 'choose', value: 'Cancelar' })
   const ready = { type: 'ready', generation: 0, sample: 1 }
   tv.say({ ...ready, loading: film })
   expect(await phone.next('ready')).toMatchObject({ loading: film })

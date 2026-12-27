@@ -28,7 +28,7 @@ import { LoadMore } from './ds/virtual-grid'
 import { FilterRows, FiltersButton } from './explore-header'
 import type { MorePages } from './feed'
 import { TAB_IDS } from './film-sections'
-import { FilmGrid } from './home'
+import { FilmGrid } from './film-grid'
 import {
   GalleryFilters,
   GalleryQuickFilters,
@@ -36,7 +36,8 @@ import {
   ResultsHeader,
   Warnings,
 } from './gallery-filters'
-import { GALLERY, galleryQuery, galleryViewOf } from './gallery-query'
+import { GALLERY } from './gallery-query'
+import { galleryQuery, galleryViewOf } from './gallery-pages'
 import { useKeptChoice } from './kept-choice'
 import { usePageClient } from './page-client'
 import { useKeptListPages } from './cursor-list'

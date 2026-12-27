@@ -1,6 +1,6 @@
 import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { pullingTags, sessionListState } from '#/content/request-fields'
-import { LIST_FILTERS } from './gallery-query'
+import { LIST_FILTERS } from '@filmes/finder/filter-options'
 import type { KeyboardEvent } from 'react'
 import { type FeedbackRefusal } from '#/content/session-request'
 import type { SessionRequestForm } from '#/content/request-form'

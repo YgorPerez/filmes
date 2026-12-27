@@ -44,7 +44,9 @@ export type RemoteFrame =
   | ({ type: 'idle' | 'closed' } & Loading)
 /** The title its player looks for or opens, with nothing to control yet. An
  * older TV does not say it. */
-type Loading = { loading?: TvTitle }
+type Loading = { loading?: LoadingTitle }
+/** `choices`: the buttons of its loading screen, in its words (#3999). */
+export type LoadingTitle = TvTitle & { choices?: readonly string[] }
 // The frames of the remote for all of Finder (#3034), on the same socket
 // `/api/tv/ao-vivo` as the ones above, which stay as they are.
 
@@ -74,6 +76,9 @@ export type RemoteInput =
   | { type: 'text'; value: string }
   /** The keyboard's Enter, on the focused field. */
   | { type: 'submit' }
+  /** A button of the loading screen (#3999), by its words: one that left the
+   * screen meanwhile does nothing. */
+  | { type: 'choose'; value: string }
 
 /** Assistir na TV with nothing playing there (#3037): `film` is the series'
  * for an episode. The server adds who sends it. It has no nonce, since it

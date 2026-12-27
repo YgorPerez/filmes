@@ -7,7 +7,7 @@ import { WATCH } from '@filmes/finder/watch-offers'
 import { ServiceLogo } from './explore-tabs'
 import { FilmSheetHost, GalleryTitleSearch, useTitleSearch } from './gallery'
 import { GalleryFilters } from './gallery-filters'
-import { galleryQuery } from './gallery-query'
+import { galleryQuery } from './gallery-pages'
 import {
   ExploreHeader,
   FiltersButton,

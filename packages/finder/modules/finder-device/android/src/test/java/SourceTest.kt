@@ -476,6 +476,45 @@ class SourceTest {
         phone.finish()
     }
 
+    /** The file in play has a picture this device does not decode, and the next one takes its place where it opened (#3916). */
+    private fun leavesDark(place: Long) {
+        val asked = phone.resolutions
+        val events = PlayerEvents.listener
+        val picture = Format.Builder().setSampleMimeType("video/theora").build()
+        events.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(picture), false, intArrayOf(C.FORMAT_UNSUPPORTED_SUBTYPE), booleanArrayOf(false)))))
+        // Its sound is ready all the same.
+        events.onPlaybackStateChanged(Player.STATE_READY)
+        shadowOf(Looper.getMainLooper()).idle()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(asked + 1, phone.resolutions)
+        assertTrue(views.isEmpty())
+        phone.answer(source(2))
+        assertEquals("https://fixture.test/2", player.url)
+        assertEquals(place, player.currentPosition)
+        assertTrue(openedPlayback!!.playWhenReady)
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFilmThatResumesLeavesAFileWithoutPicture() {
+        intent.putExtra("post", true).putExtra("source", source(1).toString())
+        phone.savedPosition = 42000
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(42000L, player.currentPosition)
+        phone.intent.removeExtra("post")
+        leavesDark(42000)
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun theNextEpisodeLeavesAFileWithoutPicture() {
+        finishEpisode()
+        phone.receive(phone.state().put("type", "next"))
+        phone.answer(source(1))
+        leavesDark(0)
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun continuarNoAppRestoresTheBrowsersPlacePauseAudioAndSubtitlesOff() {
         intent.putExtra("post", true)
@@ -1172,9 +1211,11 @@ class SourceTest {
         intent.putExtra("viewing", """{"film":"tt9050701","household":"home","attendees":["bruno"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}""")
         val loading = """{"film":"tt9050701","episodeId":"tt9050713","season":2,"episode":1}"""
-        assertEquals(loading, phone.state().getJSONObject("loading").toString())
+        // Its buttons are thePhonesOfferWhatTheLoadingScreenOffers'.
+        fun title() = phone.state().getJSONObject("loading").apply { remove("choices") }.toString()
+        assertEquals(loading, title())
         phone.answer(source(1))
-        assertEquals(loading, phone.state().getJSONObject("loading").toString())
+        assertEquals(loading, title())
         ready()
         assertEquals("state", phone.state().getString("type"))
         assertFalse(phone.state().has("loading"))
@@ -1184,13 +1225,34 @@ class SourceTest {
         assertEquals("state", phone.state().getString("type"))
         assertEquals("Mudando para a Fonte 2…", phone.state().getString("pick"))
         assertFalse(phone.state().has("loading"))
-        // It takes the place of the first one, and its picture takes longer than a moment.
+        // While its picture comes the remotes hear nothing (PickOverTheFilmTest, #3916).
         takes()
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
-        assertEquals("idle", phone.state().getString("type"))
-        assertEquals(loading, phone.state().getJSONObject("loading").toString())
         ready()
         assertEquals(2, phone.state().getInt("source"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun thePhonesOfferWhatTheLoadingScreenOffers() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        fun offers() = phone.state().optJSONObject("loading")?.optJSONArray("choices")?.toString()
+        fun choose(words: String) {
+            phone.receive(JSONObject().put("type", "choose").put("value", words))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals("""["Assistir em outro idioma","Cancelar"]""", offers())
+        choose("Trocar fonte")
+        assertTrue(phone.request.has("requestedAudio"))
+        choose("Assistir em outro idioma")
+        assertFalse(phone.request.has("requestedAudio"))
+        assertEquals("""["Cancelar"]""", offers())
+        choose("Assistir em outro idioma")
+        assertFalse(phone.isFinishing)
+        choose("Cancelar")
+        assertTrue(phone.isFinishing)
     }
 
     @Test fun aTitleThatFailedLoadsNoMore() {

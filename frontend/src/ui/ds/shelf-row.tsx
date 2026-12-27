@@ -7,18 +7,16 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from '../shadcn/carousel'
-import { AppLink } from './button'
-import { Icon } from './icons'
 
 // Keep shadcn's scroll, drag and keyboard behavior in the web adapter.
 export function ShelfRow({
   deferDrag,
-  href,
+  name,
   ...props
 }: RowProps & {
   deferDrag?: boolean
-  /** What the row's name opens, when it opens something. */
-  href?: string
+  /** How it draws its name, when it is more than the words. */
+  name?: (title: string) => ReactNode
 }) {
   const id = useId()
   return (
@@ -34,18 +32,7 @@ export function ShelfRow({
       heading={(title, aside) => (
         <div className="flex items-center justify-between gap-3">
           <h2 id={id} className="text-title-m text-fg">
-            {href ? (
-              // 44px to tap, over the 24px of the title.
-              <AppLink
-                href={href}
-                className="-my-2.5 inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:underline"
-              >
-                {title}
-                <Icon name="chevronRight" size={20} />
-              </AppLink>
-            ) : (
-              title
-            )}
+            {name ? name(title) : title}
           </h2>
           {/* 44px targets over the 24px of the title, so the row stands as
               far from the one above with them or without. */}

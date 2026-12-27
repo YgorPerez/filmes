@@ -263,7 +263,13 @@ export type ShelfData = {
   series?: readonly Film[]
   title: string
   films: readonly Film[]
-  unfinished?: readonly (Film & { position: number; episode?: Episode })[]
+  unfinished?: readonly (Film & {
+    position: number
+    episode?: Episode
+    /** Where she stopped the series' other episodes (#3993), in ms, by their
+     * ids. */
+    places?: Readonly<Record<string, number>>
+  })[]
 }
 
 /** The phone uses the chooser as the primary viewer for discovery and playback. */
@@ -1531,6 +1537,7 @@ export function downloadPlace(
     film.position ??
     unfinished?.find((item) => (item.episode?.episode ?? item.id) === film.id)
       ?.position ??
+    unfinished?.find(({ places }) => places?.[film.id])?.places?.[film.id] ??
     0
   )
 }

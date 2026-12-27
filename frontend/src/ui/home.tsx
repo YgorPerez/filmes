@@ -1,6 +1,5 @@
 import type { HomeSessions } from '@filmes/finder/home-sessions'
 import { AppLink } from './ds/button'
-import { usePosterImage } from './poster-grid'
 
 import {
   createContext,
@@ -445,21 +444,6 @@ export function FilmCard({
         />
       </Anchor>
     </CardMenu>
-  )
-}
-
-/** The cards in the grid of posters, for a list that is no shelf (the
- * Parecidos of a title). */
-export function FilmGrid({ films }: { films: readonly HomeFilm[] }) {
-  const sizes = usePosterImage()
-  return (
-    <ol className="poster-grid w-full">
-      {films.map((film) => (
-        <li key={film.id}>
-          <FilmCard film={film} sizes={sizes} heading="h3" inApp />
-        </li>
-      ))}
-    </ol>
   )
 }
 

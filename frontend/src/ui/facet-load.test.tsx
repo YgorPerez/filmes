@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { useKeptListPages } from './cursor-list'
 import { loadFacet, useFacetTitles } from './facet-load'
-import { galleryQuery } from './gallery-query'
+import { galleryQuery } from './gallery-pages'
 
 const { header, titles } = vi.hoisted(() => ({
   header: vi.fn<() => Promise<unknown>>(),
