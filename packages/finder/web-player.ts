@@ -5614,6 +5614,14 @@ function animePlayback({
   }
 }
 
+function saveAnimeVoice(key: string, language: string) {
+  try {
+    browserStorage()?.setItem(key, language)
+  } catch {
+    // Playback can continue without storage.
+  }
+}
+
 export function usePlayer(
   input: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
@@ -5633,11 +5641,7 @@ export function usePlayer(
     void post(given, 'audio-anime', { person: given.person, language }).catch(
       (error: unknown) => note({ step: 'track', reason: kindOf(error) }),
     )
-    try {
-      browserStorage()?.setItem(anime.key, language)
-    } catch {
-      // Playback can continue without storage.
-    }
+    saveAnimeVoice(anime.key, language)
   }
   const [picked, pick] = useState<Picked>({})
   const heardProfile = useMemo(
