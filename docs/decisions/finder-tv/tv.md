@@ -87,3 +87,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O esqueleto de uma página a caminho só começa a aparecer depois de 150 ms. Até lá fica a página em que ela está, e uma que chega antes disso vem sem esqueleto.
   - Ao trocar de perfil nada se dissolve na saída: a página de quem estava some na hora, como no #3671.
   - Uma folha aberta sobre a página que ela deixou fecha na hora.
+- **O logo do filme fica no lugar do título digitado, na TV.** Vale para o cartão em foco do Início e para a tela que carrega o filme. Vem do TMDB em português; sem um, em inglês; sem nenhum, fica o nosso texto. O leitor de tela continua ouvindo o título em português, nunca "imagem". Decisão do Dono de 2026-12-26 (#3959, spec #3954). O site e o celular ficam para o #3977. Do agente:
+  - O título digitado aparece na hora e só sai quando o logo já foi lido. Fica se o logo não vier, for alto demais (menos de 1,3 de largura por altura) ou for quase todo escuro.
+  - Um logo marcado como de Portugal não entra, porque lá o filme costuma ter outro título; um sem idioma também não.
+  - Um episódio continua com o código e o nome dele na tela de carregar, que o logo da série não diz.
+  - Um título que o TMDB não conhece empresta a imagem larga da mesma obra, mas não o logo, que pode trazer outro título.
+  - Os filmes do Catálogo ganham logo quando o `pnpm catalog:update` e o `pnpm db:publish --build` rodarem de novo; até lá, fica o texto.

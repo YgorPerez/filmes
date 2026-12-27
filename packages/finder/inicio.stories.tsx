@@ -1315,6 +1315,72 @@ export const TVPosterOnly = {
   },
 }
 
+const drawn = (width: number, height: number) =>
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 500 160"><text x="250" y="70" fill="#f4d58d" font-family="Georgia, serif" font-size="64" text-anchor="middle">O FAROL</text><text x="250" y="140" fill="#f4d58d" font-family="Georgia, serif" font-size="56" text-anchor="middle">DE AREIA</text></svg>`,
+  )
+
+const cardWith = (film: Partial<Film>) => ({
+  ...tv,
+  render: () => <Inicio television shelf={heroOf(film)} />,
+})
+
+/** The film's logo in the typed title's place, whole in the card, which a
+ * screen reader hears by its title (#3959). */
+const showsLogo = async (room: Room) => {
+  const logo = () =>
+    room.canvasElement.querySelector('[data-testid="film-logo"]')
+  await until('logo', () => !!logo())
+  const { card, picture } = openIn(room.canvasElement)
+  const { top, bottom, left, right } = logo()!.getBoundingClientRect()
+  if (top < picture.top || bottom > picture.bottom || right > picture.right)
+    throw new Error('The logo is cut')
+  const poster = room.canvasElement.querySelector(
+    '[data-testid="wide-picture"]',
+  )
+  const alone = poster!.getBoundingClientRect()
+  if (alone.left > left && right > alone.left)
+    throw new Error('The logo runs over the poster')
+  if (card.textContent?.includes(FILM.title))
+    throw new Error('The typed title is still there')
+  if (!card.getAttribute('aria-label')?.startsWith(FILM.title))
+    throw new Error('The card has no name')
+}
+const LOGO = { title: FILM.title, logo: drawn(500, 160) }
+export const TVLogo = { ...cardWith(LOGO), play: showsLogo }
+export const TVLogoOverWhite = {
+  ...cardWith({ ...LOGO, backdrop: white }),
+  play: showsLogo,
+}
+export const TVLogoPosterOnly = {
+  ...cardWith({ ...LOGO, backdrop: undefined }),
+  play: showsLogo,
+}
+
+/** Until the logo is read, and without one that reads, the title is typed. */
+const typed = async (room: Room) => {
+  // The card's own title, as its picture arrives.
+  await until('picture', () =>
+    Boolean(room.canvasElement.querySelector('[data-testid="wide-picture"]')),
+  )
+  opened(room.canvasElement, FILM.title)
+  if (room.canvasElement.querySelector('[data-testid="film-logo"]'))
+    throw new Error('A logo took the place of the title')
+}
+export const TVLogoLate = {
+  ...cardWith({ ...LOGO, logo: 'late' }),
+  play: typed,
+}
+export const TVLogoUnread = {
+  ...cardWith({ ...LOGO, logo: 'unread' }),
+  play: typed,
+}
+export const TVLogoBroken = {
+  ...cardWith({ ...LOGO, logo: 'data:image/png;base64,AA' }),
+  play: typed,
+}
+
 /** The skeleton over the page it stands for. */
 const Opening = ({
   television,

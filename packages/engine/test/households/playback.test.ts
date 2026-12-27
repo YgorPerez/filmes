@@ -386,7 +386,7 @@ test('Continuar assistindo keeps the length she played, Remover hides a title un
   expect((await unfinished()).find((t) => t.id === VILA)).toBeUndefined()
 })
 
-test('Finder TV: a series in Continuar has the wide image its page brought (#3178)', async () => {
+test('Finder TV: a series in Continuar has the pictures its page brought (#3178, #3959)', async () => {
   const { f, token } = await viewingFixture(useFixture())
   const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
   await f.ok(
@@ -401,6 +401,36 @@ test('Finder TV: a series in Continuar has the wide image its page brought (#317
   await f.ok(filmPage({ id: VILA }), tmdb)
   expect(await resumed()).toMatchObject({
     backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
+    logo: 'https://image.tmdb.org/t/p/w500/vIlAlOgO.png',
+  })
+})
+
+test("Finder TV: a film's logo comes with its wide image, and a database from before it has the image alone (#3959)", async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  await f.ok(tvPosition(token, ['iara'], film, 1000, [0], '', 'iara'))
+  const kept = {
+    cast: [],
+    certificationBr: null,
+    backdrop: 'https://image.test/wide.jpg',
+    alternativeTitlesBr: [],
+  }
+  const resumed = async (extras: object) => {
+    {
+      using db = new DatabaseSync(f.database)
+      db.prepare(
+        'INSERT OR REPLACE INTO tmdb_extras (filme_id, json) VALUES (?, ?)',
+      ).run(film, JSON.stringify(extras))
+    }
+    const { unfinished } = await f.ok(tvShelves(token, 'iara'))
+    return unfinished.find((title) => title.id === film)
+  }
+  const old = await resumed(kept)
+  expect(old).toMatchObject({ backdrop: kept.backdrop })
+  expect(old).not.toHaveProperty('logo')
+  const logo = 'https://image.test/logo.png'
+  expect(await resumed({ ...kept, logo })).toMatchObject({
+    backdrop: kept.backdrop,
+    logo,
   })
 })
 

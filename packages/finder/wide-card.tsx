@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { asset } from './asset'
+import { FilmLogo } from './film-logo'
 import { dark, large } from './home-hero'
 import { CARD_REST_MS } from './home-place'
 import { Image } from './image'
@@ -17,6 +18,9 @@ type Box = ReturnType<typeof openCard>
 
 /** The room under the title, at the picture's foot. */
 const FOOT = `linear-gradient(to top, ${dark(0.92)} 0%, ${dark(0.8)} 35%, ${dark(0.45)} 60%, ${dark(0)} 100%)`
+
+/** The logo's, in the shade of `FOOT` and clear of a poster alone. */
+const LOGO_ROOM = { width: 220, height: 84 }
 
 /** The wide picture; without one, the poster whole at the right; without
  * either, the Finder's F. */
@@ -105,15 +109,17 @@ export function WideCard({
         }
       >
         {marks}
-        <Text
-          accessible={false}
-          role="presentation"
-          className="text-title-l"
-          style={{ color: theme.color.fg }}
-          numberOfLines={3}
-        >
-          {film.title}
-        </Text>
+        <FilmLogo url={stopped ? film.logo : null} room={LOGO_ROOM}>
+          <Text
+            accessible={false}
+            role="presentation"
+            className="text-title-l"
+            style={{ color: theme.color.fg }}
+            numberOfLines={3}
+          >
+            {film.title}
+          </Text>
+        </FilmLogo>
       </View>
       {children}
     </View>
