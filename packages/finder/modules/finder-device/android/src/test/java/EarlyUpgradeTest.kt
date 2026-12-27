@@ -111,6 +111,7 @@ class EarlyUpgradeTest {
     @After fun reset() {
         Waiting.stuck = false
         Waiting.ahead = 50_000L
+        engine.stats = """{"peers":12,"downloadSpeed":812345.6,"unique":30}"""
     }
 
     /** The first of [listed] plays, as the resolver answers it. */
@@ -585,6 +586,65 @@ class EarlyUpgradeTest {
         }
         idle()
         assertEquals(files[1].url, viewing.player().url)
+    }
+
+    /** #4051: on Wi-Fi with a 4K profile, a 4K P2P torrent sustaining >= 16 Mbps upgrades from 1080p and reverts on stall. */
+    @Test fun aFastFourKTorrentTakesOverFromFullHdAndRevertsOnEarlyStall() {
+        torrents = true
+        engine.stats = """{"peers":12,"downloadSpeed":2500000,"unique":30}"""
+        val viewing = playing(fullHd, fourK.copy(torrent = true))
+        val before = viewing.player().url
+        viewing.watch(4)
+        viewing.gotReady(files[1])
+        idle()
+        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+        plays()
+        viewing.watch(5)
+        viewing.stops(2_000)
+        viewing.watch(2)
+        viewing.stops(2_000)
+        plays()
+        assertEquals(before, viewing.player().url)
+    }
+
+    /** #4051: a 4K P2P torrent below 16 Mbps (2,000,000 B/s) does not take over from 1080p. */
+    @Test fun aSlowFourKTorrentDoesNotTakeOverFromFullHd() {
+        torrents = true
+        engine.stats = """{"peers":12,"downloadSpeed":1999999,"unique":30}"""
+        val viewing = playing(fullHd, fourK.copy(torrent = true))
+        val before = viewing.player().url
+        viewing.watch(4)
+        viewing.gotReady(files[1])
+        idle()
+        assertEquals(before, viewing.player().url)
+    }
+
+    /** #4051: a 4K P2P torrent already ready in the background race takes over on wired/Wi-Fi once >= 16 Mbps. */
+    @Test fun aFastFourKTorrentBesideTheWinnerTakesOverOnWired() {
+        torrents = true
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val viewing = playing(File(1, 1080), fourK.copy(torrent = true), File(3, 1080))
+        fails()
+        fails()
+        idle()
+        viewing.gotReady(files[2])
+        plays()
+        viewing.gotReady(files[1])
+        engine.stats = """{"peers":12,"downloadSpeed":2000000,"unique":30}"""
+        connected(NetworkCapabilities.TRANSPORT_ETHERNET)
+        viewing.watch(2)
+        idle()
+        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+    }
+
+    @Test fun betterSourcesIncludesFourKTorrentsOnlyWhenAllowed() {
+        val listed = JSONObject().put("sources", JSONArray("[1,2,3]")).put("sourceDetails", JSONArray(listOf(
+            hd.detail(), File(2, 1080, torrent = true).detail(), File(3, 2160, torrent = true).detail())))
+        fun ids(ceiling: Int, allowTorrents: Boolean) =
+            betterSources(listed, 1, 720, ceiling, "de", emptySet(), null, torrents = allowTorrents).map { it.getInt("next") }
+        assertEquals(emptyList<Int>(), ids(2160, allowTorrents = false))
+        assertEquals(listOf(3), ids(2160, allowTorrents = true))
+        assertEquals(emptyList<Int>(), ids(1080, allowTorrents = true))
     }
 
     @Test fun aCodecTheDeviceDoesNotDecodeIsNotBetter() {

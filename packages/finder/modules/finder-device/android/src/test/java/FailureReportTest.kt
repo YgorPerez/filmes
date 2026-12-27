@@ -230,6 +230,22 @@ class FailureReportTest {
         assertFalse(report.has("file"))
     }
 
+    /** #4051: a first transient stall that recovers in place emits no report; a repeated stall still does. */
+    @Test fun aTransientStallThatRecoversInPlaceIsNotReported() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(4)
+        become(Player.STATE_BUFFERING)
+        goOn(16)
+        assertEquals(emptyList<String>(), codes())
+        become(Player.STATE_READY)
+        goOn(10)
+        assertEquals(emptyList<String>(), codes())
+        become(Player.STATE_BUFFERING)
+        goOn(16)
+        assertEquals(listOf("media_stalled"), codes())
+    }
+
     @Test fun aStallIsReportedOnceAndThePlayGoesOn() {
         play()
         openedPlayback!!.sounded = true

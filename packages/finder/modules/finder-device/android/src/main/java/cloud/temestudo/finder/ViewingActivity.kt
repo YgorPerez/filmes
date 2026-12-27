@@ -2265,10 +2265,11 @@ open class ViewingActivity : Activity() {
         val audio = heard(source) ?: return emptyList()
         val highest = upgradeCeiling(playbackContext().getString("device"), ceiling)
         return betterSources(source.data, source.next, height, highest, audio, failedFiles + blockedFiles + refused,
-            capabilities.optJSONArray("video"))
+            capabilities.optJSONArray("video"), torrents = torrentEngine != null)
     }
 
     private fun plentyAhead() = (titleView?.player?.totalBufferedDuration ?: 0) >= UPGRADE_AHEAD_MS
+    private var checkingUpgrade = false
 
     /**
      * Each second of video, once enough of it waits ahead: a better source ready beside this one takes over;
@@ -2282,7 +2283,7 @@ open class ViewingActivity : Activity() {
         val files = better.map { it.getString("fileId") }
         val beside = race?.beside().orEmpty().filter { it.first.getString("fileId") in files }
         val ready = beside.filter { it.second != null }.minByOrNull { files.indexOf(it.first.getString("fileId")) }?.second
-        if (ready != null) return moveTo(source, ready, request)
+        if (ready != null) return checkUpgradeThroughput(source, ready, request, work = null)
         if (beside.isNotEmpty()) return
         val work = RaceCancel()
         improving = work
@@ -2293,21 +2294,56 @@ open class ViewingActivity : Activity() {
                 improving = null
                 return@raceBeside
             }
-            moveTo(source, found, request)
+            checkUpgradeThroughput(source, found, request, work)
+        }
+    }
+
+    /** A 4K P2P torrent must sustain [UPGRADE_TORRENT_THROUGHPUT] before taking over (#4051). */
+    private fun checkUpgradeThroughput(
+        from: Source, found: Pair<JSONObject, VideoCache.Phone?>, request: Int, work: RaceCancel?,
+    ) {
+        val hash = found.first.optJSONObject("torrent")?.optString("infoHash")?.takeIf { it.isNotBlank() }
+        if (hash == null) {
+            moveTo(from, found, request)
+            return
+        }
+        val engine = torrentEngine ?: return
+        if (checkingUpgrade) return
+        checkingUpgrade = true
+        torrentWorker.execute {
+            val fast = torrentUpgradeReady(engine.observe(hash))
+            main.post {
+                checkingUpgrade = false
+                if (ended || work?.cancelled == true) {
+                    if (work != null) closeTorrents(found)
+                    return@post
+                }
+                if (fast) {
+                    if (!moveTo(from, found, request) && work != null) closeTorrents(found)
+                } else if (work != null) {
+                    refused += found.first.optString("fileId")
+                    closeTorrents(found)
+                    improving = null
+                }
+            }
         }
     }
 
     /** [found] takes over from [from], when it still may. */
-    private fun moveTo(from: Source, found: Pair<JSONObject, VideoCache.Phone?>, request: Int) {
+    private fun moveTo(from: Source, found: Pair<JSONObject, VideoCache.Phone?>, request: Int): Boolean {
         val file = found.first.optString("fileId")
         val source = runCatching { parseSource(found.first).copy(video = found.second) }.getOrNull()
         if (source == null) refused += file
         val still = request == resolution && prepared === from && plentyAhead() && betterThan(from).any { it.getString("fileId") == file }
-        if (source == null || !still) return stopImproving()
+        if (source == null || !still) {
+            stopImproving()
+            return false
+        }
         improving = null
         pictureStays = true
         cameFrom = from
         takeOver(source, from)
+        return true
     }
 
     /** The better source shows its picture: the one it took over from waits beside it, or closes. */
@@ -2316,8 +2352,8 @@ open class ViewingActivity : Activity() {
         cameFrom = null
         val file = source.data.optString("fileId")
         val waits = race?.swap { it.getString("fileId") == file } == true
-        // A torrent that does not wait closes below.
-        moved = Move(from, file, android.os.SystemClock.elapsedRealtime()).takeIf { waits || from.torrent == null }
+        // A torrent that does not wait closes below; a relayed link can always be opened again.
+        moved = Move(from, file, android.os.SystemClock.elapsedRealtime()).takeIf { waits || !from.data.has("torrent") }
         if (waits) return
         race?.cancel()
         race = null
@@ -2433,7 +2469,7 @@ open class ViewingActivity : Activity() {
         // With no other ready a link waits as before: only a torrent's engine buys it time.
         val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived)
-        val spared = !stuck && stallWatch.spares(now, arrived)
+        val spared = !stuck && stallWatch.spares(now, arrived, others)
         if (controls.prepared != null && cameFrom == null) {
             val before = stops.ms
             stops.look(now, player.currentPosition, waiting)
@@ -2467,8 +2503,24 @@ open class ViewingActivity : Activity() {
         }
         recovering = true
         active = source.next
-        trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
         lastMedia = "media_stalled" to null
+        // One she chose gives way as well, to any other file of the list (#3607).
+        val last = if (source.manual) othersThan(source, null).isEmpty()
+            else remaining <= 0 && deviceTried > 0 && requestedAudio == null && race?.playing != true
+        // When no backup source is ready yet, retry the active source in place once without closing
+        // its torrent or emitting a failure report; unrecovered or repeated stalls report below (#4051).
+        if (replay == null && race?.ready != true && !last && stalls == 0) {
+            stalls++
+            loading.connect("Sem progresso. Tentando a mesma fonte novamente.")
+            recoveryActions()
+            tell("Sem progresso. Tentando a mesma fonte novamente.")
+            trace.note("recovery", "same_file")
+            player.stop()
+            player.seekTo(at)
+            player.prepare()
+            return
+        }
+        trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
         testLink(source)
         tellFailure("media_stalled")
         if (replay != null) return leaveReplay(titleId, dead = true)
@@ -2478,24 +2530,11 @@ open class ViewingActivity : Activity() {
             recovering = false
             return loseFilm(source)
         }
-        // One she chose gives way as well, to any other file of the list (#3607).
-        val last = if (source.manual) othersThan(source, null).isEmpty()
-            else remaining <= 0 && deviceTried > 0 && requestedAudio == null
         if (last) {
             savePosition()
             rememberFailure(source.data)
             stopSource()
             fileActions("A reprodução parou de avançar.", "As tentativas automáticas terminaram.")
-            return
-        }
-        if (stalls++ == 0) {
-            loading.connect("Sem progresso. Tentando a mesma fonte novamente.")
-            recoveryActions()
-            tell("Sem progresso. Tentando a mesma fonte novamente.")
-            trace.note("recovery", "same_file")
-            player.stop()
-            player.seekTo(at)
-            player.prepare()
             return
         }
         outcomes.failed(lastMedia)

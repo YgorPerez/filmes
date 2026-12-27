@@ -242,10 +242,13 @@ internal class StallWatch {
         position = -1
     }
 
-    /** [JUMP_MS] from a jump, a source whose bytes still [arrived] keeps its place with others ready (#3720). */
-    fun spares(now: Long, arrived: Long): Boolean {
+    /**
+     * [JUMP_MS] from a jump, a source keeps its place: with [others] ready while bytes still [arrived] (#3720),
+     * and alone for the full [JUMP_MS] while peers switch pieces (#4051).
+     */
+    fun spares(now: Long, arrived: Long, others: Boolean = true): Boolean {
         val from = jumpAt ?: return false
-        return now - from < JUMP_MS && now - maxOf(since, arrived) < READY_MS
+        return now - from < JUMP_MS && (!others || now - maxOf(since, arrived) < READY_MS)
     }
 
     /** How long the video has not moved. */
@@ -254,7 +257,7 @@ internal class StallWatch {
     /**
      * With [others] ready to take over, it gives up after 8 seconds without the video moving, whatever
      * still trickles in (#2819), unless she just jumped ([spares]). With none, bytes that [arrived], by the
-     * same clock, buy it time (#2794).
+     * same clock, buy it time (#2794), and a jump still gets [JUMP_MS] (#4051).
      */
     fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean = false, arrived: Long = 0): Boolean {
         if (!waiting || at != position || end > buffered) since = now
@@ -266,7 +269,7 @@ internal class StallWatch {
         buffered = end
         val limit = if (others) READY_MS else STUCK_MS
         if (now - since < limit && (others || now - maxOf(since, arrived) < QUIET_MS)) return false
-        if (others && spares(now, arrived)) return false
+        if (spares(now, arrived, others)) return false
         since = now
         return true
     }
