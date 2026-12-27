@@ -644,7 +644,7 @@ O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao
 
 - **Don't** pintar de vermelho ou âmbar fora dos papéis deles (The Two Lights Rule).
 - **Don't** pôr dois botões vermelhos cheios na mesma tela.
-- **Don't** usar spinner fora do player. Nele há dois: o que gira sobre a imagem parada enquanto o filme carrega, e a marca de troca, o mesmo desenho a 12px, no canto do botão de Qualidade ou de Voz, enquanto o arquivo que a Pessoa escolheu se apronta e o filme continua (decisão do Dono de 2026-12-26, #3911).
+- **Don't** usar spinner fora do player. Nele há dois: o que gira sobre a imagem parada enquanto o filme carrega, e a marca de troca, um arco de 12px no canto do botão de Qualidade ou de Voz, enquanto o arquivo que a Pessoa escolheu se apronta e o filme continua (decisão do Dono de 2026-12-26, #3911).
 - **Don't** usar sombra, gradiente decorativo ou desfoque de fundo.
 - **Don't** desenhar o cinema (rolo, claquete, pipoca, neon, grão).
 - **Don't** usar a forma de poltrona fora dos chips de filtro.
