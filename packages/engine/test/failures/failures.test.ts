@@ -130,6 +130,39 @@ test('a play stopped by the converter keeps its code and what the converter answ
   })
 })
 
+test('a film that stutters, and one that is not as she asked, keep what they say of it and nothing else', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const stutter = {
+    times: 9,
+    total: 41_000,
+    longest: 7600,
+    played: 600_000,
+    shown: 900,
+    dropped: 13_000,
+  }
+  const missed = {
+    resolution: 2160,
+    listed: 2160,
+    inLanguage: 0,
+    heard: 'pt-BR',
+  }
+  for (const [code, said] of [
+    ['picture_stutter', { stutter }],
+    ['media_paused', { stutter: { ...stutter, link: 'https://x.test' } }],
+    ['missed_quality', { missed }],
+    ['missed_audio', { missed: { ...missed, title: 'Duna' } }],
+  ] as const) {
+    const { failure: id } = await keep(f, { code, ...said })
+    const { reports, ...kept } = (await f.ok(failure(id), {}, admin))!
+    expect(kept.code).toBe(code)
+    const { report } = reports[0]!
+    expect({ ...report.stutter, ...report.missed }).toEqual(
+      code.startsWith('missed') ? missed : stutter,
+    )
+  }
+})
+
 test('a failure says whether the server or a Conta ever reported it, or only someone nameless', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

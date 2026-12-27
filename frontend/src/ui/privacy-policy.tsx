@@ -213,16 +213,21 @@ function FailureReports() {
     <>
       <p>
         <strong>Dos relatórios de falha.</strong> Quando algo falha no site ou
-        no app do celular e da TV (um filme que não abre, trava ou fica sem som,
-        um erro numa página, uma ação que o servidor recusa ou não consegue
-        fazer), o Finder manda um relatório ao nosso servidor, para a gente
-        repetir a falha e consertar. O relatório tem:
+        no app do celular e da TV (um filme que não abre, trava, fica sem som ou
+        não toca na qualidade ou no idioma que você pediu, um erro numa página,
+        uma ação que o servidor recusa ou não consegue fazer), o Finder manda um
+        relatório ao nosso servidor, para a gente repetir a falha e consertar. O
+        relatório tem:
       </p>
       <List>
         <li>a sua conta;</li>
         <li>
           o título ou episódio, em que ponto estava, e o áudio e a legenda
           escolhidos;
+        </li>
+        <li>
+          quantas vezes e por quanto tempo o filme travou, e a qualidade que
+          você pediu e a que havia;
         </li>
         <li>
           o arquivo: nome, tamanho, formato, faixas de áudio e de legenda, de
