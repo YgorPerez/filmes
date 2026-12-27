@@ -129,10 +129,13 @@ export function upcomingStart(
   episodes: readonly (EpisodeCalendar & { episode: string })[],
   details?: ReadonlyMap<string, EpisodeCalendar>,
 ) {
-  const last = episodes.findLastIndex(
-    (item) => !upcomingEpisode(details?.get(item.episode) ?? item),
-  )
-  return episodes[last + 1]?.episode
+  let start = episodes.length
+  while (start > 0) {
+    const item = episodes[start - 1]!
+    if (!upcomingEpisode(details?.get(item.episode) ?? item)) break
+    start--
+  }
+  return episodes[start]?.episode
 }
 
 /** Both ISO days come from the engine, independent of the device's zone. */
