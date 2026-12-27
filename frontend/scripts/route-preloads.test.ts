@@ -37,6 +37,7 @@ it('preloads the whole entry from HTML but only new assets on a route transition
     'assets/react-Ab0-Z1x2.js',
     'assets/vendor-b3_99999.js',
     'assets/rolldown-runtime-1v0FeemA.js',
+    'assets/v-Jh45_92a.js',
     ...route,
   ]
   expect(routeDependencies(files, 'html')).toEqual(files)

@@ -33,6 +33,7 @@ import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as VoltarRouteImport } from './routes/voltar'
 import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
+import { Route as OwnerCinemasRouteImport } from './routes/_owner/cinemas'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
@@ -265,6 +266,11 @@ const DotwellKnownAssetlinksDotjsonRoute =
 const OwnerChegouRoute = OwnerChegouRouteImport.update({
   id: '/chegou',
   path: '/chegou',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerCinemasRoute = OwnerCinemasRouteImport.update({
+  id: '/cinemas',
+  path: '/cinemas',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerDicaRoute = OwnerDicaRouteImport.update({
@@ -884,6 +890,7 @@ export interface FileRoutesByFullPath {
   '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
+  '/cinemas': typeof OwnerCinemasRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
@@ -1021,6 +1028,7 @@ export interface FileRoutesByTo {
   '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
+  '/cinemas': typeof OwnerCinemasRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
@@ -1161,6 +1169,7 @@ export interface FileRoutesById {
   '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/_owner/chegou': typeof OwnerChegouRoute
+  '/_owner/cinemas': typeof OwnerCinemasRoute
   '/_owner/dica': typeof OwnerDicaRoute
   '/_owner/feed': typeof OwnerFeedRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
@@ -1301,6 +1310,7 @@ export interface FileRouteTypes {
     | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/chegou'
+    | '/cinemas'
     | '/dica'
     | '/feed'
     | '/operacoes'
@@ -1438,6 +1448,7 @@ export interface FileRouteTypes {
     | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/chegou'
+    | '/cinemas'
     | '/dica'
     | '/feed'
     | '/operacoes'
@@ -1577,6 +1588,7 @@ export interface FileRouteTypes {
     | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/_owner/chegou'
+    | '/_owner/cinemas'
     | '/_owner/dica'
     | '/_owner/feed'
     | '/_owner/operacoes'
@@ -1942,6 +1954,13 @@ declare module '@tanstack/react-router' {
       path: '/chegou'
       fullPath: '/chegou'
       preLoaderRoute: typeof OwnerChegouRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/cinemas': {
+      id: '/_owner/cinemas'
+      path: '/cinemas'
+      fullPath: '/cinemas'
+      preLoaderRoute: typeof OwnerCinemasRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/dica': {
@@ -2740,6 +2759,7 @@ declare module '@tanstack/react-router' {
 
 interface OwnerRouteChildren {
   OwnerChegouRoute: typeof OwnerChegouRoute
+  OwnerCinemasRoute: typeof OwnerCinemasRoute
   OwnerDicaRoute: typeof OwnerDicaRoute
   OwnerFeedRoute: typeof OwnerFeedRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
@@ -2794,6 +2814,7 @@ interface OwnerRouteChildren {
 
 const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerChegouRoute: OwnerChegouRoute,
+  OwnerCinemasRoute: OwnerCinemasRoute,
   OwnerDicaRoute: OwnerDicaRoute,
   OwnerFeedRoute: OwnerFeedRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,

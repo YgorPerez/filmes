@@ -231,6 +231,21 @@ O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa l
 
 ## Sessão
 
+**Cinema** [cinema, `Cinema`]:
+O local de exibição, com uma ou mais salas. Em Cinemas, a Programação [cinema schedule, `CinemaSchedule`] reúne os horários publicados pelo próprio shopping, inclusive os filmes fora do Catálogo (#4393).
+
+**Ponto de partida** [trip origin, `TripOrigin`]:
+A localização atual ou um endereço escolhido na busca de Cinemas. O Raio [`radius`] em quilômetros inclui o limite em linha reta. Um Cinema favorito [`favoriteCinema`] do Dono além desse limite aparece em separado (#4394).
+
+**Característica de cinema** [cinema feature, `CinemaFeature`]:
+Um atributo do idioma, formato, sala ou assento. O Dono pode exigir [`required`], preferir [`preferred`], deixar indiferente [`indifferent`] ou excluir [`excluded`]. D-BOX é do assento, mesmo quando anunciado para a sala (#4395).
+
+**Bloco de assentos** [seat block, `SeatBlock`]:
+Assentos disponíveis e contíguos na mesma fileira física, sem corredor ou espaço entre eles. O Mapa de assentos [seat map, `SeatMap`] conta as fileiras a partir da tela, começando em 1. A fileira mínima [`minimumRow`] vale inclusive e o número de pessoas [`partySize`] vale só para a busca (#4396).
+
+**Sessão de cinema** [showtime, `Showtime`]:
+Uma exibição de um filme em uma sala de um Cinema, com data e hora locais. Pode estar em pré-venda [`preSale`]. Não é a Sessão de Recomendação. Um horário publicado não confirma assentos disponíveis (#4393).
+
 **Sessão** [session, `Session`]:
 Um encontro para ver um filme. Nasce no pedido do Dono, guarda os Presentes, o contexto, a Recomendação e o Filme escolhido, e fecha quando o Feedback é registrado. Sessão sem Feedback fica aberta.
 _Evitar_: pedido, noite, rolê

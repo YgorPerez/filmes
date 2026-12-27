@@ -1,3 +1,4 @@
+import { readFailed } from '@filmes/finder/failure-report'
 import { siteFetch } from '@filmes/finder/web-profile'
 import {
   phoneVotesMutation,
@@ -15,6 +16,8 @@ import {
   readSessionPage,
 } from '#/content/sessions'
 import { surpriseParam } from '#/content/session-request'
+import { readCinemaMatches } from '#/content/cinema-matches'
+import { CinemaMatches } from '#/ui/cinema-matches'
 import { CardWanted } from '#/ui/household-settings'
 import { NotFound } from '#/ui/not-found'
 import { SessionAttendees } from '#/ui/session-link'
@@ -153,11 +156,29 @@ function useSurprise(
   return drawn.isError ? null : { after: [], draw: null, drawing: true }
 }
 
+function useCinemaMatches(page: SessionPageData, editing: boolean | undefined) {
+  const owner = Route.useRouteContext().owner
+  const shelf = page && page !== 'unknown' ? page.billboard : null
+  const listings = useQuery({
+    queryKey: ['cinema-matches'],
+    queryFn: () => readCinemaMatches().catch(readFailed),
+    enabled:
+      !owner.borrowed &&
+      !editing &&
+      Boolean(shelf?.films.length) &&
+      shelf?.kind !== 'show',
+    staleTime: 60_000,
+    retry: false,
+  })
+  return listings.isEnabled ? (listings.data ?? {}) : {}
+}
+
 function SessionRoute() {
   const search = Route.useSearch()
   const { page: loaded, editing, people, wanted } = Route.useLoaderData()
   const { sessao } = Route.useParams()
   const page = withSince(useNoted(loaded, search.nota), search.desde)
+  const matches = useCinemaMatches(page, editing)
   const surprise = useSurprise(
     sessao,
     search.surpresa,
@@ -182,16 +203,18 @@ function SessionRoute() {
       {page && page !== 'unknown' && (
         <PhoneSwipeOver session={sessao} page={page} />
       )}
-      <SessionScreen
-        page={page}
-        notice={search.feito}
-        refusal={search.erro}
-        words={search.palavra}
-        filters={search.filtro}
-        excluded={search.tirar}
-        suggest={search.sugestao === 'sim'}
-        surprise={surprise}
-      />
+      <CinemaMatches value={matches}>
+        <SessionScreen
+          page={page}
+          notice={search.feito}
+          refusal={search.erro}
+          words={search.palavra}
+          filters={search.filtro}
+          excluded={search.tirar}
+          suggest={search.sugestao === 'sim'}
+          surprise={surprise}
+        />
+      </CinemaMatches>
     </CardWanted.Provider>
   )
 }

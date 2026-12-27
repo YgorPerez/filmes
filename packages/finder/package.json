@@ -177,6 +177,7 @@
     "./edits": "./edits.ts",
     "./list-card": "./list-card.ts",
     "./new-list-words": "./new-list-words.ts",
+    "./cinema-schedules": "./cinema-schedules.ts",
     "./dates": "./dates.ts",
     "./relative-day": "./relative-day.ts",
     "./release-notes": "./release-notes.ts",

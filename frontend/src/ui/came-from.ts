@@ -40,6 +40,7 @@ const ROOTS: readonly [Tab, readonly string[]][] = [
       '/explorar',
       '/galeria',
       '/lancamentos',
+      '/cinemas',
       '/chegou',
       '/buscar',
       '/filme',
