@@ -111,6 +111,7 @@
     "./session-list": "./session-list.ts",
     "./tell": "./tell.ts",
     "./title-page": "./title-page.ts",
+    "./title-reasons": "./title-reasons.ts",
     "./full-crew": "./full-crew.ts",
     "./release-dates": "./release-dates.ts",
     "./other-titles": "./other-titles.ts",

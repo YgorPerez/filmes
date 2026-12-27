@@ -1,11 +1,11 @@
 import { titleWord } from '@filmes/engine/title-word'
+import type { TitleAbout } from './title-page.ts'
 import {
   REASONS,
   reasonSections,
   type ReasonLine,
   type ReasonSection,
-  type TitleAbout,
-} from './title-page.ts'
+} from './title-reasons.ts'
 import type { WatchOffers } from './watch-offers.ts'
 import type { TitleCard } from './title-card.ts'
 import { starsAmount } from './stars.ts'

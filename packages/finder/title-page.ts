@@ -22,6 +22,7 @@ import {
 } from './stars.ts'
 import type { OutsideReviewView, ReviewStep } from './outside-reviews.ts'
 import type { TitleCard } from './title-card.ts'
+import { reasonSections, type ReasonSection } from './title-reasons.ts'
 import type { HiddenNoticeView, SocialCounts } from './social-views.ts'
 
 /** Someone with a Perfil, as the social sections name her. */
@@ -137,25 +138,6 @@ export type WhyLine = {
   readonly against?: true
   /** Where it comes from, in words. */
   readonly source?: string
-}
-
-/** One reason of "Por que você vai gostar" (#3825), a whole sentence of the
- * engine's (`evidence/reasons.ts`) with her own numbers, on 1 to 10. */
-export type ReasonLine = {
-  readonly text: string
-  readonly source?: string
-  /** The Evidências it joins: "ver de onde vem". */
-  readonly details?: readonly {
-    readonly text: string
-    readonly source?: string
-  }[]
-}
-
-/** Her reasons on one side, for the title or against it, the one that counts
- * most first. */
-export type ReasonSection = {
-  readonly title: string
-  readonly lines: readonly ReasonLine[]
 }
 
 /** A row of the Ficha técnica in words: "Direção", "Ana Ruiz, Rui Tavares". */
@@ -401,37 +383,6 @@ export function breakdownLines(
   ]
 }
 
-/** The words over her reasons. On a title she has seen, "vai gostar" would
- * say what she already knows (#930). */
-export const REASONS = {
-  for: { title: 'Por que você vai gostar', seen: 'O que combina com você' },
-  against: {
-    title: 'Por que você pode não gostar',
-    seen: 'O que não combina com você',
-  },
-  more: (count: number) => `Mais ${plural(count, 'motivo', 'motivos')}`,
-  details: 'Ver de onde vem',
-  source: (source: string) => `Fonte: ${source}`,
-} as const
-
-/** The sections of `lines`, each side with something to say. */
-export function reasonSections(
-  lines: readonly (ReasonLine & { readonly against: boolean })[],
-  seen: boolean,
-): readonly ReasonSection[] {
-  const side = (against: boolean): ReasonSection => ({
-    title: REASONS[against ? 'against' : 'for'][seen ? 'seen' : 'title'],
-    lines: lines
-      .filter((line) => line.against === against)
-      .map(({ text, source, details }) => ({
-        text,
-        ...(source && { source }),
-        ...(details && { details }),
-      })),
-  })
-  return [side(false), side(true)].filter((section) => section.lines.length > 0)
-}
-
 /** Her sections on a title page; on one an older server built or this device
  * kept, its old lines, each on its side. */
 export const reasonsOn = (you: TitleYou): readonly ReasonSection[] =>
@@ -444,14 +395,6 @@ export const reasonsOn = (you: TitleYou): readonly ReasonSection[] =>
     })),
     you.watched ?? false,
   )
-
-const REASONS_SHOWN = 3
-
-/** The reasons in sight and the ones she opens. */
-export const splitReasons = (lines: readonly ReasonLine[]) => ({
-  shown: lines.slice(0, REASONS_SHOWN),
-  rest: lines.slice(REASONS_SHOWN),
-})
 
 /** The words of the title page on the phone and the TV. */
 export const TITLE_PAGE = {

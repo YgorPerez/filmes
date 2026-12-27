@@ -10,13 +10,13 @@ import {
   earlierEpisodes,
   breakdownLines,
   reasonsOn,
-  splitReasons,
   type TitleYou,
   filledFilm,
   firstNames,
   moreNames,
   themeFilters,
 } from './title-page.ts'
+import { splitReasons } from './title-reasons.ts'
 import { titleFacts } from './title-facts.ts'
 import type { Film } from './screens.tsx'
 import { WATCH, offerGroups, type WatchOffers } from './watch-offers.ts'

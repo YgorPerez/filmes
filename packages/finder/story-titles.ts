@@ -13,12 +13,8 @@ import { FILMS } from './story-films'
 import { MANY_TITLES } from './story-other-titles'
 import { MANY_VIDEOS } from './story-other-videos'
 import { MANY_RELEASES } from './story-releases'
-import {
-  REASONS,
-  type ReasonLine,
-  type TitlePage,
-  type TitleWriteupView,
-} from './title-page'
+import type { TitlePage, TitleWriteupView } from './title-page'
+import { REASONS, type ReasonLine } from './title-reasons'
 import type { NewsHeadline } from './news-headlines.ts'
 import type { WriteupsReader } from './title-writeups'
 
