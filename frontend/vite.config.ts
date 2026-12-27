@@ -173,7 +173,7 @@ export default defineConfig({
               if (/^(?:rolldown-runtime|react|vendor)$/.test(name))
                 return 'assets/v-[hash].js'
               if (
-                /^(?:shell|shared|explore|social|profiles|home|viewing|reads|film-labels|floating|sheet-dialog|finder-apk|film-list)$/.test(
+                /^(?:shell|shared|explore|social|profiles|home|viewing|reads|film-labels|floating|sheet-dialog|finder-apk|film-list|filter-lists|catalog-picker|profile-controls|profile-menu-panel|household|household-page|session-link|session-votes|DialogRoot|to-tv|shelf-pages)$/.test(
                   name,
                 )
               )
@@ -198,7 +198,7 @@ export default defineConfig({
                 // ones (#3841) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list|cinemas|cinema-radius|trip-origin)\.tsx?$|\/finder\/(?:release-list|similar-list)\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver|cinemas))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
+                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list|cinemas|cinema-radius|trip-origin|cinema-features|showtime-filters)\.tsx?$|\/finder\/(?:release-list|similar-list)\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver|cinemas))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
