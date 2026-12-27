@@ -44,7 +44,8 @@ function useSending(household?: string, person?: string) {
       try {
         // The question and the remote come first: a tap needs both.
         await loadRemote()
-        if (tv.open && !shut.signal.aborted) setOffered(true)
+        if (shut.signal.aborted) return
+        if (tv.open) setOffered(true)
       } catch {
         // Offline, or a page of before a deploy: there is no TV to offer.
       }
