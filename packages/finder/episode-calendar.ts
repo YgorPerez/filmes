@@ -1,6 +1,9 @@
-import type { EpisodeCalendarRequest } from '@filmes/engine'
 import type { KindFields } from './kind-choices.ts'
 import { shortDate } from './dates.ts'
+
+// Keep the native client independent of the engine entry point. The server
+// checks the inferred request against episodeCalendar at the call site.
+type CalendarView = 'week' | 'season'
 
 export type CalendarSearch = KindFields & {
   readonly vista?: 'semana' | 'temporada'
@@ -22,14 +25,15 @@ export function calendarRequest(
   search: CalendarSearch,
   timeZone: string,
   viewer?: string,
-): EpisodeCalendarRequest {
-  const week = search.vista === 'semana'
+) {
+  const view: CalendarView = search.vista === 'semana' ? 'week' : 'season'
+  const week = view === 'week'
   const kind = week ? calendarKind(search) : 'anime'
   const kinds: ('anime' | 'show')[] = []
   if (kind !== 'serie') kinds.push('anime')
   if (kind !== 'anime') kinds.push('show')
   return {
-    view: week ? 'week' : 'season',
+    view,
     viewer,
     timeZone,
     date: search.data,
@@ -40,11 +44,7 @@ export function calendarRequest(
 
 const seasons = ['Inverno', 'Primavera', 'Verão', 'Outono']
 
-export function calendarPeriod(
-  view: EpisodeCalendarRequest['view'],
-  from: string,
-  to: string,
-) {
+export function calendarPeriod(view: CalendarView, from: string, to: string) {
   const week = view === 'week'
   const first = new Date(from)
   const shift = (direction: number) => {
