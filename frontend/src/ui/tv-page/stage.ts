@@ -7,8 +7,8 @@ import type { Player, Playing } from './player'
 import type { Casa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
-import { type View, Viewing } from './viewing'
-import { whyNot } from './words'
+import { type Named, type View, Viewing } from './viewing'
+import { whyNot, type Words } from './words'
 
 // What the page of a TV does with what the receiver heard and with the keys
 // (#4025): the question before a title, the title itself, and why one did not
@@ -40,6 +40,10 @@ type Given = {
    * say what it is. */
   kind?: TestedTvKind
   sources?: Listing
+  /** What it says otherwise of a title that does not play (#4029). */
+  words?: Words
+  /** The title's name, when whoever sent it said it. */
+  named?: Named
   changed: () => void
 }
 
@@ -113,13 +117,14 @@ export class Stage implements Taker {
     this.#opened = false
     void this.#given.site.lock()
   }
-  #end = (why?: string) => {
+  #end = async (why?: string) => {
     const ending = this.#session
     if (!ending) return
     this.#session = undefined
     this.#failure = why
     this.#run(this.#given.receiver.stopped())
-    void ending.close().then(() => this.#relock())
+    await ending.close()
+    this.#relock()
   }
 
   async #look(person: string) {
@@ -129,12 +134,13 @@ export class Stage implements Taker {
     const read = await site.casa()
     const error = refusal(read, person)
     if (error === undefined) this.#casa = read as Casa
-    else if (!this.#session)
-      this.#failure = whyNot({ error, tried: 0 }, { episode: false })
+    else if (!this.#session) this.#failure = this.#whyNot({ error, tried: 0 })
     this.#run(
       receiver.known(error === undefined ? this.#profileOf(person) : undefined),
     )
   }
+  #whyNot = (why: NoSource, episode = false) =>
+    whyNot(why, { episode, words: this.#given.words })
   #profileOf = (person: string) =>
     this.#casa?.profiles.find((each) => each.person === person)
   async #leave() {
@@ -163,7 +169,7 @@ export class Stage implements Taker {
       advanced: (next) => receiver.advanced(next),
       over: (why?: NoSource) => {
         if (this.#session === session)
-          this.#end(why && whyNot(why, { episode }))
+          void this.#end(why && this.#whyNot(why, episode))
       },
     })
     this.#session = session
@@ -213,7 +219,7 @@ export class Stage implements Taker {
       case 'start':
         return this.#start(action.title, action.person)
       case 'close':
-        return this.#end()
+        return void this.#end()
       case 'submit':
         return void this.#submit()
       case 'type':
@@ -262,7 +268,7 @@ export class Stage implements Taker {
   }
   /** Over what plays. */
   #over({ view, play, next }: Viewing): Panel {
-    const leaves = (label: string) => ({ label, press: () => this.#end() })
+    const leaves = (label: string) => ({ label, press: () => void this.#end() })
     const all: Record<View['at'], Button[]> = {
       loading: [leaves('Cancelar')],
       sound: [{ label: 'Começar', press: play }],
@@ -285,7 +291,7 @@ export class Stage implements Taker {
     const question = this.#question()
     if (question?.pin && this.#typed && key === 'back') this.#erase()
     else if (question) this.#decline()
-    else if (this.#session) this.#end()
+    else if (this.#session) void this.#end()
     else this.#dismiss()
   }
   /** A key of the TV, or of the phone. False when it is the browser's. */
@@ -337,9 +343,10 @@ export class Stage implements Taker {
   profile = () => this.#profile
   /** The page may be going away. */
   keep = () => void this.#session?.save()
+  /** Resolves once the place of what played is kept. */
   close() {
     clearInterval(this.#pulse)
     clearInterval(this.#clock)
-    this.#end()
+    return this.#end()
   }
 }

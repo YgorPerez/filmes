@@ -332,6 +332,7 @@ import {
 import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
+import { isCastReceiver, serveCastReceiver, serveCastSender } from './cast'
 import { proofOf } from './tv-kinds'
 import { isWebTv, serveWebTv, webTvName } from './web-tv'
 import { triedPin } from './pin-tries'
@@ -5324,6 +5325,15 @@ async function forgetSignedOut(engine: Engine, token: string) {
   )
 }
 
+/** How a file opened, or a kind of TV that a title played whole on. */
+async function outcomeOrProof(engine: Engine, body: unknown) {
+  const proof = await proofOf(engine, body)
+  if (!proof) return outcomeAnswer(body)
+  return proof.exitCode === 0
+    ? new Response(null, { status: 204 })
+    : result(proof)
+}
+
 /** The device actions that need nothing but the bearer, the Casa's profiles or its place. */
 const DEVICE_ANSWERS = new Map<
   string,
@@ -5355,12 +5365,7 @@ const DEVICE_ANSWERS = new Map<
     async (request, engine, __, token) => {
       const paired = await engine.run(tvProfiles(token))
       if (paired.exitCode !== 0) return result(paired)
-      const body: unknown = await request.json().catch(() => null)
-      const proof = await proofOf(engine, body)
-      if (!proof) return outcomeAnswer(body)
-      return proof.exitCode === 0
-        ? new Response(null, { status: 204 })
-        : result(proof)
+      return outcomeOrProof(engine, await request.json().catch(() => null))
     },
   ],
 ])
@@ -5420,6 +5425,20 @@ export async function serveTv(request: Request, action: string) {
       tvRequest(asked, action, appLinkEngine(), pairing, site),
     )
   }
+  if (isCastReceiver(request))
+    return serveCastReceiver(request, action, (body, owner) =>
+      action === 'desfecho'
+        ? outcomeOrProof(appEngine(), body)
+        : personalPlayback(
+            appEngine(),
+            action,
+            body,
+            owner,
+            pairing.handoffs,
+            request,
+          ),
+    )
+  if (action === 'transmissao') return serveCastSender(request)
   if (action === 'administrar')
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') {

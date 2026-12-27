@@ -211,7 +211,7 @@ function Document({
   failed = false,
   children,
 }: {
-  owner: { person: string; theme?: ThemePreference } | null
+  owner: { person: string; theme?: ThemePreference; cast?: string } | null
   /** Not the page of this address: it always comes alive. */
   failed?: boolean
   children: ReactNode
@@ -228,6 +228,7 @@ function Document({
       data-build={import.meta.env.FINDER_BUILD}
       // Whose page this is (`@filmes/finder/web-profile`).
       data-profile={owner?.person}
+      data-cast={owner?.cast}
       data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
       suppressHydrationWarning
     >

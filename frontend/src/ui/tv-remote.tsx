@@ -13,6 +13,7 @@ import { TvRemoteView } from './tv-remote-view'
 
 // In the remote's chunk: the player reaches for a TV before it is the remote.
 export { handing } from './handing'
+export { casting } from './cast-link'
 
 const readTitle = (film: string) => readRemoteTitle({ data: film })
 

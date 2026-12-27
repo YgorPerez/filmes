@@ -108,6 +108,23 @@ export function keptProfile(
   }
 }
 
+/** When the proof of the PIN typed for the session's profile ends; null for a
+ * profile opened without one. */
+export function provenUntil(db: AuthDatabase, session: string) {
+  const row = db
+    .prepare('SELECT profile_until FROM web_sessions WHERE token_hash = ?')
+    .get(session)
+  return typeof row?.profile_until === 'number' ? row.profile_until : null
+}
+
+/** The profile a login has open, as what plays it elsewhere keeps it (#4029). */
+export type HandedProfile = {
+  /** The hash of the login. */
+  readonly session: string
+  readonly account: string
+  readonly opened: OpenedProfile
+}
+
 // The image before profiles reads only `expires_at`. A session with a profile,
 // even a closed one, is over for it; one without is what it always was.
 const HIDDEN = `login_expires_at = ${LOGIN_ENDS}, expires_at = 0`

@@ -110,7 +110,6 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - São no máximo 8 arquivos por título, para não gastar a conta de debrid numa TV que não abre nenhum.
     - Os Termos de reprodução se aceitam no celular ou no site, não na TV.
     - O volume fica com o controle da TV: a página não tem como mudá-lo. Ver aqui e escolher a fonte ou a legenda pelo controle também não existem nela; o idioma se troca só na versão convertida (#4026).
-    - O volume fica com o controle da TV: a página não tem como mudá-lo. Ver aqui, escolher a fonte, o áudio e a legenda pelo controle também não existem nela.
 - **Um Tipo de TV sai de "em teste" sozinho.** O guia diz "Em teste", com uma frase que explica, até uma Casa assistir a um título inteiro naquele tipo. Vale filme ou episódio, começado perto do início, que chegou a 90% sem falha do player. Trocar de fonte antes da primeira imagem não é falha. O servidor guarda só o tipo e o dia, uma vez, e nada da Casa, da pessoa nem do título. Do spec #4020, combinado com o Dono em 2026-12-26 (#4028). Do agente:
   - Cada sinal prova o caminho que o guia dá. O aplicativo prova Fire OS e Android TV; a página da TV prova Vega OS, Samsung e LG. A página lê a marca no navegador da própria TV e manda só o tipo. Quando não dá para saber, como numa Fire TV com Fire OS, numa Samsung ou LG de antes de 2020 ou em outra marca, ela não manda nada.
   - "Perto do início" é o primeiro minuto. Quem pula mais de um décimo do título não o assistiu inteiro; pular a abertura não atrapalha.
@@ -130,3 +129,14 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - Quando o servidor já sabe que o navegador não abre o arquivo, e a TV não abre MKV, a página converte sem tentar o arquivo antes.
     - São no máximo 3 arquivos convertidos por título. O conversor tem 20 segundos para dar o primeiro filme.
     - A página guarda até 24 MB de filme, porque um Chromecast antigo só tem uns 30 MB para isso.
+- **Transmitir abre o receptor do Finder no Chromecast.** De 2026-12-26 (#4029, spec #4020).
+  - No Chrome, Transmitir, em Opções do player, abre o receptor do Finder num Chromecast, mesmo num antigo. O título continua do mesmo ponto, com a legenda e a aparência de legenda do perfil, e o site vira o controle, como em Ver na TV. O volume também se muda por ele.
+  - O receptor só toca o que o site mandou, na Casa e no perfil de quem mandou, e não aparece em Aparelhos. A permissão acaba com a transmissão, e também quando a pessoa sai da conta ou da Casa.
+  - O arquivo que um Chromecast antigo não abre (fora de H.264 High 4.1, 1080p e AAC estéreo) vai para a versão convertida.
+  - Só existe com o identificador do receptor configurado no servidor. Sem ele, o Transmitir de sempre fica como está.
+  - Do agente, da mesma data:
+    - O nosso só aparece para quem entrou com a própria conta. No navegador que entrou pela senha da Casa fica o Transmitir de sempre, porque a permissão acaba junto com um login.
+    - O PIN não é pedido de novo: quem transmite já abriu o perfil no site. A permissão dura no máximo 6 horas, e menos se a prova do PIN acabar antes.
+    - Fechar a aba não para o filme. Transmitir de novo, do mesmo navegador, retoma o controle.
+    - Quando outra pessoa toma o Chromecast, ou ele desliga, o controle sai da página e ela diz "A transmissão terminou.".
+    - Parado por 5 minutos, o receptor fecha e a TV volta à tela dela.

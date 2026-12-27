@@ -527,3 +527,34 @@ test('/tv is the page of the TV only for who is signed out and brings no code', 
   expect(html).not.toMatch(/<style| style=|<script[^>]*>[^<]/)
   expect(html).not.toContain('serviceWorker')
 })
+
+test("the Chromecast's page is there only with a receiver's id, and loads nothing but Google's framework besides its own", async () => {
+  const { browser, page } = await living(useFixture())
+  const chromecast = browser()
+  expect(page(chromecast, '/receptor')).toBeNull()
+
+  vi.stubEnv('FILMES_CAST_RECEIVER', '0A1B2C3D')
+  const reply = page(chromecast, '/receptor')!
+  expect(reply.status).toBe(200)
+  expect(reply.headers.get('cache-control')).toBe('no-store')
+  const policy = reply.headers.get('content-security-policy')!
+  expect(policy).toContain("default-src 'none'")
+  expect(policy).toContain("script-src 'self' https://www.gstatic.com;")
+  expect(policy).toContain(
+    "connect-src 'self' ws://localhost:8008 https://*.real-debrid.com",
+  )
+  expect(policy).not.toContain('unsafe')
+  const html = await reply.text()
+  // Google's before ours, which looks for it as it starts.
+  expect(html.match(/<script[^>]*src="[^"]*/g)).toEqual([
+    expect.stringContaining('https://www.gstatic.com/cast/'),
+    expect.stringContaining('tv-page'),
+  ])
+  expect(html).toContain('data-cast')
+  // Nobody signs in on it.
+  expect(html).not.toContain('<a ')
+  // The TV's page stays with its own.
+  const tv = page(chromecast, '/tv')!
+  expect(tv.headers.get('content-security-policy')).not.toContain('gstatic')
+  expect(await tv.text()).not.toContain('data-cast')
+})

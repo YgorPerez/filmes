@@ -27,6 +27,8 @@ type Now =
   /** `seconds` until it goes by itself. */
   | { at: 'next'; episode: Episode; seconds?: number }
 export type View = { name?: string } & Now
+/** The title as its sender names it, and which episode. */
+export type Named = { title: string; code?: string }
 
 type Given = {
   ask: Asking
@@ -39,6 +41,8 @@ type Given = {
   /** What it proves when watched whole (#4028). */
   kind?: TestedTvKind
   sources?: Listing
+  /** With none, the site is asked. */
+  named?: Named
   /** The view or the player is another. */
   changed: () => void
   /** The next episode took the place of this one. */
@@ -93,6 +97,7 @@ export class Viewing {
   readonly #given: Given
   readonly #who: { household: string; attendees: string[] }
   #title: TvTitle
+  #called: Named | undefined
   #view: View = { at: 'loading', tried: 0 }
   #place: Place | undefined
   #files: Sources | undefined
@@ -120,6 +125,7 @@ export class Viewing {
   constructor(given: Given) {
     this.#given = given
     this.#title = given.title
+    this.#called = given.named
     const { household, profile } = given
     this.#who = { household, attendees: [profile.person] }
   }
@@ -178,6 +184,11 @@ export class Viewing {
   }
 
   async #name(mine: number) {
+    if (this.#called) {
+      const { title, code } = this.#called
+      this.#view = { ...this.#view, name: code ? `${title} · ${code}` : title }
+      return this.#given.changed()
+    }
     const { film, episodeId } = this.#title
     const answer = await this.#given.ask('transmitir', { ...this.#who, film })
     if (mine !== this.#turn || answer?.status !== 200) return
@@ -374,7 +385,7 @@ export class Viewing {
     clearInterval(this.#countdown)
     this.#countdown = undefined
   }
-  async #goOn({ episode, season, number }: Episode) {
+  async #goOn({ episode, season, number, code }: Episode) {
     this.#stopCount()
     const mine = ++this.#turn
     this.#given.player.pause()
@@ -388,6 +399,7 @@ export class Viewing {
       season: season!,
       episode: number!,
     }
+    if (this.#called) this.#called = { title: this.#called.title, code }
     this.#view = { at: 'loading', tried: 0 }
     this.#given.advanced(this.#title)
     return this.#open()

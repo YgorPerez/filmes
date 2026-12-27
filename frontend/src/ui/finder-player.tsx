@@ -149,7 +149,7 @@ import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
-import { useHandToTv, type ToTv } from './hand-to-tv'
+import { useCastToTv, useHandToTv, type OwnCast, type ToTv } from './hand-to-tv'
 import type { HandedTo } from './handing'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
@@ -978,6 +978,8 @@ function optionRows(
   app: PlayerControls['inApp'],
   floats: boolean,
   tv: MenuRow | undefined,
+  /** Finder's own Transmitir, where there is one: null with no device. */
+  cast: MenuRow | null | undefined,
 ): MenuRow[] {
   const rows: Record<
     Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number] | 'tv' | 'guide'>,
@@ -1004,6 +1006,7 @@ function optionRows(
     // Either one, in the same place.
     if (key === 'tv') return tv ? [tv] : []
     if (key === 'guide') return []
+    if (key === 'cast' && cast !== undefined) return cast ? [cast] : []
     if (key === 'float' && !floats) return []
     return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
   })
@@ -1072,6 +1075,16 @@ const tvRow = (start: () => void): MenuRow => ({
   icon: <Icon name="tv" size={20} />,
 })
 
+/** Transmitir by Finder's own receiver (#4029). */
+const castRow = (start: () => void): MenuRow => ({
+  ...ACTION_ROWS.cast,
+  render: ({ className, children }) => (
+    <button type="button" className={className} onClick={start}>
+      {children}
+    </button>
+  ),
+})
+
 /** The guide of the TVs (#4027), in a tab of its own: the film waits here,
  * stopped at its place. */
 const guideRow = (video: HTMLVideoElement | null): MenuRow => ({
@@ -1124,6 +1137,7 @@ type PanelProps = Pick<
   /** Says a switch in a short notice over the picture. */
   tell: (notice: string) => void
   toTv: ToTv
+  toCast: OwnCast
   /** Draws the sheet of "Relatar problema" outside the panel, which a turned
    * phone draws again from nothing, her words with it. */
   report: (sheet: ReactNode) => void
@@ -1142,12 +1156,15 @@ function OptionsMenu({
   player,
   wait,
   toTv: { look, offered, start },
+  toCast,
   onClose,
   ...props
 }: PanelProps & { speed: PanelGroup }) {
   const small = useSmallPlayer()
   const { enter } = usePanel(wait)
   useEffect(look, [look])
+  const { look: lookCast } = toCast
+  useEffect(lookCast, [lookCast])
   const rows = optionRows(
     speed,
     props.picture,
@@ -1156,6 +1173,11 @@ function OptionsMenu({
     !useDrawing(video),
     offered &&
       (offered === 'tv' ? tvRow(() => start(onClose)) : guideRow(video)),
+    toCast.own
+      ? toCast.offered
+        ? castRow(() => toCast.start(onClose))
+        : null
+      : undefined,
   )
   const episodes = source.allEpisodes ?? source.seasonEpisodes
   if (!small && advance && episodes?.length)
@@ -2519,6 +2541,7 @@ function PlaybackControls({
     | 'look'
     | 'tell'
     | 'toTv'
+    | 'toCast'
     | 'embedded'
     | 'way'
   > &
@@ -2615,6 +2638,10 @@ function Skin(
     pick: preview ? undefined : player.pick,
   })
   const { dialog, ...toTv } = useHandToTv({ ...props, tell: notice.tell })
+  const { dialog: castDialog, ...toCast } = useCastToTv({
+    ...props,
+    tell: notice.tell,
+  })
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const way = useLanguageWay(player, embedded)
   const line = useLanguageLine(frame, {
@@ -2654,7 +2681,7 @@ function Skin(
                 delay={player.subtitleDelay.value}
                 look={look}
               />
-              <GoogleCast />
+              {!toCast.own && <GoogleCast />}
               <Loading
                 player={player}
                 wait={props.wait}
@@ -2674,6 +2701,7 @@ function Skin(
                 look={look}
                 tell={notice.tell}
                 toTv={toTv}
+                toCast={toCast}
                 embedded={embedded}
                 way={way}
               />
@@ -2689,6 +2717,7 @@ function Skin(
         {/* Out of the player, which hears every tap inside it and would play the
             film. */}
         {dialog}
+        {castDialog}
       </Player>
     </I18nProvider>
   )

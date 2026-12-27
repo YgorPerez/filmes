@@ -584,6 +584,31 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   }
 })
 
+/** The Casa as a Chromecast needs it (#4029): what `tvProfiles` tells a
+ * paired TV, of the signed-in profile alone. */
+export const castProfile = Effect.fnUntraced(function* (household: string) {
+  const person = yield* reader
+  const h = yield* visible(household, person)
+  const terms = yield* playbackTermsOf(h.slug, [person.slug])
+  return {
+    /** Another once she left the Casa, also if she came back. */
+    membership: membershipOf(h, person.slug),
+    casa: {
+      household: h.slug,
+      name: h.name,
+      profiles: [
+        {
+          person: person.slug,
+          name: person.name,
+          playbackProfile: person.audioProfile ?? DEFAULT_AUDIO_PROFILE,
+        },
+      ],
+      playback: terms !== null,
+      ...(terms?.pending.length && { playbackTerms: terms }),
+    },
+  }
+})
+
 export const setHouseholdLogin = Effect.fnUntraced(function* (
   household: string,
   identifier: string,

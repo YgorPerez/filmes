@@ -1,0 +1,288 @@
+// @vitest-environment happy-dom
+// Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
+// with the site's sender at the other end.
+import { liveController } from '@filmes/finder/live'
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
+import { castLink } from '../cast-link'
+import { castTv } from './cast'
+import type { Player } from './player'
+import type { Shown } from './stage'
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+const settle = () => vi.advanceTimersByTimeAsync(0)
+
+const tastes = {
+  preferredAudioLanguage: 'original',
+  fallbackAudioLanguage: 'en',
+  subtitleLanguage: 'pt-BR',
+  subtitleFallbacks: [],
+  autoplay: true,
+  maxResolution: 0,
+  subtitlesOnlyWhenAudioDiffers: true,
+  subtitleAutosync: false,
+}
+type Body = Record<string, unknown>
+type Answers = Record<string, (body: Body) => object | number>
+
+/** A Chromecast with Finder on it, and the site it asks. */
+function chromecast(more: Answers = {}, cast = fakeCast()) {
+  const asked: [string, Body][] = []
+  let revision = 1
+  const answers: Answers = {
+    receber: () => ({
+      household: 'casa-do-bruno',
+      name: 'Casa do Bruno',
+      playback: true,
+      profiles: [{ person: 'bruno', name: 'Bruno', playbackProfile: tastes }],
+    }),
+    sair: () => ({ left: true }),
+    posicao: ({ position = 0 }) => ({
+      position,
+      revisions: [(revision += 1)],
+    }),
+    resolver: ({ from }) =>
+      from === 0
+        ? {
+            url: 'https://debrid.example/film.mp4',
+            next: 1,
+            sourceDetails: [
+              {
+                next: 1,
+                resolution: 1080,
+                codec: 'H.264',
+                release: 'Filme.1080p.x264.AAC2.0',
+              },
+            ],
+          }
+        : 404,
+    legendas: () => ({
+      subtitles: [
+        {
+          id: 'a',
+          url: '/api/legendas/a.vtt',
+          language: 'pt-BR',
+          match: 'hash',
+        },
+      ],
+    }),
+    assistida: () => ({}),
+    desfecho: () => ({}),
+    ...more,
+  }
+  const request = async (url: unknown, { headers, body }: RequestInit = {}) => {
+    expect(new Headers(headers).get('x-finder-device')).toBe('chromecast')
+    const action = String(url as string).replace('/api/tv/', '')
+    const said = JSON.parse(body as string) as Body
+    asked.push([action, said])
+    const answer = answers[action]?.(said) ?? 403
+    return typeof answer === 'number'
+      ? Response.json({ error: 'unauthorized' }, { status: answer })
+      : Response.json(answer)
+  }
+  const video = { url: '', playing: false, position: 0, subtitles: '' }
+  const player: Player = {
+    heard: () => undefined,
+    async open(url, at) {
+      Object.assign(video, { url, position: at, playing: false })
+      return undefined
+    },
+    async play() {
+      video.playing = true
+      return true
+    },
+    pause: () => void (video.playing = false),
+    seek: (to) => void (video.position = to),
+    now: () => ({
+      playing: video.playing,
+      position: video.position,
+      duration: video.url ? 900_000 : 0,
+      buffering: false,
+    }),
+    subtitles: (url = '') => void (video.subtitles = url),
+    close: () => Object.assign(video, { url: '', playing: false, position: 0 }),
+  }
+  const shows: (Shown | 'waiting' | 'opening')[] = []
+  const { context, on } = fakeReceiver(cast)
+  castTv({
+    context,
+    player,
+    show: {
+      casting: (opening) => void shows.push(opening ? 'opening' : 'waiting'),
+      stage: (shown) => void shows.push(shown),
+    },
+    dress: () => undefined,
+    request: request as typeof fetch,
+  })
+  const of = (action: string) =>
+    asked.filter(([name]) => name === action).map(([, body]) => body)
+  return {
+    cast,
+    on,
+    video,
+    player,
+    asked,
+    of,
+    shows,
+    last: (type: string) => on.said.findLast((m) => m.type === type),
+  }
+}
+const title = {
+  type: 'title',
+  code: 'one-time',
+  film: 'tt9000101',
+  position: 60_000,
+  named: { title: 'O Farol' },
+}
+
+test('it starts with its own video and channel, and none of Google\u2019s player', () => {
+  const { on, shows } = chromecast()
+  expect(on.options).toEqual({
+    skipPlayersLoad: true,
+    disableIdleTimeout: true,
+    customNamespaces: { 'urn:x-cast:cloud.temestudo.finder': 'JSON' },
+  })
+  expect(shows).toEqual(['waiting'])
+})
+
+test('a code plays the title from the place sent, with its subtitle, as whoever sent it', async () => {
+  const { on, video, of, last, shows } = chromecast()
+  on.hears(title)
+  await settle()
+  expect(of('receber')).toEqual([{ code: 'one-time' }])
+  expect(of('resolver')[0]).toMatchObject({
+    household: 'casa-do-bruno',
+    attendees: ['bruno'],
+    film: 'tt9000101',
+    maxResolution: 1080,
+    capabilities: { video: ['H.264'], nativeContainers: ['mp4'] },
+  })
+  expect(video).toMatchObject({
+    url: 'https://debrid.example/film.mp4',
+    position: 60_000,
+    playing: true,
+    subtitles: '/api/legendas/a.vtt',
+  })
+  expect(last('title')).toMatchObject({ answer: 'opening' })
+  expect(last('state')).toMatchObject({ playing: true, position: 60_000 })
+  expect(shows.at(-1)).toMatchObject({ view: { name: 'O Farol' }, buttons: [] })
+  // The name came with it: the grant does not open the Casa's lists.
+  expect(of('transmitir')).toEqual([])
+})
+
+test('the next title takes a grant of its own, once the place of this one is kept', async () => {
+  const { on, asked, video } = chromecast()
+  on.hears(title)
+  await settle()
+  video.position = 300_000
+  asked.length = 0
+  on.hears({ ...title, code: 'another', film: 'tt9000102' })
+  await settle()
+  const order = asked.map(([action]) => action)
+  expect(order.slice(0, 3)).toEqual(['posicao', 'sair', 'receber'])
+  expect(asked[0]![1]).toMatchObject({ film: 'tt9000101', position: 300_000 })
+  expect(video.playing).toBe(true)
+})
+
+test('a code that is worth nothing leaves it waiting, and the site is told', async () => {
+  const { on, last, shows, video } = chromecast({ receber: () => 401 })
+  on.hears(title)
+  await settle()
+  expect(last('title')).toMatchObject({ answer: 'declined' })
+  expect(shows.at(-1)).toBe('waiting')
+  expect(video.url).toBe('')
+})
+
+test('a grant that ended says so on the TV', async () => {
+  const { on, shows } = chromecast({ resolver: () => 401 })
+  on.hears(title)
+  await settle()
+  expect(shows.at(-1)).toMatchObject({
+    failure: 'A transmissão terminou. No Finder, transmita o título de novo.',
+  })
+})
+
+test('the end of the session keeps the place and gives the grant back', async () => {
+  const { on, asked, video } = chromecast()
+  on.hears(title)
+  await settle()
+  video.position = 420_000
+  asked.length = 0
+  on.event('shutdown')
+  await settle()
+  expect(asked).toMatchObject([
+    ['posicao', { position: 420_000 }],
+    ['sair', {}],
+  ])
+})
+
+test('with nothing on it gives the TV back, and not while a title is paused', async () => {
+  const { on } = chromecast()
+  on.hears(title)
+  await settle()
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(on.stopped).toBe(false)
+  on.hears({ type: 'key', key: 'back', action: 'down' })
+  await settle()
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  expect(on.stopped).toBe(true)
+})
+
+test('from the site: connects, plays, seeks, stops, and says when it is lost', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
+  const { cast, video, of } = chromecast()
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => ({ title: 'O Farol' }),
+  )
+  const { link } = connection
+  const ended = vi.fn<() => void>()
+  connection.ends!(ended)
+  link.follow(connection.viewer)
+  expect(await connect()).toBe(true)
+  link.control(link.state().tvs![0]!.id)
+  await settle()
+  expect(link.state().frame).toEqual({ type: 'idle' })
+
+  const { type: _, code: __, named: ___, ...film } = title
+  link.send({ type: 'title', ...film })
+  await settle()
+  expect(link.state().answer).toEqual({ answer: 'opening' })
+  const remote = liveController(link.send)
+  const says = () => {
+    const { frame } = link.state()
+    if (frame?.type !== 'state') throw new Error('nothing plays')
+    remote.receive(frame)
+    return frame
+  }
+  expect(says()).toMatchObject({ film: 'tt9000101', playing: true })
+  remote.command(says(), 'seek', 500_000)
+  expect(video.position).toBe(500_000)
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(says()).toMatchObject({ position: 500_000 })
+  remote.command(says(), 'pause')
+  expect(video.playing).toBe(false)
+  await vi.advanceTimersByTimeAsync(3000)
+  remote.command(says(), 'play')
+  await settle()
+  expect(video.playing).toBe(true)
+  expect(of('posicao').at(-1)).toMatchObject({ position: 500_000 })
+
+  link.release()
+  expect(cast.device.stopped).toBe(true)
+  expect(ended).toHaveBeenCalledOnce()
+  expect(link.state().tv).toBeUndefined()
+
+  cast.resume()
+  cast.end()
+  expect(ended).toHaveBeenCalledTimes(2)
+})

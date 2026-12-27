@@ -43,6 +43,8 @@ export type Found = {
   /** Played in place of `url`. */
   film?: Film & { voices: Voices }
   converts: Convertible
+  /** What its name says of it. */
+  detail: Partial<SourceDetail>
   /** The language it is heard in, when only one is possible. */
   audio?: string
   /** Its release name, which tells the subtitles made for it. */
@@ -97,6 +99,7 @@ function fileOf(said: Resolved, wanted: string): Found {
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
     },
+    detail,
     audio: heard(said, detail, wanted),
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',

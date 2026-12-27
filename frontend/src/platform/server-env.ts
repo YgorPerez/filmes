@@ -235,6 +235,9 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
    * VPS (`db:publish`, ADR 0006). Unset before the first publish: the pages
    * that need it say the engine is not ready, and the rest still answer. */
   FILMES_DATABASE: optional(env.FILMES_DATABASE),
+  /** The id of Finder's own Cast receiver (#4029). Without it, the player's
+   * Transmitir uses Google's. */
+  FILMES_CAST_RECEIVER: optional(env.FILMES_CAST_RECEIVER),
   /** `on`: the clients send Relatórios de falha (#2924). Off by default, and
    * in production until the release (#2934). */
   FILMES_FAILURE_REPORTS: optional(env.FILMES_FAILURE_REPORTS),
@@ -502,6 +505,17 @@ const migrations: readonly string[] = [
   // hers, which stays here until the phone trades the code (#3985).
   `ALTER TABLE oauth_device_codes ADD COLUMN casa INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE oauth_device_codes ADD COLUMN household TEXT;`,
+  // What a Chromecast plays for a login (#4029, `cast.ts`): a code for two
+  // minutes, then the hash of the grant it was traded for. `profile` is the
+  // `OpenedProfile` it plays as, and `membership` that Pessoa's in the Casa.
+  // It goes with the login; `ends_at` is the end of the proof of a PIN.
+  `CREATE TABLE cast_grants (code_hash TEXT PRIMARY KEY, grant_hash TEXT UNIQUE,
+    session_hash TEXT NOT NULL
+      REFERENCES web_sessions(token_hash) ON DELETE CASCADE,
+    account TEXT NOT NULL, profile TEXT NOT NULL, household TEXT NOT NULL,
+    membership TEXT NOT NULL, film TEXT NOT NULL,
+    expires_at INTEGER NOT NULL, ends_at INTEGER) STRICT;
+  CREATE INDEX cast_grants_session ON cast_grants (session_hash);`,
 ]
 
 /** When a login ends, in SQL. A bare `web_sessions.expires_at` is 0 while the

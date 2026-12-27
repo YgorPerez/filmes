@@ -192,6 +192,10 @@ export function appEnv(file: string): Record<string, string> {
     ...(file === 'operations.e2e.ts' && {
       FILMES_ADDONS: OPERATIONS_ADDONS,
     }),
+    // Made up: Google's scripts answer from the test (#4029).
+    ...(file === 'cast-receiver.e2e.ts' && {
+      FILMES_CAST_RECEIVER: '0A1B2C3D',
+    }),
     ...(file === 'webrtc-signaling.e2e.ts' && {
       FILMES_TORRENTIO_URL: 'https://torrentio.test/',
     }),
@@ -208,6 +212,7 @@ export function preload(file: string): string[] {
     'live.e2e.ts',
     'remotes.e2e.ts',
     'tv-page.e2e.ts',
+    'cast-receiver.e2e.ts',
     'failure-reports.e2e.ts',
     'play-once.e2e.ts',
     'playback-start.e2e.ts',

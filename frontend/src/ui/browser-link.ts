@@ -9,7 +9,7 @@ import { BROWSER_WORDS, remoteLink } from '@filmes/finder/remote-link'
 export type Viewer = { household: string; person: string }
 
 type Wire = Parameters<typeof remoteLink>[0]
-type Receive = ReturnType<typeof remoteLink>['receive']
+export type Receive = ReturnType<typeof remoteLink>['receive']
 
 /** One WebSocket at a time: `open` leaves the one before. */
 function browserWire(receive: Receive): Wire {
@@ -63,9 +63,14 @@ function browserWire(receive: Receive): Wire {
   }
 }
 
-export function browserLink(viewer: Viewer) {
+/** `wire`: what it talks through, the site's WebSocket unless another is given
+ * (`cast-link.ts`). */
+export function browserLink(
+  viewer: Viewer,
+  wire: (receive: Receive) => Wire = browserWire,
+) {
   const link: ReturnType<typeof remoteLink> = remoteLink(
-    browserWire((frame) => link.receive(frame)),
+    wire((frame) => link.receive(frame)),
     (run, ms) => {
       const timer = setTimeout(run, ms)
       return () => clearTimeout(timer)
@@ -90,6 +95,11 @@ export function browserLink(viewer: Viewer) {
     }
   }
   return {
+    /** Hears that there is nothing more to control: a Cast session ends for
+     * good (#4029), and a TV of the Casa comes back. */
+    ends: undefined as
+      | ((this: void, hear: () => void) => () => void)
+      | undefined,
     viewer,
     link,
     keys,
