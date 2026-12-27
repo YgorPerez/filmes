@@ -65,10 +65,13 @@ import {
   reloadFacts,
 } from './service-sync.ts'
 
+type PriorScore = { service: ServiceId; rating: number }
+
 const local = Effect.fnUntraced(function* (
   db: Connection,
   person: Person,
   ownOnly = false,
+  overrides?: Map<string, PriorScore>,
 ) {
   const { shown, shownEpisode } = db.releases()
   const result: Snapshot = new Map()
@@ -128,6 +131,15 @@ const local = Effect.fnUntraced(function* (
       line.source.startsWith(name + ' de '),
     )
     const id = shownEpisode(line.episode)
+    if (
+      line.beforeRatingService &&
+      line.beforeRatingService !== 'finder' &&
+      line.beforeWatch != null
+    )
+      overrides?.set('rated ' + id, {
+        service: line.beforeRatingService,
+        rating: line.beforeWatch,
+      })
     const at = line.undated ? null : line.date
     if (!line.ratingOnly && (!ownOnly || !remoteWatch))
       add({ id, kind: 'episode', field: 'watched', value: 'watched', at })
@@ -603,10 +615,11 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     if (held) accounts.push(held)
   }
   if (accounts.length === 0) return
+  const overrides = new Map<string, PriorScore>()
   const [before, ownBefore] = yield* (yield* Sqlite).read((db) =>
-    Effect.all([local(db, person), local(db, person, true)]),
+    Effect.all([local(db, person, false, overrides), local(db, person, true)]),
   )
-  const prior: PlacedEntry[] = []
+  const prior: [ServiceId, PlacedEntry][] = []
   const ready: Account[] = []
   const covered = new Map<ServiceId, ReturnType<typeof coverage>>()
   for (const account of accounts) {
@@ -651,7 +664,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     )
     if (record || !lastSync) {
       ready.push({ ...account, previous: record ?? previous })
-      for (const entry of done.placed.values()) prior.push(entry)
+      for (const entry of done.placed.values()) prior.push([service.id, entry])
     }
   }
   if (!ready.length) return
@@ -702,8 +715,32 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         )
           before.delete(place)
       }
-      for (const entry of prior) episodeFacts(entry, shownEpisode, skipMirror)
+      // A mark saved the account score it replaced. That observation
+      // predates the mark, even if the mark has no date. Only seed that
+      // account, leaving other sources and new scores to normal comparison.
+      const known = new Map<string, PriorScore>()
+      for (const [service, entry] of prior)
+        episodeFacts(entry, shownEpisode, (item) => {
+          skipMirror(item)
+          const place = key(item)
+          const saved = overrides.get(place)
+          if (
+            !ledger.has(place) &&
+            saved?.service === service &&
+            saved.rating === item.value &&
+            ownBefore.has(place)
+          )
+            known.set(place, saved)
+        })
       compare(ledger, 'finder', new Map(before), now)
+      for (const [place, { service, rating }] of known) {
+        const row = ledger.get(place)
+        if (row)
+          ledger.set(place, {
+            ...row,
+            observed: { ...row.observed, [service]: rating },
+          })
+      }
       // Re-read her edits under the data write lock. A service may have
       // answered after she rated or finished another title.
       const during = yield* local(db, current, true)

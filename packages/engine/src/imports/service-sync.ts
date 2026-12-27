@@ -355,7 +355,10 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
       )
     }),
   )
-  if (!changed.size) return
+  const added = new Set<string>()
+  for (const [id, watch] of has)
+    if (!had.has(id) && watch.rating !== undefined) added.add(id)
+  if (!changed.size && !added.size) return
   const others = new Map<string, ServiceId>()
   for (const id of SERVICE_IDS) {
     if (id === service) continue
@@ -369,10 +372,27 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
   const from = `${SERVICE_NAMES[service]} de `
   const lines = history.flatMap((line): readonly WatchedEpisode[] => {
     const id = db.releases().shownEpisode(line.episode)
-    const key = changed.has(line.episode) ? line.episode : id
+    const key =
+      changed.has(line.episode) || added.has(line.episode) ? line.episode : id
     const previous = changed.get(key)
-    if (!previous) return [line]
     const watch = has.get(key)
+    if (!previous && !added.has(key)) return [line]
+    // A read confirming our own write is not a new score underneath
+    // the temporary mark. Only independent edits change what undo restores.
+    const score = ledger.get('rated ' + id)
+    const echo =
+      score?.awaiting?.[service] !== undefined &&
+      score.observed[service] === (watch?.rating ?? null)
+    const saved =
+      line.beforeRatingService === service &&
+      previous?.rating !== watch?.rating &&
+      !echo
+        ? {
+            ...line,
+            beforeWatch: watch?.rating ?? null,
+          }
+        : line
+    if (!previous) return [saved]
     // Older files kept only the watch source. Infer ownership only when
     // the source and the last imported value still agree.
     const ownsRating =
@@ -383,23 +403,6 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
     const updateRating =
       ownsRating || (line.rating === null && watch?.rating !== undefined)
     const rating = updateRating ? (watch?.rating ?? null) : line.rating
-    // A read confirming our own write is not a new score underneath
-    // the temporary mark. Only independent edits change what undo restores.
-    const score = ledger.get('rated ' + id)
-    const echo =
-      score?.awaiting?.[service] !== undefined &&
-      score.observed[service] === (watch?.rating ?? null)
-    const saved =
-      line.beforeRatingService === service &&
-      previous.rating !== watch?.rating &&
-      !echo
-        ? {
-            ...line,
-            beforeWatch: watch?.rating ?? null,
-            beforeRatingService:
-              watch?.rating === undefined ? undefined : service,
-          }
-        : line
     const updated =
       rating === line.rating
         ? saved

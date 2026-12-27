@@ -84,8 +84,8 @@ const episodeLine = (e: WatchedEpisode): string => {
       'antes ' +
         (e.beforeWatch === null
           ? 'sem nota'
-          : String(e.beforeWatch).replace('.', ',') +
-            (e.beforeRatingService ? ' de ' + e.beforeRatingService : '')),
+          : String(e.beforeWatch).replace('.', ',')) +
+        (e.beforeRatingService ? ' de ' + e.beforeRatingService : ''),
     )
   if (e.rating !== null && e.ratingService)
     fields.push('nota de ' + e.ratingService)

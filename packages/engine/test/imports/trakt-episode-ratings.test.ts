@@ -912,10 +912,33 @@ test.each([null, 9])(
   },
 )
 
-test.each([7, null, 9])(
-  'undo after a Trakt write echo restores the independent score (%s)',
-  async (rating) => {
-    const { engine, trakt, current, sync, history } = useEpisodeReads('all')
+test('a recreated Trakt score remains underneath a Finder mark across reload', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, current } = useEpisodeReads('one')
+  onTestFinished(() => engine.dispose())
+  const input = { person, show, episodes: [episode] }
+  trakt.does(person, { change: 'rated', title, rating: 7, at })
+  await current()
+  await ok(engine.run(markEpisodes({ ...input, rating: 5 })))
+  trakt.does(person, { change: 'unrated', title })
+  expect(await current()).toMatchObject({ rating: 5 })
+  trakt.does(person, { change: 'rated', title, rating: 9, at })
+  expect(await current()).toMatchObject({ rating: 5 })
+  await ok(engine.run(unmarkEpisodes(input)))
+  expect(await current()).toMatchObject({ rating: 9, date: null })
+  expect(trakt.written).toEqual([])
+})
+
+test.each([
+  ['all', 7],
+  ['all', null],
+  ['all', 9],
+  ['one', 7],
+] as const)(
+  'undo after initial sync (%s) and Trakt write echo restores the independent score (%s)',
+  async (mode, rating) => {
+    const { engine, trakt, current, sync, history } = useEpisodeReads(mode)
     try {
       trakt.does(person, { change: 'rated', title, rating: 7, at })
       await current()
