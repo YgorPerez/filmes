@@ -1,0 +1,400 @@
+// @vitest-environment happy-dom
+// A pick in Qualidade, Voz or Fonte that opens another file (#3914): the film
+// goes on until the new file is ready, and what is said meanwhile.
+import { receiveFailures } from '@filmes/finder/failure-report'
+import { siteFailures } from '@filmes/finder/web-failure-report'
+import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { film } from './film-props.fixture'
+
+type Body = {
+  list?: boolean
+  exactQuality?: number
+  expectedFile?: string
+  from: number
+  manual?: boolean
+  failedFiles: string[]
+}
+type File = {
+  next: number
+  fileId: string
+  resolution: number
+  audio: string[]
+}
+const id = (letter: string) => letter.repeat(64)
+const file = (
+  next: number,
+  letter: string,
+  resolution: number,
+  audio = ['pt-BR'],
+): File => ({ next, fileId: id(letter), resolution, audio })
+
+let files: File[]
+/** The files the server does not open. */
+let refused: Set<string>
+let asked: Body[]
+/** What the resolver waits for. */
+let held: Promise<void> | undefined
+/** The Relatórios de falha that left. */
+let reported: { code: string; file?: { id?: string } }[]
+let stopReports: () => void
+
+/** What each report says went wrong, and of which file. */
+async function codes() {
+  await act(() => new Promise((done) => setTimeout(done)))
+  return reported.map(({ code, file }) => [code, file?.id])
+}
+
+/** As the server: the quality asked for, the ones below, then above. */
+function ranked({ exactQuality: exact }: Body) {
+  if (!exact) return files
+  const place = ({ resolution }: File) =>
+    resolution > exact ? 9999 + resolution : exact - resolution
+  return files.toSorted((a, b) => place(a) - place(b))
+}
+function wanted(body: Body) {
+  if (body.manual) return files[body.from]
+  return ranked(body).find(
+    (f) => !body.failedFiles.includes(f.fileId) && !refused.has(f.fileId),
+  )
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  files = [
+    file(1, 'a', 720),
+    file(2, 'b', 1080),
+    file(3, 'c', 1080),
+    file(4, 'd', 2160),
+    file(5, 'e', 720, ['de']),
+    file(6, 'f', 480),
+  ]
+  refused = new Set()
+  asked = []
+  held = undefined
+  reported = []
+  stopReports = receiveFailures(siteFailures('20261226.101500-7ac8dd0a4'))
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/falhas')) {
+      if (!init) return Response.json({ automatic: true })
+      const { report } = JSON.parse(init.body as string) as {
+        report: (typeof reported)[number]
+      }
+      reported.push(report)
+      return new Response(null, { status: 204 })
+    }
+    if (!url.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [1] })
+    const body = JSON.parse(init!.body as string) as Body
+    if (!body.list) asked.push(body)
+    await held
+    const found = wanted(body)
+    if (!found || refused.has(found.fileId))
+      return Response.json({ error: 'no_source' }, { status: 404 })
+    return Response.json({
+      ...found,
+      url: 'https://link.example/' + found.fileId[0],
+      sources: files.map((f) => f.next),
+      sourceDetails: files,
+    })
+  })
+})
+afterEach(() => {
+  cleanup()
+  stopReports()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const props: FilmPlayerProps = {
+  ...film,
+  profile: { ...film.profile, maxResolution: 2160 },
+}
+
+/** An element whose file is open, at `time`. */
+function element(time = 0, paused = true) {
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    readyState: { value: 4 },
+    paused: { value: paused, configurable: true },
+    currentTime: { value: time, writable: true },
+    textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
+  })
+  return video
+}
+
+/** The title plays at 720p, 40 s in. */
+async function playing(paused = false) {
+  const { result } = renderHook(() => usePlayer(props, () => {}))
+  const player = () => result.current
+  await act(() => player().play(0))
+  const video = element(0, paused)
+  await act(async () => void player().attach(video))
+  await act(async () => player().loaded(video))
+  await act(async () => player().recovered())
+  video.currentTime = 40
+  asked = []
+  const begin = (pick: () => unknown) => act(async () => void pick())
+  return {
+    player,
+    video,
+    quality: (height?: number) => begin(() => player().chooseQuality(height)),
+    source: (next: number, language?: string) =>
+      begin(() => player().chooseSource(next, language)),
+    /** The file prepared beside the film shows a picture, or does not. */
+    opens: () => act(async () => player().replacement!.check(element())),
+    breaks: () => act(async () => player().replacement!.check()),
+    file: () => player().source?.fileId?.[0],
+    beside: () => player().replacement?.source.fileId?.[0],
+    said: () => player().pick?.told,
+  }
+}
+
+it('says the quality at once, and the film goes on until the new file has a picture', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const { player, quality, opens, file, beside, said, video } = await playing()
+  const before = player().source
+  held = promise
+  await quality(1080)
+  expect(said()).toEqual({
+    button: '1080p',
+    changing: true,
+    notice: 'Mudando para 1080p…',
+  })
+  // Nothing covers the film while the server looks.
+  expect(player().recovering).toBe('')
+  expect(player().source).toBe(before)
+  await act(async () => resolve())
+  expect(beside()).toBe('b')
+  expect(file()).toBe('a')
+  expect(said()?.changing).toBe(true)
+  video.currentTime = 52
+  await opens()
+  expect(file()).toBe('b')
+  expect(said()).toBeUndefined()
+  expect(player().source?.told).toBe('Tocando em 1080p.')
+  const next = element()
+  const play = vi.spyOn(next, 'play').mockResolvedValue()
+  await act(async () => void player().attach(next))
+  await act(async () => player().loaded(next))
+  expect(next.currentTime).toBe(52)
+  expect(play).toHaveBeenCalled()
+})
+
+it('a film she paused stays paused in the new file', async () => {
+  const { player, quality, opens } = await playing(true)
+  await quality(1080)
+  await opens()
+  const next = element()
+  const play = vi.spyOn(next, 'play').mockResolvedValue()
+  await act(async () => void player().attach(next))
+  await act(async () => player().loaded(next))
+  expect(next.currentTime).toBe(40)
+  expect(play).not.toHaveBeenCalled()
+})
+
+it('tries every file of the quality, and leaves the film alone when none opens', async () => {
+  const { player, quality, breaks, beside, said } = await playing()
+  const before = player().source
+  refused = new Set([id('b')])
+  await quality(1080)
+  expect(beside()).toBe('c')
+  await breaks()
+  expect(player().replacement).toBeUndefined()
+  expect(player().source).toBe(before)
+  expect(player().pending).toBe(false)
+  expect(player().failure).toBeUndefined()
+  expect(said()).toEqual({
+    button: '720p',
+    changing: false,
+    notice: '1080p não abriu. Continua em 720p.',
+  })
+  // Her choice stays, for the next time.
+  expect(player().pickedQuality).toBe(1080)
+})
+
+it('plays a lower quality that is still above the one in play, and says so in one line', async () => {
+  const { player, quality, opens, beside } = await playing()
+  refused = new Set([id('d')])
+  await quality(2160)
+  expect(beside()).toBe('b')
+  await opens()
+  expect(player().source).toMatchObject({
+    fileId: id('b'),
+    otherQuality: 'Nenhuma fonte em 4K abriu. Tocando em 1080p.',
+  })
+})
+
+it('the last pick is the one that plays, and the answer to the first changes nothing', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const { quality, source, opens, file, beside, said } = await playing()
+  held = promise
+  await quality(1080)
+  await quality(2160)
+  expect(said()?.button).toBe('4K')
+  await source(3)
+  expect(said()?.notice).toBe('Mudando para a Fonte 3…')
+  await act(async () => resolve())
+  expect(beside()).toBe('c')
+  await opens()
+  expect(file()).toBe('c')
+})
+
+it.each<[string, (page: Awaited<ReturnType<typeof playing>>) => Promise<void>]>(
+  [
+    ['its quality', ({ quality }) => quality(720)],
+    ['Automática, which chose it', ({ quality }) => quality()],
+    ['its source', ({ source }) => source(1)],
+  ],
+)('a tap on what plays, by %s, cancels the change', async (_, tap) => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const page = await playing()
+  const before = page.player().source?.url
+  held = promise
+  await page.quality(1080)
+  await tap(page)
+  expect(page.player().pending).toBe(false)
+  expect(page.said()).toMatchObject({ button: '720p', changing: false })
+  expect(page.said()?.notice).toMatch(/^Continua /)
+  await act(async () => resolve())
+  expect(page.player().replacement).toBeUndefined()
+  expect(page.player().source?.url).toBe(before)
+})
+
+it('cancelled with the new file almost ready, its picture changes nothing', async () => {
+  const { player, quality, file } = await playing()
+  await quality(1080)
+  const late = player().replacement!
+  await quality(720)
+  await act(async () => late.check(element()))
+  expect(file()).toBe('a')
+  expect(player().replacement).toBeUndefined()
+})
+
+it('Automática that finds the file in play leaves it alone', async () => {
+  const { player, quality, opens, said } = await playing()
+  await quality(1080)
+  await opens()
+  files = [files[1]!, ...files.filter((f) => f.next !== 2)]
+  const before = player().source?.url
+  await quality()
+  expect(player().replacement).toBeUndefined()
+  expect(player().source?.url).toBe(before)
+  expect(said()).toMatchObject({
+    changing: false,
+    notice: 'Continua em 1080p.',
+  })
+})
+
+it('a voice in another file is said the same way', async () => {
+  const { player, source, breaks, opens, file, said } = await playing()
+  await source(5, 'de')
+  expect(said()).toEqual({
+    button: 'Alemão',
+    changing: true,
+    notice: 'Mudando para alemão…',
+  })
+  await breaks()
+  expect(file()).toBe('a')
+  // The failure says it over the film, with its ways on: once.
+  expect(said()).toBeUndefined()
+  expect(player().failure?.message).toBe(
+    'Alemão não abriu. Continua em português.',
+  )
+  await source(5, 'de')
+  await opens()
+  expect(file()).toBe('e')
+  expect(player().source?.told).toBe('Áudio: Alemão')
+})
+
+it('a source that does not open says which one goes on', async () => {
+  const { player, source, breaks, said } = await playing()
+  await source(2)
+  expect(said()).toMatchObject({ button: '1080p', changing: true })
+  await breaks()
+  expect(player().failure?.message).toBe(
+    'Fonte 2 não abriu. Continua na Fonte 1.',
+  )
+})
+
+it('goes on to another file when the one in play dies and the pick fails', async () => {
+  const { player, quality, file } = await playing()
+  const { promise, resolve } = Promise.withResolvers<void>()
+  held = promise
+  await quality(1080)
+  await act(async () => void player().play(1, true))
+  refused = new Set([id('b'), id('c')])
+  await act(async () => resolve())
+  expect(file()).toBe('e')
+})
+
+it('a file ready while a TV decides waits for the answer (#3768)', async () => {
+  const film = await playing()
+  film.video.pause = () => {}
+  film.video.play = () => Promise.resolve()
+  await film.quality(1080)
+  await act(async () => void film.player().toTv.hold())
+  await film.opens()
+  expect(film.file()).toBe('a')
+  expect(film.said()?.changing).toBe(true)
+  await act(async () => film.player().toTv.goOn('declined'))
+  expect(film.file()).toBe('b')
+  expect(film.said()).toBeUndefined()
+})
+
+it('a file ready while a TV decides never plays once the TV has the film', async () => {
+  const film = await playing()
+  film.video.pause = () => {}
+  await film.quality(1080)
+  await act(async () => void film.player().toTv.hold())
+  await film.opens()
+  await act(async () => film.player().toTv.handOver())
+  expect(film.player().source).toBeUndefined()
+  expect(film.player().left?.onTv).toBe(true)
+  // Nor is it there, hidden, in the next play.
+  expect(film.player().replacement).toBeUndefined()
+})
+
+it('cancelled while a TV decides, the file that was ready is let go', async () => {
+  const film = await playing()
+  film.video.pause = () => {}
+  await film.quality(1080)
+  await act(async () => void film.player().toTv.hold())
+  await film.opens()
+  await film.quality(720)
+  expect(film.player().replacement).toBeUndefined()
+})
+
+it('a film that breaks during a pick says why, once, though the pick opens', async () => {
+  const { player, quality, opens, file } = await playing()
+  await quality(1080)
+  await act(async () => void player().play(1, true, 'silent'))
+  await act(async () => void player().play(1, true, 'silent'))
+  await opens()
+  expect(file()).toBe('b')
+  expect(await codes()).toEqual([['media_silent', id('a')]])
+})
+
+it('a film that breaks during a pick that fails says why only once', async () => {
+  const { player, quality, breaks } = await playing()
+  refused = new Set([id('b')])
+  await quality(1080)
+  await act(async () => void player().play(1, true, 'silent'))
+  await breaks()
+  expect(player().source?.fileId).not.toBe(id('a'))
+  expect(
+    (await codes()).filter(([code]) => code === 'media_silent'),
+  ).toHaveLength(1)
+})
+
+it('a file the converter gave nothing of says why, though a later one opens', async () => {
+  const { player, quality, opens, beside, file } = await playing()
+  await quality(1080)
+  await act(async () => void player().replacement!.unconverted!())
+  expect(beside()).toBe('c')
+  await opens()
+  expect(file()).toBe('c')
+  expect(await codes()).toEqual([['preview_unconfirmed', id('b')]])
+})

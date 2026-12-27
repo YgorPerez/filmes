@@ -238,6 +238,13 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     }
 
     /** An error of the screens that ends the app (app-errors.ts). */
+    /** The thumb of the remote's bar came back to the mark (#3769), as [TitleBar] says it: the phone's own touch
+     * feedback, which asks for no permission. */
+    fun tick() {
+        val window = reactApplicationContext.currentActivity?.window ?: return
+        window.decorView.post { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+    }
+
     fun crashed(failure: String) = AppCrashes.screens(reactApplicationContext, JSONObject(failure))
 
     override fun invalidate() {
@@ -403,13 +410,17 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
             "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn())
                 .put("casa", store.deviceToken() != null).put("person", account.person()).toString())
-            "entrar" -> promise.resolve(account.start().toString())
+            "entrar" -> promise.resolve(account.start(casa = store.canPair()).toString())
             // Never in this app, so the page is where she is signed in; its address has no secret (#3198).
             "continuar" ->
                 if (openBrowser(account.askBrowser(casa = store.canPair()))) promise.resolve("{}")
                 else promise.reject("missing", "No browser")
             "voltar" -> promise.resolve(JSONObject().put("status", account.comeBack(input.getString("link")) { enterCasa(it) }).toString())
-            "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
+            "confirmar" -> promise.resolve(JSONObject().put("status", account.poll {
+                // The Casa she entered meanwhile stays.
+                check(store.canPair())
+                enterCasa(it)
+            }).toString())
             "sair" -> {
                 account.signOut()
                 pages.clear("conta:")

@@ -1309,7 +1309,8 @@ export const NAME_ROLES = [
 ] as const
 export type NameRole = (typeof NAME_ROLES)[number]
 
-/** `predicado` of `arestas` of each role Wikidata has. */
+/** `predicado` of `arestas` of each role Wikidata has. Those not in `LINK_PREDICATE` are only here: it feeds the Elo and
+ * the Recomendação, which do not count composers (#3913). */
 const ROLE_PREDICATE: Readonly<Partial<Record<NameRole, string>>> = {
   director: LINK_PREDICATE.director,
   writer: LINK_PREDICATE.writer,

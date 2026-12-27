@@ -50,12 +50,17 @@ class HandToTvTest {
         /** The places of a download the site took, and whether it takes them. */
         val synced = mutableListOf<Int>()
         var syncs = true
+        /** The title is in 720p, which plays, and in 1080p. */
+        private val qualities by lazy { intent.getBooleanExtra("qualities", false) }
+        private fun source(n: Int) = """{"url":"https://fixture.test/$n","next":$n,"fileId":"${"$n".repeat(64)}","sources":[1,2],
+            "sourceDetails":[{"next":1,"fileId":"${"1".repeat(64)}","resolution":720},{"next":2,"fileId":"${"2".repeat(64)}","resolution":1080}]}"""
         override val requests by lazy {
             FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
                 val body = request.body?.let { sent -> JSONObject(okio.Buffer().also(sent::writeTo).readUtf8()) } ?: JSONObject()
                 val answer = when (request.url.pathSegments.last()) {
-                    "resolver" -> """{"url":"https://fixture.test/1","next":1,"sources":[1]}"""
+                    "resolver" -> if (qualities) source(if (body.has("exactQuality")) 2 else 1)
+                        else """{"url":"https://fixture.test/1","next":1,"sources":[1]}"""
                     "posicao" -> {
                         asked += body
                         if (!reads) throw java.io.IOException("Offline")
@@ -99,7 +104,10 @@ class HandToTvTest {
         HandToTv.tell = { told += JSONObject(it) }
         ShadowToast.reset()
     }
-    @After fun noPages() { HandToTv.tell = null }
+    @After fun noPages() {
+        HandToTv.tell = null
+        PlayerEvents.at = null
+    }
 
     private lateinit var viewing: Viewing
     /** What the pages, the site and the player still had to do, and then this long. */
@@ -292,6 +300,91 @@ class HandToTvTest {
         viewing.send(playing = false)
         assertEquals(50_000, viewing.synced.last())
         assertEquals(50_000, told.single { it.getString("do") == "start" }.getJSONObject("title").getInt("position"))
+    }
+
+    /** The film in 720p at 42 s, with 1080p asked for and its file still opening; what makes that one ready. */
+    private fun changing(): () -> Unit {
+        viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", MOVIE).putExtra("qualities", true)).get()
+        idle()
+        picture()
+        viewing.player().seekTo(42_000)
+        viewing.window.decorView.allViews.first { it.contentDescription?.startsWith("Qualidade: ") == true }.performClick()
+        viewing.window.decorView.allViews.filterIsInstance<TextView>()
+            .first { (it.tag as? String)?.startsWith("quality:") == true && it.text.lines().first() == "1080p" }.performClick()
+        idle()
+        assertEquals("Mudando para 1080p…", notice())
+        val beside = PlayerEvents.listener
+        return {
+            beside.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+            idle()
+        }
+    }
+    private fun notice() = viewing.window.decorView.allViews.filterIsInstance<PickNotice>().single().text.toString()
+
+    /** A pick on its way (#3911) while the TV decides: the place she sent is the last this player saves. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFileThatGetsReadyMeanwhileIsGoneWithTheFilmOnceTheTvAccepts() {
+        val saved = readyWhileTheTvDecides()
+        pages("""{"step":"accepted"}""")
+        assertTrue(viewing.isFinishing)
+        assertEquals(saved, viewing.saved)
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFileThatGetsReadyMeanwhilePlaysOnceTheTvRefuses() = takesOverAt(42_000)
+
+    /** The film had gone on from the place she sent. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFileThatGetsReadyMeanwhileStartsWhereTheFilmIsAndNotAtThePlaceSheSent() = takesOverAt(43_500)
+
+    private fun takesOverAt(place: Long) {
+        readyWhileTheTvDecides()
+        PlayerEvents.at = place
+        pages("""{"step":"refused","words":"A TV não aceitou o título.","reason":"declined"}""")
+        assertEquals("https://fixture.test/2", viewing.player().url)
+        assertTrue(openedPlayback!!.playWhenReady)
+        // Where the new file itself starts, and the place the site has.
+        PlayerEvents.at = null
+        assertEquals(place, viewing.player().currentPosition)
+        assertEquals(place, viewing.saved.last().toLong())
+    }
+
+    private fun readyWhileTheTvDecides(): List<Int> {
+        val ready = changing()
+        pages("""{"step":"tvs","open":true}""")
+        PlayerEvents.at = 42_000
+        // The source opens paused in a test.
+        viewing.player().playWhenReady = true
+        viewing.send()
+        assertFalse(viewing.player().playWhenReady)
+        val saved = viewing.saved.toList()
+        assertEquals(42_000, saved.last())
+        ready()
+        assertEquals("https://fixture.test/1", viewing.player().url)
+        return saved
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFileOnItsWaySavesNothingOnceAPhoneTookTheFilm() {
+        val ready = changing()
+        viewing.receive(JSONObject("""{"type":"here","controller":"phone","film":"tt9000102"}"""))
+        ready()
+        assertTrue(viewing.isFinishing)
+        assertEquals(1, viewing.saved.count { it == 42_000 })
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTitleThatDoesNotTakeThePlaceEndsThePickOnItsWay() {
+        val ready = changing()
+        viewing.saves = false
+        viewing.player().seekTo(50_000)
+        val now = viewing.state()
+        viewing.receive(JSONObject("""{"type":"replace","film":"tt9000101"}""")
+            .put("generation", now.getInt("generation")).put("sample", now.getLong("sample")))
+        idle()
+        assertEquals("Continua em 720p.", notice())
+        ready()
+        assertEquals("https://fixture.test/1", viewing.player().url)
     }
 
     /** Opens what the TV played (#3767), up to its picture when it is [shown]. */

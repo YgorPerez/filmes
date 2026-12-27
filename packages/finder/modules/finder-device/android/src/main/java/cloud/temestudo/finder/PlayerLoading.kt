@@ -337,6 +337,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     /** A message without a bar: a failure, with its [detail] line, or the TV waiting for a title. */
     fun message(text: String, detail: String? = null) {
         visibility = VISIBLE
+        val was = loading
         game.end()
         chosen = null
         phase = -1
@@ -346,7 +347,11 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         step.text = text
         details.text = detail.orEmpty()
         details.visibility = if (detail == null) GONE else VISIBLE
+        if (was) onStopped()
     }
+
+    /** Nothing loads any more, and a message says why. */
+    var onStopped: () -> Unit = {}
 
     val loading get() = visibility == VISIBLE && bar.visibility == VISIBLE
     /** A message is on the screen, and not a step. */

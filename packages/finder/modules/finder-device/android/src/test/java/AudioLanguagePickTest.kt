@@ -74,6 +74,8 @@ class AudioLanguagePickTest {
         this.answer(answer)
         shadowOf(Looper.getMainLooper()).idle()
     }
+    /** What is said of her pick, over the film. */
+    private fun Viewing.told() = screen().allViews.filterIsInstance<PickNotice>().single().text.toString()
     private fun ready() = PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
 
     private fun press(view: View, tv: Boolean) {
@@ -122,6 +124,9 @@ class AudioLanguagePickTest {
         assertEquals("de", asked.getString("requestedAudio"))
         assertFalse(asked.has("preferredFile"))
         viewing.reply(source(2, german, "de", "en"))
+        // Ready beside the film in play, it takes its place, and then shows its own picture.
+        ready()
+        shadowOf(Looper.getMainLooper()).idle()
         ready()
         assertEquals("https://fixture.test/2", viewing.player().url)
         // The file's German track plays, not the plan's fallback (English).
@@ -143,7 +148,7 @@ class AudioLanguagePickTest {
         viewing.reply(JSONObject().put("error", "no_source"))
         assertEquals(count, viewing.asked.size)
         assertEquals("https://fixture.test/1", viewing.player().url)
-        assertEquals("Nenhuma fonte com áudio em Japonês.", ShadowToast.getTextOfLatestToast())
+        assertEquals("Japonês não abriu. Continua em inglês.", viewing.told())
         // The pick that found nothing is dropped: the next failover asks for the profile's language again.
         PlayerEvents.listener.onPlayerError(
             androidx.media3.common.PlaybackException("unplayable", null, androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
@@ -197,7 +202,7 @@ class AudioLanguagePickTest {
         // Nothing new in German: no request for another language, and what plays goes on.
         assertEquals(count, viewing.asked.size)
         assertEquals("https://fixture.test/1", viewing.player().url)
-        assertEquals("Nenhuma fonte com áudio em Alemão.", ShadowToast.getTextOfLatestToast())
+        assertEquals("Alemão não abriu. Continua em inglês.", viewing.told())
         // The pick is undone: the next failover asks for the profile's language.
         PlayerEvents.listener.onPlayerError(
             androidx.media3.common.PlaybackException("unplayable", null, androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED))

@@ -30,7 +30,7 @@ const text =
   (most: number): Shape<string> =>
   (value) =>
     typeof value === 'string' ? value.slice(0, most) : undefined
-const words = text(300)
+export const words = text(300)
 const short = text(60)
 /** A synopsis is one line. */
 const long = text(4000)

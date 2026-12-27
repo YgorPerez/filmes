@@ -444,7 +444,9 @@ it('excludes only links that failed and keeps a manual switch deliberate', async
   expect(result.current.source?.next).toBe(1)
   await act(async () => result.current.replacement?.check())
   expect(result.current.source?.next).toBe(1)
-  expect(result.current.failure?.message).toContain('abrir esta fonte')
+  expect(result.current.failure?.message).toBe(
+    'Fonte 2 não abriu. Continua na Fonte 1.',
+  )
   await act(async () => {
     void result.current.chooseSource(2)
   })

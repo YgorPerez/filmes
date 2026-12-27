@@ -35,8 +35,8 @@ export default function TvRemote({
   useEffect(start, [start])
   const state = useSyncExternalStore(link.subscribe, link.state, link.state)
   const playback = usePlaybackRemote(link.send, state.frame)
-  const { playing } = remoteNow(state.screen, state.frame)
-  const title = useRemoteTitle(playing, readTitle)
+  const { playing, loading } = remoteNow(state.screen, state.frame)
+  const title = useRemoteTitle(playing ?? loading, readTitle)
   function watchHere(title: TvTitle) {
     const { film, episodeId } = title
     bring(mine, title)

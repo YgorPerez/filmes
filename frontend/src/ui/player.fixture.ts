@@ -43,6 +43,7 @@ export const storyPlayer = {
   languageElsewhere: undefined,
   inFile: undefined,
   pickedQuality: undefined,
+  pick: undefined,
   ceiling: 2160,
   failure: undefined,
   play: () => Promise.resolve(),

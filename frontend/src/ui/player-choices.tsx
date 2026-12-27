@@ -4,11 +4,8 @@ import {
   optionRowLabel,
 } from '@filmes/finder/player-options'
 import { openingQualities, qualityLines } from '@filmes/finder/quality-list'
-import {
-  detailsOf,
-  resolutionLabel,
-  type ListedSources,
-} from '@filmes/finder/source-details'
+import { qualityButton } from '@filmes/finder/player-pick'
+import { detailsOf, type ListedSources } from '@filmes/finder/source-details'
 import type { PanelGroup } from './finder-player-panel'
 import { shownOpener, tap } from './player-frame'
 import type { OpenPanel, Wait } from './player-loading'
@@ -71,21 +68,47 @@ export function usePanel({ panel, show }: Wait, opening = false) {
 
 type Playing = Pick<
   ReturnType<typeof usePlayer>,
-  'pickedQuality' | 'ceiling' | 'viewing' | 'audioResults'
+  'pickedQuality' | 'pick' | 'ceiling' | 'viewing' | 'audioResults'
 >
 type Listed = ListedSources & { failed?: readonly string[] }
 
-/** What the quality button says: the quality playing now, or, before there is
- * one, what she asked for. */
+/** What a panel's button says besides its name. */
+export type Said = {
+  now?: string
+  /** Another file is on its way (#3914): the loading mark. */
+  changing?: boolean
+}
+
+/** What she asked for in Qualidade or Fonte while its file opens (#3914), or
+ * in Voz; undefined when nothing changes there. */
+export function pickNow(
+  { pick }: Pick<Playing, 'pick'>,
+  button: 'quality' | 'voice',
+): Said | undefined {
+  if (!pick?.told.changing || (pick.kind === 'voice') !== (button === 'voice'))
+    return undefined
+  return { now: pick.told.button, changing: true }
+}
+
+/** What the quality button says: what she asked for while it changes, the
+ * quality playing now, or, before there is one, what she asked for. */
 export function qualityNow(
-  { pickedQuality }: Pick<Playing, 'pickedQuality'>,
+  player: Pick<Playing, 'pickedQuality' | 'pick'>,
   source?: Listed,
-) {
+): Said & { now: string } {
   const playing =
     source && detailsOf(source).find((d) => d.next === source.next)?.resolution
-  const height = playing ?? pickedQuality
-  return height === undefined ? 'Auto' : resolutionLabel(height)
+  return {
+    now: qualityButton(playing ?? player.pickedQuality),
+    ...pickNow(player, 'quality'),
+  }
 }
+
+/** A panel button's name, with what it says now. */
+export const saidLabel = (label: string, { now, changing }: Said) =>
+  [now === undefined ? label : `${label}: ${now}`, changing && 'mudando']
+    .filter(Boolean)
+    .join(', ')
 
 const AUTOMATIC = 'auto'
 const REFUSED = ['restricted', 'incompatible', 'missing']
