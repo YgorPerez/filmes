@@ -4,15 +4,15 @@ import { Cinemas } from '#/ui/cinemas'
 import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/cinemas')({
-  beforeLoad: ({ context: { owner } }) => {
-    if (owner.borrowed) throw redirect({ href: '/explorar' })
-  },
-  validateSearch: ({ filme }) => ({
+  validateSearch: ({ filme }): { filme: string | undefined } => ({
     filme:
       typeof filme === 'string' || typeof filme === 'number'
         ? String(filme)
         : undefined,
   }),
+  beforeLoad: ({ context: { owner } }) => {
+    if (owner.borrowed) throw redirect({ href: '/explorar' })
+  },
   loader: () => readCinemaSchedules(),
   pendingComponent: pendingShape('list'),
   component: CinemaPage,
