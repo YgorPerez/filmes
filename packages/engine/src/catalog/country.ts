@@ -2,6 +2,8 @@
 // The code is ISO 3166-1's two letters. A country that is gone has ISO 3166-3's four (`SUHH`), since two of them were
 // `CS`, and IMDb's own areas keep its three (`XWW`). `packages/finder/country-flags.ts` finds the flag by it.
 
+import { COUNTRY_ITEMS } from './country-items.ts'
+
 export interface Country {
   readonly code: string
   /** In Portuguese. */
@@ -61,4 +63,10 @@ export const countryOf = (given: string): Country | undefined => {
   const name =
     NAMES[code] ?? (/^[A-Z]{2}$/.test(code) ? regions.of(code) : undefined)
   return name === undefined ? undefined : { code, name }
+}
+
+/** The country a Wikidata item is (#4524); undefined for one with no code. */
+export const countryOfItem = (item: string): Country | undefined => {
+  const code = COUNTRY_ITEMS[item]
+  return code === undefined ? undefined : countryOf(code)
 }

@@ -400,7 +400,7 @@ export const filmDetailsTool = defineTool({
       const fichas = yield* filmDetails({ films })
       const withText = yield* Effect.forEach(fichas, (ficha) =>
         Effect.map(titleOf(ficha.id), ({ title, year }) => {
-          const { attributions: _, ...details } = ficha
+          const { attributions: _, pictures: _pictures, ...details } = ficha
           return {
             ...details,
             title,
