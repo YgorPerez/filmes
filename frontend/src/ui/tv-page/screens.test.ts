@@ -171,6 +171,7 @@ class FakeVideo extends EventTarget {
   error = null
   videoWidth = 1920
   load = () => undefined
+  pause = () => void (this.paused = true)
   play = vi.fn<() => Promise<void>>()
   getAttribute = () => this.src
   removeAttribute = () => void (this.src = '')
@@ -246,7 +247,10 @@ test('only a refusal to start with sound asks for a key', async () => {
   start.mockRejectedValue(new DOMException('', 'NotAllowedError'))
   expect(await player.play()).toBe(false)
   start.mockRejectedValue(new DOMException('', 'AbortError'))
-  expect(await player.play()).toBe(true)
+  expect(await player.play()).toBe('media_error')
+  const paused = player.play()
+  player.pause()
+  expect(await paused).toBe(true)
 })
 
 test('what the site says of a PIN, and of no connection', async () => {

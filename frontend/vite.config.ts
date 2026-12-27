@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { STORE_ID } from '@filmes/extension/store'
 import { localWorkers } from '../scripts/local-workers'
 import { compactHevcWorker } from './scripts/hevc-worker'
-import { routePreloads } from './scripts/route-preloads'
+import { routePreloads, routeDependencies } from './scripts/route-preloads'
 import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
 import { thirdPartyNotices } from './scripts/third-party-notices'
 
@@ -155,20 +155,15 @@ export default defineConfig({
   environments: {
     client: {
       build: {
-        // The entry imports these three chunks statically. By the time a
-        // route opens they are already loaded, so avoid repeating their
-        // preload indices in every lazy loader and component.
         modulePreload: {
-          resolveDependencies: (_, deps, { hostId }) =>
-            /^assets\/index-[\w-]{8}\.js$/.test(hostId)
-              ? deps.filter((file) => !/^assets\/v-[\w-]{8}\.js$/.test(file))
-              : deps,
+          resolveDependencies: (_, files, { hostType }) =>
+            routeDependencies(files, hostType),
         },
         rolldownOptions: {
           output: {
             // Each lazy page repeats its imported filenames. Shorten the most
             // frequent names, keeping the PWA's prefix and eight-character
-            // content hash. The entry already loads the v group above.
+            // content hash. The entry already loads the v group.
             chunkFileNames: ({ name }) => {
               if (/^(?:rolldown-runtime|react|vendor)$/.test(name))
                 return 'assets/v-[hash].js'
