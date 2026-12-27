@@ -1498,7 +1498,7 @@ const takesSeasons = ({ kinds = {}, where = [] }: ReleasesRequest) => {
 
 /** The new seasons of the shows `viewer` follows (#4085), kept for her alone
  * and never beside the window, which everyone reads. */
-const foundForHer = (viewer: string) =>
+const foundForHer = (viewer: string, asks?: number) =>
   cachedRead(
     'followed-seasons',
     viewer,
@@ -1507,6 +1507,7 @@ const foundForHer = (viewer: string) =>
       const seasons = yield* followedSeasons(
         viewer,
         releaseWindow((yield* Run).today),
+        asks,
       )
       if (seasons.length === 0) return []
       const titleOf = yield* releasesInCatalog(
@@ -1521,6 +1522,19 @@ const foundForHer = (viewer: string) =>
     }),
   )
 
+/** Her own seasons that `found`, the window, does not have. */
+const onlyHers = (
+  found: ReadonlyArray<FoundRelease>,
+  viewer: string,
+  asks?: number,
+) =>
+  Effect.gen(function* () {
+    const there = new Set(found.map(({ inCatalog }) => inCatalog?.id))
+    return (yield* foundForHer(viewer, asks)).filter(
+      ({ inCatalog }) => !there.has(inCatalog?.id),
+    )
+  })
+
 /** The window, with her own seasons for a viewer: a show it already has is
  * there once. */
 const releasesFor = (request: ReleasesRequest, viewer: string | undefined) =>
@@ -1528,11 +1542,7 @@ const releasesFor = (request: ReleasesRequest, viewer: string | undefined) =>
     const { found, warnings } = yield* foundReleases
     if (viewer === undefined || !takesSeasons(request))
       return { found, warnings }
-    const there = new Set(found.map(({ inCatalog }) => inCatalog?.id))
-    const hers = (yield* foundForHer(viewer)).filter(
-      ({ inCatalog }) => !there.has(inCatalog?.id),
-    )
-    return { found: [...found, ...hers], warnings }
+    return { found: [...found, ...(yield* onlyHers(found, viewer))], warnings }
   })
 
 /** By the safe score of the Nota prevista (#1702), the highest first;
@@ -1816,6 +1826,29 @@ export const releases = (
         (item) => item.filmId !== null && kept.has(item.filmId),
       ),
     }
+  })
+
+/** A show, or a new season of one, that opens now or soon. */
+export type OpeningShow = Release & {
+  readonly kind: 'show' | 'season'
+  readonly filmId: string
+}
+
+/** The home's shows (#4087): those of the window the Catálogo has, by
+ * popularity. The seasons only `viewer` gets come first, else a little-known
+ * show would never be in sight. A home asks TMDB nothing about them: it has
+ * those the daily read or her Lançamentos asked about. */
+export const openingShows = (viewer?: string) =>
+  Effect.gen(function* () {
+    const { found } = yield* foundReleases
+    const hers = viewer === undefined ? [] : yield* onlyHers(found, viewer, 0)
+    return [hers, found]
+      .flatMap((releases) => releases.toSorted(byPopularity))
+      .map((release) => releaseOf(release, new Map()))
+      .filter(
+        (release): release is OpeningShow =>
+          release.kind !== 'film' && release.filmId !== null,
+      )
   })
 
 // Where to watch a film in Brazil (#478): TMDB's watch providers, JustWatch's data, for one film (the film's page)

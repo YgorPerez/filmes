@@ -183,11 +183,12 @@ const askSeason = (tconst: string, window: Window) =>
   })
 
 /** The new seasons of `window` of the shows she follows, for her alone: the
- * caller keeps them by viewer. A read asks TMDB about `ASKED_BY_A_READ` shows
- * at most, and one that left some out is not kept. */
+ * caller keeps them by viewer. A read asks TMDB about `asks` shows at most, and
+ * one that left some out is not kept. */
 export const followedSeasons = (
   person: string,
   window: Window,
+  asks = ASKED_BY_A_READ,
 ): Effect.Effect<
   ReadonlyArray<NewSeason>,
   never,
@@ -203,10 +204,10 @@ export const followedSeasons = (
           yield* followedShows(person),
           window,
         )
-        if (missing.length > ASKED_BY_A_READ)
+        if (missing.length > asks)
           yield* outer.disableSource('tmdb-followed-seasons-left')
         const asked = yield* Effect.forEach(
-          missing.slice(0, ASKED_BY_A_READ),
+          missing.slice(0, asks),
           (tconst) => askSeason(tconst, window),
           { concurrency: ON_DEMAND_CONCURRENCY },
         )

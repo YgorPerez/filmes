@@ -54,7 +54,7 @@ import {
   shelves,
   suggestedShows,
 } from '../recommendation/shelves.ts'
-import { releases } from '../catalog/availability.ts'
+import { openingShows, releases } from '../catalog/availability.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { dayThere, engineError, Environment } from '../runtime/EngineError.ts'
 import {
@@ -765,6 +765,34 @@ const homeReleases = releases({ kinds: { include: ['film'] } }).pipe(
   ),
 )
 
+/** How many the home's row of shows has. */
+const HOME_OPENINGS = 24
+
+/** The home's Estreias de séries (#4087): the shows and the new seasons that
+ * open now or soon, `person`'s own among them. Like the Lançamentos, a source
+ * that fails leaves the row empty. */
+const homeOpenings = (person: string) =>
+  openingShows(person).pipe(
+    Effect.map((shows) =>
+      shows.map((show) => ({
+        id: show.filmId,
+        title: show.title,
+        originalTitle: show.originalTitle,
+        // A season's date is not the show's.
+        year: show.season === undefined ? Number(show.date.slice(0, 4)) : null,
+        poster: show.poster,
+        synopsis: null,
+        runtimeMinutes: null,
+        genres: show.genres,
+        imdbRating: null,
+        ...animeOf(show),
+        kind: 'show' as const,
+        ...(show.season !== undefined && { newSeason: show.season }),
+      })),
+    ),
+    Effect.catchTag('EngineError', () => Effect.succeed([])),
+  )
+
 /** Each card with the TMDB still the Catálogo keeps, or the one a series'
  * page brought (#3178), for the hero and the Continuar assistindo row. */
 const backdrops = Effect.fnUntraced(function* (ids: readonly string[]) {
@@ -1257,28 +1285,41 @@ export const sharedShelves = Effect.fnUntraced(function* (
 })
 
 /** The home's rows after her shelves (#1953): Para você with its
- * trailer, the Lançamentos her age allows (#1957) and the Séries. */
-type Card = ReturnType<typeof card>
+ * trailer, the Lançamentos and the Estreias de séries (#4087) her age allows
+ * (#1957), and the Séries. */
+type Card = ReturnType<typeof card> & {
+  /** The season the card stands for, on a new one (#4087). */
+  readonly newSeason?: number
+}
 
 const homeSections = Effect.fnUntraced(function* (
   rows: readonly { slug: string; title: string; films: readonly Card[] }[],
   shows: readonly (Card & { kind: 'show' })[],
   maxRating: ClassIndRating | undefined,
+  person: string,
 ) {
   const releasing = yield* homeReleases
+  const opening = yield* homeOpenings(person)
   const kept =
     maxRating &&
     (yield* allowedTitles(
-      releasing.map((f) => f.id),
+      [...releasing, ...opening].map((f) => f.id),
       maxRating,
     ))
-  const launches = kept ? releasing.filter((f) => kept.has(f.id)) : releasing
+  const allowed = (films: readonly Card[]) =>
+    kept ? films.filter((f) => kept.has(f.id)) : films
+  const openings = allowed(opening).slice(0, HOME_OPENINGS)
   const lead = rows.find((row) => row.slug === 'para-voce')
   const trailed = lead && { ...lead, films: yield* withTrailer(lead.films) }
   return [
     ...rows.map((row) => (row === lead && trailed ? trailed : row)),
-    { slug: 'lancamentos', title: 'Lançamentos', films: launches },
+    { slug: 'lancamentos', title: 'Lançamentos', films: allowed(releasing) },
     { slug: 'series', title: 'Séries para você', films: shows },
+    // After the Séries: an app from before this row takes the first row of
+    // shows for them. Each client puts it in its place (`orderedShelves`).
+    ...(openings.length > 0
+      ? [{ slug: 'estreias', title: 'Estreias de séries', films: openings }]
+      : []),
   ]
 })
 
@@ -1384,10 +1425,16 @@ const viewerSections = Effect.fnUntraced(function* (
   const shows = titles.shows.map((f) => ({ ...card(f), kind: 'show' as const }))
   const sections = yield* timedPart(
     'finderSections',
-    homeSections(rows, shows, limit?.maxRating),
+    homeSections(rows, shows, limit?.maxRating, person),
   )
   return { sections, pages: titles.shelves }
 })
+
+/** The key of a row that is no Prateleira. */
+const sectionKey = (slug: string) => {
+  if (slug === 'series') return 'series' as const
+  return slug === 'estreias' ? ('openings' as const) : ('releases' as const)
+}
 
 /** The same eligible rows as the Casa, plus the page totals the site needs. */
 export const accountShelves = Effect.fnUntraced(function* (person: string) {
@@ -1402,9 +1449,7 @@ export const accountShelves = Effect.fnUntraced(function* (person: string) {
     return {
       ...row,
       films: row.films.map(illustrated),
-      key:
-        page?.key ??
-        (row.slug === 'series' ? ('series' as const) : ('releases' as const)),
+      key: page?.key ?? sectionKey(row.slug),
       total: page?.total ?? row.films.length,
     }
   })

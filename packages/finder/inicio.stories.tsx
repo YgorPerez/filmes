@@ -251,6 +251,53 @@ export const TVNothingToContinue = {
   },
 }
 
+/** The shows that open (#4087), the first a new season. */
+const OPENING: ShelfData = {
+  ...SHELF,
+  unfinished: [],
+  home: {
+    shelves: [
+      {
+        slug: 'lancamentos',
+        title: 'Lançamentos',
+        films: SHELF.home!.shelves[0]!.films,
+      },
+      {
+        slug: 'estreias',
+        title: 'Estreias de séries',
+        films: FULL_SHELF.slice(0, 5).map((film, i) => ({
+          ...film,
+          id: `tt940820${i}`,
+          kind: 'show' as const,
+          position: undefined,
+          episode: undefined,
+          ...(i === 0 && { newSeason: 4 }),
+        })),
+      },
+    ],
+  },
+}
+
+function saysSeason({ canvasElement }: Room) {
+  const card = canvasElement.querySelector('[data-testid="poster/1/tt9408200"]')
+  if (!card?.textContent?.includes('Temporada 4'))
+    throw new Error('The card says ' + card?.textContent)
+  if (!card.getAttribute('aria-label')?.includes('Temporada 4'))
+    throw new Error('Its name is ' + card.getAttribute('aria-label'))
+}
+
+export const PhoneShowsThatOpen = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={OPENING} />,
+  play: saysSeason,
+}
+
+export const TVShowsThatOpen = {
+  ...tv,
+  render: () => <Inicio television shelf={OPENING} />,
+  play: saysSeason,
+}
+
 const LEFT = {
   id: SHELF.home!.shelves[2]!.films[1]!.id,
   row: 'da-sua-lista',

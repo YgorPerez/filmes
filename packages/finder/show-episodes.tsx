@@ -59,8 +59,11 @@ export function ShowEpisodes({
   viewerProgress,
   layout,
   open,
+  newSeason,
 }: {
   lookupCode?: string
+  /** The season its card stood for (#4087). */
+  newSeason?: number
   chooser: Pick<Profile, 'person' | 'name'>
   viewerProgress?: ShowProgressView
   /** The page around it: its top, with the series' play action (`play`) and
@@ -106,7 +109,7 @@ export function ShowEpisodes({
   const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
   const [current, setCurrent] = useState<number | undefined>(() =>
-    lookupCode ? Number(/^T(\d+)E/.exec(lookupCode)?.[1]) : undefined,
+    lookupCode ? Number(/^T(\d+)E/.exec(lookupCode)?.[1]) : newSeason,
   )
   const [savedAt, setSavedAt] = useState<string>()
   const person = initialAttendees[0]
