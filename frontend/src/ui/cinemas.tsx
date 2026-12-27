@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { CinemaSchedule, Showtime } from '#/content/cinemas'
+import { CinemaRadius, useCinemaRadius } from './cinema-radius'
+import type { LocationProvider } from './trip-origin'
 import { BACK_TO_EXPLORE } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -49,9 +51,11 @@ const saleLabel = (sale: boolean | null) =>
 
 function FilmTimes({
   items,
+  label,
   missing,
 }: {
   items: Showtime[]
+  label: ReturnType<typeof useCinemaRadius>['label']
   missing: Map<Showtime, string[]>
 }) {
   const first = items[0]!
@@ -76,7 +80,7 @@ function FilmTimes({
             key={key}
             className="flex flex-col gap-2 border-t border-line pt-3"
           >
-            <p className="text-body-m font-bold">{cinema.name}</p>
+            <p className="text-body-m font-bold">{label(cinema)}</p>
             <p className="text-caption text-fg-2">
               {[dateLabel(day), room, ...features, saleLabel(preSale)].join(
                 ' · ',
@@ -172,11 +176,14 @@ export function Cinemas({
   initialTitle,
   owner,
   schedules,
+  location,
 }: {
   initialTitle?: string
+  location?: LocationProvider
   owner: string
   schedules: CinemaSchedule[]
 }) {
+  const radius = useCinemaRadius(owner)
   const [search, setSearch] = useState(initialTitle ?? '')
   const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
   const filters = useShowtimeFilters(owner)
@@ -187,7 +194,6 @@ export function Cinemas({
     filters,
     search === initialTitle,
   )
-  const films = Map.groupBy(results, (item) => item.title)
   return (
     <Screen
       title="Cinemas"
@@ -201,39 +207,58 @@ export function Cinemas({
         setMode={setMode}
         schedules={schedules}
       />
+      <CinemaRadius
+        location={location}
+        radius={radius}
+        cinemas={schedules.map((schedule) => schedule.cinema)}
+      />
       <ShowtimeFilters schedules={schedules} filters={filters} />
       <Coverage schedules={schedules} />
       <Exclusions excluded={excluded} />
       {!filters.invalid &&
         !schedules.every((schedule) => schedule.unavailable) &&
-        (films.size > 0 || !excluded.length) && (
-          <FilmResults films={films} missing={missing} />
+        (results.length > 0 || !excluded.length) && (
+          <FilmResults items={results} radius={radius} missing={missing} />
         )}
     </Screen>
   )
 }
 
 function FilmResults({
-  films,
   missing,
+  items,
+  radius,
 }: {
-  films: Map<string, Showtime[]>
+  items: Showtime[]
   missing: Map<Showtime, string[]>
+  radius: ReturnType<typeof useCinemaRadius>
 }) {
-  return !films.size ? (
+  const groups = radius.groups(items)
+  const { label } = radius
+  return groups.every((group) => !group.films.size) ? (
     <p role="status">Nenhum horário encontrado na programação consultada.</p>
   ) : (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-title-m">A conferir</h2>
-      <p className="text-body-m text-fg-2">
-        Assentos não verificados. Confira os lugares no site de venda.
-      </p>
-      <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
-        {[...films].map(([title, items]) => (
-          <FilmTimes key={title} items={items} missing={missing} />
-        ))}
-      </div>
-    </section>
+    groups.map(
+      ({ title: heading, films }) =>
+        films.size > 0 && (
+          <section key={heading} className="flex flex-col gap-3">
+            <h2 className="text-title-m">{heading}</h2>
+            <p className="text-body-m text-fg-2">
+              Assentos não verificados. Confira os lugares no site de venda.
+            </p>
+            <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
+              {[...films].map(([title, items]) => (
+                <FilmTimes
+                  missing={missing}
+                  label={label}
+                  key={title}
+                  items={items}
+                />
+              ))}
+            </div>
+          </section>
+        ),
+    )
   )
 }
 
