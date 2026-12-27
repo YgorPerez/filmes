@@ -4549,7 +4549,9 @@ open class ViewingActivity : Activity() {
             val found = local || source.has("url") || source.has("torrent")
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val replaying = replay
-            val saved = if ((!found && replaying == null) || !restore) null else runCatching {
+            // With its first file refused, one of the others it names plays with no other answer from here (#4109).
+            val plays = found || source.has("advance")
+            val saved = if ((!plays && replaying == null) || !restore) null else runCatching {
                 retryPositions()
                 check(!revoked)
                 requests.position(requireNotNull(token), progress)
@@ -4563,7 +4565,7 @@ open class ViewingActivity : Activity() {
                     if (replaying == null) media?.restore(it.getInt("position")) else followPosition(replaying, it.getInt("position"))
                     checkpoint = PlaybackCheckpoint(it, retries)
                 }
-                if (found) handOver()
+                if (plays) handOver()
                 done(source)
             }
         }
