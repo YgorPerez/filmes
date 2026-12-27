@@ -157,6 +157,39 @@ export const mayUsePlatformKeys = (db: DatabaseSync, household: string) =>
     .prepare('SELECT 1 FROM household_platform_key WHERE household = ?')
     .get(household) !== undefined
 
+/** Lets the Casa play from `today` on; one that plays keeps its day. */
+export const letHouseholdPlay = (
+  db: DatabaseSync,
+  household: string,
+  today: string,
+) =>
+  db
+    .prepare(
+      'INSERT OR IGNORE INTO household_playback (household, enabled_on) VALUES (?, ?)',
+    )
+    .run(household, today)
+
+/** Lets a Casa that plays use the Chaves do Finder. */
+export const lendPlatformKeys = (
+  db: DatabaseSync,
+  household: string,
+  today: string,
+) =>
+  db
+    .prepare(
+      'INSERT OR IGNORE INTO household_platform_key (household, authorized_on) VALUES (?, ?)',
+    )
+    .run(household, today)
+
+/** Takes the Casa's Pedido da Chave do Finder (#4022) away; false without
+ * one. */
+export const forgetKeyRequest = (db: DatabaseSync, household: string) =>
+  Number(
+    db
+      .prepare('DELETE FROM platform_key_requests WHERE household = ?')
+      .run(household).changes,
+  ) > 0
+
 /** The day of each Casa's row in `table`, by its slug. */
 const daysOf = (db: DatabaseSync, table: string, day: string) =>
   new Map(
@@ -167,14 +200,15 @@ const daysOf = (db: DatabaseSync, table: string, day: string) =>
   )
 
 /** Every Casa, whether it plays, whether it may use the Chaves do Finder
- * (#3448) and what it opened (#3452) and checked (#3456) through them by day, by name, for the admins' Operações. */
+ * (#3448), when it asked for them (#4022) and what it opened (#3452) and checked (#3456) through them by day, by name, for the admins' Operações. */
 export const playbackHouseholds = Effect.gen(function* () {
   yield* admin
   const households = yield* readHouseholds
   const { today } = yield* Run
-  const { plays, lent, opens } = yield* readAccounts((db) => ({
+  const { plays, lent, asked, opens } = yield* readAccounts((db) => ({
     plays: daysOf(db, 'household_playback', 'enabled_on'),
     lent: daysOf(db, 'household_platform_key', 'authorized_on'),
+    asked: daysOf(db, 'platform_key_requests', 'requested_on'),
     opens: platformOpens(db, today),
   }))
   return [...households]
@@ -189,6 +223,7 @@ export const playbackHouseholds = Effect.gen(function* () {
       members: h.members.length,
       enabledOn: plays.get(h.slug) ?? null,
       platformKeyOn: lent.get(h.slug) ?? null,
+      keyRequestedOn: asked.get(h.slug) ?? null,
       platformOpens: (opens.get(h.slug) ?? []).map(
         ({ day, opens, checks }): PlatformOpens => ({ day, opens, checks }),
       ),
@@ -214,11 +249,7 @@ export const setHouseholdPlayback = Effect.fnUntraced(function* (input: {
   const { today } = yield* Run
   yield* writeAccounts((db) =>
     input.enabled
-      ? db
-          .prepare(
-            'INSERT OR IGNORE INTO household_playback (household, enabled_on) VALUES (?, ?)',
-          )
-          .run(input.household, today)
+      ? letHouseholdPlay(db, input.household, today)
       : db
           .prepare('DELETE FROM household_playback WHERE household = ?')
           .run(input.household),
@@ -227,7 +258,8 @@ export const setHouseholdPlayback = Effect.fnUntraced(function* (input: {
 })
 
 /** An admin lets the Casa use the Chaves do Finder (#3448, ADR 0020), or no
- * more. Only a Casa with Reprodução liberada may be let. */
+ * more. Only a Casa with Reprodução liberada may be let; being let answers its
+ * request (#4022). */
 export const setHouseholdPlatformKey = Effect.fnUntraced(function* (input: {
   readonly household: string
   readonly enabled: boolean
@@ -243,9 +275,8 @@ export const setHouseholdPlatformKey = Effect.fnUntraced(function* (input: {
       return true
     }
     if (enabledOn(db, input.household) === null) return false
-    db.prepare(
-      'INSERT OR IGNORE INTO household_platform_key (household, authorized_on) VALUES (?, ?)',
-    ).run(input.household, today)
+    lendPlatformKeys(db, input.household, today)
+    forgetKeyRequest(db, input.household)
     return true
   })
   if (!plays) return yield* playbackRefusal('off')

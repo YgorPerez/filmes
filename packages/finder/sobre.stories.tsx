@@ -1,5 +1,11 @@
 import { View } from 'react-native'
-import { Legal, News, TestVersions, VersionCard } from './about-parts'
+import {
+  Legal,
+  News,
+  TestVersions,
+  TvGuideRow,
+  VersionCard,
+} from './about-parts'
 import { ABOUT, type UpdateState } from './about-words'
 import { Brand } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
@@ -45,6 +51,7 @@ function Sobre({
           <TestVersions on={false} toggle={press} />
         </View>
         <News />
+        {!television && <TvGuideRow open={press} />}
         <Legal origin={ORIGIN} open={television ? undefined : press} />
       </View>
     </ScreenFrame>

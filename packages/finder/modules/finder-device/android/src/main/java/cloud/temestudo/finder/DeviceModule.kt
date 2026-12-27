@@ -513,9 +513,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             ?.activityInfo?.packageName?.takeIf { it != own && it != "android" }
         val browser = default ?: packages.queryIntentActivities(probe, 0)
             .map { it.activityInfo.packageName }.firstOrNull { it != own } ?: return false
-        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
-            .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(browser).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { reactApplicationContext.startActivity(intent) }.isSuccess
+        return runCatching { reactApplicationContext.startActivity(browserIntent(url, browser)) }.isSuccess
     }
 
     /** What she has seen (#2152): `ler` a kept page, `gravar` one, `esquecer` those under a prefix or a person's (#2170). */
@@ -683,8 +681,11 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         }
         if (action == "navegador") {
             // A page of the site the app has none for (#2788).
-            val path = JSONObject(requireNotNull(body)).getString("path")
-            if (path.startsWith("/") && !path.startsWith("//") && openBrowser("$ORIGIN$path")) promise.resolve("{}")
+            val input = JSONObject(requireNotNull(body))
+            val path = input.getString("path")
+            // `chrome`: in no other browser (#4030).
+            val open = if (input.optBoolean("chrome")) reactApplicationContext::openInChrome else ::openBrowser
+            if (path.startsWith("/") && !path.startsWith("//") && open("$ORIGIN$path")) promise.resolve("{}")
             else promise.reject("missing", "No browser")
             return
         }

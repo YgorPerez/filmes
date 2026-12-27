@@ -679,6 +679,9 @@ export interface FilmPageViewer {
   readonly playbackFraction?: number
   /** Her Casas exist and none plays: no admin let them (#2610). */
   readonly playbackOff?: true
+  /** She has still to accept the Termos de reprodução (#2611), which a play
+   * asks for, here or on the TV she sends the title to (#4023). */
+  readonly playbackTerms?: true
   readonly playbackPosition?: {
     household: string
     position: number

@@ -170,6 +170,121 @@ class HandToTvTest {
         assertFalse("Ver na TV" in viewing.options())
     }
 
+    @Test fun theGuideIsThereOnlyOnceTheSiteSaysThatNoTvIsOpen() {
+        val viewing = playing()
+        assertFalse("Finder na sua TV" in viewing.options())
+        pages("""{"step":"tvs","open":false,"none":true}""")
+        assertTrue("Finder na sua TV" in viewing.options())
+        assertFalse("Ver na TV" in viewing.options())
+        pages("""{"step":"tvs","open":true,"none":false}""")
+        assertFalse("Finder na sua TV" in viewing.options())
+        pages("""{"step":"tvs","open":false,"none":false}""")
+        assertFalse("Finder na sua TV" in viewing.options())
+    }
+
+    /** Takes the row of the guide, with the film playing. */
+    private fun Viewing.guide() {
+        pages("""{"step":"tvs","open":false,"none":true}""")
+        did()
+        options()
+        player().playWhenReady = true
+        window.decorView.allViews.first { it.tag == "menu:Finder na sua TV" }.performClick()
+        assertFalse(player().playWhenReady)
+    }
+
+    @Test fun theGuideOpensOnlyOnceThePlaceIsSaved() {
+        val viewing = playing()
+        viewing.player().seekTo(50_000)
+        prepared()
+        viewing.guide()
+        // The site does not have the place yet.
+        assertEquals(emptyList<String>(), did())
+        idle()
+        assertEquals(50_000, viewing.saved.last())
+        assertEquals(listOf("guide"), did())
+        assertFalse(viewing.isFinishing)
+        assertFalse(viewing.player().playWhenReady)
+    }
+
+    @Test fun aPlaceThatWasNotSavedKeepsTheFilmHereAndTheGuideClosed() {
+        val viewing = playing()
+        viewing.saves = false
+        viewing.player().seekTo(50_000)
+        prepared()
+        viewing.guide()
+        idle()
+        assertEquals(emptyList<String>(), did())
+        assertTrue(viewing.player().playWhenReady)
+        assertFalse(viewing.isFinishing)
+    }
+
+    @Test fun transmitirIsThereOnlyOnASiteWithAReceiver() {
+        val viewing = playing()
+        pages("""{"step":"tvs","open":false,"none":true}""")
+        assertFalse("Transmitir" in viewing.options())
+        pages("""{"step":"tvs","open":false,"none":true,"cast":true}""")
+        assertTrue("Transmitir" in viewing.options())
+        assertTrue("Finder na sua TV" in viewing.options())
+        pages("""{"step":"tvs","open":true,"none":false,"cast":true}""")
+        assertTrue("Transmitir" in viewing.options())
+        pages("""{"step":"tvs","open":false,"none":false,"cast":false}""")
+        assertFalse("Transmitir" in viewing.options())
+    }
+
+    /** Takes Transmitir at 50 seconds, with the film playing. */
+    private fun Viewing.transmit() {
+        pages("""{"step":"tvs","open":false,"none":true,"cast":true}""")
+        player().seekTo(50_000)
+        prepared()
+        did()
+        options()
+        player().playWhenReady = true
+        window.decorView.allViews.first { it.tag == "menu:Transmitir" }.performClick()
+        assertFalse(player().playWhenReady)
+    }
+
+    @Test fun chromeOpensOnlyOnceThePlaceIsSavedAndThePlayerClosesWhenItIsThere() {
+        val viewing = playing()
+        viewing.transmit()
+        // The site does not have the place yet.
+        assertEquals(emptyList<String>(), did())
+        idle()
+        assertEquals(50_000, viewing.saved.last())
+        val asked = told.single()
+        assertEquals("cast", asked.getString("do"))
+        assertEquals("tt9000102", asked.getJSONObject("title").getString("film"))
+        assertEquals(50_000, asked.getJSONObject("title").getInt("position"))
+        assertFalse(viewing.isFinishing)
+        pages("""{"step":"accepted"}""")
+        assertTrue(viewing.isFinishing)
+    }
+
+    @Test fun withoutChromeTheWordsSaySoAndTheFilmGoesOnHere() {
+        val viewing = playing()
+        viewing.transmit()
+        idle()
+        HandToTv.player!!(JSONObject("""{"step":"refused","words":"Sem o Chrome.","reason":"no_chrome"}"""))
+        assertEquals("Sem o Chrome.", ShadowToast.getTextOfLatestToast())
+        assertTrue(viewing.player().playWhenReady)
+        // Before the main looper runs: the simulated sound can take a playing film to its end, where Opções has no such row.
+        viewing.player().playWhenReady = false
+        idle()
+        assertFalse(viewing.isFinishing)
+        // And it can be tried again.
+        viewing.transmit()
+        idle()
+        assertEquals(listOf("cast"), did())
+    }
+
+    @Test fun aPlaceThatWasNotSavedOpensNoChrome() {
+        val viewing = playing()
+        viewing.saves = false
+        viewing.transmit()
+        idle()
+        assertEquals(emptyList<String>(), did())
+        assertTrue(viewing.player().playWhenReady)
+    }
+
     @Test fun theFilmStopsAtItsPlaceAndThePlayerClosesOnlyOnceTheTvAccepts() {
         val viewing = playing()
         pages("""{"step":"tvs","open":true}""")

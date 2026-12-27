@@ -312,6 +312,8 @@ export type HouseholdAction =
   | { kind: 'debrid-order'; services: DebridService[] }
   /** None named: the first, for an app of before several keys. */
   | { kind: 'debrid-remove'; service?: DebridService }
+  /** Asks an admin for the Chave do Finder (#4022). */
+  | { kind: 'debrid-request' }
   | { kind: 'deepl'; key: string }
   | { kind: 'deepl-remove' }
   | { kind: 'opensubtitles'; username: string; password: string }
@@ -326,6 +328,7 @@ const ACTIONS = [
   'debrid',
   'debrid-ordem',
   'debrid-remover',
+  'debrid-pedir',
   'deepl',
   'deepl-remover',
   'opensubtitles',
@@ -348,6 +351,7 @@ const HOUSEHOLD_NOTICES = [
   'debrid',
   'debrid-ordem',
   'debrid-removido',
+  'debrid-pedido',
   'deepl',
   'deepl-removido',
   'opensubtitles',
@@ -390,6 +394,8 @@ const HOUSEHOLD_REFUSALS = [
   // The DeepL key the Free API refused, and DeepL not answering (#2133).
   'deepl-recusado',
   'deepl-fora',
+  // Asking for the Chave do Finder with a key already there (#4022).
+  'chave-dispensada',
   // A form with no action the page has.
   'acao',
   // The engine cannot run here, or failed in a way that passes.
@@ -489,6 +495,7 @@ const OWN_PARSERS: Partial<
   debrid: debridKey,
   'debrid-ordem': debridOrder,
   'debrid-remover': debridRemoval,
+  'debrid-pedir': () => ({ kind: 'debrid-request' }),
   'deepl-remover': () => ({ kind: 'deepl-remove' }),
   deepl: deeplKey,
   'opensubtitles-remover': () => ({ kind: 'opensubtitles-remove' }),

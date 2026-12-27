@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as OwnerRouteImport } from './routes/_owner'
+import { Route as ApkRouteImport } from './routes/apk'
 import { Route as BuscarRouteImport } from './routes/buscar'
 import { Route as ConfirmarRouteImport } from './routes/confirmar'
 import { Route as ControleRouteImport } from './routes/controle'
@@ -21,6 +22,7 @@ import { Route as ExemploRouteImport } from './routes/exemplo'
 import { Route as ExplorarRouteImport } from './routes/explorar'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as MeusDadosDotzipRouteImport } from './routes/meus-dados[.]zip'
+import { Route as NaTvRouteImport } from './routes/na-tv'
 import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as PerfisRouteImport } from './routes/perfis'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
@@ -36,6 +38,7 @@ import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as OwnerParaVerRouteImport } from './routes/_owner/para-ver'
 import { Route as OwnerReproducaoRouteImport } from './routes/_owner/reproducao'
+import { Route as OwnerTransmitirRouteImport } from './routes/_owner/transmitir'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AceiteIndexRouteImport } from './routes/aceite/index'
@@ -153,6 +156,11 @@ const OwnerRoute = OwnerRouteImport.update({
   id: '/_owner',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApkRoute = ApkRouteImport.update({
+  id: '/apk',
+  path: '/apk',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BuscarRoute = BuscarRouteImport.update({
   id: '/buscar',
   path: '/buscar',
@@ -201,6 +209,11 @@ const LancamentosRoute = LancamentosRouteImport.update({
 const MeusDadosDotzipRoute = MeusDadosDotzipRouteImport.update({
   id: '/meus-dados.zip',
   path: '/meus-dados.zip',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NaTvRoute = NaTvRouteImport.update({
+  id: '/na-tv',
+  path: '/na-tv',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ParticiparRoute = ParticiparRouteImport.update({
@@ -277,6 +290,11 @@ const OwnerParaVerRoute = OwnerParaVerRouteImport.update({
 const OwnerReproducaoRoute = OwnerReproducaoRouteImport.update({
   id: '/reproducao',
   path: '/reproducao',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerTransmitirRoute = OwnerTransmitirRouteImport.update({
+  id: '/transmitir',
+  path: '/transmitir',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerTvRoute = OwnerTvRouteImport.update({
@@ -844,6 +862,7 @@ const UHandleRetrospectivaAnoImagemDotpngRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
   '/controle': typeof ControleRoute
@@ -854,6 +873,7 @@ export interface FileRoutesByFullPath {
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/na-tv': typeof NaTvRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -869,6 +889,7 @@ export interface FileRoutesByFullPath {
   '/operacoes': typeof OwnerOperacoesRoute
   '/para-ver': typeof OwnerParaVerRoute
   '/reproducao': typeof OwnerReproducaoRoute
+  '/transmitir': typeof OwnerTransmitirRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
@@ -979,6 +1000,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
   '/controle': typeof ControleRoute
@@ -989,6 +1011,7 @@ export interface FileRoutesByTo {
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/na-tv': typeof NaTvRoute
   '/perfis': typeof PerfisRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
@@ -1003,6 +1026,7 @@ export interface FileRoutesByTo {
   '/operacoes': typeof OwnerOperacoesRoute
   '/para-ver': typeof OwnerParaVerRoute
   '/reproducao': typeof OwnerReproducaoRoute
+  '/transmitir': typeof OwnerTransmitirRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
@@ -1115,6 +1139,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_owner': typeof OwnerRouteWithChildren
+  '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
   '/controle': typeof ControleRoute
@@ -1125,6 +1150,7 @@ export interface FileRoutesById {
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/na-tv': typeof NaTvRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -1140,6 +1166,7 @@ export interface FileRoutesById {
   '/_owner/operacoes': typeof OwnerOperacoesRoute
   '/_owner/para-ver': typeof OwnerParaVerRoute
   '/_owner/reproducao': typeof OwnerReproducaoRoute
+  '/_owner/transmitir': typeof OwnerTransmitirRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
@@ -1252,6 +1279,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/apk'
     | '/buscar'
     | '/confirmar'
     | '/controle'
@@ -1262,6 +1290,7 @@ export interface FileRouteTypes {
     | '/explorar'
     | '/lancamentos'
     | '/meus-dados.zip'
+    | '/na-tv'
     | '/participar'
     | '/perfis'
     | '/privacidade'
@@ -1277,6 +1306,7 @@ export interface FileRouteTypes {
     | '/operacoes'
     | '/para-ver'
     | '/reproducao'
+    | '/transmitir'
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
@@ -1387,6 +1417,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/apk'
     | '/buscar'
     | '/confirmar'
     | '/controle'
@@ -1397,6 +1428,7 @@ export interface FileRouteTypes {
     | '/explorar'
     | '/lancamentos'
     | '/meus-dados.zip'
+    | '/na-tv'
     | '/perfis'
     | '/privacidade'
     | '/reivindicar'
@@ -1411,6 +1443,7 @@ export interface FileRouteTypes {
     | '/operacoes'
     | '/para-ver'
     | '/reproducao'
+    | '/transmitir'
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
@@ -1522,6 +1555,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_owner'
+    | '/apk'
     | '/buscar'
     | '/confirmar'
     | '/controle'
@@ -1532,6 +1566,7 @@ export interface FileRouteTypes {
     | '/explorar'
     | '/lancamentos'
     | '/meus-dados.zip'
+    | '/na-tv'
     | '/participar'
     | '/perfis'
     | '/privacidade'
@@ -1547,6 +1582,7 @@ export interface FileRouteTypes {
     | '/_owner/operacoes'
     | '/_owner/para-ver'
     | '/_owner/reproducao'
+    | '/_owner/transmitir'
     | '/_owner/tv'
     | '/_owner/voce'
     | '/aceite/excluir-conta'
@@ -1659,6 +1695,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   OwnerRoute: typeof OwnerRouteWithChildren
+  ApkRoute: typeof ApkRoute
   BuscarRoute: typeof BuscarRoute
   ConfirmarRoute: typeof ConfirmarRoute
   ControleRoute: typeof ControleRoute
@@ -1669,6 +1706,7 @@ export interface RootRouteChildren {
   ExplorarRoute: typeof ExplorarRoute
   LancamentosRoute: typeof LancamentosRoute
   MeusDadosDotzipRoute: typeof MeusDadosDotzipRoute
+  NaTvRoute: typeof NaTvRoute
   ParticiparRoute: typeof ParticiparRouteWithChildren
   PerfisRoute: typeof PerfisRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
@@ -1752,6 +1790,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/apk': {
+      id: '/apk'
+      path: '/apk'
+      fullPath: '/apk'
+      preLoaderRoute: typeof ApkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/buscar': {
       id: '/buscar'
       path: '/buscar'
@@ -1820,6 +1865,13 @@ declare module '@tanstack/react-router' {
       path: '/meus-dados.zip'
       fullPath: '/meus-dados.zip'
       preLoaderRoute: typeof MeusDadosDotzipRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/na-tv': {
+      id: '/na-tv'
+      path: '/na-tv'
+      fullPath: '/na-tv'
+      preLoaderRoute: typeof NaTvRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/participar': {
@@ -1925,6 +1977,13 @@ declare module '@tanstack/react-router' {
       path: '/reproducao'
       fullPath: '/reproducao'
       preLoaderRoute: typeof OwnerReproducaoRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/transmitir': {
+      id: '/_owner/transmitir'
+      path: '/transmitir'
+      fullPath: '/transmitir'
+      preLoaderRoute: typeof OwnerTransmitirRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/tv': {
@@ -2686,6 +2745,7 @@ interface OwnerRouteChildren {
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerParaVerRoute: typeof OwnerParaVerRoute
   OwnerReproducaoRoute: typeof OwnerReproducaoRoute
+  OwnerTransmitirRoute: typeof OwnerTransmitirRoute
   OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
   OwnerAmigosBloqueadosRoute: typeof OwnerAmigosBloqueadosRoute
@@ -2739,6 +2799,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerParaVerRoute: OwnerParaVerRoute,
   OwnerReproducaoRoute: OwnerReproducaoRoute,
+  OwnerTransmitirRoute: OwnerTransmitirRoute,
   OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,
   OwnerAmigosBloqueadosRoute: OwnerAmigosBloqueadosRoute,
@@ -2826,6 +2887,7 @@ const AppAtualizacaoRouteWithChildren = AppAtualizacaoRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OwnerRoute: OwnerRouteWithChildren,
+  ApkRoute: ApkRoute,
   BuscarRoute: BuscarRoute,
   ConfirmarRoute: ConfirmarRoute,
   ControleRoute: ControleRoute,
@@ -2836,6 +2898,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExplorarRoute: ExplorarRoute,
   LancamentosRoute: LancamentosRoute,
   MeusDadosDotzipRoute: MeusDadosDotzipRoute,
+  NaTvRoute: NaTvRoute,
   ParticiparRoute: ParticiparRouteWithChildren,
   PerfisRoute: PerfisRoute,
   PrivacidadeRoute: PrivacidadeRoute,

@@ -213,7 +213,9 @@ const arrival: NotificationKind = {
  * (`tell`), or the Session link with the Pessoa chosen (`sessionLink`); an
  * Aviso about a film leads to the film's page (`film`, the Chegou, #657), and
  * one about a Falha to its page in Operações (`failure`, #2927); one about
- * who put her in a Casa, to her PIN (`pin`, #3671).
+ * who put her in a Casa, to her PIN (`pin`, #3671); one about a Casa that
+ * asks for the Chave do Finder, to the requests in Operações (`keyRequests`,
+ * #4022).
  * The sender builds the URL. */
 export type NotificationTarget =
   | 'quickReaction'
@@ -222,6 +224,7 @@ export type NotificationTarget =
   | 'film'
   | 'failure'
   | 'pin'
+  | 'keyRequests'
 
 interface NotificationBase {
   readonly kind: string
@@ -236,7 +239,10 @@ interface NotificationBase {
 /** An Aviso about a Session, remembered in its file (`notified.ts`). */
 export interface SessionNotification extends NotificationBase {
   readonly session: string
-  readonly target: Exclude<NotificationTarget, 'film' | 'failure' | 'pin'>
+  readonly target: Exclude<
+    NotificationTarget,
+    'film' | 'failure' | 'pin' | 'keyRequests'
+  >
 }
 
 /** An Aviso about a film, which its kind remembered when it found it due:
@@ -262,8 +268,16 @@ interface NewcomerNotification extends NotificationBase {
   readonly target: 'pin'
 }
 
+/** An Aviso about a Casa that asks for the Chave do Finder, for an admin; the
+ * request itself waits in Operações. */
+interface KeyRequestNotification extends NotificationBase {
+  readonly session: null
+  readonly target: 'keyRequests'
+}
+
 export type Notification =
   | NewcomerNotification
+  | KeyRequestNotification
   | SessionNotification
   | FilmNotification
   | FailureNotification
@@ -579,6 +593,35 @@ const newcomer: NotificationKind = {
   due: () => dueNewcomers,
 }
 
+// The Pedido da Chave do Finder [key request] (#4022): each admin learns at once that a Casa asked. Only a new request
+// sends one (`requestPlatformKey`'s `fresh`), and one that reached no browser is not tried again: the request waits in
+// Operações.
+
+const KeyRequestNAME = 'keyRequest'
+
+const keyRequest: NotificationKind = {
+  name: KeyRequestNAME,
+  field: null,
+  due: () => Effect.succeed([]),
+}
+
+const keyRequestNotifications = (household: string) =>
+  Effect.gen(function* () {
+    const casa = yield* readHouseholdFile(household)
+    if (casa === null) return []
+    return (yield* readPeople)
+      .filter((person) => person.admin)
+      .map(({ slug }): Notification => ({
+        kind: KeyRequestNAME,
+        session: null,
+        person: slug,
+        title: `${casa.name} pede a Chave do Finder`,
+        body: 'Aprove ou recuse em Operações.',
+        target: 'keyRequests',
+        tag: `${KeyRequestNAME}:${household}`,
+      }))
+  })
+
 // Deliver Avisos in this order.
 
 export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
@@ -587,6 +630,7 @@ export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
   arrival,
   newcomer,
   failureKind,
+  keyRequest,
 ]
 
 /** The kind by name; an unknown one is `invalid_usage`. */
@@ -1012,7 +1056,7 @@ export interface Tally {
 const subject = (notification: Notification) =>
   notification.target === 'film'
     ? notification.film
-    : notification.target === 'failure' || notification.target === 'pin'
+    : notification.session === null
       ? notification.tag
       : notification.session
 
@@ -1301,3 +1345,10 @@ export const sendFailureNews = (news: FailureNews, send: NotificationSend) =>
     ),
     send,
   )
+
+/** Tells the admins that Casa `household` asked for the Chave do Finder
+ * (#4022). */
+export const sendPlatformKeyRequest = (
+  household: string,
+  send: NotificationSend,
+) => sendAtOnce('key request', keyRequestNotifications(household), send)
