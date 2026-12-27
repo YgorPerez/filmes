@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """`embeddings run` (#1412, map #1401, ADR 0009): one vector per film.
 
-Runs on the GPU machine, between `pnpm embeddings prepare` and
-`pnpm embeddings merge` on servidor-azul (README.md beside this file). It
+Runs in the WSL of the Owner's PC, which has the GPU, between `pnpm embeddings prepare` and
+`pnpm embeddings merge` on its Windows side (README.md beside this file). It
 reads the `texts.jsonl` that `prepare` wrote and appends to `vectors.jsonl`
 one line per film:
 

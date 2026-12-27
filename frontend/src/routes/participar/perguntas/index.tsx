@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readPairwise } from '#/content/session-link'
 import { pairwiseSearch } from '#/content/paths'
 import { PairwiseQuestion, PairwiseSkeleton } from '#/ui/nominate'
 
@@ -13,7 +12,10 @@ export const Route = createFileRoute('/participar/perguntas/')({
     chave,
     presente,
   }),
-  loader: ({ deps }) => readPairwise({ data: deps }),
+  loader: async ({ deps }) => {
+    const { readPairwise } = await import('#/content/session-link')
+    return readPairwise({ data: deps })
+  },
   // The pair is a Recomendação of its own: its shape while it comes
   // (#1413), never a blank page.
   pendingComponent: PairwiseSkeleton,

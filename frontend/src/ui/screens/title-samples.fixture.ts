@@ -78,9 +78,14 @@ const DETAILS: FilmDetails = {
   crew: {
     director: [entity('Q9000001', 'Helena Prado')],
     writer: [entity('Q9000002', 'Rui Valença')],
+    originalAuthor: [],
     cinematography: [],
-    producer: [],
+    editor: [],
     music: [],
+    producer: [],
+    casting: [],
+    productionDesigner: [],
+    costumeDesigner: [],
   },
   cast: [
     { id: 'Q9000011', name: 'Marta Lume', photo: null, character: 'Ilda' },
@@ -311,6 +316,7 @@ export const listsWith = (
 export const NAME_PAGE: NamePage = {
   id: 'Q9000001',
   name: 'Helena Prado',
+  withPeople: true,
   roles: [
     {
       role: 'director',
@@ -352,6 +358,7 @@ export const NAME_PAGE: NamePage = {
     biography: {
       text: 'Diretora e roteirista cearense, conhecida pelos filmes que se passam no litoral do Nordeste.',
       language: 'pt',
+      more: false,
     },
   },
   attributions: [],
@@ -363,6 +370,7 @@ export const COMPOSER_PAGE: NamePage = {
   id: 'Q9055805',
   name: 'Joana Brito',
   roles: NAME_PAGE.roles.map(({ films }) => ({ role: 'music', films })),
+  withPeople: false,
   person: null,
 }
 

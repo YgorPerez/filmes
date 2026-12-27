@@ -94,6 +94,7 @@ import {
   titlesOfRow,
   imdbGenresOf,
 } from '../catalog/title.ts'
+import { entitiesOf } from '../catalog/tmdb-choices.ts'
 import { sagaLabel } from '../catalog/list-filters.ts'
 import type { FilmRef } from '../catalog/search.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
@@ -876,11 +877,29 @@ export interface NeverAgainVeto {
   readonly new: boolean
 }
 
-/** Adds the Veto, one per target: a film she vetoed under either id of its work (#3377) keeps the first. */
+/** Her Veto on `target` already: a film under either id of its work (#3377),
+ * or an entity under TMDB's id of it (#3820). */
+export const vetoOn = (db: Connection | null, person: Person, target: string) =>
+  Effect.gen(function* () {
+    const { same } = releasesIn(db)
+    const entities = yield* entitiesOf(db, [
+      target,
+      ...person.vetoes.map((veto) => veto.target),
+    ])
+    const wanted = entities.get(target)
+    return person.vetoes.find(
+      (veto) =>
+        same(veto.target, target) || entities.get(veto.target) === wanted,
+    )
+  })
+
+/** Adds the Veto, one per target: the first is kept. */
 export const addVeto = (db: Connection | null, person: Person, veto: Veto) =>
-  person.vetoes.some((v) => releasesIn(db).same(v.target, veto.target))
-    ? Effect.succeed({ person, added: false })
-    : addItem(person, 'vetoes', veto)
+  Effect.gen(function* () {
+    return (yield* vetoOn(db, person, veto.target)) === undefined
+      ? yield* addItem(person, 'vetoes', veto)
+      : { person, added: false }
+  })
 
 /** Records each film Veto on its Pessoa, inside a write already open, and
  * saves each Pessoa whose file changed once. A film outside the Catálogo

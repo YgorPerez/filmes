@@ -5,7 +5,6 @@ import {
   use,
   useCallback,
   useEffect,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -21,7 +20,6 @@ import {
   type FavoritesSource,
   type FavoriteTitle,
 } from './favorites'
-import type { ViewNode } from './native-refs'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import { FAVORITES_MAX, PROFILE_WORDS, titled } from './profile-words'
 import { ask } from './question'
@@ -29,7 +27,7 @@ import { SearchField } from './search-field'
 import { Busy, Failed, PagesFoot, usePages, useRead } from './social-parts'
 import { Text } from './ui/text'
 import { PageFrameContext, useBroughtIn } from './use-landing'
-import { useViewport } from './viewport-root'
+import { useNearEnd } from './use-near-end'
 import { useWideRow } from './use-wide-row'
 
 const words = PROFILE_WORDS.favorites
@@ -377,23 +375,4 @@ function Titles({
       )}
     </>
   )
-}
-
-/** Calls `reach` when the piece it is put on is less than a screen away; the ref and the `onLayout` go on the piece. */
-function useNearEnd(reach: (() => void) | undefined) {
-  const frame = use(PageFrameContext)
-  const { height } = useViewport()
-  const node = useRef<ViewNode>(null)
-  const look = useCallback(() => {
-    if (!reach || !node.current) return
-    frame?.keep(node.current, (offset, top) => {
-      if (top < offset + height * 2) reach()
-      return offset
-    })
-  }, [frame, height, reach])
-  useEffect(() => {
-    look()
-    return frame?.watch(look)
-  }, [frame, look])
-  return { ref: node, onLayout: look }
 }

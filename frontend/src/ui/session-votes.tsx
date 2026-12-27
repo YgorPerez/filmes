@@ -2416,7 +2416,7 @@ function useSharedDeal(props: PhoneSwipeProps) {
     }
     setBusy(false)
   }
-  useResumeVoting(resumed, refresh)
+  useResumeVoting(resumed !== undefined && !current, refresh)
   const tutorial = useDeviceTutorial()
   return {
     current,
@@ -2433,17 +2433,16 @@ function useSharedDeal(props: PhoneSwipeProps) {
   }
 }
 
-function useResumeVoting(
-  resumed: SharedTurn | undefined,
-  refresh: () => Promise<void>,
-) {
-  const load = useEffectEvent(() => {
-    if (resumed) void refresh()
-  })
+/** Reads the turn of a vote that goes on. Back from a page of the film sheet
+ * draws the Session it had kept, which may be from before the vote began: the
+ * turn comes with the next read (#3808). */
+function useResumeVoting(waiting: boolean, refresh: () => Promise<void>) {
+  const load = useEffectEvent(() => void refresh())
   useEffect(() => {
+    if (!waiting) return
     const frame = requestAnimationFrame(() => load())
     return () => cancelAnimationFrame(frame)
-  }, [])
+  }, [waiting])
 }
 
 const VotingPrompt = lazy(() => import('./voting-prompt'))

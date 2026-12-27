@@ -6,6 +6,7 @@ import {
   back as filterBack,
   type FilterNavigation,
 } from './filter-navigation.ts'
+import { similarOn } from './similar-list.ts'
 
 type Search = {
   query?: string
@@ -30,6 +31,10 @@ export type BackScreen = {
   fromSession?: unknown
   /** What opened this title: a Histórico (#2885), or another title (#2978). */
   from?: unknown
+  /** The title whose theme opened this Explorar (#3842). */
+  exploredFrom?: unknown
+  /** The filters over the Parecidos of its title (#3841). */
+  similar?: Search & { film: string; filters?: unknown }
   pending?: unknown
   search?: Search
   back?: unknown
@@ -155,6 +160,12 @@ function nextStep<S extends BackScreen>(
     case 'session':
     case 'ask':
       return show(screen.list ?? screen.back)
+    // The page of a studio, a country or a language (#3818), over the title
+    // that opened it.
+    case 'facet':
+      return screen.search?.editing
+        ? show({ ...screen, search: outOfFilters(screen.search) })
+        : show(screen.back)
     case 'shelf':
       return shelfStep(screen)
     default:
@@ -162,8 +173,32 @@ function nextStep<S extends BackScreen>(
   }
 }
 
+/** One level up from the filters' two screens (#2770, spec #2709 D7): from a
+ * facet to the facets, from the facets out, leaving what she chose there. A
+ * facet a chip of the row opened goes back to the page under them. */
+function outOfFilters(search: Search): Search {
+  const level = search.straight
+    ? ({ level: 'closed' } as const)
+    : filterBack(filterLevel(search))
+  if (level.level === 'facets') return { ...search, facet: undefined }
+  return {
+    ...search,
+    editing: false,
+    facet: undefined,
+    straight: undefined,
+    draft: undefined,
+    returned: (search.straight && search.facet) || 'filters',
+  }
+}
+
 /** Início, Explorar and a title page, all on her shelves. */
 function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
+  const similar = similarOn(screen)
+  if (similar?.editing)
+    return {
+      step: 'show',
+      to: { ...screen, similar: { ...similar, ...outOfFilters(similar) } },
+    }
   if (screen.film) {
     if (screen.fromSession) return { step: 'show', to: screen.fromSession as S }
     if (screen.from) return { step: 'show', to: screen.from as S }
@@ -171,36 +206,15 @@ function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
     return { step: 'show', to: { ...screen, film: undefined } }
   }
   const { search } = screen
-  // The filters' two screens (#2770, spec #2709 D7): one level up, from a
-  // facet to the facets, from the facets out, leaving what she chose there.
-  // A facet a chip of Explorar's row opened goes back to Explorar.
-  if (search?.editing) {
-    const level = search.straight
-      ? ({ level: 'closed' } as const)
-      : filterBack(filterLevel(search))
-    return {
-      step: 'show',
-      to: {
-        ...screen,
-        search:
-          level.level === 'facets'
-            ? { ...search, facet: undefined }
-            : {
-                ...search,
-                editing: false,
-                facet: undefined,
-                straight: undefined,
-                draft: undefined,
-                returned: (search.straight && search.facet) || 'filters',
-              },
-      },
-    }
-  }
+  if (search?.editing)
+    return { step: 'show', to: { ...screen, search: outOfFilters(search) } }
   if (search?.rating)
     return {
       step: 'show',
       to: { ...screen, search: { ...search, rating: undefined } },
     }
+  if (search && !search.back && screen.exploredFrom)
+    return { step: 'show', to: screen.exploredFrom as S }
   if (search) {
     if (screen.pending && !search.back)
       return { step: 'home', clearSelection: true }
