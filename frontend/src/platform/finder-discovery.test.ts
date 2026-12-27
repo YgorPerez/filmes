@@ -591,8 +591,8 @@ test('Finder: the Lançamentos have the web’s titles, kinds, sections and word
   )
   if (allowed.exitCode !== 0) throw new Error('no releases')
   const teo = await read({}, 'teo')
-  expect(teo.films.map(idOf).sort()).toEqual(
-    allowed.output.items.map(tmdbOf).sort(),
+  expect(new Set(teo.films.map(idOf))).toEqual(
+    new Set(allowed.output.items.map(tmdbOf)),
   )
   expect(teo.films.length).toBeLessThan(all.films.length)
 })

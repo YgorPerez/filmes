@@ -4,7 +4,7 @@ import { Text, View } from 'react-native'
 import { label } from './access'
 import { SectionTitle } from './page-parts'
 import type { sectionsOf } from './release-list'
-import { Shelf, type Film } from './screens'
+import type { Film } from './screens'
 
 export type DrawnSection = Omit<
   ReturnType<typeof sectionsOf<Film>>[number],
@@ -40,17 +40,13 @@ export function ReleaseSections({
           {films.length === 0 ? (
             <Text className={label}>{empty}</Text>
           ) : (
-            <Shelf
-              films={films}
-              grid={(items, render) =>
-                items.map((item, at) => (
-                  <Fragment key={item.id + '/' + (item.newSeason ?? '')}>
-                    {render(item, at)}
-                  </Fragment>
-                ))
-              }
-              card={card}
-            />
+            <View className="flex-row flex-wrap items-start gap-3">
+              {films.map((item) => (
+                <Fragment key={item.id + '/' + (item.newSeason ?? '')}>
+                  {card(item)}
+                </Fragment>
+              ))}
+            </View>
           )}
         </View>
       ))}

@@ -777,7 +777,10 @@ function SeeAllCard({
         focus(event.currentTarget as ViewNode)
       }}
       onPress={press}
-      className={cn('rounded-[11px] p-[3px] active:opacity-74', RING)}
+      className={cn(
+        'self-start rounded-[11px] p-[3px] active:opacity-74',
+        RING,
+      )}
       style={{ width }}
     >
       <View className="aspect-2/3 items-center justify-center rounded-md bg-raised p-3">

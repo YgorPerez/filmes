@@ -76,6 +76,8 @@ const OPENINGS: readonly (Film & { date: string })[] = [
   {
     ...FILMS[3]!,
     episode: undefined,
+    position: undefined,
+    progress: undefined,
     newSeason: 4,
     date: '2026-11-18',
     release: { date: '18 nov', place: 'Temporada 4' },

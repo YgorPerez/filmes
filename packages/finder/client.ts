@@ -170,7 +170,8 @@ export type DownloadEvent =
   /** One title's step; none in `progress` once it is ready. */
   | (Download & { person: string })
 
-/** What the pages read of a download; the phone sends more. */
+/** What the pages read of a download; the phone sends more. `former`, a new
+ * array each time, changes only with the id. */
 const DOWNLOAD_FIELDS = Object.keys({
   id: true,
   title: true,
@@ -180,7 +181,10 @@ const DOWNLOAD_FIELDS = Object.keys({
   number: true,
   progress: true,
   position: true,
-} satisfies Record<keyof Download, true>) as (keyof Download)[]
+} satisfies Record<
+  Exclude<keyof Download, 'former'>,
+  true
+>) as (keyof Download)[]
 
 const sameDownload = (a: Download, b: Download) =>
   DOWNLOAD_FIELDS.every((field) => a[field] === b[field])
