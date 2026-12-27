@@ -20,6 +20,7 @@ import {
   Image as WebImage,
   Modal as WebModal,
   Pressable as WebPressable,
+  ScrollView as WebScrollView,
   StyleSheet,
   Text as WebText,
   useWindowDimensions as useWebDimensions,
@@ -144,6 +145,14 @@ export function TVFocusGuideView({
   return <View {...props} {...says} className={undefined} />
 }
 
+/** Whether Android brings what takes the focus into view, for a story to read:
+ * a browser always does (#3963). */
+export function ScrollView(props: ComponentProps<typeof WebScrollView>) {
+  const { scrollsChildToFocus = true } = props
+  const says = { dataSet: { bringsFocus: scrollsChildToFocus } }
+  return <WebScrollView {...props} {...says} />
+}
+
 /** The TV's remote, as react-native-tvos tells it: a short press as the key
  * comes up, a held one as it starts and as it ends. */
 export function useTVEventHandler(
@@ -183,6 +192,11 @@ function takeFocus(piece: HTMLElement) {
 Object.assign(HTMLElement.prototype, {
   requestTVFocus(this: HTMLElement) {
     takeFocus(this)
+  },
+  /** Where the remote goes as it comes into a focus guide, for a story to
+   * read (#3955). */
+  setDestinations(this: HTMLElement, [first]: HTMLElement[]) {
+    this.dataset.goesTo = first?.dataset.testid
   },
 })
 
@@ -369,3 +383,6 @@ export function Image(props: ComponentProps<typeof WebImage>) {
     />
   )
 }
+
+Image.prefetch = (picture: string): Promise<boolean> =>
+  WebImage.prefetch(picture)

@@ -3,7 +3,8 @@
 // Gesture Handler hears and Reanimated draws on Android's own thread. How far
 // each takes it is poster-zoom.ts's. Only title-header.tsx comes here, on the
 // tap that opens it: the TV never does, so it loads neither library.
-import { Modal, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
+import { Modal } from './page-modal'
 import {
   GestureDetector,
   GestureHandlerRootView,

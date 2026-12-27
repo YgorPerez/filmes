@@ -176,7 +176,10 @@ test('Casa login grants playback and shelves to current members until a Dono res
   for (const ids of [['iara', 'vera'], ['bruno'], ['bruno', 'bruno']])
     await refuses(f.run(tvSession(browser, ids)))
   const { session, films } = await f.ok(tvSession(browser, attendees))
-  expect(films).toEqual((await f.ok(tvSession(token, attendees))).films)
+  // The TV's cards say who a title suits, and the site's do not (#3960).
+  const onTv = (await f.ok(tvSession(token, attendees))).films
+  expect(onTv.map((film) => ({ ...film, badge: undefined }))).toEqual(films)
+  expect(films[0]).not.toHaveProperty('badge')
   expect(films[0]).not.toHaveProperty('evidence')
   const film = films[0]!.id
   const other = { ...access, browser: 'other' }

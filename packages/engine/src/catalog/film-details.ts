@@ -258,6 +258,8 @@ interface ExtrasLine {
   readonly crew?: Extras['crew']
   readonly studios?: Extras['studios']
   readonly backdrop: string | null
+  /** Absent in a dump from before #3959. */
+  readonly logo?: string | null
   /** Absent in a dump from before #3812. */
   readonly releases?: ReadonlyArray<ReleaseLine>
   readonly alternative_titles_br: ReadonlyArray<string>
@@ -280,7 +282,10 @@ type FilmDetailsExtras = Pick<
   Extras,
   'cast' | 'certificationBr' | 'backdrop' | 'alternativeTitlesBr'
 > &
-  Partial<Pick<Extras, 'crew' | 'studios'>>
+  Partial<Pick<Extras, 'crew' | 'studios'>> & {
+    /** Absent in a database from before #3959. */
+    readonly logo?: string | null
+  }
 
 /** What `tmdb_extras` keeps of a line. */
 type StoredExtras = FilmDetailsExtras & {
@@ -306,6 +311,7 @@ const lineOf = (
   crew: extras.crew,
   studios: extras.studios,
   backdrop: extras.backdrop,
+  logo: extras.logo,
   releases: extras.releases.map((release) => [
     release.country,
     release.type,
@@ -328,6 +334,7 @@ const extrasOf = (line: ExtrasLine): StoredExtras => ({
   ...(line.studios && { studios: line.studios }),
   certificationBr: line.certification_br,
   backdrop: line.backdrop,
+  logo: line.logo ?? null,
   ...(line.releases && { releases: line.releases }),
   alternativeTitlesBr: line.alternative_titles_br,
 })
@@ -712,6 +719,9 @@ export interface FilmDetails {
   readonly tags: ReadonlyArray<FilmTag>
   /** The backdrop's URL, from TMDB. */
   readonly backdrop: string | null
+  /** The URL of its title as the film draws it, in Portuguese or in English,
+   * from TMDB (#3959). */
+  readonly logo: string | null
   /** TMDB's notice, when anything came from it. */
   readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
 }
@@ -982,6 +992,7 @@ const catalogDetails = (
           ...ratingFor(film),
           tags: tagsFor(film),
           backdrop: null,
+          logo: null,
           attributions: [],
         }
         const kind = text(row, 'kind')
@@ -1094,6 +1105,7 @@ const withExtras = (
   const certification =
     details.ageRating === null ? (extras?.certificationBr ?? null) : null
   const backdrop = extras?.backdrop ?? borrowed
+  const logo = extras?.logo ?? null
   // TMDB's BR certification is ClassInd: no converted one beside it.
   const { convertedRating: _converted, ...withoutConverted } = details
   const { credits, filled } = filledCredits(details, extras, matches)
@@ -1101,7 +1113,8 @@ const withExtras = (
     filled ||
     cast.some((member) => member.photo !== null || member.character !== null) ||
     certification !== null ||
-    backdrop !== null
+    backdrop !== null ||
+    logo !== null
   return {
     ...(certification === null ? details : withoutConverted),
     ...credits,
@@ -1110,6 +1123,7 @@ const withExtras = (
       ? {}
       : { ageRating: certification, ageRatingSource: 'TMDB' as const }),
     backdrop,
+    logo,
     attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
   }
 }

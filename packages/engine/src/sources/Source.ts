@@ -187,6 +187,13 @@ export const Fetch = Context.Reference<typeof globalThis.fetch>(
   },
 )
 
+/** Whether the sources answer only from what the cache keeps: what it lacks
+ * is no answer, with no request and no warning (#3962). */
+export const KeptAnswersOnly = Context.Reference<boolean>(
+  '@filmes/engine/sources/KeptAnswersOnly',
+  { defaultValue: () => false },
+)
+
 const transient = (reason: string) =>
   new SourceFailure({ reason, transient: true })
 
@@ -300,6 +307,11 @@ export type Obtain = (
   current?: (cached: CachedAnswer) => boolean,
 ) => Effect.Effect<CachedAnswer | undefined, EngineError | SqliteError, Run>
 
+const validityDays = (profile: SourceProfile, answer: unknown) =>
+  isDeepStrictEqual(answer, profile.notFound)
+    ? (profile.notFoundDays ?? profile.validityDays)
+    : profile.validityDays
+
 export const makeObtain: Effect.Effect<
   Obtain,
   never,
@@ -312,8 +324,11 @@ export const makeObtain: Effect.Effect<
   return (profile, key, live, current = () => true) =>
     Effect.gen(function* () {
       const run = yield* Run
-      const read = yield* cache.read(profile.folder, key, run.today)
+      const keptOnly = yield* KeptAnswersOnly
+      const from = keptOnly ? cache.peek : cache.read
+      const read = yield* from(profile.folder, key, run.today)
       if (read !== undefined && current(read)) return read
+      if (keptOnly) return read
       if (yield* run.isSourceDisabled(profile.id)) {
         yield* run.leaveUnanswered(profile.id)
         return read
@@ -349,9 +364,7 @@ export const makeObtain: Effect.Effect<
         key,
         answer.success,
         run.today,
-        isDeepStrictEqual(answer.success, profile.notFound)
-          ? (profile.notFoundDays ?? profile.validityDays)
-          : profile.validityDays,
+        validityDays(profile, answer.success),
       )
     })
 })

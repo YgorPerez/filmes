@@ -1,8 +1,14 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { tvHeadlines } from './news-headlines.ts'
 import { finderClient } from './client.ts'
 import {
   actionKeys,
+  crewCredit,
+  creditTab,
+  filmographyPage,
+  filmographyGroup,
+  restorePoster,
   titleTabs,
   showAction,
   seasonFor,
@@ -166,6 +172,36 @@ await test('Parecidos are read under titulo, and a server from before them has n
   assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [])
 })
 
+await test("a card's trailer is asked once per profile and title, whatever the answer (#4004)", async () => {
+  const asked: unknown[] = []
+  let answer = async (): Promise<unknown> => ({ trailer: 'https://youtu.be/a' })
+  const client = finderClient((path, body) => {
+    asked.push([path, body])
+    return answer()
+  })
+  const both = [
+    client.cardTrailer('ana', 'tt1'),
+    client.cardTrailer('ana', 'tt1'),
+  ]
+  assert.deepEqual(await Promise.all(both), [
+    'https://youtu.be/a',
+    'https://youtu.be/a',
+  ])
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'ana', film: 'tt1', part: 'trailer' }],
+  ])
+  // Teo's limit is his own: Ana's answer is not his.
+  answer = () => Promise.reject(new Error('refused'))
+  assert.equal(await client.cardTrailer('teo', 'tt1'), undefined)
+  assert.equal(await client.cardTrailer('teo', 'tt1'), undefined)
+  answer = async () => ({ trailer: null })
+  assert.equal(await client.cardTrailer('ana', 'tt2'), undefined)
+  // A server from before it answers with the page.
+  answer = async () => ({ id: 'tt3', about: {} })
+  assert.equal(await client.cardTrailer('ana', 'tt3'), undefined)
+  assert.equal(asked.length, 4)
+})
+
 await test('the app asks for the whole crew under titulo, and a server from before it fails the read', async () => {
   const crew = [
     {
@@ -219,6 +255,20 @@ await test('Notícias are read under titulo, and a server from before them has n
     url: 'https://www.theguardian.com/film/2026/invented-1',
   }
   const asked: unknown[] = []
+  const unsupported = [
+    'https://www.theguardian.com.example.org/article',
+    'https://www.theguardian.com@elsewhere.org/article',
+    'http://www.theguardian.com/film',
+    'https://www.theguardian.com/../conta',
+    headline.url + '?src=x',
+    headline.url + '#comments',
+    headline.url + '%20',
+  ].map((url) => ({ ...headline, url }))
+  const valid = { ...headline, url: headline.url + '_A/' }
+  assert.deepEqual(tvHeadlines([headline, ...unsupported, valid]), [
+    headline,
+    valid,
+  ])
   let answer: unknown = { news: [headline] }
   const client = finderClient(async (path, body) => {
     asked.push([path, body])
@@ -378,4 +428,95 @@ await test('three reasons are in sight and the others wait', () => {
     rest: lines.slice(3),
   })
   assert.deepEqual(splitReasons(lines.slice(0, 3)).rest, [])
+})
+
+await test('returning to a vanished last page reads the last available filmography page', async () => {
+  for (const [total, expected] of [
+    [24, 12],
+    [12, 0],
+    [0, 0],
+  ] as const) {
+    const offsets: number[] = []
+    const read = async (offset: number) => {
+      offsets.push(offset)
+      return {
+        name: 'Helena',
+        size: 12,
+        total,
+        titles: offset < total ? [{ id: 'tt1', title: 'Cais' }] : [],
+      }
+    }
+    const page = await filmographyPage(read, 24)
+    assert.equal(page.offset, expected)
+    assert.deepEqual(offsets, [24, expected])
+    assert.equal(page.data.titles.length, total ? 1 : 0)
+  }
+})
+
+await test('the phone brings the picked bottom row below a long biography back into view once', () => {
+  const viewport = 320
+  const restore = restorePoster()
+  // Twelve posters, three per row, after 740 px of biography.
+  assert.equal(restore.poster(3 * 190), undefined)
+  const top = restore.grid(740) ?? 0
+  assert.ok(top <= 1310 && top + viewport >= 1500)
+  assert.equal(restore.grid(740), undefined)
+  assert.equal(restore.poster(570), undefined)
+})
+
+await test('a filmography follows membership across renders and changes with the group', () => {
+  const group = filmographyGroup(['bruno', 'teo'])
+  assert.equal(filmographyGroup(['teo', 'bruno']), group)
+  assert.notEqual(filmographyGroup(['bruno', 'ana']), group)
+  assert.notEqual(filmographyGroup(['bruno']), group)
+  assert.notEqual(
+    filmographyGroup(['bruno', 'bruno']),
+    filmographyGroup(['bruno']),
+  )
+})
+
+await test('a filmography request partitions posters by everyone watching, including on later pages', async () => {
+  const requests: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    requests.push([action, body])
+    return { filmography: { name: 'Marina', titles: [], size: 12, total: 0 } }
+  })
+  await client.filmography('bruno', 'tt1', 'Q1', 12, ['teo', 'bruno'])
+  await client.filmography(
+    'bruno',
+    'tt1',
+    'Q1',
+    12,
+    ['teo', 'bruno'],
+    'roteiro',
+  )
+  await client.filmography('bruno', 'tt1', 'Q1', 12)
+  const solo = {
+    person: 'bruno',
+    film: 'tt1',
+    part: 'filmography',
+    credit: 'Q1',
+    offset: 12,
+  }
+  assert.deepEqual(requests, [
+    ['titulo', { ...solo, attendees: ['teo', 'bruno'] }],
+    ['titulo', { ...solo, roleFilter: 'roteiro', attendees: ['teo', 'bruno'] }],
+    ['titulo', solo],
+  ])
+})
+
+await test('a linked crew member opens a native visit that returns to Sobre after a poster', () => {
+  const person = { key: 1, name: 'Helena', jobs: 'Direção' }
+  assert.equal(crewCredit(person), undefined)
+  const visit = crewCredit({ ...person, id: 'Q1', photo: 'portrait' })
+  assert.ok(visit)
+  assert.deepEqual(visit, {
+    id: 'Q1',
+    name: 'Helena',
+    photo: 'portrait',
+    offset: 0,
+    crew: true,
+  })
+  assert.equal(creditTab({ ...visit, picked: 'tt2' }), 'about')
+  assert.equal(creditTab({ id: 'Q1', name: 'Helena', offset: 0 }), 'cast')
 })

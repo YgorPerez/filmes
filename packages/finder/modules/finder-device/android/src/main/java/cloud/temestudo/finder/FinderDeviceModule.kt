@@ -50,6 +50,7 @@ class FinderDeviceModule : Module() {
         AsyncFunction("call") { action: String, body: String?, promise: ExpoPromise ->
             bridge.call(action, body, promise.react())
         }
+        AsyncFunction("logo") { url: String, promise: ExpoPromise -> bridge.logo(url, promise.react()) }
         View(TrailerView::class) {
             Events("onSaid")
             Prop("page") { view: TrailerView, page: String -> view.show(page) }

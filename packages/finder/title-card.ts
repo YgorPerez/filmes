@@ -73,7 +73,7 @@ export type CardProgress = {
   position?: number
   lengthMs?: number
   dismissed?: boolean
-  episode?: { code: string; episode?: string } | null
+  episode?: { code: string; episode?: string; title?: string } | null
   seasonCount?: number | null
   /** The season its card stands for (`TitleCard`, #4087). */
   newSeason?: number

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { backStep, leavesWithCasa } from './back.ts'
+import { backStep, dismissCredit, leavesWithCasa } from './back.ts'
 
 const home = { kind: 'shelf' }
 
@@ -389,4 +389,23 @@ void test('a device the Casa took out leaves its pages, but not the way in nor i
     assert.equal(leavesWithCasa(kind), true)
   for (const kind of ['login', 'pair', 'downloads'])
     assert.equal(leavesWithCasa(kind), false)
+})
+
+void test('closing a restored credit keeps it closed through a facet on phone and TV', () => {
+  const film = { id: 'tt1', title: 'Origem' }
+  const credit = { id: 'Q1', name: 'Direção', offset: 12, picked: 'tt2' }
+  const title = { ...home, film: { ...film, credit }, from: home }
+  const nested = { ...home, film: { id: 'tt2' }, from: title }
+  assert.deepEqual(backStep(nested, true), { step: 'show', to: title })
+  const closed = dismissCredit(title)
+  for (const route of [
+    { kind: 'facet', back: closed },
+    { ...home, search: { query: '' }, exploredFrom: closed },
+  ]) {
+    assert.deepEqual(backStep(route, true), {
+      step: 'show',
+      to: { ...home, film: { ...film, credit: undefined }, from: home },
+    })
+  }
+  assert.deepEqual(backStep(closed, true), { step: 'show', to: home })
 })

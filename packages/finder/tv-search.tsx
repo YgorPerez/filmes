@@ -9,12 +9,12 @@ import {
 import {
   DeviceEventEmitter,
   Keyboard,
-  Modal,
   ScrollView,
   Text,
   TVFocusGuideView,
   View,
 } from 'react-native'
+import { Modal } from './page-modal'
 import { Choice, label } from './access'
 import type { Hold } from './card-menu'
 import { TitleCard } from './cinema'

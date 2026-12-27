@@ -74,6 +74,7 @@ const EMPTY_DETAILS: FilmDetails = {
   ageRatingSource: null,
   tags: [],
   backdrop: null,
+  logo: null,
   attributions: [],
 }
 

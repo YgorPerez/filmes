@@ -2,11 +2,12 @@
 // técnica, a sheet with everyone who worked on the title, by department, read
 // when it opens. The list draws the rows near what she sees: a big film has
 // hundreds. The TV has the Ficha's ten roles alone.
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { SectionList, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { FULL_CREW, type CrewPerson, type CrewSection } from './full-crew'
 import { Image } from './image'
+import { crewCredit, type CreditVisit } from './title-page'
 import { ReadBody } from './title-fold-read'
 import { Dialog, DialogContent } from './ui/dialog'
 import { initialsOf } from './words'
@@ -17,12 +18,19 @@ export type CrewReader = {
   }
   person: string
   film: string
-  /** Opens a page of the site: hers. */
-  openWeb: (path: string) => void
+  open: boolean
+  setOpen: (open: boolean) => void
+  choose: (visit: CreditVisit) => void
 }
 
-export function FullCrew({ client, person, film, openWeb }: CrewReader) {
-  const [open, setOpen] = useState(false)
+export function FullCrew({
+  client,
+  person,
+  film,
+  open,
+  setOpen,
+  choose,
+}: CrewReader) {
   const read = useCallback(
     () => client.fullCrew(person, film),
     [client, person, film],
@@ -47,7 +55,7 @@ export function FullCrew({ client, person, film, openWeb }: CrewReader) {
           </View>
           <View className="shrink px-4 pb-4">
             <ReadBody failed={FULL_CREW.failed} read={read}>
-              {(sections) => <Crew sections={sections} openWeb={openWeb} />}
+              {(sections) => <Crew sections={sections} choose={choose} />}
             </ReadBody>
           </View>
         </DialogContent>
@@ -58,8 +66,8 @@ export function FullCrew({ client, person, film, openWeb }: CrewReader) {
 
 function Crew({
   sections,
-  openWeb,
-}: { sections: readonly CrewSection[] } & Pick<CrewReader, 'openWeb'>) {
+  choose,
+}: { sections: readonly CrewSection[] } & Pick<CrewReader, 'choose'>) {
   if (sections.length === 0)
     return <Text className="text-body-m text-fg-2">{FULL_CREW.none}</Text>
   return (
@@ -76,15 +84,17 @@ function Crew({
           {title}
         </Text>
       )}
-      renderItem={({ item }) => <Row person={item} openWeb={openWeb} />}
+      renderItem={({ item }) => <Row person={item} choose={choose} />}
     />
   )
 }
 
 function Row({
-  person: { id, name, photo, jobs },
-  openWeb,
-}: { person: CrewPerson } & Pick<CrewReader, 'openWeb'>) {
+  person,
+  choose,
+}: { person: CrewPerson } & Pick<CrewReader, 'choose'>) {
+  const { name, photo, jobs } = person
+  const visit = crewCredit(person)
   const row = (
     <View className="flex-row items-center gap-4 self-stretch py-2">
       {photo ? (
@@ -95,7 +105,7 @@ function Row({
         </View>
       )}
       <View className="flex-1">
-        <Text className={`text-body-m text-fg ${id ? 'underline' : ''}`}>
+        <Text className={`text-body-m text-fg ${visit ? 'underline' : ''}`}>
           {name}
         </Text>
         <Text className="text-caption text-fg-2">{jobs}</Text>
@@ -104,13 +114,13 @@ function Row({
   )
   return (
     <View className="border-b border-line">
-      {id ? (
+      {visit ? (
         // The card's own padding goes outside, so every photo is on one line.
         <View className="-mx-1.5">
           <Choice
             card
             accessibilityLabel={`${name}, ${jobs}`}
-            onPress={() => openWeb('/nome/' + encodeURIComponent(id))}
+            onPress={() => choose(visit)}
           >
             {row}
           </Choice>

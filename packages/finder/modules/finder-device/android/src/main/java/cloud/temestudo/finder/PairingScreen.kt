@@ -75,9 +75,14 @@ internal fun membershipUrl(household: String, television: Boolean): String? =
         "$ORIGIN/casas/$household#membros"
     else null
 
+/** Only the publisher's article addresses, never a signed-in link. */
+private val HEADLINE = Regex("https://www[.]theguardian[.]com/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*/?")
+
 /** A QR of one of the site's admin pages (#2173): the TV holds no person's sign-in, so the phone that reads it signs in
  * there with her own Google. Or of her Convite de amizade (#3201), which carries its code after the `#`. */
 internal fun siteQr(path: String, context: Context): JSONObject {
+    if (path.matches(HEADLINE))
+        return JSONObject().put("url", path).put("qr", qrImage(path, context))
     require(path in SITE_PATHS || path.matches(Regex("/(u/[a-z0-9-]+/retrospectiva/[0-9]{4}[?]tipo=(tudo|filmes|series|anime)|u/[a-z0-9-]+#convite=[A-Za-z0-9_-]{43}[.][A-Za-z0-9_-]{43}|casas/[a-z0-9-]+/retrospectiva/[0-9]{4})")))
     val url = "$ORIGIN$path"
     return JSONObject().put("url", url).put("qr", qrImage(url, context))

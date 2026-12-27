@@ -1,4 +1,7 @@
-import type { NameRole } from '@filmes/engine'
+import type { NamePage, NameRole } from '@filmes/engine'
+import { rolesOn, toggleRole } from '#/content/name-grid'
+import type { NameSearch } from '#/content/name-search'
+import { nameStatement } from '@filmes/finder/title-page'
 import { FILM_DETAILS } from './ficha-words'
 
 const ROLES = {
@@ -47,7 +50,7 @@ export const NAME_PAGE = {
   more: 'Ler mais',
   less: 'Ler menos',
   biographyFailed: 'A biografia não carregou. Tente de novo.',
-  statement: (text: string) => `Você disse: “${text}”`,
+  statement: nameStatement,
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
   unknown: {
@@ -56,3 +59,24 @@ export const NAME_PAGE = {
     home: 'Voltar a Explorar',
   },
 } as const
+
+export const nameWeights = (page: NamePage) =>
+  page.viewer?.links.flatMap(({ role, factor }) => {
+    const rated =
+      page.roles
+        .find((r) => r.role === role)
+        ?.films.filter((f) => f.viewer?.rating != null).length ?? 0
+    return rated === 0 ? [] : [NAME_PAGE.weightLine(role, rated, factor)]
+  }) ?? []
+
+/** The roles as filters over the grid; none when the name has only one. */
+export const roleChoices = (page: NamePage, search: NameSearch) => {
+  if (page.roles.length < 2) return []
+  const on = new Set(rolesOn(search))
+  return page.roles.map(({ role }) => ({
+    key: role,
+    label: NAME_PAGE.roles[role],
+    on: on.has(role),
+    next: toggleRole(search, role),
+  }))
+}

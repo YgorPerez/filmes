@@ -102,11 +102,18 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         val activity = reactApplicationContext.currentActivity ?: return promise.resolve(QrLauncher.CANCELED)
         scanner.open(activity) { promise.resolve(it) }
     }
+
+    /** The logo of a card (#3959), as `film-logo.tsx` reads it: null for one that would not read as a title. */
+    fun logo(url: String, promise: Promise) = logos.execute {
+        runCatching { FilmLogo.read(pictures, url)?.json() }.fold(promise::resolve) { promise.reject("logo", it) }
+    }
     private val pages = SavedPages(context)
     private val failureWorker = Executors.newSingleThreadExecutor()
+    private val logos = Executors.newFixedThreadPool(2)
     init {
         worker.execute { downloads.resume() }
     }
+    private val pictures = http.newBuilder().followRedirects(true).build()
     private val client = http.newBuilder().followRedirects(false).addInterceptor(Installation(context)).build()
     private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
     private val account = PersonalAccount(client, DeviceRecords(context, key), importFile)
@@ -291,6 +298,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         downloads.close()
         calls.shutdownNow()
         failureWorker.shutdownNow()
+        logos.shutdownNow()
         deliveryWorker.shutdownNow()
     }
 

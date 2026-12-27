@@ -220,6 +220,7 @@ void test('the TV opens the title for whoever is chosen on it, or says why not',
     id,
     title: 'Título ' + id,
     backdrop: 'https://image.example/' + id,
+    logo: 'https://image.example/logo/' + id,
   })
   const [iara, bruno] = [profile('iara'), profile('bruno')]
   const shell = {
@@ -240,9 +241,14 @@ void test('the TV opens the title for whoever is chosen on it, or says why not',
       attendees: ['iara', 'bruno'],
       chooser: 'iara',
       playbackProfile: preferences,
-      // What the TV lists has its name and wide image while it opens (#3182).
+      // What the TV lists has its name, wide image and logo while it opens (#3182).
       films: [listed('tt9000101'), listed('tt9050703')].map(playbackDetails),
       cast: sent,
+    },
+  })
+  assert.partialDeepStrictEqual(titleFromPhone(sent, shell), {
+    viewing: {
+      films: [{ logo: 'https://image.example/logo/tt9000101' }, {}],
     },
   })
   assert.partialDeepStrictEqual(
