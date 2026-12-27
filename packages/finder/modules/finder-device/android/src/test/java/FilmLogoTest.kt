@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.os.Looper
 import android.view.View
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.allViews
@@ -88,10 +87,8 @@ class FilmLogoTest {
         describe(logo(500, 160, Color.WHITE))
         assertEquals(View.VISIBLE, drawn!!.visibility)
         assertEquals(View.INVISIBLE, typed.visibility)
-        val node = AccessibilityNodeInfo.obtain()
-        drawn!!.onInitializeAccessibilityNodeInfo(node)
-        assertEquals(TITLE, node.contentDescription)
-        assertEquals(TextView::class.java.name, node.className)
+        assertEquals(TITLE, drawn!!.contentDescription)
+        assertEquals(TextView::class.java.name, drawn!!.accessibilityClassName)
         // The next title has none.
         screen.describe("T1E2 · A volta", null, null)
         assertNull(drawn)
