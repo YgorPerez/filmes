@@ -8,9 +8,11 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  onTestFinished,
   test,
   vi,
 } from 'vite-plus/test'
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { ShowSeasons } from './film-seasons'
 import { partsOver, SPLIT_COURS } from '../../../packages/finder/story-parts'
 import { ANIME_SHOW, LONG_SHOW } from './screens/title-samples.fixture'
@@ -139,17 +141,38 @@ test('with no place in the show, it goes to the top of the seasons', async () =>
   expect(shown).toEqual(['temporadas'])
 })
 
-test('Partes opens on demand, returns focus when closed and opens again', async () => {
+test('Partes retries a failed download in place, returns focus and reopens', async () => {
+  const send = vi.fn<(failure: object) => void>()
+  onTestFinished(receiveFailures({ leaves: async () => true, send }))
+  vi.doMock('./show-parts-dialog', () => {
+    throw new TypeError('private chunk address')
+  })
+  onTestFinished(() => {
+    vi.doUnmock('./show-parts-dialog')
+  })
   render(drawn(ANIME_SHOW))
   const parts = { name: 'Partes' }
   const button = await screen.findByRole('button', {
     ...parts,
     expanded: false,
   })
+  expect(send).not.toHaveBeenCalled()
   button.focus()
   await act(async () => button.click())
   await act(() => vi.dynamicImportSettled())
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'Não foi possível abrir as partes',
+  )
+  expect(document.activeElement).toBe(button)
+  expect(button.getAttribute('aria-expanded')).toBe('false')
+  expect(send.mock.calls.map(([failure]) => failure)).toEqual([
+    { operation: 'page', code: 'parts_dialog_load' },
+  ])
+  vi.doUnmock('./show-parts-dialog')
+  await act(async () => button.click())
+  await act(() => vi.dynamicImportSettled())
   const sheet = await screen.findByRole('dialog', parts)
+  expect(screen.queryByRole('alert')).toBeNull()
   expect(within(sheet).getAllByRole('listitem')).toHaveLength(5)
   expect(sheet.contains(document.activeElement)).toBe(true)
   await press('Fechar')
