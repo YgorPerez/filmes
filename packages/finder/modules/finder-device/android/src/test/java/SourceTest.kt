@@ -1178,9 +1178,15 @@ class SourceTest {
         ready()
         assertEquals("state", phone.state().getString("type"))
         assertFalse(phone.state().has("loading"))
-        // Another source: the first one goes, and the next is not there yet.
+        // Another source: the film goes on until its file is ready (#3911).
         phone.receive(phone.state().put("type", "source").put("value", 2))
         phone.answer(source(2))
+        assertEquals("state", phone.state().getString("type"))
+        assertEquals("Mudando para a Fonte 2…", phone.state().getString("pick"))
+        assertFalse(phone.state().has("loading"))
+        // It takes the place of the first one, and its picture takes longer than a moment.
+        takes()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         assertEquals("idle", phone.state().getString("type"))
         assertEquals(loading, phone.state().getJSONObject("loading").toString())
         ready()
