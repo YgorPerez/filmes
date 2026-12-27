@@ -16,6 +16,7 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
     date: '2026-12-27',
     title: 'Menos espera na tela',
     notes: [
+      'Na TV e no celular, o Finder aproveita a próxima imagem disponível para trocar de qualidade e mostra no botão a resolução do vídeo que abriu.',
       'Na TV, o cartão em foco fica no mesmo lugar enquanto você percorre as fileiras do Início.',
       'Na TV e no celular, veja os filmes de quem participou de um título e volte ao ponto em que estava.',
       'Na TV, abra o QR de uma notícia para ler a matéria no celular.',
