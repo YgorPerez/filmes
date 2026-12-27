@@ -15,6 +15,7 @@ import {
   type AdminJobs,
   type Engine,
   updateAnimeMap,
+  updateAnimeFacts,
   joinImported,
   type Outcome,
   type Vars,
@@ -269,6 +270,13 @@ async function updateAnimeDaily(log: (line: string) => void) {
     )
   else if (outcome.output.updated)
     log(`engine: anime map: ${outcome.output.entries} entries`)
+  await warmStep(
+    () => appEngine().run(updateAnimeFacts),
+    ({ titles, sourceWorks, demographics, studios, voices, failure }) =>
+      `anime facts for ${titles} titles (works ${sourceWorks}, demographics ${demographics}, studios ${studios}, voices ${voices})` +
+      (failure ? `, source failure: ${failure}` : ''),
+    log,
+  )
   setTimeout(
     () => void updateAnimeDaily(log),
     failed ? HOUR_MS : DAY_MS,
