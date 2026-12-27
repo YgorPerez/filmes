@@ -38,6 +38,8 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'No controle do celular, a barra vibra de leve quando você volta ao ponto em que o filme estava.',
       'Enquanto a TV abre um título, o controle mostra “Carregando” em vez das setas.',
       '“Usar um código” agora conecta o celular à sua Conta e à sua Casa na mesma confirmação.',
+      'Quando a TV demora para achar uma fonte, o controle no celular mostra os mesmos botões dela: Assistir em outro idioma e Cancelar.',
+      'Cada episódio guarda o ponto em que você parou.',
       'Em “O que assistir?”, o nome da Casa aparece inteiro no celular, e os títulos que você escolhe aparecem pelo nome, com pôster.',
     ],
   },
