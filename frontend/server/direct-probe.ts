@@ -99,7 +99,11 @@ async function probe(
 type Device = {
   browser?: boolean
   motor?: boolean
-  capabilities?: { linkHeaders?: boolean }
+  capabilities?: {
+    linkHeaders?: boolean
+    repackage?: readonly string[]
+    proxy?: boolean
+  }
 }
 
 /** Whether the device plays what the link turned out to be, where its name
@@ -113,7 +117,12 @@ function deviceTakes(
   if (/mpegurl/.test(type) || isHls(url))
     return capabilities?.linkHeaders === true && !browser && isHls(url)
   if (!browser && !motor) return true
-  return filename !== undefined || /^video\/(?:mp4|webm)\b/.test(type)
+  if (filename !== undefined || /^video\/(?:mp4|webm)\b/.test(type)) return true
+  return (
+    /^video\/(?:x-)?matroska\b/.test(type) &&
+    capabilities?.repackage?.includes('mkv') === true &&
+    (capabilities?.proxy === true || motor === true)
+  )
 }
 
 type Asked = Device &
