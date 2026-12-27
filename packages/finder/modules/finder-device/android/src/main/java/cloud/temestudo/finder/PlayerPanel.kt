@@ -40,6 +40,8 @@ internal class PanelChoice(
     val card: SourceCard? = null,
     val language: SpokenLanguage? = null,
     val checks: Boolean = true,
+    /** The colour it picks, shown at its end. */
+    val swatch: Int? = null,
     val pick: () -> Unit
 )
 
@@ -65,10 +67,14 @@ internal class PanelStepper(
 /** How often a held step repeats: a second of subtitle delay in each second. */
 private const val HOLD_STEP_MS = 100L
 
-/** A value of [range] on a slider, by [step]. [under] are the rows below it, which [move] may change. */
+/**
+ * A value of [range] on a slider, by [step]. [under] are the rows below it, which [move] may change. With [reshapes], it may
+ * change other sections too (#3945). [parts] of the value make one in [said], for a step that is no whole number.
+ */
 internal class PanelRuler(
     val name: String, val tag: String, val range: IntRange, val step: Int, val value: Int,
-    val said: (Int) -> String, val move: (Int) -> Unit, val under: () -> List<PanelChoice> = { emptyList() }
+    val said: (Int) -> String, val move: (Int) -> Unit, val parts: Int = 1, val reshapes: Boolean = false,
+    val under: () -> List<PanelChoice> = { emptyList() }
 )
 
 /** Where a button of the panel leads, such as Ver mais detalhes (#3466). */
@@ -339,16 +345,31 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         scroll.scrollTo(0, 0)
     }
 
-    private fun build(section: String?, row: String?) {
-        body.removeAllViews()
-        openers.clear()
+    private fun groups() = pages.lastOrNull()?.first?.content?.invoke()
+        ?: submenu?.let { open -> menu?.invoke()?.firstOrNull { it.label == open }?.lists.orEmpty() }
+        ?: sections()
+
+    /** The rows and the words of [groups], without the values of their sliders. */
+    private fun shape(groups: List<PanelSection>) = groups.map { group ->
+        listOf(group.title, group.note, group.ruler?.name) + group.choices.flatMap { listOf(it.label, it.selected) }
+    }
+    private var built: List<Any?> = emptyList()
+
+    /** What [slider] changed around it is drawn again, with the slider still where it is on the screen. */
+    private fun reshape(slider: View) {
+        if (shape(groups()) == built) return
+        build(null, slider.tag as String, slider.top - scroll.scrollY)
+    }
+
+    /** [keep]: how far down the screen the row stays. */
+    private fun build(section: String?, row: String?, keep: Int? = null) {
         val open = submenu
         val over = pages.lastOrNull()?.first
-        val groups = when {
-            over != null -> over.content().ifEmpty { return back() }
-            open != null -> menu?.invoke()?.firstOrNull { it.label == open }?.lists.orEmpty()
-            else -> sections()
-        }
+        val groups = groups()
+        if (over != null && groups.isEmpty()) return back()
+        body.removeAllViews()
+        openers.clear()
+        built = shape(groups)
         val inner = over != null || open != null
         head(over?.title ?: open ?: heading, inner)
         var target: View? = null
@@ -454,7 +475,8 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
             ?: findViewWithTag("close")
         first.requestFocus()
         // The checked row sits in view below the head, with what comes before it when both fit.
-        post { scroll.smoothScrollTo(0, if (first.bottom + dp(28) <= scroll.height) 0 else (first.top - dp(60)).coerceAtLeast(0)) }
+        if (keep != null) post { scroll.scrollTo(0, first.top - keep) }
+        else post { scroll.smoothScrollTo(0, if (first.bottom + dp(28) <= scroll.height) 0 else (first.top - dp(60)).coerceAtLeast(0)) }
     }
 
     private fun opened(page: PanelPage, row: String) {
@@ -479,8 +501,13 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         body.addView(slider)
         var under = ruler.under().size
         slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onStartTrackingTouch(bar: android.widget.SeekBar) = Unit
-            override fun onStopTrackingTouch(bar: android.widget.SeekBar) = Unit
+            // Under a finger the slider stays, and the rest waits for it to go.
+            private var held = false
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar) { held = true }
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar) {
+                held = false
+                if (ruler.reshapes) reshape(bar)
+            }
             override fun onProgressChanged(bar: android.widget.SeekBar, value: Int, user: Boolean) {
                 if (!user) return
                 val now = ruler.range.first + value * ruler.step
@@ -492,6 +519,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 val rows = ruler.under()
                 rows.forEachIndexed { index, choice -> body.addView(row(choice, "$key:$index"), at + index) }
                 under = rows.size
+                if (ruler.reshapes && !held) reshape(bar)
             }
         })
         return slider
@@ -766,6 +794,14 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         setTextColor(ColorStateList(arrayOf(press, focus, on, intArrayOf()), intArrayOf(
             token(R.color.finder_on_brand), token(R.color.finder_canvas), token(R.color.finder_fg),
             token(R.color.finder_fg).let { if (choice.unsure) it and 0xFFFFFF or (UNSURE_ALPHA shl 24) else it })))
+        choice.swatch?.let { color ->
+            setCompoundDrawablesRelative(null, null, GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(color)
+                setStroke(dp(1), token(R.color.finder_line_strong))
+                setBounds(0, 0, dp(22), dp(22))
+            }, null)
+        }
         choice.page?.let { page ->
             openers[id] = page
             contentDescription = page.spoken + ", abre outra página"

@@ -1,6 +1,6 @@
 // Reprodução on the phone and the TV (#2961): the site's groups, in its
 // order (`audio-profile-page.tsx`).
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useEffectEvent, useState } from 'react'
 import { View } from 'react-native'
 import { CaptionLook } from './caption-look'
 import { LanguageOrder } from './language-order'
@@ -16,7 +16,36 @@ import {
 } from './settings'
 import { ChoiceField, PreferenceSwitch } from './settings-screens'
 
-type Update = (patch: Partial<PlaybackPreferences>) => void
+type Update = (patch: Partial<PlaybackPreferences>, moving?: boolean) => void
+
+/** A slider's value is saved once it rests this long: the server takes 60
+ * writes a minute of each Pessoa (#3944). */
+const REST_MS = 400
+
+/** Saves at once, or the last of what keeps `moving` when it rests or the page
+ * closes. `waiting`: one is still to be saved. */
+function useRestedSave(save: (profile: PlaybackPreferences) => void) {
+  const [waiting, wait] = useState<PlaybackPreferences>()
+  const flush = useEffectEvent(() => {
+    if (waiting) save(waiting)
+  })
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => {
+      flush()
+      wait(undefined)
+    }, REST_MS)
+    return () => clearTimeout(timer)
+  }, [waiting])
+  useEffect(() => () => flush(), [])
+  return {
+    waiting: !!waiting,
+    send(profile: PlaybackPreferences, moving = false) {
+      wait(moving ? profile : undefined)
+      if (!moving) save(profile)
+    },
+  }
+}
 
 const QUALITIES = PLAYBACK_QUALITIES.map(
   ({ value, label: text }) => [value, text] as const,
@@ -50,11 +79,15 @@ export function PlaybackSettings({
   // it keeps: the same, or what stood before when the save failed.
   const [answer, setAnswer] = useState(saved)
   const [playback, setPlayback] = useState(saved)
+  const { waiting, send } = useRestedSave((profile) =>
+    save({ action: 'playback', person, profile }),
+  )
   if (answer !== saved) {
     setAnswer(saved)
-    setPlayback(saved)
+    // An answer to what came before does not move a slider back.
+    if (!waiting) setPlayback(saved)
   }
-  const update: Update = (patch) => {
+  const update: Update = (patch, moving) => {
     // The names an app from before reads would undo what a slider set (#3944).
     const {
       subtitleSize: _size,
@@ -62,7 +95,7 @@ export function PlaybackSettings({
       ...profile
     } = { ...playback, ...patch }
     setPlayback(profile)
-    save({ action: 'playback', person, profile })
+    send(profile, moving)
   }
   return (
     <View className="gap-section">

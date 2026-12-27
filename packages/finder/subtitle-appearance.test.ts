@@ -5,19 +5,23 @@ import {
   LOOK_CONTROLS,
   PADRAO,
   SUBTITLE_PRESETS,
-  appearanceChoices,
+  TINT_CONTROLS,
   appearanceOf,
   assStyle,
+  colourOf,
   cueData,
   lookControls,
+  lostWords,
   presetOf,
   rangeOf,
   subtitleHeight,
+  tintOf,
   vanishesIn,
-  withChoice,
   withRange,
+  withTint,
   type KeptAppearance,
   type SubtitleAppearance,
+  type Tint,
 } from './subtitle-appearance.ts'
 
 type Look = Partial<SubtitleAppearance>
@@ -34,6 +38,11 @@ const golden = JSON.parse(
     cue: unknown
     ass: Record<string, string | number>
   }[]
+  tint: {
+    ranges: Record<keyof Tint, { min: number; max: number; step: number }>
+    colours: { colour: string; tint: Tint }[]
+    moves: { from: string; moves: Partial<Tint>[]; colour: string }[]
+  }
   vanishes: { look: Look; scenes: string[] }[]
 }
 const look = (change: Look = {}) => ({ ...golden.standard, ...change })
@@ -108,27 +117,6 @@ void test('only what the look draws can be changed: no width without an outline,
   assert.ok(!labels({ subtitleEdge: 'none' }).includes('Cor da borda'))
 })
 
-void test('the app’s lists offer a value set by a slider beside their own, and a choice keeps the kind of its field', () => {
-  const sizes = (subtitleScale: number) =>
-    appearanceChoices(look({ subtitleScale }))
-      .find(({ field }) => field === 'subtitleScale')
-      ?.options.map(([, label]) => label)
-  assert.deepEqual(sizes(100), ['75%', '87,5%', '100%', '125%', '150%'])
-  assert.deepEqual(sizes(110)?.at(-1), '110%')
-  assert.deepEqual(
-    withChoice(PADRAO, 'subtitleBackground', '50'),
-    look({ subtitleBackground: 50 }),
-  )
-  assert.deepEqual(
-    withChoice(PADRAO, 'subtitlePosition', '22'),
-    look({ subtitlePosition: '22%' }),
-  )
-  assert.deepEqual(
-    withChoice(PADRAO, 'subtitleColor', '#4DD0E1'),
-    look({ subtitleColor: '#4DD0E1' }),
-  )
-})
-
 const fileStyle = {
   Name: 'Default',
   FontName: 'Papyrus',
@@ -183,4 +171,47 @@ void test('every ready style and ready colour is read on a light and on a dark s
         [],
         `${label} · ${name}`,
       )
+})
+
+void test('a look that is lost says on which scenes', () => {
+  assert.equal(lostWords(PADRAO), undefined)
+  assert.equal(
+    lostWords(look({ subtitleColor: '#000000' })),
+    'Esta legenda pode sumir em cenas escuras.',
+  )
+})
+
+void test('"Outra cor" reads a colour as hue, saturation and brightness, and gives the same one back', () => {
+  assert.deepEqual(
+    Object.fromEntries(
+      TINT_CONTROLS.map(({ part, min, max, step }) => [
+        part,
+        { min, max, step },
+      ]),
+    ),
+    golden.tint.ranges,
+  )
+  for (const { colour, tint } of golden.tint.colours) {
+    const { hue, saturation, light } = tintOf(colour)
+    const read = {
+      hue: Math.round(hue),
+      saturation: Math.round(saturation),
+      light: Math.round(light),
+    }
+    assert.deepEqual(read, tint, colour)
+    assert.equal(colourOf(tintOf(colour)), colour)
+  }
+})
+
+void test('each slider of "Outra cor" changes what is seen, from a grey, black or white too', () => {
+  for (const { from, moves, colour } of golden.tint.moves) {
+    const parts = moves.flatMap(
+      (move) => Object.entries(move) as [keyof Tint, number][],
+    )
+    const end = parts.reduce(
+      (tint, [part, value]) => withTint(tint, part, value),
+      tintOf(from),
+    )
+    assert.equal(colourOf(end), colour, `${from} ${JSON.stringify(moves)}`)
+  }
 })

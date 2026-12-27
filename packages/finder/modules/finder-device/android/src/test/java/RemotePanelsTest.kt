@@ -30,6 +30,7 @@ class RemotePanelsTest {
     }
     private val playback = TitlePlayback(FinderPlaybackPlan("en", "en", "pt-br", false, subtitleFallbacks = listOf("es")))
     private var look = SubtitleAppearance()
+    private var customizing = false
     private var version = 1
     private val sent = mutableListOf<JSONObject>()
     private var quality: List<PanelChoice> = emptyList()
@@ -66,7 +67,7 @@ class RemotePanelsTest {
     private val panels: RemotePanels = RemotePanels({ name ->
         when (name) {
             "subtitles" -> RemotePanels.Source("Legenda") {
-                trackSections(media, playback, look = { appearanceRow(look, false, {}) { look = it } }) {}.filter { it.key != "audio" }
+                trackSections(media, playback, look = { appearanceRow({ look }, customizing, true, { customizing = true }) { look = it } }) {}.filter { it.key != "audio" }
             }
             "quality" -> RemotePanels.Source("Qualidade") { listOf(PanelSection("quality", "Qualidade", quality)) }
             "episodes" -> seasons()
@@ -179,8 +180,12 @@ class RemotePanelsTest {
         ask("back") { put("sample", sent.last().getLong("sample")) }
 
         take("Aparência")
-        fun slider() = sent.last().getJSONArray("sections").getJSONObject(0).getJSONObject("slider")
-        assertEquals("Altura da legenda", slider().getString("name"))
+        take("Personalizar")
+        fun slider(name: String = "Altura da legenda") = sections().mapNotNull { it.optJSONObject("slider") }.single { it.getString("name") == name }
+        // A step that is no whole number goes in parts of one.
+        take(slider("Tamanho").getInt("row")) { put("value", 875) }
+        assertEquals(87.5f, look.scale)
+        assertEquals("87,5%" to 10, slider("Tamanho").run { getString("said") to getInt("parts") })
         take(slider().getInt("row")) { put("value", 300) }
         assertEquals("80%", look.position)
         assertEquals("80%", slider().getString("said"))
@@ -188,7 +193,12 @@ class RemotePanelsTest {
         take(slider().getInt("row"))
         assertEquals("80%", look.position)
         take("Amarelo clássico")
-        assertEquals("yellow", look.color)
+        assertEquals("#FFEB3B", look.color)
+        // "Outra cor" is a page of its own, with the TV's sliders.
+        take(sent.last().rows().first { it.getString("label") == "Outra cor" }.getInt("row"))
+        assertEquals("Cor do texto", sent.last().getString("title"))
+        take(slider("Matiz").getInt("row")) { put("value", 210) }
+        assertEquals("210°", slider("Matiz").getString("said"))
     }
 
     @Test fun eachPhoneHasItsOwnPageAndOneThatLeftHearsNothing() {

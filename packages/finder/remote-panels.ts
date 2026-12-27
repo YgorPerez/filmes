@@ -65,6 +65,9 @@ export type PanelSlider = {
   value: number
   /** The value in words. */
   said: string
+  /** How many of the value make one in the words, for a step that is no whole
+   * number. */
+  parts?: number
 }
 /** A line of Detalhes, or of what a report takes with it. */
 export type PanelFact = {
@@ -206,9 +209,11 @@ export const inkOf = ({ value, marked = 0 }: PanelFact) =>
 export const sectionKey = ({ title, rows, slider, stepper }: PanelSection) =>
   `${title} ${(rows?.[0] ?? slider ?? stepper)?.row}`
 
+const numeral = (value: number) => String(value).replace('.', ',')
+
 /** The value she aims at with a slider, in the TV's words for the one it
  * has. */
 export const aimedWords = (
-  { value, said }: Pick<PanelSlider, 'value' | 'said'>,
+  { value, said, parts = 1 }: Pick<PanelSlider, 'value' | 'said' | 'parts'>,
   aimed: number,
-) => said.replace(String(value), String(aimed))
+) => said.replace(numeral(value / parts), numeral(aimed / parts))

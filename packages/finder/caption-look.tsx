@@ -2,21 +2,29 @@
 // the ready styles and Personalizar (#3369), a sheet on the phone and a page on
 // the TV, with the preview over the choices that change it. The site's is
 // `subtitle-appearance-fields.tsx`.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Modal, ScrollView, Text, TVFocusGuideView, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { pageFrame } from './page-frame'
 import { BackLink, ListRow, PageTitle } from './page-parts'
+import { Slider, type Range } from './slider'
 import {
   CUSTOMIZE,
   PADRAO,
   SAMPLE_CUE,
   SUBTITLE_PRESETS,
-  appearanceChoices,
+  TINT_CONTROLS,
+  colourOf,
   cueData,
+  lookControls,
+  lostWords,
   presetOf,
+  rangeOf,
   subtitleHeight,
-  withChoice,
+  tintOf,
+  withRange,
+  withTint,
+  type LookControl,
   type SubtitleAppearance,
 } from './subtitle-appearance'
 import { Dialog, DialogContent } from './ui/dialog'
@@ -25,8 +33,10 @@ import { BarRoom } from './viewport-root'
 
 type Look = {
   look: SubtitleAppearance
-  update: (look: SubtitleAppearance) => void
+  /** `moving`: a slider is on its way, and more is to come. */
+  update: (look: SubtitleAppearance, moving?: boolean) => void
 }
+type Of<K extends LookControl['kind']> = Extract<LookControl, { kind: K }>
 
 /** The preview and the ready styles; every choice of a look of her own is
  * in Personalizar. */
@@ -107,7 +117,7 @@ function CustomizePage({ look, update, close }: Customizing) {
             <Undo update={update} />
           </View>
           <CaptionPreview look={look} medium={26} />
-          <Choices look={look} update={update} />
+          <Choices look={look} update={update} television />
         </View>
       </BarRoom>
     </Modal>
@@ -122,52 +132,221 @@ function Undo({ update }: Pick<Look, 'update'>) {
   )
 }
 
-/** Every choice, open: the preview over them answers each press. */
-function Choices({ look, update }: Look) {
+type Holding = { hold: (on: boolean) => void }
+
+/** A slider of the look, which follows the finger. A touch that scrolls the
+ * page instead puts back what it had. */
+function LiveSlider({
+  name,
+  said,
+  value,
+  range,
+  move,
+  hold,
+  preferred,
+}: Holding & {
+  name: string
+  said: string
+  value: number
+  range: Range
+  move: (to: number) => void
+  preferred?: boolean
+}) {
+  const before = useRef<number>(undefined)
+  return (
+    <Slider
+      name={name}
+      said={said}
+      value={value}
+      range={range}
+      preferred={preferred}
+      drag={{
+        hold,
+        follow(to) {
+          if (before.current === undefined) before.current = value
+          if (to !== value) move(to)
+        },
+        settle(at) {
+          const to = at === undefined ? before.current : at
+          before.current = undefined
+          if (to !== undefined && to !== value) move(to)
+        },
+      }}
+    />
+  )
+}
+
+/** Any colour (#3945): on the TV, sliders of hue and brightness. */
+function OwnColour({
+  label: name,
+  value,
+  change,
+  television,
+  hold,
+}: Holding & {
+  label: string
+  value: string
+  change: (colour: string) => void
+  television: boolean
+}) {
+  // Black and white have no hue: the sliders keep the one she chose.
+  const [kept, keep] = useState(() => tintOf(value))
+  const tint = colourOf(kept) === value ? kept : tintOf(value)
+  return (
+    <View className="gap-2">
+      {TINT_CONTROLS.map(
+        ({ part, label: title, unit, ...range }) =>
+          (part !== 'saturation' || !television) && (
+            <LiveSlider
+              key={part}
+              name={`${name}, ${title.toLowerCase()}`}
+              said={Math.round(tint[part]) + unit}
+              value={Math.round(tint[part])}
+              range={range}
+              hold={hold}
+              move={(to) => {
+                const next = withTint(tint, part, to)
+                keep(next)
+                change(colourOf(next))
+              }}
+            />
+          ),
+      )}
+    </View>
+  )
+}
+
+const Swatch = ({ colour }: { colour: string }) => (
+  <View
+    className="size-4 rounded-full border border-line-strong"
+    style={{ backgroundColor: colour }}
+  />
+)
+
+/** One of a few: the ready colours have "Outra cor" beside them. */
+function Listed({
+  control: { kind, field, label: title, options },
+  look,
+  update,
+  television,
+  hold,
+}: Look & Holding & { control: Of<'colour' | 'list'>; television: boolean }) {
+  const value = look[field]
+  const [mixing, mix] = useState(false)
+  const own = !options.some(([id]) => id === value)
+  const other = own ? `${CUSTOMIZE.colour} · ${value}` : CUSTOMIZE.colour
+  return (
+    <View className="gap-2">
+      <Text accessibilityRole="header" className={label}>
+        {title}
+      </Text>
+      {/* Right from a row's last choice would jump to Voltar ao Padrão,
+          where the next press undoes them all. */}
+      <TVFocusGuideView
+        trapFocusRight
+        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+      >
+        {options.map(([id, text]) => (
+          <Choice
+            key={id}
+            compact
+            selected={id === value}
+            accessibilityLabel={title + ', ' + text}
+            onPress={() => id !== value && update({ ...look, [field]: id })}
+          >
+            <View className="flex-row items-center gap-2">
+              {kind === 'colour' && <Swatch colour={id} />}
+              <Text className={label}>{text}</Text>
+            </View>
+          </Choice>
+        ))}
+        {kind === 'colour' && (
+          <Choice
+            compact
+            selected={own}
+            expanded={mixing}
+            accessibilityLabel={title + ', ' + other}
+            onPress={() => mix(!mixing)}
+          >
+            <View className="flex-row items-center gap-2">
+              {own && <Swatch colour={value} />}
+              <Text className={label}>{other}</Text>
+            </View>
+          </Choice>
+        )}
+      </TVFocusGuideView>
+      {mixing && (
+        <OwnColour
+          label={title}
+          value={value}
+          change={(colour) => update({ ...look, [field]: colour }, true)}
+          television={television}
+          hold={hold}
+        />
+      )}
+    </View>
+  )
+}
+
+/** Every choice, open: the preview over them answers each one. */
+function Choices({
+  look,
+  update,
+  television = false,
+}: Look & { television?: boolean }) {
   // Its own scroll, not the page's behind it.
   const [frame] = useState(pageFrame)
-  // Where the TV's remote starts; from then on it is hers.
-  const [first] = useState(String(look.subtitleScale))
+  // The finger is on a slider: nothing scrolls under it.
+  const [held, hold] = useState(false)
+  const lost = lostWords(look)
   return (
-    <ScrollView
-      ref={(node) => frame.attach(node)}
-      onScroll={frame.scrolled}
-      scrollEventThrottle={16}
-      fadingEdgeLength={focusRoom}
-      className="mx-[-3px] shrink"
-      contentContainerClassName="gap-5 p-[3px] pb-10"
-    >
-      <PageFrameContext value={frame}>
-        {appearanceChoices(look).map(({ field, title, value, options }) => (
-          <View key={field} className="gap-2">
-            <Text accessibilityRole="header" className={label}>
-              {title}
-            </Text>
-            {/* Right from a row's last choice would jump to Voltar ao Padrão,
-                where the next press undoes them all. */}
-            <TVFocusGuideView
-              trapFocusRight
-              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
-            >
-              {options.map(([id, text]) => (
-                <Choice
-                  key={id}
-                  compact
-                  selected={id === value}
-                  preferred={field === 'subtitleScale' && id === first}
-                  accessibilityLabel={title + ', ' + text}
-                  onPress={() =>
-                    id !== value && update(withChoice(look, field, id))
-                  }
-                >
-                  <Text className={label}>{text}</Text>
-                </Choice>
-              ))}
-            </TVFocusGuideView>
-          </View>
-        ))}
-      </PageFrameContext>
-    </ScrollView>
+    <>
+      {lost && (
+        <Text accessibilityLiveRegion="polite" className="text-body-m text-fg">
+          {lost}
+        </Text>
+      )}
+      <ScrollView
+        ref={(node) => frame.attach(node)}
+        onScroll={frame.scrolled}
+        scrollEventThrottle={16}
+        scrollEnabled={!held}
+        fadingEdgeLength={focusRoom}
+        className="mx-[-3px] shrink"
+        contentContainerClassName="gap-5 p-[3px] pb-10"
+      >
+        <PageFrameContext value={frame}>
+          {lookControls(look).map((control) => {
+            if (control.kind !== 'range')
+              return (
+                <Listed
+                  key={control.field}
+                  control={control}
+                  look={look}
+                  update={update}
+                  television={television}
+                  hold={hold}
+                />
+              )
+            const { field, label: name } = control
+            const { value, text } = rangeOf(look, control)
+            return (
+              <LiveSlider
+                key={field}
+                name={name}
+                said={text}
+                value={value}
+                range={control}
+                hold={hold}
+                // Where the TV's remote starts.
+                preferred={field === 'subtitleScale'}
+                move={(to) => update(withRange(look, field, to), true)}
+              />
+            )
+          })}
+        </PageFrameContext>
+      </ScrollView>
+    </>
   )
 }
 
