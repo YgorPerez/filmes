@@ -678,7 +678,9 @@ test('AniList-only results route to browse_catalog and an explicit reveal return
   const fixture = useFixture()
   const dir = recordingsCopy(fixture)
   const file = join(dir, 'anilist/199.json')
-  const recorded = JSON.parse(readFileSync(file, 'utf8'))
+  const recorded = JSON.parse(readFileSync(file, 'utf8')) as {
+    response: { data: { Media: { tags: Array<{ isMediaSpoiler: boolean }> } } }
+  }
   const { tags } = recorded.response.data.Media
   tags.push({ ...tags[1], isMediaSpoiler: false })
   writeFileSync(file, JSON.stringify(recorded))
@@ -713,7 +715,10 @@ test('AniList-only results route to browse_catalog and an explicit reveal return
     ['coming of age'],
   )
   assert.deepEqual(
-    (await read(true)).map((t: { tag: string }) => [t.tag, t.spoiler]),
+    (await read(true)).map((t: { tag: string; spoiler: boolean }) => [
+      t.tag,
+      t.spoiler,
+    ]),
     [
       ['coming of age', false],
       ['shapeshifting', true],
