@@ -74,6 +74,29 @@ test('the app reads the title page the web builds, with her explained Nota previ
   )
 })
 
+test('the app reads her reasons, and an app from before them its old lines (#3825)', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useNeighbours())
+  const page = (await (
+    await api('titulo', deviceToken, {
+      person: 'iara',
+      film: PEQUENOS_MILAGRES,
+    })
+  ).json()) as TitlePage
+  const read = await engine.run(
+    filmPage({ id: PEQUENOS_MILAGRES, viewer: 'iara' }),
+  )
+  if (read.exitCode !== 0) throw new Error('no page')
+  const viewer = read.output.viewer!
+  expect(page.you?.reasons?.[0]).toEqual({
+    title: 'Por que você vai gostar',
+    lines: viewer.reasons
+      .filter((reason) => !reason.against)
+      .map((reason) => expect.objectContaining({ text: reason.text })),
+  })
+  expect(page.you?.why).toHaveLength(viewer.lines.length)
+  expect(page.you?.why[0]).toHaveProperty('strength')
+})
+
 test('a page a link opens brings what its header shows, without what the title lacks', async () => {
   const fixture = useFixture()
   const recorded = { ...fixture, vars: { ...fixture.vars, ...RECORDED } }

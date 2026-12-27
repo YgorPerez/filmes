@@ -2,7 +2,7 @@ import type { PlaybackProfile } from '@filmes/engine'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { gallerySearch } from '@filmes/finder/filter-query'
-import type { TitlePage } from '@filmes/finder/title-page'
+import { REASONS, type TitlePage } from '@filmes/finder/title-page'
 import type { SharedHouseholdView } from '#/content/shared-household'
 import { SAMPLE_CARDS, SHOW_PAGE } from './title-samples.fixture'
 
@@ -168,6 +168,20 @@ export function explored(
 }
 
 const you = {
+  reasons: [
+    {
+      title: REASONS.for.title,
+      lines: [
+        {
+          text: 'Você deu nota a 6 filmes com Rui Tavares: média 8,9, 1,4 acima da sua média.',
+        },
+        {
+          text: '23 pessoas de gosto parecido deram 8,6 em média a este título.',
+          source: 'MovieLens',
+        },
+      ],
+    },
+  ],
   whyTitle: 'Por que pode ser para você',
   why: [
     { text: 'Dirigido por Helena Prado', strength: 'forte' },

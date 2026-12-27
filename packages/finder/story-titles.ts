@@ -12,7 +12,7 @@ import { FILMS } from './story-films'
 import { MANY_TITLES } from './story-other-titles'
 import { MANY_VIDEOS } from './story-other-videos'
 import { MANY_RELEASES } from './story-releases'
-import type { TitlePage } from './title-page'
+import { REASONS, type ReasonLine, type TitlePage } from './title-page'
 
 const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
 
@@ -85,6 +85,29 @@ const THEMES = [
     tags: ['small town', 'family', 'feel-good'],
     label: 'cidade pequena, família, aconchegante',
     titles: SIMILAR,
+  },
+]
+
+/** Her reasons, as the server sends them: the three that count most, and
+ * one against. */
+export const REASONS_FOR: readonly ReasonLine[] = [
+  {
+    text: 'Você deu nota a 6 filmes com Marina Duarte: média 8,9, 1,4 acima da sua média.',
+  },
+  {
+    text: 'Você deu 9 a Cais (2010); das 1.204 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este.',
+    source: 'MovieLens',
+  },
+  {
+    text: 'Você disse "amo o Caio Braga"; com Caio Braga no elenco.',
+    source: 'Meu gosto',
+  },
+]
+
+export const REASONS_AGAINST: readonly ReasonLine[] = [
+  {
+    text: 'Você deu nota a 2 filmes da série Faróis do Norte: média 3,0, 4,5 abaixo da sua média.',
+    source: 'Wikidata',
   },
 ]
 
@@ -172,6 +195,10 @@ export const FILM_PAGE: TitlePage = {
         against: true,
       },
     ],
+    reasons: [
+      { title: REASONS.for.title, lines: REASONS_FOR },
+      { title: REASONS.against.title, lines: REASONS_AGAINST },
+    ],
     actions: [{ kind: 'want' }, { kind: 'veto' }],
   },
 }
@@ -221,6 +248,16 @@ export const SHOW_PAGE: TitlePage = {
     whyTitle: 'Por que pode ser para você',
     why: [
       { text: 'Você viu nove episódios em duas semanas', strength: 'forte' },
+    ],
+    reasons: [
+      {
+        title: REASONS.for.seen,
+        lines: [
+          {
+            text: 'Você deu nota a 2 séries com Rosa Amaral: média 8,5, 1,0 acima da sua média.',
+          },
+        ],
+      },
     ],
     watched: true,
     actions: [{ kind: 'unwant' }, { kind: 'veto' }],

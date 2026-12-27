@@ -9,6 +9,9 @@ import {
   seasonStart,
   earlierEpisodes,
   breakdownLines,
+  reasonsOn,
+  splitReasons,
+  type TitleYou,
   filledFilm,
   firstNames,
   moreNames,
@@ -300,4 +303,45 @@ await test('an action and its undo are one button, so the focus stays on it (#28
     'veto',
     'veto 2',
   ])
+})
+
+await test('her reasons are in sections by side, and a page from before #3825 gives its old lines', () => {
+  const old: TitleYou = {
+    facts: [],
+    whyTitle: 'O que o Finder sabe',
+    why: [
+      {
+        text: 'dirigido por Helena Prates',
+        strength: 'forte',
+        source: 'Wikidata',
+      },
+      { text: 'Você deu 3 a Névoa (2011)', strength: 'media', against: true },
+    ],
+    actions: [],
+  }
+  assert.deepEqual(reasonsOn(old), [
+    {
+      title: 'Por que você vai gostar',
+      lines: [{ text: 'dirigido por Helena Prates', source: 'Wikidata' }],
+    },
+    {
+      title: 'Por que você pode não gostar',
+      lines: [{ text: 'Você deu 3 a Névoa (2011)' }],
+    },
+  ])
+  assert.deepEqual(
+    reasonsOn({ ...old, watched: true }).map(({ title }) => title),
+    ['O que combina com você', 'O que não combina com você'],
+  )
+  // The server's own answer wins, and none is no section.
+  assert.deepEqual(reasonsOn({ ...old, reasons: [] }), [])
+})
+
+await test('three reasons are in sight and the others wait', () => {
+  const lines = ['a', 'b', 'c', 'd', 'e'].map((text) => ({ text }))
+  assert.deepEqual(splitReasons(lines), {
+    shown: lines.slice(0, 3),
+    rest: lines.slice(3),
+  })
+  assert.deepEqual(splitReasons(lines.slice(0, 3)).rest, [])
 })
