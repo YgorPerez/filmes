@@ -1,12 +1,12 @@
 import { Effect } from 'effect'
 import { addDays } from '../compat/days.ts'
 import { weekdayDateText } from '../evidence/wording.ts'
-import type { Person } from '../people/Person.ts'
 import { readPeople } from '../people/people.ts'
 import { Run } from '../runtime/Run.ts'
 import { type Airings, Tmdb } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite } from '../sqlite/Sqlite.ts'
+import type { CardViewer } from './households.ts'
 
 // What a card says of the new Episódios of a Série de TV (#3961): "Nova temporada", or the day of the next one. Only
 // for a Série someone watching follows, and has not seen that far.
@@ -21,8 +21,6 @@ const NEW_SEASON_DAYS = 30
  * it. One that passed stays. */
 const TRUSTED_DAYS = 7
 
-type Viewer = Pick<Person, 'slug' | 'playbackPositions'>
-
 /** The Séries de TV each Pessoa has started or has in a list, by the entry
  * shown. The `CROSS JOIN` starts from what they have: SQLite would read
  * every title of the Catálogo instead (#3963). */
@@ -36,7 +34,7 @@ const FOLLOWED = `
 
 /** Whether she is somewhere in the title, the player's or her own way. */
 const playing = (
-  viewer: Viewer,
+  viewer: CardViewer,
   shown: (id: string) => string,
 ): ReadonlyArray<string> =>
   (viewer.playbackPositions ?? [])
@@ -45,7 +43,7 @@ const playing = (
 
 const followedBy = Effect.fnUntraced(function* (
   db: Connection,
-  viewer: Viewer,
+  viewer: CardViewer,
   shows: ReadonlyArray<string>,
 ) {
   const rows = yield* db.all(
@@ -122,7 +120,7 @@ const newsOf = ({ premieres, episodes, fetchedOn }: Airings, today: string) => {
  * who is watching, by the entry shown; asks no source. */
 export const newEpisodes = Effect.fnUntraced(function* (
   ids: ReadonlyArray<string>,
-  viewers: ReadonlyArray<Viewer>,
+  viewers: ReadonlyArray<CardViewer>,
 ) {
   const { today } = yield* Run
   const sqlite = yield* Sqlite

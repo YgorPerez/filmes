@@ -860,7 +860,7 @@ export interface Extras {
 }
 
 /** A title's wide pictures. */
-export type TitleArt = Pick<Extras, 'backdrop' | 'logo'>
+type TitleArt = Pick<Extras, 'backdrop' | 'logo'>
 
 /** One dated release of a film in a country. */
 export interface CountryRelease {

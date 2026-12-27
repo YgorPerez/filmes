@@ -307,6 +307,11 @@ export type Obtain = (
   current?: (cached: CachedAnswer) => boolean,
 ) => Effect.Effect<CachedAnswer | undefined, EngineError | SqliteError, Run>
 
+const validityDays = (profile: SourceProfile, answer: unknown) =>
+  isDeepStrictEqual(answer, profile.notFound)
+    ? (profile.notFoundDays ?? profile.validityDays)
+    : profile.validityDays
+
 export const makeObtain: Effect.Effect<
   Obtain,
   never,
@@ -359,9 +364,7 @@ export const makeObtain: Effect.Effect<
         key,
         answer.success,
         run.today,
-        isDeepStrictEqual(answer.success, profile.notFound)
-          ? (profile.notFoundDays ?? profile.validityDays)
-          : profile.validityDays,
+        validityDays(profile, answer.success),
       )
     })
 })
