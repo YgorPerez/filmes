@@ -234,3 +234,59 @@ it('retires finished reservations without allowing stale ready snapshots to reop
     }),
   ).toMatchObject({ status: 'claimed' })
 })
+
+it('cancels a lost unassigned claim once without taking over another owner', async () => {
+  const { first, second } = queue()
+  await first('claim')
+  expect(await second('claim')).toMatchObject({ status: 'conflict' })
+  expect(await second('inspect', { owner: 'other' })).toMatchObject({
+    status: 'owned',
+  })
+  const saved = await second('inspect')
+  expect(saved).toMatchObject({ status: 'active', machine: 'linux' })
+  const { revision } = saved
+  expect(
+    await second('cancel', { revision, coordinator: 'other' }),
+  ).toMatchObject({ status: 'owned' })
+  expect(
+    await second('cancel', {
+      revision,
+      issue: { ...input.issue, assignees: [{ login: 'other' }] },
+    }),
+  ).toMatchObject({ status: 'owned' })
+  expect(
+    await second('cancel', {
+      revision,
+      issue: { ...input.issue, assignees: [{ login: input.owner }] },
+    }),
+  ).toMatchObject({ status: 'owned' })
+  const attempts = await Promise.all([
+    first('cancel', { revision }),
+    second('cancel', { revision }),
+  ])
+  expect(attempts.filter((a) => a.status === 'cancelled')).toHaveLength(1)
+  expect(await first('claim')).toMatchObject({ status: 'claimed' })
+  expect(await second('cancel', { revision })).toMatchObject({
+    status: 'stale',
+  })
+  expect(await second('claim')).toMatchObject({ status: 'conflict' })
+})
+
+it('keeps assigned or already occupied work out of unassigned recovery', async () => {
+  const { first } = queue()
+  const { revision } = await first('claim')
+  expect(
+    await first('cancel', {
+      revision,
+      machines: [{ ...machine, lanes: [4373] }],
+    }),
+  ).toMatchObject({ status: 'owned' })
+  const { second } = queue()
+  const assigned = await second('claim', {
+    issue: { ...input.issue, assignees: [{ login: input.owner }] },
+  })
+  expect(assigned.status).toBe('claimed')
+  expect(await second('cancel', { revision: assigned.revision })).toMatchObject(
+    { status: 'owned' },
+  )
+})

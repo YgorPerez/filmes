@@ -145,6 +145,7 @@ type Claim = Pick<
   ticket: number
   machine: string
   revision: string
+  claimedUnassigned?: boolean
   checkpoint?: string
   state: 'active' | 'paused' | 'finished'
   at: string
@@ -238,9 +239,30 @@ function update(
     current.account !== account ||
     current.model !== model ||
     current.base !== base ||
-    current.branch !== branch ||
-    request.issue.assignees.length !== 1
+    current.branch !== branch
   )
+    return { status: 'owned' }
+  if (request.issue.assignees.length === 0) {
+    if (
+      current.claimedUnassigned !== true ||
+      current.state !== 'active' ||
+      current.checkpoint
+    )
+      return { status: 'owned' }
+    if (command === 'inspect') return { status: current.state, ...current }
+    if (command !== 'cancel') return { status: 'owned' }
+    const last = latest(request)
+    if (
+      current.revision !== request.revision ||
+      last?.transition !== 'ready' ||
+      last.at !== current.at
+    )
+      return { status: 'stale' }
+    if (request.machines.some((m) => m.lanes.includes(current.ticket)))
+      return { status: 'owned' }
+    return { status: publish(head, others) ? 'cancelled' : 'conflict' }
+  }
+  if (command === 'cancel' || request.issue.assignees.length !== 1)
     return { status: 'owned' }
   if (command === 'inspect') return { status: current.state, ...current }
   if (current.revision !== request.revision || current.state === 'finished')
@@ -285,7 +307,11 @@ function run(command: string, request: Request) {
   const invalid = validate(request, command)
   if (invalid) return invalid
   if (command === 'plan') return plan(request, [])
-  if (!['claim', 'inspect', 'pause', 'resume', 'finish'].includes(command))
+  if (
+    !['claim', 'inspect', 'cancel', 'pause', 'resume', 'finish'].includes(
+      command,
+    )
+  )
     return { status: 'invalid' }
   const url = git(['remote', 'get-url', '--all', 'work-queue'])
   if (
@@ -318,6 +344,7 @@ function run(command: string, request: Request) {
     branch,
     ticket,
     machine: decision.machine,
+    claimedUnassigned: request.issue.assignees.length === 0,
     revision: randomUUID(),
     state: 'active',
     at: decision.at,
