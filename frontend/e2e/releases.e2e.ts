@@ -416,6 +416,11 @@ test(
     })
     await expect(show).toHaveAttribute('href', '/serie/tt9408201?temporada=1')
     await expect(page.getByText('Acompanho')).toHaveCount(0)
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Visualização de lançamentos' })
+        .locator('[aria-current=page]'),
+    ).toHaveText('Semana')
     await snap(page, info, 'semana')
     const calendar = page.getByRole('region', {
       name: 'Calendário de episódios',
@@ -435,8 +440,8 @@ test(
     await expect(
       page.getByRole('heading', { name: 'Inverno de 2027' }),
     ).toBeVisible()
-    await expect(
-      page
+    expect(
+      await page
         .locator('body')
         .evaluate((el) => el.scrollWidth <= window.innerWidth),
     ).toBe(true)
@@ -457,8 +462,14 @@ test('the personal week lets the viewer opt into all shows', async ({
   await snap(page, info, 'acompanhando')
   await scope.getByRole('link', { name: 'Todas' }).press('Enter')
   await expect(page).toHaveURL(/todas=sim/)
-  await expect(scope.getByRole('link', { name: 'Todas' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
+  await expect(scope.locator('[aria-current=page]')).toHaveText('Todas')
+  await page
+    .getByRole('link', { name: /Luzes do Porto.*Episódio 2/ })
+    .press('Enter')
+  const sheet = page.getByRole('dialog', { name: 'Série' })
+  await expect(sheet.getByRole('button', { name: 'Minha lista' })).toBeVisible()
+  await expect(
+    sheet.getByRole('link', { name: 'Abrir página' }),
+  ).toHaveAttribute('href', '/serie/tt9408201?temporada=1')
+  await snap(page, info, 'serie')
 })

@@ -959,9 +959,19 @@ export function ReleasesRoute({
 }) {
   const { releases, arrivals } = useLoaderData({ from: '/explorar' })
   const navigate = useNavigate({ from: '/explorar' })
+  const [selected, select] = useState<{ show: string; season?: number }>()
   if (search.vista)
     return (
-      <>
+      <FilmSheetHost
+        sends={sends}
+        kind="show"
+        season={() => selected?.season}
+        sheet={{
+          film: selected?.show,
+          onOpen: (show) => select({ show }),
+          onClose: () => select(undefined),
+        }}
+      >
         <ExploreHeader
           search={<ReleaseViews search={search} />}
           row={{
@@ -970,8 +980,11 @@ export function ReleasesRoute({
             ),
           }}
         />
-        <CalendarRoute search={releasesOf(search)} />
-      </>
+        <CalendarRoute
+          search={releasesOf(search)}
+          open={(show, season) => select({ show, season })}
+        />
+      </FilmSheetHost>
     )
   // A title is there once, as a premiere or as a season.
   const itemOf = (id: string) =>

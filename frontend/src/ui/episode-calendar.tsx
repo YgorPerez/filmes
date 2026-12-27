@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useHydrated, useRouteContext } from '@tanstack/react-router'
+import {
+  useHydrated,
+  useRouteContext,
+  useNavigate,
+} from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   calendarDays,
@@ -10,6 +14,7 @@ import {
 import { readFailed } from '@filmes/finder/failure-report'
 import { readCalendar } from '#/content/gallery'
 import { releasesHref, seasonPath, type ReleasesSearch } from '#/content/paths'
+import { plainClick } from './plain-click'
 import { weekdayDate } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass, CHOSEN_CURRENT } from './ds/button-class'
@@ -27,10 +32,18 @@ function Choice({
   active: boolean
   label: string
 }) {
+  const navigate = useNavigate()
   return (
     <AppLink
-      data-route
       href={releasesHref(search)}
+      onClick={(event) => {
+        if (!plainClick(event)) return
+        event.preventDefault()
+        void navigate({
+          to: '/explorar',
+          search: { destaque: 'lancamentos', ...search },
+        })
+      }}
       aria-current={active ? 'page' : undefined}
       className={cx(
         buttonClass({ variant: 'secondary', size: 'compact' }),
@@ -71,7 +84,15 @@ export function ReleaseViews({
   )
 }
 
-export function CalendarRoute({ search }: { search: ReleasesSearch }) {
+type OpenShow = (show: string, season?: number) => void
+
+export function CalendarRoute({
+  search,
+  open,
+}: {
+  search: ReleasesSearch
+  open: OpenShow
+}) {
   const { owner } = useRouteContext({ from: '/explorar' })
   const hydrated = useHydrated()
   const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -94,7 +115,14 @@ export function CalendarRoute({ search }: { search: ReleasesSearch }) {
         </Button>
       </div>
     )
-  return <Calendar page={query.data} search={search} personal={!!owner} />
+  return (
+    <Calendar
+      page={query.data}
+      search={search}
+      personal={!!owner}
+      open={open}
+    />
+  )
 }
 
 function Countdown({ items }: { items: Item[] }) {
@@ -128,12 +156,25 @@ function Countdown({ items }: { items: Item[] }) {
   )
 }
 
-function Broadcast({ item, personal }: { item: Item; personal: boolean }) {
+function Broadcast({
+  item,
+  personal,
+  open,
+}: {
+  item: Item
+  personal: boolean
+  open?: OpenShow
+}) {
   return (
     <li className="flex items-center gap-3 border-b border-line py-2">
       <AppLink
         className={cx(buttonClass({ variant: 'row' }), 'min-w-0 flex-1')}
         href={seasonPath(item.show, 'show', item.season ?? undefined)}
+        onClick={(event) => {
+          if (!open || !plainClick(event)) return
+          event.preventDefault()
+          open(item.show, item.season ?? undefined)
+        }}
       >
         <span className="min-w-0 break-words">
           <strong className="block text-body-m">{item.title}</strong>
@@ -166,7 +207,9 @@ export function Calendar({
   page,
   search,
   personal,
+  open,
 }: {
+  open?: OpenShow
   page: Page
   search: ReleasesSearch
   personal: boolean
@@ -187,7 +230,7 @@ export function Calendar({
   return (
     <section
       aria-label="Calendário de episódios"
-      className="mx-auto grid max-w-3xl gap-4 py-2"
+      className="mx-auto grid w-full max-w-3xl gap-4 py-2"
     >
       <header className="grid gap-1">
         <h2 aria-live="polite" className="text-center text-title-m">
@@ -254,7 +297,12 @@ export function Calendar({
           </h3>
           <ul>
             {rows.map((item) => (
-              <Broadcast key={item.id} item={item} personal={personal} />
+              <Broadcast
+                key={item.id}
+                item={item}
+                personal={personal}
+                open={open}
+              />
             ))}
           </ul>
         </section>
