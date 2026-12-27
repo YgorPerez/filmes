@@ -16,6 +16,8 @@ import {
   readHousehold,
   watchlistAdd,
 } from '@filmes/engine'
+import { PADRAO } from '@filmes/finder/subtitle-appearance'
+import { audioProfileInput } from '#/content/form-fields'
 import type { setResponseHeader } from '@tanstack/react-start/server'
 import {
   useFixture,
@@ -578,4 +580,37 @@ test('the dates of a film in other countries keep to what its page gives (#3812)
   ])
   await vera.open('iara')
   expect(await dates(over)).toEqual(visitor.dates)
+})
+
+test('Reprodução’s form keeps the whole look, and refuses one that is no look (#3944)', async () => {
+  const { form, scope, fixture } = await site('vera', useFixture())
+  const { serveAudioProfile } = await import('./people')
+  const save = (look: string) => {
+    const fields = new FormData()
+    for (const [name, value] of Object.entries({
+      'audio-preferido': 'original',
+      'audio-alternativo': 'en',
+      'legenda-idioma': 'pt-BR',
+      'legenda-aparencia': look,
+    }))
+      fields.set(name, value)
+    return scope.withRequestScope(() =>
+      serveAudioProfile(form(audioProfileInput.read(fields))),
+    )
+  }
+  const look = {
+    ...PADRAO,
+    subtitleScale: 87.5,
+    subtitleColor: '#FF5252',
+    subtitlePosition: '41%',
+  }
+  expect(await save(JSON.stringify(look))).toMatchObject({
+    to: '/reproducao?feito=salvo',
+  })
+  const kept = fixture.docs.read('people/vera.md')
+  expect(kept).toContain('subtitle_scale: 87.5')
+  expect(kept).toContain("subtitle_color: '#FF5252'")
+  for (const odd of ['{', '7', '{"subtitleColor":"red"}'])
+    expect(await save(odd)).toMatchObject({ to: '/reproducao?erro=invalido' })
+  expect(fixture.docs.read('people/vera.md')).toBe(kept)
 })

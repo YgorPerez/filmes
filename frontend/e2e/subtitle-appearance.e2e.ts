@@ -245,6 +245,110 @@ test(
   },
 )
 
+/** Where the canvas of a styled subtitle is painted `colour`, in parts of its
+ * size. The screen itself has the shade of the controls over it. */
+async function inkOf(page: Page, colour: number[]) {
+  const canvas = page.locator('video ~ canvas')
+  return canvas.evaluate((canvas: HTMLCanvasElement, wanted) => {
+    const { width, height } = canvas
+    const context = new OffscreenCanvas(width, height).getContext('2d')!
+    context.drawImage(canvas, 0, 0)
+    const { data } = context.getImageData(0, 0, width, height)
+    const found = { count: 0, left: 1, top: 1, bottom: 0 }
+    for (let at = 0; at < data.length; at += 4) {
+      if ([...wanted, 255].some((v, i) => Math.abs(v - data[at + i]!) > 24))
+        continue
+      const x = ((at / 4) % width) / width
+      const y = Math.floor(at / 4 / width) / height
+      found.count++
+      found.left = Math.min(found.left, x)
+      found.top = Math.min(found.top, y)
+      found.bottom = Math.max(found.bottom, y)
+    }
+    return found
+  }, colour)
+}
+
+test('the dialogue of an ASS subtitle takes the look, Padrão too, and a placed sign keeps its place and its own colour (#3944)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the player is the same there')
+  const { person, email } = await ownOwner('Placas')
+  await engineRun((engine) =>
+    engine.run(addHouseholdMember({ household: 'casa-do-bruno', person }), {
+      owner: 'bruno',
+      account: null,
+    }),
+  )
+  await loginAs(page, email)
+  // The file's own style is green, at the bottom; the sign is magenta.
+  await page.route('**/placas.ass', (route) =>
+    route.fulfill({
+      contentType: 'text/plain',
+      body: [
+        '[Script Info]',
+        'ScriptType: v4.00+',
+        'PlayResX: 640',
+        'PlayResY: 360',
+        '[V4+ Styles]',
+        'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+        'Style: Default,Arial,28,&H0000FF00,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,1,0,2,10,10,12,1',
+        'Style: Placa,Arial,28,&H00FF00FF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,1,0,7,10,10,12,1',
+        '[Events]',
+        'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+        'Dialogue: 0,0:00:00.00,1:00:00.00,Default,,0,0,0,,Uma fala da cena',
+        'Dialogue: 0,0:00:00.00,1:00:00.00,Placa,,0,0,0,,{\\pos(60,70)}HOTEL',
+      ].join('\n'),
+    }),
+  )
+  await page.route('**/api/tv/resolver', async (route) => {
+    const source = (await (await route.fetch()).json()) as object
+    await route.fulfill({
+      json: {
+        ...source,
+        styledSubtitles: [{ language: 'pt', url: '/placas.ass' }],
+      },
+    })
+  })
+  await page.goto('/filme/tt9000601')
+  const start = page.getByRole('button', { name: 'Assistir filme' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await openPlayerPanel(page, 'Legenda')
+  const menu = page.getByRole('dialog', { name: 'Legenda' })
+  await menu.getByRole('radio', { name: /Português.*com estilo/ }).click()
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await menu.getByRole('button', { name: /Aparência/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Aparência' })
+  const orange = () => inkOf(page, [255, 181, 46])
+  const sign = () => inkOf(page, [255, 0, 255])
+  await expect.poll(async () => (await orange()).count).toBeGreaterThan(100)
+  expect((await inkOf(page, [0, 255, 0])).count).toBe(0)
+  await snap(page, info, 'subtitle-ass', video.locator('..'))
+  const low = await orange()
+  // The file writes in 28 of 360: capitals are about 5% of the picture.
+  expect(low.bottom - low.top).toBeGreaterThan(0.045)
+  expect(low.bottom - low.top).toBeLessThan(0.075)
+  const placed = await sign()
+  expect(placed.count).toBeGreaterThan(100)
+  await panel.locator('summary').click()
+  await panel.getByRole('slider', { name: 'Altura da legenda' }).fill('50')
+  await expect
+    .poll(async () => (await orange()).bottom)
+    .toBeLessThan(low.bottom - 0.2)
+  await panel.getByRole('radio', { name: 'Ciano' }).click()
+  await expect
+    .poll(async () => (await inkOf(page, [77, 208, 225])).count)
+    .toBeGreaterThan(100)
+  const after = await sign()
+  expect(after.top).toBeCloseTo(placed.top, 2)
+  expect(after.left).toBeCloseTo(placed.left, 2)
+})
+
 test('a line leaves on time even when the browser still lists it as active (#2695)', async ({
   page,
 }, info) => {

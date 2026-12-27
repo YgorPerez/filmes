@@ -165,7 +165,6 @@
         "BorderStyle": 1,
         "Outline": 2.5,
         "Shadow": 0,
-        "Alignment": 2,
         "MarginV": 20
       }
     },
@@ -199,7 +198,6 @@
         "BorderStyle": 1,
         "Outline": 7.5,
         "Shadow": 0,
-        "Alignment": 2,
         "MarginV": 180
       }
     },
@@ -231,8 +229,7 @@
         "BorderStyle": 3,
         "Outline": 5,
         "Shadow": 0,
-        "Alignment": 8,
-        "MarginV": 20
+        "MarginV": 568
       }
     }
   ],

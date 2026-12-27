@@ -1,5 +1,6 @@
 import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
+import { pacedSave } from './paced-save'
 import { WholePlayer } from './whole-player'
 import type { FinderPlayerProps } from './finder-player'
 import type { BrowserLink } from './browser-link'
@@ -247,30 +248,25 @@ function OpenedPlayer({
   )
 }
 
-/** Saves the Aparência da legenda Legenda picks, one save at a time. While one
- * is on its way, a slider moves on: only the last look waits for its turn. */
+/** Saves the Aparência da legenda Legenda picks, once a slider rests. */
 function useAppearanceSave(props: FilmPlayerProps) {
-  const [unsaved, setUnsaved] = useState(false)
-  const saving = useRef<Promise<void>>(undefined)
+  /** Whose look the profile did not keep. */
+  const [unsaved, setUnsaved] = useState<string>()
   const latest = useRef(props)
-  const waiting = useRef<object>(undefined)
   useEffect(() => {
     latest.current = props
   })
-  const save = useCallback((appearance: object) => {
-    const target = latest.current
-    waiting.current = appearance
-    saving.current = (saving.current ?? Promise.resolve()).then(async () => {
-      if (
-        waiting.current !== appearance &&
-        target.person === latest.current.person
-      )
-        return
-      const ok = await saveSubtitleAppearance(target, appearance)
-      if (target.person === latest.current.person) setUnsaved(!ok)
-    })
-  }, [])
-  const notice = unsaved && (
+  const [send] = useState(() =>
+    pacedSave(async (pick: { target: FilmPlayerProps; appearance: object }) => {
+      const ok = await saveSubtitleAppearance(pick.target, pick.appearance)
+      setUnsaved(ok ? undefined : pick.target.person)
+    }),
+  )
+  const save = useCallback(
+    (appearance: object) => send({ target: latest.current, appearance }),
+    [send],
+  )
+  const notice = unsaved !== undefined && unsaved === props.person && (
     <p role="status">
       A aparência da legenda vale só para esta reprodução. Não foi possível
       salvar no perfil.

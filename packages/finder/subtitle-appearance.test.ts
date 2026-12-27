@@ -139,7 +139,6 @@ const fileStyle = {
   BorderStyle: 1,
   Outline: 2,
   Shadow: 1,
-  Alignment: 2,
   MarginV: 20,
 }
 

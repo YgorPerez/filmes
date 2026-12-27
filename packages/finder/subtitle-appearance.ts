@@ -390,7 +390,6 @@ type AssLook = {
   BorderStyle: number
   Outline: number
   Shadow: number
-  Alignment: number
   MarginV: number
 }
 
@@ -409,7 +408,7 @@ const assColour = (colour: string, transparency = 0) =>
   Number.parseInt(colour.slice(1), 16) * 256 + transparency
 
 /** The style an ASS subtitle is drawn with under this appearance, over
- * the file's first style. libass keeps out of it what the file places. */
+ * the file's own, in the units of its script. */
 export function assStyle<T extends AssLook>(
   appearance: SubtitleAppearance,
   file: T,
@@ -436,12 +435,10 @@ export function assStyle<T extends AssLook>(
     BackColour: assColour(appearance.subtitleEdgeColor, 0x80),
     Outline: box > 0 ? size / 8 : edge === 'outline' ? width : 0,
     Shadow: edge === 'shadow' || edge === 'raised' ? size / 20 : 0,
-    Alignment: appearance.subtitlePosition === 'top' ? 8 : 2,
-    MarginV: appearance.subtitlePosition.endsWith('%')
-      ? assMargin(appearance.subtitlePosition, size, scriptHeight)
-      : appearance.subtitlePosition === 'higher'
-        ? file.MarginV + size * 3
-        : file.MarginV,
+    MarginV:
+      appearance.subtitlePosition === 'bottom'
+        ? file.MarginV
+        : assMargin(appearance.subtitlePosition, size, scriptHeight),
   }
 }
 
