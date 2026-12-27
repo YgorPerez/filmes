@@ -2,6 +2,8 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   calendarRequest,
+  calendarSearch,
+  releaseViews,
   airingLabel,
   calendarKind,
   calendarPeriod,
@@ -106,4 +108,21 @@ await test('reduced motion freezes the countdown until motion resumes', async (t
   t.mock.timers.tick(60000)
   assert.deepEqual(ticks, [60000, 120000, 180000])
   assert.equal(removed, true)
+})
+
+await test('native week navigation keeps list selections separate from TMDB availability', () => {
+  for (const list of [
+    {},
+    { tipo: 'filme' },
+    { tipo: 'serie' },
+    { tipo: 'anime' },
+    { 'sem-tipo': 'serie' },
+  ]) {
+    const { week } = releaseViews(list)
+    const shown = calendarSearch(week, false)
+    assert.deepEqual(calendarRequest(week, 'UTC', 'bruno', false).kinds, [
+      'show',
+    ])
+    assert.deepEqual(releaseViews(shown).list, list)
+  }
 })

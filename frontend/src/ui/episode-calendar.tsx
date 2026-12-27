@@ -11,6 +11,7 @@ import {
   calendarDays,
   calendarKind,
   calendarSearch,
+  releaseViews,
   calendarPeriod,
   nextBroadcast,
 } from '@filmes/finder/episode-calendar'
@@ -68,24 +69,23 @@ export function ReleaseViews({
   animeCalendar?: boolean
   today?: string
 }) {
-  const data = search.data ?? today
-  const tipo = calendarKind(search)
+  const { list, week, season } = releaseViews(search, today)
   return (
     <nav
       aria-label="Visualização de lançamentos"
       className="my-3 flex flex-wrap gap-2"
     >
-      <Choice label="Lista" active={!search.vista} search={{ tipo }} />
+      <Choice label="Lista" active={!search.vista} search={list} />
       <Choice
         label={CALENDAR_WORDS.week.title}
         active={search.vista === 'semana'}
-        search={{ vista: 'semana', data, tipo, todas: search.todas }}
+        search={week}
       />
       {animeCalendar && (
         <Choice
           label={CALENDAR_WORDS.season.title}
           active={search.vista === 'temporada'}
-          search={{ vista: 'temporada', data, tipo }}
+          search={season}
         />
       )}
     </nav>

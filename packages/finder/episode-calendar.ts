@@ -1,4 +1,4 @@
-import type { KindFields } from './kind-choices.ts'
+import { kindFields, type KindFields } from './kind-choices.ts'
 import { shortDate } from './dates.ts'
 
 // Keep the native client independent of the engine entry point. The server
@@ -21,6 +21,16 @@ export function calendarKind(search: KindFields) {
   return anime === allows('serie') ? undefined : anime ? 'anime' : 'serie'
 }
 
+export function releaseViews(search: CalendarSearch, today?: string) {
+  const list = kindFields(search)
+  const data = search.data ?? today
+  return {
+    list,
+    week: { ...list, vista: 'semana', data, todas: search.todas },
+    season: { ...list, vista: 'temporada', data },
+  } as const
+}
+
 /** Old links may still ask for the Japanese quarter or exclude series. */
 export function calendarSearch(
   search: CalendarSearch,
@@ -31,18 +41,20 @@ export function calendarSearch(
     vista: 'semana',
     data: search.data,
     todas: search.vista === 'temporada' ? 'sim' : search.todas,
-    tipo: 'serie',
+    ...kindFields(search),
   }
 }
 
 export function calendarRequest(
-  search: CalendarSearch,
+  requested: CalendarSearch,
   timeZone: string,
   viewer?: string,
+  animeCalendar = true,
 ) {
+  const search = calendarSearch(requested, animeCalendar)
   const view: CalendarView = search.vista === 'semana' ? 'week' : 'season'
   const week = view === 'week'
-  const kind = week ? calendarKind(search) : 'anime'
+  const kind = !animeCalendar ? 'serie' : week ? calendarKind(search) : 'anime'
   const kinds: ('anime' | 'show')[] = []
   if (kind !== 'serie') kinds.push('anime')
   if (kind !== 'anime') kinds.push('show')

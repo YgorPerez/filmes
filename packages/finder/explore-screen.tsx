@@ -4,7 +4,8 @@ import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { button } from './app-buttons'
 import { CalendarRead, ReleaseViews } from './release-calendar'
-import { calendarKind, type CalendarSearch } from './episode-calendar'
+import type { CalendarSearch } from './episode-calendar'
+import { kindFields } from './kind-choices'
 import { client, device, openAtTmdb, openSource } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { shelfPlay } from './app-viewing'
@@ -214,8 +215,8 @@ function Explore({
     setSelected(undefined)
     if (!next.vista) {
       const { tipo, 'sem-tipo': excluded, ...rest } = applied
-      if (tipo !== next.tipo || excluded)
-        return explore({ ...rest, ...(next.tipo && { tipo: next.tipo }) })
+      if (tipo !== next.tipo || excluded !== next['sem-tipo'])
+        return explore({ ...rest, ...kindFields(next) })
     }
     setScreen({
       ...screen,
@@ -500,7 +501,7 @@ function Explore({
       {filters?.destaque === 'lancamentos' && !filters.grupo && (
         <ReleaseViews
           animeCalendar={search.results?.animeCalendar}
-          search={{ tipo: calendarKind(filters) }}
+          search={kindFields(filters)}
           change={changeView}
         />
       )}

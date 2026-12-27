@@ -1,8 +1,5 @@
 import { Effect } from 'effect'
-import {
-  calendarRequest,
-  calendarSearch,
-} from '@filmes/finder/episode-calendar'
+import { calendarRequest } from '@filmes/finder/episode-calendar'
 import {
   Environment,
   episodeCalendar,
@@ -61,8 +58,9 @@ export const releaseCalendar = (
 ) =>
   Effect.gen(function* () {
     const animeCalendar = yield* animeConfigured
-    const asked = calendarSearch(search, animeCalendar)
-    const page = yield* episodeCalendar(calendarRequest(asked, zone, viewer))
+    const page = yield* episodeCalendar(
+      calendarRequest(search, zone, viewer, animeCalendar),
+    )
     return { ...page, animeCalendar }
   })
 

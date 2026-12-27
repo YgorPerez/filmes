@@ -8,6 +8,7 @@ import {
   calendarDays,
   calendarKind,
   calendarSearch,
+  releaseViews,
   calendarPeriod,
   nextBroadcast,
   watchCountdown,
@@ -29,18 +30,18 @@ export function ReleaseViews({
   preferred,
   animeCalendar,
 }: Navigation & { preferred?: boolean; animeCalendar?: boolean }) {
-  const { data, vista, todas } = search
-  const tipo = calendarKind(search)
+  const { vista } = search
+  const { list, week, season } = releaseViews(search)
   return (
     <View className="flex-row flex-wrap gap-2">
-      <Choice compact selected={!vista} onPress={() => change({ tipo })}>
+      <Choice compact selected={!vista} onPress={() => change(list)}>
         <Text className={label}>Lista</Text>
       </Choice>
       <Choice
         compact
         selected={vista === 'semana'}
         preferred={preferred && vista === 'semana'}
-        onPress={() => change({ vista: 'semana', data, tipo, todas })}
+        onPress={() => change(week)}
       >
         <Text className={label}>{CALENDAR_WORDS.week.title}</Text>
       </Choice>
@@ -49,7 +50,7 @@ export function ReleaseViews({
           compact
           selected={vista === 'temporada'}
           preferred={preferred && vista === 'temporada'}
-          onPress={() => change({ vista: 'temporada', data, tipo })}
+          onPress={() => change(season)}
         >
           <Text className={label}>{CALENDAR_WORDS.season.title}</Text>
         </Choice>
