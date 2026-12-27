@@ -43,14 +43,13 @@ export function FilmVideos({
   // A list she read before is there from the start, and its stills still wait.
   const [near, setNear] = useState(false)
   const first = useInSight(near ? undefined : () => setNear(true), '600px')
-  const others = otherVideosQuery(id)
   const query: UseQueryOptions<
     readonly PageVideo[],
     Error,
     readonly PageVideo[],
-    typeof others.queryKey
+    string[]
   > = {
-    ...others,
+    ...otherVideosQuery(id),
     ...(!otherVideos && { initialData: [] }),
     select: (list) => titleVideos({ title, trailer, others: list }),
   }
