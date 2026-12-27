@@ -1438,6 +1438,22 @@ test('The Android player learns the film it plays, for the pause screen and Deta
       evidence: expect.stringContaining('dirigido por Helena Prado'),
     },
   })
+  // The rating shown as the film starts is Brazil's own, never one converted from abroad (#3974).
+  const answerFor = async (id: string) => {
+    sources({ ...direct, film: id })
+    const answer = await api('resolver', deviceToken, {
+      ...request,
+      film: id,
+      details: true,
+    })
+    return answer.json()
+  }
+  expect(await answerFor(film)).toMatchObject({
+    details: { ageRating: 'L', brazilianRating: null },
+  })
+  expect(await answerFor('tt9000104')).toMatchObject({
+    details: { ageRating: '12', brazilianRating: '12' },
+  })
   // Only the player that asks gets it.
   const plain = await api('resolver', deviceToken, request)
   expect(await plain.json()).not.toHaveProperty('details')

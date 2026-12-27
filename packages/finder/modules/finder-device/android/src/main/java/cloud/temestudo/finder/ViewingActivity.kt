@@ -248,6 +248,8 @@ open class ViewingActivity : Activity() {
     private lateinit var skip: SkipButton
     /** The language she wanted, looked for while another plays (#2704). */
     private lateinit var languageOffer: LanguageOffer
+    /** The TV's alone: the phone's is #3979. */
+    private var ageRating: AgeRatingCard? = null
     /** In picture-in-picture: no button over the small window. */
     private var floating = false
 
@@ -360,6 +362,16 @@ open class ViewingActivity : Activity() {
         }
         if (online == null || source == null || view == null || markers?.inCredits(position) != true) return
         if (online.isPlaying && !overlay.panel.isOpen && !nextEpisode.offered) offerNext(titleId, source, view)
+    }
+
+    /** The rating as the film starts, while nothing of ours is over it. */
+    private fun followRating() {
+        val card = ageRating ?: return
+        val playback = media ?: return
+        val playing = marked()?.media3?.playWhenReady == true
+        val clear = playing && !overlay.shown && !overlay.panel.isOpen && !overlay.reporting && !loading.isShown &&
+            !languageOffer.shown && !nextEpisode.shown
+        card.follow(currentFilm().first.brazilianRating, playing, clear, playback.cues?.placed.orEmpty(), playback.appearance)
     }
 
     /** The skip the phones' remotes know of, by its label. */
@@ -712,7 +724,10 @@ open class ViewingActivity : Activity() {
         loading.above = overlay::focusTop
         loading.below = overlay::focusBar
         // Subtitles keep clear of the bars while they show.
-        overlay.onShown = { titleView?.let(::placeCues) }
+        overlay.onShown = { shown ->
+            if (shown) ageRating?.leave()
+            titleView?.let(::placeCues)
+        }
         // The line on screen is not of the point she is going to, and the frame and its time cover it.
         overlay.onPreview = { on -> titleView?.subtitleView?.visibility = if (on) View.INVISIBLE else View.VISIBLE }
         overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> titleView?.let(::placeCues) }
@@ -725,6 +740,7 @@ open class ViewingActivity : Activity() {
         }
         layout.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         loading.onHidden = { if (overlay.shown) overlay.settleFocus() }
+        if (television) ageRating = AgeRatingCard(this).also { it.attach(layout) }
         skip = SkipButton(this, television) { target -> seekTo(target.toInt()) }
         skip.attach(layout)
         languageOffer = LanguageOffer(this, television, ::acceptLanguage, ::declineLanguage)
@@ -763,6 +779,7 @@ open class ViewingActivity : Activity() {
                 if (ended) return
                 refreshControls()
                 followMarkers()
+                followRating()
                 loadingStep()
                 loading.estimate()
                 replay?.let(::followReplay)
@@ -2363,8 +2380,10 @@ open class ViewingActivity : Activity() {
         episode = item?.let {
             EpisodePlayback(JSONObject(session.toString()).put("film", id).put("episode", it))
         }
+        ageRating?.opens(playedTitle(id))
         val captions = media?.askedCaption
         media = TitlePlayback(plan).also { playback ->
+            playback.captioned = { ageRating?.keepOff(it, playback.appearance) }
             playback.volume = volumeOf(chooser, id)
             store.appearance(chooser)?.let { playback.appearance = it }
             captions?.let(playback::askCaptions)
@@ -3348,7 +3367,10 @@ open class ViewingActivity : Activity() {
         languageSearch = LanguageSearch(
             automatic = onWifi(),
             round = { cancel, done -> languageRound(source, wanted, cancel, done) },
-            show = { languageOffer.show(it, wanted) },
+            show = {
+                if (it != null) ageRating?.leave()
+                languageOffer.show(it, wanted)
+            },
             close = ::closeTorrents,
             timers = raceTimers,
         ).also { it.start() }
