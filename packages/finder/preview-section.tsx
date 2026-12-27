@@ -34,6 +34,8 @@ import type { FocusGuide, ScrollNode, ViewNode } from './native-refs'
 import { ReadingRow, SectionTitle } from './page-parts'
 import { PREVIEW, type PreviewWords } from './preview-words'
 import { Dialog, DialogContent } from './ui/dialog'
+import { pageFrame } from './page-frame'
+import { PageSeen } from './page-seen'
 import { Skeleton } from './ui/skeleton'
 import { PageFrameContext } from './use-landing'
 import { useNearEnd } from './use-near-end'
@@ -161,6 +163,8 @@ export function PreviewSection<T extends readonly unknown[]>({
   )
   const [remote, setRemote] = useState(false)
   const [open, setOpen] = useState(false)
+  // Under the page a card of the sheet opened, the sheet waits closed.
+  const seen = use(PageSeen)
   if (list?.length === 0) return null
   if (failed && words.failed === undefined) return null
   return (
@@ -194,6 +198,7 @@ export function PreviewSection<T extends readonly unknown[]>({
             card={card}
             television={television}
             start={start}
+            near={near}
             lands={remote}
           >
             {children(list)}
@@ -226,7 +231,7 @@ export function PreviewSection<T extends readonly unknown[]>({
       {list && sheet && (
         <PreviewSheet
           title={words.title}
-          open={open}
+          open={open && seen}
           close={() => setOpen(false)}
           television={television}
         >
@@ -265,17 +270,28 @@ export const PreviewSheet = ({
             <Text className={label}>{PREVIEW.close}</Text>
           </Choice>
         </View>
-        <ScrollView
-          className="shrink"
-          contentContainerClassName="gap-3 px-5 pb-5"
-          keyboardShouldPersistTaps="handled"
-        >
-          {children}
-        </ScrollView>
+        <SheetScroll>{children}</SheetScroll>
       </PageFrameContext>
     </DialogContent>
   </Dialog>
 )
+
+/** The sheet's own scroll, for what in it is drawn as she comes near. */
+function SheetScroll({ children }: { children: ReactNode }) {
+  const [frame] = useState(pageFrame)
+  return (
+    <ScrollView
+      ref={(node) => frame.attach(node)}
+      onScroll={frame.scrolled}
+      scrollEventThrottle={64}
+      className="shrink"
+      contentContainerClassName="gap-3 px-5 pb-5"
+      keyboardShouldPersistTaps="handled"
+    >
+      <PageFrameContext value={frame}>{children}</PageFrameContext>
+    </ScrollView>
+  )
+}
 
 /** The room of "Ver tudo" before it is there, as a quiet `Choice` takes it:
  * the title breaks in the same place before the list and after. */
@@ -292,12 +308,15 @@ function Rail({
   card,
   television,
   start,
+  near,
   lands,
   children,
 }: {
   card: CardSize
   television: boolean
   start: number
+  /** The section is near the screen: before that, no card is drawn. */
+  near: boolean
   lands: boolean
   children: readonly ReactNode[]
 }) {
@@ -350,7 +369,7 @@ function Rail({
               size: card,
               television,
               lands: lands && at === start,
-              drawn: at >= drawn.from && at <= drawn.to,
+              drawn: near && at >= drawn.from && at <= drawn.to,
               spot: at === start ? spot : undefined,
               testID: `preview-card-${at}`,
             }}

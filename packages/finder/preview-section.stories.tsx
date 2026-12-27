@@ -203,9 +203,9 @@ const oncePerPage = async ({ canvas, userEvent }: Play) => {
   canvas.getByText(LAST).scrollIntoView()
   await canvas.findByLabelText('Lugar 1')
   await userEvent.click(canvas.getByText('Outra aba'))
-  await settles(() => check(!canvas.queryByText('Lugar 1'), 'It stays'))
+  await settles(() => check(!canvas.queryByLabelText('Lugar 1'), 'It stays'))
   await userEvent.click(canvas.getByText('Outra aba'))
-  await settles(() => check(!!canvas.queryByText('Lugar 1'), 'It waits'))
+  await settles(() => check(!!canvas.queryByLabelText('Lugar 1'), 'It waits'))
   check(asked === 1, `Asked ${asked} times`)
 }
 

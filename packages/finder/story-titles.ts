@@ -14,6 +14,7 @@ import { FILMS } from './story-films'
 import { MANY_TITLES } from './story-other-titles'
 import { MANY_VIDEOS } from './story-other-videos'
 import { MANY_RELEASES } from './story-releases'
+import { SAGAS_OF_FAROL } from './story-sagas'
 import { STUDIO_LOGOS } from './story-studios'
 import type { TitlePage, TitleWriteupView } from './title-page'
 import { REASONS, type ReasonLine } from './title-reasons'
@@ -192,7 +193,7 @@ export const FILM_PAGE: TitlePage = {
       { id: 'Q9000012', name: 'Otávio Reis', character: 'Seu Dito' },
       { name: 'Joana Lessa', character: 'Cida' },
     ],
-    related: [{ heading: 'Série: Trilogia da Maré', films: [...related] }],
+    sagas: SAGAS_OF_FAROL,
     prizes: [
       { id: 'Q9000902', name: 'Kikito de melhor filme', kind: 'win' },
       { id: 'Q179808', name: 'Palma de Ouro', kind: 'nomination' },

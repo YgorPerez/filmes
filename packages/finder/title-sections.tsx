@@ -19,7 +19,7 @@ import {
   useState,
 } from 'react'
 import { cn } from './cn'
-import { Linking, ScrollView, Text, View } from 'react-native'
+import { Linking, Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import type { Facet } from './facet-page.ts'
 import { Credits } from './credits'
@@ -29,7 +29,6 @@ import { FichaPictures } from './ficha-pictures'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
-import { TitleCard as Poster } from './cinema'
 import { READING, ReadingRow, SectionTitle } from './page-parts'
 import { PreviewReads } from './preview-section'
 import { Stars } from './star-scale'
@@ -55,6 +54,7 @@ import {
   type SimilarClient,
 } from './title-similar'
 import { TitleNews, type NewsClient } from './title-news'
+import { TitleSagas } from './title-sagas'
 import { TitleVideos, type OtherVideosClient } from './title-videos'
 import {
   TitleWriteups,
@@ -434,6 +434,10 @@ export function TitleSections({
   )
 }
 
+/** What she says of the title: her Nota, or a Já visto without one. */
+const seenOf = ({ rating, watched }: TitleYou) =>
+  rating ?? (watched ? 'seen' : null)
+
 /** Sobre, in the web's order (#4515): the synopsis, Por que, Onde assistir,
  * the videos, the prizes, the friends, the Resenhas, the Notícias, what it goes
  * with, the Ficha, its dates and names in other countries, and it elsewhere. */
@@ -529,7 +533,12 @@ function AboutPart({
       {news}
       {page && (
         <>
-          <Related page={page} television={television} open={open} />
+          <TitleSagas
+            sagas={page.about.sagas}
+            mark={page.you && seenOf(page.you)}
+            television={television}
+            open={open}
+          />
           <Social page={page} />
           <Ficha
             page={page}
@@ -553,35 +562,6 @@ function AboutPart({
       )}
     </View>
   )
-}
-
-/** Its series or collection, a row of posters each. */
-function Related({
-  page,
-  television,
-  open,
-}: {
-  page: TitlePage
-  television: boolean
-  open: (card: TitleCard) => void
-}) {
-  return page.about.related?.map((group) => (
-    <Section key={group.heading} title={group.heading}>
-      <ScrollView
-        horizontal
-        className="m-[-3px]"
-        contentContainerClassName="gap-3 p-[3px]"
-      >
-        {group.films.map((card) => (
-          <Choice key={card.id} card onPress={() => open(card)}>
-            <View className={television ? 'w-37.5' : 'w-27.5'}>
-              <Poster film={card} />
-            </View>
-          </Choice>
-        ))}
-      </ScrollView>
-    </Section>
-  ))
 }
 
 /** The IMDb, as the web's foot of the page; a phone opens it in its browser,
