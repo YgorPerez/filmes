@@ -82,7 +82,7 @@ type Around = {
 /** What it goes through when it is no TV of the Casa: a Chromecast (#4029).
  * `connect` runs from the tap, before the film stops: false when she gave up,
  * or the words of why it cannot go. */
-type Through = {
+export type Through = {
   connection: BrowserLink
   connect: () => Promise<true | false | string>
 }

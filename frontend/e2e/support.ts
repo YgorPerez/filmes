@@ -693,6 +693,17 @@ export async function snap(
     : page.screenshot({ path, fullPage: true }))
 }
 
+/** Phone and desktop, as the page draws them. */
+export async function snapSizes(page: Page, info: TestInfo, name: string) {
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await snap(page, info, `${name}-${width}`)
+  }
+}
+
 /** The head's ⋯: a sheet's button (#1533). */
 export const sessionMenuButton = (page: Page) =>
   page.locator(

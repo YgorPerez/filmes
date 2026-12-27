@@ -89,7 +89,7 @@ export function SendsToTv({
   const [remote, setRemote] = useState<BrowserLink>()
   const send = useCallback(
     (title: Sent, accepted: Accepted = setRemote) => {
-      const go = () => current.current?.send(title, accepted)
+      const go = () => void current.current?.send(title, accepted)
       // The TV would refuse to play as her (#2611).
       if (accepts) go()
       else setWaiting(() => go)

@@ -229,7 +229,9 @@ export type PhoneFrame =
 export type PhoneReply =
   | { type: 'connected'; tv: string; name: string; accepts?: TvAccepts[] }
   | { type: 'refused'; reason: ClaimRefusal }
-  | { type: 'tvs'; tvs: { id: string; name: string }[] }
+  /** `cast`: the site has a receiver of its own for a Chromecast (#4030). An
+   * older one does not say it. */
+  | { type: 'tvs'; tvs: { id: string; name: string }[]; cast?: boolean }
   | { type: 'title'; answer: TitleAnswer }
   | { type: 'here' }
   | TvScreen

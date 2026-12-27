@@ -1,3 +1,4 @@
+import { CAST_PAGE } from '@filmes/finder/cast-address'
 import { Suspense } from 'react'
 import {
   createFileRoute,
@@ -32,8 +33,9 @@ export const Route = createFileRoute('/_owner')({
           recusa: undefined,
           conta: undefined,
           voltar:
-            location.pathname === '/tv'
-              ? (loginBack(location.pathname + location.searchStr) ?? '/tv')
+            location.pathname === '/tv' || location.pathname === CAST_PAGE
+              ? (loginBack(location.pathname + location.searchStr) ??
+                loginBack(location.pathname))
               : (loginBack(location.pathname) ??
                 loginBack(location.pathname + location.searchStr + '#tvs') ??
                 loginBack(location.pathname + '#membros')),

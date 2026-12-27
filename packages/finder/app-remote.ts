@@ -2,7 +2,7 @@
 // native socket.
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import { AppState, DeviceEventEmitter } from 'react-native'
-import { device, openWeb } from './app-device'
+import { device, openChrome, openWeb } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { type SentTitle } from './live'
 import { playerToTv, type PlayerAsks } from './player-to-tv'
@@ -109,6 +109,7 @@ export function usePlayerToTv(openRemote: () => void) {
       tell: send('hand'),
       accepted: () => accepted(),
       guide: () => openWeb(TV_GUIDE_PATH),
+      chrome: openChrome,
       hidden: () => AppState.currentState === 'background',
     })
     const frames = DeviceEventEmitter.addListener(
