@@ -477,7 +477,8 @@ test('the personal week lets the viewer opt into all shows', async ({
 
 test('removing a list-only show in the sheet updates Acompanho in place', async ({
   page,
-}) => {
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
   await addOwner('Mila', 'mila@example.org')
   await loginAs(page, 'mila@example.org')
   await page.goto('/lancamentos?vista=semana&data=2026-11-16&todas=sim')
