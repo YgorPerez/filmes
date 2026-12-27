@@ -1,7 +1,17 @@
+// Runs the Kotlin test classes in several JVMs at once (#4259). CI passes it
+// to Gradle with `--init-script`. It is not in the module's `build.gradle`
+// because the runtime version hashes that folder (`fingerprint.config.cjs`):
+// a change there cuts the installed APKs off from the JavaScript updates.
+//
+// One core stays free for Gradle. The flags keep the JVMs off each other's
+// cores: with the defaults, each one's collector and optimizing compiler take
+// every core, and three JVMs were little faster than one (158 to 217 s of tests,
+// against 91 s with the flags). The code cache of the first compiler alone is
+// 48 MB, which Robolectric fills, and then the JVM stops compiling.
 allprojects {
     tasks.withType(Test).configureEach {
-        maxParallelForks = System.getenv('P_FORKS') as int
-        if (System.getenv('P_HEAP')) maxHeapSize = System.getenv('P_HEAP')
-        if (System.getenv('P_ARGS')) jvmArgs(System.getenv('P_ARGS').split(' ') as List)
+        maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors() - 1)
+        maxHeapSize = '2g'
+        jvmArgs '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-XX:ReservedCodeCacheSize=256m'
     }
 }
