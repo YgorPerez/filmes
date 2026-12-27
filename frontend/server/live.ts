@@ -1,9 +1,12 @@
 import { finderQrUrl } from '@filmes/finder/finder-qr'
 import { LIVE_CLOSE, type TvAccepts, type TvScreen } from '@filmes/finder/live'
+import { PAGE_PROFILE } from '@filmes/finder/web-profile'
 import { randomUUID } from 'node:crypto'
 import { defineWebSocketHandler } from 'nitro'
 import { serverFetch } from 'nitro/app'
+import { renderSVG } from 'uqr'
 import { attemptLimit } from '#/platform/attempt-limit'
+import { serverEnv } from '#/platform/server-env'
 import { onAccessChange } from './access-changes'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
 import { panelAsk, panelFrame, skipOffer, tooLong, words } from './panel-frames'
@@ -21,6 +24,9 @@ import {
 // Since then the TV connects with `open` while Finder is on its screen, and a
 // phone it remembers takes the control with no approval. A browser signed in
 // to the site is one more of those phones (#3040), with an id of its login.
+// The page of a TV's own browser (#4024) is a TV that says `open` too. Its
+// socket sets no header, so its cookie goes with its origin to the app, which
+// decides if they count (`platform/web-tv.ts`), and only for that `open`.
 
 type Peer = {
   id: string
@@ -48,6 +54,8 @@ type LiveTv = {
     remotes: readonly SavedRemote[]
     /** The last list the TV was told. */
     told?: string
+    /** The page of a TV's browser (#4024). */
+    page: boolean
     /** Where it said it is, for the phones that connect later. */
     screen?: TvScreen
     /** Its reads and writes run one at a time: a late read must not undo a
@@ -75,13 +83,16 @@ type LiveRemote = {
   /** The last list of TVs it was told. */
   told?: readonly { id: string; name: string }[]
 }
+type Report = { state: Frame; at: number }
 type Controller = {
   peer: Peer
   tv: LiveTv
   person: string
   approved: boolean
   active: number
-  nonce?: string
+  /** One for each report it was told, with what the report said. Each is good
+   * once, and the first command the TV gets spends those of everyone. */
+  nonces: Map<unknown, Report>
   /** The phone's or the browser's id, on a TV that remembers it. */
   remote?: string
 }
@@ -200,7 +211,13 @@ async function browserOf(peer: Peer, household: string, person: string) {
   if (!origin || !cookie) return
   const result = await serverFetch('/api/tv/controle', {
     method: 'POST',
-    headers: { origin, cookie, 'content-type': 'application/json' },
+    headers: {
+      origin,
+      cookie,
+      'content-type': 'application/json',
+      // A socket has no page to say whose it is: the frame says it.
+      [PAGE_PROFILE]: person,
+    },
     body: JSON.stringify({ household, person }),
   })
   if (answered(result)) return ((await result.json()) as { id: string }).id
@@ -216,6 +233,10 @@ async function remoteId(peer: Peer, household: string, person: string) {
   if (!grant || grant.target || grant.household !== household) return
   return grant.profiles.some((p) => p.person === person) ? grant.id : undefined
 }
+
+/** A report, or a command on it, is dropped once older than this. */
+const REPORT_MS = 10_000
+const recent = (at: number) => Date.now() - at < REPORT_MS
 
 async function current(c: Controller) {
   if (c.remote !== undefined) return remembered(c)
@@ -234,9 +255,12 @@ async function current(c: Controller) {
 const watches = ({ tv, person }: Controller) =>
   tv.app?.accepts?.includes('here') && { mine: tv.attendees.includes(person) }
 function report(c: Controller) {
-  if (!c.approved || !c.tv.state || Date.now() - c.tv.reported > 10_000) return
-  c.nonce = randomUUID()
-  send(c.peer, { ...c.tv.state, ...watches(c), nonce: c.nonce })
+  const { state, reported: at } = c.tv
+  if (!c.approved || !state || !recent(at)) return
+  for (const [old, told] of c.nonces) if (!recent(told.at)) c.nonces.delete(old)
+  const nonce = randomUUID()
+  c.nonces.set(nonce, { state, at })
+  send(c.peer, { ...state, ...watches(c), nonce })
 }
 
 async function decide(tv: LiveTv, m: Frame) {
@@ -371,9 +395,6 @@ async function publish(tv: LiveTv, m: Frame) {
     if (!tv.state) return reject(tv.peer)
     tv.reported = Date.now()
   }
-  const { controllers } = tv
-  // Spend the previous sample before yielding for the fresh membership checks.
-  for (const c of controllers.values()) c.nonce = undefined
   await tellControllers(tv, show)
 }
 /** Says something to each controller of the TV that still may hear it. */
@@ -439,19 +460,30 @@ function instruction(m: Frame, state: Frame) {
   return playbackCommand(m, state)
 }
 
-async function deliver(c: Controller, m: Frame, basis: Frame) {
+/** What a report is of. While it is the same, a command on one report is good
+ * on the next: the TV says another every 2.5 s and on each change, and one that
+ * crosses a press must not undo it (#4138). */
+const SAME = ['type', 'generation', 'film', 'episodeId', 'countdown'] as const
+const goesOn = (seen: Frame, state: Frame) =>
+  SAME.every((field) => seen[field] === state[field])
+
+async function deliver(c: Controller, m: Frame, seen: Report) {
   const { tv } = c
   if (!(await active(tv))) return reject(tv.peer)
   if (!(await current(c))) return
-  if (!fresh(tv, basis)) return
-  apply(c, m, basis)
+  // None once another command spent the report.
+  const { state } = tv
+  if (!state || !recent(tv.reported) || !recent(seen.at)) return
+  if (goesOn(seen.state, state)) apply(c, m, seen.state, state)
 }
-function apply(c: Controller, m: Frame, basis: Frame) {
+/** Does what `m` asks on what was `seen`, over the last thing the TV said. */
+function apply(c: Controller, m: Frame, seen: Frame, basis: Frame) {
   const { peer, tv } = c
-  const action = instruction(m, basis)
+  const action = instruction(m, seen)
   if (!action) return c.remote === undefined ? reject(peer) : undefined
   c.active = Date.now()
   tv.state = undefined
+  for (const each of tv.controllers.values()) each.nonces.clear()
   send(tv.peer, {
     ...action,
     ...(m.type === 'start' || m.type === 'replace'
@@ -524,16 +556,12 @@ const answers = new Map<unknown, (tv: LiveTv, m: Frame) => unknown>([
   ['here', (tv, m) => answerTo(tv, m.controller, { type: 'here' })],
 ])
 
-const matches = (c: Controller, m: Frame) =>
-  Boolean(c.nonce) && c.nonce === m.nonce
-const fresh = (tv: LiveTv, basis: Frame) =>
-  tv.state === basis && Date.now() - tv.reported < 10000
 function command(c: Controller, m: Frame) {
   if (!c.approved) return reject(c.peer)
-  if (!matches(c, m)) return
-  c.nonce = undefined
-  const { state } = c.tv
-  if (state) return deliver(c, m, state)
+  const seen = c.nonces.get(m.nonce)
+  if (!seen) return
+  c.nonces.delete(m.nonce)
+  return deliver(c, m, seen)
 }
 
 function validAttendees(people: unknown): people is string[] {
@@ -544,10 +572,11 @@ function validAttendees(people: unknown): people is string[] {
   )
 }
 
-/** One connection per TV: the newer one stands. */
+/** One connection per TV: the newer one stands. A page hears that it was
+ * taken: open in two tabs, each would come back over the other. */
 function replaceTv(id: string) {
   const old = [...hosts.values()].find((tv) => tv.id === id)
-  if (old) reject(old.peer)
+  if (old) reject(old.peer, old.app?.page ? LIVE_CLOSE.taken : undefined)
 }
 
 async function host(peer: Peer, household: string, attendees: unknown) {
@@ -569,7 +598,14 @@ async function host(peer: Peer, household: string, attendees: unknown) {
 async function ask(peer: Peer, tv: LiveTv, person: string) {
   if (!(await active(tv))) return reject(peer)
   if (tv.controllers.size >= 12) return reject(peer)
-  const controller = { peer, tv, person, approved: false, active: Date.now() }
+  const controller = {
+    peer,
+    tv,
+    person,
+    approved: false,
+    active: Date.now(),
+    nonces: new Map<unknown, Report>(),
+  }
   tv.controllers.set(peer.id, controller)
   controls.set(peer.id, controller)
   send(peer, { type: 'waiting', controller: peer.id })
@@ -594,12 +630,25 @@ function changeRemotes(tv: LiveTv, change: object) {
   app.work = result.catch(() => {})
   return result
 }
+/** What proves a TV that says `open`: its bearer, or what the browser sent
+ * with the handshake of its page. Nothing else on this socket reads that
+ * cookie: the site of the same computer has it too. */
+function tvAccess({
+  request: { headers },
+}: Peer): Record<string, string> | undefined {
+  const authorization = headers.get('authorization')
+  if (authorization) return { authorization }
+  const origin = headers.get('origin')
+  const cookie = headers.get('cookie')
+  if (origin && cookie) return { origin, cookie, 'x-finder-device': 'web-tv' }
+}
+const isPage = ({ request }: Peer) => !request.headers.has('authorization')
 async function savedRemotes(peer: Peer, change: object) {
-  const authorization = peer.request.headers.get('authorization')
-  if (!authorization) return
+  const access = tvAccess(peer)
+  if (!access) return
   const result = await serverFetch('/api/tv/controles', {
     method: 'POST',
-    headers: { authorization, 'content-type': 'application/json' },
+    headers: { ...access, 'content-type': 'application/json' },
     body: JSON.stringify(change),
   })
   if (answered(result)) return (await result.json()) as TvRemotes
@@ -628,7 +677,7 @@ function endViewing(tv: LiveTv) {
   tv.state = undefined
   tv.loading = undefined
   for (const c of tv.controllers.values()) {
-    c.nonce = undefined
+    c.nonces.clear()
     send(c.peer, { type: 'idle' })
   }
 }
@@ -661,6 +710,7 @@ async function openTv(peer: Peer, household: string, accepts: unknown) {
   const app: NonNullable<LiveTv['app']> = {
     name: tvName(saved),
     accepts: tvAccepts(accepts),
+    page: isPage(peer),
     remotes,
     work: Promise.resolve(),
   }
@@ -700,10 +750,13 @@ function forget(tv: LiveTv, remote: string) {
 function invite(tv: LiveTv) {
   const code = codes.issue(tv.id, tv.household)
   const origin = process.env.APP_ORIGIN ?? new URL(tv.peer.request.url).origin
+  const url = finderQrUrl({ kind: 'control', code }, origin)
   send(tv.peer, {
     type: 'invite',
     code,
-    url: finderQrUrl({ kind: 'control', code }, origin),
+    url,
+    // The app draws its own.
+    qrSvg: tv.app?.page ? renderSVG(url) : undefined,
     expiresIn: CODE_LIFETIME,
   })
 }
@@ -735,7 +788,9 @@ async function tellTvs(remote: LiveRemote, asked = false) {
 }
 function sayTvs(remote: LiveRemote, tvs: NonNullable<LiveRemote['told']>) {
   remote.told = tvs
-  send(remote.peer, { type: 'tvs', tvs })
+  // Beside them, that the site casts to a Chromecast (#4030).
+  const cast = serverEnv().FILMES_CAST_RECEIVER ? true : undefined
+  send(remote.peer, { type: 'tvs', tvs, cast })
 }
 async function checkRemote(remote: LiveRemote) {
   const { peer, household, person } = remote
@@ -811,7 +866,15 @@ function attach(remote: LiveRemote, tv: LiveTv) {
   for (const c of tv.controllers.values())
     if (c.remote === id && c.peer !== peer) reject(c.peer, LIVE_CLOSE.taken)
   leaveController(peer)
-  const c = { peer, tv, person, approved: true, active: Date.now(), remote: id }
+  const c = {
+    peer,
+    tv,
+    person,
+    approved: true,
+    active: Date.now(),
+    nonces: new Map<unknown, Report>(),
+    remote: id,
+  }
   tv.controllers.set(peer.id, c)
   controls.set(peer.id, c)
   const { name, accepts } = tv.app ?? {}

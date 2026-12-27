@@ -499,6 +499,36 @@ test('a file whose host lets no page read it starts converted through the Finder
   await expectMoving(video)
 })
 
+test('a seek to just before the stretch the page holds reads the film there (reported failure 568)', async ({
+  page,
+}) => {
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  await loginAsBruno(page)
+  const video = await playFile(page, 'no-cors/dolby-tracks.mkv', {
+    language: 'de',
+    position: 28_000,
+    remux: true,
+    proxied: true,
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  const seek = (time: number) =>
+    video.evaluate((v: HTMLVideoElement, to) => (v.currentTime = to), time)
+  const starts = () =>
+    video.evaluate((v: HTMLVideoElement) =>
+      v.seeking || !v.buffered.length ? undefined : v.buffered.start(0),
+    )
+  // The clip has a keyframe every 2 s: what the page holds begins at one.
+  await seek(20.1)
+  await expect.poll(starts).toBeCloseTo(20, 1)
+  await seek(19.7)
+  await expect.poll(starts).toBeCloseTo(18, 1)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+})
+
 test('the site gives a video only to who is signed in, and none by a token nobody was given (#3619)', async ({
   page,
 }) => {

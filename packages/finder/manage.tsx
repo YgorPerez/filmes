@@ -59,6 +59,7 @@ import { PinSettings } from './settings-screens'
 
 import type { PersonalClient, PersonalPairing } from './personal'
 import { ask } from './question'
+import { TV_GUIDE } from './tv-guide'
 import { useBroughtIn } from './use-landing'
 import { toast } from './toast'
 
@@ -96,6 +97,8 @@ type Props = {
   /** The live status of the Casa's services (#2132). */
   serviceStatus: () => Promise<DeviceStatuses>
   signedOut: (screen: { kind: 'login' }) => void
+  /** Opens the guide to put Finder on a TV (#4021); none on a TV. */
+  tvGuide?: () => void
   exit: () => void
 }
 
@@ -146,6 +149,7 @@ export function Manage({
   exit,
   signedOut,
   television,
+  tvGuide,
 }: Props) {
   const [checkingSession, setCheckingSession] = useState(
     Boolean(personal && (!television || openedProfile)),
@@ -555,6 +559,7 @@ export function Manage({
             search={search}
             television={television}
             save={(cmd) => void change(cmd)}
+            tvGuide={tvGuide}
           />
         ))}
     </>
@@ -599,6 +604,7 @@ function Settings({
   search,
   television,
   save,
+  tvGuide,
 }: {
   data: AdminPage
   id: string
@@ -607,6 +613,7 @@ function Settings({
   search?: Search
   television: boolean
   save: (cmd: Command) => void
+  tvGuide?: () => void
 }) {
   const opens = isDebridTitle(asked) ? 'debrid' : asked
   const [section, setSection] = useState(opens)
@@ -815,6 +822,7 @@ function Settings({
         keys={keys}
         statuses={data.status?.debridKeys ?? []}
         platformKey={data.platformKey}
+        keyRequest={data.keyRequest}
         save={save}
         confirmed={confirmed}
         field={field}
@@ -932,6 +940,9 @@ function Settings({
               />
             )
           },
+        )}
+        {tvGuide && !data.devices.length && (
+          <ListRow title={TV_GUIDE.open} onPress={tvGuide} />
         )}
       </RowGroup>,
     ),

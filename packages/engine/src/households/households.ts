@@ -161,6 +161,18 @@ const ownSettings = Effect.fnUntraced(function* (h: Household) {
 export const visibleSettings = (slug: string, dono: Person) =>
   Effect.tap(visible(slug, dono), ownSettings)
 
+/** As `visibleSettings`, for whether the Casa plays: also in a profile open on
+ * a browser that entered by the Casa's password, where nobody signed in
+ * (#4068). Whoever asks says of which Casa that is. */
+export const visibleToPlay = (slug: string, dono: Person) =>
+  Effect.tap(visible(slug, dono), (h) =>
+    Effect.flatMap(AccountAccess, (access) =>
+      access?.borrowed && access.openedBy === undefined
+        ? Effect.void
+        : ownSettings(h),
+    ),
+  )
+
 export const tvAdministration = Effect.fnUntraced(function* (
   slug: string,
   id: string,
@@ -376,8 +388,13 @@ export const readHouseholdDebrid = Effect.fnUntraced(function* (input: {
 }) {
   const dono = yield* requester
   yield* visibleSettings(input.household, dono)
-  return yield* readAccounts((db) =>
-    debridRows(db, input.household).map(
+  return yield* debridStatuses(input.household)
+})
+
+/** For a caller that already proved its right to the Casa. */
+export const debridStatuses = (household: string) =>
+  readAccounts((db) =>
+    debridRows(db, household).map(
       ({ service, configuredOn, plays }): HouseholdDebridStatus => ({
         service,
         configuredOn,
@@ -385,7 +402,6 @@ export const readHouseholdDebrid = Effect.fnUntraced(function* (input: {
       }),
     ),
   )
-})
 
 /** Refuses a service the Finder does not know and a key no service gives. */
 export const checkDebridKey = Effect.fnUntraced(function* (input: {

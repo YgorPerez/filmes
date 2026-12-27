@@ -33,11 +33,7 @@ import {
   type OnTv,
   type RemoteTitle,
 } from '@filmes/finder/remote-control'
-import {
-  OLDER_TV,
-  panelButtons,
-  type PanelName,
-} from '@filmes/finder/remote-panels'
+import { panelButtons, type PanelName } from '@filmes/finder/remote-panels'
 import { barClock, seekText } from '@filmes/finder/seek-drag'
 import { useAskedPlace } from '@filmes/finder/use-asked-place'
 import type { RemotePanelLink } from '@filmes/finder/use-remote-panel'
@@ -341,7 +337,7 @@ function Panels({
   'playing' | 'playback' | 'panel' | 'title' | 'watchHere'
 >) {
   const [opened, open] = useState<List['icon']>()
-  const { ask, lists } = panelButtons(playing, playback, panel.accepts)
+  const { ask, lists, note } = panelButtons(playing, playback, panel.accepts)
   // Gone once the next episode counts down.
   const list = lists.find(({ icon }) => icon === opened)
   const close = () => open(undefined)
@@ -380,7 +376,7 @@ function Panels({
         open={!!list}
         onClose={close}
         title={list?.label}
-        description={OLDER_TV}
+        description={note}
       >
         <div className="flex flex-col gap-2">
           {list?.options.map(({ label, selected, run }) => (

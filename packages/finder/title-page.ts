@@ -11,6 +11,7 @@ import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
+import { shortDate } from './dates.ts'
 import { FEED_ITEM } from './feed-words.ts'
 import {
   meanStars,
@@ -19,7 +20,9 @@ import {
   starsAmount,
   starsText,
 } from './stars.ts'
+import type { OutsideReviewView, ReviewStep } from './outside-reviews.ts'
 import type { TitleCard } from './title-card.ts'
+import type { HiddenNoticeView, SocialCounts } from './social-views.ts'
 
 /** Someone with a Perfil, as the social sections name her. */
 export type TitlePerson = { readonly handle: string; readonly name: string }
@@ -41,6 +44,38 @@ export type FriendsWatchedView = {
   }[]
   /** Their Notas' average, with 2 or more. */
   readonly average: number | null
+}
+
+/** A public Resenha of the title (#3832), written in the Finder. */
+export type TitleWriteupView = {
+  /** The watch's id and target: what its page and a Curtida name. */
+  readonly id: string
+  readonly target: string
+  readonly person: TitlePerson
+  /** The day she watched it; `null` for "não lembro". */
+  readonly watched: string | null
+  /** From 1 to 10. */
+  readonly rating: number | null
+  readonly rewatched: boolean
+  readonly text: string
+  readonly spoiler: boolean
+  readonly counts: SocialCounts
+  /** Only its author and the admins see an Oculto one. */
+  readonly hidden?: HiddenNoticeView
+}
+
+/** The Resenhas of the title the reader may see. */
+export type TitleWriteupsView = {
+  /** All of them, on every page. */
+  readonly total: number
+  readonly items: readonly TitleWriteupView[]
+  /** Whether she gives Curtidas and comments: only with a Conta. */
+  readonly canReact: boolean
+}
+
+/** A page of them, once she asks for more than the first few. */
+export type TitleWriteupsPage = TitleWriteupsView & {
+  readonly next: string | null
 }
 
 /** The public Listas with the title and who has it among the Favoritos. */
@@ -262,6 +297,12 @@ export type TitlePage = {
   readonly watch?: WatchOffers
   readonly social?: TitleSocial
   readonly friends?: FriendsWatchedView
+  /** The first few of the Finder's Resenhas; absent with none. */
+  readonly writeups?: TitleWriteupsView
+  /** The page has the reviews from Trakt, closed (#3833). */
+  readonly outside?: boolean
+  /** The page has Notícias (#3850), read once she opens it. */
+  readonly news?: true
   readonly you?: TitleYou
 }
 
@@ -422,6 +463,60 @@ export const TITLE_PAGE = {
   friendsAverage: (average: number) =>
     `Média dos amigos: ${meanStarsLabel(average)}`,
   friendSaw: FEED_ITEM.watched,
+  /** What was written of the title in the Finder (#3832). */
+  writeups: {
+    title: 'Resenhas',
+    all: (total: number) => `Ver todas as ${total.toLocaleString('pt-BR')}`,
+    /** After the author's name: when she watched it. */
+    when: ({
+      watched,
+      rewatched,
+    }: Pick<TitleWriteupView, 'watched' | 'rewatched'>) => {
+      const verb = rewatched ? 'reviu' : 'viu'
+      return watched === null
+        ? `${verb} · ${FEED_ITEM.forgot}`
+        : `${verb} em ${shortDate(watched)}`
+    },
+    /** What a screen reader hears of `open` and `whole`. */
+    of: (words: string, name: string) => `${words} de ${name}`,
+    open: 'Abrir a Resenha',
+    /** On one longer than its start. */
+    whole: 'Ler a Resenha inteira',
+    /** What the app's page of its comments is about. */
+    by: (name: string) => `Resenha de ${name}`,
+    profile: (name: string) => `Ver o Perfil de ${name}`,
+  },
+  /** The reviews from Trakt (#3833), which it calls comments. */
+  outside: {
+    title: 'Resenhas do Trakt',
+    /** After the author's name: her rating, if she gave one, and the day. */
+    when: ({ rating, day }: Pick<OutsideReviewView, 'rating' | 'day'>) =>
+      [rating !== null && starsAmount(rating), shortDate(day)]
+        .filter(Boolean)
+        .join(' · '),
+    step: {
+      spoiler: 'Mostrar spoiler',
+      more: 'Ler mais',
+      inline: 'Mostrar spoilers do texto',
+    } satisfies Record<ReviewStep, string>,
+    open: 'Abrir no Trakt',
+    translation: {
+      make: 'Traduzir',
+      making: 'Preparando a tradução…',
+      made: 'Tradução automática',
+      original: 'Mostrar original',
+      again: 'Mostrar tradução',
+      failed: 'A tradução não funcionou.',
+      /** On the phone, where the text goes to that app. */
+      elsewhere: 'Traduzir no Google Tradutor',
+      notOpened: 'Não foi possível abrir o Google Tradutor.',
+    },
+    /** What a screen reader hears of a button of one review. */
+    of: (words: string, author: string) => `${words}: ${author}`,
+    loading: 'Carregando…',
+    none: 'Ninguém escreveu sobre este título no Trakt.',
+    failed: 'As resenhas do Trakt não abriram.',
+  },
   spoiler: 'Tem spoiler',
   cast: 'Elenco',
   ficha: 'Ficha técnica',

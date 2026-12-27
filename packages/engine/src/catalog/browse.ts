@@ -23,7 +23,6 @@ import { genreFilms, passing } from './tag-films.ts'
 import {
   companyTitles,
   filmsClause,
-  orCredited,
   studioOf,
   tmdbNumberOf,
 } from './tmdb-credits.ts'
@@ -42,6 +41,8 @@ import {
   type TagMatch,
 } from '../recommendation/preferences.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { nameTitles } from './film-page.ts'
 import { similarList } from '../recommendation/similar-titles.ts'
 import { titleKindOf, titleKindSql, type TitleKindMark } from './title-kind.ts'
 import {
@@ -1138,8 +1139,8 @@ const peopleOf = (q: string | undefined) =>
     return { people: yield* browsePeople(q) }
   })
 
-/** The clause of the page the titles are of, by the rule of its filter; a
- * studio's page has TMDB's credits too (#3819), which no filter reads. */
+/** The clause of the page the titles are of: its filter's, so both have the
+ * same titles (#4128). */
 const withinClauses = (within: BrowseWithin | undefined) =>
   Effect.gen(function* () {
     if (within === undefined) return []
@@ -1150,12 +1151,7 @@ const withinClauses = (within: BrowseWithin | undefined) =>
       return [filmsClause((yield* companyTitles(tmdbId)).films)]
     const include = { [FACET_FIELD[within.kind]]: [id] }
     return yield* (yield* Sqlite).read((db) =>
-      Effect.gen(function* () {
-        const { clauses } = yield* listFilterClauses(db, { include })
-        return within.kind === 'studio'
-          ? yield* orCredited(db, id, clauses)
-          : clauses
-      }),
+      Effect.map(listFilterClauses(db, { include }), ({ clauses }) => clauses),
     )
   })
 
@@ -1186,16 +1182,45 @@ const titlesOfStudios = ({ include, exclude }: ListFilters) =>
     return titles
   })
 
+/** The most people one request names: each may ask TMDB for her titles. */
+const MAX_PEOPLE = 20
+
+/** The titles on the page of each person the filters name (#4134). */
+const titlesOfPeople = ({ include, exclude }: ListFilters) =>
+  Effect.gen(function* () {
+    const asked = new Set([
+      ...(include?.people ?? []),
+      ...(exclude?.people ?? []),
+    ])
+    if (asked.size > MAX_PEOPLE)
+      return yield* engineError(
+        'invalid_usage',
+        `no máximo ${MAX_PEOPLE} pessoas por pedido`,
+      )
+    const titles = yield* Effect.forEach(
+      asked,
+      (id) => Effect.map(nameTitles(id), (films) => [id, films] as const),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    )
+    return new Map(titles)
+  })
+
 /** The WHERE of the request's filters, with its parameters, and the
- * services part, which no WHERE can hold. */
-const whereOf = (request: BrowseRequest, person: string | null) =>
+ * services part, which no WHERE can hold. The count of a Sessão (`candidates`)
+ * reads the people as the Sessão does (#4227), not by their pages. */
+const whereOf = (request: BrowseCountRequest, person: string | null) =>
   Effect.gen(function* () {
     const filters = listFiltersOf(request)
     const studioTitles = yield* titlesOfStudios(filters)
+    const forSession = request.candidates === true
+    const personTitles = forSession
+      ? new Map<string, string[]>()
+      : yield* titlesOfPeople(filters)
     const lists = yield* (yield* Sqlite).read((db) =>
       listFilterClauses(db, filters, {
+        personTitles,
         ...(request.awardStatus && { awardStatus: request.awardStatus }),
-        kind: holdsShows(filters) ? 'show' : 'film',
+        kind: !forSession && holdsShows(filters) ? 'show' : 'film',
         studioTitles,
       }),
     )

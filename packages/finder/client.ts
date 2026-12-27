@@ -11,10 +11,12 @@ import {
 import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
+import type { OutsideReviewView } from './outside-reviews.ts'
 import type { OtherVideo } from './other-videos.ts'
 import type { ForeignRelease } from './release-dates.ts'
 import type { OtherTitle } from './other-titles.ts'
 import type { TitleCard } from './title-card.ts'
+import type { NewsHeadline } from './news-headlines.ts'
 import type { CrewSection } from './full-crew.ts'
 import type {
   SimilarThemeRow,
@@ -1333,6 +1335,24 @@ export function finderClient(request: Request) {
         titles?: TitleCard[]
       }
       return titles
+    },
+    /** The reviews from Trakt (#3833), read when she opens the section. */
+    async outsideReviews(person: string, film: string) {
+      const body = { person, film, part: 'outside' }
+      const { reviews } = (await request('titulo', body)) as {
+        reviews?: OutsideReviewView[]
+      }
+      if (!reviews) throw new Error('Invalid reviews response')
+      return reviews
+    },
+    /** A film's Notícias (#3850), once she opens them. A server from before
+     * them answers with the page, which has none. */
+    async titleNews(person: string, film: string) {
+      const body = { person, film, part: 'news' }
+      const { news = [] } = (await request('titulo', body)) as {
+        news?: readonly NewsHeadline[]
+      }
+      return news
     },
     /** Everyone who worked on it (#3814), read once she opens the list:
      * under `titulo`, as the Parecidos. */

@@ -113,6 +113,7 @@ const HERE = [
   'frontend/scripts/vps.ts',
   'frontend/scripts/db-publish.ts',
   'frontend/scripts/db-pull.ts',
+  'frontend/scripts/catalog-store.ts',
   'frontend/scripts/cloudflare.ts',
   'frontend/vite.config.ts',
   'packages/finder/app.config.ts',

@@ -280,6 +280,26 @@ void test('what a page that could not load this left is told as any other error,
   assert.deepEqual(waiting(), [])
 })
 
+void test('a request given up by a page on its way out is none on the next one, and its other errors are', async () => {
+  const { flush, state, waiting } = device()
+  const left = (error: Error, leaving: boolean) => ({
+    ...waitingOf({ operation: 'page', error }, [], 'V1', { who: 'lia' }),
+    raw: rawOf(error),
+    leaving,
+  })
+  const lost = at(OURS, new TypeError('Failed to fetch'))
+  saveWaiting([left(lost, true), left(at(OURS), true)])
+  await flush()
+  saveWaiting([left(lost, false)])
+  await flush()
+  assert.deepEqual(
+    state.took.map(({ report }) => report.code),
+    ['type_error', 'network_error'],
+  )
+  assert.doesNotMatch(JSON.stringify(state.took), /leaving/)
+  assert.deepEqual(waiting(), [])
+})
+
 void test('nothing is said while a file of her own is on the player', async () => {
   const { send, state, flush } = device()
   const stop = receiveFailures({ leaves: async () => true, send })

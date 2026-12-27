@@ -25,7 +25,7 @@ import {
   type RemoteTitle,
 } from './remote-control'
 import { RemotePanel } from './remote-panel'
-import { OLDER_TV, panelButtons, type PanelName } from './remote-panels'
+import { panelButtons, type PanelName } from './remote-panels'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'
@@ -304,7 +304,7 @@ function Panels({
   beside: boolean
 }) {
   const [opened, open] = useState<List['icon']>()
-  const { ask, lists } = panelButtons(playing, playback, panel.accepts)
+  const { ask, lists, note } = panelButtons(playing, playback, panel.accepts)
   const here = watchHere(playing, panel.accepts)
   // Gone once the next episode counts down.
   const list = lists.find(({ icon }) => icon === opened)
@@ -338,21 +338,29 @@ function Panels({
       />
       <Dialog open={!!list} onOpenChange={(next) => next || close()}>
         <DialogContent side={beside ? 'center' : 'bottom'}>
-          {list && <Choices list={list} close={close} />}
+          {list && <Choices list={list} note={note} close={close} />}
         </DialogContent>
       </Dialog>
     </View>
   )
 }
 
-function Choices({ list, close }: { list: List; close: () => void }) {
+function Choices({
+  list,
+  note,
+  close,
+}: {
+  list: List
+  note?: string
+  close: () => void
+}) {
   return (
     <ScrollView
       className="grow-0"
       contentContainerClassName="gap-group p-gutter"
     >
       <Text variant="h2">{list.label}</Text>
-      <Text className="text-fg-2">{OLDER_TV}</Text>
+      {note !== undefined && <Text className="text-fg-2">{note}</Text>}
       {list.options.map(({ label, selected, run }) => (
         <Button
           key={label}

@@ -756,6 +756,7 @@ const HOUSEHOLD_HEADS = new Set([
   'household-collections',
   'household-offers',
   'notifications',
+  'release-notices',
 ])
 const SOCIAL_HEADS = new Set([
   'diary',

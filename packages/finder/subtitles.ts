@@ -153,25 +153,31 @@ export type SubtitleSection = {
   entries: { value: string; label: string; note: string }[]
 }
 
-const LANGUAGE_NAMES = new Intl.DisplayNames(['pt-BR'], { type: 'language' })
+const NAMES = new Map<string, Intl.DisplayNames>()
+/** The names of the languages in `locale`, made when first asked for: the page
+ * of a TV loads this file on browsers from before `Intl.DisplayNames`. */
+function namesIn(locale: string) {
+  const known =
+    NAMES.get(locale) ?? new Intl.DisplayNames([locale], { type: 'language' })
+  NAMES.set(locale, known)
+  return known
+}
 
 /** A language code by its name in Portuguese: `Inglês`. */
 export function languageName(code: string) {
   try {
-    const name = LANGUAGE_NAMES.of(code) ?? code
+    const name = namesIn('pt-BR').of(code) ?? code
     return name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1)
   } catch {
     return code
   }
 }
 
-const ENGLISH_NAMES = new Intl.DisplayNames(['en'], { type: 'language' })
-
 /** A note without a part that only names the language ("embutida ·
  * Português" under Português): the heading already says it. */
 function withoutLanguage(note: string, code: string) {
   if (!code) return note
-  const names = [languageName(code), ENGLISH_NAMES.of(code), code].map((n) =>
+  const names = [languageName(code), namesIn('en').of(code), code].map((n) =>
     n?.toLocaleLowerCase('pt-BR'),
   )
   return note
