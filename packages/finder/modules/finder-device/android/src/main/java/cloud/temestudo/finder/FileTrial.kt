@@ -50,7 +50,7 @@ internal class FileTrial(
     private val player: ExoPlayer = ExoPlayer.Builder(context) { _, _, _, _, _ ->
         arrayOf<Renderer>(Waiting(C.TRACK_TYPE_VIDEO, pictures(context)), Waiting(C.TRACK_TYPE_AUDIO))
     }.setLoadControl(DefaultLoadControl.Builder()
-        .setBufferDurationsMs(HELD_MS, HELD_MS, READY_MS, READY_MS)
+        .setBufferDurationsMs(HELD_MS, HELD_MS, SWITCH_BUFFER_MS, SWITCH_BUFFER_MS)
         // The film in play holds most of the memory.
         .setTargetBufferBytes(HELD_BYTES).setPrioritizeTimeOverSizeThresholds(false).build())
         .setMediaSourceFactory((if (file != null) DefaultMediaSourceFactory(file) else DefaultMediaSourceFactory(context))
@@ -198,11 +198,6 @@ internal class FileTrial(
 
     private companion object {
         const val HELD_MS = 8_000
-        /**
-         * What it holds before it is ready. The player that takes over opens the host again, and plays this meanwhile: with
-         * a second alone its first picture stood still until the host answered (#3916).
-         */
-        const val READY_MS = 4_000
         const val HELD_BYTES = 16 * 1024 * 1024
         /** What a read may take beyond the first, before the film gets to where it goes. */
         const val LEAD_MS = 1_000L
