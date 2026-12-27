@@ -689,6 +689,7 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
     'Onde começam e terminam as aberturas e os encerramentos dos animes.',
   IntroDB:
     'Onde começam o resumo, a abertura e os créditos de cada episódio, para os botões de pular.',
+  SkipTheFiller: 'Quais episódios de anime são canônicos, mistos ou fillers.',
   AniBridge:
     'Qual episódio do Finder é cada episódio de um anime no AniList, no MyAnimeList e no AniDB.',
   'Fribb/anime-lists':

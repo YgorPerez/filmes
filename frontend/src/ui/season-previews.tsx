@@ -22,6 +22,8 @@ import { createReading } from './season-reading'
 import { SeasonSelectors } from './season-selectors'
 
 export type Preview = {
+  episodeKind?: 'canon' | 'mixed' | 'filler'
+  skipFiller?: boolean
   hidden?: boolean
   reveal?: () => Promise<Preview | undefined>
   episode: string

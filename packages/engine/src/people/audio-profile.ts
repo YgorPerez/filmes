@@ -55,6 +55,7 @@ function isPosition(value: unknown): value is SubtitlePosition {
 /** A Pessoa's playback preferences across devices. */
 export interface PlaybackProfile {
   readonly theme?: ThemePreference
+  readonly skipFiller?: readonly string[]
   readonly animeVoices?: Readonly<Record<string, string>>
   readonly animeAudio?: 'dubbed' | 'subtitled' | 'default'
   readonly preferredAudioLanguage: AudioLanguage | 'original'
@@ -211,6 +212,15 @@ const checkToggles = (
   }
 }
 
+function validFillerShows(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (id: unknown) => typeof id === 'string' && /^tt\d{5,12}$/.test(id),
+    )
+  )
+}
+
 function validVoices(
   value: unknown,
 ): value is Readonly<Record<string, string>> {
@@ -253,7 +263,10 @@ export const checkPlaybackProfile = (
   const {
     animeAudio = previous.animeAudio,
     animeVoices = previous.animeVoices,
+    skipFiller = previous.skipFiller,
   } = profile
+  if (skipFiller !== undefined && !validFillerShows(skipFiller))
+    return 'série para pular fillers inválida'
   if (animeVoices !== undefined && !validVoices(animeVoices))
     return 'voz do anime inválida'
   if (
@@ -287,6 +300,7 @@ export const checkPlaybackProfile = (
     ...(theme && { theme }),
     ...(animeAudio && { animeAudio }),
     ...(animeVoices && { animeVoices }),
+    ...(skipFiller && { skipFiller }),
     ...toggles,
     subtitlesOnlyWhenAudioDiffers: profile['subtitlesOnlyWhenAudioDiffers'],
     subtitleSize: profile['subtitleSize'],
