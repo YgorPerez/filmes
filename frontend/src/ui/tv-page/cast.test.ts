@@ -91,9 +91,16 @@ function chromecast(
     const said = JSON.parse(body as string) as Body
     asked.push([action, said])
     const answer = (await answers[action]?.(said)) ?? 403
-    return typeof answer === 'number'
-      ? Response.json({ error: 'unauthorized' }, { status: answer })
-      : Response.json(answer)
+    if (typeof answer !== 'number') return Response.json(answer)
+    const refusal: Record<number, string> = {
+      404: 'no_source',
+      409: 'preparing',
+      451: 'file_restricted',
+    }
+    return Response.json(
+      { error: refusal[answer] ?? 'unauthorized' },
+      { status: answer },
+    )
   }
   const video = {
     url: '',
@@ -1073,4 +1080,106 @@ test('the site hears which title did not open, and why, and sends it again (#417
   expect(remoteNow(link.state().screen, link.state().frame).failed).toBe(
     undefined,
   )
+})
+
+test('a restriction follows only that file across lists within the current grant', async () => {
+  const listing = (body: Body) => {
+    const ids = body.manual ? ['b', 'd', 'c'] : ['a', 'b', 'c']
+    return {
+      ...listed(body),
+      fileId: ids[Number(body.from)],
+      sourceDetails: ids.map((fileId, i) => ({
+        ...files[1],
+        fileId,
+        next: i + 1,
+      })),
+    }
+  }
+  const { on, last, of } = chromecast({
+    resolver: (body) => (body.expectedFile === 'b' ? 451 : listing(body)),
+  })
+  on.hears(title)
+  await settle()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    on.hears({ ...last('state'), type: 'source', value: 2 })
+    await settle()
+    expect(last('state')).toMatchObject({
+      source: 1,
+      sources: [1, 3],
+      pick: expect.stringContaining('bloqueou'),
+    })
+  }
+  expect(of('resolver')).toHaveLength(2)
+  expect(of('desfecho')).toContainEqual({ trouble: 'source', status: 451 })
+  await vi.advanceTimersByTimeAsync(2500)
+  on.hears({ ...last('state'), type: 'source', value: 3 })
+  await settle()
+  expect(last('state')).toMatchObject({ source: 3, sources: [2, 3] })
+  on.hears({ ...title, code: 'another' })
+  await settle()
+  expect(last('state')).toMatchObject({ source: 1, sources: [1, 2, 3] })
+})
+
+test('a missing file keeps the picture without waiting or excluding a later pick', async () => {
+  const { on, last, of } = chromecast({
+    resolver: (body) => (body.manual ? 404 : listed(body)),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(last('state')).toMatchObject({
+    source: 1,
+    sources: [1, 2],
+    pick: expect.stringContaining('não está disponível'),
+  })
+  expect(of('resolver')).toHaveLength(2)
+})
+
+test('the receiver waits for the selected file, then keeps the pause and place', async () => {
+  let checks = 0
+  const { on, last, video } = chromecast({
+    resolver: (body) => (body.manual && !checks++ ? 409 : listed(body)),
+  })
+  on.hears(title)
+  await settle()
+  video.playing = false
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  expect(last('state')).toMatchObject({
+    source: 1,
+    waiting: true,
+    pick: expect.stringContaining('Preparando'),
+  })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(last('state')).toMatchObject({ source: 2, playing: false })
+  expect(video.position).toBe(title.position)
+  expect(checks).toBe(2)
+})
+
+test('cancel discards an in-flight recheck even when another pick is waiting', async () => {
+  const delayed = Promise.withResolvers<object>()
+  let checks = 0
+  const { on, last, video, of } = chromecast({
+    resolver: (body) =>
+      !body.manual ? listed(body) : ++checks === 2 ? delayed.promise : 409,
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await vi.advanceTimersByTimeAsync(10_000)
+  on.hears({ ...last('state'), type: 'cancel' })
+  expect(last('state')).toMatchObject({ source: 1, pick: 'Troca cancelada.' })
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  delayed.resolve(listed({ from: 1 }))
+  await vi.advanceTimersByTimeAsync(180_000)
+  expect(video.url).toBe('https://private.example/0')
+  expect(last('state')).toMatchObject({
+    source: 1,
+    pick: expect.stringContaining('Tente novamente'),
+  })
+  expect(last('state')).not.toHaveProperty('waiting')
+  expect(checks).toBe(15)
+  expect(of('desfecho')).toContainEqual({ trouble: 'source', status: 409 })
 })

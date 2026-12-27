@@ -29,16 +29,18 @@ export const CAST_HEIGHT = 1080
 export function castSources(
   file: Found,
   profile: AudioLists & { maxResolution: number },
-  quality?: number,
+  quality: number | undefined,
+  blocked: ReadonlySet<string | SourceDetail>,
 ) {
   const cap = profile.maxResolution
   const source = file.detail.next
-  const choices = (file.listed ?? []).filter((detail) => {
+  const converts = { ...file.converts, packed: false }
+  const choices = (file.listed || []).filter((detail) => {
     if (detail.next === source) return true
-    if (detail.unplayable || (detail.resolution ?? 0) > cap) return false
+    if (blocked.has(detail.fileId || detail)) return false
+    if (detail.unplayable || (detail.resolution || 0) > cap) return false
     // Only resolution and release metadata are available before resolution.
     // The picked file's container is checked again before opening.
-    const converts = { ...file.converts, packed: false }
     return (
       castPlays({ converts }, detail) !== 'convert' ||
       (!converts.never && !!converts.download)
@@ -60,10 +62,10 @@ export function castSources(
       qualities,
       source,
       sources: choices.map(({ next }) => next),
-      sourceNames: choices.map(({ next, resolution }) =>
-        resolution === undefined
-          ? sourceNumber(next)
-          : sourceNumber(next) + ' · ' + resolutionLabel(resolution),
+      sourceNames: choices.map(
+        ({ next, resolution }) =>
+          sourceNumber(next) +
+          (resolution ? ' · ' + resolutionLabel(resolution) : ''),
       ),
     },
   }
@@ -83,7 +85,7 @@ export function castPlays(
 ): 'plays' | 'ask' | 'convert' {
   const outside =
     converts.packed ||
-    (resolution ?? 0) > CAST_HEIGHT ||
+    (resolution || 0) > CAST_HEIGHT ||
     (codec ?? 'H.264') !== 'H.264' ||
     Boolean(hdr?.length) ||
     (channels ?? '2.0') !== '2.0' ||

@@ -1,3 +1,4 @@
+import { recoveryMessage } from '@filmes/finder/playback-recovery'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
 import { steppedDelay } from '@filmes/finder/subtitle-delay'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
@@ -51,7 +52,7 @@ type Now =
   | { at: 'playing'; camera?: true }
   /** `seconds` until it goes by itself. */
   | { at: 'next'; episode: Episode; seconds?: number }
-export type View = { name?: string } & Now
+export type View = { name?: string; pick?: string } & Now
 /** The title as its sender names it, and which episode. */
 export type Named = { title: string; code?: string }
 
@@ -128,7 +129,9 @@ export class Viewing {
   /** What she took in this title when it had none of her languages. */
   private _accepted: OfferedLanguage | undefined
   private _found: Found | undefined
-  private _pending = false
+  private readonly _blocked = new Set<string | SourceDetail>()
+  // A cancelled pick must not complete over a new one on the same file.
+  private _pending?: { waiting?: boolean }
   private _pick: string | undefined
   private _opening?: Playing
   private _failure?: string
@@ -171,7 +174,14 @@ export class Viewing {
     void this._open()
   }
 
-  view = () => this._view
+  private _notice = 0
+  view = () =>
+    this._notice > Date.now() ? { ...this._view, pick: this._pick } : this._view
+  private _notify(message: string) {
+    this._pick = message
+    this._notice = Date.now() + 6000
+    this._given.changed()
+  }
   now = () => this._opening ?? this._given.player.now()
 
   private _show(next: Now) {
@@ -429,7 +439,7 @@ export class Viewing {
   private async _play(position: number) {
     const mine = ++this._turn
     this._found = undefined
-    this._pending = false
+    this._pending = undefined
     this._pick = undefined
     for (let tried = 0; ; tried++) {
       this._show({ at: 'loading', tried })
@@ -552,6 +562,7 @@ export class Viewing {
       episode: number!,
     }
     if (this._called) this._called = { title: this._called.title, code }
+    this._blocked.clear()
     this._accepted = undefined
     this._choice = undefined
     this.subtitleScale = undefined
@@ -584,6 +595,10 @@ export class Viewing {
   }
   /** Stops the count; the episode is still offered. */
   cancel = () => {
+    if (this._pending?.waiting && this._view.at === 'playing') {
+      this._pending = undefined
+      return this._notify('Troca cancelada.')
+    }
     this._stopCount()
     if (this._view.at === 'next')
       this._show({ at: 'next', episode: this._view.episode })
@@ -605,35 +620,21 @@ export class Viewing {
       file,
       this._given.profile.playbackProfile,
       this._height(file),
+      this._blocked,
     )
   }
 
   select(kind: 'quality' | 'source', value: number) {
     if (!this._casting || !this._found) return
     const options = this._options()
-    if (options.report[kind] === value) return
+    if (options.report[kind] === value || !value) return
     const quality = kind === 'quality'
-    if (quality && !options.report.qualities.includes(value)) return
     const choices = options.choices.filter(
       ({ resolution, next }) =>
         next !== options.report.source &&
         (quality ? resolution : next) === value,
     )
     return this._switchFile(choices, quality ? value : undefined)
-  }
-
-  private _current(turn: number) {
-    return turn === this._turn && this._view.at === 'playing'
-  }
-
-  private _wantedVoice(
-    language: string | undefined,
-    quality?: number,
-    voice?: VoicePick,
-  ) {
-    return (voice || quality) && language && namesLanguage(language)
-      ? languageBase(language)
-      : undefined
   }
 
   private _mismatch(file: Found, wanted?: string, quality?: number) {
@@ -648,12 +649,12 @@ export class Viewing {
   }
 
   private async _resolvePick(
+    current: () => boolean,
     choices: SourceDetail[],
     language: string | undefined,
     wanted: string | undefined,
     quality?: number,
-  ): Promise<Found | 'voice_unavailable' | undefined> {
-    const mine = this._turn
+  ): Promise<Found | string | undefined> {
     const incompatible = 2
     const rank = ({ audio = [] }: SourceDetail) =>
       audio.some((tag) => languageBase(tag) === wanted)
@@ -662,12 +663,32 @@ export class Viewing {
           ? incompatible
           : 1
     if (wanted) choices.sort((a, b) => rank(a) - rank(b))
-    let refusal: 'voice_unavailable' | undefined
+    let refusal: string | undefined
+    let retries = PREPARING_TIMES
     for (const detail of choices) {
-      if (wanted && rank(detail) === incompatible) return 'voice_unavailable'
-      const file = await this._files!.pick(detail, language)
-      if (!this._current(mine)) return
-      if (!file) continue
+      const id = detail.fileId || detail
+      if (this._blocked.has(id)) continue
+      if (wanted && rank(detail) === incompatible)
+        return refusal || 'voice_unavailable'
+      let file
+      for (;;) {
+        file = await this._files!.pick(detail, language)
+        if (!current()) return
+        if (file !== 'preparing' || retries-- <= 0) break
+        this._pending!.waiting = true
+        this._notify('Preparando a Fonte ' + detail.next + '…')
+        await wait(PREPARING_MS)
+        if (!current()) return
+      }
+      this._pending!.waiting = false
+      if (typeof file !== 'object') {
+        if (file === 'file_restricted') {
+          this._blocked.add(id)
+          this._given.invalidateChoices()
+        }
+        if (file) refusal = file
+        continue
+      }
       const reason = this._mismatch(file, wanted, quality)
       if (!reason) return file
       this._files!.trouble('source', { reason })
@@ -686,21 +707,37 @@ export class Viewing {
     const first = choices[0]
     if (!first || this._pending || this._view.at !== 'playing') return
     const previous = this._found!
+    const attempt = {}
+    this._pending = attempt
     const failed = this._announceSwitch(first, quality, voice)
-    const mine = this._turn
     const language = voice ? voice.language : this._language()
-    const wanted = this._wantedVoice(language, quality, voice)
-    const next = await this._resolvePick(choices, language, wanted, quality)
-    if (!this._current(mine)) return
+    const wanted =
+      (voice || quality) && language && namesLanguage(language)
+        ? languageBase(language)
+        : undefined
+    const current = () =>
+      attempt === this._pending && this._view.at === 'playing'
+    const next = await this._resolvePick(
+      current,
+      choices,
+      language,
+      wanted,
+      quality,
+    )
+    if (!current()) return
     if (typeof next !== 'object') {
-      this._pending = false
-      this._pick =
+      this._pending = undefined
+      if (next === 'no_source')
+        return this._notify('Esta fonte não está disponível. Escolha outra.')
+      if (next && next !== 'voice_unavailable')
+        return this._notify(recoveryMessage(next))
+      return this._notify(
         quality && next
           ? 'Não dá para manter a voz atual em ' +
-            resolutionLabel(quality) +
-            '.'
-          : failed
-      return this._given.changed()
+              resolutionLabel(quality) +
+              '.'
+          : failed,
+      )
     }
     return this._openChoice(previous, next, failed, quality)
   }
@@ -714,7 +751,7 @@ export class Viewing {
     const label = quality
       ? 'qualidade ' + resolutionLabel(quality)
       : 'Fonte ' + first.next
-    this._pending = true
+    this._subtitleFailed = false
     this._pick = 'Mudando para ' + (voice ? voice.name : 'a ' + label) + '…'
     this._given.changed()
     const why = voice
@@ -740,7 +777,7 @@ export class Viewing {
     const restored = opened || (await this._replace(previous, turn))
     if (turn !== this._turn) return
     this._opening = undefined
-    this._pending = false
+    this._pending = undefined
     if (!restored) return this._stopped('media_error')
     const file = opened ? next : previous
     this._useFile(file, turn)
@@ -814,12 +851,12 @@ export class Viewing {
   private _track(previous: Found, track: number | undefined, name: string) {
     if (track === undefined || !previous.film) return
     const mine = this._turn
-    this._pending = true
+    this._pending = {}
     this._pick = `Mudando para ${name}…`
     this._given.changed()
     return previous.film.voices.hear(track, (ok) => {
       if (mine !== this._turn) return
-      this._pending = false
+      this._pending = undefined
       this._pick = ok
         ? undefined
         : `Não foi possível mudar para ${name}. Continua na voz anterior.`
@@ -867,6 +904,7 @@ export class Viewing {
       ...this._choices(),
       ...(this._pick && { pick: this._pick }),
       ...this._subtitleOptions(),
+      ...this._pending,
       ...(view.at === 'next' && { countdown: view.seconds !== undefined }),
     }
   }
@@ -879,6 +917,7 @@ export class Viewing {
   /** Ends it, and resolves once nothing of it is left to say. */
   async close() {
     this._turn += 1
+    this._pending = undefined
     this._stopCount()
     clearInterval(this._clock)
     const { player } = this._given

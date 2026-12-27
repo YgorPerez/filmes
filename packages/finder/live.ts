@@ -18,6 +18,8 @@ export type Playback = {
   skip?: { label: string; to: number }
   /** What its player says of the pick under way, or how it ended (#3911). */
   pick?: string
+  /** A manual Cast switch is waiting for preparation and can be cancelled. */
+  waiting?: boolean
   selectedAudio?: number
   selectedSubtitles?: number
   subtitleSettings?: { scale: number; delay: number }
