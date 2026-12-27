@@ -970,7 +970,7 @@ _Evitar_: quiz, duelo, questionário
 "Qual destes grupos tem mais a sua cara?", feita pelo Link da Sessão, antes das Perguntas par a par, ao Presente que tem menos Notas que o mínimo da Escala. Os grupos ficam em `config/film_groups.toml`: cada um com um nome, 3 filmes e 3 rótulos, feitos uma vez do Tag Genome e revistos à mão. Ele escolhe de 1 a 3 grupos ou nenhum, uma vez por Sessão. A escolha espera na Sessão, com as respostas par a par, até o Dono gravar ou descartar. Gravada, cada grupo vira uma Escolha de grupo no arquivo da Pessoa (`## Escolhas de grupo`), e os 3 filmes dele viram sementes fracas da vizinhança do MovieLens. Não é Nota nem Já visto, e fica fora da Escala, da Calibração e dos Vizinhos de gosto. Os rótulos só mostram o grupo (#405, #415).
 
 **Motivo** [reason, `Reason`]:
-Uma razão para um filme estar na Recomendação. Na página do título, junta as Evidências de um Elo numa frase com os números dela: quantos títulos ligados por ele têm Nota dela, a média [`rated`] e a distância da média de todas as Notas dela (#3825). Pode ser contra o título [`against`].
+Uma razão para um filme estar na Recomendação. Na página do título, junta as Evidências de um Elo numa frase com os números dela: quantos títulos ligados por ele têm Nota dela, a média [`rated`] e a distância da média de todas as Notas dela (#3825). Pode ser contra o título [`against`]. No Cartaz, cada Motivo é de um Presente só (#3826).
 _Evitar_: justificativa, explicação
 
 **Evidência** [evidence, `Evidence`]:

@@ -4,6 +4,7 @@ import {
   type ReasonLine,
   type ReasonSection,
 } from '@filmes/finder/title-page'
+import type { ReasonSide } from '@filmes/finder/session-view'
 import { useId, type ReactNode } from 'react'
 import { TitlesInItalics } from './ds/film-header'
 import { InlineIcon } from './ds/icons'
@@ -57,16 +58,20 @@ const Reason = ({ line: { text, source, details } }: { line: ReasonLine }) => (
 
 const reasonKey = (line: ReasonLine) => line.text
 
-function Side({ section: { title, lines } }: { section: ReasonSection }) {
-  const id = useId()
+/** The three that count most, named by the element `titled` is the id of,
+ * and the rest in their fold. */
+function Lines({
+  lines,
+  titled,
+}: {
+  lines: readonly ReasonLine[]
+  titled: string
+}) {
   const { shown, rest } = splitReasons(lines)
   const more = REASONS.more(rest.length)
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="text-title-m">
-        {title}
-      </h2>
-      <ul aria-labelledby={id} className="flex flex-col gap-3">
+    <>
+      <ul aria-labelledby={titled} className="flex flex-col gap-3">
         {shown.map((line) => (
           <Reason key={reasonKey(line)} line={line} />
         ))}
@@ -80,13 +85,78 @@ function Side({ section: { title, lines } }: { section: ReasonSection }) {
           </ul>
         </Fold>
       )}
+    </>
+  )
+}
+
+function Side({
+  section: { title, lines },
+  heading: Heading,
+}: {
+  section: ReasonSection
+  heading: 'h2' | 'h3'
+}) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <Heading
+        id={id}
+        className={Heading === 'h2' ? 'text-title-m' : 'text-title-s'}
+      >
+        {title}
+      </Heading>
+      <Lines lines={lines} titled={id} />
     </section>
   )
+}
+
+/** One Presente's reasons under her name, or alone with none. */
+function PersonReasons({
+  name,
+  lines,
+  titled,
+}: ReasonSide['people'][number] & { titled: string }) {
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-1.5">
+      {name && (
+        <p id={id} className="text-control-s font-semibold">
+          {name}
+        </p>
+      )}
+      <Lines lines={lines} titled={name ? `${titled} ${id}` : titled} />
+    </div>
+  )
+}
+
+/** Each Presente's reasons in the open row of the Cartaz (#3826). The row
+ * needs no heading over the ones for the film (#1644): a screen reader
+ * hears it, and the ones against say what they are. */
+export function GroupReasons({ sides }: { sides: readonly ReasonSide[] }) {
+  const base = useId()
+  return sides.map(({ title, against, people }) => {
+    const id = `${base}-${against ? 'against' : 'for'}`
+    return (
+      <section key={title} aria-labelledby={id} className="flex flex-col gap-3">
+        <p id={id} className={against ? 'text-title-s' : 'sr-only'}>
+          {title}
+        </p>
+        {people.map((person) => (
+          <PersonReasons key={person.name ?? title} {...person} titled={id} />
+        ))}
+      </section>
+    )
+  })
 }
 
 /** Her reasons for the title, then the ones against it. */
 export const TitleReasons = ({
   sections,
+  heading = 'h2',
 }: {
   sections: readonly ReasonSection[]
-}) => sections.map((section) => <Side key={section.title} section={section} />)
+  heading?: 'h2' | 'h3'
+}) =>
+  sections.map((section) => (
+    <Side key={section.title} section={section} heading={heading} />
+  ))

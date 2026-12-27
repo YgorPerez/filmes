@@ -337,6 +337,12 @@ test('Sessões no celular: her own phone says who each reason is about, as the s
   expect(reasoned.length).toBeGreaterThan(0)
   for (const { why, reason } of reasoned)
     expect(why?.lines).toContainEqual(reason)
+  // The numbers, each under the name of whose they are (#3826).
+  const sides = cards.flatMap((card) => card.reasons?.sides ?? [])
+  const names = sides.flatMap(({ people }) => people.map(({ name }) => name))
+  expect(new Set(names)).toEqual(new Set(['Você', 'Iara']))
+  for (const { reasons } of cards)
+    expect(Boolean(reasons?.row)).toBe((reasons?.sides.length ?? 0) > 0)
 })
 
 test('Cartaz retries an interrupted edit, keeps positions and records only the named Já vi (#2359)', async () => {

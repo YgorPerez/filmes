@@ -34,6 +34,7 @@ import {
   type YamlValue,
   formatRating,
 } from '../data/yaml.ts'
+import { reasonOrigin, toHer, toOthers } from '../evidence/reasons.ts'
 import type { Strength } from '../evidence/ruler.ts'
 import {
   listText,
@@ -108,6 +109,7 @@ import {
   shownFilms,
   writeSession,
   type BodyEvidence,
+  type BodyReason,
   type FilmInBody,
   asksRequest,
   storedNominations,
@@ -130,6 +132,7 @@ import { tonightOf, type Tonight } from '../sessions/votes.ts'
 import { personColors } from '../people/colors.ts'
 import type {
   BillboardPerson,
+  BillboardReasons,
   BillboardRequest,
   BillboardDropped,
   BillboardEarlier,
@@ -759,6 +762,76 @@ const linesOf = (
     }))
 }
 
+const readsAs = (line: BodyEvidence, motivo: FilmReason): boolean => {
+  const read = readLine(line.text)
+  return read !== null && sameReason(read, motivo)
+}
+
+/** Each Presente's reasons on the film, each made from her own block of the
+ * body alone (#3826). */
+const reasonsFor = (
+  reasons: NonNullable<FilmInBody['reasons']>,
+  {
+    owner,
+    relaying,
+    motivo,
+    words,
+  }: {
+    /** Whoever looks, whom the sentence speaks to. */
+    readonly owner: string | null
+    readonly relaying: Relaying
+    readonly motivo: FilmReason | null
+    readonly words?: ReadonlyMap<string, string>
+  },
+): BillboardReasons[] =>
+  Object.entries(reasons).flatMap(([person, hers]) => {
+    if (hers.length === 0) return []
+    const say = (text: string) =>
+      (person === owner ? toHer : toOthers)(saidInWords(text, words))
+    const first = ({ against, evidence }: BodyReason) =>
+      motivo !== null &&
+      !against &&
+      evidence.some((line) => readsAs(line, motivo))
+    return [
+      {
+        person,
+        reasons: [...hers]
+          .sort((a, b) => Number(first(b)) - Number(first(a)))
+          .map(({ text, against, weight, evidence }) => ({
+            text: say(text),
+            against,
+            weight,
+            ...reasonOrigin(
+              evidence.map((line) => ({
+                text: line.text,
+                source: line.source && relaying(person, line.source),
+              })),
+              say,
+            ),
+          })),
+      },
+    ]
+  })
+
+/** The film with only the Evidência behind the reasons for it, which is all
+ * a section's title may speak of (#3826); as it is in a Session from before
+ * the reasons. */
+const behindReasons = (film: FilmInBody): FilmInBody =>
+  film.reasons === undefined
+    ? film
+    : {
+        ...film,
+        evidence: Object.fromEntries(
+          Object.entries(film.reasons).map(([person, reasons]) => [
+            person,
+            reasons
+              .filter((reason) => !reason.against)
+              .flatMap((reason) => reason.evidence)
+              .filter((line) => !line.against),
+          ]),
+        ),
+      }
+
 const REASON_KINDS: ReadonlyArray<ReasonKind> = ['entity', 'film', 'taste']
 
 /** The Motivo the file kept for a film, or null (none, or not readable). */
@@ -1030,16 +1103,21 @@ const onlyShown = (
     }))
   })
 
-/** The film with only `people`'s Evidence. */
+/** The film with only `people`'s Evidence and reasons. */
 const visibleTo = (
   film: FilmInBody,
   people: ReadonlyArray<string>,
-): FilmInBody => ({
-  ...film,
-  evidence: Object.fromEntries(
-    Object.entries(film.evidence).filter(([person]) => people.includes(person)),
-  ),
-})
+): FilmInBody => {
+  const theirs = <A>(by: Readonly<Record<string, A>>) =>
+    Object.fromEntries(
+      Object.entries(by).filter(([person]) => people.includes(person)),
+    )
+  return {
+    ...film,
+    evidence: theirs(film.evidence),
+    ...(film.reasons !== undefined && { reasons: theirs(film.reasons) }),
+  }
+}
 
 /** A card before its Ficha técnica, which is read after the cards. */
 type Card = Omit<BillboardFilm, 'details'>
@@ -1104,6 +1182,8 @@ const filmCard = (
     readonly attendees: ReadonlyArray<string>
     /** The Feedback's chosen film and reactions, when it has them. */
     readonly feedback: Told | null
+    /** Whoever looks. */
+    readonly owner: string | null
     /** A relayed Fonte with who relayed it (#277, #1219). */
     readonly relaying: Relaying
     /** The version's Falta, which marks the films it relaxed in (#1229). */
@@ -1126,6 +1206,7 @@ const filmCard = (
     const synopsis = yield* tmdb.synopsis(film.id)
     const watchProviders = yield* tmdb.watchProviders(film.id)
     const recorded = listed.get(film.id)
+    const motivo = storedReason(recorded?.get('reason'))
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
@@ -1173,12 +1254,15 @@ const filmCard = (
       ...outsideRequest(input.shortfall, row.year, film),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
-      lines: linesOf(
-        film,
-        input.relaying,
-        storedReason(recorded?.get('reason')),
-        input.words,
-      ),
+      ...(film.reasons !== undefined && {
+        reasons: reasonsFor(film.reasons, {
+          owner: input.owner,
+          relaying: input.relaying,
+          motivo,
+          words: input.words,
+        }),
+      }),
+      lines: linesOf(film, input.relaying, motivo, input.words),
       withoutFact,
       seen,
       coverage: coverageText(
@@ -1375,6 +1459,7 @@ export const billboardModel = (
             listed,
             attendees: visible,
             feedback,
+            owner,
             relaying,
             shortfall,
             words: words.get(film.id),
@@ -1393,6 +1478,7 @@ export const billboardModel = (
           feedback === null || cards.some((c) => c.id === feedback.chosen)
             ? null
             : yield* chosenWithoutCard(db, feedback, listed, attendees)
+        const behind = films.map(behindReasons)
         // Tonight's Motivo names only whoever looks, as her sheets do.
         const tonight = tonightCard(
           tonightOf(front),
@@ -1402,7 +1488,7 @@ export const billboardModel = (
                 cards,
                 reasons,
                 people.filter((p) => visible.includes(p.slug)),
-                films,
+                behind,
                 words,
               )
             : [],
@@ -1424,7 +1510,7 @@ export const billboardModel = (
           ...(removed.length > 0 && { removed }),
           films: cards,
           sections: withReasons
-            ? sectionsOf(cards, reasons, people, films, words)
+            ? sectionsOf(cards, reasons, people, behind, words)
             : [],
           moods: texts(get(front.get('context'), 'moods')),
           moodChoices: (yield* readMoods).map((m) => m.name),

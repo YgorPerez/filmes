@@ -7,7 +7,6 @@ import {
   FilmHeader,
   FilmHeaderSkeleton,
   FilmRow,
-  EvidenceKey,
   EvidenceLine,
   StrengthMark,
 } from './film-header'
@@ -387,23 +386,22 @@ export const FilmTitlePortugueseOriginal: FilmTitleStory = {
   },
 }
 
-// The lines of "Por que" (#990): the Força in amber dots and in words.
+// The lines of "Por que" (#990): whose it is, the words and the Fonte.
 
 function Lines() {
   return (
     <div className="flex flex-col gap-3">
-      <EvidenceKey />
       <ul
         aria-label="Por que pode ser para você"
         className="flex flex-col gap-3"
       >
-        <EvidenceLine strength="strong" source="Letterboxd do Bruno">
+        <EvidenceLine source="Letterboxd do Bruno">
           deu 10 de 10 a Cais (2010), da mesma série
         </EvidenceLine>
-        <EvidenceLine strength="moderate">
+        <EvidenceLine>
           3 pessoas de gosto parecido deram 9,6 de 10 em média a este título
         </EvidenceLine>
-        <EvidenceLine strength="weak" against>
+        <EvidenceLine against>
           deu 4 de 10 a O Farol de Areia (2012), também de Helena Prado
         </EvidenceLine>
       </ul>
@@ -426,10 +424,8 @@ export const EvidenceLineStrengths: EvidenceLineStory = {
   decorators: evidenceLineMeta.decorators,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('img', { name: 'Força forte' })).toBeVisible()
+    await expect(page.queryByRole('img')).toBeNull()
     await expect(page.getByText('pesa contra')).toBeVisible()
-    // The key says the dots in words, once (#1034).
-    await expect(page.getByText('moderada')).toBeVisible()
     await expect(page.getByText('Fonte: Letterboxd do Bruno')).toBeVisible()
   },
 }
@@ -440,8 +436,8 @@ export const EvidenceLineStrengthsDark: EvidenceLineStory = {
   decorators: [dark],
 }
 
-/** The mark alone, as the Cartaz and a Pessoa's Declarados draw it
- * (#1216): every level, a guess with no dot, and one against the film. */
+/** The mark alone, as a Pessoa's Declarados draw it (#1216):
+ * every level, and a guess with no dot. */
 export const EvidenceLineMarks: EvidenceLineStory = {
   parameters: evidenceLineMeta.parameters,
   decorators: evidenceLineMeta.decorators,
@@ -451,7 +447,6 @@ export const EvidenceLineMarks: EvidenceLineStory = {
       <StrengthMark strength="moderate" />
       <StrengthMark strength="weak" />
       <StrengthMark strength="guess" />
-      <StrengthMark strength="strong" against />
     </p>
   ),
   play: async ({ canvasElement }) => {
@@ -461,7 +456,7 @@ export const EvidenceLineMarks: EvidenceLineStory = {
     ).toHaveAttribute('data-level', '0')
     await expect(
       page.getAllByRole('img', { name: 'Força forte' }),
-    ).toHaveLength(2)
+    ).toHaveLength(1)
   },
 }
 
@@ -473,17 +468,14 @@ export const EvidenceLineGroupedElo: EvidenceLineStory = {
   render: () => (
     <ul className="flex flex-col gap-3">
       <EvidenceLine
-        strength="strong"
         details={[
           {
             text: 'disse que ama Os Suspeitos (2013), também com Maria Bello',
             source: 'Letterboxd do Bruno',
-            strength: 'strong',
           },
           {
             text: 'com Maria Bello no elenco, como 2 filmes a que deu nota alta: Gente Grande (2010) e Os Suspeitos (2013)',
             source: 'Wikidata',
-            strength: 'moderate',
           },
         ]}
       >

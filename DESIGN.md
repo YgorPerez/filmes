@@ -565,7 +565,7 @@ Para listas: capa pequena, título, fatos e a primeira razão; à direita, a not
 
 No site, a data, Votar (ou “Retomar votação”) e o ⋯ ficam numa linha só, inteiros a 360px, e a lista começa logo depois dos Presentes (#3132). Até 410px, ao lado da votação, a data desce para title-l.
 
-A lista da Sessão (#2957) é um bloco raised com fio, uma linha por filme e um fio entre elas, não um card por filme. A linha: capa de 56px, número em fg-2 e título em title-s, ano e duração com uma Nota só, e um motivo em duas linhas no máximo, com os pontos da Força. Pelo menos quatro cabem numa tela de 390px. A linha inteira é o botão, e nenhuma ação se repete nela, fora o Sim e o Não do app. Aberta, mostra os motivos de cada Presente e as ações. No site ela abre no lugar; no app, por cima da página (`FilmRow` nos dois). A partir de 900px, e na TV, a lista tem duas colunas (#2982). O que os limites tiraram é uma linha só depois da lista.
+A lista da Sessão (#2957) é um bloco raised com fio, uma linha por filme e um fio entre elas, não um card por filme. A linha: capa de 56px, número em fg-2 e título em title-s, ano e duração com uma Nota só, e o motivo que mais conta, com os números dele, em duas linhas no máximo (#3826). Pelo menos quatro cabem numa tela de 390px. A linha inteira é o botão, e nenhuma ação se repete nela, fora o Sim e o Não do app. Aberta, mostra os motivos de cada Presente e as ações. No site ela abre no lugar; no app, por cima da página (`FilmRow` nos dois). A partir de 900px, e na TV, a lista tem duas colunas (#2982). O que os limites tiraram é uma linha só depois da lista.
 
 ### Cabeçalho do filme: `film-header.tsx`
 
@@ -585,11 +585,13 @@ O que ela escolheu tem uma aparência só: o contorno de veludo em volta do velu
 
 ### Linha de Evidência: `film-header.tsx`
 
-Uma linha de "Por que cada um vai gostar", no Cartaz e no Link da Sessão: três pontos da Força em mark-ink (é a leitura do app), a Força em palavras para o leitor de tela ("Força forte"), o texto, "pesa contra" escrito quando pesa contra e a Fonte embaixo, menor, nomeada ("Fonte: Wikidata"). Acima das linhas, `EvidenceKey` diz uma vez o que os pontos querem dizer ("Força: ●●● forte ●●○ moderada ●○○ fraca"), só com as palavras para o leitor de tela.
+Uma linha de "Por que cada um vai gostar" no exemplo do Cartaz: de quem é, o texto, "pesa contra" escrito quando pesa contra e a Fonte embaixo, menor, nomeada ("Fonte: Wikidata"). Não tem os pontos da Força nem a legenda deles (#3826); uma Sessão salva antes dos números mostra as linhas dela assim. Os três pontos (`StrengthMark`) ficam só nos Declarados e Relatos da página de uma Pessoa.
 
-### Motivos na página do título: `title-reasons.tsx`
+### Motivos: `title-reasons.tsx`
 
 "Por que você vai gostar" e "Por que você pode não gostar" (#3825): cada Motivo é uma frase inteira em `body-m`, sem pontos nem sinal, com a Fonte embaixo em caption. Três à vista por seção; o resto abre em "Mais N motivos". No app, cada Motivo é uma parada do controle e do leitor de tela (`title-sections.tsx`), e o botão continua no lugar, com o foco, depois de abrir.
+
+Na linha aberta do Cartaz (#3826), a mesma lista vem embaixo do nome de cada Presente (`GroupReasons`, nos dois), até três por pessoa. Os contrários ficam numa parte só deles, "Por que alguém pode não gostar". No site, os a favor não têm título à vista, só para o leitor de tela (#1644).
 
 ### Página do filme
 

@@ -74,7 +74,7 @@ import {
   type UsedSettings,
 } from '../recommendation/choice-settings.ts'
 import type { Panel } from '../recommendation/programs.ts'
-import { filmReason } from '../recommendation/reason.ts'
+import { filmReason, linesBehind } from '../recommendation/reason.ts'
 import type { RecommendRequest } from '../recommendation/recommend.ts'
 import { CRITICS_TABLE } from '../recommendation/attributions.ts'
 import { NOMINATION_SOURCE } from '../recommendation/kept.ts'
@@ -375,7 +375,7 @@ export const recommendationFields = (
             // Each Presente's utility, for Puxou a escolha (#612) when no
             // Ordem put the chosen film first. Unknown ones stay out.
             ...knownUtility(f.utility),
-            reason: filmReason(f.evidence),
+            reason: filmReason(linesBehind(f)),
           }
         }),
       ),

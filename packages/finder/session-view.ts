@@ -1,5 +1,11 @@
 import { titleWord } from '@filmes/engine/title-word'
-import type { TitleAbout } from './title-page.ts'
+import {
+  REASONS,
+  reasonSections,
+  type ReasonLine,
+  type ReasonSection,
+  type TitleAbout,
+} from './title-page.ts'
 import type { WatchOffers } from './watch-offers.ts'
 import type { TitleCard } from './title-card.ts'
 import { starsAmount } from './stars.ts'
@@ -90,11 +96,6 @@ export type GroupTitle = {
 }
 
 export type Strength = 'strong' | 'moderate' | 'weak'
-export const STRENGTH_WORDS = {
-  strong: 'Força forte',
-  moderate: 'Força moderada',
-  weak: 'Força fraca',
-} as const satisfies Record<Strength, string>
 
 /** One Evidência, in the engine's words, with its Força, its Fonte and the
  * Presentes it is about by name ("Você" for who looks). */
@@ -162,7 +163,159 @@ export const publicReason = ({
   chips.filter((chip) => !/^\d/u.test(chip)).join(' · ')
 
 /** A film of the current list, on the screen's number. */
+/** A Presente's reasons as the Cartaz has them (#3826): each a whole
+ * sentence, to her when she looks. */
+type PersonReasons = {
+  readonly person: string
+  readonly reasons: readonly {
+    readonly text: string
+    readonly against: boolean
+    readonly weight: number
+    readonly source: string | null
+    readonly details: readonly {
+      readonly text: string
+      readonly source: string | null
+    }[]
+  }[]
+}
+
+type ReasonPerson = {
+  readonly slug: string
+  /** "Você" for who looks, else her name. */
+  readonly label: string
+  readonly owner: boolean
+}
+
+/** The one reason of a row and, opened, each Presente's on each side. */
+export type SessionReasons = {
+  row?: { text: string; against?: true }
+  sides: ReasonSide[]
+  /** Who saw it and who has no Fato about it. */
+  notes: string[]
+}
+
+export type ReasonSide = {
+  title: string
+  against?: true
+  /** No name when only one Presente is there. */
+  people: { name?: string; lines: readonly ReasonLine[] }[]
+}
+
+type SaySource = (source: string) => string
+
+const reasonLines = (
+  { reasons }: PersonReasons,
+  against: boolean,
+  say: SaySource,
+): ReasonLine[] =>
+  reasons
+    .filter((reason) => reason.against === against)
+    .map(({ text, source, details }) => ({
+      text,
+      ...(source && { source: say(source) }),
+      ...(details.length > 0 && {
+        details: details.map((detail) => ({
+          text: detail.text,
+          ...(detail.source && { source: say(detail.source) }),
+        })),
+      }),
+    }))
+
+/** The row's reason: the one that counts most for the film among the
+ * Presentes, one against it only when there is no other. */
+export function rowReason(
+  all: readonly PersonReasons[],
+  people: readonly ReasonPerson[],
+): SessionReasons['row'] {
+  const [first] = all
+    .flatMap(({ person, reasons }) =>
+      reasons.map((reason) => ({ person, reason })),
+    )
+    .sort(
+      (a, b) =>
+        Number(a.reason.against) - Number(b.reason.against) ||
+        b.reason.weight - a.reason.weight,
+    )
+  if (!first) return undefined
+  const { text, against } = first.reason
+  const who = people.find(({ slug }) => slug === first.person)
+  return {
+    text:
+      who && !who.owner && people.length > 1
+        ? `${who.label}: ${text.charAt(0).toLowerCase()}${text.slice(1)}`
+        : text,
+    ...(against && { against: true as const }),
+  }
+}
+
+const SIDE_TITLES = {
+  alone: { for: REASONS.for.title, against: REASONS.against.title },
+  group: {
+    for: 'Por que cada um vai gostar',
+    against: 'Por que alguém pode não gostar',
+  },
+  /** The Sessão was told: nobody is about to see it. */
+  closed: { for: 'Por que estava na lista', against: 'O que pesava contra' },
+} as const
+
+/** Each Presente's reasons, the ones for the film and then the ones against
+ * it, in the Presentes' order. */
+export function reasonSides(
+  all: readonly PersonReasons[],
+  people: readonly ReasonPerson[],
+  say: SaySource,
+  open = true,
+): ReasonSide[] {
+  const alone = people.length === 1
+  const titles = SIDE_TITLES[open ? (alone ? 'alone' : 'group') : 'closed']
+  return [false, true].flatMap((against) => {
+    const theirs = people.flatMap(({ slug, label }) => {
+      const hers = all.find(({ person }) => person === slug)
+      const lines = hers ? reasonLines(hers, against, say) : []
+      return lines.length > 0 ? [{ ...(!alone && { name: label }), lines }] : []
+    })
+    return theirs.length > 0
+      ? [
+          {
+            title: titles[against ? 'against' : 'for'],
+            ...(against && { against: true as const }),
+            people: theirs,
+          },
+        ]
+      : []
+  })
+}
+
+/** One Presente's reasons alone, under her own tab. */
+export function personReasons(
+  all: readonly PersonReasons[],
+  person: ReasonPerson,
+  say: SaySource,
+): readonly ReasonSection[] {
+  const hers = all.find((theirs) => theirs.person === person.slug)
+  if (!hers) return []
+  const sections = reasonSections(
+    [false, true].flatMap((against) =>
+      reasonLines(hers, against, say).map((line) => ({ ...line, against })),
+    ),
+    false,
+  )
+  return person.owner
+    ? sections
+    : sections.map(({ title, lines }) => ({
+        title:
+          title === REASONS.for.title
+            ? 'Por que vai gostar'
+            : 'Por que pode não gostar',
+        lines,
+      }))
+}
+
 export type SessionCard = SharedVotingCard & {
+  /** The reasons with their numbers (#3826), only on a Presente's own phone
+   * (ADR 0017). Without them, a Casa's device, an older server or a Sessão
+   * from before them, the card shows `reason` and `why`. */
+  reasons?: SessionReasons
   /** The row's one reason (#2957). */
   reason?: RowReason
   /** Each Presente's reasons, only on a Presente's own phone (ADR 0017), and

@@ -16,6 +16,7 @@ import {
   MIN_TASTE_RATERS,
   type RatingScale,
 } from '../evidence/ruler.ts'
+import { rankReasons, type RankedReason } from '../evidence/reasons.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import {
   Environment,
@@ -172,6 +173,12 @@ export interface PredictedRating {
   readonly confidence: number
 }
 
+/** One of a Presente's reasons, in words that name nobody. */
+export interface FilmReasonJson extends Omit<RankedReason, 'members'> {
+  /** The Evidências it joins, by their place in her `evidence`, from 0. */
+  readonly evidence: ReadonlyArray<number>
+}
+
 export interface RecommendedFilm extends FilmHeader {
   readonly position: number
   readonly id: string
@@ -191,6 +198,8 @@ export interface RecommendedFilm extends FilmHeader {
   readonly predictedRating?: Readonly<Record<string, PredictedRating>>
   /** By Presente, in the Presentes' order; the strongest first. */
   readonly evidence: Readonly<Record<string, ReadonlyArray<EvidenceJson>>>
+  /** By Presente, her reasons (#3826), the one that counts most first. */
+  readonly reasons: Readonly<Record<string, ReadonlyArray<FilmReasonJson>>>
   /** The Restrições' lines, the film signals and the satisfaction line. */
   readonly filmLines: ReadonlyArray<EvidenceJson>
   /** Only when regenerating: the previous version did not show it. */
@@ -1355,6 +1364,10 @@ const recommendedFilm = (
       ...evidence,
       ...withoutFactOn.map((p) => withoutFact(p, film.id)),
     ].sort(strongestFirst(weights))
+    // A line with no words, such as a genre's with no Portuguese label (#1058), still counted in the utility.
+    const shownTo = new Map(
+      attendees.map((p) => [p, all.filter((e) => e.person === p && e.shown)]),
+    )
     const lines = filmLinesOf(r, finish, item)
     const predicted = yield* predictedRatingsOf(
       r.shelf?.round ?? r.round,
@@ -1380,12 +1393,18 @@ const recommendedFilm = (
         predictedRating: Object.fromEntries(predicted),
       }),
       evidence: Object.fromEntries(
-        attendees.map((p) => [
+        [...shownTo].map(([p, hers]) => [
           p,
-          all
-            // A line with no words, such as a genre's with no Portuguese label (#1058), still counted in the utility.
-            .filter((e) => e.person === p && e.shown)
-            .map((e) => evidenceToJson(e, weights)),
+          hers.map((e) => evidenceToJson(e, weights)),
+        ]),
+      ),
+      reasons: Object.fromEntries(
+        [...shownTo].map(([p, hers]) => [
+          p,
+          rankReasons(hers, weights).map(({ members, ...reason }) => ({
+            ...reason,
+            evidence: members.map((e) => hers.indexOf(e)),
+          })),
         ]),
       ),
       filmLines: lines.map((e) => evidenceToJson(e, weights)),
