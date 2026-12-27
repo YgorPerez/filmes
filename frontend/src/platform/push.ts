@@ -137,7 +137,7 @@ export async function pushSettings(
 type PushRequest =
   | {
       action: 'subscribe'
-      subscription: { endpoint: string; keys: { p256dh: string; auth: string } }
+      subscription: NonNullable<ReturnType<typeof subscriptionOf>>
     }
   | { action: 'unsubscribe'; endpoint: string }
   | { action: 'kinds'; endpoint: string; kinds: string[] | null }
@@ -155,7 +155,11 @@ const subscriptionOf = (value: unknown) => {
   const s = record(value)
   const keys = record(s.keys)
   return isText(s.endpoint) && isText(keys.p256dh) && isText(keys.auth)
-    ? { endpoint: s.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }
+    ? {
+        endpoint: s.endpoint,
+        keys: { p256dh: keys.p256dh, auth: keys.auth },
+        ...(isText(s.timeZone) && { timeZone: s.timeZone }),
+      }
     : null
 }
 
@@ -342,7 +346,7 @@ export const serveJoinCode = (request: JoinCodeCommand) => {
 type LinkPushRequest =
   | {
       action: 'subscribe'
-      subscription: { endpoint: string; keys: { p256dh: string; auth: string } }
+      subscription: NonNullable<ReturnType<typeof subscriptionOf>>
     }
   | { action: 'status'; endpoint: string }
 

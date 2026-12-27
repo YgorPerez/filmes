@@ -1030,7 +1030,7 @@ O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem p
 _Evitar_: convite (é da Sessão), aceite
 
 **Episódios de hoje** [`episode`, `episode-notices`]:
-O Aviso diário reúne os Episódios ainda não vistos das séries que a Pessoa acompanha. Abre a série no primeiro Episódio do aviso. Cada Pessoa tem seu histórico em `episode-notices/<slug>.json` para que uma mudança de data não repita o Aviso (#4212).
+O Aviso diário reúne os Episódios ainda não vistos das séries que a Pessoa acompanha. Abre a série no primeiro Episódio do aviso ou só a série se o Catálogo ainda não tem esse Episódio. O dia e a hora seguem o fuso informado pelo último navegador inscrito que aceita esse aviso ou, na falta dele, o de São Paulo. Cada Pessoa tem seu histórico em `episode-notices/<slug>.json` para que uma mudança de data não repita o Aviso (#4212).
 
 **Estreou** [release, `release`, `release-notices`]:
 O Aviso de que um filme da Watchlist dela estreou nos cinemas do Brasil ou saiu em digital aqui: o título é o filme, e o texto começa pela novidade ("Estreia hoje nos cinemas. Está na sua lista"), até três dias depois se o envio perdeu o dia. Uma vez por Pessoa, filme e tipo, nunca mais, mesmo se a data muda; leva à página do filme. Só sai com a data que o TMDB deu no próprio dia. Filme que já tinha estreado quando entrou na lista, que ela viu ou tirou, ou que já teve o Chegou não dá Aviso. O que cada uma recebeu fica em `release-notices/<slug>.json` (#3834).

@@ -7,26 +7,33 @@ import { readJson } from './release.ts'
 type Item = Effect.Success<ReturnType<typeof episodeCalendar>>['items'][number]
 const History = Schema.Record(Schema.String, Schema.String)
 
-const description = (item: Item) => {
+const description = (item: Item, zone: string) => {
   const source = item.anime ? ' no Japão (Simkl)' : ''
   const time = item.time
-    ? `às ${item.time} (Brasília)`
+    ? `às ${item.time} (${zone})`
     : 'sem horário confirmado'
-  return `T${item.season} E${item.number}${source}, ${time}`
+  const label =
+    item.season === null
+      ? `Episódio ${item.number}`
+      : `T${item.season} E${item.number}`
+  return `${label}${source}, ${time}`
 }
 
-const lines = (items: Item[]) =>
+const lines = (items: Item[], zone: string) =>
   [...Map.groupBy(items, (item) => item.show).values()]
     .map(
-      (group) => `${group[0]!.title} · ${group.map(description).join(' · ')}`,
+      (group) =>
+        `${group[0]!.title} · ${group.map((item) => description(item, zone)).join(' · ')}`,
     )
     .join('\n')
 
-// Read the calendar outside the write lock. Only a matched episode has a
-// stable catalog destination. Claim the day and every episode before sending.
+// Read outside the write lock. A claim survives even if every browser fails:
+// at most once takes priority over retries after an uncertain delivery.
 export const episodeNotice = Effect.fnUntraced(function* (
   person: string,
   today: string,
+  localDay: string,
+  timeZone: string,
 ) {
   const store = yield* DataStore
   if ((yield* store.read(personFile(person))) === null) return []
@@ -34,10 +41,11 @@ export const episodeNotice = Effect.fnUntraced(function* (
     viewer: person,
     followed: true,
     view: 'week',
-    date: today,
+    date: localDay,
+    timeZone,
   })
   const candidates = items.filter(
-    (item) => item.date === today && !item.watched && item.episode !== null,
+    (item) => item.date === localDay && !item.watched,
   )
   if (!candidates.length) return []
   const path = `episode-notices/${person}.json`
@@ -49,11 +57,17 @@ export const episodeNotice = Effect.fnUntraced(function* (
         const history: Record<string, string> =
           (yield* readJson(path, History)) ?? {}
         if (Object.values(history).includes(today)) return []
-        const fresh = candidates.filter((item) => !history[item.id])
+        const fresh = candidates.filter(
+          (item) =>
+            !history[item.id] && !(item.outsideId && history[item.outsideId]),
+        )
         const first = fresh[0]
-        if (!first?.episode || first.season === null) return []
+        if (!first) return []
         const next = { ...history }
-        for (const item of fresh) next[item.id] = today
+        for (const item of fresh) {
+          next[item.id] = today
+          if (item.outsideId) next[item.outsideId] = today
+        }
         yield* store.write(path, JSON.stringify(next) + '\n')
         return [
           {
@@ -65,7 +79,7 @@ export const episodeNotice = Effect.fnUntraced(function* (
             season: first.season,
             episode: first.episode,
             title: 'Episódios de hoje',
-            body: lines(fresh),
+            body: lines(fresh, timeZone),
             tag: `episode-${person}-${today}`,
           },
         ]

@@ -439,14 +439,19 @@ test('a calendar refresh updates warmed completion reads on the same engine', as
   }
 })
 
-const subscriber = async (anime: ReturnType<typeof useAnime>) => {
-  const { fixture, record } = await scene(anime)
+const subscriber = async (
+  anime: ReturnType<typeof useAnime>,
+  seasons: readonly number[] = TITAN_SEASONS,
+  timeZone?: string,
+) => {
+  const { fixture, record } = await scene(anime, seasons)
   const endpoint = 'https://push/bruno'
   await fixture.ok(
     subscribePush('bruno', {
       endpoint,
       keys: { p256dh: 'key', auth: 'auth' },
       device: 'Chrome no Android',
+      ...(timeZone && { timeZone }),
     }),
   )
   await fixture.ok(
@@ -539,4 +544,77 @@ test('anime and regular shows share one notice with a line for each', async () =
     expect.stringContaining('Japão'),
     expect.stringContaining('Luzes do Porto'),
   ])
+})
+
+test('the noon run uses the subscribing browser’s day and clock', async () => {
+  const { record, due } = await subscriber(
+    useAnime(),
+    TITAN_SEASONS,
+    'Asia/Tokyo',
+  )
+  record('2026-11-20T02:00:00Z')
+  // Noon on the 19th in São Paulo is already midnight on the 20th in Tokyo.
+  expect(await due('2026-11-19')).toMatchObject([
+    { body: expect.stringContaining('11:00 (Asia/Tokyo)') },
+  ])
+})
+
+test('an announcement links to the show and stays claimed when mapped', async () => {
+  const anime = useAnime()
+  const { fixture, due } = await subscriber(anime, [25, 12, 13])
+  expect(await due('2026-11-21')).toMatchObject([
+    {
+      show: TITAN,
+      episode: null,
+      season: null,
+      body: expect.stringContaining('Episódio 2'),
+    },
+  ])
+  {
+    using db = new DatabaseSync(fixture.database)
+    const add = db.prepare(
+      'INSERT INTO episodios VALUES (?, ?, 3, ?, ?, 2002, 24)',
+    )
+    for (let n = 14; n <= 22; n++)
+      add.run(episodeId(TITAN, 3, n), TITAN, n, `Chapter ${n}`)
+  }
+  await anime.update()
+  writeFileSync(
+    join(anime.recordings, 'anime', 'calendar-2026-11.json'),
+    JSON.stringify({
+      calendar: [
+        {
+          simkl_id: 931899,
+          date: '2026-11-22T13:00:00Z',
+          has_time: true,
+          episode: { episode: 2 },
+        },
+      ],
+      metadata: { 931899: { url: '/anime/931899/attack-on-titan' } },
+    }),
+  )
+  const { items } = await fixture.ok(episodeCalendar({ view: 'week' }), {
+    ...anime.vars,
+    FILMES_HOJE: '2026-11-22',
+    FILMES_SIMKL_CLIENT_ID: 'test',
+  })
+  expect(items).toContainEqual(
+    expect.objectContaining({ episode: episodeId(TITAN, 3, 14) }),
+  )
+  expect(await due('2026-11-22')).toEqual([])
+})
+
+test('even if every push fails, moving the episode cannot send it again', async () => {
+  const { fixture, on, record, due } = await subscriber(useAnime())
+  const failed: string[] = []
+  await fixture.ok(
+    sendDueNotifications((notice) => {
+      failed.push(notice.kind)
+      return Promise.resolve('failed')
+    }),
+    on('2026-11-19'),
+  )
+  expect(failed).toContain('episode')
+  record('2026-11-20T16:30:00Z')
+  expect(await due('2026-11-20')).toEqual([])
 })

@@ -563,6 +563,15 @@ export const seasonPath = (
   kind: 'film' | 'show',
   season: number | undefined,
 ) => titlePath(id, kind) + (season === undefined ? '' : `?temporada=${season}`)
+/** An announcement without a catalog match has only a show destination. */
+export const episodeNoticePath = (
+  show: string,
+  season: number | null,
+  episode: string | null,
+) =>
+  seasonPath(show, 'show', season ?? undefined) +
+  (episode ? '#' + slug(episode) : '')
+
 /** Every public Lista a title is in (#1174); with a page after the first. */
 export const titleListsPath = (id: string, kind: 'film' | 'show', page = 1) =>
   `${titlePath(id, kind)}/listas${page > 1 ? `?pagina=${page}` : ''}`

@@ -83,7 +83,7 @@ import {
   failurePath,
   filmPath,
   feedbackPath,
-  seasonPath,
+  episodeNoticePath,
 } from '#/content/paths'
 import { appEngine, engineWarmed, logEngineError, appAdminJobs } from './engine'
 import { quickReactionLink } from './imports'
@@ -386,8 +386,8 @@ async function addressOf(
   if (notification.target === 'keyRequests')
     return new URL('/operacoes#reproducao', origin).href
   if (notification.target === 'episode') {
-    const path = seasonPath(notification.show, 'show', notification.season)
-    return new URL(path + '#' + notification.episode, origin).href
+    const { show, season, episode } = notification
+    return new URL(episodeNoticePath(show, season, episode), origin).href
   }
   if (notification.target === 'film')
     return new URL(filmPath(notification.film), origin).href

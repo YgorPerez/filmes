@@ -323,7 +323,11 @@ async function subscribeHere() {
       applicationServerKey: await serverKey(),
     }))
   const { endpoint, keys } = subscription.toJSON()
-  return { endpoint, keys }
+  return {
+    endpoint,
+    keys,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  }
 }
 
 /** Asks the permission, subscribes this browser and stores it for her. */
