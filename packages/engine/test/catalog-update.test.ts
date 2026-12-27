@@ -70,7 +70,7 @@ const askedOf = (url: URL, query: string): Asked => {
 const network =
   (week: number, answer: (asked: Asked) => Response | undefined) =>
   (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    const url = new URL(String(input))
+    const url = new URL(input instanceof Request ? input.url : input)
     const form = new URLSearchParams(
       typeof init?.body === 'string' ? init.body : url.search,
     )
