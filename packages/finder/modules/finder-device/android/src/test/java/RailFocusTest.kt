@@ -89,10 +89,10 @@ class RailFocusTest {
 
     @Test fun rightReturnsToWhatSheLeftOnAnyPage() {
         val home = item("menu/today")
-        item("search/result")
+        item("search/1/tt2")
         val poster = item("poster/0/film")
         val chip = item(null)
-        val result = item("search/result")
+        val result = item("search/1/tt2")
         val right = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
         assertTrue(poster.requestFocus())
         for (left in listOf(chip, result)) {
@@ -129,10 +129,34 @@ class RailFocusTest {
         assertSame(key, root.findFocus())
         assertTrue(rail.dispatchKeyEvent(right))
         assertSame(result, root.findFocus())
-        val next = item("search/result")
-        assertTrue(next.requestFocus())
         assertTrue(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
         assertSame(key, root.findFocus())
+    }
+
+    @Test fun leftLeavesThePostersOnlyFromTheFirstColumnAndRightComesBackToThePosterSheLeft() {
+        val key = item("keyboard/edge/F")
+        val first = item("search/first")
+        val beside = item("search/1/tt2")
+        val below = item("search/edge/4/tt5")
+        val right = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
+        val left = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue(key.requestFocus())
+        assertTrue(rail.dispatchKeyEvent(right))
+        assertSame(first, root.findFocus())
+        // Android's own step, to the poster beside it.
+        assertTrue(beside.requestFocus())
+        assertFalse(rail.dispatchKeyEvent(left))
+        assertTrue(below.requestFocus())
+        assertTrue(rail.dispatchKeyEvent(left))
+        assertSame(key, root.findFocus())
+        assertTrue(rail.dispatchKeyEvent(right))
+        assertSame(below, root.findFocus())
+        // Another search has no such poster there: its first one.
+        assertTrue(rail.dispatchKeyEvent(left))
+        root.removeView(below)
+        item("search/edge/4/tt9")
+        assertTrue(rail.dispatchKeyEvent(right))
+        assertSame(first, root.findFocus())
     }
 
     @Test fun aPageThatComesWithTheFocusInItTellsTheMenuItLeft() {

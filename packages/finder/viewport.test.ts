@@ -11,6 +11,7 @@ import {
   pagePadding,
   pageWidth,
   sameSize,
+  searchGrid,
   shelfCardWidth,
   viewportSize,
 } from './viewport.ts'
@@ -154,4 +155,17 @@ await test('another number of posters a line keeps the first one she saw', () =>
   assert.equal(keptOffset(300 + 8 * 200, 300, three, four), 300 + 6 * 100)
   assert.equal(keptOffset(300 + 8 * 200 + 100, 300, three, four), 950)
   assert.equal(keptOffset(120, 300, three, four), 120)
+})
+
+void test("the TV's Buscar stands four posters a line beside its keys, two lines of them whole on the screen", () => {
+  const { columns, cardWidth, keyboard } = searchGrid(pageWidth(960, true))
+  assert.equal(columns, 4)
+  // The page's margins, 20 a side, and the 20 between the keys and the posters.
+  const room = 892 - 40 - keyboard - 20
+  assert.ok(columns * cardWidth <= room)
+  assert.ok(room - columns * cardWidth < 20)
+  // A poster is 2:3 in a ring of 6 a side. The line over them takes 32 of
+  // what the margins leave of the 540.
+  const line = (cardWidth - 12) * 1.5 + 12
+  assert.ok(2 * line + 4 <= 540 - 48 - 32)
 })
