@@ -1170,6 +1170,8 @@ export interface EpisodeDetails {
 
 /** An episode in TMDB's list of a season. */
 export interface ListedEpisode extends EpisodeDetails {
+  /** TMDB's own season and number. */
+  readonly place: { readonly season: number; readonly number: number }
   /** The year it aired. */
   readonly year?: number
 }
@@ -1205,6 +1207,7 @@ function listedEpisodes(body: unknown, season: number) {
     const still = jsonText(field(row, 'still_path'))
     const year = Number(jsonText(field(row, 'air_date')).slice(0, 4))
     details.set(number, {
+      place: { season, number },
       ...(title && { title }),
       ...(synopsis && { synopsis }),
       ...(still.startsWith('/') && {
@@ -1225,6 +1228,10 @@ export class Tmdb extends Context.Service<
       season: number,
       language?: 'pt-BR' | 'en-US',
     ) => Effect.Effect<ReadonlyMap<number, ListedEpisode>, SourceError, Run>
+    /** A Série de TV's TMDB id; `undefined` with no answer. */
+    readonly tvId: (
+      show: string,
+    ) => Effect.Effect<string | undefined, SourceError, Run>
     /** How TMDB splits a Série de TV; `undefined` with no answer. The
      * answer is the one the extras come from. */
     readonly seasonSizes: (
@@ -1709,6 +1716,11 @@ export class Tmdb extends Context.Service<
               { language },
             )
             return listedEpisodes(answer?.body, season)
+          }),
+        tvId: (show) =>
+          Effect.map(find(show), (answer) => {
+            const found = foundOf(answer)
+            return found?.path === '/tv' ? idOf(found) : undefined
           }),
         seasonSizes: (show) =>
           Effect.gen(function* () {

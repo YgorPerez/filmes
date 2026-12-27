@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import {
   Context,
+  type Duration,
   Effect,
   Layer,
   Redacted,
@@ -241,6 +242,7 @@ const requestJson = (
   url: string,
   headers: Readonly<Record<string, string>>,
   postBody?: string,
+  timeout: Duration.Input = TIMEOUT,
 ): Effect.Effect<unknown, SourceFailure> =>
   Effect.gen(function* () {
     const fetch = yield* Fetch
@@ -284,7 +286,7 @@ const requestJson = (
     })
   }).pipe(
     Effect.timeoutOrElse({
-      duration: TIMEOUT,
+      duration: timeout,
       orElse: () => Effect.fail(transient('timed out')),
     }),
   )
@@ -294,6 +296,11 @@ export const getJson = (
   headers: Readonly<Record<string, string>> = {},
 ) => requestJson(url, headers)
 
+/** `getJson` for a file of megabytes, which a slow line takes longer to
+ * bring. */
+export const getJsonFile = (url: string) =>
+  requestJson(url, {}, undefined, '3 minutes')
+
 const postJson = (
   url: string,
   headers: Readonly<Record<string, string>>,
@@ -302,9 +309,10 @@ const postJson = (
 
 /** What the log may say of a failure: its status, the network's code or that
  * the time ran out. The rest of a reason can quote an address. */
-const failureKind = ({ reason }: SourceFailure) =>
-  /^(?:HTTP \d{3}(?:\/\d{3})?|timed out)$|\bE[A-Z_]{4,}\b/.exec(reason)?.[0] ??
-  'failed'
+export const failureKind = ({ reason }: SourceFailure) =>
+  /^(?:HTTP \d{3}(?:\/\d{3})?|timed out|resposta não é JSON)$|\bE[A-Z_]{4,}\b/.exec(
+    reason,
+  )?.[0] ?? 'failed'
 
 /** Logs why a request to a connected service failed: which one, at what, and
  * the kind of the failure, never a title nor a token. */
