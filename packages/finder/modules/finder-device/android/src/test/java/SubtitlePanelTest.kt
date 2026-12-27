@@ -68,7 +68,7 @@ class SubtitlePanelTest {
     )
 
     private var look = SubtitleAppearance()
-    private fun lookMenu() = appearanceRow(look, false, {}) { look = it }
+    private fun lookMenu() = appearanceRow({ look }, false, true, {}) { look = it }
 
     private fun sections() = trackSections(media, playback, look = ::lookMenu) {}
 

@@ -803,9 +803,10 @@ open class ViewingActivity : Activity() {
         overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> titleView?.let(::placeCues) }
         // A sample line stands in while Aparência da legenda is open and no cue shows.
         overlay.panel.onPage = { page ->
-            if (page != APPEARANCE) flushAppearance()
-            overlay.previewCaptions(page == APPEARANCE)
-            media?.sample = page == APPEARANCE
+            val looking = changesTheLook(page)
+            if (!looking) flushAppearance()
+            overlay.previewCaptions(looking)
+            media?.sample = looking
             titleView?.let(::placeCues)
         }
         layout.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -1352,7 +1353,7 @@ open class ViewingActivity : Activity() {
     /** Aparência da legenda (#2057): the profile's look, changed for this viewing. */
     private fun appearanceMenu(): MenuRow? {
         val playback = media ?: return null
-        return appearanceRow(playback.appearance, customizing, { customizing = true }) { look ->
+        return appearanceRow(playback::appearance, customizing, isTelevision(), { customizing = true }) { look ->
             playback.appearance = look
             val person = download?.person ?: chooser
             // Said as she leaves the page on the TV, which a phone never opened.

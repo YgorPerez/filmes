@@ -88,3 +88,8 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O controle no celular mostra os mesmos botões da TV. No Chromecast, que não tem botões, é por ele que se responde.
   - Na página da TV e no Chromecast, uma fonte com vários idiomas só toca convertida, porque ali não dá para escolher a faixa de um arquivo aberto direto.
   - Um idioma escolhido à mão em Voz, no app, continua valendo nos episódios seguintes, como antes.
+- **Aparência no app, com réguas e cores.** O player do celular e da TV, o controle remoto e Reprodução têm as réguas, as cores e o Padrão do site, pela mesma tabela. Na TV, as setas movem a régua, e "Outra cor" são réguas de Matiz e Brilho; no celular há também Saturação. Decisão do Dono de 2026-12-26 (#3945, spec #3936). Do agente:
+  - Mexer no Matiz de um cinza dá a ele saturação cheia, e de preto ou branco também brilho médio: sem isso a régua não mudaria nada.
+  - A altura do Padrão no app passa de 8% para os 6% do site, e o contorno acompanha o tamanho da letra em vez de ter sempre 2 dp.
+  - A Altura da legenda fica dentro de Personalizar, como no site.
+  - Uma aparência guardada só no aparelho por um app de antes é lida pela mesma regra: branca vira o Padrão de hoje.

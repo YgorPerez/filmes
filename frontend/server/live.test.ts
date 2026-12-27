@@ -472,6 +472,19 @@ const panel = {
       },
     },
     {
+      title: 'Aparência',
+      slider: {
+        row: 6,
+        name: 'Tamanho',
+        min: 500,
+        max: 2000,
+        step: 25,
+        value: 875,
+        parts: 10,
+        said: '87,5%',
+      },
+    },
+    {
       title: 'Legenda fora de tempo?',
       stepper: { row: 4, value: '0,0 s', less: '−', more: '+', holds: true },
     },
