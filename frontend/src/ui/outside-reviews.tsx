@@ -6,7 +6,7 @@ import {
   type ReviewRunView,
 } from '@filmes/finder/outside-reviews'
 import { TITLE_PAGE } from '@filmes/finder/title-page'
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { readOutsideReviews } from '#/content/outside-reviews'
 import {
   browserTranslator,
@@ -31,7 +31,8 @@ export type LoadOutsideReviews = (
 const read: LoadOutsideReviews = (id) => readOutsideReviews({ data: id })
 
 const ACTION =
-  'inline-flex min-h-11 items-center text-control-s text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+  'inline-flex min-h-11 items-center text-control-s underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+const READY = `${ACTION} text-fg hover:underline`
 
 type Loaded = readonly OutsideReviewView[] | 'idle' | 'loading' | 'failed'
 
@@ -65,7 +66,7 @@ export function OutsideReviews({
   return (
     <FoldRow summary={WORDS.title} onOpen={open}>
       {typeof loaded === 'object' && loaded.length > 0 ? (
-        <ul className="flex flex-col">
+        <ul className="-mt-2 flex flex-col">
           {loaded.map((review) => (
             <Review
               key={review.id}
@@ -105,7 +106,7 @@ function Review({
   // The button may go with its press: the focus goes on to what it opened.
   const text = useRef<HTMLDivElement>(null)
   return (
-    <li className="flex flex-col gap-1 border-t border-line py-3 first:border-t-0 first:pt-1">
+    <li className="flex flex-col gap-1 border-t border-line py-3 first:border-t-0">
       <p className="text-caption text-fg-2">
         <span className="text-control-m text-fg">
           <bdi>{review.author}</bdi>
@@ -129,7 +130,7 @@ function Review({
           <button
             type="button"
             aria-label={WORDS.of(WORDS.step[next], review.author)}
-            className={ACTION}
+            className={READY}
             onClick={() => {
               setTaken(taken + 1)
               text.current?.focus()
@@ -144,7 +145,7 @@ function Review({
             type="button"
             aria-label={WORDS.of(WORDS.translation[turn], review.author)}
             aria-disabled={said === 'making'}
-            className={`${ACTION} aria-disabled:text-fg-2 aria-disabled:no-underline`}
+            className={said === 'making' ? `${ACTION} text-fg-2` : READY}
             onClick={press}
           >
             {WORDS.translation[turn]}
@@ -153,7 +154,7 @@ function Review({
         <Outside
           href={review.url}
           label={WORDS.of(WORDS.open, review.author)}
-          className={ACTION}
+          className={READY}
         >
           {WORDS.open}
         </Outside>
@@ -165,13 +166,22 @@ function Review({
 const LOOKS = {
   text: '',
   heading: 'text-title-s',
-  quote: 'border-s border-line-strong ps-3 text-fg-2',
-  item: 'list-item ms-5 list-disc',
+  quote: 'text-fg-2',
+  item: 'list-disc',
 } as const
+
+/** What stands at the line's start, on the right in Arabic: styles, since no other screen has these rules. */
+const STARTS: Partial<Record<PlacedBlock['kind'], CSSProperties>> = {
+  quote: {
+    borderInlineStart: '1px solid var(--color-line-strong)',
+    paddingInlineStart: 12,
+  },
+  item: { display: 'list-item', marginInlineStart: 20 },
+}
 
 /** A heading of hers is a line in bold: the page's outline is not hers. */
 const Block = ({ block }: { block: PlacedBlock }) => (
-  <p className={LOOKS[block.kind]}>
+  <p className={LOOKS[block.kind]} style={STARTS[block.kind]}>
     {block.runs.map((run) => (
       <Run key={run.at} run={run} />
     ))}
