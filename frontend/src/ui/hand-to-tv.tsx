@@ -9,7 +9,7 @@ const loadDialog = () => import('./ds/modal-dialog')
 const ModalDialog = lazy(loadDialog)
 /** The dialog comes with the remote, not with the player: a TV is offered only
  * once both are here. */
-const loadRemote = async () => {
+export const loadRemote = async () => {
   const [remote] = await Promise.all([import('./tv-remote'), loadDialog()])
   return remote
 }
@@ -73,7 +73,9 @@ export type ToTv = {
   start: (close: () => void) => void
 }
 
-/** Over the picture, the film stopped under it. */
+const ROLES = { wait: 'status', ask: undefined, refused: 'alert' } as const
+
+/** Over the picture, the film stopped under it, or over a title's page. */
 export function HandDialog({
   shown,
   answer,
@@ -90,7 +92,7 @@ export function HandDialog({
         <div className="grid gap-3">
           <p
             className="font-ui text-title-m text-balance"
-            role={shown.step === 'wait' ? 'status' : undefined}
+            role={ROLES[shown.step]}
           >
             {title}
           </p>
@@ -104,7 +106,7 @@ export function HandDialog({
               </Button>
             ))}
           <Button variant="secondary" onClick={cancel}>
-            Cancelar
+            {shown.step === 'refused' ? 'Fechar' : 'Cancelar'}
           </Button>
         </div>
       </ModalDialog>
