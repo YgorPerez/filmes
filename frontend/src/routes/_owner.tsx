@@ -24,8 +24,9 @@ import { AppShell, NotFound } from '#/ui/shell'
 const loadCovers = (films: readonly string[]) =>
   readSearchCovers({ data: films })
 export const Route = createFileRoute('/_owner')({
-  beforeLoad: ({ context: { owner }, location: { pathname, searchStr } }) => {
-    if (!owner)
+  beforeLoad: ({ context: { owner }, location }) => {
+    if (!owner) {
+      const { pathname, searchStr } = location
       throw redirect({
         to: '/entrar',
         search: {
@@ -39,6 +40,7 @@ export const Route = createFileRoute('/_owner')({
                 loginBack(pathname + '#membros')),
         },
       })
+    }
     return { owner }
   },
   loader: ({ context }) => adminPushAlert(context.owner, context.queryClient),
