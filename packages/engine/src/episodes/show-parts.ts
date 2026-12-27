@@ -22,7 +22,7 @@ import { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
-import { showTitle } from './actions.ts'
+import { showTitle, defaultShowTitle } from './actions.ts'
 import { syncEpisodes } from './facts.ts'
 import {
   isOfPart,
@@ -258,7 +258,7 @@ export const showParts = Effect.fnUntraced(function* (input: ShowPartsInput) {
   const sqlite = yield* Sqlite
   const { title, run, releases } = yield* sqlite.read((db) =>
     Effect.all({
-      title: showTitle(db, show),
+      title: defaultShowTitle(db, show),
       run: runOf(db, show),
       releases: Effect.succeed(db.releases()),
     }),

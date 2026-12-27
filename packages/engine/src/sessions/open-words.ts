@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
-import { listedTitles, listSessions, type SessionSummary } from './directory.ts'
+import { listSessions, type SessionSummary } from './directory.ts'
 import { presenteName } from './history.ts'
 
 /** What tells one open Session from another in a list (#2822), on a
@@ -9,9 +9,10 @@ import { presenteName } from './history.ts'
 interface OpenWords {
   /** Every Presente's name, in the Session's order, as its Cartaz says it. */
   readonly people?: ReadonlyArray<string>
-  /** The confirmed film's title, by the rule of `listedTitles`;
+  /** The confirmed film's names, by the rule of `catalog/title.ts`;
    * absent before Hoje é este is confirmed. */
   readonly filmTitle?: string
+  readonly filmSecondTitle?: string
 }
 
 const attendeesOf = ({ attendees }: SessionSummary) =>
@@ -29,19 +30,15 @@ export const withOpenWords = Effect.fnUntraced(function* (
   const open = sessions.filter((s) => s.open)
   const bare: ReadonlyArray<SessionSummary & OpenWords> = sessions
   if (open.length === 0) return bare
-  const films = open.flatMap((s) => s.tonight ?? [])
   return yield* (yield* Sqlite)
     .read((db) =>
-      Effect.all([
-        db.all(
-          'SELECT slug, nome FROM pessoas WHERE slug IN (SELECT value FROM json_each(?))',
-          JSON.stringify([...new Set(open.flatMap(attendeesOf))]),
-        ),
-        listedTitles(db, films),
-      ]),
+      db.all(
+        'SELECT slug, nome FROM pessoas WHERE slug IN (SELECT value FROM json_each(?))',
+        JSON.stringify([...new Set(open.flatMap(attendeesOf))]),
+      ),
     )
     .pipe(
-      Effect.map(([rows, titleOf]) => {
+      Effect.map((rows) => {
         const names = new Map(
           rows.map((r) => [text(r, 'slug'), text(r, 'nome')]),
         )
@@ -52,7 +49,10 @@ export const withOpenWords = Effect.fnUntraced(function* (
             ...s,
             people: attendeesOf(s).map((slug) => presenteName(slug, names)),
             ...(film !== null && {
-              filmTitle: titleOf(film, s.tonightTitle) ?? film,
+              filmTitle: s.tonightTitle ?? film,
+              ...(s.tonightSecondTitle && {
+                filmSecondTitle: s.tonightSecondTitle,
+              }),
             }),
           }
         })

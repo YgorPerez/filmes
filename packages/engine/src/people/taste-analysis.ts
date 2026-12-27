@@ -1,5 +1,10 @@
 import { Effect } from 'effect'
-import { genreInPortuguese, displayTitleSql } from '../catalog/title.ts'
+import {
+  type SecondTitle,
+  genreInPortuguese,
+  titlesSql,
+  secondOf,
+} from '../catalog/title.ts'
 import type {
   Weights,
   EngineError,
@@ -24,7 +29,7 @@ const RATED = `SELECT filme_id, nota FROM notas_vigentes
   WHERE pessoa = ?1 AND tipo = 'nota' AND NOT par_a_par`
 
 const FILMS = `
-SELECT r.filme_id, r.nota, ${displayTitleSql('f')} AS titulo, f.ano
+SELECT r.filme_id, r.nota, ${titlesSql('f')}, f.ano
 FROM (${RATED}) r LEFT JOIN filmes f ON f.id = r.filme_id
 `
 
@@ -60,7 +65,7 @@ WHERE a.predicado = 'elenco'
 `
 
 /** A film she rated, with her Nota of 0,5 to 5. */
-export interface TasteFilm {
+export interface TasteFilm extends SecondTitle {
   readonly filmId: string
   readonly title: string | null
   readonly year: number | null
@@ -174,6 +179,7 @@ export const personTasteAnalysis = (
           {
             filmId,
             title: textOrNull(row, 'titulo'),
+            ...secondOf(row),
             year: numOrNull(row, 'ano'),
             rating: num(row, 'nota'),
           },

@@ -1,3 +1,4 @@
+import { namesFor } from '../catalog/title.ts'
 import { Effect } from 'effect'
 import type { Evidence } from '../evidence/ruler.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -458,8 +459,8 @@ const limitVerdicts = (
   })
 
 /** A Mantido every voter said yes to, kept past a tag Restrição (#537). */
-const sparedWarning = (film: Candidate, verdict: Drop): string =>
-  `${film.title} ficou na lista: todos que votaram deram sim, e a Restrição nova o tiraria` +
+const sparedWarning = (title: string, verdict: Drop): string =>
+  `${title} ficou na lista: todos que votaram deram sim, e a Restrição nova o tiraria` +
   (verdict.tag === undefined ? '' : ` (${verdict.tag})`)
 
 const candidatesIn =
@@ -506,7 +507,12 @@ const candidatesIn =
           const exempted =
             constraint.byTag && exempt.has(filmId) && found !== 'pending'
           if (exempted && found._tag === 'Drop' && spared.has(filmId))
-            yield* (yield* Run).warn(sparedWarning(film, found))
+            yield* (yield* Run).warn(
+              sparedWarning(
+                namesFor(film, yield* context.db.titleNames).title,
+                found,
+              ),
+            )
           const verdict = exempted ? pass() : found
           if (verdict === 'pending') {
             pending.set(filmId, [...(pending.get(filmId) ?? []), constraint])

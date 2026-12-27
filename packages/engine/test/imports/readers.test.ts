@@ -33,6 +33,8 @@ import {
   programRemove,
   programSave,
   restoreMyData,
+  titleNames,
+  titleNamesSet,
   listCreate,
   signIn,
   type RunOptions,
@@ -792,6 +794,35 @@ describe('restore', () => {
       expect(
         (await fixture.ok(presets(), {}, caio.as)).map((p) => p.name),
       ).toEqual(['Noite com as crianças'])
+    })
+
+    test('the names of a title come in for who chose none (#4187)', async () => {
+      const fixture = useFixture()
+      const ana = await signUp(fixture, 'Ana')
+      const beto = await signUp(fixture, 'Beto')
+      const caio = await signUp(fixture, 'Caio')
+      const hers = { main: 'english', second: 'romaji' }
+      const his = { main: 'original', second: 'none' }
+      const choose = (conta: Conta, names: object) =>
+        fixture.ok(
+          titleNamesSet({ person: conta.person, titleNames: names }),
+          {},
+          conta.as,
+        )
+      await choose(ana, hers)
+      await choose(caio, his)
+      const zip = await packageOf(fixture, ana)
+      const restored = async (conta: Conta) => {
+        await fixture.ok(
+          restoreMyData({ account: conta.account, zip }),
+          {},
+          conta.as,
+        )
+        return fixture.ok(titleNames({ person: conta.person }), {}, conta.as)
+      }
+
+      expect(await restored(beto)).toMatchObject({ titleNames: hers })
+      expect(await restored(caio)).toMatchObject({ titleNames: his })
     })
 
     test('her own package restores into her, and the Pessoas she kept stay out', async () => {

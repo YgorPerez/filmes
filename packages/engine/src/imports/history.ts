@@ -67,7 +67,11 @@ import {
   reloadPersonSimkl,
   type SimklFactCounts,
 } from './backups.ts'
-import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
+import {
+  type SecondTitle,
+  titleColumnsSql,
+  titlesOfRow,
+} from '../catalog/title.ts'
 import {
   CSV_KIND,
   csvText,
@@ -580,14 +584,16 @@ export type PreviewStatus = 'resolved' | 'queued' | 'outside'
 
 export interface PreviewRow extends CsvMappedRow {
   /** The Catálogo's film; null when it waits for the queue or is outside. */
-  readonly film: {
-    readonly id: string
-    /** The Brazilian title, else the original. */
-    readonly title: string
-    /** The original title when it differs from `title`. */
-    readonly originalTitle: string | null
-    readonly year: number | null
-  } | null
+  readonly film:
+    | ({
+        readonly id: string
+        /** The main name its reader chose. */
+        readonly title: string
+        /** The original title when it differs from `title`. */
+        readonly originalTitle: string | null
+        readonly year: number | null
+      } & SecondTitle)
+    | null
   /** `queued`: no film yet by its title; Wikidata, TMDB or the Dono may
    * still find it. `outside`: an IMDb id the Catálogo does not have. */
   readonly status: PreviewStatus
@@ -649,14 +655,17 @@ export interface CsvImportInput {
  * title, and the original when it differs. */
 const filmOf = (db: Connection, id: string) =>
   Effect.map(
-    db.get(
-      `SELECT f.id, f.ano, ${titleColumnsSql('f')} FROM filmes f WHERE f.id = ?`,
-      id,
-    ),
-    (row) =>
+    Effect.all([
+      db.get(
+        `SELECT f.id, f.ano, ${titleColumnsSql('f')} FROM filmes f WHERE f.id = ?`,
+        id,
+      ),
+      db.titleNames,
+    ]),
+    ([row, names]) =>
       row && {
         id: String(row.id),
-        ...titlesOfRow(row),
+        ...titlesOfRow(row, names),
         year: row.ano === null ? null : Number(row.ano),
       },
   )

@@ -719,6 +719,7 @@ const headerOf = (page: FilmPage): TitleHeaderFacts =>
   present({
     poster: page.poster,
     originalTitle: page.originalTitle,
+    secondTitle: page.secondTitle,
     seasons: page.seasons.length || null,
     runtimeMinutes: page.runtime,
     imdbRating: page.imdbRating,

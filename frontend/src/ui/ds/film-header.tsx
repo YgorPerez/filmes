@@ -12,7 +12,7 @@ import { Icon } from './icons'
 import { Stars } from './stars'
 
 // The first screen of a title's page (#986, #2948; DESIGN.md, Cabeçalho do filme): the poster beside the title, both
-// from the same line, the original title when it differs, a line of facts, then the two Notas with their source: the
+// from the same line, the second name when it differs, a line of facts, then the two Notas with their source: the
 // IMDb's, out of 10, and the one the app predicts for whoever looks, in stars and in amber ("pra você", #2939). What
 // she does with the title follows inside it (`children`): Assistir, then her marks and her stars.
 //
@@ -23,7 +23,8 @@ import { Stars } from './stars'
 
 type FilmHeaderFilm = {
   title: string
-  originalTitle?: string | null
+  /** The second name whoever looks chose (#4187): none when it is the title. */
+  secondTitle?: string | null
   /** "1994 · 2h 22 · Drama" */
   facts: string
   /** "No Brasil: 1 ago 2019 nos cinemas" (#3812). */

@@ -48,7 +48,7 @@ import {
   writeSession,
 } from '../../sessions/file.ts'
 import { quietSessions } from '../../sessions/redo.ts'
-import { displayTitleSql } from '../../catalog/title.ts'
+import { defaultNameSql } from '../../catalog/title-names.ts'
 import { authorFor } from '../../sessions/directory.ts'
 import type { FailureNews, FailureState } from '../../failures/join.ts'
 import { fixedInWords, LACK_WORDS } from '../../failures/words.ts'
@@ -420,7 +420,7 @@ const filmTitle = (front: YamlMapping, film: string) =>
         if (shown.id === film && shown.title !== null) return shown.title
     const row = yield* (yield* Sqlite).read((db) =>
       db.get(
-        `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
+        `SELECT ${defaultNameSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
         film,
       ),
     )

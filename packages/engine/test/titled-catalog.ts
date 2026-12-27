@@ -2,7 +2,7 @@
 // original title on some films and rows in `titulos`, rebuilt into the
 // fixture's database. The shared catalog stays as it was, since the
 // recorded `evaluate` reports hash every fixture CSV.
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { rebuild, type Vars } from '../src/index.ts'
 import { ROOT, type Fixture } from './fixture.ts'
@@ -14,6 +14,10 @@ export interface Titles {
   readonly titles?: ReadonlyArray<readonly [string, string, string]>
   /** Other catalog files, by name, with their whole text. */
   readonly files?: Readonly<Record<string, string>>
+  /** Lines to add to a catalog file, by name. */
+  readonly rows?: Readonly<Record<string, readonly string[]>>
+  /** Another title (IMDb's primaryTitle), by film. */
+  readonly renamed?: Readonly<Record<string, string>>
 }
 
 const withOriginals = (
@@ -35,11 +39,21 @@ const withOriginals = (
  * point at it. */
 export async function titledCatalog(
   fixture: Fixture,
-  { originals = {}, titles = [], files = {} }: Titles,
+  { originals = {}, titles = [], files = {}, rows = {}, renamed = {} }: Titles,
 ): Promise<Vars> {
   const catalog = join(fixture.root, 'catalogo')
   cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+  for (const [name, lines] of Object.entries(rows))
+    appendFileSync(join(catalog, name), lines.map((l) => `${l}\n`).join(''))
   const films = join(catalog, 'filmes.csv')
+  for (const [film, title] of Object.entries(renamed))
+    writeFileSync(
+      films,
+      readFileSync(films, 'utf8').replace(
+        new RegExp(`^${film},[^,]*`, 'm'),
+        `${film},${title}`,
+      ),
+    )
   writeFileSync(films, withOriginals(readFileSync(films, 'utf8'), originals))
   writeFileSync(
     join(catalog, 'titulos.csv'),

@@ -30,6 +30,7 @@ import {
   withDatabaseFile,
 } from '../sqlite/Sqlite.ts'
 import { SCHEMA_VERSION } from './schema-version.ts'
+import { loadTitleNames } from './title-names.ts'
 
 /** One migration step from `from` to `to`: either SQL statements or a
  * TypeScript Effect over the engine's SQLite `Connection`. */
@@ -99,6 +100,24 @@ FROM dias;`,
     episodio_id TEXT PRIMARY KEY REFERENCES episodios(id),
     titulo      TEXT NOT NULL
 ) WITHOUT ROWID;`,
+  },
+  {
+    // The other names of a title and the pair each Pessoa reads (#4187), from what the Catálogo already has. Nobody has
+    // chosen yet.
+    from: 69262597,
+    to: 129249131,
+    run: (db) =>
+      Effect.andThen(
+        db.exec(`ALTER TABLE filmes ADD COLUMN titulo_en TEXT;
+ALTER TABLE filmes ADD COLUMN titulo_romaji TEXT;
+ALTER TABLE pessoas ADD COLUMN nomes TEXT;
+CREATE TABLE siglas_de_titulos (
+    sigla    TEXT NOT NULL,
+    filme_id TEXT NOT NULL REFERENCES filmes(id),
+    PRIMARY KEY (sigla, filme_id)
+) WITHOUT ROWID;`),
+        loadTitleNames(db),
+      ),
   },
 ]
 

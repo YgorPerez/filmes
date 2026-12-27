@@ -75,7 +75,7 @@ import { ownRatingCounts } from './facts.ts'
 import { consentMissing } from './consent.ts'
 import { noticeOf, type FailureNotice } from '../failures/choice.ts'
 import { forgetReports } from '../failures/reports.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import { secondOf, titlesSql } from '../catalog/title.ts'
 import type { Person } from './Person.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
@@ -157,6 +157,7 @@ export interface PersonSession {
   readonly chosen: {
     readonly id: string
     readonly title: string | null
+    readonly secondTitle?: string
   } | null
   /** Her reaction to it, from 0 to 1, as the Satisfação reads it; null
    * when she gave none. */
@@ -200,7 +201,7 @@ export const personSessions = (
     const found = yield* readIfBuilt((db) =>
       Effect.gen(function* () {
         const rows = yield* db.all(
-          `SELECT s.id, s.data, s.escolhido, ${displayTitleSql('f')} AS titulo,
+          `SELECT s.id, s.data, s.escolhido, ${titlesSql('f')},
                   (SELECT AVG(r.valor) FROM reacoes r
                    WHERE r.sessao = s.id AND r.pessoa = p.pessoa) AS reacao
            FROM sessoes s
@@ -219,6 +220,7 @@ export const personSessions = (
               : {
                   id: String(row.escolhido),
                   title: row.titulo === null ? null : String(row.titulo),
+                  ...secondOf(row),
                 },
           reaction: row.reacao === null ? null : Number(row.reacao),
         }))

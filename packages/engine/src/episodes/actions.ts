@@ -1,3 +1,5 @@
+import { defaultNameSql } from '../catalog/title-names.ts'
+import { targetLabel } from '../people/facts.ts'
 import { stillAiring } from '../catalog/episode-calendar.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
@@ -36,9 +38,14 @@ import {
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
 import { episodeNameSql, labelOfEpisode } from '../catalog/episode-names.ts'
+import {
+  type SecondTitle,
+  titlesSql,
+  secondOf,
+  namesOf,
+} from '../catalog/title.ts'
 import { currentEpisodes } from './move.ts'
 import { sendEpisodesToTrakt } from './trakt.ts'
-import { displayTitleSql, displayTitlesOf } from '../catalog/title.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 
 // Progress follows the furthest numbered episode, excluding specials and unaired pilots.
@@ -59,7 +66,7 @@ export interface EpisodeJson {
 export interface ShowProgress extends FinishedShow {
   readonly next: EpisodeJson
 }
-export interface FinishedShow {
+export interface FinishedShow extends SecondTitle {
   readonly show: string
   readonly title: string
   readonly last: EpisodeJson
@@ -179,7 +186,7 @@ const progressIn = Effect.fnUntraced(function* (
         .reduce((a, b) => (a > b ? a : b)),
     }),
   )
-  const titles = yield* displayTitlesOf(
+  const titles = yield* namesOf(
     db,
     watched.map((w) => w.show),
   )
@@ -199,9 +206,9 @@ const progressIn = Effect.fnUntraced(function* (
       next = episodes.find((e, i) =>
         followsEpisode(e, i, at, skipFiller?.includes(show)),
       )
-    const title = titles.get(show)
-    if (title === undefined) continue
-    const base = { show, title, last, watched: count, date }
+    const named = titles.get(show)
+    if (named === undefined) continue
+    const base = { show, ...named, last, watched: count, date }
     if (next) shows.push({ ...base, next: hideSpoilers ? covered(next) : next })
     else finished.push(base)
   }
@@ -252,6 +259,7 @@ function groupEpisodeHistory(rows: readonly Row[], ratings: readonly Row[]) {
       return {
         show,
         title: String(first.title ?? show),
+        ...secondOf(first, 'title'),
         rating: value == null ? null : value * 2,
         derived:
           !!rating && text(rating, 'fato_id').startsWith('notas_de_episodios:'),
@@ -289,7 +297,7 @@ export const episodeHistory = (person: string) =>
       Effect.fnUntraced(function* (connection: Connection) {
         const rows = yield* connection.all(
           `SELECT v.serie_id, v.episodio_id, v.data, v.sem_data, v.fonte, v.nota,
-                  e.temporada, e.numero, ${episodeNameSql('e')} AS episode_title, ${displayTitleSql('f')} AS title
+                  e.temporada, e.numero, ${episodeNameSql('e')} AS episode_title, ${titlesSql('f', 'title')}
            FROM episodios_vistos v
            LEFT JOIN episodios e ON e.id = v.episodio_id
            LEFT JOIN filmes f ON f.id = v.serie_id
@@ -309,7 +317,7 @@ export const episodeHistory = (person: string) =>
     )
   })
 
-export interface ShowEpisodesResult {
+export interface ShowEpisodesResult extends SecondTitle {
   readonly show: string
   readonly title: string
   /** In watching order: seasons from 1, numbered (#520's marking sheet). */
@@ -383,10 +391,10 @@ export const showEpisodes = (input: {
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.read((db) =>
       Effect.gen(function* () {
-        const title = yield* showTitle(db, input.show)
+        const named = yield* showTitle(db, input.show)
         const episodes = yield* orderedEpisodes(db, input.show)
         const visible = yield* episodeVisibility(db, [input.show], input.viewer)
-        return { show: input.show, title, episodes: episodes.map(visible) }
+        return { show: input.show, ...named, episodes: episodes.map(visible) }
       }),
     ),
   )
@@ -421,12 +429,31 @@ export interface MarkEpisodesResult {
   readonly progress: ShowProgress | null
 }
 
+/** The show's name for who made no choice (#4187): what is written down, or
+ * compared with what a Fonte says. */
+export const defaultShowTitle = (db: Connection, show: string) =>
+  Effect.flatMap(
+    db.get(
+      `SELECT ${defaultNameSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
+      show,
+    ),
+    (row) =>
+      row === undefined
+        ? Effect.fail(
+            engineError(
+              'unknown_target',
+              `'${show}' não é uma Série de TV do Catálogo`,
+            ),
+          )
+        : Effect.succeed(text(row, 'titulo')),
+  )
+
 export const showTitle = Effect.fnUntraced(function* (
   db: Connection,
   show: string,
 ) {
   const row = yield* db.get(
-    `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
+    `SELECT ${titlesSql('filmes')} FROM filmes WHERE id = ? AND kind = 'show'`,
     show,
   )
   if (!row)
@@ -434,7 +461,7 @@ export const showTitle = Effect.fnUntraced(function* (
       'unknown_target',
       `'${show}' não é uma Série de TV do Catálogo`,
     )
-  return text(row, 'titulo')
+  return { title: text(row, 'titulo'), ...secondOf(row) }
 })
 
 const allEpisodes = (db: Connection, show: string) =>
@@ -597,7 +624,8 @@ const writeMarking = (input: MarkEpisodesInput) =>
     Effect.gen(function* () {
       const db = yield* required(maybeDb)
       const person = yield* resolvePerson(input.person)
-      const showLabel = yield* showTitle(db, input.show)
+      yield* showTitle(db, input.show)
+      const showLabel = yield* targetLabel(db, input.show)
       const episodes = yield* chosen(
         db,
         input,

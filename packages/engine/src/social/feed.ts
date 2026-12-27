@@ -1,3 +1,5 @@
+import { shownNames, secondOf } from '../catalog/title.ts'
+import type { SecondTitle } from '../catalog/title.ts'
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
@@ -71,7 +73,7 @@ export interface FeedPerson {
   readonly name: string
 }
 
-export interface FeedFilm {
+export interface FeedFilm extends SecondTitle {
   readonly film: string
   /** The Catálogo's title, or the id of a film that left it. */
   readonly title: string
@@ -193,6 +195,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value : null)
 const feedFilmOf = (row: Record<string, unknown>): FeedFilm => ({
   film: String(row['film']),
   title: String(row['title'] ?? row['film']),
+  ...secondOf(row, 'title'),
   year: typeof row['year'] === 'number' ? row['year'] : null,
 })
 
@@ -254,7 +257,7 @@ const followedBy = (viewer: string) =>
 const watchOf = (item: HistoryItem): FeedWatch => ({
   id: item.id,
   film: item.film,
-  title: item.title,
+  ...shownNames(item),
   originalTitle: item.originalTitle,
   year: item.year,
   kind: item.kind,

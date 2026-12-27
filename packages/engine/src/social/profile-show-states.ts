@@ -85,11 +85,14 @@ export const profileShowStates = (
     const of = (wanted: StatedShow['state']) =>
       shows
         .filter(({ state }) => state === wanted)
-        .map(({ show, title, year, ...kind }): ProfileStatedShow => ({
-          show,
-          title,
-          year,
-          ...titleKindOf(kind),
-        }))
+        .map(
+          ({ show, title, secondTitle, year, ...kind }): ProfileStatedShow => ({
+            show,
+            title,
+            ...(secondTitle !== undefined && { secondTitle }),
+            year,
+            ...titleKindOf(kind),
+          }),
+        )
     return { paused: of('paused'), left: of('left') }
   })

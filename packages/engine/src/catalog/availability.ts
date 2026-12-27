@@ -13,7 +13,12 @@ import {
   isIsoDate,
 } from '../compat/text.ts'
 import { HIGH_RATING } from '../evidence/ruler.ts'
-import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  type SqliteError,
+  readerTitleNames,
+  Sqlite,
+} from '../sqlite/Sqlite.ts'
 import {
   CsvDictRows,
   CsvRecords,
@@ -68,6 +73,8 @@ import {
   type ReleaseKind,
   releaseTitleKind,
 } from './title-word.ts'
+import { filmTitles, type SecondTitle } from './title.ts'
+import type { TitleNames } from './title-names.ts'
 import { allowedTitles } from '../households/child-limit.ts'
 import { CLASSIND_BADGES, type ClassIndRating } from './credits.ts'
 import {
@@ -1134,7 +1141,7 @@ export interface ReleasesRequest {
 }
 
 /** One Lançamento. */
-export interface Release {
+export interface Release extends SecondTitle {
   /** TMDB numbers films and shows apart: it names a release only with its
    * `kind`. A season's is its show's. */
   readonly tmdbId: number
@@ -1417,11 +1424,20 @@ const predictionOf = (prediction: Predicted | undefined) =>
 
 /** A release as the answer gives it, with the viewer's Nota prevista. */
 const releaseOf = (
+  names: TitleNames,
   { inCatalog, offers: _offers, anime, ...listed }: FoundRelease,
   predicted: ReadonlyMap<string, Predicted>,
 ): Release => {
   return {
     ...listed,
+    ...filmTitles(
+      {
+        ...inCatalog,
+        originalTitle: listed.originalTitle ?? listed.title,
+        brTitle: listed.title,
+      },
+      names,
+    ),
     ...((anime || inCatalog?.anime) && { anime: true }),
     // The page and the sheet it opens go by the Catálogo's.
     kind:
@@ -1481,9 +1497,10 @@ const computeReleases = (
           : byDate,
       )
     const { predicted, marks } = yield* aboutViewer(viewer, request, listed)
+    const names = yield* readerTitleNames
     const ofKinds = listed
       .map((release) => ({
-        item: releaseOf(release, predicted),
+        item: releaseOf(names, release, predicted),
         offers: release.offers,
       }))
       .filter(({ item }) =>
@@ -1577,9 +1594,10 @@ export const openingShows = (viewer?: string) =>
   Effect.gen(function* () {
     const { found } = yield* foundReleases
     const hers = viewer === undefined ? [] : yield* onlyHers(found, viewer)
+    const names = yield* readerTitleNames
     return [hers, found]
       .flatMap((releases) => releases.toSorted(byPopularity))
-      .map((release) => releaseOf(release, new Map()))
+      .map((release) => releaseOf(names, release, new Map()))
       .filter(
         (release): release is OpeningShow =>
           release.kind !== 'film' && release.filmId !== null,

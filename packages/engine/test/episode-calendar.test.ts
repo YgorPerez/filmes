@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
@@ -73,6 +74,20 @@ test('a Japanese Friday at 01:30 is Thursday in São Paulo, but a day alone stay
     },
     { date: '2026-11-21', time: null, airsAt: null },
   ])
+})
+
+test('the calendar gives the two names of the show', async () => {
+  const { fixture, read } = await scene(useAnime())
+  {
+    using db = new DatabaseSync(fixture.database)
+    db.prepare(
+      'UPDATE filmes SET titulo_br = ?, titulo_original = ? WHERE id = ?',
+    ).run('Ataque dos Titãs', 'Shingeki no Kyojin', TITAN)
+  }
+  expect((await read()).items[0]).toMatchObject({
+    title: 'Ataque dos Titãs',
+    secondTitle: 'Shingeki no Kyojin',
+  })
 })
 
 test('a replacement moves one episode and a failed refresh leaves the last schedule', async () => {

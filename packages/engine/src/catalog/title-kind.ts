@@ -62,12 +62,17 @@ export const ANIME_SQL = animeRule(
     `f.id IN (SELECT ${title} FROM ${table} WHERE ${test})`,
 )
 
-/** The column `anime` of the titles of `filmes` under `alias`, 0 or 1. */
-export const animeSql = (alias: string): string =>
-  `${animeRule(
+/** Whether the title of `filmes` under `alias` is an anime, looked up by its
+ * id. */
+export const isAnimeSql = (alias: string): string =>
+  animeRule(
     (table, title, test) =>
       `EXISTS (SELECT 1 FROM ${table} WHERE ${title} = ${alias}.id AND ${test})`,
-  )} AS anime`
+  )
+
+/** The column `anime` of the titles of `filmes` under `alias`, 0 or 1. */
+export const animeSql = (alias: string): string =>
+  `${isAnimeSql(alias)} AS anime`
 
 /** The columns `titleKindOf` reads, of `filmes` under `alias`. */
 export const titleKindSql = (alias: string): string =>

@@ -1,3 +1,4 @@
+import { shownNames } from '../catalog/title.ts'
 import { animeOf } from '../catalog/title-kind.ts'
 import { Effect } from 'effect'
 import { forChildren } from '../households/child-limit.ts'
@@ -90,12 +91,12 @@ const placeOf = (after: string) =>
 const found = (slug: string, query: string) =>
   Effect.map(titleSuggestions([slug], query), (titles): FavoriteChoices => ({
     source: 'search',
-    titles: titles.map(({ id, title, year, kind, anime }) => ({
-      film: id,
-      title,
-      year,
-      kind,
-      ...animeOf({ anime }),
+    titles: titles.map((found) => ({
+      film: found.id,
+      ...shownNames({ ...found, title: found.mainTitle }),
+      year: found.year,
+      kind: found.kind,
+      ...animeOf(found),
     })),
     next: null,
   }))

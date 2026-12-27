@@ -57,7 +57,12 @@ import {
 import { presenteName } from '../sessions/history.ts'
 import { text } from '../sqlite/row.ts'
 import { seal, sealedOf, sealingKey, unseal, type Sealed } from './sealed.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import {
+  shownNames,
+  type SecondTitle,
+  titlesSql,
+  secondOf,
+} from '../catalog/title.ts'
 import { WANTED } from '../recommendation/signals/index.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 import {
@@ -724,7 +729,7 @@ export const deleteHousehold = (input: {
 // (Iara pôs)" (`recommendation/signals/household-list.ts`), and Só das listas keeps it.
 
 /** A film on the Lista da Casa, as the edges show it. */
-export interface HouseholdListFilm {
+export interface HouseholdListFilm extends SecondTitle {
   /** The IMDb id. */
   readonly film: string
   /** The Catálogo's title, or the id when the film left it. */
@@ -792,7 +797,7 @@ const listOf = (
     const list = listShown(h, yield* otherReleases)
     const rows = yield* (yield* Sqlite).read((db) =>
       db.all(
-        `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes
+        `SELECT id, ${titlesSql('filmes')}, ano FROM filmes
           WHERE id IN (SELECT value FROM json_each(?))`,
         JSON.stringify(list.map((e) => e.film)),
       ),
@@ -806,6 +811,7 @@ const listOf = (
         return {
           film: e.film,
           title: row === undefined ? e.film : text(row, 'titulo'),
+          ...(row && secondOf(row)),
           year: typeof year === 'number' ? year : null,
           addedBy: e.addedBy,
           addedByName: presenteName(e.addedBy, names),
@@ -990,7 +996,7 @@ export const householdSeen = (input: {
 // (`arrivals.ts`), so both name the same lists.
 
 /** A film the Casa wants: its title and whose list it is on. */
-interface WantedFilm {
+interface WantedFilm extends SecondTitle {
   readonly title: string
   readonly year: number | null
   /** The members with it on their Watchlist, by slug. */
@@ -1007,7 +1013,7 @@ export const wantedFilms = (household: Household) =>
       Effect.map(
         db.all(
           `SELECT x.pessoa, f.id AS filme_id, f.ano,
-                  ${displayTitleSql('f')} AS titulo
+                  ${titlesSql('f')}
              FROM (
                SELECT DISTINCT w.pessoa, w.filme_id
                ${WANTED}
@@ -1028,6 +1034,7 @@ export const wantedFilms = (household: Household) =>
             const before = films.get(id)
             films.set(id, {
               title: text(row, 'titulo'),
+              ...secondOf(row),
               year: typeof year === 'number' ? year : null,
               by:
                 typeof person === 'string'
@@ -1082,7 +1089,7 @@ export const ARRIVALS_PAGE_SIZE = 20
 const ARRIVALS_PAGE_MAX = 60
 
 /** A film that arrived on a Serviço of a Casa. */
-export interface ArrivalItem {
+export interface ArrivalItem extends SecondTitle {
   /** The Casa's slug and name. */
   readonly household: string
   readonly householdName: string
@@ -1170,7 +1177,7 @@ const arrivalsOf = (
           household: h.slug,
           householdName: h.name,
           film,
-          title: want.title,
+          ...shownNames(want),
           year: want.year,
           day,
           service: {
@@ -1239,7 +1246,7 @@ export const householdArrivals = (
 // it is no Fato and adds no utility.
 
 /** A film of the Coleção as the Casa page shows it. */
-export interface CollectionFilmJson {
+export interface CollectionFilmJson extends SecondTitle {
   readonly film: string
   readonly title: string
   readonly year: number | null
@@ -1275,7 +1282,7 @@ const collectionJson = (
     Effect.forEach(collectionShown(stored, db.releases()), ({ film, format }) =>
       Effect.map(
         db.get(
-          `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
+          `SELECT ${titlesSql('filmes')}, ano FROM filmes WHERE id = ?`,
           film,
         ),
         (row): CollectionFilmJson | null =>
@@ -1284,6 +1291,7 @@ const collectionJson = (
             : {
                 film,
                 title: String(row.titulo),
+                ...secondOf(row),
                 year: row.ano === null ? null : Number(row.ano),
                 format,
               },

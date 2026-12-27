@@ -74,6 +74,15 @@ export {
   type TagLabels,
 } from './catalog/title.ts'
 export {
+  DEFAULT_TITLE_NAMES,
+  SECOND_NAMES,
+  TITLE_NAMES,
+  type SecondName,
+  type TitleName,
+  type TitleNames,
+} from './catalog/title-names.ts'
+export type { FilmTitles, Named, SecondTitle } from './catalog/title.ts'
+export {
   SEARCH_KINDS,
   SEARCH_LIMIT,
   SEARCH_LIMIT_MAX,
@@ -1102,6 +1111,10 @@ export {
   setSkipFiller,
   subtitleAppearanceSet,
   type SubtitleAppearanceSetInput,
+  titleNames,
+  type TitleNamesJson,
+  titleNamesSet,
+  type TitleNamesSetInput,
   type AvatarSetInput,
   avatarSet,
   type ChoiceSettingsJson,

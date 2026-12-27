@@ -5,7 +5,7 @@ import {
   titleKindSql,
   type TitleKindMark,
 } from '../catalog/title-kind.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import { secondOf, titlesSql, type SecondTitle } from '../catalog/title.ts'
 import {
   dateOf,
   invalidUsage,
@@ -94,7 +94,7 @@ export const setShowState = (
   )
 
 /** A show she paused or left. */
-export interface StatedShow extends TitleKindMark {
+export interface StatedShow extends TitleKindMark, SecondTitle {
   readonly show: string
   readonly title: string
   readonly year: number | null
@@ -112,7 +112,7 @@ export const statedShowsOf = (
     if (marks.length === 0) return []
     const { shown } = db.releases()
     const rows = yield* db.all(
-      `SELECT f.id, ${displayTitleSql('f')} AS title, f.ano, ${titleKindSql('f')}
+      `SELECT f.id, ${titlesSql('f', 'title')}, f.ano, ${titleKindSql('f')}
          FROM filmes f WHERE f.id IN (SELECT value FROM json_each(?))`,
       JSON.stringify(marks.map((mark) => shown(mark.show))),
     )
@@ -124,6 +124,7 @@ export const statedShowsOf = (
         {
           show: shown(show),
           title: text(row, 'title'),
+          ...secondOf(row, 'title'),
           year: numOrNull(row, 'ano'),
           ...titleKindOf(row),
           state,

@@ -6,7 +6,7 @@
 // in: a server function by `profileMiddleware`, a form by `actingIdentity`, a raw route by `currentActor`.
 
 import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, posix } from 'node:path'
+import { join, posix, sep } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 
 const WAYS = {
@@ -193,6 +193,7 @@ const WAYS = {
     'choiceSettingsMutation',
     'audioProfileMutation',
     'avatarMutation',
+    'titleNamesMutation',
     'programsMutation',
     'rateMutation',
     'ownerSagaMutation',
@@ -412,7 +413,7 @@ const without = (text: string) =>
   text.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/^\s*\/\/.*$/gm, '')
 const sources = new Map(
   readdirSync(SOURCE, { recursive: true, encoding: 'utf8' })
-    .map((file) => file.replaceAll('\\', '/'))
+    .map((file) => file.replaceAll(sep, '/'))
     .filter(
       (file) => /\.tsx?$/.test(file) && !/\.test\.|storybook\//.test(file),
     )
@@ -442,7 +443,7 @@ const declared = (text: string): Declared[] =>
 const moduleOf = (from: string, specifier: string) => {
   const file = specifier.startsWith('#/')
     ? specifier.slice(2)
-    : posix.join(dirname(from), specifier)
+    : posix.join(posix.dirname(from), specifier)
   return /^(?:content|platform)\//.test(file)
     ? (['.ts', '.tsx'].map((end) => file + end).find((f) => sources.has(f)) ??
         null)
