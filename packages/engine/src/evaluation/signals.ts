@@ -233,13 +233,10 @@ const resultOf = (signal: string, tally?: SignalTally): SignalResult => {
   }
 }
 
-/** Adds up the Pessoas of one sample; `result` gives every signal, or each of `sets`, whose signals leave together. */
-export const signalTally = (
-  strengthInFavour: StrengthInFavour,
-  sets?: SignalSets,
-) => {
-  const tallies = new Map(
-    (sets ?? TAKEN_OUT.map((signal) => [signal])).map((signals) => [
+/** An empty tally for each set, by its row's name. */
+const emptyTallies = (sets: SignalSets) =>
+  new Map(
+    sets.map((signals) => [
       signals.join(' + '),
       {
         signals: new Set(signals),
@@ -248,6 +245,13 @@ export const signalTally = (
       } satisfies SignalTally as SignalTally,
     ]),
   )
+
+/** Adds up the Pessoas of one sample; `result` gives every signal, or each of `sets`, whose signals leave together. */
+export const signalTally = (
+  strengthInFavour: StrengthInFavour,
+  sets?: SignalSets,
+) => {
+  const tallies = emptyTallies(sets ?? TAKEN_OUT.map((signal) => [signal]))
   const whole = { retrieved: 0, filmsTop5: 0, withEvidence: 0 }
 
   const add = <E, R>(

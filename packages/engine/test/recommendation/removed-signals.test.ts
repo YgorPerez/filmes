@@ -137,8 +137,10 @@ describe('Como o app escolhe', () => {
       'era',
     ])
   })
+})
 
-  test('a weight saved before for one of them is ignored', async () => {
+describe('a weight saved before for one of them', () => {
+  test('is ignored', async () => {
     const plain = await bruno(useFixture())
     const fixture = useFixture()
     saveOldWeights(fixture)
@@ -157,7 +159,7 @@ describe('Como o app escolhe', () => {
     expect(saved.settings).toEqual({ links: { cast: 1 } })
   })
 
-  test('also in a Programa and in a Casa', async () => {
+  test('is ignored also in a Programa and in a Casa', async () => {
     const fixture = useFixture()
     saveOldWeights(fixture)
     const owner = { owner: 'bruno' }
