@@ -15,8 +15,8 @@ import type {
 // Kotlin. It has no DOM, no socket and no Cast, so the Cast receiver runs it
 // too. The page plays, and tells it what it played.
 
-/** What this receiver does of `TV_ACCEPTS`. Only what is written here. */
-const ACCEPTS: TvAccepts[] = ['place']
+/** What this receiver does of `RECEIVER_ACCEPTS`. Only what is written here. */
+const ACCEPTS: TvAccepts[] = ['place', 'lists']
 /** A server that is there answers an `invite` well before. */
 const ANSWER_MS = 20_000
 /** The server drops a report older than this, and so does the TV. */
@@ -51,6 +51,8 @@ export type Action =
   | { do: 'start'; title: TvTitle; person: string }
   | { do: 'play' | 'pause' | 'next' | 'cancel' | 'close' | 'submit' }
   | { do: 'seek'; position: number }
+  /** Another of the `audio` the player reports. */
+  | { do: 'audio'; value: number }
   | { do: 'key'; key: RemoteKey }
   /** The whole value of the field of the question. */
   | { do: 'type'; value: string }
@@ -66,6 +68,10 @@ export type PlayerReport =
       buffering?: boolean
       hasNext?: boolean
       countdown?: boolean
+      /** The languages to choose from, by number and name, and the one on. */
+      audio?: number[]
+      audioNames?: string[]
+      selectedAudio?: number
     }
 
 type Sent = {
@@ -171,6 +177,8 @@ export function receiver(household: string, now: () => number = Date.now) {
         return act({ do: frame.type })
       case 'seek':
         return act({ do: 'seek', position: frame.position })
+      case 'audio':
+        return act({ do: 'audio', value: frame.value })
       case 'replace':
         return take({
           title: titleOf(frame),

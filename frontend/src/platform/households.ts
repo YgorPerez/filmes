@@ -201,6 +201,7 @@ import {
   type TvViewer,
   disconnectUnused,
   openDevice,
+  isTvPage,
   pairTv,
   revokeTv,
   nameDevice,
@@ -1988,7 +1989,12 @@ async function confirm(
   entry.confirming = true
   try {
     const paired = await engine.run(
-      pairTv(household, entry.target, entry.installation),
+      pairTv(
+        household,
+        entry.target,
+        entry.installation,
+        entry.webName !== undefined,
+      ),
       { owner: owner.person },
     )
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
@@ -3740,14 +3746,30 @@ async function conversionPlayback(
   const conversion = conversionAsked(body)
   if (!request || !conversion) return invalid()
   const session = typeof body.session === 'string' ? body.session : undefined
+  // On a TV it plays the title, as `resolver` does, which asks the terms too.
+  const grant = typeof token === 'string' ? playCredential : playbackCredential
   const access = await allowedPlayback(engine, request, () =>
     engine.run(
-      playbackCredential(request.household, request.attendees, token, session),
+      grant(request.household, request.attendees, token, session),
       owner ? { owner: owner.person } : undefined,
     ),
   )
   if (access instanceof Response) return access
   return convertedAnswer(access.output, conversion)
+}
+
+/** The same for the page of a TV's browser (#4026), by what its pairing
+ * recorded: an app opens the file itself, and stays refused. */
+async function tvPageConversion(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  const paired = await engine.run(isTvPage(token))
+  if (paired.exitCode !== 0) return result(paired)
+  return paired.output.web
+    ? conversionPlayback(engine, token, body)
+    : forbidden()
 }
 
 /** The download to convert, and the key that opened it as the answer with the
@@ -4459,6 +4481,7 @@ const PLAY: Readonly<Record<string, Play>> = {
   'termos-reproducao': acceptTerms,
   relatorios: deviceReports,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
+  conversao: tvPageConversion,
   baixar: pairedDownload,
   transmitir: casting,
   episodios: async (engine, token, { person, show, season }) =>

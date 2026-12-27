@@ -271,6 +271,8 @@ const installationHash = (value: string) =>
 
 type Entering = {
   readonly target: boolean
+  /** `TvGrant.web`. */
+  readonly web?: boolean
   readonly shared: boolean
   readonly installation?: string
 }
@@ -292,7 +294,7 @@ function makeRoom(grants: Map<string, TvGrant>) {
 const issueDevice = Effect.fnUntraced(function* (
   h: Household,
   today: string,
-  { target, shared, installation }: Entering,
+  { target, web, shared, installation }: Entering,
 ) {
   const deviceToken =
     h.slug + '.' + crypto.randomBytes(32).toString('base64url')
@@ -311,6 +313,7 @@ const issueDevice = Effect.fnUntraced(function* (
     hash: digest(deviceToken),
     pairedOn: today,
     target,
+    ...(web && { web }),
     shared,
     ...(name && { name }),
     ...(phone && { installation: phone }),
@@ -325,12 +328,13 @@ export const pairTv = Effect.fnUntraced(function* (
   household: string,
   target = false,
   installation?: string,
+  web = false,
 ) {
   yield* ownSignIn
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
-    issueDevice(h, today, { target, shared: false, installation }),
+    issueDevice(h, today, { target, web, shared: false, installation }),
   )
 })
 
@@ -387,7 +391,15 @@ const paired = Effect.fnUntraced(function* (token: string) {
     id: grant[0],
     deviceName: grant[1].name,
     target: grant[1].target,
+    web: grant[1].web === true,
   }
+})
+
+/** Whether the grant is of the page of a TV's browser (#4026), which may ask
+ * what no app may. It is as the pairing recorded it, whatever asks now. */
+export const isTvPage = Effect.fnUntraced(function* (token: string) {
+  const { web } = yield* paired(token)
+  return { web }
 })
 
 export const currentMembers = Effect.fnUntraced(function* (h: Household) {

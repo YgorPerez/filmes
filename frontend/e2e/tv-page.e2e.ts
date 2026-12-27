@@ -5,6 +5,7 @@
 import { type Browser, devices, type Page } from '@playwright/test'
 import { filmPage, openOptions, startFilm } from './playback-steps'
 import { keepPositionsInPage } from './playback-support'
+import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, notice, snap, test } from './support'
 
 test.skip(
@@ -300,6 +301,113 @@ test("a TV's browser asks for the PIN and for OK, draws the subtitle, and says w
     await snap(tv, info, 'tv-page-no-debrid')
     await tv.keyboard.press('Enter')
     await expect(ready).toBeVisible()
+    expect(refused).toEqual([])
+  } finally {
+    await living.close()
+  }
+})
+
+test("a TV's browser that opens no file plays the converted version, with its languages", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  await loginAsBruno(page)
+  const { living, tv, refused } = await pairedTv(browser, page, baseURL!)
+  try {
+    await keepPositionsInPage(page)
+    let converts = true
+    await tv.route('**/api/tv/resolver', async (route) => {
+      const { from } = route.request().postDataJSON() as { from: number }
+      if (from > 0)
+        return route.fulfill({ status: 404, json: { error: 'no_source' } })
+      const answer = await route.fetch()
+      const json = (await answer.json()) as object
+      const file = converts ? { download: 'E2EDOWNLOAD1' } : { converts: false }
+      return route.fulfill({
+        json: { ...json, ...file, url: '/nada.mp4', originalAudio: ['de'] },
+      })
+    })
+    await tv.route('**/api/tv/conversao', (route) =>
+      route.fulfill({
+        json: {
+          url: `http://localhost:${GOOGLE_PORT}/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
+          duration: 40,
+          video: 'h264',
+          audio: ['eng', 'ger'].map((language) => ({
+            track: language + '1',
+            language,
+          })),
+        },
+      }),
+    )
+    await tv.route('**/api/tv/legendas', (route) =>
+      route.fulfill({
+        json: {
+          subtitles: [
+            {
+              id: 'a',
+              url: '/api/legendas/a.vtt',
+              language: 'pt-BR',
+              match: 'hash',
+            },
+          ],
+        },
+      }),
+    )
+    await tv.route('**/api/legendas/a.vtt', (route) =>
+      route.fulfill({
+        contentType: 'text/vtt',
+        body: 'WEBVTT\n\n00:00.000 --> 00:39.000\nO farol apagou.\n',
+      }),
+    )
+    const asked: string[] = []
+    tv.on('request', (request) => {
+      const { pathname, search } = new URL(request.url())
+      if (pathname.startsWith('/converted/'))
+        asked.push(pathname.split('/')[2]! + search)
+    })
+
+    await sendsFilm(page)
+    const video = tv.locator('video')
+    const at = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await expect.poll(at).toBeGreaterThan(0.5)
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    expect(asked[0]).toMatch(/^ger1/)
+    expect(
+      await video.evaluate((v: HTMLVideoElement) => v.videoWidth),
+    ).toBeGreaterThan(0)
+    await expect(tv.locator('.cues span')).toHaveText('O farol apagou.')
+
+    // The arrows of the TV: it goes on past the end of the first piece.
+    for (const _ of [1, 2]) await tv.keyboard.press('ArrowRight')
+    await expect.poll(at).toBeGreaterThan(20.5)
+    await snap(tv, info, 'tv-page-converted')
+
+    // Voz, on the site's remote.
+    await page.getByRole('button', { name: 'Voz' }).click()
+    const voices = page.getByRole('dialog', { name: 'Voz' })
+    const voice = (name: string) => voices.getByRole('button', { name })
+    await expect(voice('Alemão')).toHaveAttribute('aria-pressed', 'true')
+    // A page has nothing to update.
+    await expect(voices).not.toContainText('Atualize')
+    await snap(page, info, 'tv-page-converted-voice')
+    await voice('Inglês').click()
+    await expect
+      .poll(() => asked.filter((each) => each.startsWith('eng1')).length)
+      .toBeGreaterThan(0)
+    const changed = await at()
+    expect(changed).toBeGreaterThan(20)
+    await expect.poll(at).toBeGreaterThan(changed + 0.5)
+
+    await tv.keyboard.press('Escape')
+    await expect(
+      tv.getByRole('heading', { name: 'Pronta para assistir' }),
+    ).toBeVisible()
+    converts = false
+    await sendsFilm(page)
+    await expect(tv.getByRole('alert')).toContainText('não converte vídeos')
+    await snap(tv, info, 'tv-page-no-conversion')
     expect(refused).toEqual([])
   } finally {
     await living.close()

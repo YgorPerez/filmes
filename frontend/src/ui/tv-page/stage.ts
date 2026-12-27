@@ -3,8 +3,9 @@ import { pinRefusal } from '@filmes/finder/pin-wait'
 import type { Action, Question, Receiver, Step } from '@filmes/finder/receiver'
 import type { Taker, TvKey } from './keys'
 import type { Player, Playing } from './player'
-import type { Asking, Casa, Profile, TvSite } from './site'
-import type { NoSource, Sources } from './sources'
+import type { Casa, Profile, TvSite } from './site'
+import type { Listing } from './converted-sources'
+import type { NoSource } from './sources'
 import { type View, Viewing } from './viewing'
 import { whyNot } from './words'
 
@@ -34,7 +35,7 @@ type Given = {
   site: Pick<TvSite, 'casa' | 'unlock' | 'lock' | 'asking'>
   player: Player
   capabilities: () => Promise<object>
-  sources?: (ask: Asking, body: { audio: string }) => Sources
+  sources?: Listing
   changed: () => void
 }
 
@@ -217,6 +218,8 @@ export class Stage implements Taker {
         return void this.key(action.key)
       case 'seek':
         return this.#session?.seek(action.position)
+      case 'audio':
+        return this.#session?.hear(action.value)
       case 'cancel':
         return this.#session?.cancel()
       default:

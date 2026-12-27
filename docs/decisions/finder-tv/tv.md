@@ -109,4 +109,13 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - O ponto também é guardado a cada minuto, porque uma TV desligada na tomada não avisa.
     - São no máximo 8 arquivos por título, para não gastar a conta de debrid numa TV que não abre nenhum.
     - Os Termos de reprodução se aceitam no celular ou no site, não na TV.
-    - O volume fica com o controle da TV: a página não tem como mudá-lo. Ver aqui, escolher a fonte, o áudio e a legenda pelo controle também não existem nela.
+    - O volume fica com o controle da TV: a página não tem como mudá-lo. Ver aqui e escolher a fonte ou a legenda pelo controle também não existem nela; o idioma se troca só na versão convertida (#4026).
+- **A página da TV toca a versão convertida do que a TV não abre.** De 2026-12-26 (#4026, spec #4020).
+  - Os arquivos que a TV abre como estão vêm antes. Quando nenhum abre, a página toca a versão que o Real-Debrid converte, no idioma de áudio do perfil, com busca, legenda e troca de idioma. O melhor arquivo da lista é o primeiro a ser convertido.
+  - Só a página da TV pareada recebe a versão convertida. O app da TV e o do celular continuam sem ela. Valem a Casa, os Termos de reprodução, a idade e o PIN, como em qualquer título.
+  - Um serviço de debrid que não converte recebe uma explicação na tela, que diz para tentar no celular ou no computador.
+  - Do agente, da mesma data:
+    - O idioma se troca em Voz, no controle do celular ou do site, e só enquanto toca a versão convertida: de um arquivo que a TV abre sozinha, a página não sabe as faixas. Se o outro idioma não vem, volta o de antes.
+    - Quando o servidor já sabe que o navegador não abre o arquivo, e a TV não abre MKV, a página converte sem tentar o arquivo antes.
+    - São no máximo 3 arquivos convertidos por título. O conversor tem 20 segundos para dar o primeiro filme.
+    - A página guarda até 24 MB de filme, porque um Chromecast antigo só tem uns 30 MB para isso.

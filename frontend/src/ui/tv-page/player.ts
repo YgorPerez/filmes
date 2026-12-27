@@ -10,16 +10,23 @@ export type Playing = {
   buffering: boolean
 }
 export type PlayerEvent = 'changed' | 'ended' | { failed: string }
+/** A film that the page itself feeds to the `<video>` (#4026). */
+export type Film = {
+  /** From `at`, in ms. `lost`: it gives nothing more. */
+  start: (video: HTMLVideoElement, at: number, lost: () => void) => void
+  stop: () => void
+}
 export type Player = {
   /** Shows the first picture from `at`, or says why it cannot, as a
-   * `media_` reason. */
-  open: (url: string, at: number) => Promise<string | undefined>
+   * `media_` reason. With a `film`, it plays that and no address. */
+  open: (url: string, at: number, film?: Film) => Promise<string | undefined>
   /** False when the browser wants a key of the TV before any sound. */
   play: () => Promise<boolean>
   pause: () => void
   seek: (position: number) => void
   now: () => Playing
-  subtitles: (url: string) => void
+  /** None takes the ones on away. */
+  subtitles: (url?: string) => void
   /** Whoever plays now hears it. */
   heard: (event: PlayerEvent) => void
   close: () => void
@@ -42,6 +49,7 @@ export class VideoPlayer implements Player {
   #opening: ((reason?: string) => void) | undefined
   #stall: ReturnType<typeof setTimeout> | undefined
   #track: HTMLTrackElement | undefined
+  #film: Film | undefined
   heard: Player['heard'] = () => undefined
 
   constructor(video: HTMLVideoElement, line: HTMLElement) {
@@ -88,15 +96,24 @@ export class VideoPlayer implements Player {
     if (!this.#video.getAttribute('src')) return
     this.#moves()
     const decoding = this.#video.error?.code === 3
-    const failed = decoding ? 'media_decoding' : 'media_error'
+    this.#fails(decoding ? 'media_decoding' : 'media_error')
+  }
+  #fails(failed: string) {
+    this.#leaveFilm()
     if (this.#opening) this.#opening(failed)
     else this.heard({ failed })
   }
 
-  open(url: string, at: number) {
+  #leaveFilm() {
+    this.#film?.stop()
+    this.#film = undefined
+  }
+
+  open(url: string, at: number, film?: Film) {
     this.#quiet()
     this.#moves()
     this.#opening?.('media_error')
+    this.#leaveFilm()
     const video = this.#video
     return new Promise<string | undefined>((resolve) => {
       const place = () => {
@@ -110,6 +127,8 @@ export class VideoPlayer implements Player {
         resolve(reason)
       }
       video.addEventListener('loadedmetadata', place)
+      this.#film = film
+      if (film) return film.start(video, at, () => this.#fails('media_stalled'))
       video.src = url
       video.load()
     })
@@ -140,8 +159,9 @@ export class VideoPlayer implements Player {
       buffering: seeking || (!paused && readyState < 3),
     }
   }
-  subtitles(url: string) {
+  subtitles(url?: string) {
     this.#quiet()
+    if (url === undefined) return
     const element = document.createElement('track')
     this.#track = element
     element.kind = 'subtitles'
@@ -158,6 +178,7 @@ export class VideoPlayer implements Player {
     this.#quiet()
     this.#moves()
     this.#opening?.('media_error')
+    this.#leaveFilm()
     this.#video.removeAttribute('src')
     this.#video.load()
   }

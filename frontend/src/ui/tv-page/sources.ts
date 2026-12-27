@@ -1,10 +1,12 @@
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { SourceDetail } from '@filmes/finder/source-details'
+import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
 // The files a title plays from, one after another (#4025). The player asks
 // for the next when one does not open, and knows nothing of where they come
-// from: the debrid's converted version comes after them (#4026).
+// from: the debrid's converted version comes after them (#4026,
+// `converted-sources.ts`).
 
 export type Episode = {
   episode: string
@@ -15,8 +17,32 @@ export type Episode = {
   /** One between the two has no file. */
   missing?: object
 }
+/** The languages a film has, for whoever wants another one. */
+export type Voices = {
+  names: string[]
+  /** The one on now, from 0; `hear` changes it. */
+  on: () => number
+  language: () => string
+  hear: (at: number) => void
+}
+/** What the debrid's converter goes by (#4026). */
+export type Convertible = {
+  /** The debrid's name for the download; none where it converts nothing. */
+  download?: string
+  debridRef?: string
+  /** It is from a debrid that converts nothing. */
+  never: boolean
+  /** The server knows that a browser does not open its container. */
+  packed: boolean
+  resolution?: number
+  /** What the title was made in. */
+  original: string[]
+}
 export type Found = {
   url: string
+  /** Played in place of `url`. */
+  film?: Film & { voices: Voices }
+  converts: Convertible
   /** The language it is heard in, when only one is possible. */
   audio?: string
   /** Its release name, which tells the subtitles made for it. */
@@ -38,6 +64,10 @@ type Resolved = {
   next: number
   audio?: string[]
   selfSufficient?: boolean
+  download?: string
+  debridRef?: string
+  converts?: false
+  remux?: boolean
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
   nextEpisode?: Episode
@@ -59,6 +89,14 @@ function fileOf(said: Resolved, wanted: string): Found {
     sourceDetails.find((each) => each.next === next) ?? {}
   return {
     url,
+    converts: {
+      download: said.download,
+      debridRef: said.debridRef,
+      never: said.converts === false,
+      packed: said.remux === true,
+      resolution: detail.resolution,
+      original: said.originalAudio ?? [],
+    },
     audio: heard(said, detail, wanted),
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',

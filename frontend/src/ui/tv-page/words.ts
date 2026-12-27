@@ -11,6 +11,10 @@ const WORDS: Record<string, string> = {
     'Falta aceitar os Termos de reprodução. No celular, abra um título, toque em Assistir e aceite os termos. Depois, mande de novo.',
   playback_off:
     'A reprodução não está liberada nesta Casa. Peça a quem cuida do Finder para liberar.',
+  no_conversion:
+    'Esta TV não abriu nenhum arquivo deste título, e o serviço de debrid da Casa não converte vídeos. Só o Real-Debrid converte. Tente no celular ou no computador.',
+  conversion:
+    'Esta TV não abriu nenhum arquivo deste título, e a versão convertida pelo Real-Debrid também não abriu. Tente de novo em alguns minutos, ou no celular ou no computador.',
   unknown:
     'Esta TV não está na Casa de quem mandou o título. Confira a Casa no celular.',
   unauthorized: 'Esta TV saiu da Casa. Conecte de novo pelo código.',

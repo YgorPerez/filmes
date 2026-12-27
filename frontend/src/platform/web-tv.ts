@@ -26,6 +26,8 @@ const WITH_COOKIE = new Set([
   'assistida',
   'legendas',
   'desfecho',
+  // Refused to any other kind of device (#4026).
+  'conversao',
 ])
 /** Takes back what a PIN opened, once the player closes. Answered here: only this cookie knows of it. */
 const LOCK = 'trancar'

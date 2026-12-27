@@ -208,6 +208,8 @@ export interface TvGrant {
   readonly name?: string
   readonly shared: boolean
   readonly target: boolean
+  /** The page of a TV's own browser (#4024), and no app. */
+  readonly web?: true
   readonly hash: string
   readonly pairedOn: string
   /** The last day it opened (#3204); absent before it was recorded. */
@@ -246,6 +248,7 @@ export function tvGrants(h: Household): Map<string, TvGrant> {
           : undefined,
         shared: isMapping(item) && item.get('shared') === true,
         target: isMapping(item) && item.get('target') === true,
+        ...(isMapping(item) && item.get('web') === true && { web: true }),
         usedOn: isMapping(item)
           ? (dateText(item.get('used_on')) ?? undefined)
           : undefined,
@@ -310,6 +313,7 @@ export function withTvGrants(
             ['hash', g.hash],
             ...(g.name ? [['name', g.name] as [string, string]] : []),
             ['target', g.target],
+            ...(g.web ? [['web', true] as [string, YamlValue]] : []),
             ['shared', g.shared],
             ['paired_on', pyDate(g.pairedOn)],
             ...(g.usedOn
