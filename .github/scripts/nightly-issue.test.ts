@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
-import {
-  decide,
-  ghArgs,
-  KINDS,
-  mergedIn,
-  readNight,
-  type Job,
-} from './nightly-issue.ts'
+import { decide, ghArgs } from './issue.ts'
+import { KINDS, mergedIn, readNight, type Job } from './nightly-issue.ts'
 
 const runUrl = 'https://github.com/o/r/actions/runs/7'
 const job = (name: string, conclusion: string | null): Job => ({
@@ -97,37 +91,27 @@ describe('decide', () => {
 
 describe('ghArgs', () => {
   it('opens with the label, comments and closes by number', () => {
-    expect(ghArgs({ kind: 'create', body: 'b' }, 'o/r')).toEqual([
-      'issue',
-      'create',
-      '-R',
-      'o/r',
-      '--label',
-      'nightly',
-      '--title',
-      'The nightly run is red',
-      '--body',
-      'b',
-    ])
-    expect(ghArgs({ kind: 'comment', issue: 3, body: 'b' }, 'o/r')).toEqual([
-      'issue',
-      'comment',
-      '3',
-      '-R',
-      'o/r',
-      '--body',
-      'b',
-    ])
-    expect(ghArgs({ kind: 'close', issue: 3, body: 'b' }, 'o/r')).toEqual([
-      'issue',
-      'close',
-      '3',
-      '-R',
-      'o/r',
-      '--comment',
-      'b',
-    ])
-    expect(ghArgs({ kind: 'none' }, 'o/r')).toEqual([])
+    expect(ghArgs({ kind: 'create', body: 'b' }, 'o/r', KINDS.nightly)).toEqual(
+      [
+        'issue',
+        'create',
+        '-R',
+        'o/r',
+        '--label',
+        'nightly',
+        '--title',
+        'The nightly run is red',
+        '--body',
+        'b',
+      ],
+    )
+    expect(
+      ghArgs({ kind: 'comment', issue: 3, body: 'b' }, 'o/r', KINDS.nightly),
+    ).toEqual(['issue', 'comment', '3', '-R', 'o/r', '--body', 'b'])
+    expect(
+      ghArgs({ kind: 'close', issue: 3, body: 'b' }, 'o/r', KINDS.nightly),
+    ).toEqual(['issue', 'close', '3', '-R', 'o/r', '--comment', 'b'])
+    expect(ghArgs({ kind: 'none' }, 'o/r', KINDS.nightly)).toEqual([])
   })
 })
 
