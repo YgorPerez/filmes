@@ -82,6 +82,35 @@ export const Web: Story = {
   },
 }
 
+export const FeatureChoices: Story = {
+  args: {
+    owner: 'cinema-feature-story',
+    schedules: [
+      {
+        ...schedule,
+        showtimes: [
+          { ...film, fee: 3.5, features: ['Dublado', 'XD', 'D-Box'] },
+        ],
+      },
+      other,
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const summary = await page.findByText('Idioma, formato, sala e assento')
+    await userEvent.click(summary)
+    await userEvent.selectOptions(page.getByLabelText('XD'), 'required')
+    await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'required')
+    await expect(page.getByText(/taxas de R\$\s*3,50 por pessoa/)).toBeVisible()
+    await expect(
+      page.getByText('Conferir: com XD, assento com D-BOX'),
+    ).toBeVisible()
+    await expect(page.getByText('Conferir: assento com D-BOX')).toBeVisible()
+    await userEvent.click(summary)
+    await expect(page.getByText('Exijo D-BOX')).toBeVisible()
+  },
+}
+
 export const PreSale: Story = {
   args: {
     schedules: [

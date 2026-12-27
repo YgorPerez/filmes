@@ -237,6 +237,9 @@ O local de exibição, com uma ou mais salas. Em Cinemas, a Programação [cinem
 **Ponto de partida** [trip origin, `TripOrigin`]:
 A localização atual ou um endereço escolhido na busca de Cinemas. O Raio [`radius`] em quilômetros inclui o limite em linha reta. Um Cinema favorito [`favoriteCinema`] do Dono além desse limite aparece em separado (#4394).
 
+**Característica de cinema** [cinema feature, `CinemaFeature`]:
+Um atributo do idioma, formato, sala ou assento. O Dono pode exigir [`required`], preferir [`preferred`], deixar indiferente [`indifferent`] ou excluir [`excluded`]. D-BOX é do assento, mesmo quando anunciado para a sala (#4395).
+
 **Sessão de cinema** [showtime, `Showtime`]:
 Uma exibição de um filme em uma sala de um Cinema, com data e hora locais. Pode estar em pré-venda [`preSale`]. Não é a Sessão de Recomendação. Um horário publicado não confirma assentos disponíveis (#4393).
 

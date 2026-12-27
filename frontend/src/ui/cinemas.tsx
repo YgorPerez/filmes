@@ -6,11 +6,18 @@ import { BACK_TO_EXPLORE } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TextField } from './ds/field'
+import { filterShowtimes } from './cinema-features'
+import {
+  Exclusions,
+  dateLabel,
+  ticketPrice,
+  useShowtimeFilters,
+  ShowtimeFilters,
+} from './showtime-filters'
 import { Screen } from './ds/page-head'
 
 const fold = (text: string) =>
   text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-const dateLabel = (day: string) => day.split('-').reverse().join('/')
 
 function ShowtimeLink({ showtime }: { showtime: Showtime }) {
   const { checkout, cinema, time, room, day } = showtime
@@ -50,9 +57,11 @@ const saleLabel = (sale: boolean | null) =>
 function FilmTimes({
   items,
   label,
+  missing,
 }: {
   items: Showtime[]
   label: ReturnType<typeof useCinemaRadius>['label']
+  missing: Map<Showtime, string[]>
 }) {
   const first = items[0]!
   const rooms = Map.groupBy(items, (item) =>
@@ -62,6 +71,8 @@ function FilmTimes({
       item.room,
       item.features,
       item.preSale,
+      item.price,
+      item.fee,
     ]),
   )
   return (
@@ -80,6 +91,12 @@ function FilmTimes({
                 ' · ',
               )}
             </p>
+            <p className="text-caption text-fg-2">{ticketPrice(times[0]!)}</p>
+            {!!missing.get(times[0]!)?.length && (
+              <p className="text-caption">
+                Conferir: {missing.get(times[0]!)?.join(', ')}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {times.map((item) => (
                 <ShowtimeLink key={item.id} showtime={item} />
@@ -139,16 +156,19 @@ function matchingFilms(
   schedules: CinemaSchedule[],
   search: string,
   mode: boolean | null,
+  filters: ReturnType<typeof useShowtimeFilters>,
 ) {
   const query = fold(search)
-  return schedules
+  const items = schedules
     .flatMap((schedule) => schedule.showtimes)
     .filter((item) => mode === null || item.preSale === mode)
     .filter(
       (item) =>
         matches(item.title, query) || matches(item.originalTitle, query),
     )
+    .filter(filters.matches)
     .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
+  return filterShowtimes(items, filters.choices)
 }
 
 function matches(title: string | null, query: string) {
@@ -167,7 +187,13 @@ export function Cinemas({
   const radius = useCinemaRadius(owner)
   const [search, setSearch] = useState('')
   const [mode, setMode] = useState<boolean | null>(null)
-  const items = matchingFilms(schedules, search, mode)
+  const filters = useShowtimeFilters(owner)
+  const { results, missing, excluded } = matchingFilms(
+    schedules,
+    search,
+    mode,
+    filters,
+  )
   return (
     <Screen
       title="Cinemas"
@@ -189,10 +215,14 @@ export function Cinemas({
         radius={radius}
         cinemas={schedules.map((schedule) => schedule.cinema)}
       />
+      <ShowtimeFilters schedules={schedules} filters={filters} />
       <Coverage schedules={schedules} />
-      {!schedules.every((schedule) => schedule.unavailable) && (
-        <FilmResults items={items} radius={radius} />
-      )}
+      <Exclusions excluded={excluded} />
+      {!filters.invalid &&
+        !schedules.every((schedule) => schedule.unavailable) &&
+        (results.length > 0 || !excluded.length) && (
+          <FilmResults items={results} radius={radius} missing={missing} />
+        )}
     </Screen>
   )
 }
@@ -234,10 +264,12 @@ function SaleModes({
 }
 
 function FilmResults({
+  missing,
   items,
   radius,
 }: {
   items: Showtime[]
+  missing: Map<Showtime, string[]>
   radius: ReturnType<typeof useCinemaRadius>
 }) {
   const groups = radius.groups(items)
@@ -255,7 +287,12 @@ function FilmResults({
             </p>
             <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
               {[...films].map(([title, items]) => (
-                <FilmTimes label={label} key={title} items={items} />
+                <FilmTimes
+                  missing={missing}
+                  label={label}
+                  key={title}
+                  items={items}
+                />
               ))}
             </div>
           </section>

@@ -17,6 +17,7 @@ export type Showtime = {
   room: string
   features: string[]
   price: number | null
+  fee?: number | null
   checkout: string | null
   preSale: boolean | null
 }
