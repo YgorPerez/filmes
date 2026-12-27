@@ -388,29 +388,28 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
       score.observed[service] === (watch?.rating ?? null)
     let saved = line
     if (!echo) {
+      // The last account observation, not the undo record, tells us
+      // which score was removed. A Finder-origin score has no replaced
+      // rating, and a failed send already recorded the new Finder value.
+      if (
+        previous?.rating !== undefined &&
+        watch?.rating === undefined &&
+        score?.observed[service] === previous.rating &&
+        line.rating !== null &&
+        line.rating !== previous.rating &&
+        (!line.ratingService || line.ratingService === 'finder') &&
+        (score.observed.finder !== line.rating ||
+          (score.origin === 'finder' && score.value === line.rating))
+      )
+        unsent.add(key)
       // Once changed or removed, a score can never be the observation
       // replaced by the mark again, even if the same number returns.
       if (
         line.replacedRating?.service === service &&
         (previous?.rating !== watch?.rating ||
           previous?.ratedAt !== watch?.ratedAt)
-      ) {
-        // A failed send has already recorded the Finder edit. Only
-        // the account observation advances when a write succeeds.
-        if (
-          watch?.rating === undefined &&
-          previous &&
-          line.replacedRating.rating === previous.rating &&
-          score &&
-          score.observed[service] === previous.rating &&
-          line.rating !== null &&
-          line.rating !== previous.rating &&
-          (score.observed.finder !== line.rating ||
-            (score.origin === 'finder' && score.value === line.rating))
-        )
-          unsent.add(key)
+      )
         saved = without(saved, 'replacedRating')
-      }
       if (
         line.beforeRatingService === service &&
         previous?.rating !== watch?.rating

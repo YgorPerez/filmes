@@ -1163,19 +1163,33 @@ test.each([
 )
 
 test.each([
-  ['failed', false],
-  ['failed', true],
-  ['accepted', false],
-  ['accepted', true],
-  ['confirmed', false],
-  ['confirmed', true],
+  ['trakt', 'failed', false],
+  ['trakt', 'failed', true],
+  ['trakt', 'accepted', false],
+  ['trakt', 'accepted', true],
+  ['trakt', 'confirmed', false],
+  ['trakt', 'confirmed', true],
+  ['finder', 'failed', false],
+  ['finder', 'failed', true],
+  ['finder', 'accepted', false],
+  ['finder', 'accepted', true],
+  ['finder', 'confirmed', false],
+  ['finder', 'confirmed', true],
 ] as const)(
-  'removal after a %s Trakt write (individual read %s) retries only an unsent rating',
-  async (write, individual) => {
+  'removal of a %s score after a %s Trakt write (individual read %s) retries only an unsent rating',
+  async (origin, write, individual) => {
     const { engine, trakt, current, sync, history } = useEpisodeReads('one')
     try {
-      trakt.does(person, { change: 'rated', title, rating: 7, at })
+      if (origin === 'finder') {
+        await ok(
+          engine.run(
+            markEpisodes({ person, show, episodes: [episode], rating: 7 }),
+          ),
+        )
+        await sync()
+      } else trakt.does(person, { change: 'rated', title, rating: 7, at })
       await sync()
+      const initial = trakt.written.length
       await ok(
         engine.run(
           markEpisodes({ person, show, episodes: [episode], rating: 5 }),
@@ -1213,6 +1227,7 @@ test.each([
       expect(ratings).toEqual(write === 'failed' ? [[title, 5]] : [])
       expect(
         trakt.written
+          .slice(initial)
           .flatMap((batch) => batch.changes)
           .filter((item) => item.change === 'rated'),
       ).toHaveLength(1)
