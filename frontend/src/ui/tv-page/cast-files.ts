@@ -1,5 +1,6 @@
+import { languageBase, namesLanguage } from '@filmes/finder/language-lists'
 import { sourceSummary, type SourceDetail } from '@filmes/finder/source-details'
-import type { Found } from './sources'
+import type { Found, Sources } from './sources'
 
 // What an old Chromecast plays (#4029): H.264 up to High 4.1 at 1080p, with AAC
 // in stereo, in an MP4. Google's `canPlayType` says more than the device does,
@@ -16,7 +17,7 @@ export const CAST_CAPABILITIES = {
 export const CAST_HEIGHT = 1080
 
 /** Only numbered choices go over Cast. Release names and file IDs stay here. */
-export function castSources(file: Found, cap: number) {
+export function castSources(file: Found, cap: number, height?: number) {
   const source = file.detail.next
   const choices = (file.listed ?? []).filter((detail) => {
     if (detail.next === source) return true
@@ -29,9 +30,19 @@ export function castSources(file: Found, cap: number) {
       (!converts.never && !!converts.download)
     )
   })
+  const quality = height || file.detail.resolution
+  const heights = new Set<number>()
+  if (quality) heights.add(quality)
+  for (const { next, resolution } of choices) {
+    if (next !== source && resolution && resolution <= cap)
+      heights.add(resolution)
+  }
+  const qualities = [...heights].sort((a, b) => b - a)
   return {
     choices,
     report: {
+      quality,
+      qualities,
       source,
       sources: choices.map(({ next }) => next),
       sourceNames: choices.map(({ next, resolution }) =>
@@ -39,6 +50,38 @@ export function castSources(file: Found, cap: number) {
       ),
     },
   }
+}
+
+/** Prefer a known match. Check the resolved track before replacing the picture. */
+export async function castQuality(
+  choices: SourceDetail[],
+  pick: NonNullable<Sources['pick']>,
+  language: string | undefined,
+  incompatible: (reason: 'source_changed' | 'source_unsupported') => void,
+) {
+  const wanted =
+    language && namesLanguage(language) ? languageBase(language) : undefined
+  const matches = (code: string) => languageBase(code) === wanted
+  const candidates = choices.filter(
+    ({ audio }) =>
+      !wanted || !audio?.some(namesLanguage) || audio.some(matches),
+  )
+  if (!candidates.length) incompatible('source_unsupported')
+  const rank = ({ audio }: SourceDetail) =>
+    Number(!!wanted && !audio?.some(matches))
+  for (const detail of candidates.sort((a, b) => rank(a) - rank(b))) {
+    const file = await pick(detail, language)
+    if (!file) continue
+    if (file.detail.resolution !== detail.resolution) {
+      incompatible('source_changed')
+      continue
+    }
+    const direct = file.detail.assumedAudio ? undefined : file.audio
+    const heard = file.film?.voices.language() ?? direct
+    if (!wanted || (heard && matches(heard))) return file
+    incompatible('source_unsupported')
+  }
+  return undefined
 }
 
 /** Ten bits a colour, and more frames than level 4.1 has at 1080p. */

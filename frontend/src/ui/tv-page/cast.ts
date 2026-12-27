@@ -42,6 +42,7 @@ const HEARD: readonly string[] = [
   'seek',
   'next',
   'cancel',
+  'quality',
   'source',
   'audio',
   'subtitles',

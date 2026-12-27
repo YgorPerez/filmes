@@ -11,7 +11,8 @@ import {
   type ExternalSubtitle,
 } from '@filmes/finder/subtitles'
 import { acceptsSubtitle } from '@filmes/finder/language-lists'
-import { castSources } from './cast-files'
+import { resolutionLabel } from '@filmes/finder/source-details'
+import { castQuality, castSources } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { Place } from './place'
@@ -559,7 +560,52 @@ export class Viewing {
     return castSources(
       this.#found,
       this.#given.profile.playbackProfile.maxResolution,
+      this.#given.player.height?.(),
     )
+  }
+
+  quality(value: number) {
+    const options = this.#options()
+    if (
+      !options?.report.qualities.includes(value) ||
+      options.report.quality === value
+    )
+      return
+    const previous = this.#found
+    const files = this.#files
+    if (
+      !previous ||
+      !files?.pick ||
+      this.#pending ||
+      this.#view.at !== 'playing'
+    )
+      return
+    const label = resolutionLabel(value)
+    const choices = options.choices.filter(
+      ({ resolution, next }) =>
+        resolution === value && next !== options.report.source,
+    )
+    let refusal: string | undefined
+    const turn = this.#turn
+    const resolving = castQuality(
+      choices,
+      async (detail, language) => {
+        if (turn !== this.#turn) return undefined
+        return files.pick?.(detail, language)
+      },
+      this.#language(),
+      (reason) => {
+        if (turn !== this.#turn) return
+        if (reason === 'source_unsupported')
+          refusal = 'Não dá para manter a voz atual em ' + label + '.'
+        this.#trouble('source', { reason })
+      },
+    )
+    return this.#switchFile(previous, 'qualidade ' + label, resolving, {
+      failed: () => refusal,
+      opened: () =>
+        'Tocando em ' + resolutionLabel(this.#options()?.report.quality) + '.',
+    })
   }
 
   source(value: number) {
@@ -587,6 +633,7 @@ export class Viewing {
     previous: Found,
     label: string,
     resolving: Promise<Found | undefined>,
+    messages?: { failed: () => string | undefined; opened: () => string },
   ) {
     const mine = this.#turn
     this.#pending = true
@@ -594,7 +641,9 @@ export class Viewing {
     this.#given.changed()
     const next = await resolving
     if (mine !== this.#turn || this.#view.at !== 'playing') return
-    const failed = `A ${label} não abriu. Continua na Fonte ${previous.detail.next}.`
+    const failed =
+      messages?.failed() ??
+      `A ${label} não abriu. Continua na Fonte ${previous.detail.next}.`
     if (!next) {
       this.#pending = false
       this.#pick = failed
@@ -611,7 +660,9 @@ export class Viewing {
     if (!restored) return this.#stopped('media_error')
     const file = opened ? next : previous
     this.#found = file
-    this.#pick = opened ? `Tocando na Fonte ${file.detail.next}.` : failed
+    this.#pick = opened
+      ? (messages?.opened() ?? 'Tocando na Fonte ' + file.detail.next + '.')
+      : failed
     this.#listed = []
     this.#selectedSubtitles = 0
     this.#subtitleFailed = false
