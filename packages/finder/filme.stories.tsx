@@ -1047,3 +1047,50 @@ export const TVFicha = {
       throw new Error('The TV offers the whole crew')
   },
 }
+
+const anime = titleClient({
+  ...FILM_PAGE,
+  anime: true,
+  about: {
+    ...FILM_PAGE.about,
+    animeThemes: [
+      {
+        label: 'Abertura · Ep. 1-12',
+        name: 'DREAM SOLISTER',
+        artist: 'TRUE',
+        song: 'https://open.spotify.com/track/59Swm876fBPn9qGsRByJNV',
+        video: 'https://animethemes.moe/anime/hibike_euphonium/OP1-NCBD1080',
+      },
+      {
+        label: 'Encerramento · Ep. 8',
+        name: 'Música oculta para evitar spoilers',
+        artist: '',
+        song: null,
+        video: null,
+      },
+    ],
+  },
+})
+
+export const PhoneAnimeThemes = {
+  ...phone,
+  render: () => <Filme television={false} reads={anime} />,
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText('DREAM SOLISTER')
+    await canvas.findByText('Música oculta para evitar spoilers')
+    button('Ouvir · DREAM SOLISTER')
+    button('AnimeThemes · DREAM SOLISTER')
+  },
+}
+
+export const TVAnimeThemes = {
+  ...tv,
+  render: () => <Filme television reads={anime} />,
+  play: async ({ canvas }: TvPlay) => {
+    const name = await canvas.findByText('DREAM SOLISTER')
+    if (!name.closest('[tabindex="0"]'))
+      throw new Error('The song cannot receive focus')
+    if (canvas.queryByText('Ouvir') || canvas.queryByText('AnimeThemes'))
+      throw new Error('The TV offers a link')
+  },
+}
