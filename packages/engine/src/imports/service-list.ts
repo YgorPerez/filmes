@@ -3,9 +3,15 @@ import { factId, pyFloat } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
 import type { ShowState } from '../episodes/show-states.ts'
 import type { Person } from '../people/Person.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  dayThere,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
+import { cachedRead } from '../runtime/Run.ts'
 import { LiveServices } from '../sources/connected-service.ts'
 import { SERVICE_IDS, SERVICE_NAMES } from '../sources/service-ids.ts'
+import { text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { inCatalog } from './stored.ts'
 
@@ -64,8 +70,6 @@ const Placed = Schema.Struct({
   /** The Título (tt...), and whether it is a film there. */
   title: Schema.String,
   as: Schema.Literals(['film', 'show']),
-  /** She gave it a Nota in the Finder, and hers stands (#4194 weighs the two). */
-  own: Schema.optionalKey(Schema.Literal(true)),
 })
 /** A title with its place in the Catálogo. */
 export type PlacedEntry = typeof Placed.Type
@@ -157,13 +161,9 @@ export const without = <A extends object, K extends keyof A>(
   return rest
 }
 
-/** The day of an instant, in UTC as the imports take it, or of a day. */
+/** The day of an instant, in the Finder time zone, or of a day. */
 export const dayOf = (at: string | null | undefined) =>
-  at === null || at === undefined
-    ? null
-    : at.length === 10
-      ? at
-      : new Date(at).toISOString().slice(0, 10)
+  at === null || at === undefined ? null : at.length === 10 ? at : dayThere(at)
 
 /** The latest of the instants; null with none. */
 const latest = (instants: readonly (string | null | undefined)[]) =>
@@ -233,13 +233,13 @@ interface Fato {
 
 /** The one Fato of a film, by the rule of the Simkl backup (`backups.ts`), so the same film from both is one: a Nota, else a Já
  * visto, else the watchlist. */
-const filmFact = (entry: PlacedEntry): Fato | null => {
+const filmFact = (entry: PlacedEntry, own: boolean): Fato | null => {
   const of = entry.title
   const watched = latest(entry.watched.map(({ at }) => at))
   const watchedOn = dayOf(watched)
   const date =
     watchedOn ?? dayOf(entry.ratedAt) ?? dayOf(entry.stateAt) ?? entry.since
-  if (entry.rating !== undefined && !entry.own)
+  if (entry.rating !== undefined && !own)
     return { of, table: 'notas', date, rating: entry.rating / 2, watchedOn }
   if (entry.watched.length > 0)
     return { of, table: 'ja_visto', date, watchedOn }
@@ -257,12 +257,13 @@ const filmFact = (entry: PlacedEntry): Fato | null => {
 const showFacts = (
   of: string,
   entries: readonly PlacedEntry[],
+  own: boolean,
 ): readonly Fato[] => {
   const since = entries[0]!.since
   const rated = entries.filter(({ rating }) => rating !== undefined)
   const standing = showStanding(entries)
   return [
-    ...(rated.length > 0 && !rated.some(({ own }) => own)
+    ...(rated.length > 0 && !own
       ? [
           {
             of,
@@ -289,6 +290,32 @@ const showFacts = (
   ]
 }
 
+/** The imports' Fatos, besides the services': any other Nota is one she gave in the Finder. */
+const IMPORTED = [
+  'letterboxd',
+  'letterboxd-rss',
+  'imdb',
+  'tvtime',
+  'csv',
+  'netflix',
+  'notas_de_episodios',
+  ...SERVICE_IDS,
+]
+
+/** The Títulos she gave a Nota in the Finder. */
+export const ownRatings = (db: Connection, slug: string) =>
+  Effect.map(
+    db.all(
+      `SELECT DISTINCT filme_id FROM notas
+        WHERE pessoa = ? AND tipo = 'nota' AND par_a_par = 0
+          AND substr(fato_id, 1, instr(fato_id, ':') - 1)
+              NOT IN (SELECT value FROM json_each(?))`,
+      slug,
+      JSON.stringify(IMPORTED),
+    ),
+    (rows) => new Set(rows.map((row) => text(row, 'filme_id'))),
+  )
+
 /** Lays the rows of her list of the service over the ones its files gave: what the connection says of a Título now wins over an
  * older backup's, and its watchlist is the whole one. */
 export const layServiceFacts = Effect.fnUntraced(function* (
@@ -307,18 +334,19 @@ export const layServiceFacts = Effect.fnUntraced(function* (
       prefix,
     )
   const source = `${SERVICE_NAMES[service]} de ${name}`
-  for (const [title, own] of byTitle(db, entries)) {
+  const own = yield* ownRatings(db, slug)
+  for (const [title, group] of byTitle(db, entries)) {
     if (!(yield* inCatalog(db, title))) continue
-    if (own.some(({ rating }) => rating !== undefined))
+    if (group.some(({ rating }) => rating !== undefined))
       yield* db.run(
         'DELETE FROM notas WHERE pessoa = ? AND filme_id = ? AND fato_id LIKE ?',
         slug,
         title,
         prefix,
       )
-    const facts = own.some((entry) => entry.as === 'show')
-      ? showFacts(title, own)
-      : own.flatMap((entry) => filmFact(entry) ?? [])
+    const facts = group.some((entry) => entry.as === 'show')
+      ? showFacts(title, group, own.has(title))
+      : group.flatMap((entry) => filmFact(entry, own.has(title)) ?? [])
     for (const fact of facts)
       yield* insertFact(db, slug, source, title, service, fact)
   }
@@ -377,15 +405,26 @@ export const servicePages = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
   title: string,
-): Effect.fn.Return<readonly ServicePage[], EngineError, DataStore> {
-  const { same } = db.releases()
+) {
+  const { shown } = db.releases()
   const pages: ServicePage[] = []
   for (const { id, name, page } of yield* LiveServices) {
     if (page === undefined) continue
-    const entry = (yield* readServiceList(slug, id)).find((one) =>
-      same(one.title, title),
+    // Keep only links in the bounded cache. Another title need not decode her whole watch history again.
+    const links = yield* cachedRead(
+      'servicePages',
+      { slug, id },
+      { perViewer: false, scope: { catalog: true, people: [slug] } },
+      Effect.map(readServiceList(slug, id), (entries) => {
+        const index: Record<string, string | null> = Object.create(null)
+        for (const entry of entries) {
+          const key = shown(entry.title)
+          if (!(key in index)) index[key] = page(entry)
+        }
+        return index
+      }),
     )
-    const address = entry && page(entry)
+    const address = links[shown(title)]
     if (address) pages.push({ name, page: address })
   }
   return pages

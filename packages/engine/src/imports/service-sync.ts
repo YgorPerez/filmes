@@ -1,4 +1,4 @@
-import { Clock, Effect, Option } from 'effect'
+import { Clock, Effect, Exit, Option } from 'effect'
 import type { AnimeMapStore } from '../catalog/anime-map.ts'
 import { DataStore, ENGINE_AUTHOR, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
@@ -44,12 +44,13 @@ import {
 } from '../sources/Source.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
-import type { Connection, Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
+import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { reloadPersonSimkl } from './backups.ts'
 import {
   byTitle,
   dayOf,
   layServiceFacts,
+  ownRatings,
   readServiceList,
   readUnmatched,
   showStanding,
@@ -150,7 +151,7 @@ const whole = (
   left: Unmatched | undefined,
 ): ServiceEntry | undefined => {
   if (placed === undefined) return left?.entry
-  const entry = without(placed, 'title', 'as', 'own')
+  const entry = without(placed, 'title', 'as')
   return {
     ...entry,
     watched: [
@@ -343,32 +344,6 @@ const applyStates = Effect.fnUntraced(function* (
   if (next !== marks) yield* writeShowStates(slug, next)
 })
 
-/** The imports' Fatos, besides the services': any other Nota is one she gave in the Finder. */
-const IMPORTED = [
-  'letterboxd',
-  'letterboxd-rss',
-  'imdb',
-  'tvtime',
-  'csv',
-  'netflix',
-  'notas_de_episodios',
-  ...SERVICE_IDS,
-]
-
-/** The Títulos she gave a Nota in the Finder. */
-const ownRatings = (db: Connection, slug: string) =>
-  Effect.map(
-    db.all(
-      `SELECT DISTINCT filme_id FROM notas
-        WHERE pessoa = ? AND tipo = 'nota' AND par_a_par = 0
-          AND substr(fato_id, 1, instr(fato_id, ':') - 1)
-              NOT IN (SELECT value FROM json_each(?))`,
-      slug,
-      JSON.stringify(IMPORTED),
-    ),
-    (rows) => new Set(rows.map((row) => text(row, 'filme_id'))),
-  )
-
 /** The Fatos of the service, from its files and its list. */
 const reloadFacts = (db: Connection, person: Person, service: ServiceId) =>
   service === 'simkl'
@@ -435,14 +410,7 @@ const bringEntries = Effect.fnUntraced(function* (
   const stays = (entry: ServiceEntry) =>
     entry.via !== via || !touched.has(entry.key)
   const before = yield* readServiceList(slug, service)
-  const own = yield* ownRatings(db, slug)
-  const list = [...before.filter(stays), ...placing.flatMap(placedOf)].map(
-    (entry): PlacedEntry => ({
-      ...without(entry, 'own'),
-      ...(entry.rating !== undefined &&
-        own.has(db.releases().shown(entry.title)) && { own: true }),
-    }),
-  )
+  const list = [...before.filter(stays), ...placing.flatMap(placedOf)]
   yield* writeServiceList(slug, service, list)
   const waiting = [
     ...(yield* readUnmatched(slug)).filter(
@@ -461,6 +429,37 @@ const bringEntries = Effect.fnUntraced(function* (
     service,
     new Set([...had.keys()].filter((id) => !has.has(id))),
   )
+  // A correction belongs only to a watch still owned by this service.
+  const changed = new Map(
+    [...has].filter(
+      ([id, watch]) => had.has(id) && had.get(id)?.at !== watch.at,
+    ),
+  )
+  if (changed.size) {
+    for (const entry of list)
+      if (entry.via !== via)
+        for (const id of episodesOf([entry]).keys()) changed.delete(id)
+    for (const other of SERVICE_IDS)
+      if (other !== service)
+        for (const id of episodesOf(yield* readServiceList(slug, other)).keys())
+          changed.delete(id)
+    const history = yield* readHistory(slug)
+    const corrected = history.map((line) => {
+      const watch = changed.get(line.episode)
+      if (
+        !watch ||
+        line.source !== `${SERVICE_NAMES[service]} de ${person.name}`
+      )
+        return line
+      return {
+        ...line,
+        date: dayOf(watch.at) ?? today,
+        undated: watch.at === null,
+      }
+    })
+    if (corrected.some((line, i) => line !== history[i]))
+      yield* saveHistory(db, slug, corrected)
+  }
   // Only what is new: one she took out of the Finder stays out.
   const fresh = new Map([...has].filter(([id]) => !had.has(id)))
   const merged = yield* mergeImportedEpisodes(
@@ -492,6 +491,8 @@ type SyncServices =
 export interface SyncServiceInput {
   readonly person: string
   readonly service: ServiceId
+  /** A short session read may only continue an existing sync. */
+  readonly incrementalOnly?: boolean
   /** She asked for it now, not the Finder on its own. */
   readonly asked?: boolean
   readonly author?: Author
@@ -536,9 +537,11 @@ const readAndBring = Effect.fnUntraced(function* (
   person: Person,
   cursor: string | null,
   author: Author,
+  lease: string | undefined,
+  triedAt: number,
 ) {
   const { id, connection } = service
-  const read = yield* service.read(person.slug, cursor)
+  const read = yield* service.read(person.slug, cursor, lease)
   if (read === null || read === ACCESS_REVOKED) return read
   const { today } = yield* Run
   const placed = new Map(
@@ -580,40 +583,33 @@ const readAndBring = Effect.fnUntraced(function* (
     return same ? [] : [{ entry, match }]
   })
   const store = yield* DataStore
-  const brought =
-    placing.length === 0 && gone.size === 0
-      ? null
-      : yield* store.transaction(
+  // No requests or identity lookups under the grant's write lock.
+  const syncedAt = yield* Clock.currentTimeMillis
+  const record = { cursor: read.cursor, syncedAt, failure: null, triedAt }
+  const apply =
+    placing.length || gone.size
+      ? store.transaction(
           { author, message: `sync ${id} ${person.slug}` },
-          (db) =>
-            Effect.gen(function* () {
-              // She may have disconnected while it read: then nothing comes in.
-              if (
-                !(yield* promised(
-                  connection.connected &&
-                    (() => connection.connected!(person.slug)),
-                  true,
-                ))
-              )
-                return null
-              return yield* bringEntries(
-                db,
-                person,
-                id,
-                'account',
-                placing,
-                gone,
-              )
-            }),
+          (db) => bringEntries(db, person, id, 'account', placing, gone),
         )
-  return {
-    cursor: read.cursor,
-    brought: brought ?? {
-      titles: placed.size,
-      episodes: 0,
-      unmatched: waiting.length,
-    },
+      : Effect.succeed({
+          titles: placed.size,
+          episodes: 0,
+          unmatched: waiting.length,
+        })
+  if (lease && connection.stageSync) {
+    return yield* Effect.acquireUseRelease(
+      promised(() => connection.stageSync!(person.slug, lease, record), null),
+      (finish) => (finish ? apply : Effect.succeed(null)),
+      (finish, exit) => Effect.sync(() => finish?.(Exit.isSuccess(exit))),
+    )
   }
+  const brought = yield* apply
+  yield* promised(
+    connection.keepSync && (() => connection.keepSync!(person.slug, record)),
+    undefined,
+  )
+  return brought
 })
 
 const childNow = (person: Person) =>
@@ -647,66 +643,92 @@ export const syncService = Effect.fnUntraced(function* (
       ))
     )
       return { status: 'not_connected' }
-    const before =
-      (yield* promised(
-        connection.lastSync && (() => connection.lastSync!(slug)),
-        null,
-      )) ?? NOTHING
-    const now = yield* Clock.currentTimeMillis
-    if (before.waitUntil && before.waitUntil > now)
-      return { status: 'waiting', until: before.waitUntil }
-    if (!input.asked && now - (before.triedAt ?? 0) < SYNC_EVERY_MS)
-      return { status: 'recent' }
-    if (
-      !(yield* promised(
-        connection.startSync && (() => connection.startSync!(slug, LEASE_MS)),
-        true,
-      ))
-    )
-      return { status: 'running' }
-    const keep = (record: SyncRecord) =>
+    const previous = (lease?: string) =>
       promised(
-        connection.keepSync &&
-          (() => connection.keepSync!(slug, { ...record, triedAt: now })),
-        undefined,
+        connection.lastSync && (() => connection.lastSync!(slug, lease)),
+        null,
       )
-    const done = yield* readAndBring(
-      { ...service, read },
-      person,
-      before.cursor,
-      input.author ?? ENGINE_AUTHOR,
-    ).pipe(
-      Effect.timeoutOrElse({
-        duration: LEASE_MS - 30_000,
-        orElse: () =>
-          Effect.fail(
-            new SourceFailure({ reason: 'timed out', transient: true }),
-          ),
-      }),
-      Effect.tapErrorTag('SourceFailure', (failure) =>
-        keep({
-          ...before,
-          failure: failureKind(failure),
-          waitUntil:
-            failure.retryAfter === undefined
-              ? null
-              : now + failure.retryAfter * 1000,
-        }),
-      ),
-      Effect.ensuring(
-        Effect.ignore(
-          promised(
-            connection.endSync && (() => connection.endSync!(slug)),
-            undefined,
-          ),
-        ),
-      ),
+    const initial = (yield* previous()) ?? NOTHING
+    const now = yield* Clock.currentTimeMillis
+    if (initial.waitUntil && initial.waitUntil > now)
+      return { status: 'waiting', until: initial.waitUntil }
+    if (
+      (input.incrementalOnly && !initial.cursor) ||
+      (!input.asked && now - (initial.triedAt ?? 0) < SYNC_EVERY_MS)
     )
-    if (done === null) return { status: 'not_connected' }
-    if (done === ACCESS_REVOKED) return { status: 'revoked' }
-    const syncedAt = yield* Clock.currentTimeMillis
-    yield* keep({ cursor: done.cursor, syncedAt, failure: null })
-    return { status: 'synced', ...done.brought }
+      return { status: 'recent' }
+    return yield* Effect.acquireUseRelease(
+      promised(
+        connection.startSync && (() => connection.startSync!(slug, LEASE_MS)),
+        undefined,
+      ),
+      (lease) =>
+        Effect.gen(function* (): Effect.fn.Return<
+          ServiceSync,
+          SyncError | SourceFailure,
+          SyncServices
+        > {
+          if (lease === null) return { status: 'running' }
+          // The account may have changed since the preliminary rate check.
+          const before = lease ? yield* previous(lease) : initial
+          if (!before) return { status: 'not_connected' }
+          if (input.incrementalOnly && !before.cursor)
+            return { status: 'recent' }
+          const failed = (failure: string, retryAfter?: number) => {
+            const record = {
+              ...before,
+              triedAt: now,
+              failure,
+              waitUntil:
+                retryAfter === undefined ? null : now + retryAfter * 1000,
+            }
+            if (lease && connection.stageSync)
+              return Effect.map(
+                promised(
+                  () => connection.stageSync!(slug, lease, record),
+                  null,
+                ),
+                (finish) => finish?.(true),
+              )
+            return promised(
+              connection.keepSync && (() => connection.keepSync!(slug, record)),
+              undefined,
+            )
+          }
+          const done = yield* readAndBring(
+            { ...service, read },
+            person,
+            before.cursor,
+            input.author ?? ENGINE_AUTHOR,
+            lease,
+            now,
+          ).pipe(
+            Effect.timeoutOrElse({
+              duration: LEASE_MS - 30_000,
+              orElse: () =>
+                Effect.fail(
+                  new SourceFailure({ reason: 'timed out', transient: true }),
+                ),
+            }),
+            Effect.onExit((exit) => {
+              if (Exit.isSuccess(exit)) return Effect.void
+              const error = Exit.findErrorOption(exit)
+              if (Option.isSome(error) && error.value._tag === 'SourceFailure')
+                return failed(failureKind(error.value), error.value.retryAfter)
+              return failed(
+                Option.isSome(error) ? error.value._tag : 'interrupted',
+              )
+            }),
+          )
+          if (done === null) return { status: 'not_connected' }
+          if (done === ACCESS_REVOKED) return { status: 'revoked' }
+          return { status: 'synced', ...done }
+        }),
+      (lease) =>
+        lease && connection.endSync
+          ? promised(() => connection.endSync!(slug, lease), undefined)
+          : Effect.void,
+    )
   }).pipe(Effect.catchTag('SourceFailure', broken))
 })
 
@@ -728,10 +750,11 @@ export const syncAttendeesServices = Effect.fnUntraced(function* (
       const status = yield* syncService({
         person: slug,
         service: id,
+        incrementalOnly: true,
         author,
       }).pipe(
         Effect.map((done) => done.status),
-        // A long first list goes on at her next visit.
+        // Only an incremental read fits in the session budget.
         Effect.timeoutOrElse({
           duration: '20 seconds',
           orElse: () => Effect.succeed('failed' as const),
@@ -798,7 +821,20 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
   return {
     child: yield* childNow(person),
     titles: list.filter(({ via }) => via === 'account').length,
-    own: list.filter(({ own }) => own).length,
+    own:
+      list.length === 0
+        ? 0
+        : yield* (yield* Sqlite).read((db) =>
+            Effect.map(
+              ownRatings(db, person.slug),
+              (own) =>
+                list.filter(
+                  (entry) =>
+                    entry.rating !== undefined &&
+                    own.has(db.releases().shown(entry.title)),
+                ).length,
+            ),
+          ),
     waiting: (yield* readUnmatched(person.slug))
       .filter((one) => one.service === input.service)
       .map(({ entry, reason }): WaitingTitle => {

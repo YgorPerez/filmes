@@ -51,13 +51,14 @@ const COPY = {
       ],
     },
     {
-      title: 'O Finder envia ao seu Simkl',
+      title: 'Envio futuro ao Simkl',
       items: [
-        'os episódios e filmes que você marcar como vistos, as notas, os estados e a lista para ver, daqui e dos outros serviços que você conectar',
+        'por enquanto, o Finder só lê a sua lista. A autorização inclui o envio quando essa função estiver disponível',
+        'no primeiro envio, o Finder vai levar ao Simkl o histórico que já está aqui, inclusive o que veio de outros serviços. Depois, vai enviar as mudanças nos filmes e episódios vistos, nas notas, nos estados e na lista para ver',
       ],
     },
   ],
-  consent: 'Autorizo a leitura, a guarda e o envio acima',
+  consent: 'Autorizo a leitura, a guarda e o envio futuro descritos acima',
   after:
     'O Simkl pede que você entre e aprove. Depois você volta para esta página, e a lista começa a entrar.',
   connected: 'Sua conta está conectada.',

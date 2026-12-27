@@ -273,6 +273,7 @@ const ignoredLines = ({
   social,
   households,
   devices,
+  services,
 }: RestoreReport['ignored']) => {
   const { ignored } = MY_DATA_RESTORE
   return [
@@ -282,6 +283,7 @@ const ignoredLines = ({
     social > 0 ? ignored.social(social) : null,
     households > 0 ? ignored.households(households) : null,
     devices > 0 ? ignored.devices(devices) : null,
+    services > 0 ? ignored.services(services) : null,
   ].filter((line) => line !== null)
 }
 

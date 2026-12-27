@@ -245,7 +245,7 @@ const getter = (
         }
         const { status, error, body } = answered
         if (status < 400) {
-          if (body !== undefined) return body
+          if (validAnswer(path, query, body)) return body
           return yield* new SourceFailure({
             reason: 'resposta não é JSON',
             transient: false,
@@ -401,6 +401,67 @@ const itemsOf = (body: unknown): Items =>
     }),
   )
 
+// Missing kinds mean empty lists, but only in a well-formed answer. In
+// particular a bad removal list must never be interpreted as "remove all".
+const validAnswer = (
+  path: string,
+  query: Readonly<Record<string, string>>,
+  body: unknown,
+) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false
+  if (path === '/sync/activities') {
+    const stamp = (value: unknown) =>
+      value === null || instantOf(value) !== null
+    return (
+      stamp(field(body, 'all')) &&
+      KINDS.every((kind) => {
+        const block = field(body, ACTIVITY[kind])
+        return (
+          !!block &&
+          typeof block === 'object' &&
+          !Array.isArray(block) &&
+          [...LISTS, 'rated_at', 'removed_from_list'].every((key) =>
+            stamp(field(block, key) ?? null),
+          )
+        )
+      })
+    )
+  }
+  if (query['extended'] === 'simkl_ids_only' && Object.keys(body).length === 0)
+    return false
+  const requested = path.split('/')[3]
+  return Object.keys(body).every((key) => {
+    const kind = KINDS.find((k) => k === key)
+    const rows = field(body, key)
+    if (!kind || (requested && requested !== key) || !Array.isArray(rows))
+      return false
+    return rows.every((item: unknown) => {
+      const title = titleOf(item, kind)
+      if (!title || !/^[1-9]\d*$/.test(title.ids.simkl ?? '')) return false
+      if (query['extended'] === 'simkl_ids_only') return true
+      const rating = field(item, 'user_rating')
+      if (rating != null && !ratedOf(title, item).length) return false
+      if (path.startsWith('/sync/ratings')) return rating !== undefined
+      if (!Object.hasOwn(STATES, String(field(item, 'status')))) return false
+      const seasons = field(item, 'seasons')
+      return (
+        seasons === undefined ||
+        (Array.isArray(seasons) &&
+          seasons.every((season: unknown) => {
+            const episodes = field(season, 'episodes')
+            return (
+              Number.isInteger(field(season, 'number')) &&
+              Array.isArray(episodes) &&
+              episodes.every((episode: unknown) =>
+                Number.isInteger(field(episode, 'number')),
+              )
+            )
+          }))
+      )
+    })
+  })
+}
+
 // The lists
 
 interface Pulled {
@@ -423,7 +484,16 @@ const pull = (
     const items = itemsOf(body)
     return {
       changes: items.flatMap(([title, item]) => changesOf(title, item)),
-      complete: complete ? items.map(([title]) => title) : [],
+      complete: complete
+        ? items.flatMap(([title, item]) => {
+            // On leaving "completed" Simkl may omit the undated episodes it filled in.
+            const count = field(item, 'watched_episodes_count')
+            return title.kind === 'film' ||
+              (typeof count === 'number' && watchesOf(item).length >= count)
+              ? [title]
+              : []
+          })
+        : [],
     }
   })
 
@@ -575,9 +645,9 @@ export const simklService = (
 ): LiveService => {
   /** Until when nobody asks, once Simkl refuses the app itself. */
   let refusedUntil = 0
-  const tokenOf = (person: string) => (refused?: string) =>
+  const tokenOf = (person: string, lease?: string) => (refused?: string) =>
     Effect.tryPromise({
-      try: (signal) => connection.accessToken(person, signal, refused),
+      try: (signal) => connection.accessToken(person, signal, refused, lease),
       catch: () =>
         new SourceFailure({
           reason: 'não deu para ler a conexão com o Simkl',
@@ -594,7 +664,7 @@ export const simklService = (
       ids.simkl === undefined
         ? null
         : `https://simkl.com/${anime ? 'anime' : kind === 'film' ? 'movies' : 'tv'}/${ids.simkl}/${slug ?? ''}`,
-    read: (person, cursor) =>
+    read: (person, cursor, lease) =>
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis
         if (now < refusedUntil)
@@ -606,7 +676,7 @@ export const simklService = (
         const get = getter(
           connection.clientId,
           gapMs,
-          tokenOf(person),
+          tokenOf(person, lease),
           (forMs) =>
             Effect.gen(function* () {
               refusedUntil = (yield* Clock.currentTimeMillis) + forMs

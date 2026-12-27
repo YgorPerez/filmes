@@ -48,19 +48,27 @@ export interface ServiceConnection {
     person: string,
     signal: AbortSignal,
     refused?: string,
+    lease?: string,
   ) => Promise<ServiceAccess>
   /** Whether she has her own account connected, without asking the service
    * (#1741: her Trakt watches are hers to edit). Absent: never. */
   readonly connected?: (person: string) => Promise<boolean>
   /** Her sync record, or null before the first sync. Absent: none is kept. */
-  readonly lastSync?: (person: string) => Promise<SyncRecord | null>
+  readonly lastSync?: (
+    person: string,
+    lease?: string,
+  ) => Promise<SyncRecord | null>
   /** Keeps `record`, while she is still connected. */
   readonly keepSync?: (person: string, record: SyncRecord) => Promise<void>
-  /** Takes the one sync she may have at a time, for `forMs` at most: false
-   * while another runs, in this process or the other one. `keepSync` and
-   * `endSync` give it back. Absent: every sync may run. */
-  readonly startSync?: (person: string, forMs: number) => Promise<boolean>
-  readonly endSync?: (person: string) => Promise<void>
+  /** Unique to this grant and reader. Null while another reader owns it. */
+  readonly startSync?: (person: string, forMs: number) => Promise<string | null>
+  /** Hold the grant through the data commit. Null if the lease is gone. */
+  readonly stageSync?: (
+    person: string,
+    lease: string,
+    record: SyncRecord,
+  ) => Promise<((commit: boolean) => void) | null>
+  readonly endSync?: (person: string, lease: string) => Promise<void>
 }
 
 /** The bases whose numbers a service names a title by. */
@@ -178,7 +186,11 @@ export interface LiveService {
    * service the Finder only writes to (MyAnimeList, #4199): what she has there
    * is not known, so nothing of it comes in, wins or counts as a deletion. */
   readonly read:
-    | ((person: string, cursor: string | null) => OnHerAccount<ServiceRead>)
+    | ((
+        person: string,
+        cursor: string | null,
+        lease?: string,
+      ) => OnHerAccount<ServiceRead>)
     | null
   /** Writes `changes`, in order of kind. Writing one twice changes nothing
    * more there. */

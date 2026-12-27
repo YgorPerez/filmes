@@ -420,9 +420,12 @@ function Sharing() {
         </li>
         <li>
           <strong>Simkl</strong> (fora do Brasil): se você conectar a sua conta,
-          lemos a sua lista de filmes, séries e animes quando você abre o
-          Finder, e enviamos a ele o que você marca aqui como visto, as notas,
-          os estados e a lista para ver.
+          lemos a sua lista de filmes, séries e animes. Por enquanto, o Finder
+          só lê. Quando o envio estiver disponível, com a autorização dada ao
+          conectar, o Finder vai enviar primeiro o histórico que já está aqui,
+          inclusive o que veio de outros serviços. Depois, vai enviar as
+          mudanças nos filmes e episódios vistos, nas notas, nos estados e na
+          lista para ver.
         </li>
         <li>
           <strong>O serviço de push do seu navegador</strong> (do Google, da
@@ -660,8 +663,8 @@ function Changes() {
       </p>
       <p>
         <strong>Versão 12:</strong> você pode conectar a sua conta do Simkl. O
-        Finder lê a lista de lá, guarda enquanto a conexão durar e envia para lá
-        o que você muda aqui.
+        Finder lê a lista de lá e a guarda enquanto a conexão durar. A
+        autorização inclui o envio futuro do histórico e das mudanças.
       </p>
     </>
   )

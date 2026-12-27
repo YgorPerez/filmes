@@ -25,6 +25,7 @@ export interface SimklItem {
   addedAt?: string
   watchedAt?: string | null
   /** `[season, number, watched_at]`. */
+  watched_episodes_count?: number
   episodes?: [number, number, string][]
   anime_type?: string
 }
@@ -105,7 +106,7 @@ export class SimklSite {
     this.items.delete(simkl)
   }
 
-  private activities() {
+  activities() {
     const all = Object.values(this.stamps)
       .flatMap((block) => Object.values(block))
       .toSorted()
@@ -147,6 +148,8 @@ export class SimklSite {
       user_rated_at: item.rating ? (item.ratedAt ?? null) : null,
       user_rating: item.rating ?? null,
       status: item.status,
+      watched_episodes_count:
+        item.watched_episodes_count ?? item.episodes?.length,
       ...(item.anime_type && { anime_type: item.anime_type }),
       [SHOW[item.kind]]: {
         title: item.title,
@@ -233,7 +236,8 @@ export class SimklLogins {
   readonly people: Set<string>
   revoked = false
   renewals = 0
-  private running = false
+  running: string | null = null
+  private serial = 0
 
   constructor(
     private readonly site: SimklSite,
@@ -255,17 +259,27 @@ export class SimklLogins {
       return this.site.token
     },
     connected: async (person) => this.people.has(person),
-    lastSync: async (person) => this.records.get(person) ?? null,
+    lastSync: async (person, lease) =>
+      lease && lease !== this.running
+        ? null
+        : (this.records.get(person) ??
+          (lease ? { cursor: null, syncedAt: null, failure: null } : null)),
     keepSync: async (person, record) => {
       if (this.people.has(person)) this.records.set(person, record)
     },
     startSync: async () => {
-      if (this.running) return false
-      this.running = true
-      return true
+      if (this.running) return null
+      this.running = String(++this.serial)
+      return this.running
     },
-    endSync: async () => {
-      this.running = false
+    stageSync: async (person, lease, record) => {
+      if (this.running !== lease || !this.people.has(person)) return null
+      return (commit) => {
+        if (commit) this.records.set(person, record)
+      }
+    },
+    endSync: async (_person, lease) => {
+      if (this.running === lease) this.running = null
     },
   }
 }

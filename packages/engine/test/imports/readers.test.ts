@@ -727,6 +727,7 @@ describe('restore', () => {
         social: 0,
         households: 0,
         devices: 0,
+        services: 0,
       })
     })
 

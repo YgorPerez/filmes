@@ -653,9 +653,9 @@ test('who may not, or need not, is not read', async () => {
   await sync(false)
   site.asked.length = 0
   expect(await sync(false)).toEqual({ status: 'recent' })
-  await logins.connection.startSync!('teo', 1000)
+  const lease = await logins.connection.startSync!('teo', 1000)
   expect(await sync()).toEqual({ status: 'running' })
-  await logins.connection.endSync!('teo')
+  await logins.connection.endSync!('teo', lease!)
   expect(await sync(true, 'bruno')).toEqual({ status: 'not_connected' })
   const file = 'people/teo.md'
   fixture.docs.write(
@@ -664,4 +664,95 @@ test('who may not, or need not, is not read', async () => {
   )
   expect(await sync()).toEqual({ status: 'child' })
   expect(site.asked).toEqual([])
+})
+
+test('a malformed removal list keeps the cursor and history until an explicit empty answer', async () => {
+  const { site, sync, facts, logins } = useSimkl()
+  site.put(tram)
+  await sync()
+  const cursor = logins.records.get('teo')!.cursor
+  site.remove(601)
+  for (const body of [
+    null,
+    {},
+    { movies: null },
+    { movies: [{}] },
+    { error: 'oops' },
+  ]) {
+    site.answers.push(Response.json(site.activities()), Response.json(body))
+    expect(await sync()).toEqual({ status: 'failed' })
+    expect(logins.records.get('teo')!.cursor).toBe(cursor)
+    expect(facts().ratings).toHaveLength(1)
+  }
+  site.answers.push(
+    Response.json(site.activities()),
+    Response.json({ movies: [], shows: [], anime: [] }),
+  )
+  expect(await sync()).toMatchObject({ status: 'synced', titles: 0 })
+  expect(facts().ratings).toEqual([])
+})
+
+test('a correction changes only the watches that are still from Simkl', async () => {
+  const { site, sync, facts, run, ok } = useSimkl()
+  site.put(harbor)
+  await sync()
+  await ok(
+    run(markEpisodes({ person: 'teo', show: HARBOR, episodes: ['tt9050711'] })),
+  )
+  site.put({
+    ...harbor,
+    episodes: [
+      [1, 1, '2026-10-03T21:00:00Z'],
+      [1, 2, '2026-10-04T21:00:00Z'],
+    ],
+  })
+  await sync()
+  expect(facts().episodes).toEqual([
+    ['tt9050711', '2026-10-01', 0, 'conversa com o Dono'],
+    ['tt9050712', '2026-10-04', 0, 'Simkl de Teo'],
+  ])
+})
+
+test('reconnecting while a list comes in leaves the replacement alone', async () => {
+  const { site, sync, logins, facts } = useSimkl()
+  site.put(tram)
+  const activities = site.activities()
+  vi.spyOn(site, 'activities').mockImplementationOnce(() => {
+    logins.running = 'replacement'
+    return activities
+  })
+  expect(await sync()).toEqual({ status: 'not_connected' })
+  expect(logins.running).toBe('replacement')
+  expect(logins.records.has('teo')).toBe(false)
+  expect(facts().ratings).toEqual([])
+})
+
+test('a partial list after completion keeps the episodes Simkl no longer details', async () => {
+  const { site, sync, facts } = useSimkl()
+  site.put({ ...harbor, status: 'completed' })
+  await sync()
+  site.put({
+    ...harbor,
+    status: 'watching',
+    episodes: [],
+    watched_episodes_count: 2,
+  })
+  await sync()
+  expect(facts().episodes).toHaveLength(2)
+})
+
+test('a session never starts a first read and a storage failure delays the next visit', async () => {
+  const { site, run, sync, fixture, logins } = useSimkl()
+  site.put(tram)
+  const input = { person: 'teo', service: 'simkl' } as const
+  await run(syncService({ ...input, incrementalOnly: true }))
+  expect(site.asked).toEqual([])
+  fixture.docs.write('connected-services/teo/simkl.json', 'invalid')
+  expect((await run(syncService(input))).exitCode).not.toBe(0)
+  expect(logins.records.get('teo')).toMatchObject({
+    cursor: null,
+    failure: 'EngineError',
+    triedAt: expect.any(Number),
+  })
+  expect(await sync(false)).toEqual({ status: 'recent' })
 })

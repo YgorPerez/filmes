@@ -228,15 +228,24 @@ class ServiceStore {
     now: number,
     refresh: ((token: string) => Promise<ServiceTokens>) | null,
     refused?: string,
+    leaseId?: string,
   ): Promise<ServiceAccess> {
     const { person, email } = identity
     const { service, name } = this.provider
     using db = openAuthDatabase(this.database)
     const row = db
       .prepare(
-        `SELECT tokens, expires_at FROM ${this.grants} WHERE service = ? AND person = ? AND identity_hash = ?`,
+        `SELECT tokens, expires_at FROM ${this.grants} g WHERE service = ? AND person = ? AND identity_hash = ?
+          AND (? IS NULL OR EXISTS (SELECT 1 FROM service_syncs s WHERE s.service = g.service AND s.person = g.person AND s.lease = ? AND s.running_until > ?))`,
       )
-      .get(service, person, tokenHash(email))
+      .get(
+        service,
+        person,
+        tokenHash(email),
+        leaseId ?? null,
+        leaseId ?? null,
+        now,
+      )
     if (row === undefined) return null
     if (
       !(row.tokens instanceof Uint8Array) ||
@@ -295,15 +304,24 @@ class ServiceStore {
     }
   }
 
-  lastSync({ person, email }: ServiceIdentity): SyncRecord | null {
+  lastSync(
+    { person, email }: ServiceIdentity,
+    lease?: string,
+  ): SyncRecord | null {
     using db = openAuthDatabase(this.database)
     const row = db
       .prepare(
         `SELECT s.* FROM service_syncs s
        JOIN ${this.grants} g ON g.service = s.service AND g.person = s.person
-       WHERE s.service = ? AND s.person = ? AND g.identity_hash = ?`,
+       WHERE s.service = ? AND s.person = ? AND g.identity_hash = ? AND (? IS NULL OR s.lease = ?)`,
       )
-      .get(this.provider.service, person, tokenHash(email))
+      .get(
+        this.provider.service,
+        person,
+        tokenHash(email),
+        lease ?? null,
+        lease ?? null,
+      )
     if (row === undefined) return null
     return {
       cursor: typeof row.cursor === 'string' ? row.cursor : null,
@@ -335,33 +353,82 @@ class ServiceStore {
     )
   }
 
-  /** Takes her one sync until `until`; false while another has it, in this
+  /** Takes her one sync until `until`; null while another has it, in this
    * process or in the other image's, or without a grant. */
-  startSync(
-    { person, email }: ServiceIdentity,
-    now: number,
-    until: number,
-  ): boolean {
+  startSync({ person, email }: ServiceIdentity, now: number, until: number) {
     using db = openAuthDatabase(this.database)
-    return (
-      db
-        .prepare(
-          `INSERT INTO service_syncs (service, person, running_until)
-           SELECT service, person, ? FROM ${this.grants}
-           WHERE service = ? AND person = ? AND identity_hash = ?
-           ON CONFLICT DO UPDATE SET running_until = excluded.running_until
-           WHERE running_until <= ?`,
-        )
-        .run(until, this.provider.service, person, tokenHash(email), now)
-        .changes === 1
-    )
+    const lease = randomBytes(16).toString('hex')
+    const result = db
+      .prepare(
+        `INSERT INTO service_syncs (service, person, running_until, lease, tried_at)
+       SELECT service, person, ?, ?, ? FROM ${this.grants}
+       WHERE service = ? AND person = ? AND identity_hash = ?
+       ON CONFLICT DO UPDATE SET running_until = excluded.running_until, lease = excluded.lease, tried_at = excluded.tried_at
+       WHERE running_until <= ?`,
+      )
+      .run(
+        until,
+        lease,
+        now,
+        this.provider.service,
+        person,
+        tokenHash(email),
+        now,
+      )
+    return result.changes === 1 ? lease : null
   }
 
-  endSync({ person }: ServiceIdentity) {
+  // A grant replacement deletes the sync row. Stage its cursor under the
+  // same write lock that excludes replacement until the data commit ends.
+  stageSync(
+    { person, email }: ServiceIdentity,
+    lease: string,
+    now: number,
+    record: SyncRecord,
+  ) {
+    const db = openAuthDatabase(this.database)
+    const finish = (commit: boolean) => {
+      try {
+        if (db.isTransaction) db.exec(commit ? 'COMMIT' : 'ROLLBACK')
+      } finally {
+        db.close()
+      }
+    }
+    try {
+      db.exec('BEGIN IMMEDIATE')
+      const saved = db
+        .prepare(
+          `UPDATE service_syncs SET cursor = ?, synced_at = ?, failure = ?, tried_at = ?, wait_until = ?
+          WHERE service = ? AND person = ? AND lease = ? AND running_until > ?
+          AND EXISTS (SELECT 1 FROM ${this.grants} g WHERE g.service = service_syncs.service
+            AND g.person = service_syncs.person AND g.identity_hash = ?)`,
+        )
+        .run(
+          record.cursor,
+          record.syncedAt,
+          record.failure,
+          record.triedAt ?? null,
+          record.waitUntil ?? null,
+          this.provider.service,
+          person,
+          lease,
+          now,
+          tokenHash(email),
+        )
+      if (saved.changes === 1) return finish
+    } catch (error) {
+      finish(false)
+      throw error
+    }
+    finish(false)
+    return null
+  }
+
+  endSync({ person }: ServiceIdentity, lease: string) {
     using db = openAuthDatabase(this.database)
     db.prepare(
-      'UPDATE service_syncs SET running_until = 0 WHERE service = ? AND person = ?',
-    ).run(this.provider.service, person)
+      'UPDATE service_syncs SET running_until = 0, lease = NULL WHERE service = ? AND person = ? AND lease = ?',
+    ).run(this.provider.service, person, lease)
   }
 
   syncing({ person }: ServiceIdentity, now: number): boolean {
@@ -514,6 +581,7 @@ export class ConnectedService {
     identity: ServiceIdentity,
     signal: AbortSignal,
     refused?: string,
+    lease?: string,
   ) {
     try {
       return await this.store.access(
@@ -527,6 +595,7 @@ export class ConnectedService {
               )
           : null,
         refused,
+        lease,
       )
     } catch (error) {
       console.warn(`${this.provider.name} access failed: ${failureOf(error)}`)
@@ -534,8 +603,8 @@ export class ConnectedService {
     }
   }
 
-  lastSync(identity: ServiceIdentity) {
-    return this.store.lastSync(identity)
+  lastSync(identity: ServiceIdentity, lease?: string) {
+    return this.store.lastSync(identity, lease)
   }
 
   keepSync(identity: ServiceIdentity, record: SyncRecord) {
@@ -547,8 +616,12 @@ export class ConnectedService {
     return this.store.startSync(identity, now, now + forMs)
   }
 
-  endSync(identity: ServiceIdentity) {
-    this.store.endSync(identity)
+  stageSync(identity: ServiceIdentity, lease: string, record: SyncRecord) {
+    return this.store.stageSync(identity, lease, this.now(), record)
+  }
+
+  endSync(identity: ServiceIdentity, lease: string) {
+    this.store.endSync(identity, lease)
   }
 
   /** Whether her list is being read now. */
@@ -771,23 +844,29 @@ export function engineConnection(
   }
   return {
     clientId,
-    accessToken: (slug, signal, refused) =>
+    accessToken: (slug, signal, refused, lease) =>
       of<ServiceAccess>(slug, null, (identity) =>
-        service.accessToken(identity, signal, refused),
+        service.accessToken(identity, signal, refused, lease),
       ),
     connected: (slug) =>
       of(slug, false, (identity) => service.connected(identity)),
-    lastSync: (slug) =>
+    lastSync: (slug, lease) =>
       of<SyncRecord | null>(slug, null, (identity) =>
-        service.lastSync(identity),
+        service.lastSync(identity, lease),
       ),
     keepSync: (slug, record) =>
       of<void>(slug, undefined, (identity) =>
         service.keepSync(identity, record),
       ),
     startSync: (slug, forMs) =>
-      of(slug, false, (identity) => service.startSync(identity, forMs)),
-    endSync: (slug) =>
-      of<void>(slug, undefined, (identity) => service.endSync(identity)),
+      of<string | null>(slug, null, (identity) =>
+        service.startSync(identity, forMs),
+      ),
+    stageSync: (slug, lease, record) =>
+      of<((commit: boolean) => void) | null>(slug, null, (identity) =>
+        service.stageSync(identity, lease, record),
+      ),
+    endSync: (slug, lease) =>
+      of<void>(slug, undefined, (identity) => service.endSync(identity, lease)),
   }
 }
