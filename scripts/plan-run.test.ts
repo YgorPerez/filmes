@@ -14,6 +14,7 @@ import {
   type Artifact,
   type CiRecord,
   type Ran,
+  type Suite,
 } from './ci-record.ts'
 import { outputs, planRun, summary, type RunPlan } from './plan-run.ts'
 
@@ -123,7 +124,7 @@ function pullRequest() {
       record = other
     },
     /** The files Vitest's `--changed` lists for a suite. */
-    changed(planned: RunPlan, suite: 'frontend' | 'packages/engine') {
+    changed(planned: RunPlan, suite: Suite) {
       const { since } = planned.suites[suite]
       const from = since
         ? pointToCompare(root, since, planned.now.commit)
@@ -159,6 +160,16 @@ describe('a push to a PR that already ran', () => {
     expect(summary(second)).toContain(
       `what this PR's run on ${first.now.head.slice(0, 9)} tested`,
     )
+  })
+
+  it('that changes one test of the root scripts runs no other of theirs', () => {
+    const pr = pullRequest()
+    pr.push({ 'scripts/a.test.ts': '1', 'scripts/b.test.ts': '1' })
+    pr.run(pr.plan())
+    pr.push({ 'scripts/a.test.ts': '2' })
+    const plan = pr.plan()
+    expect(running(plan)).toEqual(['.'])
+    expect(pr.changed(plan, '.')).toEqual(['scripts/a.test.ts'])
   })
 
   it('runs again a file that failed, until it passes', () => {

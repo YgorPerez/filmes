@@ -129,7 +129,10 @@ export function planRun({
     // tests read the whole repository. So the tests the PR itself changed run
     // again when such a file changes.
     const unseen =
-      since && code.some((file) => suite === '.' || !IN_GRAPH.test(file))
+      since &&
+      code.some((file) =>
+        suite === '.' ? !TEST.test(file) : !IN_GRAPH.test(file),
+      )
         ? whole.filter(
             (file) =>
               TEST.test(file) && files.includes(file) && isOf(suite, file),
