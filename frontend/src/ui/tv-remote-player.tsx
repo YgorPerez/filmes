@@ -38,7 +38,7 @@ import {
   panelButtons,
   type PanelName,
 } from '@filmes/finder/remote-panels'
-import { barClock, seekText } from '@filmes/finder/seek-drag'
+import { barClock } from '@filmes/finder/seek-drag'
 import { useAskedPlace } from '@filmes/finder/use-asked-place'
 import type { RemotePanelLink } from '@filmes/finder/use-remote-panel'
 import { Button } from './ds/button'
@@ -172,7 +172,7 @@ type Film = Pick<Playback, 'position' | 'duration'> & {
  * seek, as she lets go. Each arrow moves it 10 seconds, and the TV goes there
  * once the key is up. */
 function useBar({ position, duration, seek }: Film) {
-  const { drag, bar } = useSeekDrag(duration)
+  const { drag, bar } = useSeekDrag(duration, 1000)
   const [aimed, aim] = useState<number>()
   const to = Math.min(drag?.to ?? aimed ?? position, duration)
   function commit() {
@@ -238,7 +238,7 @@ function Bar({ duration, ...given }: Film) {
               transform: `translateX(-${at})`,
             }}
           >
-            {seekText(to, drag?.from ?? position)}
+            {barClock(to)}
           </span>
         )}
       </div>
@@ -253,7 +253,7 @@ function Bar({ duration, ...given }: Film) {
   )
 }
 
-/** The bar's drawing: the thumb, and the mark where a drag began. */
+/** The bar's drawing: the thumb, and a dot where a drag began. */
 const Track = ({ at, mark }: { at: string; mark?: string }) => (
   <div className="relative h-1.5 w-full rounded-full outline-offset-2 outline-brand-ink peer-focus-visible:outline-2">
     <div className="absolute inset-0 rounded-full bg-fg opacity-30" />
@@ -264,8 +264,8 @@ const Track = ({ at, mark }: { at: string; mark?: string }) => (
     {mark && (
       <span
         data-seek-mark
-        className="absolute -translate-x-1/2 rounded-full bg-fg"
-        style={{ left: mark, width: 3, top: -6, bottom: -6 }}
+        className="absolute inset-y-0 aspect-square -translate-x-1/2 rounded-full bg-fg"
+        style={{ left: mark }}
       />
     )}
     <span
