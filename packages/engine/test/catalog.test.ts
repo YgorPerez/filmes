@@ -365,7 +365,7 @@ describe('catalog browse', () => {
       expect(all.total).toBe(films.total + 6)
     })
 
-    test('Anime is the Japanese animation, films and Séries de TV', async () => {
+    test('Anime is films and Séries de TV', async () => {
       const fixture = useFixture()
 
       const anime = await walk(fixture, { kind: 'anime' })
