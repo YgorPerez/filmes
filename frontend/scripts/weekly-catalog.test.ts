@@ -528,7 +528,13 @@ type Workflow = {
   concurrency?: { group: string }
   jobs: Record<
     string,
-    { if?: string; permissions?: object; concurrency?: object }
+    {
+      if?: string
+      needs?: string[]
+      outputs?: Record<string, string>
+      permissions?: object
+      concurrency?: object
+    }
   >
 }
 
@@ -576,7 +582,7 @@ describe('the workflow', () => {
     expect(issue.permissions).toEqual({ contents: 'read', issues: 'write' })
     // The reasons it reads are outputs the two jobs have.
     for (const job of ['build', 'publish'])
-      expect(own.jobs[job]!.outputs.stopped).toBe(
+      expect(own.jobs[job]!.outputs?.stopped).toBe(
         `\${{ steps.${job}.outputs.stopped }}`,
       )
   })
