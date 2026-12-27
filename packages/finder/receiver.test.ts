@@ -296,6 +296,19 @@ void test('another language is chosen among the ones the player reports (#4026)'
   })
 })
 
+void test('a paired remote can still pause across a change of choices', () => {
+  const it = playing()
+  const audio = it.over({ type: 'audio', value: 2 })
+  const pause = it.over({ type: 'pause' })
+  it.invalidateChoices()
+  assert.deepEqual(it.receive(audio), { say: [] })
+  assert.deepEqual(it.receive(pause).act, { do: 'pause' })
+  assert.deepEqual(it.receive(it.over({ type: 'audio', value: 1 })).act, {
+    do: 'audio',
+    value: 1,
+  })
+})
+
 void test('a report that crosses a command leaves it good, once (#4138)', () => {
   const it = playing()
   const pause = it.over({ type: 'pause' })

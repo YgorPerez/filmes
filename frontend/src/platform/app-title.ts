@@ -1,5 +1,6 @@
 import {
   filmPage,
+  filmTrailer,
   personRate,
   personSeenOf,
   tvTitles,
@@ -16,6 +17,8 @@ import { FILM_ACTIONS } from '#/ui/film-declared'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
+import { strings } from './is-object'
+import { filmographyFor } from './name-page'
 import { fullCrewView } from './full-crew'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { titlesElsewhere } from './other-titles'
@@ -40,18 +43,42 @@ import { makeUnseenSends } from './unsee'
 // in the page or among its related films. Server only.
 
 /** A request of the app for one profile and one title. */
-type Asked = { readonly person: string; readonly film: string }
+type Asked = {
+  readonly person: string
+  readonly film: string
+  attendees?: readonly string[]
+  roleFilter?: string
+  credit?: string
+  offset?: number
+}
 
 const FILM = /^tt\d+$/
 
 /** The profile and the title of `body`, or null when it holds neither. */
 export function askedOf(body: Record<string, unknown>): Asked | null {
-  const { person, film } = body
-  return typeof person === 'string' &&
-    typeof film === 'string' &&
-    FILM.test(film)
-    ? { person, film }
-    : null
+  const { person, film, attendees, credit, offset } = body
+  if (
+    typeof person !== 'string' ||
+    typeof film !== 'string' ||
+    !FILM.test(film)
+  )
+    return null
+  if (body.part !== 'filmography') return { person, film }
+  if (attendees !== undefined && !strings(attendees)) return null
+  if (typeof credit !== 'string' || !/^(Q|tmdb-person-)\d{1,12}$/.test(credit))
+    return { person, film }
+  return {
+    person,
+    film,
+    attendees,
+    roleFilter:
+      typeof body.roleFilter === 'string' ? body.roleFilter : undefined,
+    credit,
+    offset:
+      typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0
+        ? offset
+        : 0,
+  }
 }
 
 /** What `read` gives of the title through the TV's grant, or why the grant
@@ -61,10 +88,11 @@ async function granted<T>(
   token: string,
   person: string,
   read: (allowed: Allowed) => Promise<T>,
+  attendees?: readonly string[],
 ): Promise<T | Outcome<never>> {
   let refused: Outcome<never> | null = null
   const page = await read(async (ids) => {
-    const kept = await engine.run(tvTitles(token, person, ids))
+    const kept = await engine.run(tvTitles(token, person, ids, attendees))
     if (kept.exitCode === 0) return kept.output
     refused ??= kept
     return []
@@ -112,6 +140,26 @@ async function appSimilarTitles(
   return pageReply(cards, refused, (titles) => ({ titles }))
 }
 
+/** `titulo` with `part: 'trailer'` (#4004): the title's trailer alone, or
+ * null, for the card of the TV's Início she rests on. */
+async function appTrailer(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) => {
+    if (!(await allowed([film])).includes(film)) return 'unknown'
+    const outcome = await engine.run(filmTrailer(film))
+    if (outcome.exitCode === 0) return outcome.output
+    if (outcome.output.error.code === 'unknown_target') return 'unknown'
+    log(outcome)
+    return null
+  })
+  return pageReply(found, refused)
+}
+
 /** `titulo` with `part: 'outside'` (#3833): the reviews from Trakt, which
  * the app asks for when the section opens. */
 async function appOutsideReviews(
@@ -140,6 +188,36 @@ async function appNews(
     newsOf(engine, film, person, { log, allowed }),
   )
   return pageReply(found, refused, (news) => ({ news }))
+}
+
+/** Filter before counting or requesting posters. */
+async function appFilmography(
+  engine: Engine,
+  token: string,
+  { person, film, credit, attendees, roleFilter, offset = 0 }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  if (!credit) return missing()
+  const result = await granted(
+    engine,
+    token,
+    person,
+    async (allowed) => {
+      if (!(await allowed([film])).includes(film)) return 'unknown'
+      return filmographyFor(
+        engine,
+        credit,
+        person,
+        offset,
+        allowed,
+        log,
+        roleFilter,
+      )
+    },
+    attendees,
+  )
+  return pageReply(result, refused, (filmography) => ({ filmography }))
 }
 
 /** `titulo` with `part: 'crew'` (#3814): everyone who worked on the title,
@@ -238,10 +316,14 @@ async function appTitle(
 /** What reads a `titulo`, by the part of the page it asks for. */
 export function titleRead(part: unknown) {
   switch (part) {
+    case 'trailer':
+      return appTrailer
     case 'similar':
       return appSimilarTitles
     case 'themes':
       return appSimilarThemes
+    case 'filmography':
+      return appFilmography
     case 'crew':
       return appTitleCrew
     case 'releases':

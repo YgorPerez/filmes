@@ -81,6 +81,8 @@ describe('a Lançamento joins the Catálogo', () => {
       cast: [{ name: 'Lia Cruz', photo: expect.stringContaining('/lia.jpg') }],
       ageRating: '12',
       backdrop: expect.stringContaining('/final.jpg'),
+      // Its answer is from before TMDB gave logos.
+      logo: null,
       tags: [],
       studios: [],
     })

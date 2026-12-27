@@ -52,6 +52,19 @@ export function useReports({
     [route, pathname, people, guest],
   )
   useEffect(() => lookAt(place), [place])
+  useEffect(() => {
+    void device
+      .call(
+        'falha',
+        JSON.stringify({
+          route: place.route,
+          watchers: place.watchers,
+          guest: place.guest,
+        }),
+      )
+      // Best-effort native route sync for UI FPS telemetry; failure must not disrupt navigation.
+      .catch(() => undefined)
+  }, [place.route, place.watchers, place.guest])
   useEffect(
     () => atPlace({ path: pathname, watchers: place.watchers }),
     [pathname, place],

@@ -72,7 +72,10 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   // A title page she opened (#2153); never its Notícias (#3850), which the
   // Guardian's terms let nobody keep for a day, nor the reviews from Trakt
   // (#3833), which the server keeps for a week and no later.
-  titulo: (body) => body?.part !== 'news' && body?.part !== 'outside',
+  titulo: (body) =>
+    body?.part !== 'trailer' &&
+    body?.part !== 'news' &&
+    body?.part !== 'outside',
   conta: personalPage,
   pessoal: personalPage,
   // The TV's Para ver, as it opens.
@@ -328,7 +331,13 @@ export function savedPages(
           return saved.page
         }
       }
-      if (fresh) {
+      // A group can have a new age limit or a newly locked member, even
+      // when the same chooser opened this page a moment ago.
+      const groupCredits =
+        action === 'titulo' &&
+        body?.part === 'filmography' &&
+        Array.isArray(body.attendees)
+      if (fresh || groupCredits) {
         const revision = revisionOf(key)
         const page = await request(action, body)
         const shelves = key.startsWith('prateleiras:')

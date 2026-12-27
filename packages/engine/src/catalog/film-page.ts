@@ -955,10 +955,10 @@ const strongestFirst = (weights: Weights) => (a: Evidence, b: Evidence) =>
     [-Math.abs(contribution(b, weights)), b.factId ?? ''],
   )
 
-/** A round of the Recomendação with this film alone and `attendees`. */
-const roundOf = (
+/** The round the Recomendação would have with `candidates` and nothing asked. */
+export const roundOf = (
   db: Connection,
-  film: Candidate,
+  candidates: ReadonlyMap<string, Candidate>,
   attendees: ReadonlyArray<string>,
 ): PageEffect<Round> =>
   Effect.gen(function* () {
@@ -971,7 +971,7 @@ const roundOf = (
       db,
       weights,
       today: run.today,
-      candidates: new Map([[film.id, film]]),
+      candidates,
       attendees,
       moods: [],
       // The default Painel: the page speaks of the film, not of a request.
@@ -1245,9 +1245,11 @@ const catalogPage = (
         const videos = yield* videosPart(film.id)
         const synopsis = yield* tmdb.synopsis(film.id)
         // Her marks and what they say of the work are the entry shown's; the episodes are this page's.
+        const shown =
+          (yield* catalogFilm(db, db.releases().shown(film.id))) ?? film
         const round = yield* roundOf(
           db,
-          (yield* catalogFilm(db, db.releases().shown(film.id))) ?? film,
+          new Map([[shown.id, shown]]),
           request.viewer === undefined ? [] : [request.viewer],
         )
         const tmdbCollection = yield* tmdbCollectionOf(db, film.id)

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
-import { Modal, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { Modal } from './page-modal'
 import { Choice, label } from './access'
 import { changedLine } from './ask-fields'
 import { useAskForm, useAskPages } from './ask-form'

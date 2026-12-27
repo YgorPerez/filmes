@@ -26,6 +26,14 @@ class PairingTest {
         assertNull(membershipUrl("../tv?codigo=ABCDEFGH", false))
     }
 
+    @Test fun newsQrOpensOnlyThePublisher() {
+        val app = RuntimeEnvironment.getApplication()
+        val article = "https://www.theguardian.com/film/2026/dec/27/a-review"
+        assertEquals(article, scanned(siteQr(article, app)))
+        for (bad in listOf("https://www.theguardian.com.example.org/article", "https://www.theguardian.com@elsewhere.org/", "http://www.theguardian.com/film", "https://www.theguardian.com/../conta", "https://www.theguardian.com/film?token=x"))
+            assertThrows(IllegalArgumentException::class.java) { siteQr(bad, app) }
+    }
+
     @Test fun annualReviewQrOnlyOpensTheRecipientsOwnView() {
         val context = RuntimeEnvironment.getApplication()
         val kinds = listOf("tudo", "filmes", "series", "anime").map { "/u/bruno/retrospectiva/2025?tipo=$it" }

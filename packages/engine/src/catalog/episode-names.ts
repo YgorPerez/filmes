@@ -6,6 +6,7 @@ import { RefreshSeasons, type EpisodeDetails } from '../sources/Tmdb.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { episodeId, nameOf } from '../episodes/added.ts'
+import { KeptAnswersOnly } from '../sources/Source.ts'
 import { originalOf, seasonDetails } from './same-work.ts'
 
 // The name every screen says of an episode (#3790): TMDB in Portuguese, then the IMDb original, then English, and the
@@ -230,6 +231,21 @@ export const seasonWithNames = Effect.fnUntraced(function* (
     all.filter((e) => e.season === season),
     true,
   )
+})
+
+/** The picture of an episode, by the seasons already read: it never asks TMDB. Null when its season was not read, or
+ * when TMDB has no picture of it or leaves in doubt which one it is. */
+export const keptStill = Effect.fnUntraced(function* (
+  show: string,
+  { season, number }: { season: number; number: number },
+) {
+  const all = yield* (yield* Sqlite).read((db) => episodesOf(db, show))
+  const details = yield* seasonDetails(
+    show,
+    season,
+    all.filter((e) => e.season === season),
+  ).pipe(Effect.provideService(KeptAnswersOnly, true))
+  return details.get(number)?.still ?? null
 })
 
 /** Keeps the names of the seasons of `show` that TMDB was not read for, `first` before the others; `again` also checks

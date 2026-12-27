@@ -58,6 +58,19 @@ type PlayReport = {
   stages: Partial<Record<PlayStage, number>>
 }
 
+/** Starting playback past this wait emits `playback/slow_start` (#4420). */
+export const SLOW_START_MS = 8_000
+
+/** How long a slow playback start waited, or undefined when fast or failed. */
+export function slowStartMs(
+  stage: PlayEnd,
+  stages: Partial<Record<PlayStage, number>>,
+): number | undefined {
+  if (stage !== 'firstFrame' && stage !== 'left') return undefined
+  const took = stages[stage]
+  return took !== undefined && took > SLOW_START_MS ? took : undefined
+}
+
 /** Times one play at a time. Each stage counts once, the first time it
  * happens, whichever file it was of. */
 export function playTimer(now: () => number = () => performance.now()) {

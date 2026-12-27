@@ -12,7 +12,7 @@ video[data-own-cues]::cue {
 }
 /* The area measures its place in the lines' own size (`placement`). */
 [data-cue],
-[data-cue-area] {
+[data-cue-frame] {
   /* Beside a side panel, of the smaller film's (`--cue-film`, #3647). */
   font-size: calc(max(15px, 2.8cqw * var(--cue-film, 1)) * var(--cue-scale));
 }
@@ -66,6 +66,6 @@ video[data-own-cues]::cue {
 }
 /* Larger than a film's in so small a picture, so one size is told from the
  * next (#3369). */
-[data-cue-preview] :is([data-cue], [data-cue-area]) {
+[data-cue-preview] :is([data-cue], [data-cue-frame]) {
   font-size: calc(clamp(18px, 5cqw, 30px) * var(--cue-scale));
 }

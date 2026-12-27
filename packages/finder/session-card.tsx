@@ -9,15 +9,21 @@ import { Text } from './ui/text'
 function Card({
   tv,
   testID,
+  reached,
   children,
 }: {
   tv: boolean
   testID: string
+  /** The remote came to its button. */
+  reached?: () => void
   children: ReactNode
 }) {
   return (
     <View
       testID={testID}
+      // With its words: Android brings the button alone (#3963).
+      scrollSnapAlign={tv ? 'start' : undefined}
+      onFocus={reached}
       className={
         (tv ? 'mx-1.5' : 'mx-gutter') + ' gap-2 rounded-md bg-raised p-4'
       }
@@ -33,6 +39,7 @@ export function SessionCard({
   action,
   tv,
   focus,
+  reached,
   open,
 }: {
   title: string
@@ -41,10 +48,11 @@ export function SessionCard({
   tv: boolean
   /** The TV opens on its button. */
   focus: boolean
+  reached: () => void
   open: () => void
 }) {
   return (
-    <Card tv={tv} testID="session-card">
+    <Card tv={tv} testID="session-card" reached={reached}>
       <Text accessibilityRole="header" className="text-title-l text-fg">
         {title}
       </Text>

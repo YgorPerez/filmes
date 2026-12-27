@@ -24,7 +24,9 @@ function picture() {
   const line = document.createElement('span')
   const cues = document.createElement('div')
   cues.className = 'cues'
-  cues.append(line)
+  const rows = document.createElement('div')
+  rows.append(line)
+  cues.append(rows)
   document.body.insertBefore(cues, document.body.firstChild)
   document.body.insertBefore(video, cues)
   return { video, line, player: new VideoPlayer(video, line) }

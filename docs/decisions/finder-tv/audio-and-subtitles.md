@@ -99,3 +99,5 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Enquanto o título abre, os dois painéis seguem o "Só estes". O app não tem a linha do original de um título com vários idiomas: cada um deles diz "(original)". "Áudio original" só aparece enquanto ninguém sabe qual é.
   - Um celular ou um site de antes, no controle remoto de uma TV de agora, mostra a linha sem a seta: escolhe o idioma, e não a versão. Uma TV de antes mostra as páginas que tinha.
 - **O idioma escolhido em Voz e "Só estes", no app.** No título em que a Pessoa o escolhe, ele passa por cima do "Só estes". Nos episódios seguintes, vai na frente dos idiomas dela e o "Só estes" volta a valer: sem fonte em nenhum deles, o player pergunta. O idioma que ela aceita na pergunta vem antes do escolhido, só naquele episódio. É a mesma ordem do site. Do agente, de 2026-12-27 (spec #3936).
+
+- **Legenda alta sem corte.** Se o texto passar do topo da imagem depois de quebrar as linhas, a legenda desce só o necessário para aparecer inteira. O tamanho escolhido e a altura salva continuam iguais. Decisão do Dono de 2026-12-27 (#4497).

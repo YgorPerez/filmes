@@ -10,6 +10,17 @@ import { QR } from './story-qr'
 export const FinderDevice: (typeof NativeModules)[string] = {
   tick: () => {},
   accountZip: async () => null,
+  // The APK reads the picture's pixels (`FilmLogo.kt`): here its name says it
+  // would not read, and one with no answer yet never gets it.
+  logo: async (url: string) => {
+    if (url === 'unread') return null
+    if (url === 'late') return new Promise(() => {})
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    const { width, height } = image
+    return JSON.stringify({ uri: url, width, height })
+  },
   call: async (action: string) => {
     if (action !== 'site-qr') throw new Error('No story answer for ' + action)
     return JSON.stringify({ qr: QR })

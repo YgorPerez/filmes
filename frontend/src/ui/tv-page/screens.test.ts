@@ -171,6 +171,7 @@ class FakeVideo extends EventTarget {
   error = null
   videoWidth = 1920
   load = () => undefined
+  pause = () => void (this.paused = true)
   play = vi.fn<() => Promise<void>>()
   getAttribute = () => this.src
   removeAttribute = () => void (this.src = '')
@@ -246,7 +247,10 @@ test('only a refusal to start with sound asks for a key', async () => {
   start.mockRejectedValue(new DOMException('', 'NotAllowedError'))
   expect(await player.play()).toBe(false)
   start.mockRejectedValue(new DOMException('', 'AbortError'))
-  expect(await player.play()).toBe(true)
+  expect(await player.play()).toBe('media_error')
+  const paused = player.play()
+  player.pause()
+  expect(await paused).toBe(true)
 })
 
 test('what the site says of a PIN, and of no connection', async () => {
@@ -288,7 +292,7 @@ const tastes = {
 }
 /** What the line of a subtitle takes from a profile. */
 function dressed(more: Partial<Parameters<typeof dressLine>[1]>) {
-  document.body.innerHTML = '<div><span></span></div>'
+  document.body.innerHTML = '<div class="cues"><div><span></span></div></div>'
   const line = document.querySelector('span')!
   dressLine(line, { ...tastes, ...more })
   const read = (name: string) => line.style.getPropertyValue(name)
@@ -298,7 +302,7 @@ function dressed(more: Partial<Parameters<typeof dressLine>[1]>) {
     line: read('--cue-line'),
     back: read('--cue-back'),
     size: line.style.fontSize,
-    bottom: line.parentElement!.style.bottom,
+    bottom: line.closest<HTMLElement>('.cues')!.style.bottom,
   }
 }
 

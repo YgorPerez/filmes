@@ -197,7 +197,10 @@ export type Screen =
       kind: 'shelf'
       household: string
       shelf: ShelfData
-      film?: Film & { lookupCode?: string }
+      film?: Film & {
+        lookupCode?: string
+        credit?: import('./title-page').CreditVisit
+      }
       fromSession?: Extract<Screen, { kind: 'session' }>
       /** What opened this title: the Histórico with it in a row (#2885), or
        * the page of another (#2978), or Para ver or its row in Você (#3684),

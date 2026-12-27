@@ -81,7 +81,7 @@ function Motivos({
     <ScreenFrame television={television} tab="today" scrolls={false}>
       <TitleSections
         title={FILM.title}
-        group={false}
+        attendees={[ANA.person]}
         rare={() => []}
         account={account}
         name={ANA.name}
@@ -92,7 +92,6 @@ function Motivos({
         client={CLIENTS[shows]}
         television={television}
         open={press}
-        openWeb={press}
         explore={press}
         askSimilar={press}
         similarList={similarList}
