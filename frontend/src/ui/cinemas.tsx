@@ -148,6 +148,29 @@ function Coverage({ schedules }: { schedules: CinemaSchedule[] }) {
   )
 }
 
+function matchingFilms(
+  schedules: CinemaSchedule[],
+  search: string,
+  mode: boolean | null,
+  filters: ReturnType<typeof useShowtimeFilters>,
+) {
+  const query = fold(search)
+  const items = schedules
+    .flatMap((schedule) => schedule.showtimes)
+    .filter((item) => mode === null || item.preSale === mode)
+    .filter(
+      (item) =>
+        matches(item.title, query) || matches(item.originalTitle, query),
+    )
+    .filter(filters.matches)
+    .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
+  return filterShowtimes(items, filters.choices)
+}
+
+function matches(title: string | null, query: string) {
+  return title !== null && fold(title).includes(query)
+}
+
 export function Cinemas({
   owner,
   schedules,
@@ -158,18 +181,12 @@ export function Cinemas({
   const [search, setSearch] = useState('')
   const [mode, setMode] = useState<boolean | null>(null)
   const filters = useShowtimeFilters(owner)
-  const query = fold(search)
-  const items = schedules
-    .flatMap((schedule) => schedule.showtimes)
-    .filter((item) => mode === null || item.preSale === mode)
-    .filter((item) =>
-      [item.title, item.originalTitle].some(
-        (title) => title && fold(title).includes(query),
-      ),
-    )
-    .filter(filters.matches)
-    .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
-  const { results, missing, excluded } = filterShowtimes(items, filters.choices)
+  const { results, missing, excluded } = matchingFilms(
+    schedules,
+    search,
+    mode,
+    filters,
+  )
   const films = Map.groupBy(results, (item) => item.title)
   return (
     <Screen
@@ -210,28 +227,35 @@ export function Cinemas({
       <ShowtimeFilters schedules={schedules} filters={filters} />
       <Coverage schedules={schedules} />
       <Exclusions excluded={excluded} />
-      {filters.invalid ||
-      schedules.every(
-        (schedule) => schedule.unavailable,
-      ) ? null : !films.size ? (
-        excluded.length ? null : (
-          <p role="status">
-            Nenhum horário encontrado na programação consultada.
-          </p>
-        )
-      ) : (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-title-m">A conferir</h2>
-          <p className="text-body-m text-fg-2">
-            Assentos não verificados. Confira os lugares no site de venda.
-          </p>
-          <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
-            {[...films].map(([title, items]) => (
-              <FilmTimes key={title} items={items} missing={missing} />
-            ))}
-          </div>
-        </section>
-      )}
+      {!filters.invalid &&
+        !schedules.every((schedule) => schedule.unavailable) &&
+        (films.size > 0 || !excluded.length) && (
+          <FilmResults films={films} missing={missing} />
+        )}
     </Screen>
+  )
+}
+
+function FilmResults({
+  films,
+  missing,
+}: {
+  films: Map<string, Showtime[]>
+  missing: Map<Showtime, string[]>
+}) {
+  return !films.size ? (
+    <p role="status">Nenhum horário encontrado na programação consultada.</p>
+  ) : (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-title-m">A conferir</h2>
+      <p className="text-body-m text-fg-2">
+        Assentos não verificados. Confira os lugares no site de venda.
+      </p>
+      <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
+        {[...films].map(([title, items]) => (
+          <FilmTimes key={title} items={items} missing={missing} />
+        ))}
+      </div>
+    </section>
   )
 }

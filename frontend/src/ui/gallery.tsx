@@ -754,7 +754,11 @@ export function CatalogFilters({
               rating ? <RateLink href={rating.explore} on /> : <GridRateLink />
             }
             row={catalogRow({
-              cinemas,
+              cinemaLink: cinemas && (
+                <ChipLink href="/cinemas" on={false}>
+                  Cinemas
+                </ChipLink>
+              ),
               search,
               onSearch,
               rating,
@@ -775,7 +779,7 @@ export function CatalogFilters({
 /** The chip row's parts (`EXPLORE_ROW`): with the Sagas shelf open, no
  * filter, and each kind leads back to the grid. */
 function catalogRow({
-  cinemas,
+  cinemaLink,
   search,
   onSearch,
   rating,
@@ -785,7 +789,7 @@ function catalogRow({
   band,
   openFacet,
 }: Pick<CatalogFiltersProps, 'search' | 'onSearch' | 'rating' | 'arrivals'> & {
-  cinemas: boolean
+  cinemaLink: ReactNode
   options: GalleryView['options']
   marks: boolean
   band: ReactNode
@@ -801,11 +805,7 @@ function catalogRow({
     // A title search has no Destaques on the web, as before.
     highlights: !search.q && (
       <HighlightChips lists={!rating} arrivals={arrivals}>
-        {cinemas && (
-          <ChipLink href="/cinemas" on={false}>
-            Cinemas
-          </ChipLink>
-        )}
+        {cinemaLink}
         {lead && (
           <ChipLink href={lead.href} on={lead.current} go={lead.go}>
             {lead.label}
