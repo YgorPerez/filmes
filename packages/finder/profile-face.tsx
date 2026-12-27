@@ -26,6 +26,7 @@ export function ProfileFace({
   role,
   preferred,
   television = Platform.isTV,
+  onFocus,
   onPress,
 }: {
   profile: Omit<Profile, 'playbackProfile'>
@@ -39,6 +40,8 @@ export function ProfileFace({
   role?: FaceRole
   preferred: boolean
   television?: boolean
+  /** The remote is on her. */
+  onFocus?: () => void
   onPress: () => void
 }) {
   const [focused, setFocused] = useState(false)
@@ -96,6 +99,7 @@ export function ProfileFace({
       <View className="items-center gap-1" style={{ width }}>
         <Button
           {...props}
+          onFocus={onFocus}
           style={box}
           className={cn(
             'mb-1 min-h-0 min-w-0 items-center rounded-full p-0 focus:bg-transparent',
@@ -110,7 +114,10 @@ export function ProfileFace({
   return (
     <Button
       {...props}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        setFocused(true)
+        onFocus?.()
+      }}
       onBlur={() => setFocused(false)}
       style={{ width }}
       // The ring on the Avatar is the focus: no box around her.
