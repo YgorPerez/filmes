@@ -27,6 +27,18 @@ const SCHEMA = 76297224
 const LIVE_SHA = 'a'.repeat(40)
 const HEAD = 'b'.repeat(40)
 
+/** The packages a script imports, itself or through the scripts beside it. */
+function packagesOf(file: string, seen = new Set<string>()): string[] {
+  if (seen.has(file)) return []
+  seen.add(file)
+  return [
+    ...readFileSync(file, 'utf8').matchAll(/^(?:import|\}).* from '(.+)'$/gm),
+  ].flatMap(([, name = '']) => {
+    if (name.startsWith('.')) return packagesOf(join(dirname(file), name), seen)
+    return name.startsWith('node:') ? [] : [name]
+  })
+}
+
 /** Everything that may never be in a public log. */
 const SECRETS = {
   VPS_HOST: 'vps.example',
@@ -304,6 +316,21 @@ describe('the dry run', () => {
       dryRun({ liveSha }).calls.filter(({ line }) => line.includes('install'))
     expect(installs(LIVE_SHA)).toHaveLength(2)
     expect(installs(HEAD)).toHaveLength(1)
+  })
+
+  it('links every package the scripts in the containers import', () => {
+    const lines = dryRun().calls.map(({ line }) => line)
+    const install = lines.find((line) => line.includes('pnpm install'))
+    const linked = install?.split(/\s/)
+    const scripts = lines.flatMap(
+      (line) => / node (frontend\/scripts\/[\w-]+\.ts)/.exec(line)?.[1] ?? [],
+    )
+    expect(scripts).toHaveLength(3)
+    for (const script of scripts)
+      for (const name of packagesOf(join(ROOT, script)))
+        expect(linked, `${script} imports ${name}`).toContain(
+          `node_modules/${name}`,
+        )
   })
 })
 
