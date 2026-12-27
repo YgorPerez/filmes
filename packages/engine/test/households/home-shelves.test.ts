@@ -200,7 +200,14 @@ test('the worker thread gives the same home, in one job, and its shelves serve t
   expect(page).toEqual(
     await f.run(shelfPage({ person: 'bruno', shelf: 'para-voce' })),
   )
-  expect(home.asked).toEqual([{ person: 'bruno', shelves: true, shows: {} }])
+  expect(home.asked).toEqual([
+    {
+      person: 'bruno',
+      shelves: true,
+      shows: {},
+      titleNames: { main: 'brazilian', second: 'automatic' },
+    },
+  ])
 })
 
 test('new settings ask the worker again, and the old shelves are gone', async () => {

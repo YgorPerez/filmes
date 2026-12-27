@@ -1,3 +1,4 @@
+import { secondNameSql } from '../catalog/title-names.ts'
 import { Effect, Schema } from 'effect'
 import {
   Environment,
@@ -45,7 +46,13 @@ import {
   type RecommendSessionRequest,
 } from './directory.ts'
 import { awaitsOwner, waitingList, type WaitingList } from './history.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import {
+  inReaderNames,
+  type SecondTitle,
+  titlesSql,
+  secondOf,
+  displayTitleSql,
+} from '../catalog/title.ts'
 import { resolvePerson, readPeople } from '../people/people.ts'
 import {
   gestureList,
@@ -200,7 +207,7 @@ const peopleWithGroupPicks = (front: YamlMapping): string[] => [
 ]
 
 const FILMS_IN_CATALOG = `
-SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM filmes f
+SELECT f.id, ${titlesSql('f')}, f.ano FROM filmes f
 WHERE f.id IN (SELECT value FROM json_each(?))`
 
 /** The groups with every film in the Catálogo, each film with its title
@@ -217,6 +224,7 @@ const inCatalog = (
         {
           id: text(row, 'id'),
           title: text(row, 'titulo'),
+          ...secondOf(row),
           year: numOrNull(row, 'ano'),
         },
       ]),
@@ -497,7 +505,7 @@ const sessionFor = (request: PairwiseRequest) =>
   readAttendedSession(request.session, request.person)
 
 const QUESTION_FILMS = `
-SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano
+SELECT f.id, ${titlesSql('f')}, f.ano
 FROM entropia_movielens e
 JOIN filmes f ON f.id = e.filme_id
 WHERE f.kind = 'film' AND ${isShownSql('f.id')}
@@ -508,7 +516,7 @@ ORDER BY e.entropia * ln(e.avaliacoes) DESC, f.votos DESC, f.id
 LIMIT ?3`
 
 const BY_VOTES = `
-SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano
+SELECT f.id, ${titlesSql('f')}, f.ano
 FROM filmes f
 WHERE f.kind = 'film' AND ${isShownSql('f.id')}
   AND f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?1)
@@ -521,12 +529,14 @@ LIMIT ?3`
 /** Each id, with its title and year; an id out of the Catálogo is its own
  * title. */
 const FILMS_BY_ID = `
-SELECT j.value AS id, COALESCE(${displayTitleSql('f')}, j.value) AS titulo, f.ano
+SELECT j.value AS id, COALESCE(${displayTitleSql('f')}, j.value) AS titulo,
+       ${secondNameSql('f')} AS segundo_titulo, f.ano
 FROM json_each(?) j LEFT JOIN filmes f ON f.id = j.value`
 
 const filmOf = (row: Row): FilmRef => ({
   id: text(row, 'id'),
   title: text(row, 'titulo'),
+  ...secondOf(row),
   year: numOrNull(row, 'ano'),
 })
 
@@ -1259,7 +1269,7 @@ export interface SurpriseDrawRequest {
 }
 
 /** The drawn film. */
-export interface SurpriseDraw {
+export interface SurpriseDraw extends SecondTitle {
   readonly film: string
   /** As the screen keeps it; its IMDb id when it has none. */
   readonly title: string
@@ -1290,7 +1300,11 @@ const pick = <T extends { readonly weight: number }>(
  * Presentes (the logged-in `Owner`) draws. */
 export const surpriseDraw = (
   request: SurpriseDrawRequest,
-): Effect.Effect<SurpriseDraw | null, EngineError, EngineServices> =>
+): Effect.Effect<
+  SurpriseDraw | null,
+  EngineError | SqliteError,
+  EngineServices
+> =>
   Effect.gen(function* () {
     const { front } = yield* readOpenSession(
       request.session,
@@ -1308,5 +1322,9 @@ export const surpriseDraw = (
     const seed = [request.session, version, ...[...drawn].sort()].join('\u0000')
     const { film } = pick(pool, uniform(seed))
     const shown = screen.find((f) => f.id === film)
-    return { film, title: shown?.title ?? film, left: pool.length - 1 }
+    const [drawnFilm] = yield* inReaderNames(
+      [{ film, title: shown?.title ?? film, left: pool.length - 1 }],
+      (draw) => draw.film,
+    )
+    return drawnFilm!
   })

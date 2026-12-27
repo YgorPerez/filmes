@@ -80,7 +80,13 @@ import {
   ratingAge,
   type ClassIndRating,
 } from './credits.ts'
-import { genreInPortuguese, imdbGenresOf, displayTitleSql } from './title.ts'
+import {
+  type SecondTitle,
+  genreInPortuguese,
+  imdbGenresOf,
+  titlesSql,
+  secondOf,
+} from './title.ts'
 import {
   type StoredPrediction,
   type StoredSet,
@@ -294,7 +300,7 @@ export interface BrowseRequest extends ShelfRequest {
   readonly cursor?: string
 }
 
-export interface BrowseFilm extends TitleKindMark {
+export interface BrowseFilm extends TitleKindMark, SecondTitle {
   readonly id: string
   readonly title: string
   readonly year: number | null
@@ -689,7 +695,7 @@ const rowsAfter =
     return Effect.gen(function* () {
       const rows = yield* (yield* Sqlite).read((db) =>
         db.all(
-          `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')},
+          `SELECT f.id, ${titlesSql('f')}, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')},
                     ${key} AS chave
              FROM filmes f
              ${release ? 'LEFT JOIN estreias rel ON rel.filme_id = f.id' : ''}
@@ -729,6 +735,7 @@ const filmsOf = (rows: ReadonlyArray<Row>) =>
     return rows.map(({ id, row, predicted }): BrowseFilm => ({
       id,
       title: text(row, 'titulo'),
+      ...secondOf(row),
       year: numOrNull(row, 'ano'),
       runtime: numOrNull(row, 'duracao_min'),
       rating: numOrNull(row, 'nota_imdb'),
@@ -770,7 +777,7 @@ const NOT_RATED =
   'NOT EXISTS (SELECT 1 FROM notas n WHERE n.pessoa = ? AND n.filme_id = f.id)'
 
 /** The columns of a page's films. */
-export const PAGE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')}`
+export const PAGE_COLUMNS = `f.id, ${titlesSql('f')}, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')}`
 
 /** The films of her set that pass the filters and she has not rated, by
  * the safe score of her Nota prevista (#1702), the highest first; a tie

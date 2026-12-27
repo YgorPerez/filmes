@@ -1,3 +1,4 @@
+import { type TitleNames } from './title-names.ts'
 import { cachedWithAiring, stillAiring } from './episode-calendar.ts'
 import { animeScoresOf, type AnimeScore } from './anime-scores.ts'
 import { watchOrderOf, type WatchStep } from './watch-order.ts'
@@ -55,20 +56,19 @@ import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
 import { cardsWithPosters, titleCard } from './same-work.ts'
 import { searchCatalog, titleSpan, type TitleSpan } from './search.ts'
 import {
+  namesFor,
+  shownNames,
+  namesOfRow,
+  type SecondTitle,
   filmTitles,
   titleColumnsSql,
-  displayTitleSql,
+  titlesSql,
+  secondOf,
   genreLabels,
   keywordLabels,
   titlesOfRow,
 } from './title.ts'
-import {
-  text,
-  textOrNull,
-  numOrNull,
-  num,
-  LINK_PREDICATE,
-} from '../sqlite/row.ts'
+import { text, numOrNull, num, LINK_PREDICATE } from '../sqlite/row.ts'
 import {
   detailsAndTmdbSheets,
   filmDetails,
@@ -136,7 +136,7 @@ import {
 // the IMDb rating and the synopsis, the same as the Cartaz's card header. Since #573 it carries the Ficha técnica
 // and its ClassInd: catalog facts too, nothing about anyone's taste.
 
-export interface PublicFilmCard extends TitleSpan {
+export interface PublicFilmCard extends TitleSpan, SecondTitle {
   readonly id: string
   /** The Brazilian title, else TMDB's pt-BR one, else the original. */
   readonly title: string
@@ -164,7 +164,7 @@ export interface PublicFilmCard extends TitleSpan {
 /** Lightweight tile metadata for poster grids (`/explorar`, `/amigos`) and
  * the title card's view model (#2151): the display title, the w342 poster
  * and the Catálogo's facts a card shows, skipping `filmDetails`. */
-export interface FilmTileMeta extends TitleKindMark {
+export interface FilmTileMeta extends TitleKindMark, SecondTitle {
   readonly runtimeMinutes: number | null
   readonly seasonCount: number | null
   readonly id: string
@@ -181,10 +181,7 @@ export interface FilmTileMeta extends TitleKindMark {
 const tileRow = (row: Row) => {
   const kind = titleKindOf(row)
   return {
-    names: {
-      brTitle: textOrNull(row, 'titulo_br'),
-      originalTitle: textOrNull(row, 'titulo_original') ?? '',
-    },
+    names: namesOfRow(row),
     meta: {
       year: numOrNull(row, 'ano'),
       runtimeMinutes:
@@ -210,17 +207,20 @@ export const filmTileMeta = (
     if (ids.length === 0) return []
     const unique = [...new Set(ids)]
     const sqlite = yield* Sqlite
-    const rows = yield* sqlite.read((db) =>
-      db.all(
-        `SELECT f.id, f.ano, ${titleKindSql('f')}, f.nota_imdb, f.duracao_min,
+    const { rows, chosen } = yield* sqlite.read((db) =>
+      Effect.all({
+        chosen: db.titleNames,
+        rows: db.all(
+          `SELECT f.id, f.ano, ${titleKindSql('f')}, f.nota_imdb, f.duracao_min,
                 CASE WHEN f.kind = 'show' THEN
                   (SELECT nullif(count(DISTINCT temporada), 0) FROM episodios
                    WHERE serie_id = f.id AND temporada > 0)
                 END AS season_count, ${titleColumnsSql('f')}
            FROM filmes f
           WHERE f.id IN (SELECT value FROM json_each(?))`,
-        JSON.stringify(unique),
-      ),
+          JSON.stringify(unique),
+        ),
+      }),
     )
     const rowsById = new Map(rows.map((row) => [text(row, 'id'), tileRow(row)]))
     if (rowsById.size === 0) return []
@@ -232,7 +232,7 @@ export const filmTileMeta = (
       const card = cards.get(id)
       tiles.push({
         id,
-        title: filmTitles(row.names, card?.titlePt ?? null).title,
+        ...shownNames(filmTitles(row.names, chosen, card?.titlePt)),
         poster: card?.poster?.replace('/w185/', '/w342/') ?? null,
         ...row.meta,
       })
@@ -261,7 +261,7 @@ export const filmCards = (
           const header = yield* filmHeader(db, row)
           cards.push({
             id,
-            title: header.title,
+            ...shownNames(header),
             originalTitle: header.originalTitle,
             year: row.year,
             duration: row.runtimeMinutes
@@ -364,7 +364,7 @@ export interface FilmCardRequest {
   readonly film: string
 }
 
-export interface FilmCard extends TitleSpan {
+export interface FilmCard extends TitleSpan, SecondTitle {
   readonly id: string
   /** The Brazilian title, else TMDB's pt-BR one, else the original
    * (`catalog/title.ts`). */
@@ -387,7 +387,7 @@ export interface FilmCard extends TitleSpan {
 const catalogCard = (db: Connection, film: string) =>
   Effect.gen(function* () {
     const row = yield* db.get(
-      `SELECT id, titulo, titulo_original, titulo_br, ano, duracao_min, votos, ${titleKindSql('filmes')} FROM filmes WHERE id = ?`,
+      `SELECT id, ano, duracao_min, votos, ${titleColumnsSql('filmes')}, ${titleKindSql('filmes')} FROM filmes WHERE id = ?`,
       film,
     )
     if (row === undefined) return undefined
@@ -399,8 +399,8 @@ const catalogCard = (db: Connection, film: string) =>
     return {
       id: text(row, 'id'),
       belowFloor: belowVoteFloor(num(row, 'votos')),
-      brTitle: textOrNull(row, 'titulo_br'),
-      originalTitle: textOrNull(row, 'titulo_original') ?? text(row, 'titulo'),
+      names: namesOfRow(row),
+      chosen: yield* db.titleNames,
       year: numOrNull(row, 'ano'),
       runtime: numOrNull(row, 'duracao_min'),
       directors: directors.map((d) => text(d, 'rotulo')),
@@ -444,13 +444,13 @@ export const filmCard = (
       )
     const tmdb = yield* Tmdb
     const card = yield* titleCard(found.id)
-    const { brTitle, originalTitle, belowFloor, ...rest } = found
+    const { names, chosen, belowFloor, ...rest } = found
     const movie = belowFloor ? yield* tmdb.detailsByImdbId(found.id) : null
     const fromTmdb = movie !== null || hasCardData(card)
     return {
       ...rest,
       ...(movie ? cardFromSheet(rest, movie) : {}),
-      ...filmTitles({ brTitle, originalTitle }, card.titlePt),
+      ...filmTitles(names, chosen, card.titlePt),
       poster: yield* cardPoster(card, found.id, belowFloor),
       synopsis: card.overview ?? movie?.overviewPt ?? null,
       attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
@@ -612,7 +612,7 @@ export interface FilmPerson {
 }
 
 /** A film the page lists: of a film series or of a TMDB collection. */
-export interface RelatedFilm {
+export interface RelatedFilm extends SecondTitle {
   readonly id: string
   readonly title: string
   readonly year: number | null
@@ -812,7 +812,7 @@ export interface OtherReleaseLink extends RelatedFilm {
 }
 
 /** A film or a Série de TV (#529): the page serves both. */
-export interface FilmPage extends TitleKindMark {
+export interface FilmPage extends TitleKindMark, SecondTitle {
   readonly animeFacts?: AnimeFacts
   /** Per outside entry. A season's score is never the show's. */
   readonly animeScores?: readonly AnimeScore[]
@@ -920,6 +920,7 @@ const cast = (
 const relatedFilm = (row: Row): RelatedFilm => ({
   id: text(row, 'id'),
   title: text(row, 'titulo'),
+  ...secondOf(row),
   year: numOrNull(row, 'ano'),
 })
 
@@ -928,7 +929,7 @@ const tmdbCollectionOf = Effect.fnUntraced(function* (
   id: string,
 ) {
   const rows = yield* db.all(
-    `SELECT a.nome, f.id, ${displayTitleSql('f')} AS titulo, f.ano
+    `SELECT a.nome, f.id, ${titlesSql('f')}, f.ano
        FROM colecoes_tmdb a
        JOIN colecoes_tmdb b ON b.colecao_id = a.colecao_id
        JOIN filmes f ON f.id = b.filme_id
@@ -952,7 +953,7 @@ const series = (
 ): Effect.Effect<FilmSeries[], SqliteError> =>
   Effect.gen(function* () {
     const rows = yield* db.all(
-      `SELECT s.id AS serie, s.rotulo AS nome, f.id, ${displayTitleSql('f')} AS titulo, f.ano
+      `SELECT s.id AS serie, s.rotulo AS nome, f.id, ${titlesSql('f')}, f.ano
          FROM arestas a
          JOIN entidades s ON s.id = a.entidade_id
          JOIN arestas b ON b.entidade_id = a.entidade_id AND b.predicado = 'serie'
@@ -994,7 +995,7 @@ const otherReleaseOf = Effect.fnUntraced(function* (
     .find((one) => one !== id)
   if (other === undefined) return null
   const row = yield* db.get(
-    `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM filmes f
+    `SELECT f.id, ${titlesSql('f')}, f.ano FROM filmes f
       WHERE f.id = ?`,
     other,
   )
@@ -1307,6 +1308,7 @@ const catalogPage = (
             `${request.id} não está no Catálogo`,
           )
         const header = yield* filmHeader(db, film)
+        const names = yield* db.titleNames
         const videos = yield* videosPart(film.id)
         const synopsis = yield* tmdb.synopsis(film.id)
         // Her marks and what they say of the work are the entry shown's; the episodes are this page's.
@@ -1318,7 +1320,7 @@ const catalogPage = (
         const tmdbCollection = yield* tmdbCollectionOf(db, film.id)
         const fromTmdb =
           header.poster !== null ||
-          header.title !== film.title ||
+          header.title !== namesFor(film, names).title ||
           synopsis !== null ||
           videos.trailer !== null ||
           tmdbCollection !== null
@@ -1345,7 +1347,7 @@ const catalogPage = (
               }))
             : kind.seasons,
           ...animeOf(film),
-          title: header.title,
+          ...shownNames(header),
           originalTitle: header.originalTitle,
           ...numbersOf(film),
           imdbUrl: header.imdbUrl,
@@ -1578,7 +1580,7 @@ const ROLE_PREDICATE: Readonly<Partial<Record<NameRole, string>>> = {
 }
 
 /** One film of the name, in one role. */
-export interface NameFilm extends TitleKindMark {
+export interface NameFilm extends TitleKindMark, SecondTitle {
   readonly id: string
   /** The Brazilian title (`titulo_br`), else the original. */
   readonly title: string
@@ -1654,7 +1656,7 @@ const FILMS_SQL = `
      WHERE tipo = 'person' AND tmdb_id IN (SELECT value FROM json_each(?3))
     UNION
     SELECT value ->> 0, value ->> 1 FROM json_each(?4))
-  SELECT a.role, f.id, f.titulo, f.titulo_original, f.titulo_br, f.ano,
+  SELECT a.role, f.id, ${titleColumnsSql('f')}, f.ano,
          f.nota_imdb, f.votos, min(c.ordem) AS ordem, ${titleKindSql('f')},
          (SELECT max(n.nota) FROM notas_vigentes n
            WHERE n.pessoa = ?2 AND n.filme_id = f.id AND n.tipo = 'nota') AS nota,
@@ -1668,12 +1670,12 @@ const FILMS_SQL = `
    GROUP BY a.role, f.id
    ORDER BY f.ano IS NULL, f.ano DESC, f.votos DESC, f.id`
 
-const filmOf = (row: Row, viewer: boolean): NameFilm => {
+const filmOf = (row: Row, viewer: boolean, names: TitleNames): NameFilm => {
   const rating = numOrNull(row, 'nota_imdb')
   const nota = numOrNull(row, 'nota')
   return {
     id: text(row, 'id'),
-    ...titlesOfRow(row),
+    ...titlesOfRow(row, names),
     ...titleKindOf(row),
     year: numOrNull(row, 'ano'),
     imdbRating: rating,
@@ -1690,11 +1692,15 @@ const filmOf = (row: Row, viewer: boolean): NameFilm => {
   }
 }
 
-const rolesOf = (rows: ReadonlyArray<Row>, viewer: boolean): NameRoleFilms[] =>
+const rolesOf = (
+  rows: ReadonlyArray<Row>,
+  viewer: boolean,
+  names: TitleNames,
+): NameRoleFilms[] =>
   NAME_ROLES.flatMap((role) => {
     const films = rows
       .filter((row) => text(row, 'role') === role)
-      .map((row) => filmOf(row, viewer))
+      .map((row) => filmOf(row, viewer, names))
     return films.length === 0 ? [] : [{ role, films }]
   })
 
@@ -1962,7 +1968,8 @@ export const nameBiography = ({
     const rows = yield* (yield* Sqlite).read((db) =>
       filmsOf(db, { id: known.id, tmdbIds }, undefined, listed),
     )
-    if (rolesOf(rows, false).length === 0) return yield* withNoTitle(id, found)
+    if (!NAME_ROLES.some((role) => rows.some((row) => row['role'] === role)))
+      return yield* withNoTitle(id, found)
     return entry?.person.biography ?? null
   })
 
@@ -2018,7 +2025,7 @@ const computeNamePage = ({
     const page = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const rows = yield* filmsOf(db, { id, tmdbIds }, viewer, listed)
-        const roles = rolesOf(rows, viewer !== undefined)
+        const roles = rolesOf(rows, viewer !== undefined, yield* db.titleNames)
         if (roles.length === 0) return undefined
         return {
           id,

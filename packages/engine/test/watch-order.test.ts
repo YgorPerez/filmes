@@ -10,6 +10,12 @@ import { addWatchOrder, makeAnime } from './make-anime.ts'
 test('the anime order on each page keeps the Saga and advances only for its viewer', async () => {
   const fixture = useFixture()
   addWatchOrder(fixture)
+  {
+    using db = new DatabaseSync(fixture.database)
+    db.prepare(
+      'UPDATE filmes SET titulo_br = ?, titulo_romaji = ? WHERE id = ?',
+    ).run('Cais', 'Minato', 'tt9016501')
+  }
   await fixture.ok(
     recordSeenBatch({ person: 'teo', films: [{ film: 'tt9016501' }] }),
   )
@@ -17,7 +23,13 @@ test('the anime order on each page keeps the Saga and advances only for its view
     const page = await fixture.ok(filmPage({ id, viewer: 'teo' }))
     expect(page.series[0]?.films).toHaveLength(4)
     expect(page.watchOrder).toMatchObject([
-      { id: 'tt9016501', seen: true, next: false },
+      {
+        id: 'tt9016501',
+        title: 'Cais',
+        secondTitle: 'Minato',
+        seen: true,
+        next: false,
+      },
       { id: 'tt9016502', seen: false, next: true },
       { id: 'tt9016503', next: false },
       { id: 'tt9016504', next: false },

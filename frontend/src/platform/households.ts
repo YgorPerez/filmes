@@ -5628,7 +5628,19 @@ async function deviceCommand(
           ? response(value ? { unlock: value } : { confirmed: true })
           : value,
     )
-  return play(engine, action, token, body, request)
+  return play(readBy(engine, body), action, token, body, request)
+}
+
+/** `engine` with the titles said by the names of the profile the device has
+ * open (#4187): its token is the Casa's, who reads none. */
+function readBy(engine: Engine, body: unknown): Engine {
+  const person = object(body) ? body.person : undefined
+  if (typeof person !== 'string') return engine
+  return {
+    ...engine,
+    run: (effect, options) =>
+      engine.run(effect, { reader: person, ...options }),
+  }
 }
 
 /** What a Chromecast plays in (#4029). */
@@ -6294,6 +6306,7 @@ async function unfinishedTitles(
 ) {
   const progress = await engine.run(
     sharedProgress(entry.access, chooser, episodeAvailability()),
+    { reader: chooser },
   )
   return progress.exitCode === 0 ? progress.output : []
 }
@@ -6653,6 +6666,7 @@ async function personalRows(
       episodeAvailability(),
       attendees,
     ),
+    { reader: person },
   )
   if (result.exitCode !== 0) return null
   const { unfinished } = result.output

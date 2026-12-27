@@ -1,3 +1,9 @@
+import { inReaderNames } from '../catalog/title.ts'
+import {
+  isDefaultNames,
+  DEFAULT_TITLE_NAMES,
+  NameReader,
+} from '../catalog/title-names.ts'
 import type { Recommendation, VotingRetry } from '../recommendation/ranking.ts'
 import { Effect } from 'effect'
 import { readCollection } from '../households/collection-file.ts'
@@ -79,6 +85,7 @@ import { DataStore } from '../data/DataStore.ts'
 import { youngestChild } from '../people/people.ts'
 import { resolveAttendees } from '../recommendation/candidates.ts'
 import {
+  readerTitleNames,
   Sqlite,
   type Connection,
   otherReleases,
@@ -1023,7 +1030,10 @@ const rankInSession = (
     )
     const count = ask.asking.count ?? requested
     const ranking = rankingOf(ask, household?.slug, count, session, retry)
-    const { ranked, reused } = yield* rankOnce(session, request, ranking)
+    // The Session's file is of everyone in it, so it has the default names.
+    const { ranked, reused } = yield* rankOnce(session, request, ranking).pipe(
+      Effect.provideService(NameReader, DEFAULT_TITLE_NAMES),
+    )
     return {
       ...ask,
       request,
@@ -1086,6 +1096,24 @@ function storedRecommendation(
   return { ...recommendation, votingDeck, warnings: versionWarnings(warnings) }
 }
 
+/** The answer of a Recomendação with its films by the names who asks reads. */
+const inHerNames = Effect.fnUntraced(function* (
+  given: Omit<SessionRecommendation, 'session'>,
+) {
+  const { refusedNominations, dropped } = given
+  const byId = ({ id }: { readonly id: string }) => id
+  return {
+    ...given,
+    films: isDefaultNames(yield* readerTitleNames)
+      ? given.films
+      : yield* inReaderNames(given.films, byId),
+    ...(refusedNominations && {
+      refusedNominations: yield* inReaderNames(refusedNominations, byId),
+    }),
+    ...(dropped && { dropped: yield* inReaderNames(dropped, byId) }),
+  }
+})
+
 /** `recomendar`: the Recomendação, and the Session it opens or, with
  * `session`, redoes. */
 const recommendInSession = (
@@ -1146,7 +1174,11 @@ const recommendInSession = (
         : reused?.versioned
           ? yield* currentRef(reused.id)
           : yield* openSession(stored, context, household?.slug, reused?.id)
-    return { ...recommendation, session: ref, ...(reused && { reused: true }) }
+    return {
+      ...(yield* inHerNames(recommendation)),
+      session: ref,
+      ...(reused && { reused: true }),
+    }
   })
 
 export const recommendSession = (request: RecommendSessionRequest) =>

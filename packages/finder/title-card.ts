@@ -32,9 +32,13 @@ export type TitleCard = {
   kind?: 'show'
   /** Only on an anime (#3188), a film or a series. */
   anime?: boolean
-  /** The Portuguese title when there is one, else the Catálogo's. */
+  /** The main name whoever sees the card chose; the Portuguese title without
+   * a choice. */
   title: string
   originalTitle?: string
+  /** The second name whoever sees the card chose (#4187); absent when it is
+   * the title. */
+  secondTitle?: string
   year?: number
   runtimeMinutes?: number
   seasonCount?: number

@@ -13,6 +13,7 @@ import {
   ownerSagaInput,
   audioProfileInput,
   avatarInput,
+  titleNamesInput,
 } from './form-fields'
 import { createServerFn } from '@tanstack/react-start'
 import { requestContext, parameter } from '#/platform/form-post'
@@ -171,6 +172,14 @@ const avatarMutation = createServerFn({ method: 'POST' })
     return serveAvatarChoice({ ...requestContext(), data })
   })
 export const avatarSubmit = submit(avatarMutation, avatarInput.read)
+
+const titleNamesMutation = createServerFn({ method: 'POST' })
+  .validator(titleNamesInput.decode)
+  .handler(async ({ data }) => {
+    const { serveTitleNames } = await import('#/platform/people')
+    return serveTitleNames({ ...requestContext(), data })
+  })
+export const titleNamesSubmit = submit(titleNamesMutation, titleNamesInput.read)
 
 const programsMutation = createServerFn({ method: 'POST' })
   .validator(programsInput.decode)

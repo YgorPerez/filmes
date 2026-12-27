@@ -1,3 +1,4 @@
+import { NameReader } from '../catalog/title-names.ts'
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
@@ -100,6 +101,7 @@ import {
 } from './access.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import {
+  readerTitleNames,
   otherReleases,
   Sqlite,
   type CacheScope,
@@ -140,7 +142,13 @@ import {
   recordPlaybackTerms,
   requirePlayback,
 } from './playback-gate.ts'
-import { displayTitlesOf, displayTitleSql } from '../catalog/title.ts'
+import {
+  namesOf,
+  shownNames,
+  secondOf,
+  type Named,
+  titlesSql,
+} from '../catalog/title.ts'
 import type { ClassIndRating } from '../catalog/credits.ts'
 import {
   allowedTitles,
@@ -153,7 +161,7 @@ import {
 
 export interface HouseholdSession extends Pick<
   SessionSummary,
-  'id' | 'date' | 'open' | 'chosen' | 'chosenTitle'
+  'id' | 'date' | 'open' | 'chosen' | 'chosenTitle' | 'chosenSecondTitle'
 > {
   readonly attendees: ReadonlyArray<string>
   readonly reactions: ReadonlyArray<ToldReaction>
@@ -189,15 +197,11 @@ export const householdHistory = Effect.fnUntraced(function* (input: {
   const told = yield* Effect.forEach(own, (s) =>
     s.open ? Effect.succeed(null) : recordedFeedback(s.id),
   )
-  const chosen = own.flatMap((s) => s.chosen ?? [])
-  const [titles, group] = yield* (yield* Sqlite).read((db) =>
-    Effect.all([
-      displayTitlesOf(db, chosen),
-      groupSatisfaction(db, household.members, weights.satisfaction.window, {
-        household: household.household,
-        strict: true,
-      }),
-    ]),
+  const group = yield* (yield* Sqlite).read((db) =>
+    groupSatisfaction(db, household.members, weights.satisfaction.window, {
+      household: household.household,
+      strict: true,
+    }),
   )
   return {
     household: household.household,
@@ -207,7 +211,8 @@ export const householdHistory = Effect.fnUntraced(function* (input: {
       open: s.open,
       attendees: s.attendees as string[],
       chosen: s.chosen,
-      chosenTitle: titles.get(s.chosen ?? '') ?? s.chosenTitle,
+      chosenTitle: s.chosenTitle,
+      ...(s.chosenSecondTitle && { chosenSecondTitle: s.chosenSecondTitle }),
       reactions: told[i]?.reactions ?? [],
     })),
     satisfaction: household.members.map((person) => {
@@ -821,7 +826,7 @@ const homeReleases = releases({ kinds: { include: ['film'] } }).pipe(
         : [
             {
               id: item.filmId,
-              title: item.title,
+              ...shownNames(item),
               originalTitle: item.originalTitle,
               year: Number(item.date.slice(0, 4)),
               poster: item.poster,
@@ -899,7 +904,7 @@ function childOf(member: Person, today: string) {
 // (`predictionOf`, #2151), as the web's shows it.
 const card = (film: RecommendedFilm) => ({
   id: film.id,
-  title: film.title,
+  ...shownNames(film),
   originalTitle: film.originalTitle,
   year: film.year,
   poster: film.poster,
@@ -1162,7 +1167,7 @@ const unfinished = Effect.fnUntraced(function* (
   return yield* (yield* Sqlite).read((db) =>
     Effect.gen(function* () {
       const ids = positions.map((p) => p.film)
-      const titles = yield* displayTitlesOf(db, ids)
+      const titles = yield* namesOf(db, ids)
       const byId = yield* yearAndRuntime(db, ids)
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* episodeCatalog(db, shows)
@@ -1171,11 +1176,11 @@ const unfinished = Effect.fnUntraced(function* (
       })
       return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
-        const title = titles.get(id)
-        if (!title) return []
+        const named = titles.get(id)
+        if (!named) return []
         const card = {
           id,
-          title,
+          ...named,
           position,
           household,
           ...(finderHousehold && {
@@ -1437,7 +1442,13 @@ const homeKey = (
     const state = yield* store.stateFor(scope)
     if (state.touched === undefined) return undefined
     if (!(yield* (yield* RestartStore).inSync(state))) return undefined
-    const read = JSON.stringify([input, scope, state.users, state.touched])
+    const read = JSON.stringify([
+      input,
+      scope,
+      state.users,
+      state.touched,
+      yield* readerTitleNames,
+    ])
     return { whose: JSON.stringify([person, maxRating]), read }
   })
 
@@ -1566,10 +1577,11 @@ const warmHomesOf = Effect.fnUntraced(function* (people: readonly string[]) {
   const { today } = yield* Run
   let ready = 0
   for (const person of people) {
+    // Said by the names she reads, as her own load asks for them.
     const titles = Effect.gen(function* () {
       const viewer = yield* resolvePerson(person)
       return yield* homeTitles(viewer, profileLimit(viewer, today))
-    })
+    }).pipe(Effect.provideService(NameReader, person))
     if (yield* Effect.isSuccess(titles)) ready++
   }
   return ready
@@ -2346,7 +2358,7 @@ export const unlockProfile = Effect.fnUntraced(function* (
   return { unlock: expires + proof(binding, salt, expires) }
 })
 
-type CastEntry = { film: string; title: string; item?: EpisodeJson }
+type CastEntry = Named & { film: string; item?: EpisodeJson }
 export const castTitles = Effect.fnUntraced(function* (
   household: string,
   attendees: readonly string[],
@@ -2360,21 +2372,21 @@ export const castTitles = Effect.fnUntraced(function* (
   return yield* (yield* Sqlite).read((db) =>
     Effect.gen(function* () {
       const rows = yield* db.all(
-        `SELECT id,kind,${displayTitleSql('f')} AS title FROM filmes f
+        `SELECT id,kind,${titlesSql('f', 'title')} FROM filmes f
          WHERE id IN (SELECT value FROM json_each(?)) ORDER BY title,id`,
         JSON.stringify(ids),
       )
       const read = yield* episodeCatalog(db, ids)
       const visible = yield* episodeVisibility(db, ids, { attendees })
       return rows.flatMap<CastEntry>((row) => {
-        const film = text(row, 'id'),
-          title = text(row, 'title')
+        const film = text(row, 'id')
+        const named = { title: text(row, 'title'), ...secondOf(row, 'title') }
         const codes = titles.get(film)!
         if (text(row, 'kind') === 'film')
-          return codes.has('') ? [{ film, title }] : []
+          return codes.has('') ? [{ film, ...named }] : []
         return unambiguousEpisodes(read(film)).flatMap((item) =>
           item.code && codes.has(item.code)
-            ? [{ film, title, item: visible(item) }]
+            ? [{ film, ...named, item: visible(item) }]
             : [],
         )
       })

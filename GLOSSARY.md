@@ -776,7 +776,20 @@ Uma tag de uma Entrada de fora do AniList [`AniListMedia`], com a porcentagem de
 O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
 
 **Título original** [original title, `originalTitle`, `titulo_original`]:
-O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não é o título do Catálogo (`titulo`, o `primaryTitle` do IMDb), que costuma ser o inglês.
+O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não é o título do Catálogo (`titulo`, o `primaryTitle` do IMDb), que costuma ser o inglês. Num título do Japão ele costuma vir em letras latinas, e então é também o Romaji.
+
+**Nome em inglês** [English title, `englishTitle`, `titulo_en`]:
+O nome de um título em inglês: o título do Catálogo quando difere do original, ou o rótulo `en` do Wikidata. Pode faltar (#4187).
+
+**Romaji** [romaji title, `romajiTitle`, `titulo_romaji`]:
+O nome de um título japonês em letras latinas, como Shingeki no Kyojin: o original do IMDb quando ele já vem assim, ou o do Japão no `title.akas`. Pode faltar (#4187).
+
+**Nomes de título** [title names, `TitleNames`, `title_names`]:
+Os dois nomes de um título que uma Pessoa escolhe ler, os mesmos em todo título e em todo cliente: o Nome principal [main name, `main`], que toda resposta traz em `title`, e o Segundo nome [second name, `second`, `secondTitle`], ao lado dele. Sem escolha, o principal é o Título brasileiro, e o segundo, o Romaji num anime e o original no resto. O nome que falta vira o Título original, e este, o título do Catálogo; o segundo não aparece quando é igual ao principal. Fica em `title_names:` no arquivo da Pessoa. O que se escreve para todos, como o arquivo de uma Sessão e uma notificação, usa os nomes de quem não escolheu (#4187).
+_Evitar_: título alternativo (há os Outros títulos)
+
+**Sigla** [short name, `siglas_de_titulos`]:
+As iniciais de um nome de anime com três palavras ou mais, em romaji ou em inglês, como SNK. A busca só a acha inteira, e depois de quem começa por ela (#4187).
 
 **Galeria** [gallery, `browseCatalog`]:
 O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota, que ela também pode tirar (`topRated`, `notTopRated`) (os Destaques da Galeria, #658, que não são Prateleiras) e, para uma Pessoa, visto ou não e na Watchlist ou fora dela (`onWatchlist`, `notOnWatchlist`). Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).

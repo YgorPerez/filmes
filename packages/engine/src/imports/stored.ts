@@ -18,7 +18,7 @@ import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { shownIdSql } from '../catalog/shown-entry.ts'
 import { titleAndYear } from '../catalog/search.ts'
-import { searchKey } from '../catalog/title.ts'
+import { type Named, type SecondTitle, searchKey } from '../catalog/title.ts'
 import type { LetterboxdRow } from './backups.ts'
 
 /** Runs a reader that throws the `EngineError` of a bad file (as Python
@@ -589,7 +589,7 @@ interface TasteSnapshot {
 }
 
 /** A film whose Nota in force changed. */
-export interface RatingChange {
+export interface RatingChange extends SecondTitle {
   readonly film: string
   readonly title: string | null
   readonly year: number | null
@@ -663,7 +663,7 @@ export const tasteChange = (
     let newSeen = 0
     for (const film of after.seen)
       if (!before.seen.has(film) && !after.ratings.has(film)) newSeen += 1
-    const titles = new Map<string, { title: string; year: number | null }>()
+    const titles = new Map<string, Named & { year: number | null }>()
     for (const { film } of changed) {
       const known = yield* titleAndYear(db, film)
       if (known !== undefined) titles.set(film, known)
@@ -674,8 +674,7 @@ export const tasteChange = (
         .toSorted((a, b) => a.film.localeCompare(b.film))
         .map((change) => ({
           ...change,
-          title: titles.get(change.film)?.title ?? null,
-          year: titles.get(change.film)?.year ?? null,
+          ...(titles.get(change.film) ?? { title: null, year: null }),
         })),
       repeatedRatings,
       newSeen,

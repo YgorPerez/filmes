@@ -24,6 +24,10 @@ import {
   choiceSettingsSet,
   audioProfile,
   audioProfileSet,
+  titleNames,
+  titleNamesSet,
+  TITLE_NAMES,
+  SECOND_NAMES,
   AUDIO_LANGUAGES,
   SUBTITLE_SIZES,
   SUBTITLE_STYLES,
@@ -461,6 +465,8 @@ const PersonACTIONS = [
   'set_settings',
   'audio_profile',
   'set_audio_profile',
+  'title_names',
+  'set_title_names',
   'skip',
   'questions',
   'remove',
@@ -494,6 +500,8 @@ const NEEDS: Readonly<
   set_settings: ['person', 'settings'],
   audio_profile: ['person'],
   set_audio_profile: ['person', 'audioProfile'],
+  title_names: ['person'],
+  set_title_names: ['person', 'titleNames'],
   skip: ['person', 'text'],
   questions: ['person'],
   remove: ['person', 'remove'],
@@ -570,7 +578,7 @@ const input = z.object({
     .enum(PersonACTIONS)
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
-        'settings (ver Como o app escolhe), set_settings (gravar Como o app escolhe), audio_profile (ver áudio e legendas do Finder TV), set_audio_profile (gravar áudio e legendas do Finder TV), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
+        'settings (ver Como o app escolhe), set_settings (gravar Como o app escolhe), audio_profile (ver áudio e legendas do Finder TV), set_audio_profile (gravar áudio e legendas do Finder TV), title_names (ver os Nomes de título), set_title_names (gravar os Nomes de título), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
         'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), show_states (séries pausadas e as que ela largou), set_show_state (pausar, largar ou desfazer), show_parts (as partes de um anime), rate_part (a Nota de uma parte), ' +
         'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono ou esconder um fixo), ' +
         'program_restore (restaurar os Programas fixos), ' +
@@ -717,6 +725,15 @@ const input = z.object({
     .optional()
     .describe(
       'set_audio_profile: perfil completo do Finder TV; audioLanguages, os idiomas de áudio em ordem (original é um deles; mande a lista em vez de preferredAudioLanguage e fallbackAudioLanguage, que são o resumo dela para apps antigos), idioma das legendas (subtitleLanguage, depois subtitleFallbacks em ordem), "Só estes" de cada lista (onlyAudioLanguages, onlySubtitleLanguages), se as legendas só aparecem quando o áudio difere e a Aparência da legenda, em % e #RRGGBB (tamanho de 50 a 200, cor do texto, borda, espessura de 25 a 300 e cor dela, fundo de 0 a 100 e cor dele, fonte e altura de 5% a 80%; o que faltar dela fica como está; subtitleSize e subtitleStyle são os nomes de antes, só para apps antigos). audio_profile devolve os valores atuais.',
+    ),
+  titleNames: z
+    .object({
+      main: z.enum(TITLE_NAMES),
+      second: z.enum(SECOND_NAMES),
+    })
+    .optional()
+    .describe(
+      'set_title_names: o nome principal (main) e o segundo nome (second) com que a Pessoa lê os títulos: brazilian (brasileiro), english (inglês), original ou romaji; em second também automatic (brasileiro quando main é original ou romaji, nos demais casos romaji em animes e original nos outros títulos) e none (nenhum). O padrão é brazilian com automatic.',
     ),
   date: z
     .string()
@@ -936,6 +953,14 @@ const run = (i: PersonInput) =>
           person,
           profile: i.audioProfile!,
         })
+      case 'title_names':
+        return yield* titleNames({ person })
+      case 'set_title_names':
+        return yield* titleNamesSet({
+          author,
+          person,
+          titleNames: i.titleNames!,
+        })
       case 'skip':
         return yield* personSkip({
           author,
@@ -1049,7 +1074,7 @@ export const personTool = defineTool({
     'settings: Como o app escolhe da Pessoa (values, o que vale; defaults, o padrão; settings, só o que ela mudou). ' +
     'set_settings: grava Como o app escolhe inteiro; o peso de um elo ("pra ele ator não importa" é links.cast 0) vale só ' +
     'para as Evidências dela, também em grupo: 0 é Não conta, metade do padrão é Menos, 1,5 vez é Mais, 2 vezes Bem mais; ' +
-    'o Declarado sobre um ator ou diretor nomeado continua valendo. audio_profile: lê o perfil completo de reprodução do Finder TV; set_audio_profile: grava maxResolution (0 para Auto, 720, 1080 ou 2160), autoplay, autoSkip (pular aberturas e resumos), audioLanguages (idiomas de áudio em ordem), onlyAudioLanguages (só estes), subtitleLanguage, subtitleFallbacks (outros idiomas em ordem), onlySubtitleLanguages (só estes), subtitlesOnlyWhenAudioDiffers, subtitleAutosync (sincronização automática das legendas) e a Aparência da legenda (subtitleScale, subtitleColor, subtitleEdge, subtitleEdgeWidth, subtitleEdgeColor, subtitleBackground, subtitleBackgroundColor, subtitleFont, subtitlePosition). skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
+    'o Declarado sobre um ator ou diretor nomeado continua valendo. audio_profile: lê o perfil completo de reprodução do Finder TV; set_audio_profile: grava maxResolution (0 para Auto, 720, 1080 ou 2160), autoplay, autoSkip (pular aberturas e resumos), audioLanguages (idiomas de áudio em ordem), onlyAudioLanguages (só estes), subtitleLanguage, subtitleFallbacks (outros idiomas em ordem), onlySubtitleLanguages (só estes), subtitlesOnlyWhenAudioDiffers, subtitleAutosync (sincronização automática das legendas) e a Aparência da legenda (subtitleScale, subtitleColor, subtitleEdge, subtitleEdgeWidth, subtitleEdgeColor, subtitleBackground, subtitleBackgroundColor, subtitleFont, subtitlePosition). title_names: lê os Nomes de título da Pessoa, os dois nomes com que ela lê cada título; set_title_names: grava main e second. Eles valem no `title` e no `secondTitle` de toda resposta que ela pede. skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
     '(text, com o assunto em entity ou group quando houver); pulada de novo, soma e, na segunda vez, sai (dropped: true). ' +
     'questions: as perguntas abertas. remove: tira um item gravado por engano (remove.kind e remove.id, o factId que view ' +
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +

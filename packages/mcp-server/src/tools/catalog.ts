@@ -397,7 +397,7 @@ export const releasesTool = defineTool({
     'Quando o TMDB informa o ID do IMDb, o título entra no Catálogo e o ' +
     '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId (o número do TMDB, que só vale junto com o `kind`), filmId, ' +
     'kind (film, show ou season, uma temporada nova, que entra com as séries em `kinds`), season (o número da temporada, só com kind season; o título, o tmdbId e o filmId são os da série), anime (true só no anime), where (cinema para um filme; para uma série, o serviço {id, name, logo} que a tem no Brasil, ou null quando o TMDB não diz), ' +
-    'title, originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 filmes mais populares, ' +
+    'title, secondTitle (quando houver), originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 filmes mais populares, ' +
     'senão a da lista; a de uma série é a do TMDB, que não a tem por país), poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
     'títulos do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +
     'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Título sem `filmId` vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
@@ -492,9 +492,10 @@ export const searchCatalogTool = defineTool({
   session: true,
   description:
     'Busca no Catálogo pelo nome, sem ligar para acento nem maiúscula, e devolve os IDs que as outras ferramentas ' +
-    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original ou o de outro país. ' +
-    '`films` ({id tt..., title, brTitle, originalTitle, year, votes, rating, directors, exact}), `shows`, as Séries de TV ' +
-    '({id tt..., title, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
+    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original (que num título japonês é o romaji), ' +
+    'o nome em inglês ou o de outro país; um anime, também pela sigla do nome, como SNK. ' +
+    '`films` ({id tt..., title (o do IMDb), mainTitle e secondTitle (os nomes que quem pede escolheu; secondTitle ausente quando é igual), brTitle, originalTitle, year, votes, rating, directors, exact}), `shows`, as Séries de TV ' +
+    '({id tt..., title, mainTitle, secondTitle, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
     'os dois com `anime: true` só num anime, `people` (diretor, roteirista, ator), ' +
     '`genres` e `series`, as séries de filmes ({id Q..., label, links, filmCount, knownFor: os dois filmes mais votados, exact}). ' +
     'O filme ou a série que só o título de outro país achou vem depois dos outros, com `otherCountry: true`; ' +
@@ -634,7 +635,7 @@ export const episodeCalendarTool = defineTool({
   },
   description:
     'Calendário de episódios de séries e animes. week traz a semana de segunda a domingo e season o trimestre de anime do Japão. ' +
-    'Cada item traz a série (show), o episódio (episode, null se ainda não consta no Catálogo), temporada, número, dia (date), hora local (time), instante UTC (airsAt), fonte (source), link (url), se a Pessoa acompanha (followed) e se viu (watched). ' +
+    'Cada item traz a série (show), o nome principal (title) e o segundo (secondTitle, quando houver), o episódio (episode, null se ainda não consta no Catálogo), temporada, número, dia (date), hora local (time), instante UTC (airsAt), fonte (source), link (url), se a Pessoa acompanha (followed) e se viu (watched). ' +
     'Com time e airsAt nulos, informe apenas o dia. Para o Simkl, inclua o link do título e diga que é a exibição no Japão. A data do TMDB é a original. Nenhuma indica disponibilidade em um serviço no Brasil.',
   input: z.object({
     view: z.enum(['week', 'season']),
