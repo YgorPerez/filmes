@@ -1,3 +1,4 @@
+import { reportFailure } from './failure-report.ts'
 import type { Episode, finderClient, Profile } from './client'
 import type { Film } from './screens'
 import { HOUSEHOLD_LINK_PATH } from './app-links.ts'
@@ -400,11 +401,32 @@ export async function handoffViewing(
   client: ReturnType<typeof finderClient>,
   chooser = viewers[0],
 ) {
+  const selection = viewingSelection(viewers, chooser)
+  const mode = selection.playbackProfile.animeAudio
+  const page =
+    mode === 'dubbed' || mode === 'subtitled'
+      ? await client
+          .title(selection.chooser, target.film)
+          .catch((error: unknown) => {
+            reportFailure(
+              {
+                operation: 'action',
+                error,
+                steps: [{ step: 'anime_title', ago: 0 }],
+              },
+              [selection.chooser],
+            )
+            return undefined
+          })
+      : undefined
   const viewing = {
+    ...(page?.anime && {
+      details: { id: target.film, anime: true, title: page.title },
+    }),
     film: target.film,
     household,
     films: [],
-    ...viewingSelection(viewers, chooser),
+    ...selection,
   }
   if (target.episode === undefined) return viewing
   const seasons = await client.seasons(viewing.chooser, target.film)

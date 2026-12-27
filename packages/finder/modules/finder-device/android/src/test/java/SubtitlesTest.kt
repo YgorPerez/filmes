@@ -86,6 +86,10 @@ class SubtitlesTest {
         assertEquals("pt-BR", AnimeAudio(context, "iara", "tt1").profile(profile).getString("preferredAudioLanguage"))
         assertEquals("es", profile.getString("preferredAudioLanguage"))
         profile.put("animeVoices", JSONObject().put("tt1", "en"))
+        val next = AnimeAudio(context, "bruno", "tt1")
+        assertEquals("en", next.profile(profile).getString("preferredAudioLanguage"))
+        next.keep("pt")
+        next.synced("pt")
         assertEquals("en", AnimeAudio(context, "bruno", "tt1").profile(profile).getString("preferredAudioLanguage"))
     }
 

@@ -149,3 +149,47 @@ test('the embedded OP chapter beats the episode recap for this file', async ({
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeCloseTo(2, 1)
 })
+
+test('an unreadable ASS script leaves a matching plain track visible', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.route('**/missing.ass', (route) => route.fulfill({ status: 404 }))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const original = (await response.json()) as object
+    await route.fulfill({
+      response,
+      json: {
+        ...original,
+        audio: ['pt'],
+        styledSubtitles: [{ language: 'pt', url: '/missing.ass' }],
+      },
+    })
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.locator('video').first()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThan(0)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    const signs = v.addTextTrack('subtitles', 'Portuguese Signs', 'pt')
+    signs.addCue(new VTTCue(0, 60, 'Signs only'))
+    const track = v.addTextTrack('subtitles', 'Portuguese', 'pt')
+    track.mode = 'hidden'
+    track.addCue(new VTTCue(0, 60, 'Plain alternative'))
+  })
+  await openPlayerPanel(page, 'Legenda')
+  await page.getByRole('radio', { name: /Portugu.*com estilo/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(
+    page.getByText('Plain alternative', { exact: true }),
+  ).toBeVisible()
+  await snap(page, info, 'styled-fallback', video.locator('..'))
+})

@@ -1,5 +1,14 @@
-export const episodeKindLabel = (kind?: 'filler' | 'mixed' | 'canon') =>
+const episodeKindLabel = (kind?: 'filler' | 'mixed' | 'canon') =>
   kind && { filler: 'Filler', mixed: 'Misto', canon: 'Canônico' }[kind]
+
+export const episodeLabel = (episode: {
+  code: string | null
+  episodeKind?: 'canon' | 'mixed' | 'filler'
+  title: string
+}) =>
+  [episode.code, episodeKindLabel(episode.episodeKind), episode.title]
+    .filter(Boolean)
+    .join(' · ')
 
 /** A batch counts only new history, including holes before the next episode. */
 export function episodeCounts(

@@ -535,7 +535,7 @@ open class ViewingActivity : Activity() {
     private fun prepareAudio(id: String, episode: JSONObject?) {
         val base = session.optJSONObject("playbackProfile")
         val card = session.optJSONObject("details")?.takeIf { id == session.optString("film") } ?: listed()
-        anime = if (card?.optBoolean("anime") == true && base?.optString("animeAudio") in listOf("dubbed", "subtitled") && !session.has("resume"))
+        anime = if (card?.optBoolean("anime") == true && base?.optString("animeAudio") in listOf("dubbed", "subtitled") && session.optJSONObject("resume")?.has("subtitlesOff") != true)
             AnimeAudio(this, chooser, id.takeIf { episode != null }) else null
         animeProfile = base?.let { anime?.profile(it) }
     }
@@ -547,10 +547,18 @@ open class ViewingActivity : Activity() {
         val device = token ?: return
         val body = JSONObject().put("person", chooser).put("film", titleId).put("language", code)
         worker.execute {
-            try {
-                if (!requests.save("audio-anime", device, body)) android.util.Log.w("Finder", "Anime audio refused")
+            val reason = try {
+                if (requests.save("audio-anime", device, body)) {
+                    choice.synced(code)
+                    return@execute
+                }
+                "refused"
             } catch (failure: Exception) {
-                android.util.Log.w("Finder", "Anime audio sync: " + failure.javaClass.simpleName)
+                failure.kind()
+            }
+            main.post {
+                trace.note("track", "anime_audio_" + reason)
+                tellFailure("wrong_audio")
             }
         }
     }
@@ -3789,7 +3797,12 @@ open class ViewingActivity : Activity() {
 
     /** The subtitles of the file the player reads at [url]: off the main thread, bounded. */
     internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-        findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video)
+        findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video) { reason ->
+            main.post {
+                trace.note("track", "chapter_" + reason)
+                tellFailure("app_error")
+            }
+        }
 
     /** The engine stays up from the tap on play until this player closes (#2794). */
     private fun keepEngine() {

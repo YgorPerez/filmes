@@ -21,7 +21,7 @@ import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
-import { episodeOffer, episodeKindLabel } from './episode-marks'
+import { episodeOffer, episodeLabel } from './episode-marks'
 import {
   EpisodeMenuButton,
   HistoryButton,
@@ -389,11 +389,7 @@ export function PhoneEpisode({
   )
   const name = (
     <View className="min-w-0 shrink grow basis-0 gap-1">
-      <Text className={label}>
-        {[item.code, episodeKindLabel(item.episodeKind), item.title]
-          .filter(Boolean)
-          .join(' · ')}
-      </Text>
+      <Text className={label}>{episodeLabel(item)}</Text>
       <Facts {...{ item, position, next, watched }} />
       {beside && synopsis}
     </View>
