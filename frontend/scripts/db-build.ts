@@ -116,23 +116,29 @@ export function localDatabase({
 /** The engine's `rebuild` as a process. */
 const REBUILD_SCRIPT = join(import.meta.dirname, 'db-rebuild.ts')
 
+/** Builds even when the manifest lacks a group of dumps the engine loads. */
+export const ALLOW_MISSING_DUMPS = '--allow-missing-dumps'
+
 /** Builds `database` from the filmes-dados checkout `data` and the config
  * folder `config`. Throws, with the engine's error, when the rebuild
- * fails. */
+ * fails or the manifest lacks dumps, unless `allowMissingDumps`. */
 export function buildDatabase({
   data,
   config,
   database,
   env,
+  allowMissingDumps = false,
   run = spawnRunner,
 }: {
   data: string
   config: string
   database: string
   env: Record<string, string | undefined>
+  allowMissingDumps?: boolean
   run?: Runner
 }): void {
-  const result = run(process.execPath, [REBUILD_SCRIPT], {
+  const flags = allowMissingDumps ? [ALLOW_MISSING_DUMPS] : []
+  const result = run(process.execPath, [REBUILD_SCRIPT, ...flags], {
     cwd: REPO,
     env: {
       ...engineEnv(env),

@@ -25,6 +25,7 @@ import {
   filmsClause,
   orCredited,
   studioOf,
+  tmdbNumberOf,
 } from './tmdb-credits.ts'
 import {
   backsAny,
@@ -1158,15 +1159,26 @@ const withinClauses = (within: BrowseWithin | undefined) =>
     )
   })
 
+/** The most studios by TMDB's number that one request names: each may ask TMDB
+ * for its titles (#3808). */
+const MAX_TMDB_STUDIOS = 20
+
 /** The titles of the studios only TMDB has that the filters name: as many as
  * on each one's page (#3820). */
 const titlesOfStudios = ({ include, exclude }: ListFilters) =>
   Effect.gen(function* () {
     const titles = new Map<string, ReadonlyArray<string>>()
-    for (const id of [
-      ...(include?.studios ?? []),
-      ...(exclude?.studios ?? []),
-    ]) {
+    const asked = new Set(
+      [...(include?.studios ?? []), ...(exclude?.studios ?? [])].filter(
+        (id) => tmdbNumberOf('company', id) !== undefined,
+      ),
+    )
+    if (asked.size > MAX_TMDB_STUDIOS)
+      return yield* engineError(
+        'invalid_usage',
+        `no máximo ${MAX_TMDB_STUDIOS} estúdios do TMDB (tmdb-company-...) por pedido`,
+      )
+    for (const id of asked) {
       const { tmdbId } = yield* studioOf({ kind: 'studio', id })
       if (tmdbId !== undefined)
         titles.set(id, (yield* companyTitles(tmdbId)).films)

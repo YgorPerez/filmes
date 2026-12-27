@@ -154,7 +154,7 @@ const computeSimilarThemes = (
     const { own, tagged } = yield* (yield* Sqlite).read((db) =>
       Effect.all({
         own: ownTags(db, ids, weights, weights.similar_themes.min_relevance),
-        tagged: saidTags(db, ids),
+        tagged: saidTags(db, ids, weights.similar_themes.combined_min_users),
       }),
     )
     const labelOf = yield* keywordLabels

@@ -4,7 +4,7 @@ import {
   fileIdentity,
 } from '../runtime/RestartStore.ts'
 import { createHash } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type SQLOutputValue } from 'node:sqlite'
 import { Effect, Clock, Context, Layer } from 'effect'
 import type { DatabasePool } from '../sqlite/pool.ts'
 import { observer } from '../sqlite/observer.ts'
@@ -34,11 +34,16 @@ import {
   documentPath,
 } from './git.ts'
 import {
+  type AddedExtras,
+  type AdditionToKeep,
   type CatalogAddition,
   CATALOG_ADDITIONS_PATH,
   formatAdditions,
+  type KeptAddition,
+  mergedAdditions,
   parseAdditions,
   sortedAdditions,
+  withoutExtras,
 } from './catalog-additions.ts'
 
 // The documents and the audit trail (#465). `body` holds the exact text or bytes the git store would write at
@@ -367,7 +372,26 @@ const USERS_MIGRATIONS: readonly string[] = [
     own_waits_until INTEGER NOT NULL
   ) STRICT;
   `,
+  // What TMDB's extras say of each Filme acrescentado (#3808), as JSON: its
+  // credits and its Brazilian certification, for a rebuild with no TMDB key.
+  // NULL for a film added before it, until the engine asks TMDB.
+  `
+  ALTER TABLE catalog_additions ADD COLUMN extras TEXT;
+  `,
 ]
+
+/** A row of `catalog_additions`, without its extras. */
+const additionOfRow = (
+  row: Record<string, SQLOutputValue>,
+): CatalogAddition => ({
+  tconst: String(row['tconst']),
+  tmdbId: Number(row['tmdb_id']),
+  addedOn: String(row['added_on']),
+  title: String(row['title']),
+  originalTitle: String(row['original_title']),
+  year: row['year'] === null ? null : Number(row['year']),
+  poster: row['poster'] === null ? null : String(row['poster']),
+})
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
 // (#497). Every open applies the migrations of `users-schema/` the file lacks; its version is `PRAGMA
@@ -790,11 +814,17 @@ export interface DataStoreShape {
     ReadonlyArray<CatalogAddition>,
     EngineError
   >
+  /** The same list with the extras each film keeps; only what writes the
+   * Catálogo or exports the list needs them. */
+  readonly keptAdditions: Effect.Effect<
+    ReadonlyArray<KeptAddition>,
+    EngineError
+  >
   /** Puts the films on the list of the Filmes acrescentados; a tconst
-   * already there keeps its entry. Inside a `transaction`, so it commits
+   * already there keeps its entry, and takes the extras if it has none. Inside a `transaction`, so it commits
    * with the Catálogo rows the use writes. */
   readonly addToCatalog: (
-    additions: ReadonlyArray<CatalogAddition>,
+    additions: ReadonlyArray<AdditionToKeep>,
   ) => Effect.Effect<void, EngineError>
   /** Runs `use` under the write lock, then commits what it changed in
    * filmes-dados, and queues the push. */
@@ -868,22 +898,24 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
         const documents = folderDocuments(env)
         const pusher = yield* makePusher(env)
 
-        const catalogAdditions = Effect.flatMap(
+        const keptAdditions = Effect.flatMap(
           documents.read(CATALOG_ADDITIONS_PATH),
           (text) => (text === null ? Effect.succeed([]) : parseAdditions(text)),
         )
         return DataStore.of({
           ...documents,
-          catalogAdditions,
+          keptAdditions,
+          catalogAdditions: Effect.map(keptAdditions, (kept) =>
+            kept.map(withoutExtras),
+          ),
           addToCatalog: (additions) =>
             Effect.gen(function* () {
-              const kept = yield* catalogAdditions
-              const known = new Set(kept.map((a) => a.tconst))
-              const added = additions.filter((a) => !known.has(a.tconst))
-              if (added.length === 0) return
+              const kept = yield* keptAdditions
+              const merged = mergedAdditions(kept, additions)
+              if (merged === kept) return
               yield* documents.write(
                 CATALOG_ADDITIONS_PATH,
-                formatAdditions([...kept, ...added]),
+                formatAdditions(merged),
               )
               yield* trackGitPath(CATALOG_ADDITIONS_PATH)
             }),
@@ -1335,14 +1367,18 @@ const makeSqliteStore = Effect.gen(function* () {
            FROM catalog_additions ORDER BY tconst`,
         )
         .all()
-        .map((row): CatalogAddition => ({
-          tconst: String(row['tconst']),
-          tmdbId: Number(row['tmdb_id']),
-          addedOn: String(row['added_on']),
-          title: String(row['title']),
-          originalTitle: String(row['original_title']),
-          year: row['year'] === null ? null : Number(row['year']),
-          poster: row['poster'] === null ? null : String(row['poster']),
+        .map(additionOfRow),
+    ),
+    keptAdditions: reading((db) =>
+      db
+        .prepare('SELECT * FROM catalog_additions ORDER BY tconst')
+        .all()
+        .map((row): KeptAddition => ({
+          ...additionOfRow(row),
+          extras:
+            row['extras'] === null
+              ? null
+              : (JSON.parse(String(row['extras'])) as AddedExtras),
         })),
     ),
     // The list's path names the change in `changes` and in the cache scopes
@@ -1350,9 +1386,11 @@ const makeSqliteStore = Effect.gen(function* () {
     addToCatalog: (additions) =>
       changing(CATALOG_ADDITIONS_PATH, 'add', (db) => {
         const insert = db.prepare(
-          `INSERT OR IGNORE INTO catalog_additions
-             (tconst, tmdb_id, added_on, title, original_title, year, poster)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO catalog_additions
+             (tconst, tmdb_id, added_on, title, original_title, year, poster, extras)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (tconst) DO UPDATE SET extras = excluded.extras
+           WHERE catalog_additions.extras IS NULL AND excluded.extras IS NOT NULL`,
         )
         let added = 0
         for (const a of sortedAdditions(additions))
@@ -1365,6 +1403,7 @@ const makeSqliteStore = Effect.gen(function* () {
               a.originalTitle,
               a.year,
               a.poster,
+              a.extras ? JSON.stringify(a.extras) : null,
             ).changes,
           )
         return added > 0

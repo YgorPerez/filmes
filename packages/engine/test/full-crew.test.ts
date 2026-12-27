@@ -119,6 +119,14 @@ test('a person the Catálogo has on the title is linked by her ids, whatever TMD
     vars,
   )
 
+  // Nothing of how the Catálogo found her.
+  expect(departments[0]?.people[0]).toEqual({
+    tmdbId: 11,
+    id: 'Q9055801',
+    name: 'Irene Faria',
+    photo: null,
+    jobs: ['Director'],
+  })
   const linked = departments.flatMap(({ people }) =>
     people.map(({ tmdbId, id, name }) => [tmdbId, id, name]),
   )

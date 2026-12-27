@@ -78,6 +78,25 @@ como `filmes-app-old`. Depois de publicar à mão, rode `node scripts/vps.ts
 troca, publique de novo ou faça o rollback: os dois terminam ou desfazem a
 troca pela metade antes de começar (#3429). Não apague `/opt/filmes/switching`.
 
+**Antes de um rollback para uma imagem anterior ao spec #3808.** O
+`users.sqlite` não volta com a imagem, e a de antes não conhece os ids
+`tmdb-person-…` e `tmdb-company-…`. Ela lê um Veto com um deles como grupo de
+tags, e toda Recomendação com aquela Pessoa falha com `invalid_config`. Um filtro
+guardado com um deles falha com `invalid_usage`. Então:
+
+1. Ache os documentos que os têm, só lendo o `users.sqlite` da VPS:
+   `SELECT path FROM documents WHERE instr(CAST(body AS TEXT), 'tmdb-person-') OR instr(CAST(body AS TEXT), 'tmdb-company-')`.
+   O caminho diz de quem é: não o copie para um log, uma issue ou um PR.
+2. Sem nenhum em `people/` nem num filtro guardado, faça o rollback.
+3. Senão, com o site novo ainda no ar, anote fora do repositório cada Veto e
+   filtro com esses ids e remova-os pelo app ou pelo MCP. Só então faça o
+   rollback. Não edite o `users.sqlite` à mão.
+4. Quando a versão nova voltar, refaça-os com os mesmos ids.
+
+Do #3808 em diante, um Veto com um alvo que a versão não conhece não tira
+nenhum filme, e a Recomendação sai com um aviso. Um filtro guardado com um id
+desconhecido continua a falhar.
+
 ## Diagnóstico da reprodução (#2432)
 
 No depurador da web, leia `player.diagnostics()` no componente do player.

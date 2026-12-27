@@ -247,6 +247,39 @@ const removedBy = (paths: Paths, candidates: ReadonlyMap<string, unknown>) => {
   }
   return { byPath, removed }
 }
+
+/** The Vetos by what becomes of them: those that act, those `lifted`, and
+ * those with a target this version does not know. One saved by a newer version
+ * and read after a rollback, or of a group that left the file, must not refuse
+ * her every Recomendação (#3808). */
+const sortVetoes = (
+  rows: ReadonlyArray<Parameters<typeof text>[0]>,
+  groups: ReadonlyMap<string, unknown>,
+  lifted: ReadonlySet<string>,
+) => {
+  const vetoes = rows.map((row) => ({
+    person: text(row, 'pessoa'),
+    text: text(row, 'texto'),
+    target: targetOf(text(row, 'alvo')),
+    label: text(row, 'rotulo'),
+  }))
+  const sorted = Map.groupBy(vetoes, ({ target }) => {
+    if (isTagGroup(target) && !groups.has(target)) return 'unknown'
+    return lifted.has(target) ? 'lifted' : 'acting'
+  })
+  const plain = (which: 'unknown' | 'lifted'): LiftedVeto[] =>
+    (sorted.get(which) ?? []).map(({ person, text, target }) => ({
+      person,
+      text,
+      target,
+    }))
+  return {
+    acting: sorted.get('acting') ?? [],
+    lifted: plain('lifted'),
+    unknown: plain('unknown'),
+  }
+}
+
 /** The Candidates left after the Presentes' Vetos, the Vetos that removed
  * something, and the ones `lifted` (the genres of the Climas asked for)
  * kept from acting. */
@@ -261,6 +294,8 @@ export const applyVetoes = <A>(
     readonly remaining: ReadonlyMap<string, A>
     readonly acted: ReadonlyArray<VetoReport>
     readonly lifted: ReadonlyArray<LiftedVeto>
+    /** The Vetos whose target this version does not know. */
+    readonly unknown: ReadonlyArray<LiftedVeto>
     /** Film → the tag of the Veto by tag group that removed it (#537). */
     readonly removedByTag: ReadonlyMap<string, TagRemoval>
   },
@@ -273,6 +308,7 @@ export const applyVetoes = <A>(
         remaining: candidates,
         acted: [],
         lifted: [],
+        unknown: [],
         removedByTag: new Map(),
       }
     const vetoes = yield* db.all(
@@ -281,8 +317,8 @@ export const applyVetoes = <A>(
     )
     const remaining = new Map(candidates)
     const acted: VetoReport[] = []
-    const liftedVetoes: LiftedVeto[] = []
     const removedByTag = new Map<string, TagRemoval>()
+    const sorted = sortVetoes(vetoes, yield* readTagGroups, lifted)
     // Only the Candidates can be removed, so SQL looks at no other film.
     const within = JSON.stringify([...candidates.keys()])
     // Those only TMDB has, by their credits and their match (#3820).
@@ -290,16 +326,8 @@ export const applyVetoes = <A>(
       db,
       vetoes.map((veto) => text(veto, 'alvo')),
     )
-    for (const veto of vetoes) {
-      const target = targetOf(text(veto, 'alvo'))
-      if (lifted.has(target)) {
-        liftedVetoes.push({
-          person: text(veto, 'pessoa'),
-          text: text(veto, 'texto'),
-          target,
-        })
-        continue
-      }
+    for (const veto of sorted.acting) {
+      const { target } = veto
       const tagged = isTagGroup(target)
         ? yield* taggedByGroup(db, target, minimums, within)
         : new Map<string, string>()
@@ -315,13 +343,16 @@ export const applyVetoes = <A>(
       }
       if (removed.size > 0)
         acted.push({
-          person: text(veto, 'pessoa'),
-          text: text(veto, 'texto'),
-          target,
-          label: text(veto, 'rotulo'),
+          ...veto,
           filmsRemoved: removed.size,
           byPath,
         })
     }
-    return { remaining, acted, lifted: liftedVetoes, removedByTag }
+    return {
+      remaining,
+      acted,
+      lifted: sorted.lifted,
+      unknown: sorted.unknown,
+      removedByTag,
+    }
   })

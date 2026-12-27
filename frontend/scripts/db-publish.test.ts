@@ -3,6 +3,7 @@
 // temestudo and has filmes' app live.
 import {
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -17,6 +18,7 @@ import {
   FIXTURE_TODAY,
   ROOT,
   useFixture,
+  type Fixture,
 } from '../../packages/engine/test/fixture.ts'
 import type { Runner } from './db-build.ts'
 import { runCommand } from './db-publish.ts'
@@ -784,6 +786,84 @@ describe('db:publish --build, where filmes-dados is', () => {
     })
 
     expect(builder.calls).toHaveLength(1)
+  })
+})
+
+describe('db:publish --build with dumps missing from the manifest', () => {
+  /** A build with the engine over a manifest of these dumps, whose files are
+   * not there: past the check, the rebuild stops at the first of them. */
+  const buildFrom = (
+    fixture: Fixture,
+    names: readonly string[],
+    ...flags: string[]
+  ) => {
+    const catalog = join(fixture.root, 'dumps')
+    mkdirSync(catalog, { recursive: true })
+    const dump = { sha256: 'a'.repeat(64), date: '2026-11-20', source: 'x' }
+    writeFileSync(
+      join(fixture.config, 'catalog-versions.json'),
+      JSON.stringify({
+        dumps: Object.fromEntries(names.map((name) => [name, dump])),
+      }),
+    )
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith('FILMES_')),
+    )
+    return () =>
+      build(
+        [
+          '--data',
+          fixture.data,
+          '--config',
+          fixture.config,
+          '--dry-run',
+          ...flags,
+        ],
+        {
+          env: {
+            ...env,
+            FILMES_CATALOGO: catalog,
+            FILMES_HOJE: FIXTURE_TODAY,
+            FILMES_LOCAL: join(fixture.root, 'no-local.toml'),
+          },
+        },
+      )
+  }
+  const OLDER = [
+    'title.basics.tsv.gz',
+    'title.ratings.tsv.gz',
+    ...[
+      'rotulos',
+      'ids',
+      'elenco',
+      'conteudo',
+      'atores',
+      'series',
+      'subgeneros',
+      'colecao',
+      'criador',
+    ].map((group) => `wikidata-${group}.json.gz`),
+  ]
+  const REBUILD_STARTED = /invalid_versions: .*dump fixado ausente/
+
+  it('refuses, and says which', () => {
+    expect(buildFrom(useFixture(), OLDER)).toThrow(
+      /has no wikidata-equipe, wikidata-tmdb, .*--allow-missing-dumps/,
+    )
+  })
+
+  it('goes on with the flag, and with every group there', () => {
+    const fixture = useFixture()
+    expect(buildFrom(fixture, OLDER, '--allow-missing-dumps')).toThrow(
+      REBUILD_STARTED,
+    )
+    expect(
+      buildFrom(fixture, [
+        ...OLDER,
+        'wikidata-equipe.json.gz',
+        'wikidata-tmdb.json.gz',
+      ]),
+    ).toThrow(REBUILD_STARTED)
   })
 })
 

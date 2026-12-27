@@ -495,6 +495,31 @@ const OPTIONAL_GROUPS: ReadonlySet<string> = new Set([
   'tmdb',
 ])
 
+/** Of the groups this code loads, those `manifest` names no dump of. A build
+ * goes on without them, and its database lacks what they give. */
+const absentGroups = (manifest: string): string[] => {
+  const { dumps } = JSON.parse(readFileSync(manifest, 'utf8')) as {
+    dumps?: Record<string, unknown>
+  }
+  const names = new Set(Object.keys(dumps ?? {}))
+  return GROUPS.filter(
+    ([group, properties]) =>
+      !names.has(wikidataName(group)) &&
+      !properties.some((property) => names.has(wikidataName(group, property))),
+  ).map(([group]) => `wikidata-${group}`)
+}
+
+/** `absentGroups` of the manifest at `path`; a manifest that is not there, or
+ * does not read, is for `readVersions` to refuse. */
+export const missingGroups = (path: string): string[] => {
+  try {
+    return absentGroups(path)
+  } catch {
+    // `readVersions` says why, when the build reads it.
+    return []
+  }
+}
+
 /** A SPARQL term: `{ type, value, ... }`. */
 interface Term {
   readonly type?: string
