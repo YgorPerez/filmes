@@ -2092,6 +2092,6 @@ test('a browser that repackages MKV through the proxy plays a nameless Matroska 
     url: at('pixeldrain-id'),
     audio: ['hi', 'pt'],
     remux: true,
+    proxy: expect.stringMatching(/^\/api\/video\//),
   })
-  expect(played.proxy).toMatch(/^\/api\/video\//)
 })
