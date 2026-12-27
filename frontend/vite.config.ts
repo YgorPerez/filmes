@@ -104,11 +104,12 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
   // text (the legal ones, in a file every page loads, the libraries' notices
   // and the guide of the TVs) never draw again. Their generated memo caches
   // cost more client code than the few interactive controls warrant.
+  // Title reasons are a static list too. The browser opens the native details.
   babel({
     presets: [reactCompilerPreset()],
     exclude: [
       /[/\\]node_modules[/\\]/,
-      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page)\.tsx$/,
+      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons)\.tsx$/,
     ],
   }),
 ]
