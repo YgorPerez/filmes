@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { AccountPage } from './administration'
 import { Manage } from './manage'
 import type { ProfileSection } from './profile-sections'
+import { find } from './story-press'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { ACCOUNT, ORIGIN } from './story-you'
@@ -72,8 +73,13 @@ function account(wait = 0) {
     if (command.action === 'playback') {
       const playback = command.profile as typeof ANA.playback
       saves.push(playback)
-      kept = { ...ANA, playback }
+      kept = { ...kept, playback }
     }
+    if (command.action === 'titleNames' && command.person === kept.person)
+      kept = {
+        ...kept,
+        titleNames: command.titleNames as typeof ANA.titleNames,
+      }
     // A new answer each time, as the server's.
     return { ...kept }
   }
@@ -121,6 +127,7 @@ const page = (section: ProfileSection, television: boolean, wait = 0) => ({
     await canvas.findByText(
       section === 'playback' ? 'Episódios' : 'Privacidade',
     )
+    if (section === 'profile') canvas.getByText('Nome principal')
   },
 })
 
@@ -173,6 +180,26 @@ const ordered = (television: boolean) => {
 
 export const PhoneLanguages = ordered(false)
 export const TVLanguages = ordered(true)
+const names = (television: boolean) => {
+  const profile = page('profile', television)
+  return {
+    ...profile,
+    play: async (play: Play) => {
+      await profile.play(play)
+      const { canvas, userEvent } = play
+      await userEvent.click(canvas.getByText('Brasileiro'))
+      await userEvent.click(await find('[dir="auto"]', 'Romaji'))
+      await canvas.findByText('Romaji')
+      await userEvent.click(canvas.getByText('Automático'))
+      await userEvent.click(await find('[dir="auto"]', 'Nenhum'))
+      await canvas.findByText('Nenhum')
+      canvas.getByText('Romaji')
+    },
+  }
+}
+export const PhoneNames = names(false)
+export const TVNames = names(true)
+
 export const PhoneProfile = page('profile', false)
 export const TVProfile = page('profile', true)
 

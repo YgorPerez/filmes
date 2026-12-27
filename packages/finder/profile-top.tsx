@@ -5,8 +5,8 @@ import { View } from 'react-native'
 import { Choice, ProfileAvatar } from './access'
 import { Artwork } from './cinema'
 import { ListRow, PageTitle, SectionTitle } from './page-parts'
-import { ASIDE_OPEN, PROFILE_WORDS, titled } from './profile-words'
-import type { OpenTitle } from './social-parts'
+import { ASIDE_OPEN, PROFILE_WORDS } from './profile-words'
+import { titled, type OpenTitle } from './social-parts'
 import type { FavoriteView, ProfileView } from './social-views'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
@@ -156,7 +156,7 @@ function Titles({
           <Choice
             card
             preferred={index === landing}
-            accessibilityLabel={titled(item.title, item.year)}
+            accessibilityLabel={titled(item)}
             onPress={() => open?.(item.film)}
           >
             <View
@@ -172,7 +172,7 @@ function Titles({
                 lettering
               />
               <Text className="text-caption text-fg-2" numberOfLines={3}>
-                {titled(item.title, item.year)}
+                {titled(item)}
               </Text>
             </View>
           </Choice>

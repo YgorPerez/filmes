@@ -155,7 +155,7 @@ function FinderKeyboard({
 
 /** A result's facts, one line under its title, in the card's words and
  * colours (`CardFacts`): the kind and the year, then the Nota prevista in amber.
- * The original title is over them, where a long one takes no fact's room
+ * The second name is over them, where a long one takes no fact's room
  * (#3553). Only a larger font takes them to a second line. */
 function ResultFacts({ film }: { film: Film }) {
   const { prediction, length, imdb } = cardInfo(film)
@@ -255,15 +255,14 @@ export function TvSearch({
                           >
                             {film.title}
                           </Text>
-                          {film.originalTitle &&
-                            film.originalTitle !== film.title && (
-                              <Text
-                                numberOfLines={larger ? undefined : 1}
-                                className="text-caption text-fg-2"
-                              >
-                                {film.originalTitle}
-                              </Text>
-                            )}
+                          {film.secondTitle && (
+                            <Text
+                              numberOfLines={larger ? undefined : 1}
+                              className="text-caption text-fg-2"
+                            >
+                              {film.secondTitle}
+                            </Text>
+                          )}
                           <ResultFacts film={film} />
                         </View>
                       </View>

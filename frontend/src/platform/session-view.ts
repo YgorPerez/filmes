@@ -212,11 +212,12 @@ function tonightOf(
 ): SessionTonight | undefined {
   const tonight = billboard.tonight
   if (!tonight) return undefined
-  const poster = cards.find((card) => card.id === tonight.film)?.poster
+  const card = cards.find((item) => item.id === tonight.film)
   return {
     film: tonight.film,
-    title: tonight.title,
-    ...(poster && { poster }),
+    title: card?.title ?? tonight.title,
+    ...(card?.secondTitle && { secondTitle: card.secondTitle }),
+    ...(card?.poster && { poster: card.poster }),
     ...(tonight.confirmed && { confirmed: true as const }),
     ...(tonight.match && { match: true as const }),
   }

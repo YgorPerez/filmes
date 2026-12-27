@@ -3,6 +3,7 @@
 // press on the card open one sheet, named by the film. On the TV it is OK held
 // alone, with no ⋯ (#3423). The sheet plays, marks Já vi, rates and lists
 // without leaving the page, then opens the details.
+import { titleLine } from './title-card'
 import { createContext, use, useState, type ReactNode } from 'react'
 import {
   Linking,
@@ -134,7 +135,7 @@ export function CardMenu({
     <Pressable
       ref={(node: ViewNode | null) => opener.dots(node)}
       accessibilityRole="button"
-      accessibilityLabel={CARD_MENU.options(film.title)}
+      accessibilityLabel={CARD_MENU.options(titleLine(film))}
       accessibilityState={{ expanded: open }}
       onPress={openFrom('dots')}
       // The dots stand on the title's line and end where the poster does.
@@ -273,7 +274,7 @@ function Options({
           numberOfLines={2}
           className="flex-1 text-title-m text-fg"
         >
-          {film.title}
+          {titleLine(film)}
         </Text>
         {undo && (
           <Button variant="quiet" focusable onPress={() => tell(undo())}>

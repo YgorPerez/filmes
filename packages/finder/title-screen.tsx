@@ -612,6 +612,7 @@ function PlaybackResponse({ shelf, film }: { shelf: ShelfScreen; film: Film }) {
       film={{
         id: film.id,
         title: film.title,
+        ...(film.secondTitle && { secondTitle: film.secondTitle }),
         ...(film.year && { year: film.year }),
         ...(film.poster && { poster: film.poster }),
       }}

@@ -126,6 +126,8 @@ import { toWatchList } from './to-watch-list'
 import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
+import { together } from './newer-shelves'
+import { throughShelves } from './through-shelves'
 import { useKeptPages, useNewerShelves } from './use-kept-pages'
 import { useReports } from './use-reports'
 import { useWaitingNotices } from './use-waiting-notices'
@@ -975,6 +977,29 @@ export function useApp() {
         openHousehold(household.from.menu, household.from),
       )
     const back = menu?.back
+    if (
+      back &&
+      !back.pending &&
+      personal === back.chooser.person &&
+      visit?.namesChanged()
+    ) {
+      toWatch.forget()
+      void newerHome.renew(back, true).then((own) => {
+        if (!own) return
+        // Reading the group's recommendation again would open another Sessão.
+        const next = back.viewers.length === 1 ? own : together(back.shelf, own)
+        lastShelves.remember(
+          back.viewers.map((v) => v.person),
+          personal,
+          next,
+        )
+        setShelves((current) =>
+          throughShelves(current, personal, (shelf) =>
+            shelf === back.shelf ? next : shelf,
+          ),
+        )
+      })
+    }
     const kept = personal && back && visit?.home(menu.home)
     if (!kept) return settings(back, personal ? section : 'household')
     interrupt()

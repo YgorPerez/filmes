@@ -1,6 +1,7 @@
 // Contar como foi on the phone and the TV (#2958, map #2937 D30), as the
 // site's `/sessoes/<sessao>/contar`: the Cartaz's films as posters; a tap
 // folds them into the film chosen, with each Presente's stars under it.
+import { titleLine } from './title-card'
 import { useState } from 'react'
 import { Share, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
@@ -106,13 +107,13 @@ function Posters({
             card
             selected={index === chosen}
             preferred={preferred && index === Math.max(chosen, 0)}
-            accessibilityLabel={film.title}
+            accessibilityLabel={titleLine(film)}
             onPress={() => pick.choose(film)}
           >
             <View className="gap-1.5">
               <Artwork film={film} lettering />
               <Text numberOfLines={2} className="text-title-s text-fg">
-                {film.title}
+                {titleLine(film)}
               </Text>
             </View>
           </Choice>
@@ -143,9 +144,10 @@ function OtherFilm({
     try {
       const films = await access.search(person, query)
       setFound(
-        films.slice(0, 10).map(({ id, title, year, poster }) => ({
+        films.slice(0, 10).map(({ id, title, secondTitle, year, poster }) => ({
           id,
           title,
+          ...(secondTitle && { secondTitle }),
           ...(year && { year }),
           ...(poster && { poster }),
         })),
@@ -269,7 +271,7 @@ function ChosenFilm({
       )}
       <View className="flex-1 items-start gap-2">
         <Text className="text-title-l text-fg">
-          {film ? film.title : TELL.nothing(alone)}
+          {film ? titleLine(film) : TELL.nothing(alone)}
         </Text>
         {film?.year && <Text className={body}>{film.year}</Text>}
         <Choice preferred={preferred} onPress={change}>
@@ -387,11 +389,18 @@ function dropped(form: TellForm, film: TellFilm | null) {
   const rated = form.film
   if (!rated || rated.id === film?.id) return []
   const chosen = film
-    ? film.title
+    ? titleLine(film)
     : `“${TELL.nothing(form.people.length === 1)}”`
   return form.people.flatMap(({ own, rating, name, you }) =>
     own && rating !== undefined
-      ? [TELL.dropsTheirOwn(you ? TELL.you : name, rating, rated.title, chosen)]
+      ? [
+          TELL.dropsTheirOwn(
+            you ? TELL.you : name,
+            rating,
+            titleLine(rated),
+            chosen,
+          ),
+        ]
       : [],
   )
 }

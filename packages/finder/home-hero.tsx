@@ -250,9 +250,13 @@ export function Hero({
           {title}
         </Text>
       )}
-      <Text variant="display" numberOfLines={tv ? 2 : 4}>
+      <Text
+        variant="display"
+        numberOfLines={tv ? (film.secondTitle ? 1 : 2) : 4}
+      >
         {film.title}
       </Text>
+      {!!film.secondTitle && <Text numberOfLines={1}>{film.secondTitle}</Text>}
       {!!facts && <Text>{facts}</Text>}
       {wide && film.synopsis && (
         <Text variant={tv ? 'default' : 'lead'} numberOfLines={3}>

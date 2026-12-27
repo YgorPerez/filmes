@@ -376,6 +376,7 @@ import { forProfile, TV_SOCIAL } from './finder-tv-social'
 import { toWatchPage } from './to-watch'
 import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
+import { titleLine } from '@filmes/finder/title-card'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
 import { peopleFromEngine, type Acting } from './people'
@@ -2673,11 +2674,11 @@ async function addonTitle(
   if (body.resolution !== undefined && !validResolution(body.resolution))
     return null
   const [title, valid] = await Promise.all([
-    engine.run(filmTileMeta([request.film])),
+    engine.run(filmTileMeta([request.film]), { reader: request.attendees[0] }),
     validEpisode(engine, request),
   ])
   if (!valid || title.exitCode !== 0 || !title.output.length) return null
-  return title.output[0].title
+  return titleLine(title.output[0])
 }
 function addonAuthorization(
   authorize: () => Promise<Outcome<PlaybackCredential>>,
@@ -3574,9 +3575,10 @@ async function receiverTitle(
   const available = availableTitles(household, options)
   const catalog = await engine.run(
     castTitles(household, attendees, token, available),
+    { reader: attendees[0] },
   )
   if (catalog.exitCode !== 0) return playbackDenied(catalog.output.error)
-  return catalog.output[0]?.title
+  return catalog.output[0] && titleLine(catalog.output[0])
 }
 
 /** The Casa's credential for who watches, refused as before, and refused
@@ -8020,13 +8022,21 @@ async function casting(
     token,
     await titlesToCast(engine, household, film),
   )
-  const titles = await engine.run(read)
+  const titles = await engine.run(read, { reader: attendees[0] })
   if (titles.exitCode !== 0 || film === undefined) return result(titles)
   if (typeof film !== 'string') return invalid()
   const allowed = await engine.run(childMayPlay(attendees, film))
   if (allowed.exitCode !== 0) return result(allowed)
   if (!allowed.output) return response({ error: 'age_rating' }, 403)
-  return response(titles.output.filter((entry) => entry.film === film))
+  // CastHandoff and ViewingActivity read one display string, plus the episode.
+  return response(
+    titles.output
+      .filter((entry) => entry.film === film)
+      .map(({ secondTitle, ...entry }) => ({
+        ...entry,
+        title: titleLine({ title: entry.title, secondTitle }),
+      })),
+  )
 }
 
 export async function householdEpisodeChange(

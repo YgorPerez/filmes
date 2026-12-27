@@ -71,6 +71,7 @@ const OPENINGS: readonly (Film & { date: string })[] = [
   {
     ...FILMS[0]!,
     date: '2026-11-12',
+    secondTitle: 'The Sand Lighthouse',
     release: {
       date: '12 nov',
       place: 'Cinema',
@@ -297,7 +298,7 @@ function inSections({ canvas }: Play) {
   canvas.getByText(/^Chegando/)
   canvas.getByText(/^1 título/)
   canvas.getByLabelText(
-    /^O Farol de Areia.*The Sand Lighthouse, 12 nov, Cinema$/,
+    /^O Farol de Areia \(2012\), The Sand Lighthouse, 1h44, .*12 nov, Cinema$/,
   )
   canvas.getByLabelText(/^Vila Serena.*18 nov, Temporada 4$/)
   canvas.getByText(/^no TMDB$/)

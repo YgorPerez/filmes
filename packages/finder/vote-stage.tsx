@@ -3,6 +3,7 @@
 // top, the four answers at the foot, and between them the card, as large as
 // the room left. On the TV the answers stand beside the poster. What an answer
 // or a gesture records is session-view.ts's; here is only how it looks.
+import { titleLine } from './title-card'
 import { useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { Icon, IconButton, type AppIcon } from './app-icon'
@@ -327,7 +328,7 @@ function CardWords({ film }: { film: VotedCard }) {
   const facts = titleFacts(film)
   return (
     <View className="gap-1">
-      <StageTitle>{film.title}</StageTitle>
+      <StageTitle>{titleLine(film)}</StageTitle>
       {!!facts && <Text maxFontSizeMultiplier={1.5}>{facts}</Text>}
       {cardNotes(film).map((note) => (
         <Text key={note} variant="small" maxFontSizeMultiplier={1.5}>
@@ -612,7 +613,7 @@ export function VoteDeck({
         const answers = (
           <Answers
             tv={tv}
-            name={(_, words) => `${words}: ${film.title}`}
+            name={(_, words) => `${words}: ${titleLine(film)}`}
             preferred="right"
             busy={busy}
             cue={swipe?.cue}
@@ -688,7 +689,7 @@ export function ReactionDeck({
   const question = (
     <View className="gap-1">
       <Text variant="muted" maxFontSizeMultiplier={1.5}>
-        {film.title}
+        {titleLine(film)}
       </Text>
       <Text
         role="heading"
@@ -720,7 +721,7 @@ export function ReactionDeck({
                 hasTVPreferredFocus={choice === preferred}
                 selected={choice === shown}
                 accessibilityLabel={
-                  name?.(label, choice) ?? `${label}: ${film.title}`
+                  name?.(label, choice) ?? `${label}: ${titleLine(film)}`
                 }
                 accessibilityState={{ selected: choice === shown }}
                 onPress={() => press(choice)}

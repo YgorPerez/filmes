@@ -540,7 +540,7 @@ export function TitleCard({
    * the posters stand alone (#2942). */
   lettering?: boolean
   /** A Lançamento's opening (#1971, #4086): its date where the year goes,
-   * then where it opens and the original title. */
+   * then where it opens. */
   release?: CardRelease
   /** It opens at TMDB, and says so. */
   outside?: boolean
@@ -590,21 +590,29 @@ export function TitleCard({
       </Artwork>
       {caption && (
         <View className="gap-0.5">
-          <Text
-            numberOfLines={1}
-            className={'text-title-s text-fg ' + (dots ? 'pr-6' : '')}
-          >
-            {film.title}
-          </Text>
+          <View className={'flex-row items-baseline ' + (dots ? 'pr-6' : '')}>
+            <Text
+              numberOfLines={1}
+              className={cn(
+                'text-title-s text-fg',
+                film.secondTitle ? 'shrink' : 'flex-1',
+              )}
+            >
+              {film.title}
+            </Text>
+            {!!film.secondTitle && (
+              <Text
+                numberOfLines={1}
+                className="max-w-[48%] shrink text-caption text-fg-2"
+              >
+                {' · ' + film.secondTitle}
+              </Text>
+            )}
+          </View>
           <CardFacts film={film} release={release} />
           {!!release && (
             <Text numberOfLines={1} className="text-caption text-fg-2">
               {release.place}
-            </Text>
-          )}
-          {!!release?.originalTitle && (
-            <Text numberOfLines={1} className="text-caption text-fg-2">
-              {release.originalTitle}
             </Text>
           )}
           {outside && (

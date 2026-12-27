@@ -30,7 +30,10 @@ const ownerOf = ({ household, viewers, chooser }: Home) =>
 /** A group's home (#1953): its recommendation is Para você, and the other
  * rows and the progress are the chooser's, within the youngest child's
  * limit (#1957). */
-function together({ title, films, session }: Group, own: ShelfData): ShelfData {
+export function together(
+  { title, films, session }: Group,
+  own: ShelfData,
+): ShelfData {
   return {
     ...own,
     title,

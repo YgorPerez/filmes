@@ -501,6 +501,7 @@ void test('TV narrows popular titles and releases locally, then searches and res
     id: 'r',
     title: 'O Corpo',
     originalTitle: 'The Body',
+    secondTitle: 'Niku',
     kind: 'show' as const,
   }
   const reads: string[] = []
@@ -519,6 +520,7 @@ void test('TV narrows popular titles and releases locally, then searches and res
   assert.deepEqual(await live(''), [popular, recent])
   const initialReads = reads.length
   assert.deepEqual(await live(' b!'), [recent])
+  assert.deepEqual(await live('k'), [recent])
   assert.deepEqual(await live('𐐀!'), [])
   assert.equal(galleryText({}, '𐐀!').q, undefined)
   assert.equal(galleryText({}, 'áB').q, 'áB')

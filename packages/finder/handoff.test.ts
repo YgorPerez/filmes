@@ -14,6 +14,15 @@ void test('the app passes the anime flag to the player for the selected title', 
   assert.equal(playbackDetails(film).anime, true)
 })
 
+void test('the player gets both names on one line and no separator for just one', () => {
+  const film = { id: 'tt42', title: 'Um anime' }
+  assert.equal(
+    playbackDetails({ ...film, secondTitle: 'Anime' }).title,
+    'Um anime · Anime',
+  )
+  assert.equal(playbackDetails(film).title, 'Um anime')
+})
+
 const handoff = 'h'.repeat(32)
 const minute = 60_000
 

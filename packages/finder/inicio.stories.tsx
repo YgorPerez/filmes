@@ -1234,6 +1234,57 @@ function keepsTheGap({ canvasElement }: { canvasElement: HTMLElement }) {
     throw new Error('The gaps between the rows are ' + gaps.join(', '))
 }
 
+const OTHER_NAME = 'Ano Natsu no Tōdai ni Daremo Kaette Konakatta Nagai Yoru'
+const PAIR: ShelfData = {
+  ...SHELF,
+  unfinished: SHELF.unfinished!.map((film, i) =>
+    i ? film : { ...film, title: LONG_TITLE, secondTitle: OTHER_NAME },
+  ),
+}
+
+function pairFits(canvas: HTMLElement) {
+  const card = canvas.querySelector<HTMLElement>('[data-testid^="poster/0/"]')!
+  if (
+    !card.textContent?.includes(OTHER_NAME) ||
+    !card.ariaLabel?.includes(LONG_TITLE + ' (2019), ' + OTHER_NAME)
+  )
+    throw new Error('Missing the pair on ' + card.ariaLabel)
+  for (const name of [LONG_TITLE, OTHER_NAME]) {
+    const line = [...card.querySelectorAll<HTMLElement>('[dir="auto"]')].find(
+      (node) => node.textContent?.endsWith(name),
+    )
+    if (!line || line.clientHeight > 20)
+      throw new Error('Not one line: ' + name)
+  }
+  return card
+}
+
+export const PhonePair = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={PAIR} />,
+  play: ({ canvasElement }: Room) => {
+    pairFits(canvasElement)
+  },
+}
+export const TVPair = {
+  ...tv,
+  render: () => <Inicio television shelf={PAIR} />,
+  play: ({ canvasElement }: Room) =>
+    onTv(async () => {
+      const card = pairFits(canvasElement)
+      card.focus()
+      await settles(() => {
+        if (
+          document.activeElement !== card ||
+          card.getBoundingClientRect().bottom > innerHeight
+        )
+          throw new Error('The whole card must stay in focus')
+        if (!heroSays(canvasElement).includes(OTHER_NAME))
+          throw new Error('No second name in the hero')
+      })
+    }),
+}
+
 export const PhoneLongTitle = {
   ...phone,
   render: () => <Inicio television={false} shelf={LONG} />,

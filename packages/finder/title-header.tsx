@@ -237,9 +237,7 @@ export function TitleHeader({
         </View>
         <Identity testID="title-header">
           <Title as="h1">{film.title}</Title>
-          {film.originalTitle && film.originalTitle !== film.title && (
-            <Original>{film.originalTitle}</Original>
-          )}
+          {film.secondTitle && <Original>{film.secondTitle}</Original>}
           <Facts badge={null}>
             {[
               titleFacts({ ...film, imdbRating: null }),

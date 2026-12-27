@@ -44,7 +44,7 @@ const isFilm = (value: unknown): value is string =>
 const isFilmOr = <None>(none: None, value: unknown): value is string | None =>
   value === none || isFilm(value)
 
-/** The posters of a Sessão's films, by id: the title in Portuguese, the
+/** The posters of a Sessão's films, by id: the profile’s names, the
  * year and, where the Catálogo has one, the poster. */
 export async function tellFilms(
   engine: Engine,
@@ -56,9 +56,15 @@ export async function tellFilms(
     ids.map((id) => ({ id })),
   )
   return Object.fromEntries(
-    cards.map(({ id, title, year, poster }) => [
+    cards.map(({ id, title, secondTitle, year, poster }) => [
       id,
-      { id, title, ...(year && { year }), ...(poster && { poster }) },
+      {
+        id,
+        title,
+        ...(secondTitle && { secondTitle }),
+        ...(year && { year }),
+        ...(poster && { poster }),
+      },
     ]),
   )
 }

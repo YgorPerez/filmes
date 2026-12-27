@@ -3628,6 +3628,37 @@ test('a throttled provider cancels its peer before grant revalidation can stall'
   expect(provider).toHaveBeenCalledTimes(2)
 })
 
+test('the TV gets the casting profile’s two names in its single title field', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const db = new DatabaseSync(fixture.database)
+  try {
+    db.prepare(
+      'UPDATE filmes SET titulo_original = ?, titulo_br = ? WHERE id = ?',
+    ).run('Suna no Tōdai', 'O Farol', 'tt9000101')
+  } finally {
+    db.close()
+  }
+  const cast = async () =>
+    (
+      await api('transmitir', deviceToken, {
+        household: tvCasa,
+        attendees: ['bruno'],
+        film: 'tt9000101',
+      })
+    ).json()
+  expect(await cast()).toEqual([
+    { film: 'tt9000101', title: 'O Farol · Suna no Tōdai' },
+  ])
+  const saved = await api('meu-perfil', deviceToken, {
+    person: 'bruno',
+    action: 'titleNames',
+    titleNames: { main: 'original', second: 'none' },
+  })
+  expect(await saved.json()).toMatchObject({ saved: true })
+  expect(await cast()).toEqual([{ film: 'tt9000101', title: 'Suna no Tōdai' }])
+})
+
 test('the TV can name any title the addons may play, before it asks who watches (#3037)', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const cast = async (film: string, attendees = ['bruno']) =>
