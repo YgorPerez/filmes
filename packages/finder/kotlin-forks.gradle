@@ -1,12 +1,7 @@
-// Runs the Kotlin test classes in several JVMs at once (#4259). CI passes it
-// to Gradle with `--init-script`. It is not in the module's `build.gradle`
-// because the runtime version hashes that folder (`fingerprint.config.cjs`):
-// a change there cuts the installed APKs off from the JavaScript updates.
-//
-// One core stays free for Gradle: a test that waits on a real thread fails on
-// a machine with none to spare.
 allprojects {
     tasks.withType(Test).configureEach {
-        maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors() - 1)
+        maxParallelForks = System.getenv('P_FORKS') as int
+        if (System.getenv('P_HEAP')) maxHeapSize = System.getenv('P_HEAP')
+        if (System.getenv('P_ARGS')) jvmArgs(System.getenv('P_ARGS').split(' ') as List)
     }
 }
