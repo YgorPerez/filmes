@@ -266,6 +266,9 @@ function liveSchemaMatches(
   return false
 }
 
+/** A path to paste: Git Bash would eat a Windows path's backslashes. */
+const toPaste = (path: string) => path.replaceAll(sep, '/')
+
 type BuildCommand = Extract<Command, { mode: 'build' }>
 
 /** Builds the database from filmes-dados and follows its publish plan,
@@ -316,10 +319,8 @@ function buildAndPublish({
   try {
     follow(publishPlan(file, version, sha, paths))
   } catch (error) {
-    // Git Bash would eat the backslashes of a pasted Windows path.
-    const pasted = file.replaceAll(sep, '/')
     throw new Error(
-      `${error instanceof Error ? error.message : String(error)}\nThe database stays at ${file}: pnpm db:publish ${pasted} --version ${version} --sha ${sha}`,
+      `${error instanceof Error ? error.message : String(error)}\nThe database stays at ${file}: pnpm db:publish ${toPaste(file)} --version ${version} --sha ${sha}`,
       { cause: error },
     )
   }
