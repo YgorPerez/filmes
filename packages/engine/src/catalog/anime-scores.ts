@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { Environment } from '../runtime/EngineError.ts'
 import { publicAnime } from '../sources/public-anime.ts'
 import type { AniListMedia } from '../sources/AniList.ts'
-import { field, jsonText } from '../sources/Source.ts'
+import { field, jsonText } from '../sources/json.ts'
 import { outsideEntriesOf, type OutsideSite } from './anime-entries.ts'
 import type { FilmPage } from './film-page.ts'
 

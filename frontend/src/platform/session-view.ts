@@ -11,9 +11,11 @@ import type {
 import type { CardPrediction } from '@filmes/finder/title-card'
 import {
   groupReasons,
+  joinNames,
   publicReason,
-  sharedLines,
-  strongestLine,
+  reasonSides,
+  rowReason,
+  withoutFactLine,
 } from '@filmes/finder/session-view'
 import { evidenceInStars } from '@filmes/engine/star-wording'
 import { sessionSourceText } from '#/ui/account-labels'
@@ -86,30 +88,59 @@ function predictionOf(
   return mine && { value: mine.value, confidence: mine.confidence ?? 0 }
 }
 
-type Reasons = Pick<SessionCard, 'reason' | 'why'>
+type Reasons = Pick<SessionCard, 'reason' | 'reasons' | 'why'>
 
 const publicReasons = (film: BillboardFilm): Reasons => {
   const text = publicReason(film)
   return text ? { reason: { text } } : {}
 }
 
-/** Each film's reasons for a Presente on her own phone: the Evidência of
- * each one, as the site's Cartaz has it, and the strongest for the row. */
-function evidenceOf({ films, attendees }: Billboard) {
+/** The film's reasons with their numbers (#3826), if its Sessão has them. */
+function numberedReasons(
+  film: BillboardFilm,
+  billboard: Billboard,
+  named: (slugs: readonly string[]) => string[],
+): Pick<SessionCard, 'reasons'> {
+  if (!film.reasons) return {}
+  const { attendees, open } = billboard
+  const row = rowReason(film.reasons, attendees)
+  const seen = named(film.seen)
+  return {
+    reasons: {
+      ...(row && { row }),
+      sides: reasonSides(film.reasons, attendees, sessionSourceText, open),
+      notes: [
+        ...(seen.length > 0
+          ? [`${joinNames(seen)} ${seen.length === 1 ? 'já viu' : 'já viram'}`]
+          : []),
+        ...(film.withoutFact.length > 0
+          ? [withoutFactLine(named(film.withoutFact), billboard)]
+          : []),
+      ],
+    },
+  }
+}
+
+/** Each film's reasons for a Presente on her own phone. An app up to
+ * 1.2.0-beta.60 (1139) reads `reason` and `why` alone, and draws three dots
+ * by each `strength` of `why`: without it, three empty ones. `strength`
+ * goes, with `installedApp`, when no phone or TV has an app that old. */
+function evidenceOf(billboard: Billboard) {
+  const { attendees } = billboard
   const labels = new Map(attendees.map((p) => [p.slug, p.label]))
   const named = (slugs: readonly string[]) =>
     slugs.map((slug) => labels.get(slug) ?? slug)
-  const shared = sharedLines(films)
   const lineOf = (line: BillboardFilm['lines'][number]) => ({
     text: evidenceInStars(line.text),
     who: named(line.people),
-    strength: line.strength,
+    ...(line.strength && { strength: line.strength }),
     ...(line.source && { source: sessionSourceText(line.source) }),
     ...(line.against && { against: true as const }),
   })
   return (film: BillboardFilm): Reasons => {
-    const strongest = strongestLine(film.lines, shared)
+    const strongest = film.rowLine && film.lines[film.rowLine.list]
     return {
+      ...numberedReasons(film, billboard, named),
       ...(strongest && { reason: lineOf(strongest) }),
       why: {
         lines: film.lines.map(lineOf),

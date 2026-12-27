@@ -156,6 +156,38 @@ export const sameReason = (
 
 const genreAggregate = (text: string) => readLink(text)?.link === 'genre'
 
+/** The Evidência behind each Presente's reasons for the film, each line
+ * counting what its reason does: the Motivo is then the reason that counts
+ * most, and none that nobody reads (#3826). */
+export const linesBehind = (film: {
+  readonly evidence: Readonly<Record<string, ReadonlyArray<EvidenceJson>>>
+  readonly reasons: Readonly<
+    Record<
+      string,
+      ReadonlyArray<{
+        readonly against: boolean
+        readonly weight: number
+        readonly evidence: ReadonlyArray<number>
+      }>
+    >
+  >
+}): Readonly<Record<string, ReadonlyArray<Line>>> =>
+  Object.fromEntries(
+    Object.entries(film.reasons).map(([person, reasons]) => [
+      person,
+      reasons
+        .filter((reason) => !reason.against)
+        .flatMap((reason) =>
+          reason.evidence.flatMap((at) => {
+            const line = film.evidence[person]?.[at]
+            return line === undefined || line.contribution <= 0
+              ? []
+              : [{ ...line, contribution: reason.weight }]
+          }),
+        ),
+    ]),
+  )
+
 /** The film's Motivo from each Presente's Evidence (by slug, in the
  * Presentes' order, the strongest first), or null when no line for the
  * film reads as one. */

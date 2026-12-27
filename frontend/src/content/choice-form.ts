@@ -30,16 +30,7 @@ export const choiceBack = (
 }
 
 /** The elos the screen weighs, the engine's `[path.weight]` keys. */
-export const CHOICE_LINKS = [
-  'director',
-  'writer',
-  'cast',
-  'cinematography',
-  'producer',
-  'series',
-  'creator',
-  'genre',
-] as const
+export const CHOICE_LINKS = ['cast', 'series'] as const
 export type ChoiceLink = (typeof CHOICE_LINKS)[number]
 
 /** The Pessoa the post is for, when not the poster herself. */
@@ -57,7 +48,7 @@ export const VOTE_STEPS = [
 /** The multiples of the default an elo or a bonus takes. */
 export const WEIGHT_STEPS = [0, 0.5, 1, 1.5, 2] as const
 
-/** A field's name: `film-min_rating`, `link-director`, `bonus-era`. */
+/** A field's name: `film-min_rating`, `link-cast`, `bonus-era`. */
 export const minimumField = (
   kind: 'film' | 'show',
   key: 'min_rating' | 'min_votes',

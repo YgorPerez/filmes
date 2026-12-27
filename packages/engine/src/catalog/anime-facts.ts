@@ -2,13 +2,8 @@ import { Effect } from 'effect'
 import { factId } from '../compat/text.ts'
 import { Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import {
-  failureKind,
-  field,
-  getJson,
-  list,
-  Transport,
-} from '../sources/Source.ts'
+import { field, list } from '../sources/json.ts'
+import { failureKind, getJson, Transport } from '../sources/Source.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'

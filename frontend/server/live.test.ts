@@ -450,12 +450,13 @@ const panel = {
         { row: 0, label: 'Desligada', selected: true },
         {
           row: 1,
-          label: 'Português 1',
-          spoken: 'Português do Brasil 1',
+          label: 'Português',
+          spoken: 'Português',
+          versions: 7,
           note: 'combina com este arquivo',
           mark: { code: 'PT', flag: 'BR' },
         },
-        { row: 2, label: 'Outros idiomas (57)', opens: true },
+        { row: 2, label: 'Aparência', opens: true },
       ],
       credit: { text: 'Subtitles provided', url: 'https://example.test' },
     },
@@ -469,6 +470,19 @@ const panel = {
         step: 1,
         value: 8,
         said: '8%',
+      },
+    },
+    {
+      title: 'Aparência',
+      slider: {
+        row: 6,
+        name: 'Tamanho',
+        min: 500,
+        max: 2000,
+        step: 25,
+        value: 875,
+        parts: 10,
+        said: '87,5%',
       },
     },
     {
@@ -682,6 +696,16 @@ test('the phone hears what the TV loads, and that what plays waits for its file'
   expect(await phone.next('idle')).toEqual({
     type: 'idle',
     loading: { ...film, choices },
+  })
+  // A title of many languages (#3940) still has the way out.
+  const many = Array.from({ length: 14 }, (_, at) => `Idioma ${at + 1}`)
+  tv.say({
+    type: 'idle',
+    loading: { ...film, choices: [...many, 'Cancelar'] },
+  })
+  expect(await phone.next('idle')).toEqual({
+    type: 'idle',
+    loading: { ...film, choices: [...many.slice(0, 11), 'Cancelar'] },
   })
   phone.say({ type: 'choose', value: 'Cancelar', more: 1 })
   expect(await tv.next('choose')).toEqual({ type: 'choose', value: 'Cancelar' })

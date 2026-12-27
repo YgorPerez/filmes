@@ -1,6 +1,6 @@
 import { animeIdsOf, resolveOutsideEntries } from './anime-entries.ts'
 import { Environment } from '../runtime/EngineError.ts'
-import { field, list, jsonText } from '../sources/Source.ts'
+import { field, list, jsonText } from '../sources/json.ts'
 import { publicAnime } from '../sources/public-anime.ts'
 import { Effect } from 'effect'
 import { Sqlite } from '../sqlite/Sqlite.ts'

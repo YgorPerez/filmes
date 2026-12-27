@@ -66,6 +66,7 @@ import {
   tasteWeights,
   engineRecommendation,
   film,
+  loveHelena,
 } from './recommendation/support.ts'
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import {
@@ -908,6 +909,7 @@ describe('catalog filters', () => {
 
     test('Hoje é este carries its card’s (#482)', async () => {
       const fixture = useFixture()
+      await loveHelena(fixture)
       const session = await fixture.ok(
         recommendSession({ attendees: ['dono'] }),
       )
@@ -1102,7 +1104,13 @@ describe('catalog predictions', () => {
       await ok(engine.run(computePredictions({ person: 'bruno' })))
 
       const out = await ok(
-        engine.run(releases({ viewer: 'bruno', sort: 'predicted' })),
+        engine.run(
+          releases({
+            viewer: 'bruno',
+            sort: 'predicted',
+            kinds: { include: ['film'] },
+          }),
+        ),
       )
       const shelf = await ok(engine.run(shelves({ person: 'bruno' })))
 
@@ -1760,7 +1768,7 @@ describe('film page', () => {
     // (type 2) on 2027-02-18.
     const order = async (fixture: Fixture, sort?: 'popularity' | 'date') => {
       const out = await fixture.ok(
-        releases(sort === undefined ? {} : { sort }),
+        releases({ kinds: { include: ['film'] }, ...(sort && { sort }) }),
         RECORDED,
       )
       return out.items.map((item) => [item.tmdbId, item.date] as const)
@@ -1820,7 +1828,14 @@ describe('film page', () => {
         watchlistAdd({ person: 'bruno', film: 'tt9000601', addedBy: 'bruno' }),
       )
       const asked = (request: Parameters<typeof releases>[0]) =>
-        fixture.ok(releases({ viewer: 'bruno', ...request }), vars)
+        fixture.ok(
+          releases({
+            viewer: 'bruno',
+            kinds: { include: ['film'] },
+            ...request,
+          }),
+          vars,
+        )
 
       const seen = await asked({ seen: 'seen' })
       // Ventania has no IMDb id on TMDB and stays outside the Catálogo;
@@ -1839,11 +1854,12 @@ describe('film page', () => {
       // Guardiões joins the Catálogo with its ClassInd 12 (#2459); the
       // other films have no rating, which is out for a child (#1957), and
       // Ventania is outside the Catálogo.
-      expect(ids(await fixture.ok(releases({}), RECORDED))).toEqual([
+      const kinds = { include: ['film'] } as const
+      expect(ids(await fixture.ok(releases({ kinds }), RECORDED))).toEqual([
         64006, 64004, 64001, 64002, 64005,
       ])
       const allowed = async (maxAgeRating: '12' | '10') =>
-        ids(await fixture.ok(releases({ maxAgeRating }), RECORDED))
+        ids(await fixture.ok(releases({ maxAgeRating, kinds }), RECORDED))
       expect(await allowed('12')).toEqual([64006])
       expect(await allowed('10')).toEqual([])
       const refused = await fixture.run(

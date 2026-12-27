@@ -129,6 +129,7 @@ export default {
     write: fn(),
     submit: fn(),
     choose: fn(),
+    again: fn(),
     control: fn(),
     claim: fn(),
     watchHere: fn(),
@@ -262,7 +263,9 @@ export const Playing: Story = {
 }
 
 /** A drag seeks once, as she lets go, and never from beside the mark; the
- * arrows on the bar are its own. */
+ * arrows on the bar are its own. She lets go within the hold of 2 points and
+ * not at its edge, which a fraction of a pixel crosses at some widths: the
+ * edge is in seek-drag-golden.json. */
 export const Dragging: Story = {
   ...live,
   play: async ({ canvas, userEvent }) => {
@@ -279,8 +282,8 @@ export const Dragging: Story = {
     await userEvent.pointer([
       mouse('[MouseLeft>]', mark),
       mouse('', mark + 40),
-      mouse('', mark + 5),
-      mouse('[/MouseLeft]', mark + 5),
+      mouse('', mark + 1),
+      mouse('[/MouseLeft]', mark + 1),
     ])
     await expect(sent).not.toHaveBeenCalled()
     await userEvent.pointer([
@@ -288,7 +291,7 @@ export const Dragging: Story = {
       mouse('', mark + 40),
       mouse('', to),
     ])
-    await expect(canvas.getByText('52:30 (+27:10)')).toBeVisible()
+    await expect(canvas.getByText('52:30')).toBeVisible()
     await expect(sent).not.toHaveBeenCalled()
     await userEvent.pointer(mouse('[/MouseLeft]', to))
     await expect(sent.mock.calls).toEqual([
@@ -426,7 +429,7 @@ export const Voice: Story = {
   ...panels,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Voz' }))
-    await expect(await row('Inglês, 5.1')).toHaveFocus()
+    await expect(await row('Inglês (original), 5.1')).toHaveFocus()
     await userEvent.click(await row('Português, estéreo'))
     await waitFor(async () =>
       expect(await row('Português, estéreo')).toHaveAttribute(
@@ -441,19 +444,18 @@ export const Voice: Story = {
   },
 }
 
-/** Sixty subtitles: every one has its name, the other languages behind one
- * line, and a page goes back to the one under it. */
+/** Sixty subtitles: a line for each language, the versions behind its arrow,
+ * and a page goes back to the one under it. */
 export const Subtitles: Story = {
   ...panels,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Legenda' }))
-    await userEvent.click(await row(/^Mais em Português \(16\)/))
+    await userEvent.click(await row('Versões: Português'))
     await expect(await row('Português 20')).toBeInTheDocument()
     await userEvent.click(await row('Voltar a Legenda'))
-    await userEvent.click(await row(/^Outros idiomas \(4\)/))
-    await userEvent.click(await row(/^Inglês \(20\)/))
+    await userEvent.click(await row('Inglês'))
+    await userEvent.click(await row('Versões: Inglês'))
     await expect(await row('Inglês 20')).toBeInTheDocument()
-    await userEvent.click(await row('Voltar a Outros idiomas'))
     await userEvent.click(await row('Voltar a Legenda'))
     await expect(await row('Desligada')).toBeVisible()
   },
@@ -772,6 +774,32 @@ export const NextEpisode: Story = {
 
 export const FixedVolume: Story = {
   args: { screen: { ...app, volume: { ...volume, fixed: true } } },
+}
+
+/** The title did not open on the TV: the page says why, and sends it again
+ * (#4174). */
+export const Failed: Story = {
+  args: {
+    screen: { ...app, at: 'player' },
+    frame: {
+      type: 'idle',
+      failed: {
+        film: 'tt9000102',
+        why: 'O serviço de debrid está preparando o arquivo. Tente de novo em instantes.',
+      },
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByRole('alert')).toHaveTextContent(
+      'está preparando o arquivo',
+    )
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Tentar de novo' }),
+    )
+    await expect(args.again).toHaveBeenCalledWith(
+      expect.objectContaining({ film: 'tt9000102' }),
+    )
+  },
 }
 
 /** No TV in control: the open ones, and the code of another. */

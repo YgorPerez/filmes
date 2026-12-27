@@ -1432,6 +1432,8 @@ export function useApp() {
     from?: ShelfScreen['from'],
     /** The episode a show's page opens on, as `T2E5`. */
     lookupCode?: string,
+    /** The season it opens on, for one the Catálogo may not have yet. */
+    newSeason?: number,
   ) {
     void open(
       async () => {
@@ -1439,7 +1441,7 @@ export function useApp() {
         return {
           ...returnToShelf(shell),
           from,
-          film: linkedFilm(page, lookupCode),
+          film: { ...linkedFilm(page, lookupCode), newSeason },
         }
       },
       { shape: 'film' },
@@ -1461,7 +1463,8 @@ export function useApp() {
     }
     const asked = 'filters' in place ? place.filters : undefined
     const filters = place.page === 'explore' ? asked : undefined
-    if (!asked && placePath(place) === shownPath) return
+    const season = place.page === 'title' ? place.season : undefined
+    if (!asked && season === undefined && placePath(place) === shownPath) return
     if (place.page === 'downloads') return downloads()
     const shell = shelfShell
     // Início is where her launch lands anyway.
@@ -1485,7 +1488,7 @@ export function useApp() {
     }
     switch (place.page) {
       case 'title':
-        return openTitle(shell, place.id)
+        return openTitle(shell, place.id, undefined, undefined, season)
       case 'facet':
         interrupt()
         return setScreen(

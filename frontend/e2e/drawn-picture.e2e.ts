@@ -27,7 +27,7 @@ import {
   watchForGaps,
   openPlayerPanel,
 } from './playback-support'
-import { barPointer } from './playback-steps'
+import { barPointer, pickVersion } from './playback-steps'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 
 // A picture the browser cannot decode, which the page decodes itself: HEVC
@@ -501,13 +501,26 @@ test('the DTS, TrueHD and Dolby sounds of a disc play with an HDR picture (#3157
   await listen(video)
   await expectTone(page, GERMAN)
   await expectMoving(video)
-  for (const [name, tone] of [
-    [/^Inglês/, ENGLISH],
-    [/^Alemão\s*faixa 3/, COMMENTARY],
-  ] as const) {
+  const picks = [
+    [
+      async () => {
+        const audio = await audioGroup(page)
+        await audio.getByRole('radio', { name: /^Inglês/ }).click()
+      },
+      ENGLISH,
+    ],
+    [
+      async () => {
+        await audioGroup(page)
+        await pickVersion(page, 'Alemão', /faixa 3$/)
+      },
+      COMMENTARY,
+    ],
+  ] as const
+  for (const [pick, tone] of picks) {
     await pauseAt(video, 2, true)
     const before = await video.getAttribute('src')
-    await (await audioGroup(page)).getByRole('radio', { name }).click()
+    await pick()
     await expect(video).not.toHaveAttribute('src', before!)
     await page.keyboard.press('Escape')
     await expectPictureOf(video, 2)

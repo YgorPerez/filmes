@@ -21,16 +21,8 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
-import {
-  type Kind,
-  type Strength,
-  feedbackStrength,
-  SEEN_STRENGTH,
-  statedStrength,
-  type RatingScale,
-} from '../evidence/ruler.ts'
+import type { Kind } from '../evidence/ruler.ts'
 import { filmText, tenScaleText } from '../evidence/wording.ts'
-import { readRatingScale } from '../people/facts.ts'
 import { resolveAttendees } from '../recommendation/candidates.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import {
@@ -71,11 +63,8 @@ import {
 import { authorFor, isPartial } from './directory.ts'
 import { syncTraktFeedback, traktSent } from './history.ts'
 import { advanceHouseholds } from '../households/episodes.ts'
-import {
-  type EpisodeJson,
-  sendEpisodesToTrakt,
-  type EpisodesDue,
-} from '../episodes/actions.ts'
+import { type EpisodeJson } from '../episodes/actions.ts'
+import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
 // The Feedback (`sessao/feedback.py`, `comandos/feedback.py`): writes in the Session's file the chosen film and how
@@ -135,7 +124,6 @@ export interface FeedbackFact {
   readonly text: string
   readonly source: string
   readonly date: string
-  readonly strength: Strength
   readonly kind: Kind
   readonly factId: string
 }
@@ -466,14 +454,12 @@ const ownerFactLines = (
   front: YamlMapping,
   owners: ReadonlySet<string>,
   name: string,
-  today: string,
 ): FeedbackFact[] => [
   ...comments(id, front, owners).map((c): FeedbackFact => ({
     person: c.person,
     text: `disse "${c.text}" de ${name}`,
     source: c.source,
     date: c.date,
-    strength: statedStrength('stated', true, c.date, today),
     kind: 'stated',
     factId: c.factId,
   })),
@@ -482,34 +468,22 @@ const ownerFactLines = (
     text: 'já viu',
     source: v.source,
     date: v.date,
-    strength: SEEN_STRENGTH,
     kind: SEEN_KIND[v.kind],
     factId: v.factId,
   })),
 ]
 
-/** The Fatos written, as Evidence lines about the chosen film (`_fatos`).
- * A Nota is read on the Pessoa's scale, which already has it. */
+/** The Fatos written, as Evidence lines about the chosen film (`_fatos`). */
 const writtenFacts = (
-  db: Connection,
   id: string,
   front: YamlMapping,
   owners: ReadonlySet<string>,
   chosen: Film,
-  { today, show }: { readonly today: string; readonly show: boolean },
+  show: boolean,
 ) =>
   Effect.gen(function* () {
-    const { weights } = yield* Environment
     const name = filmText(chosen.title ?? chosen.id, chosen.year)
     const lines: FeedbackFact[] = []
-    const scales = new Map<string, RatingScale>()
-    const scaleOf = (person: string) =>
-      Effect.gen(function* () {
-        const scale =
-          scales.get(person) ?? (yield* readRatingScale(db, person, weights))
-        scales.set(person, scale)
-        return scale
-      })
     for (const r of yield* reactions(id, front))
       lines.push({
         person: r.person,
@@ -519,18 +493,11 @@ const writtenFacts = (
             : REPORT_TEXT[r.reaction ?? 'neutral'](name),
         source: r.source,
         date: r.date,
-        strength: feedbackStrength(
-          r.kind,
-          yield* scaleOf(r.person),
-          r.rating ?? 0,
-          r.date,
-          today,
-        ),
         kind: r.kind,
         factId: r.factId,
       })
     // A show's Já visto is its episodes' (#523).
-    const own = ownerFactLines(id, front, owners, name, today)
+    const own = ownerFactLines(id, front, owners, name)
     lines.push(...(show ? own.filter((l) => l.text !== 'já viu') : own))
     return lines
   })
@@ -816,10 +783,7 @@ const writeFeedback = (
       facts:
         chosen === null
           ? []
-          : yield* writtenFacts(db, id, front, owners, chosen, {
-              today,
-              show: show !== null,
-            }),
+          : yield* writtenFacts(id, front, owners, chosen, show !== null),
       withoutReaction:
         chosen === null ? [] : attendees.filter((p) => !withReaction.has(p)),
       ...(show !== null && { episodes: marked }),

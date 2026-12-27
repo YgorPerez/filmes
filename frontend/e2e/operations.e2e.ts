@@ -167,7 +167,7 @@ async function evaluationReport(
   await expect(
     evaluation.getByRole('heading', { name: 'Relatório de 20 nov 2026' }),
   ).toBeVisible()
-  await evaluation.getByText('Calibração da Força').click()
+  await evaluation.getByText('Offline', { exact: true }).click()
   await expect(evaluation.getByText(/Recall@50/).first()).toBeVisible()
   await snap(page, info, 'operacoes-avaliacao')
   await expect(page.locator('html')).toHaveAttribute('data-evaluation', 'open')

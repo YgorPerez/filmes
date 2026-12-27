@@ -16,6 +16,7 @@ import {
   JUSTWATCH_ATTRIBUTION,
 } from '../sources/Source.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
+import { GUARDIAN_NAME } from '../sources/Guardian.ts'
 import { TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 
 // The critics' score (#282): Rotten Tomatoes and Metacritic, from the OMDb answer of a film in the first
@@ -165,6 +166,7 @@ export type CreditSource =
   | 'SkipTheFiller'
   | 'AniBridge'
   | 'Fribb/anime-lists'
+  | 'The Guardian'
 
 /** A source on the credits page: its name, where it lives, and the notice
  * its terms ask for, or `null` when they ask for none. */
@@ -330,6 +332,14 @@ export const CREDITS: ReadonlyArray<Credit> = [
     notice:
       'Contém dados do Fribb/anime-lists, sob a Open Database License (ODbL) ' +
       '(https://opendatacommons.org/licenses/odbl/1-0/)',
+  },
+  // The Open Platform's terms (#3850) ask for the copyright notice, the
+  // byline, the link and the logo, which stand beside the headlines.
+  {
+    source: GUARDIAN_NAME,
+    url: 'https://www.theguardian.com',
+    notice:
+      'Powered by The Guardian. © Guardian News & Media Limited or its affiliated companies. All rights reserved.',
   },
 ]
 

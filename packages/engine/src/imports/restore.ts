@@ -398,6 +398,7 @@ const NOT_SOCIAL = new Set([
   'part-ratings',
   'diary',
   'lists',
+  'release-notices',
   ...HOUSEHOLDS,
   ...DEVICES,
 ])

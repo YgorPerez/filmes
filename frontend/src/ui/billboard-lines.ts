@@ -128,11 +128,6 @@ export const BILLBOARD = {
         .join(', ') || 'mesma lista'
     }.`,
   redoneWhy: 'por quê',
-  /** The Força key, behind its "?" (#272). */
-  legend: 'O que querem dizer os pontos',
-  legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
-  againstLegend: (kind: TitleKind = 'film') =>
-    `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
   /** The lines of a film's sheet by elo (#1591): "Elenco · 2". */
   elo: {
     director: 'Direção',
@@ -153,7 +148,6 @@ export const BILLBOARD = {
   more: (n: number) => `Mais ${plural(n, 'motivo', 'motivos')}`,
   empty: (kind: TitleKind = 'film') =>
     `${NOUN[kind].none} passou nas Restrições. Abra outra Sessão com menos limites.`,
-  strength: { strong: 'forte', moderate: 'moderada', weak: 'fraca' },
   /** Who an Evidência or a Nota prevista is about, in the Cartaz's names (#277): "Você e Iara", "Iara e você". */
   names: (people: readonly { label: string; owner: boolean }[]) =>
     listed(

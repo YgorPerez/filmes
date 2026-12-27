@@ -142,7 +142,7 @@ type FilmHeaderProps = {
 /** The poster and the words; what follows runs under both on a phone, and
  * beside the poster on a wide page. */
 const GRID =
-  'grid grid-cols-[7.5rem_minmax(0,1fr)] content-start items-start gap-4 @min-[35rem]/head:grid-cols-[11.25rem_minmax(0,1fr)] @min-[58rem]/head:grid-cols-[14rem_minmax(0,1fr)] @min-[58rem]/head:gap-x-8 @min-[58rem]/head:*:max-w-136'
+  'grid grid-cols-[7.5rem_minmax(0,1fr)] content-start items-start gap-4 @min-[35rem]/head:grid-cols-[11.25rem_minmax(0,1fr)] @min-[58rem]/head:grid-cols-[14rem_minmax(0,1fr)] @min-[58rem]/head:gap-x-8 @min-[58rem]/head:*:max-w-136 @min-[75rem]/head:not-has-[[data-playing]]:grid-cols-[14rem_minmax(0,1fr)_22rem]'
 
 /** Under a phone's art; on a wide page, over it. */
 const UNDER_ART =
@@ -154,7 +154,7 @@ const NO_ART = 'pt-3 @min-[58rem]/head:pt-10'
 /** Beside the poster; once a player opens in it, a row of its own, from
  * margin to margin. */
 const REST =
-  'col-span-2 flex min-w-0 flex-col gap-group @min-[58rem]/head:col-span-1 @min-[58rem]/head:col-start-2 @min-[58rem]/head:has-[[data-playing]]:col-span-2 @min-[58rem]/head:has-[[data-playing]]:col-start-1 @min-[58rem]/head:has-[[data-playing]]:row-start-3 @min-[58rem]/head:has-[[data-playing]]:max-w-none'
+  'col-span-2 flex min-w-0 flex-col gap-group @min-[58rem]/head:col-span-1 @min-[58rem]/head:col-start-2 @min-[75rem]/head:not-has-[[data-playing]]:col-start-3 @min-[58rem]/head:has-[[data-playing]]:col-span-2 @min-[58rem]/head:has-[[data-playing]]:col-start-1 @min-[58rem]/head:has-[[data-playing]]:row-start-3 @min-[58rem]/head:has-[[data-playing]]:max-w-none'
 
 export function FilmHeader({
   film,
@@ -172,9 +172,6 @@ export function FilmHeader({
     <header
       className={cx(
         '@container/head relative isolate font-ui text-fg',
-        // The player at the top of an upright phone (#3654) is fixed to the
-        // screen, not to a container, and over what scrolls under it.
-        'has-[[data-stuck]]:z-10 has-[[data-stuck]]:[container-type:normal]',
         bleed && '-mx-4 px-4',
       )}
     >
@@ -351,73 +348,12 @@ function RowBody({
 }
 
 // One line of Evidência (#990): why the app thinks what it thinks of a
-// film. The Força is the app's reading, so its three dots are the aisle
-// light (The Two Lights Rule), filled one to three, and the screen reader
-// hears it in words ("Força forte"). A line that weighs against the film
-// says so in words, "pesa contra" after its text (`AgainstMark`, one form
-// on every screen, #1348), and its dots and text go grey (#1086): three
-// amber dots read as strong in favour, whatever the words said. Its
-// source, smaller, under it, named as one ("Fonte: Wikidata"). `EvidenceKey` reads the dots once,
-// above the lines (#1034). A film's title in the line is in italics, apart
-// from the scores around it (#1088). `StrengthMark` is the same dots alone,
-// the one Força mark of the app: the Cartaz's lines and its key, and the
-// Declarados and Relatos of a Pessoa's page draw it too (#1216).
-
-export type EvidenceStrength = 'strong' | 'moderate' | 'weak'
-
-/** A Declarado's Força can also be a guess: no dot filled. */
-type MarkStrength = EvidenceStrength | 'guess'
-
-const LEVEL: Record<MarkStrength, number> = {
-  strong: 3,
-  moderate: 2,
-  weak: 1,
-  guess: 0,
-}
-
-const WORD: Record<MarkStrength, string> = {
-  strong: 'forte',
-  moderate: 'moderada',
-  weak: 'fraca',
-  guess: 'palpite',
-}
-
-/** The Força in three dots, filled one to three (none for a guess), with
- * "Força forte" for the screen reader; `hidden` when a word beside it says
- * the Força already. */
-export function StrengthMark({
-  strength,
-  hidden = false,
-  against = false,
-}: {
-  strength: MarkStrength
-  /** The key's: its word beside it says the Força already. */
-  hidden?: boolean
-  /** Grey, not the aisle light: the Força of a line against the film. */
-  against?: boolean
-}) {
-  const filled = LEVEL[strength]
-  return (
-    <span
-      {...(hidden
-        ? { 'aria-hidden': true }
-        : { role: 'img', 'aria-label': `Força ${WORD[strength]}` })}
-      data-level={filled}
-      className="inline-flex gap-1"
-    >
-      {[1, 2, 3].map((dot) => (
-        <span
-          key={dot}
-          className={cx(
-            'size-2 rounded-full border-(length:--border-width-stroke)',
-            against ? 'border-fg-2' : 'border-mark-ink',
-            dot <= filled && (against ? 'bg-fg-2' : 'bg-mark-ink'),
-          )}
-        />
-      ))}
-    </span>
-  )
-}
+// film. A line that weighs against the film says so in words, "pesa contra"
+// after its text (`AgainstMark`, one form on every screen, #1348), and its
+// text goes grey (#1086). Its source, smaller, under it, named as one
+// ("Fonte: Wikidata"). A film's title in the line is in italics, apart from
+// the scores around it (#1088). Its numbers say how much it counts: no
+// line of any screen is graded (#3829).
 
 /** Where a film's title starts in the engine's wording: after a Nota
  * ("deu 4,5 estrelas a"), a share's base ("deram 4 estrelas ou mais a"), a stated love
@@ -425,13 +361,17 @@ export function StrengthMark({
  * A", #1348), or the film before it in that list. It ends before its
  * year. */
 const FILM_TITLE =
-  /(?<=estrelas? a |estrelas? ou mais a |\bamam? |\bodeiam? |nota alta: |entre eles |\(\d{4}\), |\(\d{4}\) e |parecido com )(.+?)(?= \(\d{4}\))/gu
+  /(?<=(?:estrelas?|deu [\d,]+|8) (?:ou mais )?a |\bamam? |\bodeiam? |nota alta: |entre eles |\(\d{4}\), |\(\d{4}\) e |parecido com )(.+?)(?= \(\d{4}\))/gu
 
 /** An Evidência line as the screens say it: its Notas in stars (#2966), and
  * each film's title in italics (#1088), since "deu 4 estrelas a 50% (2011)"
  * read "50%" as a score. */
-export function EvidenceText({ text: written }: { text: string }) {
-  const text = evidenceInStars(written)
+export function EvidenceText({ text }: { text: string }) {
+  return <TitlesInItalics text={evidenceInStars(text)} />
+}
+
+/** The line as it is written, each film's title in italics. */
+export function TitlesInItalics({ text }: { text: string }) {
   const parts: ReactNode[] = []
   let at = 0
   for (const match of text.matchAll(FILM_TITLE)) {
@@ -462,12 +402,11 @@ export function AgainstMark() {
 export interface EvidenceDetail {
   readonly text: string
   readonly source: string | null
-  readonly strength: EvidenceStrength
 }
 
 /** "ver de onde vem" (#1535): under a line that groups the Evidências of
  * one elo ("com Maria Bello, de Gente Grande e Os Suspeitos"), each of
- * them in its own words, with its Força and Fonte. Closed until asked:
+ * them in its own words, with its Fonte. Closed until asked:
  * the line says the reason once. `sourceText` says a Fonte as the screen
  * does. */
 /** A Fonte as it is. */
@@ -489,19 +428,14 @@ export function EvidenceDetails({
         {details.map((detail) => (
           <li
             key={`${detail.text}:${detail.source ?? ''}`}
-            className="grid grid-cols-[2rem_1fr] gap-2"
+            className="text-pretty"
           >
-            <span className="flex h-lh items-center">
-              <StrengthMark strength={detail.strength} />
-            </span>
-            <span className="min-w-0 text-pretty">
-              <EvidenceText text={detail.text} />
-              {detail.source && (
-                <span className="block">
-                  Fonte: {sourceText(detail.source) ?? detail.source}
-                </span>
-              )}
-            </span>
+            <EvidenceText text={detail.text} />
+            {detail.source && (
+              <span className="block">
+                Fonte: {sourceText(detail.source) ?? detail.source}
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -510,14 +444,12 @@ export function EvidenceDetails({
 }
 
 export function EvidenceLine({
-  strength,
   against = false,
   source,
   details,
   sourceText,
   children,
 }: {
-  strength: EvidenceStrength
   /** It weighs against the film. */
   against?: boolean
   /** Where the Fato came from ("Letterboxd do Bruno"). */
@@ -532,51 +464,30 @@ export function EvidenceLine({
     <li
       data-against={against || undefined}
       className={cx(
-        'grid grid-cols-[2.25rem_1fr] gap-2 font-ui text-body-m',
+        'font-ui text-body-m text-pretty',
         against ? 'text-fg-2' : 'text-fg',
       )}
     >
-      <span className="flex h-lh items-center">
-        <StrengthMark strength={strength} against={against} />
-      </span>
-      <span className="min-w-0 text-pretty">
-        {typeof children === 'string' ? (
-          <EvidenceText text={children} />
-        ) : (
-          children
-        )}
-        {against && (
-          <>
-            {' '}
-            <AgainstMark />
-          </>
-        )}
-        {source && (
-          <span className="block text-caption text-fg-2">Fonte: {source}</span>
-        )}
-        {details && details.length > 0 && (
-          <EvidenceDetails
-            details={details}
-            {...(sourceText && { sourceText })}
-          />
-        )}
-      </span>
+      {typeof children === 'string' ? (
+        <EvidenceText text={children} />
+      ) : (
+        children
+      )}
+      {against && (
+        <>
+          {' '}
+          <AgainstMark />
+        </>
+      )}
+      {source && (
+        <span className="block text-caption text-fg-2">Fonte: {source}</span>
+      )}
+      {details && details.length > 0 && (
+        <EvidenceDetails
+          details={details}
+          {...(sourceText && { sourceText })}
+        />
+      )}
     </li>
-  )
-}
-
-/** What the dots say, once, above the lines: "Força ●●● forte ●●○
- * moderada ●○○ fraca". */
-export function EvidenceKey() {
-  return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-ui text-caption text-fg-2">
-      <span>Força:</span>
-      {(['strong', 'moderate', 'weak'] as const).map((strength) => (
-        <span key={strength} className="inline-flex items-center gap-1.5">
-          <StrengthMark strength={strength} hidden />
-          {WORD[strength]}
-        </span>
-      ))}
-    </p>
   )
 }

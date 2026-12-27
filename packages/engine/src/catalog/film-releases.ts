@@ -3,6 +3,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import {
   brCinemaDate,
+  brDigitalDate,
   RELEASE_TYPES,
   Tmdb,
   TMDB_ATTRIBUTION,
@@ -139,15 +140,11 @@ export const filmReleases = ({
             (yield* tmdb.extras(film))?.releases ??
             [],
         )
-    const digital = releases
-      .filter(({ country, type }) => country === 'BR' && type === 4)
-      .map(({ date }) => date)
-      .toSorted()
     return {
       film,
       brazil: {
         cinema: brCinemaDate(releases),
-        digital: digital[0] ?? null,
+        digital: brDigitalDate(releases),
       },
       elsewhere: elsewhereOf(releases),
       attributions: releases.length > 0 ? [TMDB_ATTRIBUTION] : [],

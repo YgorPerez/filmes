@@ -26,9 +26,12 @@ import { FilmReleases } from './film-releases'
 import { FilmOtherTitles } from './film-other-titles'
 import { FilmVideos } from './film-videos'
 import { FilmSocial, FriendsWatched } from './film-social'
+import { OutsideReviews } from './outside-reviews'
+import { TitleNews } from './title-news'
+import { TitleWriteups } from './title-writeups'
 
 // Sobre, on a title's page (#2975): the synopsis, why it suits each person (hers, and in a Session each Presente's,
-// `people`), Onde assistir, the friends who watched it, the prizes and the critics, the films and the Listas it goes
+// `people`), Onde assistir, the friends who watched it, the Finder's Resenhas (#3832), the ones from Trakt (#3833), the Notícias (#3850), the prizes and the critics, the films and the Listas it goes
 // with, the Ficha and the title elsewhere. A phone reads it in this order. From a 56rem column (the page from 900px,
 // never a sheet, #1360) it is two: what she reads at the left, the facts at the right. A visitor has no reasons, so the
 // left goes on until the Ficha.
@@ -37,6 +40,13 @@ const COLUMNS =
   'flex flex-col gap-section @min-[56rem]:grid @min-[56rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[56rem]:items-start @min-[56rem]:gap-x-12'
 
 const COLUMN = 'flex min-w-0 flex-col gap-section'
+
+/** The title's and its people's, which a translation keeps as written. */
+const namesOf = ({ title, originalTitle, directors, cast }: FilmPage) => [
+  title,
+  ...(originalTitle ? [originalTitle] : []),
+  ...[...directors, ...cast].map(({ name }) => name),
+]
 
 export function FilmAboutTab({
   page,
@@ -94,6 +104,17 @@ export function FilmAboutTab({
           </ol>
         </section>
       )}
+      {view?.writeups && (
+        <TitleWriteups key={view.id} id={view.id} writeups={view.writeups} />
+      )}
+      {view?.outside && (
+        <OutsideReviews
+          key={`fora-${view.id}`}
+          id={view.id}
+          names={namesOf(page)}
+        />
+      )}
+      {view?.news && <TitleNews key={`news-${view.id}`} id={view.id} />}
       <FilmCollectionsAndReviews page={page} related={view?.about.related} />
       {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
     </>

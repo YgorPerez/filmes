@@ -1,5 +1,9 @@
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvTitle } from '@filmes/finder/live'
+import type {
+  AskedLanguage,
+  OfferedLanguage,
+} from '@filmes/finder/ask-language'
 import type { PlayerReport } from '@filmes/finder/receiver'
 import { chooseSubtitle, type ExternalSubtitle } from '@filmes/finder/subtitles'
 import { type Listing, titleSources } from './converted-sources'
@@ -23,10 +27,13 @@ import { wait } from './wait'
 
 type Now =
   /** `tried`: the files that did not open. */
-  | { at: 'loading'; tried: number }
+  | { at: 'loading'; tried: number; camera?: true; preparing?: true }
+  /** Whether another language than hers plays (#3940). */
+  | { at: 'ask'; asks: AskedLanguage }
   /** The browser waits for a key of the TV to start. */
   | { at: 'sound' }
-  | { at: 'playing' }
+  /** `camera`: it was recorded in a cinema. */
+  | { at: 'playing'; camera?: true }
   /** `seconds` until it goes by itself. */
   | { at: 'next'; episode: Episode; seconds?: number }
 export type View = { name?: string } & Now
@@ -61,6 +68,10 @@ const SAVES_MS = 60_000
 /** How long after a jump the place is where she wants it. */
 const SETTLES_MS = 1500
 const AGAIN_MS = [0, 2000, 5000]
+/** The debrid has nothing ready: how often it is asked again, and until when
+ * (#4174). */
+const PREPARING_MS = 10_000
+const PREPARING_TIMES = 12
 const LAST_AGAIN_MS = [5000, 15_000, 60_000]
 
 const CONTEXT = { device: 'tv', network: 'unknown' }
@@ -96,6 +107,8 @@ export class Viewing {
   #view: View = { at: 'loading', tried: 0 }
   #place: Place | undefined
   #files: Sources | undefined
+  /** What she took in this title when it had none of her languages. */
+  #accepted: OfferedLanguage | undefined
   #found: Found | undefined
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   #listed: ExternalSubtitle[] = []
@@ -273,6 +286,10 @@ export class Viewing {
   }
   #request(capabilities: object) {
     const { person, playbackProfile: tastes } = this.#given.profile
+    const { preferredAudioLanguage: first, audioLanguages = [] } = tastes
+    const code = this.#accepted?.code
+    // Any other plays: no list, and hers goes behind.
+    const any = this.#accepted !== undefined && !code
     return {
       ...this.#who,
       ...this.#named(),
@@ -282,8 +299,13 @@ export class Viewing {
       ...(this.#title.episodeId === undefined
         ? { title: true }
         : { successor: true }),
-      audio: tastes.preferredAudioLanguage,
+      audio: code || first,
       fallback: tastes.fallbackAudioLanguage,
+      acceptedAudio:
+        tastes.onlyAudioLanguages && !any
+          ? (code ? [code] : []).concat(audioLanguages)
+          : undefined,
+      avoidAudio: any ? first : undefined,
       maxResolution: tastes.maxResolution,
       pickedQuality: false,
       play: playId(),
@@ -297,9 +319,17 @@ export class Viewing {
     this.#found = undefined
     for (let tried = 0; ; tried++) {
       this.#show({ at: 'loading', tried })
-      const next = await this.#files!.next()
-      if (mine !== this.#turn) return
-      if ('error' in next) return this.#given.over(next)
+      const next = await this.#ready(tried, mine)
+      if (!next || mine !== this.#turn) return
+      if ('error' in next) {
+        const { asks } = next
+        if (!asks) return this.#given.over(next)
+        // The language she takes goes on from here.
+        this.#title = { ...this.#title, position }
+        return this.#show({ at: 'ask', asks })
+      }
+      const { camera } = next.detail
+      if (camera) this.#show({ at: 'loading', tried, camera })
       const asked = Date.now()
       const reason = await this.#given.player.open(
         next.url,
@@ -318,10 +348,34 @@ export class Viewing {
       console.warn('TV page: a file did not open', reason)
     }
   }
+  /** Her answer, by the words of the button. */
+  choose = (label: string) => {
+    const view = this.#view
+    if (view.at !== 'ask') return
+    this.#accepted = view.asks.languages.find((each) => each.label === label)
+    void this.#open()
+  }
+  /** The next file, waited for while the debrid prepares it; none when
+   * something else is on by then. */
+  async #ready(tried: number, mine: number) {
+    for (let asked = 0; ; asked++) {
+      const next = await this.#files!.next()
+      if (mine !== this.#turn) return undefined
+      const waits = 'error' in next && next.error === 'preparing'
+      if (!waits || asked >= PREPARING_TIMES) return next
+      this.#show({ at: 'loading', tried, preparing: true })
+      await wait(PREPARING_MS)
+      if (mine !== this.#turn) return undefined
+    }
+  }
   async #begin() {
     const mine = this.#turn
     const sounds = await this.#given.player.play()
-    if (mine === this.#turn) this.#show({ at: sounds ? 'playing' : 'sound' })
+    if (mine !== this.#turn) return
+    const camera = this.#found?.detail.camera
+    this.#show(
+      sounds ? { at: 'playing', ...(camera && { camera }) } : { at: 'sound' },
+    )
   }
 
   #heard(event: PlayerEvent) {
@@ -382,6 +436,7 @@ export class Viewing {
       episode: number!,
     }
     if (this.#called) this.#called = { title: this.#called.title, code }
+    this.#accepted = undefined
     this.#view = { at: 'loading', tried: 0 }
     this.#given.advanced(this.#title)
     return this.#open()
@@ -389,7 +444,7 @@ export class Viewing {
 
   play = () => {
     if (this.#view.at === 'next') this.next()
-    else if (this.#view.at !== 'loading') void this.#begin()
+    else if (this.#found) void this.#begin()
   }
   pause = () => {
     if (this.#view.at !== 'playing') return
@@ -454,6 +509,8 @@ export class Viewing {
   report(): PlayerReport {
     const view = this.#view
     if (view.at === 'loading') return 'loading'
+    if (view.at === 'ask')
+      return { choices: view.asks.languages.map(({ label }) => label) }
     return {
       ...this.now(),
       hasNext: this.#next() !== undefined,

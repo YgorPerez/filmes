@@ -65,6 +65,8 @@ export type TvRemoteViewProps = Pick<
   submit: () => void
   /** Presses a button of the TV's loading screen (#3999), by its words. */
   choose: (words: string) => void
+  /** Sends the title that did not open once more (#4174). */
+  again: (title: TvTitle) => void
   /** Takes one of the open TVs. */
   control: (id: string) => void
   /** Spends the code of a TV's Conectar celular. */
@@ -459,13 +461,28 @@ function Keys({
 
 type Face = ReturnType<typeof useRemoteFace>
 
+/** The title that did not open there, and why. */
+function Failed({
+  failed,
+  again,
+}: Pick<Face, 'failed'> & Pick<TvRemoteViewProps, 'again'>) {
+  if (!failed) return null
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <Alert>{failed.why}</Alert>
+      <Button onClick={() => again(failed)}>Tentar de novo</Button>
+    </div>
+  )
+}
+
 /** What the TV takes now besides the keys: its field, and what it plays. */
 function Now({
   tv,
-  now: { note, field, playing, loading, waiting, idle, face },
+  now: { note, field, playing, loading, failed, waiting, idle, face },
   write,
   submit,
   choose,
+  again,
   ...props
 }: TvRemoteViewProps & {
   tv: NonNullable<TvRemoteViewProps['tv']>
@@ -506,6 +523,7 @@ function Now({
           </RemoteLoading>
         </Faces>
       )}
+      <Failed failed={failed} again={again} />
       {idle && (
         <p className="text-pretty text-fg-2">
           Use as setas para andar pela TV. Quando ela estiver num campo de

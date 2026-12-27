@@ -227,5 +227,13 @@ describe('engine', () => {
 
       expect(seen).toEqual({ account: null })
     })
+
+    it('runs the profile a paired device has open as hers alone', async () => {
+      const engine = asSessionLink(echo)
+
+      expect(
+        (await engine.run(readPeople, { borrowed: 'bruno' })).output,
+      ).toEqual({ borrowed: 'bruno' })
+    })
   })
 })

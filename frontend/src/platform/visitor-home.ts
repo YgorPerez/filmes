@@ -4,6 +4,7 @@ import {
   type Engine,
   filmDetails,
   genreInPortuguese,
+  openingShows,
   type Outcome,
   releases,
 } from '@filmes/engine'
@@ -19,7 +20,7 @@ type RowFilm = TitleCard
 
 /** A row, as Hoje draws a shelf (`ShelfView`). */
 type Row = {
-  readonly key: 'cinema' | 'genre'
+  readonly key: 'cinema' | 'openings' | 'genre'
   readonly title: string
   readonly slug: string
   readonly href: string
@@ -73,7 +74,9 @@ const valueOf =
 
 /** A row before its cards: its films, in order, with what the row read of
  * each (`CardSource`). */
-type RowIds = Omit<Row, 'films'> & { readonly films: readonly CardSource[] }
+type RowIds = Omit<Row, 'films'> & {
+  readonly films: readonly (CardSource & { readonly newSeason?: number })[]
+}
 
 const yearOf = (date: string) => Number(date.slice(0, 4)) || null
 
@@ -106,6 +109,30 @@ async function cinemaRow(engine: Engine, log: Log): Promise<RowIds | null> {
     href: releasesHref({ onde: 'cinema' }),
     total: films.length,
     films: films.slice(0, ROW_PAGE),
+  }
+}
+
+/** Estreias de séries (#4087): the shows and the new seasons that open now or
+ * soon, the ones everyone gets; null when the engine refused. */
+async function openingsRow(engine: Engine, log: Log): Promise<RowIds | null> {
+  const shows = valueOf(log)(await engine.run(openingShows()))
+  if (shows === null) return null
+  return {
+    key: 'openings',
+    title: 'Estreias de séries',
+    slug: 'estreias',
+    href: releasesHref({ tipo: 'serie' }),
+    total: shows.length,
+    films: shows.slice(0, ROW_PAGE).map((show) => ({
+      id: show.filmId,
+      newSeason: show.season,
+      known: {
+        kind: 'show',
+        title: show.title,
+        year: show.season === undefined ? yearOf(show.date) : null,
+        imdbRating: null,
+      },
+    })),
   }
 }
 
@@ -157,9 +184,11 @@ async function heroOf(
   rows: readonly Row[],
   readArt: ReadArt,
 ): Promise<VisitorHero | null> {
-  // Nos cinemas may be missing: the genres keep their places after it.
-  const ordered =
-    rows[0]?.key === 'cinema' ? rows : [{ films: [] as RowFilm[] }, ...rows]
+  // Nos cinemas may be missing: the genres keep their places after it. The
+  // shows that open give no art.
+  const genres = rows.filter((row) => row.key === 'genre')
+  const cinema = rows.find((row) => row.key === 'cinema')
+  const ordered = [{ films: cinema?.films ?? [] }, ...genres]
   const films = HERO_CANDIDATES.flatMap(
     (count, place) => ordered[place]?.films.slice(0, count) ?? [],
   )
@@ -184,6 +213,7 @@ export async function visitorHome(
 ): Promise<VisitorHomeData> {
   const listed = await Promise.all([
     cinemaRow(engine, log),
+    openingsRow(engine, log),
     ...VISITOR_GENRES.map((genre) => genreRow(engine, log, genre)),
   ])
   const titles = [
@@ -199,7 +229,11 @@ export async function visitorHome(
       (row): Row | null =>
         row && {
           ...row,
-          films: row.films.flatMap(({ id }) => cardOf.get(id) ?? []),
+          films: row.films.flatMap(({ id, newSeason }) => {
+            const card = cardOf.get(id)
+            if (!card) return []
+            return [newSeason === undefined ? card : { ...card, newSeason }]
+          }),
         },
     )
     .filter((row): row is Row => row !== null && row.films.length > 0)

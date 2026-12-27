@@ -9,6 +9,7 @@ import {
 import type { LetterboxdRow } from './backups.ts'
 import {
   attempt,
+  listedDays,
   withLatestWatchlist,
   type ExportRows,
   storedImports,
@@ -374,7 +375,10 @@ export interface CsvMappedRow {
   readonly year: number | null
   /** As the file has it, on its scale. */
   readonly rating: number | null
+  /** The import's day when the row has none. */
   readonly date: string
+  /** Whether the row has no day of its own. */
+  readonly undated: boolean
 }
 
 const usage = (message: string) => engineError('invalid_usage', message)
@@ -518,6 +522,7 @@ const mappedRow = (
         ? null
         : ratingOf(rating, mapping.scale, where),
     date: date === '' ? document.importedOn : dateOf(date, where),
+    undated: date === '',
   }
 }
 
@@ -634,12 +639,46 @@ export const newestByName = (
       documents.findLastIndex((other) => other.name === document.name) === i,
   )
 
+/** The film as a row names it. */
+const filmKey = ({ imdb, title, year }: CsvMappedRow) =>
+  imdb ?? JSON.stringify([title, year])
+
+/** The document's rows, each undated one of a Watchlist with the day its film
+ * went on the list, by the earlier imports of the same file name. */
+const rowsSince = (
+  document: CsvDocument,
+  documents: readonly CsvDocument[],
+): CsvMappedRow[] => {
+  const rows = readCsvDocument(document)
+  if (document.mapping.kind !== 'watchlist' || !rows.some((r) => r.undated))
+    return rows
+  const listed = listedDays(
+    documents
+      .filter(
+        ({ name, mapping }) =>
+          name === document.name && mapping.kind === 'watchlist',
+      )
+      .map((one) => ({
+        day: one.importedOn,
+        entries: new Map(
+          readCsvDocument(one).map((row) => [
+            filmKey(row),
+            row.undated ? null : row.date,
+          ]),
+        ),
+      })),
+  )
+  return rows.map((row) =>
+    row.undated ? { ...row, date: listed.get(filmKey(row)) ?? row.date } : row,
+  )
+}
+
 /** Every row of her documents in the Letterboxd import's shape. */
 export const csvLetterboxdRows = (
   documents: readonly CsvDocument[],
 ): LetterboxdRow[] =>
   newestByName(documents).flatMap((document) =>
-    readCsvDocument(document).map((row) => letterboxdRowOf(row, document)),
+    rowsSince(document, documents).map((row) => letterboxdRowOf(row, document)),
   )
 
 // The rows of an IMDb Watchlist CSV (#643): the list's Export, the same shape as "Your Ratings" with `Created` the

@@ -50,7 +50,7 @@ const ok = (body: unknown): Answer => ({ status: 200, body })
 function tv(
   given: {
     casa?: Partial<Casa>
-    tastes?: Partial<typeof tastes>
+    tastes?: Partial<Profile['playbackProfile']>
     site?: Record<string, (body: Body) => Answer | Promise<Answer>>
     opens?: (url: string) => string | undefined
     sound?: () => boolean
@@ -762,6 +762,162 @@ test('a TV that refuses the sound waits for OK', async () => {
   expect(on.shown().view?.at).toBe('playing')
 })
 
+const HERS = {
+  audioLanguages: ['de', 'it'],
+  onlyAudioLanguages: true,
+  preferredAudioLanguage: 'de',
+}
+/** English and Hindi files alone, for whoever accepts them. */
+const foreign = {
+  resolver: ({ acceptedAudio, episode: number }: Body) =>
+    (acceptedAudio as string[]).includes('en')
+      ? ok({
+          url: `english-${String(number)}`,
+          next: 1,
+          fileId: 'a',
+          audio: ['en'],
+          nextEpisode: number === 1 ? second : undefined,
+        })
+      : {
+          status: 404,
+          body: {
+            error: 'no_source',
+            asks: {
+              message: 'Quer assistir em outro idioma?',
+              languages: [
+                { code: 'hi', label: 'Hindi' },
+                { code: 'en', label: 'Inglês (original)' },
+              ],
+            },
+          },
+        },
+}
+
+test('with "Só estes" another language plays only once she says so, on the TV or on the phone, and the next episode asks again (#3940)', async () => {
+  const set = await playing({ site: foreign, tastes: HERS }, episode)
+  const { on, video, of, last, settle, hears, player } = set
+  expect(video.url).toBe('')
+  expect(on.shown()).toMatchObject({
+    view: { at: 'ask', asks: { message: 'Quer assistir em outro idioma?' } },
+    buttons: [
+      { label: 'Hindi' },
+      { label: 'Inglês (original)' },
+      { label: 'Cancelar' },
+    ],
+  })
+  expect(last('idle')?.loading?.choices).toEqual([
+    'Hindi',
+    'Inglês (original)',
+    'Cancelar',
+  ])
+  expect(of('resolver')[0]).toMatchObject({ acceptedAudio: ['de', 'it'] })
+  on.key('playpause')
+  on.key('right')
+  on.key('ok')
+  await settle()
+  expect(video).toMatchObject({ url: 'english-1', position: 120_000 })
+  expect(of('resolver').at(-1)).toMatchObject({
+    acceptedAudio: ['en', 'de', 'it'],
+  })
+  player.heard('ended')
+  await vi.advanceTimersByTimeAsync(11_000)
+  expect(on.shown().view?.at).toBe('ask')
+  await hears({ type: 'choose', value: 'Russo' })
+  expect(on.shown().view?.at).toBe('ask')
+  await hears({ type: 'choose', value: 'Inglês (original)' })
+  expect(video.url).toBe('english-2')
+})
+
+test('with "Só estes" a file of several languages plays only converted, in hers, and a tried file is not asked for again', async () => {
+  const files = [
+    { url: 'dual', next: 5, fileId: 'a', audio: ['hi', 'de'] },
+    { url: 'italian', next: 2, fileId: 'b', audio: ['it'] },
+  ]
+  const { video, of } = await playing({
+    tastes: HERS,
+    site: {
+      resolver: ({ failedFiles }) =>
+        ok(files[(failedFiles as string[]).length]!),
+    },
+  })
+  expect(video.url).toBe('italian')
+  expect(of('resolver').at(-1)).toMatchObject({ failedFiles: ['a'] })
+})
+
+const question = {
+  message: 'Quer assistir em outro idioma?',
+  languages: [{ code: 'en', label: 'Inglês' }],
+}
+
+test('with "Só estes" it asks also when the debrid blocked all of hers (#3940)', async () => {
+  const { on } = await playing({
+    tastes: HERS,
+    site: {
+      resolver: () => ({
+        status: 451,
+        body: { error: 'file_restricted', asks: question },
+      }),
+    },
+  })
+  expect(on.shown()).toMatchObject({ view: { at: 'ask', asks: question } })
+})
+
+test('with "Só estes" it asks once it stops trying hers, and says why without it (#3940)', async () => {
+  const site = {
+    resolver: ({ failedFiles, from, askOnly }: Body) => {
+      if (askOnly)
+        return { status: 404, body: { error: 'no_source', asks: question } }
+      const at = (failedFiles as string[] | undefined)?.length ?? Number(from)
+      return ok({
+        url: `file-${at}`,
+        next: at + 1,
+        fileId: `f${at}`,
+        audio: ['de'],
+      })
+    },
+  }
+  const opens = () => 'media_error'
+  const { on, of } = await playing({ tastes: HERS, site, opens })
+  expect(on.shown()).toMatchObject({ view: { at: 'ask', asks: question } })
+  const asked = of('resolver')
+  expect(asked).toHaveLength(9)
+  expect(asked.at(-1)).toMatchObject({ askOnly: true })
+  expect(asked.at(-1)!.failedFiles).toHaveLength(8)
+
+  const any = await playing({ site, opens })
+  expect(any.of('resolver')).toHaveLength(8)
+  expect(any.on.shown().failure).toMatch(/^Tentamos 8 fontes/)
+})
+
+test('with "Só estes" it asks once the converter gives nothing (#3940)', async () => {
+  const { on, of } = await playing({
+    tastes: HERS,
+    site: {
+      resolver: ({ failedFiles, askOnly }) => {
+        if (askOnly)
+          return { status: 404, body: { error: 'no_source', asks: question } }
+        const at = (failedFiles as string[]).length
+        return ok({
+          url: `file-${at}`,
+          next: at + 1,
+          fileId: `f${at}`,
+          download: `D${at}`,
+          remux: true,
+          audio: ['de'],
+        })
+      },
+      conversao: () => ({ status: 502, body: null }),
+    },
+  })
+  expect(of('conversao')).toHaveLength(3)
+  expect(on.shown()).toMatchObject({ view: { at: 'ask', asks: question } })
+})
+
+test('without "Só estes" the server is told of no limit', async () => {
+  const { of } = await playing()
+  expect(of('resolver')[0]?.acceptedAudio).toBeUndefined()
+})
+
 test('the subtitle follows the profile: none for a film heard in its language', async () => {
   const subtitles = [
     { id: 'a', url: '/api/legendas/en.vtt', language: 'en', match: 'hash' },
@@ -797,4 +953,49 @@ test.each([
 ])('the keys of %s', (_, keys) => {
   for (const [meant, keyCode] of Object.entries(keys))
     expect(tvKey({ key: 'Unidentified', keyCode })).toBe(meant)
+})
+
+/** A debrid that has nothing ready until it was asked `times` times. */
+const preparing = (times: number) => {
+  let asked = 0
+  return () =>
+    (asked += 1) > times
+      ? ok({ url: 'file', next: 1 })
+      : { status: 409, body: { error: 'preparing' } }
+}
+
+test('a file the debrid is preparing is waited for, and then plays (#4174)', async () => {
+  const { on, video, of } = await playing({ site: { resolver: preparing(3) } })
+  expect(on.shown().view).toMatchObject({ at: 'loading', preparing: true })
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(of('resolver').map(({ from }) => from)).toEqual([0, 0, 0, 0])
+  expect(video).toMatchObject({ url: 'file', playing: true })
+})
+
+test('one never ready is given up on after two minutes, and Back stops the wait (#4174)', async () => {
+  const { on, of } = await playing({ site: { resolver: preparing(Infinity) } })
+  await vi.advanceTimersByTimeAsync(119_000)
+  expect(on.shown().failure).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(on.shown().failure).toMatch(/preparando o arquivo/)
+
+  const left = await playing({ site: { resolver: preparing(Infinity) } })
+  left.on.key('back')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(left.of('resolver')).toHaveLength(1)
+  expect(of('resolver')).toHaveLength(13)
+})
+
+test('a recording from a cinema says that it is one (#4173)', async () => {
+  const { on } = await playing({
+    site: {
+      resolver: () =>
+        ok({
+          url: 'file',
+          next: 1,
+          sourceDetails: [{ next: 1, camera: true }],
+        }),
+    },
+  })
+  expect(on.shown().view).toMatchObject({ at: 'playing', camera: true })
 })

@@ -1,5 +1,6 @@
 import type {
   ClaimRefusal,
+  FailedTitle,
   LoadingTitle,
   PhoneFrame,
   PhoneReply,
@@ -210,7 +211,7 @@ export function remoteLink(
     receive(
       frame:
         | Exclude<RemoteFrame, { type: 'idle' | 'closed' }>
-        | { type: 'idle'; loading?: LoadingTitle }
+        | { type: 'idle'; loading?: LoadingTitle; failed?: FailedTitle }
         | PhoneReply
         | ({ type: 'closed' } & Ending),
     ) {

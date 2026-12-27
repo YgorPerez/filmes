@@ -1,6 +1,11 @@
 // The wait after many wrong PINs on a profile (#3675), as the site and the
 // app say it.
-import { PROFILE_MENU, type ProfileRefusal } from './profile-menu-words.ts'
+import {
+  PIN_UNSURE,
+  PIN_WRONG,
+  PROFILE_MENU,
+  type ProfileRefusal,
+} from './profile-menu-words.ts'
 
 /** The seconds in an address or in the device's answer, or nothing. */
 export function waitSeconds(value: unknown): number | undefined {
@@ -42,11 +47,11 @@ export const changeRefusal = (
  * `pin`, it was wrong; `wait`, the seconds until another. An app from before
  * #3671, no answer and the Downloads with no connection say neither. */
 export function pinRefusal(error: unknown): string {
-  if (!(error instanceof Object && 'code' in error)) return PROFILE_MENU.unsure
-  if (error.code === 'pin') return PROFILE_MENU.errors.pin
+  if (!(error instanceof Object && 'code' in error)) return PIN_UNSURE
+  if (error.code === 'pin') return PIN_WRONG
   const seconds =
     error.code === 'wait' && 'message' in error
       ? waitSeconds(error.message)
       : undefined
-  return seconds === undefined ? PROFILE_MENU.unsure : pinWaitWords(seconds)
+  return seconds === undefined ? PIN_UNSURE : pinWaitWords(seconds)
 }

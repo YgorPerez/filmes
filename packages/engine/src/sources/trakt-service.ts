@@ -7,8 +7,8 @@ import {
   type ServiceRead,
   type ServiceTitle,
 } from './connected-service.ts'
+import { field } from './json.ts'
 import {
-  field,
   readTraktLists,
   SourceFailure,
   TRAKT_PAGE,

@@ -11,6 +11,7 @@ test('a Destaque of its own keeps only its filters, and anything else is the Gal
   })
   expect(releases).toEqual({
     destaque: 'lancamentos',
+    tipo: 'serie',
     onde: 'cinema',
     ordem: 'data',
   })

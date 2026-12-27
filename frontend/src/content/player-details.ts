@@ -5,20 +5,10 @@ import { evidenceInStars } from '@filmes/engine/star-wording'
 // web builds it on the film page; the Android player gets it in the resolver's answer (#2057).
 
 type Viewer = NonNullable<FilmPage['viewer']>
-type ViewerLine = Viewer['lines'][number]
 
-/** Weak, moderate, strong: the higher, the stronger. */
-const rank = (line: ViewerLine) =>
-  ['weak', 'moderate', 'strong'].indexOf(line.strength)
-
-/** Her strongest Evidência for the film, the first of the ficha's lines of
- * that Força (#2052), in stars; none that weighs against it. */
-export function strongestLine({ lines }: Viewer) {
-  let best: ViewerLine | undefined
-  for (const line of lines)
-    if (!line.against && (!best || rank(line) > rank(best))) best = line
-  return best ? evidenceInStars(best.text) : null
-}
+/** Her line for the film (#2052), in stars. */
+export const topLine = ({ topLine: line }: Viewer) =>
+  line && evidenceInStars(line)
 
 /** Her Nota, else her Nota prevista (#2050). */
 export function scoreOf({ rating, predicted }: Viewer) {
@@ -45,6 +35,6 @@ export function playerFilm(page: FilmPage) {
     // Detalhes names the first five.
     cast: named(page.cast.slice(0, 5)),
     score: viewer ? scoreOf(viewer) : null,
-    evidence: viewer ? strongestLine(viewer) : null,
+    evidence: viewer ? topLine(viewer) : null,
   }
 }

@@ -73,7 +73,7 @@ import {
 import { loadMainCountries } from '../catalog/main-country.ts'
 import { ENTITY_LINKS } from '../catalog/search.ts'
 import { DataStore } from '../data/DataStore.ts'
-import { keepAddedFilms } from '../catalog/additions.ts'
+import { keepAddedTitles } from '../catalog/additions.ts'
 import { indexEntryNames } from '../catalog/tmdb-choices.ts'
 import type { Run } from '../runtime/Run.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
@@ -209,9 +209,9 @@ const realCatalog: Step = {
     }),
 }
 
-const addedFilms: Step = {
+const addedTitles: Step = {
   name: '21_filmes_acrescentados',
-  load: keepAddedFilms,
+  load: keepAddedTitles,
 }
 
 // `21_series_de_filmes`: drops the series edges that point at lists, not at film series, when the catalog says
@@ -726,7 +726,7 @@ const STEPS: ReadonlyArray<Step> = [
   modelTags,
   subgenres,
   csvTables,
-  addedFilms,
+  addedTitles,
   filmSeries,
   releaseYear,
   tmdbTitles,

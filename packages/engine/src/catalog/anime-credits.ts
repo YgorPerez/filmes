@@ -1,11 +1,9 @@
 import { Effect, Redacted } from 'effect'
 import { Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
+import { field, jsonText, list } from '../sources/json.ts'
 import {
   failureKind,
-  field,
-  jsonText,
-  list,
   postJson,
   SourceFailure,
   Transport,

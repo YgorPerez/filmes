@@ -104,17 +104,20 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         val captions = view.subtitleView ?: return
         val look = appearance
         val placement = placement()
-        val size = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale
+        val size = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale / 100
         if (styled) {
             captions.setApplyEmbeddedStyles(false)
             captions.setFractionalTextSize(minOf(size, placement.largest ?: size))
-            captions.setStyle(look.captionStyle(view.context.token(look.colorToken), view.context.token(R.color.finder_subtitle_edge)))
+            captions.setStyle(look.captionStyle())
         }
         captions.setBottomPaddingFraction(placement.bottomFraction)
         cues?.again()
     }
 
     internal fun placement() = appearance.placement(captionRoom.takeUnless { sample })
+
+    /** [cues] where the look puts them, with its outline. */
+    internal fun dress(cues: List<Cue>) = placement().place(cues).let { if (styled) appearance.outlined(it) else it }
 
     fun restore(position: Int, playing: Boolean = playWhenReady) {
         positionMs = position.toLong()
@@ -368,7 +371,7 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
         val current = playback()
         val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
         val visible = current?.overlay?.visible(cues) ?: cues
-        val placed = current?.placement()?.place(visible) ?: visible
+        val placed = current?.dress(visible) ?: visible
         output.onCues(CueGroup(placed, last.presentationTimeUs))
     }
 
@@ -461,11 +464,11 @@ internal fun Tracks.available(type: Int) = groups.filter { it.type == type }.fla
     (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
 }
 
-/** Every audio track says its language, and none is [code]: the listing was wrong, or only guessed (#3245). */
-internal fun Tracks.lackAudio(code: String): Boolean {
+/** Every audio track says its language, and none is one of [codes]: the listing was wrong, or only guessed (#3245). */
+internal fun Tracks.lackAudio(codes: List<String>): Boolean {
     val said = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
         .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).language.orEmpty() } }
-    return said.isNotEmpty() && said.none { it in NO_LANGUAGE || language(it) == language(code) }
+    return said.isNotEmpty() && said.none { it in NO_LANGUAGE || codes.any { code -> language(it) == language(code) } }
 }
 private val NO_LANGUAGE = setOf("", "und", "mul", "mis", "zxx")
 
@@ -492,8 +495,7 @@ private fun List<Track>.match(choice: Format?): Track? {
 }
 
 fun FinderPlaybackPlan.audioIndex(tracks: List<String>, original: List<String> = emptyList()): Int? {
-    val first = if (audioLanguage == "original") original else listOf(audioLanguage)
-    for (choice in first + listOfNotNull(secondaryAudioLanguage)) {
+    for (choice in lists.audioOrder(original)) {
         val exact = tracks.indexOfFirst { it.equals(choice, ignoreCase = true) }
         if (exact >= 0) return exact
         tracks.indices.firstOrNull { language(tracks[it]) == language(choice) }?.let { return it }

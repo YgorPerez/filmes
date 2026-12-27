@@ -207,21 +207,21 @@ export const audioProfileInput = input(
     animeAudio: 'audio-animes',
     preferredAudioLanguage: 'audio-preferido',
     fallbackAudioLanguage: 'audio-alternativo',
+    onlyAudioLanguages: 'audio-so-estes',
+    onlySubtitleLanguages: 'legenda-so-estes',
     subtitleLanguage: 'legenda-idioma',
     autoplay: 'reproducao-automatica',
     autoSkip: 'pular-aberturas',
     hideSpoilers: 'ocultar-spoilers',
     maxResolution: 'qualidade',
     subtitlesOnlyWhenAudioDiffers: 'legenda-audio-diferente',
-    subtitleSize: 'legenda-tamanho',
-    subtitleStyle: 'legenda-estilo',
     subtitleAutosync: 'legenda-sincronizar',
-    subtitleEdge: 'legenda-borda',
-    subtitleBackground: 'legenda-fundo',
-    subtitleFont: 'legenda-fonte',
-    subtitlePosition: 'legenda-posicao',
+    look: 'legenda-aparencia',
   },
-  { subtitleFallbacks: 'legenda-outros-idiomas' },
+  {
+    audioLanguages: 'audio-idiomas',
+    subtitleFallbacks: 'legenda-outros-idiomas',
+  },
 )
 export type AudioProfileInput = ReturnType<typeof audioProfileInput.read>
 

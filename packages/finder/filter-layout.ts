@@ -115,7 +115,14 @@ export const EXPLORE_FILTERS: FilterLayout = {
 
 /** Lançamentos: only its own filters, in the same order. */
 export const RELEASE_FILTERS: FilterLayout = {
-  lines: ['visto', 'genero', 'prevista', 'onde', WATCHLIST_PARAM.include],
+  lines: [
+    KIND_PARAM.include,
+    'visto',
+    'genero',
+    'prevista',
+    'onde',
+    WATCHLIST_PARAM.include,
+  ],
   rows: [],
 }
 

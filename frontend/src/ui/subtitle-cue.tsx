@@ -41,13 +41,14 @@ const THREE_ROWS = '4.14em - 16px'
 
 /** Where the lines sit: near the bottom, a little higher or at the top,
  * never under the controls, and no higher than three rows fit in the film
- * (#3551). A still, with its one line, has no `room` to keep to. */
+ * (#3551). A still has no `room` to keep to: its one line, broken in two at
+ * the largest size, stays inside it. */
 function placement(position: string, room?: CueRoom): CSSProperties {
   const gap = 8
   if (!room)
     return position === 'top'
       ? { top: '6%' }
-      : { bottom: `${subtitleHeight(position)}%` }
+      : { bottom: `min(${subtitleHeight(position)}%, 100% - 2.8em)` }
   const { top = 0, bottom = 0 } = room.film ?? {}
   const inFilm = (edge: number, part: number) =>
     `${edge}px + (100% - ${top + bottom}px) * ${part / 100}`

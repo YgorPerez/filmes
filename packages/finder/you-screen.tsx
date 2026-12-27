@@ -290,6 +290,7 @@ export const PersonalPage = memo(function PersonalPage({
   const reads =
     person === undefined ? account : accountOf(person, verifiedPerson)
   const own = reads === account
+  const route = screen.kind === 'friends' ? screen.route : undefined
   return (
     <PersonalArea
       initial={screen.kind === 'you' ? screen.initial : undefined}
@@ -298,9 +299,12 @@ export const PersonalPage = memo(function PersonalPage({
           ? screen.initial
             ? 'Você'
             : 'Ajustes'
-          : undefined
+          : route && screen.back?.kind === 'shelf'
+            ? screen.back.film?.title
+            : undefined
       }
-      key={`${screen.kind}:${own ? '' : person}`}
+      key={`${screen.kind}:${own ? '' : person}:${JSON.stringify(route)}`}
+      route={route}
       opened={!own}
       friendsOnly={screen.kind === 'friends'}
       visit={screen.kind === 'friends' ? screen.visit : undefined}

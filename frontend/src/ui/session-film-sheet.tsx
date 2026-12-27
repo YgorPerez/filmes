@@ -15,7 +15,9 @@ import { ContentNotesSection } from './film-details'
 import { scrollSheetTo } from './ds/sheet-behaviour'
 import { cx } from './ds/cx'
 import { Predicted, EloGroups, BillboardEvidence } from './film-evidence'
-import { EvidenceKey } from './ds/film-header'
+import { personReasons } from '@filmes/finder/session-view'
+import { sessionSourceText } from './account-labels'
+import { TitleReasons } from './title-reasons'
 
 // The film's sheet opened from a Session (#1534): the whole film page, the same `FilmView` as `/filme/<id>` and the
 // Galeria's sheet, never weaker than it. Over it, right under the head, the night's actions (`actions`: the swipe's
@@ -331,8 +333,9 @@ function PresentesSection({
   )
 }
 
-/** One Presente's part: her Nota prevista, then each line of hers, the
- * strongest first, as the Session gave them, grouped by elo (#1591). */
+/** One Presente's part: her Nota prevista, then her reasons with their
+ * numbers (#3826); in a Session from before them, each line of hers, the
+ * strongest first, grouped by elo (#1591). */
 function PersonFacts({
   film,
   person,
@@ -351,6 +354,12 @@ function PersonFacts({
     (p) => p.person === person.slug,
   )
   const without = sheet?.withoutFact.includes(person.slug) ?? false
+  const reasons = sheet?.reasons && (
+    <TitleReasons
+      sections={personReasons(sheet.reasons, person, sessionSourceText)}
+      heading="h3"
+    />
+  )
   // Her own name before each line says nothing in her own tab.
   const unnamed = new Map<string, BillboardPerson>()
   if (lines.length === 0 && ratings.length === 0 && !without)
@@ -358,9 +367,9 @@ function PersonFacts({
   return (
     <>
       <Predicted ratings={ratings} people={[person]} film={film} />
-      {lines.length > 0 && <EvidenceKey />}
+      {reasons}
       <EloGroups
-        lines={lines}
+        lines={reasons ? [] : lines}
         label={SESSION_SHEET.why}
         render={(line) => (
           <BillboardEvidence

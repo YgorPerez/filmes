@@ -28,11 +28,14 @@ import {
   noChoices,
   titleClient,
   WHOLE_CREW_PAGE,
+  WRITTEN,
+  writtenReader,
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
 import { TitleSections } from './title-sections'
+import type { WriteupsReader } from './title-writeups'
 import { TvAction } from './tv-action'
 import { TvBar } from './tv-bar'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
@@ -100,6 +103,7 @@ function Filme({
   reads = client,
   openWeb = press,
   similar: similarOf = {},
+  reader = writtenReader(television ? undefined : press),
 }: {
   television: boolean
   tvOpen?: boolean
@@ -107,6 +111,7 @@ function Filme({
   reads?: typeof client
   openWeb?: (path: string) => void
   similar?: { filters?: Filters; failed?: boolean }
+  reader?: WriteupsReader
 }) {
   const similarList = useStorySimilar({ television, ...similarOf })
   const { width } = useViewport()
@@ -142,6 +147,7 @@ function Filme({
         similarList={similarList}
         openWeb={openWeb}
         explore={press}
+        reader={reader}
         room={pageRoom(pageWidth(width, television), television, 'film')}
         synopsis={film.synopsis}
       >
@@ -205,6 +211,49 @@ const sections = async ({ canvas }: Play) => {
   await canvas.findByText('Onde assistir')
 }
 
+/** The Finder's Resenhas (#3832), under Onde assistir; with none, no
+ * section, as on the pages below. */
+const WRITTEN_PAGE = {
+  ...FILM_PAGE,
+  outside: true,
+  writeups: {
+    total: WRITTEN.length,
+    canReact: true,
+    items: WRITTEN.slice(0, 3),
+  },
+}
+const written = titleClient(WRITTEN_PAGE)
+const writeups = async (play: Play) => {
+  await sections(play)
+  const heading = await play.canvas.findByText('Resenhas')
+  await play.canvas.findByText('Ver todas as 6')
+  heading.scrollIntoView()
+}
+
+/** Notícias (#3850), after the Resenhas and the ones from Trakt (#3833):
+ * closed, then the headlines under the warning. */
+const reported = titleClient({ ...WRITTEN_PAGE, news: true })
+const follows = (before: Node, after: Node) =>
+  before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
+const news = async (play: Play) => {
+  await sections(play)
+  const order = await Promise.all(
+    ['Resenhas', 'Resenhas do Trakt', 'Notícias'].map((title) =>
+      play.canvas.findByText(title),
+    ),
+  )
+  if (order.some((section, i) => i && !follows(order[i - 1]!, section)))
+    throw new Error('Out of order')
+  await play.userEvent.click(button('Notícias'))
+  await play.canvas.findByText('The Sand Lighthouse review – a slow burn')
+  play.canvas.getByLabelText('Powered by The Guardian')
+  button('Notícias').scrollIntoView()
+}
+const nothingNew = {
+  ...reported,
+  titleNews: async () => [],
+}
+
 /** A button by its name; the ⋯'s are in a Modal, outside the canvas. */
 function button(words: string) {
   const found = [
@@ -230,6 +279,29 @@ export const Phone = {
   ...phone,
   render: () => <Filme television={false} />,
   play: firstScreen,
+}
+
+export const PhoneResenhas = {
+  ...phone,
+  render: () => <Filme television={false} reads={written} />,
+  play: writeups,
+}
+
+export const PhoneNoticias = {
+  ...phone,
+  render: () => <Filme television={false} reads={reported} />,
+  play: news,
+}
+
+/** The Guardian had nothing, or did not answer. */
+export const PhoneNoticiasNenhuma = {
+  ...phone,
+  render: () => <Filme television={false} reads={nothingNew} />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.userEvent.click(button('Notícias'))
+    await play.canvas.findByText('Nenhuma notícia para mostrar agora.')
+  },
 }
 
 const isRated = (rated: boolean) => () => {
@@ -310,6 +382,8 @@ export const PhoneElenco = {
     await play.userEvent.click(play.canvas.getByRole('tab', { name: 'Elenco' }))
     await play.canvas.findByText('Marina Duarte')
     await settles(atTop)
+    if (play.canvas.queryByText('Resenhas'))
+      throw new Error('Nobody wrote of it')
     if (play.canvas.queryByText('Onde assistir')?.offsetParent)
       throw new Error('Sobre still shows under Elenco')
   },
@@ -790,6 +864,23 @@ export const TV = {
       throw new Error('The TV lists the videos')
     // It fits: Sobre does not say it again.
     await shownIn(FILM.synopsis!, [true])
+  },
+}
+
+export const TVResenhas = {
+  ...tv,
+  render: () => <Filme television reads={written} />,
+  play: writeups,
+}
+
+/** The server offers the Notícias to any profile; the TV leaves them out. */
+export const TVNoticias = {
+  ...tv,
+  render: () => <Filme television reads={reported} />,
+  play: async (play: Play) => {
+    await sections(play)
+    if (play.canvas.queryByText('Notícias'))
+      throw new Error('The TV has Notícias')
   },
 }
 

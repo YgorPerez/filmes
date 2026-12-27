@@ -2,6 +2,7 @@ import { reportFailure } from './failure-report.ts'
 import type { Episode, finderClient, Profile } from './client'
 import type { Film } from './screens'
 import { HOUSEHOLD_LINK_PATH } from './app-links.ts'
+import { withAudioFirst } from './language-lists.ts'
 import type { TvTitle } from './live.ts'
 
 /** A title to open; `handoff`, a Continuar no app (#2571), only names the
@@ -392,7 +393,7 @@ export async function continuedViewing<
       ...viewing,
       playbackProfile: {
         ...profile,
-        ...(audio && { preferredAudioLanguage: audio }),
+        ...(audio && withAudioFirst(profile, audio)),
         ...(subtitles !== null && { subtitleLanguage: subtitles }),
       },
       resume: { position, paused, subtitlesOff: subtitles === null },

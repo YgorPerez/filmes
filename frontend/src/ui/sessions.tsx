@@ -65,10 +65,9 @@ import {
   Billboard,
   BillboardRequest,
   Dropped,
-  LegendKey,
   ChosenReactions,
 } from './billboard'
-import { BILLBOARD, titleKind, type TitleKind } from './billboard-lines'
+import { BILLBOARD } from './billboard-lines'
 import { forgetMarks, openStorage, panelWords } from './billboard-marks'
 import { usePageBody } from './page-pending'
 import { PAGE_TITLE } from './ds/page-title'
@@ -673,13 +672,12 @@ function SessionMenu(props: MenuProps) {
   )
 }
 
-/** The ⋯'s rows: the actions, the key of the Forças and, last past a rule in danger's red, Excluir (#934). */
+/** The ⋯'s rows: the actions and, last past a rule in danger's red, Excluir (#934). */
 function MenuRows(props: MenuProps) {
   const { page } = props
   return (
     <div className="flex flex-col">
       <HeadActions {...props} />
-      {page.billboard && <LegendRow kind={titleKind(page.billboard)} />}
       {page.deletion && (
         <div className="mt-1.5 border-t border-line pt-1.5">
           <SessionDelete
@@ -768,23 +766,6 @@ function PanelRow({
         </AppLink>
       )}
     </li>
-  )
-}
-
-/** "O que querem dizer os pontos" in the ⋯ menu (#1509): a row that opens the key in place, under it. */
-function LegendRow({ kind }: { kind: TitleKind }) {
-  return (
-    <details className="group/key">
-      <summary
-        className={`${MENU_ROW} list-none [&::-webkit-details-marker]:hidden`}
-      >
-        <InlineIcon name="info" />
-        {BILLBOARD.legend}
-      </summary>
-      <div className="px-2 pb-2">
-        <LegendKey kind={kind} />
-      </div>
-    </details>
   )
 }
 
@@ -1590,7 +1571,6 @@ function SessionBillboard({
         editPath={editPath}
         // The way in is in the page's head, beside Pessoas (#1453).
         redoSaid={redoSaid}
-        legend={false}
         justSent={justSent}
         since={since}
         // Under the last film, only who still owes Votos (#1533).

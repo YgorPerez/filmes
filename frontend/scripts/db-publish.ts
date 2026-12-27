@@ -35,20 +35,12 @@
 // for. `--dry-run` prints the plan and touches nothing.
 //
 // What each step does on the VPS is the plan (`deploy-plan.ts`), followed as
-// `vps.ts` follows it; here lives only the check of the local file and the
-// command line.
+// `vps.ts` follows it; here lives only the command line.
 //
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
 
-import {
-  closeSync,
-  mkdtempSync,
-  openSync,
-  readSync,
-  rmSync,
-  statSync,
-} from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -61,6 +53,7 @@ import {
   headOf,
   spawnRunner,
 } from './db-build.ts'
+import { checkDatabase } from './database-file.ts'
 import { keyFile } from './ssh-key.ts'
 import {
   type Step,
@@ -78,49 +71,11 @@ import {
   targetFrom,
 } from './vps.ts'
 
-/** The first 16 bytes of every SQLite database file. */
-const HEADER = 'SQLite format 3\0'
-
 /** The default version name: the UTC time of the publish,
  * `20261124-153000`. */
 function versionAt(date: Date) {
   const iso = date.toISOString()
   return `${iso.slice(0, 10).replaceAll('-', '')}-${iso.slice(11, 19).replaceAll(':', '')}`
-}
-
-const sizeOf = (path: string) => {
-  try {
-    return statSync(path).size
-  } catch {
-    return 0
-  }
-}
-
-/** The local file's size, after checking it is a whole SQLite database: a
- * `-wal` or `-journal` beside it holds pages the file alone does not. */
-function checkDatabase(file: string) {
-  let stat
-  try {
-    stat = statSync(file)
-  } catch {
-    throw new Error(`${file} does not exist.`)
-  }
-  if (!stat.isFile()) throw new Error(`${file} is not a file.`)
-  const header = Buffer.alloc(HEADER.length)
-  const fd = openSync(file, 'r')
-  try {
-    readSync(fd, header, 0, HEADER.length, 0)
-  } finally {
-    closeSync(fd)
-  }
-  if (header.toString('latin1') !== HEADER)
-    throw new Error(`${file} is not a SQLite database.`)
-  for (const companion of ['-wal', '-journal'])
-    if (sizeOf(`${file}${companion}`) > 0)
-      throw new Error(
-        `${file}${companion} has pages the database does not: close whatever has it open, then publish.`,
-      )
-  return stat.size
 }
 
 /** The plan, as `--dry-run` prints it: each step's name, what it sends and

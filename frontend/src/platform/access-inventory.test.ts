@@ -274,6 +274,12 @@ const WAYS = {
     'readPublicStatsTitles',
     'readPublicStatsEntries',
     'readPublicYearInReviewPage',
+    // content/title-news.ts
+    'readTitleNews',
+    // content/title-writeups.ts
+    'readTitleWriteups',
+    // content/outside-reviews.ts
+    'readOutsideReviews',
     // content/to-watch.ts
     'readToWatch',
     // Routes of their own

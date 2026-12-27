@@ -62,6 +62,7 @@ import {
   tasteWeights,
   weightsWith,
   expectRanking,
+  linkedFilms,
 } from './support.ts'
 import { RECORDINGS } from '../sources/support.ts'
 import { Effect } from 'effect'
@@ -392,7 +393,7 @@ describe('header', () => {
 
   describe('IMDb links and genres', () => {
     test('a film with no IMDb genre has an empty list', async () => {
-      expect(film(defaultHeader(), 'Noite de Estreia').genres).toEqual([])
+      expect(film(defaultHeader(), 'A Casa das Marés').genres).toEqual([])
     })
   })
 
@@ -413,14 +414,38 @@ describe('header', () => {
       expect(
         out.films.every((f) => f.originalTitle === null && f.synopsis === null),
       ).toBe(true)
-      expect(film(out, 'As Horas Lentas').title).toBe('As Horas Lentas')
+      expect(film(out, 'A Casa das Marés').title).toBe('A Casa das Marés')
     })
   })
 
   const all = (fixture: Fixture, vars: Vars = {}) =>
     engineRecommendation(fixture, { attendees: ['dono'], count: 50 }, vars)
 
-  const defaultEvidence = suiteFixture((fixture) => all(fixture))
+  const LIGHTHOUSE = ['Q9382302', 'Série do Farol'] as const
+
+  /** Three films Bruno rated high, and As Horas Lentas, in one series. */
+  const lighthouse = (fixture: Fixture) =>
+    linkedFilms(fixture, 'serie', LIGHTHOUSE, [
+      'tt9000101',
+      'tt9000102',
+      'tt9000103',
+      'tt9000104',
+    ])
+
+  const seriesEvidence = suiteFixture(async (fixture) => {
+    await lighthouse(fixture)
+    return all(fixture)
+  })
+
+  /** Two films he rated high, and Noite de Estreia. */
+  const seriesOfTwo = suiteFixture(async (fixture) => {
+    await linkedFilms(fixture, 'serie', LIGHTHOUSE, [
+      'tt9000201',
+      'tt9000202',
+      'tt9000203',
+    ])
+    return all(fixture)
+  })
 
   const ofKind = (f: RecommendedFilm, kind: string) =>
     (f.evidence['bruno'] ?? []).filter((e) => e.kind === kind)
@@ -432,20 +457,20 @@ describe('header', () => {
   }
 
   describe('recommend for the Dono alone', () => {
-    test('three high Notas on the same director give strong Evidence', async () => {
-      const e = metadata(defaultEvidence(), 'As Horas Lentas')
+    test('three high Notas on the same series give strong Evidence', async () => {
+      const e = metadata(seriesEvidence(), 'As Horas Lentas')
 
       expect(e?.strength).toBe('strong')
-      expect(e?.text).toContain('Helena Prado')
+      expect(e?.text).toContain('Série do Farol')
       expect(e?.source).toBe('Wikidata')
       expect(e?.factId).toBeTruthy()
     })
 
     test('two high Notas give moderate, one gives weak', async () => {
-      const out = defaultEvidence()
-
-      expect(metadata(out, 'Noite de Estreia')?.strength).toBe('moderate')
-      expect(metadata(out, 'Vento Norte')?.strength).toBe('weak')
+      expect(metadata(seriesOfTwo(), 'Noite de Estreia')?.strength).toBe(
+        'moderate',
+      )
+      expect(metadata(seriesOfTwo(), 'Fronteira II')?.strength).toBe('weak')
     })
 
     test('an unknown Presente is an error', async () => {
@@ -474,10 +499,11 @@ describe('header', () => {
 
     test('the aggregated metadata counts only his high Notas', async () => {
       const fixture = useFixture()
+      await lighthouse(fixture)
       const e = metadata(await all(fixture, own(fixture)), 'As Horas Lentas')
 
       expect([e?.text, e?.strength]).toEqual([
-        'dirigido por Helena Prado, como 2 filmes a que deu nota alta: O Farol de Areia (2012) e Maré Baixa (2015)',
+        'da série Série do Farol, como 2 filmes a que deu nota alta: O Farol de Areia (2012) e Maré Baixa (2015)',
         'moderate',
       ])
     })

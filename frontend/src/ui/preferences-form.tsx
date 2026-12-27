@@ -4,6 +4,7 @@ import { ownerQuery } from '#/content/owner'
 import { audioProfileSubmit, avatarSubmit } from '#/content/people-mutations'
 import { Button } from './ds/button'
 import { FieldLabel } from './ds/chip'
+import { rest } from './paced-save'
 import { useHydrated } from './post-form'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
@@ -17,6 +18,28 @@ async function submitPreference(avatar: boolean, fields: FormData) {
   return /[?&]feito=/u.test(result.to ?? '')
 }
 
+/** Saves `fields` and reads again what the site shows of her; false when it
+ * was not saved. `isLatest`: no newer choice was made since. */
+async function savePreference(
+  router: ReturnType<typeof useRouter>,
+  avatar: boolean,
+  fields: FormData,
+  isLatest: () => boolean,
+) {
+  try {
+    if (!(await submitPreference(avatar, fields))) return false
+    router.clearCache()
+    const { queryClient } = router.options.context
+    queryClient.removeQueries({ queryKey: ownerQuery.queryKey })
+    void queryClient.invalidateQueries({ refetchType: 'none' })
+    if (isLatest()) await router.invalidate({ sync: true })
+    return true
+  } catch {
+    // The form says that it was not saved, with a way to try again.
+    return false
+  }
+}
+
 /** Capture after React has written the ordered languages and preset fields.
  * A slow response must never overwrite a more recent choice. */
 function usePreferenceSave(avatar: boolean) {
@@ -25,8 +48,12 @@ function usePreferenceSave(avatar: boolean) {
   const pending = useRef<Promise<void> | null>(null)
   const latest = useRef(0)
   const [revision, setRevision] = useState(0)
+  const moving = useRef(false)
   const [status, setStatus] = useState<'saving' | 'saved' | 'failed'>()
-  function changed() {
+  /** `slides`: more values may follow this one at once, and only the one she
+   * stops at is saved. */
+  function changed(slides = false) {
+    moving.current = slides
     setStatus('saving')
     setRevision((n) => n + 1)
   }
@@ -34,25 +61,13 @@ function usePreferenceSave(avatar: boolean) {
     if (!revision || !form.current) return
     latest.current = revision
     const fields = new FormData(form.current)
+    const slides = moving.current
+    const isLatest = () => revision === latest.current
     pending.current = (pending.current ?? Promise.resolve()).then(async () => {
-      if (revision !== latest.current) return
-      try {
-        if (!(await submitPreference(avatar, fields))) {
-          if (revision === latest.current) setStatus('failed')
-          return
-        }
-        router.clearCache()
-        router.options.context.queryClient.removeQueries({
-          queryKey: ownerQuery.queryKey,
-        })
-        void router.options.context.queryClient.invalidateQueries({
-          refetchType: 'none',
-        })
-        if (revision === latest.current) await router.invalidate({ sync: true })
-        if (revision === latest.current) setStatus('saved')
-      } catch {
-        if (revision === latest.current) setStatus('failed')
-      }
+      if (isLatest() && slides) await rest()
+      if (!isLatest()) return
+      const saved = await savePreference(router, avatar, fields, isLatest)
+      if (isLatest()) setStatus(saved ? 'saved' : 'failed')
     })
   }, [avatar, revision, router])
   return { form, changed, status }
@@ -100,7 +115,7 @@ export function PreferencesForm({
   const failure = status === 'failed' && (
     <div role="alert" className="flex flex-wrap items-center gap-2">
       Não foi possível salvar. Confira a conexão.
-      <Button type="button" onClick={changed}>
+      <Button type="button" onClick={() => changed()}>
         Tentar novamente
       </Button>
     </div>
@@ -111,7 +126,12 @@ export function PreferencesForm({
       inert={!useHydrated()}
       aria-label={label}
       className="flex flex-col gap-3.5"
-      onChange={changed}
+      onChange={({ target }) =>
+        changed(
+          target instanceof HTMLInputElement &&
+            ['range', 'color'].includes(target.type),
+        )
+      }
     >
       <input type="hidden" name="pessoa" value={person} />
       {children(changed, failure)}

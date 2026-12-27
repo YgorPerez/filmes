@@ -8,14 +8,8 @@ import {
   type EngineError,
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import {
-  failureKind,
-  field,
-  getJsonFile,
-  jsonText,
-  list,
-  Transport,
-} from '../sources/Source.ts'
+import { field, jsonText, list } from '../sources/json.ts'
+import { failureKind, getJsonFile, Transport } from '../sources/Source.ts'
 import { SqliteError } from '../sqlite/Sqlite.ts'
 
 // The anime id map (#4184): which entry of AniList, MyAnimeList, AniDB, Kitsu and Simkl is which Título, and which of

@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { followKeys } from './keys'
 import { VideoPlayer } from './player'
-import { screens } from './screens'
+import { dressLine, screens } from './screens'
 import { tvSite } from './site'
 import type { Shown } from './stage'
 
@@ -38,6 +38,12 @@ test('each view says what is going on', () => {
   expect(
     drawn({ view: { at: 'loading', name: 'Sal', tried: 2, playing } }),
   ).toEqual(['Sal', 'Tentando outro arquivo · 3ª tentativa'])
+  expect(
+    drawn({ view: { at: 'loading', tried: 1, camera: true, playing } })[1],
+  ).toMatch(/gravação feita no cinema/)
+  expect(
+    drawn({ view: { at: 'loading', tried: 0, preparing: true, playing } })[1],
+  ).toMatch(/está preparando o arquivo/)
   expect(drawn({ view: { at: 'sound', playing } })[0]).toBe(
     'Aperte OK para começar',
   )
@@ -96,6 +102,30 @@ test('a question has its buttons, with the arrows on one of them', () => {
   expect(drawn({ question: { ...question, pin: false } })[0]).toBe(
     'Assistir como Ana?',
   )
+})
+
+test('the question of another language is said once, and not again as the arrows go (#3940)', () => {
+  const press = vi.fn<() => void>()
+  const asks = { message: 'Quer assistir em outro idioma?', languages: [] }
+  const shown = {
+    view: { at: 'ask', asks, playing },
+    row: 3,
+  } as const
+  const buttons = ['Inglês', 'Cancelar'].map((label) => ({ label, press }))
+  drawn({ ...shown, buttons })
+  const said = document.querySelector('[role=alert]')
+  expect(said!.textContent).toBe('Quer assistir em outro idioma?')
+  const other = vi.fn<() => void>()
+  drawn({
+    ...shown,
+    buttons: buttons.map((each) => ({ ...each, press: other })),
+    at: 1,
+  })
+  expect(document.querySelector('[role=alert]')).toBe(said)
+  expect(document.activeElement!.textContent).toBe('Cancelar')
+  document.querySelector('button')!.click()
+  expect(other).toHaveBeenCalledOnce()
+  expect(press).not.toHaveBeenCalled()
 })
 
 test('the keys go to what is on, and the rest stay with the browser', () => {
@@ -243,4 +273,72 @@ test('what the site says of a PIN, and of no connection', async () => {
   said(200, { position: 0, revisions: [] })
   await site.asking('posicao', { film: 'tt1' })
   expect(request.mock.lastCall![1]).toMatchObject({ keepalive: true })
+})
+
+const tastes = {
+  preferredAudioLanguage: 'original',
+  fallbackAudioLanguage: 'en',
+  subtitleLanguage: 'pt-BR',
+  subtitleFallbacks: [],
+  autoplay: true,
+  autoSkip: false,
+  maxResolution: 0,
+  subtitlesOnlyWhenAudioDiffers: true,
+  subtitleAutosync: false,
+}
+/** What the line of a subtitle takes from a profile. */
+function dressed(more: Partial<Parameters<typeof dressLine>[1]>) {
+  document.body.innerHTML = '<div><span></span></div>'
+  const line = document.querySelector('span')!
+  dressLine(line, { ...tastes, ...more })
+  const read = (name: string) => line.style.getPropertyValue(name)
+  return {
+    text: read('--cue-color'),
+    edge: read('--cue-edge'),
+    line: read('--cue-line'),
+    back: read('--cue-back'),
+    size: line.style.fontSize,
+    bottom: line.parentElement!.style.bottom,
+  }
+}
+
+test('a subtitle takes the look of the profile: the default, sliders and colours (#3944)', () => {
+  expect(dressed({})).toEqual({
+    text: '#FFB52E',
+    edge: '#000000',
+    line: '1',
+    back: '#00000000',
+    size: '1em',
+    bottom: '6%',
+  })
+  expect(
+    dressed({
+      subtitleScale: 150,
+      subtitleColor: '#4DD0E1',
+      subtitleEdgeWidth: 200,
+      subtitleEdgeColor: '#424242',
+      subtitleBackground: 50,
+      subtitleBackgroundColor: '#0D2B52',
+      subtitlePosition: '40%',
+    }),
+  ).toEqual({
+    text: '#4DD0E1',
+    edge: '#424242',
+    line: '2',
+    back: '#0D2B5280',
+    size: '1.5em',
+    bottom: '40%',
+  })
+})
+
+test('a tall and large subtitle keeps its three lines in the picture, as in the app', () => {
+  const at = (subtitleScale: number, subtitlePosition: string) =>
+    Number.parseFloat(dressed({ subtitleScale, subtitlePosition }).bottom)
+  // The size of `.cues` in a picture of 16:9, by the height of its line.
+  const line = 2.8 * (16 / 9) * 1.3
+  for (const scale of [50, 100, 155, 200])
+    for (const position of ['80%', 'top', '60%'])
+      expect(at(scale, position) + (3 * line * scale) / 100).toBeLessThan(100)
+  expect(at(50, '80%')).toBe(80)
+  expect(at(200, '40%')).toBe(40)
 })
