@@ -17,7 +17,10 @@ import {
   type TitleActionDone,
   type TitlePage,
 } from '@filmes/finder/title-page'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  type Fixture,
+  useFixture,
+} from '../../../packages/engine/test/fixture.ts'
 import {
   ORIGINAL,
   RELEASE,
@@ -985,61 +988,79 @@ test('a filmography requires an unlocked profile of this household', async () =>
   expect(await opened.json()).toHaveProperty('filmography.name', 'Helena Prado')
 })
 
-test('filmographies page through distinct titles the profile may open', async () => {
+function useFilmography() {
   const fixture = useFixture()
-  {
-    using db = new DatabaseSync(fixture.database)
-    // Nine films of the same year and a newer one outside the child's age.
-    for (let n = 0; n < 10; n++) {
-      const id = 'tt943050' + n
-      db.prepare(`INSERT INTO filmes (id, titulo, ano, votos, kind, chave_titulo)
-        VALUES (?, 'Mar', ?, ?, 'film', 'mar')`).run(
-        id,
-        n ? 2025 : 2026,
-        n ? n * 1000 : 99999999,
-      )
-      db.prepare(`INSERT INTO classificacoes (fato_id, filme_id, propriedade, rotulo, fonte, data)
+  using db = new DatabaseSync(fixture.database)
+  function addFilm(id: string, year: number, votes: number, age: 0 | 18) {
+    db.prepare(`INSERT INTO filmes (id, titulo, ano, votos, kind, chave_titulo)
+        VALUES (?, 'Mar', ?, ?, 'film', 'mar')`).run(id, year, votes)
+    db.prepare(`INSERT INTO classificacoes (fato_id, filme_id, propriedade, rotulo, fonte, data)
         VALUES (?, ?, 'P3216', ?, 'Wikidata', '2026-11-20')`).run(
-        id,
-        id,
-        n ? 'L' : '18',
-      )
-      db.prepare(`INSERT INTO faixas_etarias (filme_id, faixa, idade, sistema, propriedade, rotulo, convertida, fonte, data, fato_id)
+      id,
+      id,
+      age === 0 ? 'L' : '18',
+    )
+    db.prepare(`INSERT INTO faixas_etarias (filme_id, faixa, idade, sistema, propriedade, rotulo, convertida, fonte, data, fato_id)
         SELECT filme_id, rotulo, ?, 'ClassInd', propriedade, rotulo, 0, fonte, data, fato_id
-        FROM classificacoes WHERE fato_id = ?`).run(n ? 0 : 18, id)
-      for (const role of n
-        ? ['diretor', 'roteiro']
-        : ['diretor', 'roteiro', 'montador'])
-        db.prepare(`INSERT INTO arestas (fato_id, filme_id, predicado, entidade_id, fonte, data)
-          VALUES (?, ?, ?, 'Q9000001', 'Wikidata', '2026-11-20')`).run(
-          id + role,
-          id,
-          role,
-        )
-    }
-    db.prepare(
-      "INSERT INTO creditos_tmdb VALUES (?, ?, 'person', ?, 'director', ?, 'TMDB', '2026-11-20')",
-    ).run('hidden-only', 'tt9430500', 9430500, 'Hidden name')
+        FROM classificacoes WHERE fato_id = ?`).run(age, id)
+    for (const role of ['diretor', 'roteiro']) addRole(id, role)
   }
-  const { engine, api, deviceToken } = await pairedDevice({
-    ...fixture,
-    vars: { ...fixture.vars, ...RECORDED },
-  })
+  function addRole(id: string, role: string) {
+    db.prepare(`INSERT INTO arestas (fato_id, filme_id, predicado, entidade_id, fonte, data)
+          VALUES (?, ?, ?, 'Q9000001', 'Wikidata', '2026-11-20')`).run(
+      id + role,
+      id,
+      role,
+    )
+  }
+  for (let n = 1; n <= 9; n++) addFilm('tt943050' + n, 2025, n * 1000, 0)
+  addFilm('tt9430500', 2026, 99999999, 18)
+  addRole('tt9430500', 'montador')
+  db.prepare(
+    "INSERT INTO creditos_tmdb VALUES (?, ?, 'person', ?, 'director', ?, 'TMDB', '2026-11-20')",
+  ).run('hidden-only', 'tt9430500', 9430500, 'Hidden name')
+  return { ...fixture, vars: { ...fixture.vars, ...RECORDED } }
+}
+
+async function filmographyDevice(fixture: Fixture) {
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
   const read = (
     person: string,
-    offset = 0,
-    credit = 'Q9000001',
-    film = 'tt9000104',
-    attendees?: string[],
+    options: {
+      offset?: number | undefined
+      film?: string
+      credit?: string
+      attendees?: string[]
+      roleFilter?: string
+    } = {},
   ) =>
     api('titulo', deviceToken, {
       person,
-      film,
+      film: 'tt9000104',
       part: 'filmography',
-      attendees,
-      credit,
-      offset,
+      credit: 'Q9000001',
+      offset: 0,
+      ...options,
     })
+  return { engine, read }
+}
+
+async function familyFilmography(fixture: Fixture) {
+  const { engine, read } = await filmographyDevice(fixture)
+  expect(
+    (
+      await engine.run(childBirthYearSet({ person: 'teo', birthYear: 2013 }), {
+        owner: 'bruno',
+      })
+    ).exitCode,
+  ).toBe(0)
+  const group = (options: Parameters<typeof read>[1] = {}) =>
+    read('bruno', { attendees: ['teo', 'bruno'], ...options })
+  return { read, group }
+}
+
+test('the app lists distinct titles and matches the web filmography for the same viewer', async () => {
+  const { engine, read } = await filmographyDevice(useFilmography())
   const first = await read('bruno')
   expect(first.status).toBe(200)
   const { filmography } = (await first.json()) as {
@@ -1066,45 +1087,44 @@ test('filmographies page through distinct titles the profile may open', async ()
       films: films.filter((f) => ids.includes(f.id)),
     })),
   })
-  expect((await read('bruno', 0, 'invalid')).status).toBe(404)
-  expect(
-    (
-      await engine.run(childBirthYearSet({ person: 'teo', birthYear: 2013 }), {
-        owner: 'bruno',
-      })
-    ).exitCode,
-  ).toBe(0)
-  expect((await read('teo', 0, 'Q9000001', 'tt9000401')).status).toBe(404)
-  const hidden = 'tmdb-person-9430500'
-  expect((await read('bruno', 0, hidden)).status).toBe(200)
-  const denied = await read('bruno', 0, hidden, 'tt9000104', ['bruno', 'teo'])
+})
+
+test('a filmography hides unknown credits and films or credits outside the audience age range', async () => {
+  const { read, group } = await familyFilmography(useFilmography())
+  expect((await read('bruno', { credit: 'invalid' })).status).toBe(404)
+  expect((await read('teo', { film: 'tt9000401' })).status).toBe(404)
+  expect((await group({ film: 'tt9430500' })).status).toBe(404)
+  const credit = 'tmdb-person-9430500'
+  expect((await read('bruno', { credit })).status).toBe(200)
+  const denied = await read('bruno', { credit, attendees: ['bruno', 'teo'] })
   expect(denied.status).toBe(404)
   expect(await denied.json()).not.toHaveProperty('filmography')
-  const child = await read('teo')
-  expect(child.status).toBe(200)
-  const result = (await child.json()) as {
+})
+
+test('filtering a group filmography by writing credit keeps the same preview', async () => {
+  const { group } = await familyFilmography(useFilmography())
+  const together = (await (await group()).json()) as {
     filmography: Filmography
   }
-  const group = (offset: number, film = 'tt9000104') =>
-    read('bruno', offset, 'Q9000001', film, ['teo', 'bruno'])
-  expect((await group(0, 'tt9430500')).status).toBe(404)
-  const together = (await (await group(0)).json()) as {
-    filmography: Filmography
-  }
-  const writers = await api('titulo', deviceToken, {
-    person: 'bruno',
-    attendees: ['teo', 'bruno'],
-    film: 'tt9000104',
-    part: 'filmography',
-    credit: 'Q9000001',
-    roleFilter: 'roteiro',
-  })
+  const writers = await group({ roleFilter: 'roteiro', offset: undefined })
   const filtered = (await writers.json()) as { filmography: Filmography }
   expect(filtered.filmography.total).toBe(9)
   expect(filtered.filmography.titles.map((t) => t.id)).toEqual(
     together.filmography.titles.slice(0, 9).map((t) => t.id),
   )
   expect(filtered.filmography.preview).toEqual(together.filmography.preview)
+})
+
+test('a group and its child see the same age-appropriate filmography across pages', async () => {
+  const { read, group } = await familyFilmography(useFilmography())
+  const child = await read('teo')
+  expect(child.status).toBe(200)
+  const result = (await child.json()) as {
+    filmography: Filmography
+  }
+  const together = (await (await group()).json()) as {
+    filmography: Filmography
+  }
   expect(together.filmography.total).toBe(14)
   expect(together.filmography.page?.viewer?.person).toBe('bruno')
   expect(result.filmography.page?.viewer?.person).toBe('teo')
@@ -1143,10 +1163,12 @@ test('filmographies page through distinct titles the profile may open', async ()
     'tt9000104',
     'tt9000103',
   ])
-  const next = (await (await read('teo', 12)).json()) as {
+  const next = (await (await read('teo', { offset: 12 })).json()) as {
     filmography: Filmography
   }
-  const last = (await (await group(12)).json()) as { filmography: Filmography }
+  const last = (await (await group({ offset: 12 })).json()) as {
+    filmography: Filmography
+  }
   expect(last.filmography.titles.map((t) => t.id)).toEqual(
     next.filmography.titles.map((t) => t.id),
   )
