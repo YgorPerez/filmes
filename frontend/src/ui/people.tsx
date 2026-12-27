@@ -46,7 +46,14 @@ import {
   type ImportRefusal,
   type ImportSource,
 } from '#/content/gallery-search'
-import { type CsvPreviewer } from '#/content/import-form'
+import { scoreScales } from '@filmes/finder/transfer'
+import {
+  animeNumbers,
+  isGzip,
+  unpackAnimeXml,
+  MAX_UPLOAD_BYTES,
+  type CsvPreviewer,
+} from '#/content/import-form'
 import {
   personPath,
   myTastePath,
@@ -3963,6 +3970,46 @@ function animeRequestFailure(error: unknown) {
   return 'unknown_error'
 }
 
+async function submitAnimeList(data: FormData, file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const text = isGzip(bytes) ? '' : new TextDecoder().decode(bytes)
+  if (
+    text.trimStart().startsWith('{') ||
+    (!isGzip(bytes) &&
+      !text.trimStart().startsWith('<') &&
+      file.name.toLowerCase().endsWith('.json'))
+  ) {
+    const clean = animeNumbers(text)
+    if (clean === null)
+      reportFailure({ operation: 'action', code: 'anime_json' })
+    if (typeof clean !== 'string')
+      return {
+        error: 'anime_json',
+        message: 'O JSON não é uma lista válida do AniList.',
+      } as const
+    data.set(
+      'arquivo',
+      new Blob([clean], { type: 'application/json' }),
+      'lista.json',
+    )
+  } else {
+    const xml = await unpackAnimeXml(bytes)
+    if (typeof xml !== 'string') {
+      reportFailure({ operation: 'action', code: xml.reason })
+      return {
+        error: xml.reason,
+        message: 'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
+      } as const
+    }
+    data.set(
+      'arquivo',
+      new Blob([xml], { type: 'application/xml' }),
+      'lista.xml',
+    )
+  }
+  return animeListMutation({ data })
+}
+
 function AnimeList({ slug }: { slug: string }) {
   const router = useRouter()
   const [file, pick] = useState<File | null>(null)
@@ -3972,18 +4019,27 @@ function AnimeList({ slug }: { slug: string }) {
   const [done, finish] = useState(false)
   const [failed, fail] = useState(false)
   const preview = result && !('error' in result) ? result : null
-  async function send() {
+  const [scale, choose] = useState<string>()
+  const asking = result && 'error' in result && result.error === 'anime_scale'
+  async function send(choice = scale) {
     if (!file || busy) return
+    if (file.size > MAX_UPLOAD_BYTES) {
+      show({
+        error: 'invalid_file',
+        message: 'Escolha um arquivo de até 20 MB.',
+      })
+      return
+    }
     const data = new FormData()
     data.set('_person', slug)
     data.set('_search', '')
-    data.set('arquivo', file, 'lista.xml')
+    if (choice) data.set('escala', choice)
     if (preview) data.set('confirmar', 'sim')
     wait(true)
     fail(false)
     let answer
     try {
-      answer = await animeListMutation({ data })
+      answer = await submitAnimeList(data, file)
     } catch (error) {
       reportFailure({ operation: 'action', code: animeRequestFailure(error) })
       fail(true)
@@ -3999,22 +4055,24 @@ function AnimeList({ slug }: { slug: string }) {
   }
   return (
     <div className="flex flex-col gap-3.5">
-      <h3 className="text-title-s">MyAnimeList e Kitsu</h3>
+      <h3 className="text-title-s">MyAnimeList, Kitsu e AniList</h3>
       <p>
-        Exporte a lista de animes em XML ou XML.gz. O Kitsu só exporta títulos
-        com código do MyAnimeList. Suas Notas do Finder ficam como estão.
+        Escolha o JSON do AniList ou o XML ou XML.gz do MyAnimeList ou do Kitsu.
+        O Kitsu só exporta títulos com código do MyAnimeList. Suas Notas do
+        Finder ficam como estão.
       </p>
       <fieldset className="min-w-0" disabled={busy}>
         <FilePicker
           name="anime"
           label="Lista de anime"
           pickedLabel="Lista selecionada"
-          accept=".xml,.gz"
-          extensions={['.xml', '.gz']}
-          wrongType="Escolha o XML ou XML.gz da lista."
+          accept=".xml,.gz,.json"
+          extensions={['.xml', '.gz', '.json']}
+          wrongType="Escolha o JSON, XML ou XML.gz da lista."
           copy={COPY.picker}
           onPick={(next) => {
             pick(next)
+            choose(undefined)
             show(undefined)
             finish(false)
             fail(false)
@@ -4046,7 +4104,24 @@ function AnimeList({ slug }: { slug: string }) {
           </p>
         </div>
       )}
-      {!done && (
+      {asking && (
+        <div className="flex flex-wrap gap-2">
+          {scoreScales.map((value) => (
+            <Button
+              key={value}
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                choose(value)
+                void send(value)
+              }}
+            >
+              {value} pontos
+            </Button>
+          ))}
+        </div>
+      )}
+      {!done && !asking && (
         <Button
           variant="secondary"
           disabled={!file || busy}

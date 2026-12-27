@@ -280,6 +280,7 @@ export const WATCHLIST_SERVICES: Readonly<Record<string, string>> = {
   simkl: 'Simkl',
   myanimelist: 'MyAnimeList',
   kitsu: 'Kitsu',
+  anilist: 'AniList',
   tvtime: 'TV Time',
   imdb: 'IMDb',
 }

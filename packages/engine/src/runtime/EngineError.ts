@@ -87,6 +87,8 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * not her own, a Lista too long, a Seguir, a Curtida, a Comentário público
  * and Moderação have them. */
 const ERROR_REASONS = [
+  'anime_json',
+  'anime_scale',
   'anime_xml',
   'anime_gzip',
   'anime_large',

@@ -34,6 +34,7 @@ const SOURCES: Readonly<Record<string, HistorySourceKind>> = {
   simkl: 'simkl',
   myanimelist: 'myanimelist',
   kitsu: 'kitsu',
+  anilist: 'anilist',
   tvtime: 'tvtime',
   csv: 'csv',
   netflix: 'netflix',

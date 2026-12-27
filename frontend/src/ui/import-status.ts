@@ -182,6 +182,7 @@ const KINDS: Record<string, string> = {
   simkl: 'Backup do Simkl',
   myanimelist: 'Lista do MyAnimeList',
   kitsu: 'Lista do Kitsu',
+  anilist: 'Lista do AniList',
   tvtime: 'Backup do TV Time',
   csv: 'Outro CSV',
   netflix: 'Histórico da Netflix',

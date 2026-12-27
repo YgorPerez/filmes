@@ -7,8 +7,9 @@ import {
   type Author,
 } from '@filmes/engine'
 import {
+  genericUpload,
   csvColumnsOf,
-  csvTextOf,
+  csvUpload,
   csvMappingOf,
   MAX_UPLOAD_BYTES,
 } from '#/content/import-form'
@@ -131,7 +132,8 @@ async function searchFilms(engine: Engine, body: RequestBody) {
 }
 
 function csvMapping(body: RequestBody, original: string, content: Buffer) {
-  const text = csvTextOf(content)
+  const text = csvUpload(content)
+  if (text === null) return invalid()
   const columns = csvColumnsOf(text)
   if (
     columns.length === 0 ||
@@ -176,6 +178,8 @@ async function handleFile(engine: Engine, owner: Owner, body: RequestBody) {
   if (!file) return invalid()
   const head = file.content.subarray(0, 256)
   if (
+    (head.toString('utf8').trimStart().startsWith('{') &&
+      !exportSource(file.content)) ||
     (head[0] === 31 && head[1] === 139) ||
     head.toString('utf8').trimStart().startsWith('<') ||
     /\.xml(?:\.gz)?$/i.test(file.original)
@@ -186,11 +190,19 @@ async function handleFile(engine: Engine, owner: Owner, body: RequestBody) {
       { name: owner.name, email: owner.email },
       file.content,
       body.action === 'preview',
+      'scale' in body ? body.scale : undefined,
     )
+    if (
+      'error' in result &&
+      result.error === 'anime_scale' &&
+      body.action === 'preview'
+    )
+      return reply({ needsScale: true })
     return 'error' in result
       ? reply({ error: result.error }, 400)
       : reply(result)
   }
+  if (!genericUpload(file.content)) return invalid()
   const source = exportSource(file.content) ?? 'csv'
   let action
   if (source === 'csv') {

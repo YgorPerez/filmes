@@ -1,3 +1,5 @@
+import { MY_DATA_PAGE } from './paths'
+import { genericUpload, zipHeader, MAX_UPLOAD_BYTES } from './import-form'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { input, type Command, submit, segment, upload } from './form-fields'
@@ -73,13 +75,12 @@ const quickReactionImportMutation = createServerFn({ method: 'POST' })
       parameter(data.fields.get('_person')),
     )
   })
-export const quickReactionImportSubmit = submit(
-  quickReactionImportMutation,
-  (form, url) => {
+export const quickReactionImportSubmit = protectLists(
+  submit(quickReactionImportMutation, (form, url) => {
     form.set('_session', segment(url, 2))
     form.set('_person', segment(url, 3))
     return upload(form, url)
-  },
+  }),
 )
 
 const queueActionMutation = createServerFn({ method: 'POST' })
@@ -112,10 +113,37 @@ const importActionMutation = createServerFn({ method: 'POST' })
       parameter(data.fields.get('_person')),
     )
   })
-export const importActionSubmit = submit(importActionMutation, (form, url) => {
-  form.set('_person', segment(url, 2))
-  return upload(form, url)
-})
+// A GDPR download picked under another service must not upload the account.
+function protectLists<R>(
+  post: (
+    address: string,
+    form: FormData,
+    options?: { signal?: AbortSignal; fetch?: typeof fetch },
+  ) => Promise<R>,
+) {
+  return async (
+    address: string,
+    form: FormData,
+    options?: { signal?: AbortSignal; fetch?: typeof fetch },
+  ) => {
+    const file = form.get('arquivo')
+    if (file && typeof file !== 'string') {
+      const large = file.size > MAX_UPLOAD_BYTES
+      if (large || !genericUpload(new Uint8Array(await file.arrayBuffer()))) {
+        const query = new URL(address, window.location.href).searchParams
+        query.set('erro', large ? 'grande' : 'origem')
+        return { to: window.location.pathname + '?' + query.toString() }
+      }
+    }
+    return post(address, form, options)
+  }
+}
+export const importActionSubmit = protectLists(
+  submit(importActionMutation, (form, url) => {
+    form.set('_person', segment(url, 2))
+    return upload(form, url)
+  }),
+)
 
 const restoreMutation = createServerFn({ method: 'POST' })
   .validator(multipart)
@@ -123,7 +151,18 @@ const restoreMutation = createServerFn({ method: 'POST' })
     const { serveRestore } = await import('#/platform/push')
     return serveRestore(context(data.fields, data.search))
   })
-export const restoreSubmit = submit(restoreMutation, upload)
+const restore = submit(restoreMutation, upload)
+export async function restoreSubmit(...args: Parameters<typeof restore>) {
+  const file = args[1].get('pacote')
+  if (
+    file &&
+    typeof file !== 'string' &&
+    file.size &&
+    !zipHeader(new Uint8Array(await file.slice(0, 4).arrayBuffer()))
+  )
+    return { to: MY_DATA_PAGE + '?restauro-erro=nao-e-pacote#meus-dados' }
+  return restore(...args)
+}
 
 const guestImportMutation = createServerFn({ method: 'POST' })
   .validator(multipart)
@@ -131,4 +170,6 @@ const guestImportMutation = createServerFn({ method: 'POST' })
     const { serveGuestImport } = await import('#/platform/imports')
     return serveGuestImport(context(data.fields, data.search))
   })
-export const guestImportSubmit = submit(guestImportMutation, upload)
+export const guestImportSubmit = protectLists(
+  submit(guestImportMutation, upload),
+)

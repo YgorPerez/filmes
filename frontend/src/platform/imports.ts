@@ -1037,8 +1037,9 @@ export async function animeList(
   author: Author,
   content: Uint8Array,
   preview: boolean,
+  scale?: unknown,
 ) {
-  const operation = importAnimeFile({ person, author, content })
+  const operation = importAnimeFile({ person, author, content, scale })
   const done = await engine.run(preview ? previewImport(operation) : operation)
   if (done.exitCode !== 0) {
     const { code, message, reason } = done.output.error
@@ -1074,6 +1075,7 @@ export async function serveAnimeList(request: Mutation, person: string) {
     ownerAuthor(signer),
     new Uint8Array(await file.arrayBuffer()),
     request.fields.get('confirmar') !== 'sim',
+    request.fields.get('escala'),
   )
 }
 

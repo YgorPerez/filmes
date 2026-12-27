@@ -6,15 +6,16 @@ import {
   type CsvColumn,
   CSV_COLUMNS,
   CSV_KINDS,
+  MAX_UPLOAD_BYTES,
   csvColumnsOf,
-  csvTextOf,
+  csvUpload,
   guessColumn,
   type CsvPreviewAnswer,
   type CsvPreviewer,
 } from '#/content/import-form'
 import type { PreviewRow } from '@filmes/engine'
 import { guestImportSubmit, importActionSubmit } from '#/content/import-actions'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
 import { FilmTitle } from './ds/film-cover'
@@ -254,6 +255,7 @@ const optional = (value: string) => (value === '' ? undefined : value)
 
 /** The mapper's state and what changes it. */
 function useMapping(slug: string, preview: CsvPreviewer) {
+  const selection = useRef(0)
   const [picked, setPicked] = useState<Picked | null>(null)
   const [kind, setKind] = useState<CsvKindField>('notas')
   const [columns, setColumns] = useState<Columns>(NO_COLUMNS)
@@ -267,9 +269,22 @@ function useMapping(slug: string, preview: CsvPreviewer) {
       setAnswer(null)
     }
   const pick = async (file: File | null) => {
+    const current = ++selection.current
+    setPicked(null)
+    setAsking(false)
     setAnswer(null)
-    if (file === null) return setPicked(null)
-    const text = csvTextOf(new Uint8Array(await file.arrayBuffer()))
+    if (file === null) return
+    if (file.size > MAX_UPLOAD_BYTES)
+      return setAnswer({
+        ok: false,
+        message: 'Escolha um arquivo de até 20 MB.',
+      })
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (current !== selection.current) return
+    // The CSV preview sends text directly, outside the upload form.
+    const text = csvUpload(bytes)
+    if (text === null)
+      return setAnswer({ ok: false, message: CSV_MAPPER.wrongType })
     const found = csvColumnsOf(text)
     setPicked({ original: file.name, text, columns: found })
     setColumns(guessAll(found))
@@ -277,23 +292,24 @@ function useMapping(slug: string, preview: CsvPreviewer) {
   const rated = kind !== 'lista' && columns.rating !== ''
   const ask = async () => {
     if (picked === null) return
+    const current = selection.current
     setAsking(true)
-    setAnswer(
-      await preview({
-        person: slug,
-        original: picked.original,
-        text: picked.text,
-        mapping: {
-          kind: CSV_KINDS[kind],
-          imdb: optional(columns.imdb),
-          title: optional(columns.title),
-          year: optional(columns.year),
-          date: optional(columns.date),
-          rating: rated ? columns.rating : undefined,
-          scale: rated ? (Number(scale) as 5 | 10 | 100) : undefined,
-        },
-      }),
-    )
+    const result = await preview({
+      person: slug,
+      original: picked.original,
+      text: picked.text,
+      mapping: {
+        kind: CSV_KINDS[kind],
+        imdb: optional(columns.imdb),
+        title: optional(columns.title),
+        year: optional(columns.year),
+        date: optional(columns.date),
+        rating: rated ? columns.rating : undefined,
+        scale: rated ? (Number(scale) as 5 | 10 | 100) : undefined,
+      },
+    })
+    if (current !== selection.current) return
+    setAnswer(result)
     setAsking(false)
   }
   return {

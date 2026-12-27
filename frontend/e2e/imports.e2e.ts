@@ -383,6 +383,25 @@ test('the Dono maps another CSV, sees its preview and imports it', async ({
 
   await openSource(page, 'Outro site ou planilha')
   const form = page.getByRole('form', { name: 'Outro CSV' })
+  await expect(async () => {
+    await form.locator('input[type=file]').setInputFiles({
+      name: 'lista.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        JSON.stringify({
+          lists: [{ series_id: 123, series_type: 0, status: 2 }],
+          messages: ['private'],
+        }),
+      ),
+    })
+    await expect(form.getByText('Esse arquivo não é um CSV.')).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+  await expect(form.getByRole('combobox')).toHaveCount(0)
+  await expect(form.getByRole('button', { name: 'Ver a prévia' })).toHaveCount(
+    0,
+  )
   const file = {
     name: 'planilha.csv',
     mimeType: 'text/csv',
@@ -691,6 +710,31 @@ test('a Pessoa previews an anime list before bringing it in', async ({
       .screenshot({
         path: join(process.env.E2E_SCREENSHOTS, 'lane7-after.png'),
       })
+  await page.getByRole('button', { name: 'Confirmar importação' }).click()
+  await expect(page.getByText('Lista importada')).toBeVisible()
+  await input.setInputFiles({
+    name: 'private.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        lists: [{ series_type: 0, series_id: 912378, status: 2, score: 4 }],
+        messages: ['private'],
+      }),
+    ),
+  })
+  await page.getByRole('button', { name: 'Ver prévia da lista' }).click()
+  const scale = page.getByRole('button', { name: '5 pontos' })
+  await expect(scale).toBeVisible()
+  if (process.env.E2E_SCREENSHOTS)
+    await page
+      .locator('#outros')
+      .locator('../..')
+      .screenshot({
+        path: join(process.env.E2E_SCREENSHOTS, 'anilist-scale.png'),
+      })
+  await scale.click()
+  await expect(page.getByText('Prévia · Nada foi salvo')).toBeVisible()
+  await expect(page.getByText(/private/)).toHaveCount(0)
   await page.getByRole('button', { name: 'Confirmar importação' }).click()
   await expect(page.getByText('Lista importada')).toBeVisible()
   if (process.env.E2E_SCREENSHOTS) {
