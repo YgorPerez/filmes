@@ -140,3 +140,14 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - Fechar a aba não para o filme. Transmitir de novo, do mesmo navegador, retoma o controle.
     - Quando outra pessoa toma o Chromecast, ou ele desliga, o controle sai da página e ela diz "A transmissão terminou.".
     - Parado por 5 minutos, o receptor fecha e a TV volta à tela dela.
+- **No app do celular, Transmitir abre o título no Chrome.** De 2026-12-26 (#4030, spec #4020).
+  - Em Opções do player do celular, Transmitir guarda o ponto e abre a Página de transmitir no Chrome, pelo nome, seja qual for o navegador padrão. Nela, um toque manda o título ao Chromecast do mesmo ponto, e a página vira o controle.
+  - Sem o Chrome, o app diz para instalar ou ativar, e o filme segue no celular. Se o ponto não foi guardado, o Chrome não abre.
+  - A linha só aparece quando o site diz que tem um receptor configurado. Sem ele, a página também não existe. O app da TV não tem a linha.
+  - O SDK do Google Cast não entra no app, que é GPLv3.
+  - O endereço leva o título, o episódio e o ponto, e nada de quem assiste. Toca no perfil de quem está no Chrome: quem não entrou entra e volta ao mesmo título, e um perfil com PIN pede o PIN.
+  - Do agente, da mesma data:
+    - Transmitir aparece com ou sem uma TV aberta, junto de Ver na TV ou de Finder na sua TV.
+    - O player do app fecha quando o Chrome abre, para não guardar um ponto antigo por cima do que o Chromecast guarda.
+    - Depois de transmitir, o ponto sai do endereço: recarregar a página retoma o controle, e transmitir de novo segue do ponto que o servidor tem.
+    - No navegador que entrou pela senha da Casa, a página pede o login próprio, porque a permissão acaba com ele.

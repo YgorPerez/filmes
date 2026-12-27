@@ -38,6 +38,7 @@ import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as OwnerParaVerRouteImport } from './routes/_owner/para-ver'
 import { Route as OwnerReproducaoRouteImport } from './routes/_owner/reproducao'
+import { Route as OwnerTransmitirRouteImport } from './routes/_owner/transmitir'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AceiteIndexRouteImport } from './routes/aceite/index'
@@ -286,6 +287,11 @@ const OwnerParaVerRoute = OwnerParaVerRouteImport.update({
 const OwnerReproducaoRoute = OwnerReproducaoRouteImport.update({
   id: '/reproducao',
   path: '/reproducao',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerTransmitirRoute = OwnerTransmitirRouteImport.update({
+  id: '/transmitir',
+  path: '/transmitir',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerTvRoute = OwnerTvRouteImport.update({
@@ -865,6 +871,7 @@ export interface FileRoutesByFullPath {
   '/operacoes': typeof OwnerOperacoesRoute
   '/para-ver': typeof OwnerParaVerRoute
   '/reproducao': typeof OwnerReproducaoRoute
+  '/transmitir': typeof OwnerTransmitirRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
@@ -998,6 +1005,7 @@ export interface FileRoutesByTo {
   '/operacoes': typeof OwnerOperacoesRoute
   '/para-ver': typeof OwnerParaVerRoute
   '/reproducao': typeof OwnerReproducaoRoute
+  '/transmitir': typeof OwnerTransmitirRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
@@ -1134,6 +1142,7 @@ export interface FileRoutesById {
   '/_owner/operacoes': typeof OwnerOperacoesRoute
   '/_owner/para-ver': typeof OwnerParaVerRoute
   '/_owner/reproducao': typeof OwnerReproducaoRoute
+  '/_owner/transmitir': typeof OwnerTransmitirRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
@@ -1270,6 +1279,7 @@ export interface FileRouteTypes {
     | '/operacoes'
     | '/para-ver'
     | '/reproducao'
+    | '/transmitir'
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
@@ -1403,6 +1413,7 @@ export interface FileRouteTypes {
     | '/operacoes'
     | '/para-ver'
     | '/reproducao'
+    | '/transmitir'
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
@@ -1538,6 +1549,7 @@ export interface FileRouteTypes {
     | '/_owner/operacoes'
     | '/_owner/para-ver'
     | '/_owner/reproducao'
+    | '/_owner/transmitir'
     | '/_owner/tv'
     | '/_owner/voce'
     | '/aceite/excluir-conta'
@@ -1926,6 +1938,13 @@ declare module '@tanstack/react-router' {
       path: '/reproducao'
       fullPath: '/reproducao'
       preLoaderRoute: typeof OwnerReproducaoRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/transmitir': {
+      id: '/_owner/transmitir'
+      path: '/transmitir'
+      fullPath: '/transmitir'
+      preLoaderRoute: typeof OwnerTransmitirRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/tv': {
@@ -2666,6 +2685,7 @@ interface OwnerRouteChildren {
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerParaVerRoute: typeof OwnerParaVerRoute
   OwnerReproducaoRoute: typeof OwnerReproducaoRoute
+  OwnerTransmitirRoute: typeof OwnerTransmitirRoute
   OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
   OwnerAmigosBloqueadosRoute: typeof OwnerAmigosBloqueadosRoute
@@ -2719,6 +2739,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerParaVerRoute: OwnerParaVerRoute,
   OwnerReproducaoRoute: OwnerReproducaoRoute,
+  OwnerTransmitirRoute: OwnerTransmitirRoute,
   OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,
   OwnerAmigosBloqueadosRoute: OwnerAmigosBloqueadosRoute,

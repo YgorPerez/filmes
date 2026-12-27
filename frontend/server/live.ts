@@ -5,6 +5,7 @@ import { defineWebSocketHandler } from 'nitro'
 import { serverFetch } from 'nitro/app'
 import { renderSVG } from 'uqr'
 import { attemptLimit } from '#/platform/attempt-limit'
+import { serverEnv } from '#/platform/server-env'
 import { onAccessChange } from './access-changes'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
 import { panelAsk, panelFrame, skipOffer, tooLong, words } from './panel-frames'
@@ -759,7 +760,9 @@ async function tellTvs(remote: LiveRemote, asked = false) {
 }
 function sayTvs(remote: LiveRemote, tvs: NonNullable<LiveRemote['told']>) {
   remote.told = tvs
-  send(remote.peer, { type: 'tvs', tvs })
+  // Beside them, that the site casts to a Chromecast (#4030).
+  const cast = serverEnv().FILMES_CAST_RECEIVER ? true : undefined
+  send(remote.peer, { type: 'tvs', tvs, cast })
 }
 async function checkRemote(remote: LiveRemote) {
   const { peer, household, person } = remote

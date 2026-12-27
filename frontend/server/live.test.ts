@@ -178,6 +178,27 @@ test('an app that cannot answer tells the device to try again, not that it was r
   expect(await tv.closed()).toBe(LIVE_CLOSE.again)
 })
 
+test('a phone hears beside its TVs that the site casts, only from one with a receiver (#4030)', async () => {
+  const watch = { type: 'watch', household, person: 'iara' }
+  const before = connect('celular')
+  before.say(watch)
+  expect(await before.next('tvs')).toEqual({ type: 'tvs', tvs: [] })
+  before.leave()
+  vi.stubEnv('FILMES_CAST_RECEIVER', '0A1B2C3D')
+  try {
+    const phone = connect('celular')
+    phone.say(watch)
+    expect(await phone.next('tvs')).toEqual({
+      type: 'tvs',
+      tvs: [],
+      cast: true,
+    })
+    phone.leave()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 test('a code whose connection could not be saved still works', async () => {
   const tv = await openTv()
   tv.say({ type: 'invite' })

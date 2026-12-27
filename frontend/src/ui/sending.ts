@@ -4,7 +4,13 @@
 import { handToTv, tvOpen } from '@filmes/finder/hand-to-tv'
 import { watchOnTv, WHICH_TV } from '@filmes/finder/watch-on-tv'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
-import { overFilm, titleOf, type Handing, type Shown } from './handing'
+import {
+  overFilm,
+  titleOf,
+  type Handing,
+  type Shown,
+  type Through,
+} from './handing'
 
 /** The title of the page, or an episode of it. */
 export type Sent = Pick<Handing, 'film' | 'episode' | 'details'>
@@ -19,11 +25,14 @@ export function sending(
     offer,
     show,
   }: { offer: (open: boolean) => void; show: (shown?: Shown) => void },
+  /** A Chromecast in the place of the Casa's TVs (#4030). */
+  through?: Through,
 ) {
-  const connection = browserLink(viewer)
+  const connection = through?.connection ?? browserLink(viewer)
   const { link } = connection
   const over = overFilm(show)
   let accepted: Accepted | undefined
+  let closed = false
   const hand = handToTv(
     link,
     watchOnTv(link, { ask: none, say: none }),
@@ -40,9 +49,14 @@ export function sending(
   const seen = () => (document.hidden ? link.pause() : link.resume())
   document.addEventListener('visibilitychange', seen)
   return {
-    send(title: Sent, then: Accepted) {
+    /** `position`: the place to go on from, when who sends knows it better
+     * than the server. */
+    async send(title: Sent, then: Accepted, position?: number) {
       accepted = then
-      hand.start(...titleOf(title), WHICH_TV)
+      const there = through ? await through.connect() : true
+      if (closed || there === false) return
+      if (there !== true) return over.refused(there)
+      hand.start(...titleOf(title, position), WHICH_TV)
     },
     answer: (id: number) => hand.answer(id),
     cancel() {
@@ -51,6 +65,7 @@ export function sending(
     },
     /** The page closed. */
     rest() {
+      closed = true
       document.removeEventListener('visibilitychange', seen)
       hand.cancel()
       unsubscribe()

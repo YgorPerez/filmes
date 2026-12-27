@@ -6,7 +6,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { filmPage, openOptions, startFilm } from './playback-steps'
 import { keepPositionsInPage } from './playback-support'
-import { expect, loginAsBruno, snap, test } from './support'
+import { expect, googleLogin, loginAsBruno, snap, test } from './support'
 
 test.skip(
   ({ isMobile }) => Boolean(isMobile),
@@ -204,6 +204,47 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
     await tv.goto('/receptor')
     await expect(tv.getByRole('heading', { level: 1 })).toBeVisible()
     await snap(tv, info, 'cast-receiver-waiting')
+  } finally {
+    await room.close()
+  }
+})
+
+test('the title the app opens in Chrome signs in, casts with one tap and stays as the remote (#4030)', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
+  const address = '/transmitir?titulo=tt9000101&ponto=20'
+  try {
+    // Signed out: the login comes back to the title, and to its point.
+    await page.goto(address)
+    await expect(page).toHaveURL(
+      '/entrar?voltar=' + encodeURIComponent(address),
+    )
+    await googleLogin(page, 'bruno@example.org')
+    await expect(page).toHaveURL(address)
+
+    const cast = page.getByRole('button', { name: 'Transmitir' })
+    await expect(cast).toBeEnabled()
+    await snap(page, info, 'cast-page')
+    await cast.click()
+    const video = tv.locator('video')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(19)
+    await page.getByRole('button', { name: 'Pausar' }).click()
+    await expect(tv.getByText('Pausado')).toBeVisible()
+    await snap(page, info, 'cast-page-remote')
+    // From now on the server knows the point.
+    await expect(page).toHaveURL('/transmitir?titulo=tt9000101')
+
+    await tell(tv, 'castShutsDown')
+    await tell(page, 'castLost')
+    await expect(page.getByText('A transmissão terminou.')).toBeVisible()
+    await expect(cast).toBeEnabled()
+    await snap(page, info, 'cast-page-ended')
+    expect(refused).toEqual([])
   } finally {
     await room.close()
   }

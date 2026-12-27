@@ -2,12 +2,8 @@
 // open TVs while Opções is open, and the film stops here, under a question or
 // a wait, until a TV has it (`handing.ts`).
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import {
-  castContext,
-  castReceiver,
-  hasDevice,
-  type CastContext,
-} from './cast-sender'
+import { useCastDevice } from './cast-device'
+import { castReceiver } from './cast-sender'
 import { Button } from './ds/button'
 import type { handing, Handing, Offered, Shown } from './handing'
 
@@ -35,28 +31,12 @@ export const useHandToTv = (given: Handing) => useHanding(given, toTvs)
  * nobody signed in to, and then the player has Google's. */
 export function useCastToTv(given: Handing) {
   const receiver = castReceiver()
-  const [context, setContext] = useState<CastContext>()
-  const [device, setDevice] = useState(false)
-  useEffect(() => {
-    if (!receiver) return
-    const shut = new AbortController()
-    void castContext(receiver).then((found) => {
-      if (!shut.signal.aborted) setContext(found)
-    })
-    return () => shut.abort()
-  }, [receiver])
-  useEffect(() => {
-    if (!context) return
-    const changed = () => setDevice(hasDevice(context))
-    changed()
-    context.addEventListener('caststatechanged', changed)
-    return () => context.removeEventListener('caststatechanged', changed)
-  }, [context])
+  const { context, device } = useCastDevice(receiver)
   const begin = useCallback<Begin>(
     (remote, viewer, around) => remote.casting(viewer, around, context!),
     [context],
   )
-  const cast = useHanding(given, context && begin)
+  const cast = useHanding(given, context ? begin : undefined)
   return {
     ...cast,
     own: receiver !== undefined,

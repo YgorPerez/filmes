@@ -1,7 +1,8 @@
 // Opções in the player (#2098, map #2090): one order and one set of labels for
 // the web's `PlayerMenu` and Android's `optionRows` (phone and TV). A host
 // leaves out a row it cannot offer (only the phone has Baixar, a browser without
-// a device to cast to has no Transmitir, one with no TV
+// a device to cast to has no Transmitir, nor does a phone, which casts from
+// Chrome (#4030), on a site with no receiver, one with no TV
 // open has no Ver na TV and only it has the guide of the TVs, only a TV has Conectar celular and Controles conectados), never
 // reorders or renames one. Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.

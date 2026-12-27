@@ -78,6 +78,11 @@ class PlayerMenuTest {
         assertEquals(listOf("Velocidade", "Janela flutuante", "Ver na TV", "Você › Reprodução"), rows.map { it.label })
     }
 
+    @Test fun aPhoneOfASiteThatCastsOffersTransmitirBeforeTheTvs() {
+        val rows = optionRows(speed = speedSection(1f) {}, float = {}, settings = {}, cast = {}, guide = {})
+        assertEquals(listOf("Velocidade", "Janela flutuante", "Transmitir", "Finder na sua TV", "Você › Reprodução"), rows.map { it.label })
+    }
+
     @Test fun aPhoneWithNoTvOpenOffersTheGuideInItsPlace() {
         val rows = optionRows(speed = speedSection(1f) {}, float = {}, settings = {}, guide = {})
         assertEquals(listOf("Velocidade", "Janela flutuante", "Finder na sua TV", "Você › Reprodução"), rows.map { it.label })

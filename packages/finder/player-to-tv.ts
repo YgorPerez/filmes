@@ -1,3 +1,4 @@
+import { castPath } from './cast-address.ts'
 import { tellHere } from './from-tv.ts'
 import { handToTv, tvOpen, type HandStep } from './hand-to-tv.ts'
 import type { TvTitle } from './live.ts'
@@ -19,13 +20,19 @@ export type PlayerAsks =
   | { do: 'here'; title: TvTitle }
   /** Its place is saved: the guide of the TVs opens (#4027). */
   | { do: 'guide' }
+  /** Its place is saved: Chrome opens at the title, to cast it (#4030). */
+  | { do: 'cast'; title: TvTitle }
   | { do: 'closed' }
 type PlayerHears =
-  /** `none`: no TV is open, as the site said. With neither, nobody said yet. */
-  | { step: 'tvs'; open: boolean; none: boolean }
+  /** `none`: no TV is open, as the site said. With neither, nobody said yet.
+   * `cast`: the site casts to a Chromecast, whatever TVs are open. */
+  | { step: 'tvs'; open: boolean; none: boolean; cast: boolean }
   /** The TV let go of that title: this player keeps the place from now on. */
   | { step: 'letGo' }
   | HandStep
+  | { step: 'refused'; words: string; reason: 'no_chrome' }
+
+const NO_CHROME = 'Para transmitir, instale ou ative o Chrome neste celular.'
 
 export function playerToTv(
   link: ReturnType<typeof remoteLink>,
@@ -34,17 +41,20 @@ export function playerToTv(
     tell,
     accepted,
     guide,
+    chrome,
     hidden,
   }: {
     tell: (frame: PlayerHears) => void
     accepted: () => void
     guide: () => void
+    /** Opens a page of the site in Chrome; false when Chrome is not there. */
+    chrome: (path: string) => Promise<boolean>
     /** The pages are not on the screen, where they follow no TV. */
     hidden: () => boolean
   },
 ) {
   let looking = false
-  let told: { open?: boolean } | undefined
+  let told: { open?: boolean; cast: boolean } | undefined
   let telling: (() => void) | undefined
   const hand = handToTv(link, play, (step) => {
     // Before the player closes over it.
@@ -53,11 +63,20 @@ export function playerToTv(
   })
   function look() {
     const open = tvOpen(link)
-    if (!looking || (told && open === told.open)) return
-    told = { open }
-    tell({ step: 'tvs', open: open === true, none: open === false })
+    const cast = link.casts()
+    if (!looking || (told && open === told.open && cast === told.cast)) return
+    told = { open, cast }
+    tell({ step: 'tvs', open: open === true, none: open === false, cast })
   }
   const unsubscribe = link.subscribe(look)
+  async function openChrome(title: TvTitle) {
+    const opened = await chrome(castPath(title))
+    tell(
+      opened
+        ? { step: 'accepted' }
+        : { step: 'refused', words: NO_CHROME, reason: 'no_chrome' },
+    )
+  }
   function closed() {
     looking = false
     hand.cancel()
@@ -87,6 +106,8 @@ export function playerToTv(
           return
         case 'guide':
           return guide()
+        case 'cast':
+          return void openChrome(frame.title)
         case 'closed':
           return closed()
       }

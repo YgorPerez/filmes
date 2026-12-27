@@ -249,6 +249,10 @@ _Evitar_: app da TV, site da TV
 A página em `/receptor` que o Chromecast abre quando alguém escolhe Transmitir no site: a Página da TV com o canal do Google Cast no lugar do Pareamento. Só existe com `FILMES_CAST_RECEIVER` (#4029).
 _Evitar_: app do Chromecast, TV pareada
 
+**Página de transmitir** [cast page, `CastPage`, `castPath`]:
+A página em `/transmitir` que o app do celular abre no Chrome quando alguém escolhe Transmitir no player: o mesmo título, no mesmo ponto, com um botão que o manda ao Chromecast. Depois ela vira o controle. Só existe com o Receptor do Chromecast (#4030).
+_Evitar_: página do Chromecast, receptor
+
 **Permissão de transmissão** [Cast grant, `cast_grants`]:
 O que o Receptor do Chromecast recebe em troca de um código de uso único: tocar um título, numa Casa, por um perfil. Acaba com a transmissão, com o login que a criou ou em 6 horas (#4029).
 _Evitar_: token do Chromecast, pareamento
