@@ -1,4 +1,5 @@
 import { httpFailure } from '@filmes/finder/playback-recovery'
+import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
@@ -47,6 +48,9 @@ export type Found = {
   detail: Partial<SourceDetail>
   /** The language it is heard in, when only one is possible. */
   audio?: string
+  /** With "Só estes": it has several, and the TV opens it in the first,
+   * whichever that is. */
+  unsure?: boolean
   /** Its release name, which tells the subtitles made for it. */
   release?: string
   /** Who lists it, for the anonymous counts. */
@@ -54,7 +58,12 @@ export type Found = {
   nextEpisode?: Episode
 }
 /** Why there is no other: the resolver's word, and how many were tried. */
-export type NoSource = { error: string; tried: number }
+export type NoSource = {
+  error: string
+  tried: number
+  /** With "Só estes": whether another language may play (#3940). */
+  asks?: AskedLanguage
+}
 export type Sources = { next: () => Promise<Found | NoSource> }
 
 /** So that a TV that opens nothing says so, and spends no more of the
@@ -63,6 +72,7 @@ const MOST = 8
 
 type Resolved = {
   url: string
+  fileId?: string
   next: number
   audio?: string[]
   selfSufficient?: boolean
@@ -74,18 +84,26 @@ type Resolved = {
   sourceDetails?: SourceDetail[]
   nextEpisode?: Episode
 }
-type Refused = { error?: string; debrid?: string }
+type Refused = { error?: string; debrid?: string; asks?: AskedLanguage }
 
 /** What the TV hears first in the file: the one language it has, or the one
  * asked for, when the server knows that it comes first. */
-function heard(found: Resolved, detail: Partial<SourceDetail>, wanted: string) {
+function heard(
+  found: Resolved,
+  detail: Partial<SourceDetail>,
+  wanted: string,
+  only: boolean,
+) {
   if (found.selfSufficient)
-    return wanted === 'original' ? found.originalAudio?.[0] : wanted
-  if (detail.ambiguousAudio) return undefined
+    return {
+      audio: wanted === 'original' ? found.originalAudio?.[0] : wanted,
+    }
   const codes = new Set((found.audio ?? []).concat(detail.audio ?? []))
-  return codes.size === 1 ? [...codes][0] : undefined
+  return detail.ambiguousAudio || codes.size > 1
+    ? { unsure: only }
+    : { audio: [...codes][0] }
 }
-function fileOf(said: Resolved, wanted: string): Found {
+function fileOf(said: Resolved, wanted: string, only: boolean): Found {
   const { url, next, nextEpisode, sourceDetails = [] } = said
   const detail: Partial<SourceDetail> =
     sourceDetails.find((each) => each.next === next) ?? {}
@@ -100,17 +118,17 @@ function fileOf(said: Resolved, wanted: string): Found {
       original: said.originalAudio ?? [],
     },
     detail,
-    audio: heard(said, detail, wanted),
+    ...heard(said, detail, wanted, only),
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',
     nextEpisode,
   }
 }
 function refusalOf(answer: Answer) {
-  if (!answer) return 'network_error'
-  const { debrid, error } = (answer.body ?? {}) as Refused
+  if (!answer) return { error: 'network_error' }
+  const { debrid, error, asks } = (answer.body ?? {}) as Refused
   // With `debrid`, the Casa has one, and it refused the account.
-  return debrid ?? error ?? httpFailure(answer.status)
+  return { error: debrid ?? error ?? httpFailure(answer.status), asks }
 }
 
 /** `body`: the title, who watches and what this TV plays. */
@@ -118,17 +136,26 @@ export function fileSources(
   ask: Asking,
   { audio, ...body }: { audio: string } & Record<string, unknown>,
 ): Sources {
+  const only = Boolean(body.acceptedAudio)
+  let opened: string[] = []
   let from = 0
   let tried = 0
   return {
     async next() {
       if (tried >= MOST) return { error: 'no_source', tried }
-      const answer = await ask('resolver', { ...body, audio, from })
-      if (answer?.status !== 200) return { error: refusalOf(answer), tried }
+      const answer = await ask('resolver', {
+        ...body,
+        audio,
+        from,
+        // Each of her languages starts from the first file, less these.
+        failedFiles: only ? opened : undefined,
+      })
+      if (answer?.status !== 200) return { ...refusalOf(answer), tried }
       const said = answer.body as Resolved
+      opened = opened.concat(said.fileId || [])
       from = said.next
       tried += 1
-      return fileOf(said, audio)
+      return fileOf(said, audio, only)
     },
   }
 }

@@ -179,7 +179,7 @@ video,
   flex-wrap: wrap;
 }
 .buttons button {
-  margin-right: 1rem;
+  margin: 0 1rem 0.75rem 0;
 }
 .pad {
   width: 24rem;

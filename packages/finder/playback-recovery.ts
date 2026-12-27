@@ -25,7 +25,7 @@ export const inSentence = (code: string) => {
 }
 
 /** With no room for "(Brasil)": "português". */
-const short = (name: string) => name.replace(/ \(.*\)$/, '')
+export const short = (name: string) => name.replace(/ \(.*\)$/, '')
 
 /** The files in the wanted language, searched side by side (#2703, #2801):
  * "Procurando em 15 fontes em alemão ao mesmo tempo · 3 descartadas". */
@@ -330,8 +330,8 @@ type Context = {
   onlyHers?: boolean
 }
 
-const noun = (episode?: boolean) => (episode ? 'episódio' : 'título')
-const sources = (n: number) => (n === 1 ? '1 fonte' : `${n} fontes`)
+export const noun = (episode?: boolean) => (episode ? 'episódio' : 'título')
+export const sources = (n: number) => (n === 1 ? '1 fonte' : `${n} fontes`)
 
 /** What the screen says when the resolver answered `error` (undefined when
  * nothing named the cause), and what it offers. */

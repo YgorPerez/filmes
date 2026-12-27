@@ -149,6 +149,11 @@ function viewOf(view: OnView, bar: boolean): Child[] {
   switch (view.at) {
     case 'loading':
       return loadingOf(view.name, view.tried)
+    case 'ask':
+      return [
+        view.name ? heading(view.name) : undefined,
+        text('p', view.asks.message),
+      ]
     case 'sound':
       return soundOf()
     case 'next':

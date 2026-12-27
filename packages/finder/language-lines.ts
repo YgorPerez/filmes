@@ -178,6 +178,19 @@ function dialogue<T extends VoiceTrack>(
   )
 }
 
+const originalLabel = (label: string) => label + ' (original)'
+
+/** A voice language as Voz says it, `original` being those of the title. */
+export function voiceLanguage(
+  language: string,
+  original: readonly string[] = [],
+) {
+  const [{ label }] = voiceRows([{ position: 1, language }]) as [VoiceRow]
+  return original.some((tag) => baseOf(tag) === baseOf(language))
+    ? originalLabel(label)
+    : label
+}
+
 /** Voz: the languages of the file, then those only other files have, each on
  * one line. "Só estes" leaves out the others, but not the one that plays, nor a
  * track that does not say its language. */
@@ -206,7 +219,7 @@ export function voiceLines(voices: Voices) {
     .flatMap(({ audio = [] }) => audio.map(baseOf))
     .filter((language) => language && accepted(language))
   const named = ({ label }: VoiceRow, language: string) =>
-    language && made.has(language) ? label + ' (original)' : label
+    language && made.has(language) ? originalLabel(label) : label
 
   const lines = [
     ...new Set([...listed.map(({ language }) => language), ...elsewhere]),
