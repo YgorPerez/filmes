@@ -6,8 +6,8 @@
 // which the app fills from the page's `header`, and plays the title its own
 // way.
 
+import type { TitlePrize, TitleScore } from './prizes.ts'
 import { ALL_TAGS_PARAM } from './filter-fields.ts'
-import type { CrewPerson } from './full-crew.ts'
 import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
@@ -153,27 +153,18 @@ export type FichaRow = {
   readonly links?: readonly { readonly name: string; readonly facet?: Facet }[]
 }
 
+/** A name of the title she opens the page of (#4518), and where on the title
+ * it is. */
 export type CreditVisit = {
   id: string
   name: string
   photo?: string
+  /** The row of the Ficha técnica she was on. */
   role?: string
-  offset: number
-  picked?: string
-  roleFilter?: string
-  crew?: boolean
-}
-
-export function crewCredit({
-  id,
-  name,
-  photo,
-}: CrewPerson): CreditVisit | undefined {
-  if (id) return { id, name, photo, offset: 0, crew: true }
 }
 
 export const creditTab = (visit: CreditVisit): TitleTab =>
-  visit.crew || visit.role ? 'about' : 'cast'
+  visit.role ? 'about' : 'cast'
 
 export const nameStatement = (text: string) => `Você disse: “${text}”`
 
@@ -284,7 +275,7 @@ export type NameRead<Page extends NamePage = NamePage> = {
   readonly size: number
 }
 
-/** Older servers and saved solo pages only have the card fields. */
+/** What the apps from before the page of a person (#4518) show in a sheet. */
 export type Filmography = Partial<NameRead> & {
   name: string
   photo?: string
@@ -292,47 +283,6 @@ export type Filmography = Partial<NameRead> & {
   titles: readonly TitleCard[]
   total: number
   size: number
-}
-
-/** Layout may report the poster before its grid. Once both are known,
- * leave subsequent scrolling to her. */
-export function restorePoster() {
-  let grid: number | undefined
-  let poster: number | undefined
-  let placed = false
-  function place() {
-    if (placed || grid === undefined || poster === undefined) return
-    placed = true
-    return grid + poster
-  }
-  return {
-    grid(y: number) {
-      grid = y
-      return place()
-    },
-    poster(y: number) {
-      poster = y
-      return place()
-    },
-  }
-}
-
-/** A new array or a different seating order is still the same audience.
- * Keep duplicates so the server can reject an invalid group. */
-export const filmographyGroup = (attendees: readonly string[]) =>
-  JSON.stringify([...attendees].sort())
-
-/** The profile or catalogue can have changed since she picked a poster. */
-export async function filmographyPage(
-  read: (offset: number) => Promise<Filmography>,
-  offset: number,
-) {
-  let data = await read(offset)
-  while (offset > 0 && offset >= data.total) {
-    offset = Math.max(0, Math.ceil(data.total / data.size) - 1) * data.size
-    data = await read(offset)
-  }
-  return { offset, data }
 }
 
 /** Someone of the cast: her `/nome` id when the Catálogo has one. */
@@ -379,9 +329,12 @@ export type TitleAbout = {
   }[]
   /** The same work under its other IMDb id (#3377). */
   readonly otherRelease?: { readonly words: string; readonly card: TitleCard }
-  /** "venceu o Oscar de Melhor Filme", "na Criterion Collection". */
+  /** Its prizes and then its lists, and the critics' scores (#4526). */
+  readonly prizes?: readonly TitlePrize[]
+  readonly scores?: readonly TitleScore[]
+  /** The same two in sentences, for an app from before #4526: "indicado à
+   * Palma de Ouro", "93% no Rotten Tomatoes". */
   readonly distinctions?: readonly string[]
-  /** "93% no Rotten Tomatoes". */
   readonly critics?: readonly string[]
 }
 
@@ -637,8 +590,6 @@ export const TITLE_PAGE = {
   showSpoiler: 'Mostrar spoiler',
   cast: 'Elenco',
   ficha: 'Ficha técnica',
-  distinctions: 'Prêmios e listas',
-  critics: 'Crítica',
   trailer: 'Ver o trailer',
   imdb: 'Abrir no IMDb',
   /** From the entry shown to the other release, or back to the original (#3377). */

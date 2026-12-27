@@ -5,6 +5,8 @@
   "main": "expo-router/entry",
   "exports": {
     "./words": "./words.ts",
+    "./name-page": "./name-page.ts",
+    "./name-search": "./name-search.ts",
     "./web-profile": "./web-profile.ts",
     "./pin-wait": "./pin-wait.ts",
     "./service-ids": "./service-ids.ts",
@@ -113,6 +115,7 @@
     "./session-list": "./session-list.ts",
     "./tell": "./tell.ts",
     "./title-page": "./title-page.ts",
+    "./prizes": "./prizes.ts",
     "./reason-images": "./reason-images.ts",
     "./title-reasons": "./title-reasons.ts",
     "./full-crew": "./full-crew.ts",

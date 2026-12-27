@@ -14,11 +14,9 @@ import { SORT_FACET } from './filter-facets'
 import { NotOpened, TitlesNotOpened } from './not-opened'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
-import { HeldGrid } from './held-grid'
 import type { Film } from './screens'
-import { Busy, Failed } from './social-parts'
+import { TitlesGrid } from './titles-grid'
 import { clearGallery } from './title-search'
-import { useNearEnd } from './use-near-end'
 
 type Titles = {
   /** None while they are read. */
@@ -145,12 +143,10 @@ function Grid({
   edit,
   apply,
 }: FacetViewProps & { titles: FacetTitles }) {
-  const { more, reading, stopped } = read
-  const end = useNearEnd(reading || stopped ? undefined : more)
   const status = discoveryStatus({
     ...first,
     films,
-    next: more ? 'more' : null,
+    next: read.more ? 'more' : null,
   })
   const cleared = clearGallery({ ordem: filters.ordem })
   return (
@@ -181,19 +177,12 @@ function Grid({
           </Choice>
         </>
       )}
-      <HeldGrid columns={posters.columns} count={films.length}>
-        <View className="flex-row flex-wrap gap-3">{films.map(card)}</View>
-      </HeldGrid>
-      <View {...end} />
-      {reading && <Busy />}
-      {stopped && (
-        <>
-          <Failed>Não deu para trazer mais.</Failed>
-          <Choice onPress={more}>
-            <Text className={label}>Mais resultados</Text>
-          </Choice>
-        </>
-      )}
+      <TitlesGrid
+        films={films}
+        columns={posters.columns}
+        card={card}
+        read={read}
+      />
     </>
   )
 }

@@ -184,8 +184,11 @@ export const FILM_PAGE: TitlePage = {
       { name: 'Joana Lessa', character: 'Cida' },
     ],
     related: [{ heading: 'Série: Trilogia da Maré', films: [...related] }],
-    distinctions: ['venceu o Kikito de Melhor Filme em Gramado'],
-    critics: ['91% no Rotten Tomatoes'],
+    prizes: [
+      { id: 'Q9000902', name: 'Kikito de melhor filme', kind: 'win' },
+      { id: 'Q179808', name: 'Palma de Ouro', kind: 'nomination' },
+    ],
+    scores: [{ source: 'Rotten Tomatoes', score: 91 }],
   },
   watch: {
     link: null,
@@ -279,7 +282,7 @@ export const SHOW_PAGE: TitlePage = {
       },
       { name: 'Davi Montes', character: 'Juca' },
     ],
-    critics: ['88% no Rotten Tomatoes'],
+    scores: [{ source: 'Rotten Tomatoes', score: 88 }],
   },
   you: {
     rating: 8,
@@ -512,31 +515,10 @@ export const downloads = {
   saveDownloadOptions: async () => undefined,
 }
 
-const filmography = [
-  ...Array.from({ length: 9 }, (_, i) => ({
-    id: 'tt943051' + i,
-    title: 'Mar ' + (i + 1),
-    year: 2025,
-  })),
-  ...[...SIMILAR].sort((a, b) => b.year - a.year),
-]
-
 /** The title page's client: `page` for any title it reads. */
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
-  filmography: async (
-    _person: string,
-    _film: string,
-    id: string,
-    offset: number,
-  ) => ({
-    name: id === 'Q9000001' ? 'Helena Prates' : 'Marina Duarte',
-    biography: 'Atriz de cinema e televisão. '.repeat(24),
-    titles: filmography.slice(offset, offset + 12),
-    total: filmography.length,
-    size: 12,
-  }),
   fullCrew: async () => MANY_CREW,
   similarThemes: async () => THEMES,
   foreignReleases: async () => MANY_RELEASES,

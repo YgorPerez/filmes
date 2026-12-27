@@ -13,17 +13,16 @@ import {
   type ComponentProps,
   type ReactNode,
   use,
-  useCallback,
   useMemo,
   useEffect,
+  useEffectEvent,
   useState,
 } from 'react'
 import { cn } from './cn'
 import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import type { Facet } from './facet-page.ts'
-import type { finderClient } from './client'
-import { Credits, FilmographySheet } from './filmography'
+import { Credits } from './credits'
 import { FichaNames } from './ficha-names'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
@@ -42,7 +41,8 @@ import {
   type ActionClient,
   type RareActions,
 } from './title-actions'
-import { FullCrew, type CrewReader } from './title-crew'
+import { FullCrew, useCrewSheet, type CrewReader } from './title-crew'
+import { TitlePrizes } from './title-prizes'
 import { ReasonCards } from './title-reason-cards'
 import { TitleScroll } from './title-scroll'
 import { OtherVideos, type OtherVideosClient } from './title-other-videos'
@@ -80,7 +80,6 @@ import {
   breakdownLines,
   type CastEntry,
   creditTab,
-  filmographyGroup,
   type CreditVisit,
   type FichaRow,
   type SimilarView,
@@ -103,7 +102,6 @@ type TitleClient = ActionClient &
   OtherTitlesClient &
   NewsClient &
   OutsideClient & {
-    filmography: ReturnType<typeof finderClient>['filmography']
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -128,8 +126,9 @@ export function TitleSections({
   listen,
   television,
   open,
-  initialCredit,
-  dismissCredit,
+  openName,
+  returned,
+  arrived,
   openFacet,
   askSimilar,
   explore,
@@ -174,9 +173,13 @@ export function TitleSections({
   client: TitleClient
   television: boolean
   /** Opens the page of another title, from a card on this one. */
-  open: (card: Film, credit?: CreditVisit) => void
-  initialCredit?: CreditVisit
-  dismissCredit?: () => void
+  open: (card: Film) => void
+  /** Opens the page of a person of the cast or of the crew (#4518). */
+  openName: (visit: CreditVisit) => void
+  /** The name she is back from, on the TV, which mounts the page again: its
+   * tab opens and it takes the focus. `arrived` hears that it did. */
+  returned?: CreditVisit
+  arrived?: () => void
   /** A country, language or studio in its own page or in Explorar. */
   openFacet?: (facet: Facet, name: string) => void
   /** Opens O que assistir? with the title as its Parecido. */
@@ -236,30 +239,18 @@ export function TitleSections({
       stop()
     }
   }, [client, person, film, attempt, listen])
-  const [visit, setVisit] = useState(initialCredit)
-  const [crew, setCrew] = useState(!!initialCredit?.crew)
-  const [returned, restore] = useState<CreditVisit>()
-  const closeCredit = () => {
-    restore(visit)
-    if (initialCredit) dismissCredit?.()
-    setVisit(undefined)
-  }
-  const credits = useMemo(() => ({ choose: setVisit, returned }), [returned])
-  const audience = filmographyGroup(attendees)
-  const readCredit = useCallback(
-    (id: string, offset: number, roleFilter?: string) =>
-      client.filmography(
-        person,
-        film,
-        id,
-        offset,
-        JSON.parse(audience) as string[],
-        roleFilter,
-      ),
-    [client, person, film, audience],
+  const [place] = useState(returned)
+  const land = useEffectEvent(() => {
+    if (place) arrived?.()
+  })
+  useEffect(() => land(), [])
+  const credits = useMemo(
+    () => ({ choose: openName, returned: place }),
+    [openName, place],
   )
+  const crew = useCrewSheet(openName)
   const [chosen, setChosen] = useState<TitleTab | undefined>(
-    initialCredit ? creditTab(initialCredit) : undefined,
+    place && creditTab(place),
   )
   const choose = (tab: TitleTab) => {
     setChosen(tab)
@@ -338,7 +329,7 @@ export function TitleSections({
             open={open}
             openFacet={openFacet}
             unfolded={unfolded}
-            crew={{ open: crew && !visit, setOpen: setCrew, choose: setVisit }}
+            crew={crew}
             reads={{ client, person, film }}
             writeups={
               writeups && (
@@ -434,19 +425,6 @@ export function TitleSections({
           cutSynopsis,
         })}
       </PreviewReads>
-      {visit && (
-        <FilmographySheet
-          key={visit.id}
-          visit={visit}
-          television={television}
-          read={readCredit}
-          turn={setVisit}
-          close={closeCredit}
-          open={(card, place) =>
-            card.id === film ? closeCredit() : open(card, place)
-          }
-        />
-      )}
     </Credits>
   )
 }
@@ -473,7 +451,7 @@ function AboutPart({
   open: (card: TitleCard) => void
   openFacet?: (facet: Facet, name: string) => void
   unfolded: Unfolded
-  crew: Pick<CrewReader, 'open' | 'setOpen' | 'choose'>
+  crew: ReturnType<typeof useCrewSheet>
   /** What reads the lists of the page's own: the crew, the videos, and the
    * dates and the names in other countries. */
   reads: {
@@ -522,8 +500,13 @@ function AboutPart({
           </Section>
         ))}
       {!television && page?.about.otherVideos && <OtherVideos {...reads} />}
-      <Lines title={TITLE_PAGE.distinctions} lines={page?.about.distinctions} />
-      <Lines title={TITLE_PAGE.critics} lines={page?.about.critics} />
+      {page && (
+        <TitlePrizes
+          prizes={page.about.prizes}
+          scores={page.about.scores}
+          television={television}
+        />
+      )}
       {!!page?.friends?.friends.length && (
         <Friends page={page} television={television} />
       )}
@@ -633,19 +616,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <SectionTitle>{title}</SectionTitle>
       {children}
     </View>
-  )
-}
-
-function Lines({ title, lines }: { title: string; lines?: readonly string[] }) {
-  if (!lines?.length) return null
-  return (
-    <Section title={title}>
-      {lines.map((line) => (
-        <Text key={line} className={cn(quiet, READING)}>
-          {line}
-        </Text>
-      ))}
-    </Section>
   )
 }
 
@@ -868,11 +838,11 @@ function Face({
     <Choice
       card
       accessibilityLabel={words}
-      accessibilityHint="Abrir filmografia"
+      accessibilityHint="Abrir a página"
       preferred={
         television && credits.returned?.id === id && !credits.returned.role
       }
-      onPress={() => credits.choose({ id, name, photo, offset: 0 })}
+      onPress={() => credits.choose({ id, name, photo })}
     >
       {children}
     </Choice>

@@ -34,9 +34,7 @@ export function FichaNames(props: Props) {
             props.television &&
             props.nav.returned?.role === role &&
             props.nav.returned.id === id,
-          press: id
-            ? () => props.nav.choose({ id, name, role, offset: 0 })
-            : undefined,
+          press: id ? () => props.nav.choose({ id, name, role }) : undefined,
         }))
   return (
     <View
