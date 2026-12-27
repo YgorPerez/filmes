@@ -4,6 +4,7 @@ import {
   expect,
   loginAsBruno,
   openFilmRow,
+  reactHydrated,
   snap,
   test,
 } from './support'
@@ -48,6 +49,10 @@ test(
       'href',
       'https://checkout.ingresso.com/?sessionId=108&partnership=home',
     )
+    const now = cinemas.getByRole('button', { name: 'Em cartaz' })
+    await reactHydrated(now)
+    await expect(now).toHaveAttribute('aria-pressed', 'true')
+    await expect(cinemas.locator('#intro')).toBeHidden()
     await snap(cinemas, info, 'horarios')
     await cinemas.close()
     await expect(swap).toHaveAttribute('aria-pressed', 'true')
