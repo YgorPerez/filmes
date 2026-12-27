@@ -58,11 +58,18 @@ const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
   const log: string[] = []
   const got: Notification[] = []
   let status = 200
+  /** The films TMDB refuses, and those it does not know. */
+  const refused = new Set<string>()
+  const unknown = new Set<string>()
+  let meanwhile: (() => Promise<unknown>) | undefined
 
   const answer = (path: string): object => {
     const film = `tt${/\d+/.exec(path.replace(/^\/3/, ''))?.[0]}`
     if (path.includes('/find/'))
-      return { movie_results: [{ id: numberOf(film) }] }
+      return {
+        movie_results: unknown.has(film) ? [] : [{ id: numberOf(film) }],
+        tv_results: [],
+      }
     if (path.endsWith('/release_dates'))
       return {
         results: [
@@ -89,10 +96,17 @@ const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
       }
     return { results: [NETFLIX] }
   }
-  const tmdb: typeof globalThis.fetch = (input) => {
+  const tmdb: typeof globalThis.fetch = async (input) => {
     const { pathname } = new URL(new Request(input).url)
     if (/\/find\/|\/release_dates$/.test(pathname)) asked.push(pathname)
-    return Promise.resolve(Response.json(answer(pathname), { status }))
+    if (pathname.endsWith('/release_dates')) {
+      const act = meanwhile
+      meanwhile = undefined
+      await act?.()
+      if ([...refused].some((film) => pathname.includes(`/${numberOf(film)}/`)))
+        return Response.json({}, { status: 422 })
+    }
+    return Response.json(answer(pathname), { status })
   }
   const send: NotificationSend = (notification) => {
     got.push(notification)
@@ -127,7 +141,11 @@ const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
     log,
     got,
     onNetflix,
+    refused,
+    unknown,
     on,
+    /** What happens while TMDB answers about the next film. */
+    whileAsking: (act: () => Promise<unknown>) => void (meanwhile = act),
     opens: (film: string, ...when: Dates) => void dates.set(film, when),
     adds: (day: string, film: string, person = 'iara') =>
       on(day, watchlistAdd({ person, film })),
@@ -445,7 +463,7 @@ test('when TMDB does not answer a date it gave before is not trusted', async () 
 
   s.tmdbAnswers(401)
   expect(await s.run('2026-11-20')).toEqual([])
-  expect(s.log.join('\n')).toMatch(/release stopped at .*HTTP 401/)
+  expect(s.log.join('\n')).toMatch(/release passed over .*HTTP 401/)
   s.tmdbAnswers(200)
   expect(await s.run('2026-11-21')).toEqual([
     'iara: Linha Cruzada estreou nos cinemas',
@@ -509,4 +527,146 @@ test('a day asks TMDB about 100 films at most, those about to open first', async
   ])
   expect(s.asked[0]).toContain('9400129')
   expect(s.asked).toHaveLength(30)
+})
+
+test('whoever deletes her Conta while TMDB answers leaves no file behind', async () => {
+  const f = useFixture()
+  const { account, person, as } = await signUp(f, 'sub-ana', 'Ana')
+  const s = await started(f, person)
+  s.opens(LINHA, [CINEMA, '2026-11-20'])
+  await s.adds('2026-11-10', LINHA, person)
+  s.whileAsking(() =>
+    f.ok(deleteMyAccount({ confirm: person }), {}, { ...as, account }),
+  )
+
+  expect(await s.run('2026-11-20')).toEqual([])
+  expect(f.docs.exists(`release-notices/${person}.json`)).toBe(false)
+})
+
+test('a film seen or taken off the list while TMDB answers says nothing', async () => {
+  const s = await started(useFixture(), 'iara')
+  for (const film of [LINHA, SAL]) {
+    s.opens(film, [CINEMA, '2026-11-20'])
+    await s.adds('2026-11-10', film)
+  }
+  s.whileAsking(async () => {
+    await s.on('2026-11-20', personSeen({ person: 'iara', film: LINHA }))
+    await s.on('2026-11-20', watchlistRemove({ person: 'iara', film: SAL }))
+  })
+
+  expect(await s.run('2026-11-20')).toEqual([])
+  expect(await s.run('2026-11-21')).toEqual([])
+})
+
+test('a Chegou while TMDB answers silences the film', async () => {
+  const s = await started(useFixture(), 'iara')
+  s.opens(LINHA, [DIGITAL, '2026-11-20'])
+  await s.adds('2026-11-10', LINHA)
+  const casa = 'households/casa-do-bruno.md'
+  s.whileAsking(async () =>
+    s.f.docs.write(
+      casa,
+      s.f.docs
+        .read(casa)
+        .replace('\n---\n', `\narrivals: {${LINHA}: 2026-11-20}\n---\n`),
+    ),
+  )
+
+  expect(await s.run('2026-11-20')).toEqual([])
+  expect(await s.run('2026-11-21')).toEqual([])
+})
+
+test('a kind turned off while TMDB answers settles nothing: on again, she hears', async () => {
+  const s = await started(useFixture(), 'iara')
+  s.opens(LINHA, [CINEMA, '2026-11-20'])
+  await s.adds('2026-11-10', LINHA)
+  await s.run('2026-11-10')
+  const takes = (kinds: string[] | null) =>
+    s.f.ok(setPushKinds('iara', 'https://push/iara', kinds))
+  s.whileAsking(() => takes(['reminder']))
+
+  expect(await s.run('2026-11-20')).toEqual([])
+  await takes(null)
+  expect(await s.run('2026-11-21')).toEqual([
+    'iara: Linha Cruzada estreou nos cinemas',
+  ])
+})
+
+test('a file that cannot be read silences its Pessoa alone, and is logged', async () => {
+  const s = await started(useFixture(), 'iara', 'teo', 'vera')
+  s.opens(LINHA, [CINEMA, '2026-11-20'])
+  for (const person of ['iara', 'teo', 'vera'])
+    await s.adds('2026-11-10', LINHA, person)
+  s.f.docs.write('release-notices/iara.json', '{"tt1": ')
+  s.f.docs.write('push/vera.json', '{"half": ')
+
+  expect(await s.run('2026-11-20')).toEqual([
+    'teo: Linha Cruzada estreia hoje nos cinemas',
+  ])
+  const log = s.log.join('\n')
+  expect(log).toContain('release skipped iara, her notices cannot be read')
+  expect(log).toContain('release skipped vera, her browsers cannot be read')
+  // What it says is for whoever mends it.
+  expect(s.f.docs.read('release-notices/iara.json')).toBe('{"tt1": ')
+})
+
+test('a film TMDB refuses does not hold back the others', async () => {
+  const s = await started(useFixture(), 'iara')
+  for (const film of [LINHA, SAL]) {
+    s.opens(film, [CINEMA, '2026-11-20'])
+    await s.adds('2026-11-10', film)
+  }
+  s.refused.add(SAL)
+
+  expect(await s.run('2026-11-20')).toEqual([
+    'iara: Linha Cruzada estreia hoje nos cinemas',
+  ])
+  expect(s.asked[1]).toContain(`/${numberOf(SAL)}/`)
+  expect(s.log.join('\n')).toMatch(/release passed over tt9000105.*HTTP 422/)
+})
+
+test('a TMDB that is down is asked about three films, not about all', async () => {
+  const s = await started(useFixture(), 'iara')
+  const films = ['tt9000101', 'tt9000102', 'tt9000103', LINHA, SAL]
+  {
+    using db = new DatabaseSync(s.f.database)
+    for (const film of films)
+      db.prepare('UPDATE filmes SET ano = 2026 WHERE id = ?').run(film)
+  }
+  for (const film of films) await s.adds('2026-11-10', film)
+  s.tmdbAnswers(401)
+
+  expect(await s.run('2026-11-20')).toEqual([])
+  expect(s.asked).toHaveLength(3)
+  expect(s.log.join('\n')).toContain('release stopped, TMDB is down')
+})
+
+test('a film TMDB did not know is asked about again three days later', async () => {
+  const s = await started(useFixture(), 'iara')
+  s.opens(LINHA, [CINEMA, '2026-11-14'])
+  await s.adds('2026-11-10', LINHA)
+  s.unknown.add(LINHA)
+  await s.run('2026-11-10')
+  expect(s.asked).toHaveLength(1)
+
+  s.unknown.delete(LINHA)
+  await s.run('2026-11-12')
+  expect(s.asked).toEqual([])
+  await s.run('2026-11-13')
+  expect(s.asked).toHaveLength(2)
+  expect(await s.run('2026-11-14')).toEqual([
+    'iara: Linha Cruzada estreia hoje nos cinemas',
+  ])
+})
+
+test('a film taken off and put back between two runs counts from its return', async () => {
+  const s = await started(useFixture(), 'iara')
+  s.opens(LINHA, [CINEMA, '2026-11-19'])
+  await s.adds('2026-11-10', LINHA)
+  await s.run('2026-11-18')
+  await s.on('2026-11-20', watchlistRemove({ person: 'iara', film: LINHA }))
+  await s.adds('2026-11-20', LINHA)
+
+  expect(await s.run('2026-11-20')).toEqual([])
+  expect(await s.run('2026-11-21')).toEqual([])
 })
