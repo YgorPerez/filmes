@@ -988,7 +988,7 @@ Um site de fora em que a Pessoa tem a lista dela e que o Finder lê e grava na c
 _Evitar_: Conexão sozinha (em Meu gosto, são os aparelhos e conectores que entram no Finder), integração, provedor
 
 **Mudança de um Serviço conectado** [service change, `ServiceChange`]:
-Uma coisa que mudou na lista de uma Pessoa, de um Serviço conectado para o Finder ou de volta: viu, deu Nota, pôs num estado (quer ver, vendo, parou, largou, terminou), ou tirou uma delas, com a data de quando foi.
+Uma coisa que mudou na lista de uma Pessoa, de um Serviço conectado para o Finder ou de volta: viu, deu Nota, pôs num estado (quer ver, vendo, Pausado, Larguei, terminou), ou tirou uma delas, com a data de quando foi.
 
 **Registro da sincronização** [sync record, `SyncRecord`; a linha, `service_syncs`]:
 O que a última sincronização de um Serviço conectado deixou de cada Pessoa: de onde a próxima leitura começa, quando deu certo e o código da falha desde então. Acaba com a conexão.

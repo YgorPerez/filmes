@@ -76,7 +76,7 @@ export type ServiceState =
   | 'planned'
   | 'watching'
   | 'paused'
-  | 'dropped'
+  | 'left'
   | 'completed'
 
 /** One change of her list, to or from a service. `at` is when it happened, a

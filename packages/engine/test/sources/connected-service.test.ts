@@ -154,7 +154,7 @@ test('Trakt takes her changes, removals first, and says what it left out', async
     {
       change: 'state',
       title: film('tt9000101'),
-      state: 'dropped',
+      state: 'left',
       at: null,
     },
   ]
