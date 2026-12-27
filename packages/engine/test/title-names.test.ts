@@ -31,6 +31,7 @@ import {
 } from '../src/index.ts'
 import type { Effect } from 'effect'
 import { type Fixture, useFixture } from './fixture.ts'
+import { addReleases, ORIGINAL, RELEASE } from './releases.ts'
 import { titledCatalog } from './titled-catalog.ts'
 
 // Pequenos Espíritos, an anime of the fixture, and O Farol de Areia, a
@@ -461,4 +462,23 @@ test('English initials find Chinese and Korean anime', async () => {
       (await ask(browseCatalog({ q: query, kind: 'anime' }))).films[0]?.id,
     ).toBe(id)
   }
+})
+
+test('initials exclusive to a hidden release find the shown entry once', async () => {
+  const fixture = addReleases(useFixture())
+  const query = 'VSR'
+  {
+    using db = new DatabaseSync(fixture.database)
+    db.prepare(
+      'INSERT INTO siglas_de_titulos (sigla, filme_id) VALUES (?, ?)',
+    ).run('vsr', RELEASE)
+  }
+  const ask = oneEngine(fixture)
+  for (const results of [
+    (await ask(searchTitles({ query }))).titles,
+    (await ask(searchCatalog({ query }))).shows,
+    await ask(titleSuggestions([], query)),
+    (await ask(browseCatalog({ q: query, kind: 'all' }))).films,
+  ])
+    expect(results.map(({ id }) => id)).toEqual([ORIGINAL])
 })

@@ -812,7 +812,7 @@ export const titleClause = (
   if (key.length < SEARCH_MIN_LENGTH) return null
   const own = clauseOf('titulos_busca', key)
   const others = orClause(clauseOf('titulos_de_paises', key), {
-    sql: 'f.id IN (SELECT filme_id FROM siglas_de_titulos WHERE sigla = ?)',
+    sql: `f.id IN (SELECT ${shownIdSql('filme_id')} FROM siglas_de_titulos WHERE sigla = ?)`,
     params: [key],
   })
   return {
