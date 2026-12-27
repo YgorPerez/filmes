@@ -65,6 +65,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
 
     private val store = FinderStore(context, key = key)
     private val last = LastViewers(context)
+    private val translations = if (android.os.Build.VERSION.SDK_INT >= 31) ReviewTranslator(context) else null
     private val supportsLocalVideo by lazy {
         runCatching {
             android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
@@ -264,6 +265,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         }
         wholeTv?.shutdown()
         downloads.close()
+        translations?.shutdown()
         calls.shutdownNow()
         failureWorker.shutdownNow()
         deliveryWorker.shutdownNow()
@@ -679,6 +681,23 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             val open = if (input.optBoolean("chrome")) reactApplicationContext::openInChrome else ::openBrowser
             if (path.startsWith("/") && !path.startsWith("//") && open("$ORIGIN$path")) promise.resolve("{}")
             else promise.reject("missing", "No browser")
+            return
+        }
+        if (action == "resenhasChrome") {
+            runCatching {
+                val browser = reactApplicationContext.reviewTab()
+                if (body == null) (browser != null).toString()
+                else {
+                    val input = JSONObject(body)
+                    requireNotNull(reactApplicationContext.currentActivity).openReviewTab(
+                        requireNotNull(browser), input.getString("film"), input.optBoolean("show"))
+                    "{}"
+                }
+            }.onSuccess(promise::resolve).onFailure { promise.reject("missing", "No Chrome tab") }
+            return
+        }
+        if (action == "traducao") {
+            translations?.call(JSONObject(requireNotNull(body)), promise) ?: promise.resolve("unavailable")
             return
         }
         if (action == "tradutor") {

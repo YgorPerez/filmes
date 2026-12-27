@@ -443,6 +443,10 @@ export const TITLE_PAGE = {
     open: 'Abrir no Trakt',
     translation: {
       make: 'Traduzir',
+      chrome: 'Tentar traduzir no Chrome',
+      noChrome: 'Não foi possível abrir o Chrome.',
+      download:
+        'Ao traduzir, o navegador pode baixar o idioma e usar dados móveis.',
       making: 'Preparando a tradução…',
       made: 'Tradução automática',
       original: 'Mostrar original',

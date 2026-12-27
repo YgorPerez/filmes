@@ -5,13 +5,16 @@ import {
   type ReviewRunView,
 } from '@filmes/finder/outside-reviews'
 import { TITLE_PAGE } from '@filmes/finder/title-page'
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { readOutsideReviews } from '#/content/outside-reviews'
 import {
-  browserTranslator,
-  useTranslation,
-  type BrowserTranslator,
-} from './browser-translator'
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
+import { readOutsideReviews } from '#/content/outside-reviews'
+import { browserTranslator, type BrowserTranslator } from './browser-translator'
+import { useTranslation } from '@filmes/finder/use-translation'
 import { AppLink } from './ds/button'
 import { AskedFold } from './film-fold-read'
 
@@ -47,8 +50,18 @@ export function OutsideReviews({
   /** None where the browser has none. */
   translator?: BrowserTranslator | null
 }) {
+  useEffect(() => {
+    if (location.hash !== '#resenhas-trakt') return
+    const section = document.getElementById('resenhas-trakt')
+    if (section instanceof HTMLDetailsElement) section.open = true
+  }, [])
   return (
-    <AskedFold words={WORDS} ask={() => load(id)} note="text-caption">
+    <AskedFold
+      id="resenhas-trakt"
+      words={WORDS}
+      ask={() => load(id)}
+      note="text-caption"
+    >
       {(reviews) => (
         <ul className="-mt-2 flex flex-col">
           {reviews.map((review) => (
@@ -75,7 +88,11 @@ function Review({
   translator: BrowserTranslator | null
 }) {
   const [taken, setTaken] = useState(0)
-  const { shown, said, turn, press } = useTranslation(review, names, translator)
+  const { shown, said, turn, press, download } = useTranslation(
+    review,
+    names,
+    translator,
+  )
   const { next, dir, blocks } = reading(shown, taken)
   // The button may go with its press: the focus goes on to what it opened.
   const text = useRef<HTMLDivElement>(null)
@@ -99,6 +116,9 @@ function Review({
           <Block key={block.at} block={block} />
         ))}
       </div>
+      {download && blocks.length > 0 && !said && (
+        <p className="text-caption text-fg-2">{WORDS.translation.download}</p>
+      )}
       <div className="flex flex-wrap items-center gap-x-4">
         {next && (
           <button
