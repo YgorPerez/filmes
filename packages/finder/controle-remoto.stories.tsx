@@ -447,8 +447,8 @@ export const Voice = {
   },
 }
 
-/** Sixty subtitles: every one has its name, the other languages behind one
- * line, and a page goes back to the one under it. */
+/** Sixty subtitles: a line for each language, the versions behind its arrow,
+ * and a page goes back to the one under it. */
 export const Subtitles = {
   ...phone,
   render: () => <Live {...withPanels} />,
@@ -456,13 +456,12 @@ export const Subtitles = {
     const tap = presses(userEvent)
     await onFace('player')
     await tap('Legenda')
-    await tap('Mais em Português (16), abre outra página')
+    await tap('Versões: Português')
     await find('[role=button]', 'Português 20')
     await tap('Voltar a Legenda')
-    await tap('Outros idiomas (4), abre outra página')
-    await tap('Inglês (20), abre outra página')
+    await tap('Inglês')
+    await tap('Versões: Inglês')
     await find('[role=button]', 'Inglês 20')
-    await tap('Voltar a Outros idiomas')
     await tap('Voltar a Legenda')
     await find('[role=button]', 'Desligada')
   },

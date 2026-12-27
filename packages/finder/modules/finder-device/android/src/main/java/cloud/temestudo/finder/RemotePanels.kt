@@ -127,6 +127,8 @@ internal class RemotePanels(
             .said("opens", choice.page != null)
             .put("spoken", choice.page?.spoken ?: choice.language?.label ?: "${choice.label}, procurar uma fonte".takeIf { choice.unsure })
             .put("mark", choice.language?.mark?.let(::mark)).put("card", choice.card?.let(::card))
+            // A remote from before knows no arrow: its row still picks the language.
+            .put("versions", choice.versions?.let { page -> number(page.spoken) { now.pages += page } })
         fun rows(choices: List<PanelChoice>) = choices.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(::row)) }
         return JSONObject().put("title", section.title).put("note", section.note)
             .put("facts", section.facts.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(::fact)) })

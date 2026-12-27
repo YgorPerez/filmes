@@ -45,6 +45,9 @@ internal fun languageMark(tag: String): LanguageMark {
         ?: LanguageMark(language.uppercase(Locale.ROOT))
 }
 
+/** A name that is not left to the system, which may write it another way: "híndi". */
+internal fun nameOfOurs(code: String) = known(languageBase(code))?.optString("name")?.ifEmpty { null }
+
 /** The language inside a sentence: `inglês`, `espanhol latino`. */
 internal fun languageInWords(tag: String): String {
     val language = regional(tag)

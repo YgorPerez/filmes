@@ -10,7 +10,12 @@ import type {
 // what a player with 60 subtitles says of them (`PlayerPanel.kt`).
 
 /** A row, and what it does: another page, or a pick. */
-type Line = Omit<PanelRow, 'row'> & { page?: () => Page; pick?: () => void }
+type Line = Omit<PanelRow, 'row' | 'versions'> & {
+  page?: () => Page
+  pick?: () => void
+  /** What the arrow beside the row opens. */
+  versions?: () => Page
+}
 type Section = Omit<PanelSection, 'rows' | 'under' | 'stepper' | 'slider'> & {
   rows?: Line[]
   under?: Line[]
@@ -26,11 +31,12 @@ type Page = { title: string; sections: () => Section[] }
 const PT: LanguageMark = { code: 'PT', flag: 'BR' }
 const EN: LanguageMark = { code: 'EN', flag: 'US' }
 const LAT: LanguageMark = { code: 'LAT', flag: 'MX' }
-const OTHERS: [name: string, mark: LanguageMark, count: number][] = [
-  ['Inglês', EN, 20],
-  ['Espanhol', { code: 'ES', flag: 'ES' }, 10],
+const LANGUAGES: [name: string, mark: LanguageMark, count: number][] = [
+  ['Português', PT, 20],
+  ['Alemão', { code: 'DE' }, 1],
+  ['Espanhol', { code: 'ES', flag: 'ES' }, 11],
   ['Francês', { code: 'FR' }, 8],
-  ['Alemão', { code: 'DE' }, 2],
+  ['Inglês', EN, 20],
 ]
 const LOOKS = ['Padrão', 'Grande e legível', 'Amarelo clássico', 'Com fundo']
 const SOURCES = [
@@ -43,8 +49,8 @@ const SOURCES = [
 /** `direct`: the TV hands the sound on without decoding it. */
 function pages(direct = false) {
   const now = {
-    voice: 'Inglês',
-    subtitle: 'Português 1',
+    voice: 'Inglês (original)',
+    subtitle: 'Português 2',
     tenths: 0,
     height: 8,
     look: 'Padrão',
@@ -79,12 +85,34 @@ function pages(direct = false) {
     opens: true as const,
     page: () => ({ title, sections }),
   })
-  const tracks = (name: string, mark: LanguageMark, from: number, to: number) =>
-    Array.from({ length: to - from + 1 }, (_, at) =>
-      pick('subtitle')(`${name} ${from + at}`, { mark }),
+  /** A language, on when one of its versions is, with the others behind its
+   * arrow. */
+  const language = (name: string, mark: LanguageMark, count: number): Line => {
+    const numbers = Array.from(
+      { length: count },
+      (_, at) => `${name} ${at + 1}`,
     )
-  const tracksPage = (title: string, rows: () => Line[]) =>
-    page(`${title} (${rows().length})`, title, () => [{ title, rows: rows() }])
+    return {
+      label: name,
+      mark,
+      selected: numbers.includes(now.subtitle),
+      pick: () => (now.subtitle = numbers[0]!),
+      versions:
+        count > 1
+          ? () => ({
+              title: name,
+              sections: () => [
+                {
+                  title: name,
+                  rows: numbers.map((label) =>
+                    pick('subtitle')(label, { mark }),
+                  ),
+                },
+              ],
+            })
+          : undefined,
+    }
+  }
   const time = (): Section[] => [
     {
       title: 'Legenda fora de tempo?',
@@ -328,9 +356,9 @@ function pages(direct = false) {
         {
           title: 'Voz',
           rows: [
-            pick('voice')('Inglês', { mark: EN, note: '5.1' }),
-            pick('voice')('Português', { mark: PT, note: 'estéreo' }),
-            pick('voice')('Espanhol latino', { mark: LAT, unsure: true }),
+            pick('voice')('Inglês (original)', { note: '5.1' }),
+            pick('voice')('Português', { note: 'estéreo' }),
+            pick('voice')('Espanhol', { unsure: true }),
           ],
         },
       ],
@@ -342,18 +370,7 @@ function pages(direct = false) {
           title: 'Legenda',
           rows: [
             pick('subtitle')('Desligada'),
-            ...tracks('Português', PT, 1, 4),
-            tracksPage('Mais em Português', () =>
-              tracks('Português', PT, 5, 20),
-            ),
-            page(`Outros idiomas (${OTHERS.length})`, 'Outros idiomas', () => [
-              {
-                title: 'Outros idiomas',
-                rows: OTHERS.map(([name, mark, count]) =>
-                  tracksPage(name, () => tracks(name, mark, 1, count)),
-                ),
-              },
-            ]),
+            ...LANGUAGES.map((each) => language(...each)),
           ],
           credit: {
             text: 'Legendas do OpenSubtitles.com',
@@ -395,13 +412,14 @@ export function tvPanels(say: (frame: PanelFrame) => void, direct?: boolean) {
   let does: ((ask: { by?: number; value?: number }) => void)[] = []
 
   function numbered(line: Line): PanelRow {
-    const { page, pick, ...row } = line
-    does.push(() => {
-      if (!page) return pick?.()
-      stack.push(page())
+    const { page, pick, versions, ...said } = line
+    const opens = (next: () => Page) => () => {
+      stack.push(next())
       sample++
-    })
-    return { ...row, row: does.length - 1 }
+    }
+    const row = does.push(page ? opens(page) : () => pick?.()) - 1
+    if (!versions) return { ...said, row }
+    return { ...said, row, versions: does.push(opens(versions)) - 1 }
   }
   function answer(name: string) {
     does = []

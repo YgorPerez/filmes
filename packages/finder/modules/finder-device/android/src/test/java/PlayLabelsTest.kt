@@ -34,11 +34,6 @@ class PlayLabelsTest {
         }
     }
 
-    @Test fun aSourceSpeaksItsLanguagesByName() {
-        for (case in golden.getJSONArray("spoken").objects())
-            assertEquals(case.getString("label"), spokenLabel(case.getJSONArray("audio").texts()))
-    }
-
     @Test fun anAudioTrackSaysItsNumberLanguageChannelsAndCodec() {
         for (case in golden.getJSONArray("audioTracks").objects()) {
             val track = case.getJSONObject("track")

@@ -89,9 +89,9 @@ class PlayerMenuTest {
     }
 
     @Test fun aSourceWithNoTrackMedia3CanListStillShowsItsAudio() {
-        val audio = audioSection(emptyList()) { _, _ -> }
+        val audio = audioSection({ emptyList() }) { _, _ -> }
         assertEquals("Voz", audio.title)
-        assertEquals(listOf("Áudio desta fonte"), audio.choices.map { it.label })
+        assertEquals(listOf("Idioma não informado"), audio.choices.map { it.label })
         assertEquals(true, audio.choices.single().selected)
     }
 

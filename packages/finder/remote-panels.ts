@@ -40,6 +40,9 @@ export type PanelRow = {
   unsure?: boolean
   /** Opens a page over this one. */
   opens?: boolean
+  /** The number that opens the other versions of the language, which the
+   * arrow beside the row takes (#3939). A TV from before says none. */
+  versions?: number
   /** What the screen reader says in place of the label. */
   spoken?: string
   mark?: LanguageMark
@@ -199,6 +202,9 @@ export function rowWords({ label, spoken = label, note, opens }: PanelRow) {
   if (opens) return spoken + ', abre outra página'
   return note ? `${spoken}, ${note}` : spoken
 }
+
+/** What the arrow of a row with versions says, as in the player. */
+export const versionsWords = ({ label }: PanelRow) => 'Versões: ' + label
 
 /** The value in two: the part in the mark's ink, and the rest. */
 export const inkOf = ({ value, marked = 0 }: PanelFact) =>

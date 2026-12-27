@@ -426,7 +426,7 @@ export const Voice: Story = {
   ...panels,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Voz' }))
-    await expect(await row('Inglês, 5.1')).toHaveFocus()
+    await expect(await row('Inglês (original), 5.1')).toHaveFocus()
     await userEvent.click(await row('Português, estéreo'))
     await waitFor(async () =>
       expect(await row('Português, estéreo')).toHaveAttribute(
@@ -441,19 +441,18 @@ export const Voice: Story = {
   },
 }
 
-/** Sixty subtitles: every one has its name, the other languages behind one
- * line, and a page goes back to the one under it. */
+/** Sixty subtitles: a line for each language, the versions behind its arrow,
+ * and a page goes back to the one under it. */
 export const Subtitles: Story = {
   ...panels,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Legenda' }))
-    await userEvent.click(await row(/^Mais em Português \(16\)/))
+    await userEvent.click(await row('Versões: Português'))
     await expect(await row('Português 20')).toBeInTheDocument()
     await userEvent.click(await row('Voltar a Legenda'))
-    await userEvent.click(await row(/^Outros idiomas \(4\)/))
-    await userEvent.click(await row(/^Inglês \(20\)/))
+    await userEvent.click(await row('Inglês'))
+    await userEvent.click(await row('Versões: Inglês'))
     await expect(await row('Inglês 20')).toBeInTheDocument()
-    await userEvent.click(await row('Voltar a Outros idiomas'))
     await userEvent.click(await row('Voltar a Legenda'))
     await expect(await row('Desligada')).toBeVisible()
   },

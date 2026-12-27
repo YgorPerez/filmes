@@ -42,6 +42,10 @@ internal class PanelChoice(
     val checks: Boolean = true,
     /** The colour it picks, shown at its end. */
     val swatch: Int? = null,
+    /** The page its arrow opens, beside the row that picks: the other versions of a language (#3939). */
+    val versions: PanelPage? = null,
+    /** What the row is known by in its list, for one that a pick may move; its place there otherwise. */
+    val key: String? = null,
     val pick: () -> Unit
 )
 
@@ -49,7 +53,7 @@ internal class PanelChoice(
 internal class SpokenLanguage(val mark: LanguageMark, val label: String)
 
 /**
- * A second page of the panel, such as "Mais em Português" (#3549): its [title], what the screen reader says of the
+ * A second page of the panel, such as "Aparência" (#3655): its [title], what the screen reader says of the
  * line that opens it, and its [content], read again after each pick. It closes when it has none left.
  */
 internal class PanelPage(val title: String, val spoken: String, val content: () -> List<PanelSection>)
@@ -304,8 +308,9 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 findFocus()?.performClick()
                 return true
             }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused?.tag in openers) {
-                focused?.performClick()
+            val page = openers[focused?.tag]
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && page != null) {
+                opened(page, focused?.tag as String)
                 return true
             }
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && (submenu != null || pages.isNotEmpty())) {
@@ -399,9 +404,9 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 if (choice.section != null && choice.section != shownSection) body.addView(heading(choice.section, caps = false))
                 shownSection = choice.section
                 // A row that opens a page keeps its tag when a pick moves it.
-                val id = group.key + ":" + (choice.page?.title ?: index)
+                val id = group.key + ":" + (choice.page?.title ?: choice.key ?: index)
                 val view = row(choice, id)
-                body.addView(view)
+                body.addView(choice.versions?.let { withArrow(view, it, id) } ?: view)
                 if (target == null && (id == row || (row == null && focusHere && (choice.selected || index == 0))))
                     target = view
                 // The first checked row of the list takes the focus.
@@ -469,14 +474,15 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 if (target == null && row == null && focusHere) target = down
             }
         }
-        // The row is gone, such as a "Mais em" whose last track she chose: the one that is on takes the focus.
+        // The row is gone, such as a language that "Só estes" shows only while it is on: the one that is on takes the focus.
         if (target == null && row != null) return build(home, null)
         val first = target ?: (0 until body.childCount).map { body.getChildAt(it) }.firstOrNull { it.isFocusable }
             ?: findViewWithTag("close")
         first.requestFocus()
         // The checked row sits in view below the head, with what comes before it when both fit.
-        if (keep != null) post { scroll.scrollTo(0, first.top - keep) }
-        else post { scroll.smoothScrollTo(0, if (first.bottom + dp(28) <= scroll.height) 0 else (first.top - dp(60)).coerceAtLeast(0)) }
+        val line = (first.parent as? View)?.takeIf { it.parent === body } ?: first
+        if (keep != null) post { scroll.scrollTo(0, line.top - keep) }
+        else post { scroll.smoothScrollTo(0, if (line.bottom + dp(28) <= scroll.height) 0 else (line.top - dp(60)).coerceAtLeast(0)) }
     }
 
     private fun opened(page: PanelPage, row: String) {
@@ -712,6 +718,23 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
     private fun row(choice: PanelChoice, id: String): View = choice.card?.let { cardRow(choice, it, id) }
         ?: choice.language?.let { languageRow(choice, it, id) } ?: textRow(choice, id)
 
+    /**
+     * [row] with the arrow of its [versions] at its end. → on the row opens them, as on the web, so the D-pad has one
+     * stop for each language; a finger and TalkBack have the arrow.
+     */
+    private fun withArrow(row: View, versions: PanelPage, id: String) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        openers[id] = versions
+        addView(row, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(Button(context).apply {
+            iconStyle(R.drawable.player_chevron, dp(48), versions.spoken)
+            tag = "$id:versions"
+            isFocusable = false
+            setOnClickListener { opened(versions, id) }
+        })
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
+    }
+
     /** A subtitle's row: the check, the flag with its code, then the name over its note. The screen reader stops on it once. */
     private fun languageRow(choice: PanelChoice, language: SpokenLanguage, id: String) = object : LinearLayout(context) {
         override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
@@ -757,7 +780,9 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
     }
 
     private fun spoken(label: String, choice: PanelChoice) =
-        listOfNotNull(label, choice.note).joinToString(", ") + if (choice.selected) ", escolhido" else ""
+        listOfNotNull(label, choice.note, "escolhido".takeIf { choice.selected },
+            // The remote has no stop on the arrow, whose words would not be heard.
+            "seta para a direita abre as versões".takeIf { television && choice.versions != null }).joinToString(", ")
 
     private fun cardRow(choice: PanelChoice, card: SourceCard, id: String) = SourceCardView(context, card, choice.selected, television, ::ink).apply {
         tag = id

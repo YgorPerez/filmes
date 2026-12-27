@@ -19,7 +19,8 @@ data class FinderPlaybackPlan(
     /** Her other subtitle languages, in order (#2047): tried when none is in [subtitleLanguage]. */
     val subtitleFallbacks: List<String> = emptyList(),
     /** Her languages in order, with "Só estes" (#3937). */
-    val lists: LanguageLists = LanguageLists(listOf(audioLanguage, fallbackAudioLanguage).distinct()),
+    val lists: LanguageLists = LanguageLists(listOf(audioLanguage, fallbackAudioLanguage).distinct(),
+        subtitles = (listOf(subtitleLanguage) + subtitleFallbacks).filter { it.isNotBlank() }),
 ) {
     companion object {
         fun of(chooser: JSONObject): FinderPlaybackPlan {

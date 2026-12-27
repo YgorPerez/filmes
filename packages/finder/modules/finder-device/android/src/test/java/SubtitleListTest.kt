@@ -26,7 +26,7 @@ class SubtitleListTest {
         assertEquals("embutida", subtitle("""{$at,"language":"pt-BR","match":"hash","provider":"embedded"}""").label)
     }
 
-    @Test fun theListGroupsByLanguageHersFirstInHerOrderTheRestFoldedEachEntryNumbered() {
+    @Test fun theListGroupsByLanguageHersFirstInHerOrderEachEntryNumbered() {
         val sections = subtitleSections(listOf(
             ListedTrack("a", "en", "embutida"),
             ListedTrack("b", "pt-BR", "deste arquivo · OpenSubtitles"),
@@ -36,12 +36,12 @@ class SubtitleListTest {
             ListedTrack("f", "de", "embutida")
         ), listOf("pt-BR", "es"))
         assertEquals(listOf(
-            Triple("Português", false, listOf("Português 1", "Português 2")),
-            Triple("Espanhol", false, listOf("Espanhol 1")),
-            Triple("Alemão", true, listOf("Alemão 1")),
-            Triple("Francês", true, listOf("Francês 1")),
-            Triple("Inglês", true, listOf("Inglês 1"))
-        ), sections.map { s -> Triple(s.name, s.folded, s.entries.map { it.label }) })
+            "Português" to listOf("Português 1", "Português 2"),
+            "Espanhol" to listOf("Espanhol 1"),
+            "Alemão" to listOf("Alemão 1"),
+            "Francês" to listOf("Francês 1"),
+            "Inglês" to listOf("Inglês 1")
+        ), sections.map { s -> s.name to s.entries.map { it.label } })
         assertEquals(SubtitleEntry("d", "Português 2", "do título · OpenSubtitles", language = "pt", spoken = "Português 2"), sections[0].entries[1])
     }
 
