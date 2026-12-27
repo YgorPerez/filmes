@@ -63,6 +63,12 @@ export const PROFILE_WORDS = {
     of: (name: string) => `Diário de ${name}`,
     empty: 'Nada público no Diário ainda.',
   },
+  /** The séries she put aside (#4190), on her own Perfil and on someone else's. */
+  aside: {
+    paused: () => 'Séries pausadas',
+    left: (own: boolean) => (own ? 'Séries que larguei' : 'Séries que largou'),
+    all: (n: number) => `Ver as ${n.toLocaleString('pt-BR')} séries`,
+  },
   /** Nothing in the Diário nor in the Listas that who looks may see. */
   nothingYet: 'Nada público no Diário nem nas Listas ainda.',
   asFollower: {
@@ -78,6 +84,9 @@ export const LATEST = 6
 
 /** How many Listas a Perfil shows before "Ver as 12 Listas". */
 export const LISTS_OPEN = 4
+
+/** How many séries of each kind she put aside a Perfil shows before "Ver as 12 séries". */
+export const ASIDE_OPEN = 4
 
 /** The most Favoritos she has, as the engine's `FAVORITES_MAX`. */
 export const FAVORITES_MAX = 4

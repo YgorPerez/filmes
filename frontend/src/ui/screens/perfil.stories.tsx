@@ -7,6 +7,7 @@ import { OwnFavorites } from '../own-favorites'
 import { FollowButton } from '../profile'
 import {
   ProfileFavorites,
+  ProfileAsideShows,
   ProfileLists,
   ProfileMenu,
   ProfileScreen,
@@ -105,6 +106,36 @@ export const OwnWithoutFavorites: StoryObj<typeof ProfileScreen> = {
         source={favoriteSource('votes')}
       />
     ),
+  },
+}
+
+/** The séries he paused and the ones he left, past the first four of each (#4190). */
+export const OwnWithSeriesAside: StoryObj<typeof ProfileScreen> = {
+  ...Own,
+  args: {
+    ...own,
+    aside: (
+      <ProfileAsideShows
+        own
+        aside={{
+          paused: FAVORITES.slice(0, 1),
+          left: [1, 2].flatMap((n) =>
+            FAVORITES.map((one) => ({ ...one, film: `${one.film}${n}` })),
+          ),
+        }}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    const left = within(
+      canvas.getByRole('region', { name: 'Séries que larguei' }),
+    )
+    await expect(left.getAllByRole('link')).toHaveLength(4)
+    await userEvent.click(left.getByRole('button', { name: /^Ver as/ }))
+    await expect(left.getAllByRole('link').length).toBeGreaterThan(4)
+    await expect(
+      canvas.getByRole('region', { name: 'Séries pausadas' }),
+    ).toBeVisible()
   },
 }
 

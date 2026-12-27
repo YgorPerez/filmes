@@ -32,6 +32,7 @@ import {
 import { type Fixture, FIXTURE_TODAY, useFixture } from './fixture.ts'
 import { addReleases, CHAPTERS, ORIGINAL, RELEASE } from './releases.ts'
 import { AS_BRUNO, asBruno, CASA, signUp, VILA } from './households/support.ts'
+import { homeEngine } from './households/home-engine.ts'
 import { zipOf } from './imports/zip.ts'
 
 const VALE = 'tt9050702'
@@ -241,6 +242,15 @@ test('a show she left is not recommended to her, nor to a group with her; one sh
   expect(await asked(['teo'])).not.toContain(VILA)
   expect(await asked(['iara', 'teo'])).not.toContain(VILA)
   expect(await asked(['iara'])).toContain(VILA)
+})
+
+test('the home of an app that keeps its rows drops a show she left', async () => {
+  const { engine, load } = homeEngine(useFixture().vars)
+  const titles = async () => JSON.stringify(await load('teo'))
+  expect(await titles()).toContain(VILA)
+  const said = setShowState({ person: 'teo', show: VILA, state: 'left' })
+  expect(await engine.run(said)).toMatchObject({ exitCode: 0 })
+  expect(await titles()).not.toContain(VILA)
 })
 
 test('Para ver has each by its own situation, and out of the others', async () => {

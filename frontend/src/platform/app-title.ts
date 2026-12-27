@@ -6,6 +6,7 @@ import {
   type Engine,
   type Outcome,
 } from '@filmes/engine'
+import { SHOW_STATE_ACTIONS } from '@filmes/finder/show-state'
 import type { TitleActionDone } from '@filmes/finder/title-page'
 import {
   parseFilmAction,
@@ -15,7 +16,7 @@ import {
 import { FILM_ACTIONS } from '#/ui/film-declared'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
-import { runFilmAction } from './film-action'
+import { noticeOf, runFilmAction } from './film-action'
 import { fullCrewView } from './full-crew'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { titlesElsewhere } from './other-titles'
@@ -219,11 +220,12 @@ const APP_ACTIONS = new Set([
   'tirar-da-lista',
   'vetar',
   'remover-veto',
+  ...Object.keys(SHOW_STATE_ACTIONS),
 ])
 
 type AppAction = Extract<
   FilmAction,
-  { kind: 'rate' | 'want' | 'unwant' | 'veto' | 'unveto' }
+  { kind: 'rate' | 'want' | 'unwant' | 'veto' | 'unveto' | 'showState' }
 >
 
 /** The action the app asked, or null for any the page does not offer. */
@@ -238,14 +240,6 @@ function appActionOf(body: Record<string, unknown>): AppAction | null {
   })
   return action as AppAction | null
 }
-
-const NOTICE_OF = {
-  rate: 'nota',
-  want: 'na-lista',
-  unwant: 'fora-da-lista',
-  veto: 'vetado',
-  unveto: 'veto-removido',
-} as const
 
 /** `acao`: runs the action as the profile, then reads her page again. */
 export async function appTitleAction(
@@ -298,9 +292,7 @@ export async function appTitleAction(
     return reply({ error: 'refused', message: FILM_ACTIONS.refusals.item }, 409)
   }
   const notice =
-    FILM_ACTIONS.notices[
-      done.output === 'igual' ? 'igual' : NOTICE_OF[action.kind]
-    ]
+    FILM_ACTIONS.notices[done.output === 'igual' ? 'igual' : noticeOf(action)]
   return pageReply(
     await pageFor(engine, token, asked, log),
     refused,

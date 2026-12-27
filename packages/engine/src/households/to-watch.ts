@@ -99,6 +99,8 @@ export interface ToWatchPage {
   /** How many titles there are under the filters, on every page. */
   readonly total: number
   readonly next: string | null
+  /** How many shows she paused or left, under any filter; absent with none. */
+  readonly aside?: number
   /** The `predicted` order before her first set is there: the page is by votes, and so are the ones after it. */
   readonly computing?: true
 }
@@ -385,6 +387,10 @@ export const toWatch = Effect.fnUntraced(function* (
       keepsKind(titleKindOf(entry.row), request.kinds ?? {}),
   )
   const kept = yield* forChildren(attendees, wanted)
+  const aside = (yield* forChildren(
+    attendees,
+    every.filter(({ stopped }) => stopped),
+  )).length
   const compare = COMPARE[walked]
   const ordered = kept
     .map((entry) => {
@@ -401,6 +407,7 @@ export const toWatch = Effect.fnUntraced(function* (
   return {
     titles: page.map(({ entry, predicted }) => titleOf(entry, predicted)),
     total: kept.length,
+    ...(aside > 0 && { aside }),
     next:
       left.length > limit && last
         ? encodeCursor({ walked, place: last.place })

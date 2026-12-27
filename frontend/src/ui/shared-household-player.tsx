@@ -1,3 +1,4 @@
+import { showStateChoices } from '@filmes/finder/show-state'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import {
@@ -97,6 +98,19 @@ function CasaTitle({
               </Button>
             )
           })}
+          {you?.showState !== undefined &&
+            showStateChoices(you.showState).map(({ label, on, action }) => (
+              <Button
+                key={label}
+                variant="choice"
+                icon={on ? 'check' : undefined}
+                aria-pressed={on}
+                disabled={status === 'Salvando…'}
+                onClick={() => void save(action)}
+              >
+                {label}
+              </Button>
+            ))}
         </div>
         {status && <p role="status">{status}</p>}
       </div>
