@@ -3,6 +3,8 @@
 import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
 import { CaptionLook } from './caption-look'
+import { LanguageOrder } from './language-order'
+import { audioList, subtitleList } from './language-lists'
 import { SectionTitle } from './page-parts'
 import { appearanceOf } from './subtitle-appearance'
 import {
@@ -65,34 +67,37 @@ export function PlaybackSettings({
   return (
     <View className="gap-section">
       <Group title="Áudio">
-        <ChoiceField
-          title={PLAYBACK_LABELS.preferredAudioLanguage}
+        <LanguageOrder
+          title={PLAYBACK_LABELS.audioLanguages}
+          add={PLAYBACK_LABELS.addAudioLanguage}
           options={PREFERRED_AUDIO}
-          value={playback.preferredAudioLanguage}
-          choose={(preferredAudioLanguage) =>
-            update({ preferredAudioLanguage })
-          }
+          list={audioList(playback)}
+          // The server draws the pair of an older app from the list.
+          change={(audioLanguages) => update({ audioLanguages })}
         />
-        <ChoiceField
-          title={PLAYBACK_LABELS.fallbackAudioLanguage}
-          options={LANGUAGES}
-          value={playback.fallbackAudioLanguage}
-          choose={(fallbackAudioLanguage) => update({ fallbackAudioLanguage })}
+        <PreferenceSwitch
+          title={PLAYBACK_LABELS.onlyAudioLanguages}
+          on={playback.onlyAudioLanguages ?? false}
+          toggle={() =>
+            update({ onlyAudioLanguages: !playback.onlyAudioLanguages })
+          }
         />
       </Group>
       <Group title="Legendas">
-        <ChoiceField
-          title={PLAYBACK_LABELS.subtitleLanguage}
+        <LanguageOrder
+          title={PLAYBACK_LABELS.subtitleLanguages}
+          add={PLAYBACK_LABELS.addSubtitleLanguage}
           options={LANGUAGES}
-          value={playback.subtitleLanguage}
-          // The first language cannot also be one of the next.
-          choose={(subtitleLanguage) =>
-            update({
-              subtitleLanguage,
-              subtitleFallbacks: playback.subtitleFallbacks.filter(
-                (language) => language !== subtitleLanguage,
-              ),
-            })
+          list={subtitleList(playback)}
+          change={([subtitleLanguage = '', ...subtitleFallbacks]) =>
+            update({ subtitleLanguage, subtitleFallbacks })
+          }
+        />
+        <PreferenceSwitch
+          title={PLAYBACK_LABELS.onlySubtitleLanguages}
+          on={playback.onlySubtitleLanguages ?? false}
+          toggle={() =>
+            update({ onlySubtitleLanguages: !playback.onlySubtitleLanguages })
           }
         />
         <PreferenceSwitch

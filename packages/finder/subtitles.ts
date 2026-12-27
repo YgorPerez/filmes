@@ -2,7 +2,10 @@
  * and the external ones the server found by the file's hash or its title.
  * The Android player follows the same order (TitlePlayback.kt). */
 
+import { languageBase, namesLanguage } from './language-lists.ts'
 import { openLocal, type LocalService } from './local-service.ts'
+
+export { languageBase, namesLanguage }
 
 /** Where a subtitle comes from, the most trusted first. */
 export type SubtitleOrigin = 'embedded' | 'hash' | 'imdb' | 'translated'
@@ -30,16 +33,6 @@ const ORDER: Record<SubtitleOrigin, number> = {
   imdb: 2,
   translated: 3,
 }
-
-export function languageBase(tag: string) {
-  const code = tag.trim().toLowerCase().split(/[-_]/)[0]
-  if (!code || code === 'und') return ''
-  return /^[a-z]{3}$/.test(code) ? Intl.getCanonicalLocales(code)[0] : code
-}
-
-/** Whether the file says which language the track speaks. */
-export const namesLanguage = (code?: string) =>
-  !['', 'mul', 'zxx'].includes(languageBase(code ?? ''))
 
 /** Which subtitle starts showing, or null for none. With the audio in the
  * profile's language, only a forced track, unless the profile asks for

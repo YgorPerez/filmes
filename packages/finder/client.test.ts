@@ -786,6 +786,8 @@ await test('the app restores the held place for the confirmed profile, once', as
     playbackProfile: {
       ...profile.playbackProfile,
       preferredAudioLanguage: 'de',
+      // What she was hearing leads the list she had (#3937).
+      audioLanguages: ['de', 'pt-BR', 'en'],
     },
     resume: { position: 754000, paused: true, subtitlesOff: true },
   })

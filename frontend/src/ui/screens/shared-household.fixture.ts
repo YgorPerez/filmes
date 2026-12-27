@@ -13,6 +13,9 @@ import { SAMPLE_CARDS, SHOW_PAGE } from './title-samples.fixture'
 
 export const PLAYBACK_PROFILE: PlaybackProfile = {
   theme: 'system',
+  audioLanguages: ['original', 'en'],
+  onlyAudioLanguages: false,
+  onlySubtitleLanguages: false,
   preferredAudioLanguage: 'original',
   fallbackAudioLanguage: 'en',
   subtitleLanguage: 'pt-BR',

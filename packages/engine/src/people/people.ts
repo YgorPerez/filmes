@@ -97,6 +97,8 @@ import {
 import {
   checkPlaybackProfile,
   savedLook,
+  pairSaysAll,
+  sameValue,
   DEFAULT_AUDIO_PROFILE,
   type PlaybackProfile,
 } from './audio-profile.ts'
@@ -581,10 +583,13 @@ const decodeSettings = (
 /** Each `audio_profile:` key and its field in the profile. */
 const AUDIO_PROFILE_KEYS = [
   ['theme', 'theme'],
+  ['audio_languages', 'audioLanguages'],
+  ['only_audio_languages', 'onlyAudioLanguages'],
   ['preferred_audio_language', 'preferredAudioLanguage'],
   ['fallback_audio_language', 'fallbackAudioLanguage'],
   ['subtitle_language', 'subtitleLanguage'],
   ['subtitle_fallbacks', 'subtitleFallbacks'],
+  ['only_subtitle_languages', 'onlySubtitleLanguages'],
   ['autoplay', 'autoplay'],
   ['auto_skip', 'autoSkip'],
   ['max_resolution', 'maxResolution'],
@@ -601,11 +606,14 @@ const AUDIO_PROFILE_KEYS = [
   ['subtitle_position', 'subtitlePosition'],
 ] as const satisfies ReadonlyArray<readonly [string, keyof PlaybackProfile]>
 
+/** What her file keeps: what is not the default, and her audio list only when
+ * the preferred and the alternative do not say it all. */
 const profileOverrides = (profile: PlaybackProfile) =>
-  AUDIO_PROFILE_KEYS.filter(
-    ([, key]) =>
-      profile[key] !== DEFAULT_AUDIO_PROFILE[key] &&
-      !(key === 'theme' && profile.theme === 'system'),
+  AUDIO_PROFILE_KEYS.filter(([, key]) =>
+    key === 'audioLanguages'
+      ? !pairSaysAll(profile)
+      : !sameValue(profile[key], DEFAULT_AUDIO_PROFILE[key]) &&
+        !(key === 'theme' && profile.theme === 'system'),
   )
 
 const decodeAudioProfile = (

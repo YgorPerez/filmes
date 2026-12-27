@@ -206,6 +206,8 @@ export const audioProfileInput = input(
     theme: 'tema',
     preferredAudioLanguage: 'audio-preferido',
     fallbackAudioLanguage: 'audio-alternativo',
+    onlyAudioLanguages: 'audio-so-estes',
+    onlySubtitleLanguages: 'legenda-so-estes',
     subtitleLanguage: 'legenda-idioma',
     autoplay: 'reproducao-automatica',
     autoSkip: 'pular-aberturas',
@@ -214,7 +216,10 @@ export const audioProfileInput = input(
     subtitleAutosync: 'legenda-sincronizar',
     look: 'legenda-aparencia',
   },
-  { subtitleFallbacks: 'legenda-outros-idiomas' },
+  {
+    audioLanguages: 'audio-idiomas',
+    subtitleFallbacks: 'legenda-outros-idiomas',
+  },
 )
 export type AudioProfileInput = ReturnType<typeof audioProfileInput.read>
 

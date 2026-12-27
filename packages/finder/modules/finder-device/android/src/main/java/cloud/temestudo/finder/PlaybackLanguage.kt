@@ -18,6 +18,27 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
     val preferred: String? get() = picked ?: profile?.takeIf { it != "original" } ?: original
     private var original: String? = null
 
+    private val lists = LanguageLists.of(profile)
+    /** The title's original languages, once an answer said them. */
+    private var originals: List<String> = emptyList()
+    /** Whether only her languages may start by themselves (#3937): "Só estes" is on, and she asked for no other in this play. */
+    val onlyHers get() = lists.onlyAudio && picked == null && avoided == null
+    /** Her languages for this title, in order. */
+    val order get() = lists.audioOrder(originals)
+
+    /** Whether [file] may start by itself. English that is only a guess is none on a title made in another language. */
+    fun accepts(file: JSONObject): Boolean {
+        if (!onlyHers) return true
+        val known = file.optJSONArray("originalAudio")?.strings() ?: originals
+        val guess = file.optBoolean("assumedAudio") && known.none { language(it) == language("en") }
+        return lists.acceptsAudio(if (guess) emptyList() else file.optJSONArray("audio").strings(), known)
+    }
+
+    /** With "Só estes", those of [files] in the first of her languages that has any; else all. */
+    fun nextOf(files: List<JSONObject>): List<JSONObject> = if (!onlyHers) files else order.firstNotNullOfOrNull { code ->
+        files.filter { speaksLanguage(it.optJSONArray("audio"), code) }.takeIf { it.isNotEmpty() }
+    }.orEmpty()
+
     private enum class Step { PREFERRED, REFRESHED, ANY }
     private var step = if (preferred == null) Step.ANY else Step.PREFERRED
     private var tried = false
@@ -32,6 +53,8 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
     fun write(body: JSONObject, asking: Boolean): JSONObject {
         profile?.let { body.put("audio", it) }
         if (asking) requested?.let { body.put("requestedAudio", it) }
+        // The server starts no other by itself either.
+        if (onlyHers) body.put("acceptedAudio", JSONArray(lists.audio))
         avoided?.let { body.put("avoidAudio", it) }
         return body
     }
@@ -41,8 +64,9 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
      * looks for the one its files speak. False when it learned nothing.
      */
     fun learn(codes: JSONArray?, details: JSONArray?): Boolean {
+        val known = codes.strings()
+        if (known.isNotEmpty()) originals = known
         if (picked != null || profile != "original" || original != null) return false
-        val known = List(codes?.length() ?: 0) { codes!!.optString(it) }.filter { it.isNotBlank() }
         original = known.firstOrNull { spokenBy(details, it) } ?: known.firstOrNull() ?: return false
         step = Step.PREFERRED
         return true

@@ -27,6 +27,9 @@ const ANA: Extract<AccountPage, { playback: unknown }> = {
     theme: 'system',
     preferredAudioLanguage: 'original',
     fallbackAudioLanguage: 'en',
+    audioLanguages: ['original', 'pt-BR', 'en'],
+    onlyAudioLanguages: false,
+    onlySubtitleLanguages: false,
     subtitleLanguage: 'pt-BR',
     subtitleFallbacks: ['en'],
     autoplay: true,
@@ -116,6 +119,48 @@ const page = (section: ProfileSection, television: boolean, wait = 0) => ({
 
 export const PhonePlayback = page('playback', false)
 export const TVPlayback = page('playback', true)
+/** Her audio in order (#3937): up to the top and out, each kept by the Conta,
+ * and "Só estes" by itself. */
+const ordered = (television: boolean) => {
+  const reproducao = page('playback', television)
+  const rows = (canvasElement: HTMLElement) =>
+    [...canvasElement.querySelectorAll('div')]
+      .filter((node) => !node.children.length)
+      .flatMap((node) => /^\d\. .+/.exec(node.textContent ?? '')?.[0] ?? [])
+      .join()
+  return {
+    ...reproducao,
+    play: async (play: Play) => {
+      const { canvasElement, userEvent } = play
+      await reproducao.play(play)
+      const press = async (name: string) => {
+        const button = canvasElement.querySelector(`[aria-label^="${name}"]`)
+        if (!button) throw new Error('No button says ' + name)
+        await userEvent.click(button)
+        await new Promise((done) => setTimeout(done, 100))
+      }
+      const subtitles = '1. Português (Brasil),2. Inglês'
+      await press('Subir Português')
+      await press('Remover Áudio original')
+      expect(
+        'Portuguese, then English',
+        rows(canvasElement) === `1. Português (Brasil),2. Inglês,${subtitles}`,
+      )
+      expect(
+        'no way up from the top',
+        !canvasElement.querySelector('[aria-label^="Subir Português"]'),
+      )
+      await press('Só estes: nenhum outro áudio')
+      const on = canvasElement.querySelectorAll(
+        '[aria-label^="Só estes"] [aria-checked=true]',
+      )
+      expect('only the audio limited', on.length === 1)
+    },
+  }
+}
+
+export const PhoneLanguages = ordered(false)
+export const TVLanguages = ordered(true)
 export const PhoneProfile = page('profile', false)
 export const TVProfile = page('profile', true)
 

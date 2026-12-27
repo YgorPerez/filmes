@@ -1569,7 +1569,7 @@ describe('taste', () => {
     expect(await fixture.ok(audioProfile({ person: 'iara' }))).toEqual({
       person: 'iara',
       name: 'Iara',
-      profile,
+      profile: { ...profile, audioLanguages: ['en', 'pt-BR'] },
     })
     expect(plain(frontmatter(fixture, 'iara').audio_profile)).toEqual({
       preferred_audio_language: 'en',
@@ -1611,6 +1611,194 @@ describe('taste', () => {
       )
       expect(result.exitCode).toBe(2)
     }
+  })
+
+  describe('her two language lists (#3937)', () => {
+    const person = 'iara'
+    const read = async (fixture: ReturnType<typeof useFixture>) =>
+      (await fixture.ok(audioProfile({ person }))).profile
+    // What the installed apps know: everything but the three new fields.
+    const {
+      audioLanguages: _audio,
+      onlyAudioLanguages: _onlyAudio,
+      onlySubtitleLanguages: _onlySubtitles,
+      ...OLDER
+    } = DEFAULT_AUDIO_PROFILE
+
+    test.each([
+      [{}, ['original', 'en']],
+      [{ preferred_audio_language: 'ja' }, ['ja', 'en']],
+      [{ fallback_audio_language: 'pt-BR' }, ['original', 'pt-BR']],
+      [{ preferred_audio_language: 'en' }, ['en']],
+      [
+        {
+          preferred_audio_language: 'pt-BR',
+          fallback_audio_language: 'pt-BR',
+        },
+        ['pt-BR'],
+      ],
+      [
+        { preferred_audio_language: 'en', fallback_audio_language: 'pt-BR' },
+        ['en', 'pt-BR'],
+      ],
+    ])('a profile saved before, %j, reads as %j', async (saved, list) => {
+      const fixture = useFixture()
+      const {
+        preferred_audio_language: preferredAudioLanguage = 'original',
+        fallback_audio_language: fallbackAudioLanguage = 'en',
+      } = saved as Record<string, string>
+      await fixture.ok(
+        audioProfileSet({
+          person,
+          profile: { ...OLDER, preferredAudioLanguage, fallbackAudioLanguage },
+        }),
+      )
+      // The file is the one the engine of before wrote.
+      expect(plain(frontmatter(fixture, person).audio_profile ?? {})).toEqual(
+        saved,
+      )
+      expect(await read(fixture)).toMatchObject({
+        audioLanguages: list,
+        preferredAudioLanguage,
+        fallbackAudioLanguage,
+        onlyAudioLanguages: false,
+        onlySubtitleLanguages: false,
+      })
+    })
+
+    test('each list keeps its order and its own "Só estes", and older apps get the nearest pair', async () => {
+      const fixture = useFixture()
+      const save = (profile: Record<string, unknown>) =>
+        fixture.ok(
+          audioProfileSet({
+            person,
+            profile: {
+              ...OLDER,
+              preferredAudioLanguage: undefined,
+              fallbackAudioLanguage: undefined,
+              ...profile,
+            },
+          }),
+        )
+      await save({
+        audioLanguages: ['ja', 'original', 'en', 'fr'],
+        onlyAudioLanguages: true,
+      })
+      expect(await read(fixture)).toMatchObject({
+        audioLanguages: ['ja', 'original', 'en', 'fr'],
+        onlyAudioLanguages: true,
+        onlySubtitleLanguages: false,
+        preferredAudioLanguage: 'ja',
+        fallbackAudioLanguage: 'en',
+      })
+      await save({
+        audioLanguages: ['original'],
+        onlyAudioLanguages: false,
+        onlySubtitleLanguages: true,
+      })
+      expect(await read(fixture)).toMatchObject({
+        audioLanguages: ['original'],
+        onlyAudioLanguages: false,
+        onlySubtitleLanguages: true,
+        preferredAudioLanguage: 'original',
+        fallbackAudioLanguage: 'en',
+      })
+      expect(
+        (await save({ audioLanguages: ['original'] })).new,
+        'the same again',
+      ).toBe(false)
+    })
+
+    const HERS = {
+      ...DEFAULT_AUDIO_PROFILE,
+      audioLanguages: ['de', 'en', 'original', 'fr'],
+      preferredAudioLanguage: 'de',
+      onlyAudioLanguages: true,
+      subtitleFallbacks: ['es', 'en'],
+      onlySubtitleLanguages: true,
+    }
+    const older = (fields: Record<string, unknown>) => ({
+      ...OLDER,
+      preferredAudioLanguage: 'de',
+      subtitleFallbacks: ['es', 'en'],
+      ...fields,
+    })
+
+    test.each<[string, Record<string, unknown>, readonly string[]]>([
+      [
+        'another setting',
+        older({ autoplay: false }),
+        ['de', 'en', 'original', 'fr'],
+      ],
+      [
+        'the preferred',
+        older({ preferredAudioLanguage: 'ja' }),
+        ['ja', 'en', 'original', 'fr'],
+      ],
+      [
+        'the alternative',
+        older({ fallbackAudioLanguage: 'it' }),
+        ['de', 'it', 'original', 'fr'],
+      ],
+      [
+        'no alternative',
+        older({ fallbackAudioLanguage: 'de' }),
+        ['de', 'original', 'fr'],
+      ],
+      // The app of 1.13 sends back all that it read, with its change.
+      [
+        'the preferred, with the list it does not know',
+        { ...HERS, preferredAudioLanguage: 'ja' },
+        ['ja', 'en', 'original', 'fr'],
+      ],
+    ])(
+      'an app from before saves %s, and the rest stays',
+      async (_what, write, audioLanguages) => {
+        const fixture = useFixture()
+        await fixture.ok(audioProfileSet({ person, profile: HERS }))
+        await fixture.ok(audioProfileSet({ person, profile: write }))
+        expect(await read(fixture)).toMatchObject({
+          audioLanguages,
+          onlyAudioLanguages: true,
+          subtitleLanguage: 'pt-BR',
+          subtitleFallbacks: ['es', 'en'],
+          onlySubtitleLanguages: true,
+        })
+      },
+    )
+
+    test('the list changed beside the pair as it was read: the list holds', async () => {
+      const fixture = useFixture()
+      await fixture.ok(audioProfileSet({ person, profile: HERS }))
+      await fixture.ok(
+        audioProfileSet({
+          person,
+          profile: { ...HERS, audioLanguages: ['fr', 'de'] },
+        }),
+      )
+      expect(await read(fixture)).toMatchObject({
+        audioLanguages: ['fr', 'de'],
+        preferredAudioLanguage: 'fr',
+        fallbackAudioLanguage: 'de',
+      })
+    })
+
+    test.each([
+      { audioLanguages: [] },
+      { audioLanguages: ['en', 'en'] },
+      { audioLanguages: ['xx'] },
+      { audioLanguages: 'en' },
+      { onlyAudioLanguages: 'sim' },
+      { onlySubtitleLanguages: 1 },
+    ])('refuses %j', async (fields) => {
+      const result = await useFixture().run(
+        audioProfileSet({
+          person,
+          profile: { ...DEFAULT_AUDIO_PROFILE, ...fields },
+        }),
+      )
+      expect(result.exitCode).toBe(2)
+    })
   })
 
   test('Avatar: she chooses one under Perfil, it stays in her file, and null gives her initial back (#1951)', async () => {

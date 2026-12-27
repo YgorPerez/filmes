@@ -1,8 +1,11 @@
 import { useState } from 'react'
+import { audioList, subtitleList } from '@filmes/finder/language-lists'
 import {
   MAX_QUALITIES,
   MY_PROFILE_PATH,
   PLAYBACK_CHOICES,
+  PLAYBACK_LABELS,
+  languagesLine,
   PLAYBACK_SWITCHES,
   SETTINGS,
   optionLabel,
@@ -111,6 +114,14 @@ export function ProfileSettings({
 function PlaybackChoices({ playback }: { playback: PlaybackPreferences }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+      <Row
+        title={PLAYBACK_LABELS.audioLanguages}
+        value={languagesLine(audioList(playback))}
+      />
+      <Row
+        title={PLAYBACK_LABELS.subtitleLanguages}
+        value={languagesLine(subtitleList(playback))}
+      />
       {PLAYBACK_CHOICES.map(([field, title, options]) => (
         <Row
           key={field}
