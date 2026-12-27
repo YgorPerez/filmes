@@ -160,6 +160,7 @@
     "./transfer": "./transfer.ts",
     "./edits": "./edits.ts",
     "./list-card": "./list-card.ts",
+    "./new-list-words": "./new-list-words.ts",
     "./dates": "./dates.ts",
     "./relative-day": "./relative-day.ts",
     "./release-notes": "./release-notes.ts",

@@ -28,7 +28,7 @@ import { LoadMore } from './ds/virtual-grid'
 import { FilterRows, FiltersButton } from './explore-header'
 import type { MorePages } from './feed'
 import { TAB_IDS } from './film-sections'
-import { FilmGrid } from './home'
+import { FilmGrid } from './film-grid'
 import {
   GalleryFilters,
   GalleryQuickFilters,

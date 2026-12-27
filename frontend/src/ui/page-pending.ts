@@ -33,6 +33,9 @@ const read = (data: unknown, ...path: string[]): unknown =>
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
+/** The name of what the page is about: a person, a studio, a country or a language. */
+const pageName = (data: unknown) => text(read(data, 'page', 'name'))
+
 const NOT_FOUND = 'Página não encontrada'
 
 const numbered = (name: string, key: string) => (data: unknown) => {
@@ -61,7 +64,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   },
   '/_owner/sessoes/$sessao/contar': 'Contar como foi',
   '/_owner/pessoas/': 'Pessoas',
-  '/_owner/pessoas/$pessoa/': (data) => text(read(data, 'page', 'name')),
+  '/_owner/pessoas/$pessoa/': pageName,
   '/_owner/pessoas/$pessoa/importar': (data) => {
     const name = text(read(data, 'name'))
     return name && `Importar para ${name}`
@@ -75,10 +78,10 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/casas/$casa/': (data) => text(read(data, 'household', 'name')),
   '/filme/$id/': (data) => text(read(data, 'page', 'title')),
   '/serie/$id': (data) => text(read(data, 'page', 'title')),
-  '/nome/$id': (data) => text(read(data, 'page', 'name')),
-  '/estudio/$id': (data) => text(read(data, 'page', 'name')),
-  '/pais/$id': (data) => text(read(data, 'page', 'name')),
-  '/idioma/$id': (data) => text(read(data, 'page', 'name')),
+  '/nome/$id': pageName,
+  '/estudio/$id': pageName,
+  '/pais/$id': pageName,
+  '/idioma/$id': pageName,
   '/_owner/meu-gosto/': 'Meu gosto',
   '/_owner/meu-gosto/notas': 'Dar notas',
   '/_owner/meu-gosto/importar': 'Importar',
