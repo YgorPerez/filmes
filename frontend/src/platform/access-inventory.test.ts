@@ -99,7 +99,7 @@ const WAYS = {
     // content/full-crew.ts
     'readFullCrew',
     // content/film-releases.ts
-    'readForeignReleases',
+    'readFilmReleases',
     // content/other-titles.ts
     'readOtherTitles',
     // content/other-videos.ts

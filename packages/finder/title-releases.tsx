@@ -18,7 +18,7 @@ import {
 } from './release-dates'
 
 export type ReleasesClient = {
-  foreignReleases(person: string, film: string): Promise<readonly FilmRelease[]>
+  filmReleases(person: string, film: string): Promise<readonly FilmRelease[]>
 }
 
 /** Its words at her phone's font size, and what does not grow with them. */
@@ -27,7 +27,7 @@ function useDayCard() {
   return { width: 144 + 64 * fontScale, height: 78 + 90 * fontScale }
 }
 
-export function ForeignReleases({
+export function FilmReleases({
   client,
   person,
   film,
@@ -43,7 +43,7 @@ export function ForeignReleases({
     <PreviewSection
       name={`releases ${film}`}
       words={RELEASES}
-      read={() => client.foreignReleases(person, film)}
+      read={() => client.filmReleases(person, film)}
       card={useDayCard()}
       television={television}
       sheet={(releases) => (

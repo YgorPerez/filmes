@@ -7,7 +7,7 @@ import { find, settles } from './story-press'
 import { FELLOWSHIP_RELEASES } from './story-releases'
 import { framed, framedLargeText, framedLight, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
-import { ForeignReleases } from './title-releases'
+import { FilmReleases } from './title-releases'
 
 // The timeline of a film's releases on the phone and the TV (#4522): dozens of countries, twenty of them on one day,
 // from 2001 to 2026. A date opens its countries under it, and "Ver tudo" is a grid of the countries with a search.
@@ -28,8 +28,8 @@ function Page({
   return (
     <ScreenFrame television={television} tab="today">
       <PreviewReads value={reads}>
-        <ForeignReleases
-          client={{ foreignReleases: async () => releases }}
+        <FilmReleases
+          client={{ filmReleases: async () => releases }}
           person="bruno"
           film="tt0120737"
           television={television}
