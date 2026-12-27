@@ -18,7 +18,7 @@ const KINDS: readonly TvKind[] = [
   'chromecast',
   'other',
 ]
-const typed = (kind: TvKind, code?: string) =>
+const typed = (kind: TvKind, code?: string | null) =>
   tvGuide(kind, code).steps.flatMap((step) => step.typed ?? [])
 const words = (kind: TvKind) => JSON.stringify(tvGuide(kind))
 
@@ -60,10 +60,10 @@ void test('every choice has an address that leads back to it', () => {
   assert.equal(tvChoice(null), undefined)
 })
 
-void test('Downloader takes the short address, or its code once there is one', () => {
+void test('Downloader takes its code, or the short address with none', () => {
   for (const kind of ['fire-os', 'android-tv'] as const) {
-    assert.deepEqual(typed(kind), ['finder.temestudo.cloud/apk'])
-    assert.deepEqual(typed(kind, '1234567'), ['1234567'])
+    assert.deepEqual(typed(kind), ['3559442'])
+    assert.deepEqual(typed(kind, null), ['finder.temestudo.cloud/apk'])
   }
 })
 

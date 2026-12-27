@@ -20,8 +20,8 @@ export const APK_PATH = '/apk'
 const TV_PAGE = `${LINK_HOST}/tv`
 
 /** The number Downloader takes in place of an address, made outside the repo
- * for `APK_PATH`. With none, the guide shows the short address. */
-export const DOWNLOADER_CODE: string | undefined = undefined
+ * for `APK_PATH`. With null, the guide shows the short address. */
+export const DOWNLOADER_CODE: string | null = '3559442'
 
 export const TV_GUIDE = {
   title: 'Finder na sua TV',
@@ -126,7 +126,7 @@ const FALLBACK = {
   steps: TV_PAGE_STEPS,
 } as const
 
-const download = (code: string | undefined): TvStep => ({
+const download = (code: string | null): TvStep => ({
   text: code
     ? 'Abra o Downloader, permita o que ele pedir e digite este código:'
     : 'Abra o Downloader, permita o que ele pedir e digite este endereço:',
@@ -140,7 +140,7 @@ const SIGN_IN: TvStep = {
 /** The path of one kind of TV, with Downloader's `code` when there is one. */
 export function tvGuide(
   kind: TvKind,
-  code: string | undefined = DOWNLOADER_CODE,
+  code: string | null = DOWNLOADER_CODE,
 ): TvGuide {
   switch (kind) {
     case 'fire-os':
