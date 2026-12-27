@@ -107,6 +107,7 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
+import { audioList } from '@filmes/finder/language-lists'
 import { seekText } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {

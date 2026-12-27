@@ -1,9 +1,18 @@
 // Her two language lists (#3937): which audio and which subtitles start by
 // themselves, and in what order. "Só estes" (`only…`) leaves no other language
 // to start. The Android app has the same rule (LanguageLists.kt), and both
-// tests read language-lists-golden.json.
+// tests read language-lists-golden.json. It imports nothing: the settings page
+// reads it without the player.
 
-import { languageBase, namesLanguage } from './subtitles.ts'
+export function languageBase(tag: string) {
+  const code = tag.trim().toLowerCase().split(/[-_]/)[0]
+  if (!code || code === 'und') return ''
+  return /^[a-z]{3}$/.test(code) ? Intl.getCanonicalLocales(code)[0] : code
+}
+
+/** Whether the file says which language the track speaks. */
+export const namesLanguage = (code?: string) =>
+  !['', 'mul', 'zxx'].includes(languageBase(code ?? ''))
 
 /** What the audio list is read from; a profile an older server or page kept
  * has only the pair. */
@@ -52,6 +61,14 @@ export const withAudioFirst = <P extends AudioLists>(
     ...audioList(profile).filter((other) => !sameLanguage(other, code)),
   ],
 })
+
+/** `list` with the item at `index` one place up. */
+export const raised = (list: readonly string[], index: number) => [
+  ...list.slice(0, index - 1),
+  ...list.slice(index, index + 1),
+  ...list.slice(index - 1, index),
+  ...list.slice(index + 1),
+]
 
 /** Her audio languages for one title, in order: `original` gives its place to
  * the languages the title was made in, none when nobody knows them. */

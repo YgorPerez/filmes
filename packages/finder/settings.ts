@@ -123,9 +123,10 @@ export const THEME_OPTIONS: Options = [
 /** The words of each preference, on the site, the phone and the TV. */
 export const PLAYBACK_LABELS = {
   theme: 'Tema no celular e na web',
-  preferredAudioLanguage: 'Idioma de áudio preferido',
-  fallbackAudioLanguage: 'Idioma de áudio alternativo',
-  subtitleLanguage: 'Idioma das legendas',
+  audioLanguages: 'Idiomas do áudio, em ordem',
+  onlyAudioLanguages: 'Só estes: nenhum outro áudio começa sozinho',
+  subtitleLanguages: 'Idiomas das legendas, em ordem',
+  onlySubtitleLanguages: 'Só estes: nenhuma outra legenda começa sozinha',
   subtitlesOnlyWhenAudioDiffers:
     'Só mostrar legendas quando o áudio não estiver no meu idioma',
   subtitleAutosync:
@@ -137,24 +138,23 @@ export const PLAYBACK_LABELS = {
 /** Each choice of Perfil: the field, its title and its options. */
 export const PLAYBACK_CHOICES = [
   ['theme', PLAYBACK_LABELS.theme, THEME_OPTIONS],
-  [
-    'preferredAudioLanguage',
-    PLAYBACK_LABELS.preferredAudioLanguage,
-    PREFERRED_AUDIO,
-  ],
-  ['fallbackAudioLanguage', PLAYBACK_LABELS.fallbackAudioLanguage, LANGUAGES],
-  ['subtitleLanguage', PLAYBACK_LABELS.subtitleLanguage, LANGUAGES],
   ['subtitleSize', 'Tamanho da legenda', SUBTITLE_SIZES],
   ['subtitleStyle', 'Cor da legenda', SUBTITLE_STYLES],
 ] as const
 
 export const PLAYBACK_SWITCHES = [
+  ['onlyAudioLanguages', PLAYBACK_LABELS.onlyAudioLanguages],
+  ['onlySubtitleLanguages', PLAYBACK_LABELS.onlySubtitleLanguages],
   ['autoplay', PLAYBACK_LABELS.autoplay],
   [
     'subtitlesOnlyWhenAudioDiffers',
     PLAYBACK_LABELS.subtitlesOnlyWhenAudioDiffers,
   ],
 ] as const
+
+/** Her languages in order, as one line. */
+export const languagesLine = (list: readonly string[]) =>
+  list.map((code) => optionLabel(PREFERRED_AUDIO, code)).join(', ')
 
 /** The label of a value, or the value itself when it is not listed. */
 export const optionLabel = (options: Options, value: string) =>

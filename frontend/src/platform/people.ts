@@ -2168,10 +2168,20 @@ function playbackChoices(data: AudioProfileInput) {
     subtitlesOnlyWhenAudioDiffers,
     subtitleAutosync,
     subtitleBackground,
+    audioLanguages,
+    onlyAudioLanguages,
+    onlySubtitleLanguages,
     ...choices
   } = data
   return {
     ...choices,
+    // A page open since before the lists sends only its pair (#3937), and the
+    // engine keeps the rest.
+    ...(audioLanguages.length > 0 && {
+      audioLanguages,
+      onlyAudioLanguages: onlyAudioLanguages === 'sim',
+      onlySubtitleLanguages: onlySubtitleLanguages === 'sim',
+    }),
     // The box's opacity is a number; a form without it keeps hers.
     ...(subtitleBackground !== undefined && {
       subtitleBackground: Number(subtitleBackground),
@@ -2213,7 +2223,9 @@ export const serveAudioProfile = async (request: {
   const person = target || poster.person
   const other = person === poster.person ? undefined : person
   const themeAlone =
-    theme !== undefined && request.data.preferredAudioLanguage === undefined
+    theme !== undefined &&
+    request.data.preferredAudioLanguage === undefined &&
+    request.data.audioLanguages.length === 0
   const path = themeAlone ? myProfilePathOf(other) : audioProfilePathOf(other)
   const kept = themeAlone ? await appAudioProfile(poster, person) : null
   if (themeAlone && !kept)
