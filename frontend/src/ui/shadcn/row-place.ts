@@ -1,24 +1,14 @@
 import type { Place } from './carousel'
 import type { Api } from './embla'
 
-// What a named row does beyond moving (#4428): its next page's pictures and
-// its place for Back. Apart from the Carousel, so that the site's first page
-// is no heavier for it.
+// Where a named row stands, for Back (#4428). Apart from the Carousel, so that
+// the site's first page is no heavier for it.
 
 /** With no scroll for this long, the row rests. */
 const REST_MS = 100
 
-/** Asks for the pictures of the page after the one `row` shows: a lazy one
- * waits to be in sight, and each page came with blank cards. */
-function loadAhead(row: Element) {
-  const { right, width } = row.getBoundingClientRect()
-  for (const picture of row.querySelectorAll('img'))
-    if (picture.getBoundingClientRect().left < right + width)
-      picture.loading = 'eager'
-}
-
-/** Follows the row in `frame` until `gone`: under Embla by its pages, else by
- * the browser's scroll of its list, which goes to its place first. */
+/** Keeps the place of the row in `frame` until `gone`: under Embla its page,
+ * else the browser's scroll of its list, which goes to its place first. */
 export function followRow(
   frame: HTMLElement,
   api: Api | undefined,
@@ -28,7 +18,6 @@ export function followRow(
   const list = frame.firstElementChild
   if (!list || gone.aborted) return
   const keep = () => {
-    loadAhead(frame)
     try {
       sessionStorage.setItem(
         key,
@@ -39,28 +28,19 @@ export function followRow(
     }
   }
   if (api) {
-    keep()
-    api.on('select', keep).on('settle', keep).on('reInit', keep)
-    gone.addEventListener('abort', () =>
-      api.off('select', keep).off('settle', keep).off('reInit', keep),
-    )
+    api.on('select', keep)
+    gone.addEventListener('abort', () => api.off('select', keep))
     return
   }
   if (start && !list.scrollLeft) list.scrollTo(start, 0)
-  // One below the fold waits for its turn.
-  const sight = new IntersectionObserver((entries) => {
-    if (entries.some((entry) => entry.isIntersecting)) loadAhead(frame)
-  })
-  sight.observe(frame)
-  // Once it rests: `keep` reads the place of every card.
+  // Once it rests: storage is no work for the frames of a swipe.
   let rest: ReturnType<typeof setTimeout> | undefined
-  gone.addEventListener('abort', () => {
-    sight.disconnect()
-    clearTimeout(rest)
-  })
+  gone.addEventListener('abort', () => clearTimeout(rest))
   const moved = () => {
     clearTimeout(rest)
     rest = setTimeout(keep, REST_MS)
   }
+  // A title tapped before that takes the page away.
+  addEventListener('pagehide', keep, { signal: gone })
   list.addEventListener('scroll', moved, { passive: true, signal: gone })
 }

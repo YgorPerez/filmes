@@ -104,59 +104,6 @@ test(
   },
 )
 
-test.describe('the posters', () => {
-  // The worker would ask for them out of the test's sight.
-  test.use({ serviceWorkers: 'block' })
-
-  test(
-    'of the next page of a row are there before she turns it, and no further',
-    { tag: '@layout' },
-    async ({ page, isMobile }) => {
-      await page.route('https://image.tmdb.org/**', (route) =>
-        route.fulfill({
-          contentType: 'image/svg+xml',
-          body: '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>',
-        }),
-      )
-      await homeWithShelves(page)
-      const row = rowOf(page)
-      // The server asks for the posters behind its first answer.
-      await expect(async () => {
-        await page.reload()
-        await expect(row.locator('li img').first()).toBeAttached({
-          timeout: 1000,
-        })
-      }).toPass()
-      await reactHydrated(row.locator('li a').first())
-      await row.scrollIntoViewIfNeeded()
-      // A mouse asks for them as it comes over the row.
-      if (!isMobile) await row.locator('li a').first().hover()
-      /** Whether each card from `from` to `to` widths of the row has asked for
-       * its poster: a picture that waits has no address yet. */
-      const asked = (from: number, to: number) =>
-        row.locator('li').evaluateAll(
-          (items, [start, end]) => {
-            const { left, width } =
-              items[0]!.parentElement!.getBoundingClientRect()
-            return items
-              .filter((item) => {
-                const at = item.getBoundingClientRect().left - left
-                return at >= start! * width && at < end! * width
-              })
-              .map((item) => Boolean(item.querySelector('img')?.currentSrc))
-          },
-          [from, to],
-        )
-      await expect
-        .poll(async () => [...new Set(await asked(1, 1.9))])
-        .toEqual([true])
-      // The row ends there on a computer. One that another part of the page
-      // shows is there already.
-      if (isMobile) expect(await asked(2.1, 9)).toContain(false)
-    },
-  )
-})
-
 // The timings: E2E_SHELF_LAUNCHES launches of each input, one JSON line per
 // command in E2E_SHELF_OUT. `docs/research/2026-12-27-web-shelf-navigation.md`
 // has the procedure.

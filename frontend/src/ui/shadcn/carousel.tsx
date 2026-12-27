@@ -156,8 +156,7 @@ function showFocused(api: Api, on: boolean, target: Element) {
 }
 
 type CarouselProps = {
-  /** The row's name on its page: Back finds it where she left it, and the
-   * pictures of its next page load ahead. */
+  /** The row's name on its page: Back finds it where she left it. */
   name?: string
   /** Keep the catalog scrollable without loading the drag engine on entry. */
   deferDrag?: boolean
@@ -205,7 +204,7 @@ export function Carousel({
     const gone = new AbortController()
     loadPlace().then(
       ({ followRow }) => followRow(viewport, api, place, gone.signal),
-      // Offline: the row moves without them.
+      // Offline: the row moves, and Back starts it over.
       () => {},
     )
     return () => gone.abort()
