@@ -332,23 +332,35 @@ function validScreen(value: Record<string, unknown>) {
   )
 }
 
+function validMapChecks(value: Record<string, unknown>) {
+  const { incomplete, unreadableNumbers, dBoxCheck } = value
+  return (
+    (incomplete === undefined || typeof incomplete === 'boolean') &&
+    (unreadableNumbers === undefined ||
+      typeof unreadableNumbers === 'boolean') &&
+    (dBoxCheck === undefined ||
+      dBoxCheck === 'number' ||
+      dBoxCheck === 'availability' ||
+      dBoxCheck === 'type')
+  )
+}
+
+function validRows(rows: unknown) {
+  return (
+    Array.isArray(rows) &&
+    rows.length > 0 &&
+    rows.every((row: unknown) => Array.isArray(row) && row.every(validSeat))
+  )
+}
+
 function validSeatMap(value: unknown): value is SeatMap {
   return (
     object(value) &&
     typeof value.checkedAt === 'string' &&
     value.checkedAt.trim().length > 0 &&
-    (value.unreadableNumbers === undefined ||
-      typeof value.unreadableNumbers === 'boolean') &&
-    (value.dBoxCheck === undefined ||
-      value.dBoxCheck === 'number' ||
-      value.dBoxCheck === 'availability' ||
-      value.dBoxCheck === 'type') &&
+    validMapChecks(value) &&
     validScreen(value) &&
-    Array.isArray(value.rows) &&
-    value.rows.length > 0 &&
-    value.rows.every(
-      (row: unknown) => Array.isArray(row) && row.every(validSeat),
-    )
+    validRows(value.rows)
   )
 }
 

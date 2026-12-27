@@ -180,6 +180,13 @@ const dBoxReasons = {
   type: 'símbolo de D-BOX não confirmado na legenda',
 }
 
+function seatReason(map: SeatMap, choice: Choices['D-BOX']) {
+  if (choice === 'required') return map.dBoxCheck && dBoxReasons[map.dBoxCheck]
+  if (map.unreadableNumbers)
+    return 'números dos assentos comuns ilegíveis ou não exibidos'
+  return undefined
+}
+
 function check(item: Showtime, choices: Choices, seats: SeatCriteria) {
   const match = seatBlock(
     item.seatMap,
@@ -190,11 +197,8 @@ function check(item: Showtime, choices: Choices, seats: SeatCriteria) {
   const { block } = match
   const { missing, violations, preferred } = checkFeatures(item, choices, block)
   if (!block && item.seatMap) {
-    const { dBoxCheck, unreadableNumbers } = item.seatMap
-    if (dBoxCheck && choices['D-BOX'] === 'required')
-      missing.push(dBoxReasons[dBoxCheck])
-    if (unreadableNumbers && choices['D-BOX'] !== 'required')
-      missing.push('números dos assentos comuns ilegíveis ou não exibidos')
+    const reason = seatReason(item.seatMap, choices['D-BOX'])
+    if (reason) missing.push(reason)
   }
   if (match.status === 'unavailable')
     violations.push('Sem bloco de assentos para o grupo')

@@ -155,6 +155,16 @@ test('comparison and checkout reject a reused id after the listing changes', asy
     ).toEqual([null, map, null, null])
     for (const key of stale) expect(await freshSeatMaps([key])).toEqual([null])
     expect(reader).toHaveBeenCalledTimes(1)
+
+    for (const malformed of [
+      { incomplete: 'false' },
+      { unreadableNumbers: 1 },
+      { dBoxCheck: 'unknown' },
+      { rows: [] },
+    ]) {
+      reader.mockResolvedValueOnce({ ...map, ...malformed })
+      expect(await freshSeatMaps([seatCheckKey(current)])).toEqual([null])
+    }
   } finally {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
