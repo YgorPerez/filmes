@@ -97,6 +97,10 @@ export const Fileira = {
     const teaser = await card(TITLE + ' | Teaser, Teaser')
     if (trailer.clientWidth <= teaser.clientWidth)
       throw new Error('The trailer is not the largest')
+    // Down would stop there, over the cards.
+    for (const guide of document.querySelectorAll('[data-guides="true"]'))
+      if (!guide.querySelector('[role=button]'))
+        throw new Error('A guide with nothing to focus')
   },
 }
 
