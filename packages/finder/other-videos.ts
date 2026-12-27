@@ -34,7 +34,7 @@ export const OTHER_VIDEOS = {
 export const videoType = ({ type }: OtherVideo) => TYPES[type]
 
 /** A card of the section. */
-export type TitleVideo = OtherVideo & {
+export type PageVideo = OtherVideo & {
   /** The trailer: the first card, and the largest. */
   readonly leads?: true
 }
@@ -49,7 +49,7 @@ export function titleVideos({
   title: string
   trailer: string | null | undefined
   others: readonly OtherVideo[]
-}): readonly TitleVideo[] {
+}): readonly PageVideo[] {
   if (!trailer) return others
   return [
     {

@@ -3,11 +3,12 @@ import {
   NO_STILL_WIDTH,
   OTHER_VIDEOS,
   titleVideos,
-  type TitleVideo,
+  type PageVideo,
   videoLabel,
   videoType,
 } from '@filmes/finder/other-videos'
 import { VideoStills } from '@filmes/finder/video-stills'
+import type { UseQueryOptions } from '@tanstack/react-query'
 import { type Ref, use, useState } from 'react'
 import { useInSight } from './ds/near-end'
 import { PlayIcon } from './ds/icons'
@@ -42,15 +43,22 @@ export function FilmVideos({
   // A list she read before is there from the start, and its stills still wait.
   const [near, setNear] = useState(false)
   const first = useInSight(near ? undefined : () => setNear(true), '600px')
+  const others = otherVideosQuery(id)
+  const query: UseQueryOptions<
+    readonly PageVideo[],
+    Error,
+    readonly PageVideo[],
+    typeof others.queryKey
+  > = {
+    ...others,
+    ...(!otherVideos && { initialData: [] }),
+    select: (list) => titleVideos({ title, trailer, others: list }),
+  }
   return (
     <PreviewSection
       id={SECTION_IDS.videos}
       words={OTHER_VIDEOS}
-      query={{
-        ...otherVideosQuery(id),
-        ...(!otherVideos && { initialData: [] }),
-        select: (others) => titleVideos({ title, trailer, others }),
-      }}
+      query={query}
       card={CARD}
     >
       {(videos) =>
@@ -101,7 +109,7 @@ function VideoCard({
   play,
   ref,
 }: {
-  video: TitleVideo
+  video: PageVideo
   near: boolean
   play: () => void
   ref: Ref<HTMLButtonElement>

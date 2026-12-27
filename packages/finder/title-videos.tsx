@@ -12,7 +12,7 @@ import {
   videoLabel,
   videoType,
   type OtherVideo,
-  type TitleVideo,
+  type PageVideo,
 } from './other-videos'
 import { useColors } from './palette'
 import { PlayGlyph } from './play-action'
@@ -99,7 +99,7 @@ function useVideoCard() {
   }
 }
 
-function VideoCard({ video }: { video: TitleVideo }) {
+function VideoCard({ video }: { video: PageVideo }) {
   const { fg } = useColors()
   return (
     <View className="grow">
