@@ -243,6 +243,10 @@ const ERROR_REASONS = [
   // API, or DeepL could not be asked.
   'deepl_refused',
   'deepl_unavailable',
+  // The Pedido da Chave do Finder (#4022, `invalid_usage`): the Casa has a key
+  // already, or another admin answered the request first.
+  'key_not_needed',
+  'key_request_answered',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

@@ -89,6 +89,7 @@ test('the admins list every Casa with the day it was let play; nobody else lists
       members: 1,
       enabledOn: '2026-11-20',
       platformKeyOn: null,
+      keyRequestedOn: null,
       platformOpens: [],
     },
     {
@@ -97,6 +98,7 @@ test('the admins list every Casa with the day it was let play; nobody else lists
       members: 3,
       enabledOn: '2026-11-20',
       platformKeyOn: null,
+      keyRequestedOn: null,
       platformOpens: [],
     },
   ])
@@ -168,8 +170,8 @@ test('the migration lets play the Casas that played before it: a debrid key or a
  * Relatórios de falha's (#2925), the Casa's password and link (#3205), the
  * Chaves do Finder (#3448), the several debrid keys (#3447) and the opens
  * through the Chaves do Finder (#3452) with the checks (#3456), the wrong
- * PINs (#3675) and the extras of the Filmes acrescentados (#3808), not
- * applied.
+ * PINs (#3675), the extras of the Filmes acrescentados (#3808), the Pedidos da
+ * Chave do Finder (#4022) and the proven kinds of TV (#4028), not applied.
  * The next engine applies them again. */
 function unmigrate(path: string) {
   const db = new DatabaseSync(path)
@@ -179,8 +181,9 @@ function unmigrate(path: string) {
     )
     db.exec('DROP TABLE platform_keys; DROP TABLE household_platform_key')
     db.exec('DROP TABLE platform_key_opens; DROP TABLE profile_pin_attempts')
+    db.exec('DROP TABLE platform_key_requests; DROP TABLE household_playback')
+    db.exec('DROP TABLE proven_tv_kinds')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN extras')
-    db.exec('DROP TABLE household_playback')
     db.exec('DROP TABLE household_passwords; DROP TABLE household_links')
     db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_version')
     db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_on')
@@ -188,9 +191,9 @@ function unmigrate(path: string) {
     db.exec('ALTER TABLE accounts DROP COLUMN failure_notice_closed_on')
     db.exec('ALTER TABLE accounts DROP COLUMN failure_reports_off_on')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 9,
+      version - 11,
     )
-    db.exec(`PRAGMA user_version = ${version - 10}`)
+    db.exec(`PRAGMA user_version = ${version - 12}`)
   } finally {
     db.close()
   }

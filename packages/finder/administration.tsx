@@ -99,6 +99,13 @@ export const HOUSEHOLDS = {
       'Esta Casa pode usar a Chave do Finder. Ela entra quando a Casa não tem chave ou quando a chave da Casa falha.',
     platformKeyCovers:
       'A chave da Casa precisa de conserto. Por enquanto, os filmes tocam pela Chave do Finder.',
+    /** The Pedido da Chave do Finder (#4022). */
+    keyRequestLead:
+      'Sem chave própria? Peça a Chave do Finder, uma chave de debrid que o Finder empresta. Um admin responde ao pedido.',
+    keyRequest: 'Pedir a Chave do Finder',
+    keyRequesting: 'Pedindo…',
+    keyRequested: (date: string) =>
+      `Chave do Finder pedida em ${date}. Falta um admin responder.`,
     deepl: 'Tradução de legendas',
     deeplLead:
       'Sem legenda no idioma do perfil, o filmes traduz a melhor em inglês com o DeepL Free desta Casa. Só o texto vai ao DeepL; a tradução fica guardada para todos e aparece como “traduzida · DeepL”.',
@@ -128,6 +135,7 @@ export const HOUSEHOLDS = {
     debrid: 'Serviço de debrid salvo.',
     'debrid-ordem': 'Ordem salva.',
     'debrid-removido': 'Chave do serviço removida.',
+    'debrid-pedido': 'Pedido enviado.',
     deepl: 'Chave do DeepL salva.',
     'deepl-removido': 'Chave do DeepL removida.',
     opensubtitles: 'Conta do OpenSubtitles ligada.',
@@ -158,6 +166,8 @@ export const HOUSEHOLDS = {
     'deepl-recusado':
       'O DeepL recusou essa chave. Confira se é uma chave da API Free e tente de novo.',
     'deepl-fora': 'O DeepL não respondeu agora. Tente de novo daqui a pouco.',
+    'chave-dispensada':
+      'Esta Casa já tem uma chave. Não precisa pedir a Chave do Finder.',
     acesso:
       'Não foi possível salvar o acesso. Confira a senha ou tente outro identificador.',
     acao: 'O formulário veio incompleto. Tente de novo.',
@@ -342,6 +352,9 @@ export type AdminPage = {
   /** The Casa may use a Chave do Finder (#3451); absent from an older
    * server. */
   platformKey?: boolean
+  /** Its request for the Chave do Finder (#4022), and the day it was made
+   * (`YYYY-MM-DD`); null with nothing to ask, absent from an older server. */
+  keyRequest?: { requestedOn: string | null } | null
   /** The Casa has a DeepL key (#1944); the key never comes back. */
   deepl?: boolean
   openSubtitles: boolean

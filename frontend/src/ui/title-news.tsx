@@ -8,7 +8,7 @@ import { FoldRow } from './ds/fold-row'
 
 // Notícias (#3850, spec #3810), on a film's page: the Guardian's headlines about it, in a fold that reads them when it
 // opens. The spoiler warning comes before them. The headline and the byline go as they came, in English, each a link
-// to its article, under the logo the Guardian's terms ask for.
+// to its article, under the logo the Guardian's terms ask for: the black one, which the dark theme turns white.
 
 /** The headlines about a film; null when the server failed. */
 export type LoadNews = (id: string) => Promise<readonly NewsHeadline[] | null>
@@ -108,26 +108,15 @@ function Headlines({ news }: { news: readonly NewsHeadline[] }) {
         rel="noopener noreferrer"
         className="self-start"
       >
-        <Logo color="black" className="theme-light-only" />
-        <Logo color="white" className="theme-dark-only" />
+        <img
+          src="/brand/powered-by-guardian-black.png"
+          alt={TITLE_NEWS.logo}
+          lang="en"
+          width={140}
+          height={45}
+          style={{ filter: 'var(--logo-filter)' }}
+        />
       </AppLink>
     </div>
   )
 }
-
-const Logo = ({
-  color,
-  className,
-}: {
-  color: 'black' | 'white'
-  className: string
-}) => (
-  <img
-    src={`/brand/powered-by-guardian-${color}.png`}
-    alt={TITLE_NEWS.logo}
-    lang="en"
-    width={140}
-    height={45}
-    className={className}
-  />
-)

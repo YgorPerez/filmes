@@ -16,11 +16,14 @@ const OPERATIONS_NOTICES = [
   'chave-removida',
   'autorizada',
   'desautorizada',
+  // The answers to a Pedido da Chave do Finder (#4022).
+  'pedido-aprovado',
+  'pedido-recusado',
 ] as const
 export type OperationsNotice = (typeof OPERATIONS_NOTICES)[number]
 export type PlatformKeyNotice = Extract<
   OperationsNotice,
-  `chave-${string}` | 'autorizada' | 'desautorizada'
+  `chave-${string}` | `pedido-${string}` | 'autorizada' | 'desautorizada'
 >
 export const isOperationsNotice = within(OPERATIONS_NOTICES)
 
@@ -37,12 +40,14 @@ const OPERATIONS_REFUSALS = [
   'chave-recusada',
   'servico-fora',
   'sem-reproducao',
+  // A Pedido da Chave do Finder another admin answered first (#4022).
+  'pedido-respondido',
 ] as const
 export type OperationsRefusal = (typeof OPERATIONS_REFUSALS)[number]
 /** What the sections of the keys and of the Casas say themselves. */
 export type PlatformKeyRefusal = Extract<
   OperationsRefusal,
-  'chave-recusada' | 'servico-fora' | 'sem-reproducao'
+  'chave-recusada' | 'servico-fora' | 'sem-reproducao' | 'pedido-respondido'
 >
 export const isOperationsRefusal = within(OPERATIONS_REFUSALS)
 

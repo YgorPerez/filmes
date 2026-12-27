@@ -42,6 +42,7 @@ import {
   listHouseholds,
   openableProfiles,
   pairTv,
+  type HouseholdAccess,
   type OpenedProfile,
   type PersonLogin,
 } from '@filmes/engine'
@@ -78,7 +79,10 @@ import {
   keptProfile,
   openedFor,
   ownOwner,
+  ProfileRefused,
   profilesFromEngine,
+  provenUntil,
+  type HandedProfile,
   type ProfileDirectory,
   type ProfileSession,
   type SignedConta,
@@ -96,14 +100,21 @@ import {
   installationOf,
   LOGIN_ENDS,
 } from './server-env'
+import { CHOOSE_PROFILE } from '#/content/profile-reasons'
 import { withinChild } from './child-profile'
 import {
+  casaAccess,
   casaFaces,
   casaProfile,
+  casaRemote,
   closePages,
   type GroupFace,
+  handedInCasa,
+  hasCasaRemote,
   openHousehold,
   reopenPath,
+  stillHandedInCasa,
+  tvBack,
 } from './shared-browsers'
 import { signingKey } from './signing-key'
 import { ownProfilePath } from '#/content/own-profile-path'
@@ -1987,6 +1998,8 @@ export type AuthOptions = {
   profiles?: ProfileDirectory
   /** The profile a Casa's browser has open (#3679); without it, none. */
   casa?: (request: Request) => ReturnType<typeof casaProfile>
+  /** Whether that profile stands for what a Chromecast plays (#4068). */
+  casaHanded?: (handed: HandedProfile) => ReturnType<typeof stillHandedInCasa>
   /** Runs what waited for Google (#3203); without it, nothing does. */
   finishAsked?: FinishAsked
   endpoints?: GoogleEndpoints
@@ -2125,6 +2138,15 @@ function profileNotOpened(
   return json({ error: 'unavailable' }, 503)
 }
 
+/** The Conta's own profile, opened with no PIN. */
+const ownProfile = (person: string): OpenedProfile => ({
+  person,
+  household: null,
+  membership: '',
+  signedMembership: '',
+  pin: null,
+})
+
 /** Her, in a profile someone else opened: neither her e-mail nor what she is
  * as an admin goes to who opened it. */
 export const borrowedActor = ({
@@ -2222,10 +2244,11 @@ export class Auth {
   }
 
   /** What a TV remembers of this browser (#3040): the start of its login's
-   * hash, which opens nothing and ends with the login. */
+   * hash, which opens nothing and ends with the login. One in a Casa with no
+   * login has its own (#4068, `casaRemote`). */
   browserRemote(request: Request) {
     const session = this.verifiedSession(request)
-    return session && browserRemoteId(session.hash)
+    return session ? browserRemoteId(session.hash) : casaRemote(request)
   }
 
   /** Whether that login is still in. */
@@ -2296,7 +2319,9 @@ export class Auth {
     const session = await this.openedIn(request, login.hash, signed)
     if (session.state === 'active') {
       if (session.borrowed)
-        setBorrowedProfile(session.actor.person, signed.owner.person)
+        setBorrowedProfile(session.actor.person, {
+          openedBy: signed.owner.person,
+        })
       else setRequestAccount(signed.account)
     }
     return session
@@ -2310,7 +2335,7 @@ export class Auth {
       : await this.options.casa?.(request)
     if (!found) return { state: 'none' }
     const { home, household, group, ...profile } = found
-    setBorrowedProfile(profile.person)
+    setBorrowedProfile(profile.person, { openedIn: household ?? '' })
     return {
       state: 'active',
       signed: null,
@@ -2322,6 +2347,67 @@ export class Auth {
       borrowed: true,
       household,
     }
+  }
+
+  private keptIn(request: Request, session: string) {
+    const proof = readCookie(request, this.proofName)
+    return this.withDatabase((db) =>
+      keptProfile(db, session, { proof, now: this.now() }),
+    )
+  }
+
+  /** The profile `session` has in use, for what plays it on another screen
+   * (#4029), and until when it may; null with none open. */
+  handedProfile(
+    request: Request,
+    session: ProfileSession,
+  ): (HandedProfile & { until: number | null }) | null {
+    if (session.state !== 'active') return null
+    if (!session.signed) return handedInCasa(request)
+    const login = this.verifiedSession(request)
+    if (!login) return null
+    const kept = this.keptIn(request, login.hash)
+    if (kept === 'closed') return null
+    return {
+      session: login.hash,
+      account: session.signed.account,
+      opened: kept === 'own' ? ownProfile(session.actor.person) : kept,
+      until: this.withDatabase((db) => provenUntil(db, login.hash)),
+    }
+  }
+
+  /** Who plays as `handed`, while its login is in and that profile stands,
+   * whatever the browser has open now: the rest of the request runs as them.
+   * Null once it is over; `unavailable` when nobody could say. */
+  async stillHanded(
+    handed: HandedProfile,
+  ): Promise<Owner | null | 'unavailable'> {
+    if (handed.casa) return this.stillInCasa(handed)
+    const { session, account, opened } = handed
+    if (!this.withDatabase((db) => db.session(session, this.now()))) return null
+    const signed = await this.options.accounts.login(account, false)
+    if (!signed) return null
+    const found = await this.options.profiles?.inUse(account, opened)
+    if (found?.exitCode !== 0) {
+      if (found) logEngineError(found)
+      return 'unavailable'
+    }
+    if (found.output === null) return null
+    if (found.output.own) {
+      setRequestAccount(account)
+      return signed
+    }
+    setBorrowedProfile(opened.person, { openedBy: signed.person })
+    return borrowedActor(found.output)
+  }
+
+  /** The same of a browser that entered with the Casa's password (#4068). */
+  private async stillInCasa(handed: HandedProfile) {
+    const profile = await this.options.casaHanded?.(handed)
+    if (!profile || profile === 'unavailable') return profile ?? null
+    const { person, household } = handed.opened
+    setBorrowedProfile(person, { openedIn: household ?? '' })
+    return borrowedActor(profile)
   }
 
   private async openedIn(
@@ -2337,10 +2423,7 @@ export class Auth {
       household: null,
     } as const
     const choose = { state: 'choose', signed } as const
-    const proof = readCookie(request, this.proofName)
-    const opened = this.withDatabase((db) =>
-      keptProfile(db, session, { proof, now: this.now() }),
-    )
+    const opened = this.keptIn(request, session)
     // Her own with a PIN keeps the proof too: a login that has none is from
     // before the PIN, or was opened again since.
     if (opened === 'own') return signed.owner.pinned ? choose : own
@@ -2991,6 +3074,7 @@ export function authFromEnvironment(
     households: ownHouseholds(appEngine()),
     profiles: profilesFromEngine(appSignedEngine()),
     casa: (request) => casaProfile(appSignedEngine(), request),
+    casaHanded: (handed) => stillHandedInCasa(appSignedEngine(), handed),
     claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
     finishAsked,
     endpoints: stub,
@@ -3058,6 +3142,38 @@ export const fromCasaBrowser = (request: Request) =>
   openHousehold(request) !== undefined &&
   authFromEnvironment().verifiedSession(request) === null
 
+/** Whether the browser a TV of `household` remembers as `id` may still control
+ * it: its login is in, or it is still in that Casa (#4068). */
+export const remoteStands = async (id: string, household: string) =>
+  authFromEnvironment().hasBrowserRemote(id) ||
+  (await hasCasaRemote(appSignedEngine(), id, household))
+
+/** Who may put a TV in a Casa (#4068): the Conta that signed in, in whatever
+ * profile, in a Casa of its own; or a browser that is in one (`access`), as who
+ * watches there, in that one alone. */
+export type TvApprover = {
+  readonly person: string
+  readonly account?: string
+  /** Whose profile is open, whose pages come next. */
+  readonly watching?: string
+  readonly access?: HouseholdAccess
+}
+/** With no profile open there is nobody: the page asks who is watching. */
+export async function tvApprover(request: Request): Promise<TvApprover | null> {
+  const session = await sessionOf(request)
+  if (session.state === 'choose') throw new ProfileRefused(CHOOSE_PROFILE)
+  if (session.state === 'none') return null
+  const { person } = session.actor
+  if (session.signed)
+    return {
+      person: session.signed.owner.person,
+      account: session.signed.account,
+      watching: person,
+    }
+  const access = casaAccess(request)
+  return access && { person, access }
+}
+
 /** Who signed in and whose profile is in use, for what shows or changes it:
  * the only answer with a login whose profile closed. */
 export const currentProfile = (request: Request) => sessionOf(request)
@@ -3093,9 +3209,10 @@ export const currentRightsHolder = (request: Request) =>
 
 /** The pages a session with the step pending still opens: the step, its
  * Excluir minha conta and Google's confirmation of it (#3203), the texts
- * it links to and the credits. */
+ * it links to and the credits. The TV's guide and the APK's short address (#4021)
+ * are open to anyone. */
 const OPEN_BEFORE_CONSENT =
-  /^\/(?:aceite(?:\/excluir-conta)?|confirmar|termos|privacidade|creditos)$/
+  /^\/(?:aceite(?:\/excluir-conta)?|confirmar|termos|privacidade|creditos|na-tv|apk)$/
 
 /** A page asked by a session that has not given the sign-up step goes to
  * the step (#2534), and comes back to it after; null for any other
@@ -3120,7 +3237,7 @@ export async function consentGate(request: Request): Promise<Response | null> {
 function closedInCasa(request: Request, url: URL) {
   if (url.pathname !== '/entrar' || url.searchParams.has('recusa')) return null
   if (!fromCasaBrowser(request)) return null
-  const path = reopenPath(request)
+  const path = reopenPath(request, tvBack(url.searchParams.get('voltar')))
   return path === null ? null : redirect(path)
 }
 

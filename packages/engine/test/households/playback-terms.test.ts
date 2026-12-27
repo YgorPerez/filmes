@@ -3,6 +3,7 @@ import {
   PLAYBACK_TERMS,
   acceptPlaybackTerms,
   addHouseholdMember,
+  castProfile,
   createHousehold,
   pairTv,
   playbackCredential,
@@ -270,4 +271,23 @@ test('a Pessoa no Conta answers for plays on the acceptance of the Conta that as
   expect(
     (await f.run(playCredential(household, [person], null), {}, as)).exitCode,
   ).toBe(0)
+})
+
+test('a Chromecast gets the Casa with the signed-in Pessoa alone, and what she still has to accept (#4029)', async () => {
+  const f = useFixture()
+  const { person, as, household } = await playingConta(f)
+  const guest = await signUp(f, 'rui-sub', 'Rui Lima')
+
+  const { casa } = await f.ok(castProfile(household), {}, as)
+  expect(casa).toMatchObject({
+    household,
+    name: 'Casa da Ana',
+    profiles: [{ person, name: 'Ana Paula' }],
+    playback: true,
+    playbackTerms: { pending: [person] },
+  })
+  expect(casa.profiles).toHaveLength(1)
+  expect(
+    await errorOf(f.run(castProfile(household), {}, guest.as)),
+  ).toMatchObject({ code: 'unknown_household' })
 })
