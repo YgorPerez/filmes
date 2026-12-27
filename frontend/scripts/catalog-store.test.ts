@@ -554,16 +554,19 @@ describe.skipIf(NO_BASH)('catalog:store --dry-run', () => {
     store(['send', '--database', 'v2'], vps, local)
     pin(local, { ...DUMPS, 'wikidata-ids.json.gz': 'newest' })
     vps.calls()
-    const before = readdirSync(vps.paths.folder, { recursive: true }).toSorted()
+    const tree = () =>
+      readdirSync(vps.paths.folder, {
+        recursive: true,
+        encoding: 'utf8',
+      }).toSorted()
+    const before = tree()
 
     const said = store(['send', '--database', 'v3', '--dry-run'], vps, local)
 
     expect(said).toContain('Would delete wikidata-ids.json.gz')
     expect(said.match(/Would delete/g)).toHaveLength(1)
     expect(vps.transfers()).toEqual([])
-    expect(
-      readdirSync(vps.paths.folder, { recursive: true }).toSorted(),
-    ).toEqual(before)
+    expect(tree()).toEqual(before)
   })
 
   it('says what would come down, and brings nothing', () => {
