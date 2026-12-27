@@ -37,6 +37,7 @@ import {
   type ServiceId,
 } from '../sources/service-ids.ts'
 import {
+  connectionFailure,
   failureKind,
   logServiceFailure,
   SourceFailure,
@@ -517,37 +518,6 @@ export type ServiceSync =
     }
   /** The service takes no more requests of hers until then. */
   | { readonly status: 'waiting'; readonly until: number }
-
-// A rejected connection may include the grant or an address in its message.
-// Keep only known network and store codes, including fetch's nested cause.
-const connectionCodes = new Set([
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ETIMEDOUT',
-  'EACCES',
-  'ENOSPC',
-  'ERR_SQLITE_ERROR',
-])
-
-const connectionFailure = (error: unknown) => {
-  if (error instanceof Error && error.name === 'TimeoutError')
-    return 'timed out'
-  for (const item of [error, error instanceof Error ? error.cause : null]) {
-    if (
-      item &&
-      typeof item === 'object' &&
-      'code' in item &&
-      typeof item.code === 'string' &&
-      connectionCodes.has(item.code)
-    )
-      return item.code
-  }
-  return 'erro de conexão'
-}
 
 const promised = <A>(ask: (() => Promise<A>) | undefined, without: A) =>
   ask === undefined

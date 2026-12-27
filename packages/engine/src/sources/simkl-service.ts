@@ -10,7 +10,12 @@ import {
   type ServiceTitle,
 } from './connected-service.ts'
 import { field, list } from './json.ts'
-import { Fetch, networkReason, SourceFailure } from './Source.ts'
+import {
+  connectionFailure,
+  Fetch,
+  networkReason,
+  SourceFailure,
+} from './Source.ts'
 
 // Simkl as a connected service (#4197), by its API with OAuth V2 (https://api.simkl.org/guides/sync). Its rules, which cost
 // the whole app its access when broken:
@@ -55,6 +60,11 @@ const LISTS = [
   'completed',
   'dropped',
 ] as const
+
+const listsOf = (kind: Kind) =>
+  LISTS.filter(
+    (of) => kind !== 'movies' || (of !== 'watching' && of !== 'hold'),
+  )
 
 /** `notinteresting` is what `dropped` was called for older apps. */
 const STATES: Readonly<Record<string, ServiceState>> = {
@@ -404,6 +414,22 @@ const itemsOf = (body: unknown): Items =>
     }),
   )
 
+// The legacy name replaces dropped only when the key itself is missing.
+// An explicit null means this bucket has never changed.
+const instantIn = (activities: unknown, kind: Kind, of: string) => {
+  const block = field(activities, ACTIVITY[kind])
+  const stamp = field(block, of)
+  return stamp === undefined && of === 'dropped'
+    ? field(block, 'notinteresting')
+    : stamp
+}
+
+const bucketsOf = (kind: Kind) => [
+  ...listsOf(kind),
+  'rated_at',
+  'removed_from_list',
+]
+
 // A delta may omit unchanged kinds. Deletions use a full ID list, so an
 // absent kind must never stand in for an explicitly empty one.
 const validAnswer = (
@@ -417,17 +443,9 @@ const validAnswer = (
       value === null || instantOf(value) !== null
     return (
       stamp(field(body, 'all')) &&
-      KINDS.every((kind) => {
-        const block = field(body, ACTIVITY[kind])
-        return (
-          !!block &&
-          typeof block === 'object' &&
-          !Array.isArray(block) &&
-          [...LISTS, 'rated_at', 'removed_from_list'].every((key) =>
-            stamp(field(block, key) ?? null),
-          )
-        )
-      })
+      KINDS.every((kind) =>
+        bucketsOf(kind).every((key) => stamp(instantIn(body, kind, key))),
+      )
     )
   }
   const requested = path.split('/')[3]
@@ -515,17 +533,13 @@ const pullKind = (
       (error) => error._tag === 'SourceFailure' && tooMany(error),
       () =>
         Effect.map(
-          Effect.forEach(
-            LISTS.filter(
-              (of) => kind !== 'movies' || !['watching', 'hold'].includes(of),
-            ),
-            (of) =>
-              pull(get, `${path}/${of}`, { ...EVERY, ...since }).pipe(
-                Effect.catchIf(
-                  (error) => error._tag === 'SourceFailure' && tooMany(error),
-                  () => pull(get, `${path}/${of}`, { ...OWN, ...since }, false),
-                ),
+          Effect.forEach(listsOf(kind), (of) =>
+            pull(get, `${path}/${of}`, { ...EVERY, ...since }).pipe(
+              Effect.catchIf(
+                (error) => error._tag === 'SourceFailure' && tooMany(error),
+                () => pull(get, `${path}/${of}`, { ...OWN, ...since }, false),
               ),
+            ),
           ),
           joined,
         ),
@@ -557,9 +571,6 @@ const ratings = (get: Get, kinds: readonly Kind[], since: string) =>
       }),
   )
 
-const instantIn = (activities: unknown, kind: Kind, of: string) =>
-  field(field(activities, ACTIVITY[kind]), of) ?? null
-
 /** What the next read needs of the activities. */
 const cursorOf = (activities: unknown) =>
   JSON.stringify({
@@ -568,10 +579,7 @@ const cursorOf = (activities: unknown) =>
       KINDS.map((kind) => [
         ACTIVITY[kind],
         Object.fromEntries(
-          [...LISTS, 'rated_at', 'removed_from_list'].map((of) => [
-            of,
-            instantIn(activities, kind, of),
-          ]),
+          bucketsOf(kind).map((of) => [of, instantIn(activities, kind, of)]),
         ),
       ]),
     ),
@@ -609,6 +617,7 @@ const readList = (get: Get, before: string | null) =>
       KINDS.filter((kind) =>
         of.some(
           (one) =>
+            bucketsOf(kind).includes(one) &&
             instantIn(activities, kind, one) !== instantIn(saved, kind, one),
         ),
       )
@@ -653,9 +662,9 @@ export const simklService = (
   const tokenOf = (person: string, lease?: string) => (refused?: string) =>
     Effect.tryPromise({
       try: (signal) => connection.accessToken(person, signal, refused, lease),
-      catch: () =>
+      catch: (error) =>
         new SourceFailure({
-          reason: 'não deu para ler a conexão com o Simkl',
+          reason: connectionFailure(error),
           transient: false,
         }),
     })

@@ -801,3 +801,60 @@ test('a connection rejection logs only the known failure type', async () => {
   expect(log).toContain('connected service simkl: read failed: timed out')
   expect(log).not.toMatch(/private URL|ESECRET/)
 })
+
+test('a missing rating timestamp preserves the old cursor for a complete answer with the same all', async () => {
+  const { site, sync, facts, logins } = useSimkl()
+  site.put({ ...tram, rating: null })
+  expect(await sync()).toMatchObject({ status: 'synced' })
+  const cursor = logins.records.get('teo')!.cursor
+  site.rate(601, 8)
+  const incomplete = site.activities()
+  Reflect.deleteProperty(incomplete.movies, 'rated_at')
+  site.answers.push(Response.json(incomplete))
+  expect(await sync()).toEqual({ status: 'failed' })
+  expect(logins.records.get('teo')).toMatchObject({
+    cursor,
+    failure: 'HTTP 200 invalid_response',
+  })
+  site.asked.length = 0
+  expect(await sync()).toMatchObject({ status: 'synced' })
+  expect(site.asked).toEqual([
+    '/sync/activities',
+    '/sync/ratings/movies?date_from=2026-11-01T10:01:00Z',
+  ])
+  expect(facts().ratings).toEqual([['tt9000202', 4, '2026-09-01']])
+})
+
+test('a token rejection records only its safe code', async () => {
+  const { sync, logins } = useSimkl()
+  const said = vi.spyOn(console, 'log').mockImplementation(() => {})
+  vi.spyOn(logins.connection, 'accessToken').mockRejectedValueOnce(
+    new Error('private token', { cause: { code: 'ECONNRESET' } }),
+  )
+  expect(await sync()).toEqual({ status: 'failed' })
+  expect(logins.records.get('teo')?.failure).toBe('ECONNRESET')
+  const log = said.mock.calls.flat().join('\n')
+  expect(log).toContain('connected service simkl: read failed: ECONNRESET')
+  expect(log).not.toContain('private token')
+})
+
+test('the older name of the dropped list still triggers a movie delta', async () => {
+  const { site, sync } = useSimkl()
+  site.put(tram)
+  await sync()
+  site.asked.length = 0
+  site.put({ ...tram, status: 'dropped' })
+  const activities = site.activities()
+  const { dropped, ...movies } = activities.movies
+  site.answers.push(
+    Response.json({
+      ...activities,
+      movies: { ...movies, notinteresting: dropped },
+    }),
+  )
+  expect(await sync()).toMatchObject({ status: 'synced' })
+  expect(site.asked).toEqual([
+    '/sync/activities',
+    `/sync/all-items/movies${EVERY}&date_from=2026-11-01T10:01:00Z`,
+  ])
+})

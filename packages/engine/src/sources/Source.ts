@@ -210,6 +210,37 @@ export const networkReason = (error: unknown): string => {
 /** Why a POST did not reach the source; its cause may quote what it sent. */
 const NO_CONNECTION = 'erro de conexão'
 
+// A rejected connection may include the grant or an address in its message.
+// Keep only known network and store codes, including fetch's nested cause.
+const connectionCodes = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ETIMEDOUT',
+  'EACCES',
+  'ENOSPC',
+  'ERR_SQLITE_ERROR',
+])
+
+export const connectionFailure = (error: unknown) => {
+  if (error instanceof Error && error.name === 'TimeoutError')
+    return 'timed out'
+  for (const item of [error, error instanceof Error ? error.cause : null]) {
+    if (
+      item &&
+      typeof item === 'object' &&
+      'code' in item &&
+      typeof item.code === 'string' &&
+      connectionCodes.has(item.code)
+    )
+      return item.code
+  }
+  return NO_CONNECTION
+}
+
 /** Reads JSON within `TIMEOUT`, with the answer's headers. A 404 has a null
  * body, other errors fail. */
 const requestAnswer = (

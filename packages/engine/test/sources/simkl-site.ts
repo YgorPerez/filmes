@@ -111,16 +111,21 @@ export class SimklSite {
       .flatMap((block) => Object.values(block))
       .toSorted()
       .at(-1)
-    const names = [...BUCKETS, 'rated_at', 'playback', 'removed_from_list']
+    const block = (kind: string) => {
+      const stamps = this.stamps[kind]!
+      const lists =
+        kind === 'movies' ? ['plantowatch', 'completed', 'dropped'] : BUCKETS
+      const names = [...lists, 'rated_at', 'playback', 'removed_from_list']
+      return Object.fromEntries(
+        names.map((name) => [name, stamps[name] ?? null]),
+      )
+    }
     return {
       all: all ?? null,
       settings: { all: null },
-      ...Object.fromEntries(
-        Object.entries(this.stamps).map(([kind, block]) => [
-          kind,
-          Object.fromEntries(names.map((name) => [name, block[name] ?? null])),
-        ]),
-      ),
+      tv_shows: block('tv_shows'),
+      movies: block('movies'),
+      anime: block('anime'),
     }
   }
 
