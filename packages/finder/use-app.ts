@@ -4,6 +4,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -60,7 +61,12 @@ import {
   lastShelfMemory,
   newerHome,
 } from './app-shelves'
-import { showFromTv, showViewing, withShelf } from './app-viewing'
+import {
+  showFromTv,
+  showViewing,
+  statedShelves,
+  withShelf,
+} from './app-viewing'
 import { backStep, leavesWithCasa } from './back'
 import { useCardMarks } from './card-marks'
 import {
@@ -268,6 +274,7 @@ export function useApp() {
     screen: nextScreen,
     shelfShell: nextShell,
     setScreen,
+    setShelves,
     open,
     interrupt,
     reread,
@@ -1243,9 +1250,14 @@ export function useApp() {
       openViewers,
     })
   const [skipped, skip] = useState<readonly string[]>([])
+  const stated = useMemo(
+    () => statedShelves(setShelves, lastShelf.last),
+    [setShelves, lastShelf],
+  )
   const marks = useCardMarks(
     liveClient,
     shelfShell?.viewers.find((v) => v.person === shelfShell.chooser.person),
+    stated,
   )
   const [savedThemes, setSavedThemes] = useVisitState<
     Record<string, ThemePreference>

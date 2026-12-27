@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import type { Stated } from './card-marks.ts'
+import type { ShowState } from './show-state.ts'
 import {
   relanding,
   shownToWatch,
@@ -106,13 +108,22 @@ await test('a page that did not come waits for her press, and the titles she has
 })
 
 /** The site's word on the cards she marked. */
-const marks = (said: Record<string, { seen?: number; listed?: boolean }>) => ({
+const marks = (
+  said: Record<
+    string,
+    { seen?: number; listed?: boolean; state?: ShowState | null }
+  >,
+) => ({
   film: <F extends object>(film: F) => {
     const { seen } = said[(film as { id?: string }).id ?? ''] ?? {}
     return seen === undefined ? film : { ...film, seen }
   },
   listed: (film: { id: string; watchlist?: string | null }) =>
     said[film.id]?.listed ?? !!film.watchlist,
+  aside: (film: Stated) => {
+    const state = said[film.id]?.state
+    return state === undefined ? (film.state ?? null) : state
+  },
 })
 
 const shownIds = (shown: ReturnType<typeof shownToWatch>) =>
@@ -247,4 +258,19 @@ await test('she comes back to the card she left, and other filters take no remot
   // The button she pressed leaves with the empty page.
   await list.choose({}, true)
   assert.deepEqual(list.now().landing, {})
+})
+
+await test('a série taken off Pausado leaves the page, and does not come back before the server knows (#4230)', async () => {
+  const list = toWatchList()
+  const paused = { ...page('ab'), films: [card('a', { state: 'paused' })] }
+  await list.open('ana', async () => paused)
+  list.sheet('a')
+  const said = marks({ a: { state: null } })
+  assert.equal(shownIds(shownToWatch(list.now(), said)), 'a')
+  list.sheet()
+  assert.equal(shownToWatch(list.now(), said).changed, 'a')
+  await list.renew(['a'])
+  assert.equal(shownIds(shownToWatch(list.now(), said)), '')
+  // It was not saved: the mark goes, and the card is there.
+  assert.equal(shownIds(shownToWatch(list.now(), marks({}))), 'a')
 })

@@ -12,6 +12,7 @@ import {
   markEpisodes,
   personState,
   personView,
+  type ShowState,
 } from '@filmes/engine'
 import {
   breakdownLines,
@@ -323,6 +324,17 @@ test('Pausado and Larguei from the app, and back; a film has neither', async () 
   ])
   expect(await done('retomar')).toEqual(['Desfeito', null, undefined])
   expect((await act('pausar', FICHA_COMPLETA)).status).toBe(409)
+  // A card's sheet says it with nothing read (#4230).
+  const card = async (state: ShowState | null) => {
+    const client = finderClient(async (action, body) =>
+      (await api(action, deviceToken, body)).json(),
+    )
+    await client.showState('bruno', 'tt9050701', state)
+    const films = await client.search('bruno', 'tt9050701')
+    return films.find(({ id }) => id === 'tt9050701')
+  }
+  expect(await card('left')).toHaveProperty('state', 'left')
+  expect(await card(null)).not.toHaveProperty('state')
   const page = await api('titulo', deviceToken, {
     person: 'bruno',
     film: FICHA_COMPLETA,

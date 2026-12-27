@@ -14,6 +14,7 @@ import type { SeedTiles } from './seed-tiles'
 import type { OtherVideo } from './other-videos.ts'
 import type { ForeignRelease } from './release-dates.ts'
 import type { OtherTitle } from './other-titles.ts'
+import { showStateAction, type ShowState } from './show-state.ts'
 import type { TitleCard } from './title-card.ts'
 import type { CrewSection } from './full-crew.ts'
 import type {
@@ -1402,6 +1403,14 @@ export function finderClient(request: Request) {
         person,
         film,
         ...fields,
+      })) as TitleActionDone
+    },
+    /** Pausado, Larguei, or neither any more (#4230). */
+    async showState(person: string, film: string, state: ShowState | null) {
+      return (await request('acao', {
+        person,
+        film,
+        acao: showStateAction(state),
       })) as TitleActionDone
     },
     async rateTitle(person: string, film: string, rating: number) {

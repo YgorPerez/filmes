@@ -2,6 +2,7 @@
 // when what she has just watched changes the rows under her (#3422).
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { DeviceEventEmitter } from 'react-native'
+import { openAnnouncement } from './announce'
 import { cardMoved, type HomeRow } from './home'
 import type { HomePlace } from './home-place'
 import type { Film } from './screens'
@@ -28,7 +29,11 @@ export function useHomeFocus(
       setFocus({
         lastCard,
         aim: focus.aim + 1,
-        takesFocus: cardMoved(rowsBefore, rows, lastCard) && !place.inMenu(),
+        takesFocus:
+          cardMoved(rowsBefore, rows, lastCard) &&
+          !place.inMenu() &&
+          // Desfazer has it, and gives it back as it closes (#4230).
+          !openAnnouncement()?.action,
       })
   }
   useEffect(() => {
@@ -37,6 +42,16 @@ export function useHomeFocus(
       place.toMenu(key.startsWith('menu/')),
     )
     return () => heard.remove()
+  }, [tv, place])
+  useEffect(() => {
+    if (!tv) return
+    return place.onLand(() =>
+      setFocus(({ aim }) => ({
+        lastCard: place.last(),
+        aim: aim + 1,
+        takesFocus: true,
+      })),
+    )
   }, [tv, place])
   // As she leaves, before the remote can land on the Início that comes next.
   useLayoutEffect(() => () => place.left(), [place])

@@ -37,7 +37,10 @@ import {
   homeRows,
   trailerStart,
   withoutContinue,
+  withShowState,
+  shelfRows,
 } from './home.ts'
+import type { ShelfData } from './client.ts'
 import { phoneAction } from './client.ts'
 
 void test('Explorar opens on its cards on the phone, and Buscar on the keyboard', () => {
@@ -921,4 +924,39 @@ await test('the focus follows its card only when the new rows moved it (#3422)',
   assert.equal(moved(row('leve', 'b', 'c')), true)
   assert.equal(moved(row('continuar', 'a'), row('leve', 'c', 'b')), true)
   assert.equal(moved(row('continuar', 'b'), row('leve', 'c')), true)
+})
+
+void test('a série put aside leaves Continuar assistindo, and comes back where it was (#4230)', () => {
+  const shelf = {
+    title: '',
+    films: [],
+    unfinished: [
+      { id: 'a', title: 'A', position: 60_000, lengthMs: 90_000 },
+      { id: 'b', title: 'B', position: 60_000, lengthMs: 90_000 },
+      { id: 'c', title: 'C', position: 60_000, lengthMs: 90_000 },
+    ],
+  }
+  const going = (now: ShelfData) =>
+    shelfRows(now, 'Ana')
+      .find(({ key }) => key === 'continuar')
+      ?.films.map(({ id }) => id)
+      .join('')
+  const paused = withShowState(shelf, 'b', 'paused')
+  assert.equal(going(paused), 'ac')
+  // Where she stopped is kept, for the page of the série.
+  assert.equal(paused.unfinished[1]?.position, 60_000)
+  assert.equal(going(withShowState(paused, 'b', null)), 'abc')
+  assert.equal(withShowState(shelf, 'x', 'left'), shelf)
+})
+
+void test('a série she went back to shows, whatever an older row says of it (#4230)', () => {
+  const [row] = shelfRows(
+    {
+      title: '',
+      films: [{ id: 'a', title: 'A', state: 'paused' }],
+      unfinished: [{ id: 'a', title: 'A', position: 60_000, lengthMs: 90_000 }],
+    },
+    'Ana',
+  )
+  assert.equal(row?.key, 'continuar')
 })

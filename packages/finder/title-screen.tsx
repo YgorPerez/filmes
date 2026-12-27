@@ -195,6 +195,7 @@ function Title({
         title={film.title}
         group={viewers.length > 1}
         rare={rare}
+        marks={app.marks}
         watched={film.kind === 'show' ? undefined : () => watched({})}
         registration={
           viewers.length > 1 && (

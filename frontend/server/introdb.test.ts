@@ -38,9 +38,9 @@ test('the recap, the intro and where the credits start come from IntroDB, by the
   const asked = stub(() => new Response(recorded('tt9050703-s1e2.json')))
 
   expect(await episodeMarkers(marked)).toEqual({
-    recap: { start: 0, end: 8.5 },
-    intro: { start: 10, end: 30 },
-    credits: { start: 50, end: 60 },
+    recap: { start: 0, end: 8.5, source: 'introdb', duration: 60 },
+    intro: { start: 10, end: 30, source: 'introdb', duration: 60 },
+    credits: { start: 50, end: 60, source: 'introdb', duration: 60 },
   })
   expect(asked).toEqual([
     'api.introdb.app/segments?imdb_id=tt9050703&season=1&episode=2',
@@ -68,8 +68,19 @@ test('a segment that ends before it starts, or out of the episode, is left out',
   )
 
   expect(await episodeMarkers(marked)).toEqual({
-    credits: { start: 1500, end: 1560 },
+    credits: { start: 1500, end: 1560, source: 'introdb' },
   })
+})
+
+test('a post-credit scene does not certify the credits end as runtime', async () => {
+  const body = JSON.parse(recorded('tt9050703-s1e2.json')) as Record<
+    string,
+    unknown
+  >
+  stub(() =>
+    Response.json({ ...body, post_credits: { start_sec: 61, end_sec: 90 } }),
+  )
+  expect((await episodeMarkers(marked))?.intro).not.toHaveProperty('duration')
 })
 
 test('a failing IntroDB plays the episode without markers, and is asked again later', async () => {
@@ -88,7 +99,12 @@ test('a failing IntroDB plays the episode without markers, and is asked again la
   onTestFinished(() => {
     vi.useRealTimers()
   })
-  expect((await episodeMarkers(marked))?.intro).toEqual({ start: 10, end: 30 })
+  expect((await episodeMarkers(marked))?.intro).toEqual({
+    start: 10,
+    end: 30,
+    source: 'introdb',
+    duration: 60,
+  })
   expect(asked).toHaveLength(2)
 })
 
@@ -108,7 +124,12 @@ test('with recordings, the markers come from them and never from the network', a
     throw new Error('no network in tests')
   })
 
-  expect((await episodeMarkers(marked))?.recap).toEqual({ start: 0, end: 8.5 })
+  expect((await episodeMarkers(marked))?.recap).toEqual({
+    start: 0,
+    end: 8.5,
+    source: 'introdb',
+    duration: 60,
+  })
   expect(
     await episodeMarkers({ show: 'tt9050703', season: 1, episode: 1 }),
   ).toBeUndefined()
@@ -125,4 +146,35 @@ test('a film or a malformed episode asks nothing', async () => {
     await episodeMarkers({ show: 'not-an-id', season: 1, episode: 2 }),
   ).toBeUndefined()
   expect(asked).toEqual([])
+})
+
+test('one weekly AniSkip download serves multiple episodes and keeps the last good timings on failure', async () => {
+  const { refreshAniSkip, aniSkipTimes, hasAniSkip } = await import('./aniskip')
+  const calls = stub(
+    () =>
+      new Response(readFileSync(recordings + '/anime/skip_times_public.csv')),
+  )
+  await refreshAniSkip()
+  expect(aniSkipTimes(40938, 5)).toEqual([
+    {
+      source: 'aniskip',
+      kind: 'intro',
+      start: 67.75,
+      end: 158.25,
+      duration: 1420.146,
+    },
+  ])
+  expect(aniSkipTimes(40938, 4)?.[0]?.kind).toBe('credits')
+  expect(aniSkipTimes(40938, 6)).toBeUndefined()
+  expect(calls).toHaveLength(1)
+  stub(() => new Response('invalid'))
+  await refreshAniSkip()
+  expect(aniSkipTimes(40938, 5)?.[0]?.end).toBe(158.25)
+  vi.stubEnv('FILMES_ANISKIP', 'off')
+  expect(hasAniSkip()).toBe(false)
+  const off = stub(() => {
+    throw Error('no network')
+  })
+  await refreshAniSkip()
+  expect(off).toEqual([])
 })

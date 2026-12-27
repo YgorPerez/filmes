@@ -3,6 +3,7 @@ import { starsLabel, predictedLabel } from '@filmes/finder/stars'
 import { type StatementSide, REWATCH_STATEMENT } from '#/content/person-action'
 import { type FilmNotice } from '#/content/film-search'
 import { CARD_MENU } from '@filmes/finder/card-menu-words'
+import { showStateNotice } from '@filmes/finder/show-state'
 import { listed, shortDate } from './dates'
 import { FILM_REFUSALS } from './film-refusals'
 import type { FilmPageViewer, ShowState } from '@filmes/engine'
@@ -67,11 +68,9 @@ export const FILM_ACTIONS = {
     'fora-da-lista': 'Fora da sua lista para ver.',
     'sem-fillers': 'Próximo episódio vai pular os fillers desta série.',
     'com-fillers': 'Próximo episódio volta a incluir os fillers desta série.',
-    pausada:
-      'Pausada: saiu de Continuar assistindo até você ver outro episódio.',
-    largada:
-      'Anotado: saiu de Continuar assistindo e das suas recomendações até você ver outro episódio.',
-    retomada: 'Desfeito: a série volta a valer como antes.',
+    pausada: showStateNotice('paused'),
+    largada: showStateNotice('left'),
+    retomada: showStateNotice(null),
     igual: 'Isso já estava salvo.',
     'nao-vi': 'Não vi: o Já visto, a nota e o que você registrou saíram.',
     desfeito: 'Desfeito: voltou tudo como estava.',

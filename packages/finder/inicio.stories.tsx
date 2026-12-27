@@ -1,7 +1,9 @@
 import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useEffect, useState, type ComponentProps } from 'react'
-import type { CardMarks } from './card-marks'
+import { TRY_AGAIN } from './announce'
+import { Announcements } from './announcements'
+import { useCardMarks, type CardMarks } from './card-marks'
 import { AccessibilityInfo, Text, View } from 'react-native'
 import { Choice } from './access'
 import type { Screen, ShelfScreen } from './app-screens'
@@ -13,16 +15,19 @@ import { homePlace, type HomeCard } from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
 import { keptSessions } from './kept-sessions'
 import { PageSkeleton } from './page-skeleton'
-import { withoutContinue } from './home'
+import { withoutContinue, withShowState } from './home'
 import { newerShelves } from './newer-shelves'
 import { REMOVE_CONTINUE } from './remove-continue'
 import type { Film } from './screens'
 import { cardsWithoutDots, evenCards } from './story-cards'
 import { FULL_SHELF } from './story-films'
 import { ScreenFrame } from './story-screen'
-import { holdOk, inSheet, pinnedLogo } from './story-press'
+import { showStateNotice } from './show-state'
+import { find, holdOk, inSheet, onTv, pinnedLogo, settles } from './story-press'
+import { stateSite, type StateSite } from './story-show-state'
+import { hardwareBack } from './story-react-native'
 import { framed, framedInBars, phone, tv } from './story-rooms'
-import { ANA, noChoices, SHELF } from './story-titles'
+import { ANA, noChoices, SHELF, SHOW } from './story-titles'
 import { TRAILER_STILL_MS } from './trailer'
 import { ViewingChoices } from './viewing-choices'
 
@@ -118,6 +123,9 @@ function Inicio({
     see: async () => ({ notice: 'Salvo.' }),
     restore: async () => ({ notice: 'Salvo.' }),
     undo: () => undefined,
+    aside: () => null,
+    putAside: async () => ({ notice: 'Salvo.' }),
+    learned: press,
   }
   return (
     <ScreenFrame
@@ -830,6 +838,158 @@ export const PhoneRemoveContinue = {
     await until('shelf without the title', () => !card() && !sheet())
   },
 }
+
+/** Continuar assistindo, which a série leaves as she pauses it (#4230). */
+function Pausing({
+  television,
+  site,
+}: {
+  television: boolean
+  site: StateSite
+}) {
+  const [shelf, setShelf] = useState(SHELF)
+  const [shelves] = useState(() => ({
+    say: (_person: string, film: string, state: 'paused' | 'left' | null) =>
+      setShelf((now) => withShowState(now, film, state)),
+    saved: press,
+  }))
+  const marks = useCardMarks(site.client, ANA, shelves)
+  return (
+    <>
+      <Inicio television={television} shelf={shelf} marks={marks} />
+      <Announcements />
+    </>
+  )
+}
+
+const SERIE = `[data-testid="poster/0/${SHOW.id}"]`
+const FIRST = `[data-testid="poster/0/${SHELF.unfinished![0]!.id}"]`
+
+/** Presses `state` in the sheet of the série she is watching, with the site
+ * not answering yet: its card is gone. */
+async function putAside(canvas: HTMLElement, state: 'Pausado' | 'Larguei') {
+  const card = () => canvas.querySelector<HTMLElement>(SERIE)
+  await until('the série', () => !!card())
+  card()!.focus()
+  const dots = canvas.querySelector<HTMLElement>(
+    `[aria-label="Opções: ${SHOW.title}"]`,
+  )
+  // The TV's card has no ⋯.
+  if (dots) dots.click()
+  else await holdOk(card()!)
+  await until('the sheet', () => !!inSheet(state))
+  inSheet(state)!.click()
+  await until('shelf without the série', () => !card() && !inSheet(state))
+}
+
+/** `room`: phone or TV, where the remote has to land. */
+const pausing = (
+  television: boolean,
+  play: (canvas: HTMLElement, site: StateSite) => Promise<void>,
+) => {
+  let site: StateSite
+  return {
+    ...(television ? tv : phone),
+    render: () => {
+      site = stateSite()
+      site.hold()
+      return <Pausing television={television} site={site} />
+    },
+    play: ({ canvasElement }: Room) =>
+      television
+        ? onTv(() => play(canvasElement, site))
+        : play(canvasElement, site),
+  }
+}
+
+/** The shelf changes before the site answers, and Desfazer brings the card
+ * back to its place. */
+async function pausesAndBack(canvas: HTMLElement, site: StateSite) {
+  await putAside(canvas, 'Pausado')
+  if (site.now()) throw new Error('The site had answered')
+  await find('[role=button]', 'Desfazer')
+  site.answer()
+  await until('Pausado on the site', () => site.now() === 'paused')
+  const undo = (await find('[role=button]', 'Desfazer')) as HTMLElement
+  undo.click()
+  await until('the série again', () => !!canvas.querySelector(SERIE))
+  await until('neither on the site', () => site.now() === null)
+}
+
+const announced = async (canvas: HTMLElement) => {
+  await putAside(canvas, 'Larguei')
+  await until(
+    'what it did',
+    () => !!canvas.textContent?.includes(showStateNotice('left')),
+  )
+}
+
+export const PhoneLeft = pausing(false, announced)
+export const TVLeft = pausing(true, announced)
+
+export const PhonePausedAndBack = pausing(false, pausesAndBack)
+
+const onCard = (canvas: HTMLElement, card: string) =>
+  until(
+    'focus on ' + card,
+    () =>
+      !!document.activeElement &&
+      document.activeElement === canvas.querySelector(card),
+  )
+
+/** The remote goes to Desfazer, and then to the card that came back. */
+export const TVPausedAndBack = pausing(true, async (canvas, site) => {
+  await putAside(canvas, 'Pausado')
+  const undo = (await find('[role=button]', 'Desfazer')) as HTMLElement
+  await until('focus on Desfazer', () => document.activeElement === undo)
+  site.answer()
+  undo.click()
+  await onCard(canvas, SERIE)
+})
+
+/** Back closes Desfazer, and the remote goes to the card that took the place
+ * of the one that left. */
+export const TVPausedAndOn = pausing(true, async (canvas, site) => {
+  await putAside(canvas, 'Pausado')
+  site.answer()
+  const undo = await find('[role=button]', 'Desfazer')
+  await until('focus on Desfazer', () => document.activeElement === undo)
+  hardwareBack()
+  await onCard(canvas, FIRST)
+})
+
+/** Refused, the série is back, and the foot of the screen says so. */
+async function pauseRefused(canvas: HTMLElement, site: StateSite) {
+  await putAside(canvas, 'Pausado')
+  site.answer(true)
+  await until('the série again', () => !!canvas.querySelector(SERIE))
+  await find('[role=button]', TRY_AGAIN)
+}
+
+export const PhonePauseRefused = pausing(false, pauseRefused)
+/** Desfazer refused: the série is still paused, and its card leaves again. */
+export const PhoneUndoRefused = pausing(false, async (canvas, site) => {
+  await putAside(canvas, 'Pausado')
+  site.answer()
+  await until('Pausado on the site', () => site.now() === 'paused')
+  site.answer(true)
+  const undo = (await find('[role=button]', 'Desfazer')) as HTMLElement
+  undo.click()
+  await find('[role=button]', TRY_AGAIN)
+  if (canvas.querySelector(SERIE)) throw new Error('The série is back')
+})
+
+/** The remote goes to Tentar novamente, and then to the card. */
+export const TVPauseRefused = pausing(true, async (canvas, site) => {
+  await pauseRefused(canvas, site)
+  const again = await find('[role=button]', TRY_AGAIN)
+  await settles(() => {
+    if (document.activeElement !== again)
+      throw new Error('Not on Tentar novamente')
+  })
+  hardwareBack()
+  await onCard(canvas, SERIE)
+})
 
 export const PhoneToTell = {
   ...phone,

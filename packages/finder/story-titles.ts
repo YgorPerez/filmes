@@ -2,6 +2,7 @@
 // series with their page as the server builds it (title-page.ts), the
 // seasons of the series, Início's shelves, and clients that answer from
 // memory, with no server.
+import type { ShowState } from './show-state'
 import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
 import type { Episode, Profile, Season, ShelfData } from './client'
 import { personalClient } from './personal'
@@ -12,7 +13,7 @@ import { FILMS } from './story-films'
 import { MANY_TITLES } from './story-other-titles'
 import { MANY_VIDEOS } from './story-other-videos'
 import { MANY_RELEASES } from './story-releases'
-import type { TitlePage } from './title-page'
+import type { TitleActionDone, TitlePage } from './title-page'
 
 const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
 
@@ -452,6 +453,15 @@ export const titleClient = (page: TitlePage) => ({
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),
   titleAction: async () => ({ notice: '', page }),
+  showState: async (
+    _person: string,
+    _film: string,
+    state: ShowState | null,
+  ): Promise<TitleActionDone> => ({
+    notice: '',
+    page: { ...page, you: page.you && { ...page.you, showState: state } },
+  }),
+  createList: async () => 'a1b2c3d4e5',
 })
 
 /** Her account, on a device no account signed in on. */

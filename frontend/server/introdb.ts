@@ -16,7 +16,12 @@ const KEPT = 7 * 24 * 60 * 60_000
 const KEPT_EMPTY = 24 * 60 * 60_000
 const KEPT_FAILED = 10 * 60_000
 
-export type Marker = { start: number; end: number }
+export type Marker = {
+  start: number
+  end: number
+  source?: 'introdb' | 'fingerprint'
+  duration?: number
+}
 export type EpisodeMarkers = {
   recap?: Marker
   intro?: Marker
@@ -39,21 +44,33 @@ const record = (v: unknown): v is Record<string, unknown> =>
 const seconds = (v: unknown): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0
 
-function marker(segment: unknown): Marker | undefined {
+function marker(segment: unknown, length: unknown): Marker | undefined {
   if (!record(segment)) return
   const { start_sec: start, end_sec: end } = segment
   return seconds(start) && seconds(end) && end > start
-    ? { start, end }
+    ? {
+        start,
+        end,
+        source: 'introdb',
+        ...(seconds(length) && { duration: length }),
+      }
     : undefined
 }
 
 /** IntroDB's answer as markers; none when no segment was timed. */
 function markersOf(body: unknown): EpisodeMarkers | undefined {
   if (!record(body)) return
+  // IntroDB has no runtime in its usual answer. Require an explicit
+  // outro, no post-credit scene and that endpoint at the actual file end.
+  const terminal =
+    body.no_outro === false && body.post_credits === null
+      ? marker(body.outro, undefined)?.end
+      : undefined
+  const duration = body.episode_length ?? body.duration_sec ?? terminal
   const found: EpisodeMarkers = {
-    recap: marker(body.recap),
-    intro: marker(body.intro),
-    credits: marker(body.outro),
+    recap: marker(body.recap, duration),
+    intro: marker(body.intro, duration),
+    credits: marker(body.outro, duration),
   }
   const kept = Object.entries(found).filter(([, m]) => m !== undefined)
   return kept.length ? Object.fromEntries(kept) : undefined
