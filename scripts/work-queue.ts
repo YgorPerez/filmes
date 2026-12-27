@@ -82,7 +82,7 @@ function validate(request: Request, command: string) {
     issue.state !== 'open' &&
     !(
       issue.state === 'closed' &&
-      (command === 'finish' || command === 'inspect')
+      ['finish', 'inspect', 'cancel'].includes(command)
     )
   )
     return { status: 'not-ready' }
