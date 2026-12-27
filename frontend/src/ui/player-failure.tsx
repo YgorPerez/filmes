@@ -26,10 +26,10 @@ import {
 } from './failure-ways'
 import { frameClass, tap } from './player-frame'
 import { useWholePlayer } from './player-panel-shape'
-import { back, leaveWhole } from './player-whole'
+import { leaveWhole } from './player-whole'
 
 // A play that ended without a film keeps the player's place (#3777): the title's wide picture, what failed and the way on
-// are where she was looking, at the top of an upright phone or over the whole screen. The lists stay in the page, under
+// are where she was looking, in the page or over the whole screen. The lists stay in the page, under
 // it (failure-options.tsx).
 
 /** The focus stays in the player while what is drawn in it changes. */
@@ -227,14 +227,12 @@ type FailedProps = Pick<FilmPlayerProps, 'details' | 'household'> & {
   player: Player
   failure: Failure
   episode?: string
-  /** At the top of an upright phone, away from what is under it in the page. */
-  stuck: boolean
   /** Brings what is under it in the page into view. */
   showOptions: () => void
   close: () => void
 }
 
-function Ways({ player, failure, household, stuck, showOptions }: FailedProps) {
+function Ways({ player, failure, household, showOptions }: FailedProps) {
   const whole = useWholePlayer()
   if (failure.position) return <PositionWays {...player} />
   const pages = <PageWays failure={failure} household={household} />
@@ -246,7 +244,7 @@ function Ways({ player, failure, household, stuck, showOptions }: FailedProps) {
       {first && pages}
       <Retry player={player} failure={failure} />
       {!first && pages}
-      {(whole || stuck) && hasOptions(player, failure) && (
+      {whole && hasOptions(player, failure) && (
         <Button
           variant="secondary"
           onClick={({ currentTarget }) =>
@@ -264,6 +262,7 @@ function Ways({ player, failure, household, stuck, showOptions }: FailedProps) {
 export function FailedPlayer(props: FailedProps) {
   const { player, failure, details, episode, close } = props
   const frame = useRef<HTMLDivElement>(null)
+  const whole = useWholePlayer()
   const [broken, setBroken] = useState<string>()
   useEffect(() => {
     // It was on a button that left with the loading screen or the film.
@@ -280,14 +279,20 @@ export function FailedPlayer(props: FailedProps) {
           className="absolute inset-0 size-full object-cover opacity-30"
         />
       )}
-      <button
-        type="button"
-        aria-label="Voltar"
-        onClick={({ currentTarget }) => back(currentTarget)}
-        className={tap + ' absolute top-1 left-1 z-10 size-11'}
-      >
-        <Icon name="back" />
-      </button>
+      {whole && (
+        <button
+          type="button"
+          aria-label="Voltar"
+          onClick={({ currentTarget }) => {
+            // The arrow goes with the full screen.
+            holdFocus(currentTarget)
+            void leaveWhole(currentTarget)
+          }}
+          className={tap + ' absolute top-1 left-1 z-10 size-11'}
+        >
+          <Icon name="back" />
+        </button>
+      )}
       <div className="absolute inset-0 overflow-auto">
         <div className="flex min-h-full flex-col items-start justify-center gap-2 p-3 @lg:px-5">
           <FailureMessage
@@ -303,14 +308,16 @@ export function FailedPlayer(props: FailedProps) {
           </div>
         </div>
       </div>
-      <button
-        type="button"
-        aria-label="Fechar o player"
-        onClick={close}
-        className={tap + ' absolute top-1 right-1 size-11'}
-      >
-        <Icon name="close" size={22} />
-      </button>
+      {!whole && (
+        <button
+          type="button"
+          aria-label="Fechar o player"
+          onClick={close}
+          className={tap + ' absolute top-1 right-1 size-11'}
+        >
+          <Icon name="close" size={22} />
+        </button>
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import {
   LEFT_HOUSEHOLD,
   POSITION_FAILURE,
@@ -11,7 +11,7 @@ import './finder-player.css'
 import { FailedPlayer } from './player-failure'
 
 // What a play that ended without a film says in the player's own picture (#3777). On a 360 px phone the picture is about
-// 200 px high: the message, the ways on, Voltar and the × fit it whole, clear of each other.
+// 200 px high: the message, the ways on and the × fit it whole, clear of each other.
 
 type Args = Parameters<typeof FailedPlayer>[0] & { width?: number }
 
@@ -44,7 +44,6 @@ const meta = {
     details: { title: 'O Farol de Areia' },
     household: 'casa-do-bruno',
     episode: 'T1E2',
-    stuck: true,
     showOptions: fn(),
     close: fn(),
     failure: {
@@ -75,7 +74,7 @@ async function fits(canvas: HTMLElement) {
   const boxes = [inside.getByRole('alert'), ...presses].map((element) =>
     element.getBoundingClientRect(),
   )
-  // The message leaves the corners of Voltar and the × free.
+  // The message leaves the corner of the × free.
   const words = document.createRange()
   words.selectNodeContents(inside.getByRole('alert'))
   boxes[0] = words.getBoundingClientRect()
@@ -97,11 +96,7 @@ const named = (canvas: HTMLElement) =>
 
 const offers = (...names: string[]): Story['play'] =>
   async function play({ canvasElement }) {
-    await expect(named(canvasElement)).toEqual([
-      'Voltar',
-      ...names,
-      'Fechar o player',
-    ])
+    await expect(named(canvasElement)).toEqual([...names, 'Fechar o player'])
     await fits(canvasElement)
   }
 
@@ -123,7 +118,7 @@ export const NewSources: Story = {
   },
 }
 
-/** The most a phone's picture holds: the app, the retry and the list. */
+/** The app and the retry; the list is right under the picture. */
 export const AppFirst: Story = {
   args: {
     failure: {
@@ -141,8 +136,18 @@ export const AppFirst: Story = {
     },
   },
   play: async (context) => {
-    await offers('Continuar no app', 'Tentar novamente', 'Mais opções')!(
-      context,
+    await offers('Continuar no app', 'Tentar novamente')!(context)
+    // Over the whole screen, the arrow out of it and the way to the lists.
+    const whole =
+      context.canvasElement.querySelector<HTMLElement>('[data-whole]')!
+    whole.dataset.expanded = 'true'
+    await waitFor(() =>
+      expect(named(context.canvasElement)).toEqual([
+        'Voltar',
+        'Continuar no app',
+        'Tentar novamente',
+        'Mais opções',
+      ]),
     )
     await userEvent.click(
       within(context.canvasElement).getByRole('button', {
@@ -197,6 +202,6 @@ export const WhereSheStopped: Story = {
 /** On a computer the lists are right under it: no button leads to them. */
 export const Computer: Story = {
   beforeEach: hold('computer'),
-  args: { ...AppFirst.args, width: 900, stuck: false },
+  args: { ...AppFirst.args, width: 900 },
   play: offers('Continuar no app', 'Tentar novamente'),
 }
