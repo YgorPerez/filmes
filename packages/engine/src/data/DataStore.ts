@@ -394,6 +394,10 @@ const USERS_MIGRATIONS: readonly string[] = [
     proven_on TEXT NOT NULL
   ) STRICT;
   `,
+  // An import brings Séries de TV too (#4185): 'show', or NULL for a film.
+  `
+  ALTER TABLE catalog_additions ADD COLUMN kind TEXT;
+  `,
 ]
 
 /** A row of `catalog_additions`, without its extras. */
@@ -407,6 +411,7 @@ const additionOfRow = (
   originalTitle: String(row['original_title']),
   year: row['year'] === null ? null : Number(row['year']),
   poster: row['poster'] === null ? null : String(row['poster']),
+  ...(row['kind'] === 'show' && { kind: 'show' }),
 })
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
@@ -1380,7 +1385,7 @@ const makeSqliteStore = Effect.gen(function* () {
     catalogAdditions: reading((db) =>
       db
         .prepare(
-          `SELECT tconst, tmdb_id, added_on, title, original_title, year, poster
+          `SELECT tconst, tmdb_id, added_on, title, original_title, year, poster, kind
            FROM catalog_additions ORDER BY tconst`,
         )
         .all()
@@ -1404,8 +1409,8 @@ const makeSqliteStore = Effect.gen(function* () {
       changing(CATALOG_ADDITIONS_PATH, 'add', (db) => {
         const insert = db.prepare(
           `INSERT INTO catalog_additions
-             (tconst, tmdb_id, added_on, title, original_title, year, poster, extras)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             (tconst, tmdb_id, added_on, title, original_title, year, poster, extras, kind)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (tconst) DO UPDATE SET extras = excluded.extras
            WHERE catalog_additions.extras IS NULL AND excluded.extras IS NOT NULL`,
         )
@@ -1421,6 +1426,7 @@ const makeSqliteStore = Effect.gen(function* () {
               a.year,
               a.poster,
               a.extras ? JSON.stringify(a.extras) : null,
+              a.kind ?? null,
             ).changes,
           )
         return added > 0

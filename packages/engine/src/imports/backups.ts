@@ -64,6 +64,7 @@ import type { Person } from '../people/Person.ts'
 import type { Attribution } from '../recommendation/attributions.ts'
 import { Run } from '../runtime/Run.ts'
 import { TMDB_ATTRIBUTION, Tmdb } from '../sources/Tmdb.ts'
+import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { isAppExport, looseMember, isTvTimeBackup } from './tvtime-backup.ts'
 
@@ -1011,6 +1012,14 @@ const personSimklBackups = (
     }
   })
 
+/** The tconsts her backups name, by their ids or TMDB's answer, for what
+ * the Catálogo lacks to join it. */
+export const simklTconsts = (person: Person) =>
+  Effect.map(personSimklBackups(person), ({ rows, answers }) => [
+    ...rows.flatMap(({ film }) => (film.imdb === null ? [] : [film.imdb])),
+    ...answers.values(),
+  ])
+
 /** The film's tconst: by its ids, then by TMDB's recorded answer. */
 const resolveFilm = (
   db: Connection,
@@ -1320,6 +1329,7 @@ export const importSimkl = (
             kept.file,
             rows,
           )
+          yield* joinTitles(db, yield* titlesToJoin(yield* simklTconsts(saved)))
           const backups = yield* personSimklBackups(saved)
           const report = yield* loadPerson(
             db,

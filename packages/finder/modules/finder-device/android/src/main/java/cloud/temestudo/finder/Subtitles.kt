@@ -11,7 +11,13 @@ import org.json.JSONObject
 enum class SubtitleOrigin { EMBEDDED, HASH, IMDB, TRANSLATED }
 
 /** A subtitle track the player can show. A forced track has only a dubbed film's foreign lines. */
-data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOrigin.EMBEDDED, val forced: Boolean = false)
+data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOrigin.EMBEDDED, val forced: Boolean = false,
+                   val label: String? = null)
+
+private val dialogue = Regex("""\b(full|dialogues?|di[aá]logos?|complet[ao]s?)\b""", RegexOption.IGNORE_CASE)
+private val signs = Regex("""\b(signs?|songs?|placas?|letreiros?|m[uú]sicas?|canções|s\s*&\s*s)\b""", RegexOption.IGNORE_CASE)
+private fun Caption.partial(anime: Boolean) = forced || (anime && origin == SubtitleOrigin.EMBEDDED &&
+    label != null && !dialogue.containsMatchIn(label) && signs.containsMatchIn(label))
 
 /**
  * A subtitle the server found for the file (#1942), side-loaded beside the video: who has it
@@ -104,16 +110,16 @@ internal fun language(tag: String): String {
  */
 fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int? {
     val primary = language(subtitleLanguage)
-    val onlyForced = subtitlesOnlyWhenAudioDiffers && audio.isNotBlank() && language(audio) == primary
+    val onlyForced = (animeAudio || subtitlesOnlyWhenAudioDiffers) && audio.isNotBlank() && language(audio) == primary
     val languages = (listOf(subtitleLanguage) + subtitleFallbacks).map(::language)
     fun firstLanguage(full: Boolean) = languages.firstOrNull { code ->
-        tracks.any { (!full || !it.forced) && language(it.language) == code }
+        tracks.any { (!full || !it.partial(animeAudio)) && language(it.language) == code }
     }
-    val wanted = if (onlyForced) primary else firstLanguage(true) ?: firstLanguage(false) ?: return null
+    val wanted = if (onlyForced) primary else firstLanguage(true) ?: (if (animeAudio) null else firstLanguage(false)) ?: return null
     val inLanguage = tracks.indices.filter { language(tracks[it].language) == wanted }
-    val forced = inLanguage.firstOrNull { tracks[it].forced }
+    val forced = inLanguage.firstOrNull { tracks[it].partial(animeAudio) }
     if (onlyForced) return forced
-    return inLanguage.filter { !tracks[it].forced }.minByOrNull { tracks[it].origin.ordinal } ?: forced
+    return inLanguage.filter { !tracks[it].partial(animeAudio) }.minByOrNull { tracks[it].origin.ordinal } ?: forced
 }
 
 /** The one of these tracks in the language [code]: the whole one before the forced, then the most trusted. */

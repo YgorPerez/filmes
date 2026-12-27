@@ -1,3 +1,5 @@
+import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
+import type { Tmdb } from '../sources/Tmdb.ts'
 import { pyIsoInstantUtc, factId, pyFloat } from '../compat/text.ts'
 import {
   engineError,
@@ -668,6 +670,12 @@ const personTraktRows = (
     }
   })
 
+/** The tconsts her Trakt names, for what the Catálogo lacks to join it. */
+export const traktTconsts = (person: Person) =>
+  Effect.map(personTraktRows(person), ({ films, shows }) =>
+    imdbIdsOf(films, shows),
+  )
+
 const playId = (slug: string, film: string, instant: string) =>
   factId(TRAKT_KIND, 'ja_visto', slug, film, instant)
 
@@ -806,6 +814,10 @@ const resolveTraktRows = (db: Connection, rows: readonly TraktRow[]) =>
     resolve: (film, wikidata) => resolveFilmIds(db, film, wikidata),
     unresolved: traktUnresolvedOf,
   })
+
+/** The tconsts the rows name, for what the Catálogo lacks to join it. */
+const imdbIdsOf = (...lists: ReadonlyArray<ReadonlyArray<TraktRow>>) =>
+  lists.flat().flatMap(({ film }) => (film.imdb === null ? [] : [film.imdb]))
 
 /** A show by its IMDb id: a Série de TV of the Catálogo. */
 const resolveShow = (
@@ -1044,11 +1056,12 @@ export const importTrakt = (
 ): Effect.Effect<
   TraktImport,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataStore
+  Environment | Sqlite | Run | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
     // Read first: a file that does not read is refused before it is kept.
     const file = yield* readExport(input.original, input.content)
+    const joining = yield* titlesToJoin(imdbIdsOf(file.rows, file.shows))
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
@@ -1062,6 +1075,7 @@ export const importTrakt = (
           const before = yield* traktFactCounts(db, person.slug)
           const showsBefore = yield* traktShowCounts(db, person.slug)
           const taste = yield* tasteSnapshot(db, person.slug)
+          yield* joinTitles(db, joining)
           // Kept before loading, so the Fatos are those a rebuild gives:
           // the same file imported again stays where it was recorded.
           const kept = yield* storeImport(
@@ -1228,7 +1242,22 @@ type TraktRead = {
   readonly author: Author
   /** Why she cannot be read, when nothing links her. */
   readonly unlinked?: string
+  /** Whether what the Catálogo lacks joins it now; a new Session does not
+   * wait for it. */
+  readonly join?: true
 }
+
+/** The titles of her profile that join the Catálogo with it. */
+const joiningSnapshot = (content: Uint8Array) =>
+  Effect.flatMap(
+    attempt(() =>
+      imdbIdsOf(
+        readTraktSnapshot('trakt.json', content),
+        readTraktSnapshotTv('trakt.json', content).shows,
+      ),
+    ),
+    (tconsts) => titlesToJoin(tconsts),
+  )
 
 /** Reads her Trakt by `user`, or with `token`, or by the username she was
  * linked to, and keeps it. */
@@ -1243,10 +1272,14 @@ const readTrakt = (
       person,
       input,
     )
+    const joining = input.join ? yield* joiningSnapshot(content) : []
     const writer = yield* DataStore
     return yield* writer.transaction(
       { author: input.author, message: `sync trakt ${person.slug}: ${user}` },
-      (db) => storeTraktSnapshot(db, person, user, content, showsFailed),
+      (db) =>
+        Effect.andThen(joinTitles(db, joining), () =>
+          storeTraktSnapshot(db, person, user, content, showsFailed),
+        ),
     )
   })
 
@@ -1367,7 +1400,7 @@ export const syncTrakt = (
 ): Effect.Effect<
   TraktSync,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataStore | Transport
+  Environment | Sqlite | Run | Tmdb | DataStore | Transport
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
@@ -1386,6 +1419,7 @@ export const syncTrakt = (
         user: typed,
         token,
         author: input.author,
+        join: true,
       })
     // Refused: her username, if she has one, and a warning; without one,
     // the refusal says it.
@@ -1395,6 +1429,7 @@ export const syncTrakt = (
       token: null,
       author: input.author,
       unlinked: warning,
+      join: true,
     })
     return {
       ...read,
@@ -1416,7 +1451,7 @@ export const syncAttendeesTrakt = (
 ): Effect.Effect<
   string[],
   never,
-  Environment | Sqlite | Run | DataStore | Transport
+  Environment | Sqlite | Run | Tmdb | DataStore | Transport
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
