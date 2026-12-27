@@ -350,7 +350,9 @@ export type SocialActions = {
   'convite-criar': { open: boolean }
   'convite-cancelar': Record<string, never>
   curtir: { target: string; on: boolean }
-  comentar: { target: string; text: string }
+  comentar: { target: string; text: string; spoiler?: boolean }
+  'comentario-editar': { id: string; text: string; spoiler: boolean }
+  'comentario-ocultar': { id: string; reason: FlagReasonView }
   'comentario-apagar': { id: string }
   /** `film`: the title it starts with. */
   'lista-criar': { title: string; film?: string }

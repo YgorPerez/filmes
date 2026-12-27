@@ -2357,3 +2357,18 @@ await test('the phone or TV asks to reveal one episode for this profile only', a
   const [season] = await client.seasons('iara', show, 2, reveal)
   assert.equal(season.episodes[0].title, 'Inverno')
 })
+
+await test('the player offers no episode conversation with a child watching', () => {
+  const child = {
+    ...profile,
+    person: 'child',
+    child: { age: 7, maxRating: 'L' },
+  }
+  const people = [profile, child]
+  assert.equal(viewingSelection(people, profile).noConversation, true)
+  assert.equal(
+    viewingSelection(people, profile, undefined, [profile.person])
+      .noConversation,
+    undefined,
+  )
+})

@@ -3,6 +3,7 @@ import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
 import type { EpisodeRange } from './episode-ranges'
+import { ConversationButton, EpisodeComments } from './episode-comments'
 import { EPISODE_MENU, episodeMark } from './episode-marks'
 import { BackLink } from './page-parts'
 import type { Season, ShelfData } from './client'
@@ -252,6 +253,13 @@ function Episodes({
     more: plays
       ? (item) => (
           <>
+            <ConversationButton
+              account={conversationAccount}
+              viewer="ana"
+              code={item.code}
+              target={`episode:${show.id}.${item.season}.${item.number}`}
+              television={television}
+            />
             {tvOpen && <TvAction play={press} />}
             <DownloadAction
               client={downloads}
@@ -568,3 +576,94 @@ export const TVOtherRelease = {
   render: () => <Serie television series={TWICE} />,
   play: other,
 }
+
+const conversationAccount: typeof account = {
+  ...account,
+  conversation: async (_, reveal) => ({
+    watched: false,
+    admin: false,
+    total: 1,
+    more: false,
+    comments: reveal
+      ? [
+          {
+            id: '2026-11-20-1',
+            author: 'bia',
+            name: 'Bia',
+            written: '2026-11-20',
+            edited: null,
+            text: 'A carta era dela.',
+            spoiler: true,
+            hearts: 3,
+          },
+        ]
+      : [],
+  }),
+}
+
+async function conversation(page: Page) {
+  await menu(page)
+  await pressing(page.userEvent)('Comentários')
+  await find('[role=button]', 'Mostrar mesmo assim')
+  if (document.body.innerText.includes('A carta era dela.'))
+    throw new Error('Unwatched episode exposed')
+  await pressing(page.userEvent)('Mostrar mesmo assim')
+  await pressing(page.userEvent)('Mostrar spoiler')
+  await find('div', 'A carta era dela.')
+}
+
+export const PhoneConversation = {
+  ...phonePage,
+  play: async (page: Page) => {
+    await conversation(page)
+    await find('[role=button]', 'Denunciar')
+    await find('[role=button]', 'Comentar')
+  },
+}
+export const TVConversation = {
+  ...tvPage,
+  play: async (page: Page) => {
+    await conversation(page)
+    if (document.querySelector('textarea'))
+      throw new Error('The TV should only read')
+  },
+}
+
+function thread(television: boolean, count: number) {
+  const comments = Array.from({ length: count }, (_, i) => ({
+    id: '2026-11-20-' + i,
+    author: 'ana',
+    name: 'Ana',
+    written: '2026-11-20',
+    edited: null,
+    text: 'Eu queria voltar ao começo e rever essa cena com a carta.',
+  }))
+  return (
+    <EpisodeComments
+      television={television}
+      code="T2:E4"
+      viewer="ana"
+      close={press}
+      target="episode:tt9050701.2.4"
+      account={{
+        ...account,
+        conversation: async () => ({
+          watched: true,
+          admin: false,
+          more: false,
+          total: count,
+          comments,
+        }),
+      }}
+    />
+  )
+}
+
+// A blocked author and their count are absent from the engine's answer.
+export const PhoneEmptyAfterBlock = { ...phone, render: () => thread(false, 0) }
+export const TVEmptyAfterBlock = { ...tv, render: () => thread(true, 0) }
+export const PhoneLongConversation = {
+  ...phone,
+  render: () => thread(false, 10),
+}
+export const TVLongConversation = { ...tv, render: () => thread(true, 10) }

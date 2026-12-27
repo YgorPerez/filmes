@@ -1526,6 +1526,23 @@ class SourceTest {
         assertEquals("tt9050716", phone.request.getString("episodeId"))
     }
 
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun conversationKeepsTheNextEpisodeAvailable() {
+        val opened = mutableListOf<JSONObject>()
+        PlaybackSettingsLink.details = { opened += JSONObject(it) }
+        try {
+            finishEpisode()
+            val buttons = phone.findViewById<ViewGroup>(android.R.id.content).allViews.filterIsInstance<Button>().filter { it.isShown }
+            assertTrue(buttons.any { it.text == "Reproduzir agora T2E2" })
+            buttons.single { it.text == "Comentários" }.performClick()
+            assertEquals("T2E1", opened.single().getString("code"))
+            assertEquals("tt9050701", opened.single().getString("film"))
+            assertTrue(opened.single().getBoolean("conversation"))
+        } finally {
+            PlaybackSettingsLink.details = null
+        }
+    }
+
     private fun finishEpisode(paused: Boolean = false): Player.Listener {
         openEpisode()
         val next = JSONObject("""{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")

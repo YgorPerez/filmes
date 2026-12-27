@@ -1526,11 +1526,32 @@ export function useApp() {
       })
     openTitle(shelfShell, film, undefined, code)
   })
+  const [conversation, setConversation] = useState<{
+    person: string
+    target: string
+    code: string
+  }>()
   useEffect(() => {
     return visit.listen('FinderPlayerDetails', (data: string) => {
-      const { film, code } = JSON.parse(data) as {
+      const {
+        film,
+        code,
+        conversation: comments,
+        person,
+      } = JSON.parse(data) as {
+        conversation?: boolean
+        person?: string
         film: string
         code?: string
+      }
+      const parts = code?.match(/^T(\d+):?E(\d+)$/)
+      if (comments && person && code && parts) {
+        setConversation({
+          person,
+          code,
+          target: `episode:${film}.${parts[1]}.${parts[2]}`,
+        })
+        return
       }
       openPlayed(film, code)
     })
@@ -1703,6 +1724,19 @@ export function useApp() {
     offline,
     openRemote,
     owner,
+    conversation:
+      conversation &&
+      shelfShell &&
+      conversation.person === shelfShell.chooser.person &&
+      !watching(shelfShell).some((p) => p.child)
+        ? {
+            target: conversation.target,
+            code: conversation.code,
+            viewer: conversation.person,
+            account: accountOf(conversation.person, verifiedPerson),
+            close: () => setConversation(undefined),
+          }
+        : undefined,
     pages: pageParts(drawn),
     phone,
     playbackTerms,
