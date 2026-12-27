@@ -226,6 +226,7 @@ export function preload(file: string): string[] {
     'subtitle-appearance.e2e.ts',
     'embedded-audio.e2e.ts',
     'drawn-picture.e2e.ts',
+    'styled-subtitles.e2e.ts',
     'extension.e2e.ts',
     'sustained-playback.e2e.ts',
     'self-sufficient.e2e.ts',

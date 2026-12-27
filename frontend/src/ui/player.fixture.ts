@@ -93,6 +93,7 @@ export const storyPlayer = {
   }),
   note: idle,
   audioChosen: idle,
+  styledFailed: idle,
   awaitingTap: idle,
   askedFirst: undefined,
   viewing: {
