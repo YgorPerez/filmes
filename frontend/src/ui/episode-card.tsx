@@ -10,7 +10,6 @@ import {
 import { EPISODE_MENU, episodeOffer } from '@filmes/finder/episode-marks'
 import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
-import { Button } from './ds/button'
 import { Sheet } from './ds/sheet'
 import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
@@ -20,6 +19,8 @@ import { FilmPlayer, PhoneDownload } from './film-watch'
 import { ManyCards } from './many-cards'
 import { SendToTv } from './send-to-tv'
 import type { Preview } from './season-previews'
+import { reportFailure } from '@filmes/finder/failure-report'
+import { Button } from './ds/button'
 
 // An episode as a card led by its picture (#2976, map #2937 D23), on the
 // series' page, in its sheet and in the Casa's `/perfis`: the picture as wide
@@ -76,8 +77,19 @@ type EpisodeCardProps = {
   mark?: (at: MarkPlace) => ReactNode
 }
 
+async function revealEpisode(preview: Preview) {
+  try {
+    const details = await preview.reveal?.()
+    if (!details) reportFailure({ operation: 'page', code: 'missing_episode' })
+    return details
+  } catch (error) {
+    reportFailure({ operation: 'page', error })
+    return undefined
+  }
+}
+
 export function EpisodeCard({
-  item,
+  item: preview,
   comments,
   settled = true,
   art,
@@ -89,6 +101,15 @@ export function EpisodeCard({
   play,
   mark,
 }: EpisodeCardProps) {
+  const [opened, open] = useState<Preview>()
+  const [failed, fail] = useState(false)
+  const item =
+    preview.hidden && opened?.episode === preview.episode ? opened : preview
+  async function reveal() {
+    const details = await revealEpisode(preview)
+    if (details) open(details)
+    else fail(true)
+  }
   const { many, whole, away } = use(ManyCards)
   const [reading, read] = useState(false)
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
@@ -141,6 +162,11 @@ export function EpisodeCard({
         )}
         {offer === 'mark' && mark?.(place(true))}
       </CardText>
+      {item.reveal && (
+        <Button variant="quiet" onClick={reveal}>
+          {failed ? 'Tentar novamente' : 'Mostrar detalhes'} de {item.code}
+        </Button>
+      )}
       <Synopsis item={item} measure={measure} opens={offer === 'synopsis'} />
       {comments && (
         <>

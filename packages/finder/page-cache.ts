@@ -68,7 +68,7 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   perfis: () => true,
   prateleiras: () => true,
   sessao: () => true,
-  episodios: () => true,
+  episodios: (body) => !body?.reveal,
   // A title page she opened (#2153).
   titulo: () => true,
   conta: personalPage,
