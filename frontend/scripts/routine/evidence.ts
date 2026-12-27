@@ -31,9 +31,9 @@ const TYPES =
 /** The steps of a play and how each went, as the players write them
  * (`note` and `media` in the players of `packages/finder`). */
 const STEPS =
-  'start replacement retry selection media seek track source recovery conversion link link_test cache torrent read_ahead embedded_text thumbnails engine_speed place report play to_tv from_tv'
+  'start replacement retry selection media seek track source recovery conversion link link_test cache torrent read_ahead embedded_text thumbnails engine_speed place report play to_tv from_tv pick'
 const REASONS =
-  'success malformed network_timeout none preparing provider account rules session profile playback server network request app file unknown silent stalled error asked landed elsewhere audio subtitle audio_failed subtitle_failed manual kept replacement automatic new_search next_file same_file playing readable unreadable opened unavailable left_out given started failed resting available format connection converter memory video conversion slow after_jump no_jump refused no_frame no_range io_exception ioexception parser_exception eofexception http_data_source_exception invalid_response_code_exception socket_exception socket_timeout_exception connect_exception unknown_host_exception nobody busy declined away changed no_tv no_answer no_picture not_saved not_allowed_error type_error timeout_error refusal http_400 http_401 http_403 http_404 http_409 http_429 http_500 http_502 http_503 http_504'
+  'success malformed network_timeout none preparing provider account rules session profile playback server network request app file unknown silent stalled error asked landed elsewhere audio subtitle audio_failed subtitle_failed manual kept replacement automatic new_search next_file same_file playing readable unreadable opened unavailable left_out given started failed resting available format connection converter memory video conversion slow after_jump no_jump refused no_frame no_range io_exception ioexception parser_exception eofexception http_data_source_exception invalid_response_code_exception socket_exception socket_timeout_exception connect_exception unknown_host_exception nobody busy declined away changed no_tv no_answer no_picture not_saved late not_allowed_error type_error timeout_error refusal http_400 http_401 http_403 http_404 http_409 http_429 http_500 http_502 http_503 http_504'
 const FORMATS = `json unreadable none device server download torrent direct`
 const ORIGIN =
   /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
@@ -123,6 +123,11 @@ const known = (report: FailureReport, at: Known): FailureReport => ({
   waited: report.waited,
   times: report.times,
   took: report.took,
+  stutter: report.stutter,
+  missed: report.missed && {
+    ...report.missed,
+    heard: language(report.missed.heard),
+  },
   version: versionOf(report.version),
   file: report.file && fileOf(report.file),
   position: report.position,

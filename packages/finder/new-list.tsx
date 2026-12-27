@@ -3,7 +3,8 @@
 // the sheet of a film's card.
 import { useState, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
-import { LIST_TITLE_MAX, NEW_LIST } from './list-card'
+import { LIST_TITLE_MAX } from './list-card'
+import { NEW_LIST } from './new-list-words'
 import { PageTitle, SectionTitle } from './page-parts'
 import { Failed } from './social-parts'
 import { TextField } from './text-field'

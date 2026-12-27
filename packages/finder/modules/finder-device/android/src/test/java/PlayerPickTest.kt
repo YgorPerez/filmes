@@ -37,9 +37,21 @@ class PlayerPickTest {
         }
     }
 
+    @Test fun aPickHasAsLongAsOnTheWeb() {
+        assertEquals(golden.getLong("limitMs"), PICK_LIMIT_MS)
+        assertEquals(golden.getLong("fileLimitMs"), PICK_FILE_LIMIT_MS)
+    }
+
     @Test fun onlyABetterAnswerTakesThePlaceOfWhatPlays() {
         for (case in cases("takesOver"))
             assertEquals(case.getString("name"), case.getBoolean("takes"),
                 takesOver(case.number("asked"), case.number("opened"), case.number("playing")))
+    }
+
+    @Test fun aQualityThatDidNotOpenIsNotKept() {
+        for (case in cases("choice"))
+            assertEquals(case.getString("name"), case.number("choice"),
+                choiceAfter(PickStage.valueOf(case.getString("stage").uppercase()), case.number("asked"), case.number("before"),
+                    case.number("opened") ?: case.number("asked")))
     }
 }

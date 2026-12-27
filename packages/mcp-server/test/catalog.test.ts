@@ -3,8 +3,13 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
 import { useFixture, ROOT } from '../../engine/test/fixture.ts'
 import { ORIGINAL, RELEASE, addReleases } from '../../engine/test/releases.ts'
+import { crowdedCatalog } from '../../engine/test/titled-catalog.ts'
 import { connect } from './connect.ts'
-import { RECORDINGS, RECORDED } from '../../engine/test/sources/support.ts'
+import {
+  RECORDINGS,
+  RECORDED,
+  recordingsCopy,
+} from '../../engine/test/sources/support.ts'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { INSTRUCTIONS } from '../src/index.ts'
@@ -106,6 +111,22 @@ describe('browse catalog', () => {
         await total({ notTopRated: true }),
         all - (await total({ topRated: true })),
       )
+    })
+
+    test('one of the tags is enough, as ever, unless every one is asked (#3843)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+      const include = { tags: ['feel-good', 'suspense'] }
+      const found = async (input: Record<string, unknown>) =>
+        (
+          await c.ok('browse_catalog', { include, limit: 60, ...input })
+        ).films.map((f: { id: string }) => f.id)
+
+      const any = await found({})
+      const all = await found({ allTags: true })
+
+      assert.deepEqual(all.toSorted(), ['tt9001101', 'tt9001103'])
+      assert.ok(any.length > all.length)
+      assert.deepEqual(await found({ allTags: false }), any)
     })
 
     test('the second tap of the votes, the Classificação and the Watchlist (#3175)', async () => {
@@ -261,6 +282,49 @@ describe('film details', () => {
       assert.equal(answer.error.code, 'unknown_target')
     })
 
+    test('gives the ten roles, and who only TMDB has by its id (#3819)', async () => {
+      const fixture = useFixture()
+      const recordings = recordingsCopy(fixture)
+      writeFileSync(
+        join(recordings, 'tmdb/extras-9055801.json'),
+        JSON.stringify({
+          keywords: { keywords: [] },
+          credits: {
+            crew: [
+              { id: 1, name: 'Outra Pessoa', job: 'Director' },
+              { id: 2, name: 'Célia Marinho', job: 'Novel' },
+            ],
+          },
+        }),
+      )
+      const c = await connect(fixture, 'bruno', {
+        ...RECORDED,
+        FILMES_GRAVACOES: recordings,
+      })
+
+      const { films, attributions } = await c.ok('film_details', {
+        films: ['tt9055801'],
+      })
+
+      assert.deepEqual(Object.keys(films[0].crew), [
+        'director',
+        'writer',
+        'originalAuthor',
+        'cinematography',
+        'editor',
+        'music',
+        'producer',
+        'casting',
+        'productionDesigner',
+        'costumeDesigner',
+      ])
+      assert.equal(films[0].crew.director[0].name, 'Irene Faria')
+      assert.deepEqual(films[0].crew.originalAuthor, [
+        { id: 'tmdb-person-2', name: 'Célia Marinho' },
+      ])
+      assert.equal(attributions[0].source, 'TMDB')
+    })
+
     test('takes at most 10 films', async () => {
       const c = await connect(useFixture(), 'bruno')
 
@@ -321,6 +385,34 @@ describe('search catalog', () => {
 
       assert.deepEqual(helena.links, ['director'])
       assert.ok(JSON.stringify(view).includes(helena.id))
+    })
+
+    test('a title of another country finds the film, which keeps its title (#3816)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const { films } = await c.ok('search_catalog', { query: '砂の灯台' })
+
+      assert.deepEqual(
+        films.map((f: Record<string, unknown>) => [
+          f.id,
+          f.title,
+          f.otherCountry,
+        ]),
+        [['tt9000101', 'O Farol de Areia', true]],
+      )
+    })
+
+    test('a whole title of another country keeps a place among partial matches (#3816)', async () => {
+      const fixture = useFixture()
+      const { partial } = await crowdedCatalog(fixture)
+      const c = await connect(fixture, 'bruno')
+
+      const { films } = await c.ok('search_catalog', { query: 'alecrim' })
+
+      assert.deepEqual(
+        films.map((f: { id: string }) => f.id),
+        [...partial.slice(0, 7), 'tt9000102'],
+      )
     })
 
     test('kinds: ["anime"] finds the anime, films and séries (#3189)', async () => {

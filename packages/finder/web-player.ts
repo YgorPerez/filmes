@@ -9,9 +9,12 @@ import {
   errorCode,
   reportFailure,
   reportsLeave,
+  type Failure as PlayFailure,
   type FailureFile,
   type FailureStep,
 } from './failure-report'
+import { missedOf, missedWatch } from './missed-preference.ts'
+import { watchStutter } from './stutter-watch.ts'
 import { NOT_HERE } from './from-tv'
 import { testLink } from './link-test'
 import { STREAM_CHANGES, watchPlay } from './play-watch'
@@ -100,8 +103,12 @@ import {
   qualityNotice,
 } from './quality-list'
 import {
+  PICK_FILE_LIMIT_MS,
+  PICK_LIMIT_MS,
+  choiceAfter,
   pickTold,
   takesOver,
+  type PickStage,
   type PickTold,
   type PlayerPick,
 } from './player-pick'
@@ -1083,6 +1090,14 @@ function fileFailure(error: unknown) {
   }
 }
 
+/** Fails with the reason of `signal` once it aborts. */
+const aborted = (signal: AbortSignal) =>
+  new Promise<never>((_, fail) =>
+    signal.addEventListener('abort', () => fail(signal.reason as Error), {
+      once: true,
+    }),
+  )
+
 /** Why a resolver request got no answer (#2147): it outlasted
  * RESOLVER_TIMEOUT_MS, as on Android (#2171), the browser is offline, or the
  * connection dropped. */
@@ -2039,6 +2054,22 @@ function useSource(
   }
   /** What this play already reported of each file. */
   const told = useRef(new Set<string>())
+  function isFirst(code: string, file?: string) {
+    const once = `${code} ${file}`
+    if (told.current.has(once)) return false
+    told.current.add(once)
+    return true
+  }
+  /** This play as it is now, to be told later as `code`, with what is known
+   * by then (#4057). */
+  function hold(code: string) {
+    const failure = source?.supplied ? undefined : described(code)
+    const who = watchers()
+    return (said: Pick<PlayFailure, 'stutter' | 'missed'>) => {
+      if (failure && isFirst(code, failure.file?.id))
+        reportFailure({ ...failure, ...said }, who)
+    }
+  }
   /** Reports `code`, once for each file of a play. Only the report waits for
    * the link's test: the play goes on. */
   function tell(
@@ -2050,9 +2081,7 @@ function useSource(
     const failure = described(code, said, chosen)
     const { file } = failure
     const id = file?.id ?? (chosen === undefined ? source?.url : undefined)
-    const once = `${code} ${id}`
-    if (told.current.has(once)) return
-    told.current.add(once)
+    if (!isFirst(code, id)) return
     const test = id && tested.current.get(id)
     if (!test) return reportFailure(failure, watchers())
     void test.link.then((link) =>
@@ -2183,6 +2212,9 @@ function useSource(
   /** Files in her language that did not play by themselves in this play, nor
    * through the server's converter. */
   const unconverted = useRef(new Set<string>())
+  /** Files whose server video proxy fallback was refused (e.g. 409) or
+   * unreadable after a converter failure (#4050). */
+  const proxyUnread = useRef(new Set<string>())
   /** Asks the converter again for the last film it did not give (#3391). */
   const givesAgain = useRef<() => Promise<boolean>>(undefined)
   /** She chose the file that plays, not only its language. */
@@ -2297,14 +2329,16 @@ function useSource(
       ...nativeOffer(props, source && intended(source)),
     })
   }
-  /** She keeps what plays: the file on its way changes nothing. */
-  function cancelPick(playing: Source) {
+  /** She keeps what plays: the file on its way changes nothing, nor the
+   * quality, unless she picked the one that plays. */
+  function cancelPick(playing: Source, picksPlaying = false) {
     controller.current?.abort()
     revision.current++
     engine.activate(playing.url)
     setSelectedSource(undefined)
     setPending(false)
     setRecovering('')
+    if (changing && !picksPlaying) endChoice('cancelled', changing.before)
     keepsFilm('cancelled')
   }
   /** The pick ended with the film as it was. */
@@ -2862,6 +2896,7 @@ function useSource(
       failedFiles.current.delete(id)
       unplayableHere.current.delete(id)
     }
+    proxyUnread.current.clear()
     links.current = []
     setSource(undefined)
     setAgain(true)
@@ -2882,6 +2917,27 @@ function useSource(
   function pickExact(height?: number, foreign = false) {
     keepQuality(browserStorage(), props, height)
     askFor(height ? { height, anyAudio: true, foreign } : undefined)
+  }
+  /** The quality of the title now. */
+  const choice = (): QualityChoice => ({
+    exact: exact.current,
+    kept: keptQuality(browserStorage(), props),
+  })
+  /** The title's quality once a pick ended in `stage`, with a file of the
+   * height `opened`: one that did not open is not kept (#3916). */
+  function endChoice(stage: PickStage, before: QualityChoice, opened?: number) {
+    const asked = choice()
+    const left = choiceAfter(
+      stage,
+      asked,
+      before,
+      opened === asked.exact?.height || opened === undefined
+        ? asked
+        : { exact: { height: opened }, kept: opened },
+    )
+    if (left === asked) return
+    keepQuality(browserStorage(), props, left.kept)
+    askFor(left.exact)
   }
   /** The one kept from another play, up to what Ajustes allows now. */
   function recallQuality() {
@@ -2904,7 +2960,7 @@ function useSource(
     if (changing)
       return height
         ? heightOf(playing) === height
-        : !changing.before && !playing.manual
+        : !changing.before.exact && !playing.manual
     const wanted = foreign
       ? undefined
       : automaticLanguage(props, listed.current)
@@ -2920,10 +2976,10 @@ function useSource(
   /** Qualidade, in the player: the best source of `height` from the same
    * point; without one, Automática. */
   async function chooseQuality(height?: number, foreign?: boolean) {
-    const before = changing ? changing.before : exact.current?.height
+    const before = changing?.before ?? choice()
     pickExact(height, foreign)
     if (source && playsQuality(source, height, foreign)) {
-      if (changing) cancelPick(source)
+      if (changing) cancelPick(source, true)
       // It plays already: only its list takes the new order.
       return restOfList({ ...source, more: true }, revision.current, {
         ...besideRecovery(new AbortController().signal),
@@ -3013,13 +3069,64 @@ function useSource(
       (await opens(checkedFile(check))) || opens((await checkNow(check)).fileId)
     )
   }
+  /** When both the converter and the server video proxy fail (e.g. HTTP 409
+   * or unreadable), advance automatically to the next eligible candidate
+   * before reporting `converter_failed` (#4050). */
+  async function advanceAfterProxyFailure(
+    shown: Source,
+    wanted: string,
+    signal: AbortSignal,
+  ) {
+    if (shown.manual || shown.supplied) return false
+    if (shown.fileId) {
+      failedFiles.current.add(shown.fileId)
+      unconverted.current.add(shown.fileId)
+    }
+    if (shown.linkId && !links.current.includes(shown.linkId))
+      links.current.push(shown.linkId)
+    const found = await engine
+      .resolve(shown.next, maxResolution, {
+        ...besideRecovery(signal),
+        manual: undefined,
+        links: links.current,
+        failedFiles: [...failedFiles.current, ...preparing.current],
+        blocked: blocked.current,
+        requestedAudio: selectedLanguage,
+        remaining: shown.remaining,
+      })
+      .catch((error: unknown) => {
+        trace.note({
+          step: 'recovery',
+          reason: 'proxy_advance_failed',
+          origin: error instanceof PlaybackProblem ? error.code : kindOf(error),
+        })
+        return undefined
+      })
+    if (
+      signal.aborted ||
+      !found ||
+      found.fileId === shown.fileId ||
+      !keepsQuality(found, shown) ||
+      (!found.selfSufficient && !speaks(found.audio, wanted))
+    )
+      return false
+    takeOver(found)
+    return true
+  }
   /** Asks her before another language than `wanted` plays, once no file that
    * plays by itself is found. */
-  async function askFirst(wanted: string, picked = false) {
+  async function askFirst(
+    wanted: string,
+    picked = false,
+    proxyFailed?: Source,
+  ) {
     const next = await asking.ask({
       language: language(wanted),
       picked,
-      find: playAlone,
+      find: async (signal) =>
+        (proxyFailed
+          ? await advanceAfterProxyFailure(proxyFailed, wanted, signal)
+          : false) || playAlone(signal),
       waits: () => {
         timer.drop()
         // The play has no film of hers to show: why goes in its steps.
@@ -3071,7 +3178,15 @@ function useSource(
       return undefined
     }
     const picked = onlyThis.current || isPicked(file)
-    return askFirst(wanted, picked)
+    const proxyFailed =
+      !preview &&
+      !picked &&
+      file &&
+      source?.fileId === file &&
+      proxyUnread.current.has(file)
+        ? source
+        : undefined
+    return askFirst(wanted, picked, proxyFailed)
   }
   /** Gives the kept link its whole time to show the film, from now on. */
   const restartReplay = useRef<() => void>(undefined)
@@ -3223,9 +3338,9 @@ function useSource(
     requestedAudio?: string,
     mode?: AudioMode,
     avoid?: string,
-    /** A quality she picked, and the one she had picked before it: takes the
-     * place of the search under way. */
-    newQuality?: { before?: number },
+    /** A quality she picked, and the title's before it: takes the place of
+     * the search under way. */
+    newQuality?: { before: QualityChoice },
   ) {
     if (mediaFailed && changing) {
       if (!stopped.current) mediaFailure(trigger)
@@ -3276,14 +3391,8 @@ function useSource(
     const pick =
       filmInPlay &&
       pickOver(filmInPlay, from + 1, { manual, language: requestedAudio })
-    setPicked(
-      pick && {
-        pick,
-        told: pickTold(pick, 'asked'),
-        before: (newQuality ?? changing ?? { before: exact.current?.height })
-          .before,
-      },
-    )
+    const before = (newQuality ?? changing)?.before ?? choice()
+    setPicked(pick && { pick, told: pickTold(pick, 'asked'), before })
     /** What the loading screen says of the search: nothing covers a film that
      * goes on. Voz has a line of its own for it. */
     const showStep = (step: () => string) => {
@@ -3302,6 +3411,7 @@ function useSource(
       preferredRefreshed.current = false
       avoided.current = avoid
       unconverted.current.clear()
+      proxyUnread.current.clear()
       givesAgain.current = undefined
       onlyThis.current = manual && (!requestedAudio || mode === 'only')
     }
@@ -3309,6 +3419,20 @@ function useSource(
     const work = new AbortController()
     controller.current?.abort()
     controller.current = work
+    /** The file getting ready beside the film. */
+    const previewing: { file?: Source } = {}
+    /** Whatever a pick waits for, it ends (#3916): nothing it asked for goes
+     * on, and the film does. */
+    const limit =
+      pick &&
+      window.setTimeout(() => {
+        testFile(previewing.file)
+        work.abort(
+          previewing.file
+            ? new PreviewFailure('incompatible')
+            : new PlaybackProblem('network_timeout'),
+        )
+      }, PICK_LIMIT_MS)
     const attempted = new Set<number>()
     const automatic = !manual && !mode && !requestedAudio
     /** The language an automatic play looks for first (#2578), until she
@@ -3436,9 +3560,14 @@ function useSource(
       }
     }
     async function preview(candidate: Source) {
+      previewing.file = candidate
       const result = await new Promise<PreviewFailure['result'] | undefined>(
         (finish) => {
-          const timeout = window.setTimeout(() => check(), RESOLVER_TIMEOUT_MS)
+          // With no other to try, it has all that is left of the pick.
+          const timeout = window.setTimeout(
+            () => check(),
+            onlyThis.current ? PICK_LIMIT_MS : PICK_FILE_LIMIT_MS,
+          )
           function cancel() {
             setReplacement(undefined)
             engine.activate(source?.url)
@@ -3474,6 +3603,7 @@ function useSource(
           work.signal.addEventListener('abort', cancel)
         },
       )
+      previewing.file = undefined
       work.signal.throwIfAborted()
       if (result === 'incompatible') testFile(candidate)
       if (result === 'incompatible' && candidate.fileId)
@@ -3965,8 +4095,12 @@ function useSource(
     }
     let chosen: Source
     try {
-      const found =
-        filmInPlay && !manual ? await findBeside(filmInPlay) : await find()
+      const opens = filmInPlay && !manual ? findBeside(filmInPlay) : find()
+      // Not everything it waits for hears of the abort.
+      const found = await (pick
+        ? Promise.race([opens, aborted(work.signal)])
+        : opens)
+      window.clearTimeout(limit)
       if (version !== revision.current) return
       if (!found) {
         setPending(false)
@@ -4007,6 +4141,7 @@ function useSource(
         ...(mediaFailed ? { replaced: true } : source && { chosen: true }),
       }
     } catch (error) {
+      window.clearTimeout(limit)
       if (version !== revision.current) return
       setRecovering('')
       if (
@@ -4042,6 +4177,7 @@ function useSource(
               : 'Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
           if (every) Object.assign(failed, allBlocked(files.length))
         }
+        if (pick) endChoice('failed', before)
         if (pick && !failed.terms && !failed.refused) {
           keepsFilm('failed')
           if (!manual) {
@@ -4100,6 +4236,7 @@ function useSource(
       show(chosen, false, requestedAudio)
     } else await resume(chosen, version)
     if (version !== revision.current) return
+    if (pick?.kind === 'quality') endChoice('changed', before, heightOf(chosen))
     // Until the new source shows: the wait it ends is still on (#3237).
     setRecovering('')
     setPending(false)
@@ -4257,6 +4394,10 @@ function useSource(
     converterFailed: (gives: () => Promise<boolean>) => {
       givesAgain.current = gives
     },
+    /** Records that the server video proxy refused or could not read `file` (#4050). */
+    proxyUnread: (file: string) => {
+      proxyUnread.current.add(file)
+    },
     vlc: vlc && {
       ...vlc,
       files: vlc.files.filter(
@@ -4323,6 +4464,7 @@ function useSource(
     reached: timer.mark,
     awaitingTap: () => endPlay('awaitingTap'),
     tell,
+    hold,
     wantedAudio,
     recovering,
     stopRecovery,
@@ -4418,9 +4560,13 @@ const serverAway = (error: unknown) =>
   error instanceof PlaybackProblem &&
   ['network', 'server'].includes(recoveryKind(error.code))
 
+/** The quality of a title: the one its play asks for, and the one `kept` for
+ * the next, which Ajustes may not allow now. */
+type QualityChoice = { exact?: ExactQuality; kept?: number }
+
 /** A pick that needs another file, what the player says of it now, and the
- * quality she had picked `before` it. */
-type PickNow = { pick: PlayerPick; told: PickTold; before?: number }
+ * title's quality `before` it. */
+type PickNow = { pick: PlayerPick; told: PickTold; before: QualityChoice }
 
 /** The file did not open, and there is no more to say of it. */
 const saysNoMore = (error: unknown) =>
@@ -5563,6 +5709,7 @@ export function usePlayer(
     receiving,
     languageInApp,
     tell,
+    hold,
     wantedAudio,
     reached,
     converting,
@@ -5571,6 +5718,7 @@ export function usePlayer(
     besideOver,
     another,
     converterFailed,
+    proxyUnread,
     askedFirst,
     ...shared
   } = controls
@@ -5586,7 +5734,12 @@ export function usePlayer(
   // Once the source plays (its metadata in), the server's subtitles for it;
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
-  const recover = useEffectEvent(stalledVideo)
+  const stutters = useRef<ReturnType<typeof watchStutter>>(undefined)
+  const recover = useEffectEvent((video: HTMLVideoElement) => {
+    // While another file opens, nothing is told as `media_stalled`: the stop counts.
+    if (!controls.pending) stutters.current?.stalled()
+    stalledVideo(video)
+  })
   const speed = useEffectEvent(receiving)
   useEffect(() => {
     if (video)
@@ -5596,6 +5749,16 @@ export function usePlayer(
         () => recover(video),
       )
   }, [video])
+  const holds = useEffectEvent(hold)
+  useEffect(() => {
+    if (!video || !fileId) return
+    const watch = watchStutter(video, (code) => {
+      const tells = holds(code)
+      return (stutter) => tells({ stutter })
+    })
+    stutters.current = watch
+    return watch.end
+  }, [video, fileId])
   const ready = useEffectEvent(pictured)
   useEffect(() => {
     if (!video) return
@@ -5725,6 +5888,47 @@ export function usePlayer(
     rememberPosition(video)
     save(video)
   }
+  /** What plays that is not as she asked (#4057), and how to tell it. A file
+   * she picked herself is as she asked. */
+  function judgeAsked() {
+    const playing = controls.source
+    if (!playing?.fileId || playing.supplied || playing.manual) return () => {}
+    const known = heard.current.get(playing.fileId)
+    const audio =
+      controls.selectedLanguage ?? selection.current.audio ?? wantedAudio()
+    // A language the file promised and does not play is `wrong_audio`.
+    const promised =
+      audio && speaks(playing.audio, audio) && !guessedAudio(playing)
+    const said = guessedAudio(playing) ? undefined : playing.audio?.[0]
+    const { audioTracks } = (current.current ?? {}) as { audioTracks?: Tracks }
+    const spoken = known?.language ?? (spokenLanguage(audioTracks) || said)
+    const tells = missedOf(
+      {
+        height: controls.pickedQuality ?? controls.ceiling,
+        audio,
+      },
+      {
+        height: heightOf(playing),
+        audio: promised || known?.hers || spoken === 'und' ? undefined : spoken,
+      },
+      playing.sourceDetails ?? [],
+    ).map(({ code, missed }) => {
+      const tellHeld = hold(code)
+      return () => tellHeld({ missed })
+    })
+    return () => tells.forEach((tellMissed) => tellMissed())
+  }
+  const judge = useEffectEvent(judgeAsked)
+  const asking = useRef<ReturnType<typeof missedWatch>>(undefined)
+  useEffect(() => {
+    const title = missedWatch(() => judge())
+    asking.current = title
+    window.addEventListener('pagehide', title.end)
+    return () => {
+      window.removeEventListener('pagehide', title.end)
+      title.end()
+    }
+  }, [])
   const silenced = useRef<Source>(undefined)
   const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
@@ -5744,6 +5948,7 @@ export function usePlayer(
       tell('media_silent')
     }
     checkTracks(video, playing)
+    if (playing.fileId) asking.current?.look(playing.fileId, video.currentTime)
   }
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
@@ -5835,6 +6040,7 @@ export function usePlayer(
     besideOver,
     another,
     converterFailed,
+    proxyUnread,
   }
   const waits = useRef(told)
   useEffect(() => {
@@ -5864,7 +6070,16 @@ export function usePlayer(
         another: (own?: string) => waits.current.another(file, own, languages),
         unconverted: (gives: () => Promise<boolean>) =>
           waits.current.converterFailed(gives),
-        note,
+        note: (step: Omit<FailureStep, 'ago'>) => {
+          if (
+            file &&
+            step.step === 'link' &&
+            step.reason === 'unread' &&
+            step.format === 'proxy'
+          )
+            waits.current.proxyUnread(file)
+          note(step)
+        },
       }
     },
     [position, profile, original, fileId, note],

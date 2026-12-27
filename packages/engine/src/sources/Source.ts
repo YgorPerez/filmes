@@ -102,6 +102,8 @@ export interface SourceProfile {
   readonly id: string
   readonly keyVariable: SourceKeyVariable
   readonly validityDays: number
+  /** How long its `notFound` is kept; `validityDays` without it. */
+  readonly notFoundDays?: number
   /** What happens without it, for the warning. */
   readonly withoutIt: string
   /** The body that stands for "not found". */
@@ -307,8 +309,9 @@ const failureKind = ({ reason }: SourceFailure) =>
 
 /** Asks a source for `key`: the cache, then (with the key, unless the
  * source is off in this request) the transport. `live` gets the API key.
- * A cached answer `current` rejects counts as missing. `undefined` when
- * there is no answer: no key, or the source failed. */
+ * A cached answer `current` rejects is asked for again, and serves when the
+ * source gives no new one. `undefined` when there is no answer: no key, or
+ * the source failed. */
 export type Obtain = (
   profile: SourceProfile,
   key: string,
@@ -331,13 +334,8 @@ export const makeObtain: Effect.Effect<
       const keptOnly = yield* KeptAnswersOnly
       const from = keptOnly ? cache.peek : cache.read
       const read = yield* from(profile.folder, key, run.today)
-      const cached = read !== undefined && current(read) ? read : undefined
-      if (
-        keptOnly ||
-        cached !== undefined ||
-        (yield* run.isSourceDisabled(profile.id))
-      )
-        return cached
+      if (read !== undefined && current(read)) return read
+      if (keptOnly || (yield* run.isSourceDisabled(profile.id))) return read
       // Films ask at once (`ON_DEMAND_CONCURRENCY`): the first to fail
       // warns, and the others that were already waiting say nothing.
       const disable = (warning: string, failure?: string) =>
@@ -352,7 +350,7 @@ export const makeObtain: Effect.Effect<
         yield* disable(
           `${profile.name} sem chave de API (defina ${profile.keyVariable}); ${profile.withoutIt}`,
         )
-        return undefined
+        return read
       }
       const answer = yield* Effect.result(
         transport.answer(profile, key, live(Redacted.value(apiKey))),
@@ -362,14 +360,16 @@ export const makeObtain: Effect.Effect<
           `${profile.name} não respondeu (${answer.failure.reason}); ${profile.withoutIt}`,
           failureKind(answer.failure),
         )
-        return undefined
+        return read
       }
       return yield* cache.write(
         profile.folder,
         key,
         answer.success,
         run.today,
-        profile.validityDays,
+        isDeepStrictEqual(answer.success, profile.notFound)
+          ? (profile.notFoundDays ?? profile.validityDays)
+          : profile.validityDays,
       )
     })
 })

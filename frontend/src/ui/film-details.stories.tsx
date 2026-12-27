@@ -23,6 +23,78 @@ export const WithoutTags: Story = {
   args: { details: { ...details, tags: [] } },
 }
 
+/** All ten roles (#3813): Wikidata's people link to their pages, the ones
+ * only TMDB has are plain names. */
+export const WholeCrew: Story = {
+  args: {
+    details: {
+      ...details,
+      crew: {
+        ...details.crew,
+        originalAuthor: [{ id: 'tmdb-person-2', name: 'Célia Marinho' }],
+        cinematography: [{ id: 'Q9000301', name: 'Davi Rocha' }],
+        editor: [{ id: 'Q9000302', name: 'Noemi Prado' }],
+        music: [{ id: null, name: 'Fábio Nunes' }],
+        producer: [
+          { id: null, name: 'Gil Porto' },
+          { id: null, name: 'Marta Reis' },
+        ],
+        casting: [{ id: null, name: 'Hugo Alencar' }],
+        productionDesigner: [{ id: null, name: 'Olga Serra' }],
+        costumeDesigner: [{ id: null, name: 'Tito Vidal' }],
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    const roles = canvas.getAllByRole('term').map((term) => term.textContent)
+    await expect(roles).toEqual([
+      'Duração',
+      'Classificação',
+      'País',
+      'Idioma original',
+      'Direção',
+      'Roteiro',
+      'Autoria original',
+      'Fotografia',
+      'Montagem',
+      'Música',
+      'Produção',
+      'Produção de elenco',
+      'Direção de arte',
+      'Figurino',
+      'Estúdio',
+    ])
+    await expect(
+      canvas.getByRole('link', { name: 'Noemi Prado' }),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('link', { name: 'Tito Vidal' })).toBeNull()
+  },
+}
+
+/** The studio Wikidata has opens its page (#3817). */
+export const LinkedStudio: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('link', { name: 'Maré Filmes' }),
+    ).toHaveAttribute('href', '/estudio/Q9000201')
+  },
+}
+
+/** The studios only TMDB has open their pages by its ids (#3819). */
+export const TmdbStudios: Story = {
+  args: {
+    details: {
+      ...details,
+      studios: [{ id: 'tmdb-company-601', name: 'Estúdio Azul' }],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('link', { name: 'Estúdio Azul' }),
+    ).toHaveAttribute('href', '/estudio/tmdb-company-601')
+  },
+}
+
 /** A series lists every director of its episodes. */
 export const ManyDirectors: Story = {
   args: {

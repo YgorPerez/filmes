@@ -3,7 +3,7 @@ import { cx } from './cx'
 import { ShadcnSheet, SheetContent, SheetFooter } from '../shadcn/sheet'
 import { useDragClose, usePlacedModal } from './sheet-behaviour'
 import { SheetHeader } from './sheet-header'
-import type { SheetProps } from './sheet'
+import type { SheetProps } from './sheet-props'
 
 // The open sheet: `sheet.tsx`'s `Sheet` loads this module, with Base UI's
 // Dialog under shadcn's Sheet, the first time a sheet opens or a button is

@@ -573,6 +573,15 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         if (this.playing != was && shown) scheduleHide()
     }
 
+    /** What play says while the picture changes, when nothing else here does (#3916). */
+    fun shows(playing: Boolean) {
+        if (this.playing == playing) return
+        this.playing = playing
+        displayAction(playing)
+        bands()
+        if (shown) scheduleHide()
+    }
+
     private fun clock(at: Int) {
         elapsed.text = barClock(at)
         remaining.text = if (bar.max > 0) "−" + barClock((bar.max - at).coerceAtLeast(0)) else ""

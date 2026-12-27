@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import still from '../fixture-posters/tt9000101-backdrop.svg?url'
 import face from '../fixture-posters/tt9000601.svg?url'
 import { FilmScreen } from '../film-screen'
@@ -142,5 +142,24 @@ export const Parecidos: StoryObj<typeof FilmScreen> = {
     await expect(
       canvas.getByRole('link', { name: 'O que assistir parecido com esta?' }),
     ).toHaveAttribute('href', '/sessoes/nova?parecido=tt9000701&tipo=serie')
+  },
+}
+
+/** "Por tema" (#3842): a row per theme, whose name opens Explorar. */
+export const ParecidosPorTema: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(SHOW_PAGE)],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    await userEvent.click(
+      await canvas.findByRole('radio', { name: 'Por tema' }),
+    )
+    const row = canvas.getByRole('region', { name: 'Cidade pequena' })
+    await expect(
+      within(row).getByRole('link', { name: 'Cidade pequena' }),
+    ).toHaveAttribute('href', '/explorar?tag=small+town')
+    await expect(
+      within(row).getByRole('link', { name: /^Central do Brasil/ }),
+    ).toBeVisible()
+    await expect(canvas.getByRole('region', { name: 'Família' })).toBeVisible()
   },
 }

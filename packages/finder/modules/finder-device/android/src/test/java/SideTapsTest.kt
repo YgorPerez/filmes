@@ -41,8 +41,8 @@ class SideTapsTest {
 
     private val ArrowsViewing.screen get() = findViewById<ViewGroup>(android.R.id.content)
 
-    /** Down, [drag] to the side and up, 40 ms later. */
-    private fun ArrowsViewing.tap(x: Float, y: Float = 180f, drag: Float = 0f) {
+    /** Down, [drag] to the side and up, 40 ms later, with [lifted] before the next frame. */
+    private fun ArrowsViewing.tap(x: Float, y: Float = 180f, drag: Float = 0f, lifted: () -> Unit = {}) {
         val down = SystemClock.uptimeMillis()
         fun touch(action: Int, at: Float) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at, y, 0).let {
             window.decorView.dispatchTouchEvent(it)
@@ -52,6 +52,7 @@ class SideTapsTest {
         later(40)
         if (drag != 0f) touch(MotionEvent.ACTION_MOVE, x + drag)
         touch(MotionEvent.ACTION_UP, x + drag)
+        lifted()
         later(60)
     }
     private fun ArrowsViewing.left(times: Int = 1) = repeat(times) { tap(100f) }
@@ -165,15 +166,19 @@ class SideTapsTest {
         val viewing = phone()
         viewing.playFrom(20_000)
         viewing.right()
-        // Frames as a phone draws them.
-        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        // Frames as a phone draws them, each seen as it comes. Paused, Robolectric gives them to the first thread that
+        // ever asked for one, which may be Media3's and not this one (#3998).
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        viewing.right()
         val seen = mutableListOf<Float>()
-        while (viewing.bar.isShown && seen.size < 30) {
-            seen += generateSequence(viewing.bar as View) { it.parent as? View }.minOf { it.alpha }
-            later(16)
+        val frames = android.view.Choreographer.getInstance()
+        val look = object : android.view.Choreographer.FrameCallback {
+            override fun doFrame(at: Long) {
+                if (!viewing.bar.isShown || seen.size == 30) return
+                seen += generateSequence(viewing.bar as View) { it.parent as? View }.minOf { it.alpha }
+                frames.postFrameCallback(this)
+            }
         }
+        viewing.tap(700f) { frames.postFrameCallback(look) }
         assertTrue("$seen", seen.size in 5..15)
         assertEquals(seen.sortedDescending(), seen)
         assertTrue("$seen", seen.last() < .3f)
