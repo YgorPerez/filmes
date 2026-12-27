@@ -40,6 +40,8 @@ export function renderedMap(changed: boolean) {
  <div><h2>CINEMA, DIA E HORÁRIO</h2><p>Cinemark Internacional Shopping</p><p>Sala 2</p><p>Hoje - 17h20</p></div>
  </section>
  <script>
+ // Shortly after midnight UTC is still the previous evening in São Paulo.
+ if(new Date('2026-11-21T01:00:00Z').getDate()!==20)document.querySelector('section').remove()
  document.querySelector('#grid').onclick=()=>document.body.remove()
  document.querySelector('input').onchange=()=>{
  for(const cell of document.querySelectorAll('[data-number]'))cell.innerHTML='<p>'+cell.dataset.number+'</p>'

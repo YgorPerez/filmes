@@ -31,23 +31,36 @@ const service = createReader((item) =>
 )
 service.listen(socketPath)
 await once(service, 'listening')
-const chart = await new Promise<Awaited<ReturnType<typeof readMap>>>(
-  (resolve, reject) => {
-    const call = request({ method: 'POST', socketPath }, (res) => {
-      let body = ''
-      res.setEncoding('utf8')
-      res.on('data', (chunk: string) => (body += chunk))
-      res.on('end', () => resolve(JSON.parse(body)))
+const payload = await new Promise<string>((resolve, reject) => {
+  const call = request({ method: 'POST', socketPath }, (res) => {
+    let body = ''
+    res.setEncoding('utf8')
+    res.on('data', (chunk: string) => (body += chunk))
+    res.on('error', reject)
+    res.on('end', () => {
+      if (res.statusCode === 200) resolve(body)
+      else reject(new Error('Reader status ' + res.statusCode))
     })
-    call.on('error', reject)
-    call.end(JSON.stringify(expected))
-  },
-).finally(() => service.close())
-assert.equal(chart.rows[1]?.[3]?.label, 'G7')
-assert.equal(chart.rows[1]?.[4]?.label, 'G6')
-assert.equal(chart.rows[1]?.[2], null)
-assert.equal(chart.rows[1]?.[5], null)
-assert.equal(chart.rows[1]?.[6], null)
+  })
+  call.on('error', reject)
+  call.end(JSON.stringify(expected))
+}).finally(() => service.close())
+const chart: unknown = JSON.parse(payload)
+assert(
+  chart &&
+    typeof chart === 'object' &&
+    'rows' in chart &&
+    Array.isArray(chart.rows),
+)
+assert.deepEqual(chart.rows[1], [
+  { label: 'G1', status: 'available', dBox: false },
+  { label: 'G2', status: 'available', dBox: false },
+  null,
+  { label: 'G7', status: 'available', dBox: false },
+  { label: 'G6', status: 'available', dBox: false },
+  null,
+  null,
+])
 
 for (const change of [
   { title: 'Outro filme' },

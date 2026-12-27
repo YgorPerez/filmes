@@ -119,7 +119,7 @@ async function render(
     const context = await browser.newContext({
       acceptDownloads: false,
       serviceWorkers: 'block',
-      timeZoneId: 'America/Sao_Paulo',
+      timezoneId: 'America/Sao_Paulo',
       locale: 'en-US',
     })
     await context.route('**/*', intercept(url, load, signal))
