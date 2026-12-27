@@ -1,5 +1,8 @@
+import {
+  addThemes,
+  addWatchOrder,
+} from '../../../packages/engine/test/make-anime.ts'
 import { animeOn, NARUTO } from '../../../packages/engine/test/anime-shows.ts'
-import { addThemes } from '../../../packages/engine/test/make-anime.ts'
 import { finderClient } from '@filmes/finder/client'
 import { shortDate } from '@filmes/finder/dates'
 import * as engines from './engine'
@@ -1036,6 +1039,22 @@ test('the Finder title offers external music only for songs with a service link'
     song: 'https://open.spotify.com/track/59Swm876fBPn9qGsRByJNV',
   })
   expect(page.about.animeThemes?.[1]?.song).toBeNull()
+})
+
+test('the Finder title lists the next anime for phone and TV', async () => {
+  const fixture = useFixture()
+  addWatchOrder(fixture)
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const response = await api('titulo', deviceToken, {
+    person: 'bruno',
+    film: 'tt9016502',
+  })
+  const page = (await response.json()) as TitlePage
+  expect(page.about.watchOrder?.[0]).toMatchObject({
+    card: { id: 'tt9016501' },
+    label: '1. Cais · Próximo',
+    next: true,
+  })
 })
 
 test('a TV group covers unseen episodes for every viewer, including details after a one-card reveal', async () => {
