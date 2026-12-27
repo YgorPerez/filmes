@@ -1504,6 +1504,36 @@ const memberShelves = Effect.fnUntraced(function* (
   }
 })
 
+/** The title behind a profile of the TV's "Quem vai assistir?" (#3971): the
+ * first of her Para você nobody of the Casa is watching, by its name and wide
+ * picture alone. A profile with a PIN has it too, before the PIN, by the
+ * Owner's choice: nothing else of hers may join this answer. */
+export const tvProfileTitle = Effect.fnUntraced(function* (
+  token: string,
+  person: string,
+) {
+  const { all } = yield* paired(token)
+  const viewer = all.find((p) => p.slug === person)
+  if (!viewer) return yield* invalid()
+  const watching = new Set(
+    all.flatMap((p) =>
+      (p.playbackPositions ?? [])
+        .filter((point) => !point.dismissed)
+        .map((point) => point.film),
+    ),
+  )
+  const limit = profileLimit(viewer, yield* requestToday)
+  const { shelves: rows } = yield* homeTitles(viewer, limit)
+  const first = rows
+    .find((row) => row.key === 'for_you')
+    ?.films.find((film) => !watching.has(film.id))
+  if (!first) return {}
+  const illustrated = (yield* backdrops([first.id]))(first)
+  if (!('backdrop' in illustrated)) return {}
+  const { title, backdrop } = illustrated
+  return { title, backdrop }
+})
+
 export type BrowserAccess = HouseholdAccess & {
   browser: string
   proofs?: ReadonlyMap<string, string>

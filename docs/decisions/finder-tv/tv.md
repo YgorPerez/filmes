@@ -81,3 +81,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O esqueleto de uma página a caminho só começa a aparecer depois de 150 ms. Até lá fica a página em que ela está, e uma que chega antes disso vem sem esqueleto.
   - Ao trocar de perfil nada se dissolve na saída: a página de quem estava some na hora, como no #3671.
   - Uma folha aberta sobre a página que ela deixou fecha na hora.
+- **"Quem vai assistir?" na TV mostra um título atrás dos rostos.** É o primeiro do Para você do perfil em foco, com a imagem larga e o nome. Vale também para um perfil com PIN, antes do PIN: o Dono escolheu assim, sabendo que quem está na sala vê esse título. A resposta traz só a imagem e o nome, e o PIN continua guardando todo o resto. Só um aparelho da Casa pergunta. Decisão do Dono de 2026-12-26 (#3971, spec #3954). O celular e o site não mudam. Do agente:
+  - Um título que alguém da Casa está vendo fica de fora, e entra o próximo do Para você. O de uma criança cabe na idade dela.
+  - Sem título, sem imagem larga ou sem resposta, o fundo fica liso. Os rostos não esperam por nada.
+  - O app pede o título depois de 200 ms de foco no rosto, e a imagem de um perfil nunca fica atrás do rosto de outro. Num botão ou na lista de baixo, fica a do último rosto.
+  - Num grupo que voltou da última vez, é o de quem escolhe. A página do PIN tem o fundo liso.
+  - Nada disso é guardado no aparelho.
