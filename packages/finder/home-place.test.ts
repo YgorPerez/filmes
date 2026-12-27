@@ -164,11 +164,11 @@ function lookup(t: TestContext) {
     stop,
     found,
     asked: () => asked,
-    async answer(trailer?: string) {
+    answer: async (trailer?: string) => {
       answer(trailer)
       await answered
     },
-    async wait(ms: number) {
+    wait: async (ms: number) => {
       t.mock.timers.tick(ms)
       await Promise.resolve()
     },
