@@ -1,3 +1,5 @@
+import { LANGUAGES } from '@filmes/finder/settings'
+import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
@@ -19,13 +21,24 @@ export type Episode = {
   /** One between the two has no file. */
   missing?: object
 }
+const NAMES = new Map(
+  LANGUAGES.map(([code, name]) => [
+    languageBase(code),
+    name.replace(/ \(.*/, ''),
+  ]),
+)
+export const voiceName = (code: string) =>
+  NAMES.get(code) ??
+  (/^[a-z]{2,3}$/.test(code) ? languageName(code) : 'Idioma não informado')
+
 /** The languages a film has, for whoever wants another one. */
 export type Voices = {
   names: string[]
+  languages?: string[]
   /** The one on now, from 0; `hear` changes it. */
   on: () => number
   language: () => string
-  hear: (at: number) => void
+  hear: (at: number, applied?: (ok: boolean) => void) => void
 }
 /** What the debrid's converter goes by (#4026). */
 export type Convertible = {
