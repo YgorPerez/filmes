@@ -299,6 +299,33 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       '/entrar?voltar=' + encodeURIComponent(address),
     )
     await googleLogin(page, 'bruno@example.org')
+    // Two compatible files, both served by the fixture.
+    await tv.route('**/api/tv/resolver', async (route) => {
+      const request = route.request().postDataJSON() as { from: number }
+      const { from } = request
+      const response = await route.fetch({
+        postData: {
+          ...request,
+          from: 0,
+          manual: false,
+        },
+      })
+      const file = (await response.json()) as { url: string }
+      await route.fulfill({
+        json: {
+          ...file,
+          url: file.url + '#source-' + (from + 1),
+          next: from + 1,
+          sources: [1, 2],
+          sourceDetails: [1080, 720].map((resolution, index) => ({
+            next: index + 1,
+            resolution,
+            codec: 'H.264',
+            release: 'Film.AAC',
+          })),
+        },
+      })
+    })
     await expect(page).toHaveURL(address)
 
     const cast = page.getByRole('button', { name: 'Transmitir' })
@@ -315,6 +342,51 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       page.getByRole('button', { name: 'Legenda', exact: true }),
     ).toBeVisible()
     await snapSizes(page, info, 'cast-page-remote')
+    const sheet = page.getByRole('dialog', { name: 'Legenda' })
+    await page
+      .getByRole('button', { name: 'Legenda', exact: true })
+      .press('Enter')
+    await sheet
+      .getByRole('button', { name: 'Aumentar a legenda' })
+      .press('Enter')
+    await expect(sheet.getByText('102,5%')).toBeVisible()
+    await sheet
+      .getByRole('button', { name: /Atrasar a legenda/ })
+      .press('Enter')
+    await expect(sheet.getByText('+0,1 s')).toBeVisible()
+    await page.keyboard.press('Escape')
+    const preview = async () => {
+      const cue = tv.locator('.cues span')
+      await expect(cue).toHaveText('O farol apagou.')
+      expect(await cue.evaluate((line) => line.style.fontSize)).toBe('1.025em')
+      await expect
+        .poll(() =>
+          video.evaluate(
+            (v: HTMLVideoElement) => v.textTracks[0]?.cues?.[0]?.startTime,
+          ),
+        )
+        .toBeCloseTo(10.1)
+    }
+    const source = page.getByRole('button', { name: 'Fonte', exact: true })
+    const second = page.getByRole('button', { name: 'Fonte 2 · 720p' })
+    await source.press('Enter')
+    await expect(second).toHaveAttribute('aria-pressed', 'false')
+    await snapSizes(page, info, 'cast-sources')
+    const at = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await second.press('Enter')
+    await expect(page.getByText('Tocando na Fonte 2.')).toBeVisible()
+    await expect(video).toHaveAttribute('src', /#source-2$/)
+    await preview()
+    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+    expect(
+      await video.evaluate((v: HTMLVideoElement) => v.currentTime),
+    ).toBeCloseTo(at, 1)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await source.tap()
+    await expect(second).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Fonte 1 · 1080p' }).tap()
+    await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
+    await preview()
     // From now on the server knows the point.
     await expect(page).toHaveURL('/transmitir?titulo=tt9000101')
 

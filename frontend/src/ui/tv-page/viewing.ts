@@ -13,10 +13,11 @@ import {
   type ExternalSubtitle,
 } from '@filmes/finder/subtitles'
 import { acceptsSubtitle } from '@filmes/finder/language-lists'
+import { castSources } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { Place } from './place'
-import type { Player, PlayerEvent } from './player'
+import type { Player, PlayerEvent, Playing } from './player'
 import { Proof } from './proof'
 import type { Asking, Profile } from './site'
 import {
@@ -117,6 +118,9 @@ export class Viewing {
   /** What she took in this title when it had none of her languages. */
   #accepted: OfferedLanguage | undefined
   #found: Found | undefined
+  #pending = false
+  #pick: string | undefined
+  #opening: Playing | undefined
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   #listed: ExternalSubtitle[] = []
   readonly #casting: boolean
@@ -161,7 +165,7 @@ export class Viewing {
   }
 
   view = () => this.#view
-  now = () => this.#given.player.now()
+  now = () => this.#opening ?? this.#given.player.now()
 
   #show(next: Now) {
     this.#view = { name: this.#view.name, ...next }
@@ -420,6 +424,8 @@ export class Viewing {
   async #play(position: number) {
     const mine = ++this.#turn
     this.#found = undefined
+    this.#pending = false
+    this.#pick = undefined
     for (let tried = 0; ; tried++) {
       this.#show({ at: 'loading', tried })
       const next = await this.#ready(tried, mine)
@@ -484,7 +490,13 @@ export class Viewing {
   }
 
   #heard(event: PlayerEvent) {
-    if (this.#closed || !this.#found || this.#view.at === 'loading') return
+    if (
+      this.#closed ||
+      this.#opening ||
+      !this.#found ||
+      this.#view.at === 'loading'
+    )
+      return
     if (event === 'changed') {
       // The other language may not have come, and the one before is back.
       if (this.#spoken !== this.#language()) this.#subtitle()
@@ -531,6 +543,7 @@ export class Viewing {
     const mine = ++this.#turn
     this.#given.player.pause()
     const saved = this.save()
+    this.#opening = undefined
     this.#show({ at: 'loading', tried: 0 })
     await saved
     if (mine !== this.#turn) return
@@ -551,11 +564,19 @@ export class Viewing {
   }
 
   play = () => {
+    if (this.#opening) {
+      this.#opening.playing = true
+      return this.#given.changed()
+    }
     if (this.#view.at === 'next') this.next()
     else if (this.#found) void this.#begin()
   }
   pause = () => {
     if (this.#view.at !== 'playing') return
+    if (this.#opening) {
+      this.#opening.playing = false
+      this.#given.changed()
+    }
     this.#given.player.pause()
     void this.save()
   }
@@ -574,11 +595,98 @@ export class Viewing {
     const { position: from, duration } = this.now()
     const to = Math.max(0, Math.min(position, duration || position))
     this.#proof.jumps(to - from)
-    this.#given.player.seek(to)
+    if (this.#opening) this.#opening.position = to
+    else this.#given.player.seek(to)
     clearTimeout(this.#settling)
     this.#settling = setTimeout(() => void this.save(), SETTLES_MS)
     this.#given.changed()
   }
+  #options() {
+    if (!this.#casting || !this.#found) return
+    return castSources(
+      this.#found,
+      this.#given.profile.playbackProfile.maxResolution,
+    )
+  }
+
+  source(value: number) {
+    const previous = this.#found
+    const detail = this.#options()?.choices.find(({ next }) => next === value)
+    if (
+      !previous ||
+      !detail ||
+      previous.detail.next === value ||
+      !this.#files?.pick ||
+      this.#pending ||
+      this.#view.at !== 'playing'
+    )
+      return
+    return this.#switchFile(
+      previous,
+      `Fonte ${value}`,
+      this.#files.pick(detail, this.#language()),
+    )
+  }
+
+  /** Source, quality and voice picks can all need another file. Keep playing
+   * through resolution and take the place only when the new file is ready. */
+  async #switchFile(
+    previous: Found,
+    label: string,
+    resolving: Promise<Found | undefined>,
+  ) {
+    const mine = this.#turn
+    this.#pending = true
+    this.#pick = `Mudando para a ${label}…`
+    this.#given.changed()
+    const next = await resolving
+    if (mine !== this.#turn || this.#view.at !== 'playing') return
+    const failed = `A ${label} não abriu. Continua na Fonte ${previous.detail.next}.`
+    if (!next) {
+      this.#pending = false
+      this.#pick = failed
+      return this.#given.changed()
+    }
+    const turn = ++this.#turn
+    this.#opening = { ...this.now() }
+    const opened = await this.#replace(next, turn)
+    if (turn !== this.#turn) return
+    const restored = opened || (await this.#replace(previous, turn))
+    if (turn !== this.#turn) return
+    this.#opening = undefined
+    this.#pending = false
+    if (!restored) return this.#stopped('media_error')
+    const file = opened ? next : previous
+    this.#found = file
+    this.#pick = opened ? `Tocando na Fonte ${file.detail.next}.` : failed
+    this.#listed = []
+    this.#selectedSubtitles = 0
+    this.#subtitleFailed = false
+    this.#spoken = this.#language()
+    void this.#subtitles(file, turn)
+    this.#show({ at: 'playing', camera: file.detail.camera })
+  }
+
+  async #replace(file: Found, turn: number) {
+    const { player } = this.#given
+    const opening = this.#opening!
+    const { position } = opening
+    const asked = Date.now()
+    const reason = await player.open(file.url, position, file.film)
+    if (turn !== this.#turn) return false
+    this.#tell(file, asked, reason)
+    if (reason !== undefined) {
+      this.#trouble('source', { reason })
+      return false
+    }
+    if (position !== opening.position) player.seek(opening.position)
+    if (!opening.playing) return true
+    const played = await player.play()
+    if (!played && turn === this.#turn)
+      this.#trouble('source', { reason: 'media_error' })
+    return played
+  }
+
   /** Another language, by its number in the report. */
   hear(value: number) {
     if (this.#view.at !== 'playing') return
@@ -623,6 +731,8 @@ export class Viewing {
       ...this.now(),
       hasNext: this.#next() !== undefined,
       ...this.#voices(),
+      ...this.#options()?.report,
+      ...(this.#pick && { pick: this.#pick }),
       ...this.#subtitleOptions(),
       ...(view.at === 'next' && { countdown: view.seconds !== undefined }),
     }

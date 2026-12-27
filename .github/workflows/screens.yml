@@ -46,7 +46,7 @@ jobs:
         env:
           E2E_SCREENSHOTS: ${{ runner.temp }}/screens
           E2E_SPECS: home.e2e.ts film-page.e2e.ts households.e2e.ts live.e2e.ts remotes.e2e.ts cast-receiver.e2e.ts
-        run: pnpm --filter frontend exec playwright test --project desktop -g 'Ver todos|opened from a Cartaz|QR survives|a computer connects by the code|read by the camera|Dono connects a TV|player sends its film'
+        run: pnpm --filter frontend exec playwright test --project desktop -g 'Ver todos|opened from a Cartaz|QR survives|a computer connects by the code|read by the camera|Dono connects a TV|the title the app opens in Chrome|sends its film to Finder'
       - uses: actions/upload-artifact@v4
         with:
           name: finder-${{ matrix.revision }}

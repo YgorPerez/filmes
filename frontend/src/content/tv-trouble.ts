@@ -3,6 +3,8 @@
 // server puts them in its log, and takes nothing that is not listed here.
 
 export const TV_TROUBLES = [
+  /** The selected source could not be resolved or opened. */
+  'source',
   /** A file played and then failed. */
   'file_stopped',
   /** The debrid gave no converted version. */
@@ -18,6 +20,8 @@ export const TV_TROUBLES = [
 ] as const
 export const TV_REASONS = [
   'no_answer',
+  'source_changed',
+  'source_unsupported',
   'media_stalled',
   'media_decoding',
   'media_decoder',
