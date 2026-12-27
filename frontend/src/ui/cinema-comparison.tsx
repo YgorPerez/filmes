@@ -10,16 +10,15 @@ import type { useShowtimeFilters } from './use-showtime-filters'
 import { Button } from './ds/button'
 
 type Check = { map: SeatMap | null; expires: number }
-export type Refresh = (ids: string[]) => Promise<(SeatMap | null)[]>
-
-async function readMaps(
-  refresh: Refresh,
+type CheckedMap = SeatMap & { remainingMs: number }
+export type Refresh = (
   ids: string[],
-  setPending: (pending: boolean) => void,
-) {
-  setPending(true)
+  purchase: boolean,
+) => Promise<(CheckedMap | null)[]>
+
+async function readMaps(refresh: Refresh, ids: string[], purchase: boolean) {
   try {
-    return await refresh(ids)
+    return await refresh(ids, purchase)
   } catch (error) {
     reportFailure({
       operation: 'action',
@@ -29,27 +28,28 @@ async function readMaps(
           : 'cinema_seats_failed',
     })
     return []
-  } finally {
-    setPending(false)
   }
 }
 
 function useChecks(refresh: Refresh) {
   const [checks, setChecks] = useState(() => new Map<string, Check>())
-  const [pending, setPending] = useState(false)
+  const [pending, setPending] = useState<boolean | string>(false)
   // Don't remove the original suggestion while Comprar is comparing it
   // with a fresh map. Expiry never triggers a provider request.
   useEffect(() => {
-    if (pending || checks.size === 0) return
-    const next = Math.min(
-      ...Array.from(checks.values(), (check) => check.expires),
-    )
+    const expiring = [...checks].filter(([id]) => id !== pending)
+    if (!expiring.length) return
+    const next = Math.min(...expiring.map(([, check]) => check.expires))
     const timer = setTimeout(
       () => {
         const now = Date.now()
         setChecks(
           (current) =>
-            new Map([...current].filter(([, check]) => check.expires > now)),
+            new Map(
+              [...current].filter(
+                ([id, check]) => id === pending || check.expires > now,
+              ),
+            ),
         )
       },
       Math.max(0, next - Date.now()),
@@ -57,16 +57,24 @@ function useChecks(refresh: Refresh) {
     return () => clearTimeout(timer)
   }, [checks, pending])
 
-  async function read(ids: string[]) {
-    const expires = Date.now() + 60_000
-    const maps = await readMaps(refresh, ids, setPending)
+  async function read(ids: string[], purchase = false) {
+    const start = Date.now()
+    setPending(purchase ? ids[0]! : true)
+    const maps = await readMaps(refresh, ids, purchase)
+    setPending(false)
+    const now = Date.now()
     setChecks((current) => {
       const next = new Map(current)
-      ids.forEach((id, i) => next.set(id, { map: maps[i] ?? null, expires }))
+      ids.forEach((id, i) => {
+        const map = maps[i] ?? null
+        const expires = start + (map?.remainingMs ?? 30_000)
+        if (expires > now) next.set(id, { map, expires })
+        else next.delete(id)
+      })
       return next
     })
   }
-  return { checks, read, pending }
+  return { checks, read, pending: Boolean(pending) }
 }
 
 export function useInventory(
@@ -77,7 +85,7 @@ export function useInventory(
   const { checks, read, pending } = useChecks(refresh)
   const inventory = {
     pending,
-    check: (id: string) => read([id]),
+    check: (id: string, purchase = false) => read([id], purchase),
     criteria: JSON.stringify([
       filters.choices,
       filters.seats.partySize,
@@ -126,7 +134,8 @@ export function SeatComparison({
         {remaining.length > 0 &&
           eligible.length > remaining.length &&
           'Horários ainda sem consulta: ' + remaining.length + '. '}
-        Os resultados valem por 1 minuto. Ao comprar, verificamos de novo.
+        Os resultados valem por até 30 segundos. Ao comprar, verificamos de
+        novo.
       </p>
     </div>
   )

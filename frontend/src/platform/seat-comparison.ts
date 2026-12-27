@@ -1,14 +1,13 @@
-import type { SeatMap } from '@filmes/finder/cinema-schedules'
 import { seatBatchSize } from '#/content/seat-checks'
 
 // One shared deadline includes resolving the schedules and every map.
 // Keep each result in the order requested, even if a slower read times out.
-export async function compareSeatMaps(
+export async function compareSeatMaps<T>(
   ids: string[],
-  read: (id: string, signal: AbortSignal) => Promise<SeatMap | null>,
+  read: (id: string, signal: AbortSignal) => Promise<T | null>,
 ) {
   const selected = [...new Set(ids)].slice(0, seatBatchSize)
-  const results = selected.map<SeatMap | null>(() => null)
+  const results = selected.map<T | null>(() => null)
   const queue = selected.entries()
   const { resolve, promise } = Promise.withResolvers<void>()
   const controller = new AbortController()
