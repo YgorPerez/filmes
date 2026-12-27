@@ -132,10 +132,7 @@ class TitleSources implements Sources {
     for (;;) {
       const found = await this.#fromKept()
       if (found) return found
-      if (this.#converting && this.#converted.isOut())
-        this.#end ??= await this.#files.end()
-      const ended =
-        this.#end && whyNone(this.#end, this.#converted.asked(), this.#never)
+      const ended = await this.#over()
       if (ended) return this.#unsaid.shift() ?? ended
       const opens = await this.#listed()
       if (opens) return opens
@@ -153,6 +150,12 @@ class TitleSources implements Sources {
       if (found) return found
     }
     return undefined
+  }
+  /** Why the list or the converter has no more to give, once it is so. */
+  async #over() {
+    if (this.#converting && this.#converted.isOut())
+      this.#end ??= await this.#files.end()
+    return this.#end && whyNone(this.#end, this.#converted.asked(), this.#never)
   }
   /** The next file of the list, when it is one to open now. */
   async #listed() {

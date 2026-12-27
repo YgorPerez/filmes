@@ -8,6 +8,7 @@ import { qualityButton } from '@filmes/finder/player-pick'
 import { detailsOf, type ListedSources } from '@filmes/finder/source-details'
 import type { PanelGroup } from './finder-player-panel'
 import { shownOpener, tap } from './player-frame'
+import type { About } from './player-details'
 import type { OpenPanel, Wait } from './player-loading'
 
 // What the player's panels are called, which one is open and the rows they
@@ -160,3 +161,13 @@ export function qualityGroup(
 /** The current choice's label, for the row of Opções that opens the list. */
 export const chosen = (group: PanelGroup) =>
   group.choices.find((choice) => choice.value === group.value)?.label
+
+/** The title's original languages: the page's own, or what came with a source
+ * where the page does not know them. */
+export function originalOf(
+  details: About['details'],
+  source: ReturnType<typeof usePlayer>['source'],
+) {
+  const known = details?.originalLanguages?.flatMap(({ code }) => code ?? [])
+  return known?.length ? known : (source?.originalAudio ?? [])
+}

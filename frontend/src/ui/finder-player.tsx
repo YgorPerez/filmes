@@ -11,12 +11,7 @@ import { PlayerLoading, Searching } from './player-loading-screen'
 import { toggleWhole, UPRIGHT, useNativeWhole } from './player-whole'
 import { TopBar } from './player-top-bar'
 import { WholeButton } from './player-whole-button'
-import {
-  ChoicesMenu,
-  originalOf,
-  PanelButton,
-  QualityButton,
-} from './player-panels'
+import { ChoicesMenu, PanelButton, QualityButton } from './player-panels'
 import { DetailsBody } from './player-details'
 import { PanelBack, useSmallPlayer } from './player-panel-shape'
 import {
@@ -24,6 +19,7 @@ import {
   control,
   nextLabel,
   optionsLabel,
+  originalOf,
   panelTitle,
   pickNow,
   qualityGroup,
@@ -464,29 +460,29 @@ type ListedAudio = readonly { id: string; language?: string; label?: string }[]
  * Detalhes. */
 type FileAudio = Pick<Voices, 'tracks' | 'on' | 'heard'> & { playing?: string }
 
+function browserAudio(
+  { options, value: on }: NonNullable<AudioOptions>,
+  listed: ListedAudio,
+): FileAudio {
+  const tracks = options.map(({ value }, index) => {
+    const track = listed.find((t) => t.id === value)
+    return {
+      value,
+      position: index + 1,
+      language: track?.language,
+      label: track?.label,
+    }
+  })
+  const playing = tracks.find(({ value }) => value === on)
+  return { tracks, on, playing: playing && audioTrackLabel(playing) }
+}
+
 function fileAudio(
   audio: AudioOptions,
   listed: ListedAudio,
   embedded: EmbeddedAudio,
 ): FileAudio {
-  const options = audio?.options ?? []
-  if (options.length > 1) {
-    const tracks = options.map(({ value }, index) => {
-      const track = listed.find((t) => t.id === value)
-      return {
-        value,
-        position: index + 1,
-        language: track?.language,
-        label: track?.label,
-      }
-    })
-    const playing = tracks.find(({ value }) => value === audio?.value)
-    return {
-      tracks,
-      on: audio?.value,
-      playing: playing && audioTrackLabel(playing),
-    }
-  }
+  if (audio && audio.options.length > 1) return browserAudio(audio, listed)
   if (!listsEmbedded(embedded))
     return { tracks: [], heard: listed[0]?.language }
   const { tracks, switching, playing } = embedded
@@ -524,6 +520,33 @@ function chooseFileTrack(
   list?.dispatchEvent(new Event('change'))
 }
 
+const saidBy = (source: Source, next: number | undefined) =>
+  detailsOf(source).find((d) => d.next === next)
+
+/** What the line that is on says while its audio is on the way. */
+function changingAudio(
+  source: Source,
+  { pending, selectedSource }: PlayerControls,
+  { switching }: EmbeddedAudio,
+  { lines, value: heard }: ReturnType<typeof voiceLines>,
+) {
+  if (switching !== undefined && heard === EMBEDDED + switching)
+    return 'Trocando o áudio'
+  if (!pending || selectedSource === source.next) return
+  const next = saidBy(source, selectedSource)
+  const searched = lines.some((l) => l.search && l.value === heard)
+  return next && searched ? 'Abrindo ' + sourceLabel(next) : undefined
+}
+
+/** Why the voice she asked for did not come. */
+const audioFailure = (
+  { selectedSource, failure }: PlayerControls,
+  embedded: EmbeddedAudio,
+) =>
+  selectedSource && failure
+    ? 'Fonte ' + selectedSource + ' · ' + failure.message
+    : embedded.failure
+
 /** Voz (#2049, #3938): a line per language, of the file's tracks and of the
  * other sources (`voiceLines`). */
 function useAudioGroup(
@@ -537,17 +560,15 @@ function useAudioGroup(
   // The options carry only the track's id; its language comes from here.
   const listed = useMediaStore((s) => s.audioTrackList)
   const native = (audio?.options.length ?? 0) > 1
-  const { request, switching } = embedded
+  const { request } = embedded
   useEffect(() => {
     if (!native) request()
   }, [native, request])
   const file = fileAudio(audio, listed, embedded)
-  const { selectedLanguage, selectedSource } = player
-  const { lines, value: heard } = voiceLines({
+  const { selectedLanguage } = player
+  const voices = voiceLines({
     ...file,
-    said:
-      detailsOf(source).find((d) => d.next === source.next)?.audio ??
-      source.audio,
+    said: saidBy(source, source.next)?.audio ?? source.audio,
     asked: askedAudio(source, player),
     sources: otherSources(source, player),
     profile,
@@ -557,27 +578,14 @@ function useAudioGroup(
         ? languageBase(selectedLanguage)
         : undefined,
   })
-  const next =
-    selectedSource !== source.next &&
-    detailsOf(source).find((d) => d.next === selectedSource)
-  /** What the line that is on says while its audio is on the way. */
-  const changing =
-    switching !== undefined && heard === EMBEDDED + switching
-      ? 'Trocando o áudio'
-      : player.pending &&
-          next &&
-          lines.some((l) => l.search && l.value === heard)
-        ? 'Abrindo ' + sourceLabel(next)
-        : undefined
+  const { lines, value: heard } = voices
+  const changing = changingAudio(source, player, embedded, voices)
   const told = <Choice extends PanelChoice>(choice: Choice): Choice =>
     changing && choice.value === heard ? { ...choice, note: changing } : choice
   return {
     label: voiceLabel,
     playing: file.playing,
-    error:
-      selectedSource && player.failure
-        ? 'Fonte ' + selectedSource + ' · ' + player.failure.message
-        : embedded.failure,
+    error: audioFailure(player, embedded),
     value: heard ?? '',
     choices: lines.map((line) => ({
       ...told(line),
@@ -1577,7 +1585,10 @@ function VolumePercent() {
   if (volume !== last.volume) setLast({ volume, moving: true })
   useEffect(() => {
     if (!last.moving) return
-    const rest = setTimeout(() => setLast({ ...last, moving: false }), 1000)
+    const rest = setTimeout(
+      () => setLast((now) => ({ ...now, moving: false })),
+      1000,
+    )
     return () => clearTimeout(rest)
   }, [last])
   if (!last.moving) return null

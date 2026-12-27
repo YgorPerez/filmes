@@ -20,6 +20,7 @@ import {
   choicesLabel,
   control,
   focusOpener,
+  originalOf,
   panelTitle,
   qualityGroup,
   qualityLabel,
@@ -242,16 +243,6 @@ export function OpeningBar({
       </div>
     </div>
   )
-}
-
-/** The title's original languages: the page's own, or what came with a source
- * where the page does not know them. */
-export function originalOf(
-  details: About['details'],
-  source: Opening['player']['source'],
-) {
-  const known = details?.originalLanguages?.flatMap(({ code }) => code ?? [])
-  return known?.length ? known : (source?.originalAudio ?? [])
 }
 
 const choicesOf = (options: typeof LANGUAGES) =>

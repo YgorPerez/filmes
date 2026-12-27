@@ -58,6 +58,20 @@ export const Note = ({ children }: { children: ReactNode }) => (
   </span>
 )
 
+const ChoiceName = ({ choice }: { choice: PanelChoice }) => (
+  <span className="flex min-w-0 flex-col">
+    {choice.mark ? (
+      <span className="flex flex-wrap items-center gap-x-2">
+        <LanguageMark mark={choice.mark} />
+        <span data-name>{choice.label}</span>
+      </span>
+    ) : (
+      <span data-name>{choice.label}</span>
+    )}
+    {choice.note && <Note>{choice.note}</Note>}
+  </span>
+)
+
 function ChoiceRow({
   choice,
   name,
@@ -93,17 +107,7 @@ function ChoiceRow({
         name="check"
         className="size-[18px] shrink-0 opacity-0 peer-checked:opacity-100"
       />
-      <span className="flex min-w-0 flex-col">
-        {choice.mark ? (
-          <span className="flex flex-wrap items-center gap-x-2">
-            <LanguageMark mark={choice.mark} />
-            <span data-name>{choice.label}</span>
-          </span>
-        ) : (
-          <span data-name>{choice.label}</span>
-        )}
-        {choice.note && <Note>{choice.note}</Note>}
-      </span>
+      <ChoiceName choice={choice} />
       {choice.detail && (
         <span className="ml-auto text-fg-2">{choice.detail}</span>
       )}

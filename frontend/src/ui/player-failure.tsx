@@ -287,27 +287,32 @@ function Ways({ player, failure, household, showOptions }: FailedProps) {
   )
 }
 
+/** The title's picture behind the failure; none when it does not load. */
+function Backdrop({ url }: { url?: string | null }) {
+  const [broken, setBroken] = useState<string>()
+  if (!url || url === broken) return null
+  return (
+    <img
+      src={url}
+      onError={() => setBroken(url)}
+      alt=""
+      className="absolute inset-0 size-full object-cover opacity-30"
+    />
+  )
+}
+
 /** The player's frame once the play ended without a film. */
 export function FailedPlayer(props: FailedProps) {
   const { player, failure, details, episode, close } = props
   const frame = useRef<HTMLDivElement>(null)
   const whole = useWholePlayer()
-  const [broken, setBroken] = useState<string>()
   useEffect(() => {
     // It was on a button that left with the loading screen or the film.
     if (document.activeElement === document.body) holdFocus(frame.current!)
   }, [])
-  const backdrop = details?.backdrop
   return (
     <div ref={frame} data-player data-theme="dark" className={frameClass}>
-      {backdrop && backdrop !== broken && (
-        <img
-          src={backdrop}
-          onError={() => setBroken(backdrop)}
-          alt=""
-          className="absolute inset-0 size-full object-cover opacity-30"
-        />
-      )}
+      <Backdrop url={details?.backdrop} />
       {whole && (
         <button
           type="button"

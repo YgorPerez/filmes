@@ -18,6 +18,28 @@ async function submitPreference(avatar: boolean, fields: FormData) {
   return /[?&]feito=/u.test(result.to ?? '')
 }
 
+/** Saves `fields` and reads again what the site shows of her; false when it
+ * was not saved. `isLatest`: no newer choice was made since. */
+async function savePreference(
+  router: ReturnType<typeof useRouter>,
+  avatar: boolean,
+  fields: FormData,
+  isLatest: () => boolean,
+) {
+  try {
+    if (!(await submitPreference(avatar, fields))) return false
+    router.clearCache()
+    const { queryClient } = router.options.context
+    queryClient.removeQueries({ queryKey: ownerQuery.queryKey })
+    void queryClient.invalidateQueries({ refetchType: 'none' })
+    if (isLatest()) await router.invalidate({ sync: true })
+    return true
+  } catch {
+    // The form says that it was not saved, with a way to try again.
+    return false
+  }
+}
+
 /** Capture after React has written the ordered languages and preset fields.
  * A slow response must never overwrite a more recent choice. */
 function usePreferenceSave(avatar: boolean) {
@@ -40,27 +62,12 @@ function usePreferenceSave(avatar: boolean) {
     latest.current = revision
     const fields = new FormData(form.current)
     const slides = moving.current
+    const isLatest = () => revision === latest.current
     pending.current = (pending.current ?? Promise.resolve()).then(async () => {
-      if (revision !== latest.current) return
-      if (slides) await rest()
-      if (revision !== latest.current) return
-      try {
-        if (!(await submitPreference(avatar, fields))) {
-          if (revision === latest.current) setStatus('failed')
-          return
-        }
-        router.clearCache()
-        router.options.context.queryClient.removeQueries({
-          queryKey: ownerQuery.queryKey,
-        })
-        void router.options.context.queryClient.invalidateQueries({
-          refetchType: 'none',
-        })
-        if (revision === latest.current) await router.invalidate({ sync: true })
-        if (revision === latest.current) setStatus('saved')
-      } catch {
-        if (revision === latest.current) setStatus('failed')
-      }
+      if (isLatest() && slides) await rest()
+      if (!isLatest()) return
+      const saved = await savePreference(router, avatar, fields, isLatest)
+      if (isLatest()) setStatus(saved ? 'saved' : 'failed')
     })
   }, [avatar, revision, router])
   return { form, changed, status }

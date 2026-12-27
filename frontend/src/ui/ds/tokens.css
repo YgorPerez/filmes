@@ -273,6 +273,7 @@
     --color-person-4: #d0a06a;
     --color-person-5: #a593f5;
     --color-person-6: #3fc1c1;
+    --logo-filter: brightness(0) invert(1);
   }
 }
 
@@ -315,6 +316,7 @@
   --color-person-4: #8a5a2b;
   --color-person-5: #6650c4;
   --color-person-6: #0b7676;
+  --logo-filter: none;
 }
 
 /* The durations, named once and read by the pieces: `state` for a chip or

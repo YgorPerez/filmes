@@ -180,6 +180,50 @@ const rowStep = ({ key }: KeyboardEvent, target: HTMLElement) =>
     ? undefined
     : { ArrowUp: -1, ArrowDown: 1 }[key]
 
+/** Left, from a language's arrow to its radio, or out of the menu. */
+function stepsOut(
+  { key }: KeyboardEvent,
+  line: string | undefined,
+  dialog: HTMLDialogElement,
+  back: () => boolean,
+) {
+  if (key === 'ArrowLeft' && line) {
+    lineOf(line, dialog)?.focus()
+    return true
+  }
+  return (key === 'ArrowLeft' || key === 'Backspace') && back()
+}
+
+/** Right, into a row's submenu or a language's versions. */
+function stepsIn(
+  { key }: KeyboardEvent,
+  target: HTMLElement,
+  dialog: HTMLDialogElement,
+) {
+  if (key !== 'ArrowRight') return false
+  const { menuRow, line } = target.dataset
+  const opener = menuRow ? target : arrowOf(line, dialog)
+  opener?.click()
+  return !!opener
+}
+
+/** Up and down, along the menu. */
+function stepsAlong(
+  event: KeyboardEvent,
+  target: HTMLElement,
+  dialog: HTMLDialogElement,
+) {
+  const step = rowStep(event, target)
+  if (!step) return false
+  const items = [
+    ...dialog.querySelectorAll<HTMLElement>(
+      'button:enabled,a[href],select,summary,input:checked',
+    ),
+  ].filter(visible)
+  items[items.indexOf(target) + step]?.focus()
+  return true
+}
+
 /** The arrows as a remote's D-pad: up and down along the menu, right into a
  * row's submenu, left back out of it. Handled here, before the player's
  * hotkeys (which seek and change the volume on the arrows) see them. */
@@ -191,33 +235,12 @@ function menuKeys(
   const listener = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement
     if (keepsKey(event) || movesStep(event, target)) return
-    const line = target.dataset.versions
-    if (event.key === 'ArrowLeft' && line) {
+    if (
+      stepsOut(event, target.dataset.versions, dialog, back) ||
+      stepsIn(event, target, dialog) ||
+      stepsAlong(event, target, dialog)
+    )
       event.preventDefault()
-      lineOf(line, dialog)?.focus()
-      return
-    }
-    const leaves = event.key === 'ArrowLeft' || event.key === 'Backspace'
-    if (leaves && back()) {
-      event.preventDefault()
-      return
-    }
-    const step = rowStep(event, target)
-    const opener =
-      event.key === 'ArrowRight' &&
-      (target.dataset.menuRow ? target : arrowOf(target.dataset.line, dialog))
-    if (opener) {
-      event.preventDefault()
-      opener.click()
-    } else if (step) {
-      const items = [
-        ...dialog.querySelectorAll<HTMLElement>(
-          'button:enabled,a[href],select,summary,input:checked',
-        ),
-      ].filter(visible)
-      event.preventDefault()
-      items[items.indexOf(target) + step]?.focus()
-    }
   }
   dialog.addEventListener('keydown', listener)
   return () => dialog.removeEventListener('keydown', listener)

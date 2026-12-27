@@ -214,6 +214,11 @@ const inRange = (
   return typeof value === 'number' && value >= least && value <= greatest
 }
 
+const isWhole = (
+  field: keyof typeof SUBTITLE_RANGES,
+  value: unknown,
+): value is number => inRange(field, value) && Number.isInteger(value)
+
 const readColor = (value: unknown) =>
   typeof value === 'string' && /^#[\dA-F]{6}$/iu.test(value)
     ? (value.toUpperCase() as SubtitleColor)
@@ -239,22 +244,42 @@ const checkLetters = (
     return 'tamanho da legenda inválido (use de 50 a 200)'
   const color = readColor(profile['subtitleColor'] ?? previous.subtitleColor)
   if (!color) return INVALID_COLOR
-  const named = {
-    scale:
-      subtitleScale === previous.subtitleScale &&
-      subtitleSize !== previous.subtitleSize,
-    color:
-      color === previous.subtitleColor &&
-      subtitleStyle !== previous.subtitleStyle &&
-      !readBeforeDefault(profile, previous),
-  }
-  const scale = named.scale ? SIZE_SCALES[subtitleSize] : subtitleScale
-  const text = named.color ? STYLE_COLORS[subtitleStyle] : color
+  return withNames(profile, previous, {
+    subtitleSize,
+    subtitleStyle,
+    subtitleScale,
+    subtitleColor: color,
+  })
+}
+
+type Letters = Pick<
+  PlaybackProfile,
+  'subtitleSize' | 'subtitleStyle' | 'subtitleScale' | 'subtitleColor'
+>
+
+/** What `said` leaves: the names of an app from before, where they are news,
+ * and else the values of today. */
+function withNames(
+  profile: Record<string, unknown>,
+  previous: PlaybackProfile,
+  said: Letters,
+): Letters {
+  const resized =
+    said.subtitleScale === previous.subtitleScale &&
+    said.subtitleSize !== previous.subtitleSize
+  const recoloured =
+    said.subtitleColor === previous.subtitleColor &&
+    said.subtitleStyle !== previous.subtitleStyle &&
+    !readBeforeDefault(profile, previous)
+  const scale = resized ? SIZE_SCALES[said.subtitleSize] : said.subtitleScale
+  const color = recoloured
+    ? STYLE_COLORS[said.subtitleStyle]
+    : said.subtitleColor
   return {
     subtitleScale: scale,
     subtitleSize: nearestSize(scale),
-    subtitleColor: text,
-    subtitleStyle: nearestStyle(text),
+    subtitleColor: color,
+    subtitleStyle: nearestStyle(color),
   }
 }
 
@@ -282,15 +307,9 @@ const checkEdges = (
   } = profile
   if (!isOneOf(SUBTITLE_EDGES, subtitleEdge))
     return `contorno da legenda inválido (use ${SUBTITLE_EDGES.join(', ')})`
-  if (
-    !inRange('subtitleEdgeWidth', subtitleEdgeWidth) ||
-    !Number.isInteger(subtitleEdgeWidth)
-  )
+  if (!isWhole('subtitleEdgeWidth', subtitleEdgeWidth))
     return 'espessura do contorno inválida (use de 25 a 300)'
-  if (
-    !inRange('subtitleBackground', subtitleBackground) ||
-    !Number.isInteger(subtitleBackground)
-  )
+  if (!isWhole('subtitleBackground', subtitleBackground))
     return 'fundo da legenda inválido (use de 0 a 100)'
   const subtitleEdgeColor = readColor(
     profile['subtitleEdgeColor'] ?? previous.subtitleEdgeColor,
@@ -380,6 +399,12 @@ function withAudioPair(
   return [...new Set(changed)]
 }
 
+const isAudioList = (list: unknown): list is readonly AudioChoice[] =>
+  Array.isArray(list) &&
+  list.length > 0 &&
+  list.every(isAudioChoice) &&
+  new Set(list).size === list.length
+
 /** Her audio list, from a client that sends it, or from one that only knows
  * the pair; the pair always says the same as the list. */
 function checkAudio(
@@ -387,12 +412,7 @@ function checkAudio(
   previous: PlaybackProfile,
 ): (AudioPair & Pick<PlaybackProfile, 'audioLanguages'>) | string {
   const { audioLanguages: list = previous.audioLanguages } = profile
-  if (
-    !Array.isArray(list) ||
-    !list.length ||
-    !list.every(isAudioChoice) ||
-    new Set(list).size !== list.length
-  )
+  if (!isAudioList(list))
     return `escolha idiomas de áudio diferentes (use original, ${AUDIO_LANGUAGES.join(', ')})`
   // Only a client that sends the list may leave the pair out.
   const known: Partial<AudioPair> =

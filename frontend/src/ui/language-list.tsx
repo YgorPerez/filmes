@@ -57,6 +57,39 @@ function Language({
   )
 }
 
+/** The languages that are not in the list yet, each put at its end. */
+function MoreLanguages({
+  add,
+  options,
+  list,
+  set,
+}: {
+  add: string
+  options: Options
+  list: readonly string[]
+  set: (next: string[]) => void
+}) {
+  const hers = new Set(list)
+  const missing = options.filter(([value]) => !hers.has(value))
+  if (!missing.length) return null
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-control-s">{add}</span>
+      <NativeSelect
+        value=""
+        onChange={(event) => set([...list, event.currentTarget.value])}
+      >
+        <NativeSelectOption value="">Escolha um idioma</NativeSelectOption>
+        {missing.map(([value, label]) => (
+          <NativeSelectOption key={value} value={value}>
+            {label}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </label>
+  )
+}
+
 /** Her languages in order, as the form `fields` post them: the first, then the
  * others, or all under one name. */
 export function LanguageList({
@@ -76,7 +109,6 @@ export function LanguageList({
   onReorder: () => void
 }) {
   const [list, set] = useState<readonly string[]>(initial)
-  const missing = options.filter(([value]) => !list.includes(value))
   return (
     <div className="flex flex-col gap-2">
       <p className="text-control-s">{title}</p>
@@ -102,22 +134,7 @@ export function LanguageList({
           />
         ))}
       </ol>
-      {missing.length > 0 && (
-        <label className="flex flex-col gap-1.5">
-          <span className="text-control-s">{add}</span>
-          <NativeSelect
-            value=""
-            onChange={(event) => set([...list, event.currentTarget.value])}
-          >
-            <NativeSelectOption value="">Escolha um idioma</NativeSelectOption>
-            {missing.map(([value, label]) => (
-              <NativeSelectOption key={value} value={value}>
-                {label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </label>
-      )}
+      <MoreLanguages {...{ add, options, list, set }} />
     </div>
   )
 }

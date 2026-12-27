@@ -212,6 +212,15 @@ const MONTHS = [
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const
 
+/** "20 nov": an ISO day. */
+export const dayMonthText = (iso: string): string => {
+  const [month, day] = iso.slice(5, 10).split('-').map(Number) as [
+    number,
+    number,
+  ]
+  return `${day} ${MONTHS[month - 1]}`
+}
+
 /** "sex, 20 nov": an ISO day (a Session's `data`) as the app writes a
  * Session's day (#272). */
 export const weekdayDateText = (iso: string): string => {
@@ -221,7 +230,7 @@ export const weekdayDateText = (iso: string): string => {
     number,
   ]
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay()
-  return `${WEEKDAYS[weekday]}, ${day} ${MONTHS[month - 1]}`
+  return `${WEEKDAYS[weekday]}, ${dayMonthText(iso)}`
 }
 
 /** "8 de 10": a Nota of the 0,5–5 scale as the app shows it, on 1–10
