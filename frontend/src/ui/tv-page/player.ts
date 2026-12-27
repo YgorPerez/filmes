@@ -26,7 +26,7 @@ export type Player = {
   seek: (position: number) => void
   now: () => Playing
   /** None takes the ones on away. */
-  subtitles: (url?: string) => void
+  subtitles: (url?: string, applied?: (ok: boolean) => void) => void
   /** Whoever plays now hears it. */
   heard: (event: PlayerEvent) => void
   close: () => void
@@ -49,6 +49,7 @@ export class VideoPlayer implements Player {
   #opening: ((reason?: string) => void) | undefined
   #stall: ReturnType<typeof setTimeout> | undefined
   #track: HTMLTrackElement | undefined
+  #pending: HTMLTrackElement | undefined
   #film: Film | undefined
   heard: Player['heard'] = () => undefined
 
@@ -67,6 +68,9 @@ export class VideoPlayer implements Player {
   }
 
   #quiet() {
+    this.#pending?.remove()
+    this.#pending = undefined
+    if (this.#track) this.#track.track.oncuechange = null
     this.#track?.remove()
     this.#track = undefined
     this.#line.textContent = ''
@@ -159,20 +163,38 @@ export class VideoPlayer implements Player {
       buffering: seeking || (!paused && readyState < 3),
     }
   }
-  subtitles(url?: string) {
-    this.#quiet()
-    if (url === undefined) return
+  subtitles(url?: string, applied?: (ok: boolean) => void) {
+    this.#pending?.remove()
+    if (url === undefined) {
+      this.#quiet()
+      return applied?.(true)
+    }
     const element = document.createElement('track')
-    this.#track = element
+    this.#pending = element
     element.kind = 'subtitles'
     element.src = url
-    this.#video.append(element)
-    const { track } = element
-    // The page draws them, to follow the profile's look.
-    track.mode = 'hidden'
-    track.oncuechange = () => {
-      this.#line.textContent = wordsOf(track.activeCues)
+    element.onerror = () => {
+      if (this.#pending !== element) return
+      console.warn('TV page: subtitle load failed')
+      element.remove()
+      this.#pending = undefined
+      applied?.(false)
     }
+    element.onload = () => {
+      if (this.#pending !== element) return
+      this.#pending = undefined
+      this.#quiet()
+      this.#track = element
+      const draw = () => {
+        this.#line.textContent = wordsOf(element.track.activeCues)
+      }
+      element.track.oncuechange = draw
+      draw()
+      applied?.(true)
+    }
+    this.#video.append(element)
+    // The page draws them, to follow the profile's look.
+    element.track.mode = 'hidden'
   }
   close() {
     this.#quiet()

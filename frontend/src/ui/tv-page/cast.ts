@@ -43,6 +43,7 @@ const HEARD: readonly string[] = [
   'next',
   'cancel',
   'audio',
+  'subtitles',
   'key',
   'choose',
 ]
@@ -95,6 +96,8 @@ class CastTv {
   #title: TvTitle | undefined
   /** What a site that comes back is told. */
   #frame: TvFrame = { type: 'idle' }
+  // A new grant creates another receiver on the same channel.
+  #generation = 0
   #screen: TvFrame | undefined
   /** One title at a time, each with its own grant. */
   #turn: Promise<void> = Promise.resolve()
@@ -131,6 +134,7 @@ class CastTv {
       const nothing = each.type === 'viewing' && each.attendees.length === 0
       const said: TvFrame = nothing ? this.#nothing() : each
       if (TOLD.indexOf(said.type) < 0) continue
+      if (said.type === 'state') this.#generation = said.generation
       if (said.type === 'idle' && said.loading) {
         const { choices: _, ...title } = said.loading
         this.#title = title
@@ -208,7 +212,7 @@ class CastTv {
       return this.#refuse()
     }
     const casa = forDevice(answer.body as Casa)
-    const tv = receiver(casa.household)
+    const tv = receiver(casa.household, Date.now, this.#generation)
     this.#on = { stage: this.#staged(casa, tv, named), tv }
     const remotes = [{ id: SENDER, name: '', connected: true }]
     this.#hear({ type: 'opened', id: CAST_RECEIVER, remotes })

@@ -122,6 +122,40 @@ async function besideChromecast(browser: Browser, page: Page, baseURL: string) {
   return { room, tv, refused, namespace }
 }
 
+async function offerSubtitles(tv: Page) {
+  await tv.route('**/api/tv/legendas', (route) =>
+    route.fulfill({
+      json: {
+        subtitles: [
+          {
+            id: 'a',
+            url: '/api/legendas/a.vtt',
+            language: 'pt-BR',
+            match: 'hash',
+          },
+          {
+            id: 'b',
+            url: '/api/legendas/b.vtt',
+            language: 'en',
+            match: 'imdb',
+          },
+        ],
+      },
+    }),
+  )
+  await tv.route('**/api/legendas/a.vtt', (route) =>
+    route.fulfill({
+      contentType: 'text/vtt',
+      body: 'WEBVTT\n\n00:00.000 --> 00:59.000\nO farol apagou.\n',
+    }),
+  )
+  await tv.route('**/api/legendas/b.vtt', (route) =>
+    route.fulfill({ status: 404 }),
+  )
+}
+
+test.use({ hasTouch: true })
+
 test("the site's player sends its film to Finder's receiver on a Chromecast, from the same point, and stays as its remote", async ({
   page,
   browser,
@@ -135,26 +169,7 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
   )
   try {
     await keepPositionsInPage(page)
-    await tv.route('**/api/tv/legendas', (route) =>
-      route.fulfill({
-        json: {
-          subtitles: [
-            {
-              id: 'a',
-              url: '/api/legendas/a.vtt',
-              language: 'pt-BR',
-              match: 'hash',
-            },
-          ],
-        },
-      }),
-    )
-    await tv.route('**/api/legendas/a.vtt', (route) =>
-      route.fulfill({
-        contentType: 'text/vtt',
-        body: 'WEBVTT\n\n00:00.000 --> 00:59.000\nO farol apagou.\n',
-      }),
-    )
+    await offerSubtitles(tv)
     const here = await startFilm(page, await filmPage(page))
     await here.evaluate((v: HTMLVideoElement) => {
       v.currentTime = 20
@@ -183,8 +198,31 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
     await page.getByRole('button', { name: 'Pausar' }).click()
     await expect.poll(async () => (await now()).paused).toBe(true)
     await expect(tv.getByText('Pausado')).toBeVisible()
-    await snap(page, info, 'cast-remote')
+    await snapSizes(page, info, 'cast-remote')
     await snap(tv, info, 'cast-receiver-paused')
+    const paused = await now()
+    const captions = page.getByRole('button', { name: 'Legenda', exact: true })
+    const sheet = page.getByRole('dialog', { name: 'Legenda' })
+    const off = sheet.getByRole('button', { name: 'Desligada' })
+    const portuguese = sheet.getByRole('button', { name: /Português/ })
+    await captions.press('Enter')
+    await expect(portuguese).toHaveAttribute('aria-pressed', 'true')
+    await snap(page, info, 'cast-subtitles-1280', sheet)
+    await off.press('Enter')
+    await expect(tv.locator('.cues span')).toBeEmpty()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await captions.tap()
+    await expect(off).toHaveAttribute('aria-pressed', 'true')
+    await snap(page, info, 'cast-subtitles-390', sheet)
+    await portuguese.tap()
+    await expect(tv.locator('.cues span')).toHaveText('O farol apagou.')
+    await captions.tap()
+    await sheet.getByRole('button', { name: 'Inglês' }).tap()
+    await expect(
+      page.getByText('Não foi possível carregar a legenda.'),
+    ).toBeVisible()
+    await expect(tv.locator('.cues span')).toHaveText('O farol apagou.')
+    expect(await now()).toEqual(paused)
     await page.getByRole('button', { name: 'Reproduzir' }).click()
     await expect.poll(async () => (await now()).paused).toBe(false)
 
@@ -224,6 +262,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
   const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
   const address = '/transmitir?titulo=tt9000101&ponto=20'
   try {
+    await offerSubtitles(tv)
     // Signed out: the login comes back to the title, and to its point.
     await page.goto(address)
     await expect(page).toHaveURL(
@@ -242,6 +281,9 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       .toBeGreaterThan(19)
     await page.getByRole('button', { name: 'Pausar' }).click()
     await expect(tv.getByText('Pausado')).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Legenda', exact: true }),
+    ).toBeVisible()
     await snapSizes(page, info, 'cast-page-remote')
     // From now on the server knows the point.
     await expect(page).toHaveURL('/transmitir?titulo=tt9000101')
