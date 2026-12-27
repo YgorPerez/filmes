@@ -28,6 +28,7 @@ import {
   loginAsBruno,
   reactHydrated,
   snap,
+  snapSizes,
   test,
 } from './support'
 
@@ -904,17 +905,6 @@ test('an episode comes from the TV into its place in the series page (#3767)', a
   await expect(video).toBeInViewport()
   await snap(page, info, 'ver-aqui-episodio')
 })
-
-/** Phone and desktop, as the page draws them. */
-async function snapSizes(page: Page, info: TestInfo, name: string) {
-  for (const [width, height] of [
-    [390, 844],
-    [1280, 800],
-  ] as const) {
-    await page.setViewportSize({ width, height })
-    await snap(page, info, `${name}-${width}`)
-  }
-}
 
 test('a film goes to the TV from its page, which plays nothing here (#4023)', async ({
   page,

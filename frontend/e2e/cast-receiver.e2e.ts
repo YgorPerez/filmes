@@ -6,7 +6,14 @@
 import type { Browser, Page } from '@playwright/test'
 import { filmPage, openOptions, startFilm } from './playback-steps'
 import { keepPositionsInPage } from './playback-support'
-import { expect, googleLogin, loginAsBruno, snap, test } from './support'
+import {
+  expect,
+  googleLogin,
+  loginAsBruno,
+  snap,
+  snapSizes,
+  test,
+} from './support'
 
 test.skip(
   ({ isMobile }) => Boolean(isMobile),
@@ -227,7 +234,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
 
     const cast = page.getByRole('button', { name: 'Transmitir' })
     await expect(cast).toBeEnabled()
-    await snap(page, info, 'cast-page')
+    await snapSizes(page, info, 'cast-page')
     await cast.click()
     const video = tv.locator('video')
     await expect
@@ -235,7 +242,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       .toBeGreaterThan(19)
     await page.getByRole('button', { name: 'Pausar' }).click()
     await expect(tv.getByText('Pausado')).toBeVisible()
-    await snap(page, info, 'cast-page-remote')
+    await snapSizes(page, info, 'cast-page-remote')
     // From now on the server knows the point.
     await expect(page).toHaveURL('/transmitir?titulo=tt9000101')
 
@@ -243,7 +250,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await tell(page, 'castLost')
     await expect(page.getByText('A transmissão terminou.')).toBeVisible()
     await expect(cast).toBeEnabled()
-    await snap(page, info, 'cast-page-ended')
+    await snapSizes(page, info, 'cast-page-ended')
     expect(refused).toEqual([])
   } finally {
     await room.close()
