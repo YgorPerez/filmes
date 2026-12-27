@@ -36,35 +36,7 @@ function silentConverter() {
   })
 }
 
-async function baseline(silent = false, alternative = 'direct') {
-  const resolving: AbortSignal[] = []
-  const probes: HTMLMediaElement[] = []
-  const pieces: AbortSignal[] = []
-  const writes: unknown[] = []
-  if (silent) {
-    silentConverter()
-    vi.spyOn(HTMLMediaElement.prototype, 'src', 'set').mockImplementation(
-      function (this: HTMLMediaElement, value: string) {
-        this.setAttribute('src', value)
-      },
-    )
-    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (
-      this: HTMLMediaElement,
-    ) {
-      if (!this.getAttribute('src')) return
-      probes.push(this)
-      if (alternative === 'stalled') return
-      if (alternative === 'failed') {
-        this.dispatchEvent(new Event('error'))
-        return
-      }
-      Object.defineProperty(this, 'videoWidth', { value: 1280 })
-      setTimeout(() => this.dispatchEvent(new Event('loadedmetadata')), 30)
-      setTimeout(() => this.dispatchEvent(new Event('canplay')), 60)
-    })
-  }
-  const cast = fakeCast()
-  const { context, on } = fakeReceiver(cast)
+function controlledVideo() {
   const video = document.createElement('video')
   let paused = true
   let position = 0
@@ -106,8 +78,35 @@ async function baseline(silent = false, alternative = 'direct') {
     await wait(10)
     video.dispatchEvent(new Event('playing'))
   }
+  const frame = (mediaTime: number) =>
+    present?.(performance.now(), { mediaTime } as VideoFrameCallbackMetadata)
+  return { video, frame }
+}
+
+function listedCopies(alternative: string) {
+  return [1, 2].map((next) => ({
+    next,
+    resolution: next === 2 && alternative === 'lower' ? 720 : 1080,
+    ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
+    fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
+    codec: 'H.264',
+    audio:
+      alternative === 'direct'
+        ? undefined
+        : [next === 2 && alternative === 'foreign' ? 'fr' : 'en'],
+    camera: (next === 2 && alternative === 'camera') || undefined,
+    release: 'Private.AAC',
+  }))
+}
+
+function receiverRequests(
+  silent: boolean,
+  alternative: string,
+  resolving: AbortSignal[],
+  writes: unknown[],
+): typeof fetch {
   let copies = 0
-  const request: typeof fetch = async (url, options) => {
+  return async (url, options) => {
     switch (url) {
       case '/api/tv/receber':
         return Response.json({
@@ -147,39 +146,18 @@ async function baseline(silent = false, alternative = 'direct') {
           url: 'https://private.example/direct.mp4',
           next: copies,
           ...(silent && copies === 1 && { download: 'private', remux: true }),
-          sourceDetails: [1, 2].map((next) => ({
-            next,
-            resolution: next === 2 && alternative === 'lower' ? 720 : 1080,
-            ambiguousAudio:
-              (next === 2 && alternative === 'ambiguous') || undefined,
-            fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
-            codec: 'H.264',
-            audio:
-              alternative === 'direct'
-                ? undefined
-                : [next === 2 && alternative === 'foreign' ? 'fr' : 'en'],
-            camera: (next === 2 && alternative === 'camera') || undefined,
-            release: 'Private.AAC',
-          })),
+          sourceDetails: listedCopies(alternative),
         })
       default:
         return Response.json({ subtitles: [] })
     }
   }
-  const timing = receiverTiming(
-    video,
-    document.createElement('span'),
-    request,
-    () => performance.now() + 50_000,
-  )
-  castTv({
-    context,
-    film: async () => convertedFilm,
-    player: timing.player,
-    request: timing.request,
-    show: { casting: () => undefined, stage: () => undefined },
-    dress: () => undefined,
-  })
+}
+
+async function connectSender(
+  cast: ReturnType<typeof fakeCast>,
+  pieces: AbortSignal[],
+) {
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (url === '/api/tv/transmissao') return Response.json({ code: 'private' })
     pieces.push(options.signal!)
@@ -212,8 +190,54 @@ async function baseline(silent = false, alternative = 'direct') {
   link.control(link.state().tvs![0]!.id)
   link.send({ type: 'title', film: 'tt9000101' })
   await advance(0)
-  const frame = (mediaTime: number) =>
-    present?.(performance.now(), { mediaTime } as VideoFrameCallbackMetadata)
+  return { connectionMs, link }
+}
+
+async function baseline(silent = false, alternative = 'direct') {
+  const resolving: AbortSignal[] = []
+  const probes: HTMLMediaElement[] = []
+  const pieces: AbortSignal[] = []
+  const writes: unknown[] = []
+  if (silent) {
+    silentConverter()
+    vi.spyOn(HTMLMediaElement.prototype, 'src', 'set').mockImplementation(
+      function (this: HTMLMediaElement, value: string) {
+        this.setAttribute('src', value)
+      },
+    )
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      if (!this.getAttribute('src')) return
+      probes.push(this)
+      if (alternative === 'stalled') return
+      if (alternative === 'failed') {
+        this.dispatchEvent(new Event('error'))
+        return
+      }
+      Object.defineProperty(this, 'videoWidth', { value: 1280 })
+      setTimeout(() => this.dispatchEvent(new Event('loadedmetadata')), 30)
+      setTimeout(() => this.dispatchEvent(new Event('canplay')), 60)
+    })
+  }
+  const cast = fakeCast()
+  const { context, on } = fakeReceiver(cast)
+  const { video, frame } = controlledVideo()
+  const timing = receiverTiming(
+    video,
+    document.createElement('span'),
+    receiverRequests(silent, alternative, resolving, writes),
+    () => performance.now() + 50_000,
+  )
+  castTv({
+    context,
+    film: async () => convertedFilm,
+    player: timing.player,
+    request: timing.request,
+    show: { casting: () => undefined, stage: () => undefined },
+    dress: () => undefined,
+  })
+  const { connectionMs, link } = await connectSender(cast, pieces)
   return {
     resolving,
     probes,
