@@ -1,8 +1,13 @@
-import { Effect, Redacted } from 'effect'
+import { Effect, Redacted, Semaphore } from 'effect'
 import { Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { failureKind, field, getJson, Transport } from './Source.ts'
 import { SourceCache } from './SourceCache.ts'
+
+// Simkl permits ten GETs per second. Space live requests across pages,
+// including retries. Reading a recording or a cached entry never waits.
+const simklGate = Semaphore.makeUnsafe(1)
+
 // Only the public metadata, never a user's ratings or list.
 export const publicAnime = Effect.fnUntraced(function* (
   site: 'mal' | 'simkl',
@@ -22,7 +27,14 @@ export const publicAnime = Effect.fnUntraced(function* (
       ? getJson('https://api.myanimelist.net/v2/anime/' + id + '?fields=mean', {
           'X-MAL-CLIENT-ID': token,
         })
-      : getJson('https://api.simkl.com/anime/' + id, { 'simkl-api-key': token })
+      : simklGate.withPermits(1)(
+          Effect.andThen(
+            Effect.sleep(110),
+            getJson('https://api.simkl.com/anime/' + id, {
+              'simkl-api-key': token,
+            }),
+          ),
+        )
   const response = yield* (yield* Transport)
     .answer({ id: site, folder: 'anime', notFound: null }, key, live)
     .pipe(

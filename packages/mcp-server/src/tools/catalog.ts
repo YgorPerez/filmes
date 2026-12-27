@@ -14,6 +14,7 @@ import {
   type BrowseRequest,
   contentNotes,
   filmDetails,
+  filmPage,
   searchCatalog,
   type Attribution,
   type FilmDetails,
@@ -41,6 +42,7 @@ import {
   asRequestOwner,
   defineTool,
   personName,
+  requestOwner,
   imdbId,
 } from '../tool.ts'
 
@@ -632,4 +634,24 @@ export const searchTagsTool = defineTool({
   }),
   run: ({ query, limit }) =>
     searchTags({ query, ...(limit === undefined ? {} : { limit }) }),
+})
+
+export const watchOrderTool = defineTool({
+  name: 'watch_order',
+  annotations: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
+  session: true,
+  description:
+    'A ordem para assistir a um anime, pelo ID do IMDb. Em watchOrder, role distingue história principal (main), paralela (side) e resumo (recap). ' +
+    'seen indica o que a Pessoa já viu e next marca o próximo da história principal. Inclua o link simkl de cada título que o trouxer. Sem ordem conhecida, a lista vem vazia.',
+  input: z.object({ id: imdbId }),
+  run: ({ id }) =>
+    Effect.gen(function* () {
+      const viewer = (yield* requestOwner).slug
+      const page = yield* filmPage({ id, viewer })
+      return { watchOrder: page.watchOrder ?? [] }
+    }),
 })

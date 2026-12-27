@@ -1,0 +1,8 @@
+{
+  "ids": { "simkl": 933500, "slug": "kimetsu-no-yaiba" },
+  "relations": [
+    { "relation_type": "sequel", "ids": { "simkl": 1738291 } },
+    { "relation_type": "summary", "ids": { "simkl": 1043309 } },
+    { "relation_type": "side story", "ids": { "simkl": 11019 } }
+  ]
+}
