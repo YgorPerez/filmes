@@ -29,6 +29,31 @@ const CinemaCheckout = lazy(() => import('./cinema-checkout'))
 const fold = (text: string) =>
   text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
+function CheckSeats({
+  item,
+  inventory,
+}: {
+  item: Showtime
+  inventory: Inventory
+}) {
+  const [pending, setPending] = useState(false)
+  async function check() {
+    setPending(true)
+    await inventory.check(showtimeKey(item)).finally(() => setPending(false))
+  }
+  return (
+    <div className="flex flex-wrap gap-2">
+      {item.canCheckSeats && (
+        <Button variant="secondary" onClick={check} disabled={pending}>
+          {pending ? 'Verificando assentos' : 'Verificar assentos'} ·{' '}
+          {item.time}
+        </Button>
+      )}
+      <ShowtimeLink showtime={item} />
+    </div>
+  )
+}
+
 function ShowtimeLink({ showtime }: { showtime: Showtime }) {
   const { checkout, cinema, time, room, day } = showtime
   return (
@@ -127,7 +152,7 @@ function RoomTimes({
       ) : (
         <div className="flex flex-wrap gap-2">
           {times.map((item) => (
-            <ShowtimeLink key={item.id} showtime={item} />
+            <CheckSeats key={item.id} item={item} inventory={inventory} />
           ))}
         </div>
       )}

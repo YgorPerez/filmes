@@ -4,9 +4,11 @@ export type Cinema = {
   url: string
 }
 
-// Only complete maps. Rows run from the screen back, columns have a
+// Rows run from the screen back, columns have a
 // common pitch and origin, nulls preserve every aisle and gap.
 export type SeatMap = {
+  // Some symbols could not be verified. A missing block is inconclusive.
+  incomplete?: boolean
   checkedAt: string
   screenCenter: number
   screenWidth: number
@@ -26,6 +28,7 @@ export type Showtime = {
   time: string
   room: string
   // Absent if maps are unsupported, null if a recheck failed.
+  canCheckSeats?: boolean
   seatMap?: SeatMap | null
   features: string[]
   price: number | null

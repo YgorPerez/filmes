@@ -8,6 +8,7 @@ import type {
 } from '@filmes/finder/cinema-schedules'
 import { visitorCache } from './open-page'
 import { object } from './is-object'
+import { cinemark } from './cinemark'
 import { appEngine } from './engine'
 
 // Both malls publish showtimes without a ticketing API account (#4392).
@@ -211,6 +212,7 @@ function guarulhosFilm(listings: string, day: string, title: string) {
       showtimes.push({
         id,
         cinema: guarulhos,
+        canCheckSeats: Boolean(cinemark),
         title,
         originalTitle: null,
         day,
@@ -362,8 +364,7 @@ export async function cinemaSchedules() {
     readSchedule(mooca, today.output, moocaSchedule),
     readSchedule(guarulhos, today.output, guarulhosSchedule),
   ])
-  // Neither mall offers a verified read-only chart (#4392). Only an offline
-  // replay can supply a normalized map. Never read inventory from a listing.
+  // Only offline replays can supply maps on page load.
   const replay = offline && process.env.E2E_CINEMA_MAPS
   if (!replay) return schedules
   const maps = recordedMaps(replay)
@@ -376,9 +377,40 @@ export async function cinemaSchedules() {
   }))
 }
 
-// Separate from the cached schedule and the search snapshot. Neither pilot
-// currently publishes a verified read-only seat map (#4392).
-export function freshSeatMap(id: string) {
+// Always re-resolve from the public listings. A caller cannot supply a URL
+// or the expected details against which the page is verified.
+export async function freshSeatMap(id: string): Promise<SeatMap | null> {
   const replay = offline && process.env.E2E_CINEMA_REFRESH
-  return replay ? (recordedMaps(replay).get(id) ?? null) : null
+  if (replay) return recordedMaps(replay).get(id) ?? null
+  if (!cinemark || !id.startsWith('guarulhos:') || id.length > 64) return null
+  try {
+    const matches = (await cinemaSchedules())
+      .flatMap((s) => s.showtimes)
+      .filter((s) => showtimeKey(s) === id)
+    const [item] = matches
+    if (
+      matches.length !== 1 ||
+      !item?.canCheckSeats ||
+      partner.exec(item.checkout ?? '')?.[1] !== item.id
+    )
+      throw new ListingFailure('unconfirmed showtime')
+    const today = await appEngine().run(requestToday)
+    if (today.exitCode !== 0) throw new ListingFailure('date unavailable')
+    const { title, day, time, room, features } = item
+    const map = await cinemark({
+      cinema: item.cinema.id,
+      id: item.id,
+      title,
+      day,
+      time,
+      room,
+      features,
+      today: today.output,
+    })
+    if (!validSeatMap(map)) throw new ListingFailure('unverified map')
+    return map
+  } catch (error) {
+    report(error)
+    return null
+  }
 }
