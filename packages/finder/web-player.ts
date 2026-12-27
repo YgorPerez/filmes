@@ -3225,16 +3225,17 @@ function useSource(
     avoid?: string,
     /** A quality she picked, and the one she had picked before it: takes the
      * place of the search under way. */
-    anew?: { before?: number },
+    newQuality?: { before?: number },
   ) {
     if (mediaFailed && changing) {
+      if (!stopped.current) mediaFailure(trigger)
       stopped.current = trigger
       return
     }
     if (
       (pending &&
         !avoid &&
-        !anew &&
+        !newQuality &&
         !(manual && (selectedSource || changing))) ||
       (mediaFailed && failure?.mediaFailed)
     )
@@ -3265,25 +3266,28 @@ function useSource(
       setTorrents((now) =>
         manual && now ? { failure: now.failure, chosen: from + 1 } : undefined,
       )
-    if (mediaFailed) mediaFailure(trigger)
+    // One that broke during a pick was told as it broke.
+    if (mediaFailed && !stopped.current) mediaFailure(trigger)
     /** The film that goes on until the file she picked is ready. */
-    const over =
-      source && (manual || anew) && !mediaFailed && !failure?.mediaFailed
+    const filmInPlay =
+      source && (manual || newQuality) && !mediaFailed && !failure?.mediaFailed
         ? source
         : undefined
     const pick =
-      over && pickOver(over, from + 1, { manual, language: requestedAudio })
+      filmInPlay &&
+      pickOver(filmInPlay, from + 1, { manual, language: requestedAudio })
     setPicked(
       pick && {
         pick,
         told: pickTold(pick, 'asked'),
-        before: (anew ?? changing ?? { before: exact.current?.height }).before,
+        before: (newQuality ?? changing ?? { before: exact.current?.height })
+          .before,
       },
     )
     /** What the loading screen says of the search: nothing covers a film that
      * goes on. Voz has a line of its own for it. */
-    const says = (step: () => string) => {
-      if (!over || manual) setRecovering(step())
+    const showStep = (step: () => string) => {
+      if (!filmInPlay || manual) setRecovering(step())
     }
     const version = ++revision.current
     if (!mediaFailed) {
@@ -3357,7 +3361,7 @@ function useSource(
       remaining: mediaFailed ? source?.remaining : undefined,
       signal: work.signal,
       links: manual ? [] : links.current,
-      progress: () => says(lookingNote),
+      progress: () => showStep(lookingNote),
       exclude: (id: string, reason: string) => {
         gone.add(id)
         if (reason === 'preparing') preparing.current.add(id)
@@ -3562,7 +3566,7 @@ function useSource(
         )
       if (!missed) return found
       preferredRefreshed.current = true
-      says(() => 'Atualizando fontes para áudio em ' + languageName(wanted))
+      showStep(() => 'Atualizando fontes para áudio em ' + languageName(wanted))
       const inLanguage = { ...recovery, requestedAudio: wanted }
       try {
         const fresh = await engine.refresh(cap, {
@@ -3895,7 +3899,7 @@ function useSource(
         try {
           const candidate = prepared ?? (await resolve(number - 1, id))
           work.signal.throwIfAborted()
-          if (over && manual) await preview(candidate)
+          if (filmInPlay && manual) await preview(candidate)
           work.signal.throwIfAborted()
           if (requestedAudio)
             setAudioResults((results) => ({ ...results, [number]: 'playable' }))
@@ -3951,6 +3955,9 @@ function useSource(
           work.signal.throwIfAborted()
           drop()
           if (!(error instanceof PreviewFailure) || !found.fileId) throw error
+          // An incompatible one was told by its link's test.
+          if (error.result !== 'incompatible')
+            tell('preview_' + error.result, {}, found.next)
           recovery.exclude(found.fileId, error.result)
           recovery.failedFiles.push(found.fileId)
         }
@@ -3958,7 +3965,8 @@ function useSource(
     }
     let chosen: Source
     try {
-      const found = over && !manual ? await findBeside(over) : await find()
+      const found =
+        filmInPlay && !manual ? await findBeside(filmInPlay) : await find()
       if (version !== revision.current) return
       if (!found) {
         setPending(false)
@@ -4081,9 +4089,12 @@ function useSource(
     stalled.current = 0
     setLooking(undefined)
     for (const file of chosen.rejectedFiles ?? []) failedFiles.current.add(file)
-    if (over) {
+    if (filmInPlay) {
       // Another file would take the question to the TV away with the player.
+      const letGo = () => setReplacement(undefined)
+      work.signal.addEventListener('abort', letGo, { once: true })
       await film.stays()
+      work.signal.removeEventListener('abort', letGo)
       if (version !== revision.current) return
       setReplacement(undefined)
       show(chosen, false, requestedAudio)
@@ -4126,8 +4137,8 @@ function useSource(
   }, [again])
   const goOn = useEffectEvent(() => {
     const trigger = stopped.current
-    stopped.current = undefined
     if (source && trigger) void play(source.next, true, trigger)
+    stopped.current = undefined
   })
   useEffect(() => {
     if (!pending) goOn()

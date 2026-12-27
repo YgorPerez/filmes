@@ -53,7 +53,7 @@ const ChangingMark = () => (
   <span
     aria-hidden="true"
     data-changing
-    className="absolute top-0.5 right-0 size-3 animate-spin rounded-full border-2 border-fg/30 border-t-fg"
+    className="absolute top-0.5 right-0 size-3 animate-spin rounded-full motion-reduce:animate-none border-2 border-fg/30 border-t-fg"
   />
 )
 

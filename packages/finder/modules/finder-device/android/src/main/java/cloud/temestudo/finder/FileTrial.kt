@@ -23,10 +23,13 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
  * reads through [video] the disk keeps, and the player that takes over begins from there.
  */
 internal class FileTrial(
-    context: Context, url: String, video: DataSource.Factory?, at: Long, private val done: (Result<Tracks>) -> Unit
+    context: Context, url: String, video: DataSource.Factory?, at: Long,
+    /** Told why the disk keeps nothing of it: it opens all the same. */
+    uncached: (Throwable) -> Unit,
+    private val done: (Result<Tracks>) -> Unit
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private val file = video ?: runCatching { VideoCache.factory(context, url) }.getOrNull()
+    private val file = video ?: runCatching { VideoCache.factory(context, url) }.onFailure(uncached).getOrNull()
     private val player: ExoPlayer = ExoPlayer.Builder(context) { _, _, _, _, _ ->
         arrayOf<Renderer>(Waiting(C.TRACK_TYPE_VIDEO), Waiting(C.TRACK_TYPE_AUDIO))
     }.setLoadControl(DefaultLoadControl.Builder()

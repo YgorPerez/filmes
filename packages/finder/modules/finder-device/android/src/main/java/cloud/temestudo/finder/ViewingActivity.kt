@@ -324,13 +324,15 @@ open class ViewingActivity : Activity() {
         // The play this reading belongs to: another may be on when it fails.
         val trace = trace
         val wifi = WifiCheck(this)
-        // A file she picked gets ready beside the film, and goes before this one too (#3915).
-        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, { picking == null && wifi.now() },
+        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, { mayRead(wifi) },
             send = { requests.subtitles(device, it) },
             failed = { trace.note("embedded_text", it.kind(), "status" to it.status()) })
         reading = source to read
         read.start(playback)
     }
+
+    /** A file she picked gets ready beside the film, and goes before the text of the one in play (#3915). */
+    internal open fun mayRead(wifi: WifiCheck) = picking == null && wifi.now()
 
     private fun stopReading() {
         val (_, read) = reading ?: return
@@ -1193,8 +1195,7 @@ open class ViewingActivity : Activity() {
         operation = "language"
         resetAttempts()
         if (controls.prepared != null) chose()
-        val asked = PickedFile(language = code)
-        if (under == null) startPick(PickKind.VOICE, asked) else startPick(PickKind.VOICE, asked, under.before, under.last)
+        startPick(PickKind.VOICE, PickedFile(language = code))
         outcomes.search()
         resolve(titleId, 0)
     }
@@ -1387,11 +1388,12 @@ open class ViewingActivity : Activity() {
         if (notice != null && !stays) main.postDelayed(pickOld, PickNotice.SAID_MS)
     }
 
-    /** [asked] is on its way, and takes the place of any other pick. With no film in play the loading screen says it. */
-    private fun startPick(kind: PickKind, asked: PickedFile, before: Int? = exact?.height,
-                          last: FinderStore.LastFile? = store.lastFile(chooser, playedTitle(titleId))) {
+    /** [asked] is on its way, and takes the place of any other pick, with what that one goes back to. [before] is the
+     * quality she had picked until now. With no film in play the loading screen says it. */
+    private fun startPick(kind: PickKind, asked: PickedFile, before: Int? = exact?.height) {
         val film = prepared?.takeIf { controls.prepared != null } ?: return dropPick()
-        picking?.let {
+        val under = picking
+        under?.let {
             // The answer to the pick before this one would hold the next request.
             ++resolution
             cancelOpening()
@@ -1400,7 +1402,8 @@ open class ViewingActivity : Activity() {
         // It is her choice now, and no longer on trial (#3251).
         moved = null
         val playing = PickedFile(keptQuality() ?: playingHeight(), heard(film), active.takeIf { it > 0 && !film.local })
-        val now = Picking(PlayerPick(kind, asked, playing), before, last, onPhone = fromPhone)
+        val now = Picking(PlayerPick(kind, asked, playing), if (under == null) before else under.before,
+            if (under == null) store.lastFile(chooser, playedTitle(titleId)) else under.last, onPhone = fromPhone)
         picking = now
         showQuality()
         tellPick(now, pickTold(now.pick, PickStage.ASKED).notice, stays = true)
@@ -1500,7 +1503,8 @@ open class ViewingActivity : Activity() {
         if (same || quality && !takesOver(asked, playingResolution(source.data, source.next), now.pick.playing.quality))
             return failPick("no_source")
         val at = controls.prepared?.currentPosition?.toLong() ?: 0
-        now.trial = FileTrial(this, source.url, source.video, at) { opened ->
+        now.trial = FileTrial(this, source.url, source.video, at,
+            uncached = { trace.note("read_ahead", it.kind(), "status" to it.status()) }) { opened ->
             if (ended || replacing || picking !== now) return@FileTrial
             now.trial = null
             val voice = now.pick.asked.language.takeIf { now.pick.kind == PickKind.VOICE }
@@ -1548,7 +1552,8 @@ open class ViewingActivity : Activity() {
         load(id, source, prepared)
     }
 
-    /** The film in play broke with a pick under way: what she asked for still may open, and is waited for. */
+    /** The film in play broke with a pick under way: what she asked for still may open, and is waited for. When it was
+     * coming back from a file that did not play, nothing is on its way yet: the search goes on now. */
     private fun loseFilm(source: Source) {
         if (source.direct == null) rememberFailure(source.data)
         leftByItself(played = true)
@@ -1560,6 +1565,9 @@ open class ViewingActivity : Activity() {
         picking?.let { tellPick(it, null) }
         loading.search(change.note)
         cancelAction()
+        val back = picking?.back ?: return
+        picking?.back = null
+        back()
     }
 
     /** The picture of her pick is on the screen: what the notice says of it. */
@@ -1605,8 +1613,10 @@ open class ViewingActivity : Activity() {
             if (height == null) under.before == null && !film.manual else (keptQuality() ?: playingHeight()) == height
         if (!stays) {
             if (under?.pick?.kind == PickKind.QUALITY && under.pick.asked.quality == height) return
-            // The one already marked, in play. After a source of her own, Automática chooses again.
-            if (under == null && height == exact?.height && (if (height == null) film?.manual != true else source != null)) return
+            // The one already marked, in play or, if Automática, being looked for. After a source of her own, or with
+            // nothing on its way, Automática chooses again.
+            val here = if (height != null) source != null else if (film != null) !film.manual else loading.isShown
+            if (under == null && height == exact?.height && here) return
         }
         undoVoice()
         store.qualities.keep(session.getString("household"), chooser, titleId, height)
@@ -1624,10 +1634,8 @@ open class ViewingActivity : Activity() {
         showQuality()
         val wanted = language.preferred.takeUnless { foreign }
         if (source != null && (wanted == null || !source.lacks(wanted))) return keepPlaying(source)
-        val title = playedTitle(titleId)
-        startPick(PickKind.QUALITY, PickedFile(height), before = if (under == null) before else under.before,
-            last = if (under == null) store.lastFile(chooser, title) else under.last)
-        store.forgetLastFile(chooser, title)
+        startPick(PickKind.QUALITY, PickedFile(height), before)
+        store.forgetLastFile(chooser, playedTitle(titleId))
         if (controls.prepared == null) recovering = false
         resetAttempts()
         chose()
@@ -1674,13 +1682,10 @@ open class ViewingActivity : Activity() {
     /** Her tap on a source, here or on her phone. */
     private fun pickSource(number: Int) {
         if (number == active && controls.prepared != null) return cancelPick()
-        val under = picking
         undoVoice()
         chose()
         val detail = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).find { it.next == number }
-        val asked = PickedFile(detail?.resolution, source = number, label = detail?.let(::sourceLabel))
-        if (under == null) startPick(PickKind.SOURCE, asked)
-        else startPick(PickKind.SOURCE, asked, under.before, under.last)
+        startPick(PickKind.SOURCE, PickedFile(detail?.resolution, source = number, label = detail?.let(::sourceLabel)))
         // The list changed under the panel.
         if (number !in choices && picking != null) return failPick("no_source")
         resolve(titleId, number - 1, manual = true)
@@ -2303,6 +2308,9 @@ open class ViewingActivity : Activity() {
             cancelOpening()
             stages.left()
             recovering = false
+            // Nothing looks for the file she picked any more: she may ask for the same again.
+            undoVoice()
+            dropPick()
             stopSource()
             loading.done()
             chooseSource()

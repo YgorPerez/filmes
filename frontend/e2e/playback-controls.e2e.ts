@@ -241,6 +241,15 @@ test('a quality answers at once, and the film goes on until its file is ready (#
     name: 'Qualidade: 720p, mudando',
   })
   await expect(changing).toBeVisible()
+  // The loading mark stands still for who asked for less motion.
+  const turning = () =>
+    changing
+      .locator('[data-changing]')
+      .evaluate((mark) => mark.getAnimations().length)
+  expect(await turning()).toBe(1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await turning()).toBe(0)
+  await page.emulateMedia({ reducedMotion: null })
   const notice = frame
     .getByRole('status')
     .filter({ hasText: 'Mudando para 720p…' })

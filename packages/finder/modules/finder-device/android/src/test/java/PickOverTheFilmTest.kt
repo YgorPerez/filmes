@@ -40,7 +40,12 @@ class PickOverTheFilmTest {
     private val english = File(5, 720, "en")
     private val files = listOf(best, better, playing, lower, english)
 
-    private fun source(file: File) = JSONObject().put("url", file.url).put("next", file.n).put("fileId", file.id)
+    /** What the server asks this device to read of each file. */
+    private var needs = emptyList<String>()
+
+    private fun source(file: File) = JSONObject().put("subtitleNeeds", JSONArray(needs))
+        .put("subtitleFile", JSONObject("""{"query":{"hash":"8e245d9679d31e12","size":1812,"language":"pt-BR"},"delay":0}"""))
+        .put("url", file.url).put("next", file.n).put("fileId", file.id)
         .put("audio", JSONArray().put(file.audio)).put("sources", JSONArray(files.map { it.n }))
         .put("sourceDetails", JSONArray(files.map {
             JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", JSONArray().put(it.audio))
@@ -49,7 +54,8 @@ class PickOverTheFilmTest {
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     /** The film is in 720p, in German, 17 s in. */
-    private fun watching(tv: Boolean = false, player: Class<out LanguageOrderTest.Viewing> = LanguageOrderTest.Viewing::class.java): LanguageOrderTest.Viewing {
+    private fun watching(tv: Boolean = false, player: Class<out LanguageOrderTest.Viewing> = LanguageOrderTest.Viewing::class.java,
+                         opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
@@ -57,6 +63,7 @@ class PickOverTheFilmTest {
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
         viewing.finds(playing)
+        opened(viewing)
         ready()
         film = PlayerEvents.listener
         viewing.player().seekTo(17_000)
@@ -414,6 +421,90 @@ class PickOverTheFilmTest {
         viewing.finds(english)
         ready()
         assertEquals(english.url, viewing.player().url)
+    }
+
+    /** The player says it waits for bytes for as long as [run] lasts. */
+    private fun starved(run: () -> Unit) {
+        PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+        try {
+            run()
+        } finally {
+            PlayerEvents.held = null
+        }
+    }
+
+    @Test fun aFilmThatComesBackAndStallsLetsTheSearchGoOn() {
+        val viewing = watching()
+        viewing.player().playWhenReady = true
+        viewing.quality("4K")
+        viewing.finds(best)
+        ready()
+        PlayerEvents.listener.breaks()
+        assertEquals(playing.url, viewing.player().url)
+        viewing.player().playWhenReady = true
+        val asked = viewing.asked.size
+        starved { repeat(2) { idle(41_000) } }
+        assertEquals(asked + 1, viewing.asked.size)
+        val failed = viewing.asked.last().getJSONArray("failedFiles").toString()
+        assertTrue(failed, best.id in failed && playing.id in failed)
+        viewing.finds(better)
+        ready()
+        assertEquals(better.url, viewing.player().url)
+    }
+
+    @Test fun afterEscolherFonteTheSameQualityIsAskedForAgain() = askedAgain("1080p")
+
+    @Test fun afterEscolherFonteAutomaticaIsAskedForAgain() {
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 720)
+        askedAgain("Automática")
+    }
+
+    private fun askedAgain(label: String) {
+        val viewing = watching()
+        viewing.player().playWhenReady = true
+        viewing.quality(label)
+        fun choose(it: View) = it is Button && it.isShown && it.text.toString() == "Escolher fonte"
+        starved {
+            // The film is tried again as it stalls, and the button is there until that one plays.
+            repeat(100) { if (viewing.buttons().none(::choose)) idle(500) }
+            viewing.tap(::choose)
+        }
+        val asked = viewing.asked.size
+        viewing.tap { it.contentDescription == "Voltar ao menu" }
+        viewing.tap { it.tag == "menu:Qualidade" }
+        viewing.tap { it is Button && (it.tag as? String)?.startsWith("quality:") == true && it.text.lines().first().removePrefix("✓  ") == label }
+        assertEquals(asked + 1, viewing.asked.size)
+        viewing.finds(better)
+        ready()
+        assertEquals(better.url, viewing.player().url)
+    }
+
+    /** Reads the text of the file in play on a thread of its own, and tells each time it asked whether it may. */
+    class Reading : LanguageOrderTest.Viewing() {
+        var apart = false
+        override val torrentWorker = java.util.concurrent.Executor { if (apart) kotlin.concurrent.thread(block = it::run) else it.run() }
+        val answers = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        override fun mayRead(wifi: WifiCheck) = super.mayRead(wifi).also(answers::add)
+        fun next() = answers.poll(10, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    @Test fun theTextOfTheFilmIsNotReadWhileThePickedFileGetsReady() {
+        val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            .also { shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI) })
+        needs = listOf("embedded")
+        val viewing = watching(player = Reading::class.java) { (it as Reading).apart = true } as Reading
+        viewing.quality("1080p")
+        PlayerEvents.held = PlayerEvents.Held(0, loading = false)
+        try {
+            openedPlayback!!.loading = false
+            repeat(3) { assertEquals(false, viewing.next()) }
+            viewing.answers(nothing)
+            assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
+            assertTrue(generateSequence(viewing::next).first { it })
+        } finally {
+            PlayerEvents.held = null
+        }
     }
 
     @Test fun onTheTvTheNoticeLeavesTheFocusWhereItIsAndIsReadOnce() {
