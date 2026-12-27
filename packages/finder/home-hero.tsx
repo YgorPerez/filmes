@@ -1,18 +1,13 @@
-// Início's hero on the phone and the TV (#1953, #2943), the site's
+// Início's hero on the phone (#1953, #2943), the site's
 // `finder-hero.tsx`: on the phone, a tall poster with the words, Assistir and
 // Minha lista inside it, over its darkened base; on a wide phone, the backdrop
-// from edge to edge with the words over its darkened left. The TV's is that
-// one with no button (#3421): a preview of the card in focus.
-import { useEffect, useEffectEvent, useState } from 'react'
+// from edge to edge with the words over its darkened left. The TV has none: its
+// card in focus opens in the row (`wide-card.tsx`, #3955).
+import { useState } from 'react'
 import { View } from 'react-native'
 import { Image } from './image'
 import { asset } from './asset'
 import type { CardMarks } from './card-marks'
-import {
-  TrailerPicture,
-  useHeroTrailer,
-  type TrailerSwitch,
-} from './hero-trailer'
 import { heroShade } from './hero-shade'
 import { PlayLabel } from './play-action'
 import type { Film } from './screens'
@@ -22,7 +17,6 @@ import { TITLE_PAGE } from './title-page'
 import { Button } from './ui/button'
 import { Skeleton } from './ui/skeleton'
 import { Text } from './ui/text'
-import type { Wait } from './use-trailer'
 import { heroBox } from './viewport'
 import { useViewport } from './viewport-root'
 
@@ -60,56 +54,26 @@ function place(film: Film, wide: boolean) {
   return film.poster ? 'absolute inset-0' : 'absolute inset-x-0 top-0 h-[62%]'
 }
 
-/** The middle of the frame, over the whole band. */
-const TRAILER = 'absolute inset-x-0 top-[-50%] aspect-[16/9]'
-
-/** How long the title before it waits for the picture of the next. */
-const PICTURE_LIMIT_MS = 3000
-
 /** What tells a picture from another: a new one is loaded again. */
-export const heroPicture = (film: Film) => film.id + film.poster + film.backdrop
+const heroPicture = (film: Film) => film.id + film.poster + film.backdrop
 
 const pictureOf = (film: Film, wide: boolean) => {
   const poster = film.poster && large(film.poster)
   return wide ? film.backdrop || poster : poster || film.backdrop
 }
 
-function HeroPicture({
-  film,
-  wide,
-  waiting = false,
-  arrived,
-}: {
-  film: Film
-  wide: boolean
-  /** It loads unseen, over the one before it. */
-  waiting?: boolean
-  /** It is here, or will not come. */
-  arrived?: () => void
-}) {
+function HeroPicture({ film, wide }: { film: Film; wide: boolean }) {
   const [failed, fail] = useState(false)
   const uri = pictureOf(film, wide)
-  const tell = useEffectEvent(() => arrived?.())
-  useEffect(() => {
-    if (!waiting) return
-    const timer = setTimeout(() => tell(), uri ? PICTURE_LIMIT_MS : 0)
-    return () => clearTimeout(timer)
-  }, [waiting, uri])
   if (uri && !failed)
     return (
       <Image
-        testID={waiting ? 'hero-next' : 'hero-picture'}
+        testID="hero-picture"
         source={{ uri }}
-        onLoad={() => waiting && arrived?.()}
-        onError={() => {
-          fail(true)
-          if (waiting) arrived?.()
-        }}
+        onError={() => fail(true)}
         className={place(film, wide)}
-        style={waiting && { opacity: 0 }}
       />
     )
-  if (waiting) return null
   return (
     <Image
       accessible={false}
@@ -209,37 +173,20 @@ function HeroButtons({
   )
 }
 
-/** The hero of `film`: on the TV, the title of the card the remote is on. */
+/** The hero of `film`. */
 export function Hero({
   title,
   film,
-  next,
-  arrived,
-  tv = false,
   actions,
-  trailers,
-  rested,
 }: {
   /** The row it leads, over the title: the app's opinion. */
   title?: string
   film: Film
-  /** The TV's title to come (#3327): its picture loads behind this one, and
-   * `arrived` says it can take the hero, words and picture together. */
-  next?: Film
-  arrived?: () => void
-  tv?: boolean
-  /** Its buttons; none on the TV (#3421). */
-  actions?: Actions
-  /** Where the TV's hero says what its trailer does. */
-  trailers?: TrailerSwitch
-  /** Waits until she has rested on `film`, for its trailer. */
-  rested?: Wait
+  actions: Actions
 }) {
   const viewport = useViewport()
-  const { wide, height } = heroBox(viewport, tv)
+  const { wide, height } = heroBox(viewport)
   const facts = titleFacts(film)
-  const trailer = useHeroTrailer(film, tv)
-  useEffect(() => trailers?.say(film.id, trailer), [trailers, film.id, trailer])
   // A poster alone stands over the dark.
   const alone = wide && !film.backdrop
   const words = (
@@ -250,20 +197,18 @@ export function Hero({
           {title}
         </Text>
       )}
-      <Text variant="display" numberOfLines={tv ? 2 : 4}>
+      <Text variant="display" numberOfLines={4}>
         {film.title}
       </Text>
       {!!facts && <Text>{facts}</Text>}
       {wide && film.synopsis && (
-        <Text variant={tv ? 'default' : 'lead'} numberOfLines={3}>
+        <Text variant="lead" numberOfLines={3}>
           {film.synopsis}
         </Text>
       )}
     </>
   )
-  const buttons = actions && (
-    <HeroButtons film={film} wide={wide} {...actions} />
-  )
+  const buttons = <HeroButtons film={film} wide={wide} {...actions} />
   return (
     <View
       testID="hero"
@@ -274,30 +219,10 @@ export function Hero({
       style={wide ? { minHeight: height } : { height }}
     >
       {alone && SHADE}
-      {[film, ...(next ? [next] : [])].map((title) => (
-        <HeroPicture
-          key={heroPicture(title)}
-          film={title}
-          wide={wide}
-          waiting={title === next}
-          arrived={arrived}
-        />
-      ))}
+      <HeroPicture key={heroPicture(film)} film={film} wide={wide} />
       {wide && !alone && SHADE}
-      {trailer.film && (
-        <TrailerPicture
-          key={heroPicture(film)}
-          film={trailer.film}
-          loud={false}
-          rested={rested}
-          started={trailer.started}
-          className={TRAILER}
-        >
-          {SHADE}
-        </TrailerPicture>
-      )}
       {wide ? (
-        <View className={tv ? 'py-4 pl-[84px]' : 'px-gutter py-8'}>
+        <View className="px-gutter py-8">
           <View className="w-[46%] gap-1.5">{words}</View>
           {buttons}
         </View>
@@ -317,10 +242,9 @@ export function Hero({
   )
 }
 
-/** The hero's box while its film comes: what is under it stays put. The
- * `note` stands where the words will. */
-export function HeroSkeleton({ tv = false }: { tv?: boolean }) {
-  const { wide, height } = heroBox(useViewport(), tv)
+/** The hero's box while its film comes: what is under it stays put. */
+export function HeroSkeleton() {
+  const { wide, height } = heroBox(useViewport())
   return (
     <View
       testID="hero-skeleton"

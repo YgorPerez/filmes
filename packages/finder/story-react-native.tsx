@@ -144,6 +144,11 @@ Object.assign(HTMLElement.prototype, {
   requestTVFocus(this: HTMLElement) {
     takeFocus(this)
   },
+  /** Where the remote goes as it comes into a focus guide, for a story to
+   * read (#3955). */
+  setDestinations(this: HTMLElement, [first]: HTMLElement[]) {
+    this.dataset.goesTo = first?.dataset.testid
+  },
 })
 
 /** A browser starts the focus nowhere: the piece the TV's remote starts on

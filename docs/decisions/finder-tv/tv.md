@@ -75,6 +75,12 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - A linha some durante a contagem do próximo episódio.
   - Se a TV já passou para outro título quando a imagem aparece aqui, ela continua nele.
   - No site, o player abre na página do título, no episódio certo.
+- **O título em foco fica sempre no mesmo lugar do Início da TV.** O destaque do alto saiu. O cartão em foco é largo, 16:9, da altura dos pôsteres ao lado, com o título dentro e, logo abaixo, os fatos e até três linhas da sinopse. Direita e Esquerda trazem o próximo título para esse lugar, também o último da fileira, e Para cima e Para baixo trazem a fileira inteira para o alto da página, no cartão em que ela a deixou. O começo da fileira seguinte fica à vista com a letra em 100%. Decisão do Dono de 2026-12-26 (#3955, spec #3954). Substitui o destaque que só mostra a prévia (#3421), a espera de 250 ms dele e a carga de até 3 s (#3327) e a altura fixa da prévia (#2194). Continuam valendo o cartão em que o Início abre, o que OK, OK segurado e Voltar fazem, o fim da fileira e a Sessão de hoje. O celular e o site não mudam. Do agente:
+  - Sem imagem larga, o cartão mostra o pôster inteiro à direita; sem nenhuma imagem, o F do Finder.
+  - Com a seta segurada, o cartão abre sem a imagem larga, que só carrega quando ela para por 250 ms. As palavras mudam na hora.
+  - O pôster da TV passou de 120 para 160 de largura, numa tela de 960.
+  - A altura das palavras é a mesma em toda fileira, aberta ou não, para nada mudar de lugar. Com a letra grande, os fatos ocupam até duas linhas.
+  - O Início da TV não toca trailer até o #3956, que o traz para dentro do cartão.
 - **Uma página da TV se dissolve na outra.** A página que ela deixou some por cima da nova, primeiro as palavras e depois a imagem, sem tela preta entre as duas. O foco e o OK são da página nova desde o primeiro quadro, e a que ela deixou não volta a aparecer. Com as animações do sistema desligadas, a troca é de uma vez. Abrir e fechar o player não espera por nada. Decisão do Dono de 2026-12-26 (#3958, spec #3954); muda a troca seca do #3327. O celular e o site não mudam. Do agente:
   - A dissolução leva 250 ms, e uma imagem que não estava na memória aparece em 400 ms. Uma imagem que já estava na memória vem com as palavras.
   - Uma seta apertada durante a dissolução a termina na hora. O player por cima do app também: sem isso, a página de antes apareceria ao sair dele.
