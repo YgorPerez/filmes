@@ -168,6 +168,13 @@ export type TitleAbout = {
   /** It has other names in other countries (#3815), which the page reads
    * when she opens their section. */
   readonly otherTitles?: true
+  readonly sourceWorks?: readonly string[]
+  readonly voices?: readonly { id: string; name: string; character: string }[]
+  readonly animeTags?: readonly {
+    tag: string
+    label: string
+    spoiler: boolean
+  }[]
   readonly ficha?: readonly FichaRow[]
   /** Someone is on the Ficha's crew: she may open the whole of it (#3814). */
   readonly fullCrew?: true

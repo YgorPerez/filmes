@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import {
+  ANIME_GROUPS,
   FILTER_GROUPS,
   FILTER_NAMES,
   MANY_ON,
@@ -26,6 +27,7 @@ const OTHERS: Group = {
   title: 'Assistir com',
   options: ['Bruno', 'Clara', 'Iara'].map((label) => ({ value: label, label })),
 }
+const WITH_ANIME = [OTHERS, ...ANIME_GROUPS]
 const GROUPS = [OTHERS, ...FILTER_GROUPS]
 
 /** Alone, with something on in every line and row. */
@@ -42,11 +44,13 @@ export function Filtros({
   start,
   filters: opened = {},
   find = findSample,
+  anime,
 }: {
   television: boolean
   start: FilterNavigation
   filters?: Filters
   find?: FindOptions
+  anime?: boolean
 }) {
   const [level, setLevel] = useState(start)
   const [filters, setFilters] = useState(opened)
@@ -56,7 +60,7 @@ export function Filtros({
   return (
     <View style={{ height }}>
       <FilterScreen
-        groups={GROUPS}
+        groups={anime ? WITH_ANIME : GROUPS}
         opened={opened}
         draft={{ filters, found: FILTER_NAMES, last }}
         facet={level.level === 'facet' ? level.facet : undefined}

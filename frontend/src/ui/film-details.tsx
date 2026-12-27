@@ -2,7 +2,7 @@ import { initialsOf } from '@filmes/finder/words'
 import { facetHref, type FacetKind } from '@filmes/finder/facet-page'
 import { personHref } from './ficha-words'
 import { firstNames, moreNames } from '@filmes/finder/title-page'
-import { hasFicha } from './ficha-words'
+import { animeFicha, hasFicha } from './ficha-words'
 import { SECTION_IDS } from './film-sections'
 import type {
   FilmPage,
@@ -635,19 +635,13 @@ export function FilmViewDetails({
 }) {
   const heading = useId()
   const facts = anime?.animeFacts
-  const tags = anime?.aniList?.flatMap((entry) => entry.tags) ?? []
-  const hidden = new Set(
-    tags.filter((tag) => tag.spoiler).map((tag) => tag.tag),
-  )
-  const unique = [...new Map(tags.map((t) => [t.tag, t])).values()]
-  const extra =
-    facts?.studios.filter(
-      (studio) => !details.studios.some((other) => other.id === studio.id),
-    ) ?? []
-  const rows = rowsOf(
-    { ...details, studios: [...details.studios, ...extra] },
-    'page',
-  )
+  const {
+    studios,
+    hidden,
+    animeTags: unique,
+    sourceWorks,
+  } = animeFicha(details, anime)
+  const rows = rowsOf({ ...details, studios }, 'page')
   if (facts?.demographics.length)
     rows.push({
       label: 'Público',
@@ -703,17 +697,9 @@ export function FilmViewDetails({
       <h2 id={heading} className="text-title-m">
         {FILM_DETAILS.heading}
       </h2>
-      {facts?.sourceWorks.map(({ id, kind, name, authors }) => (
-        <p key={id} className="text-body-m">
-          {kind === 'manga'
-            ? 'Do mangá'
-            : kind === 'novel'
-              ? 'Do romance'
-              : kind === 'light novel'
-                ? 'Da light novel'
-                : 'Da obra'}{' '}
-          {name}
-          {authors?.length ? ', de ' + authors.join(', ') : ''}
+      {sourceWorks?.map((work) => (
+        <p key={work} className="text-body-m">
+          {work}
         </p>
       ))}
       {rows.length > 0 && (
