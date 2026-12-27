@@ -103,3 +103,8 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - "Combina com" nomeia quem tem uma Evidência a favor que não seja palpite e cuja utilidade passa de 0,5. Quem tem um Veto ao título ou deu a ele uma Nota contra fica de fora.
   - O prêmio é a primeira linha de prêmio do filme: um ganho vem antes de uma indicação. Ele fica em tom neutro, porque é um fato, e não o que o app acha. As Listas curadas não são prêmio.
   - O selo vale para toda fileira, também Continuar assistindo, e fica no canto de cima, à esquerda, com fundo próprio, para se ler sobre qualquer imagem.
+- **Em Continuar assistindo, o cartão em foco da TV mostra uma cena do Episódio dela.** Embaixo vêm o código e o nome do Episódio e quanto falta ("T2E4 Fim de estação · faltam 19min"). A cena é a do Episódio que o OK toca, nunca a de um posterior. Um filme, ou um Episódio sem imagem, fica com a imagem larga do título. O leitor de tela diz também o nome e quanto falta. Decisão do Dono de 2026-12-26 (#3962, spec #3954). O celular e o site não mudam. Do agente:
+  - O Início não pede nada ao TMDB pela cena: usa só as temporadas que a página da série, o player ou a leitura diária dos nomes já trouxeram. Sem isso, ou na dúvida de qual é o Episódio, fica a imagem do título.
+  - Quem terminou um Episódio vê a cena do seguinte, porque é ele que o cartão nomeia e que o OK toca.
+  - Quanto falta só aparece no que ela já começou, arredondado para cima. Num filme, vem antes dos fatos; numa série, os fatos dão lugar ao Episódio.
+  - A mesma série em outra fileira, onde o OK abre a página, continua com a imagem e os fatos do título.

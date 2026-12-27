@@ -588,6 +588,10 @@ _Evitar_: animação japonesa (no código)
 **Episódio** [episode, `Episode`]:
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
 
+**Cena do Episódio** [scene, `scene`]:
+A imagem que o TMDB tem do Episódio que o cartão de Continuar assistindo nomeia, no lugar da imagem larga da Série de TV, na TV. Só vem das temporadas que o motor já leu, e nunca é a de outro Episódio (#3962).
+_Evitar_: still, frame
+
 **Faixa de episódios** [episode range, `EpisodeRange`, `episodeRange`]:
 Até 100 Episódios seguidos de uma Temporada com mais de 100, contados pelo número deles: 1–100, 101–200… É como se anda numa Temporada longa, que abre na faixa do próximo Episódio; a de 100 ou menos não tem faixas. A regra é uma só, `packages/finder/episode-ranges.ts`, para o site, o celular e a TV (#3474).
 _Evitar_: página, bloco; Faixa sozinha (é a do arquivo de vídeo)

@@ -10,7 +10,7 @@ import { CARD_REST_MS } from './home-place'
 import { Image } from './image'
 import type { Film } from './screens'
 import { theme } from './theme'
-import { titleFacts } from './title-facts'
+import { resumeFacts, titleFacts } from './title-facts'
 import { Badge } from './ui/badge'
 import { Text } from './ui/text'
 import type { openCard } from './viewport'
@@ -28,14 +28,16 @@ export const FootShade = () => (
 /** The logo's, in the shade of `FOOT` and clear of a poster alone. */
 const LOGO_ROOM = { width: 220, height: 84 }
 
-/** The wide picture; without one, the poster whole at the right; without
+/** Her Episódio's picture, else the title's wide one; without one, the poster whole at the right; without
  * either, the Finder's F. */
 function usePicture(film: Film) {
   const [failed, fail] = useState<readonly string[]>([])
-  const uri = [film.backdrop, film.poster && large(film.poster)].find(
-    (picture) => picture && !failed.includes(picture),
-  )
-  const wide = !!uri && uri === film.backdrop
+  const uri = [
+    film.scene,
+    film.backdrop,
+    film.poster && large(film.poster),
+  ].find((picture) => picture && !failed.includes(picture))
+  const wide = !!uri && (uri === film.scene || uri === film.backdrop)
   return {
     kind: wide ? 'wide' : uri ? 'poster' : 'none',
     draw: () =>
@@ -170,8 +172,17 @@ function CardBadge({
 }
 
 /** The facts and the synopsis, in the room every row keeps for them. */
-export function WideWords({ film, box }: { film: Film; box: Box }) {
-  const facts = titleFacts(film)
+export function WideWords({
+  film,
+  box,
+  resumes,
+}: {
+  film: Film
+  box: Box
+  /** Its OK plays on from where she stopped. */
+  resumes: boolean
+}) {
+  const facts = resumes ? resumeFacts(film) : titleFacts(film)
   return (
     <View
       testID="wide-words"
