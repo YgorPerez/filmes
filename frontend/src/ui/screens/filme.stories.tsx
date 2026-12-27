@@ -119,8 +119,8 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
   },
 }
 
-/** Its names in other countries (#3815): a rail, and one row a title in the
- * sheet; one in another script reads in its own direction. */
+/** Its names in other countries (#3815), as cards (#4523), and the countries
+ * in the sheet. */
 export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
   args: {
     view: { id: FILM_PAGE.id, about: { ...ABOUT, otherTitles: true } },
@@ -138,17 +138,9 @@ export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
     const sheet = within(
       await screen.findByRole('dialog', { name: OTHER_TITLES.title }),
     )
-    const german = await sheet.findByText('Der Sandleuchtturm')
-    await expect(german).toBeVisible()
-    await expect(sheet.getByText('Alemanha, Áustria, Suíça')).toBeVisible()
-    const arabic = sheet.getByText('منارة الرمال (الجزء 1)')
-    await expect(getComputedStyle(arabic).direction).toBe('rtl')
-    // It starts at the row's left, where the others do.
-    await expect(arabic.getBoundingClientRect().left).toBe(
-      german.getBoundingClientRect().left,
-    )
-    await expect(sheet.getByText('Zandvuurtoren')).not.toHaveAttribute('lang')
-    await expect(sheet.getByText('País não informado')).toBeVisible()
+    await expect(
+      await sheet.findByRole('button', { name: /^Alemanha/ }),
+    ).toBeVisible()
   },
 }
 

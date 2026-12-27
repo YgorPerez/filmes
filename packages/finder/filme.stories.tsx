@@ -620,25 +620,16 @@ function failsOnce() {
   }
 }
 
-/** Outros títulos (#3815): the first ones, and all of them in the sheet. */
+/** Outros títulos (#3815), as cards (#4523), and the countries in the sheet. */
 export const PhoneOutrosTitulos = {
   ...phone,
   render: () => <Filme television={false} />,
   play: async (play: Play) => {
     await section(play, NAMES)
-    await play.canvas.findByText('منارة الرمال (الجزء 1)')
+    await play.canvas.findByText('Der Sandleuchtturm')
     const said = await whole(play, NAMES)
-    const german = said('Der Sandleuchtturm')
-    const arabic = said('منارة الرمال (الجزء 1)')
-    if (!german || !arabic || !said('Alemanha, Áustria, Suíça'))
+    if (!said('Alemanha') || !said('País não informado'))
       throw new Error('Not all of them')
-    if (getComputedStyle(arabic).direction !== 'rtl')
-      throw new Error('The Arabic title does not read from the right')
-    if (
-      arabic.getBoundingClientRect().left !==
-      german.getBoundingClientRect().left
-    )
-      throw new Error('The Arabic title is away from its countries')
   },
 }
 
@@ -674,7 +665,7 @@ export const TVOrdem = {
   play: (play: Play) =>
     inOrder(
       play,
-      ORDER.filter((title) => ![VIDEOS, NAMES].includes(title)),
+      ORDER.filter((title) => title !== VIDEOS),
     ),
 }
 
@@ -898,8 +889,7 @@ export const TV = {
     readable(play.canvasElement)
     await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
     await play.canvas.findByText(FOREIGN)
-    if (play.canvas.queryByText(NAMES))
-      throw new Error('The TV lists the other titles')
+    await play.canvas.findByText(NAMES)
     // The trailer alone (#3838).
     if (play.canvas.queryByText(VIDEOS))
       throw new Error('The TV lists the videos')

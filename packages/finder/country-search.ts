@@ -9,6 +9,8 @@ export type CountryTile = {
   readonly name: string
   /** A line under the name. */
   readonly detail: string
+  /** What `lang` takes, when the line is a title in another language. */
+  readonly language?: string | null
 }
 
 export const COUNTRY_SEARCH = {
