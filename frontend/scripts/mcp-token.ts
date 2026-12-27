@@ -7,8 +7,9 @@
 //   node frontend/scripts/mcp-token.ts headers   # Claude Code's `headersHelper`
 //
 // `login` registers a device-only client, prints the link and the code,
-// polls `/oauth/token` and keeps the tokens in `~/.config/filmes/mcp-token.json`
-// (mode 600, outside the repository). `headers` prints
+// waits on an open `/oauth/token` until the Dono confirms (#4069), and keeps
+// the tokens in `~/.config/filmes/mcp-token.json` (mode 600, outside the
+// repository). `headers` prints
 // `{"Authorization":"Bearer …"}`, refreshing first when the access token has
 // less than 5 minutes left; the refresh rotates the refresh token, so a lock
 // file keeps two sessions starting together from both spending it. With no
@@ -59,7 +60,7 @@ export type TokenFile = {
 }
 
 /** The script's world: the site, the file, the network, the clock, the
- * wait between polls and the terminal. */
+ * wait between requests and the terminal. */
 export type Io = {
   origin: string
   file: string
@@ -79,7 +80,7 @@ type Answer = {
   error_description?: string
 }
 
-const form = (values: Record<string, string>) => ({
+export const form = (values: Record<string, string>) => ({
   method: 'POST',
   headers: { 'content-type': 'application/x-www-form-urlencoded' },
   body: new URLSearchParams(values),
@@ -101,7 +102,7 @@ const tokenFile = (
 
 /** Written whole (a new file renamed over the old), readable only by its
  * owner. */
-function save(file: string, tokens: TokenFile) {
+export function save(file: string, tokens: TokenFile) {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   const next = `${file}.${process.pid}.new`
   writeFileSync(next, `${JSON.stringify(tokens, null, 2)}\n`, { mode: 0o600 })
@@ -117,14 +118,21 @@ export function load(file: string): TokenFile | null {
   }
 }
 
-/** The device flow (RFC 8628) up to the tokens, saved. Throws on a refusal. */
-export async function login(io: Io) {
+/** What a script asks for in the device flow, and the name the Dono reads on the page. */
+type Asked = { client: string; scope: string; resource?: string }
+
+/** How long one request for the tokens may stay open (#4069); the site answers as soon as the Dono confirms. */
+const WAIT_SECONDS = 45
+
+/** The device flow (RFC 8628) up to the tokens: prints the link with the code, then waits on an open request. Throws on
+ * a refusal, and once the code expired. */
+export async function deviceLogin(io: Io, asked: Asked): Promise<TokenFile> {
   const { origin } = io
   const registered = await io.fetch(`${origin}/oauth/register`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      client_name: 'Claude Code (mcp-token)',
+      client_name: asked.client,
       grant_types: [DEVICE_GRANT, 'refresh_token'],
       token_endpoint_auth_method: 'none',
     }),
@@ -137,37 +145,59 @@ export async function login(io: Io) {
     `${origin}/oauth/device_authorization`,
     form({
       client_id: clientId,
-      scope: 'mcp offline_access',
-      resource: `${origin}/mcp`,
+      scope: asked.scope,
+      ...(asked.resource && { resource: asked.resource }),
     }),
   )
   const device = (await started.json()) as Record<string, string | number>
   if (!started.ok)
     throw new Error(`device: ${device.error} ${device.error_description}`)
+  const until = io.now() + Number(device.expires_in) * 1000
   io.print(
-    `Abra em qualquer aparelho e confirme com a conta Google de um Dono:\n\n  ${device.verification_uri_complete}\n\nCódigo: ${device.user_code}\n`,
+    `Abra em qualquer aparelho com a sua Conta aberta no site e toque em Continuar:\n\n  ${device.verification_uri_complete}\n\nCódigo: ${device.user_code}\n`,
   )
   let interval = Number(device.interval) * 1000
-  for (;;) {
-    await io.wait(interval)
-    const polled = await io.fetch(
-      `${origin}/oauth/token`,
-      form({
-        grant_type: DEVICE_GRANT,
-        device_code: String(device.device_code),
-        client_id: clientId,
-      }),
-    )
-    const answer = (await polled.json()) as Answer
-    if (polled.ok) {
-      save(io.file, tokenFile(io, origin, clientId, answer))
-      io.print(`Pronto: o token ficou em ${io.file}.`)
-      return
-    }
+  while (io.now() < until) {
+    const sent = io.now()
+    const { ok, answer } = await tokensOrError(io, {
+      grant_type: DEVICE_GRANT,
+      device_code: String(device.device_code),
+      client_id: clientId,
+      wait: String(WAIT_SECONDS),
+    })
+    if (ok) return tokenFile(io, origin, clientId, answer)
     if (answer.error === 'slow_down') interval += 5000
     else if (answer.error !== 'authorization_pending')
       throw new Error(`${answer.error}: ${answer.error_description}`)
+    // A site that does not hold the request answers at once: then this is a poll.
+    const rest = sent + interval - io.now()
+    if (rest > 0) await io.wait(rest)
   }
+  throw new Error('expired_token: nobody confirmed the code in time')
+}
+
+/** One request for the tokens. With the site away for a moment, as in a deploy, the code still waits. */
+async function tokensOrError(io: Io, values: Record<string, string>) {
+  try {
+    const response = await io.fetch(`${io.origin}/oauth/token`, form(values))
+    return { ok: response.ok, answer: (await response.json()) as Answer }
+  } catch (error) {
+    io.warn(`filmes: no answer from the site (${String(error)}); asking again.`)
+    return { ok: false, answer: { error: 'authorization_pending' } as Answer }
+  }
+}
+
+/** The MCP's login, saved: it stays until somebody ends it. */
+export async function login(io: Io) {
+  save(
+    io.file,
+    await deviceLogin(io, {
+      client: 'Claude Code (mcp-token)',
+      scope: 'mcp offline_access',
+      resource: `${io.origin}/mcp`,
+    }),
+  )
+  io.print(`Pronto: o token ficou em ${io.file}.`)
 }
 
 /** Holds the lock file around `body`. A lock left by a dead helper is taken

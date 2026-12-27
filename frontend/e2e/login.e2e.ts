@@ -322,13 +322,33 @@ test(
     const started = await page.request.post('/oauth/device_authorization', {
       form: { client_id, scope: 'finder' },
     })
-    const { user_code } = (await started.json()) as { user_code: string }
+    const { user_code, device_code } = (await started.json()) as {
+      user_code: string
+      device_code: string
+    }
+    // Signed out: the login, which comes back to the code.
     await page.goto(`/oauth/device?user_code=${user_code}`)
+    await page.getByLabel('E-mail').fill('bruno@example.org')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await pastSignUpStep(page)
     await expect(page.getByText(user_code)).toBeVisible()
+    await expect(page.getByText('como Bruno (@bruno)')).toBeVisible()
     await snap(page, info, 'device-login-code')
+
+    // Signed in by now: the client's open request ends with her confirmation (#4069).
+    const waiting = page.request.post('/oauth/token', {
+      form: {
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+        device_code,
+        client_id,
+        wait: '30',
+      },
+    })
+    await page.getByRole('button', { name: 'Continuar', exact: true }).click()
     await expect(
-      page.getByRole('button', { name: 'Entrar com o Google e conectar' }),
+      page.getByRole('heading', { name: 'Pronto, conectado' }),
     ).toBeVisible()
+    expect(await (await waiting).json()).toMatchObject({ scope: 'finder' })
   },
 )
 

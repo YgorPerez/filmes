@@ -5,8 +5,8 @@ import {
 } from '../../server/outside-failure'
 import { attemptLimit } from './attempt-limit'
 import { createElement } from 'react'
-import { DeviceLogin, DeviceSignIn } from '#/ui/device-login'
-import { deviceAnswer, deviceConnected } from './device-page'
+import { DeviceSignIn, TypeCode } from '#/ui/device-login'
+import { deviceConnected, deviceExpired } from './device-page'
 import { drawnPage } from './drawn-page'
 import { existsSync } from 'node:fs'
 import {
@@ -605,10 +605,12 @@ const nameOf = (name: unknown) =>
 //   POST /oauth/device_authorization   the device flow (RFC 8628, #433):
 //                           a short code for a client that cannot take a
 //                           redirect (an agent on another machine)
-//   GET  /oauth/device      the page where a Dono types or confirms that
-//   POST /oauth/device      code and goes through the same Google login; for
-//                           a phone in no Casa, the one confirmation of
-//                           her Conta and her Casa (#3985)
+//                           The client polls, or waits on an open
+//                           request (#4069)
+//   GET  /oauth/device      the page where a Dono types that code and, with
+//   POST /oauth/device      her Conta open on the site, confirms it with no
+//                           other login (#4069); for a phone in no Casa,
+//                           with her Casa too (#3985)
 //
 // Every code and token is random, given to the client once and stored only by its hash (`auth.sqlite`). A grant keeps
 // the account (#524), not the Pessoa: the gate, "the account is there and her own Pessoa is Dono", runs again on each
@@ -636,7 +638,7 @@ export type OAuthServerOptions = {
    * gate asks for her own Pessoa on each use. */
   accounts: AccountDirectory
   /** Who is signed in on the site in this browser, past the gate; for the
-   * page that signs the phone app in (#3198). */
+   * pages that sign the phone app in (#3198) and confirm a code (#4069). */
   onSite: (request: Request) => Promise<Holder | null>
   /** The Casas the same page may connect the phone to (#3199). */
   households: OwnHouseholds
@@ -680,6 +682,11 @@ const MAX_BODY_BYTES = 16 * 1024
  * client may ask. */
 const DEVICE_MS = 10 * 60_000
 const DEVICE_INTERVAL_SECONDS = 5
+/** What wakes each open request that waits for a code, by the code's hash (#4069). Of the process, because each request
+ * has an `Auth` of its own (`authFromEnvironment`). */
+const deviceWaits = new Map<string, Set<() => void>>()
+/** The longest an open request waits for the Dono (#4069): less than any proxy on the way waits for an answer. */
+const DEVICE_WAIT_SECONDS = 45
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
 /** Consonants only (RFC 8628 §6.1): no word, no 0/O or 1/I to misread. */
 const USER_CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'
@@ -990,7 +997,7 @@ export class OAuthServer {
         request,
         new URL(request.url).searchParams.get('user_code'),
       ),
-    'POST /oauth/device': (request) => this.deviceLogin(request),
+    'POST /oauth/device': (request) => this.confirmDevice(request),
   }
 
   /** The answer for a path of this server, or null for any other. */
@@ -1278,10 +1285,7 @@ export class OAuthServer {
     clear: string,
     signIn: AccountSignIn = (login) => this.options.accounts.signIn(login),
   ): Promise<Response> {
-    const parsed = JSON.parse(payload) as Pending | { device: string }
-    if ('device' in parsed)
-      return this.approveDevice(await signIn(identity), parsed.device, clear)
-    const pending = parsed
+    const pending = JSON.parse(payload) as Pending
     const signed = connectorAccount(await signIn(identity))
     const refuse = (error: string, description: string) =>
       this.toClient(
@@ -1328,8 +1332,7 @@ export class OAuthServer {
     if (grantType === 'authorization_code')
       return this.exchange(form, installationOf(request))
     if (grantType === 'refresh_token') return this.refresh(form)
-    if (grantType === DEVICE_GRANT)
-      return this.deviceToken(form, installationOf(request))
+    if (grantType === DEVICE_GRANT) return this.deviceToken(form, request)
     return oauthError(
       'unsupported_grant_type',
       'Only authorization_code, refresh_token and device_code.',
@@ -1481,7 +1484,7 @@ export class OAuthServer {
       db
         .prepare(
           `SELECT client_id, scope, casa FROM oauth_device_codes WHERE user_hash = ?
-            AND email IS NULL AND denied = 0 AND expires_at > ?`,
+            AND email IS NULL AND expires_at > ?`,
         )
         .get(hash(typed), this.options.now()),
     )
@@ -1496,11 +1499,11 @@ export class OAuthServer {
       : null
   }
 
-  /** The page of a phone in no Casa (#3985) is the app's one confirmation: it reads who is signed in on the site, so it
-   * can name her Casas. Not signed in: the web login, which comes back here. Every other code gets the plain page. */
+  /** The page of `verification_uri`: the code to type, or, once known, the one confirmation of who is signed in on the
+   * site (#4069), with her Casas for a phone in none (#3985). Not signed in: the web login, which comes back here. */
   private async openDevicePage(request: Request, code: string | null) {
     const device = this.waitingDevice(code)
-    if (!device?.casa) return this.devicePage(code)
+    if (!device) return this.typeCodePage(code !== null)
     const address = deviceAddress(device.shown)
     const holder = await this.options.onSite(request)
     if (!holder) return this.options.google.start('web', address)
@@ -1508,23 +1511,23 @@ export class OAuthServer {
     return drawnPage(
       'Conectar um aplicativo ao Finder',
       createElement(DeviceSignIn, {
+        device,
         name,
         person,
-        shown: device.shown,
         address,
-        households: await this.options.households.of(person),
+        households: device.casa ? await this.options.households.of(person) : [],
       }),
     )
   }
 
   /** The button of that page: the code is hers, with the Casa she confirmed, for the phone's next poll. */
-  private async confirmDevice(
-    request: Request,
-    form: URLSearchParams,
-    device: { key: string; shown: string; casa: boolean },
-  ) {
+  private async confirmDevice(request: Request) {
     if (!fromThisSite(request, this.options.origin))
       return plain(403, 'Pedido de outro site.')
+    const form = await this.form(request)
+    if (form instanceof Response) return form
+    const device = this.waitingDevice(single(form, 'user_code'))
+    if (!device) return this.typeCodePage(true)
     const again = () => redirect(deviceAddress(device.shown))
     const holder = await this.options.onSite(request)
     if (!holder || single(form, 'pessoa') !== holder.owner.person)
@@ -1541,97 +1544,96 @@ export class OAuthServer {
       household: chosen.household,
     })
       ? deviceConnected(holder.owner.person)
-      : deviceAnswer('expired')
+      : deviceExpired()
   }
 
-  /** Answers a code that still waits: null refuses it. False when it waits no more. */
+  /** The code becomes hers, and whoever waits for it is told. False when it waits no more. */
   private letDeviceIn(
     key: string,
-    entering: { account: string; email: string; household?: string } | null,
+    entering: { account: string; email: string; household?: string },
   ) {
-    return this.db(
+    const changed = this.db(
       (db) =>
         db
           .prepare(
-            `UPDATE oauth_device_codes SET email = ?, account = ?, household = ?, denied = ?
-              WHERE user_hash = ? AND email IS NULL AND denied = 0 AND expires_at > ?`,
+            `UPDATE oauth_device_codes SET email = ?, account = ?, household = ?
+              WHERE user_hash = ? AND email IS NULL AND expires_at > ?`,
           )
           .run(
-            entering?.email ?? null,
-            entering?.account ?? null,
-            entering?.household ?? null,
-            entering ? 0 : 1,
+            entering.email,
+            entering.account,
+            entering.household ?? null,
             key,
             this.options.now(),
           ).changes > 0,
     )
+    if (changed) for (const wake of deviceWaits.get(key) ?? []) wake()
+    return changed
   }
 
-  /** The page of `verification_uri`: the code to type, or, once known, what
-   * asks for the connection and the button that logs in to allow it. */
-  private devicePage(code: string | null, unknown = false) {
-    const device = code === null ? null : this.waitingDevice(code)
-    const refused = !device && (code !== null || unknown)
+  /** The page to type the code. `refused`: the one she came with waits no more. */
+  private typeCodePage(refused: boolean) {
     return drawnPage(
       'Conectar um aplicativo ao Finder',
-      createElement(DeviceLogin, { device, refused }),
+      createElement(TypeCode, { refused }),
       { status: refused ? 400 : 200 },
     )
   }
 
-  /** The button of the page: the Google login, after which `resume` lets
-   * the device in. Only a form of this site counts: the browser's
-   * `Sec-Fetch-Site` says so when it sends one, else the `Origin`. */
-  private async deviceLogin(request: Request) {
-    const site = request.headers.get('sec-fetch-site')
-    const origin = request.headers.get('origin')
-    const ours =
-      site !== null
-        ? site === 'same-origin'
-        : origin === null || origin === this.options.origin
-    if (!ours) return plain(403, 'Pedido de outro site.')
-    const form = await this.form(request)
-    if (form instanceof Response) return form
-    const device = this.waitingDevice(single(form, 'user_code'))
-    if (!device) return this.devicePage(null, true)
-    if (device.casa) return this.confirmDevice(request, form, device)
-    return this.options.google.start(
-      'mcp',
-      JSON.stringify({ device: device.key }),
+  /** Resolves when the code is confirmed, after `seconds`, or when the client hangs up, whichever comes first. */
+  private deviceNews(key: string, seconds: number, signal: AbortSignal) {
+    return new Promise<void>((resolve) => {
+      const waits = deviceWaits.get(key) ?? new Set()
+      deviceWaits.set(key, waits)
+      const done = () => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', done)
+        waits.delete(done)
+        if (!waits.size) deviceWaits.delete(key)
+        resolve()
+      }
+      const timer = setTimeout(done, seconds * 1000)
+      waits.add(done)
+      signal.addEventListener('abort', done)
+      if (signal.aborted) done()
+    })
+  }
+
+  /** The row of a device code, spent once it was confirmed or expired. */
+  private takeDevice(code: string, clientId: string) {
+    return this.db((db) => {
+      const row = db
+        .prepare('SELECT * FROM oauth_device_codes WHERE device_hash = ?')
+        .get(hash(code))
+      if (!row || row.client_id !== clientId) return null
+      const waiting =
+        row.email === null && Number(row.expires_at) > this.options.now()
+      if (!waiting)
+        db.prepare('DELETE FROM oauth_device_codes WHERE device_hash = ?').run(
+          hash(code),
+        )
+      return { row, waiting }
+    })
+  }
+
+  /** Whether the client asked again before the interval. Marks that it asked now. */
+  private polledTooSoon(row: Row) {
+    const now = this.options.now()
+    this.db((db) =>
+      db
+        .prepare(
+          'UPDATE oauth_device_codes SET polled_at = ? WHERE device_hash = ?',
+        )
+        .run(now, String(row.device_hash)),
     )
+    return now - Number(row.polled_at) < DEVICE_INTERVAL_SECONDS * 1000
   }
 
-  /** The Google callback of a device login: the account of the login, made
-   * at the first one, then the device code is hers, for the client's next
-   * poll. When the accounts cannot be read, the code keeps waiting. */
-  private approveDevice(signed: SignIn | null, key: string, clear: string) {
-    const page = signed
-      ? this.deviceAnswer(signed, key)
-      : deviceAnswer('unread')
-    page.headers.append('set-cookie', clear)
-    return page
-  }
-
-  /** The device code approved by the account, or refused for an e-mail a
-   * Pessoa has without one or for a new account past the sign-ups of the
-   * client's IP (#527): the page that says so. A refused e-mail is not
-   * kept: the row only says it was refused. */
-  private deviceAnswer(signed: SignIn, key: string) {
-    const account =
-      signed.kind === 'account' && !signed.consentPending ? signed : null
-    const changed = this.letDeviceIn(
-      key,
-      account && { account: account.account, email: account.login.email },
-    )
-    if (!changed) return deviceAnswer('expired')
-    if (account) return deviceConnected(account.login.person)
-    if (signed.kind === 'account') return deviceAnswer('consent')
-    return deviceAnswer(signed.kind === 'limited' ? 'limited' : 'claim')
-  }
-
-  /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono logs in;
-   * then the device code is spent and the grant made, once. */
-  private async deviceToken(form: URLSearchParams, installation?: string) {
+  /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono confirms;
+   * then the device code is spent and the grant made, once. With `wait`, ours
+   * and not the RFC's (#4069), the answer holds up to that many seconds and
+   * comes as soon as she confirms. */
+  private async deviceToken(form: URLSearchParams, request: Request) {
     const code = single(form, 'device_code')
     const clientId = single(form, 'client_id')
     if (!code || !clientId)
@@ -1639,42 +1641,37 @@ export class OAuthServer {
         'invalid_request',
         'device_code and client_id are required.',
       )
-    const now = this.options.now()
-    const row = this.db((db) => {
-      const found = db
-        .prepare('SELECT * FROM oauth_device_codes WHERE device_hash = ?')
-        .get(hash(code))
-      if (!found || found.client_id !== clientId) return null
-      const done =
-        found.email !== null ||
-        Number(found.denied) === 1 ||
-        Number(found.expires_at) <= now
-      if (done)
-        db.prepare('DELETE FROM oauth_device_codes WHERE device_hash = ?').run(
-          hash(code),
+    const wait = Number(single(form, 'wait') ?? 0)
+    if (!(wait >= 0))
+      return oauthError('invalid_request', 'wait is a number of seconds.')
+    let device = this.takeDevice(code, clientId)
+    if (device?.waiting) {
+      if (this.polledTooSoon(device.row))
+        return oauthError('slow_down', 'Poll less often.')
+      if (wait > 0) {
+        await this.deviceNews(
+          String(device.row.user_hash),
+          Math.min(wait, DEVICE_WAIT_SECONDS),
+          request.signal,
         )
-      else
-        db.prepare(
-          'UPDATE oauth_device_codes SET polled_at = ? WHERE device_hash = ?',
-        ).run(now, hash(code))
-      return found
-    })
-    if (!row) return oauthError('invalid_grant', 'The device code is invalid.')
-    if (Number(row.expires_at) <= now)
-      return oauthError('expired_token', 'The device code expired.')
-    if (Number(row.denied) === 1)
+        // A client that hung up gets no tokens: the code keeps them for its next request.
+        if (!request.signal.aborted) device = this.takeDevice(code, clientId)
+      }
+    }
+    if (!device)
+      return oauthError('invalid_grant', 'The device code is invalid.')
+    if (device.waiting)
       return oauthError(
-        'access_denied',
-        'A Pessoa of filmes has this e-mail: claim her on the site first.',
+        'authorization_pending',
+        'The Dono has not confirmed yet.',
       )
+    const { row } = device
     if (row.email === null)
-      return now - Number(row.polled_at) < DEVICE_INTERVAL_SECONDS * 1000
-        ? oauthError('slow_down', 'Poll less often.')
-        : oauthError('authorization_pending', 'The Dono has not logged in yet.')
+      return oauthError('expired_token', 'The device code expired.')
     const holder = await this.holder(row)
     if (!holder)
       return oauthError('access_denied', 'The account is no longer there.')
-    return this.grantInCasa(clientId, row, holder, installation)
+    return this.grantInCasa(clientId, row, holder, installationOf(request))
   }
 
   /** New access and refresh tokens for the grant, in one answer. */

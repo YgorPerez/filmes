@@ -842,13 +842,15 @@ describe('auth', () => {
   }
 
   it('the code connects the Casa too (#3985): one confirmation, and the trade brings the access of this phone', async () => {
-    const { auth, cookie, devices } = await inHerCasa()
+    const { auth, cookie, devices, googleReturn } = await inHerCasa()
     const before = (await devices()).length
     const phone = await phoneCode(auth, { casa: 'sim' })
     // Nobody signed in: the login, with no Casa said to anyone.
     const out = (await phone.open())!
     expect(out.status).toBe(303)
     expect(out.headers.get('location')).toContain('google.test')
+    const back = await googleReturn(out)
+    expect(back!.headers.get('location')).toBe(phone.address)
 
     const html = await (await phone.open(cookie))!.text()
     expect(html).toContain('Casa do Bruno')
@@ -905,12 +907,15 @@ describe('auth', () => {
     expect(await traded(alone.trade())).not.toHaveProperty('household')
   })
 
-  it('the code connects the Casa too: a phone in one, or an app from before, sees the page of before', async () => {
+  it('the code of a phone in a Casa, or of any other app, asks no other login, and speaks of no Casa (#4069)', async () => {
     const { auth, cookie } = await inHerCasa()
     const phone = await phoneCode(auth)
     const html = await (await phone.open(cookie))!.text()
-    expect(html).toContain('Entrar com o Google e conectar')
+    expect(html).toContain('@bruno')
     expect(html).not.toContain('Casa do Bruno')
+    // A Casa sent anyway is not taken.
+    expect((await phone.confirm(cookie, { casa: HOME }))!.status).toBe(200)
+    expect(await traded(phone.trade())).not.toHaveProperty('household')
   })
 
   describe('the sign-up step (#2534)', () => {
@@ -2224,6 +2229,8 @@ describe('oauth-server', () => {
     readonly claims = new Set<string>()
     readonly limited = new Set<string>()
     down = false
+    /** Whose Conta is open on the site in this browser. */
+    site: { account: string; owner: ReturnType<Server['login']> } | null = null
     /** Runs inside the gate's account read: what changes meanwhile. */
     meanwhile = () => {}
     readonly path: string
@@ -2264,7 +2271,7 @@ describe('oauth-server', () => {
         google: this.google,
         database,
         accounts: this.directory(),
-        onSite: async () => null,
+        onSite: async () => this.site,
         households: { of: async () => [], pair: async () => null },
         now,
       })
@@ -2885,28 +2892,25 @@ describe('oauth-server', () => {
       client_id: clientId,
     })
 
-  /** The Dono's button on the page, then Google, then the page `resume`
-   * answers. */
-  async function deviceLogin(server: Server, userCode: string) {
-    const start = await server.send('/oauth/device', {
+  /** `email`'s Conta is open on the site: the button of the page, with no
+   * other login (#4069). */
+  function deviceLogin(server: Server, userCode: string) {
+    const account = `account-${server.email}`
+    server.accounts.set(server.email, account)
+    const owner = server.login(server.email)
+    server.site = { account, owner }
+    return confirmed(server, userCode, owner.person)
+  }
+
+  const confirmed = async (server: Server, userCode: string, pessoa: string) =>
+    (await server.send('/oauth/device', {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
         origin: ORIGIN,
       },
-      body: new URLSearchParams({ user_code: userCode }),
-    })
-    expect(start!.status).toBe(303)
-    const state = location(start).searchParams.get('state')
-    const cookie = start!.headers.get('set-cookie')!.split(';')[0]!
-    const result = await server.google.finish(
-      new Request(`${ORIGIN}/auth/callback?state=${state}&code=g`, {
-        headers: { cookie },
-      }),
-    )
-    if (!result.ok) throw new Error(result.reason)
-    return server.oauth.resume(result, result.payload, 'clear')
-  }
+      body: new URLSearchParams({ user_code: userCode, pessoa }),
+    }))!
 
   describe('the device flow', () => {
     it('lets a Dono on another device connect a client that takes no redirect', async () => {
@@ -2926,6 +2930,7 @@ describe('oauth-server', () => {
 
       // The link opens the page with the code to confirm, typed any way.
       const typed = device.user_code!.toLowerCase().replace('-', ' ')
+      server.site = { account: 'account-ana', owner: server.login('ana@x') }
       const page = await server.send(
         `/oauth/device?${new URLSearchParams({ user_code: typed })}`,
       )
@@ -2933,11 +2938,11 @@ describe('oauth-server', () => {
       const html = await page!.text()
       expect(html).toContain('Claude Code')
       expect(html).toContain(device.user_code)
+      expect(html).toContain('@ana')
 
       const done = await deviceLogin(server, device.user_code!)
       expect(done.status).toBe(200)
       expect(await done.text()).toContain('como bruno')
-      expect(done.headers.get('set-cookie')).toBe('clear')
 
       server.clock += 5_000
       const tokens = await json(
@@ -2991,6 +2996,7 @@ describe('oauth-server', () => {
     expect(await error(both.started)).toBe('invalid_scope')
     const { clientId, started } = await phoneStart(server)
     const device = await json(started)
+    server.site = { account: 'account-ana', owner: server.login('ana@x') }
     const page = await server.send(
       `/oauth/device?user_code=${device.user_code}`,
     )
@@ -3233,40 +3239,102 @@ describe('oauth-server', () => {
       ).toBe('slow_down')
     })
 
-    it('refuses an e-mail a Pessoa has without an account, and the client learns it', async () => {
+    it('asks who is out to sign in, and brings her back to the code (#4069)', async () => {
       const server = new Server()
-      server.email = 'iara@example.org'
-      server.claims.add('iara@example.org')
       const device = await deviceStart(server)
-      const page = await deviceLogin(server, device.user_code!)
-      expect(page.status).toBe(403)
-      expect(await page.text()).toContain('reivindicá-la')
-      expect(
-        await error(await poll(server, device.clientId!, device.device_code!)),
-      ).toBe('access_denied')
+      const address = `/oauth/device?user_code=${device.user_code}`
+      const out = await server.send(address)
+      expect(location(out).origin).toBe('https://google.test')
+      const back = await server.google.finish(
+        new Request(
+          `${ORIGIN}/auth/callback?state=${location(out).searchParams.get('state')}&code=g`,
+          { headers: { cookie: out!.headers.get('set-cookie')! } },
+        ),
+      )
+      expect(back).toMatchObject({ purpose: 'web', payload: address })
     })
 
-    it('refuses a new account past the sign-ups of the IP, and the client learns it', async () => {
+    it('lets nobody in but whoever the page named (#4069)', async () => {
       const server = new Server()
-      server.email = 'novo@example.org'
-      server.limited.add('novo@example.org')
       const device = await deviceStart(server)
-      const page = await deviceLogin(server, device.user_code!)
-      expect(page.status).toBe(429)
-      expect(await page.text()).toContain('Muitas contas novas')
+      const code = device.user_code!
+      const address = `/oauth/device?user_code=${code}`
+      expect(
+        (await confirmed(server, code, 'bruno')).headers.get('location'),
+      ).toBe(address)
+      server.site = { account: 'account-ana', owner: server.login('ana@x') }
+      expect(
+        (await confirmed(server, code, 'bruno')).headers.get('location'),
+      ).toBe(address)
       expect(
         await error(await poll(server, device.clientId!, device.device_code!)),
-      ).toBe('access_denied')
+      ).toBe('authorization_pending')
+      expect((await deviceLogin(server, code)).status).toBe(200)
+    })
+  })
+
+  describe('a request that waits for the confirmation (#4069)', () => {
+    const waits = (
+      server: Server,
+      device: Record<string, string>,
+      wait: string,
+      signal?: AbortSignal,
+    ) =>
+      server.send('/oauth/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: DEVICE,
+          device_code: device.device_code!,
+          client_id: device.clientId!,
+          wait,
+        }),
+        signal,
+      })
+    /** Lets the request read its form and start to wait. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+    it('answers with the tokens as soon as she confirms', async () => {
+      const server = new Server()
+      const device = await deviceStart(server)
+      let answered = false
+      const waiting = waits(server, device, '40').then((answer) => {
+        answered = true
+        return answer
+      })
+      await settle()
+      expect(answered).toBe(false)
+      await deviceLogin(server, device.user_code!)
+      expect((await json(await waiting)).token_type).toBe('Bearer')
+      // Given once, whoever asks again.
+      expect(await error(await waits(server, device, '40'))).toBe(
+        'invalid_grant',
+      )
     })
 
-    it('leaves the code waiting when the accounts cannot be read', async () => {
+    it('answers that nobody confirmed when the time asked is over', async () => {
       const server = new Server()
-      server.down = true
       const device = await deviceStart(server)
-      const page = await deviceLogin(server, device.user_code!)
-      expect(page.status).toBe(503)
-      server.down = false
-      expect((await deviceLogin(server, device.user_code!)).status).toBe(200)
+      expect(await error(await waits(server, device, '0.02'))).toBe(
+        'authorization_pending',
+      )
+      expect(await error(await waits(server, device, '40'))).toBe('slow_down')
+      expect(await error(await waits(server, device, 'x'))).toBe(
+        'invalid_request',
+      )
+    })
+
+    it('keeps the tokens for the next request when the client hung up', async () => {
+      const server = new Server()
+      const device = await deviceStart(server)
+      const client = new AbortController()
+      const waiting = waits(server, device, '40', client.signal)
+      await settle()
+      client.abort()
+      expect(await error(await waiting)).toBe('authorization_pending')
+      await deviceLogin(server, device.user_code!)
+      server.clock += 5_000
+      expect((await waits(server, device, '40'))!.status).toBe(200)
     })
   })
 
