@@ -13,8 +13,10 @@ const TYPES = {
   tv: 'TV',
 } as const
 
-/** A release out of Brazil, as the engine's `filmReleases` gives it. */
-export type ForeignRelease = {
+/** A release in one country, as the engine's `filmReleases` gives it. */
+export type FilmRelease = {
+  /** What `CountryFlag` takes. */
+  readonly code: string
   readonly country: string
   readonly type: keyof typeof TYPES
   /** `YYYY-MM-DD`. */
@@ -61,25 +63,30 @@ export type ReleaseSection = {
   /** The type of release; none on the one list of countries. */
   readonly title?: string
   readonly rows: readonly {
+    readonly code: string
     readonly name: string
     readonly lines: readonly string[]
   }[]
 }
 
-const dayOf = ({ date, rating }: ForeignRelease) =>
+const dayOf = ({ date, rating }: FilmRelease) =>
   [shortDate(date), rating].filter(Boolean).join(' · ')
 
+/** All but Brazil's, which `brazilLine` says. */
+export const releasesAbroad = (releases: readonly FilmRelease[]) =>
+  releases.filter(({ code }) => code !== 'BR')
+
 /** "Limitada: 1 jun 2012 · PG-13". */
-export const releaseLine = (release: ForeignRelease) =>
+export const releaseLine = (release: FilmRelease) =>
   `${TYPES[release.type]}: ${dayOf(release)}`
 
 /** The releases with the same `key`, in the order they come. The app's
  * engine has no `Map.groupBy`. */
 function grouped<K>(
-  releases: readonly ForeignRelease[],
-  key: (release: ForeignRelease) => K,
+  releases: readonly FilmRelease[],
+  key: (release: FilmRelease) => K,
 ) {
-  const groups = new Map<K, ForeignRelease[]>()
+  const groups = new Map<K, FilmRelease[]>()
   for (const release of releases) {
     const group = groups.get(key(release))
     if (group) group.push(release)
@@ -89,22 +96,25 @@ function grouped<K>(
 }
 
 /** `releases`, in the engine's order (type, date, country), as `order` lays
- * them out. */
+ * them out, without Brazil's, which `brazilLine` says. */
 export function releaseSections(
-  releases: readonly ForeignRelease[],
+  releases: readonly FilmRelease[],
   order: ReleaseOrder,
 ): ReleaseSection[] {
+  const abroad = releasesAbroad(releases)
   if (order === 'date')
-    return grouped(releases, ({ type }) => type).map(([type, group]) => ({
+    return grouped(abroad, ({ type }) => type).map(([type, group]) => ({
       title: TYPES[type],
       rows: group.map((release) => ({
+        code: release.code,
         name: release.country,
         lines: [dayOf(release)],
       })),
     }))
-  const rows = grouped(releases, ({ country }) => country)
-    .map(([name, group]) => ({
-      name,
+  const rows = grouped(abroad, ({ code }) => code)
+    .map(([code, group]) => ({
+      code,
+      name: group[0]!.country,
       lines: group.map(releaseLine),
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))

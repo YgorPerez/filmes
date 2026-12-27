@@ -104,6 +104,7 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
     const section = canvas.getByRole('region', { name: RELEASES.title })
     section.scrollIntoView()
     await within(section).findByText('Pré-estreia: 20 abr 2012 · TP')
+    await expect(within(section).queryByText('Brasil')).toBeNull()
     await userEvent.click(
       canvas.getByRole('button', { name: PREVIEW.allOf(RELEASES.title) }),
     )

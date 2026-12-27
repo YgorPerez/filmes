@@ -866,16 +866,28 @@ test('the dates of Brazil are on the page, and the other countries come apart (#
     brazil: 'No Brasil: 1\u00a0ago\u00a02019 nos cinemas',
     foreignReleases: true,
   })
+  const abroad = {
+    code: 'US',
+    country: 'Estados Unidos',
+    type: 'theatrical',
+    date: '2019-06-01',
+    rating: 'R',
+  }
   const releases = [
+    abroad,
     {
-      country: 'Estados Unidos',
+      code: 'BR',
+      country: 'Brasil',
       type: 'theatrical',
-      date: '2019-06-01',
-      rating: 'R',
+      date: '2019-08-01',
+      rating: '16',
     },
   ]
-  const read = await ask('bruno', FICHA_COMPLETA, 'releases')
+  const read = await ask('bruno', FICHA_COMPLETA, 'dates')
   expect(await read.json()).toEqual({ releases })
+  // An app from before #4516 lists all it gets as other countries.
+  const older = await ask('bruno', FICHA_COMPLETA, 'releases')
+  expect(await older.json()).toEqual({ releases: [abroad] })
   // A visitor of the site has the same.
   const page = await engine.run(filmPage({ id: FICHA_COMPLETA }))
   if (page.exitCode !== 0) throw new Error('no page')
@@ -897,6 +909,7 @@ test('the dates of Brazil are on the page, and the other countries come apart (#
   // Ficha Completa is 14: out of a child's reach, its dates too.
   const set = childBirthYearSet({ person: 'teo', birthYear: 2016 })
   expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  expect((await ask('teo', FICHA_COMPLETA, 'dates')).status).toBe(404)
   expect((await ask('teo', FICHA_COMPLETA, 'releases')).status).toBe(404)
 })
 
@@ -909,7 +922,11 @@ test('the names in other countries come apart from the page, and keep to the age
   const read = await ask('bruno', 'tt9000101', 'titles')
   expect(await read.json()).toMatchObject({
     titles: [
-      { title: 'Der Sandleuchtturm', countries: ['Alemanha', 'Áustria'] },
+      {
+        title: 'Der Sandleuchtturm',
+        countries: ['Alemanha', 'Áustria'],
+        codes: ['DE', 'AT'],
+      },
       { title: 'منارة الرمال' },
       { title: '砂の灯台' },
       { title: 'Маяк из песка' },

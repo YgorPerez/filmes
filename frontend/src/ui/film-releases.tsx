@@ -2,11 +2,13 @@ import { FEW_CARDS } from '@filmes/finder/preview-words'
 import {
   RELEASES,
   releaseLine,
+  releasesAbroad,
   releaseSections,
-  type ForeignRelease,
+  type FilmRelease,
   type ReleaseOrder,
 } from '@filmes/finder/release-dates'
 import { useState } from 'react'
+import { CountryFlag } from './ds/country-flag'
 import { Segmented } from './ds/segmented'
 import { releasesQuery } from './film-releases-query'
 import { SECTION_IDS } from './film-sections'
@@ -29,16 +31,18 @@ export const FilmReleases = ({ film }: { film: string }) => (
     sheet={(releases) => <Releases releases={releases} />}
   >
     {(releases) =>
-      releases.slice(0, FEW_CARDS).map((release) => (
-        <PreviewCard key={release.country + release.type + release.date}>
-          <TextCard name={release.country} detail={releaseLine(release)} />
-        </PreviewCard>
-      ))
+      releasesAbroad(releases)
+        .slice(0, FEW_CARDS)
+        .map((release) => (
+          <PreviewCard key={release.country + release.type + release.date}>
+            <TextCard name={release.country} detail={releaseLine(release)} />
+          </PreviewCard>
+        ))
     }
   </PreviewSection>
 )
 
-function Releases({ releases }: { releases: readonly ForeignRelease[] }) {
+function Releases({ releases }: { releases: readonly FilmRelease[] }) {
   const [order, setOrder] = useState<ReleaseOrder>('date')
   return (
     <>
@@ -52,12 +56,15 @@ function Releases({ releases }: { releases: readonly ForeignRelease[] }) {
         <section key={title ?? order} aria-label={title ?? RELEASES.title}>
           {title && <h3 className="pt-2 text-title-s">{title}</h3>}
           <ul>
-            {rows.map(({ name, lines }) => (
+            {rows.map(({ code, name, lines }) => (
               <li
                 key={name + lines[0]}
                 className="flex justify-between gap-4 border-b border-line py-2 text-body-m last:border-b-0"
               >
-                <span className="min-w-0 break-words">{name}</span>
+                <span className="flex min-w-0 gap-2">
+                  <CountryFlag code={code} />
+                  <span className="min-w-0 break-words">{name}</span>
+                </span>
                 <span className="flex shrink-0 flex-col text-right text-fg-2 tabular-nums">
                   {lines.map((line) => (
                     <span key={line}>{line}</span>

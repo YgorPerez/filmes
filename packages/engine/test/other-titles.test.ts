@@ -37,17 +37,20 @@ test('a title of several countries is one row, and the rows follow their countri
     {
       title: 'Der Sandleuchtturm',
       countries: ['Alemanha', 'Áustria'],
+      codes: ['DE', 'AT'],
       language: 'de',
     },
     {
       title: 'Phare de Sable',
       countries: ['Bélgica', 'Canadá'],
+      codes: ['BE', 'CA'],
       language: 'fr',
     },
     // Written in two ways: one title.
     {
       title: 'Le Phare de sable',
       countries: ['França', 'Luxemburgo'],
+      codes: ['FR', 'LU'],
       language: 'fr',
     },
   ])
@@ -69,7 +72,12 @@ test('the titles at the top of the page are not listed, however they are written
       },
     ),
   ).toEqual([
-    { title: 'El faro de arena', countries: ['Espanha'], language: 'es' },
+    {
+      title: 'El faro de arena',
+      countries: ['Espanha'],
+      codes: ['ES'],
+      language: 'es',
+    },
   ])
 })
 
@@ -96,27 +104,58 @@ test('a country that is gone, a whole continent and a code nobody knows', async 
       'Fener,XPI,tr',
       'FYR,"HK,MO",',
       'Fyr!,XPI,no',
+      'Svetionik,"XYU,YUCS",sr',
     ]),
   ).toEqual([
     {
       title: 'Leuchtturm',
       countries: ['Alemanha Ocidental', 'Alemanha Oriental'],
+      codes: ['XWG', 'DDDE'],
       language: null,
     },
-    { title: 'Lighthouse', countries: ['Europa', 'Mundial'], language: 'en' },
+    {
+      title: 'Lighthouse',
+      countries: ['Europa', 'Mundial'],
+      codes: ['XEU', 'XWW'],
+      language: 'en',
+    },
     // Norwegian for one spelling, which is not the language of the other's
     // countries.
-    { title: 'FYR', countries: ['Hong Kong', 'Macau'], language: null },
-    { title: 'Маяк', countries: ['Rússia', 'União Soviética'], language: 'ru' },
+    {
+      title: 'FYR',
+      countries: ['Hong Kong', 'Macau'],
+      codes: ['HK', 'MO'],
+      language: null,
+    },
+    // One country under two of IMDb's codes.
+    {
+      title: 'Svetionik',
+      countries: ['Iugoslávia'],
+      codes: ['YUCS'],
+      language: 'sr',
+    },
+    {
+      title: 'Маяк',
+      countries: ['Rússia', 'União Soviética'],
+      codes: ['RU', 'SUHH'],
+      language: 'ru',
+    },
     // The ones with no country known come last.
-    { title: 'Fener', countries: [], language: 'tr' },
+    { title: 'Fener', countries: [], codes: [], language: 'tr' },
   ])
 })
 
 test('a series has them too, a title with none has an empty list, and an unknown one is refused', async () => {
   expect(
     await namesOf(useFixture(), VILA_SERENA, ['Villa Serena,"IT",it']),
-  ).toEqual([{ title: 'Villa Serena', countries: ['Itália'], language: 'it' }])
+  ).toEqual([
+    {
+      title: 'Villa Serena',
+      countries: ['Itália'],
+      codes: ['IT'],
+      language: 'it',
+    },
+  ])
   const fixture = useFixture()
   const none = await fixture.ok(otherTitles({ film: 'tt9000102' }))
   expect(none.titles).toEqual([])
