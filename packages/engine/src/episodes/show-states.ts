@@ -1,6 +1,7 @@
 import { Effect, Schema } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { SERVICE_IDS } from '../sources/service-ids.ts'
 
 // Pausado [paused] and Larguei [left] (#4190): what a Pessoa says of a Série de TV she stopped watching. Her
 // `show-states/<slug>.json` on the DataStore is a list, the newest first, of one mark per show. It is no Fato: the
@@ -17,6 +18,9 @@ const Mark = Schema.Struct({
   date: Schema.String,
   /** The instant she said it, in ms. */
   at: Schema.Finite,
+  /** The connected service it came from (#4197), which takes it back when she
+   * disconnects; absent on hers. */
+  source: Schema.optionalKey(Schema.Literals(SERVICE_IDS)),
 })
 export type ShowStateMark = typeof Mark.Type
 

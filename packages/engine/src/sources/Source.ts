@@ -91,6 +91,8 @@ export class SourceFailure extends Schema.TaggedError<
   /** Shown in the warning: "HTTP 503", "Request limit reached!". */
   reason: Schema.String,
   transient: Schema.Boolean,
+  /** The milliseconds the service asked to wait, when it says. */
+  waitMs: Schema.optionalKey(Schema.Finite),
 }) {}
 
 /** What the shared rules need to know about a source. */
@@ -310,7 +312,7 @@ const postJson = (
 /** What the log may say of a failure: its status, the network's code or that
  * the time ran out. The rest of a reason can quote an address. */
 export const failureKind = ({ reason }: SourceFailure) =>
-  /^(?:HTTP \d{3}(?:\/\d{3})?|timed out|resposta não é JSON)$|\bE[A-Z_]{4,}\b/.exec(
+  /^(?:HTTP \d{3}(?:\/\d{3})?(?: [a-z_]{1,40})?|timed out|resposta não é JSON)$|\bE[A-Z_]{4,}\b/.exec(
     reason,
   )?.[0] ?? 'failed'
 

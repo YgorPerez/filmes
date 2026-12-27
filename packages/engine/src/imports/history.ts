@@ -138,6 +138,17 @@ const byP4835 = (db: Connection, tvdb: string) =>
     (rows) => (rows.length === 1 ? text(rows[0]!, 'id') : null),
   )
 
+/** The show of the Catálogo with a TheTVDB number: Wikidata's, then TMDB's. */
+export const showByTvdb = Effect.fnUntraced(function* (
+  db: Connection,
+  tvdb: string,
+) {
+  const wikidata = yield* byP4835(db, tvdb)
+  if (wikidata !== null) return wikidata
+  const tmdb = (yield* (yield* Tmdb).showImdbId(tvdb)) ?? null
+  return (yield* isShow(db, tmdb)) ? tmdb : null
+})
+
 const resolveShow = (
   db: Connection,
   show: TvTimeShow,
@@ -145,11 +156,7 @@ const resolveShow = (
   Effect.gen(function* () {
     for (const tconst of [show.resolved, show.imdb])
       if (yield* isShow(db, tconst)) return tconst
-    if (show.tvdb === null) return null
-    const wikidata = yield* byP4835(db, show.tvdb)
-    if (wikidata !== null) return wikidata
-    const tmdb = (yield* (yield* Tmdb).showImdbId(show.tvdb)) ?? null
-    return (yield* isShow(db, tmdb)) ? tmdb : null
+    return show.tvdb === null ? null : yield* showByTvdb(db, show.tvdb)
   })
 
 const showsOf = ({ episodes, listed }: TvTimeShows) =>

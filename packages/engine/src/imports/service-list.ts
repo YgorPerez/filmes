@@ -1,0 +1,356 @@
+import { Effect, Schema } from 'effect'
+import { factId, pyFloat } from '../compat/text.ts'
+import { DataStore } from '../data/DataStore.ts'
+import type { ShowState } from '../episodes/show-states.ts'
+import type { Person } from '../people/Person.ts'
+import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { SERVICE_IDS, SERVICE_NAMES } from '../sources/service-ids.ts'
+import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { inCatalog } from './stored.ts'
+
+// What came from a connected service [service list] (#4197, spec #4191), of each Pessoa: `connected-services/<slug>/<service>.json`
+// on the DataStore has the titles the Finder placed, with all the service says of each, and `unmatched/<slug>.json` has what found
+// no place, of every service and file, waiting for another try [unmatched]. A title is in both when only some of its Episódios
+// were placed. Neither is a Fato: the rows of her Notas, Já vistos and watchlist are made from the first here, in a
+// rebuild too, and her Episódios and her Pausados go to their own files as the titles come (`service-sync.ts`).
+//
+// `via` tells the connection from a file of the same site, which may be of a service the Finder never reads
+// (MyAnimeList, #4199): disconnecting takes only what the connection brought.
+
+const Watch = Schema.Struct({
+  /** As the service counts; null on a film. An anime's entry has 1, and 0 for its specials. */
+  season: Schema.NullOr(Schema.Int),
+  number: Schema.NullOr(Schema.Int),
+  /** The instant or the day; null when nobody knows. */
+  at: Schema.NullOr(Schema.String),
+  /** The Episódios (tt...) it is, once placed; on a film, none. */
+  episodes: Schema.optionalKey(Schema.Array(Schema.String)),
+})
+export type ListedWatch = typeof Watch.Type
+
+const VIA = Schema.Literals(['account', 'file'])
+export type Via = typeof VIA.Type
+
+const FIELDS = {
+  /** The base and the number the service itself knows it by: `simkl:444`. */
+  key: Schema.String,
+  via: VIA,
+  kind: Schema.Literals(['film', 'show']),
+  /** An entry of an anime site, a part of a Título (#4184). */
+  anime: Schema.optionalKey(Schema.Literal(true)),
+  ids: Schema.Record(Schema.String, Schema.String),
+  name: Schema.optionalKey(Schema.String),
+  year: Schema.optionalKey(Schema.Int),
+  slug: Schema.optionalKey(Schema.String),
+  watched: Schema.Array(Watch),
+  /** From 1 to 10. */
+  rating: Schema.optionalKey(Schema.Int),
+  ratedAt: Schema.optionalKey(Schema.String),
+  state: Schema.optionalKey(
+    Schema.Literals(['planned', 'watching', 'paused', 'left', 'completed']),
+  ),
+  stateAt: Schema.optionalKey(Schema.String),
+  /** The day it first came, for what has no other. */
+  since: Schema.String,
+}
+
+const Raw = Schema.Struct(FIELDS)
+/** A title as the service has it. */
+export type ServiceEntry = typeof Raw.Type
+
+const Placed = Schema.Struct({
+  ...FIELDS,
+  /** The Título (tt...), and whether it is a film there. */
+  title: Schema.String,
+  as: Schema.Literals(['film', 'show']),
+  /** She gave it a Nota in the Finder, and hers stands (#4194 weighs the two). */
+  own: Schema.optionalKey(Schema.Literal(true)),
+})
+/** A title with its place in the Catálogo. */
+export type PlacedEntry = typeof Placed.Type
+
+const Waiting = Schema.Struct({
+  service: Schema.Literals(SERVICE_IDS),
+  /** Why it has no place, in the words of `AnimeUnresolved`. */
+  reason: Schema.String,
+  /** The Título (tt...), when that much is known. */
+  title: Schema.NullOr(Schema.String),
+  /** With only the watches that have no place. */
+  entry: Raw,
+})
+/** A title, or some of its Episódios, with no place. */
+export type Unmatched = typeof Waiting.Type
+
+const FOLDER = 'connected-services'
+export const serviceListFile = (slug: string, service: string) =>
+  `${FOLDER}/${slug}/${service}.json`
+
+const UNMATCHED_FOLDER = 'unmatched'
+const unmatchedFile = (slug: string) => `${UNMATCHED_FOLDER}/${slug}.json`
+
+const documentOf = <A>(schema: Schema.Codec<A, unknown>) => {
+  const decode = Schema.decodeUnknownEffect(
+    Schema.fromJsonString(Schema.Array(schema)),
+  )
+  return {
+    read: Effect.fnUntraced(function* (path: string) {
+      const store = yield* DataStore
+      const text = yield* store.read(path)
+      if (text === null) return []
+      return yield* Effect.mapError(decode(text), () =>
+        engineError('invalid_data', `${path}: não é uma lista de um serviço`),
+      )
+    }),
+    /** One title per line: a list may have thousands. */
+    write: (path: string, entries: readonly A[]) =>
+      Effect.flatMap(DataStore, (store) =>
+        entries.length === 0
+          ? store.remove(path)
+          : store.write(
+              path,
+              `[\n${entries.map((entry) => JSON.stringify(entry)).join(',\n')}\n]\n`,
+            ),
+      ),
+  }
+}
+
+const lists = documentOf(Placed)
+const waiting = documentOf(Waiting)
+
+/** Her titles of the service that have a place; none before the first read. */
+export const readServiceList = (
+  slug: string,
+  service: string,
+): Effect.Effect<readonly PlacedEntry[], EngineError, DataStore> =>
+  lists.read(serviceListFile(slug, service))
+
+export const writeServiceList = (
+  slug: string,
+  service: string,
+  entries: readonly PlacedEntry[],
+) => lists.write(serviceListFile(slug, service), entries)
+
+/** What waits for a place, of every service. */
+export const readUnmatched = (
+  slug: string,
+): Effect.Effect<readonly Unmatched[], EngineError, DataStore> =>
+  waiting.read(unmatchedFile(slug))
+
+export const writeUnmatched = (slug: string, entries: readonly Unmatched[]) =>
+  waiting.write(unmatchedFile(slug), entries)
+
+/** Whether any service brought her something. */
+export const hasServiceList = (slug: string) =>
+  Effect.map(
+    Effect.flatMap(DataStore, (store) => store.list(`${FOLDER}/${slug}`)),
+    (paths) => paths.length > 0,
+  )
+
+/** The day of an instant, in UTC as the imports take it, or of a day. */
+export const dayOf = (at: string | null | undefined) =>
+  at === null || at === undefined
+    ? null
+    : at.length === 10
+      ? at
+      : new Date(at).toISOString().slice(0, 10)
+
+/** The latest of the instants; null with none. */
+export const latest = (instants: readonly (string | null | undefined)[]) =>
+  instants
+    .filter((at) => at !== null && at !== undefined)
+    .toSorted((a, b) => Date.parse(a) - Date.parse(b))
+    .at(-1) ?? null
+
+/** The entries of each Título, the shown entry of its work (#3377). An entry the connection and a file both brought is the
+ * connection's. */
+export const byTitle = (db: Connection, entries: readonly PlacedEntry[]) => {
+  const once = new Map<string, PlacedEntry>()
+  for (const entry of entries)
+    if (entry.via === 'account' || !once.has(entry.key))
+      once.set(entry.key, entry)
+  return Map.groupBy(once.values(), ({ title }) => db.releases().shown(title))
+}
+
+/** The entries that say where she is with a show: a special she left behind says nothing of it. */
+const regular = (entries: readonly PlacedEntry[]) => {
+  const own = entries.filter(
+    ({ watched, state }) =>
+      state === 'planned' ||
+      watched.length === 0 ||
+      watched.some(({ episodes = [] }) => episodes.length > 0),
+  )
+  return own.length > 0 ? own : entries
+}
+
+/** What her entries say of a show as a whole: Pausado, Larguei, or `planned` when she only means to watch it. The entry she
+ * touched last decides between parts, and any she is watching says she did not stop. */
+export const showStanding = (
+  entries: readonly PlacedEntry[],
+): {
+  readonly state: ShowState | 'planned'
+  readonly at: string | null
+} | null => {
+  const about = regular(entries).filter(({ state }) => state !== undefined)
+  const begun = about.filter(({ state }) => state !== 'planned')
+  if (begun.length === 0) {
+    const [planned] = about
+    return planned === undefined ||
+      entries.some(({ watched }) => watched.length > 0)
+      ? null
+      : { state: 'planned', at: latest(about.map(({ stateAt }) => stateAt)) }
+  }
+  if (begun.some(({ state }) => state === 'watching')) return null
+  const at = latest(begun.map(({ stateAt }) => stateAt))
+  const last = begun.find(({ stateAt = null }) => stateAt === at) ?? begun[0]!
+  return last.state === 'paused' || last.state === 'left'
+    ? { state: last.state, at }
+    : null
+}
+
+const average = (ratings: readonly number[]) =>
+  ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length
+
+interface Fato {
+  /** The tconst its fato_id takes, which may be another release's. */
+  readonly of: string
+  readonly table: 'notas' | 'ja_visto' | 'watchlist'
+  readonly date: string
+  /** From 0,5 to 5. */
+  readonly rating?: number
+  readonly watchedOn: string | null
+}
+
+/** The one Fato of a film, by the rule of the Simkl backup (`backups.ts`), so the same film from both is one: a Nota, else a Já
+ * visto, else the watchlist. */
+const filmFact = (entry: PlacedEntry): Fato | null => {
+  const of = entry.title
+  const watched = latest(entry.watched.map(({ at }) => at))
+  const watchedOn = dayOf(watched)
+  const date =
+    watchedOn ?? dayOf(entry.ratedAt) ?? dayOf(entry.stateAt) ?? entry.since
+  if (entry.rating !== undefined && !entry.own)
+    return { of, table: 'notas', date, rating: entry.rating / 2, watchedOn }
+  if (entry.watched.length > 0)
+    return { of, table: 'ja_visto', date, watchedOn }
+  return entry.state === 'planned'
+    ? {
+        of,
+        table: 'watchlist',
+        date: dayOf(entry.stateAt) ?? entry.since,
+        watchedOn: null,
+      }
+    : null
+}
+
+/** A show's Nota, the average of its entries', and its place in the watchlist. Its Episódios are in her history. */
+const showFacts = (
+  of: string,
+  entries: readonly PlacedEntry[],
+): readonly Fato[] => {
+  const since = entries[0]!.since
+  const rated = entries.filter(({ rating }) => rating !== undefined)
+  const standing = showStanding(entries)
+  return [
+    ...(rated.length > 0 && !rated.some(({ own }) => own)
+      ? [
+          {
+            of,
+            table: 'notas' as const,
+            date:
+              dayOf(
+                latest(rated.map(({ ratedAt, stateAt }) => ratedAt ?? stateAt)),
+              ) ?? since,
+            rating: average(rated.map(({ rating }) => rating!)) / 2,
+            watchedOn: null,
+          },
+        ]
+      : []),
+    ...(standing?.state === 'planned'
+      ? [
+          {
+            of,
+            table: 'watchlist' as const,
+            date: dayOf(standing.at) ?? since,
+            watchedOn: null,
+          },
+        ]
+      : []),
+  ]
+}
+
+/** Lays the rows of her list of the service over the ones its files gave: what the connection says of a Título now wins over an
+ * older backup's, and its watchlist is the whole one. */
+export const layServiceFacts = Effect.fnUntraced(function* (
+  db: Connection,
+  person: Person,
+  service: keyof typeof SERVICE_NAMES,
+): Effect.fn.Return<void, EngineError | SqliteError, DataStore> {
+  const { slug, name } = person
+  const entries = yield* readServiceList(slug, service)
+  if (entries.length === 0) return
+  const prefix = `${service}:%`
+  if (entries.some(({ via }) => via === 'account'))
+    yield* db.run(
+      'DELETE FROM watchlist WHERE pessoa = ? AND fato_id LIKE ?',
+      slug,
+      prefix,
+    )
+  const source = `${SERVICE_NAMES[service]} de ${name}`
+  for (const [title, own] of byTitle(db, entries)) {
+    if (!(yield* inCatalog(db, title))) continue
+    if (own.some(({ rating }) => rating !== undefined))
+      yield* db.run(
+        'DELETE FROM notas WHERE pessoa = ? AND filme_id = ? AND fato_id LIKE ?',
+        slug,
+        title,
+        prefix,
+      )
+    const facts = own.some((entry) => entry.as === 'show')
+      ? showFacts(title, own)
+      : own.flatMap((entry) => filmFact(entry) ?? [])
+    for (const fact of facts)
+      yield* insertFact(db, slug, source, title, service, fact)
+  }
+})
+
+const insertFact = (
+  db: Connection,
+  slug: string,
+  source: string,
+  title: string,
+  service: string,
+  { of, table, date, rating, watchedOn }: Fato,
+): Effect.Effect<unknown, SqliteError> => {
+  if (table === 'watchlist')
+    return db.run(
+      `INSERT INTO watchlist (fato_id, pessoa, filme_id, fonte, data)
+       VALUES (?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
+      factId(service, table, slug, of, date),
+      slug,
+      title,
+      source,
+      date,
+    )
+  if (table === 'ja_visto')
+    return db.run(
+      `INSERT INTO ja_visto (fato_id, pessoa, filme_id, fonte, data, tipo, assistida)
+       VALUES (?, ?, ?, ?, ?, 'declarado', ?) ON CONFLICT(fato_id) DO NOTHING`,
+      factId(service, table, slug, of, date),
+      slug,
+      title,
+      source,
+      date,
+      watchedOn,
+    )
+  return db.run(
+    `INSERT INTO notas (fato_id, pessoa, filme_id, fonte, data, nota, assistida)
+     VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
+    factId(service, table, slug, of, date, pyFloat(rating!)),
+    slug,
+    title,
+    source,
+    date,
+    rating!,
+    watchedOn,
+  )
+}

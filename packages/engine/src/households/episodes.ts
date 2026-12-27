@@ -9,6 +9,7 @@ import {
   type EpisodesDue,
 } from '../episodes/actions.ts'
 import {
+  alsoFrom,
   readHistory,
   saveHistory,
   type WatchedEpisode,
@@ -238,8 +239,17 @@ const markMember = (
     const { episodeIds } = db.releases()
     const had = new Set(history.flatMap((h) => episodeIds(h.episode)))
     const added = range.filter((e) => !had.has(e.episode)).map(lines)
-    if (added.length === 0) return added
-    yield* saveHistory(db, member, [...history, ...added])
+    const marked = new Map(
+      range.flatMap((e) =>
+        episodeIds(e.episode).map((id) => [id, lines(e).source]),
+      ),
+    )
+    const kept = history.map((line) =>
+      alsoFrom(line, marked.get(line.episode) ?? line.source),
+    )
+    if (added.length === 0 && kept.every((line, i) => line === history[i]))
+      return added
+    yield* saveHistory(db, member, [...kept, ...added])
     return added
   })
 

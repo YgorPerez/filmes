@@ -101,6 +101,7 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import { loadLetterboxd } from '../imports/letterboxd.ts'
 import { reloadPersonImdb } from '../imports/ratings.ts'
 import { reloadPersonSimkl } from '../imports/backups.ts'
+import { hasServiceList } from '../imports/service-list.ts'
 import { reloadPersonTrakt, requireImportTables } from '../imports/trakt.ts'
 
 // The `pessoa` actions (`filmes/comandos/pessoa.py`): create a Pessoa, show what is known of her, and record a
@@ -1479,7 +1480,11 @@ export const personRename = (
           yield* nameFreeFor(person.slug, name)
           const renamed = { ...person, name }
           yield* savePersonAndSync(db, renamed)
-          if (db !== null && renamed.imports.length > 0) {
+          if (
+            db !== null &&
+            (renamed.imports.length > 0 ||
+              (yield* hasServiceList(renamed.slug)))
+          ) {
             yield* requireImportTables(db)
             yield* loadLetterboxd(db)
             yield* reloadPersonTrakt(db, renamed)
@@ -1548,7 +1553,8 @@ export const setupGuide = (
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
-    const imported = person.imports.length > 0
+    const imported =
+      person.imports.length > 0 || (yield* hasServiceList(person.slug))
     const ratings = yield* ratingCount(person)
     const needed = (yield* Environment).weights.rating_percentile.min_ratings
     const done: Record<SetupStep, boolean> = {

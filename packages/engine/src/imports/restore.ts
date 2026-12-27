@@ -386,6 +386,8 @@ const NOT_SOCIAL = new Set([
   'episodes',
   'favorites',
   'show-states',
+  'connected-services',
+  'unmatched',
   'diary',
   'lists',
   ...HOUSEHOLDS,
