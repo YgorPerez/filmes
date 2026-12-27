@@ -1,3 +1,7 @@
+import { useNavigate, useRouteContext } from '@tanstack/react-router'
+import { keepRate } from '#/content/explore-search'
+import { useListPages } from './cursor-list'
+import { arrivalsQuery } from './social-queries'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { AppLink } from './ds/button'
@@ -352,5 +356,17 @@ export function Arrivals({
         onFilters={() => setFiltering(true)}
       />
     </FilmSheetHost>
+  )
+}
+
+/** Chegou (`Arrivals`), a page at a time (#895). */
+export function ArrivalsRoute() {
+  const navigate = useNavigate({ from: '/explorar' })
+  return (
+    <Arrivals
+      list={useListPages(arrivalsQuery())}
+      person={useRouteContext({ from: '/explorar' }).owner?.person}
+      onSearch={(next) => void navigate({ search: keepRate(next) })}
+    />
   )
 }

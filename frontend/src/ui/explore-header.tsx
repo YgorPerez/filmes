@@ -286,17 +286,11 @@ export function KindChips({
 }) {
   return (
     <nav aria-label={EXPLORE_WORDS.kinds} className={GROUP}>
-      {kindChoices(search, none ? {} : undefined).map((choice) => (
-        <ChipLink
-          key={choice.key}
-          href={hrefOf(choice.next)}
-          on={choice.on}
-          state={choice.state}
-          go={go && (() => go(choice.next))}
-        >
-          {choice.label}
-        </ChipLink>
-      ))}
+      <ShelfChips
+        choices={kindChoices(search, none ? {} : undefined)}
+        hrefOf={hrefOf}
+        go={go}
+      />
     </nav>
   )
 }
