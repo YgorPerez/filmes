@@ -19,7 +19,7 @@ import { HoldHintContext, useHoldHint } from './use-hold-hint'
 import { useViewport } from './viewport-root'
 
 // The TV's shell on the move (#3327): one menu and one page on every frame,
-// whatever she opens, and a hero that follows the remote.
+// whatever she opens, and a card that opens as the remote reaches it.
 
 export default {
   title: 'Screens/Menu da TV',
@@ -200,7 +200,7 @@ export const TVPages = {
       const pages = [
         has('on-its-way') && 'opening',
         // What is on its way covers the page she left.
-        !has('on-its-way') && has('hero') && 'home',
+        !has('on-its-way') && has('wide-card') && 'home',
         !has('on-its-way') && you && 'you',
       ].filter(Boolean)
       if (pages.length !== 1) wrong.push('pages: ' + pages.join(', '))
@@ -217,7 +217,7 @@ export const TVPages = {
     go(icon('you'))
     await until('Você', () => seen.has('you'))
     go(icon('today'))
-    await until('Início', () => !!all('hero').length)
+    await until('Início', () => !!all('wide-card').length)
     watcher.disconnect()
     if (wrong.length) throw new Error(wrong.join('; '))
     if (seen.size !== 3) throw new Error('Saw only ' + [...seen].join(', '))
@@ -248,46 +248,35 @@ export const TVWaitsForProfile = {
   },
 }
 
-/** The hero waits for the remote to rest, and its words and its picture
- * change together: the ones before stay until the new ones are here. */
-export const TVHeroFollows = {
+/** With the arrow held, each card opens with its words at once, and only the
+ * one she stops on asks for its wide picture (#3955). */
+export const TVPassing = {
   ...tv,
   render: () => <Shell />,
   play: async ({ canvasElement }: Room) => {
-    const hero = () =>
-      canvasElement.querySelector<HTMLElement>('[data-testid="hero"]')!
-    const shown = () => {
-      const title = /Título [A-Z]/.exec(hero().textContent ?? '')?.[0]
-      const picture = hero().querySelector<HTMLElement>(
-        '[data-testid="hero-picture"]',
-      )
-      const image = picture?.innerHTML ?? ''
-      const ground = picture?.outerHTML.includes(white) || image.includes(white)
-      return title + (picture ? (ground ? ' white' : ' black') : ' no picture')
-    }
-    const changes = [shown()]
-    const watcher = new MutationObserver(() => {
-      const now = shown()
-      if (now !== changes.at(-1)) changes.push(now)
-    })
-    watcher.observe(hero().parentElement!, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-      attributes: true,
-    })
+    const title = () =>
+      /Título [A-Z]/.exec(
+        canvasElement.querySelector('[data-testid="wide-card"]')?.textContent ??
+          '',
+      )?.[0]
+    const pictured = () =>
+      !!canvasElement.querySelector('[data-testid="wide-picture"]')
     const card = (n: number) =>
       canvasElement.querySelector<HTMLElement>(
         `[data-testid="poster/0/${films[n - 1]!.id}"]`,
       )!
-    for (const n of [2, 3, 4]) {
+    card(2).focus()
+    for (const [n, name] of [
+      [3, 'Título C'],
+      [4, 'Título D'],
+    ] as const) {
       card(n).focus()
       await frame()
+      if (title() !== name) throw new Error(`${title()} for ${name}`)
+      if (pictured()) throw new Error('A picture for ' + name)
     }
-    await until('Título D', () => shown().startsWith('Título D'))
-    watcher.disconnect()
-    if (changes.join(', ') !== 'Título A black, Título D white')
-      throw new Error('The hero showed ' + changes.join(', '))
+    await until('picture of Título D', pictured)
+    if (title() !== 'Título D') throw new Error('Then ' + title())
   },
 }
 
@@ -351,11 +340,7 @@ export const TVHoldHintOnce = {
     const said = () => !!canvasElement.textContent?.includes(HOLD_OK)
     const card = () => piece('poster/0/' + films[0]!.id)
     const places = () =>
-      [
-        ...canvasElement.querySelectorAll(
-          '[data-testid="hero"], [data-testid^="poster/"]',
-        ),
-      ]
+      [...canvasElement.querySelectorAll('[data-testid^="poster/"]')]
         .map((at) => Math.round(at.getBoundingClientRect().top))
         .join()
     card()!.focus()
@@ -375,9 +360,9 @@ export const TVHoldHintOnce = {
       }
     }
     piece('menu/you')!.click()
-    await until('Você', () => !piece('hero'))
+    await until('Você', () => !piece('wide-card'))
     piece('menu/today')!.click()
-    await until('Início', () => !!piece('hero'))
+    await until('Início', () => !!piece('wide-card'))
     await staysAway('with the page')
     piece('relaunch')!.click()
     await until('launch', () => piece('relaunch')?.textContent === '1')
