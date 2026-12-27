@@ -11,7 +11,14 @@ import { toast } from './toast'
 import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from 'react'
+import type { CardMarks } from './card-marks'
 import { cn } from './cn'
 import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
@@ -84,6 +91,7 @@ export function TitleSections({
   group,
   title,
   rare,
+  marks,
   watched,
   registration,
   revision = 0,
@@ -109,6 +117,8 @@ export function TitleSections({
   title: string
   /** What the host seldom offers: the downloads, her own file or link. */
   rare: RareActions
+  /** What she says on a card's sheet too: Pausado and Larguei. */
+  marks?: CardMarks
   /** Logs that she saw the film today, in this Casa. */
   watched?: () => Promise<unknown>
   /** A Casa of two or more: Registrar que vimos, in place of Já vi. */
@@ -175,6 +185,9 @@ export function TitleSections({
   }
   const [failedAttempt, setFailedAttempt] = useState<number>()
   const [savedAt, setSavedAt] = useState<string>()
+  const learn = useEffectEvent(({ you }: TitlePage) => {
+    if (you?.showState !== undefined) marks?.learned(film, you.showState)
+  })
   useEffect(() => {
     let active = true
     const stop = listen((event) => {
@@ -195,7 +208,9 @@ export function TitleSections({
     }
     const load = client.title(person, film)
     void load.then((page) => {
-      if (active) setShown({ page })
+      if (!active) return
+      setShown({ page })
+      learn(page)
     }, fail)
     const leave = listRead(load)
     return () => {
@@ -226,6 +241,7 @@ export function TitleSections({
     person,
     film,
     title,
+    marks,
     watched,
     show: setShown,
     again: () => retry((n) => n + 1),
@@ -235,7 +251,7 @@ export function TitleSections({
   // Until the page is read, what she seldom does waits in the ⋯, where most
   // titles have it: buttons there would go from under the remote.
   const reading = !page && failedAttempt !== attempt
-  const menu = rareInMenu(rare, you, reading)
+  const menu = rareInMenu(rare, you, reading, !!act.aside)
   const actions = (
     <View className="gap-3">
       {you && (
