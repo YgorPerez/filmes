@@ -1,22 +1,97 @@
-import type { RememberedRemote, TvAccepts, TvFrame, TvReply } from './live.ts'
+import type {
+  RememberedRemote,
+  RemoteKey,
+  TitleAnswer,
+  TvAccepts,
+  TvCommand,
+  TvFrame,
+  TvReply,
+  TvScreen,
+  TvTitle,
+} from './live.ts'
 
-// The TV's side of the live connection for a page (#4024): what it hears and
-// what it says back, as the app does in Kotlin. It has no DOM, no socket and
-// no Cast, so the Cast receiver runs it too.
+// The TV's side of the live connection for a page (#4024, #4025): what it
+// hears, what it says back and what the page has to do, as the app does in
+// Kotlin. It has no DOM, no socket and no Cast, so the Cast receiver runs it
+// too. The page plays, and tells it what it played.
 
 /** What this receiver does of `TV_ACCEPTS`. Only what is written here. */
-const ACCEPTS: TvAccepts[] = []
+const ACCEPTS: TvAccepts[] = ['place']
 /** A server that is there answers an `invite` well before. */
 const ANSWER_MS = 20_000
+/** The server drops a report older than this, and so does the TV. */
+const FRESH_MS = 10_000
+/** The one button of the loading screen, which the remote shows too. */
+export const CANCEL = 'Cancelar'
 
 export type Invite = { code: string; qrSvg?: string }
+/** Asked on the TV before a title plays as `name`. */
+export type Question = {
+  name: string
+  /** The profile is locked. */
+  pin: boolean
+  /** Someone else's title plays now, and this one takes its place. */
+  replaces: boolean
+}
 export type ReceiverState = {
   /** The server has it as an open TV. */
   open: boolean
   remotes: readonly RememberedRemote[]
   /** The code of Conectar celular to show now. */
   invite?: Invite
+  question?: Question
 }
+
+/** What the page does. */
+export type Action =
+  /** Reads the profile, and says it with `known`. */
+  | { do: 'look'; person: string }
+  /** Pauses what plays and keeps its place, and says it with `left`. */
+  | { do: 'leave' }
+  | { do: 'start'; title: TvTitle; person: string }
+  | { do: 'play' | 'pause' | 'next' | 'cancel' | 'close' | 'submit' }
+  | { do: 'seek'; position: number }
+  | { do: 'key'; key: RemoteKey }
+  /** The whole value of the field of the question. */
+  | { do: 'type'; value: string }
+export type Step = { say: TvFrame[]; act?: Action }
+
+/** What the player says of itself; `loading` while it has no picture. */
+export type PlayerReport =
+  | 'loading'
+  | {
+      playing: boolean
+      position: number
+      duration: number
+      buffering?: boolean
+      hasNext?: boolean
+      countdown?: boolean
+    }
+
+type Sent = {
+  title: TvTitle
+  person: string
+  controller: string
+}
+type Offer = Sent & {
+  /** The sender waits for the answer. */
+  answers: boolean
+}
+
+const titleOf = ({ film, position, ...m }: TvTitle): TvTitle => {
+  const place = position === undefined ? {} : { position }
+  return m.episodeId === undefined
+    ? { film, ...place }
+    : {
+        film,
+        episodeId: m.episodeId,
+        season: m.season,
+        episode: m.episode,
+        ...place,
+      }
+}
+const nothing: Step = { say: [] }
+const act = (action: Action): Step => ({ say: [], act: action })
 
 export function receiver(household: string, now: () => number = Date.now) {
   let state: ReceiverState = { open: false, remotes: [] }
@@ -24,24 +99,119 @@ export function receiver(household: string, now: () => number = Date.now) {
   let until = 0
   /** When it asked for a code not given yet. */
   let asked: number | undefined
-  function ask(): TvFrame[] {
+  let playing: Sent | undefined
+  let offer: Offer | undefined
+  let loading = false
+  let generation = 0
+  let sample = 0
+  /** When it said the last report; none once a command spent it. */
+  let reported: number | undefined
+
+  function ask(): TvFrame {
     asked = now()
-    return [{ type: 'invite' }]
+    return { type: 'invite' }
   }
-  const here: TvFrame = { type: 'screen', at: 'app' }
+  const viewing = (): TvFrame => ({
+    type: 'viewing',
+    attendees: playing ? [playing.person] : [],
+  })
+  function here(): TvScreen {
+    const { question } = state
+    return {
+      type: 'screen',
+      at: playing ? 'player' : 'app',
+      ...(question?.pin && {
+        field: {
+          secret: true,
+          numeric: true,
+          label: `PIN de ${question.name}`,
+        },
+      }),
+      // A page has no say in the volume of the TV.
+      volume: { fixed: true, level: 0, max: 0, muted: false },
+    }
+  }
+  const answer = (
+    { controller, answers }: Offer,
+    said: TitleAnswer,
+  ): TvFrame[] => (answers ? [{ type: 'title', controller, answer: said }] : [])
+
+  /** The title sent is not to be played, and nothing on the TV changes. */
+  function drop(said?: TitleAnswer): Step {
+    if (!offer) return nothing
+    const gone = offer
+    offer = undefined
+    state = { ...state, question: undefined }
+    return { say: [...(said ? answer(gone, said) : []), here()] }
+  }
+  /** A title a remote sent, which may be over the one that plays. */
+  function take(sent: Offer): Step {
+    if (offer) return { say: answer(sent, 'busy') }
+    offer = sent
+    return playing?.person === sent.person
+      ? act({ do: 'leave' })
+      : act({ do: 'look', person: sent.person })
+  }
+  function spend({ generation: of, sample: seen }: TvCommand) {
+    const fresh =
+      reported !== undefined &&
+      of === generation &&
+      seen === sample &&
+      now() - reported < FRESH_MS
+    if (fresh) reported = undefined
+    return fresh
+  }
+  function command(frame: TvCommand): Step {
+    if (!playing || !spend(frame)) return nothing
+    switch (frame.type) {
+      case 'play':
+      case 'pause':
+      case 'next':
+      case 'cancel':
+        return act({ do: frame.type })
+      case 'seek':
+        return act({ do: 'seek', position: frame.position })
+      case 'replace':
+        return take({
+          title: titleOf(frame),
+          person: frame.chooser,
+          controller: frame.controller,
+          // An older remote does not know the answer here.
+          answers: frame.position !== undefined,
+        })
+      default:
+        return nothing
+    }
+  }
+  /** Who may send titles changed. A phone that only disconnected leaves its
+   * film on; one the TV no longer knows ends it. */
+  function heard(remotes: readonly RememberedRemote[]): Step {
+    state = { ...state, remotes }
+    const find = (sent?: Sent) => remotes.find((r) => r.id === sent?.controller)
+    const step = offer && !find(offer)?.connected ? drop() : nothing
+    return playing && !find(playing) ? { ...step, act: { do: 'close' } } : step
+  }
+
   return {
     state: () => state,
+    /** Whose PIN the question asks for. */
+    asks: () => offer?.person,
     /** The first word of each connection. */
     hello: (): TvFrame => ({ type: 'open', household, accepts: ACCEPTS }),
-    /** What to say back. */
-    receive(frame: TvReply): TvFrame[] {
+    /** What to say back, and to do. */
+    receive(frame: TvReply): Step {
       switch (frame.type) {
-        case 'opened':
-          state = { open: true, remotes: frame.remotes }
-          return [here, ...ask()]
+        case 'opened': {
+          state = { ...state, open: true }
+          const step = heard(frame.remotes)
+          // The server starts a connection with nobody watching.
+          return {
+            ...step,
+            say: [...step.say, ...(playing ? [viewing()] : []), here(), ask()],
+          }
+        }
         case 'remotes':
-          state = { ...state, remotes: frame.remotes }
-          return []
+          return heard(frame.remotes)
         case 'invite':
           asked = undefined
           until = now() + frame.expiresIn * 1000
@@ -49,32 +219,121 @@ export function receiver(household: string, now: () => number = Date.now) {
             ...state,
             invite: { code: frame.code, qrSvg: frame.qrSvg },
           }
-          return []
+          return nothing
         case 'claimed':
-          return frame.code === state.invite?.code ? ask() : []
-        case 'title':
-          // It has no player yet, and the phone waits for a word.
-          return [
-            {
-              type: 'title',
-              controller: frame.controller,
-              answer: 'declined',
-            },
-          ]
+          return frame.code === state.invite?.code ? { say: [ask()] } : nothing
+        case 'title': {
+          const sent = {
+            title: titleOf(frame),
+            person: frame.chooser,
+            controller: frame.controller,
+            answers: true,
+          }
+          // Over what plays, the remote asks first and says `replace`.
+          return playing ? { say: answer(sent, 'busy') } : take(sent)
+        }
+        case 'left': {
+          const step = offer?.controller === frame.controller ? drop() : nothing
+          return playing?.controller === frame.controller
+            ? { ...step, act: { do: 'close' } }
+            : step
+        }
+        case 'key':
+          return frame.action === 'down'
+            ? act({ do: 'key', key: frame.key })
+            : nothing
+        case 'text':
+          return state.question?.pin
+            ? act({ do: 'type', value: frame.value })
+            : nothing
+        case 'submit':
+          return state.question?.pin ? act({ do: 'submit' }) : nothing
+        case 'choose':
+          return loading && frame.value === CANCEL
+            ? act({ do: 'close' })
+            : nothing
+        case 'here':
+        case 'volume':
+          return nothing
         default:
-          return []
+          return command(frame)
       }
+    },
+    /** The profile of the title sent, as the site has it now; none when it
+     * may not play here. */
+    known(profile?: { name: string; locked?: boolean }): Step {
+      if (!offer) return nothing
+      if (!profile) return drop('declined')
+      const { name, locked = false } = profile
+      if (!locked && !playing) return act({ do: 'leave' })
+      state = {
+        ...state,
+        question: { name, pin: locked, replaces: playing !== undefined },
+      }
+      return { say: [...answer(offer, 'asking'), here()] }
+    },
+    /** Yes to the question, its PIN taken. */
+    accept(): Step {
+      if (!offer) return nothing
+      state = { ...state, question: undefined }
+      return { say: [here()], act: { do: 'leave' } }
+    },
+    decline: () => drop('declined'),
+    /** What played is paused, and its place kept or not: a title whose place
+     * is not kept stays on. */
+    left(kept: boolean): Step {
+      const refused = kept ? nothing : drop('declined')
+      if (!offer) return playing ? { ...refused, act: { do: 'play' } } : refused
+      const sent = offer
+      offer = undefined
+      playing = sent
+      generation += 1
+      reported = undefined
+      const { title, person } = sent
+      return {
+        say: [...answer(sent, 'opening'), viewing(), here()],
+        act: { do: 'start', title, person },
+      }
+    },
+    /** It went on to the next episode by itself. */
+    advanced(title: TvTitle) {
+      if (!playing) return
+      playing = { ...playing, title }
+      generation += 1
+      reported = undefined
+    },
+    /** The player closed. */
+    stopped(): Step {
+      playing = undefined
+      loading = false
+      reported = undefined
+      return { say: [viewing(), here()] }
+    },
+    report(player: PlayerReport): TvFrame[] {
+      if (!playing) return []
+      loading = player === 'loading'
+      const { position: _, ...title } = playing.title
+      if (player === 'loading') {
+        reported = undefined
+        return [{ type: 'idle', loading: { ...title, choices: [CANCEL] } }]
+      }
+      reported = now()
+      sample += 1
+      return [{ type: 'state', ...title, ...player, generation, sample }]
     },
     /** What to say now and then, so that nothing between the two takes the
      * connection as idle. It also changes a code that ran out. */
     beat: (): TvFrame[] =>
-      asked === undefined && now() >= until ? ask() : [here],
+      asked === undefined && now() >= until ? [ask()] : [here()],
     /** Nothing came back in time: the connection is gone, though the browser
      * did not notice, as after the TV slept. */
     silent: () => asked !== undefined && now() - asked >= ANSWER_MS,
-    /** The connection ended, and its code with it. */
+    /** The connection ended, with its code and the title on its way. What
+     * plays goes on. */
     closed() {
       asked = undefined
+      reported = undefined
+      offer = undefined
       state = { open: false, remotes: state.remotes }
     },
   }

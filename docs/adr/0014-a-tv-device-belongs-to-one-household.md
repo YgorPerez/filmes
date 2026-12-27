@@ -109,9 +109,17 @@ It pairs by the same `codigo` and `token`, saying `X-Finder-Device: web-tv`, whi
 - **The token never reaches the script.** `token` answers the page with the device's `id` alone and sets the token in a cookie: HttpOnly, Secure, SameSite=Strict, `__Host-`, 400 days, renewed each time the page opens. A code asked by the page gives its grant only to a marked request; any other gets 403 and does not spend it.
 - **The cookie is never read implicitly.** A computer that once opened `/tv` sends it on every request to the site. One function reads it (`serveWebTv`, `platform/web-tv.ts`), and only on a request with the mark, a POST, and an `Origin` equal to the site's. SameSite alone is not enough: every other site under `temestudo.cloud` is same-site. The step turns the cookie into the bearer and the rest of the API is unchanged. A marked request never uses the login of who is signed in, and one with no mark never uses this cookie.
 - **It opens a short list of operations** (`WITH_COOKIE`), not all a device token opens. A ticket that needs another one adds it there.
+- **The proof of a PIN never reaches the script either (#4025).** `desbloquear` answers the page only that the PIN was right, and keeps the proof in a second HttpOnly cookie for six hours, the last two at most: while one locked profile gives its place to another, both are open. `perfis` never carries it, so a locked profile is always told as locked and each viewing asks. `trancar`, which only this step answers, drops it when the player closes, and so does opening `/tv`.
 - **On the live socket** a page can set no header, so only its `open` frame counts as the mark. The socket hands the cookie and the handshake's `Origin` to the same step, for that frame and the checks of that TV. Every other first frame, the site's remote included, goes on by the login as before.
 - **The browser that approves becomes a remembered remote** at once, since a second scan would add nothing: it is signed in and its Dono just let the TV in. This holds for the page only. Other phones read the connect QR, which the page always shows while it waits.
 - **Two tabs share one grant.** The older one is closed with 4002 and waits for OK; as revoked, each would come back over the other.
+
+It plays by the same `resolver`, `posicao`, `assistida` and `legendas` (#4025):
+
+- **The receiver is one pure module** (`packages/finder/receiver.ts`): frames in, frames and one action out, with no DOM and no Cast. The page's `stage.ts` does the actions, over a `Player` and a list of `Sources` that another receiver replaces. It names only `place` in `accepts`; what it does not name, no remote offers.
+- **It plays as the sender**, with no profile chosen on the TV: `title` with nothing playing asks nothing but a PIN. A `replace` by someone else asks on the TV first. The title that plays leaves only once its place is saved.
+- **It says what the browser itself opens** and asks for no proxy or conversion, which a device token does not get. A file that fails is asked again with `from: next`, eight at most.
+- **The place** follows "Film playback position" and "Episode playback position", and is also saved each minute and when the page is hidden: a TV turned off at the wall says nothing.
 
 The name in Aparelhos comes from a fixed list by the User-Agent, "Navegador da TV LG" or "Navegador de TV", never from its text.
 

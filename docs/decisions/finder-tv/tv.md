@@ -86,7 +86,6 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O navegador que confirma já vira um Controle lembrado dessa TV. Os outros celulares leem o QR de Conectar celular, que fica na tela enquanto ela espera.
   - No mesmo computador, o site não muda em nada por a página ter sido aberta ali.
   - Aberta em duas abas, só a mais nova recebe os títulos; a outra diz isso e oferece "Usar aqui".
-  - Enquanto a página não tem player (#4025), ela recusa o título que um celular manda.
 - **O site manda o título para a TV pela página dele.** "Assistir na TV" aparece no site como no app do celular: ao lado de Assistir, na página do filme e na da série, onde manda o episódio que o Assistir toca, e na folha do ⋯ de cada episódio que a Casa pode ver, depois de Vi até aqui. Só aparece com o Finder aberto numa TV que lembra este navegador, e sem TV nada muda na página. As perguntas e as recusas são as do app (#3037), do mesmo módulo, e o controle abre quando a TV aceita. Decisão do Dono de 2026-12-26 (#4023, spec #4020). Do agente:
   - A TV retoma de onde o servidor sabe, como no app. Os prazos da espera e o "Cancelar" são os de Ver na TV (#3768).
   - Uma recusa aparece numa caixa sobre a página, com "Fechar", porque o episódio pode estar longe do topo.
@@ -100,3 +99,14 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - `/apk` responde sempre com o APK estável, sem login. O código numérico do Downloader é um valor só (`DOWNLOADER_CODE`, `packages/finder/tv-guide.ts`): sem ele, o guia mostra o endereço curto.
   - As entradas são Sobre o Finder, Controlar TV e a lista de aparelhos vazia, no site e no app do celular, que abre o guia no navegador. O app da TV não tem entrada: quem o lê já tem o Finder nela.
   - Do agente: a TV escolhida fica no endereço (`?tv=`), para o voltar do navegador funcionar.
+- **A página da TV toca o que o celular ou o site manda.** De 2026-12-26 (#4025, spec #4020).
+  - Sem nada tocando, o título abre no perfil de quem mandou, sem pergunta. Um perfil com PIN pede o PIN, na TV ou no celular, a cada título; ele se tranca de novo quando o player fecha ou a página é reaberta.
+  - O ponto e o assistido são os mesmos dos outros aparelhos. Um arquivo que não abre dá lugar ao próximo, no mesmo ponto. Quando nenhum abre, a tela diz por quê; numa Casa sem debrid, diz para tocar em "Pedir a Chave do Finder" no celular.
+  - A legenda segue o Perfil de reprodução de quem assiste. Se o navegador não liga o som sozinho, a tela pede OK.
+  - OK pausa e continua, as setas andam 10 segundos e Voltar fecha o player.
+  - Do agente, da mesma data:
+    - O título de outra pessoa, por cima do que toca, pergunta na TV antes. O título de agora só sai depois que o ponto dele foi guardado; se não deu, ele continua.
+    - O ponto também é guardado a cada minuto, porque uma TV desligada na tomada não avisa.
+    - São no máximo 8 arquivos por título, para não gastar a conta de debrid numa TV que não abre nenhum.
+    - Os Termos de reprodução se aceitam no celular ou no site, não na TV.
+    - O volume fica com o controle da TV: a página não tem como mudá-lo. Ver aqui, escolher a fonte, o áudio e a legenda pelo controle também não existem nela.

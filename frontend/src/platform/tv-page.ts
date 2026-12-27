@@ -8,6 +8,7 @@ import { signInPath } from '#/content/paths'
 import { MARK_MIDDLE, MARK_STEM, MARK_TOP } from '#/ui/ds/logo'
 import { authFromEnvironment } from './owners'
 import { serverEnv } from './server-env'
+import { lockedAgain } from './web-tv'
 
 type Files = { script: string; style: string }
 let built: Files | undefined
@@ -57,7 +58,11 @@ export function tvPage(request: Request): Response | null {
   if (pathname !== '/tv') return null
   if (APPROVAL.some((name) => searchParams.has(name))) return null
   if (authFromEnvironment().verifiedSession(request)) return null
-  return page(serverEnv().APP_ORIGIN ?? origin)
+  const site = serverEnv().APP_ORIGIN ?? origin
+  const answer = page(site)
+  const locked = lockedAgain(request, site)
+  if (locked) answer.headers.append('set-cookie', locked)
+  return answer
 }
 
 function page(origin: string) {
@@ -80,9 +85,11 @@ function page(origin: string) {
       headers: {
         'cache-control': 'no-store',
         'content-type': 'text/html; charset=utf-8',
+        // The video is a link of whichever debrid the Casa has, and the subtitles are the site's.
         // An older Chromium does not take a `wss:` address as `'self'`.
         'content-security-policy':
           `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; ` +
+          `media-src 'self' blob: ${origin.startsWith('https://') ? 'https:' : 'http: https:'}; ` +
           `connect-src 'self' ${origin.replace(/^http/, 'ws')}; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
         'x-frame-options': 'DENY',
         'x-content-type-options': 'nosniff',

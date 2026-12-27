@@ -19,12 +19,8 @@ import {
   type LiveDevice,
 } from './live-device'
 import { endOwnServers, startServer } from './own-server'
-import { filmPage, START, startFilm } from './playback-steps'
-import {
-  holdResolver,
-  keepPositionsInPage,
-  openPlayerPanel,
-} from './playback-support'
+import { filmPage, openOptions, START, startFilm } from './playback-steps'
+import { holdResolver, keepPositionsInPage } from './playback-support'
 import {
   engineRoot,
   engineRun,
@@ -617,16 +613,6 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
   ).toBeVisible()
   await expect(panel.getByRole('alert')).toContainText('Outra aba')
 })
-
-/** What the browser heard of the TVs is in: the row is there, or never will be. */
-async function openOptions(page: Page) {
-  const heard = page
-    .waitForEvent('websocket')
-    .then((socket) => socket.waitForEvent('framereceived'))
-  await openPlayerPanel(page, 'Opções')
-  await heard
-  return page.getByRole('dialog', { name: 'Opções' })
-}
 
 /** Ver na TV from Opções: says what the TV heard, and answers it. */
 function sendsToTv(page: Page, video: Locator, tv: LiveDevice, info: TestInfo) {
