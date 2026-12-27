@@ -55,12 +55,15 @@ function isPosition(value: unknown): value is SubtitlePosition {
 /** A Pessoa's playback preferences across devices. */
 export interface PlaybackProfile {
   readonly theme?: ThemePreference
+  readonly animeVoices?: Readonly<Record<string, string>>
+  readonly animeAudio?: 'dubbed' | 'subtitled' | 'default'
   readonly preferredAudioLanguage: AudioLanguage | 'original'
   readonly fallbackAudioLanguage: AudioLanguage
   readonly subtitleLanguage: AudioLanguage
   readonly subtitleFallbacks: readonly AudioLanguage[]
   readonly autoplay: boolean
   readonly autoSkip: boolean
+  readonly hideSpoilers?: boolean
   readonly maxResolution: 0 | 720 | 1080 | 2160
   readonly subtitlesOnlyWhenAudioDiffers: boolean
   readonly subtitleSize: SubtitleSize
@@ -173,10 +176,17 @@ const checkToggles = (
 ):
   | Pick<
       PlaybackProfile,
-      'autoplay' | 'autoSkip' | 'maxResolution' | 'subtitleAutosync'
+      | 'autoplay'
+      | 'autoSkip'
+      | 'hideSpoilers'
+      | 'maxResolution'
+      | 'subtitleAutosync'
     >
   | string => {
   const { autoplay = previous.autoplay, autoSkip = previous.autoSkip } = profile
+  const { hideSpoilers = previous.hideSpoilers ?? false } = profile
+  if (typeof hideSpoilers !== 'boolean')
+    return 'ocultar spoilers deve ser sim ou não'
   const { maxResolution = previous.maxResolution } = profile
   const { subtitleAutosync = previous.subtitleAutosync } = profile
   if (
@@ -192,7 +202,29 @@ const checkToggles = (
     return 'pular aberturas e resumos deve ser sim ou não'
   if (typeof autoplay !== 'boolean')
     return 'a reprodução automática deve ser sim ou não'
-  return { autoplay, autoSkip, maxResolution, subtitleAutosync }
+  return {
+    autoplay,
+    autoSkip,
+    maxResolution,
+    subtitleAutosync,
+    ...(hideSpoilers && { hideSpoilers }),
+  }
+}
+
+function validVoices(
+  value: unknown,
+): value is Readonly<Record<string, string>> {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(
+      ([id, language]) =>
+        /^tt\d{5,12}$/.test(id) &&
+        typeof language === 'string' &&
+        /^(?:original|[a-z]{2,3}(?:-[a-z]{2})?)$/i.test(language),
+    )
+  )
 }
 
 /** Checks the complete profile sent by a screen or TV client. */
@@ -218,6 +250,17 @@ export const checkPlaybackProfile = (
     previous,
   )
   if (typeof fallbacks === 'string') return fallbacks
+  const {
+    animeAudio = previous.animeAudio,
+    animeVoices = previous.animeVoices,
+  } = profile
+  if (animeVoices !== undefined && !validVoices(animeVoices))
+    return 'voz do anime inválida'
+  if (
+    animeAudio !== undefined &&
+    !isOneOf(['dubbed', 'subtitled', 'default'] as const, animeAudio)
+  )
+    return 'áudio de animes inválido'
   const { theme = previous.theme } = profile
   if (
     theme !== undefined &&
@@ -242,6 +285,8 @@ export const checkPlaybackProfile = (
     subtitleLanguage: profile['subtitleLanguage'],
     subtitleFallbacks: fallbacks,
     ...(theme && { theme }),
+    ...(animeAudio && { animeAudio }),
+    ...(animeVoices && { animeVoices }),
     ...toggles,
     subtitlesOnlyWhenAudioDiffers: profile['subtitlesOnlyWhenAudioDiffers'],
     subtitleSize: profile['subtitleSize'],

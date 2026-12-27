@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import type { PlaybackProfile, PlaybackProfileJson } from '@filmes/engine'
 import {
+  ANIME_AUDIO,
   PLAYBACK_LABELS,
   LANGUAGES,
   PREFERRED_AUDIO,
@@ -145,6 +146,9 @@ function EpisodeSection({ values }: { values: PlaybackProfile }) {
       <CheckField name="pular-aberturas" checked={values.autoSkip}>
         {PLAYBACK_LABELS.autoSkip}
       </CheckField>
+      <CheckField name="ocultar-spoilers" checked={!!values.hideSpoilers}>
+        {PLAYBACK_LABELS.hideSpoilers}
+      </CheckField>
     </Panel>
   )
 }
@@ -167,6 +171,12 @@ function AudioSection({ values }: { values: PlaybackProfile }) {
         label={PLAYBACK_LABELS.fallbackAudioLanguage}
         options={LANGUAGES}
         defaultValue={values.fallbackAudioLanguage}
+      />
+      <PreferenceSelect
+        name="audio-animes"
+        label={PLAYBACK_LABELS.animeAudio}
+        options={ANIME_AUDIO}
+        defaultValue={values.animeAudio ?? 'default'}
       />
     </Panel>
   )

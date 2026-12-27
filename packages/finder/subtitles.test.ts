@@ -55,6 +55,31 @@ void test('with dubbed audio, none, or only a forced track, unless the profile a
   )
 })
 
+void test('anime audio follows the actual voice, distinguishing signs from dialogue', () => {
+  const dub = {
+    ...wish,
+    animeAudio: 'dubbed',
+    audio: 'por',
+    onlyWhenAudioDiffers: false,
+  }
+  const original = { ...dub, audio: 'jpn' }
+  const full = { ...pt('embedded'), label: 'Full (Dialogue, Signs & Songs)' }
+  for (const label of [
+    'Signs & Songs',
+    'PT-BR - Placas e músicas',
+    'Songs / Signs',
+    'S&S',
+  ]) {
+    const sign = { ...full, label }
+    assert.equal(chooseSubtitle([full, sign], dub), 1)
+    assert.equal(chooseSubtitle([sign, full], original), 1)
+    assert.equal(chooseSubtitle([sign], original), null)
+    assert.equal(chooseSubtitle([sign, full], wish), 0)
+  }
+  assert.equal(chooseSubtitle([full], dub), null)
+  assert.equal(chooseSubtitle([full, pt('embedded', true)], dub), 1)
+})
+
 void test('with the audio unknown, the subtitle shows', () => {
   assert.equal(chooseSubtitle([pt('imdb')], { ...wish, audio: null }), 0)
 })

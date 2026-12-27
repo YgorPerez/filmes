@@ -579,12 +579,15 @@ const decodeSettings = (
 /** Each `audio_profile:` key and its field in the profile. */
 const AUDIO_PROFILE_KEYS = [
   ['theme', 'theme'],
+  ['anime_audio', 'animeAudio'],
+  ['anime_voices', 'animeVoices'],
   ['preferred_audio_language', 'preferredAudioLanguage'],
   ['fallback_audio_language', 'fallbackAudioLanguage'],
   ['subtitle_language', 'subtitleLanguage'],
   ['subtitle_fallbacks', 'subtitleFallbacks'],
   ['autoplay', 'autoplay'],
   ['auto_skip', 'autoSkip'],
+  ['hide_spoilers', 'hideSpoilers'],
   ['max_resolution', 'maxResolution'],
   ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],
   ['subtitle_size', 'subtitleSize'],
@@ -600,7 +603,8 @@ const profileOverrides = (profile: PlaybackProfile) =>
   AUDIO_PROFILE_KEYS.filter(
     ([, key]) =>
       profile[key] !== DEFAULT_AUDIO_PROFILE[key] &&
-      !(key === 'theme' && profile.theme === 'system'),
+      !(key === 'theme' && profile.theme === 'system') &&
+      !(key === 'animeAudio' && profile.animeAudio === 'default'),
   )
 
 const decodeAudioProfile = (
@@ -627,6 +631,11 @@ const encodeAudioProfile = (
 ) => {
   const values = new Map<string, YamlValue>()
   for (const [key, field] of profileOverrides(profile)) {
+    if (field === 'animeVoices') {
+      if (profile.animeVoices)
+        values.set(key, new Map(Object.entries(profile.animeVoices)))
+      continue
+    }
     const value = profile[field]
     if (value === undefined) continue
     values.set(key, typeof value === 'number' ? pyInt(value) : value)

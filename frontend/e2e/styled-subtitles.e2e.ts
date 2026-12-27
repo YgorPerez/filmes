@@ -1,0 +1,123 @@
+import { expectColor, playFile } from './embedded-audio-support'
+import { openPlayerPanel } from './playback-support'
+import { expect, loginAsBruno, snap, test } from './support'
+
+// styled.mkv is 12 seconds of black and silence, an OP chapter and an ASS
+// track. Its own tiny font has just one glyph, X, a solid square. The
+// second X changes from red to blue at 5 s through karaoke.
+test('the sign keeps its font, colours and position across seeks and full screen', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.route('**/api/tv/aparencia', (route) =>
+    route.fulfill({ json: {} }),
+  )
+  const video = await playFile(page, 'styled.mkv', {
+    language: 'ja',
+    remux: true,
+  })
+  const seek = (time: number) =>
+    video.evaluate((v: HTMLVideoElement, at) => {
+      v.pause()
+      v.currentTime = at
+    }, time)
+  await seek(3)
+  await openPlayerPanel(page, 'Legenda')
+  await page.getByRole('radio', { name: /Português.*com estilo/ }).click()
+  await page.keyboard.press('Escape')
+  const square = [200 / 640, 0.5] as const
+  const shows = (colour: number[]) =>
+    expect(async () => {
+      await expectColor(video, square, colour)
+    }).toPass()
+  await shows([255, 0, 0])
+  const speech = page.getByText('Chegamos, enfim!', { exact: true })
+  const bottom = page.locator('[data-controls-bottom]')
+  await expect
+    .poll(async () => {
+      const box = await speech.boundingBox()
+      return box ? box.y + box.height : Infinity
+    })
+    .toBeLessThan((await bottom.boundingBox())!.y)
+  await snap(page, info, 'styled-subtitles', video.locator('..'))
+  await openPlayerPanel(page, 'Legenda')
+  await page.getByRole('button', { name: /Aparência/ }).click()
+  await page.getByRole('radio', { name: 'Amarelo clássico' }).click()
+  await expect(speech).toHaveCSS('color', 'rgb(255, 235, 59)')
+  const size = () =>
+    speech.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
+  const before = await size()
+  await page.getByText('Personalizar', { exact: true }).click()
+  await page.getByRole('radio', { name: 'Muito grande' }).click()
+  await expect.poll(size).toBeCloseTo(before * 1.5, 0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await shows([255, 0, 0])
+  await seek(7)
+  await shows([0, 0, 255])
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+    .toBe(true)
+  await shows([0, 0, 255])
+  await seek(1)
+  await shows([0, 0, 0])
+})
+
+for (const failure of ['ass_no_fonts', 'ass_font_invalid', 'ass_renderer']) {
+  test(
+    failure + ' keeps plain dialogue and leaves its reason in the report',
+    async ({ page }) => {
+      await loginAsBruno(page)
+      if (failure !== 'ass_renderer') {
+        await page.route('**/styled.mkv', async (route) => {
+          const response = await route.fetch()
+          const body = await response.body()
+          const name = body.indexOf('square.ttf')
+          if (name >= 0) {
+            if (failure === 'ass_no_fonts') body.write('unused.txt', name)
+            else {
+              const signature = body.indexOf(Buffer.from([0, 1, 0, 0]), name)
+              if (signature >= 0) body.write('bad!', signature)
+            }
+          }
+          await route.fulfill({ response, body })
+        })
+      } else {
+        await page.addInitScript(() => {
+          HTMLCanvasElement.prototype.transferControlToOffscreen = () => {
+            throw new Error('unavailable')
+          }
+        })
+      }
+      const sent = page.waitForRequest(
+        (request) =>
+          request.url().endsWith('/api/falhas') &&
+          request.method() === 'POST' &&
+          request.postData()?.includes(failure) === true,
+      )
+      const video = await playFile(page, 'styled.mkv', {
+        language: 'ja',
+        remux: true,
+      })
+      await video.evaluate((v: HTMLVideoElement) => {
+        v.pause()
+        v.currentTime = 3
+      })
+      await openPlayerPanel(page, 'Legenda')
+      await page.getByRole('radio', { name: /Português.*com estilo/ }).click()
+      await page.keyboard.press('Escape')
+      await expect(
+        page.getByText('Chegamos, enfim!', { exact: true }),
+      ).toBeVisible()
+      expect((await sent).postData()).not.toContain('styled.mkv')
+      await video.evaluate((v: HTMLVideoElement) => {
+        v.currentTime = 11
+      })
+      await expect(
+        page.getByText('Chegamos, enfim!', { exact: true }),
+      ).toHaveCount(0)
+    },
+  )
+}

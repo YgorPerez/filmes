@@ -130,6 +130,7 @@ import {
   quickReactionSigned,
   signedSessionLinkPath,
 } from './session-link'
+import { serviceOff } from './connected-service'
 import { CALLBACK, Trakt, traktOptions } from './trakt'
 import type { QuickReactionCommand } from '#/content/session-mutations'
 
@@ -151,6 +152,8 @@ async function browserTrakt(request: Request) {
 }
 
 export async function traktPage(request: Request) {
+  // Turned off (#4193), there is no such page.
+  if (serviceOff('trakt')) return { status: 'off' } as const
   const browser = await browserTrakt(request)
   if (!browser) return { status: 'unavailable' } as const
   if (!browser.identity) return { status: 'login' } as const
@@ -166,6 +169,8 @@ export async function handleTraktRequest(request: Request) {
   const { pathname } = new URL(request.url)
   if (pathname !== CONNECT && pathname !== CALLBACK && pathname !== DISCONNECT)
     return null
+  // Turned off (#4193), these are no addresses of the site.
+  if (serviceOff('trakt')) return null
   const browser = await browserTrakt(request)
   return browser
     ? browser.trakt.handle(request, browser.identity)
@@ -181,8 +186,10 @@ export async function handleTraktRequest(request: Request) {
 export async function traktLink(
   slug: string,
   variables: NodeJS.ProcessEnv = process.env,
-): Promise<{ available: boolean; connected: boolean }> {
+): Promise<{ available: boolean; connected: boolean; off?: true }> {
   const env = serverEnv(variables)
+  if (serviceOff('trakt', env))
+    return { available: false, connected: false, off: true }
   if (!env.FILMES_TRAKT_CLIENT_ID) return { available: false, connected: false }
   const options = traktOptions(env)
   const found = options && (await peopleDirectory(appEngine()).bySlug(slug))

@@ -38,7 +38,8 @@ export function previewImport<A, E, R>(operation: Effect.Effect<A, E, R>) {
           files.set(path, value)
         }),
       remove: () => Effect.die('Unexpected import deletion'),
-      addToCatalog: () => Effect.die('Unexpected catalog change'),
+      // What the import would add is rolled back with its rows.
+      addToCatalog: () => Effect.void,
       transactionFiles: () => Effect.die('Unexpected document transaction'),
       transaction: (_, use) =>
         sqlite.write((db) =>
