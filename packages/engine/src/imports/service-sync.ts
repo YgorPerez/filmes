@@ -170,11 +170,12 @@ const isEmpty = ({ watched, rating, state }: ServiceEntry) =>
   watched.length === 0 && rating === undefined && state === undefined
 
 /** A read as what to do with her list: the titles that came or changed, and the ones that left. */
-const titlesOf = (
+export const titlesOf = (
   service: Pick<LiveService, 'numbers'>,
   read: ServiceRead,
   had: ReadonlyMap<string, ServiceEntry>,
   today: string,
+  via: Via = 'account',
 ) => {
   const complete = new Set(
     (read.complete ?? []).map((title) => keyOf(service, title)),
@@ -187,7 +188,7 @@ const titlesOf = (
     const start = entries.get(key) ?? (fresh ? undefined : had.get(key))
     const entry: ServiceEntry = {
       key,
-      via: 'account',
+      via,
       kind: change.title.kind === 'film' ? 'film' : 'show',
       ids: Object.fromEntries(Object.entries(change.title.ids)),
       watched: start?.watched ?? [],
@@ -355,7 +356,7 @@ const reloadFacts = (db: Connection, person: Person, service: ServiceId) =>
     ? reloadPersonSimkl(db, person)
     : reloadListFacts(db, person, service)
 
-interface Placing {
+export interface Placing {
   readonly entry: ServiceEntry
   readonly match: Match
 }
@@ -424,7 +425,9 @@ export const bringEntries = Effect.fnUntraced(function* (
     ...placing.flatMap((one) => waitingOf(service, one)),
   ]
   yield* writeUnmatched(slug, waiting)
-  yield* reloadFacts(db, person, service)
+  // Saving and removing a Simkl file reload the films and series together.
+  if (via !== 'file' || service !== 'simkl')
+    yield* reloadFacts(db, person, service)
 
   const had = episodesOf(before)
   const has = episodesOf(list)

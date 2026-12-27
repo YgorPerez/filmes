@@ -28,6 +28,7 @@ test.each([
   new Uint8Array(Buffer.from('\uFEFF' + partial, 'utf16le')),
   '[' + partial + ']',
   '{"movies":[' + partial + ']}',
+  '{"shows":[' + partial + ']}',
   '[{"id":{"tvdb":1}},' + partial + ']',
   '{"wrapper":' + partial + '}',
   new Uint8Array(gzipSync(partial)),
@@ -108,6 +109,7 @@ test('the generic picker keeps CSV spreadsheets and recognized backups', () => {
     'Título\nCais',
     '{"movies":[],"anime":[]}',
     '[{"id":{"tvdb":1}}]',
+    '{"shows":[{"show":{"ids":{"imdb":"tt9050701"}},"user_rating":8}]}',
   ]) {
     expect(genericUpload(new TextEncoder().encode(source))).toBe(true)
   }

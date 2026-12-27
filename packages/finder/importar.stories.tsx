@@ -1,3 +1,4 @@
+import { FileTransfer } from './file-transfer'
 import { FinderDevice } from './device'
 import { ImportScreen, type Report } from './import-screen'
 import { ScreenFrame } from './story-screen'
@@ -30,6 +31,18 @@ const REPORT: Report = {
 }
 
 async function send(input: Record<string, unknown>) {
+  if (input.original === 'SimklBackup.json')
+    return {
+      source: 'simkl',
+      notice: 'simkl',
+      facts: 0,
+      matched: 0,
+      shows: 2,
+      episodes: 4,
+      adult: 1,
+      unresolvedShows: 0,
+      unresolvedEpisodes: 0,
+    }
   if (input.original === 'lista.json') {
     if (!input.scale) return { needsScale: true }
     return {
@@ -107,6 +120,46 @@ export const PhoneAniList = {
   },
 }
 
+export const PhoneSimkl = {
+  ...Phone,
+  async play({ canvas, userEvent }: Play) {
+    FinderDevice.pickImport = async () =>
+      JSON.stringify({ original: 'SimklBackup.json', selection: 'arquivo-3' })
+    await userEvent.click(canvas.getByText('Escolher arquivo'))
+    await canvas.findByText('Confirmar importação')
+  },
+}
+
 export const PhoneTitulo = { ...Phone, play: resolveTitle }
+
+export const TVSimkl = {
+  ...tv,
+  render: () => (
+    <ScreenFrame television>
+      <FileTransfer person="ana" television picker={press} />
+    </ScreenFrame>
+  ),
+  async play({ canvas, userEvent }: Play) {
+    const prior = FinderDevice.call
+    FinderDevice.call = async () =>
+      JSON.stringify({
+        operation: 'tv',
+        kind: 'import',
+        stage: 'preview',
+        source: 'Celular',
+        destination: 'TV',
+        original: 'SimklBackup.json',
+        report: await send({ original: 'SimklBackup.json' }),
+      })
+    try {
+      await userEvent.click(
+        canvas.getByText('Importar, exportar ou restaurar arquivos'),
+      )
+      await canvas.findByText('Confirmar importação')
+    } finally {
+      FinderDevice.call = prior
+    }
+  },
+}
 
 export const TVTitulo = { ...TV, play: resolveTitle }

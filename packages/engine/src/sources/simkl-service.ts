@@ -32,7 +32,7 @@ const API = 'https://api.simkl.com'
 const APP_NAME = 'finder'
 const APP_VERSION = '1.0'
 
-const NUMBERS = [
+export const SIMKL_NUMBERS = [
   'simkl',
   'imdb',
   'tmdb',
@@ -293,18 +293,22 @@ const instantOf = (value: unknown) => {
 const textOf = (value: unknown) =>
   typeof value === 'string' && value !== '' ? value : undefined
 
-const titleOf = (item: unknown, kind: Kind): ServiceTitle | null => {
+const titleOf = (
+  item: unknown,
+  kind: Kind,
+  backup = false,
+): ServiceTitle | null => {
   const own = field(item, 'show') ?? field(item, 'movie')
   const theirs = field(own, 'ids')
   const ids = Object.fromEntries(
-    NUMBERS.flatMap((base) => {
+    SIMKL_NUMBERS.flatMap((base) => {
       const id = field(theirs, base)
       return typeof id === 'number' || typeof id === 'string'
         ? [[base, String(id)]]
         : []
     }),
   )
-  if (ids['simkl'] === undefined) return null
+  if (!backup && ids['simkl'] === undefined) return null
   const name = textOf(field(own, 'title'))
   const slug = textOf(field(theirs, 'slug'))
   const year = field(own, 'year')
@@ -317,7 +321,7 @@ const titleOf = (item: unknown, kind: Kind): ServiceTitle | null => {
     ...(kind === 'anime' && { anime: true }),
     ...(name !== undefined && { name }),
     ...(slug !== undefined && { slug }),
-    ...(typeof year === 'number' && { year }),
+    ...(typeof year === 'number' && Number.isSafeInteger(year) && { year }),
   }
 }
 
@@ -330,11 +334,11 @@ interface Watch {
 const watchesOf = (item: unknown): readonly Watch[] =>
   list(field(item, 'seasons')).flatMap((of) => {
     const season = field(of, 'number')
-    return typeof season !== 'number'
+    return typeof season !== 'number' || !Number.isSafeInteger(season)
       ? []
       : list(field(of, 'episodes')).flatMap((episode) => {
           const number = field(episode, 'number')
-          return typeof number === 'number'
+          return typeof number === 'number' && Number.isSafeInteger(number)
             ? [{ season, number, at: instantOf(field(episode, 'watched_at')) }]
             : []
         })
@@ -373,7 +377,11 @@ const ratedOf = (title: ServiceTitle, item: unknown): ServiceChange[] => {
 const changesOf = (title: ServiceTitle, item: unknown): ServiceChange[] => {
   const added = instantOf(field(item, 'added_to_watchlist_at'))
   const last = instantOf(field(item, 'last_watched_at'))
-  const state = STATES[String(field(item, 'status'))]
+  const status = field(item, 'status')
+  const state =
+    typeof status === 'string' && Object.hasOwn(STATES, status)
+      ? STATES[status]
+      : undefined
   const watches: ServiceChange[] =
     title.kind === 'film'
       ? state === 'completed'
@@ -399,6 +407,15 @@ const changesOf = (title: ServiceTitle, item: unknown): ServiceChange[] => {
           },
         ]),
   ]
+}
+
+/** A backup and a live read describe the same series. Older exports may
+ * identify one by another site's number alone. */
+export const simklShowChanges = (item: unknown, anime: boolean) => {
+  const title = titleOf(item, anime ? 'anime' : 'shows', true)
+  return title?.kind === 'show' && field(item, 'is_rewatch') !== true
+    ? changesOf(title, item)
+    : []
 }
 
 type Items = readonly (readonly [title: ServiceTitle, item: unknown])[]
@@ -671,7 +688,7 @@ export const simklService = (
   return {
     id: 'simkl',
     name: 'Simkl',
-    numbers: NUMBERS,
+    numbers: SIMKL_NUMBERS,
     scale: { max: 10, step: 1 },
     connection,
     page: ({ kind, anime, ids, slug }) =>

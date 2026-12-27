@@ -14,6 +14,20 @@ export default {
   args: { slug: 'bruno', page: IMPORTS },
 } satisfies Meta<typeof PersonImportsScreen>
 
+export const SimklBackup: StoryObj<typeof PersonImportsScreen> = {
+  args: {
+    done: {
+      notice: 'simkl',
+      facts: 0,
+      ratings: 0,
+      seen: 0,
+      shows: 2,
+      episodes: 4,
+      adult: 1,
+    },
+  },
+}
+
 export const Web: StoryObj<typeof PersonImportsScreen> = {}
 
 /** While she may connect her Simkl (#4197), it has a row of its own. */

@@ -5,12 +5,14 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import {
+  exportSource,
   forgetService,
   importSimkl,
   makeEngine,
   markEpisodes,
   personRate,
   rebuild,
+  removeImport,
   reloadData,
   serviceSummary,
   setShowState,
@@ -857,4 +859,138 @@ test('the older name of the dropped list still triggers a movie delta', async ()
     '/sync/activities',
     `/sync/all-items/movies${EVERY}&date_from=2026-11-01T10:01:00Z`,
   ])
+})
+
+const asBackup = (item: SimklItem) => ({
+  status: item.status,
+  anime_type: item.anime_type,
+  user_rating: item.rating,
+  user_rated_at: item.ratedAt,
+  last_watched_at: item.watchedAt,
+  show: { title: item.title, ids: { simkl: item.simkl, ...item.ids } },
+  seasons: [
+    {
+      number: 1,
+      episodes: item.episodes?.map(([, number, watched_at]) => ({
+        number,
+        watched_at,
+      })),
+    },
+  ],
+})
+
+const upload = (json: unknown) =>
+  importSimkl({
+    person: 'teo',
+    original: 'SimklBackup.json',
+    content: Buffer.from(JSON.stringify(json)),
+    author: { name: 'Teo', email: 'teo@example.org' },
+  })
+
+test.each([false, true])(
+  'a Simkl backup shares series and anime with the account (connected %s)',
+  async (connected) => {
+    const { site, sync, run, ok, facts, withTitan, forget } = useSimkl()
+    await withTitan()
+    const paused = {
+      ...harbor,
+      status: 'hold' as const,
+      rating: 8,
+      ratedAt: '2026-10-05T12:00:00Z',
+    }
+    if (connected) {
+      site.put(paused, titan)
+      await sync()
+    }
+    const file = upload({ shows: [asBackup(paused)], anime: [asBackup(titan)] })
+    expect(await ok(run(file))).toMatchObject({
+      shows: connected ? 0 : 2,
+      episodes: connected ? 0 : 4,
+      outside: 0,
+    })
+    const before = facts()
+    expect(before.ratings).toEqual([
+      [TITAN, 5, '2026-08-10'],
+      [HARBOR, 4, '2026-10-05'],
+    ])
+    expect(before.episodes).toEqual([
+      ['tt253113', '2026-08-01', 0, 'Simkl de Teo'],
+      ['tt253114', '2026-08-09', 0, 'Simkl de Teo'],
+      ['tt9050711', '2026-10-01', 0, 'Simkl de Teo'],
+      ['tt9050712', '2026-10-02', 0, 'Simkl de Teo'],
+    ])
+    expect(await ok(run(file))).toMatchObject({
+      newFile: false,
+      shows: 0,
+      episodes: 0,
+    })
+    if (connected) await forget()
+    expect(facts()).toEqual(before)
+    expect((await ok(run(showStates({ person: 'teo' })))).shows).toMatchObject([
+      { show: HARBOR, state: 'paused', date: '2026-10-02' },
+    ])
+  },
+)
+
+test('shows alone identify a Simkl backup and adult entries stay out of the kept copy', async () => {
+  const { fixture, run, ok, facts } = useSimkl()
+  const shows = [
+    { ...asBackup(harbor), show: { ids: { imdb: HARBOR } } },
+    {
+      ...asBackup(harbor),
+      show: { title: 'Shameful', ids: { simkl: 666, imdb: 'tt9000301' } },
+    },
+    { ...asBackup(titan), is_adult: true },
+  ]
+  expect(exportSource(Buffer.from(JSON.stringify({ shows: [shows[0]] })))).toBe(
+    'simkl',
+  )
+  const result = await ok(run(upload({ shows })))
+  expect(result).toMatchObject({ shows: 1, episodes: 2, adult: 2 })
+  expect(facts().episodes).toHaveLength(2)
+  for (const path of fixture.docs.list(''))
+    expect(fixture.docs.read(path)).not.toMatch(
+      /shameful|tt9000301|Titan Season/i,
+    )
+  await ok(
+    run(
+      removeImport({
+        file: result.file,
+        person: 'teo',
+        author: { name: 'Teo', email: 'teo@example.org' },
+      }),
+    ),
+  )
+  expect(facts().episodes).toEqual([])
+})
+
+test('removing the latest backup restores the earlier score and waiting episodes', async () => {
+  const { run, ok, facts, summary } = useSimkl()
+  const first = asBackup({ ...harbor, rating: 8 })
+  first.seasons[0]!.episodes!.push({
+    number: 999,
+    watched_at: '2026-10-03T21:00:00Z',
+  })
+  expect(await ok(run(upload({ shows: [first] })))).toMatchObject({
+    shows: 1,
+    episodes: 2,
+    unresolvedEpisodes: 1,
+  })
+  const before = facts()
+  const latest = await ok(
+    run(upload({ shows: [asBackup({ ...harbor, rating: 6 })] })),
+  )
+  expect((await summary()).waiting).toHaveLength(0)
+  expect(facts().ratings).not.toEqual(before.ratings)
+  await ok(
+    run(
+      removeImport({
+        file: latest.file,
+        person: 'teo',
+        author: { name: 'Teo', email: 'teo@example.org' },
+      }),
+    ),
+  )
+  expect(facts()).toEqual(before)
+  expect((await summary()).waiting).toHaveLength(1)
 })

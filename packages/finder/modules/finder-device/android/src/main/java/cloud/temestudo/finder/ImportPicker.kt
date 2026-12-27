@@ -220,7 +220,7 @@ internal class ImportFile {
                         val name = reader.nextName()
                         if (name in accountKeys) account = true
                         if (depth == 1 && name == "lists") hasLists = true
-                        if (depth == 1 && name in listOf("movies", "anime") && reader.peek() == JsonToken.BEGIN_ARRAY)
+                        if (depth == 1 && name in listOf("movies", "shows", "anime") && reader.peek() == JsonToken.BEGIN_ARRAY)
                             simkl = true
                         if (array && depth == 2) inId = name == "id" && reader.peek() == JsonToken.BEGIN_OBJECT
                         if (inId && depth == 3 && name == "tvdb") tvTime = true
