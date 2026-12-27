@@ -964,7 +964,25 @@ export const tag: Signal = {
 // the Clima signal (`mood.ts`) and the Painel's sliders that pull a Clima (`panel/`).
 
 /** The Clima's lines, each with the `[mood]` (or `[popularity]`) bonus. */
-export const moodLines = (round: Round, m: Mood) => {
+export const moodLines = (
+  round: Round,
+  m: Mood,
+): Effect.Effect<ReadonlyArray<Evidence>, SqliteError> =>
+  Effect.suspend(() => {
+    const ofRound = moodsRead.get(round) ?? new Map()
+    moodsRead.set(round, ofRound)
+    const read = ofRound.get(m)
+    if (read !== undefined) return Effect.succeed(read)
+    return Effect.tap(readMoodLines(round, m), (lines) =>
+      Effect.sync(() => ofRound.set(m, lines)),
+    )
+  })
+
+/** The lines of each Clima already read in a round: the signal and
+ * `moodSupport` ask for the same ones (#4543). */
+const moodsRead = new WeakMap<Round, Map<Mood, ReadonlyArray<Evidence>>>()
+
+const readMoodLines = (round: Round, m: Mood) => {
   const { popularity } = m
   return popularity === null
     ? strongest(

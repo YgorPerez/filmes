@@ -16,6 +16,7 @@ import {
   type SourceKeyVariable,
   type EngineError,
 } from '../runtime/EngineError.ts'
+import { askingSource } from '../runtime/OpeningClock.ts'
 import { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
@@ -105,11 +106,13 @@ export class Transport extends Context.Service<
     Transport,
     Transport.of({
       answer: (_profile, _key, live) =>
-        Effect.retry(live, {
-          schedule: Schedule.exponential(PAUSE),
-          times: TRIES - 1,
-          while: (failure) => failure.transient,
-        }),
+        askingSource(
+          Effect.retry(live, {
+            schedule: Schedule.exponential(PAUSE),
+            times: TRIES - 1,
+            while: (failure) => failure.transient,
+          }),
+        ),
     }),
   )
 
@@ -119,10 +122,12 @@ export class Transport extends Context.Service<
       Transport,
       Transport.of({
         answer: (profile, key, _live, post) =>
-          Effect.retry(readRecording(dir, profile, key, post), {
-            times: TRIES - 1,
-            while: (failure) => failure.transient,
-          }),
+          askingSource(
+            Effect.retry(readRecording(dir, profile, key, post), {
+              times: TRIES - 1,
+              while: (failure) => failure.transient,
+            }),
+          ),
       }),
     )
 

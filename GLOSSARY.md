@@ -804,6 +804,14 @@ _Evitar_: conflito, variância
 O top 5 que uma Sessão recebe, cada filme com os seus Motivos.
 _Evitar_: sugestão, lista
 
+**Recomendação preparada** [preparation, `prepareSession`]:
+A Recomendação que o motor calcula antes de alguém pedir, com o formulário de O que assistir? como ele está, e que não grava nada. O Recomendar com o mesmo pedido sobre os mesmos dados fica com ela (#1583).
+_Evitar_: pré-cálculo, cache da Recomendação
+
+**Tempos do Recomendar** [opening times, `OpeningTimes`]:
+O registro de quanto demorou o Recomendar de uma Sessão nova, ou a preparação dela: o total, cada etapa [`OpeningStage`], a espera pelas fontes à parte, e de onde veio a lista [`ListOrigin`]: calculada, esperada de outro pedido ou achada pronta. Não diz de quem é (#4541). Não confundir com a Abertura, o link que a Chave do Finder dá.
+_Evitar_: tempo de abertura
+
 **Aposta** [bet, `bet`]:
 O filme da 5ª vaga da Recomendação (`[bet] position`): um Candidato com Nota prevista boa e pouca Evidência, que a Regra deixaria de fora. Sai por amostragem de Thompson: cada Presente com Nota prevista sorteia uma Nota em torno dela, tanto mais espalhada quanto mais incerta, e vence a maior média dos sorteios. O sorteio parte do id da Sessão, então refazer a mesma Sessão sorteia o mesmo. Vetos e Restrições valem para ela. O Já vi e o Trocar tiram a Aposta da Sessão, e a Nota do Já vi muda os vizinhos de gosto do próximo sorteio. Mantida, continua Aposta. No Cartaz, leva o selo "aposta".
 _Evitar_: exploração, coringa, surpresa
