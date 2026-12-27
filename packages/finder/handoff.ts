@@ -402,7 +402,7 @@ export async function handoffViewing(
   chooser = viewers[0],
 ) {
   const selection = viewingSelection(viewers, chooser)
-  const mode = selection.playbackProfile.animeAudio
+  const mode = selection.playbackProfile?.animeAudio
   const page =
     mode === 'dubbed' || mode === 'subtitled'
       ? await client
