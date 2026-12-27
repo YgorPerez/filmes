@@ -35,7 +35,7 @@ test.each([
     )
     await userEvent.upload(
       await screen.findByLabelText('Lista de anime'),
-      new File(['private title'], 'private.xml', { type: 'application/xml' }),
+      new File([xml], 'private.xml', { type: 'application/xml' }),
     )
     await userEvent.click(
       screen.getByRole('button', { name: 'Ver prévia da lista' }),
@@ -201,6 +201,9 @@ test.each([
     )
     await screen.findByText('Esse arquivo não é um CSV.')
     expect(screen.queryByRole('combobox')).toBeNull()
+    await userEvent.upload(input, new File([xml + account], name))
+    await screen.findByText('Esse arquivo não é um CSV.')
+    expect(screen.queryByRole('combobox')).toBeNull()
     expect(preview).not.toHaveBeenCalled()
     expect(owner).not.toHaveBeenCalled()
     expect(guest).not.toHaveBeenCalled()
@@ -236,6 +239,9 @@ test('only decompressed list XML leaves the anime picker, including when gzip fi
   for (const bytes of [
     gzipSync(account),
     gzipSync(xml + account),
+    Buffer.from(xml + account),
+    Buffer.from(xml.replace('Watching', 'Watching-private')),
+    gzipSync(xml.replace('</anime>', '<my_score>private</my_score></anime>')),
     gzipSync('<myanimelist><anime>' + account + '</anime></myanimelist>'),
     gzipSync('<myanimelist><anime><a><b/></a></anime></myanimelist>'),
     Buffer.concat([gzipSync(xml), Buffer.from(account)]),
@@ -253,7 +259,16 @@ test('only decompressed list XML leaves the anime picker, including when gzip fi
   await check(gzipSync(account), 'lista.xml')
   await screen.findByText('Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.')
   expect(send).not.toHaveBeenCalled()
-  await check(gzipSync(xml), 'lista.gz')
+  const exported =
+    xml
+      .replace('Watching', '<![CDATA[Watching]]>')
+      .replace(
+        '</anime>',
+        '<messages>' +
+          account +
+          '</messages><my_comments>private</my_comments><my_finish_date/></anime>',
+      ) + '<!--end-->'
+  await check(gzipSync(exported), 'lista.gz')
   await screen.findByText('Lista recebida')
   const uploaded = send.mock.calls[0]![0].data.get('arquivo') as File
   expect(await uploaded.text()).toBe(xml)
@@ -262,5 +277,11 @@ test('only decompressed list XML leaves the anime picker, including when gzip fi
   await check(gzipSync(kitsu), 'lista.xml')
   await screen.findByText('Lista recebida')
   const second = send.mock.calls[1]![0].data.get('arquivo') as File
-  expect(await second.text()).toBe(kitsu)
+  expect(await second.text()).toBe(
+    '<myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><manga/></myanimelist>',
+  )
+  await check(Buffer.from(exported), 'lista.xml')
+  await screen.findByText('Lista recebida')
+  const plain = send.mock.calls[2]![0].data.get('arquivo') as File
+  expect(await plain.text()).toBe(xml)
 })

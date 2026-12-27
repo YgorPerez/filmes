@@ -78,7 +78,7 @@ class PersonalAccountTest {
             return out.toByteArray()
         }
         val file = ImportFile()
-        val xml = "<myanimelist><anime><series_animedb_id>123</series_animedb_id></anime></myanimelist>"
+        val xml = "<myanimelist><anime><series_animedb_id>123</series_animedb_id><my_status>2</my_status></anime></myanimelist>"
         val valid = gzip(xml)
         val json = """{"lists":[],"messages":["private"]}"""
         for (bad in listOf(
@@ -93,7 +93,47 @@ class PersonalAccountTest {
         val selected = JSONObject(file.select("renamed.txt", valid))
         assertEquals("lista.xml", selected.getString("original"))
         val body = Buffer().also(requireNotNull(file.upload(selected))::writeTo).readUtf8()
-        assertTrue(body.contains(xml))
+        assertTrue(body.contains("<my_status>Completed</my_status>"))
+    }
+
+    @Test fun onlyListFieldsReachPreviewOrTransferFromPlainAndCompressedXml() {
+        val file = ImportFile()
+        val json = """{"messages":["private"]}"""
+        val xml = """<?xml version="1.0" encoding="UTF-8"?>
+            <myanimelist>
+              <myinfo><user_export_type>1</user_export_type></myinfo>
+              <anime>
+                <series_animedb_id>123</series_animedb_id>
+                <series_title><![CDATA[private & title]]></series_title>
+                <my_status><![CDATA[Plan to Watch]]></my_status>
+                <my_score>8</my_score><my_start_date>2024-02-29</my_start_date>
+                <messages>$json</messages><my_comments>private</my_comments>
+              </anime>
+              <manga><manga_title>private</manga_title></manga>
+            </myanimelist><!--private-->"""
+        for (compressed in listOf(false, true)) {
+            fun encode(text: String): ByteArray {
+                if (!compressed) return text.toByteArray()
+                val out = java.io.ByteArrayOutputStream()
+                java.util.zip.GZIPOutputStream(out).use { it.write(text.toByteArray()) }
+                return out.toByteArray()
+            }
+            val selected = JSONObject(file.select("private.csv", encode(xml)))
+            val body = Buffer().also(requireNotNull(file.upload(selected))::writeTo).readUtf8()
+            assertFalse(body.contains("private"))
+            assertFalse(body.contains("messages"))
+            assertTrue(body.contains("<user_export_type>1</user_export_type>"))
+            assertTrue(body.contains("<series_animedb_id>123</series_animedb_id>"))
+            assertTrue(body.contains("<my_status>Plan to Watch</my_status>"))
+            assertTrue(body.contains("<my_score>8</my_score>"))
+            assertTrue(body.contains("<my_start_date>2024-02-29</my_start_date>"))
+            assertTrue(body.contains("<manga/>"))
+            for (bad in listOf(xml + json, xml.replace(">8<", ">$json<"),
+                xml.replace("Plan to Watch", "private"), xml.replace("2024-02-29", "private"))) {
+                assertThrows(Exception::class.java) { file.select("renamed.txt", encode(bad)) }
+                assertThrows(IllegalArgumentException::class.java) { file.upload(selected) }
+            }
+        }
     }
 
     @Test fun simklBackupsRemainIntact() {
@@ -1066,7 +1106,7 @@ class PersonalAccountTest {
         // A refusal keeps its code for the screen to say.
         site.routes["/api/pessoal/lista-criar"] = mutableListOf(400 to """{"error":"name_required"}""")
         assertEquals(400 to """{"error":"name_required"}""", account.act("lista-criar", "{}"))
-        // An entry of her DiÃƒÂ¡rio (#2983), and why it did not change.
+        // An entry of her Diário (#2983), and why it did not change.
         site.routes["/api/pessoal/diario"] = mutableListOf(404 to """{"error":"alvo"}""")
         assertEquals(404 to """{"error":"alvo"}""", account.act("diario", """{"action":"apagar"}"""))
         // Her Favoritos (#3197), and the titles she picks from.

@@ -232,3 +232,24 @@ test('a raw gzip sent from a phone never reaches TV preview or exposes its name'
   expect(status).toMatchObject({ stage: 'failed', refusal: 'anime_gzip' })
   expect(JSON.stringify(status)).not.toContain('private')
 })
+
+test('the TV refuses trailing private data and accepts a complete XML list with a trailing comment', async () => {
+  const { mobile, tv, begin } = await devices(useFixture())
+  const xml =
+    '<myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><manga><manga_title><![CDATA[private]]></manga_title></manga></myanimelist>'
+  for (const suffix of ['{"messages":["private"]}', '<!--end-->']) {
+    const { operation } = await begin('import')
+    await mobile.act(
+      'upload',
+      { operation, original: 'private.csv' },
+      new Blob([xml + suffix]),
+    )
+    const status = await tv.act('status')
+    expect(status).toMatchObject(
+      suffix.startsWith('{')
+        ? { stage: 'failed', refusal: 'anime_xml' }
+        : { stage: 'preview', report: { source: 'kitsu', manga: 1 } },
+    )
+    expect(JSON.stringify(status)).not.toContain('private')
+  }
+})

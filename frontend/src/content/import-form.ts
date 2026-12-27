@@ -144,7 +144,7 @@ export function csvPreviewRequest(value: unknown): CsvPreviewRequest {
     typeof original !== 'string' ||
     typeof text !== 'string' ||
     text.length > MAX_TEXT ||
-    animeNumbers(text) !== null ||
+    isAnimeExport(text) ||
     !KINDS.has(map.kind as string) ||
     (map.scale !== undefined && !SCALE_VALUES.has(map.scale))
   )
@@ -212,6 +212,8 @@ export const isGzip = (bytes: Uint8Array) => bytes[0] === 31 && bytes[1] === 139
 // Never forward gzip headers, trailing bytes or additional members. ISIZE
 // alone cannot enforce the cap: it wraps and can be forged.
 export async function unpackAnimeXml(bytes: Uint8Array<ArrayBuffer>) {
+  const { cleanAnimeXml } = await import('@filmes/engine/anime-xml')
+  if (!isGzip(bytes)) return cleanAnimeXml(bytes)
   if (bytes.length < 18) return null
   const size = new DataView(
     bytes.buffer,
@@ -244,48 +246,11 @@ export async function unpackAnimeXml(bytes: Uint8Array<ArrayBuffer>) {
       offset += chunk.value.length
     }
     if (offset !== size) return null
-    const xml = new TextDecoder('utf-8', { fatal: true }).decode(decoded)
-    return listDocument(xml) ? xml : null
+    return cleanAnimeXml(decoded)
   } catch {
     // A decoding failure is a local refusal. Never log the private payload.
     return null
   }
-}
-
-function fieldsOnly(row: Element) {
-  if (row.children.length > 128) return false
-  for (const node of row.childNodes) {
-    if (node instanceof Element) {
-      if (node.attributes.length || node.children.length) return false
-    } else if (node.nodeType !== 8 && node.textContent?.trim()) return false
-  }
-  return true
-}
-
-function listDocument(xml: string) {
-  if (
-    /<!DOCTYPE|<!ENTITY/i.test(xml) ||
-    !xml.trimEnd().endsWith('</myanimelist>')
-  )
-    return false
-  const root = new DOMParser().parseFromString(
-    xml,
-    'application/xml',
-  ).documentElement
-  if (root.tagName !== 'myanimelist' || root.attributes.length) return false
-  let rows = 0
-  for (const child of root.childNodes) {
-    if (
-      child.nodeType === 8 ||
-      (child.nodeType === 3 && !child.textContent?.trim())
-    )
-      continue
-    if (!(child instanceof Element) || child.attributes.length) return false
-    if (child.tagName === 'anime' || child.tagName === 'manga') rows++
-    else if (child.tagName !== 'myinfo') return false
-    if (rows > 20000 || !fieldsOnly(child)) return false
-  }
-  return rows > 0
 }
 
 /** A Letterboxd user, as the engine takes it. */
@@ -384,7 +349,7 @@ const parseUpload: ImportParser = async (form) => {
 /** A CSV with its mapping (#645). */
 const parseCsv: ImportParser = async (form) => {
   const upload = await uploadOf(form, 'import.csv')
-  if (upload === null || animeNumbers(csvTextOf(upload.content)) !== null)
+  if (upload === null || isAnimeExport(csvTextOf(upload.content)))
     return 'arquivo'
   const mapping = csvMappingOf(form)
   return mapping ? { kind: 'csv', mapping, ...upload } : 'pedido'
@@ -507,4 +472,9 @@ function numericList(text: string): string | false | null {
     user: typeof type === 'number' ? { score_type: type } : {},
     lists,
   })
+}
+
+// The generic pickers never post a list or use its text as CSV headings.
+export function isAnimeExport(text: string) {
+  return text.trimStart().startsWith('<') || animeNumbers(text) !== null
 }

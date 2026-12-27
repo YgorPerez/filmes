@@ -6,7 +6,7 @@ import {
   type CsvColumn,
   CSV_COLUMNS,
   CSV_KINDS,
-  animeNumbers,
+  isAnimeExport,
   isGzip,
   MAX_UPLOAD_BYTES,
   csvColumnsOf,
@@ -285,7 +285,7 @@ function useMapping(slug: string, preview: CsvPreviewer) {
     if (current !== selection.current) return
     // The CSV preview sends text directly, outside the upload form.
     const text = isGzip(bytes) ? null : csvTextOf(bytes)
-    if (text === null || animeNumbers(text) !== null)
+    if (text === null || isAnimeExport(text))
       return setAnswer({ ok: false, message: CSV_MAPPER.wrongType })
     const found = csvColumnsOf(text)
     setPicked({ original: file.name, text, columns: found })

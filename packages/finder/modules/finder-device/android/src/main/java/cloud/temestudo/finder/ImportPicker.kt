@@ -32,52 +32,135 @@ internal class ImportFile {
         val key = UUID.randomUUID().toString()
         require(bytes.size <= MAX_BYTES)
         if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
+            selected = key to animeXml(inflate(bytes))
+            return JSONObject().put("original", "lista.xml").put("selection", key).toString()
+        }
+        // ZIP backups stay binary. Inspect text by content even under another extension.
+        val text = if (bytes.size >= 2 && bytes[0] == 80.toByte() && bytes[1] == 75.toByte()) ""
+            else bytes.toString(Charsets.UTF_8).trimStart { it.isWhitespace() || it == '\uFEFF' }
+        if (text.startsWith("<")) {
             selected = key to animeXml(bytes)
             return JSONObject().put("original", "lista.xml").put("selection", key).toString()
         }
-        val marks = aniListMarks(bytes)
+        val marks = if (text.startsWith("{")) aniListMarks(text) else null
         selected = key to (marks ?: bytes)
         return JSONObject().put("original", if (marks == null) name else "lista.json").put("selection", key).toString()
     }
 
     // GzipSource checks the trailer and rejects extra members or trailing bytes.
     // Only the validated XML can leave the picker, never the compressed envelope.
-    private fun animeXml(bytes: ByteArray): ByteArray {
+    private fun inflate(bytes: ByteArray): ByteArray {
         val output = Buffer()
         GzipSource(Buffer().write(bytes)).use { input ->
             while (input.read(output, 16384L) != -1L) require(output.size <= MAX_BYTES)
         }
-        val xml = output.readByteArray()
-        val text = xml.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+        return output.readByteArray()
+    }
+
+    private fun animeXml(bytes: ByteArray): ByteArray {
+        val text = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
         require(!text.contains("<!DOCTYPE", ignoreCase = true))
         val parser = SAXParserFactory.newInstance().newSAXParser()
+        val clean = StringBuilder("<myanimelist>")
+        val ids = mutableSetOf<Int>()
+        var kitsu = false
         var rows = 0
+        var room = 100000
         parser.parse(InputSource(text.reader()), object : DefaultHandler() {
             private var depth = 0
+            private val fields = mutableMapOf<String, String>()
+            private val value = StringBuilder()
+
             override fun startElement(uri: String?, local: String?, name: String, attributes: org.xml.sax.Attributes) {
                 require(attributes.length == 0)
                 if (depth == 0) require(name == "myanimelist")
-                if (depth == 1 && name != "myinfo") {
-                    require(name == "anime" || name == "manga")
-                    require(++rows <= 20000)
+                if (depth == 1) {
+                    fields.clear()
+                    if (name != "myinfo") {
+                        require(name == "anime" || name == "manga")
+                        require(++rows <= 20000)
+                    }
                 }
+                value.setLength(0)
                 require(++depth <= 3)
             }
+
             override fun characters(chars: CharArray, start: Int, length: Int) {
                 if (depth < 3) require(String(chars, start, length).isBlank())
+                require(value.length + length <= 65536)
+                value.append(chars, start, length)
             }
-            override fun endElement(uri: String?, local: String?, name: String) { depth-- }
+
+            override fun endElement(uri: String?, local: String?, name: String) {
+                if (depth == 3) {
+                    require(fields.size < 128 && !fields.containsKey(name))
+                    fields[name] = value.toString().trim()
+                }
+                if (depth == 2) when (name) {
+                    "myinfo" -> kitsu = fields.keys == setOf("user_export_type")
+                    "manga" -> clean.append("<manga/>")
+                    "anime" -> {
+                        room -= appendAnime(clean, fields, ids)
+                        require(room >= 0)
+                    }
+                }
+                depth--
+            }
         })
         require(rows > 0)
-        return xml
+        if (kitsu) clean.insert("<myanimelist>".length, "<myinfo><user_export_type>1</user_export_type></myinfo>")
+        return clean.append("</myanimelist>").toString().toByteArray().also { require(it.size <= MAX_BYTES) }
+    }
+
+    // The native picker must reduce the export before either HTTP or TV transfer.
+    // Match the engine's list fields, never echo arbitrary field values or names.
+    private fun appendAnime(out: StringBuilder, fields: Map<String, String>, ids: MutableSet<Int>): Int {
+        fun count(key: String, max: Int = 100000): Int {
+            val raw = fields[key].orEmpty()
+            if (raw.isEmpty()) return 0
+            require(raw.all { it in '0'..'9' })
+            return raw.toInt().also { require(it <= max) }
+        }
+        val id = count("series_animedb_id", Int.MAX_VALUE)
+        require(id > 0 && ids.add(id))
+        val status = when (fields["my_status"]?.lowercase()?.replace(" ", "")?.replace("-", "")) {
+            "1", "watching" -> "Watching"
+            "2", "completed" -> "Completed"
+            "3", "onhold" -> "On-Hold"
+            "4", "dropped" -> "Dropped"
+            "6", "plantowatch" -> "Plan to Watch"
+            else -> throw IllegalArgumentException("Invalid list status")
+        }
+        var progress = count("my_watched_episodes")
+        if (progress == 0 && status == "Completed") progress = count("series_episodes")
+        out.append("<anime><series_animedb_id>$id</series_animedb_id><my_status>$status</my_status>")
+        fun number(key: String, n: Int) {
+            if (n > 0) out.append("<$key>$n</$key>")
+        }
+        number("my_watched_episodes", progress)
+        number("my_score", count("my_score", 10))
+        number("my_rewatching", count("my_rewatching", 1))
+        number("my_times_watched", count("my_times_watched"))
+        for (key in listOf("my_start_date", "my_finish_date")) {
+            val raw = fields[key].orEmpty()
+            if (raw.isEmpty()) continue
+            require(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(raw))
+            val (year, month, day) = raw.split('-').map { it.toInt() }
+            val date = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC"))
+            date.isLenient = false
+            date.clear()
+            date.set(if (year == 0) 2000 else year, maxOf(month, 1) - 1, maxOf(day, 1))
+            // Force validation before keeping a complete date.
+            date.timeInMillis
+            if (year != 0 && month != 0 && day != 0) out.append("<$key>$raw</$key>")
+        }
+        out.append("</anime>")
+        return progress
     }
 
     // The native picker owns the bytes. Strip the GDPR download here,
     // before either preview or a transfer to the TV can send it.
-    private fun aniListMarks(bytes: ByteArray): ByteArray? {
-        if (bytes.firstOrNull()?.toInt() !in listOf(123, -17, 32, 9, 10, 13)) return null
-        val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
-        if (!text.startsWith("{")) return null
+    private fun aniListMarks(text: String): ByteArray? {
         val data = JSONObject(text)
         if (!data.has("lists")) {
             require(listOf("user", "messages", "activity", "activities", "favourites", "favorites").none(data::has))

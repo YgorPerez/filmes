@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./anime-xml": "./src/imports/anime-xml.ts",
     "./sqlite-observer": "./src/sqlite/observer.ts",
     "./sqlite-pool": "./src/sqlite/pool.ts",
     "./failure-words": "./src/failures/words.ts",

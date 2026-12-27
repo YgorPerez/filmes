@@ -1,3 +1,4 @@
+import { cleanAnimeXml } from '@filmes/engine/anime-xml'
 import {
   transferKinds,
   type TransferKind,
@@ -231,29 +232,26 @@ async function uploadFile(job: Job, grant: Grant, body: Body) {
       return false
     finish(oldest, 'failed')
   }
-  const clean =
-    job.kind === 'import' ? animeNumbers(body.content.toString('utf8')) : null
-  if (clean === false) {
-    job.refusal = 'anime_json'
+  const text = body.content.toString('utf8').trimStart()
+  const xml = text.startsWith('<')
+  const clean = xml ? cleanAnimeXml(body.content) : animeNumbers(text)
+  if (
+    clean === false ||
+    (xml && clean === null) ||
+    (job.kind !== 'import' && clean !== null)
+  ) {
+    job.refusal = xml ? 'anime_xml' : 'anime_json'
     finish(job, 'failed')
     return {}
   }
   uploads.set(job, clean === null ? body.content : Buffer.from(clean))
   // An abandoned selection must not retain a private upload indefinitely.
   setTimeout(() => uploads.delete(job), 300_000).unref()
-  // The XML export's filename includes a username or account number.
-  job.original =
-    clean !== null
+  job.original = xml
+    ? 'lista.xml'
+    : clean !== null
       ? 'lista.json'
-      : job.kind === 'import' &&
-          (/\.(xml|gz)$/i.test(body.original) ||
-            body.content
-              .subarray(0, 256)
-              .toString('utf8')
-              .trimStart()
-              .startsWith('<'))
-        ? 'lista.xml'
-        : body.original
+      : body.original
   await readFile(job, grant, false)
 
   return {}

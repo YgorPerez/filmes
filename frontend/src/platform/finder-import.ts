@@ -7,7 +7,7 @@ import {
   type Author,
 } from '@filmes/engine'
 import {
-  animeNumbers,
+  isAnimeExport,
   csvColumnsOf,
   csvTextOf,
   csvMappingOf,
@@ -133,7 +133,7 @@ async function searchFilms(engine: Engine, body: RequestBody) {
 
 function csvMapping(body: RequestBody, original: string, content: Buffer) {
   const text = csvTextOf(content)
-  if (animeNumbers(text) !== null) return invalid()
+  if (isAnimeExport(text)) return invalid()
   const columns = csvColumnsOf(text)
   if (
     columns.length === 0 ||

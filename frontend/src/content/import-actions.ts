@@ -1,5 +1,5 @@
 import { MY_DATA_PAGE } from './paths'
-import { animeNumbers, isGzip, MAX_UPLOAD_BYTES } from './import-form'
+import { isAnimeExport, isGzip, MAX_UPLOAD_BYTES } from './import-form'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { input, type Command, submit, segment, upload } from './form-fields'
@@ -132,7 +132,7 @@ function protectLists<R>(
       if (
         large ||
         isGzip(new Uint8Array(await file.slice(0, 2).arrayBuffer())) ||
-        animeNumbers(await file.text()) !== null
+        isAnimeExport(await file.text())
       ) {
         const query = new URL(address, window.location.href).searchParams
         query.set('erro', large ? 'grande' : 'origem')

@@ -3972,24 +3972,12 @@ function animeRequestFailure(error: unknown) {
 
 async function submitAnimeList(data: FormData, file: File) {
   const bytes = new Uint8Array(await file.arrayBuffer())
-  if (isGzip(bytes)) {
-    const xml = await unpackAnimeXml(bytes)
-    if (!xml)
-      return {
-        error: 'anime_gzip',
-        message: 'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
-      } as const
-    data.set(
-      'arquivo',
-      new Blob([xml], { type: 'application/xml' }),
-      'lista.xml',
-    )
-    return animeListMutation({ data })
-  }
-  const text = new TextDecoder().decode(bytes)
+  const text = isGzip(bytes) ? '' : new TextDecoder().decode(bytes)
   if (
     text.trimStart().startsWith('{') ||
-    file.name.toLowerCase().endsWith('.json')
+    (!isGzip(bytes) &&
+      !text.trimStart().startsWith('<') &&
+      file.name.toLowerCase().endsWith('.json'))
   ) {
     const clean = animeNumbers(text)
     if (typeof clean !== 'string')
@@ -4002,7 +3990,19 @@ async function submitAnimeList(data: FormData, file: File) {
       new Blob([clean], { type: 'application/json' }),
       'lista.json',
     )
-  } else data.set('arquivo', file, 'lista.xml')
+  } else {
+    const xml = await unpackAnimeXml(bytes)
+    if (!xml)
+      return {
+        error: 'anime_xml',
+        message: 'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
+      } as const
+    data.set(
+      'arquivo',
+      new Blob([xml], { type: 'application/xml' }),
+      'lista.xml',
+    )
+  }
   return animeListMutation({ data })
 }
 

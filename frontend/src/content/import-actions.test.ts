@@ -12,7 +12,11 @@ import { animeNumbers, csvPreviewRequest, parseImport } from './import-form'
 const partial =
   '{"user":{"name":"private"},"messages":["private"],"activity":[]}'
 
-test.each([partial, new Uint8Array(gzipSync(partial))])(
+test.each([
+  partial,
+  new Uint8Array(gzipSync(partial)),
+  '<myanimelist><manga/></myanimelist>' + partial,
+])(
   'a partial AniList download cannot leave the generic pickers under another extension',
   async (content) => {
     const fetch = vi.fn<typeof globalThis.fetch>()
