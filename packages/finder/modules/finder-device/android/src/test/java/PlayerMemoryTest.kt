@@ -50,7 +50,11 @@ class PlayerMemoryTest {
                 .createMediaSource(MediaItem.fromUri(Uri.EMPTY)))
             media.prepare()
             val deadline = System.nanoTime() + 15_000_000_000
-            do media.settle() while ((film.read.get() == 0L || media.isLoading) && System.nanoTime() < deadline)
+            // Between two reads the player also says it is not loading. At rest it reads no more either (#4259).
+            do {
+                val before = film.read.get()
+                media.settle()
+            } while ((before == 0L || media.isLoading || film.read.get() != before) && System.nanoTime() < deadline)
             assertNull(media.playerError)
             assertFalse("still reading after ${film.read.get() / MB} MB", media.isLoading)
             val held = film.read.get() / MB
