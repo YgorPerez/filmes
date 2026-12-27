@@ -1111,6 +1111,7 @@ export {
   SUBTITLE_FONTS,
   SUBTITLE_POSITIONS,
   SUBTITLE_APPEARANCE_FIELDS,
+  type AudioChoice,
   type AudioLanguage,
   type PlaybackProfile,
   type SubtitleAppearance,

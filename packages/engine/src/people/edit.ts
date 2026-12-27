@@ -94,6 +94,7 @@ import { rank, type RecommendedFilm } from '../recommendation/ranking.ts'
 import { dropComment } from '../sessions/feedback.ts'
 import {
   checkPlaybackProfile,
+  sameValue,
   DEFAULT_AUDIO_PROFILE,
   SUBTITLE_APPEARANCE_FIELDS,
   type PlaybackProfile,
@@ -464,8 +465,10 @@ export const audioProfileSet = (
       return yield* engineError('invalid_usage', checked)
     const changed = Object.keys(checked).some(
       (field) =>
-        checked[field as keyof PlaybackProfile] !==
-        before[field as keyof PlaybackProfile],
+        !sameValue(
+          checked[field as keyof PlaybackProfile],
+          before[field as keyof PlaybackProfile],
+        ),
     )
     const result = { person: person.slug, name: person.name, profile: checked }
     if (!changed) return { ...result, new: false }
