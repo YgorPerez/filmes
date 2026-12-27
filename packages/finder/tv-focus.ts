@@ -25,8 +25,7 @@ export type EpisodesStep = 'opened' | 'episode' | 'landed' | 'season' | 'range'
 
 /** The one piece that asks for the focus at that step: after a range, its
  * first card (#3475). After a season it is
- * none of these: the season's button takes it back by itself, and the page
- * stays where it was. Nor once the card had it: a list draws the card anew when
+ * none of these: the remote stays on the season's line (#3967). Nor once the card had it: a list draws the card anew when
  * she comes back near it, and it would take the remote from where she is
  * (#3473). */
 export function episodesFocus(step: EpisodesStep, play: boolean) {

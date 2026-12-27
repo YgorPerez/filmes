@@ -1,5 +1,6 @@
 // A series' episodes on its page.
 import { type ReactNode, useEffect, useState } from 'react'
+import { type EpisodesLine, StartOver } from './tv-title-list'
 import { Text, View } from 'react-native'
 import { PartNotOpened } from './not-opened'
 import { listRead } from './app-openings'
@@ -12,7 +13,7 @@ import type { EpisodeExtras } from './episode-menu'
 import { savedOn, pageKey } from './page-cache'
 import { personalClient } from './personal'
 import { SeasonSelector } from './phone-episodes'
-import { PlayLabel } from './play-action'
+import { PlayLabel, TvPlay } from './play-action'
 import { ask } from './question'
 import {
   firstCard,
@@ -31,7 +32,12 @@ import {
   caughtUpLabel,
   type ShowProgressView,
 } from './title-page'
-import { seasonPlace, seasonRows, type EpisodeRow } from './title-rows'
+import {
+  seasonLines,
+  seasonPlace,
+  seasonRows,
+  type EpisodeRow,
+} from './title-rows'
 import { episodesFocus, type EpisodesStep } from './tv-focus'
 import { Skeleton } from './ui/skeleton'
 
@@ -68,6 +74,8 @@ export function ShowEpisodes({
   layout: (parts: {
     play?: ReactNode
     under?: ReactNode
+    /** The TV's line that opens Episódios, at hers (#3964). */
+    line?: EpisodesLine
     episodes: EpisodesPart
   }) => ReactNode
   /** Opens Episódios. */
@@ -81,7 +89,7 @@ export function ShowEpisodes({
   more?: (episode: Episode, ...sheet: Parameters<EpisodeExtras>) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
-  play: (episode: Episode, attendees: string[]) => void
+  play: (episode: Episode, attendees: string[], startOver?: boolean) => void
   /** Assistir na TV (#3037), on the phone. */
   onTv?: (episode: Episode) => ReactNode
   getReady: (episode: Episode, attendees: string[]) => ReactNode
@@ -188,24 +196,49 @@ export function ShowEpisodes({
       controller.abort()
     }
   }, [person, show, seasonNumber])
+  const choose = () => {
+    open()
+    // It may be in another range than the one open.
+    kept.reach(target?.episode)
+    setStep('episode')
+  }
+  const select = (number: number) => {
+    setStep('season')
+    setCurrent(number)
+    kept.choseSeason()
+  }
+  const column = {
+    lines: seasonLines(seasons),
+    open: seasonNumber ?? 0,
+    choose: select,
+  }
   if (seasons === undefined)
     return layout({
       play: <Skeleton className="h-11 min-w-48" />,
-      episodes: NO_ROWS,
+      line: { press: choose },
+      episodes: { ...NO_ROWS, seasons: column },
     })
   if (seasons === null)
     return layout({
-      episodes: noticeRow(
-        <PartNotOpened again={() => setSeasons(undefined)}>
-          Os episódios não abriram.
-        </PartNotOpened>,
-      ),
+      line: { press: choose, preferred: true },
+      episodes: {
+        ...noticeRow(
+          <PartNotOpened again={() => setSeasons(undefined)}>
+            Os episódios não abriram.
+          </PartNotOpened>,
+        ),
+        seasons: column,
+      },
     })
   if (!selectedSeason)
     return layout({
-      episodes: noticeRow(
-        <Text className={label}>Sem episódios numerados no Catálogo.</Text>,
-      ),
+      line: { press: choose, preferred: true },
+      episodes: {
+        ...noticeRow(
+          <Text className={label}>Sem episódios numerados no Catálogo.</Text>,
+        ),
+        seasons: column,
+      },
     })
   if (locked)
     return layout({
@@ -293,11 +326,7 @@ export function ShowEpisodes({
   const selector = {
     seasons,
     chosen,
-    select: (number: number) => {
-      setStep('season')
-      setCurrent(number)
-      kept.choseSeason()
-    },
+    select,
     ranges: kept.whole.ranges,
     first: kept.window.first,
     selectRange: (range: EpisodeRange) => {
@@ -307,7 +336,27 @@ export function ShowEpisodes({
     reading: kept.reading,
   }
   return layout({
-    play: (
+    line: {
+      press: choose,
+      preferred: focus.choose,
+      detail: caughtUp ? caughtUpLabel : undefined,
+    },
+    play: device.television ? (
+      primary && (
+        <>
+          {getReady(primary.item, attendees)}
+          <TvPlay
+            preferred={focus.play}
+            press={() => play(primary.item, attendees)}
+          >
+            {primary.label}
+          </TvPlay>
+          {primary.stopped && (
+            <StartOver press={() => play(primary.item, attendees, true)} />
+          )}
+        </>
+      )
+    ) : (
       <>
         {primary && getReady(primary.item, attendees)}
         <View className="flex-row flex-wrap items-center gap-2">
@@ -322,16 +371,7 @@ export function ShowEpisodes({
           )}
           {primary && onTv?.(primary.item)}
           {caughtUp && <Text className={label}>{caughtUpLabel}</Text>}
-          <Choice
-            primary={!primary}
-            preferred={focus.choose}
-            onPress={() => {
-              open()
-              // It may be in another range than the one open.
-              kept.reach(target?.episode)
-              setStep('episode')
-            }}
-          >
+          <Choice primary={!primary} preferred={focus.choose} onPress={choose}>
             <Text className={primary ? label : primaryLabel}>
               {chooseEpisode}
             </Text>
@@ -390,6 +430,7 @@ export function ShowEpisodes({
     ),
     episodes: {
       rows,
+      seasons: column,
       going: kept.going(rows, target),
       landing,
       long: kept.whole.ranges.length
