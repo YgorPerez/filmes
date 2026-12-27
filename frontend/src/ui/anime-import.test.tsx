@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { gzipSync } from 'node:zlib'
 import {
   receiveFailures,
   type FailureReceiver,
@@ -194,6 +195,12 @@ test.each([
     expect(screen.queryByRole('combobox')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ver a prévia' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Importar' })).toBeNull()
+    await userEvent.upload(
+      input,
+      new File([new Uint8Array(gzipSync(data))], name),
+    )
+    await screen.findByText('Esse arquivo não é um CSV.')
+    expect(screen.queryByRole('combobox')).toBeNull()
     expect(preview).not.toHaveBeenCalled()
     expect(owner).not.toHaveBeenCalled()
     expect(guest).not.toHaveBeenCalled()
@@ -207,3 +214,53 @@ test.each([
     )
   },
 )
+
+const xml =
+  '<myanimelist><anime><series_animedb_id>1</series_animedb_id><my_status>Watching</my_status></anime></myanimelist>'
+const account = '{"lists":[],"messages":["private"]}'
+test('only decompressed list XML leaves the anime picker, including when gzip files are renamed', async () => {
+  const send = vi
+    .spyOn(imports, 'animeListMutation')
+    .mockResolvedValue({ error: 'anime_xml', message: 'Lista recebida' })
+  await showScreen(
+    '/meu-gosto/importar',
+    <PersonImportsScreen slug="bruno" page={IMPORTS} opened="imdb" />,
+  )
+  const input = await screen.findByLabelText('Lista de anime')
+  const check = async (bytes: Uint8Array, name: string) => {
+    await userEvent.upload(input, new File([new Uint8Array(bytes)], name))
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Ver prévia da lista' }),
+    )
+  }
+  for (const bytes of [
+    gzipSync(account),
+    gzipSync(xml + account),
+    gzipSync('<myanimelist><anime>' + account + '</anime></myanimelist>'),
+    gzipSync('<myanimelist><anime><a><b/></a></anime></myanimelist>'),
+    Buffer.concat([gzipSync(xml), Buffer.from(account)]),
+    Buffer.concat([gzipSync(xml), gzipSync(account)]),
+    gzipSync('<wrong/>'),
+    gzipSync(xml).subarray(0, 10),
+    gzipSync(' '.repeat(20 * 1024 * 1024) + xml),
+  ]) {
+    await check(bytes, 'lista.gz')
+    await screen.findByText(
+      'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
+    )
+    expect(send).not.toHaveBeenCalled()
+  }
+  await check(gzipSync(account), 'lista.xml')
+  await screen.findByText('Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.')
+  expect(send).not.toHaveBeenCalled()
+  await check(gzipSync(xml), 'lista.gz')
+  await screen.findByText('Lista recebida')
+  const uploaded = send.mock.calls[0]![0].data.get('arquivo') as File
+  expect(await uploaded.text()).toBe(xml)
+  const kitsu =
+    '<?xml version="1.0"?><myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><manga><manga_title>Example</manga_title></manga></myanimelist>'
+  await check(gzipSync(kitsu), 'lista.xml')
+  await screen.findByText('Lista recebida')
+  const second = send.mock.calls[1]![0].data.get('arquivo') as File
+  expect(await second.text()).toBe(kitsu)
+})

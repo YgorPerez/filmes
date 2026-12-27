@@ -13,8 +13,15 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executor
+import javax.xml.parsers.SAXParserFactory
+import okio.Buffer
+import okio.GzipSource
+import org.xml.sax.InputSource
+import org.xml.sax.helpers.DefaultHandler
 import org.json.JSONArray
 import org.json.JSONObject
+
+private const val MAX_BYTES = 20 * 1024 * 1024
 
 /** Worker-confined. Preview and apply use the very same bytes, even across an OAuth retry. */
 internal class ImportFile {
@@ -23,9 +30,46 @@ internal class ImportFile {
     fun select(name: String, bytes: ByteArray): String {
         clear()
         val key = UUID.randomUUID().toString()
+        require(bytes.size <= MAX_BYTES)
+        if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
+            selected = key to animeXml(bytes)
+            return JSONObject().put("original", "lista.xml").put("selection", key).toString()
+        }
         val marks = aniListMarks(bytes)
         selected = key to (marks ?: bytes)
         return JSONObject().put("original", if (marks == null) name else "lista.json").put("selection", key).toString()
+    }
+
+    // GzipSource checks the trailer and rejects extra members or trailing bytes.
+    // Only the validated XML can leave the picker, never the compressed envelope.
+    private fun animeXml(bytes: ByteArray): ByteArray {
+        val output = Buffer()
+        GzipSource(Buffer().write(bytes)).use { input ->
+            while (input.read(output, 16384L) != -1L) require(output.size <= MAX_BYTES)
+        }
+        val xml = output.readByteArray()
+        val text = xml.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+        require(!text.contains("<!DOCTYPE", ignoreCase = true))
+        val parser = SAXParserFactory.newInstance().newSAXParser()
+        var rows = 0
+        parser.parse(InputSource(text.reader()), object : DefaultHandler() {
+            private var depth = 0
+            override fun startElement(uri: String?, local: String?, name: String, attributes: org.xml.sax.Attributes) {
+                require(attributes.length == 0)
+                if (depth == 0) require(name == "myanimelist")
+                if (depth == 1 && name != "myinfo") {
+                    require(name == "anime" || name == "manga")
+                    require(++rows <= 20000)
+                }
+                require(++depth <= 3)
+            }
+            override fun characters(chars: CharArray, start: Int, length: Int) {
+                if (depth < 3) require(String(chars, start, length).isBlank())
+            }
+            override fun endElement(uri: String?, local: String?, name: String) { depth-- }
+        })
+        require(rows > 0)
+        return xml
     }
 
     // The native picker owns the bytes. Strip the GDPR download here,
@@ -124,7 +168,7 @@ internal class ImportPicker(private val context: ReactApplicationContext, privat
                         val count = input.read(buffer)
                         if (count < 0) break
 
-                        require(bytes.size() + count <= 20 * 1024 * 1024)
+                        require(bytes.size() + count <= MAX_BYTES)
                         bytes.write(buffer, 0, count)
                     }
                 }

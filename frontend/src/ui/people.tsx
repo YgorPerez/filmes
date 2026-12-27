@@ -49,6 +49,8 @@ import {
 import { scoreScales } from '@filmes/finder/transfer'
 import {
   animeNumbers,
+  isGzip,
+  unpackAnimeXml,
   MAX_UPLOAD_BYTES,
   type CsvPreviewer,
 } from '#/content/import-form'
@@ -3969,7 +3971,22 @@ function animeRequestFailure(error: unknown) {
 }
 
 async function submitAnimeList(data: FormData, file: File) {
-  const text = await file.text()
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (isGzip(bytes)) {
+    const xml = await unpackAnimeXml(bytes)
+    if (!xml)
+      return {
+        error: 'anime_gzip',
+        message: 'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
+      } as const
+    data.set(
+      'arquivo',
+      new Blob([xml], { type: 'application/xml' }),
+      'lista.xml',
+    )
+    return animeListMutation({ data })
+  }
+  const text = new TextDecoder().decode(bytes)
   if (
     text.trimStart().startsWith('{') ||
     file.name.toLowerCase().endsWith('.json')

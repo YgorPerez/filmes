@@ -6,7 +6,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import type { Engine, Author } from '@filmes/engine'
 import { finderImport } from '#/platform/finder-import'
-import { animeNumbers, MAX_UPLOAD_BYTES } from '#/content/import-form'
+import { animeNumbers, isGzip, MAX_UPLOAD_BYTES } from '#/content/import-form'
 import { accountZip, personCsv } from './account-zip'
 
 type Grant = {
@@ -220,6 +220,11 @@ async function uploadFile(job: Job, grant: Grant, body: Body) {
     typeof body.original !== 'string'
   )
     return false
+  if (isGzip(body.content)) {
+    job.refusal = 'anime_gzip'
+    finish(job, 'failed')
+    return {}
+  }
   while (uploads.size >= 10) {
     const oldest = uploads.keys().next().value
     if (!oldest || !['map', 'scale', 'preview'].includes(oldest.stage))
@@ -246,8 +251,7 @@ async function uploadFile(job: Job, grant: Grant, body: Body) {
               .subarray(0, 256)
               .toString('utf8')
               .trimStart()
-              .startsWith('<') ||
-            body.content[0] === 31)
+              .startsWith('<'))
         ? 'lista.xml'
         : body.original
   await readFile(job, grant, false)

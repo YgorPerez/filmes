@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import { expect, test } from 'vite-plus/test'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
 import { administrationDevices, tvOwner } from '../test/finder'
@@ -217,4 +218,17 @@ test('the TV rejects a partial AniList account before keeping the file or its na
   expect(status).toMatchObject({ stage: 'failed', refusal: 'anime_json' })
   expect(JSON.stringify(status)).not.toContain('private')
   expect((await tv.raw('confirm', { operation })).status).toBe(403)
+})
+
+test('a raw gzip sent from a phone never reaches TV preview or exposes its name', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const { operation } = await begin('import')
+  await mobile.act(
+    'upload',
+    { operation, original: 'private.csv' },
+    new Blob([new Uint8Array(gzipSync('{"lists":[],"messages":["private"]}'))]),
+  )
+  const status = await tv.act('status')
+  expect(status).toMatchObject({ stage: 'failed', refusal: 'anime_gzip' })
+  expect(JSON.stringify(status)).not.toContain('private')
 })

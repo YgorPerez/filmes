@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { gzipSync } from 'node:zlib'
 import { expect, test, vi } from 'vite-plus/test'
 import {
   guestImportSubmit,
@@ -11,22 +12,27 @@ import { animeNumbers, csvPreviewRequest, parseImport } from './import-form'
 const partial =
   '{"user":{"name":"private"},"messages":["private"],"activity":[]}'
 
-test('a partial AniList download cannot leave the generic pickers under another extension', async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>()
-  for (const submit of [
-    importActionSubmit,
-    guestImportSubmit,
-    quickReactionImportSubmit,
-  ]) {
-    const form = new FormData()
-    form.set('arquivo', new File([partial], 'private.csv'))
-    const result = await submit('/importar/bruno/acao?de=outro', form, {
-      fetch,
-    })
-    expect(result).toMatchObject({ to: expect.stringContaining('erro=origem') })
-  }
-  expect(fetch).not.toHaveBeenCalled()
-})
+test.each([partial, new Uint8Array(gzipSync(partial))])(
+  'a partial AniList download cannot leave the generic pickers under another extension',
+  async (content) => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    for (const submit of [
+      importActionSubmit,
+      guestImportSubmit,
+      quickReactionImportSubmit,
+    ]) {
+      const form = new FormData()
+      form.set('arquivo', new File([content], 'private.csv'))
+      const result = await submit('/importar/bruno/acao?de=outro', form, {
+        fetch,
+      })
+      expect(result).toMatchObject({
+        to: expect.stringContaining('erro=origem'),
+      })
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  },
+)
 
 test('the JSON filter refuses partial and overflowing exports and leaves unrelated files alone', () => {
   for (const json of [
@@ -44,15 +50,20 @@ test('the JSON filter refuses partial and overflowing exports and leaves unrelat
     expect(animeNumbers(source)).toBeNull()
 })
 
-test('restore refuses an account export disguised as a ZIP before upload', async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>()
-  const form = new FormData()
-  form.set('pacote', new File([partial], 'export.zip'))
-  expect(
-    await restoreSubmit('/meus-dados/restaurar', form, { fetch }),
-  ).toMatchObject({ to: expect.stringContaining('restauro-erro=nao-e-pacote') })
-  expect(fetch).not.toHaveBeenCalled()
-})
+test.each([partial, new Uint8Array(gzipSync(partial))])(
+  'restore refuses an account export disguised as a ZIP before upload',
+  async (content) => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    const form = new FormData()
+    form.set('pacote', new File([content], 'export.zip'))
+    expect(
+      await restoreSubmit('/meus-dados/restaurar', form, { fetch }),
+    ).toMatchObject({
+      to: expect.stringContaining('restauro-erro=nao-e-pacote'),
+    })
+    expect(fetch).not.toHaveBeenCalled()
+  },
+)
 
 test('a renamed account file is refused by both CSV request readers', async () => {
   const mapping = { kind: 'seen', title: 'Título' }

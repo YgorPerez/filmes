@@ -207,6 +207,87 @@ export type QueueAction =
  * through. */
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
+export const isGzip = (bytes: Uint8Array) => bytes[0] === 31 && bytes[1] === 139
+
+// Never forward gzip headers, trailing bytes or additional members. ISIZE
+// alone cannot enforce the cap: it wraps and can be forged.
+export async function unpackAnimeXml(bytes: Uint8Array<ArrayBuffer>) {
+  if (bytes.length < 18) return null
+  const size = new DataView(
+    bytes.buffer,
+    bytes.byteOffset,
+    bytes.length,
+  ).getUint32(bytes.length - 4, true)
+  if (!size || size > MAX_UPLOAD_BYTES) return null
+  try {
+    // Bound each inflate step too, even with a forged small trailer.
+    let cursor = 0
+    const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull(controller) {
+        const end = Math.min(cursor + 4096, bytes.length)
+        controller.enqueue(bytes.subarray(cursor, end))
+        cursor = end
+        if (cursor === bytes.length) controller.close()
+      },
+    }).pipeThrough(new DecompressionStream('gzip'))
+    const reader = stream.getReader()
+    const decoded = new Uint8Array(size)
+    let offset = 0
+    while (true) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      if (offset + chunk.value.length > size) {
+        await reader.cancel()
+        return null
+      }
+      decoded.set(chunk.value, offset)
+      offset += chunk.value.length
+    }
+    if (offset !== size) return null
+    const xml = new TextDecoder('utf-8', { fatal: true }).decode(decoded)
+    return listDocument(xml) ? xml : null
+  } catch {
+    // A decoding failure is a local refusal. Never log the private payload.
+    return null
+  }
+}
+
+function fieldsOnly(row: Element) {
+  if (row.children.length > 128) return false
+  for (const node of row.childNodes) {
+    if (node instanceof Element) {
+      if (node.attributes.length || node.children.length) return false
+    } else if (node.nodeType !== 8 && node.textContent?.trim()) return false
+  }
+  return true
+}
+
+function listDocument(xml: string) {
+  if (
+    /<!DOCTYPE|<!ENTITY/i.test(xml) ||
+    !xml.trimEnd().endsWith('</myanimelist>')
+  )
+    return false
+  const root = new DOMParser().parseFromString(
+    xml,
+    'application/xml',
+  ).documentElement
+  if (root.tagName !== 'myanimelist' || root.attributes.length) return false
+  let rows = 0
+  for (const child of root.childNodes) {
+    if (
+      child.nodeType === 8 ||
+      (child.nodeType === 3 && !child.textContent?.trim())
+    )
+      continue
+    if (!(child instanceof Element) || child.attributes.length) return false
+    if (child.tagName === 'anime' || child.tagName === 'manga') rows++
+    else if (child.tagName !== 'myinfo') return false
+    if (rows > 20000 || !fieldsOnly(child)) return false
+  }
+  return rows > 0
+}
+
 /** A Letterboxd user, as the engine takes it. */
 const LETTERBOXD_USER = '[A-Za-z0-9_]+'
 

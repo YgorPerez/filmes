@@ -71,6 +71,31 @@ class PersonalAccountTest {
         }
     }
 
+    @Test fun onlySingleBoundedAnimeXmlLeavesThePickerForGzip() {
+        fun gzip(text: String): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            java.util.zip.GZIPOutputStream(out).use { it.write(text.toByteArray()) }
+            return out.toByteArray()
+        }
+        val file = ImportFile()
+        val xml = "<myanimelist><anime><series_animedb_id>123</series_animedb_id></anime></myanimelist>"
+        val valid = gzip(xml)
+        val json = """{"lists":[],"messages":["private"]}"""
+        for (bad in listOf(
+            gzip(json), valid + gzip(json), valid + json.toByteArray(), gzip(xml + json),
+            gzip("<myanimelist>$json<anime/></myanimelist>"), gzip("<other/>"), gzip("<myanimelist>"), valid.copyOf(valid.size - 1),
+            gzip("<myanimelist>" + " ".repeat(20 * 1024 * 1024) + "</myanimelist>"),
+        )) {
+            val prior = JSONObject(file.select("list.xml.gz", valid))
+            assertThrows(Exception::class.java) { file.select("renamed.csv", bad) }
+            assertThrows(IllegalArgumentException::class.java) { file.upload(prior) }
+        }
+        val selected = JSONObject(file.select("renamed.txt", valid))
+        assertEquals("lista.xml", selected.getString("original"))
+        val body = Buffer().also(requireNotNull(file.upload(selected))::writeTo).readUtf8()
+        assertTrue(body.contains(xml))
+    }
+
     @Test fun simklBackupsRemainIntact() {
         val file = ImportFile()
         val data = """{"movies":[],"anime":[{"title":"Example"}]}"""
@@ -1041,7 +1066,7 @@ class PersonalAccountTest {
         // A refusal keeps its code for the screen to say.
         site.routes["/api/pessoal/lista-criar"] = mutableListOf(400 to """{"error":"name_required"}""")
         assertEquals(400 to """{"error":"name_required"}""", account.act("lista-criar", "{}"))
-        // An entry of her Diário (#2983), and why it did not change.
+        // An entry of her DiÃƒÂ¡rio (#2983), and why it did not change.
         site.routes["/api/pessoal/diario"] = mutableListOf(404 to """{"error":"alvo"}""")
         assertEquals(404 to """{"error":"alvo"}""", account.act("diario", """{"action":"apagar"}"""))
         // Her Favoritos (#3197), and the titles she picks from.

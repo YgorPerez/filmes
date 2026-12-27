@@ -1,5 +1,5 @@
 import { MY_DATA_PAGE } from './paths'
-import { animeNumbers, MAX_UPLOAD_BYTES } from './import-form'
+import { animeNumbers, isGzip, MAX_UPLOAD_BYTES } from './import-form'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { input, type Command, submit, segment, upload } from './form-fields'
@@ -129,7 +129,11 @@ function protectLists<R>(
     const file = form.get('arquivo')
     if (file && typeof file !== 'string') {
       const large = file.size > MAX_UPLOAD_BYTES
-      if (large || animeNumbers(await file.text()) !== null) {
+      if (
+        large ||
+        isGzip(new Uint8Array(await file.slice(0, 2).arrayBuffer())) ||
+        animeNumbers(await file.text()) !== null
+      ) {
         const query = new URL(address, window.location.href).searchParams
         query.set('erro', large ? 'grande' : 'origem')
         return { to: window.location.pathname + '?' + query.toString() }
