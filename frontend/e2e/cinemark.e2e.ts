@@ -1,3 +1,4 @@
+import type { Page, TestInfo } from '@playwright/test'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 
 test('compare filtered Guarulhos sessions and verify changed seats before checkout', async ({
@@ -37,6 +38,14 @@ test('compare filtered Guarulhos sessions and verify changed seats before checko
   ).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 0))
   await snap(page, info, 'block')
+  await verifyPurchase(page, info)
+  await page.clock.fastForward(61_000)
+  await expect(check).toBeVisible()
+  await expect(page.getByText(/G1, G2/)).toHaveCount(0)
+})
+
+async function verifyPurchase(page: Page, info: TestInfo) {
+  const language = page.getByText('Idioma, formato, sala e assento')
   const dBox = page.getByLabel('D-BOX', { exact: true })
   await language.click()
   await dBox.selectOption('required')
@@ -72,10 +81,7 @@ test('compare filtered Guarulhos sessions and verify changed seats before checko
   await page.getByLabel('Pessoas', { exact: true }).fill('3')
   await expect(page.getByText(/números dos assentos comuns/)).toBeVisible()
   await page.getByLabel('Pessoas', { exact: true }).fill('2')
-  await page.clock.fastForward(61_000)
-  await expect(check).toBeVisible()
-  await expect(page.getByText(/G1, G2/)).toHaveCount(0)
-})
+}
 
 test('a different room retains manual checkout without inventing availability', async ({
   page,

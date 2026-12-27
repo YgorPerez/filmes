@@ -15,46 +15,55 @@ export type ExpectedShowtime = {
 
 // Runs inside the rendered public page. Keep both positions and labels:
 // in the same room column four can have a different number in each row.
-function snapshot() {
+// Keep DOM helpers in the page via a Playwright handle. Each snapshot
+// still reads all labels, geometry and legend in one evaluation.
+function mapTools() {
   class PageFailure extends Error {}
-  try {
-    return capture()
-  } catch (error) {
-    // Playwright adds stack traces to exceptions crossing the page boundary.
-    return { failure: error instanceof PageFailure ? error.message : 'unknown' }
+  const visible = (node: Element) =>
+    node.checkVisibility({
+      opacityProperty: true,
+      visibilityProperty: true,
+    }) &&
+    node.getBoundingClientRect().width > 0 &&
+    node.getBoundingClientRect().height > 0
+  const one = (selector: string, label: RegExp) => {
+    const hits = [...document.querySelectorAll(selector)].filter(
+      (e) => visible(e) && label.test(e.textContent?.trim() ?? ''),
+    )
+    if (hits.length !== 1) throw new PageFailure('ambiguous page')
+    return hits[0]!
   }
-  function capture() {
-    const visible = (node: Element) =>
-      node.checkVisibility({
-        opacityProperty: true,
-        visibilityProperty: true,
-      }) &&
-      node.getBoundingClientRect().width > 0 &&
-      node.getBoundingClientRect().height > 0
-    const one = (selector: string, label: RegExp) => {
-      const hits = [...document.querySelectorAll(selector)].filter(
-        (e) => visible(e) && label.test(e.textContent?.trim() ?? ''),
-      )
-      if (hits.length !== 1) throw new PageFailure('ambiguous page')
-      return hits[0]!
-    }
-    const box = (node: Element) => {
-      const { x, y, width, height } = node.getBoundingClientRect()
-      return { x: x + width / 2, y: y + height / 2, width }
-    }
-    const icon = (node: Element) => {
-      const icons = node.querySelectorAll('svg')
-      if (!icons.length) return { symbol: '', fill: '' }
-      if (icons.length !== 1 || !visible(icons[0]!))
-        throw new PageFailure('ambiguous symbol')
-      const svg = icons[0]!
-      const fills = Array.from(
-        svg.children,
-        (child) => getComputedStyle(child).fill,
-      )
-      const fill = fills.length === 1 ? fills[0]! : ''
-      return { symbol: svg.outerHTML + fills.join(','), fill }
-    }
+  const box = (node: Element) => {
+    const { x, y, width, height } = node.getBoundingClientRect()
+    return { x: x + width / 2, y: y + height / 2, width }
+  }
+  const icon = (node: Element) => {
+    const icons = node.querySelectorAll('svg')
+    if (!icons.length) return { symbol: '', fill: '' }
+    if (icons.length !== 1 || !visible(icons[0]!))
+      throw new PageFailure('ambiguous symbol')
+    const svg = icons[0]!
+    const fills = Array.from(
+      svg.children,
+      (child) => getComputedStyle(child).fill,
+    )
+    const fill = fills.length === 1 ? fills[0]! : ''
+    return { symbol: svg.outerHTML + fills.join(','), fill }
+  }
+  const seatType = () => {
+    const types = [...document.querySelectorAll('p')].filter(
+      (p) => visible(p) && /^D-BOX$/i.test(p.innerText.trim()),
+    )
+    if (types.length !== 1) return
+    const legend = types[0]!.parentElement!.parentElement!
+    const icons = legend.querySelectorAll('svg')
+    if (icons.length === 1 && visible(icons[0]!)) return icon(legend)
+  }
+  return { visible, one, box, icon, seatType, PageFailure }
+}
+function snapshot(tools: ReturnType<typeof mapTools>) {
+  const { visible, one, box, icon, seatType, PageFailure } = tools
+  try {
     const film = one('h2', /^filme$/i)
     const where = one('h2', /^cinema, dia e horário$/i)
     let group = film.parentElement
@@ -91,15 +100,6 @@ function snapshot() {
     const taken = icon(
       one('p', /^(unavailable|indisponível|ocupado)$/i).parentElement!,
     )
-    const seatType = () => {
-      const types = [...document.querySelectorAll('p')].filter(
-        (p) => visible(p) && /^D-BOX$/i.test(p.innerText.trim()),
-      )
-      if (types.length !== 1) return
-      const legend = types[0]!.parentElement!.parentElement!
-      const icons = legend.querySelectorAll('svg')
-      if (icons.length === 1 && visible(icons[0]!)) return icon(legend)
-    }
     const type = seatType()
     return {
       summary,
@@ -111,10 +111,15 @@ function snapshot() {
       dBoxAvailable:
         !!free.fill && free.fill !== taken.fill && type?.fill === free.fill,
     }
+  } catch (error) {
+    // Playwright adds stack traces to exceptions crossing the page boundary.
+    return { failure: error instanceof PageFailure ? error.message : 'unknown' }
   }
 }
 async function readView(page: Page) {
-  const view = await page.evaluate(snapshot)
+  const tools = await page.evaluateHandle(mapTools)
+  const view = await tools.evaluate(snapshot)
+  await tools.dispose()
   if ('failure' in view) throw new Error(view.failure)
   return view
 }

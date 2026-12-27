@@ -56,20 +56,59 @@ export function calendar(expected: ExpectedShowtime) {
   }
 }
 
-// Match and activate the same rendered time atomically. The film slug only
-// locates the listing. It never establishes the film or the session identity.
-function choose({
-  expected,
-  label,
-}: {
-  expected: ExpectedShowtime
-  label: string
-}) {
+function programmingTools() {
   const fold = (s: string) =>
     s.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')
   const visible = (node: HTMLElement) =>
     node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
     node.getBoundingClientRect().width > 0
+  // Locate the time list by its own preceding header, never by a fixed
+  // number of wrappers or a heading from another room.
+  const timeList = (time: HTMLElement) => {
+    let list = time.parentElement
+    while (
+      list &&
+      !/\bROOM \d+/i.test(list.previousElementSibling?.textContent ?? '')
+    )
+      list = list.parentElement
+    return list
+  }
+  const roomHeading = (time: HTMLElement) => {
+    const list = timeList(time)
+    if (!list || list.nextElementSibling) return
+    const header = list.previousElementSibling
+    if (
+      !(header instanceof HTMLElement) ||
+      header.previousElementSibling ||
+      !visible(header)
+    )
+      return
+    const venue = list.parentElement?.parentElement?.previousElementSibling
+    if (!atMooca(venue)) return
+    return header.innerText
+  }
+  function atMooca(venue: Element | null | undefined) {
+    return (
+      venue instanceof HTMLElement &&
+      visible(venue) &&
+      fold(venue.innerText) === 'showtimes at: mooca plaza shopping'
+    )
+  }
+  return { fold, visible, roomHeading }
+}
+// Match and activate the same rendered time atomically. The film slug only
+// locates the listing. It never establishes the film or the session identity.
+function choose(
+  tools: ReturnType<typeof programmingTools>,
+  {
+    expected,
+    label,
+  }: {
+    expected: ExpectedShowtime
+    label: string
+  },
+) {
+  const { fold, visible, roomHeading } = tools
   const titles = [...document.querySelectorAll('button')].filter(
     (button) =>
       visible(button) && fold(button.innerText) === fold(expected.title),
@@ -77,30 +116,6 @@ function choose({
   if (titles.length !== 1) return false
   const languages = new Set(['legendado', 'dublado', 'nacional'])
   const projections = new Set(['2d', '3d'])
-  // Locate the time list by its own preceding header, never by a fixed
-  // number of wrappers or a heading from another room.
-  const roomHeading = (time: HTMLElement) => {
-    let list = time.parentElement
-    while (
-      list &&
-      !/\bROOM \d+/i.test(list.previousElementSibling?.textContent ?? '')
-    )
-      list = list.parentElement
-    const header = list?.previousElementSibling
-    const rooms = list?.parentElement?.parentElement
-    const venue = rooms?.previousElementSibling
-    if (!(header instanceof HTMLElement) || !(venue instanceof HTMLElement))
-      return
-    if (
-      !visible(header) ||
-      !visible(venue) ||
-      header.previousElementSibling ||
-      list?.nextElementSibling
-    )
-      return
-    if (fold(venue.innerText) !== 'showtimes at: mooca plaza shopping') return
-    return header.innerText
-  }
   const matchesRoom = (time: HTMLElement) => {
     const heading = roomHeading(time)
     if (!heading) return false
@@ -155,9 +170,10 @@ export async function openShowtime(
     .filter({ visible: true })
     .first()
     .waitFor()
+  const tools = await page.evaluateHandle(programmingTools)
   if (
     page.url() !== target.href ||
-    !(await page.evaluate(choose, { expected, label }))
+    !(await tools.evaluate(choose, { expected, label }))
   )
     throw new Error('identity')
   await page.waitForURL((url) => mapAddress(target, url), {
