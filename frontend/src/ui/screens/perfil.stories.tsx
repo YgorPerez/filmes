@@ -119,7 +119,7 @@ export const OwnWithSeriesAside: StoryObj<typeof ProfileScreen> = {
         own
         aside={{
           paused: FAVORITES.slice(0, 1),
-          left: [1, 2].flatMap((n) =>
+          left: [1, 2, 3].flatMap((n) =>
             FAVORITES.map((one) => ({ ...one, film: `${one.film}${n}` })),
           ),
         }}
