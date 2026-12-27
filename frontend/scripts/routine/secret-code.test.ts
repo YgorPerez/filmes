@@ -4,13 +4,16 @@
 
 import { createRequire } from 'node:module'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { parseSync } from 'vite-plus'
 import { expect, test } from 'vite-plus/test'
 import { changeProblems } from './gate.ts'
 import { OWN } from './own-code.ts'
 
 const ROOT = resolve(import.meta.dirname, '../../..')
+// The routine compares repository paths in git's slash-separated form.
+const repositoryPath = (file: string) =>
+  relative(ROOT, file).split(sep).join('/')
 const WORKFLOWS = join(ROOT, '.github/workflows')
 
 // The engine's: nothing here has it.
@@ -95,7 +98,7 @@ const scriptsOf = ({ steps = [], defaults }: Job) =>
     const folder =
       step['working-directory'] ?? defaults?.run?.['working-directory']
     return [...run.matchAll(/\bnode (\S+\.[cm]?[jt]s)\b/g)].map(([, script]) =>
-      relative(ROOT, resolve(ROOT, folder ?? '.', script!)),
+      repositoryPath(resolve(ROOT, folder ?? '.', script!)),
     )
   })
 
@@ -182,9 +185,9 @@ function loaded(entries: readonly string[]) {
   const queue = entries.map((entry) => join(ROOT, entry))
   for (const file of queue)
     for (const next of loadedBy(file)) {
-      const name = relative(ROOT, next)
+      const name = repositoryPath(next)
       if (by.has(name) || name === BY_HAND) continue
-      by.set(name, relative(ROOT, file))
+      by.set(name, repositoryPath(file))
       queue.push(next)
     }
   return by
@@ -258,7 +261,7 @@ test('a file with an access check of its own is the owner’s to change', () => 
       readdirSync(join(ROOT, folder), {
         recursive: true,
         encoding: 'utf8',
-      }).map((name) => `${folder}/${name}`),
+      }).map((name) => repositoryPath(join(ROOT, folder, name))),
     )
     .filter((path) => /\.tsx?$/.test(path) && !/\.test\.|storybook/.test(path))
     .filter((path) => CHECKS.test(readFileSync(join(ROOT, path), 'utf8')))

@@ -101,7 +101,6 @@ async function render(
     headless: true,
     proxy: { server: proxy ?? 'http://127.0.0.1:1', bypass: '<-loopback>' },
     env: {
-      PATH: process.env.PATH,
       SystemRoot: process.env.SystemRoot,
       HOME: '/tmp',
     },
