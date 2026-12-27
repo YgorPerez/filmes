@@ -104,13 +104,15 @@ function lookupFailure(error: unknown) {
   return null
 }
 
+type OriginPickerProps = {
+  choose: (origin: TripOrigin) => void
+  location?: LocationProvider
+}
+
 function useTripOrigin({
   choose,
   location = { search: addresses, locate: currentPosition },
-}: {
-  choose: (origin: TripOrigin) => void
-  location?: LocationProvider
-}) {
+}: OriginPickerProps) {
   const [address, setAddress] = useState('')
   const [choices, setChoices] = useState<TripOrigin[]>([])
   const [busy, setBusy] = useState(false)
@@ -164,7 +166,8 @@ function useTripOrigin({
     select,
   }
 }
-export function TripOriginPicker(props: Parameters<typeof useTripOrigin>[0]) {
+
+export function TripOriginPicker(props: OriginPickerProps) {
   const picker = useTripOrigin(props)
   const { busy, gps, message, choices, select } = picker
   return (
@@ -202,7 +205,6 @@ function AddressForm({ picker }: { picker: ReturnType<typeof useTripOrigin> }) {
   const { address, setAddress, setChoices, setMessage, busy, lookup } = picker
   return (
     <>
-      {' '}
       <form
         autoComplete="off"
         className="grid items-end gap-2 min-[700px]:grid-cols-[1fr_auto]"
