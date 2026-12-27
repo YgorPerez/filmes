@@ -906,15 +906,9 @@ export class Viewing {
       this._pick = 'Esta voz não está disponível.'
       return this._given.changed()
     }
-    if (row.other)
-      return void this._switchFile([row.other.detail], undefined, {
-        name: row.name,
-        language: row.other.language,
-      })
-    this._track(previous, row.track, row.name)
-  }
-  private _track(previous: Found, track: number | undefined, name: string) {
-    if (track === undefined || !previous.film) return
+    const other = () => void this._switchFile(row.choices, undefined, row)
+    if (row.track === undefined || !previous.film) return other()
+    const { name, track } = row
     const mine = this._turn
     this._pending = {}
     this._pick = `Mudando para ${name}…`
@@ -922,6 +916,7 @@ export class Viewing {
     return previous.film.voices.hear(track, (ok) => {
       if (mine !== this._turn) return
       this._pending = undefined
+      if (!ok && row.choices.length) return other()
       this._pick = ok
         ? undefined
         : `Não foi possível mudar para ${name}. Continua na voz anterior.`
