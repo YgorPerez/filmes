@@ -143,6 +143,8 @@ export interface ConstraintContext {
   readonly attendees: ReadonlyArray<string>
   /** The films on the Lista da Casa of the Session's Casa (#502). */
   readonly householdFilms?: ReadonlySet<string>
+  /** Whether a refazer keeps the film. */
+  readonly kept?: (filmId: string) => boolean
 }
 
 export type ConstraintEffect<A> = Effect.Effect<

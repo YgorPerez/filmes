@@ -1149,10 +1149,7 @@ const withinClauses = (within: BrowseWithin | undefined) =>
       return [filmsClause((yield* companyTitles(tmdbId)).films)]
     const include = { [FACET_FIELD[within.kind]]: [id] }
     return yield* (yield* Sqlite).read((db) =>
-      Effect.map(
-        listFilterClauses(db, { include }, { studioCredits: true }),
-        ({ clauses }) => clauses,
-      ),
+      Effect.map(listFilterClauses(db, { include }), ({ clauses }) => clauses),
     )
   })
 
@@ -1194,7 +1191,6 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
         ...(request.awardStatus && { awardStatus: request.awardStatus }),
         kind: holdsShows(filters) ? 'show' : 'film',
         studioTitles,
-        studioCredits: true,
       }),
     )
     const { where, params } = filtersOf(request, person, [
