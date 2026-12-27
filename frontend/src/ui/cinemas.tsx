@@ -1,6 +1,6 @@
-import { BlockDetails } from './cinema-seats'
-import { useState } from 'react'
-import type { CinemaSchedule, Showtime } from '#/content/cinemas'
+import type { Inventory } from './cinema-checkout'
+import { lazy, Suspense, useRef, useState } from 'react'
+import type { CinemaSchedule, Showtime, SeatMap } from '#/content/cinemas'
 import { CinemaRadius, useCinemaRadius } from './cinema-radius'
 import type { LocationProvider } from './trip-origin'
 import { BACK_TO_EXPLORE } from './dates'
@@ -11,6 +11,8 @@ import { filterShowtimes, dateLabel, ticketPrice } from './cinema-features'
 import { useShowtimeFilters } from './use-showtime-filters'
 import { Exclusions, ShowtimeFilters } from './showtime-filters'
 import { Screen } from './ds/page-head'
+
+const CinemaCheckout = lazy(() => import('./cinema-checkout'))
 
 const fold = (text: string) =>
   text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -51,12 +53,14 @@ const saleLabel = (sale: boolean | null) =>
   sale === null ? 'Pré-venda não informada' : sale ? 'Pré-venda' : 'Em cartaz'
 
 function FilmTimes({
+  inventory,
   items,
   blocks,
   label,
   missing,
 }: {
   items: Showtime[]
+  inventory: Inventory
   blocks: ReturnType<typeof filterShowtimes>['blocks']
   label: ReturnType<typeof useCinemaRadius>['label']
   missing: Map<Showtime, string[]>
@@ -71,7 +75,7 @@ function FilmTimes({
       item.preSale,
       item.price,
       item.fee,
-      item.seatMap && item.id,
+      item.seatMap !== undefined && item.id,
     ]),
   )
   return (
@@ -92,17 +96,33 @@ function FilmTimes({
               )}
             </p>
             <p className="text-caption text-fg-2">{ticketPrice(times[0]!)}</p>
-            {block && <BlockDetails block={block} />}
             {!!missing.get(times[0]!)?.length && (
               <p className="text-caption">
                 Conferir: {missing.get(times[0]!)?.join(', ')}
               </p>
             )}
-            <div className="flex flex-wrap gap-2">
-              {times.map((item) => (
-                <ShowtimeLink key={item.id} showtime={item} />
-              ))}
-            </div>
+            {times[0]!.seatMap === null && (
+              <p role="status" className="text-caption">
+                Não foi possível verificar os assentos. Confira no site de
+                venda.
+              </p>
+            )}
+            {block ? (
+              <Suspense fallback={null}>
+                <CinemaCheckout
+                  key={inventory.criteria}
+                  item={times[0]!}
+                  block={block}
+                  inventory={inventory}
+                />
+              </Suspense>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {times.map((item) => (
+                  <ShowtimeLink key={item.id} showtime={item} />
+                ))}
+              </div>
+            )}
           </div>
         )
       })}
@@ -188,11 +208,13 @@ function matches(title: string | null, query: string) {
 }
 
 export function Cinemas({
+  refresh = async () => null,
   initialTitle,
   owner,
   schedules,
   location,
 }: {
+  refresh?: (id: string) => Promise<SeatMap | null>
   initialTitle?: string
   location?: LocationProvider
   owner: string
@@ -202,8 +224,34 @@ export function Cinemas({
   const [search, setSearch] = useState(initialTitle ?? '')
   const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
   const filters = useShowtimeFilters(owner)
+  const [maps, setMaps] = useState(() => new Map<string, SeatMap | null>())
+  const requests = useRef(new Map<string, Promise<SeatMap | null>>())
+  const inventory = {
+    async check(id: string) {
+      // Reuse an in-flight check when the user changes filters and returns.
+      const pending = requests.current.get(id) ?? refresh(id)
+      requests.current.set(id, pending)
+      const map = await pending.catch(() => {
+        // A lost connection leaves no way to verify the seats.
+        return null
+      })
+      requests.current.delete(id)
+      setMaps((current) => new Map(current).set(id, map))
+    },
+    criteria: JSON.stringify([
+      filters.choices,
+      filters.seats.partySize,
+      filters.seats.minimumRow,
+    ]),
+  }
   const { results, missing, excluded, blocks } = matchingFilms(
-    schedules,
+    schedules.map((schedule) => ({
+      ...schedule,
+      showtimes: schedule.showtimes.map((item) => {
+        const map = maps.get(item.cinema.id + ':' + item.id)
+        return map === undefined ? item : { ...item, seatMap: map }
+      }),
+    })),
     search,
     mode,
     filters,
@@ -236,6 +284,7 @@ export function Cinemas({
         !schedules.every((schedule) => schedule.unavailable) &&
         (results.length > 0 || !excluded.length) && (
           <FilmResults
+            inventory={inventory}
             blocks={blocks}
             items={results}
             radius={radius}
@@ -247,12 +296,14 @@ export function Cinemas({
 }
 
 function FilmResults({
+  inventory,
   blocks,
   missing,
   items,
   radius,
 }: {
   items: Showtime[]
+  inventory: Inventory
   blocks: ReturnType<typeof filterShowtimes>['blocks']
   missing: Map<Showtime, string[]>
   radius: ReturnType<typeof useCinemaRadius>
@@ -281,6 +332,7 @@ function FilmResults({
             <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
               {[...films].map(([title, items]) => (
                 <FilmTimes
+                  inventory={inventory}
                   blocks={blocks}
                   missing={missing}
                   label={label}

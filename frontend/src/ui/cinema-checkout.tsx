@@ -1,0 +1,90 @@
+import { useState } from 'react'
+import type { Showtime } from '#/content/cinemas'
+import { BlockDetails, type SeatBlock } from './cinema-seats'
+import { Button, AppLink } from './ds/button'
+import { buttonClass } from './ds/button-class'
+
+export type Inventory = {
+  criteria: string
+  check: (id: string) => Promise<void>
+}
+
+function Handoff({ item, block }: { item: Showtime; block: SeatBlock }) {
+  const [message, setMessage] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(block.labels.join(', '))
+      setMessage('Assentos copiados.')
+    } catch {
+      // Browsers may deny clipboard access. The labels remain selectable.
+      setMessage('Selecione e copie os números acima.')
+    }
+  }
+  return (
+    <>
+      <p className="text-caption text-fg-2">
+        Escolha os assentos no site oficial. Ainda não há reserva.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" onClick={copy}>
+          Copiar assentos
+        </Button>
+        <AppLink
+          href={item.checkout ?? item.cinema.url}
+          target="_blank"
+          rel="noreferrer"
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {item.checkout ? 'Abrir venda oficial' : 'Ver cinema'} · {item.time}
+        </AppLink>
+      </div>
+      {message && (
+        <p role="status" className="text-caption">
+          {message}
+        </p>
+      )}
+    </>
+  )
+}
+
+export default function CinemaCheckout({
+  item,
+  block,
+  inventory,
+}: {
+  item: Showtime
+  block: SeatBlock
+  inventory: Inventory
+}) {
+  const [pending, setPending] = useState(false)
+  const [accepted, setAccepted] = useState<string>()
+  const suggestion = JSON.stringify([block.row, block.labels, block.dBox])
+  async function check() {
+    setPending(true)
+    const id = item.cinema.id + ':' + item.id
+    await inventory.check(id)
+    setAccepted(suggestion)
+    setPending(false)
+  }
+  return (
+    <div className="flex flex-col items-start gap-2" aria-live="polite">
+      <BlockDetails block={block} />
+      {accepted && accepted !== suggestion ? (
+        <>
+          <p className="text-body-m">
+            Os assentos mudaram. Confira a nova sugestão.
+          </p>
+          <Button variant="secondary" onClick={() => setAccepted(suggestion)}>
+            Aceitar novos assentos
+          </Button>
+        </>
+      ) : accepted ? (
+        <Handoff item={item} block={block} />
+      ) : (
+        <Button variant="secondary" disabled={pending} onClick={check}>
+          {pending ? 'Verificando assentos' : 'Comprar'} · {item.time}
+        </Button>
+      )}
+    </div>
+  )
+}

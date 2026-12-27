@@ -52,4 +52,14 @@ const uncertain: SeatMap = {
 process.env.E2E_CINEMA_MAPS = JSON.stringify({
   'mooca:101': chart,
   'mooca:103': uncertain,
+  'mooca:106': { ...chart, screenCenter: 0, rows: [[available('A1', true)]] },
+  'mooca:109': { ...chart, rows: [[available('C1', true)]] },
+})
+
+process.env.E2E_CINEMA_REFRESH = JSON.stringify({
+  'mooca:101': {
+    ...chart,
+    checkedAt: '20/11/2026 às 11:43',
+    rows: chart.rows.map((row, i) => (i === 1 ? [null] : row)),
+  },
 })

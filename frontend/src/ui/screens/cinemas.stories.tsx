@@ -282,12 +282,124 @@ export const AdjacentSeats: Story = {
     const party = await page.findByLabelText('Pessoas')
     await userEvent.clear(party)
     await userEvent.type(party, '3')
-    await expect(page.getByText(/B2, B3, B4/)).toBeVisible()
+    await expect(await page.findByText(/B2, B3, B4/)).toBeVisible()
     await expect(
       page.getByRole('heading', { name: 'Assentos disponíveis' }),
     ).toBeVisible()
     await userEvent.click(page.getByText('Idioma, formato, sala e assento'))
     await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'excluded')
     await expect(page.getByText(/K8, K6, K4.*11:35/)).toBeVisible()
+  },
+}
+
+const exampleMap = {
+  checkedAt: '20/11/2026 às 11:35',
+  screenCenter: 0,
+  screenWidth: 4,
+  rows: [[normalSeat('K8')]],
+}
+const mapped = [{ ...schedule, showtimes: [{ ...film, seatMap: exampleMap }] }]
+
+export const ChangedSeats: Story = {
+  args: {
+    owner: 'cinema-changed-story',
+    schedules: mapped,
+    refresh: async () => ({
+      ...exampleMap,
+      checkedAt: '20/11/2026 às 11:43',
+      rows: [[normalSeat('K6')]],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(await page.findByRole('button', { name: /Comprar/ }))
+    await expect(await page.findByText(/K6.*11:43/)).toBeVisible()
+    await expect(
+      page.queryByRole('link', { name: /Abrir venda oficial/ }),
+    ).not.toBeInTheDocument()
+    await userEvent.click(
+      page.getByRole('button', { name: 'Aceitar novos assentos' }),
+    )
+    await expect(
+      await page.findByRole('link', { name: /Abrir venda oficial/ }),
+    ).toHaveAttribute('href', 'https://example.org/1')
+    await expect(
+      page.getByRole('button', { name: 'Copiar assentos' }),
+    ).toBeVisible()
+  },
+}
+export const UnavailableSeats: Story = {
+  args: {
+    owner: 'cinema-failed-story',
+    schedules: mapped,
+    refresh: async () => null,
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(await page.findByRole('button', { name: /Comprar/ }))
+    await expect(
+      await page.findByText(/Não foi possível verificar os assentos/),
+    ).toBeVisible()
+    await expect(page.queryByText(/K8/)).not.toBeInTheDocument()
+  },
+}
+export const SoldOut: Story = {
+  args: {
+    owner: 'cinema-sold-story',
+    schedules: mapped,
+    refresh: async () => ({
+      ...exampleMap,
+      checkedAt: '20/11/2026 às 11:43',
+      rows: [[{ ...normalSeat('K8'), status: 'occupied' as const }]],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(await page.findByRole('button', { name: /Comprar/ }))
+    await expect(await page.findByText(/Sem bloco/)).toBeVisible()
+    await expect(page.queryByText(/K8/)).not.toBeInTheDocument()
+  },
+}
+
+export const ClosestTiedSeats: Story = {
+  args: {
+    owner: 'cinema-distance-story',
+    schedules: [
+      ...mapped,
+      {
+        ...other,
+        showtimes: [{ ...other.showtimes[0]!, seatMap: exampleMap }],
+      },
+    ],
+    location: {
+      locate: (choose) =>
+        choose({
+          label: 'Guarulhos',
+          latitude: -23.48816,
+          longitude: -46.54954,
+        }),
+      search: async () => [],
+    },
+    refresh: async () => ({ ...exampleMap, checkedAt: '20/11/2026 às 11:43' }),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(
+      await page.findByText('Distância e cinemas favoritos'),
+    )
+    const radius = page.getByLabelText('Raio em km')
+    await userEvent.clear(radius)
+    await userEvent.type(radius, '12')
+    await userEvent.click(
+      page.getByRole('button', { name: 'Usar localização atual' }),
+    )
+    const results = within(page.getByRole('article'))
+    const choices = await results.findAllByRole('button', { name: /Comprar/ })
+    await expect(choices[0]).toHaveTextContent('17:20')
+    await expect(choices[1]).toHaveTextContent('13:10')
+    await userEvent.click(choices[0]!)
+    await expect(
+      await results.findByRole('link', { name: /Abrir venda oficial/ }),
+    ).toHaveAttribute('href', 'https://example.org/2')
   },
 }
