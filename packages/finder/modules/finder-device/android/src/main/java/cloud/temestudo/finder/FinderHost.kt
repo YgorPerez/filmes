@@ -140,6 +140,7 @@ internal class RailFocus(
     private var left = WeakReference<View>(null)
     private var keyboardKey = "keyboard/A"
     private var last: View? = null
+    private val slide = RowSlide(root)
 
     init {
         root.viewTreeObserver.addOnGlobalFocusChangeListener(::moved)
@@ -165,6 +166,7 @@ internal class RailFocus(
     private fun moved(previous: View?, current: View?) {
         // Android scrolls to a new focus before it tells of it.
         if (held) settle(current)
+        slide.stepTo(current, held)
         // The first poster may have received focus before React set its tag.
         val from = previous?.tag as? String
         if (from?.startsWith("poster/") == true) posterKey = from
@@ -180,6 +182,7 @@ internal class RailFocus(
             held = event.repeatCount > 0 || event.eventTime - arrowAt < REST_MS
             arrowAt = event.eventTime
             settle(root.findFocus())
+            slide.end()
             if (event.repeatCount == 0) pressed()
         }
         val focused = root.findFocus()?.tag as? String ?: return false

@@ -17,7 +17,6 @@ import { cn } from './cn'
 import { useColors } from './palette'
 import { light, theme } from './theme'
 import {
-  Animated,
   useWindowDimensions,
   Pressable,
   ScrollView,
@@ -72,8 +71,8 @@ import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
 import { SectionTitle } from './page-parts'
 import { Hero } from './home-hero'
-import { WideCard, WideWords, type Before } from './wide-card'
-import { SLIDE_CURVE, SLIDE_MS, useGlide } from './shelf-slide'
+import { WideCard, WideWords } from './wide-card'
+import { SLIDE_CURVE, SLIDE_MS } from './shelf-slide'
 import { useStill } from './use-still'
 import { trailerSwitch, type TrailerSwitch } from './hero-trailer'
 
@@ -665,7 +664,6 @@ function ShelfCard({
   opened,
   before,
   still,
-  slide,
   passing,
   play,
   wantsFocus,
@@ -686,10 +684,8 @@ function ShelfCard({
   /** It opened, or is open in another place of the shelf. */
   opened: (index: number) => void
   /** What stood in the open card's place. */
-  before: () => Before | undefined
+  before: () => Film | 'poster' | undefined
   still: boolean
-  /** How far the cards beside the open one are from their place (#3957). */
-  slide: Animated.Value
   passing: () => boolean
   /** Its OK plays it. */
   play?: string | null
@@ -766,16 +762,11 @@ function ShelfCard({
   )
   if (!tv) return card
   return (
-    <Animated.View
-      style={[
-        { width: across },
-        // The open one stays in the spot, over those that slide under it.
-        open ? { elevation: 1 } : { transform: [{ translateX: slide }] },
-      ]}
-    >
+    // RowSlide.kt moves it: a view of its own.
+    <View collapsable={false} style={{ width: across }}>
       {card}
       {open && <WideWords film={film} box={box} before={before} />}
-    </Animated.View>
+    </View>
   )
 }
 
@@ -794,6 +785,20 @@ function OpenableCard({
 
 /** A card's ring and the room in it, on both sides. */
 const CARD_EDGE = 12
+
+/** The row's scroll. On the TV it goes to the open card in the frame that
+ * opens it: told by `scrollTo`, Android got there some frames later (#3957). */
+function ShelfScroll({
+  along,
+  steps,
+  ...scroll
+}: ComponentProps<typeof ScrollView> & {
+  along: () => number
+  steps: HomePlace['onStep'] | typeof never
+}) {
+  const x = useSyncExternalStore(steps, along)
+  return <ScrollView {...scroll} contentOffset={{ x, y: 0 }} />
+}
 
 /** The TV's shelf under its heading: the cards, and the room of the open one's
  * words. */
@@ -929,9 +934,11 @@ function ShelfTrack({
   const step = card + (tv ? 6 : 0)
   const margin = tv ? 0 : 10
   const size = { view: width, step, count: films.length }
+  const open = () =>
+    tv ? films.findIndex(({ id }) => isOpen(row.key, id)) : -1
   // The TV's shelf starts at the open card.
   const [along] = useState(() => {
-    const at = tv ? films.findIndex(({ id }) => isOpen(row.key, id)) : -1
+    const at = open()
     return at < 0 ? place.along(row.key) : at * step
   })
   const [last, setLast] = useState(() =>
@@ -981,20 +988,25 @@ function ShelfTrack({
   useEffect(() => {
     if (tv) aimAtSpot(films)
   }, [tv, films])
-  const slide = useGlide(0)
   /** The card she came from, while the row may still move from there. */
   const cameFrom = () => (tv && !still ? place.cameFrom() : undefined)
-  const before = (film: Film): Before | undefined => {
+  const before = () => {
     const from = cameFrom()
-    if (from?.row !== row.key) return from && { film, poster: true }
-    const last = films.find(({ id }) => id === from.id)
-    return last && { film: last }
+    if (from?.row !== row.key) return from && 'poster'
+    return films.find(({ id }) => id === from.id)
   }
   const line = (
-    <ScrollView
+    <ShelfScroll
       ref={scroll}
+      testID={tv ? 'shelf-row' : undefined}
+      along={() => {
+        if (!tv) return along
+        const at = open()
+        // Where she left it, on the card in the spot.
+        return (at < 0 ? Math.round(place.along(row.key) / step) : at) * step
+      }}
+      steps={tv ? place.onStep : never}
       horizontal
-      contentOffset={{ x: along, y: 0 }}
       // An arrow only moves the focus. Without this, Right on the last card
       // scrolled the row into the room after it, away from the ring (#3955).
       snapToAlignment={tv ? 'item' : undefined}
@@ -1062,17 +1074,9 @@ function ShelfTrack({
                   place.scrolledAlong(row.key, x)
                   scroll.current?.scrollTo({ x, animated: false })
                   aimAt(index, films)
-                  // The others start from where they were: a step away, or
-                  // beside the poster this card was.
-                  const from = cameFrom()
-                  if (!from) slide.end()
-                  else if (from.row === row.key)
-                    slide.from((index - from.index) * step)
-                  else slide.from(poster - openCard(poster, fontScale).width)
                 }}
-                before={() => before(film)}
+                before={before}
                 still={still}
-                slide={slide.value}
                 hold={hold}
                 film={film}
                 testID={'poster/' + number + '/' + item.id}
@@ -1096,7 +1100,7 @@ function ShelfTrack({
           </CardMenu>
         )
       })}
-    </ScrollView>
+    </ShelfScroll>
   )
   // Right on the last card stays there: it went to a card of another shelf that
   // is further to the side (#3373).

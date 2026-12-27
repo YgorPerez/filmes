@@ -1,9 +1,9 @@
-// What moves on the TV's Início as she steps along a row (#3957): the posters
-// beside the open card slide, and its picture and words crossfade. The rows
-// themselves are Android's own scroll. The movement is Android's, by React
-// Native's own driver: nothing of JavaScript per frame, and no Reanimated, which
-// the TV does not load.
-import { useEffect, useState } from 'react'
+// What moves on the TV's Início as she steps along a row (#3957). The posters
+// beside the open card slide in RowSlide.kt, and the rows are Android's own
+// scroll. Here the open card's picture and words crossfade, by React Native's
+// own driver: nothing of JavaScript per frame, and no Reanimated, which the TV
+// does not load.
+import { useEffect, useRef, useState } from 'react'
 import { Animated, DeviceEventEmitter, Easing } from 'react-native'
 
 export const SLIDE_MS = 250
@@ -50,22 +50,39 @@ function glide(rest: number, start: number) {
   }
 }
 
-export type Glide = ReturnType<typeof glide>
-
-export function useGlide(rest: number, start = rest) {
+function useGlide(rest: number, start = rest) {
   const [one] = useState(() => glide(rest, start))
   useEffect(() => one.end, [one])
   return one
 }
 
 /** What stood in the open card's place as it opened, to fade out under it: none
- * when it is there at once. */
-export function useCrossfade<Before>(before: () => Before | undefined) {
+ * when it is there at once. `waits`: the new one comes when it says `ready`,
+ * or without it, `late`, after the time a movement takes. */
+export function useCrossfade<Before>(
+  before: () => Before | undefined,
+  waits = false,
+) {
   const [under, setUnder] = useState(before)
   const [fades] = useState(!!under)
+  const [late, setLate] = useState(false)
   const { from, value } = useGlide(1, fades ? 0 : 1)
+  const begun = useRef(!fades)
+  const [ready] = useState(() => () => {
+    if (begun.current) return
+    begun.current = true
+    from(0, () => setUnder(undefined))
+  })
   useEffect(() => {
-    if (fades) from(0, () => setUnder(undefined))
-  }, [fades, from])
-  return { under, opacity: value }
+    if (!waits) {
+      ready()
+      return
+    }
+    const timer = setTimeout(() => {
+      if (!begun.current) setLate(true)
+      ready()
+    }, SLIDE_MS)
+    return () => clearTimeout(timer)
+  }, [waits, ready])
+  return { under, opacity: value, ready, late: late || !fades }
 }

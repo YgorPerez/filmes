@@ -30,7 +30,7 @@ const pictureOf = (film: Film, failed: readonly string[] = []) =>
 
 /** The wide picture; without one, the poster whole at the right; without
  * either, the Finder's F. */
-function usePicture(film: Film, fades: boolean) {
+function usePicture(film: Film, fades: boolean, ready?: () => void) {
   const [failed, fail] = useState<readonly string[]>([])
   const uri = pictureOf(film, failed)
   const wide = !!uri && uri === film.backdrop
@@ -43,7 +43,10 @@ function usePicture(film: Film, fades: boolean) {
           source={{ uri }}
           // Android fades in only one that was not in memory.
           fadeDuration={fades ? SLIDE_MS : 0}
-          onLoad={() => loaded.add(uri)}
+          onLoad={() => {
+            loaded.add(uri)
+            ready?.()
+          }}
           onError={() => fail([...failed, uri])}
           className={
             wide
@@ -80,7 +83,7 @@ function useStopped(film: Film, passing: () => boolean) {
 /** What stood where the card opens (#3957): the open card of the title she
  * stepped from, or in another row the title's own poster. None as the page
  * opens, with the arrow held or with the system's animations off. */
-export type Before = { film: Film; poster?: boolean }
+type Before = Film | 'poster'
 
 export function WideCard({
   film,
@@ -103,8 +106,13 @@ export function WideCard({
   /** Along the card's edges. */
   children?: ReactNode
 }) {
-  const { under, opacity } = useCrossfade(before)
-  const face = { still, passing }
+  const { under, opacity, ready, late } = useCrossfade(() => {
+    const was = before()
+    // Over the poster alone, one in memory leaves no room without a picture.
+    return was === 'poster' && loaded.has(pictureOf(film) ?? '')
+      ? undefined
+      : was
+  }, true)
   return (
     <View
       testID="wide-card"
@@ -116,22 +124,26 @@ export function WideCard({
         backgroundColor: theme.color.sunken,
       }}
     >
-      {under &&
-        (under.poster ? (
-          !!under.film.poster && (
-            <Image
-              testID="under"
-              source={{ uri: under.film.poster }}
-              className="absolute inset-y-0 left-0 aspect-[2/3]"
-            />
-          )
-        ) : (
-          <View testID="under" className="absolute inset-0">
-            <Face film={under.film} {...face} />
-          </View>
-        ))}
+      {/* In memory for when the card closes, or it would be a grey box. */}
+      {!!film.poster && (
+        <Image
+          source={{ uri: film.poster }}
+          className="absolute inset-y-0 left-0 aspect-[2/3]"
+        />
+      )}
+      {under && under !== 'poster' && (
+        <View testID="under" className="absolute inset-0">
+          <Face film={under} passing={passing} />
+        </View>
+      )}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity }]}>
-        <Face film={film} {...face} marks={marks} />
+        <Face
+          film={film}
+          fades={late && !still}
+          passing={passing}
+          marks={marks}
+          ready={ready}
+        />
       </Animated.View>
       {children}
     </View>
@@ -141,17 +153,25 @@ export function WideCard({
 /** The picture with the title at its foot. */
 function Face({
   film,
-  still,
+  fades = false,
   passing,
   marks,
+  ready,
 }: {
   film: Film
-  still: boolean
+  /** A picture that is still to come fades in by itself. */
+  fades?: boolean
   passing: () => boolean
   marks?: ReactNode
+  /** Its picture came. */
+  ready?: () => void
 }) {
   const stopped = useStopped(film, passing)
-  const { kind, draw } = usePicture(film, !still)
+  const { kind, draw } = usePicture(film, fades, ready)
+  // The Finder's F is in the APK.
+  useEffect(() => {
+    if (kind === 'none') ready?.()
+  }, [kind, ready])
   return (
     <View
       className="size-full justify-end"
@@ -199,7 +219,7 @@ export function WideWords({
       <Animated.View style={{ opacity }}>
         <Words film={film} box={box} />
       </Animated.View>
-      {under && !under.poster && (
+      {under && under !== 'poster' && (
         <Animated.View
           aria-hidden
           style={[
@@ -207,7 +227,7 @@ export function WideWords({
             { opacity: Animated.subtract(1, opacity) },
           ]}
         >
-          <Words film={under.film} box={box} />
+          <Words film={under} box={box} />
         </Animated.View>
       )}
     </View>
