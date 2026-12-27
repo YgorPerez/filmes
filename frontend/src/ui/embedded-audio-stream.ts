@@ -754,10 +754,12 @@ class Stream {
   }
 
   /** Whether both tracks are at hand at `time`: the element knows nothing of
-   * a drawn picture, whose packets are the ones of the copy in flight. */
+   * a drawn picture, whose packets are the ones of the copy in flight. The
+   * browser waits for good at a place just before its buffer, and no copy in
+   * flight goes back for it. */
   private covers(time: number) {
     if (this.drawing && (time < this.first || time > this.reached)) return false
-    return covers(this.element, time)
+    return covers(this.element, time, 0)
   }
 
   /** A seek the copy in flight will reach soon keeps it; any other starts
@@ -940,7 +942,7 @@ class Stream {
     const until = this.element.currentTime - BEHIND
     if (!ranges?.length || ranges.start(0) >= until) return
     await this.update((buffer) => buffer.remove(0, until), signal)
-    // `covers` takes a time shortly before the buffer as in it.
+    // The buffer may keep a little from before `until`.
     this.drawing?.evict(until - 1)
   }
 

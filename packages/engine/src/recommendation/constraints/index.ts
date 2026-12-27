@@ -45,6 +45,7 @@ import {
 } from '../../evidence/wording.ts'
 import {
   checkListFilters,
+  type Clause,
   isEmptyListFilters,
   listFilterClauses,
   listFilterNames,
@@ -632,7 +633,8 @@ const minVotesModule: ConstraintModule<MinVotesRequest> = {
 // service, prize, curated list and person; with the services, the offers that count, and the Galeria's top 250 and
 // "Classificação até" (#1531). Like any Restrição it never relaxes, and in a Session the version stores it: a
 // refazer without `filters` keeps it (`inherit`), new filters replace it, and empty ones (`filters: {}`) drop it.
-// Other filters do not replace the list: the Mantidos they break leave, as with any new Restrição.
+// Other filters do not replace the list: the Mantidos they break leave, as with any new Restrição, but for one that
+// only TMDB credits to an excluded studio (#4149).
 //
 // The services are asked on demand, up to `[watch_providers] reach`, as in Só o que temos (#496): past it, or a
 // film TMDB does not know, is out of an include and stays under an exclude. Without the TMDB key the services do
@@ -645,6 +647,43 @@ interface ListFiltersRequest {
 
 const WITHOUT_KEY =
   'O filtro de streaming não vale nesta Recomendação: sem a chave do TMDB (FILMES_TMDB_CHAVE), não há como saber onde cada filme está.'
+
+/** The films of `ids` that pass every clause. */
+const passingClauses = (
+  db: Connection,
+  ids: ReadonlyArray<string>,
+  clauses: ReadonlyArray<Clause>,
+) =>
+  Effect.map(
+    db.all(
+      `SELECT f.id FROM filmes f
+       WHERE f.id IN (SELECT value FROM json_each(?))
+       ${clauses.map((clause) => `AND ${clause.sql}`).join(' ')}`,
+      JSON.stringify(ids),
+      ...clauses.flatMap((clause) => clause.params),
+    ),
+    (rows) => rows.map((row) => text(row, 'id')),
+  )
+
+/** The kept films that stay although TMDB alone credits an excluded studio
+ * on them (#4149): they came in when the filter did not count it. */
+const keptPastCredits = (
+  { db, kept }: ConstraintContext,
+  filters: ListFilters,
+  films: ReadonlyMap<string, Candidate>,
+) =>
+  Effect.gen(function* () {
+    const { studios = [], ...others } = filters.exclude ?? {}
+    const ids = [...films.keys()].filter((id) => kept?.(id))
+    if (studios.length === 0 || ids.length === 0) return []
+    const rest = yield* listFilterClauses(db, { ...filters, exclude: others })
+    const edges = yield* listFilterClauses(
+      db,
+      { exclude: { studios } },
+      { studioCredits: false },
+    )
+    return yield* passingClauses(db, ids, [...rest.clauses, ...edges.clauses])
+  })
 
 const listFilters = (filters: ListFilters): Constraint => {
   // The labels are known once `evaluate` has read them, as Com fulano's
@@ -665,13 +704,14 @@ const listFilters = (filters: ListFilters): Constraint => {
       Effect.gen(function* () {
         const lists = yield* listFilterClauses(context.db, filters)
         names = yield* listFilterNames(context.db, filters)
-        const rows = yield* context.db.all(
-          `SELECT f.id FROM filmes f
-           WHERE f.id IN (SELECT value FROM json_each(?))
-           ${lists.clauses.map((clause) => `AND ${clause.sql}`).join(' ')}`,
-          filmsJson(films),
-          ...lists.clauses.flatMap((clause) => clause.params),
-        )
+        const passed = [
+          ...(yield* passingClauses(
+            context.db,
+            [...films.keys()],
+            lists.clauses,
+          )),
+          ...(yield* keptPastCredits(context, filters, films)),
+        ]
         const keyless =
           (yield* Environment).sourceKeys.FILMES_TMDB_CHAVE === undefined
         if (lists.services !== null && keyless)
@@ -681,7 +721,7 @@ const listFilters = (filters: ListFilters): Constraint => {
             ? null
             : yield* withAliases(lists.services)
         const verdict: Verdict = services === null ? pass() : 'pending'
-        return new Map(rows.map((row) => [text(row, 'id'), verdict]))
+        return new Map(passed.map((id) => [id, verdict]))
       }),
     resolve: (_, film, consult) =>
       Effect.gen(function* () {

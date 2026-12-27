@@ -110,8 +110,9 @@ export function receiver(household: string, now: () => number = Date.now) {
   let loading = false
   let generation = 0
   let sample = 0
-  /** When it said the last report; none once a command spent it. */
-  let reported: number | undefined
+  /** When it said each report that a command may still answer. The first one
+   * spends them all. A report that crosses a command leaves it good (#4138). */
+  const reports = new Map<number, number>()
 
   function ask(): TvFrame {
     asked = now()
@@ -159,12 +160,9 @@ export function receiver(household: string, now: () => number = Date.now) {
       : act({ do: 'look', person: sent.person })
   }
   function spend({ generation: of, sample: seen }: TvCommand) {
-    const fresh =
-      reported !== undefined &&
-      of === generation &&
-      seen === sample &&
-      now() - reported < FRESH_MS
-    if (fresh) reported = undefined
+    const at = reports.get(seen)
+    const fresh = at !== undefined && of === generation && now() - at < FRESH_MS
+    if (fresh) reports.clear()
     return fresh
   }
   function command(frame: TvCommand): Step {
@@ -296,7 +294,7 @@ export function receiver(household: string, now: () => number = Date.now) {
       offer = undefined
       playing = sent
       generation += 1
-      reported = undefined
+      reports.clear()
       const { title, person } = sent
       return {
         say: [...answer(sent, 'opening'), viewing(), here()],
@@ -308,13 +306,13 @@ export function receiver(household: string, now: () => number = Date.now) {
       if (!playing) return
       playing = { ...playing, title }
       generation += 1
-      reported = undefined
+      reports.clear()
     },
     /** The player closed. */
     stopped(): Step {
       playing = undefined
       loading = false
-      reported = undefined
+      reports.clear()
       return { say: [viewing(), here()] }
     },
     report(player: PlayerReport): TvFrame[] {
@@ -322,11 +320,14 @@ export function receiver(household: string, now: () => number = Date.now) {
       loading = player === 'loading'
       const { position: _, ...title } = playing.title
       if (player === 'loading') {
-        reported = undefined
+        reports.clear()
         return [{ type: 'idle', loading: { ...title, choices: [CANCEL] } }]
       }
-      reported = now()
+      const at = now()
+      for (const [old, said] of reports)
+        if (at - said >= FRESH_MS) reports.delete(old)
       sample += 1
+      reports.set(sample, at)
       return [{ type: 'state', ...title, ...player, generation, sample }]
     },
     /** What to say now and then, so that nothing between the two takes the
@@ -340,7 +341,7 @@ export function receiver(household: string, now: () => number = Date.now) {
      * plays goes on. */
     closed() {
       asked = undefined
-      reported = undefined
+      reports.clear()
       offer = undefined
       state = { open: false, remotes: state.remotes }
     },
