@@ -662,7 +662,7 @@ function useOpen(
   id: string,
 ) {
   return useSyncExternalStore(
-    tv ? place.onStepOrStop : never,
+    tv ? place.onOpenChange : never,
     () => tv && !place.passing() && isOpen(row, id),
   )
 }

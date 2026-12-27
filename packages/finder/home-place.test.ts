@@ -340,3 +340,49 @@ void test('the card opens as the held arrow comes up, wherever its news was (#42
   hold(['irlandes', 'ela', 'chegada'])
   assert.equal(place.passing(), true)
 })
+
+void test('the first repeat after the Fire Stick delay passes the card until release (#4316)', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const place = homePlace()
+  place.onCard(card('ela'))
+  place.onArrow()
+  place.onCard(card('lua'))
+  assert.equal(place.passing(), false)
+  t.mock.timers.tick(500)
+  place.onCard(card('chegada'))
+  assert.equal(place.passing(), true)
+  assert.equal(place.cameFrom(), undefined)
+  place.onArrowUp()
+  assert.equal(place.passing(), false)
+  assert.equal(place.last()?.id, 'chegada')
+  place.onArrow()
+  place.onCard(card('ela'))
+  assert.equal(place.passing(), false)
+})
+
+void test('cards hear the close and reopen once each while focus keeps moving (#4316)', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const place = homePlace()
+  const changes: (string | undefined)[] = []
+  const steps: string[] = []
+  const stop = place.onOpenChange(() =>
+    changes.push(place.passing() ? undefined : place.last()?.id),
+  )
+  place.onStep(() => steps.push(place.last()!.id))
+  place.onArrow()
+  place.onCard(card('ela'))
+  t.mock.timers.tick(500)
+  for (const id of ['lua', 'chegada', 'irlandes']) {
+    place.onCard(card(id))
+    t.mock.timers.tick(50)
+  }
+  assert.deepEqual(steps, ['ela', 'lua', 'chegada', 'irlandes'])
+  assert.deepEqual(changes, ['ela', undefined])
+  place.onArrowUp()
+  t.mock.timers.tick(500)
+  assert.deepEqual(changes, ['ela', undefined, 'irlandes'])
+  stop()
+  place.onArrow()
+  place.onCard(card('lua'))
+  assert.equal(changes.length, 3)
+})
