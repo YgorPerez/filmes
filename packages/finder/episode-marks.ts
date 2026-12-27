@@ -1,3 +1,6 @@
+import type { savedPages } from './page-cache.ts'
+import type { PersonalClient } from './personal.ts'
+
 const episodeKindLabel = (kind?: 'filler' | 'mixed' | 'canon') =>
   kind && { filler: 'Filler', mixed: 'Misto', canon: 'Canônico' }[kind]
 
@@ -39,6 +42,47 @@ export type Change = {
   part?: readonly string[]
   undo?: string
   requestId: string
+}
+
+export async function saveShowProgress(
+  action: Change,
+  {
+    client,
+    show,
+    person,
+    pages,
+    read,
+    saved,
+  }: {
+    pages: Pick<ReturnType<typeof savedPages>, 'forgetTitle'>
+    client: PersonalClient
+    show: string
+    person: string
+    read: () => Promise<void>
+    saved: () => void
+  },
+) {
+  const result = await saveEpisodes(
+    action,
+    async (request) => {
+      if (request.undo) {
+        await client.undoMark(show, person, request.undo)
+        return null
+      }
+      const { episode, part, requestId } = request
+      return part
+        ? client.markPart(show, person, part, requestId)
+        : client.markThrough(show, person, episode, requestId)
+    },
+    read,
+  )
+  // The live account and the paired device both bypass the page cache.
+  // A mark ends Pausado or Larguei even when the progress read failed.
+  if (result.failed !== 'write') {
+    await pages.forgetTitle(person, show)
+    saved()
+  }
+  return result
 }
 
 /** Once acknowledged, a write must never be retried to repair a failed read. */

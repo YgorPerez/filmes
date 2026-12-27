@@ -85,9 +85,10 @@ test('a part is marked once, ends a Pausado, and its undo takes out only what it
     .spyOn(signing, 'signingKey')
     .mockReturnValue(new Uint8Array(32))
   const { engine, client, history, refused, page } = await appOn(useFixture())
-  await engine.run(setShowState({ person, show: TITAN, state: 'paused' }))
   const { episodes } = (await client.showParts(person, TITAN))[3]!
   await history.markThrough(TITAN, person, episodes[0]!)
+  await engine.run(setShowState({ person, show: TITAN, state: 'paused' }))
+  expect((await page()).viewer?.showState?.state).toBe('paused')
   const before = (await history.showProgress(TITAN)).watched
   const mark = () => history.markPart(TITAN, person, episodes, 'part-1')
   await mark()

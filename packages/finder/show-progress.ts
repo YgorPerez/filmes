@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, DeviceEventEmitter, Platform } from 'react-native'
+import { pages } from './app-device'
 import { actionFailed } from './app-failure-report'
 import type { PhonePlayback } from './client'
 import { isOnline } from './connection'
@@ -7,7 +8,7 @@ import type { personalClient, ShowProgress } from './personal'
 import {
   episodeMark,
   partMark,
-  saveEpisodes,
+  saveShowProgress,
   type Change,
   type MarkStep,
   type Receipt,
@@ -90,21 +91,14 @@ export function useShowProgress(
     saving.current = true
     setBusy(true)
     press(action.episode)
-    const client = source.current
-    const result = await saveEpisodes(
-      action,
-      async (request) => {
-        if (request.undo) {
-          await client.undoMark(show, person, request.undo)
-          return null
-        }
-        const { episode, part, requestId } = request
-        return part
-          ? client.markPart(show, person, part, requestId)
-          : client.markThrough(show, person, episode, requestId)
-      },
+    const result = await saveShowProgress(action, {
+      client: source.current,
+      show,
+      person,
+      pages,
       read,
-    )
+      saved,
+    })
     // With no connection there is nothing wrong to report.
     if (result.failed && isOnline())
       actionFailed(
@@ -112,7 +106,6 @@ export function useShowProgress(
         result.error,
         [person],
       )
-    if (result.failed !== 'write') saved()
     if (result.failed === 'write') setFailed(action)
     else {
       setUndo(result.receipt)
