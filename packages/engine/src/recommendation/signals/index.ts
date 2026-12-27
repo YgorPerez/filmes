@@ -554,12 +554,15 @@ const neighborSeed = (round: Round, person: string, row: Row) => {
   )
   if (direction < 0) return null
   const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
+  const picture: PictureOf | null = isGivenNota(kind, row)
+    ? { kind: 'titles', titles: [text(row, 'semente')] }
+    : null
   return {
     strength,
     film,
     opening: `${seedText(kind, rating, film)}${ownScaleText(kind, rating, [strength, direction])}`,
     belowCut: belowNeighborhoodCut(kind, rating),
-    picture: isGivenNota(kind, row) ? { titles: [text(row, 'semente')] } : null,
+    picture,
     decay: seedDecay(
       kind,
       text(row, 'nota_data'),
@@ -628,6 +631,7 @@ const tasteNeighbors: Signal = {
             strength,
             kind: 'review',
             factId: factId(TASTE_NEIGHBORS_TABLE, person, filmId),
+            picture: { kind: 'people' },
             base: weight * 2 * tilt * p.freshness,
           }),
         )
@@ -1331,12 +1335,14 @@ const ratedLink = (path: LinkPath, edge: Edge): RatedLink | null => {
   }
 }
 
-/** The face of an actor, or the titles of a series she rated, which come with
- * her highest Notas first. */
+/** An actor or a series, with the titles of it she rated, her highest Notas
+ * first. */
 const edgePicture = (path: LinkPath, edge: Edge): PictureOf | null => {
-  if (path.link === 'cast') return { person: text(edge.row, 'entidade_id') }
-  const titles = new Set(edge.linked.filter(isOwnRating).map((s) => s.film))
-  return titles.size === 0 ? null : { titles: [...titles] }
+  const rated = new Set(edge.linked.filter(isOwnRating).map((s) => s.film))
+  const titles = [...rated]
+  if (path.link === 'cast')
+    return { kind: 'person', person: text(edge.row, 'entidade_id'), titles }
+  return titles.length === 0 ? null : { kind: 'titles', titles }
 }
 
 interface EvidenceOutput {
@@ -1860,7 +1866,7 @@ const stated: Signal = {
               factId: text(fact, 'fato_id'),
               base: weight * direction,
               picture: OF_PERSON.has(predicate)
-                ? { person: text(fact, 'alvo') }
+                ? { kind: 'person', person: text(fact, 'alvo'), titles: [] }
                 : null,
             }),
           )

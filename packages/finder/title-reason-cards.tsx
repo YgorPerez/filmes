@@ -2,7 +2,7 @@
 // `reason-card.tsx`: a picture, the sentence and where it came from. They all
 // have one size, so the sentence has four lines, and each opens the whole
 // reason. React Native has no grid: the row counts its own columns.
-import { useRef, useState } from 'react'
+import { type ComponentProps, use, useRef, useState } from 'react'
 import { Platform, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { Icon } from './app-icon'
@@ -11,6 +11,7 @@ import { Image } from './image'
 import type { ViewNode } from './native-refs'
 import { READING, ReadingRow } from './page-parts'
 import { useColors } from './palette'
+import { ReasonImages } from './reason-images'
 import {
   REASONS,
   drawnPicture,
@@ -28,36 +29,46 @@ const small = 'text-caption text-fg-2'
 /** The least a card is wide, with its picture and some words to a line. */
 const CARD = 300
 
-type Drawn = DrawnPicture & { fail: (url: string) => void }
+type Drawn = DrawnPicture & { fail: (id: string) => void }
 
-const Face = ({ face, fail }: { face: string } & Pick<Drawn, 'fail'>) => (
-  <Image
-    source={{ uri: face }}
-    accessible={false}
-    onError={() => fail(face)}
-    className="size-18 rounded-full bg-sunken"
-  />
-)
+/** One that fails says so, and the card draws what is left. */
+function Shown({
+  id,
+  fail,
+  ...props
+}: { id: string } & Pick<Drawn, 'fail'> &
+  Pick<ComponentProps<typeof Image>, 'className' | 'style'>) {
+  const address = use(ReasonImages)
+  return (
+    <Image
+      source={{ uri: address(id) }}
+      accessible={false}
+      onError={() => fail(id)}
+      {...props}
+    />
+  )
+}
+
+const FACE = 'size-18 rounded-full bg-sunken'
 
 /** Where each poster stands, so that one, two or three fill the same box. */
 const FAN = [[0], [-12, 12], [-20, 0, 20]] as const
 
-function Picture({ face, titles, fail }: Drawn) {
+function Picture({ face, titles, icon, fail }: Drawn) {
   const { fg2 } = useColors()
-  if (face) return <Face face={face} fail={fail} />
+  if (face) return <Shown id={face} fail={fail} className={FACE} />
   const places = FAN[titles.length - 1]
   if (!places)
     return (
       <View className="size-18 items-center justify-center rounded-full border border-line bg-sunken">
-        <Icon name="film" color={fg2} className="size-7" />
+        <Icon name={icon} color={fg2} className="size-7" />
       </View>
     )
-  return titles.map(({ id, poster }, place) => (
-    <Image
+  return titles.map(({ id }, place) => (
+    <Shown
       key={id}
-      source={{ uri: poster }}
-      accessible={false}
-      onError={() => fail(poster)}
+      id={id}
+      fail={fail}
       // The first, the one that counts most, is on top.
       style={{
         zIndex: titles.length - place,
@@ -114,18 +125,17 @@ function Whole({
   const row = cn('mx-[-8px] gap-0.5 px-[5px]', READING)
   return (
     <ScrollView className="shrink" contentContainerClassName="gap-4 px-5 pb-5">
-      {face && <Face face={face} fail={fail} />}
+      {face && <Shown id={face} fail={fail} className={FACE} />}
       <ReadingRow television={television} className={row}>
         <Sentence line={line} />
       </ReadingRow>
       {titles.length > 0 && (
         <View className="flex-row gap-3">
-          {titles.map(({ id, title, poster }) => (
+          {titles.map(({ id, title }) => (
             <View key={id} className="w-24 gap-1.5">
-              <Image
-                source={{ uri: poster }}
-                accessible={false}
-                onError={() => fail(poster)}
+              <Shown
+                id={id}
+                fail={fail}
                 className="aspect-[2/3] w-24 rounded-sm bg-sunken"
               />
               <Text className="text-caption text-fg">{title}</Text>
@@ -167,8 +177,7 @@ function ReasonCard({
   const card = useRef<ViewNode>(null)
   const drawn: Drawn = {
     ...drawnPicture(line.picture, broken),
-    fail: (url) =>
-      setBroken((now) => (now.includes(url) ? now : [...now, url])),
+    fail: (id) => setBroken((now) => (now.includes(id) ? now : [...now, id])),
   }
   const foot = reasonFoot(line)
   const turn = (shown: boolean) => {
@@ -180,7 +189,9 @@ function ReasonCard({
       <Choice
         ref={card}
         card
-        accessibilityLabel={[reasonLabel(line), foot].filter(Boolean).join(' ')}
+        accessibilityLabel={[reasonLabel(line, drawn), foot]
+          .filter(Boolean)
+          .join(' ')}
         onPress={() => turn(true)}
       >
         <View className="flex-row items-center gap-4 self-stretch rounded-md border border-line bg-raised p-3">

@@ -1,3 +1,4 @@
+import { ReasonImages } from './reason-images'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { useStorySimilar } from './story-similar'
@@ -36,12 +37,17 @@ const MORE: readonly ReasonLine[] = [
   {
     text: '23 pessoas de gosto parecido deram 8,6 em média a este título.',
     source: 'MovieLens',
+    picture: { kind: 'people' },
   },
   {
     text: 'Você deu 8 a Vila dos Ventos (2019), também com Ana Serra.',
     source: 'Wikidata',
-    // Her photo does not load: the card has the icon.
-    picture: { kind: 'person', photo: 'data:,' },
+    // TMDB has no photo of her: the title she rated stands in.
+    picture: {
+      kind: 'person',
+      person: 'Q9000015',
+      titles: [{ id: 'tt9000606', title: 'Vila dos Ventos (2019)' }],
+    },
   },
 ]
 
@@ -71,6 +77,7 @@ const CLIENTS = {
   ]),
   against: clientWith(side(REASONS_AGAINST, true)),
   none: clientWith([], false),
+  icons: clientWith(side([...REASONS_FOR.slice(0, 2), MORE[0]!], false)),
   long: clientWith(side([LONG, ...REASONS_FOR.slice(0, 1)], false)),
 }
 
@@ -224,6 +231,32 @@ export const PhoneNoReasons = {
   ...phone,
   render: () => <Motivos television={false} shows="none" />,
   play: noSection,
+}
+
+/** TMDB is out: each card has the icon of what it comes from. */
+const iconsAlone = (television: boolean) => (
+  <ReasonImages value={() => 'data:,'}>
+    <Motivos television={television} shows="icons" />
+  </ReasonImages>
+)
+
+const noImage = async ({ canvas }: Play) => {
+  const title = await canvas.findByText(WILL)
+  await canvas.findByRole('button', { name: /^23 pessoas/ })
+  await shown(() => !document.querySelector('img[src^="data:,"]'))
+  title.scrollIntoView({ block: 'start' })
+}
+
+export const PhoneNoImages = {
+  ...phone,
+  render: () => iconsAlone(false),
+  play: noImage,
+}
+
+export const TVNoImages = {
+  ...tv,
+  render: () => iconsAlone(true),
+  play: noImage,
 }
 
 export const PhoneOpened = {

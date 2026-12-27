@@ -828,8 +828,7 @@ const readsAs = (line: BodyEvidence, motivo: FilmReason): boolean => {
   return read !== null && sameReason(read, motivo)
 }
 
-/** A Presente's reasons before their pictures are read, which waits for TMDB
- * and holds no connection. */
+/** A Presente's reasons before the titles in their pictures have names. */
 type ReadReasons = Omit<BillboardReasons, 'reasons'> & {
   readonly reasons: ReadonlyArray<
     Omit<BillboardReason, 'picture'> & Pick<BodyReason, 'picture'>
@@ -1219,7 +1218,6 @@ const withDetails = (model: ModelWithoutDetails) =>
       model.films.flatMap(({ reasons = [] }) =>
         reasons.flatMap((theirs) => theirs.reasons.map((r) => r.picture)),
       ),
-      fichas.flatMap((details) => details?.cast ?? []),
     )
     const films = model.films.map(({ reasons, ...film }, i) => ({
       ...film,

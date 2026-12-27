@@ -107,21 +107,20 @@ export const REASONS_FOR: readonly ReasonLine[] = [
         source: 'Wikidata',
       },
     ],
-    picture: { kind: 'person', photo: farol.poster! },
+    picture: { kind: 'person', person: 'Q9000011', titles: [] },
   },
   {
     text: 'Você deu 9 a Cais (2010); das 1.204 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este.',
     source: 'MovieLens',
     picture: {
       kind: 'titles',
-      titles: [
-        { id: 'tt9000301', title: 'Cais (2010)', poster: milagres.poster! },
-      ],
+      titles: [{ id: 'tt9000301', title: 'Cais (2010)' }],
     },
   },
   {
     text: 'Você disse "amo o Caio Braga"; com Caio Braga no elenco.',
     source: 'Meu gosto',
+    picture: { kind: 'person', person: 'Q9000012', titles: [] },
   },
 ]
 
@@ -135,17 +134,14 @@ export const REASONS_AGAINST: readonly ReasonLine[] = [
         {
           id: 'tt9000602',
           title: 'Faróis do Norte 2 (2011)',
-          poster: farol.poster!,
         },
         {
           id: 'tt9000603',
           title: 'Faróis do Norte (2009)',
-          poster: milagres.poster!,
         },
         {
           id: 'tt9000605',
           title: 'Faróis do Norte 3 (2013)',
-          poster: farol.poster!,
         },
       ],
     },

@@ -6,11 +6,13 @@ import {
   personSeen,
   personState,
   personVeto,
+  reasonImage,
   type Reason,
+  type Vars,
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
 import { linkedFilms } from './recommendation/support.ts'
-import { RECORDED, recordingsCopy } from './sources/support.ts'
+import { RECORDED, cacheRows, recordingsCopy } from './sources/support.ts'
 
 // Why she will like a title, and why she may not, with her own numbers (#3825).
 
@@ -135,7 +137,7 @@ test('without a Fato there is no reason, nor for having seen it', async () => {
 })
 
 describe('the picture of a reason (#4527)', () => {
-  test('is the face of the person it goes through', async () => {
+  test('is the person it goes through, what she stated of her too', async () => {
     const fixture = useFixture()
     await fixture.ok(
       personState({
@@ -146,107 +148,120 @@ describe('the picture of a reason (#4527)', () => {
       }),
     )
 
-    const { reasons } = await viewerOf(fixture, {
-      film: 'tt9001902',
-      vars: RECORDED,
-    })
+    const { reasons } = await viewerOf(fixture, { film: 'tt9001902' })
 
-    // What she stated, and her Notas on the same actress.
-    const face = {
-      kind: 'person',
-      photo: 'https://image.tmdb.org/t/p/w185/rItAlObO77001.jpg',
-    }
-    expect(reasons.map((r) => r.picture)).toEqual([face, face])
+    expect(reasons.map(({ text, picture }) => [text, picture])).toEqual([
+      [
+        'Você disse "adoro a Rita Lobo"; com Rita Lobo no elenco.',
+        { kind: 'person', person: 'Q9001902', titles: [] },
+      ],
+      // The title she rated is there for when TMDB has no face.
+      [
+        'Você deu 9 a Ponte Aérea (2016), também com Rita Lobo.',
+        {
+          kind: 'person',
+          person: 'Q9001902',
+          titles: [{ id: 'tt9000201', title: 'Ponte Aérea (2016)' }],
+        },
+      ],
+    ])
   })
 
-  /** TMDB with a poster of each title, `/<id>.jpg`. */
-  const withPosters = (fixture: Fixture, films: ReadonlyArray<string>) => {
-    const recordings = recordingsCopy(fixture)
-    for (const id of films)
-      writeFileSync(
-        join(recordings, 'tmdb', `find-${id}-pt-BR.json`),
-        JSON.stringify({
-          movie_results: [{ id: 1, poster_path: `/${id}.jpg` }],
-        }),
-      )
-    return { ...RECORDED, FILMES_GRAVACOES: recordings }
-  }
-
-  const posterOf = (id: string, title: string) => ({
-    id,
-    title,
-    poster: `https://image.tmdb.org/t/p/w185/${id}.jpg`,
-  })
-
-  test('is three posters of the titles she rated, her highest Notas first', async () => {
+  test('is three titles she rated, her highest Notas first', async () => {
     const fixture = useFixture()
     const rated = [...LIKED, 'tt9000401']
     const vars = await linkedFilms(fixture, 'serie', NOVA, [TITLE, ...rated])
 
-    const { reasons } = await viewerOf(fixture, {
-      vars: { ...vars, ...withPosters(fixture, rated) },
-    })
+    const { reasons } = await viewerOf(fixture, { vars })
 
     // Bruno gave them 10, 10, 9 and 8.
     expect(reasons[0]!.picture).toEqual({
       kind: 'titles',
       titles: [
-        posterOf('tt9000401', 'Fronteira (2008)'),
-        posterOf('tt9000101', 'O Farol de Areia (2012)'),
-        posterOf('tt9000102', 'Maré Baixa (2015)'),
+        { id: 'tt9000401', title: 'Fronteira (2008)' },
+        { id: 'tt9000101', title: 'O Farol de Areia (2012)' },
+        { id: 'tt9000102', title: 'Maré Baixa (2015)' },
       ],
     })
   })
 
-  test('is her lowest Notas when it is against, without the ones TMDB has no poster of', async () => {
+  test('is her lowest Notas when it is against', async () => {
     const fixture = useFixture()
-    const vars = await linkedFilms(fixture, 'serie', NOVA, [
-      TITLE,
-      ...DISLIKED,
-      'tt9000303',
-    ])
+    const vars = await linkedFilms(fixture, 'serie', NOVA, [TITLE, ...DISLIKED])
 
-    const { reasons } = await viewerOf(fixture, {
-      vars: { ...vars, ...withPosters(fixture, DISLIKED) },
-    })
+    const { reasons } = await viewerOf(fixture, { vars })
 
-    // 2 and 4, and a 7 with no poster.
+    // 2 and 4.
     expect(reasons).toMatchObject([
       {
         against: true,
         picture: {
-          kind: 'titles',
           titles: [
-            posterOf('tt9000501', 'Barulho (2013)'),
-            posterOf('tt9000503', 'Asfalto Quente (2020)'),
+            { id: 'tt9000501', title: 'Barulho (2013)' },
+            { id: 'tt9000503', title: 'Asfalto Quente (2020)' },
           ],
         },
       },
     ])
   })
 
-  test('is the poster of the one title a reason names', async () => {
-    const fixture = useFixture()
-
-    const { reasons } = await viewerOf(fixture, {
-      film: 'tt9001001',
-      vars: withPosters(fixture, ['tt9000101']),
-    })
+  test('is the one title a reason names', async () => {
+    const { reasons } = await viewerOf(useFixture(), { film: 'tt9001001' })
 
     expect(reasons).toMatchObject([
       {
         text: 'Você deu 10 a O Farol de Areia (2012); das 3.104 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este.',
         picture: {
           kind: 'titles',
-          titles: [posterOf('tt9000101', 'O Farol de Areia (2012)')],
+          titles: [{ id: 'tt9000101', title: 'O Farol de Areia (2012)' }],
         },
       },
     ])
   })
 
-  test('is none without the TMDB key', async () => {
-    const { reasons } = await viewerOf(useFixture(), { film: 'tt9001902' })
+  test('asks nothing of TMDB, which the page would wait for', async () => {
+    const fixture = useFixture()
+    const cache = join(fixture.root, 'answers.sqlite')
+    const vars = { ...RECORDED, FILMES_CACHE: cache }
 
-    expect(reasons.map((r) => r.picture)).toEqual([null])
+    await viewerOf(fixture, { film: 'tt9001902', vars })
+
+    const asked = cacheRows(cache).map(({ chave }) => chave)
+    expect(asked.length).toBeGreaterThan(0)
+    expect(asked.join()).not.toMatch(/tt9000201|Q9001902|nm/u)
+  })
+})
+
+describe('the image of a card (#4527)', () => {
+  const imageOf = (fixture: Fixture, id: string, vars: Vars = RECORDED) =>
+    fixture.ok(reasonImage({ id }), vars)
+
+  test('is the poster of a title and the face of a person', async () => {
+    const fixture = useFixture()
+    const recordings = recordingsCopy(fixture)
+    writeFileSync(
+      join(recordings, 'tmdb', 'find-tt9000101-pt-BR.json'),
+      JSON.stringify({ movie_results: [{ id: 1, poster_path: '/farol.jpg' }] }),
+    )
+    const vars = { ...RECORDED, FILMES_GRAVACOES: recordings }
+
+    expect(await imageOf(fixture, 'tt9000101', vars)).toBe(
+      'https://image.tmdb.org/t/p/w185/farol.jpg',
+    )
+    expect(await imageOf(fixture, 'Q9001902', vars)).toBe(
+      'https://image.tmdb.org/t/p/w185/rItAlObO77001.jpg',
+    )
+  })
+
+  test('is none out of the Catálogo, which TMDB is not asked about, and without the key', async () => {
+    const fixture = useFixture()
+
+    const cache = join(fixture.root, 'answers.sqlite')
+    for (const id of ['tt7777777', 'Q7777777', 'tmdb-person-7777777'])
+      expect(
+        await imageOf(fixture, id, { ...RECORDED, FILMES_CACHE: cache }),
+      ).toBeNull()
+    expect(cacheRows(cache)).toEqual([])
+    expect(await imageOf(fixture, 'Q9001902', {})).toBeNull()
   })
 })

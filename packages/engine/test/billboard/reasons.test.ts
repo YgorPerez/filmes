@@ -1,5 +1,3 @@
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { expect, test } from 'vite-plus/test'
 import {
@@ -11,7 +9,6 @@ import {
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 import { linkedFilms } from '../recommendation/support.ts'
-import { RECORDED, recordingsCopy } from '../sources/support.ts'
 
 // Each Presente's reasons on the Cartaz, with her own numbers (#3826).
 
@@ -23,10 +20,8 @@ const RATED = ['tt9000101', 'tt9000102', 'tt9000103']
 const night = async (
   fixture: Fixture,
   predicate: 'elenco' | 'serie' = 'elenco',
-  sources: Readonly<Record<string, string>> = {},
 ) => {
-  const linked = await linkedFilms(fixture, predicate, NINA, [NINAS, ...RATED])
-  const vars = { ...linked, ...sources }
+  const vars = await linkedFilms(fixture, predicate, NINA, [NINAS, ...RATED])
   const { session } = await fixture.ok(
     recommendSession({ attendees: ['bruno', 'iara'], count: 30 }),
     vars,
@@ -84,44 +79,27 @@ test('for one Presente alone, nothing in the films comes from another’s Notas'
   expect(JSON.stringify(model.films)).not.toMatch(/média 9,0|[Dd]eu 10 /u)
 })
 
-/** TMDB with a poster of each title, `/<id>.jpg`, and Nina Sol's face. */
-const withPictures = (fixture: Fixture) => {
-  const recordings = recordingsCopy(fixture)
-  const record = (id: string, answer: object) =>
-    writeFileSync(
-      join(recordings, 'tmdb', `find-${id}-pt-BR.json`),
-      JSON.stringify(answer),
-    )
-  for (const id of RATED)
-    record(id, { movie_results: [{ id: 1, poster_path: `/${id}.jpg` }] })
-  record(NINA[0], { person_results: [{ id: 2, profile_path: '/nina.jpg' }] })
-  return { ...RECORDED, FILMES_GRAVACOES: recordings }
-}
-
 const picturesOf = (model: Billboard) =>
   filmOf(model).reasons?.map(({ person, reasons }) => [
     person,
-    reasons.map(({ picture }) =>
-      picture?.kind === 'titles'
-        ? picture.titles.map(({ id }) => id)
-        : picture?.photo,
-    ),
+    reasons.map(({ picture }) => {
+      if (picture === null || picture.kind === 'people') return picture
+      const titles = picture.titles.map(({ id }) => id)
+      return picture.kind === 'person' ? [picture.person, ...titles] : titles
+    }),
   ])
 
-test('a reason through a person has her face (#4527)', async () => {
-  const fixture = useFixture()
-  const { seenBy } = await night(fixture, 'elenco', withPictures(fixture))
+test('a reason through a person has her, and what each Presente rated her in (#4527)', async () => {
+  const { seenBy } = await night(useFixture(), 'elenco')
 
-  const face = 'https://image.tmdb.org/t/p/w185/nina.jpg'
   expect(picturesOf(await seenBy('bruno'))).toEqual([
-    ['bruno', [face]],
-    ['iara', [face]],
+    ['bruno', [[NINA[0], ...RATED]]],
+    ['iara', [[NINA[0], 'tt9000101']]],
   ])
 })
 
-test('the posters of a Presente are of the titles she rated, and nobody else’s go to one alone (#4527)', async () => {
-  const fixture = useFixture()
-  const { seenBy } = await night(fixture, 'serie', withPictures(fixture))
+test('the titles of a Presente are the ones she rated, and nobody else’s go to one alone (#4527)', async () => {
+  const { seenBy } = await night(useFixture(), 'serie')
 
   expect(picturesOf(await seenBy('bruno'))).toEqual([
     ['bruno', [RATED]],
@@ -135,7 +113,7 @@ test('the posters of a Presente are of the titles she rated, and nobody else’s
 
 test('a Session from before the pictures opens with the same reasons (#4527)', async () => {
   const fixture = useFixture()
-  const { id, seenBy } = await night(fixture, 'serie', withPictures(fixture))
+  const { id, seenBy } = await night(fixture, 'serie')
   const now = await seenBy('bruno')
   await fixture.ok(
     Effect.gen(function* () {
@@ -150,8 +128,8 @@ test('a Session from before the pictures opens with the same reasons (#4527)', a
 
   expect(textsOf(model)).toEqual(textsOf(now))
   expect(picturesOf(model)).toEqual([
-    ['bruno', [undefined]],
-    ['iara', [undefined]],
+    ['bruno', [null]],
+    ['iara', [null]],
   ])
 })
 

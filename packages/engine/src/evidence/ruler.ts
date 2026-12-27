@@ -560,11 +560,18 @@ export interface RatedLink {
   readonly only: string | null
 }
 
-/** What the picture of a reason shows (#4527): the person it goes through, or
- * the titles she rated behind it, her highest Notas first. */
+/** What the picture of a reason shows (#4527), by id: the person it goes
+ * through, the titles she rated behind it, her highest Notas first, or that
+ * it comes from people of similar taste. A person's titles take the place of
+ * a face TMDB does not have. */
 export type PictureOf =
-  | { readonly person: string }
-  | { readonly titles: ReadonlyArray<string> }
+  | {
+      readonly kind: 'person'
+      readonly person: string
+      readonly titles: ReadonlyArray<string>
+    }
+  | { readonly kind: 'titles'; readonly titles: ReadonlyArray<string> }
+  | { readonly kind: 'people' }
 
 // Evidência [Evidence]: the use of a Fato as a Motivo, with a Força and a Tipo (`evidencia/__init__.py`).
 //

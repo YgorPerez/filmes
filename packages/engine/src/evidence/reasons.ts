@@ -24,19 +24,22 @@ export interface ReasonDetail {
   readonly source: string | null
 }
 
-/** What a card shows of a reason (#4527): the face of the person it goes
- * through, or up to three titles she rated that support it. */
+interface NamedTitle {
+  readonly id: string
+  /** "Cais (2010)". */
+  readonly title: string
+}
+
+/** What a card shows of a reason (#4527): `PictureOf` with its titles named.
+ * The card finds each image by its id. */
 export type ReasonPicture =
-  | { readonly kind: 'person'; readonly photo: string }
   | {
-      readonly kind: 'titles'
-      readonly titles: ReadonlyArray<{
-        readonly id: string
-        /** "Cais (2010)". */
-        readonly title: string
-        readonly poster: string
-      }>
+      readonly kind: 'person'
+      readonly person: string
+      readonly titles: ReadonlyArray<NamedTitle>
     }
+  | { readonly kind: 'titles'; readonly titles: ReadonlyArray<NamedTitle> }
+  | { readonly kind: 'people' }
 
 export interface Reason {
   /** The whole sentence, to her. */
@@ -58,7 +61,7 @@ export interface Reason {
   /** Null when it joins several Evidências: each has its own. */
   readonly source: string | null
   readonly details: ReadonlyArray<ReasonDetail>
-  /** Null with neither a face nor a poster. */
+  /** Null when it is about neither a person nor a title she rated. */
   readonly picture: ReasonPicture | null
 }
 
@@ -154,9 +157,10 @@ const pictureOf = (
   picture: PictureOf | null,
   against: boolean,
 ): PictureOf | null => {
-  if (picture === null || 'person' in picture) return picture
+  if (picture === null || picture.kind === 'people') return picture
   const { titles } = picture
   return {
+    ...picture,
     titles: (against ? titles.toReversed() : titles).slice(0, POSTERS),
   }
 }

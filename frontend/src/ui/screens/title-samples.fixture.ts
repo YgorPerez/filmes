@@ -107,12 +107,11 @@ const DETAILS: FilmDetails = {
 const PONTE_AEREA = {
   id: 'tt9000604',
   title: 'Ponte Aérea (2016)',
-  poster: milagres,
 }
 
 export const REASONS_FOR: FilmPageViewer['reasons'] = [
   {
-    picture: { kind: 'person', photo: farol },
+    picture: { kind: 'person', person: 'Q9000011', titles: [] },
     text: 'Você deu nota a 6 filmes com Marta Lume: média 8,9, 1,4 acima da sua média.',
     against: false,
     weight: 0.42,
@@ -141,7 +140,7 @@ export const REASONS_FOR: FilmPageViewer['reasons'] = [
     details: [],
   },
   {
-    picture: null,
+    picture: { kind: 'person', person: 'Q9000012', titles: [] },
     text: 'Você disse "amo o Caio Pena"; com Caio Pena no elenco.',
     against: false,
     weight: 0.28,
@@ -155,7 +154,7 @@ export const REASONS_FOR: FilmPageViewer['reasons'] = [
 /** The ones past the first three. */
 export const MORE_REASONS: FilmPageViewer['reasons'] = [
   {
-    picture: null,
+    picture: { kind: 'people' },
     text: '23 pessoas de gosto parecido deram 8,6 em média a este título.',
     against: false,
     weight: 0.2,
@@ -165,7 +164,12 @@ export const MORE_REASONS: FilmPageViewer['reasons'] = [
     details: [],
   },
   {
-    picture: { kind: 'person', photo: 'data:,' },
+    // TMDB has no photo of her: the title she rated stands in.
+    picture: {
+      kind: 'person',
+      person: 'Q9000015',
+      titles: [{ id: 'tt9000606', title: 'Vento Sul (2019)' }],
+    },
     text: 'Você deu 8 a Vento Sul (2019), também com Ana Serra.',
     against: false,
     weight: 0.1,
@@ -181,9 +185,9 @@ export const REASONS_AGAINST: FilmPageViewer['reasons'] = [
     picture: {
       kind: 'titles',
       titles: [
-        { id: 'tt9000602', title: 'Faróis do Norte 2 (2011)', poster: farol },
-        { id: 'tt9000603', title: 'Faróis do Norte (2009)', poster: milagres },
-        { id: 'tt9000605', title: 'Faróis do Norte 3 (2013)', poster: farol },
+        { id: 'tt9000602', title: 'Faróis do Norte 2 (2011)' },
+        { id: 'tt9000603', title: 'Faróis do Norte (2009)' },
+        { id: 'tt9000605', title: 'Faróis do Norte 3 (2013)' },
       ],
     },
     text: 'Você deu nota a 2 filmes da série Faróis do Norte: média 3,0, 4,5 abaixo da sua média.',

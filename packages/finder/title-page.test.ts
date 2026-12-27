@@ -23,7 +23,12 @@ import {
   moreNames,
   themeFilters,
 } from './title-page.ts'
-import { reasonLabel, splitReasons } from './title-reasons.ts'
+import {
+  drawnPicture,
+  reasonLabel,
+  splitReasons,
+  type ReasonPicture,
+} from './title-reasons.ts'
 import { titleFacts } from './title-facts.ts'
 import type { Film } from './screens.tsx'
 import { WATCH, offerGroups, type WatchOffers } from './watch-offers.ts'
@@ -422,26 +427,43 @@ await test('her reasons are in sections by side, and a page from before #3825 gi
   assert.deepEqual(reasonsOn({ ...old, reasons: [] }), [])
 })
 
-await test('a card says in words the posters its sentence does not name (#4527)', () => {
-  const poster = 'https://image.tmdb.org/t/p/w185/x.jpg'
+await test('a card draws a face, else the titles she rated, else the icon of where it comes from', () => {
+  const cais = { id: 'tt1', title: 'Cais (2010)' }
+  const nevoa = { id: 'tt2', title: 'Névoa (2011)' }
+  const person = {
+    kind: 'person' as const,
+    person: 'Q1',
+    titles: [cais, nevoa],
+  }
+  const drawn = (broken: readonly string[], picture?: ReasonPicture) => {
+    const { face, titles, icon } = drawnPicture(picture, broken)
+    return face ?? (titles.length > 0 ? titles.map(({ id }) => id) : icon)
+  }
+  assert.equal(drawn([], person), 'Q1')
+  assert.deepEqual(drawn(['Q1'], person), ['tt1', 'tt2'])
+  assert.deepEqual(drawn(['Q1', 'tt1'], person), ['tt2'])
+  assert.equal(drawn(['Q1', 'tt1', 'tt2'], person), 'you')
+  assert.equal(drawn([], { kind: 'people' }), 'people')
+  assert.equal(drawn(['tt1'], { kind: 'titles', titles: [cais] }), 'film')
+  assert.equal(drawn([]), 'film')
+})
+
+await test('a card says the titles of its posters that its sentence does not name', () => {
   const titles = [
-    { id: 'tt1', title: 'Cais (2010)', poster },
-    { id: 'tt2', title: 'Névoa (2011)', poster },
+    { id: 'tt1', title: 'Cais (2010)' },
+    { id: 'tt2', title: 'Névoa (2011)' },
   ]
+  const text = 'Você deu nota a 6 filmes da série Faróis: média 8,9.'
   assert.equal(
-    reasonLabel({
-      text: 'Você deu nota a 6 filmes da série Faróis: média 8,9.',
-      picture: { kind: 'titles', titles },
-    }),
-    'Você deu nota a 6 filmes da série Faróis: média 8,9. Entre eles, Cais (2010) e Névoa (2011).',
+    reasonLabel({ text }, { titles }),
+    `${text} Entre eles, Cais (2010) e Névoa (2011).`,
   )
-  // One the sentence names already, and a face, whose name is in it.
+  assert.equal(reasonLabel({ text }, { titles: [] }), text)
   const named = 'Você deu 9 a Cais (2010), também com Rita Lobo.'
-  for (const picture of [
-    { kind: 'titles' as const, titles: titles.slice(0, 1) },
-    { kind: 'person' as const, photo: poster },
-  ])
-    assert.equal(reasonLabel({ text: named, picture }), named)
+  assert.equal(
+    reasonLabel({ text: named }, { titles: titles.slice(0, 1) }),
+    named,
+  )
 })
 
 await test('three reasons are in sight and the others wait', () => {

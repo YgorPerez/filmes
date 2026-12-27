@@ -540,13 +540,16 @@ export const fullLine = (evidence: EvidenceJson): string => {
   return parts.join(' · ') + (evidence.contribution < 0 ? AGAINST_IN_BODY : '')
 }
 
+const PEOPLE_IN_BODY = ' · Gosto parecido'
+
 /** What the picture of a reason shows (#4527), by id: her numbers and the
  * titles she rated stay in one line. */
 const pictureInBody = (picture: PictureOf | null): string => {
   if (picture === null) return ''
-  return 'person' in picture
-    ? ` · Retrato: ${picture.person}`
-    : ` · Pôsteres: ${picture.titles.join(', ')}`
+  if (picture.kind === 'people') return PEOPLE_IN_BODY
+  const face = picture.kind === 'person' ? ` · Retrato: ${picture.person}` : ''
+  const { titles } = picture
+  return titles.length === 0 ? face : `${face} · Pôsteres: ${titles.join(', ')}`
 }
 
 /** One reason under its Presente, after her Evidências, which it names by
@@ -690,14 +693,15 @@ const bodyEvidence = (full: string): BodyEvidence => {
 
 const REASON_START = '     - Motivo: '
 const REASON_LINE =
-  /^(.*) · Evidências: (\d+(?:, \d+)*) · Peso: ([\d.]+)(?: · Retrato: ([\w-]+)| · Pôsteres: (tt\d+(?:, tt\d+)*))?$/u
+  /^(.*) · Evidências: (\d+(?:, \d+)*) · Peso: ([\d.]+)( · Gosto parecido)?(?: · Retrato: ([\w-]+))?(?: · Pôsteres: (tt\d+(?:, tt\d+)*))?$/u
 
-const pictureFromBody = (
-  person: string | undefined,
-  titles: string | undefined,
-): PictureOf | null => {
-  if (person !== undefined) return { person }
-  return titles === undefined ? null : { titles: titles.split(', ') }
+const pictureFromBody = ([people, person, inBody]: ReadonlyArray<
+  string | undefined
+>): PictureOf | null => {
+  if (people !== undefined) return { kind: 'people' }
+  const titles = inBody?.split(', ') ?? []
+  if (person !== undefined) return { kind: 'person', person, titles }
+  return titles.length === 0 ? null : { kind: 'titles', titles }
 }
 
 /** What a reason's line says, before its Evidências; null when the line is
@@ -730,7 +734,7 @@ const bodyReason = (
         against,
         weight: Number(match[3]),
         evidence,
-        picture: pictureFromBody(match[4], match[5]),
+        picture: pictureFromBody(match.slice(4)),
       }
 }
 
