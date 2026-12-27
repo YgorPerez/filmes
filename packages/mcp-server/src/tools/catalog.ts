@@ -15,6 +15,8 @@ import {
   contentNotes,
   filmDetails,
   filmPage,
+  animeFacts,
+  aniListOf,
   searchCatalog,
   type Attribution,
   type FilmDetails,
@@ -55,6 +57,25 @@ interface Named {
 /** One side of the Galeria's filters: the kinds too, which a Recomendação
  * takes as its own `kind`, and the year shortcuts. */
 const browseFilterInput = listFilterInput.extend({
+  animeSources: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe(
+      'tipo da obra original do anime (manga, novel, light novel, video game)',
+    ),
+  demographics: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe('público do anime (seinen, shonen, shojo, josei, kodomo)'),
+  animeTags: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe(
+      'tags pelo campo tag de film_details, entre os animes consultados no AniList',
+    ),
   kinds: z
     .array(z.enum(FILTER_KINDS))
     .min(1)
@@ -386,27 +407,43 @@ export const filmDetailsTool = defineTool({
     'cada pessoa, estúdio e lugar vem como {id Q..., name}; quem só o TMDB conhece vem com o ID dele (`tmdb-person-7`, `tmdb-company-7`), ' +
     'que `recommend`, `browse_catalog` e `people` aceitam como um Q..., e um lugar que só ele dá vem com `id` null. `text` resume a Ficha numa linha ' +
     '("Brasil, 2002 · 2h10 · 16 anos · Direção: Fernando Meirelles · Elenco: ..."), que você pode citar como está. ' +
+    'Em animes, animeFacts traz a obra e autores, o público, os estúdios e as vozes com os personagens. Filtre por voz com o id em people de browse_catalog. animeTags omite spoilers por padrão. ' +
     'O que o Catálogo não sabe fica de fora: nunca diga "desconhecido". ' +
     'Use quando o Dono perguntar do elenco, do país, do idioma ou da classificação de um filme; a Recomendação (`recommend`) ' +
     'e o Cartaz (`billboard`) já trazem a classificação e os 3 primeiros do elenco. Um ID fora do Catálogo responde `unknown_target`. ' +
     'As `attributions` ficam fora da resposta.',
   input: z.object({
+    spoilers: z
+      .boolean()
+      .optional()
+      .describe('Incluir tags com spoilers apenas se a pessoa pedir'),
     films: z
       .array(imdbId)
       .min(1)
       .max(FILMS_MAX)
       .describe('IDs do IMDb (tt...), de 1 a 10'),
   }),
-  run: ({ films }) =>
+  run: ({ films, spoilers }) =>
     Effect.gen(function* () {
       const fichas = yield* filmDetails({ films })
       const withText = yield* Effect.forEach(fichas, (ficha) =>
-        Effect.map(titleOf(ficha.id), ({ title, year }) => {
+        Effect.gen(function* () {
+          const { title, year } = yield* titleOf(ficha.id)
+          const facts = yield* animeFacts(ficha.id)
+          const entries = facts ? yield* aniListOf(ficha.id) : []
+          const tags = entries.flatMap((e) => e.tags)
+          const hidden = new Set(
+            tags.filter((t) => t.spoiler).map((t) => t.tag),
+          )
           const { attributions: _, ...details } = ficha
           return {
             ...details,
             title,
             year,
+            ...(facts && { animeFacts: facts }),
+            ...(tags.length && {
+              animeTags: tags.filter((t) => spoilers || !hidden.has(t.tag)),
+            }),
             text: summary(details, year),
           }
         }),

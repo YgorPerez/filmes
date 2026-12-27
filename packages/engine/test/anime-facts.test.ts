@@ -4,6 +4,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
 import {
   animeFacts,
+  filmPage,
+  namePage,
+  searchCatalog,
+  browseCatalog,
+  browseOptions,
   animeFactIndex,
   updateAnimeFacts,
   updateAnimeMap,
@@ -73,6 +78,7 @@ test('the daily load covers the catalogue before anyone visits the page', async 
             item: 'http://www.wikidata.org/entity/Q204',
             name: 'Luz',
             kind: 'manga',
+            author: 'Aya Mori',
           }),
           binding({
             title: FILM,
@@ -97,12 +103,31 @@ test('the daily load covers the catalogue before anyone visits the page', async 
     studios: 0,
     voices: 0,
   })
+  const include = { animeSources: ['manga'], demographics: ['seinen'] }
+  expect(await fixture.ok(browseOptions, vars)).toMatchObject({
+    animeSources: [{ id: 'manga', label: 'Mangá' }],
+    demographics: [{ id: 'seinen', label: 'Seinen' }],
+  })
+  expect(
+    (
+      await fixture.ok(browseCatalog({ kind: 'anime', include }), vars)
+    ).films.map((f) => f.id),
+  ).toEqual([FILM])
+  expect(
+    (
+      await fixture.ok(
+        browseCatalog({ kind: 'anime', exclude: { demographics: ['seinen'] } }),
+        vars,
+      )
+    ).films.map((f) => f.id),
+  ).toEqual(['tt9271302'])
   const facts = await fixture.ok(animeFacts(FILM), vars)
   expect(facts?.sourceWorks).toEqual([
     {
       id: 'Q204',
       name: 'Luz',
       kind: 'manga',
+      authors: ['Aya Mori'],
       source: 'Wikidata',
       date: '2026-11-20',
       factId: expect.any(String),
@@ -118,6 +143,9 @@ test('the daily load covers the catalogue before anyone visits the page', async 
     },
   ])
   expect((await fixture.ok(animeFactIndex, vars)).get(FILM)).toEqual(facts)
+  expect((await fixture.ok(filmPage({ id: FILM }), vars)).animeFacts).toEqual(
+    facts,
+  )
 })
 
 // All names and Annict responses are invented. Only the mapping uses a real title.
@@ -184,6 +212,23 @@ test('a Japanese cast match adds roles to one linked voice, never another title 
     voices: 1,
   })
   const facts = await fixture.ok(animeFacts(title), vars)
+  expect(
+    (
+      await fixture.ok(
+        searchCatalog({ query: 'Yuki Mar', kinds: ['person'] }),
+        vars,
+      )
+    ).people,
+  ).toMatchObject([{ id: 'Q701', filmCount: 1, knownFor: [{ id: title }] }])
+  expect(await fixture.ok(namePage({ id: 'Q701' }), vars)).toMatchObject({
+    name: 'Yuki Mar',
+    roles: [{ role: 'cast', films: [{ id: title }] }],
+  })
+  expect(
+    (
+      await fixture.ok(browseCatalog({ include: { people: ['Q701'] } }), vars)
+    ).films.map((f) => f.id),
+  ).toEqual([title])
   expect(facts?.studios).toMatchObject([
     { id: 'tmdb-company-8', name: 'Vale', source: 'TMDB', date: '2026-11-20' },
   ])

@@ -1,3 +1,4 @@
+import { updateAnimeFacts } from '@filmes/engine'
 import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
@@ -642,4 +643,32 @@ describe('sagas', () => {
       ),
     )
   })
+})
+
+test('film_details reveals the anime source and a voice whose titles browse_catalog can filter', async () => {
+  const fixture = useFixture()
+  await fixture.ok(updateAnimeFacts, RECORDED)
+  const client = await connect(fixture, null, RECORDED)
+  const { films } = await client.ok('film_details', { films: ['tt9271301'] })
+  assert.deepEqual(films[0].animeFacts.sourceWorks[0].authors, ['Aya Mori'])
+  const include = {
+    animeSources: ['manga'],
+    demographics: ['seinen'],
+    people: [films[0].animeFacts.voices[0].id],
+  }
+  const page = await client.ok('browse_catalog', { kind: 'anime', include })
+  assert.deepEqual(
+    page.films.map((f: { id: string }) => f.id),
+    ['tt9271301'],
+  )
+  assert.equal(
+    (
+      await client.ok('browse_catalog', {
+        kind: 'anime',
+        include,
+        exclude: { animeSources: ['manga'] },
+      })
+    ).total,
+    0,
+  )
 })
