@@ -116,7 +116,10 @@ export const TV_ACCEPTS = [
   'details',
   'options',
 ] as const
-export type TvAccepts = (typeof TV_ACCEPTS)[number]
+/** `lists`: the lists in its reports are all it has to choose from (#4026).
+ * Only the page of a TV's browser says it: the app has the panels instead. */
+export const RECEIVER_ACCEPTS = [...TV_ACCEPTS, 'lists'] as const
+export type TvAccepts = (typeof RECEIVER_ACCEPTS)[number]
 
 /** Where the TV is, sent on change and relayed to its remotes. The field is
  * the focused one, never with its value. */

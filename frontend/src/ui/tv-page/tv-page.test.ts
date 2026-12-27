@@ -2,7 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'acorn'
 import { build } from 'vite-plus'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { LIVE_CLOSE } from '@filmes/finder/live'
 import { type Action, receiver } from '@filmes/finder/receiver'
 import { tempFolder } from '../../../../packages/engine/test/temp-folder.ts'
@@ -194,7 +201,21 @@ test('with no code to show it says why, and asks again', async () => {
   expect(log).toEqual(['offline', 5000, 'busy', 60_000, 'ABCDEFGH', 5000])
 })
 
-test('the build is one script Chromium 68 reads, and one plain CSS file', async () => {
+test('the page loads on a browser from before `Intl.DisplayNames` and `AbortSignal.any`', async () => {
+  vi.useRealTimers()
+  vi.resetModules()
+  vi.stubGlobal('Intl', { getCanonicalLocales: Intl.getCanonicalLocales })
+  vi.stubGlobal('AbortSignal', undefined)
+  onTestFinished(() => void vi.unstubAllGlobals())
+  const loaded = await Promise.all([
+    import('./stage'),
+    import('./screens'),
+    import('./converted-film'),
+  ])
+  expect(loaded).toHaveLength(3)
+})
+
+test('the build is one script Chromium 68 reads, the part that joins a converted film, and one plain CSS file', async () => {
   vi.useRealTimers()
   const folder = tempFolder('tv-page-')
   await build({
@@ -204,26 +225,33 @@ test('the build is one script Chromium 68 reads, and one plain CSS file', async 
     build: { outDir: join(folder, 'public') },
   })
   const assets = join(folder, 'public/assets')
-  const [style, script, ...others] = readdirSync(assets).toSorted((a, b) =>
-    a.split('.').at(-1)!.localeCompare(b.split('.').at(-1)!),
+  const { script, style, parts } = JSON.parse(
+    readFileSync(join(folder, 'server/tv-page.json'), 'utf8'),
+  ) as { script: string; style: string; parts: string[] }
+  expect(parts).toHaveLength(1)
+  expect(readdirSync(assets).map((file) => '/assets/' + file)).toEqual(
+    expect.arrayContaining([script, style, ...parts]),
   )
-  expect(others).toEqual([])
-  expect(
-    JSON.parse(readFileSync(join(folder, 'server/tv-page.json'), 'utf8')),
-  ).toEqual({ script: '/assets/' + script, style: '/assets/' + style })
-  // ES2019 is all of Chromium 68's syntax: `?.` and `??` came with 80.
-  const read = () =>
-    parse(readFileSync(join(assets, script!), 'utf8'), {
-      ecmaVersion: 2019,
-      sourceType: 'script',
-    })
-  expect(read).not.toThrow()
-  // Nor does the build add the functions that came after it.
-  expect(readFileSync(join(assets, script!), 'utf8')).not.toMatch(
-    /\.(?:flat|flatMap|at|replaceAll|matchAll|fromEntries|allSettled|any|randomUUID|findLast|toSorted|toReversed|replaceChildren|structuredClone)\(|queueMicrotask|globalThis|AbortSignal\.|ListFormat/,
-  )
+  expect(readdirSync(assets)).toHaveLength(3)
+  const code = (file: string) =>
+    readFileSync(join(folder, 'public', file), 'utf8')
+  expect(code(script)).not.toContain('MediaSource')
+  for (const file of [script, ...parts]) {
+    // ES2019 is all of Chromium 68's syntax: `?.` and `??` came with 80. It
+    // has `import()` too, which ES2020 brought.
+    const read = () =>
+      parse(code(file).replaceAll(/\bimport\(/g, 'load('), {
+        ecmaVersion: 2019,
+        sourceType: 'module',
+      })
+    expect(read).not.toThrow()
+    // Nor does the build add the functions that came after it.
+    expect(code(file)).not.toMatch(
+      /\.(?:flat|flatMap|at|replaceAll|matchAll|fromEntries|allSettled|any|randomUUID|findLast|toSorted|toReversed|replaceChildren|structuredClone)\(|queueMicrotask|globalThis|AbortSignal\.|ListFormat|import\.meta/,
+    )
+  }
   // It drops a whole rule, or a whole block, for one of these.
-  expect(readFileSync(join(assets, style!), 'utf8')).not.toMatch(
+  expect(code(style)).not.toMatch(
     /@layer|@property|@container|:has\(|:is\(|:where\(|:focus-visible|color-mix|oklch|\binset:|[^-]gap:|\d[ds]vh/,
   )
 })

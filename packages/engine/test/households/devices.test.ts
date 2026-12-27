@@ -2,6 +2,7 @@ import { expect, test } from 'vite-plus/test'
 import {
   disconnectUnused,
   householdTvs,
+  isTvPage,
   nameDevice,
   openDevice,
   pairSignedIn,
@@ -116,3 +117,18 @@ test('past 128 devices by the Casa’s password or link, the one unused for long
   expect(ids).not.toContain(unused.id)
   expect(ids).toEqual(expect.arrayContaining([connected.id, used.id, last.id]))
 }, 60_000)
+
+test("only the page of a TV's browser is one, as it was paired, and it stays one (#4026)", async () => {
+  const f = useFixture()
+  const page = await asBruno(f, pairTv(CASA, true, undefined, true))
+  const app = await asBruno(f, pairTv(CASA, true))
+  const phone = await asBruno(f, pairTv(CASA, false, PHONE))
+  // Each of these writes the grant again.
+  await f.ok(nameDevice(page.deviceToken, 'Navegador da TV LG'))
+  await f.ok(openDevice(page.deviceToken), on('2027-01-02'))
+  const is = async (token: string) => (await f.ok(isTvPage(token))).web
+  expect(await is(page.deviceToken)).toBe(true)
+  expect(await is(app.deviceToken)).toBe(false)
+  expect(await is(phone.deviceToken)).toBe(false)
+  await refuses(f.run(isTvPage(CASA + '.' + 'a'.repeat(43))))
+})

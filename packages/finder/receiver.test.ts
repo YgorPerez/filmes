@@ -32,7 +32,7 @@ void test('it opens saying what it does, and asks for the code of Conectar celul
   assert.deepEqual(it.hello(), {
     type: 'open',
     household: 'casa-do-bruno',
-    accepts: ['place'],
+    accepts: ['place', 'lists'],
   })
   assert.equal(it.state().open, false)
   assert.deepEqual(it.receive({ type: 'opened', id: 'cc', remotes: [phone] }), {
@@ -275,6 +275,25 @@ void test('a command counts once, on the last thing the player said, and not lat
   const late = it.over({ type: 'play' })
   it.pass(10_000)
   assert.deepEqual(it.receive(late), { say: [] })
+})
+
+void test('another language is chosen among the ones the player reports (#4026)', () => {
+  const it = playing()
+  const voices = { audio: [1, 2], audioNames: ['Inglês', 'Alemão'] }
+  const [said] = it.report({ ...minute, ...voices, selectedAudio: 1 })
+  assert.deepEqual(said, {
+    type: 'state',
+    film: 'tt9000101',
+    ...minute,
+    ...voices,
+    selectedAudio: 1,
+    generation: 1,
+    sample: 1,
+  })
+  assert.deepEqual(it.receive(it.over({ type: 'audio', value: 2 })), {
+    say: [],
+    act: { do: 'audio', value: 2 },
+  })
 })
 
 void test('it reports the title, and the episode it went on to as another', () => {

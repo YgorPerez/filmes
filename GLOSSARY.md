@@ -242,7 +242,7 @@ _Evitar_: grupo, turma, família
 Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
 
 **Página da TV** [TV page, `tvPage`, `web-tv`]:
-A página que o navegador da própria TV abre em `/tv` quando ninguém entrou nele e o endereço não traz um código. Mostra o QR do Pareamento da TV e, depois de conectada, espera um título e o toca no perfil de quem mandou (#4025). A TV conta como receptor e aparece em Aparelhos como "Navegador da TV <marca>" (#4024).
+A página que o navegador da própria TV abre em `/tv` quando ninguém entrou nele e o endereço não traz um código. Mostra o QR do Pareamento da TV e, depois de conectada, espera um título e o toca no perfil de quem mandou (#4025), convertido pelo debrid se a TV não abre o arquivo (#4026). A TV conta como receptor e aparece em Aparelhos como "Navegador da TV <marca>" (#4024).
 _Evitar_: app da TV, site da TV
 
 **Finder na sua TV** [TV guide, `tvGuide`]:

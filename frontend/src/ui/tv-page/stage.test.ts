@@ -1,6 +1,7 @@
 import type { TvFrame, TvReply } from '@filmes/finder/live'
 import { receiver } from '@filmes/finder/receiver'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { titleSources } from './converted-sources'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { tvKey } from './keys'
 import type { Player } from './player'
@@ -41,6 +42,7 @@ const profile = (person: string, more: Partial<Profile> = {}): Profile => ({
 })
 
 type Body = Record<string, unknown>
+type ToFilm = typeof import('./converted-film').convertedFilm
 const ok = (body: unknown): Answer => ({ status: 200, body })
 
 /** A TV with a player that opens what `opens` says, and a site that answers
@@ -53,6 +55,8 @@ function tv(
     opens?: (url: string) => string | undefined
     sound?: () => boolean
     unlock?: (pin: string) => Unlocked
+    /** What the converter's pieces play as, here: nothing by itself. */
+    film?: ToFilm
     kind?: TestedTvKind
   } = {},
 ) {
@@ -78,10 +82,10 @@ function tv(
   }
   const player: Player = {
     heard: () => undefined,
-    async open(url, at) {
-      const reason = given.opens?.(url)
+    async open(url, at, film) {
+      const reason = film ? undefined : given.opens?.(url)
       Object.assign(video, {
-        url,
+        url: film ? 'converted ' + url : url,
         playing: false,
         position: at,
         duration: 1_000_000,
@@ -101,7 +105,7 @@ function tv(
       duration: video.duration,
       buffering: false,
     }),
-    subtitles: (url) => void (video.subtitles = url),
+    subtitles: (url = '') => void (video.subtitles = url),
     close: () => Object.assign(video, { url: '', playing: false, position: 0 }),
   }
   let revision = 1
@@ -137,6 +141,8 @@ function tv(
     },
     player,
     capabilities: async () => ({ video: ['H.264'] }),
+    sources: (ask, body) =>
+      titleSources(ask, body, async () => given.film ?? (() => undefined)),
     kind: given.kind,
     changed: () => undefined,
   })
@@ -591,6 +597,125 @@ test('when none opens the screen says so, and the TV is free for another title',
   expect(last('viewing')?.attendees).toEqual([])
   await hears(title)
   expect(answered()).toEqual(['opening', 'opening'])
+})
+
+/** Files with a converted version, which this TV does not open. */
+const closed = {
+  resolver: ({ from }: Body) =>
+    Number(from) < 2
+      ? ok({
+          url: `file-${Number(from) + 1}`,
+          next: Number(from) + 1,
+          download: `D${Number(from) + 1}`,
+          debridRef: 'key',
+          originalAudio: ['de'],
+        })
+      : { status: 404, body: { error: 'no_source' } },
+}
+/** Plays in English or German, and changes as asked. */
+function twoLanguages() {
+  let at = 0
+  const asked: string[][] = []
+  const film: ToFilm = (_, { languages }) => {
+    asked.push(languages)
+    return {
+      start: () => undefined,
+      stop: () => undefined,
+      voices: {
+        names: ['Inglês', 'Alemão'],
+        on: () => at,
+        language: () => ['en', 'de'][at]!,
+        hear: (to) => void (at = to),
+      },
+    }
+  }
+  return { film, asked }
+}
+
+test('once no file opens, the converted version of the best one plays', async () => {
+  const { film, asked } = twoLanguages()
+  const { video, of } = await playing({
+    opens: () => 'media_error',
+    film,
+    site: { ...closed, conversao: () => ok({}) },
+  })
+  expect(of('resolver')).toHaveLength(3)
+  expect(of('conversao')).toEqual([
+    expect.objectContaining({
+      household: 'casa-do-bruno',
+      attendees: ['bruno'],
+      film: 'tt1',
+      download: 'D1',
+      debridRef: 'key',
+    }),
+  ])
+  expect(video).toMatchObject({
+    url: 'converted file-1',
+    playing: true,
+    position: 120_000,
+  })
+  // In her language, and then in the other one that will do.
+  expect(asked).toEqual([['de', 'en']])
+})
+
+test('a file the browser is known not to open is converted at once', async () => {
+  const site = {
+    resolver: () =>
+      ok({ url: 'film.mkv', next: 1, download: 'D1', remux: true }),
+    conversao: () => ok({}),
+  }
+  const { video, of } = await playing({ site, film: twoLanguages().film })
+  expect(video.url).toBe('converted film.mkv')
+  expect(of('resolver')).toHaveLength(1)
+  expect(of('desfecho')).toHaveLength(1)
+})
+
+test('the remote changes the language, and the subtitle follows it', async () => {
+  const subtitles = [
+    { id: 'a', url: '/api/legendas/de.vtt', language: 'de', match: 'hash' },
+  ]
+  const { hears, last, video } = await playing({
+    opens: () => 'media_error',
+    film: twoLanguages().film,
+    tastes: { subtitleLanguage: 'de' },
+    site: {
+      ...closed,
+      conversao: () => ok({}),
+      legendas: () => ok({ subtitles }),
+    },
+  })
+  expect(last('state')).toMatchObject({
+    audio: [1, 2],
+    audioNames: ['Inglês', 'Alemão'],
+    selectedAudio: 1,
+  })
+  expect(video.subtitles).toBe('/api/legendas/de.vtt')
+  const { generation, sample } = last('state')!
+  await hears({ type: 'audio', value: 2, generation, sample })
+  expect(last('state')).toMatchObject({ selectedAudio: 2 })
+  expect(video.subtitles).toBe('')
+})
+
+test('with nothing converted it says whose fault it is', async () => {
+  const file = { url: 'file', next: 1 }
+  const once = (more: object) => ({
+    opens: () => 'media_error',
+    film: twoLanguages().film,
+    site: {
+      resolver: ({ from }: Body) =>
+        from === 0
+          ? ok({ ...file, ...more })
+          : { status: 404, body: { error: 'no_source' } },
+      conversao: () => ({ status: 502, body: {} }),
+    },
+  })
+  const cannot = await playing(once({ converts: false }))
+  expect(cannot.on.shown().failure).toMatch(
+    /serviço de debrid da Casa não converte vídeos/,
+  )
+  expect(cannot.of('conversao')).toEqual([])
+  const out = await playing(once({ download: 'D1' }))
+  expect(out.on.shown().failure).toMatch(/convertida pelo Real-Debrid também/)
 })
 
 test('a Casa without debrid is told to ask for the Chave do Finder on the phone', async () => {

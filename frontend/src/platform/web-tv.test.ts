@@ -7,7 +7,14 @@ vi.hoisted(() => {
   process.env['FILMES_ENGINE_TEST_STORE'] = 'sqlite'
 })
 
-import { householdTvs, revokeTv } from '@filmes/engine'
+import {
+  acceptPlaybackTerms,
+  childBirthYearSet,
+  householdTvs,
+  PLAYBACK_TERMS,
+  revokeTv,
+  setHouseholdDebrid,
+} from '@filmes/engine'
 import {
   type Fixture,
   useFixture,
@@ -246,6 +253,127 @@ test('a PIN opens the profile to the page, and its script never sees the proof',
   expect((await ask(tv, 'perfis')).status).toBe(200)
 })
 
+/** What Real-Debrid says of a download it converts, with its key on. */
+function converter(key: string) {
+  const asked: string[] = []
+  const media = {
+    modelUrl:
+      'https://1.stream.real-debrid.com/t/X/{audio}/{subtitles}/{audioCodec}/{quality}.{format}',
+    duration: 60,
+    details: { audio: { ger1: { lang_iso: 'ger', codec: 'aac' } } },
+  }
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    asked.push(new URL(url).pathname)
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
+    return Response.json(media)
+  })
+  return asked
+}
+const DOWNLOAD = {
+  household: CASA,
+  film: 'tt9000403',
+  attendees: ['vera'],
+  download: 'ABCDEFGH12345',
+}
+async function converting(fixture: ReturnType<typeof useFixture>) {
+  const crypt = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
+  for (const [name, value] of Object.entries(crypt)) vi.stubEnv(name, value)
+  const it = await living(fixture)
+  const key = 'converted-real-debrid-fixture'
+  await it.fixture.ok(
+    setHouseholdDebrid({ household: CASA, service: 'real-debrid', key }),
+    crypt,
+    AS_BRUNO,
+  )
+  const tv = it.browser()
+  await it.pair(tv)
+  const accept = () =>
+    it.fixture.ok(
+      acceptPlaybackTerms({
+        household: CASA,
+        person: 'vera',
+        version: PLAYBACK_TERMS.version,
+        token: null,
+      }),
+      {},
+      { owner: 'vera', account: it.accounts['vera']! },
+    )
+  return { ...it, tv, asked: converter(key), key, accept }
+}
+
+test('the page gets the converted version of a file by its own grant, and no app does (#4026)', async () => {
+  const { tv, browser, ask, approve, asked, key, accept } =
+    await converting(useFixture())
+  await accept()
+  const found = await ask(tv, 'conversao', MARK, DOWNLOAD)
+  expect(found.status).toBe(200)
+  const said = await found.text()
+  expect(JSON.parse(said)).toMatchObject({ duration: 60 })
+  expect(said).not.toContain(key)
+  expect(asked).toHaveLength(1)
+
+  for (const device of ['android-tv', 'android-phone']) {
+    const app = browser()
+    const asks = { 'x-finder-device': device }
+    const { code, pollToken } = (await (
+      await ask(app, 'codigo', asks)
+    ).json()) as { code: string; pollToken: string }
+    await approve(code)
+    const poll = { ...asks, authorization: `Bearer ${pollToken}` }
+    const { deviceToken } = (await (await ask(app, 'token', poll)).json()) as {
+      deviceToken: string
+    }
+    const bearer = { ...asks, authorization: `Bearer ${deviceToken}` }
+    expect((await ask(app, 'perfis', bearer, {}, 'GET')).status).toBe(200)
+    const refused = await ask(app, 'conversao', bearer, DOWNLOAD)
+    expect([device, refused.status]).toEqual([device, 403])
+    // Nor by saying that it is the page, with its token as the cookie.
+    app.jar.set(COOKIE, deviceToken)
+    const posing = await ask(app, 'conversao', MARK, DOWNLOAD)
+    expect([device, posing.status]).toEqual([device, 403])
+  }
+  expect(asked).toHaveLength(1)
+})
+
+test('the converted version is refused to whoever `resolver` refuses the title (#4026)', async () => {
+  const { tv, ask, asked, pin, leave, fixture, accept } =
+    await converting(useFixture())
+  const both = async (more: object = {}) => {
+    const body = { ...DOWNLOAD, ...more }
+    const said = []
+    for (const action of ['conversao', 'resolver']) {
+      const answer = await ask(tv, action, MARK, body)
+      said.push([answer.status, await answer.json()])
+    }
+    expect(said[0]).toEqual(said[1])
+    return said[0]
+  }
+  // Her Conta has the terms to accept.
+  expect(await both()).toEqual([403, { error: 'playback_terms' }])
+  await accept()
+  await fixture.ok(
+    childBirthYearSet({ person: 'teo', birthYear: 2013 }),
+    {},
+    AS_BRUNO,
+  )
+  expect(await both({ film: 'tt9000401', attendees: ['teo'] })).toEqual([
+    403,
+    { error: 'age_rating' },
+  ])
+  expect(await both({ attendees: ['caio'] })).toEqual([
+    400,
+    { error: 'invalid_request' },
+  ])
+  expect((await both({ household: 'casa-da-ana' }))![0]).toBe(401)
+  await pin('vera', PIN)
+  expect(await both()).toEqual([403, { error: 'locked' }])
+  await pin('vera', null)
+  expect((await ask(tv, 'conversao', MARK, DOWNLOAD)).status).toBe(200)
+  await leave('vera')
+  expect((await both())![0]).toBe(400)
+  expect(asked).toHaveLength(1)
+})
+
 test('the site signed in on the same browser is as if the cookie were not there', async () => {
   const { vera, ask, pair, page, owners } = await living(useFixture())
   const film = { household: CASA, film: 'tt9000403', person: 'vera' }
@@ -387,7 +515,9 @@ test('/tv is the page of the TV only for who is signed out and brings no code', 
   const policy = reply.headers.get('content-security-policy')!
   expect(policy).toContain("default-src 'none'")
   expect(policy).toContain("script-src 'self'")
-  expect(policy).toContain("connect-src 'self' ws://localhost:3000")
+  expect(policy).toContain(
+    "connect-src 'self' ws://localhost:3000 https://*.real-debrid.com",
+  )
   // The film comes from the Casa's debrid, whose addresses vary.
   expect(policy).toMatch(/media-src 'self' blob: [^;]*https:;/)
   expect(policy).toContain("frame-ancestors 'none'")

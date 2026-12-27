@@ -42,6 +42,7 @@ export type Asking = (
     | 'posicao'
     | 'assistida'
     | 'legendas'
+    | 'conversao'
     | 'desfecho',
   body: object,
 ) => Promise<Answer>

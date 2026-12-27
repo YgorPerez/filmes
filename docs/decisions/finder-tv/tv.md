@@ -109,6 +109,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - O ponto também é guardado a cada minuto, porque uma TV desligada na tomada não avisa.
     - São no máximo 8 arquivos por título, para não gastar a conta de debrid numa TV que não abre nenhum.
     - Os Termos de reprodução se aceitam no celular ou no site, não na TV.
+    - O volume fica com o controle da TV: a página não tem como mudá-lo. Ver aqui e escolher a fonte ou a legenda pelo controle também não existem nela; o idioma se troca só na versão convertida (#4026).
     - O volume fica com o controle da TV: a página não tem como mudá-lo. Ver aqui, escolher a fonte, o áudio e a legenda pelo controle também não existem nela.
 - **Um Tipo de TV sai de "em teste" sozinho.** O guia diz "Em teste", com uma frase que explica, até uma Casa assistir a um título inteiro naquele tipo. Vale filme ou episódio, começado perto do início, que chegou a 90% sem falha do player. Trocar de fonte antes da primeira imagem não é falha. O servidor guarda só o tipo e o dia, uma vez, e nada da Casa, da pessoa nem do título. Do spec #4020, combinado com o Dono em 2026-12-26 (#4028). Do agente:
   - Cada sinal prova o caminho que o guia dá. O aplicativo prova Fire OS e Android TV; a página da TV prova Vega OS, Samsung e LG. A página lê a marca no navegador da própria TV e manda só o tipo. Quando não dá para saber, como numa Fire TV com Fire OS, numa Samsung ou LG de antes de 2020 ou em outra marca, ela não manda nada.
@@ -120,3 +121,12 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Em Opções do player do site e do celular, "Finder na sua TV" abre o guia quando nenhuma TV está aberta. "Ver na TV" segue a regra dela (#3768), só com uma TV aberta, e as duas nunca aparecem juntas. Enquanto o site não disse quais TVs estão abertas, nenhuma aparece. A TV não tem a linha.
   - Abrir o guia não perde o ponto. No site, ele abre em outra aba, e o filme espera pausado. No app, o player guarda o ponto antes de abrir o navegador e fecha, como em toda saída do app; o título continua dali. Se o ponto não foi guardado, o guia não abre e o filme segue.
   - Do agente: no site, voltar do guia ou recarregar a página do convite depois de entrar leva a "Quem vai assistir?", e não a um link que já foi usado.
+- **A página da TV toca a versão convertida do que a TV não abre.** De 2026-12-26 (#4026, spec #4020).
+  - Os arquivos que a TV abre como estão vêm antes. Quando nenhum abre, a página toca a versão que o Real-Debrid converte, no idioma de áudio do perfil, com busca, legenda e troca de idioma. O melhor arquivo da lista é o primeiro a ser convertido.
+  - Só a página da TV pareada recebe a versão convertida. O app da TV e o do celular continuam sem ela. Valem a Casa, os Termos de reprodução, a idade e o PIN, como em qualquer título.
+  - Um serviço de debrid que não converte recebe uma explicação na tela, que diz para tentar no celular ou no computador.
+  - Do agente, da mesma data:
+    - O idioma se troca em Voz, no controle do celular ou do site, e só enquanto toca a versão convertida: de um arquivo que a TV abre sozinha, a página não sabe as faixas. Se o outro idioma não vem, volta o de antes.
+    - Quando o servidor já sabe que o navegador não abre o arquivo, e a TV não abre MKV, a página converte sem tentar o arquivo antes.
+    - São no máximo 3 arquivos convertidos por título. O conversor tem 20 segundos para dar o primeiro filme.
+    - A página guarda até 24 MB de filme, porque um Chromecast antigo só tem uns 30 MB para isso.

@@ -102,7 +102,7 @@ Apps from before #3035 keep the older frames: the TV opens a viewing with `host`
 
 ## The page of a TV's browser (#4024, spec #4020, Owner decision of 2026-12-26)
 
-A TV that cannot install the app opens `/tv` in its own browser. Signed out and with no `codigo`, `celular` or `erro` in the address, `/tv` is that page; for everyone else it stays the approval page. The User-Agent does not decide it. The page is a document of its own (`platform/tv-page.ts`), off the router, because TVs from 2020 run Chromium 68: one script and one CSS file built apart (`vite.tv.config.ts`), its own content security policy, no service worker.
+A TV that cannot install the app opens `/tv` in its own browser. Signed out and with no `codigo`, `celular` or `erro` in the address, `/tv` is that page; for everyone else it stays the approval page. The User-Agent does not decide it. The page is a document of its own (`platform/tv-page.ts`), off the router, because TVs from 2020 run Chromium 68: one script, with a part it loads on demand, and one CSS file built apart (`vite.tv.config.ts`), its own content security policy, no service worker.
 
 It pairs by the same `codigo` and `token`, saying `X-Finder-Device: web-tv`, which makes it a `target`. The differences from the app:
 
@@ -116,9 +116,10 @@ It pairs by the same `codigo` and `token`, saying `X-Finder-Device: web-tv`, whi
 
 It plays by the same `resolver`, `posicao`, `assistida` and `legendas` (#4025):
 
-- **The receiver is one pure module** (`packages/finder/receiver.ts`): frames in, frames and one action out, with no DOM and no Cast. The page's `stage.ts` does the actions, over a `Player` and a list of `Sources` that another receiver replaces. It names only `place` in `accepts`; what it does not name, no remote offers.
+- **The receiver is one pure module** (`packages/finder/receiver.ts`): frames in, frames and one action out, with no DOM and no Cast. The page's `stage.ts` does the actions, over a `Player` and a list of `Sources` that another receiver replaces. It names only `place` and `lists` in `accepts`; what it does not name, no remote offers. `lists` says that the lists in its reports are all it has, so no remote asks for an update of the TV.
 - **It plays as the sender**, with no profile chosen on the TV: `title` with nothing playing asks nothing but a PIN. A `replace` by someone else asks on the TV first. The title that plays leaves only once its place is saved.
-- **It says what the browser itself opens** and asks for no proxy or conversion, which a device token does not get. A file that fails is asked again with `from: next`, eight at most.
+- **It says what the browser itself opens** and asks for no proxy, which a device token does not get. A file that fails is asked again with `from: next`, eight at most.
+- **It alone among the devices gets `conversao` (#4026).** The pairing records `web: true` in the grant, additively, and the server asks the grant (`isTvPage`), not the mark: the token of an app, sent as the page's cookie, is refused with 403. It passes the checks of `resolver`, the terms included. The page asks only once no file opened, so it never says `convertLinks`, which would rank a converted 1080p above a 720p the TV opens. It joins the pieces in a part of the script loaded on demand (`converted-film.ts`, `joined-film.ts`), apart from the site's `converted-stream.ts`, whose listeners need Chromium 90 and whose buffer an old Chromecast has no room for. Its policy lets it read `*.real-debrid.com` and nothing else outside the site.
 - **The place** follows "Film playback position" and "Episode playback position", and is also saved each minute and when the page is hidden: a TV turned off at the wall says nothing.
 
 The name in Aparelhos comes from a fixed list by the User-Agent, "Navegador da TV LG" or "Navegador de TV", never from its text.

@@ -10,37 +10,38 @@ import { authFromEnvironment } from './owners'
 import { serverEnv } from './server-env'
 import { lockedAgain } from './web-tv'
 
-type Files = { script: string; style: string }
+/** `parts`: what the script loads only when it needs it. */
+type Files = { script: string; style: string; parts: string[] }
 let built: Files | undefined
 const serverFolder = () => dirname(process.argv[1]!)
 
 /** The build's file names, beside the server's entry. In development, Vite serves the sources. */
-function files(): Files & { module?: boolean } {
+function files(): Files {
   if (!import.meta.env.PROD)
     return {
       script: '/src/ui/tv-page/main.ts',
       style: '/src/ui/tv-page/tv-page.css',
-      module: true,
+      parts: [],
     }
   return (built ??= JSON.parse(
     readFileSync(join(serverFolder(), 'tv-page.json'), 'utf8'),
   ) as Files)
 }
 
-/** One of the page's two files. Nginx answers them in production; Nitro has only the ones there when it built its list,
+/** One of the page's files. Nginx answers them in production; Nitro has only the ones there when it built its list,
  * before these. */
 function fileOf(pathname: string) {
-  const { script, style } = files()
-  if (pathname !== script && pathname !== style) return null
+  const { script, style, parts } = files()
+  if (![script, style, ...parts].includes(pathname)) return null
   return new Response(
     readFileSync(join(serverFolder(), '../public', pathname)),
     {
       headers: {
         'cache-control': 'public, max-age=31536000, immutable',
         'content-type':
-          pathname === script
-            ? 'text/javascript; charset=utf-8'
-            : 'text/css; charset=utf-8',
+          pathname === style
+            ? 'text/css; charset=utf-8'
+            : 'text/javascript; charset=utf-8',
       },
     },
   )
@@ -65,8 +66,11 @@ export function tvPage(request: Request): Response | null {
   return answer
 }
 
+/** Where the converted version of a file comes from (#4026), in pieces the page itself asks for. */
+const CONVERTER = 'https://*.real-debrid.com'
+
 function page(origin: string) {
-  const { script, style, module } = files()
+  const { script, style } = files()
   return new Response(
     `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">` +
       `<meta name="viewport" content="width=device-width, initial-scale=1">` +
@@ -74,7 +78,7 @@ function page(origin: string) {
       `<title>Finder na TV</title>` +
       `<link rel="stylesheet" href="/fonts/fonts.css">` +
       `<link rel="stylesheet" href="${style}">` +
-      `<script ${module ? 'type="module"' : 'defer'} src="${script}"></script>` +
+      `<script type="module" src="${script}"></script>` +
       `</head><body><header><svg class="logo" viewBox="0 0 16 16" aria-hidden="true">` +
       `<path class="front" d="${MARK_STEM}"/><path class="fold" d="${MARK_TOP + MARK_MIDDLE}"/></svg>Finder</header>` +
       `<main id="tv" data-site="${new URL(origin).host}"><h1>Abrindo o Finder…</h1>` +
@@ -90,7 +94,7 @@ function page(origin: string) {
         'content-security-policy':
           `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; ` +
           `media-src 'self' blob: ${origin.startsWith('https://') ? 'https:' : 'http: https:'}; ` +
-          `connect-src 'self' ${origin.replace(/^http/, 'ws')}; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+          `connect-src 'self' ${origin.replace(/^http/, 'ws')} ${CONVERTER}${origin.startsWith('https://') ? '' : ' http:'}; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
         'x-frame-options': 'DENY',
         'x-content-type-options': 'nosniff',
         'referrer-policy': 'same-origin',

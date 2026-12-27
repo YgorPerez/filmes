@@ -4,8 +4,9 @@ import { pinRefusal } from '@filmes/finder/pin-wait'
 import type { Action, Question, Receiver, Step } from '@filmes/finder/receiver'
 import type { Taker, TvKey } from './keys'
 import type { Player, Playing } from './player'
-import type { Asking, Casa, Profile, TvSite } from './site'
-import type { NoSource, Sources } from './sources'
+import type { Casa, Profile, TvSite } from './site'
+import type { Listing } from './converted-sources'
+import type { NoSource } from './sources'
 import { type View, Viewing } from './viewing'
 import { whyNot } from './words'
 
@@ -38,7 +39,7 @@ type Given = {
   /** What a title watched whole here proves (#4028); none when the TV does not
    * say what it is. */
   kind?: TestedTvKind
-  sources?: (ask: Asking, body: { audio: string }) => Sources
+  sources?: Listing
   changed: () => void
 }
 
@@ -221,6 +222,8 @@ export class Stage implements Taker {
         return void this.key(action.key)
       case 'seek':
         return this.#session?.seek(action.position)
+      case 'audio':
+        return this.#session?.hear(action.value)
       case 'cancel':
         return this.#session?.cancel()
       default:
