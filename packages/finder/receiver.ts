@@ -53,6 +53,8 @@ export type Action =
   | { do: 'seek'; position: number }
   /** Another of the `audio` the player reports. */
   | { do: 'audio'; value: number }
+  /** One of the `choices` it reports. */
+  | { do: 'choose'; value: string }
   | { do: 'key'; key: RemoteKey }
   /** The whole value of the field of the question. */
   | { do: 'type'; value: string }
@@ -61,6 +63,8 @@ export type Step = { say: TvFrame[]; act?: Action }
 /** What the player says of itself; `loading` while it has no picture. */
 export type PlayerReport =
   | 'loading'
+  /** It waits for her to choose, by the words of each (#3940). */
+  | { choices: string[] }
   | {
       playing: boolean
       position: number
@@ -107,7 +111,8 @@ export function receiver(household: string, now: () => number = Date.now) {
   let asked: number | undefined
   let playing: Sent | undefined
   let offer: Offer | undefined
-  let loading = false
+  /** The buttons it shows with no picture; none once it plays. */
+  let choices: string[] = []
   let generation = 0
   let sample = 0
   /** When it said the last report; none once a command spent it. */
@@ -257,9 +262,12 @@ export function receiver(household: string, now: () => number = Date.now) {
         case 'submit':
           return state.question?.pin ? act({ do: 'submit' }) : nothing
         case 'choose':
-          return loading && frame.value === CANCEL
-            ? act({ do: 'close' })
-            : nothing
+          if (!choices.includes(frame.value)) return nothing
+          return act(
+            frame.value === CANCEL
+              ? { do: 'close' }
+              : { do: 'choose', value: frame.value },
+          )
         case 'here':
         case 'volume':
           return nothing
@@ -313,17 +321,19 @@ export function receiver(household: string, now: () => number = Date.now) {
     /** The player closed. */
     stopped(): Step {
       playing = undefined
-      loading = false
+      choices = []
       reported = undefined
       return { say: [viewing(), here()] }
     },
     report(player: PlayerReport): TvFrame[] {
       if (!playing) return []
-      loading = player === 'loading'
+      choices = []
       const { position: _, ...title } = playing.title
-      if (player === 'loading') {
+      if (player === 'loading' || 'choices' in player) {
         reported = undefined
-        return [{ type: 'idle', loading: { ...title, choices: [CANCEL] } }]
+        if (player !== 'loading') choices = player.choices
+        choices = choices.concat(CANCEL)
+        return [{ type: 'idle', loading: { ...title, choices } }]
       }
       reported = now()
       sample += 1

@@ -9,21 +9,24 @@ import org.json.JSONObject
  * them was tried, the list is refreshed once for it; then any language plays, with the profile's still
  * the one the resolver ranks first. A Perfil that asks for the original asks for the title's own
  * language from the moment an answer says which it is ([learn], #2702).
- * A language she [picked] in the player (#2636) takes the profile's place in that order.
+ * A language she [picked] in the player (#2636) takes the profile's place in that order. One she [accepted] when
+ * none of hers was found (#3940) goes ahead of hers, and "Só estes" still leaves out all the others.
  */
-internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null) {
+internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null, private val accepted: String? = null) {
     /** The profile's audio language, sent on every resolve so the resolver ranks by it. */
     val profile: String? = profile?.optString("preferredAudioLanguage")?.takeIf { it.isNotBlank() }
-    /** The language the play looks for first: the one she picked, else the profile's, unless it is the original. */
-    val preferred: String? get() = picked ?: profile?.takeIf { it != "original" } ?: original
+    /** The language the play looks for first: the one she picked or accepted, else the profile's, unless it is the original. */
+    val preferred: String? get() = picked ?: accepted ?: profile?.takeIf { it != "original" } ?: original
     private var original: String? = null
 
-    private val lists = LanguageLists.of(profile)
+    private val lists = LanguageLists.of(profile).let { hers ->
+        if (accepted == null) hers else hers.copy(audio = listOf(accepted) + hers.audio)
+    }
     /** The title's original languages, once an answer said them. */
     var originals: List<String> = emptyList()
         private set
     /** Whether only her languages may start by themselves (#3937): "Só estes" is on, and she asked for no other in this play. */
-    val onlyHers get() = lists.onlyAudio && picked == null && avoided == null
+    val onlyHers get() = lists.onlyAudio && picked == null && !any
     /** Her languages for this title, in order. */
     val order get() = lists.audioOrder(originals)
 
@@ -67,7 +70,7 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
     fun learn(codes: JSONArray?, details: JSONArray?): Boolean {
         val known = codes.strings()
         if (known.isNotEmpty()) originals = known
-        if (picked != null || profile != "original" || original != null) return false
+        if (picked != null || accepted != null || profile != "original" || original != null) return false
         original = known.firstOrNull { spokenBy(details, it) } ?: known.firstOrNull() ?: return false
         step = Step.PREFERRED
         return true
@@ -81,10 +84,13 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
     /** The language she stopped waiting for: its files go behind the others in this play. */
     var avoided: String? = null
         private set
+    /** She asked for any other. A title whose original nobody knows has none to put behind. */
+    private var any = false
 
     /** "Assistir em outro idioma" (#2703). */
     fun avoid() {
         avoided = preferred
+        any = true
         giveUp()
     }
 

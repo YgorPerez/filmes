@@ -1,5 +1,6 @@
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvTitle } from '@filmes/finder/live'
+import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { PlayerReport } from '@filmes/finder/receiver'
 import { chooseSubtitle, type ExternalSubtitle } from '@filmes/finder/subtitles'
 import { type Listing, titleSources } from './converted-sources'
@@ -24,6 +25,8 @@ import { wait } from './wait'
 type Now =
   /** `tried`: the files that did not open. */
   | { at: 'loading'; tried: number }
+  /** Whether another language than hers plays (#3940). */
+  | { at: 'ask'; asks: AskedLanguage }
   /** The browser waits for a key of the TV to start. */
   | { at: 'sound' }
   | { at: 'playing' }
@@ -96,6 +99,8 @@ export class Viewing {
   #view: View = { at: 'loading', tried: 0 }
   #place: Place | undefined
   #files: Sources | undefined
+  /** The language she took in this title when it had none of hers; empty, any. */
+  #accepted: string | undefined
   #found: Found | undefined
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   #listed: ExternalSubtitle[] = []
@@ -273,6 +278,10 @@ export class Viewing {
   }
   #request(capabilities: object) {
     const { person, playbackProfile: tastes } = this.#given.profile
+    const { preferredAudioLanguage: first, audioLanguages = [] } = tastes
+    const accepted = this.#accepted
+    // Any other plays: no list, and hers goes behind.
+    const only = tastes.onlyAudioLanguages && accepted !== ''
     return {
       ...this.#who,
       ...this.#named(),
@@ -282,8 +291,12 @@ export class Viewing {
       ...(this.#title.episodeId === undefined
         ? { title: true }
         : { successor: true }),
-      audio: tastes.preferredAudioLanguage,
+      audio: accepted || first,
       fallback: tastes.fallbackAudioLanguage,
+      acceptedAudio: only
+        ? (accepted ? [accepted] : []).concat(audioLanguages)
+        : undefined,
+      avoidAudio: accepted === '' ? first : undefined,
       maxResolution: tastes.maxResolution,
       pickedQuality: false,
       play: playId(),
@@ -299,7 +312,13 @@ export class Viewing {
       this.#show({ at: 'loading', tried })
       const next = await this.#files!.next()
       if (mine !== this.#turn) return
-      if ('error' in next) return this.#given.over(next)
+      if ('error' in next) {
+        const { asks } = next
+        if (!asks) return this.#given.over(next)
+        // The language she takes goes on from here.
+        this.#title = { ...this.#title, position }
+        return this.#show({ at: 'ask', asks })
+      }
       const asked = Date.now()
       const reason = await this.#given.player.open(
         next.url,
@@ -317,6 +336,14 @@ export class Viewing {
       }
       console.warn('TV page: a file did not open', reason)
     }
+  }
+  /** Her answer, by the words of the button. */
+  choose = (label: string) => {
+    const view = this.#view
+    if (view.at !== 'ask') return
+    for (const offered of view.asks.languages)
+      if (offered.label === label) this.#accepted = offered.code || ''
+    void this.#open()
   }
   async #begin() {
     const mine = this.#turn
@@ -382,6 +409,7 @@ export class Viewing {
       episode: number!,
     }
     if (this.#called) this.#called = { title: this.#called.title, code }
+    this.#accepted = undefined
     this.#view = { at: 'loading', tried: 0 }
     this.#given.advanced(this.#title)
     return this.#open()
@@ -389,7 +417,7 @@ export class Viewing {
 
   play = () => {
     if (this.#view.at === 'next') this.next()
-    else if (this.#view.at !== 'loading') void this.#begin()
+    else if (this.#found) void this.#begin()
   }
   pause = () => {
     if (this.#view.at !== 'playing') return
@@ -454,6 +482,8 @@ export class Viewing {
   report(): PlayerReport {
     const view = this.#view
     if (view.at === 'loading') return 'loading'
+    if (view.at === 'ask')
+      return { choices: view.asks.languages.map(({ label }) => label) }
     return {
       ...this.now(),
       hasNext: this.#next() !== undefined,
