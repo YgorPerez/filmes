@@ -87,3 +87,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O esqueleto de uma página a caminho só começa a aparecer depois de 150 ms. Até lá fica a página em que ela está, e uma que chega antes disso vem sem esqueleto.
   - Ao trocar de perfil nada se dissolve na saída: a página de quem estava some na hora, como no #3671.
   - Uma folha aberta sobre a página que ela deixou fecha na hora.
+- **No Início da TV, as fileiras deslizam e o cartão passa de um título para o outro.** Para cima e Para baixo deslizam a página até a fileira. Direita e Esquerda deslizam os pôsteres, e o cartão aberto fica parado no lugar dele: a imagem e as palavras do título novo aparecem por cima das do anterior. Uma tecla durante o movimento vale na hora e o termina. Com a seta segurada, ou com as animações do sistema desligadas, tudo troca de uma vez. Decisão do Dono de 2026-12-26 (#3957, spec #3954); se a TV engasgar, sai primeiro a passagem da imagem e depois o deslize, e a disposição fica. O celular e o site não mudam. Do agente:
+  - O movimento leva 250 ms. Dois passos a menos de 250 ms um do outro contam como seta segurada.
+  - Vindo de outra fileira, a imagem larga aparece por cima do pôster do próprio título.
+  - Uma imagem que já tinha sido carregada aparece na hora, também com a seta segurada. Uma que ainda vem aparece em 250 ms quando chega.
