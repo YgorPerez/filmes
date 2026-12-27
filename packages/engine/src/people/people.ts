@@ -755,6 +755,20 @@ const decodePlace = (entry: YamlMapping) =>
     ? { position: 0, dismissed: true }
     : { position: integer(entry.get('position')), dismissed: undefined }
 
+/** The other Episodes of the series, none from a document of before #3993. */
+const decodePlaces = (entry: YamlMapping) =>
+  listOf(entry, 'places').flatMap((item) => {
+    if (!isMapping(item)) return []
+    const episode = item.get('episode')
+    const household = item.get('household')
+    const position = integer(item.get('position'))
+    if (typeof episode !== 'string' || typeof household !== 'string') return []
+    if (position === undefined) return []
+    const at = integer(item.get('at'))
+    const duration = integer(item.get('duration'))
+    return [{ episode, household, position, at, duration }]
+  })
+
 function decodePlayback(frontmatter: YamlMapping) {
   const times = frontmatter.get('playback_ratings')
   const playbackRatings = new Map<string, number>()
@@ -789,7 +803,9 @@ function decodePlayback(frontmatter: YamlMapping) {
       dismissed,
     }
     if (typeof episode !== 'string') return [point]
-    return [{ ...point, episode, completed: entry.get('completed') === true }]
+    const completed = entry.get('completed') === true
+    const places = decodePlaces(entry)
+    return [{ ...point, episode, completed, ...(places.length && { places }) }]
   })
   return { playbackRatings, playbackEvents, playbackPositions }
 }
@@ -872,6 +888,9 @@ function fields(values: Record<string, YamlValue | undefined>) {
   return row
 }
 
+const optionalInt = (value: number | undefined) =>
+  value === undefined ? undefined : pyInt(value)
+
 function encodePlayback(front: Map<string, YamlValue>, person: Person) {
   const ratings = person.playbackRatings
   if (ratings?.size)
@@ -888,10 +907,18 @@ function encodePlayback(front: Map<string, YamlValue>, person: Person) {
         fields({
           ...p,
           position: pyInt(p.position),
-          duration: p.duration === undefined ? undefined : pyInt(p.duration),
+          duration: optionalInt(p.duration),
           revision: pyInt(p.revision),
-          at: p.at === undefined ? undefined : pyInt(p.at),
+          at: optionalInt(p.at),
           completed: p.completed || undefined,
+          places: p.places?.map((place) =>
+            fields({
+              ...place,
+              position: pyInt(place.position),
+              at: optionalInt(place.at),
+              duration: optionalInt(place.duration),
+            }),
+          ),
         }),
       ),
     )

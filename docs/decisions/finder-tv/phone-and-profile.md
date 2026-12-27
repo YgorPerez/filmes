@@ -56,3 +56,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - No celular, num grupo com uma criança, a fileira de Você e a página são as da Casa em que está, sem os títulos acima do limite da criança mais nova. Nos outros casos, o celular mostra o de quem escolhe em todas as Casas dela.
   - Os filtros, a ordem e o cartão em que ela estava ficam enquanto o app está aberto e somem na troca de perfil. No aparelho fica guardada só a primeira página, sem filtro e na ordem padrão.
   - Um celular que tem só a Conta, sem Casa, tem a mesma fileira em Sua Conta, antes dos atalhos, e a mesma página. Sem Casa nada toca no app e ele não tem página de título: o cartão abre o título no site, pelo navegador, e não tem folha.
+- **Cada episódio guarda onde a Pessoa parou.** Voltar a um episódio continua do ponto dele, também depois de ver outro, na página da série, em Episódios, no controle remoto, em Ver na TV e em Ver aqui, no celular, na TV e no site. Um episódio terminado recomeça do início. Continuar assistindo segue com um cartão por série, no último episódio que ela viu. Decisão do Dono de 2026-12-26 (#3993). Do agente:
+  - Quando ela termina um episódio e o seguinte já tinha um ponto, o cartão mostra esse ponto.
+  - "Remover de Continuar assistindo" esquece o ponto de todos os episódios da série.
+  - Um episódio visto sem internet antes do último só muda o ponto dele, e o cartão fica no último.

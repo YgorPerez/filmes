@@ -40,6 +40,7 @@ import {
   addItem,
   items,
   replaceItem,
+  type EpisodePlace,
   type Person,
 } from '../people/Person.ts'
 import { readPeople, resolvePerson, savePerson } from '../people/people.ts'
@@ -1066,7 +1067,18 @@ const unfinished = Effect.fnUntraced(function* (
         )
         if (!episode?.code) return []
         const item = { ...episode, code: episode.code }
-        return [{ ...card, kind: 'show', episode: item }]
+        // The one after what she finished may be one she stopped before (#3993).
+        const kept = p.completed && placeOf(p, household, episode.episode)
+        const { duration: lengthMs } = kept || {}
+        return [
+          {
+            ...card,
+            ...(kept && { position: kept.position }),
+            ...(finderHousehold && lengthMs && { lengthMs }),
+            kind: 'show',
+            episode: item,
+          },
+        ]
       })
     }),
   )
@@ -1200,6 +1212,7 @@ export const dismissPlayback = Effect.fnUntraced(function* (
       const point = {
         ...(saved ?? { film, household: h.slug, revision: 0 }),
         position: 0,
+        places: undefined,
         dismissed: true,
       }
       yield* savePerson(withPoint(viewer, point))
@@ -1761,6 +1774,47 @@ function withPoint(viewer: Person, point: Point) {
 const positionOf = (p: Person, film: string) =>
   p.playbackPositions?.find((e) => e.film === film)
 
+/** Where she stopped each Episode of the series, the last she played included; none at its start. */
+function placesOf(point: Point | undefined): readonly EpisodePlace[] {
+  const {
+    episode,
+    household,
+    position,
+    at,
+    duration,
+    places = [],
+  } = point ?? {}
+  if (!episode || !household || !position) return places
+  return [{ episode, household, position, at, duration }, ...places]
+}
+/** She plays `point` now, and the series' other Episodes keep their places (#3993). */
+function withEpisode(viewer: Person, point: Point) {
+  const places = placesOf(positionOf(viewer, point.film)).filter(
+    (p) => p.episode !== point.episode,
+  )
+  return withPoint(
+    viewer,
+    point.episode && places.length ? { ...point, places } : point,
+  )
+}
+/** Where she stopped an Episode that is not the last she played. */
+const placeOf = (
+  point: Point | undefined,
+  household: string,
+  episode: string | undefined,
+) =>
+  point?.places?.find((p) => p.episode === episode && p.household === household)
+/** Where the title, or this Episode of it, goes on from in the Casa. */
+function startOf(
+  point: Point | undefined,
+  household: string,
+  episode?: string,
+) {
+  if (point?.household === household && point.episode === episode)
+    return point.position
+  return placeOf(point, household, episode)?.position ?? 0
+}
+
 function validPosition(ms: number | undefined, done = false): ms is number {
   if (ms === undefined || !Number.isSafeInteger(ms)) return false
   return done ? ms === 0 : ms >= 0 && ms <= 2147483647
@@ -1821,9 +1875,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     const revisions = saved.map((p) => p?.revision ?? 0)
     const index = attendees.indexOf(chooser)
     if (index < 0) return yield* invalid()
-    const prior = saved[index]
-    const same = prior?.household === h.slug && prior.episode === episode
-    const start = same ? prior.position : 0
+    const start = startOf(saved[index], h.slug, episode)
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
     const follows = saved.every(
@@ -1839,7 +1891,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     const progress = { episode, completed, checkpoint, at, duration }
     const point = { film, household: h.slug, position, ...progress }
     for (const [i, viewer] of viewers.entries())
-      yield* savePerson(withPoint(viewer, { ...point, revision: next[i] }))
+      yield* savePerson(withEpisode(viewer, { ...point, revision: next[i] }))
     const added = completed && (yield* recordEpisode(db, attendees, film, item))
     const due = added ? { person: viewers[0], history: [added] } : undefined
     return { result: { film, position, revisions: next }, due }
@@ -2224,11 +2276,31 @@ function reconcile(p: Person, event: PlaybackEvent, h: string, at?: number) {
   if (event.manual) return p
   const { film, position, completed, target } = event
   const previous = positionOf(p, film)
-  if (at === undefined || (previous && (previous.at ?? Infinity) >= at))
-    return p
+  if (at === undefined) return p
+  if (previous && (previous.at ?? Infinity) >= at)
+    return withOlderEpisode(p, previous, event, h, at)
   const revision = (previous?.revision ?? 0) + 1
   const point = { film, position, at, revision, household: h, completed }
-  return withPoint(p, { ...point, episode: target?.episode })
+  return withEpisode(p, { ...point, episode: target?.episode })
+}
+
+/** An Episode she played before the last one, told only now: its own place changes, and what she plays does not. */
+function withOlderEpisode(
+  p: Person,
+  previous: Point,
+  { position, target }: PlaybackEvent,
+  household: string,
+  at: number,
+) {
+  const episode = target?.episode
+  if (!episode || episode === previous.episode || previous.dismissed) return p
+  const kept = previous.places?.find((place) => place.episode === episode)
+  if (kept && (kept.at ?? Infinity) >= at) return p
+  const others = (previous.places ?? []).filter((place) => place !== kept)
+  const places = position
+    ? [{ episode, household, position, at }, ...others]
+    : others
+  return withPoint(p, { ...previous, places })
 }
 
 function validEvent(event: PlaybackEvent) {
