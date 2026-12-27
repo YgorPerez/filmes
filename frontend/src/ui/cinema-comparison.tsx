@@ -13,6 +13,28 @@ import { Button } from './ds/button'
 type Check = { map: SeatMap | null; expires: number }
 export type Refresh = (ids: string[]) => Promise<(SeatMap | null)[]>
 
+async function readMaps(
+  refresh: Refresh,
+  ids: string[],
+  setPending: (pending: boolean) => void,
+) {
+  setPending(true)
+  try {
+    return await refresh(ids)
+  } catch (error) {
+    reportFailure({
+      operation: 'action',
+      code:
+        error instanceof TypeError
+          ? 'cinema_seats_network'
+          : 'cinema_seats_failed',
+    })
+    return []
+  } finally {
+    setPending(false)
+  }
+}
+
 function useChecks(refresh: Refresh) {
   const [checks, setChecks] = useState(() => new Map<string, Check>())
   const [pending, setPending] = useState(false)
@@ -37,24 +59,13 @@ function useChecks(refresh: Refresh) {
   }, [checks, pending])
 
   async function read(ids: string[]) {
-    setPending(true)
     const expires = Date.now() + 60_000
-    const maps = await refresh(ids).catch((error: unknown) => {
-      reportFailure({
-        operation: 'action',
-        code:
-          error instanceof TypeError
-            ? 'cinema_seats_network'
-            : 'cinema_seats_failed',
-      })
-      return []
-    })
+    const maps = await readMaps(refresh, ids, setPending)
     setChecks((current) => {
       const next = new Map(current)
       ids.forEach((id, i) => next.set(id, { map: maps[i] ?? null, expires }))
       return next
     })
-    setPending(false)
   }
   return { checks, read, pending }
 }
