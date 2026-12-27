@@ -40,7 +40,7 @@ function useRestedSave(save: (profile: PlaybackPreferences) => void) {
   useEffect(() => () => flush(), [])
   return {
     waiting: !!waiting,
-    send(profile: PlaybackPreferences, moving = false) {
+    send: (profile: PlaybackPreferences, moving = false) => {
       wait(moving ? profile : undefined)
       if (!moving) save(profile)
     },
