@@ -28,6 +28,8 @@ export function followRow(
     }
   }
   if (api) {
+    // It may have turned while this file loaded.
+    keep()
     api.on('select', keep)
     gone.addEventListener('abort', () => api.off('select', keep))
     return
