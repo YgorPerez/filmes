@@ -124,9 +124,8 @@ type Asked = { client: string; scope: string; resource?: string }
 /** How long one request for the tokens may stay open (#4069); the site answers as soon as the Dono confirms. */
 const WAIT_SECONDS = 45
 
-/** The device flow (RFC 8628) up to the tokens: prints the link with the code, then waits on an open request. Throws on
- * a refusal, and once the code expired. */
-export async function deviceLogin(io: Io, asked: Asked): Promise<TokenFile> {
+/** A device-only client of its own and its device code (RFC 8628). Throws on a refusal. */
+async function askCode(io: Io, asked: Asked) {
   const { origin } = io
   const registered = await io.fetch(`${origin}/oauth/register`, {
     method: 'POST',
@@ -152,6 +151,13 @@ export async function deviceLogin(io: Io, asked: Asked): Promise<TokenFile> {
   const device = (await started.json()) as Record<string, string | number>
   if (!started.ok)
     throw new Error(`device: ${device.error} ${device.error_description}`)
+  return { clientId, device }
+}
+
+/** The device flow up to the tokens: prints the link with the code, then waits on an open request. Throws on a refusal,
+ * and once the code expired. */
+export async function deviceLogin(io: Io, asked: Asked): Promise<TokenFile> {
+  const { clientId, device } = await askCode(io, asked)
   const until = io.now() + Number(device.expires_in) * 1000
   io.print(
     `Abra em qualquer aparelho com a sua Conta aberta no site e toque em Continuar:\n\n  ${device.verification_uri_complete}\n\nCódigo: ${device.user_code}\n`,
@@ -165,7 +171,7 @@ export async function deviceLogin(io: Io, asked: Asked): Promise<TokenFile> {
       client_id: clientId,
       wait: String(WAIT_SECONDS),
     })
-    if (ok) return tokenFile(io, origin, clientId, answer)
+    if (ok) return tokenFile(io, io.origin, clientId, answer)
     if (answer.error === 'slow_down') interval += 5000
     else if (answer.error !== 'authorization_pending')
       throw new Error(`${answer.error}: ${answer.error_description}`)

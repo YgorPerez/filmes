@@ -1629,6 +1629,23 @@ export class OAuthServer {
     return now - Number(row.polled_at) < DEVICE_INTERVAL_SECONDS * 1000
   }
 
+  /** The row again, once she confirms or `seconds` pass. A client that hung up gets no tokens: the code keeps them for
+   * its next request. */
+  private async deviceAfterWait(
+    waiting: { row: Row; waiting: boolean },
+    seconds: number,
+    ask: { code: string; clientId: string; signal: AbortSignal },
+  ) {
+    await this.deviceNews(
+      String(waiting.row.user_hash),
+      Math.min(seconds, DEVICE_WAIT_SECONDS),
+      ask.signal,
+    )
+    return ask.signal.aborted
+      ? waiting
+      : this.takeDevice(ask.code, ask.clientId)
+  }
+
   /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono confirms;
    * then the device code is spent and the grant made, once. With `wait`, ours
    * and not the RFC's (#4069), the answer holds up to that many seconds and
@@ -1636,36 +1653,30 @@ export class OAuthServer {
   private async deviceToken(form: URLSearchParams, request: Request) {
     const code = single(form, 'device_code')
     const clientId = single(form, 'client_id')
-    if (!code || !clientId)
+    const wait = Number(single(form, 'wait') ?? 0)
+    if (!code || !clientId || !(wait >= 0))
       return oauthError(
         'invalid_request',
-        'device_code and client_id are required.',
+        'device_code and client_id are required; wait is a number of seconds.',
       )
-    const wait = Number(single(form, 'wait') ?? 0)
-    if (!(wait >= 0))
-      return oauthError('invalid_request', 'wait is a number of seconds.')
     let device = this.takeDevice(code, clientId)
-    if (device?.waiting) {
-      if (this.polledTooSoon(device.row))
-        return oauthError('slow_down', 'Poll less often.')
-      if (wait > 0) {
-        await this.deviceNews(
-          String(device.row.user_hash),
-          Math.min(wait, DEVICE_WAIT_SECONDS),
-          request.signal,
-        )
-        // A client that hung up gets no tokens: the code keeps them for its next request.
-        if (!request.signal.aborted) device = this.takeDevice(code, clientId)
-      }
-    }
+    if (device?.waiting && this.polledTooSoon(device.row))
+      return oauthError('slow_down', 'Poll less often.')
+    if (device?.waiting && wait > 0)
+      device = await this.deviceAfterWait(device, wait, {
+        code,
+        clientId,
+        signal: request.signal,
+      })
     if (!device)
       return oauthError('invalid_grant', 'The device code is invalid.')
-    if (device.waiting)
-      return oauthError(
-        'authorization_pending',
-        'The Dono has not confirmed yet.',
-      )
-    const { row } = device
+    return device.waiting
+      ? oauthError('authorization_pending', 'The Dono has not confirmed yet.')
+      : this.deviceGrant(clientId, device.row, request)
+  }
+
+  /** The tokens of a device code that waits no more, or why there are none. */
+  private async deviceGrant(clientId: string, row: Row, request: Request) {
     if (row.email === null)
       return oauthError('expired_token', 'The device code expired.')
     const holder = await this.holder(row)

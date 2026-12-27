@@ -69,7 +69,7 @@ async function end(io: Io) {
   io.print('Acesso encerrado.')
 }
 
-export async function main(argv: string[], world: Io) {
+export async function siteLogin(argv: string[], world: Io) {
   const [command, file, path] = argv
   const io = { ...world, file: resolve(file ?? '') }
   const run =
@@ -92,4 +92,4 @@ export async function main(argv: string[], world: Io) {
   })
 }
 
-if (import.meta.main) await main(process.argv.slice(2), realIo())
+if (import.meta.main) await siteLogin(process.argv.slice(2), realIo())

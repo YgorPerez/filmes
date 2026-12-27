@@ -6,7 +6,7 @@ import { expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
 import { App, ORIGIN } from '../test/mcp-app'
 import { load } from './mcp-token.ts'
-import { main } from './site-login.ts'
+import { siteLogin } from './site-login.ts'
 
 function terminal(app: App) {
   onTestFinished(() => {
@@ -16,7 +16,7 @@ function terminal(app: App) {
     app.out.length = 0
     app.err.length = 0
     process.exitCode = undefined
-    await main(argv, app.authorizing())
+    await siteLogin(argv, app.authorizing())
     return { out: app.out.join('\n'), err: app.err.join('\n') }
   }
   return { app, file: app.file, run }
@@ -59,7 +59,7 @@ it('keeps one login a file, outside the repository, and the file until the site 
   expect((await run('login', file)).err).toContain('end it first')
 
   app.err.length = 0
-  await main(['end', file], {
+  await siteLogin(['end', file], {
     ...app.io(),
     fetch: (async () => new Response(null, { status: 502 })) as typeof fetch,
   })
