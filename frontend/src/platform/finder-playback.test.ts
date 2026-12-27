@@ -10,11 +10,17 @@ import {
   pairTv,
   progress,
   provenTvKinds,
+  refreshAddedEpisodes,
+  releases,
   removeHouseholdDebrid,
   tvPosition,
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { readFileSync } from 'node:fs'
+import {
+  RECORDED,
+  recordingsCopy,
+} from '../../../packages/engine/test/sources/support.ts'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { PUBLIC_TRACKERS } from '../../server/live-seeds'
 import { forgetAddonAnswers } from '../../server/sources'
 import { playbackFile, preferLastFile } from '../../server/playback-file'
@@ -127,6 +133,55 @@ async function pairedPhones(fixture: ReturnType<typeof useFixture>) {
     receiver: { library, enqueued, phone },
   }
 }
+
+test('a download asked under a provisional id is the same one after the IMDb id comes (#4083)', async () => {
+  const fixture = useFixture()
+  await fixture.ok(releases({}), RECORDED)
+  const { sender, inbox, items } = await pairedPhones(fixture)
+  const { api, tv, id: phone } = sender
+  const [provisional, imdb] = ['tt0006500101', 'tt9408211']
+  const ask = async (episodeId: string, data: object = {}) => {
+    const film = 'tt9408201'
+    const target = { household: tvCasa, person: 'bruno', film, season: 1 }
+    const response = await api('baixar', tv, { ...target, episodeId, ...data })
+    expect(response.status).toBe(200)
+    return items(response)
+  }
+  await inbox()
+  await ask(provisional, { destination: phone })
+  const [sent] = await items(await inbox())
+  expect(sent).toMatchObject({ id: provisional, status: 'requested' })
+  for (const status of ['received', 'ready'])
+    await inbox({ operation: sent.operation, status })
+
+  const recordings = recordingsCopy(fixture)
+  writeFileSync(
+    join(recordings, 'tmdb/externos-episodio-6500101.json'),
+    JSON.stringify({ id: 6500101, imdb_id: imdb }),
+  )
+  const known = { ...RECORDED, FILMES_GRAVACOES: recordings }
+  await fixture.ok(refreshAddedEpisodes(), known)
+
+  const ready = { id: imdb, reports: [{ device: phone, status: 'ready' }] }
+  // The page open since before says the old id, and a new one the IMDb's.
+  for (const episode of [provisional, imdb]) {
+    expect(await ask(episode)).toMatchObject([ready])
+    expect(await ask(episode, { destination: phone })).toMatchObject([ready])
+  }
+  // The phone has the one request, by the id its file is kept under.
+  expect(await items(await inbox())).toEqual([{ ...sent, status: 'ready' }])
+  // The list says the old id, by which the phone finds that file (#4086).
+  const list = await api('episodios', tv, {
+    person: 'bruno',
+    show: 'tt9408201',
+  })
+  const { episodes } = (await list.json()) as {
+    episodes: { episode: string; former?: string[] }[]
+  }
+  expect(episodes.filter((episode) => episode.former)).toMatchObject([
+    { episode: imdb, former: [provisional] },
+  ])
+})
 
 test('paired downloads reconcile a lost reply and isolate the receiving library', async () => {
   const { sender, inbox, send, status, items, receiver } =

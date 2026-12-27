@@ -5,15 +5,8 @@ import { decodeHTML } from 'entities'
 import { sleepWithoutHolding } from '../data/transfer.ts'
 import { Environment } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
-import {
-  failureKind,
-  field,
-  getJson,
-  jsonText,
-  list,
-  SourceFailure,
-  Transport,
-} from './Source.ts'
+import { field, jsonText, list } from './json.ts'
+import { failureKind, getJson, SourceFailure, Transport } from './Source.ts'
 
 // The Guardian's Open Platform (#3850): the articles of its film section that may be about a film. `film-news.ts` says
 // which are. The key is FILMES_GUARDIAN_CHAVE, sent in a header so that no address carries it.

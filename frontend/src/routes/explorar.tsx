@@ -1,3 +1,4 @@
+import { releaseTitleKind } from '@filmes/engine/title-word'
 import { kindSlot } from '@filmes/finder/kind-choices'
 import { catalogPreferences } from '#/ui/catalog-preferences'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
@@ -465,8 +466,15 @@ function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
   const { releases, arrivals } = Route.useLoaderData()
   const person = Route.useRouteContext().owner?.person
   const navigate = useNavigate({ from: Route.fullPath })
+  // A title is there once, as a premiere or as a season.
+  const itemOf = (id: string) =>
+    releases?.items.find((item) => item.filmId === id)
   return (
-    <FilmSheetHost sends={person ? cardSends(person) : undefined}>
+    <FilmSheetHost
+      sends={person ? cardSends(person) : undefined}
+      kind={(id) => releaseTitleKind(itemOf(id)?.kind ?? 'film')}
+      season={(id) => itemOf(id)?.season}
+    >
       <Releases
         page={releases}
         search={releasesOf(search)}

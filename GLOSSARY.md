@@ -643,11 +643,15 @@ Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um film
 _Evitar_: seriado (no código), programa
 
 **Anime** [anime, `FilterKind` `anime`, `titleWord`]:
-Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês ou do Japão (o País do filme). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190). O Diário, as Listas e a página do nome se cortam pelos três tipos com `KindSides`: os incluídos somados, menos os excluídos (#3189).
+Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês ou do Japão (o País do filme). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Num Lançamento, que o IMDb e o Wikidata podem ainda não descrever, vale também o que a lista do TMDB diz: animação em japonês ou do Japão (`isListedAnime`, #4084). Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190). O Diário, as Listas e a página do nome se cortam pelos três tipos com `KindSides`: os incluídos somados, menos os excluídos (#3189).
 _Evitar_: animação japonesa (no código)
 
 **Episódio** [episode, `Episode`]:
-Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
+Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507). O de uma série que é Título acrescentado vem do TMDB enquanto o IMDb não o tem no Catálogo (#4083).
+
+**ID provisório** [provisional id, `isProvisional`]:
+O ID de um Episódio do TMDB que ainda não tem o do IMDb: `tt0` e o número dele no TMDB com nove dígitos. Não muda num `rebuild`, e nenhum ID do IMDb é igual a ele. Quando o do IMDb chega, as marcas, as Notas e o lugar em que ela parou passam para ele, e o provisório ainda serve para quem o tinha aberto (ADR 0018, #4083). Nunca vai para o Trakt.
+_Evitar_: ID falso, ID temporário
 
 **Faixa de episódios** [episode range, `EpisodeRange`, `episodeRange`]:
 Até 100 Episódios seguidos de uma Temporada com mais de 100, contados pelo número deles: 1–100, 101–200… É como se anda numa Temporada longa, que abre na faixa do próximo Episódio; a de 100 ou menos não tem faixas. A regra é uma só, `packages/finder/episode-ranges.ts`, para o site, o celular e a TV (#3474).
@@ -660,7 +664,7 @@ Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu
 Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).
 
 **Lançamento** [release, `Release`, `releases`]:
-Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias. O que tem ID do IMDb no TMDB está sempre no Catálogo: o que faltava entra como Filme acrescentado quando a lista é lida (#2459). Só o que o TMDB não liga ao IMDb fica fora, e aí vem só com o título, o cartaz e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
+Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias, ou uma Estreia de série (#4084) ou uma Temporada nova (#4085) da mesma janela. Diz o tipo (`kind`, `film`, `show` ou `season`; `anime: true` no Anime), a temporada (`season`, só na Temporada nova) e onde estreia (`where`): o cinema ou, na série, o serviço que a tem no Brasil, quando o TMDB diz. O que tem ID do IMDb no TMDB está sempre no Catálogo: o que faltava entra como Título acrescentado quando a lista é lida (#2459). Só o que o TMDB não liga ao IMDb fica fora, e aí vem só com o título, o cartaz, os gêneros e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
 
 **Estreias** [film releases, `FilmReleases`, `filmReleases`]:
 Os dias em que um filme estreia: no Brasil, nos cinemas e em digital, e em cada outro país, por tipo (pré-estreia, limitada, cinema, digital, física, TV), com a classificação daquele país. As datas são do TMDB, e a do Brasil nos cinemas é a mesma do Lançamento. Uma Série de TV não tem (#3812).
@@ -671,8 +675,17 @@ Os títulos de um filme ou de uma Série de TV nos outros países, do `title.aka
 **Vídeos** [other videos, `OtherVideos`, `otherVideos`]:
 Os vídeos oficiais de um filme ou de uma Série de TV no TMDB, além do trailer da página: outros trailers, teasers, cenas, bastidores. Cada um tem o nome, o tipo e o idioma, português ou inglês (#3838).
 
-**Filme acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
-Um Lançamento com ID do IMDb que entrou no Catálogo quando a lista foi lida, abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Fica para sempre na lista dos Filmes acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um filme como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`.
+**Título acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
+Um Lançamento ou uma Estreia de série com ID do IMDb que entrou no Catálogo quando a lista foi lida, abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Diz se é filme ou Série de TV (`kind`); uma entrada antiga, sem o tipo, é um filme. Fica para sempre na lista dos Títulos acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um título como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`. Antes se chamava Filme acrescentado.
+
+**Estreia de série** [show premiere, `ShowPremiere`, `showPremieres`]:
+Uma Série de TV cuja primeira temporada estreia de 30 dias antes de Hoje a 90 depois, a janela do Lançamento, e que tem um serviço no Brasil no TMDB ou está entre as `[show_premieres] popular` mais populares da janela. A data é a do TMDB, que não a tem por país. A que tem ID do IMDb está sempre no Catálogo, como Título acrescentado (#4082).
+
+**Temporada nova** [new season, `NewSeason`, `newSeasons`, `followedSeasons`]:
+Uma temporada, da segunda em diante, que estreia na janela do Lançamento, de uma Série de TV do Catálogo. Vem para todos quando a série passa na regra da Estreia de série, e só para a Pessoa quando é de uma série que ela acompanha: em Progresso, terminada, Já vista ou na Watchlist. A parte dela nunca chega a um visitante nem a outra Pessoa. O número e a data são do TMDB, e o Catálogo pode ainda não ter os Episódios dela (#4085).
+
+**Estreias de séries** [opening shows, `OpeningShow`, `openingShows`]:
+A fileira do Início com as Estreias de série e as Temporadas novas de agora e dos próximos 90 dias, separada da dos filmes. As temporadas que só a Pessoa recebe vêm primeiro; o resto segue a popularidade (#4087).
 
 **Prateleira** [shelf, `Shelf`, `shelves`]:
 Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomendação com ela sozinha como Presente e sem o que ela já viu. "Para você" é a ordem da Regra; há uma por Clima (os 3 mais pedidos nas últimas Sessões dela), "Da sua lista" (a Watchlist dela) e "Aposta" (as 5 melhores Apostas). Os Vetos dela valem, Restrição de Sessão nenhuma. Calculada uma vez por dia e guardada em memória; nada é gravado.

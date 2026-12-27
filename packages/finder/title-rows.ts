@@ -62,7 +62,12 @@ export type SeasonRow =
   | EpisodeRow
   | { readonly kind: 'onward'; readonly key: string; readonly to: Onward }
   /** What stands in the season's place, when there is none to show. */
-  | { readonly kind: 'notice'; readonly key: string }
+  | {
+      readonly kind: 'notice'
+      readonly key: string
+      /** The season with no Episódio yet. */
+      readonly empty?: number
+    }
 
 export type TitleRow =
   | { readonly kind: 'head' | 'tabs'; readonly key: string }
@@ -218,6 +223,7 @@ export function seasonRows(
     target,
     counts,
     markOf,
+    empty,
   }: {
     /** Whether a line over the season says how her history goes. */
     progress: boolean
@@ -233,12 +239,17 @@ export function seasonRows(
     /** What Vi até aqui marks from each Episódio. */
     counts?: ReadonlyMap<string, number>
     markOf?: (episode: string) => EpisodeMark | undefined
+    /** The season's number, when the Catálogo has none of its Episódios. */
+    empty?: number
   },
 ): readonly SeasonRow[] {
   const to = after ? { range: after } : next !== undefined && { season: next }
   return [
     ...(progress ? [{ kind: 'progress', key: 'progress' } as const] : []),
     { kind: 'season', key: 'season' },
+    ...(empty === undefined
+      ? []
+      : [{ kind: 'notice', key: 'notice', empty } as const]),
     ...(earlier.count > 0 || earlier.open
       ? [{ kind: 'earlier', key: 'earlier', ...earlier } as const]
       : []),

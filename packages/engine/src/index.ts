@@ -88,6 +88,8 @@ export {
   titleWord,
   type KindSides,
   type TitleKindFields,
+  type ReleaseKind,
+  releaseTitleKind,
 } from './catalog/title-word.ts'
 export type { TitleKindMark } from './catalog/title-kind.ts'
 export { oneNamed } from './catalog/tmdb-choices.ts'
@@ -142,6 +144,9 @@ export {
 export * from './catalog/list-filter-fields.ts'
 export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
+export { RELEASES_AFTER, RELEASES_BEFORE } from './catalog/release-window.ts'
+export { refreshReleases } from './catalog/daily-releases.ts'
+export { refreshAgeRatings } from './catalog/additions.ts'
 export {
   filmNews,
   filmNewsOffered,
@@ -149,11 +154,11 @@ export {
 } from './catalog/film-news.ts'
 export type { GuardianHeadline } from './sources/Guardian.ts'
 export {
-  RELEASES_BEFORE,
-  RELEASES_AFTER,
+  type OpeningShow,
+  openingShows,
   type ReleaseSort,
   RELEASE_MIN_PREDICTED,
-  TMDB_GENRES,
+  RELEASE_GENRES,
   type ReleasesRequest,
   type Release,
   type Releases,
@@ -1484,6 +1489,8 @@ export {
   type StatsRankingId,
 } from './stats/lists.ts'
 export * from './stats/compare.ts'
+export { refreshAddedEpisodes } from './catalog/added-episodes.ts'
+export { currentEpisode, formerEpisodes } from './episodes/move.ts'
 export { nameEpisodes, nameWatchedShows } from './catalog/episode-names.ts'
 export {
   correctEpisode,

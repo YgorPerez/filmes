@@ -8,7 +8,11 @@ import { expect, test } from 'vite-plus/test'
 import { filmDetails, filmReleases, releases } from '../src/index.ts'
 import { datesKeptFor } from '../src/sources/Tmdb.ts'
 import { useFixture, type Fixture } from './fixture.ts'
-import { RECORDED, recordingsCopy } from './sources/support.ts'
+import {
+  RECORDED,
+  recordingsCopy,
+  releasesOfTheDay,
+} from './sources/support.ts'
 
 const FICHA_COMPLETA = 'tt9055801'
 const FICHA_VAZIA = 'tt9055802'
@@ -239,7 +243,7 @@ const guardioesOpens = (dir: string, date: string) =>
 const guardioesOn = async (fixture: Fixture, dir: string, today: string) => {
   const vars = { ...RECORDED, FILMES_GRAVACOES: dir, FILMES_HOJE: today }
   const { brazil } = await fixture.ok(filmReleases({ film: GUARDIOES }), vars)
-  const { items } = await fixture.ok(releases({}), vars)
+  const { items } = await fixture.ok(releasesOfTheDay({}), vars)
   const listed = items.find(({ filmId }) => filmId === GUARDIOES)
   return [brazil.cinema, listed?.date]
 }

@@ -71,6 +71,13 @@ min_votes = 1000
 # Nota mínima no IMDb para um filme virar Candidato (decisão do Dono, 2026-11-21).
 min_imdb_rating = 7.0
 
+[show_premieres]
+# Séries que estreiam na janela dos Lançamentos e entram no Catálogo sem serviço
+# no Brasil no TMDB: só as `popular` mais populares da janela (#4082). Medido em
+# 2026-12-27: além das 65 com serviço, 20 trazem 9, entre elas Harry Potter; de
+# 21 a 60 vêm sobretudo séries sem título em português.
+popular = 20
+
 [recommendation]
 # Quantos filmes a Recomendação devolve quando o pedido não diz.
 size = 5

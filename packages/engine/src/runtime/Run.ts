@@ -123,10 +123,14 @@ export class Run extends Context.Service<
       failure?: string,
     ) => Effect.Effect<void>
     readonly isSourceDisabled: (source: string) => Effect.Effect<boolean>
-    /** How many sources are off so far. */
-    readonly disabledSources: Effect.Effect<number>
-    /** How many sources are off so far because they did not answer. */
-    readonly failedSources: Effect.Effect<number>
+    /** Counts one more question left with no answer by a source that failed
+     * before it; nothing for one that is only without its key. */
+    readonly leaveUnanswered: (source: string) => Effect.Effect<void>
+    /** How many times a source went off or left a question with no answer:
+     * what was read between two equal counts lacks nothing. */
+    readonly missed: Effect.Effect<number>
+    /** The same count, only of the sources that did not answer. */
+    readonly missedByFailure: Effect.Effect<number>
     /** How the first of them failed. */
     readonly failure: Effect.Effect<string | undefined>
     /** How `source` failed, when it did. */
@@ -146,6 +150,12 @@ export class Run extends Context.Service<
       const warnings = yield* Ref.make<ReadonlyArray<string>>([])
       const disabled = yield* Ref.make<ReadonlySet<string>>(new Set())
       const failed = yield* Ref.make<ReadonlyMap<string, string>>(new Map())
+      const missed = yield* Ref.make({ all: 0, byFailure: 0 })
+      const miss = (byFailure: boolean) =>
+        Ref.update(missed, (count) => ({
+          all: count.all + 1,
+          byFailure: count.byFailure + (byFailure ? 1 : 0),
+        }))
       const recordedFailures = yield* Ref.make<ReadonlyMap<string, number>>(
         new Map(),
       )
@@ -156,17 +166,27 @@ export class Run extends Context.Service<
         disableSource: (source, failure) =>
           Effect.andThen(
             Ref.update(disabled, (set) => new Set([...set, source])),
-            failure === undefined
-              ? Effect.void
-              : Ref.update(
-                  failed,
-                  (map) => new Map([...map, [source, failure]]),
-                ),
+            Effect.andThen(
+              failure === undefined
+                ? Effect.void
+                : Ref.update(
+                    failed,
+                    (map) => new Map([...map, [source, failure]]),
+                  ),
+              miss(failure !== undefined),
+            ),
           ),
         isSourceDisabled: (source) =>
           Effect.map(Ref.get(disabled), (set) => set.has(source)),
-        disabledSources: Effect.map(Ref.get(disabled), (set) => set.size),
-        failedSources: Effect.map(Ref.get(failed), (map) => map.size),
+        leaveUnanswered: (source) =>
+          Effect.flatMap(Ref.get(failed), (map) =>
+            map.has(source) ? miss(true) : Effect.void,
+          ),
+        missed: Effect.map(Ref.get(missed), (count) => count.all),
+        missedByFailure: Effect.map(
+          Ref.get(missed),
+          (count) => count.byFailure,
+        ),
         failure: Effect.map(Ref.get(failed), (map) => [...map.values()][0]),
         failureOf: (source) =>
           Effect.map(Ref.get(failed), (map) => map.get(source)),
@@ -195,8 +215,8 @@ export const requestToday: Effect.Effect<string, never, Run> = Effect.gen(
 // users.sqlite), today and, for an operation that depends on who asks, the logged-in Pessoa and Conta. Writes in
 // the requested scope, reloads and file swaps change the version.
 //
-// A result is kept only when the request got no new warning and switched no source off while computing it: a failed
-// on-demand source is never remembered. The config (`FILMES_CONFIG`) is not in the key: it changes only with a
+// A result is kept only when the request got no new warning, switched no source off and left no question with no answer
+// while computing it: a failed on-demand source is never remembered, however many times one request reads it. The config (`FILMES_CONFIG`) is not in the key: it changes only with a
 // deploy, which starts a new process.
 //
 // The bound is `FILMES_RESULT_CACHE_MB`, counted by the result's JSON length; the least recently used result goes
@@ -374,11 +394,11 @@ export const sharedRead = <A, E, R>(
     if (kept !== undefined) return kept.value as A
     const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
     cache.running.set(key, deferred)
-    const before = yield* run.failedSources
+    const before = yield* run.missedByFailure
     return yield* effect.pipe(
       Effect.tap((value) =>
         Effect.gen(function* () {
-          if ((yield* run.failedSources) === before)
+          if ((yield* run.missedByFailure) === before)
             cache.set(key, value, { clone })
         }),
       ),
@@ -423,9 +443,9 @@ const settle = <A, E>(
     )
   })
 
-/** The request's warnings and switched-off sources, as one count that only
- * grows. */
+/** The request's warnings and the questions no source answered, as one count
+ * that only grows. */
 const degradation = (run: Run['Service']) =>
   Effect.gen(function* () {
-    return (yield* run.warnings).length + (yield* run.disabledSources)
+    return (yield* run.warnings).length + (yield* run.missed)
   })

@@ -19,6 +19,7 @@ import {
 import { MarkAction, type MarkPlace } from './episode-menu'
 import { type Preview, useSeason } from './season-previews'
 import { runtimeText } from '@filmes/finder/title-card'
+import { emptySeason, withSeason } from '@filmes/finder/title-page'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
 import { useDropPlayNow } from './use-play-now'
@@ -361,6 +362,8 @@ type ShowSeasonsProps = {
   page: FilmPage
   done?: ShowDone
   viewerProgress?: { name: string; watched: readonly string[] }
+  /** The season the page was opened at (#4085); none, hers. */
+  season?: number
   /** False in a sheet opened anew: not one that Back opened again. */
   returns?: boolean
 }
@@ -370,15 +373,17 @@ function usePageSeason(
   show: ShowSeasonsProps['show'],
   resume: ReturnType<typeof useLinkedEpisode>,
   returns: boolean,
+  season: number | undefined,
 ) {
   useMainEpisode(page, show, resume)
   return useSeason({
     show: page.id,
-    seasons: page.seasons,
+    seasons: withSeason(page.seasons, season),
     access: !!page.viewer,
     place: {
       selection: show.selection[0],
       resume,
+      season,
       interrupted: page.viewer?.episodePlayback?.interrupted,
       next: page.viewer?.progress?.next?.code,
       recalls: show.recalls,
@@ -411,12 +416,13 @@ export function ShowSeasons({
   viewerProgress,
   page,
   done,
+  season,
   returns = true,
 }: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useLinkedEpisode(page)
-  const browse = usePageSeason(page, show, resume, returns)
+  const browse = usePageSeason(page, show, resume, returns, season)
   const marking = episodeMarking(page, watched, done, browse.stay)
   const nextTitle = progress?.next && browse.preview(progress.next).title
   return (
@@ -444,6 +450,11 @@ export function ShowSeasons({
         <Where progress={progress} nextTitle={nextTitle} apart={browse.long}>
           {browse.selector}
         </Where>
+      )}
+      {browse.seasons[0]?.episodes.length === 0 && (
+        <p className="text-body-m text-fg-2">
+          {emptySeason(browse.seasons[0].number)}
+        </p>
       )}
       <FinderEpisodePicker
         selection={show.selection}

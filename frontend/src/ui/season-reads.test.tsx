@@ -78,18 +78,22 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-function Seasons({ page }: { page: FilmPage }) {
+function Seasons({ page, season }: { page: FilmPage; season?: number }) {
   const show = useShowControls([], () => undefined)
-  return <ShowSeasons show={show} page={page} />
+  return <ShowSeasons show={show} page={page} season={season} />
 }
 
 /** The page open, in a browser whose reads `client` keeps. */
-async function open(page = pageAt(), client = new QueryClient(QUERIES)) {
+async function open(
+  page = pageAt(),
+  client = new QueryClient(QUERIES),
+  season?: number,
+) {
   let view: ReturnType<typeof render>
   await act(async () => {
     view = render(
       <QueryClientProvider client={client}>
-        <Seasons page={page} />
+        <Seasons page={page} season={season} />
       </QueryClientProvider>,
     )
   })
@@ -130,6 +134,29 @@ test('a Temporada she comes back to is there at once, and nothing is asked again
   await open(pageAt(), client)
   expect(synopsis('T1E1')).not.toBeNull()
   expect(asked()).toEqual([])
+})
+
+test('sent to a Temporada (#4085), she finds it open, and may go to another', async () => {
+  await open(pageAt('T1E1'), undefined, 3)
+  expect(selector().textContent).toContain('Temporada 3')
+  await comes('T3E1')
+  expect(asked()).toEqual([3])
+  expect(screen.queryByText(/^Ainda não temos/)).toBeNull()
+  await choose(1)
+  await comes('T1E1')
+  expect(selector().textContent).toContain('Temporada 1')
+})
+
+test('sent to one with no Episódio yet, the page says so and asks for nothing', async () => {
+  await open(pageAt('T1E1'), undefined, 4)
+  expect(selector().textContent).toContain('Temporada 4')
+  expect(
+    screen.queryByText('Ainda não temos os episódios da Temporada 4.'),
+  ).not.toBeNull()
+  expect(asked()).toEqual([])
+  await choose(2)
+  await comes('T2E1')
+  expect(screen.queryByText(/^Ainda não temos/)).toBeNull()
 })
 
 test('while she browses another Temporada, her next Episódio keeps the title it had', async () => {

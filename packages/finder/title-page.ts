@@ -607,6 +607,24 @@ export function showAction<T extends { episode: string; code: string | null }>(
   }
 }
 
+/** The seasons with the one she was sent to (#4085), empty while the Catálogo
+ * has no episode of it: a season is a Lançamento before that. */
+export const withSeason = <E>(
+  seasons: readonly { number: number; episodes: readonly E[] }[],
+  season?: number,
+) =>
+  season === undefined ||
+  seasons.length === 0 ||
+  seasons.some(({ number }) => number === season)
+    ? seasons
+    : [...seasons, { number: season, episodes: [] }].sort(
+        (a, b) => a.number - b.number,
+      )
+
+/** What stands in the place of its episodes. */
+export const emptySeason = (number: number) =>
+  `Ainda não temos os episódios da Temporada ${number}.`
+
 export function seasonFor<
   T extends {
     number: number

@@ -14,6 +14,15 @@ export type SeenMark = number | 'seen'
 /** Her Nota prevista for a title, 1 to 10, and how sure it is, 0 to 1. */
 export type CardPrediction = { value: number; confidence: number }
 
+/** What a Lançamento's card says of its opening (#4086). */
+export type CardRelease = {
+  /** "25 dez", where the year goes. */
+  date: string
+  /** The cinema, the service or the season. */
+  place: string
+  originalTitle?: string
+}
+
 /** One poster of a title, as she sees it. A fact the title lacks is left
  * out rather than sent empty, so the cards of a page stay light. */
 export type TitleCard = {
@@ -28,6 +37,9 @@ export type TitleCard = {
   year?: number
   runtimeMinutes?: number
   seasonCount?: number
+  /** The season that opens now or soon, on a card that stands for it
+   * (#4087): the card says it, and opens the show there. */
+  newSeason?: number
   /** The TMDB poster; without one the card shows the title. */
   poster?: string
   /** The IMDb rating, 0 to 10. */
@@ -45,6 +57,8 @@ export type TitleCard = {
   predicted?: CardPrediction
   /** How much of it she played, strictly between 0 and 1. */
   progress?: number
+  /** Only in the Lançamentos of the app. */
+  release?: CardRelease
 }
 
 /** Her Já vi in words: "Já vi", or "Já vi · 4,5 de 5 estrelas" with her
@@ -61,6 +75,8 @@ export type CardProgress = {
   dismissed?: boolean
   episode?: { code: string; episode?: string } | null
   seasonCount?: number | null
+  /** The season its card stands for (`TitleCard`, #4087). */
+  newSeason?: number
   runtimeMinutes?: number | null
   /** The card view model's facts (`TitleCard`, #2151). */
   predicted?: CardPrediction | null
@@ -72,6 +88,8 @@ export type CardProgress = {
   progress?: number
   year?: number | null
   anime?: boolean
+  /** The opening its card stands for (`TitleCard`, #4086). */
+  release?: CardRelease
 }
 
 /** 104 is "1h44", 120 is "2h", 45 is "45min": as the Cartaz and the film
@@ -113,6 +131,10 @@ export function cardInfo(film: CardProgress) {
 /** "7,4": one decimal with a comma, as pt-BR writes it (#2101). */
 export const decimalText = (value: number) => value.toFixed(1).replace('.', ',')
 
+/** "Temporada 4", which a new season's card says where the year goes. */
+export const newSeasonText = (film: Pick<CardProgress, 'newSeason'>) =>
+  film.newSeason === undefined ? undefined : `Temporada ${film.newSeason}`
+
 /** What a title card says to a screen reader: "Título (ano)", as the rest
  * of the app names a film, Anime for one (#3188), then her Já vi, the episode to watch and how
  * much of it she saw. */
@@ -121,12 +143,16 @@ export function cardLabel(film: CardProgress & { title: string }) {
   return [
     film.year ? `${film.title} (${film.year})` : film.title,
     film.anime && titleWord(film),
-    length,
+    // A Lançamento says its season where it says the place, at the end.
+    (!film.release && newSeasonText(film)) || length,
     film.predicted && predictedLabel(film.predicted),
     imdb,
     film.seen != null && seenStamp(film.seen),
     film.episode?.code,
     percent > 0 && 'visto ' + Math.round(percent) + '%',
+    film.release?.originalTitle,
+    film.release?.date,
+    film.release?.place,
   ]
     .filter(Boolean)
     .join(', ')

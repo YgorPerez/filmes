@@ -29,6 +29,7 @@ import {
   seasonFor,
   chooseEpisode,
   caughtUpLabel,
+  withSeason,
   type ShowProgressView,
 } from './title-page'
 import { seasonPlace, seasonRows, type EpisodeRow } from './title-rows'
@@ -59,8 +60,11 @@ export function ShowEpisodes({
   viewerProgress,
   layout,
   open,
+  newSeason,
 }: {
   lookupCode?: string
+  /** The season its card stood for (#4087). */
+  newSeason?: number
   chooser: Pick<Profile, 'person' | 'name'>
   viewerProgress?: ShowProgressView
   /** The page around it: its top, with the series' play action (`play`) and
@@ -104,9 +108,10 @@ export function ShowEpisodes({
     pairedClient,
   )
   const { progress } = history
-  const [seasons, setSeasons] = useState<Season[] | null>()
+  const [known, setSeasons] = useState<Season[] | null>()
+  const seasons = known && withSeason(known, newSeason)
   const [current, setCurrent] = useState<number | undefined>(() =>
-    lookupCode ? Number(/^T(\d+)E/.exec(lookupCode)?.[1]) : undefined,
+    lookupCode ? Number(/^T(\d+)E/.exec(lookupCode)?.[1]) : newSeason,
   )
   const [savedAt, setSavedAt] = useState<string>()
   const person = initialAttendees[0]
@@ -141,7 +146,7 @@ export function ShowEpisodes({
   )
   useEffect(() => {
     let active = true
-    if (seasons !== undefined) return
+    if (known !== undefined) return
     const asked = client.seasons(person, show)
     const leave = listRead(asked)
     void asked.then(
@@ -156,12 +161,15 @@ export function ShowEpisodes({
       active = false
       leave()
     }
-  }, [person, show, seasons])
+  }, [person, show, known])
   const selectedSeason = seasonFor(seasons ?? [], current, {
     interrupted,
     next: viewer?.next,
   })
-  const seasonNumber = selectedSeason?.number
+  // An empty one has no details to ask for.
+  const seasonNumber = selectedSeason?.episodes.length
+    ? selectedSeason.number
+    : undefined
   const { target, ...places } = seasonPlace(selectedSeason?.episodes ?? [], {
     lookupCode,
     interrupted,
@@ -260,6 +268,7 @@ export function ShowEpisodes({
     target,
     counts: episodeCounts(seasons, new Set(progress?.watched)),
     markOf: history.markOf,
+    empty: chosen.episodes.length ? undefined : chosen.number,
   })
   const landing = focus.episode
     ? target?.episode
@@ -403,7 +412,10 @@ export function ShowEpisodes({
           more={more}
           progress={said}
           controls={
-            <SeasonSelector {...selector} download={download(chosen)} />
+            <SeasonSelector
+              {...selector}
+              download={chosen.episodes.length > 0 && download(chosen)}
+            />
           }
           play={(item) => play(item, attendees)}
           onward={(to) => {

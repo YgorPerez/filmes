@@ -8,13 +8,15 @@ import {
   makeEngine,
   personCreate,
   personRate,
+  refreshReleases,
+  releases,
   setupGuide,
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import * as engines from './engine'
 import { pairedDevice, tvCasa, withRecordings } from '../../test/finder'
-import { appHomeShelves, appShelfPage } from './sessions'
+import { appHomeShelves, appShelfPage, type ShelfView } from './sessions'
 import { logEngineError } from './engine'
 import { appVisitorHome } from './operations'
 import { visitorHome, visitorHomeReader } from './visitor-home'
@@ -31,6 +33,12 @@ function useFixtureEngine(today?: string) {
     FILMES_GRAVACOES: RECORDINGS,
   })
   onTestFinished(engine.dispose)
+  return afterDailyRead(engine)
+}
+
+/** No page waits for the shows: the daily read brings them. */
+async function afterDailyRead(engine: Engine) {
+  expect((await engine.run(refreshReleases)).exitCode).toBe(0)
   return engine
 }
 
@@ -41,7 +49,7 @@ test.each([
   'Nos cinemas includes the film added on its Brazilian release date %s',
   async (today, id) => {
     const { shelves } = await visitorHome(
-      useFixtureEngine(today),
+      await useFixtureEngine(today),
       logEngineError,
     )
     const cinema = shelves.find((row) => row.key === 'cinema')
@@ -50,15 +58,27 @@ test.each([
 )
 
 test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste of anyone', async () => {
-  const engine = useFixtureEngine()
+  const engine = await useFixtureEngine()
   const { shelves } = await visitorHome(engine, logEngineError)
-  const [cinema, ...genres] = shelves
+  const [cinema, openings, ...genres] = shelves
   expect(cinema).toMatchObject({
     key: 'cinema',
     title: 'Nos cinemas',
     href: '/explorar?destaque=lancamentos&onde=cinema',
   })
   expect(cinema!.films.length).toBeGreaterThan(0)
+  for (const film of cinema!.films) expect(film).not.toHaveProperty('kind')
+  // The shows that open (#4087), apart from the films.
+  expect(openings).toMatchObject({
+    key: 'openings',
+    title: 'Estreias de séries',
+    href: '/explorar?destaque=lancamentos&tipo=serie',
+    films: [
+      { id: 'tt9408203', kind: 'show' },
+      { id: 'tt9408201', kind: 'show' },
+      { id: 'tt9050701', kind: 'show', newSeason: 4 },
+    ],
+  })
   expect(genres.map((row) => row.title)).toContain('Drama')
   expect(genres.map((row) => row.title)).toContain('Comédia')
   const drama = genres.find((row) => row.title === 'Drama')!
@@ -106,7 +126,7 @@ function withBackdrops(engine: Engine, art: readonly string[]): Engine {
 const artOf = (id: string) => `https://image.tmdb.org/t/p/w1280/${id}.jpg`
 
 test('a visitor’s Hoje opens on the first film in cinemas that has art', async () => {
-  const engine = useFixtureEngine()
+  const engine = await useFixtureEngine()
   const { shelves } = await visitorHome(engine, logEngineError)
   const [, second] = shelves[0]!.films
   const { hero } = await visitorHome(
@@ -122,7 +142,7 @@ test('a visitor’s Hoje opens on the first film in cinemas that has art', async
 })
 
 test('with no art in cinemas, it opens on a genre’s first film; with none at all, on no film', async () => {
-  const engine = useFixtureEngine()
+  const engine = await useFixtureEngine()
   const { shelves, hero } = await visitorHome(
     withBackdrops(engine, []),
     logEngineError,
@@ -139,7 +159,7 @@ test('with no art in cinemas, it opens on a genre’s first film; with none at a
 })
 
 test('art that TMDB holds leaves the page without it, and the next load has it', async () => {
-  const engine = useFixtureEngine()
+  const engine = await useFixtureEngine()
   const { shelves } = await visitorHome(engine, logEngineError)
   const lead = shelves[0]!.films[0]!
   const drawn = withBackdrops(engine, [lead.id])
@@ -176,7 +196,7 @@ test('art that TMDB holds leaves the page without it, and the next load has it',
 })
 
 test('a visitor’s Hoje the engine refused is left without its rows, and read again', async () => {
-  const engine = useFixtureEngine()
+  const engine = await useFixtureEngine()
   const refused = {
     exitCode: 1,
     output: { error: { code: 'x', message: 'x' } },
@@ -191,7 +211,7 @@ test('a visitor’s Hoje the engine refused is left without its rows, and read a
 })
 
 test('the app keeps a visitor’s Hoje, and a Dono still gets her own Prateleiras', async () => {
-  const engine = useFixtureEngine()
+  const engine = await useFixtureEngine()
   const run = vi.spyOn(engine, 'run')
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   const first = await appVisitorHome()
@@ -205,8 +225,32 @@ test('the app keeps a visitor’s Hoje, and a Dono still gets her own Prateleira
   expect(own.shelves[0]?.films.length).toBeGreaterThan(0)
 })
 
+test('a season of a show she follows is on her home and never on a visitor’s or another’s (#4087)', async () => {
+  const engine = await useFixtureEngine()
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const NORTE = 'tt9050703'
+  // Her Lançamentos asked TMDB about the shows she follows.
+  expect((await engine.run(releases({ viewer: 'vera' }))).exitCode).toBe(0)
+  const seasonsOf = (home: { shelves: readonly ShelfView[] }) =>
+    home.shelves
+      .find((row) => row.key === 'openings')
+      ?.films.map(({ id, newSeason }) => [id, newSeason])
+  for (let turn = 0; turn < 2; turn++) {
+    expect(seasonsOf(await appHomeShelves('vera'))).toContainEqual([NORTE, 2])
+    // The visitor's page is kept for everyone.
+    const visitors = JSON.stringify(await visitorHome(engine, logEngineError))
+    expect(visitors).not.toContain(NORTE)
+    expect(JSON.stringify(await appVisitorHome())).not.toContain(NORTE)
+    for (const other of ['bruno', 'iara'])
+      expect(seasonsOf(await appHomeShelves(other))).not.toContainEqual([
+        NORTE,
+        2,
+      ])
+  }
+})
+
 test('the home reads the shelves as their own Dono, and draws the ones with films in order', async () => {
-  const engine = useFixtureEngine()
+  const engine = await useFixtureEngine()
   const run = vi.spyOn(engine, 'run')
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   const { shelves } = await appHomeShelves('iara')
@@ -318,7 +362,7 @@ test('the same viewer can browse the home, full shelf and paired device at zero,
 })
 
 test('a duplicate release keeps its own extras and the first prediction', async () => {
-  const engine = useFixtureEngine()
+  const engine = await useFixtureEngine()
   const predicted = { value: 8, confidence: 0.7 }
   const rows = [undefined, predicted, { value: 5, confidence: 0.1 }].map(
     (prediction, index) => ({

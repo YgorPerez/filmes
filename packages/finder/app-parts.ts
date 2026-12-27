@@ -13,6 +13,7 @@ const PARTS = {
     'library',
     'marks',
     'open',
+    'openPlace',
     'place',
     'playback',
     'setScreen',
