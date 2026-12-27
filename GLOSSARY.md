@@ -983,7 +983,17 @@ _Evitar_: origem
 Um export de uma Pessoa (o ZIP do Letterboxd ou do Trakt, o CSV de avaliações ou da Watchlist do IMDb, o backup do Simkl, o do TV Time, o histórico de visualização da Netflix, um CSV de qualquer lugar com as colunas que ela mapeou, o RSS público do Letterboxd dela ou a foto do Trakt dela lida pela API) guardado no repo de dados e registrado no arquivo dela. Do backup do TV Time (o export GDPR ou o do TV Time Liberator) fica só a parte dos filmes: as linhas de filme, com as colunas que o import lê, nunca as credenciais da conta, as séries nem o `user_id`. É a Fonte das Notas, dos Já vistos e da Watchlist que traz; tirar o Import tira os Fatos que só ele trazia. O RSS só entra com o sim da Pessoa.
 _Evitar_: upload; "sincronização" para o Import de um arquivo (o termo vale só para a Leitura do Trakt)
 
-**Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`]:
+**Serviço conectado** [connected service, `LiveService`; o nome dele, `ServiceId`: `trakt`, `simkl`, `anilist`, `myanimelist`, `kitsu`]:
+Um site de fora em que a Pessoa tem a lista dela e que o Finder lê e grava na conta dela, com o sim dela. No MyAnimeList ele só grava: a lista de lá entra pelo arquivo. O Dono desliga um pelo nome em `FILMES_CONNECTIONS_OFF`: desligado, ele não tem tela, leitura nem envio, e quem estava conectado continua assim para quando voltar.
+_Evitar_: Conexão sozinha (em Meu gosto, são os aparelhos e conectores que entram no Finder), integração, provedor
+
+**Mudança de um Serviço conectado** [service change, `ServiceChange`]:
+Uma coisa que mudou na lista de uma Pessoa, de um Serviço conectado para o Finder ou de volta: viu, deu Nota, pôs num estado (quer ver, vendo, Pausado, Larguei, terminou), ou tirou uma delas, com a data de quando foi.
+
+**Registro da sincronização** [sync record, `SyncRecord`; a linha, `service_syncs`]:
+O que a última sincronização de um Serviço conectado deixou de cada Pessoa: de onde a próxima leitura começa, quando deu certo e o código da falha desde então. Acaba com a conexão.
+
+**Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`, e o dos outros Serviços conectados, `service_grants`]:
 A autorização que uma Pessoa dá ao Finder para ler e gravar na conta dela do Trakt: ela entra em `/trakt` com o e-mail do arquivo dela, marca o consentimento e conecta pelo Trakt. O registro só existe com o consentimento e fica no banco de login da VPS (`auth.sqlite`), com os tokens cifrados, fora do repo de dados. Desconectar apaga o registro e revoga o token no Trakt; um token que o Trakt recusa também apaga o registro, e ela precisa conectar de novo. O motor recebe do app só o acesso de cada Pessoa [Trakt access, `TraktAccess`]: o token, nada sem conexão, ou "recusado" [`TRAKT_REVOKED`].
 _Evitar_: login do Trakt, integração
 

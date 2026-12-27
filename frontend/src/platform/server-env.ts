@@ -240,7 +240,10 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
   GOOGLE_CLIENT_ID: optional(env.GOOGLE_CLIENT_ID),
   GOOGLE_CLIENT_SECRET: optional(env.GOOGLE_CLIENT_SECRET),
   FILMES_TRAKT_CLIENT_ID: optional(env.FILMES_TRAKT_CLIENT_ID),
-  /** A base64-encoded 32-byte AES key, kept in the VPS app environment. */
+  /** The connected services the Dono turned off (#4193), by name: `simkl,kitsu`. */
+  FILMES_CONNECTIONS_OFF: optional(env.FILMES_CONNECTIONS_OFF),
+  /** A base64-encoded 32-byte AES key, kept in the VPS app environment. It
+   * seals the tokens of every connected service. */
   FILMES_TRAKT_TOKEN_KEY: optional(env.FILMES_TRAKT_TOKEN_KEY),
   /** The VAPID private key for web push (ADR 0011): a base64 PKCS#8 P-256
    * key that `prepare-vps.sh` generates once. Without it, push stays off. */
@@ -418,7 +421,7 @@ function withHeader(
 // link signing key (#180). Losing the database forces a new login and invalidates links already shared (ADR 0005).
 // Append migrations here and never edit an applied one. Both images open the same file during a deploy, so changes
 // must be additive.
-const migrations: readonly string[] = [
+export const AUTH_MIGRATIONS: readonly string[] = [
   // `email` and not the Pessoa: the Dono gate runs again on every request
   // (`auth.ts`), so a Pessoa who stops being Dono is out at once.
   `CREATE TABLE web_sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL,
@@ -534,6 +537,32 @@ const migrations: readonly string[] = [
     membership TEXT NOT NULL, film TEXT NOT NULL,
     expires_at INTEGER NOT NULL, ends_at INTEGER) STRICT;
   CREATE INDEX cast_grants_session ON cast_grants (session_hash);`,
+  // The connected services after Trakt (#4193, `connected-service.ts`), one
+  // row per service and Pessoa. Trakt's own stay where they are, for the
+  // image of before, and the default says which service they are of.
+  // `service_syncs` is what the last sync of any of them left, and it goes
+  // with its grant: gone, or made again (only that sets `identity_hash`; a
+  // renewal does not). Triggers, so it is so for the image of before too.
+  `ALTER TABLE trakt_grants ADD COLUMN service TEXT NOT NULL DEFAULT 'trakt';
+  ALTER TABLE trakt_attempts ADD COLUMN service TEXT NOT NULL DEFAULT 'trakt';
+  CREATE TABLE service_grants (service TEXT NOT NULL, person TEXT NOT NULL,
+    identity_hash TEXT NOT NULL, tokens BLOB NOT NULL, expires_at INTEGER NOT NULL,
+    refresh_until INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (service, person)) STRICT;
+  CREATE TABLE service_attempts (service TEXT NOT NULL, person TEXT NOT NULL,
+    state_hash TEXT NOT NULL,
+    session_hash TEXT NOT NULL REFERENCES web_sessions(token_hash) ON DELETE CASCADE,
+    verifier TEXT NOT NULL, expires_at INTEGER NOT NULL,
+    claimed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (service, person)) STRICT;
+  CREATE TABLE service_syncs (service TEXT NOT NULL, person TEXT NOT NULL,
+    cursor TEXT, synced_at INTEGER, failure TEXT, PRIMARY KEY (service, person)) STRICT;
+  CREATE TRIGGER trakt_grant_gone AFTER DELETE ON trakt_grants BEGIN
+    DELETE FROM service_syncs WHERE service = OLD.service AND person = OLD.person; END;
+  CREATE TRIGGER trakt_grant_again AFTER UPDATE OF identity_hash ON trakt_grants BEGIN
+    DELETE FROM service_syncs WHERE service = OLD.service AND person = OLD.person; END;
+  CREATE TRIGGER service_grant_gone AFTER DELETE ON service_grants BEGIN
+    DELETE FROM service_syncs WHERE service = OLD.service AND person = OLD.person; END;
+  CREATE TRIGGER service_grant_again AFTER UPDATE OF identity_hash ON service_grants BEGIN
+    DELETE FROM service_syncs WHERE service = OLD.service AND person = OLD.person; END;`,
 ]
 
 /** When a login ends, in SQL. A bare `web_sessions.expires_at` is 0 while the
@@ -544,7 +573,10 @@ export const LOGIN_ENDS =
 export const tokenHash = (token: string) =>
   createHash('sha256').update(token).digest('base64url')
 
-function migrateAuth(path: string, changes: readonly string[] = migrations) {
+function migrateAuth(
+  path: string,
+  changes: readonly string[] = AUTH_MIGRATIONS,
+) {
   const db = new DatabaseSync(path)
   try {
     observer?.opened('auth', db)

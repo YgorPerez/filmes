@@ -789,9 +789,10 @@ function ImdbExport({ slug }: { slug: string }) {
 }
 
 /** What Levar daqui reads of her import page: her name, whether she is the
- * Dono looking, her Listas and whether her Trakt is connected. */
+ * Dono looking, her Listas and whether her Trakt is connected or
+ * turned off for all (#4193). */
 type ExportView = Pick<PersonImportsView, 'name' | 'own' | 'lists'> & {
-  traktLink?: { connected: boolean }
+  traktLink?: { connected: boolean; off?: true }
 }
 
 /** Levar daqui (#1421): her Notas and Já vistos for other apps, apart
@@ -828,7 +829,7 @@ export function PersonExportScreen({
             </Notice>
           )}
           <LetterboxdExport slug={slug} lists={own ? (page.lists ?? []) : []} />
-          {own && (
+          {own && !page.traktLink?.off && (
             <TraktSend
               slug={slug}
               connected={page.traktLink?.connected === true}
@@ -872,6 +873,8 @@ export type TraktLinkView = {
   available: boolean
   /** She connected her own account at `/trakt`. */
   connected: boolean
+  /** The Dono turned Trakt off (#4193): only the ZIP comes in. */
+  off?: true
   /** The public username her last read used, `@nome`, if any. */
   user: string | null
 }

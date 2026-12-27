@@ -8,6 +8,7 @@
     "./sqlite-pool": "./src/sqlite/pool.ts",
     "./failure-words": "./src/failures/words.ts",
     "./failure-fields": "./src/failures/fields.ts",
+    "./service-ids": "./src/sources/service-ids.ts",
     "./schema-version": "./src/rebuild/schema-version.ts",
     "./billboard-text": "./src/billboard/text.ts",
     "./reading-limits": "./src/reading/limits.ts",
