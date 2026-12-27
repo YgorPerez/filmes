@@ -430,6 +430,12 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await expect(video).toHaveAttribute('src', /#source-1$/)
     await source.press('Enter')
     const at = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    const stillPaused = async () => {
+      await expect(video).toHaveJSProperty('paused', true)
+      expect(
+        await video.evaluate((v: HTMLVideoElement) => v.currentTime),
+      ).toBeCloseTo(at, 1)
+    }
     await second.press('Enter')
     await expect(cancel).toBeVisible()
     await tv.clock.runFor(10_000)
@@ -437,10 +443,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await expect(page.getByText('Tocando na Fonte 2.')).toBeVisible()
     await expect(video).toHaveAttribute('src', /#source-2$/)
     await preview()
-    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
-    expect(
-      await video.evaluate((v: HTMLVideoElement) => v.currentTime),
-    ).toBeCloseTo(at, 1)
+    await stillPaused()
     await page.setViewportSize({ width: 390, height: 844 })
     await source.tap()
     await expect(second).toHaveAttribute('aria-pressed', 'true')
@@ -467,10 +470,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
     await expect(video).toHaveAttribute('src', /#source-1$/)
     await preview()
-    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
-    expect(
-      await video.evaluate((v: HTMLVideoElement) => v.currentTime),
-    ).toBeCloseTo(at, 1)
+    await stillPaused()
     await page.setViewportSize({ width: 390, height: 844 })
     const quality = page.getByRole('button', { name: 'Qualidade', exact: true })
     await quality.tap()
@@ -483,6 +483,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await expect(video).toHaveAttribute('src', /#source-3$/)
     await expect(video).toHaveJSProperty('videoHeight', 48)
     await expect(page.getByText('Tocando em 48p.')).toBeVisible()
+    await stillPaused()
     await page.setViewportSize({ width: 1280, height: 800 })
     await quality.press('Enter')
     await expect(
@@ -492,6 +493,8 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await expect(video).toHaveAttribute('src', /#source-1$/)
     await expect(tv.getByText('Pausado')).toBeVisible()
     await expect(video).toHaveJSProperty('videoHeight', 96)
+    await expect(page.getByText('Tocando em 96p.')).toBeVisible()
+    await stillPaused()
     // From now on the server knows the point.
     await expect(page).toHaveURL('/transmitir?titulo=tt9000101')
 
