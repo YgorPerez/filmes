@@ -200,12 +200,13 @@ const fromSource = (
   name: string,
   source: string,
   date: string,
+  sourceId = id,
 ): AnimeFact => ({
   id,
   name,
   source,
   date,
-  factId: factId('anime', title, role, id, source, date),
+  factId: factId('anime', title, role, sourceId, source, date),
 })
 
 const audiences = new Map([
@@ -277,9 +278,9 @@ const completeFacts = Effect.fnUntraced(function* (
   const base = supplement(title, yield* localFacts(title), own, day)
   const { studios, roles, people } = yield* animeCredits(title, name, own)
   const all = new Map(base.studios.map((studio) => [studio.id, studio]))
-  for (const { id, name, date } of studios)
+  for (const { id, name, date, sourceId } of studios)
     if (!all.has(id))
-      all.set(id, fromSource(title, 'studio', id, name, 'TMDB', date))
+      all.set(id, fromSource(title, 'studio', id, name, 'TMDB', date, sourceId))
   const voices: AnimeFacts['voices'][number][] = []
   for (const [id, person] of people) {
     const parts = roles.filter((role) => role.id === id)
@@ -295,10 +296,19 @@ const completeFacts = Effect.fnUntraced(function* (
           part.character,
           part.source,
           part.date,
+          part.sourceId,
         ),
       )
     voices.push({
-      ...fromSource(title, 'voice', id, person.name, first.source, first.date),
+      ...fromSource(
+        title,
+        'voice',
+        id,
+        person.name,
+        first.source,
+        first.date,
+        first.sourceId,
+      ),
       characters: [...new Set(credits.map((credit) => credit.name))],
       credits,
     })

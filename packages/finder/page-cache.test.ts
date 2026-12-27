@@ -7,6 +7,7 @@ import {
   authorizedPages as authorized,
   offlineNote,
   pageOf,
+  pageKey,
   savedPages as cache,
   type PageStore,
   type SavedPage,
@@ -908,4 +909,15 @@ void test('a group never inherits one viewer’s cached details or keeps a revea
   assert.equal(await read(group), '')
   assert.equal(await read(group, id), 'Inverno')
   assert.equal(await read(group), '')
+})
+
+await test('shared title pages always recheck current spoiler preferences', () => {
+  assert.equal(
+    pageKey('titulo', {
+      person: 'ana',
+      film: 'tt3',
+      attendees: ['ana', 'teo'],
+    }),
+    undefined,
+  )
 })

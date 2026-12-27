@@ -12,7 +12,11 @@ import {
   type TitleKindMark,
 } from './title-kind.ts'
 import type { PlaybackProfile } from '../people/audio-profile.ts'
-import { aniListOf, type AniListMedia } from '../sources/AniList.ts'
+import {
+  aniListOf,
+  type AniListTag,
+  type AniListMedia,
+} from '../sources/AniList.ts'
 import { Effect } from 'effect'
 import {
   type EngineError,
@@ -20,7 +24,7 @@ import {
   engineError,
   type Weights,
 } from '../runtime/EngineError.ts'
-import { Run, cachedRead } from '../runtime/Run.ts'
+import { Owner, Run, cachedRead } from '../runtime/Run.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import {
   Tmdb,
@@ -48,7 +52,7 @@ import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
 import { cardsWithPosters, titleCard } from './same-work.ts'
-import { titleSpan, type TitleSpan } from './search.ts'
+import { searchCatalog, titleSpan, type TitleSpan } from './search.ts'
 import {
   filmTitles,
   titleColumnsSql,
@@ -102,7 +106,10 @@ import {
 import type { Round } from '../recommendation/preferences.ts'
 import { predictRatings } from '../recommendation/similarity.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { criticsLines } from '../recommendation/attributions.ts'
+import {
+  criticsLines,
+  type Attribution,
+} from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 import { reasonsOf, type Reason } from '../evidence/reasons.ts'
@@ -586,6 +593,7 @@ const titleKindPart = (
 // for this one film, through the same cache as a Recomendação's top 50.
 
 export interface FilmPageRequest {
+  readonly attendees?: readonly string[]
   /** The film's Catálogo id (tt...). */
   readonly id: string
   /** The logged-in Pessoa's slug; without it, the page has no `viewer`. */
@@ -1233,7 +1241,10 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     const { details, sheet: movie } = entry!
     const { weights, animeThemes } = yield* Environment
     const critics = yield* criticsLines(page.id, weights.critics.weight)
-    const themes = page.anime && animeThemes ? yield* animeThemesOf(page) : {}
+    const themes =
+      page.anime && animeThemes
+        ? yield* animeThemesOf(page, request.attendees)
+        : {}
     return {
       ...page,
       ...themes,
@@ -1313,7 +1324,11 @@ const catalogPage = (
             : yield* viewerOf(db, round, request.viewer, film.id)
         const visible =
           film.kind === 'show' && viewer
-            ? yield* episodeVisibility(db, [film.id], viewer)
+            ? yield* episodeVisibility(
+                db,
+                [film.id],
+                request.attendees ? { attendees: request.attendees } : viewer,
+              )
             : undefined
         return {
           id: film.id,
@@ -1365,7 +1380,15 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
   cachedRead(
     'filmPage',
     request,
-    { perViewer: true, scope: { viewer: true, social: true, sessions: true } },
+    {
+      perViewer: true,
+      scope: {
+        viewer: true,
+        social: true,
+        sessions: true,
+        people: request.attendees,
+      },
+    },
     computeFilmPage(request),
   ).pipe(
     // The queue may have filled since this page went into the results cache.
@@ -1385,6 +1408,109 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
         }),
     ),
   )
+
+export const watchOrder = Effect.fnUntraced(function* (id: string) {
+  const viewer = yield* Owner
+  const page = yield* filmPage({ id, viewer: viewer ?? undefined })
+  return { watchOrder: page.watchOrder ?? [] }
+})
+
+/** A warning from any part covers the whole tag, even after a reveal. */
+export function animeTagsOf(entries: readonly AniListMedia[]) {
+  const tags = new Map<string, AniListTag>()
+  for (const entry of entries) {
+    for (const tag of entry.tags) {
+      const previous = tags.get(tag.tag)
+      tags.set(
+        tag.tag,
+        previous
+          ? {
+              ...tag,
+              rank: Math.max(tag.rank, previous.rank),
+              spoiler: previous.spoiler || tag.spoiler,
+            }
+          : tag,
+      )
+    }
+  }
+  return [...tags.values()]
+}
+
+/** The ClassInd badge in words: "Livre", "14 anos". */
+const ageRatingText = (rating: FilmDetails['ageRating']) =>
+  rating === null ? null : rating === 'L' ? 'Livre' : `${rating} anos`
+
+const names = (list: ReadonlyArray<{ readonly name: string }>) =>
+  list.map((e) => e.name).join(', ')
+
+/** "Brasil, 2002 · 2h10 · 16 anos · Direção: ... · Elenco: ...", each
+ * part only when the Ficha has it. */
+const summary = (
+  details: Omit<FilmDetails, 'attributions'>,
+  year: number | null,
+): string => {
+  const origin = [names(details.countries), year === null ? '' : `${year}`]
+    .filter(Boolean)
+    .join(', ')
+  const { director } = details.crew
+  return [
+    origin,
+    details.runtime,
+    ageRatingText(details.ageRating),
+    director.length > 0 && `Direção: ${names(director)}`,
+    details.cast.length > 0 && `Elenco: ${names(details.cast.slice(0, 3))}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** Each source's notice once, from every Ficha that used it. */
+const attributionsOf = (fichas: ReadonlyArray<FilmDetails>) => {
+  const bySource = new Map<string, Attribution>()
+  for (const ficha of fichas)
+    for (const notice of ficha.attributions) bySource.set(notice.source, notice)
+  return [...bySource.values()]
+}
+
+/** The Catálogo's title and year of a film the Ficha already found. */
+const titleOf = (film: string) =>
+  Effect.map(
+    searchCatalog({ query: film, kinds: ['film'], limit: 1 }),
+    ({ films: [found] }) => ({
+      title: found?.title ?? null,
+      year: found?.year ?? null,
+    }),
+  )
+
+export const filmDetailsWithFacts = Effect.fnUntraced(function* (
+  films: readonly string[],
+  spoilers = false,
+) {
+  const fichas = yield* filmDetails({ films })
+  const withText = yield* Effect.forEach(fichas, (ficha) =>
+    Effect.gen(function* () {
+      const { title, year } = yield* titleOf(ficha.id)
+      const facts = yield* animeFacts(ficha.id)
+      const tags = facts ? animeTagsOf(yield* aniListOf(ficha.id)) : []
+      const { attributions: _, ...details } = ficha
+      const hidden = new Set(
+        tags.filter((t) => t.spoiler && !spoilers).map((t) => t.tag),
+      )
+      return {
+        ...details,
+        title,
+        year,
+        ...(facts && { animeFacts: facts }),
+        ...(tags.length && {
+          tags: details.tags.filter((t) => !hidden.has(t.tag)),
+          animeTags: tags.filter((t) => !hidden.has(t.tag)),
+        }),
+        text: summary(details, year),
+      }
+    }),
+  )
+  return { films: withText, attributions: attributionsOf(fichas) }
+})
 
 // The name page (#474): the films in the Catálogo of anyone a title's page names, one list per role, newest first.
 // Wikidata's roles and TMDB's credits together (#3819, ADR 0022): someone only TMDB knows has her page too, by TMDB's

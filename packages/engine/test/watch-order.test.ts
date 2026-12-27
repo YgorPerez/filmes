@@ -1,7 +1,7 @@
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { RECORDED } from './sources/support.ts'
+import { RECORDED, recordingsCopy } from './sources/support.ts'
 import { expect, test } from 'vite-plus/test'
 import { filmPage, recordSeenBatch, updateAnimeMap } from '../src/index.ts'
 import { useFixture } from './fixture.ts'
@@ -108,3 +108,54 @@ test('separate timelines stay separate when read from their films and OVAs', asy
     expect(page.watchOrder?.map((step) => step.id)).toEqual(ids)
   }
 })
+
+test.each([false, true])(
+  'every page follows mapped prequels and sequels past its neighbors (cycle: %s)',
+  async (cycle) => {
+    const fixture = useFixture()
+    const dir = recordingsCopy(fixture)
+    const vars = {
+      ...RECORDED,
+      FILMES_GRAVACOES: dir,
+      FILMES_SIMKL_CLIENT_ID: 'fixture',
+    }
+    const ids = ['tt9000103', 'tt9000102', 'tt9000101']
+    makeAnime(fixture, ...ids)
+    ids.forEach((title, i) => {
+      const id = 80001 + i
+      appendFileSync(
+        join(fixture.config, 'anime_ids.toml'),
+        `
+[[entries]]
+site = "simkl"
+id = ${id}
+title = "${title}"
+`,
+      )
+      writeFileSync(
+        join(dir, 'anime', 'simkl-' + id + '.json'),
+        JSON.stringify({
+          ids: { simkl: id },
+          relations: [
+            ...(i
+              ? [{ relation_type: 'prequel', ids: { simkl: id - 1 } }]
+              : []),
+            ...(i < 2
+              ? [{ relation_type: 'sequel', ids: { simkl: id + 1 } }]
+              : []),
+            ...(cycle && i === 2
+              ? [{ relation_type: 'sequel', ids: { simkl: 80001 } }]
+              : []),
+          ],
+        }),
+      )
+    })
+    await fixture.ok(updateAnimeMap, vars)
+    for (const id of ids) {
+      const { watchOrder } = await fixture.ok(filmPage({ id }), vars)
+      expect(watchOrder?.map((step) => step.id)).toEqual(
+        cycle ? [ids[2], ids[0], ids[1]] : ids,
+      )
+    }
+  },
+)

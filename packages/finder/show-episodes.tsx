@@ -91,7 +91,8 @@ type ShowProps = {
   ) =>
     | ((episode: Episode, ...sheet: Parameters<EpisodeExtras>) => ReactNode)
     | undefined
-  initialAttendees: string[]
+  attendees: string[]
+  setAttendees: (people: string[]) => void
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
   /** Assistir na TV (#3037), on the phone. */
@@ -100,17 +101,8 @@ type ShowProps = {
 }
 
 export function ShowEpisodes(props: ShowProps) {
-  const [tvAttendees, setAttendees] = useState(props.initialAttendees)
-  const attendees = device.television ? tvAttendees : props.initialAttendees
   // A change of audience discards all previous previews and in-flight reveals.
-  return (
-    <GroupEpisodes
-      key={JSON.stringify(attendees)}
-      {...props}
-      attendees={attendees}
-      setAttendees={setAttendees}
-    />
-  )
+  return <GroupEpisodes key={JSON.stringify(props.attendees)} {...props} />
 }
 
 function GroupEpisodes({
@@ -131,10 +123,7 @@ function GroupEpisodes({
   viewerProgress,
   layout,
   open,
-}: ShowProps & {
-  attendees: string[]
-  setAttendees: (people: string[]) => void
-}) {
+}: ShowProps) {
   const [pairedClient] = useState(() =>
     personalClient(async (_, input) =>
       network('acao', {

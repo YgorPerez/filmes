@@ -327,7 +327,10 @@ const tagSearch = async (
   run: Engine['run'],
   query: string,
 ): Promise<TagAnswer> => {
-  const answer = answerOf(query, await run(searchTags({ query, limit: 8 })))
+  const answer = answerOf(
+    query,
+    await run(searchTags({ recommendation: true, query, limit: 8 })),
+  )
   return 'found' in answer ? { query, found: answer.found.tags } : answer
 }
 

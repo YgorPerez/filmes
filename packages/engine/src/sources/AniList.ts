@@ -181,7 +181,7 @@ export const aniListOf = Effect.fnUntraced(
         continue
       }
       const parsed = Schema.decodeUnknownOption(Media)(answer.body)
-      if (Option.isNone(parsed)) {
+      if (Option.isNone(parsed) || parsed.value.id !== id) {
         yield* Effect.logWarning('AniList: invalid cache entry')
         continue
       }
@@ -214,13 +214,38 @@ export const aniListOf = Effect.fnUntraced(
   ),
 )
 
+const namesByEntry = (entries: Iterable<readonly [string, unknown]>) => {
+  const names = new Map<number, string[]>()
+  let invalid = false
+  for (const [key, body] of entries) {
+    const answer = Schema.decodeUnknownOption(Media)(body)
+    if (Option.isSome(answer) && answer.value.id === Number(key))
+      names.set(
+        Number(key),
+        answer.value.tags.map((tag) => tag.name),
+      )
+    else invalid = true
+  }
+  return { names, invalid }
+}
+
+const cachedNames = Effect.gen(function* () {
+  const { names, invalid } = yield* (yield* SourceCache).index(
+    profile.folder,
+    (yield* Run).today,
+    namesByEntry,
+  )
+  if (invalid) yield* Effect.logWarning('AniList: invalid cache entry')
+  return names
+})
+
 /** Only names with Brazilian labels can join the searchable vocabulary. */
 export const aniListTags = Effect.gen(function* () {
   if (!(yield* AniList).enabled) return []
-  const names = yield* (yield* SourceCache).aniListNames((yield* Run).today)
-  if (!names.length) return []
+  const names = new Set([...(yield* cachedNames).values()].flat())
+  if (!names.size) return []
   const labelOf = keywordLabeller(yield* tagLabels)
-  return names.flatMap((name) => {
+  return [...names].flatMap((name) => {
     const label = labelOf(name)
     return label ? [{ name: name.toLowerCase(), label }] : []
   })
@@ -230,27 +255,10 @@ export const aniListTags = Effect.gen(function* () {
   ),
 )
 
-const namesByEntry = (entries: Iterable<readonly [string, unknown]>) => {
-  const names = new Map<number, string[]>()
-  for (const [key, body] of entries) {
-    const answer = Schema.decodeUnknownOption(Media)(body)
-    if (Option.isSome(answer))
-      names.set(
-        Number(key),
-        answer.value.tags.map((tag) => tag.name),
-      )
-  }
-  return names
-}
-
 /** Invert fresh answers only. Browsing cannot enqueue an entry. */
 export const cachedAnimeTags = Effect.gen(function* () {
   if (!(yield* AniList).enabled) return []
-  const cache = yield* (yield* SourceCache).index(
-    profile.folder,
-    (yield* Run).today,
-    namesByEntry,
-  )
+  const cache = yield* cachedNames
   if (!cache.size) return []
   const titles = yield* animeTitlesOf('anilist', [...cache.keys()])
   const labelOf = keywordLabeller(yield* tagLabels)

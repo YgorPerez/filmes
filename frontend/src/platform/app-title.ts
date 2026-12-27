@@ -18,6 +18,7 @@ import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { noticeOf, runFilmAction } from './film-action'
 import { fullCrewView } from './full-crew'
+import { strings } from './is-object'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { titlesElsewhere } from './other-titles'
 import { videosBesides } from './other-videos'
@@ -41,18 +42,29 @@ import { makeUnseenSends } from './unsee'
 // in the page or among its related films. Server only.
 
 /** A request of the app for one profile and one title. */
-type Asked = { readonly person: string; readonly film: string }
+type Asked = {
+  readonly attendees?: readonly string[]
+  readonly person: string
+  readonly film: string
+}
 
 const FILM = /^tt\d+$/
 
 /** The profile and the title of `body`, or null when it holds neither. */
 export function askedOf(body: Record<string, unknown>): Asked | null {
-  const { person, film } = body
-  return typeof person === 'string' &&
-    typeof film === 'string' &&
-    FILM.test(film)
-    ? { person, film }
-    : null
+  const { person, film, attendees } = body
+  if (
+    typeof person !== 'string' ||
+    typeof film !== 'string' ||
+    !FILM.test(film)
+  )
+    return null
+  if (
+    attendees !== undefined &&
+    (!strings(attendees) || !attendees.includes(person))
+  )
+    return null
+  return { person, film, attendees }
 }
 
 /** What `read` gives of the title through the TV's grant, or why the grant
@@ -60,7 +72,7 @@ export function askedOf(body: Record<string, unknown>): Asked | null {
 async function granted<T>(
   engine: Engine,
   token: string,
-  person: string,
+  person: string | readonly string[],
   read: (allowed: Allowed) => Promise<T>,
 ): Promise<T | Outcome<never>> {
   let refused: Outcome<never> | null = null
@@ -77,11 +89,11 @@ async function granted<T>(
 const pageFor = (
   engine: Engine,
   token: string,
-  { person, film }: Asked,
+  { person, film, attendees }: Asked,
   log: Log,
 ) =>
-  granted(engine, token, person, (allowed) =>
-    titlePage(engine, film, person, { log, allowed }),
+  granted(engine, token, attendees ?? person, (allowed) =>
+    titlePage(engine, film, person, { log, allowed, attendees }),
   )
 
 /** What `granted` read as the app hears it; `refused` says why the grant

@@ -228,7 +228,8 @@ function Title({
                   setScreen({ kind: 'friends', back: screen, route }),
               }
         }
-        key={JSON.stringify([chooser.person, film.id])}
+        key={JSON.stringify([chooser.person, film.id, ...attendees])}
+        attendees={attendees}
         revision={viewingRevision}
         name={chooser.name}
         listen={pages.listen}
@@ -258,7 +259,16 @@ function Title({
         similarList={similarList}
         explore={(filters, actor) => exploreFrom(screen, filters, actor)}
       >
-        {({ page, actions, more, draw, openTab, cutSynopsis }) => {
+        {({
+          page,
+          actions,
+          more,
+          draw,
+          openTab,
+          cutSynopsis,
+          audience,
+          setAudience,
+        }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.
           const wide = {
             ...filledFilm(film, page),
@@ -401,7 +411,8 @@ function Title({
                   episodes,
                 )
               }
-              initialAttendees={attendees}
+              attendees={audience}
+              setAttendees={setAudience}
               onTv={onTv}
               play={(episode, attendees) =>
                 view(film.id, episode, attendees, wide)

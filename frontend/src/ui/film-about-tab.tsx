@@ -136,7 +136,7 @@ export function FilmAboutTab({
         </div>
         <div className={COLUMN}>
           {full && around}
-          <FilmViewDetails anime={page} details={fichaOf(page)}>
+          <FilmViewDetails about={view?.about} details={fichaOf(page)}>
             {hasCrew(page.details) && <FullCrew film={page.id} />}
           </FilmViewDetails>
           {view?.about.foreignReleases && <FilmReleases film={page.id} />}

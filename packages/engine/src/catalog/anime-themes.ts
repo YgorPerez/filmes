@@ -1,6 +1,7 @@
 // AnimeThemes (#4219). Read only metadata for this title. A video's tags
 // identify the page on AnimeThemes. We never request a media URL.
 import { Effect, Result } from 'effect'
+import { Sqlite } from '../sqlite/Sqlite.ts'
 import { Run } from '../runtime/Run.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { field, jsonText, list } from '../sources/json.ts'
@@ -100,7 +101,6 @@ function alreadySeen(
   site: OutsideSite,
   page: Pick<FilmPage, 'viewer' | 'kind' | 'seasons'>,
 ) {
-  if (page.kind === 'film') return !!page.viewer?.seen
   const first = Number(/^\d+/.exec(episodes)?.[0])
   const range = site.ranges.find((r) => r.first <= first && first <= r.last)
   if (!range || range.from === null || range.to === null) return false
@@ -176,12 +176,33 @@ function themesOf(
 
 export const animeThemesOf = Effect.fnUntraced(function* (
   page: Pick<FilmPage, 'id' | 'viewer' | 'kind' | 'seasons'>,
+  attendees: readonly string[] = page.viewer ? [page.viewer.person] : [],
 ) {
   const entries = yield* outsideEntriesOf(page.id)
   if (!entries.length) return {}
-  const hide =
-    page.viewer &&
-    (yield* readPersonBySlug(page.viewer.person)).audioProfile?.hideSpoilers
+  let hide = false
+  for (const person of new Set(attendees)) {
+    if (!(yield* readPersonBySlug(person)).audioProfile?.hideSpoilers) continue
+    if (page.kind === 'show') {
+      // Episode visibility already reflects every protected viewer.
+      hide = true
+      break
+    }
+    const seen =
+      person === page.viewer?.person
+        ? page.viewer.seen
+        : yield* (yield* Sqlite).read((db) =>
+            db.get(
+              'SELECT 1 FROM ja_vistos WHERE pessoa = ? AND filme_id = ?',
+              person,
+              db.releases().shown(page.id),
+            ),
+          )
+    if (!seen) {
+      hide = true
+      break
+    }
+  }
   const sites = entries.flatMap((entry) => {
     const selected = ['mal', 'anilist', 'anidb']
       .map((site) => entry.sites.find((s) => s.site === site))
@@ -206,7 +227,9 @@ export const animeThemesOf = Effect.fnUntraced(function* (
         themes.push(
           ...themesOf(
             part,
-            (episodes) => !!hide && !alreadySeen(episodes, mapped, page),
+            (episodes) =>
+              hide &&
+              (page.kind === 'film' || !alreadySeen(episodes, mapped, page)),
           ),
         )
     }

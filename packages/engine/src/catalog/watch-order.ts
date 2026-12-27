@@ -50,12 +50,8 @@ const orders = [
   [main('tt1773185'), main('tt2457282'), side('tt9547400')],
 ]
 
-const roles = (relation: unknown): [Role, Role] | undefined => {
-  switch (
-    jsonText(field(relation, 'relation_type'))
-      .toLowerCase()
-      .replaceAll('_', ' ')
-  ) {
+const roles = (type: string): [Role, Role] | undefined => {
+  switch (type) {
     case 'sequel':
     case 'prequel':
       return ['main', 'main']
@@ -83,35 +79,73 @@ function link(id: number, ids: unknown) {
   )
 }
 
-const relationsOf = Effect.fnUntraced(function* (title: string) {
-  const parts: Part[] = []
-  if (!(yield* Environment).animeClients.simkl) return parts
-  const ids = yield* animeIdsOf(title, 'simkl')
-  for (const id of ids) {
-    const anime = yield* publicAnime('simkl', id)
-    const relations = list(field(anime, 'relations'))
-    for (const relation of relations) {
-      const pair = roles(relation)
-      const other = field(relation, 'ids')
-      const number = field(other, 'simkl')
-      if (!pair || typeof number !== 'number') continue
-      const [entry] = yield* resolveOutsideEntries([
-        { site: 'simkl', id: number },
-      ])
-      if (entry?.status !== 'resolved' || entry.title === title) continue
-      const [current, role] = pair
-      if (!parts.length)
-        parts.push({
-          id: title,
-          role: current,
-          simkl: link(id, field(anime, 'ids')),
-        })
-      else if (current !== 'main') parts[0]!.role = current
-      parts.push({ id: entry.title, role, simkl: link(number, other) })
+type Sequence = [before: string, after: string]
+
+// Follow just this story. Bound both live lookups (through the shared
+// Simkl gate) and the number of relations resolved on one page.
+const relationsOf = Effect.fnUntraced(function* (
+  start: string,
+  parts: Map<string, Part>,
+  sequence: Sequence[],
+) {
+  if (!(yield* Environment).animeClients.simkl) return
+  const remember = (id: string, role: Role, simkl: string) => {
+    const known = parts.get(id)
+    if (!known) parts.set(id, { id, role, simkl })
+    else {
+      if (role === 'recap' || known.role === 'main') known.role = role
+      if (simkl.length > known.simkl!.length) known.simkl = simkl
     }
   }
-  return parts
+  const queue = new Set([start])
+  const visited = new Set<number>()
+  for (const title of queue) {
+    for (const id of yield* animeIdsOf(title, 'simkl')) {
+      if (visited.has(id)) continue
+      if (visited.size >= 8) return
+      visited.add(id)
+      const anime = yield* publicAnime('simkl', id)
+      for (const relation of list(field(anime, 'relations')).slice(0, 32)) {
+        const type = jsonText(field(relation, 'relation_type'))
+          .toLowerCase()
+          .replaceAll('_', ' ')
+        const pair = roles(type)
+        const other = field(relation, 'ids')
+        const number = field(other, 'simkl')
+        if (!pair || typeof number !== 'number') continue
+        const [entry] = yield* resolveOutsideEntries([
+          { site: 'simkl', id: number },
+        ])
+        if (entry?.status !== 'resolved' || entry.title === title) continue
+        if (
+          orders.some((order) => order.some((part) => part.id === entry.title))
+        )
+          continue
+        queue.add(entry.title)
+        remember(title, pair[0], link(id, field(anime, 'ids')))
+        remember(entry.title, pair[1], link(number, other))
+        if (type === 'prequel') sequence.push([entry.title, title])
+        if (type === 'sequel') sequence.push([title, entry.title])
+      }
+    }
+  }
 })
+
+// Stable topological order. Release date breaks ties and contradictory cycles.
+function followSequence(steps: WatchStep[], sequence: Sequence[]) {
+  const remaining = new Set(steps.map((step) => step.id))
+  const ordered: WatchStep[] = []
+  while (remaining.size) {
+    const blocked = new Set(
+      sequence.filter(([id]) => remaining.has(id)).map(([, id]) => id),
+    )
+    const available = steps.filter(({ id }) => remaining.has(id))
+    const step = available.find(({ id }) => !blocked.has(id)) ?? available[0]!
+    remaining.delete(step.id)
+    ordered.push(step)
+  }
+  return ordered
+}
 
 export const watchOrderOf = Effect.fnUntraced(function* (
   page: Pick<FilmPage, 'id' | 'series' | 'viewer'>,
@@ -119,8 +153,17 @@ export const watchOrderOf = Effect.fnUntraced(function* (
   const override = orders.find((order) =>
     order.some(({ id }) => id === page.id),
   )
+  const sequence: Sequence[] = []
+  const related = new Map<string, Part>()
+  if (!override)
+    yield* relationsOf(page.id, related, sequence).pipe(
+      Effect.timeoutOrElse({
+        duration: '3 seconds',
+        orElse: () => Effect.logWarning('Simkl watch order', 'timed out'),
+      }),
+    )
   const parts = override ?? [
-    ...(yield* relationsOf(page.id)),
+    ...related.values(),
     ...page.series.flatMap(({ films }) => films.map(({ id }) => main(id))),
   ]
   if (parts.length < 2) return {}
@@ -140,7 +183,7 @@ export const watchOrderOf = Effect.fnUntraced(function* (
       JSON.stringify(parts.map(({ id }) => id)),
     ),
   )
-  const watchOrder: WatchStep[] = []
+  let watchOrder: WatchStep[] = []
   for (const row of rows) {
     const { kind, anime } = titleKindOf(row)
     const part = parts.find(({ id }) => id === row.id)
@@ -156,7 +199,7 @@ export const watchOrderOf = Effect.fnUntraced(function* (
   if (override) {
     const rank = (step: Part) => override.findIndex(({ id }) => id === step.id)
     watchOrder.sort((a, b) => rank(a) - rank(b))
-  }
+  } else if (sequence.length) watchOrder = followSequence(watchOrder, sequence)
   const next = watchOrder.find((step) => !step.seen && step.role === 'main')
   if (next) next.next = true
   return watchOrder.length > 1 ? { watchOrder } : {}
