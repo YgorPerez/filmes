@@ -66,6 +66,6 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - No primeiro envio de todos, cada filme conta como posto na lista naquele dia. O que já estreou, naquele dia também, nunca dá Aviso.
   - A pré-estreia (`premiere` do TMDB) não conta como estreia nos cinemas. Sem estreia ampla, vale a limitada, como na página do filme.
   - Só os filmes do ano ou dos dois anteriores, e só os de quem tem um navegador que aceita o tipo. Cada um é perguntado ao TMDB de três em três dias e no dia em que a data vence, até 100 filmes por dia, até os dois tipos passarem; sem data digital, até 180 dias depois da estreia nos cinemas.
-  - Um filme que o TMDB ainda não conhece é procurado de novo três dias depois. Um filme que ele recusa não segura os outros; três seguidos sem resposta são o TMDB fora do ar, e o resto espera o dia seguinte.
+  - Um filme que o TMDB ainda não conhece é procurado de novo três dias depois. Um filme que ele recusa não segura os outros; três seguidos sem resposta são o TMDB fora do ar, e o resto espera o dia seguinte. Entre os que nunca tiveram resposta, a vez começa em outro filme a cada dia.
   - O que vale é a lista, os aparelhos e o Chegou na hora de marcar, depois das respostas do TMDB. Um arquivo que não se lê cala só a Pessoa dele, com um aviso no log.
   - Ela o desliga sozinho em "Avisos neste aparelho", na Conta do site, no celular e no computador. O app do celular e o da TV não têm Avisos.

@@ -5,7 +5,9 @@ import {
   deleteMyAccount,
   dueNotifications,
   Fetch,
+  importMappedCsv,
   importImdb,
+  importSimkl,
   personSeen,
   sendDueNotifications,
   setHouseholdServices,
@@ -61,6 +63,8 @@ const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
   /** The films TMDB refuses, and those it does not know. */
   const refused = new Set<string>()
   const unknown = new Set<string>()
+  /** Those it gives no answer for, as when it is down. */
+  const down = new Set<string>()
   let meanwhile: (() => Promise<unknown>) | undefined
 
   const answer = (path: string): object => {
@@ -105,6 +109,8 @@ const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
       await act?.()
       if ([...refused].some((film) => pathname.includes(`/${numberOf(film)}/`)))
         return Response.json({}, { status: 422 })
+      if ([...down].some((film) => pathname.includes(`/${numberOf(film)}/`)))
+        return Response.json({}, { status: 401 })
     }
     return Response.json(answer(pathname), { status })
   }
@@ -143,6 +149,7 @@ const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
     onNetflix,
     refused,
     unknown,
+    down,
     on,
     /** What happens while TMDB answers about the next film. */
     whileAsking: (act: () => Promise<unknown>) => void (meanwhile = act),
@@ -521,12 +528,12 @@ test('a day asks TMDB about 100 films at most, those about to open first', async
   expect(s.asked).toEqual([])
   await s.run('2026-11-13')
   expect(s.asked).toHaveLength(100)
-  // 30 are to be asked again and one is due: it goes first.
+  // 30 are to be asked again, and one more is due: it goes first.
   expect(await s.run('2026-11-14')).toEqual([
     `iara: Filme ${last} estreia hoje nos cinemas`,
   ])
   expect(s.asked[0]).toContain('9400129')
-  expect(s.asked).toHaveLength(30)
+  expect(s.asked).toHaveLength(31)
 })
 
 test('whoever deletes her Conta while TMDB answers leaves no file behind', async () => {
@@ -613,12 +620,12 @@ test('a file that cannot be read silences its Pessoa alone, and is logged', asyn
 test('a film TMDB refuses does not hold back the others', async () => {
   const s = await started(useFixture(), 'iara')
   for (const film of [LINHA, SAL]) {
-    s.opens(film, [CINEMA, '2026-11-20'])
+    s.opens(film, [CINEMA, '2026-11-21'])
     await s.adds('2026-11-10', film)
   }
   s.refused.add(SAL)
 
-  expect(await s.run('2026-11-20')).toEqual([
+  expect(await s.run('2026-11-21')).toEqual([
     'iara: Linha Cruzada estreia hoje nos cinemas',
   ])
   expect(s.asked[1]).toContain(`/${numberOf(SAL)}/`)
@@ -669,4 +676,95 @@ test('a film taken off and put back between two runs counts from its return', as
 
   expect(await s.run('2026-11-20')).toEqual([])
   expect(await s.run('2026-11-21')).toEqual([])
+})
+
+/** Her Simkl list as a backup without days gives it: each import has the
+ * whole list, and is a new file. */
+const simklList = (...films: ReadonlyArray<string>) =>
+  Effect.asVoid(
+    importSimkl({
+      person: 'iara',
+      original: 'SimklBackup.json',
+      content: new TextEncoder().encode(
+        JSON.stringify({
+          movies: films.map((film) => ({
+            status: 'plantowatch',
+            movie: { title: TITLES[film], year: 2026, ids: { imdb: film } },
+          })),
+        }),
+      ),
+      author: { name: 'Dono', email: 'dono@example.org' },
+    }),
+  )
+
+/** The same list as a spreadsheet without a date column. */
+const csvList = (...films: ReadonlyArray<string>) =>
+  Effect.asVoid(
+    importMappedCsv({
+      person: 'iara',
+      original: 'lista.csv',
+      content: new TextEncoder().encode(`id\n${films.join('\n')}\n`),
+      mapping: { kind: 'watchlist', imdb: 'id' },
+      author: { name: 'Dono', email: 'dono@example.org' },
+    }),
+  )
+
+test.each([
+  ['Simkl', simklList],
+  ['CSV', csvList],
+])(
+  'a list without days imported again (%s) keeps the day each film went on it',
+  async (_, list) => {
+    const s = await started(useFixture(), 'iara')
+    s.opens(LINHA, [CINEMA, '2026-11-20'])
+    s.opens(SAL, [CINEMA, '2026-11-20'])
+    await s.on('2026-11-10', list(LINHA))
+    await s.run('2026-11-10')
+    // Sal e Ferrugem is new to the list on the day it opens.
+    await s.on('2026-11-20', list(LINHA, SAL))
+
+    expect(await s.run('2026-11-20')).toEqual([
+      'iara: Linha Cruzada estreia hoje nos cinemas',
+    ])
+    expect(await s.run('2026-11-21')).toEqual([])
+  },
+)
+
+test.each([
+  ['Simkl', simklList],
+  ['CSV', csvList],
+])(
+  'a film that left a list without days (%s) counts from its return',
+  async (_, list) => {
+    const s = await started(useFixture(), 'iara')
+    s.opens(LINHA, [CINEMA, '2026-11-19'])
+    await s.on('2026-11-10', list(LINHA, SAL))
+    await s.run('2026-11-10')
+    await s.on('2026-11-19', list(SAL))
+    await s.on('2026-11-20', list(LINHA, SAL))
+
+    expect(await s.run('2026-11-20')).toEqual([])
+    expect(await s.run('2026-11-21')).toEqual([])
+  },
+)
+
+test('three films TMDB never answers for do not hide the ones behind them', async () => {
+  const s = await started(useFixture(), 'iara')
+  const silent = ['tt9000102', 'tt9000103', 'tt9000104']
+  {
+    using db = new DatabaseSync(s.f.database)
+    for (const film of silent)
+      db.prepare('UPDATE filmes SET ano = 2026 WHERE id = ?').run(film)
+  }
+  for (const film of [...silent, LINHA]) {
+    await s.adds('2026-11-10', film)
+    s.down.add(film)
+  }
+  s.down.delete(LINHA)
+  s.opens(LINHA, [CINEMA, '2026-11-15'])
+  for (const day of ['11', '12', '13', '14']) await s.run(`2026-11-${day}`)
+
+  expect(await s.run('2026-11-15')).toEqual([
+    'iara: Linha Cruzada estreia hoje nos cinemas',
+  ])
 })
