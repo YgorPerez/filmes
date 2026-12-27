@@ -255,3 +255,51 @@ it('keeps unclassified acceptances in the weekly count without inventing a cohor
   })
   expect(report.cohorts[0].acceptedRatio).toBeNull()
 })
+
+it('reports a known zero with or without another ticket for an earlier acceptance', () => {
+  const data = {
+    ...input,
+    features: input.features.filter((f) => f.id !== 4),
+    observations: [
+      ...observations.slice(0, 3),
+      { ...observations[0], issue: 4 },
+    ],
+  }
+  for (const report of [
+    compare({ ...data, followUp: { ...followUp, tickets: [] } }),
+    compare(data),
+  ]) {
+    expect(report.followUp.accepted).toBe(0)
+    expect(report.cohorts[0].acceptedRatio).toBe(0)
+  }
+})
+
+it('withholds ratios when an unclassified ticket could change either weekly total', () => {
+  const data = {
+    ...input,
+    features: [
+      ...input.features,
+      ...Array.from({ length: 10 }, (_, i) => ({
+        ...group,
+        id: 10 + i,
+        acceptedAt: at(10),
+      })),
+    ],
+  }
+  expect(compare(data).cohorts[0].acceptedRatio).toBe(11)
+  for (const key of ['baseline', 'followUp'] as const) {
+    const window = data[key]
+    const report = compare({
+      ...data,
+      [key]: {
+        ...window,
+        tickets: [
+          ...window.tickets,
+          { ...ticket(50, key === 'baseline' ? 1 : 8, null), target: null },
+        ],
+      },
+    })
+    expect(report[key].accepted).toBeNull()
+    expect(report.cohorts[0].acceptedRatio).toBeNull()
+  }
+})

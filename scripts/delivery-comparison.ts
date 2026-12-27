@@ -252,6 +252,11 @@ function compare({ baseline, followUp, observations, features, work }: Input) {
     second.complete &&
     first.to <= second.from &&
     (Date.parse(second.from) - Date.parse(first.from)) % week === 0
+  // Only the feature ledger assigns an acceptance to a cohort. A missing
+  // decision can affect any cohort, even when its ticket is classified.
+  const completeEvidence = [first, second].every(
+    (window) => window.accepted !== null && window.unclassifiedAccepted === 0,
+  )
   const groups = Map.groupBy(
     [
       ...baseline.tickets,
@@ -287,9 +292,7 @@ function compare({ baseline, followUp, observations, features, work }: Input) {
         client &&
         size &&
         target &&
-        !first.unclassifiedAccepted &&
-        !second.unclassifiedAccepted &&
-        (after.tickets || after.knownAccepted) &&
+        completeEvidence &&
         before.accepted &&
         after.accepted !== null
           ? after.accepted / before.accepted
