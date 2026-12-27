@@ -461,6 +461,20 @@ function Keys({
 
 type Face = ReturnType<typeof useRemoteFace>
 
+/** The title that did not open there, and why. */
+function Failed({
+  failed,
+  again,
+}: Pick<Face, 'failed'> & Pick<TvRemoteViewProps, 'again'>) {
+  if (!failed) return null
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <Alert>{failed.why}</Alert>
+      <Button onClick={() => again(failed)}>Tentar de novo</Button>
+    </div>
+  )
+}
+
 /** What the TV takes now besides the keys: its field, and what it plays. */
 function Now({
   tv,
@@ -509,12 +523,7 @@ function Now({
           </RemoteLoading>
         </Faces>
       )}
-      {failed && (
-        <div className="flex flex-col items-start gap-3">
-          <Alert>{failed.why}</Alert>
-          <Button onClick={() => again(failed)}>Tentar de novo</Button>
-        </div>
-      )}
+      <Failed failed={failed} again={again} />
       {idle && (
         <p className="text-pretty text-fg-2">
           Use as setas para andar pela TV. Quando ela estiver num campo de
