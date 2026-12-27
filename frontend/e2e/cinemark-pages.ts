@@ -39,7 +39,7 @@ export function renderedMap(changed: boolean) {
  <div><p>Show numbers</p><label><input type="checkbox"></label></div>
  <main><div id="grid">
  ${row('H', changed ? 'dd.bads' : 'DE.bads')}
- ${row('G', changed ? '12.xxsx' : '12.76sx')}
+ ${row('G', changed ? '12.xxs?' : '12.76sx')}
  ${row('A', '1234567')}
  </div><div><p>Screen</p></div></main>
  <div><p>Available</p>${free}</div><div><p>Unavailable</p>${occupied}</div>

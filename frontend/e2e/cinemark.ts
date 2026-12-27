@@ -1,12 +1,12 @@
 import { readMap } from '../server/cinemark-browser.ts'
-import type { Screening } from '../server/cinemark-map.ts'
+import type { ExpectedShowtime } from '../server/cinemark-map.ts'
 import { renderedMap, offlinePage } from './cinemark-pages.ts'
 
 process.env.E2E_CINEMARK = '1'
 let checked = false
 let moocaChecked = false
 Object.assign(globalThis, {
-  offlineCinemark(expected: Screening) {
+  offlineCinemark(expected: ExpectedShowtime) {
     if (expected.cinema === 'mooca') return readMap(expected, moocaPage)
     if (expected.time === '18:20')
       return readMap(expected, (url) =>

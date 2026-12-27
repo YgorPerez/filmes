@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createReader } from '../server/cinemark-reader.ts'
+import { createReader, failureReason } from '../server/cinemark-reader.ts'
 import { request } from 'node:http'
 import { once } from 'node:events'
 import { readdirSync } from 'node:fs'
@@ -17,6 +17,46 @@ const expected = {
   today: '2026-11-20',
   features: ['Legendado'],
 }
+for (const [from, to, code] of [
+  ['<p>Screen</p>', '', 'ambiguous page'],
+  ['<p>H</p>', '<p>?</p>', 'unlabeled row'],
+  [
+    '<input type="checkbox">',
+    '<input type="checkbox" checked>',
+    'already numbered',
+  ],
+] as const) {
+  await assert.rejects(
+    readMap(expected, (url) =>
+      offlinePage(url, renderedMap(false).replace(from, to)),
+    ),
+    (error: unknown) => {
+      assert.equal(failureReason(error), code)
+      return true
+    },
+  )
+}
+assert.equal(
+  failureReason(Object.assign(new Error('sensitive'), { name: 'sensitive' })),
+  'unknown',
+)
+// A second room heading in the same container makes the time ambiguous.
+await assert.rejects(
+  readMap({ ...expected, cinema: 'mooca', id: undefined }, (url) => {
+    const html = url.pathname.endsWith('/assentos')
+      ? renderedMap(false).replace(
+          'Cinemark Internacional Shopping',
+          'Mooca Plaza Shopping',
+        )
+      : `<button>Órbita de Vidro</button><div><div><p>SHOWTIMES AT: MOOCA PLAZA SHOPPING</p></div>
+      <div><div><div><p>2D · LEGENDADO · ROOM 2</p><p>2D · LEGENDADO · ROOM 3</p></div>
+      <div><div onclick="location.href='/filme/orbita-de-vidro/assentos?sessionId=${expected.id}'"><div><p>Hoje, 20 Nov</p><p>17h20</p></div></div></div></div></div></div>`
+    return new Response(html, {
+      headers: { 'content-type': 'text/html;charset=utf-8' },
+    })
+  }),
+  /identity/,
+)
 const profiles = () =>
   readdirSync(tmpdir()).filter((name) =>
     name.startsWith('playwright_chromiumdev_profile-'),
@@ -73,6 +113,45 @@ assert.deepEqual(chart.rows[2], [
 ])
 
 assert('dBoxCheck' in chart && chart.dBoxCheck === 'number')
+for (const label of ['8', '9']) {
+  await assert.rejects(
+    readMap(expected, (url) =>
+      offlinePage(
+        url,
+        renderedMap(false).replace(
+          'data-number="' + label + '"',
+          'data-number="4"',
+        ),
+      ),
+    ),
+    /duplicate/,
+  )
+}
+await assert.rejects(
+  readMap(expected, (url) =>
+    offlinePage(
+      url,
+      renderedMap(false).replace(
+        'cell.dataset.number',
+        "cell.dataset.number + '</p><p>8'",
+      ),
+    ),
+  ),
+  /duplicate/,
+)
+const ordinary = await readMap(expected, (url) =>
+  offlinePage(
+    url,
+    renderedMap(false)
+      .replace('<p>D-BOX</p>', '<p>Other</p>')
+      .replace(/<div class="row">.*\n/g, (row) =>
+        row.includes('<p>A</p>') ? row : '',
+      )
+      .replace('data-number="6"', 'data-number="?"'),
+  ),
+)
+assert.equal(ordinary.dBoxCheck, undefined)
+assert.equal(ordinary.unreadableNumbers, true)
 const unclearStatus = await readMap(expected, (url) =>
   offlinePage(
     url,
@@ -101,7 +180,7 @@ const ambiguous = await readMap(expected, (url) =>
     url,
     renderedMap(false).replace(
       'cell.dataset.number',
-      "cell.dataset.number + '</p><p>8'",
+      "cell.dataset.number + '</p><p>?'",
     ),
   ),
 )
@@ -139,7 +218,7 @@ await assert.rejects(
   readMap({ ...expected, id: '../not-a-showtime' }, () => {
     throw new Error('tried unsafe target')
   }),
-  /invalid screening/,
+  /invalid showtime/,
 )
 await assert.rejects(
   readMap(expected, () => Response.redirect('https://example.org/')),

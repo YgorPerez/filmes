@@ -1,3 +1,4 @@
+import { listingKey } from '#/content/seat-checks'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import type {
@@ -493,7 +494,8 @@ export const CompareShowtimes: Story = {
       },
     ],
     refresh: async (ids) =>
-      ids.map((id) => {
+      ids.map((key) => {
+        const id = listingKey(key)
         if (id === 'mooca:1' || id === 'mooca:3') return null
         if (id === 'mooca:4')
           return { ...exampleMap, incomplete: true, rows: [[null]] }

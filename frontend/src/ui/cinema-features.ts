@@ -7,6 +7,11 @@
 import type { SeatBlock } from './cinema-seats'
 import type { useSeats } from './use-showtime-filters'
 
+type SeatCriteria = Pick<
+  ReturnType<typeof useSeats>,
+  'partySize' | 'minimumRow'
+>
+
 export const features = [
   'Dublado',
   'Legendado',
@@ -175,11 +180,7 @@ const dBoxReasons = {
   type: 'símbolo de D-BOX não confirmado na legenda',
 }
 
-function check(
-  item: Showtime,
-  choices: Choices,
-  seats: ReturnType<typeof useSeats>,
-) {
+function check(item: Showtime, choices: Choices, seats: SeatCriteria) {
   const match = seatBlock(
     item.seatMap,
     seats.partySize,
@@ -188,9 +189,13 @@ function check(
   )
   const { block } = match
   const { missing, violations, preferred } = checkFeatures(item, choices, block)
-  const reason = item.seatMap?.dBoxCheck
-  if (!block && reason && choices['D-BOX'] === 'required')
-    missing.push(dBoxReasons[reason])
+  if (!block && item.seatMap) {
+    const { dBoxCheck, unreadableNumbers } = item.seatMap
+    if (dBoxCheck && choices['D-BOX'] === 'required')
+      missing.push(dBoxReasons[dBoxCheck])
+    if (unreadableNumbers && choices['D-BOX'] !== 'required')
+      missing.push('números dos assentos comuns ilegíveis ou não exibidos')
+  }
   if (match.status === 'unavailable')
     violations.push('Sem bloco de assentos para o grupo')
   if (!item.seatMap || (!block && item.seatMap.incomplete))
@@ -201,7 +206,7 @@ function check(
 export function filterShowtimes(
   items: Showtime[],
   choices: Choices,
-  seats: ReturnType<typeof useSeats>,
+  seats: SeatCriteria,
   exclusions: (item: Showtime) => string[],
 ) {
   const checked = items.map((item) => {

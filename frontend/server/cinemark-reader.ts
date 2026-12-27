@@ -1,16 +1,16 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import { rmSync } from 'node:fs'
 import { readMap } from './cinemark-browser.ts'
-import type { Screening } from './cinemark-map.ts'
+import type { ExpectedShowtime } from './cinemark-map.ts'
 
-async function screening(request: IncomingMessage) {
+async function showtime(request: IncomingMessage) {
   let body = ''
   request.setEncoding('utf8')
   for await (const part of request) {
     body += part
     if (body.length > 4096) throw new RangeError()
   }
-  return JSON.parse(body) as Screening
+  return JSON.parse(body) as ExpectedShowtime
 }
 
 const reasons = new Set([
@@ -18,7 +18,7 @@ const reasons = new Set([
   'timeout',
   'redirect',
   'navigation',
-  'invalid screening',
+  'invalid showtime',
   'screen',
   'geometry',
   'orientation',
@@ -27,17 +27,30 @@ const reasons = new Set([
   'duplicate',
   'toggle',
   'legend',
+  'already numbered',
+  'ambiguous page',
+  'ambiguous symbol',
+  'hidden cell',
+  'unlabeled row',
+  'date',
+  'unsafe address',
+  'socket',
 ])
 
-function failureReason(error: unknown) {
+export function failureReason(error: unknown) {
   if (!(error instanceof Error)) return 'unknown'
-  return reasons.has(error.message) ? error.message : error.name
+  if (reasons.has(error.message)) return error.message
+  if (error.name === 'TimeoutError') return 'timeout'
+  if (error.name === 'AbortError') return 'aborted'
+  if (error instanceof RangeError || error instanceof SyntaxError)
+    return 'invalid request'
+  return 'unknown'
 }
 
 // A private socket mounted only into the app and this container. There is
 // no listener on the network and no queue behind the active browsers.
 export function createReader(
-  read: (item: Screening) => ReturnType<typeof readMap>,
+  read: (item: ExpectedShowtime) => ReturnType<typeof readMap>,
 ) {
   let active = 0
   const server = createServer(
@@ -53,7 +66,7 @@ export function createReader(
       }
       active++
       try {
-        const result = await read(await screening(req))
+        const result = await read(await showtime(req))
         res
           .writeHead(200, { 'Content-Type': 'application/json' })
           .end(JSON.stringify(result))

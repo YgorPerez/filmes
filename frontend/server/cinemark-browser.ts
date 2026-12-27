@@ -1,8 +1,8 @@
 import { chromium, type Page, type Route } from 'playwright'
-import { readSeats, type Screening } from './cinemark-map.ts'
+import { readSeats, type ExpectedShowtime } from './cinemark-map.ts'
 import {
   programming,
-  openScreening,
+  openShowtime,
   mapAddress,
 } from './cinemark-programming.ts'
 
@@ -10,7 +10,7 @@ import { site, assets, tunnel, readPartner } from './cinemark-public.ts'
 type Load = (url: URL, signal: AbortSignal) => Response | Promise<Response>
 
 async function destination(
-  expected: Screening,
+  expected: ExpectedShowtime,
   load: Load,
   signal: AbortSignal,
 ) {
@@ -20,7 +20,7 @@ async function destination(
     !expected.id ||
     !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(expected.id)
   )
-    throw new Error('invalid screening')
+    throw new Error('invalid showtime')
   const partner = new URL('/partner/' + expected.id, site)
   const redirect = await load(partner, signal)
   await redirect.body?.cancel()
@@ -95,7 +95,7 @@ async function fulfill(
   }
 }
 
-export async function readMap(expected: Screening, load?: Load) {
+export async function readMap(expected: ExpectedShowtime, load?: Load) {
   const signal = AbortSignal.timeout(14_000)
   const url = await destination(expected, load ?? readPartner, signal)
   const gateway = load ? undefined : await tunnel(signal)
@@ -107,7 +107,7 @@ export async function readMap(expected: Screening, load?: Load) {
 }
 
 async function render(
-  expected: Screening,
+  expected: ExpectedShowtime,
   url: URL,
   proxy: string | undefined,
   load: Load | undefined,
@@ -150,7 +150,7 @@ async function render(
   }
 }
 
-async function navigate(page: Page, url: URL, expected: Screening) {
+async function navigate(page: Page, url: URL, expected: ExpectedShowtime) {
   let failed = false
   page.on('response', (response) => {
     if (response.status() >= 400 || response.request().redirectedFrom()) {
@@ -163,7 +163,7 @@ async function navigate(page: Page, url: URL, expected: Screening) {
   if (failed || page.url() !== url.href) throw new Error('navigation')
   const mapUrl =
     expected.cinema === 'mooca'
-      ? await openScreening(page, url, expected)
+      ? await openShowtime(page, url, expected)
       : url.href
   const map = await readSeats(page, expected)
   if (failed || page.url() !== mapUrl || page.context().pages().length !== 1)

@@ -1,3 +1,4 @@
+import { seatCheckKey } from '../content/seat-checks'
 import { expect, test, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { site } from '../../test/profile-site'
@@ -115,5 +116,48 @@ test('replay flags cannot supply seats for a public listing with the same id', a
   } finally {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
+  }
+})
+
+test('comparison and checkout reject a reused id after the listing changes', async () => {
+  await site(useFixture())
+  mockListings()
+  vi.stubGlobal('offlineCinemaListing', fetch)
+  vi.stubEnv('FILMES_GRAVACOES', '../tests/fixture/gravacoes')
+  const map = {
+    checkedAt: '11:30',
+    screenWidth: 10,
+    screenCenter: 4,
+    rows: [[{ label: 'A1', status: 'available', dBox: false }]],
+  }
+  const reader = vi.fn<() => Promise<typeof map>>(async () => map)
+  vi.stubGlobal('offlineCinemark', reader)
+  try {
+    vi.resetModules()
+    const { cinemaSchedules, freshSeatMaps } =
+      await import('./cinema-schedules')
+    const [, schedule] = await cinemaSchedules()
+    const current = schedule.showtimes[0]
+    const stale = [
+      { title: 'Outro' },
+      { day: '2026-12-30' },
+      { time: '18:20' },
+      { room: 'Sala 3' },
+      { features: ['Dublado'] },
+    ].map((change) => seatCheckKey({ ...current, ...change }))
+    expect(
+      await freshSeatMaps([
+        stale[0],
+        seatCheckKey(current),
+        stale[1],
+        stale[2],
+      ]),
+    ).toEqual([null, map, null, null])
+    for (const key of stale) expect(await freshSeatMaps([key])).toEqual([null])
+    expect(reader).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    vi.resetModules()
   }
 })

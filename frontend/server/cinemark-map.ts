@@ -1,7 +1,8 @@
+import { calendar } from './cinemark-programming.ts'
 import type { SeatMap } from '@filmes/finder/cinema-schedules'
 import type { Page } from 'playwright'
 
-export type Screening = {
+export type ExpectedShowtime = {
   cinema: 'guarulhos' | 'mooca'
   id: string | undefined
   title: string
@@ -15,82 +16,107 @@ export type Screening = {
 // Runs inside the rendered public page. Keep both positions and labels:
 // in the same room column four can have a different number in each row.
 function snapshot() {
-  const visible = (node: Element) =>
-    node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-    node.getBoundingClientRect().width > 0 &&
-    node.getBoundingClientRect().height > 0
-  const one = (selector: string, label: RegExp) => {
-    const hits = [...document.querySelectorAll(selector)].filter(
-      (e) => visible(e) && label.test(e.textContent?.trim() ?? ''),
+  class PageFailure extends Error {}
+  try {
+    return capture()
+  } catch (error) {
+    // Playwright adds stack traces to exceptions crossing the page boundary.
+    return { failure: error instanceof PageFailure ? error.message : 'unknown' }
+  }
+  function capture() {
+    const visible = (node: Element) =>
+      node.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+      }) &&
+      node.getBoundingClientRect().width > 0 &&
+      node.getBoundingClientRect().height > 0
+    const one = (selector: string, label: RegExp) => {
+      const hits = [...document.querySelectorAll(selector)].filter(
+        (e) => visible(e) && label.test(e.textContent?.trim() ?? ''),
+      )
+      if (hits.length !== 1) throw new PageFailure('ambiguous page')
+      return hits[0]!
+    }
+    const box = (node: Element) => {
+      const { x, y, width, height } = node.getBoundingClientRect()
+      return { x: x + width / 2, y: y + height / 2, width }
+    }
+    const icon = (node: Element) => {
+      const icons = node.querySelectorAll('svg')
+      if (!icons.length) return { symbol: '', fill: '' }
+      if (icons.length !== 1 || !visible(icons[0]!))
+        throw new PageFailure('ambiguous symbol')
+      const svg = icons[0]!
+      const fills = Array.from(
+        svg.children,
+        (child) => getComputedStyle(child).fill,
+      )
+      const fill = fills.length === 1 ? fills[0]! : ''
+      return { symbol: svg.outerHTML + fills.join(','), fill }
+    }
+    const film = one('h2', /^filme$/i)
+    const where = one('h2', /^cinema, dia e horário$/i)
+    let group = film.parentElement
+    while (group && !group.contains(where)) group = group.parentElement
+    const summary = [...group!.querySelectorAll('h2,p')]
+      .filter(visible)
+      .map((e) => e.textContent!.trim())
+    const screen = one('p', /^(screen|tela)$/i).parentElement!
+    const grid = screen.previousElementSibling!
+    const readCell = (cell: Element) => {
+      if (!visible(cell)) throw new PageFailure('hidden cell')
+      const labels = [...cell.querySelectorAll('p')]
+        .filter(visible)
+        .map((p) => p.innerText.trim())
+      const number = labels.length === 1 ? labels[0]! : ''
+      return { ...box(cell), icon: icon(cell).symbol, number, labels }
+    }
+    const rows = Array.from(grid.children).flatMap((row) => {
+      const cells = Array.from(row.children)
+      const letter = cells.pop()?.querySelector('p')
+      if (!letter && !row.querySelector('svg') && !row.textContent?.trim())
+        return []
+      if (
+        !letter ||
+        !visible(letter) ||
+        !/^[A-Z]$/.test(letter.innerText.trim())
+      )
+        throw new PageFailure('unlabeled row')
+      return { name: letter.innerText.trim(), cells: cells.map(readCell) }
+    })
+    const free = icon(
+      one('p', /^(available|disponível|livre)$/i).parentElement!,
     )
-    if (hits.length !== 1) throw new Error('ambiguous page')
-    return hits[0]!
-  }
-  const box = (node: Element) => {
-    const { x, y, width, height } = node.getBoundingClientRect()
-    return { x: x + width / 2, y: y + height / 2, width }
-  }
-  const icon = (node: Element) => {
-    const icons = node.querySelectorAll('svg')
-    if (!icons.length) return { symbol: '', fill: '' }
-    if (icons.length !== 1 || !visible(icons[0]!))
-      throw new Error('ambiguous symbol')
-    const svg = icons[0]!
-    const fills = Array.from(
-      svg.children,
-      (child) => getComputedStyle(child).fill,
+    const taken = icon(
+      one('p', /^(unavailable|indisponível|ocupado)$/i).parentElement!,
     )
-    const fill = fills.length === 1 ? fills[0]! : ''
-    return { symbol: svg.outerHTML + fills.join(','), fill }
+    const seatType = () => {
+      const types = [...document.querySelectorAll('p')].filter(
+        (p) => visible(p) && /^D-BOX$/i.test(p.innerText.trim()),
+      )
+      if (types.length !== 1) return
+      const legend = types[0]!.parentElement!.parentElement!
+      const icons = legend.querySelectorAll('svg')
+      if (icons.length === 1 && visible(icons[0]!)) return icon(legend)
+    }
+    const type = seatType()
+    return {
+      summary,
+      screen: box(screen),
+      rows,
+      free: free.symbol,
+      taken: taken.symbol,
+      dBox: type?.symbol,
+      dBoxAvailable:
+        !!free.fill && free.fill !== taken.fill && type?.fill === free.fill,
+    }
   }
-  const film = one('h2', /^filme$/i)
-  const where = one('h2', /^cinema, dia e horário$/i)
-  let group = film.parentElement
-  while (group && !group.contains(where)) group = group.parentElement
-  const summary = [...group!.querySelectorAll('h2,p')]
-    .filter(visible)
-    .map((e) => e.textContent!.trim())
-  const screen = one('p', /^(screen|tela)$/i).parentElement!
-  const grid = screen.previousElementSibling!
-  const readCell = (cell: Element) => {
-    if (!visible(cell)) throw new Error('hidden cell')
-    const labels = [...cell.querySelectorAll('p')].filter(visible)
-    const number = labels.length === 1 ? labels[0]!.innerText.trim() : ''
-    return { ...box(cell), icon: icon(cell).symbol, number }
-  }
-  const rows = Array.from(grid.children).flatMap((row) => {
-    const cells = Array.from(row.children)
-    const letter = cells.pop()?.querySelector('p')
-    if (!letter && !row.querySelector('svg') && !row.textContent?.trim())
-      return []
-    if (!letter || !visible(letter) || !/^[A-Z]$/.test(letter.innerText.trim()))
-      throw new Error('unlabeled row')
-    return { name: letter.innerText.trim(), cells: cells.map(readCell) }
-  })
-  const free = icon(one('p', /^(available|disponível|livre)$/i).parentElement!)
-  const taken = icon(
-    one('p', /^(unavailable|indisponível|ocupado)$/i).parentElement!,
-  )
-  const seatType = () => {
-    const types = [...document.querySelectorAll('p')].filter(
-      (p) => visible(p) && /^D-BOX$/i.test(p.innerText.trim()),
-    )
-    if (types.length !== 1) return
-    const legend = types[0]!.parentElement!.parentElement!
-    const icons = legend.querySelectorAll('svg')
-    if (icons.length === 1 && visible(icons[0]!)) return icon(legend)
-  }
-  const type = seatType()
-  return {
-    summary,
-    screen: box(screen),
-    rows,
-    free: free.symbol,
-    taken: taken.symbol,
-    dBox: type?.symbol,
-    dBoxAvailable:
-      !!free.fill && free.fill !== taken.fill && type?.fill === free.fill,
-  }
+}
+async function readView(page: Page) {
+  const view = await page.evaluate(snapshot)
+  if ('failure' in view) throw new Error(view.failure)
+  return view
 }
 
 const checkedAt = new Intl.DateTimeFormat('pt-BR', {
@@ -102,7 +128,7 @@ const checkedAt = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
 })
 
-type View = ReturnType<typeof snapshot>
+type View = Awaited<ReturnType<typeof readView>>
 function close(a: number, b: number) {
   return Math.abs(a - b) < 1
 }
@@ -171,17 +197,41 @@ function readPlace(
   return { dBox, status: 'available' as const }
 }
 
+function verifyNumbers(cells: Cell[]) {
+  const numbers = new Set<string>()
+  for (const number of cells.flatMap((cell) => cell.labels)) {
+    if (!/^[1-9]\d{0,2}$/.test(number)) continue
+    if (numbers.has(number)) throw new Error('duplicate')
+    numbers.add(number)
+  }
+}
+
+type Checks = Pick<SeatMap, 'dBoxCheck' | 'unreadableNumbers' | 'incomplete'>
+function noteUnverified(
+  checks: Checks,
+  cell: Cell,
+  numbered: Cell,
+  before: View,
+  dBoxIcon?: string,
+) {
+  if (!uncertain(cell, numbered, before.taken)) return
+  checks.incomplete = true
+  if (cell.icon === before.free) checks.unreadableNumbers = true
+  else if (cell.icon === before.dBox)
+    checks.dBoxCheck = dBoxIcon ? 'number' : 'availability'
+  else if (!before.dBox && cell.icon && cell.icon !== before.taken)
+    checks.dBoxCheck = 'type'
+}
+
 function normalize(before: View, after: View): SeatMap {
   verifyLegend(before, after)
   const count = before.rows.length
   if (!count || count !== after.rows.length || count > 80)
     throw new Error('legend')
   const { start, pitch, columns } = grid(before, after)
-  const { free, taken, rows, screen } = before
+  const { free, rows, screen } = before
   const dBoxIcon = availableDBox(before, after)
-  let incomplete = false
-  let dBoxCheck: SeatMap['dBoxCheck']
-  const labels = new Set<string>()
+  const checks: Checks = { incomplete: false }
   const names = new Set<string>()
   const physical = rows.map(({ name, cells }, r) => {
     const other = after.rows[r]!
@@ -193,6 +243,7 @@ function normalize(before: View, after: View): SeatMap {
     )
       throw new Error('row')
     names.add(name)
+    verifyNumbers(other.cells)
     const y = cells[0]!.y
     if (y >= screen.y || (r > 0 && rows[r - 1]!.cells[0]!.y >= y))
       throw new Error('orientation')
@@ -200,15 +251,8 @@ function normalize(before: View, after: View): SeatMap {
       const numbered = other.cells[c]!
       verifyPosition(cell, numbered, start + c * pitch, y)
       const place = readPlace(cell, numbered, free, dBoxIcon)
-      if (place) {
-        const label = name + numbered.number
-        if (labels.has(label)) throw new Error('duplicate')
-        labels.add(label)
-        return { label, ...place }
-      }
-      if (cell.icon === before.dBox)
-        dBoxCheck = dBoxIcon ? 'number' : 'availability'
-      if (uncertain(cell, numbered, taken)) incomplete = true
+      if (place) return { label: name + numbered.number, ...place }
+      noteUnverified(checks, cell, numbered, before, dBoxIcon)
       return null
     })
   })
@@ -217,8 +261,7 @@ function normalize(before: View, after: View): SeatMap {
     screenCenter: (screen.x - start) / pitch,
     screenWidth: screen.width / pitch,
     rows: physical.reverse(),
-    incomplete,
-    dBoxCheck: incomplete && !before.dBox ? 'type' : dBoxCheck,
+    ...checks,
   }
 }
 
@@ -232,32 +275,16 @@ function uncertain(cell: Cell, numbered: Cell, taken: string) {
 
 const fold = (value: string) =>
   value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')
-function matchesDay(value: string, expected: Screening) {
-  const days =
-    (Date.parse(expected.day) - Date.parse(expected.today)) / 86400000
-  if (!Number.isInteger(days) || days < 0 || days >= 90) return false
+function matchesDay(value: string, expected: ExpectedShowtime) {
+  const { days, day, weekday, month } = calendar(expected)
   if (days === 0 && value === 'hoje') return true
   if (days === 1 && value === 'amanhã') return true
-  const date = new Date(expected.day + 'T12:00:00Z')
-  const weekday = [
-    'domingo',
-    'segunda',
-    'terça',
-    'quarta',
-    'quinta',
-    'sexta',
-    'sábado',
-  ][date.getUTCDay()]
-  const month = 'jan fev mar abr mai jun jul ago set out nov dez'.split(' ')[
-    date.getUTCMonth()
-  ]
-  return (
-    value === weekday + ', ' + date.getUTCDate() + ' ' + month ||
-    value === weekday + ', ' + expected.day.slice(8) + ' ' + month
+  return [day, String(Number(day))].some(
+    (d) => value === fold(weekday + ', ' + d + ' ' + month),
   )
 }
 
-function verify(view: View, expected: Screening) {
+function verify(view: View, expected: ExpectedShowtime) {
   const fields = view.summary.map(fold)
   const [film, title, format, where, venue, room, when] = fields
   const cinema =
@@ -277,7 +304,7 @@ function verify(view: View, expected: Screening) {
   verifyTime(when!, expected)
 }
 
-function verifyTime(when: string, expected: Screening) {
+function verifyTime(when: string, expected: ExpectedShowtime) {
   const [day, time, ...rest] = when.split(' - ')
   if (
     rest.length ||
@@ -287,7 +314,7 @@ function verifyTime(when: string, expected: Screening) {
     throw new Error('identity')
 }
 
-function verifyFeatures(format: string, expected: Screening) {
+function verifyFeatures(format: string, expected: ExpectedShowtime) {
   const features = new Set(format.split(/, | - /))
   if (!expected.features.every((f) => features.has(fold(f))))
     throw new Error('identity')
@@ -300,7 +327,7 @@ function verifyFeatures(format: string, expected: Screening) {
   }
 }
 
-export async function readSeats(page: Page, expected: Screening) {
+export async function readSeats(page: Page, expected: ExpectedShowtime) {
   const toggle = page
     .locator('p:visible')
     .filter({ hasText: /^(show numbers|mostrar números|exibir números)$/i })
@@ -310,7 +337,7 @@ export async function readSeats(page: Page, expected: Screening) {
     .filter({ hasText: /^filme$/i })
     .first()
     .waitFor()
-  const before = await page.evaluate(snapshot)
+  const before = await readView(page)
   verify(before, expected)
   const label = toggle.locator('..').locator('label:visible')
   const input = label.locator('input[type=checkbox]')
@@ -318,7 +345,7 @@ export async function readSeats(page: Page, expected: Screening) {
   // A targeted checkbox activation cannot land on a seat if the grid moves.
   await input.evaluate((control: HTMLInputElement) => control.click())
   if (!(await input.isChecked())) throw new Error('toggle')
-  const after = await page.evaluate(snapshot)
+  const after = await readView(page)
   verify(after, expected)
   return normalize(before, after)
 }

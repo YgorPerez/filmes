@@ -1,3 +1,4 @@
+import { listingKey, seatCheckKey } from '../content/seat-checks'
 import { compareSeatMaps } from './seat-comparison'
 import { showtimeKey } from '@filmes/finder/cinema-schedules'
 import { requestToday } from '@filmes/engine'
@@ -336,6 +337,8 @@ function validSeatMap(value: unknown): value is SeatMap {
     object(value) &&
     typeof value.checkedAt === 'string' &&
     value.checkedAt.trim().length > 0 &&
+    (value.unreadableNumbers === undefined ||
+      typeof value.unreadableNumbers === 'boolean') &&
     (value.dBoxCheck === undefined ||
       value.dBoxCheck === 'number' ||
       value.dBoxCheck === 'availability' ||
@@ -394,11 +397,12 @@ export async function cinemaSchedules() {
 function confirmedShowtime(schedules: CinemaSchedule[], id: string) {
   const matches = schedules
     .flatMap((s) => s.showtimes)
-    .filter((s) => showtimeKey(s) === id)
+    .filter((s) => showtimeKey(s) === listingKey(id))
   const [item] = matches
   if (
     matches.length !== 1 ||
     !item?.canCheckSeats ||
+    seatCheckKey(item) !== id ||
     !item.checkout ||
     (item.cinema.id === 'guarulhos' &&
       partner.exec(item.checkout)?.[1] !== item.id)
@@ -412,7 +416,7 @@ async function freshSeatMap(
   source: () => ReturnType<typeof listings>,
   signal: AbortSignal,
 ): Promise<SeatMap | null> {
-  if (!cinemark || !/^(guarulhos|mooca):/.test(id) || id.length > 64)
+  if (!cinemark || !/^(guarulhos|mooca):/.test(id) || id.length > 4096)
     return null
   try {
     const { schedules, today } = await source()
@@ -444,7 +448,7 @@ export async function freshSeatMaps(ids: string[]) {
   const replay = offline && process.env.E2E_CINEMA_REFRESH
   if (replay) {
     const maps = recordedMaps(replay)
-    return compareSeatMaps(ids, async (id) => maps.get(id) ?? null)
+    return compareSeatMaps(ids, async (id) => maps.get(listingKey(id)) ?? null)
   }
   let source: ReturnType<typeof listings> | undefined
   const resolveListings = () => (source ??= listings())

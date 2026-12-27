@@ -1,3 +1,4 @@
+import { seatCheckKey } from '#/content/seat-checks'
 import { SeatComparison, useInventory, type Refresh } from './cinema-comparison'
 import type { Inventory } from './cinema-checkout'
 import { lazy, Suspense, useState } from 'react'
@@ -14,7 +15,6 @@ import {
   ticketPrice,
   modes,
   saleLabel,
-  showtimeKey,
 } from '@filmes/finder/cinema-schedules'
 import { useShowtimeFilters } from './use-showtime-filters'
 import { Exclusions, ShowtimeFilters } from './showtime-filters'
@@ -35,7 +35,7 @@ function CheckSeats({
   const [pending, setPending] = useState(false)
   async function check() {
     setPending(true)
-    await inventory.check(showtimeKey(item)).finally(() => setPending(false))
+    await inventory.check(seatCheckKey(item)).finally(() => setPending(false))
   }
   return (
     <div className="flex flex-wrap gap-2">
@@ -100,7 +100,7 @@ function FilmTimes(props: FilmTimesProps) {
       item.preSale,
       item.price,
       item.fee,
-      item.seatMap !== undefined && item.id,
+      item.seatMap !== undefined && seatCheckKey(item),
     ]),
   )
   return (
@@ -149,7 +149,7 @@ function RoomTimes({
       {block ? (
         <Suspense fallback={null}>
           <CinemaCheckout
-            key={inventory.criteria}
+            key={seatCheckKey(item) + inventory.criteria}
             item={item}
             block={block}
             inventory={inventory}

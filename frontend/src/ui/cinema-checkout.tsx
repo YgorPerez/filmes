@@ -1,4 +1,4 @@
-import { showtimeKey } from '@filmes/finder/cinema-schedules'
+import { seatCheckKey } from '#/content/seat-checks'
 import { useState } from 'react'
 import type { Showtime } from '@filmes/finder/cinema-schedules'
 import { BlockDetails, type SeatBlock } from './cinema-seats'
@@ -63,7 +63,7 @@ export default function CinemaCheckout({
   const suggestion = JSON.stringify([block.row, block.labels, block.dBox])
   async function check() {
     setPending(true)
-    await inventory.check(showtimeKey(item)).finally(() => setPending(false))
+    await inventory.check(seatCheckKey(item)).finally(() => setPending(false))
     setAccepted(suggestion)
   }
   return (

@@ -1,12 +1,11 @@
+import { seatCheckKey, seatBatchSize } from '#/content/seat-checks'
 import { reportFailure } from '@filmes/finder/failure-report'
 import {
-  showtimeKey,
   type CinemaSchedule,
   type SeatMap,
   type Showtime,
 } from '@filmes/finder/cinema-schedules'
 import { useEffect, useState } from 'react'
-import { seatBatchSize } from '#/content/seat-checks'
 import type { useShowtimeFilters } from './use-showtime-filters'
 import { Button } from './ds/button'
 
@@ -88,7 +87,7 @@ export function useInventory(
   const updated = schedules.map((schedule) => ({
     ...schedule,
     showtimes: schedule.showtimes.map((item) => {
-      const check = checks.get(showtimeKey(item))
+      const check = checks.get(seatCheckKey(item))
       return check ? { ...item, seatMap: check.map } : item
     }),
   }))
@@ -108,7 +107,7 @@ export function SeatComparison({
   if (!eligible.length) return null
   const remaining = [
     ...new Set(
-      eligible.filter((item) => item.seatMap === undefined).map(showtimeKey),
+      eligible.filter((item) => item.seatMap === undefined).map(seatCheckKey),
     ),
   ]
   const batch = remaining.slice(0, seatBatchSize)

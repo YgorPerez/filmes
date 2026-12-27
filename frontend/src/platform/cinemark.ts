@@ -1,15 +1,18 @@
 import { request } from 'node:http'
-import type { Screening } from '../../server/cinemark-map'
+import type { ExpectedShowtime } from '../../server/cinemark-map'
 
-type Reader = (expected: Screening, deadline: AbortSignal) => Promise<unknown>
+type Reader = (
+  expected: ExpectedShowtime,
+  deadline: AbortSignal,
+) => Promise<unknown>
 
 const offline = process.env.FILMES_GRAVACOES
   ? (globalThis as { offlineCinemark?: Reader }).offlineCinemark
   : undefined
 
 // Only the internal socket shared with the isolated reader. No app headers,
-// cookies, account or search parameters accompany a public screening.
-function ask(expected: Screening, deadline: AbortSignal) {
+// cookies, account or search parameters accompany a public showtime.
+function ask(expected: ExpectedShowtime, deadline: AbortSignal) {
   return new Promise<unknown>((resolve, reject) => {
     const signal = AbortSignal.any([deadline, AbortSignal.timeout(16_000)])
     const req = request(

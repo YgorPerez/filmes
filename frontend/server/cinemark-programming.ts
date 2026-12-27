@@ -1,5 +1,5 @@
 import type { Page } from 'playwright'
-import type { Screening } from './cinemark-map.ts'
+import type { ExpectedShowtime } from './cinemark-map.ts'
 import { site } from './cinemark-public.ts'
 
 export function programming(title: string) {
@@ -9,7 +9,7 @@ export function programming(title: string) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
-  if (!slug || slug.length > 180) throw new Error('invalid screening')
+  if (!slug || slug.length > 180) throw new Error('invalid showtime')
   return new URL('/filme/' + slug, site)
 }
 
@@ -25,7 +25,7 @@ export function mapAddress(target: URL, url: URL) {
   )
 }
 
-function calendar(expected: Screening) {
+export function calendar(expected: ExpectedShowtime) {
   const days =
     (Date.parse(expected.day) - Date.parse(expected.today)) / 86400000
   if (!Number.isInteger(days) || days < 0 || days >= 90)
@@ -44,13 +44,27 @@ function calendar(expected: Screening) {
     'Sábado',
   ]
   const day = expected.day.slice(8)
-  const weekday = days === 0 ? 'Hoje' : weekdays[date.getUTCDay()]
-  return { tab: day + '/' + month, label: weekday + ', ' + day + ' ' + month }
+  const weekday = weekdays[date.getUTCDay()]!
+  const heading = days === 0 ? 'Hoje' : weekday
+  return {
+    days,
+    weekday,
+    day,
+    month,
+    tab: day + '/' + month,
+    label: heading + ', ' + day + ' ' + month,
+  }
 }
 
 // Match and activate the same rendered time atomically. The film slug only
 // locates the listing. It never establishes the film or the session identity.
-function choose({ expected, label }: { expected: Screening; label: string }) {
+function choose({
+  expected,
+  label,
+}: {
+  expected: ExpectedShowtime
+  label: string
+}) {
   const fold = (s: string) =>
     s.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')
   const visible = (node: HTMLElement) =>
@@ -63,16 +77,34 @@ function choose({ expected, label }: { expected: Screening; label: string }) {
   if (titles.length !== 1) return false
   const languages = new Set(['legendado', 'dublado', 'nacional'])
   const projections = new Set(['2d', '3d'])
-  const matchesRoom = (room: HTMLElement | null | undefined) => {
-    const venue = room?.parentElement?.parentElement
-    if (
-      !venue ||
-      !room ||
-      fold(venue.innerText.split('\n')[0]!) !==
-        'showtimes at: mooca plaza shopping'
+  // Locate the time list by its own preceding header, never by a fixed
+  // number of wrappers or a heading from another room.
+  const roomHeading = (time: HTMLElement) => {
+    let list = time.parentElement
+    while (
+      list &&
+      !/\bROOM \d+/i.test(list.previousElementSibling?.textContent ?? '')
     )
-      return false
-    const parts = fold(room.innerText.split('\n')[0]!).split(' · ')
+      list = list.parentElement
+    const header = list?.previousElementSibling
+    const rooms = list?.parentElement?.parentElement
+    const venue = rooms?.previousElementSibling
+    if (!(header instanceof HTMLElement) || !(venue instanceof HTMLElement))
+      return
+    if (
+      !visible(header) ||
+      !visible(venue) ||
+      header.previousElementSibling ||
+      list?.nextElementSibling
+    )
+      return
+    if (fold(venue.innerText) !== 'showtimes at: mooca plaza shopping') return
+    return header.innerText
+  }
+  const matchesRoom = (time: HTMLElement) => {
+    const heading = roomHeading(time)
+    if (!heading) return false
+    const parts = fold(heading).split(' · ')
     if (parts.pop() !== fold(expected.room).replace(/^sala /, 'room '))
       return false
     const features = new Set(parts)
@@ -92,31 +124,31 @@ function choose({ expected, label }: { expected: Screening; label: string }) {
       fold(day.innerText) !== fold(label)
     )
       return false
-    return matchesRoom(
-      p.parentElement?.parentElement?.parentElement?.parentElement,
-    )
+    return matchesRoom(p)
   })
   if (matches.length !== 1) return false
   matches[0]!.click()
   return true
 }
 
-export async function openScreening(
+export async function openShowtime(
   page: Page,
   target: URL,
-  expected: Screening,
+  expected: ExpectedShowtime,
 ) {
   const { tab, label } = calendar(expected)
   if (expected.day !== expected.today) {
     const date = page.getByText(tab, { exact: true }).filter({ visible: true })
-    await date.evaluate((element) => {
+    const activated = await date.evaluate((element) => {
       if (
         !(element instanceof HTMLParagraphElement) ||
         !element.previousElementSibling?.matches('h2')
       )
-        throw new Error('date')
+        return false
       element.click()
+      return true
     })
+    if (!activated) throw new Error('date')
   }
   await page
     .getByText(label, { exact: true })
