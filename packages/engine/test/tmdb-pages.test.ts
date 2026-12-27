@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
+  browseCount,
   consult,
   facetPage,
   type FacetRef,
@@ -259,6 +260,40 @@ describe('the page of a studio', () => {
     expect(page).toEqual(await tmdb.ok(facetPage(aurora)))
     expect(page).toMatchObject({ id: AURORA, name: 'Estúdio Aurora', total: 2 })
     expect(await titlesOf(tmdb, aurora)).toEqual(['tt9055801', GUARDIOES])
+  })
+
+  test("Explorar's filter has the titles of the page (#4128)", async () => {
+    const tmdb = useTmdb()
+    await wikidataSays(tmdb, `company,602,${AURORA}`)
+    await tmdb.ok(releases({}))
+    const studios = { studios: [AURORA] }
+    const explorar = async (filters: Parameters<typeof browseCatalog>[0]) => {
+      const { films, total } = await tmdb.ok(
+        browseCatalog({ kind: 'all', limit: 48, ...filters }),
+      )
+      expect(await tmdb.ok(browseCount({ kind: 'all', ...filters }))).toEqual({
+        total,
+      })
+      const ids = films.map(({ id }) => id).toSorted()
+      expect(ids).toHaveLength(total)
+      return ids
+    }
+    const page = await titlesOf(tmdb, { kind: 'studio', id: AURORA })
+
+    expect(page).toEqual(['tt9055801', GUARDIOES])
+    expect(await explorar({ include: studios })).toEqual(page)
+    expect(
+      await explorar({ include: { studios: ['tmdb-company-602'] } }),
+    ).toEqual(page)
+    // Only Guardiões has an age rating.
+    expect(await explorar({ include: studios, maxAgeRating: '12' })).toEqual([
+      GUARDIOES,
+    ])
+    const every = await explorar({ q: 'guardioes' })
+    expect(every).toContain(GUARDIOES)
+    expect(await explorar({ q: 'guardioes', exclude: studios })).toEqual(
+      every.filter((id) => !page.includes(id)),
+    )
   })
 
   test('nobody knows is no page', async () => {

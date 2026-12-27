@@ -23,7 +23,6 @@ import { genreFilms, passing } from './tag-films.ts'
 import {
   companyTitles,
   filmsClause,
-  orCredited,
   studioOf,
   tmdbNumberOf,
 } from './tmdb-credits.ts'
@@ -1138,8 +1137,8 @@ const peopleOf = (q: string | undefined) =>
     return { people: yield* browsePeople(q) }
   })
 
-/** The clause of the page the titles are of, by the rule of its filter; a
- * studio's page has TMDB's credits too (#3819), which no filter reads. */
+/** The clause of the page the titles are of: its filter's, so both have the
+ * same titles (#4128). */
 const withinClauses = (within: BrowseWithin | undefined) =>
   Effect.gen(function* () {
     if (within === undefined) return []
@@ -1150,12 +1149,10 @@ const withinClauses = (within: BrowseWithin | undefined) =>
       return [filmsClause((yield* companyTitles(tmdbId)).films)]
     const include = { [FACET_FIELD[within.kind]]: [id] }
     return yield* (yield* Sqlite).read((db) =>
-      Effect.gen(function* () {
-        const { clauses } = yield* listFilterClauses(db, { include })
-        return within.kind === 'studio'
-          ? yield* orCredited(db, id, clauses)
-          : clauses
-      }),
+      Effect.map(
+        listFilterClauses(db, { include }, { studioCredits: true }),
+        ({ clauses }) => clauses,
+      ),
     )
   })
 
@@ -1197,6 +1194,7 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
         ...(request.awardStatus && { awardStatus: request.awardStatus }),
         kind: holdsShows(filters) ? 'show' : 'film',
         studioTitles,
+        studioCredits: true,
       }),
     )
     const { where, params } = filtersOf(request, person, [
