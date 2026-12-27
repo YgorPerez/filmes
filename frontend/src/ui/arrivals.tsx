@@ -5,13 +5,9 @@ import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { ARRIVALS_HREF, filmPath } from '#/content/paths'
 import { WATCH } from '@filmes/finder/watch-offers'
 import { ServiceLogo } from './explore-tabs'
-import {
-  FilmSheetHost,
-  GalleryFilters,
-  GalleryTitleSearch,
-  useTitleSearch,
-} from './gallery'
-import { galleryQuery } from './gallery-query'
+import { FilmSheetHost, GalleryTitleSearch, useTitleSearch } from './gallery'
+import { GalleryFilters } from './gallery-filters'
+import { galleryQuery } from './gallery-pages'
 import {
   ExploreHeader,
   FiltersButton,

@@ -1,8 +1,15 @@
+import { brazilLine } from '@filmes/finder/release-dates'
+import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
-import { withSimilar } from './similar.fixture'
+import {
+  withOtherTitles,
+  withReleases,
+  withSimilar,
+  withVideos,
+} from './similar.fixture'
 import { FILM_PAGE, playable } from './title-samples.fixture'
 
 // `/filme/$id`, a film's page (#472) as a Dono reads it in the app shell:
@@ -68,6 +75,104 @@ export const Abas: StoryObj<typeof FilmScreen> = {
   },
 }
 
+const ABOUT: TitlePage['about'] = { imdbUrl: FILM_PAGE.imdbUrl }
+
+/** When it opens (#3812): Brazil's dates in the header, and the other
+ * countries closed, by type and date or by country. */
+export const Estreias: StoryObj<typeof FilmScreen> = {
+  args: {
+    view: {
+      id: FILM_PAGE.id,
+      about: {
+        ...ABOUT,
+        brazil: brazilLine({ cinema: '2012-06-14', digital: '2012-09-20' })!,
+        foreignReleases: true,
+      },
+    },
+  },
+  decorators: [withReleases(FILM_PAGE.id)],
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/^No Brasil: 14 jun 2012/)).toBeVisible()
+    const fold = canvas.getByText('Estreias em outros países')
+    await expect(canvas.getByText('Pré-estreia')).not.toBeVisible()
+    await userEvent.click(fold)
+    await expect(await canvas.findByText('Pré-estreia')).toBeVisible()
+    const byDate = await canvas.findByRole('radio', { name: 'Por data' })
+    await expect(byDate).toBeChecked()
+    // The arrows move between the two, as a screen reader says.
+    byDate.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(canvas.getByRole('radio', { name: 'Por país' })).toBeChecked()
+    await expect(canvas.queryByText('Pré-estreia')).toBeNull()
+    await expect(canvas.getByText('Limitada: 1 jun 2012 · PG-13')).toBeVisible()
+    const first = canvas.getByText('África do Sul')
+    await expect(
+      first.compareDocumentPosition(canvas.getByText('Alemanha')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    await userEvent.click(byDate)
+    await expect(canvas.getByText('Pré-estreia')).toBeVisible()
+  },
+}
+
+/** Its names in other countries (#3815), closed: one row a title, and one in
+ * another script reads in its own direction. */
+export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
+  args: {
+    view: { id: FILM_PAGE.id, about: { ...ABOUT, otherTitles: true } },
+  },
+  decorators: [withOtherTitles(FILM_PAGE.id)],
+  play: async ({ canvas, userEvent }) => {
+    const fold = canvas.getByText('Outros títulos')
+    await expect(canvas.queryByText('Der Sandleuchtturm')).not.toBeVisible()
+    await userEvent.click(fold)
+    await expect(canvas.getByText('Der Sandleuchtturm')).toBeVisible()
+    await expect(canvas.getByText('Alemanha, Áustria, Suíça')).toBeVisible()
+    const arabic = canvas.getByText('منارة الرمال (الجزء 1)')
+    await expect(arabic).toHaveAttribute('lang', 'ar')
+    await expect(getComputedStyle(arabic).direction).toBe('rtl')
+    // It starts at the row's left, where the others do.
+    await expect(arabic.getBoundingClientRect().left).toBe(
+      canvas.getByText('Der Sandleuchtturm').getBoundingClientRect().left,
+    )
+    await expect(canvas.getByText('Zandvuurtoren')).not.toHaveAttribute('lang')
+    await expect(canvas.getByText('País não informado')).toBeVisible()
+  },
+}
+
+/** Its other videos (#3838), closed: nothing of YouTube is asked for until
+ * she taps one, which a story never does. */
+export const Videos: StoryObj<typeof FilmScreen> = {
+  args: { page: { ...FILM_PAGE, otherVideos: true } },
+  decorators: [withVideos(FILM_PAGE.id)],
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const fold = canvas.getByText('Vídeos')
+    await expect(canvas.queryByText('Bastidores')).not.toBeVisible()
+    await userEvent.click(fold)
+    await expect(
+      canvas.getByRole('button', { name: /O Farol de Areia \| Teaser/ }),
+    ).toBeVisible()
+    await expect(canvas.getByText('Bastidores')).toBeVisible()
+    await expect(canvas.getByText(/The storm arrives/)).toHaveAttribute(
+      'lang',
+      'en',
+    )
+    await expect(canvasElement.querySelector('iframe')).toBeNull()
+  },
+}
+
+/** TMDB has no date of it: the page says nothing of releases, and
+ * nothing of other names (#3815) where IMDb has none. */
+export const SemEstreiasNemTitulos: StoryObj<typeof FilmScreen> = {
+  args: { view: { id: FILM_PAGE.id, about: ABOUT } },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText(/No Brasil/)).toBeNull()
+    await expect(canvas.queryByText('Estreias em outros países')).toBeNull()
+    await expect(canvas.queryByText('Outros títulos')).toBeNull()
+    await expect(canvas.queryByText('Vídeos')).toBeNull()
+  },
+}
+
 /** Parecidos, once they are read: the Nova Sessão parecida over them, and
  * what she saw marked. */
 export const Parecidos: StoryObj<typeof FilmScreen> = {
@@ -81,5 +186,70 @@ export const Parecidos: StoryObj<typeof FilmScreen> = {
     await expect(
       canvas.getByRole('link', { name: /^Cidade de Deus/ }),
     ).toHaveAccessibleName(/Já vi/)
+  },
+}
+
+/** Explorar's filters over them (#3841): in the address, and a list they leave
+ * empty says so. */
+export const ParecidosComFiltros: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(FILM_PAGE)],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    const panel = within(canvas.getByRole('tabpanel', { name: 'Parecidos' }))
+    const seen = await panel.findByRole('link', { name: 'Já vi' })
+    await expect(panel.queryByRole('link', { name: 'Séries' })).toBeNull()
+    await userEvent.click(seen)
+    await expect(window.location.search).toBe('?visto=sim')
+    await expect(window.location.hash).toBe('#parecidos')
+    await expect(panel.getByText('3 títulos')).toBeInTheDocument()
+    await userEvent.click(panel.getByRole('link', { name: /^Já vi/ }))
+    await expect(
+      panel.getByText('Nenhum parecido com esses filtros'),
+    ).toBeVisible()
+    await userEvent.click(panel.getByRole('button', { name: 'Limpar filtros' }))
+    await expect(window.location.search).toBe('')
+    await expect(
+      panel.getByRole('link', { name: /^Cidade de Deus/ }),
+    ).toBeVisible()
+  },
+}
+
+/** "Por tema" (#3842): a row per theme, whose name opens Explorar. */
+export const ParecidosPorTema: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(FILM_PAGE)],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    await userEvent.click(
+      await canvas.findByRole('radio', { name: 'Por tema' }),
+    )
+    const row = canvas.getByRole('region', { name: 'Cidade pequena' })
+    await expect(
+      within(row).getByRole('link', { name: 'Cidade pequena' }),
+    ).toHaveAttribute('href', '/explorar?tag=small+town')
+    await expect(
+      within(row).getByRole('link', { name: /^Central do Brasil/ }),
+    ).toBeVisible()
+    await expect(canvas.getByRole('region', { name: 'Família' })).toBeVisible()
+    // Themes together (#3843) ask Explorar for all of their tags.
+    await expect(
+      canvas.getByRole('link', {
+        name: 'Cidade pequena, família, aconchegante',
+      }),
+    ).toHaveAttribute(
+      'href',
+      '/explorar?tag=small+town%2Cfamily%2Cfeel-good&todas_tags=sim',
+    )
+  },
+}
+
+/** No theme has enough titles: the grid alone, with nothing to choose. */
+export const ParecidosSemTema: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(FILM_PAGE, [])],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    await expect(
+      canvas.getByRole('link', { name: /^Central do Brasil/ }),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('radio')).toBeNull()
   },
 }

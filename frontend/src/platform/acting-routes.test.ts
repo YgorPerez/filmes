@@ -1,6 +1,7 @@
 // The ordinary pages, forms and routes in a profile someone else opened, and what stays closed there (#3677), through
 // the app's own handlers. Which entries are which is in access-inventory.test.ts.
 
+import { DatabaseSync } from 'node:sqlite'
 import { expect, test, vi } from 'vite-plus/test'
 
 // The sqlite store: the git store refuses to delete a Conta (research #590).
@@ -20,6 +21,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
 import {
   AS_BRUNO,
   CASA,
@@ -436,6 +438,36 @@ test("a child's profile shows and opens nothing over her limit", async () => {
   expect(ids).not.toContain(twelve)
   expect(gallery!.total).toBe(ids.length)
 
+  // A studio's page counts within it too: its one title is rated 14.
+  const { appFacetPage } = await import('./title-card')
+  const studio = { kind: 'studio', id: 'Q9055807' } as const
+  const counted = () => read(null, (owner) => appFacetPage(studio, owner))
+  expect(await counted()).toMatchObject({ total: 0, seen: 0 })
+
+  // So does the page of a studio or a person only TMDB has (#3819).
+  const db = new DatabaseSync(fixture.database)
+  for (const [n, film] of [free!, twelve!].entries())
+    for (const [kind, id, role] of [
+      ['person', 502, 'director'],
+      ['company', 601, 'studio'],
+    ] as const)
+      db.prepare(
+        "INSERT INTO creditos_tmdb VALUES (?, ?, ?, ?, ?, 'Alguém', 'TMDB', '2026-11-20')",
+      ).run(`creditos_tmdb:${kind}${n}`, film, kind, id, role)
+  db.close()
+  const { appNamePage } = await import('./film-page')
+  const named = async () => {
+    const page = await read(null, (owner) =>
+      appNamePage('tmdb-person-502', owner),
+    )
+    if (page === 'unknown') throw new Error('no page')
+    return page.page!.roles.flatMap(({ films }) => films.map(({ id }) => id))
+  }
+  const northlight = { kind: 'studio', id: 'tmdb-company-601' } as const
+  const credited = () => read(null, (owner) => appFacetPage(northlight, owner))
+  expect(await named()).toEqual([free])
+  expect(await credited()).toMatchObject({ total: 1 })
+
   // So is her Para ver, whatever is on her list.
   const unseen = 'tt9000102'
   for (const film of [unseen, twelve!])
@@ -446,5 +478,104 @@ test("a child's profile shows and opens nothing over her limit", async () => {
 
   // A grown-up's profile has no limit.
   await vera.open('iara')
+  expect(await named()).toHaveLength(2)
+  expect(await credited()).toMatchObject({ total: 2 })
+  expect(await counted()).toMatchObject({ total: 1 })
   expect(await read(twelve, async () => answer())).toEqual(answer())
+})
+
+test('the names of a title in other countries keep to what its page gives (#3815)', async () => {
+  const { read, vera, scope } = await site('teo', useFixture())
+  const { appTitleBundle } = await import('./film-page')
+  const { appOtherTitles } = await import('./title-card')
+  const { appEngine } = await import('./engine')
+  const limited = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+  expect((await appEngine().run(limited, AS_BRUNO)).exitCode).toBe(0)
+  // Ficha Completa is 14, over Teo's limit; O Farol de Areia is L.
+  const [over, free] = ['tt9055801', 'tt9000101']
+  const names = (id: string) => read(id, () => appOtherTitles(id))
+
+  await expect(names(over)).rejects.toThrow('child_limit')
+  const hers = await names(free)
+  expect(hers).toMatchObject([
+    { title: 'Der Sandleuchtturm', countries: ['Alemanha', 'Áustria'] },
+    { title: 'منارة الرمال', countries: ['Egito'] },
+    { title: '砂の灯台', countries: ['Japão'] },
+    { title: 'Маяк из песка', countries: ['Rússia'] },
+  ])
+
+  // A visitor has the same, and a page with none does not offer them.
+  const visitor = await scope.withRequestScope(async () => ({
+    free: await appTitleBundle(free, null, false),
+    over: await appTitleBundle(over, null, false),
+    names: await appOtherTitles(free),
+  }))
+  expect(visitor.free.view?.about.otherTitles).toBe(true)
+  expect(visitor.over.view?.about).not.toHaveProperty('otherTitles')
+  expect(visitor.names).toEqual(hers)
+  await vera.open('iara')
+  expect(await names(over)).toEqual([])
+})
+
+test('the videos of a title keep to what its page gives (#3838)', async () => {
+  vi.stubEnv('FILMES_GRAVACOES', RECORDED.FILMES_GRAVACOES)
+  vi.stubEnv('FILMES_TMDB_CHAVE', RECORDED.FILMES_TMDB_CHAVE)
+  const { read, vera, scope } = await site('teo', useFixture())
+  const { appTitleBundle } = await import('./film-page')
+  const { appOtherVideos } = await import('./title-card')
+  const { appEngine } = await import('./engine')
+  const limited = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+  expect((await appEngine().run(limited, AS_BRUNO)).exitCode).toBe(0)
+  const videos = (id: string) => read(id, () => appOtherVideos(id))
+
+  // Ficha Completa is 14, over Teo's limit.
+  await expect(videos('tt9055801')).rejects.toThrow('child_limit')
+  // As Horas Lentas: whoever may open it has its videos, a visitor too.
+  const film = 'tt9000104'
+  const visitor = await scope.withRequestScope(async () => ({
+    bundle: await appTitleBundle(film, null, false),
+    videos: await appOtherVideos(film),
+  }))
+  expect(visitor.bundle.page).toMatchObject({
+    trailer: 'https://www.youtube.com/watch?v=hOrAsPtBr01',
+    otherVideos: true,
+  })
+  expect(visitor.videos?.map(({ type }) => type)).toEqual(['teaser', 'trailer'])
+  await vera.open('iara')
+  expect(await videos(film)).toEqual(visitor.videos)
+})
+
+test('the dates of a film in other countries keep to what its page gives (#3812)', async () => {
+  vi.stubEnv('FILMES_GRAVACOES', RECORDED.FILMES_GRAVACOES)
+  vi.stubEnv('FILMES_TMDB_CHAVE', RECORDED.FILMES_TMDB_CHAVE)
+  const { read, vera, scope } = await site('teo', useFixture())
+  const { appTitleBundle } = await import('./film-page')
+  const { appForeignReleases } = await import('./title-card')
+  const { appEngine } = await import('./engine')
+  const limited = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+  expect((await appEngine().run(limited, AS_BRUNO)).exitCode).toBe(0)
+  // Ficha Completa is 14, over Teo's limit; O Farol de Areia is L.
+  const [over, free] = ['tt9055801', 'tt9000101']
+  const dates = (id: string) => read(id, () => appForeignReleases(id))
+  const page = (id: string) =>
+    read({ id, includeFriends: false }, (owner) =>
+      appTitleBundle(id, owner, false),
+    )
+
+  await expect(page(over)).rejects.toThrow('child_limit')
+  await expect(dates(over)).rejects.toThrow('child_limit')
+  expect((await page(free)).page).toMatchObject({ id: free })
+  expect(await dates(free)).toEqual([])
+
+  // A visitor's page says there are some, and gives them, as Iara's does.
+  const visitor = await scope.withRequestScope(async () => ({
+    bundle: await appTitleBundle(over, null, false),
+    dates: await appForeignReleases(over),
+  }))
+  expect(visitor.bundle.view?.about.foreignReleases).toBe(true)
+  expect(visitor.dates).toMatchObject([
+    { country: 'Estados Unidos', date: '2019-06-01', rating: 'R' },
+  ])
+  await vera.open('iara')
+  expect(await dates(over)).toEqual(visitor.dates)
 })

@@ -96,6 +96,15 @@ export const readSimilarTitles = createServerFn({ method: 'GET' })
     return appSimilarTitles(data, context.owner?.person ?? null)
   })
 
+/** The same titles in rows by theme (#3842), read after them. */
+export const readSimilarThemes = createServerFn({ method: 'GET' })
+  .middleware([profileMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    const { appSimilarThemes } = await import('#/platform/film-page')
+    return appSimilarThemes(data, context.owner?.person ?? null)
+  })
+
 /** The link preview of a title (#1995) for `/entrar?voltar=` (`loginBack`):
  * read as a visitor, with no Conta; null out of the Catálogo. */
 export const readTitlePreview = createServerFn({ method: 'GET' })
@@ -177,6 +186,14 @@ export const readNamePosters = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     const { appNameCovers } = await import('#/platform/film-page')
     return appNameCovers(data.id, data.films)
+  })
+
+/** The whole biography of a name, for whoever taps "Ler mais" (#3837). */
+export const readNameBiography = createServerFn({ method: 'GET' })
+  .validator(pathSlug)
+  .handler(async ({ data }) => {
+    const { appNameBiography } = await import('#/platform/film-page')
+    return appNameBiography(data)
   })
 
 // The read of `/u/<handle>/viu/<film>` (#1682, map #1676). Shared by the page and the server, so nothing here imports

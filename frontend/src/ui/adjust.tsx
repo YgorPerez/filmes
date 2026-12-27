@@ -20,7 +20,8 @@ import {
 import { type TagChip, labelOf } from './request-summary'
 import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
 import { FILTER_SHEET, clearGroup, type FilterState } from './ds/filter-state'
-import { LIST_FILTERS, listGroups, GALLERY } from './gallery-query'
+import { listGroups, GALLERY } from './gallery-query'
+import { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { useLearned, TriToggle } from './list-filters'
 import type {
   SeedGridFilters,
@@ -33,7 +34,7 @@ import type { GridTile, TagAnswer } from '#/platform/people'
 import { SessionCover } from './session-frame'
 import { InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { ChosenFilm } from './film-lookup'
-import { QuickMenu, type Choice } from './gallery'
+import { QuickMenu, type Choice } from './gallery-filters'
 import { FinderCardSkeleton } from './ds/finder-card'
 import { SearchingTags } from './ds/searching'
 import { Skeleton } from './ds/skeleton'

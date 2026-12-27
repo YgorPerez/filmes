@@ -42,7 +42,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { keyFile } from './ssh-key.ts'
 import { duration, stopwatch } from './stopwatch.ts'
 import {
@@ -423,7 +423,12 @@ function runScp(session: SshSession, folder: string, names: readonly string[]) {
   )
 }
 
-function runRsync(session: SshSession, args: string[], failed: string) {
+function runRsync(
+  session: SshSession,
+  args: string[],
+  failed: string,
+  cwd?: string,
+) {
   runWithRetry(
     session.retry,
     'rsync',
@@ -432,7 +437,9 @@ function runRsync(session: SshSession, args: string[], failed: string) {
         const ssh = ['ssh', '-E', logFile, ...session.sshOpts]
           .map(shellWord)
           .join(' ')
-        return session.exec('rsync', ['--compress', '-e', ssh, ...args], {})
+        return session.exec('rsync', ['--compress', '-e', ssh, ...args], {
+          cwd,
+        })
       })
       return { result, log }
     },
@@ -500,25 +507,34 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
     upload: (folder, names) => runScp(session, folder, names),
     send: (file, to) =>
       // Writes straight into the part, so an interrupted transfer keeps
-      // what arrived and the next one only sends the rest.
+      // what arrived and the next one only sends the rest. rsync runs in the
+      // file's folder, as in `receive`.
       runRsync(
         session,
         [
           '--compress-choice=zstd',
           '--inplace',
-          file,
+          `./${basename(file)}`,
           `${session.account}:${to}`,
         ],
         'run it again to resume.',
+        dirname(file),
       ),
     receive: (from, to) =>
       // The local file is the basis of the delta; the new one is written
       // beside it and renamed over it at the end, so an interrupted transfer
-      // leaves the old file whole and its part in `.rsync-partial/`.
+      // leaves the old file whole and its part in `.rsync-partial/`. rsync
+      // runs in the file's folder: it reads the `C:` of a Windows path as a
+      // host.
       runRsync(
         session,
-        ['--partial-dir=.rsync-partial', `${session.account}:${from}`, to],
+        [
+          '--partial-dir=.rsync-partial',
+          `${session.account}:${from}`,
+          `./${basename(to)}`,
+        ],
         'the local database is as it was; run it again to resume.',
+        dirname(to),
       ),
   }
 }

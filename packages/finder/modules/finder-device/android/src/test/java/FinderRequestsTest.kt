@@ -1406,6 +1406,20 @@ class FinderRequestsTest {
         assertEquals(listOf("opening"), answers())
     }
 
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTitleSentToTheTvLeavesAFileWithoutPictureAtItsPlace() = sentTitle("iara", 21_000, """"film":"tt9000102"""") {
+        repeat(3) { drain() }
+        val first = settledMedia()
+        val asked = paths.count { it.endsWith("resolver") }
+        val picture = androidx.media3.common.Format.Builder().setSampleMimeType("video/theora").build()
+        PlayerEvents.listener.onTracksChanged(androidx.media3.common.Tracks(listOf(androidx.media3.common.Tracks.Group(
+            androidx.media3.common.TrackGroup(picture), false, intArrayOf(androidx.media3.common.C.FORMAT_UNSUPPORTED_SUBTYPE), booleanArrayOf(false)))))
+        repeat(3) { drain() }
+        assertTrue(paths.count { it.endsWith("resolver") } > asked)
+        assertTrue(settledMedia() !== first)
+        assertEquals(21_000, settledMedia().currentPosition.toInt())
+    }
+
     @Config(shadows = [PausedTitle::class])
     @Test fun aTitleWithNoPlaceIsNotAnswered() = sentTitle("iara") {
         repeat(3) { drain() }

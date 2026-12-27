@@ -13,6 +13,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
@@ -152,19 +153,24 @@ open class SuppliedActivity : Activity() {
             .build()
         player = exo
         view.player = exo
+        fun broken(error: PlaybackException) {
+            failed = true
+            if (!opened) problem = suppliedProblem(error)
+            finish()
+        }
         exo.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                noPicture(tracks)?.let(::broken)
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
-                if (state != Player.STATE_READY) return
+                if (state != Player.STATE_READY || failed) return
                 opened = true
                 seekable = exo.isCurrentMediaItemSeekable
                 view.keepScreenOn = true
             }
 
-            override fun onPlayerError(error: PlaybackException) {
-                failed = true
-                if (!opened) problem = suppliedProblem(error)
-                finish()
-            }
+            override fun onPlayerError(error: PlaybackException) = broken(error)
         })
         exo.setMediaItem(MediaItem.fromUri(media))
         exo.playWhenReady = true

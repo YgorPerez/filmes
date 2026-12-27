@@ -29,6 +29,8 @@ import {
   type ListsWithFilm,
   namePage,
   type NamePage,
+  nameBiography,
+  type NameBiography,
   predictionBreakdown,
   type PredictionBreakdown,
   ADDITION_FIELDS,
@@ -145,7 +147,7 @@ import {
 import { cartazWanted } from './lists'
 import type { SessionView } from '@filmes/finder/session-view'
 import { sessionView } from './session-view'
-import { similarCards } from './similar-titles'
+import { similarCards, similarThemeCards } from './similar-titles'
 import { withMarks } from './title-cards'
 
 // The Notas de conteúdo of one film (#639), for the section that loads them when it opens: the film sheet of the Link
@@ -464,6 +466,14 @@ export async function appSimilarTitles(id: string, viewer: string | null) {
   return cards === 'unknown' || cards === null ? [] : cards
 }
 
+/** The same Parecidos in rows by theme (#3842); none when they cannot be
+ * read, and then the tab has the one view. */
+export async function appSimilarThemes(id: string, viewer: string | null) {
+  const log = logEngineError
+  const rows = await similarThemeCards(appEngine(), id, viewer, { log })
+  return rows === 'unknown' || rows === null ? [] : rows
+}
+
 /** A page of every public Lista with film `id` that `viewer` may see
  * (#1174); `unknown` out of the Catálogo, null when the engine failed
  * (logged). */
@@ -550,6 +560,18 @@ export async function appNameCovers(
   if (films.length === 0) return {}
   const read = await run(filmCovers({ films }))
   return read.exitCode === 0 ? read.output : {}
+}
+
+/** The whole biography of the name `id` (#3837), for whoever looks; null
+ * with none, on an id out of the Catálogo and when the engine failed
+ * (logged). */
+export async function appNameBiography(
+  id: string,
+): Promise<NameBiography | null> {
+  const outcome = await appEngine().run(nameBiography({ id }))
+  if (outcome.exitCode === 0) return outcome.output
+  if (outcome.output.error.code !== 'unknown_target') logEngineError(outcome)
+  return null
 }
 
 // How a Nota prevista came about (#651), for the panel its line opens on the Cartaz and in the film sheet. Server

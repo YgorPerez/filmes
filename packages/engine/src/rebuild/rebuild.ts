@@ -26,6 +26,7 @@ import { SCHEMA_VERSION } from './schema-version.ts'
 import {
   loadAkas,
   loadCast,
+  loadTmdbNumbers,
   loadGraph,
   loadImdb,
   loadSubgenres,
@@ -35,6 +36,7 @@ import {
 } from '../catalog/credits.ts'
 import { loadReview, loadModelTags } from '../catalog/availability.ts'
 import {
+  missingGroups,
   readVersions,
   type Dumps,
   EMBEDDINGS,
@@ -71,6 +73,7 @@ import {
 import { ENTITY_LINKS } from '../catalog/search.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { keepAddedFilms } from '../catalog/additions.ts'
+import { indexEntryNames } from '../catalog/tmdb-choices.ts'
 import type { Run } from '../runtime/Run.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 
@@ -99,7 +102,7 @@ export const schemaHash = (schema = SCHEMA): number => {
   for (const folder of [schema, join(schema, 'compact')])
     for (const name of sqlFiles(folder)) {
       const file = join(folder, name)
-      // The same number on Windows.
+      // With `/` on Windows too: the number is the same on every system.
       hash.update(`${relative(schema, file).replaceAll('\\', '/')}\0`)
       hash.update(readFileSync(file))
       hash.update('\0')
@@ -134,6 +137,21 @@ const applyCompaction = (db: Connection): Effect.Effect<void, SqliteError> =>
 /** The checked manifest of each rebuild, so `12_subgeneros` does not hash
  * the gigabytes of dumps a second time (Python read it twice). */
 const checked = new WeakMap<Connection, Dumps>()
+
+/** The Wikidata dumps this code loads and the manifest lacks (`wikidata-tmdb`);
+ * none for a catalog of ready tables. The rebuild goes on without them, so
+ * who publishes its database asks first. */
+export const missingDumps: Effect.Effect<
+  ReadonlyArray<string>,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
+  const environment = yield* Environment
+  const catalog = yield* environment.path('catalog')
+  return existsSync(join(catalog, 'filmes.csv'))
+    ? []
+    : missingGroups(yield* environment.path('versions'))
+})
 
 /** The pinned dumps, or `undefined` for a catalog of ready tables. */
 const pinnedDumps = (
@@ -177,6 +195,10 @@ const realCatalog: Step = {
       )
       yield* timedPart('11_catalogo_real:graph', loadGraph(db, catalog, dumps))
       yield* timedPart('11_catalogo_real:cast', loadCast(db, catalog, dumps))
+      yield* timedPart(
+        '11_catalogo_real:tmdb',
+        loadTmdbNumbers(db, catalog, dumps),
+      )
       yield* timedPart('11_catalogo_real:akas', loadAkas(db, catalog, dumps))
       yield* timedPart(
         '11_catalogo_real:review',
@@ -685,6 +707,13 @@ const titles: Step = {
       yield* db.run(
         'UPDATE titulos SET chave = search_key(titulo) WHERE chave IS NULL',
       )
+      yield* db.run(
+        `UPDATE titulos_de_paises SET chave = (
+           SELECT k FROM (SELECT search_key(titulos_de_paises.titulo) AS k)
+           WHERE k <> '' AND NOT EXISTS (
+             SELECT 1 FROM titulos t
+             WHERE t.filme_id = titulos_de_paises.filme_id AND t.chave = k))`,
+      )
       const priority = BR_TITLE_SOURCES.map((_, i) => `WHEN ? THEN ${i}`).join(
         ' ',
       )
@@ -702,7 +731,8 @@ const titles: Step = {
 
 // `23_busca` (#469): the Catálogo search's tables. Each distinct key of a film's titles in `titulos` (with its
 // votes and year, for the order) and each entity label's key, by search kind with how many films it links, each
-// under a trigram index. It runs after `22_titulos`, so every title source a step put there is searched.
+// under a trigram index. It runs after `22_titulos`, so every title source a step put there is searched. The titles
+// of other countries (`titulos_de_paises`, #3816) have an index of their own, which the search reads after this one.
 
 const searchIndex: Step = {
   name: '23_busca',
@@ -724,8 +754,13 @@ const searchIndex: Step = {
           kind,
           JSON.stringify(links.map((link) => LINK_PREDICATE[link])),
         )
-      for (const fts of ['titulos_busca_fts', 'rotulos_busca_fts'])
+      for (const fts of [
+        'titulos_busca_fts',
+        'titulos_de_paises_fts',
+        'rotulos_busca_fts',
+      ])
         yield* db.run(`INSERT INTO ${fts} (${fts}) VALUES ('rebuild')`)
+      yield* indexEntryNames(db)
     }),
 }
 

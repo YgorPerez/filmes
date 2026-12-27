@@ -6,6 +6,8 @@
 // which the app fills from the page's `header`, and plays the title its own
 // way.
 
+import { ALL_TAGS_PARAM } from './filter-fields.ts'
+import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
@@ -110,6 +112,8 @@ export type FichaRow = {
   readonly value: string
   /** The names of `value`, when there are more of them than the row shows. */
   readonly names?: readonly string[]
+  /** Each country, language or studio, with its page (#3818). */
+  readonly links?: readonly { readonly name: string; readonly facet?: Facet }[]
 }
 
 /** Someone of the cast: her `/nome` id when the Catálogo has one. */
@@ -132,7 +136,20 @@ export type TitleAbout = {
   readonly votes?: string
   readonly imdbUrl: string
   readonly trailer?: string
+  /** It has videos besides the trailer (#3838), which the page reads when she
+   * opens their section. */
+  readonly otherVideos?: true
+  /** When it opens in Brazil (#3812): "No Brasil: 1 ago 2019 nos cinemas". */
+  readonly brazil?: string
+  /** TMDB has its dates in other countries, which the page reads when she
+   * opens their section. */
+  readonly foreignReleases?: true
+  /** It has other names in other countries (#3815), which the page reads
+   * when she opens their section. */
+  readonly otherTitles?: true
   readonly ficha?: readonly FichaRow[]
+  /** Someone is on the Ficha's crew: she may open the whole of it (#3814). */
+  readonly fullCrew?: true
   /** The languages it was made in, `code` as the player asks for one. */
   readonly originalLanguages?: readonly { readonly code?: string }[]
   readonly cast?: readonly CastEntry[]
@@ -385,6 +402,32 @@ export const TITLE_TABS: Readonly<Record<TitleTab, string>> = {
   cast: 'Elenco',
   similar: 'Parecidos',
 }
+
+/** The two views of the Parecidos (#3842): every title in one grid, and the
+ * same ones in rows by theme. */
+export type SimilarView = 'all' | 'themes'
+
+export const SIMILAR_VIEWS: Readonly<Record<SimilarView, string>> = {
+  all: 'Todos',
+  themes: 'Por tema',
+}
+
+export const SIMILAR_VIEW_LABEL = 'Ver os parecidos'
+
+/** A row of "Por tema": its name opens Explorar with `tags`, all of them when
+ * they are two or three (#3843). */
+export type SimilarThemeRow = {
+  tags: readonly string[]
+  /** In Portuguese, in lower case. */
+  label: string
+  titles: readonly TitleCard[]
+}
+
+/** The filters of Explorar a theme's name opens. */
+export const themeFilters = (tags: readonly string[]) => ({
+  tag: tags.join(','),
+  ...(tags.length > 1 && { [ALL_TAGS_PARAM]: 'sim' as const }),
+})
 
 /** The tabs a title has, in order; it opens on the first. One with nothing
  * in it is not there. */
