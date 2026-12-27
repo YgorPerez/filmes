@@ -1088,6 +1088,8 @@ export const TVVideos = {
       'the trailer is back',
       () => playing('[role="dialog"]') === 0 && playing('') === 1,
     )
+    // The page was covered, and the remote is where it was.
+    await until('the card is back', () => document.activeElement === teaser)
   },
 }
 
