@@ -1172,9 +1172,11 @@ class SourceTest {
         intent.putExtra("viewing", """{"film":"tt9050701","household":"home","attendees":["bruno"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}""")
         val loading = """{"film":"tt9050701","episodeId":"tt9050713","season":2,"episode":1}"""
-        assertEquals(loading, phone.state().getJSONObject("loading").toString())
+        // Its buttons are thePhonesOfferWhatTheLoadingScreenOffers'.
+        fun title() = phone.state().getJSONObject("loading").apply { remove("choices") }.toString()
+        assertEquals(loading, title())
         phone.answer(source(1))
-        assertEquals(loading, phone.state().getJSONObject("loading").toString())
+        assertEquals(loading, title())
         ready()
         assertEquals("state", phone.state().getString("type"))
         assertFalse(phone.state().has("loading"))
@@ -1188,7 +1190,7 @@ class SourceTest {
         takes()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         assertEquals("idle", phone.state().getString("type"))
-        assertEquals(loading, phone.state().getJSONObject("loading").toString())
+        assertEquals(loading, title())
         ready()
         assertEquals(2, phone.state().getInt("source"))
     }
