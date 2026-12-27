@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
+  browseCount,
   exportMyData,
   makeEngine,
   namePage,
@@ -32,6 +33,7 @@ import {
   type Tmdb,
   useCredits,
   useTmdb,
+  wikidataSays,
 } from './tmdb-support.ts'
 
 const idsOf = (films: ReadonlyArray<{ id: string }>) =>
@@ -202,6 +204,54 @@ describe('in the Recomendação', () => {
     expect(await told(tmdb)).toEqual({
       tt9000102: ['disse "adoro o jeito dele"; dirigido por Nilo Faria'],
     })
+  })
+})
+
+describe("a studio of the Catálogo, with TMDB's credits (#4149)", () => {
+  /** Estúdio Aurora, whom Wikidata credits on no film of these. */
+  const AURORA = 'Q9055807'
+  const isNine = (tmdb: Tmdb) => wikidataSays(tmdb, `company,950,${AURORA}`)
+  const session = async (tmdb: Tmdb, more: object) =>
+    tmdb.ok(recommendSession({ attendees: ['teo'], ...more }), asTeo)
+
+  test('a Sessão by it has the titles of its page, and the count before it says as many', async () => {
+    const tmdb = await useCredits()
+    await isNine(tmdb)
+    const filters = { include: { studios: [AURORA] } }
+
+    const opened = await session(tmdb, { filters })
+    const redone = await session(tmdb, { session: opened.session.id })
+    const { total } = await tmdb.ok(
+      browseCount({ ...filters, candidates: true }),
+    )
+
+    expect(idsOf(opened.films)).toEqual(NINES)
+    expect(idsOf(redone.films)).toEqual(NINES)
+    expect(total).toBe(NINES.length)
+  })
+
+  test('a film kept by a refazer stays when only TMDB credits the excluded studio on it', async () => {
+    const tmdb = await useCredits()
+    const opened = await session(tmdb, {
+      count: 60,
+      filters: { exclude: { studios: [AURORA] } },
+    })
+    // The two per director leave one of the studio's.
+    const shown = idsOf(opened.films).find((id) => NINES.includes(id))!
+    await isNine(tmdb)
+    const redo = async (more: object) =>
+      idsOf(
+        (
+          await session(tmdb, {
+            session: opened.session.id,
+            count: 60,
+            ...more,
+          })
+        ).films,
+      )
+
+    expect(await redo({ keep: [shown] })).toContain(shown)
+    expect(await redo({})).not.toContain(shown)
   })
 })
 

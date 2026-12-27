@@ -86,7 +86,7 @@ ${TAKEN}`,
     ])
   })
 
-  it('leaves out what neither side compiles: tests, stories, the statistics report', () => {
+  it('leaves out what neither side compiles: tests, stories, the statistics report, the pages of text', () => {
     const skipped = `export function Skipped({ saved }: { saved?: string }) {
   const keep = () => { ${TRY} }
   return <i onClick={keep} />
@@ -95,6 +95,8 @@ ${TAKEN}`,
     const root = repository({
       'frontend/src/ui/page.test.tsx': skipped,
       'frontend/src/ui/stats.tsx': skipped,
+      'frontend/src/ui/stats-group.tsx': skipped,
+      'frontend/src/ui/terms.tsx': skipped,
       'frontend/src/platform/storybook/stand-in.tsx': skipped,
       'packages/finder/page.stories.tsx': skipped,
       'packages/finder/story-frame.tsx': skipped,

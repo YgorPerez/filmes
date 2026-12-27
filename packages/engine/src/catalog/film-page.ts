@@ -1718,6 +1718,26 @@ const creditedFilms = (entry: TmdbPersonEntry | null) =>
     })
   })
 
+/** The titles on the page of name `id` (#4134); none when she has no page, or
+ * when it is one of the numbers too many asked TMDB about at once. */
+export const nameTitles = (id: string) =>
+  Effect.gen(function* () {
+    const { known, listed, tmdbIds } = yield* nameAndFilms(id)
+    const rows = yield* (yield* Sqlite).read((db) =>
+      filmsOf(db, { id: known.id, tmdbIds }, undefined, listed),
+    )
+    return [...new Set(rows.map((row) => text(row, 'id')))]
+  }).pipe(
+    // Both only say she has no page to match: the filter goes on with the
+    // titles the database has of her.
+    Effect.catchIf(
+      (error) =>
+        error._tag === 'EngineError' &&
+        (error.code === 'unknown_target' || error.code === 'rate_limited'),
+      () => Effect.succeed<string[]>([]),
+    ),
+  )
+
 /** The page of name `id`. Fails `unknown_target` on an id out of the
  * Catálogo or one with no film in any of `NAME_ROLES` (a genre). */
 const computeNamePage = ({

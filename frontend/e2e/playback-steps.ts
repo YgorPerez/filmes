@@ -171,7 +171,8 @@ export async function switchSource(page: Page, shown?: () => Promise<void>) {
   await sourceRadio(panel, 2).click()
 }
 
-/** The new source plays in a new player, whose panel has it checked. */
+/** The new source plays in a new player, whose panel has it checked. The panel
+ * checks a pick at once (#3914), so the change is over when its mark goes. */
 export async function choosePlaying(page: Page) {
   const panel = page.getByRole('dialog', { name: 'Fonte' })
   // A fallback after a media error swaps the player on its own time.
@@ -183,6 +184,7 @@ export async function choosePlaying(page: Page) {
   }).toPass()
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
+  await expect(page.locator('[data-changing]')).toHaveCount(0)
 }
 
 export async function enterCasa(page: Page) {

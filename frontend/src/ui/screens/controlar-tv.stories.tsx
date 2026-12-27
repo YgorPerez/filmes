@@ -262,7 +262,9 @@ export const Playing: Story = {
 }
 
 /** A drag seeks once, as she lets go, and never from beside the mark; the
- * arrows on the bar are its own. */
+ * arrows on the bar are its own. She lets go within the hold of 2 points and
+ * not at its edge, which a fraction of a pixel crosses at some widths: the
+ * edge is in seek-drag-golden.json. */
 export const Dragging: Story = {
   ...live,
   play: async ({ canvas, userEvent }) => {
@@ -279,8 +281,8 @@ export const Dragging: Story = {
     await userEvent.pointer([
       mouse('[MouseLeft>]', mark),
       mouse('', mark + 40),
-      mouse('', mark + 2),
-      mouse('[/MouseLeft]', mark + 2),
+      mouse('', mark + 1),
+      mouse('[/MouseLeft]', mark + 1),
     ])
     await expect(sent).not.toHaveBeenCalled()
     await userEvent.pointer([
