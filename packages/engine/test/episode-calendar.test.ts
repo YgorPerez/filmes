@@ -618,3 +618,33 @@ test('even if every push fails, moving the episode cannot send it again', async 
   record('2026-11-20T16:30:00Z')
   expect(await due('2026-11-20')).toEqual([])
 })
+
+test.each([
+  { accepts: true, when: '01:30 (Asia/Tokyo)' },
+  { accepts: false, when: '16:30 (Europe/London)' },
+])(
+  'renewing A after B uses A’s new zone only when A accepts episodes ($accepts)',
+  async ({ accepts, when }) => {
+    const { fixture, endpoint, due } = await subscriber(
+      useAnime(),
+      TITAN_SEASONS,
+      'America/Sao_Paulo',
+    )
+    const kinds = accepts ? ['episode'] : ['release']
+    await fixture.ok(setPushKinds('bruno', endpoint, kinds))
+    const subscribe = (address: string, timeZone: string) =>
+      fixture.ok(
+        subscribePush('bruno', {
+          endpoint: address,
+          device: 'Chrome',
+          keys: { p256dh: 'key', auth: 'auth' },
+          timeZone,
+        }),
+      )
+    await subscribe('https://push/second', 'Europe/London')
+    expect((await subscribe(endpoint, 'Asia/Tokyo')).kinds).toEqual(kinds)
+    expect(await due('2026-11-19')).toMatchObject([
+      { body: expect.stringContaining(when) },
+    ])
+  },
+)

@@ -1113,16 +1113,14 @@ export const subscribePush = (
         const list = yield* readFile(path)
         const at = list.findIndex((s) => s.endpoint === subscription.endpoint)
         const entry = subscribed(list[at], subscription, today)
-        yield* writeFile(
-          path,
-          at === -1 ? [...list, entry] : list.with(at, entry),
-        )
+        // Renewal makes this the latest browser for the digest's time zone.
+        yield* writeFile(path, [...list.filter((_, i) => i !== at), entry])
         return entry
       }),
     )
   })
 
-/** The Pessoa's Inscrições de aviso, in the order she subscribed. */
+/** The Pessoa's Inscrições de aviso, in order of subscription or renewal. */
 export const pushSubscriptions = (
   person: string,
 ): Effect.Effect<ReadonlyArray<PushSubscription>, EngineError, DataStore> =>
