@@ -1431,6 +1431,10 @@ export class Tmdb extends Context.Service<
     readonly showExtras: (
       tconst: string,
     ) => Effect.Effect<Extras | null, SourceError, Run>
+    /** The dated answer for all voice roles and original names, before the page's cast limit. */
+    readonly animeCredits: (
+      tconst: string,
+    ) => Effect.Effect<CachedAnswer | undefined, SourceError, Run>
     /** Everyone behind the camera (#3814), from the same answer the extras
      * and `showExtras` read; nobody with no answer. */
     readonly fullCrew: (
@@ -1607,6 +1611,15 @@ export class Tmdb extends Context.Service<
               .filter((title) => title !== null),
         )
       }
+
+      const credits = Effect.fnUntraced(function* (tconst: string) {
+        const found = foundOf(yield* find(tconst))
+        const id = idOf(found)
+        if (found === undefined || id === undefined) return undefined
+        return yield* found.path === '/tv'
+          ? ask(...showExtrasRequest(id), 1, isCurrentShowExtras)
+          : ask(...extrasRequest(id))
+      })
 
       return Tmdb.of({
         movies: search('filme', '/search/movie', 'primary_release_year'),
@@ -1943,19 +1956,14 @@ export class Tmdb extends Context.Service<
             )
             return null
           }),
+        animeCredits: credits,
         fullCrew: (tconst) =>
-          Effect.gen(function* () {
-            const found = foundOf(yield* find(tconst))
-            const id = idOf(found)
-            if (found === undefined || id === undefined) return []
-            const answer = yield* found.path === '/tv'
-              ? ask(...showExtrasRequest(id), 1, isCurrentShowExtras)
-              : ask(...extrasRequest(id))
-            return fullCrewOf(answer?.body).map((person) => ({
+          Effect.map(credits(tconst), (answer) =>
+            fullCrewOf(answer?.body).map((person) => ({
               ...person,
               photo: person.photo && `${IMAGES}${person.photo}`,
-            }))
-          }),
+            })),
+          ),
         personId: (ids) =>
           Effect.map(findPerson(ids), (body) => {
             const id = foundPersonId(body)

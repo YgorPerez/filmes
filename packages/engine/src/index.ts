@@ -1500,6 +1500,13 @@ export {
   type AnimeSite,
 } from './catalog/anime-map.ts'
 export {
+  animeFacts,
+  animeFactIndex,
+  updateAnimeFacts,
+  type AnimeFact,
+  type AnimeFacts,
+} from './catalog/anime-facts.ts'
+export {
   outsideEntriesOf,
   outsideOfEpisode,
   resolveOutsideEntries,

@@ -617,6 +617,7 @@ export const SOURCE_KEY_VARIABLES = [
   'FILMES_OMDB_CHAVE',
   'FILMES_DDD_CHAVE',
   'FILMES_TMDB_CHAVE',
+  'FILMES_ANNICT_CHAVE',
 ] as const
 
 export type SourceKeyVariable = (typeof SOURCE_KEY_VARIABLES)[number]
