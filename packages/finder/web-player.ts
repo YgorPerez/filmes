@@ -880,7 +880,7 @@ export function plainAlternative(
   return tracks.find(
     (track) =>
       language(track.language) === language(subtitle.language) &&
-      signs(candidate(track)) === partial,
+      signs(subtitleCandidate(track)) === partial,
   )
 }
 
@@ -905,7 +905,7 @@ export function styledDefault(
         origin: 'embedded',
       }),
     )
-    if (active) candidates.push(candidate(active))
+    if (active) candidates.push(subtitleCandidate(active))
     const index = chooseSubtitle(candidates, {
       audio: spokenLanguage(audio, hint),
       subtitleLanguage: profile.subtitleLanguage,
