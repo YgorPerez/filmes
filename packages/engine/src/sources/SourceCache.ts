@@ -231,9 +231,28 @@ const readManyFrom =
       )
     })
 
+type Indexer<A> = (entries: Iterable<readonly [string, unknown]>) => A
+function* freshEntries(db: DatabaseSync, source: string, today: string) {
+  const query = db.prepare(
+    'SELECT chave, corpo FROM respostas WHERE fonte = ? AND expira_em > ?',
+  )
+  for (const row of query.iterate(source, today)) {
+    yield [
+      String(row['chave']),
+      JSON.parse(String(row['corpo'])) as unknown,
+    ] as const
+  }
+}
+
 export class SourceCache extends Context.Service<
   SourceCache,
   {
+    /** Compact catalogue indexes, invalidated when the source changes. */
+    readonly index: <A>(
+      source: string,
+      today: string,
+      build: Indexer<A>,
+    ) => Effect.Effect<A, CacheError>
     /** Names from fresh AniList responses, without asking the source. */
     readonly aniListNames: (
       today: string,
@@ -313,8 +332,27 @@ export class SourceCache extends Context.Service<
         // A search runs on every keystroke. Rebuild this small vocabulary
         // only after another answer or at midnight.
         let names: { day: string; values: string[] } | undefined
+        const indexes = new Map<
+          string,
+          { day: string; build: Indexer<unknown>; index: unknown }
+        >()
         let cleaned: string | undefined
         return SourceCache.of({
+          index: <A>(source: string, today: string, build: Indexer<A>) =>
+            Effect.flatMap(openExisting, (opened) =>
+              Effect.try({
+                try: () => {
+                  if (!opened) return build([])
+                  const cached = indexes.get(source)
+                  if (cached?.day === today && cached.build === build)
+                    return cached.index as A
+                  const index = build(freshEntries(opened, source, today))
+                  indexes.set(source, { day: today, build, index })
+                  return index
+                },
+                catch: fail,
+              }),
+            ),
           aniListNames: (today) =>
             Effect.flatMap(openExisting, (opened) =>
               Effect.try({
@@ -342,6 +380,7 @@ export class SourceCache extends Context.Service<
             Effect.flatMap(open, (opened) =>
               Effect.try({
                 try: () => {
+                  indexes.delete(source)
                   if (source === 'anilist') {
                     names = undefined
                     if (cleaned !== today) {

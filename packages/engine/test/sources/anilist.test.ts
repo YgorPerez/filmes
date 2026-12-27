@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   aniListOf,
+  browseCatalog,
   Fetch,
   filmPage,
   makeEngine,
@@ -198,4 +199,24 @@ test('an anime film links its public scores to the exact entries and respects ea
     ),
   ).toEqual(['Simkl'])
   expect((await read('myanimelist,anilist,simkl')).animeScores).toBeUndefined()
+})
+
+test('discovery includes and excludes cached anime tags without collecting a catalogue', async () => {
+  const { engine, page, fixture } = await source(useFixture())
+  await page()
+  await engine.run(Effect.yieldNow)
+  const tags = { animeTags: ['shapeshifting'] }
+  const titles = async (
+    input: Parameters<typeof browseCatalog>[0],
+    off = false,
+  ) =>
+    (
+      await fixture.ok(browseCatalog({ kind: 'anime', ...input }), {
+        ...RECORDED,
+        ...(off && { FILMES_CONNECTIONS_OFF: 'anilist' }),
+      })
+    ).films.map((f) => f.id)
+  expect(await titles({ include: tags })).toEqual([id])
+  expect(await titles({ exclude: tags })).not.toContain(id)
+  expect(await titles({ include: tags }, true)).toEqual([])
 })
