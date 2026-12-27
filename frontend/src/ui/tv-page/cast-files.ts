@@ -154,20 +154,7 @@ function castVoices(file: Found, choices: SourceDetail[], profile: AudioLists) {
     if (namesLanguage(direct)) voice(direct).selected = true
   }
 
-  for (const detail of choices) {
-    for (const tag of alternatives(file, detail)) {
-      const language = languageBase(tag)
-      if (!namesLanguage(language) || !accepts(language)) continue
-      const copies = voice(language).choices
-      if (
-        !copies.some(
-          (copy) =>
-            (copy.fileId || copy.next) === (detail.fileId || detail.next),
-        )
-      )
-        copies.push(detail)
-    }
-  }
+  addVoices(file, choices, accepts, voice)
   // Keep direct voices in source order, even after switching files.
   if (!tracks) {
     const rank = (row: Voice) =>
@@ -184,5 +171,27 @@ function voiceReport(rows: Voice[]) {
     audio: rows.map((_, index) => index + 1),
     audioNames: rows.map((row) => row.name),
     selectedAudio: selected < 0 ? undefined : selected + 1,
+  }
+}
+
+function addVoices(
+  file: Found,
+  choices: SourceDetail[],
+  accepts: (tag: string) => boolean,
+  voice: (language: string) => Voice,
+) {
+  for (const detail of choices) {
+    for (const tag of alternatives(file, detail)) {
+      const language = languageBase(tag)
+      if (!namesLanguage(language) || !accepts(language)) continue
+      const copies = voice(language).choices
+      if (
+        !copies.some(
+          (copy) =>
+            (copy.fileId || copy.next) === (detail.fileId || detail.next),
+        )
+      )
+        copies.push(detail)
+    }
   }
 }
