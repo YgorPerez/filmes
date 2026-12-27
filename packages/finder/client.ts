@@ -1,3 +1,4 @@
+import type { EpisodeDetails } from './episode-marks.ts'
 import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
 import { shownSessions } from './home-sessions.ts'
@@ -247,11 +248,10 @@ export function downloading(
     : next
 }
 
-export type Episode = {
+export type Episode = EpisodeDetails & {
   successorCode?: string
   playable?: boolean
   still?: string
-  synopsis?: string
   /** In minutes; a page kept from before it came has none. */
   runtime?: number | null
   episode: string

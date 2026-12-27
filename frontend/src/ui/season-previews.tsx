@@ -1,3 +1,4 @@
+import type { EpisodeDetails } from '@filmes/finder/episode-marks'
 import {
   queryOptions,
   useQueries,
@@ -21,12 +22,11 @@ import { type Jump, SeasonList } from './season-list'
 import { createReading } from './season-reading'
 import { SeasonSelectors } from './season-selectors'
 
-export type Preview = {
+export type Preview = EpisodeDetails & {
   episode: string
   title: string
   code: string | null
   still?: string
-  synopsis?: string
   runtime?: number | null
 }
 

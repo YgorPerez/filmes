@@ -4,6 +4,7 @@
 // screen to another one, and draws the first anew when it comes back.
 
 export type KeptCard = {
+  readonly expanded?: boolean
   /** Two lines leave some of its synopsis out. */
   readonly cut?: boolean
   /** The still that failed, by its address: another one is tried. */
@@ -21,7 +22,12 @@ export function keptCards() {
     keep: (episode: string, change: KeptCard) => {
       const now = cards.get(episode) ?? NOTHING
       const next = { ...now, ...change }
-      if (next.cut === now.cut && next.failed === now.failed) return
+      if (
+        next.expanded === now.expanded &&
+        next.cut === now.cut &&
+        next.failed === now.failed
+      )
+        return
       cards.set(episode, next)
       for (const watcher of watchers) watcher()
     },

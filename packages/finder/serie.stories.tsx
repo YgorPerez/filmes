@@ -231,7 +231,12 @@ function Episodes({
         .filter((item) => item.number % 2 === 0)
         .map((item) => [
           item.episode,
-          { ...item, still: FILM.backdrop! + '#' + item.number },
+          {
+            ...item,
+            still: FILM.backdrop! + '#' + item.number,
+            directors: ['Ana'],
+            imdbRating: 8.2,
+          },
         ]),
     ),
     viewer: now,
@@ -489,6 +494,21 @@ async function other(page: Page) {
 const phonePage = { ...phone, render: () => <Serie television={false} /> }
 const tvPage = { ...tv, render: () => <Serie television /> }
 
+async function expandEpisode(page: Page) {
+  await episodes(page)
+  const button = await find('[role=button]', 'Detalhes de T2:E4')
+  if (!(button instanceof HTMLElement)) throw new Error('No details button')
+  button.focus()
+  await page.userEvent.click(button)
+  const credit = await page.canvas.findByText('Direção · Ana')
+  if (button !== document.activeElement) throw new Error('Details lost focus')
+  await page.userEvent.click(button)
+  if (credit.isConnected || button !== document.activeElement)
+    throw new Error('Details stayed open')
+}
+
+export const PhoneDetails = { ...phonePage, play: expandEpisode }
+export const TVDetails = { ...tvPage, play: expandEpisode }
 export const Phone = { ...phonePage, play: episodes }
 /** A season that is a Lançamento before the Catálogo has its Episódios
  * (#4085, #4086). */

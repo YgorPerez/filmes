@@ -21,7 +21,7 @@ import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
-import { episodeOffer } from './episode-marks'
+import { episodeDetails, episodeOffer } from './episode-marks'
 import {
   EpisodeMenuButton,
   HistoryButton,
@@ -368,20 +368,19 @@ export function PhoneEpisode({
   const cut = !!kept.cut
   const beside = television || width >= BESIDE_FROM
   const offer = episodeOffer({ more, mark: !!history, cut })
-  const synopsis = item.synopsis && (
+  const { synopsis, credits, rating } = episodeDetails(item)
+  const expanded = !!kept.expanded
+  const preview = synopsis && (
     <Synopsis
-      text={item.synopsis}
-      // With nothing to do on the card there is no sheet to read it in: whole
-      // from its first draw, or it would grow after a list measured it (#3472).
-      whole={!more && !history}
-      // The ⋯ of an episode that plays has it whole, cut or not.
+      text={synopsis}
+      whole={expanded}
       laidOut={
-        history && !more
-          ? (lines) => {
-              const now = cutShort(lines, item.synopsis!)
+        expanded
+          ? undefined
+          : (lines) => {
+              const now = cutShort(lines, synopsis)
               if (now !== cut) cards.keep(key, { cut: now })
             }
-          : undefined
       }
     />
   )
@@ -390,8 +389,8 @@ export function PhoneEpisode({
       <Text className={label}>
         {[item.code, item.title].filter(Boolean).join(' · ')}
       </Text>
-      <Facts {...{ item, position, next, watched }} />
-      {beside && synopsis}
+      <Facts {...{ item, position, next, watched, rating }} />
+      {beside && !expanded && preview}
     </View>
   )
   const action =
@@ -445,19 +444,41 @@ export function PhoneEpisode({
           {action}
         </View>
       )}
-      {!beside && synopsis}
+      {(cut || credits.length > 0) && (
+        <View className="items-start">
+          <Choice
+            quiet
+            expanded={expanded}
+            accessibilityLabel={'Detalhes de ' + item.code}
+            onPress={() => cards.keep(key, { expanded: !expanded })}
+          >
+            <Text className={link}>
+              {expanded ? 'Recolher detalhes' : 'Detalhes'}
+            </Text>
+          </Choice>
+        </View>
+      )}
+      {(!beside || expanded) && preview}
+      {expanded &&
+        credits.map((line) => (
+          <Text key={line} className="text-body-m text-fg-2">
+            {line}
+          </Text>
+        ))}
     </View>
   )
 }
 
 /** "A seguir · 45min · Já visto", under the name. */
 function Facts({
+  rating,
   item,
   position,
   next,
   watched,
 }: {
   item: Episode
+  rating?: string
   position?: number
   next: boolean
   watched?: boolean
@@ -465,6 +486,7 @@ function Facts({
   const status = episodeStatus(position, next)
   const facts = [
     item.runtime && runtimeText(item.runtime),
+    rating,
     watched && watchedLabel,
   ]
     .filter(Boolean)
@@ -548,8 +570,7 @@ function EpisodePicture({
   )
 }
 
-/** Two lines of it, the rest in the sheet: `whole` where there is no sheet
- * to read it in. */
+/** The compact preview and its full text share the same wording. */
 function Synopsis({
   text,
   whole,

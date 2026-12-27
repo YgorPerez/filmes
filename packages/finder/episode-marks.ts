@@ -1,3 +1,33 @@
+import { imdbText } from './title-card.ts'
+
+export type EpisodeDetails = {
+  synopsis?: string
+  synopsisLanguage?: 'pt' | 'en'
+  imdbRating?: number | null
+  directors?: readonly string[]
+  writers?: readonly string[]
+  guests?: readonly string[]
+}
+
+/** The same episode copy on the web, phone and TV. */
+export function episodeDetails(item: EpisodeDetails) {
+  const credits: string[] = []
+  const add = (label: string, names?: readonly string[]) => {
+    if (names?.length) credits.push(label + ' · ' + names.join(', '))
+  }
+  add('Direção', item.directors)
+  add('Roteiro', item.writers)
+  add('Participações', item.guests)
+  return {
+    credits,
+    rating: item.imdbRating == null ? undefined : imdbText(item.imdbRating),
+    synopsis:
+      item.synopsis && item.synopsisLanguage === 'en'
+        ? 'Em inglês · ' + item.synopsis
+        : item.synopsis,
+  }
+}
+
 /** A batch counts only new history, including holes before the next episode. */
 export function episodeCounts(
   seasons: readonly { episodes: readonly { episode: string }[] }[],

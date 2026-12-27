@@ -87,15 +87,8 @@ const placeIn = (sizes: SeasonSizes, place: number) => {
   return undefined
 }
 
-const details = ({
-  title,
-  synopsis,
-  still,
-}: ListedEpisode): EpisodeDetails => ({
-  ...(title && { title }),
-  ...(synopsis && { synopsis }),
-  ...(still && { still }),
-})
+const details = ({ year: _year, ...episode }: ListedEpisode): EpisodeDetails =>
+  episode
 
 const sameName = ({ name }: Episode, { pt, en }: Candidate) =>
   name !== '' &&

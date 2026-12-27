@@ -1,5 +1,9 @@
 import { use, useEffect, useRef, useState, type ReactNode } from 'react'
-import { EPISODE_MENU, episodeOffer } from '@filmes/finder/episode-marks'
+import {
+  EPISODE_MENU,
+  episodeDetails,
+  episodeOffer,
+} from '@filmes/finder/episode-marks'
 import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
 import { cx } from './ds/cx'
@@ -78,6 +82,7 @@ export function EpisodeCard({
   const { many, whole, away } = use(ManyCards)
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
   const [extras, setExtras] = useState<HTMLElement | null>(null)
+  const details = episodeDetails(item)
   const [cut, measure] = useState(false)
   const offer = episodeOffer({ more: !!play, mark: !!mark, cut })
   const [player, holdPlayer] = useHeldPlayer(!!play?.playing)
@@ -112,7 +117,7 @@ export function EpisodeCard({
       <CardText
         name={name}
         status={status}
-        facts={facts}
+        facts={[facts, details.rating].filter(Boolean).join(' · ')}
         seen={seen}
         outcome={setOutcome}
       >
@@ -125,10 +130,15 @@ export function EpisodeCard({
         )}
         {offer === 'mark' && mark?.(place(true))}
       </CardText>
-      <Synopsis item={item} measure={measure} opens={offer === 'synopsis'} />
+      <Synopsis
+        details={details}
+        name={item.code ?? item.title}
+        measure={measure}
+        cut={cut}
+      />
       <EpisodeSheet
         name={name}
-        synopsis={item.synopsis}
+        synopsis={details.synopsis}
         open={sheet.open}
         close={sheet.close}
       >
@@ -331,51 +341,53 @@ function Composed({ item, art }: { item: Preview; art?: string | null }) {
   )
 }
 
-/** Two lines of it; the whole is in the sheet, or, when the sheet would hold
- * nothing else, opens here on a tap. */
 function Synopsis({
-  item,
+  details: { synopsis, credits },
+  name,
   measure,
-  opens,
+  cut,
 }: {
-  item: Preview
+  details: ReturnType<typeof episodeDetails>
+  name: string
   measure: (cut: boolean) => void
-  opens: boolean
+  cut: boolean
 }) {
   const [expanded, expand] = useState(false)
   const text = useRef<HTMLParagraphElement>(null)
-  const whole = opens && expanded
   useEffect(() => {
     const node = text.current
-    if (!item.synopsis || !node || whole) return
+    if (!synopsis || !node || expanded) return
     const observer = new ResizeObserver(() =>
       measure(node.scrollHeight > node.clientHeight),
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [whole, item.synopsis, measure])
-  if (!item.synopsis) return null
+  }, [expanded, synopsis, measure])
+  if (!synopsis && !credits.length) return null
   return (
-    <div className="relative pt-1">
-      <p
-        ref={text}
-        className={'text-body-m text-fg-2 ' + (whole ? '' : 'line-clamp-2')}
-      >
-        {item.synopsis}
-      </p>
-      {opens && (
+    <div className="pt-1 text-body-m text-fg-2">
+      {(cut || credits.length > 0) && (
         <button
           type="button"
           aria-expanded={expanded}
-          aria-label={
-            (expanded ? 'Recolher' : 'Ler') +
-            ' sinopse de ' +
-            (item.code ?? item.title)
-          }
-          className="absolute inset-0 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-brand-ink"
+          aria-label={'Detalhes de ' + name}
+          className="min-h-11 cursor-pointer rounded-sm text-control-m text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
           onClick={() => expand(!expanded)}
-        />
+        >
+          {expanded ? 'Recolher detalhes' : 'Detalhes'}
+        </button>
       )}
+      {synopsis && (
+        <p ref={text} className={expanded ? undefined : 'line-clamp-2'}>
+          {synopsis}
+        </p>
+      )}
+      {expanded &&
+        credits.map((line) => (
+          <p key={line} className="pt-1 wrap-anywhere">
+            {line}
+          </p>
+        ))}
     </div>
   )
 }

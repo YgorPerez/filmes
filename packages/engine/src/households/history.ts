@@ -2154,13 +2154,24 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   if (!episodes.length) return { ...catalog, episodes }
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
-      'SELECT id, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
+      `SELECT e.id, e.duracao_min, i.nota_imdb FROM episodios e
+       LEFT JOIN episodios_imdb i ON i.episodio_id = e.id
+       WHERE e.serie_id = ? AND e.temporada = ?`,
       show,
       season,
     ),
   )
-  const runtimes = new Map(
-    rows.map((row) => [text(row, 'id'), numOrNull(row, 'duracao_min')]),
+  const facts = new Map(
+    rows.map(
+      (row) =>
+        [
+          text(row, 'id'),
+          {
+            runtime: numOrNull(row, 'duracao_min'),
+            imdbRating: numOrNull(row, 'nota_imdb'),
+          },
+        ] as const,
+    ),
   )
   return {
     ...catalog,
@@ -2169,7 +2180,7 @@ export const seasonPreviews = Effect.fnUntraced(function* (
     episodes: episodes.map((item) => ({
       ...(item.number === null ? undefined : details?.get(item.number)),
       ...item,
-      runtime: runtimes.get(item.episode) ?? null,
+      ...facts.get(item.episode),
     })),
   }
 })

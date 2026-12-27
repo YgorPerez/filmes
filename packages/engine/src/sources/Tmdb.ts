@@ -1354,6 +1354,10 @@ const showBackdropsIn = (
   })
 
 export interface EpisodeDetails {
+  readonly synopsisLanguage?: 'pt' | 'en'
+  readonly directors?: readonly string[]
+  readonly writers?: readonly string[]
+  readonly guests?: readonly string[]
   readonly title?: string
   readonly synopsis?: string
   readonly still?: string
@@ -1423,6 +1427,29 @@ const seasonEpisodes = (body: unknown, season: number): TmdbEpisode[] => {
   return [...byNumber.values()]
 }
 
+function episodeCredits(row: unknown) {
+  const names = (people: readonly unknown[]) => [
+    ...new Set(
+      people
+        .map((person) => jsonText(field(person, 'name')).trim())
+        .filter(Boolean),
+    ),
+  ]
+  const crew = list(field(row, 'crew'))
+  const byJob = (...jobs: string[]) =>
+    names(
+      crew.filter((person) => jobs.includes(jsonText(field(person, 'job')))),
+    )
+  const directors = byJob('Director')
+  const writers = byJob('Writer', 'Screenplay', 'Teleplay', 'Story')
+  const guests = names(list(field(row, 'guest_stars')))
+  return {
+    ...(directors.length && { directors }),
+    ...(writers.length && { writers }),
+    ...(guests.length && { guests }),
+  }
+}
+
 function listedEpisodes(body: unknown, season: number) {
   const details = new Map<number, ListedEpisode>()
   for (const row of list(field(body, 'episodes'))) {
@@ -1434,6 +1461,7 @@ function listedEpisodes(body: unknown, season: number) {
     const still = jsonText(field(row, 'still_path'))
     const year = Number(jsonText(field(row, 'air_date')).slice(0, 4))
     details.set(number, {
+      ...episodeCredits(row),
       ...(title && { title }),
       ...(synopsis && { synopsis }),
       ...(still.startsWith('/') && {

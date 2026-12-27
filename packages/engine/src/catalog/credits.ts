@@ -362,13 +362,15 @@ const optionalInt = (text: string): number | null =>
   text === NULL ? null : int(text)
 
 /** title.ratings: the votes and rating of each title with 100+ votes, or
- * on the `kept` list. */
+ * on the `kept` list, plus the scores of less rated episodes. */
 const readRatings = (
   catalog: string,
   ratings: Dump,
   kept: ReadonlySet<string>,
 ) =>
   Effect.gen(function* () {
+    // Episodes have no vote floor. Keep only the score below it.
+    const belowFloor = new Map<string, number>()
     const ratingById = new Map<string, readonly [number, number]>()
     yield* forEachBatch(
       tsvColumns(dumpPath(catalog, IMDB_RATINGS, ratings), [
@@ -382,10 +384,11 @@ const readRatings = (
             const count = int(votes!)
             if (count >= MIN_VOTES || kept.has(id!))
               ratingById.set(id!, [pyParseFloat(rating!), count])
+            else belowFloor.set(id!, pyParseFloat(rating!))
           }
         }),
     )
-    return ratingById
+    return { ratingById, belowFloor }
   })
 
 /** The TEMP tables the episodes wait in until title.basics has said which
@@ -397,7 +400,7 @@ const STAGING = `
     id TEXT PRIMARY KEY, serie_id TEXT NOT NULL, temporada INTEGER, numero INTEGER
   );
   CREATE TEMP TABLE episode_titles (
-    id TEXT NOT NULL, titulo TEXT NOT NULL, ano INTEGER, duracao_min INTEGER
+    id TEXT NOT NULL, titulo TEXT NOT NULL, ano INTEGER, duracao_min INTEGER, nota_imdb REAL, titulo_original TEXT
   );
 `
 
@@ -436,6 +439,7 @@ const stageEpisodePlaces = (
 
 /** What reading title.basics gathers besides the films. */
 interface BasicsScan {
+  readonly belowFloor: ReadonlyMap<string, number>
   readonly ratingById: ReadonlyMap<string, readonly [number, number]>
   /** The Títulos acrescentados, which go in under the floor. */
   readonly kept: ReadonlySet<string>
@@ -445,7 +449,14 @@ interface BasicsScan {
   readonly genres: Array<readonly [string, number, string]>
   /** The episodes of the batch at hand, for `episode_titles`. */
   readonly episodes: Array<
-    readonly [string, string, number | null, number | null]
+    readonly [
+      string,
+      string,
+      number | null,
+      number | null,
+      number | null,
+      string | null,
+    ]
   >
 }
 
@@ -470,6 +481,10 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
         title!,
         optionalInt(year!),
         optionalInt(runtime!),
+        scan.ratingById.get(film!)?.[0] ?? scan.belowFloor.get(film!) ?? null,
+        original === NULL || original!.startsWith('Episode #')
+          ? null
+          : original!,
       ])
       continue
     }
@@ -527,6 +542,10 @@ const insertScanned = (db: Connection, scan: BasicsScan) =>
       JOIN temp.episode_places p ON p.id = t.id
       JOIN filmes f ON f.id = p.serie_id AND f.kind = 'show'
       ORDER BY t.rowid;
+      INSERT INTO episodios_imdb (episodio_id, titulo_original, nota_imdb)
+      SELECT t.id, t.titulo_original, t.nota_imdb FROM temp.episode_titles t
+      JOIN episodios e ON e.id = t.id
+      WHERE t.titulo_original IS NOT NULL OR t.nota_imdb IS NOT NULL;
       DROP TABLE temp.episode_titles;
       DROP TABLE temp.episode_places;
     `)
@@ -542,11 +561,16 @@ export const loadImdb = (
     const basics = dumps.get(IMDB_BASICS)!
     const ratings = dumps.get(IMDB_RATINGS)!
     const episodes = dumps.get(IMDB_EPISODES)
-    const ratingById = yield* readRatings(catalog, ratings, kept)
+    const { ratingById, belowFloor } = yield* readRatings(
+      catalog,
+      ratings,
+      kept,
+    )
     yield* db.exec(STAGING)
     if (episodes !== undefined)
       yield* stageEpisodePlaces(db, catalog, episodes, ratingById, kept)
     const scan: BasicsScan = {
+      belowFloor,
       ratingById,
       kept,
       basics,
@@ -576,7 +600,7 @@ export const loadImdb = (
           ),
           () =>
             db.runMany(
-              'INSERT INTO temp.episode_titles (id, titulo, ano, duracao_min) VALUES (?, ?, ?, ?)',
+              'INSERT INTO temp.episode_titles (id, titulo, ano, duracao_min, nota_imdb, titulo_original) VALUES (?, ?, ?, ?, ?, ?)',
               scan.episodes.splice(0),
             ),
         ),
