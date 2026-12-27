@@ -19,8 +19,8 @@ import {
   pairTv,
   personSeen,
   rebuild,
+  refreshAgeRatings,
   recommend,
-  releases,
   searchCatalog,
   tvTitles,
   watchlistAdd,
@@ -33,6 +33,7 @@ import {
   recordFailure,
   RECORDED,
   recordingsCopy,
+  releasesOfTheDay,
 } from './sources/support.ts'
 
 // The Séries de TV about to open join the Catálogo when the Lançamentos are
@@ -70,7 +71,7 @@ const elsewhere = (fixture: Fixture): Vars => ({
 describe('a show premiere joins the Catálogo', () => {
   test('on a service in Brazil or popular, it is found by both titles', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
 
     expect(await found(fixture, 'luzes do porto')).toEqual([LUZES])
     expect(await found(fixture, 'Harbour Lights')).toEqual([LUZES])
@@ -96,7 +97,7 @@ describe('a show premiere joins the Catálogo', () => {
       JSON.stringify({ ...answer, results: [...before, casa] }),
     )
 
-    await fixture.ok(releases({}), {
+    await fixture.ok(releasesOfTheDay({}), {
       ...RECORDED,
       FILMES_GRAVACOES: recordings,
     })
@@ -106,7 +107,7 @@ describe('a show premiere joins the Catálogo', () => {
 
   test('its page opens as a show, with what TMDB says of it', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
 
     const page = await fixture.ok(
       filmPage({ id: LUZES, viewer: 'bruno' }),
@@ -136,7 +137,7 @@ describe('a show premiere joins the Catálogo', () => {
 
   test('it takes Já vi and the Watchlist, and is no Candidato', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     await fixture.ok(personSeen({ person: 'bruno', film: LUZES }))
     await fixture.ok(
       watchlistAdd({
@@ -178,13 +179,51 @@ describe('a show premiere joins the Catálogo', () => {
         undefined,
         owner,
       )
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const titles = (person: string) =>
       fixture.ok(tvTitles(deviceToken, person, [LUZES, CASA_DO_PENHASCO]))
 
     expect(await titles('teo')).toEqual([LUZES])
     expect(await titles('iara')).toEqual([])
   })
+})
+
+test('a rating Brazil gives later reaches the children it suits the next day, with no rebuild', async () => {
+  const fixture = useFixture()
+  const recordings = recordingsCopy(fixture)
+  const vars = { ...RECORDED, FILMES_GRAVACOES: recordings }
+  const owner = { owner: 'bruno' }
+  const { deviceToken } = await fixture.ok(
+    pairTv('casa-do-bruno'),
+    undefined,
+    owner,
+  )
+  await fixture.ok(
+    childBirthYearSet({ person: 'teo', birthYear: 2013 }),
+    undefined,
+    owner,
+  )
+  await fixture.ok(releasesOfTheDay({}), vars)
+  const his = () => fixture.ok(tvTitles(deviceToken, 'teo', [CASA_DO_PENHASCO]))
+  expect(await his()).toEqual([])
+
+  writeFileSync(
+    join(recordings, 'tmdb/classificacao-tv-65003.json'),
+    JSON.stringify({
+      id: 65003,
+      results: [{ iso_3166_1: 'BR', rating: '12', descriptors: [] }],
+    }),
+  )
+  // The same day has the answer it got.
+  await fixture.ok(refreshAgeRatings, vars)
+  expect(await his()).toEqual([])
+
+  await fixture.ok(refreshAgeRatings, { ...vars, FILMES_HOJE: '2026-11-21' })
+
+  expect(await his()).toEqual([CASA_DO_PENHASCO])
+  // And a rebuild with no TMDB keeps it.
+  await fixture.ok(rebuild, elsewhere(fixture))
+  expect(await his()).toEqual([CASA_DO_PENHASCO])
 })
 
 describe('an added show stays a show', () => {
@@ -204,7 +243,7 @@ describe('an added show stays a show', () => {
 
   test('through a rebuild with no TMDB, with the same Fatos', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const joined = await served(fixture, OFFLINE)
     expect(joined).toHaveLength(4)
 
@@ -216,7 +255,7 @@ describe('an added show stays a show', () => {
 
   test("through a rebuild with TMDB, from the show's sheet", async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
 
     await fixture.ok(rebuild, RECORDED)
 
@@ -230,7 +269,7 @@ describe('an added show stays a show', () => {
 
   test('through a database swapped in without it', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const joined = await served(fixture, OFFLINE)
     const list = await fixture.ok(kept)
     // The list has the shows, and the database a deploy swapped in does not.
@@ -250,7 +289,7 @@ describe('an added show stays a show', () => {
 
   test.skipIf(!onSqlite)('through the export and the import', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const before = await fixture.ok(kept)
     const out = join(fixture.root, 'exported')
     await fixture.ok(exportData(out))
@@ -276,7 +315,7 @@ describe('an added show stays a show', () => {
     'and an entry of before the kind reads as a film',
     async () => {
       const fixture = useFixture()
-      await fixture.ok(releases({}), RECORDED)
+      await fixture.ok(releasesOfTheDay({}), RECORDED)
       const db = new DatabaseSync(engineUsersDb(fixture))
       const version = Number(
         db.prepare('PRAGMA user_version').get()?.['user_version'],
@@ -309,11 +348,14 @@ test('TMDB is asked for the first seasons of the window, then for the shows airi
     )
   }
 
-  await fixture.ok(releases({}).pipe(Effect.provideService(Fetch, network)), {
-    ...OFFLINE,
-    FILMES_GRAVACOES: undefined,
-    FILMES_TMDB_CHAVE: 'k',
-  })
+  await fixture.ok(
+    releasesOfTheDay({}).pipe(Effect.provideService(Fetch, network)),
+    {
+      ...OFFLINE,
+      FILMES_GRAVACOES: undefined,
+      FILMES_TMDB_CHAVE: 'k',
+    },
+  )
 
   const airing = (date: string) => ({
     [`${date}.gte`]: '2026-10-21',
@@ -342,7 +384,7 @@ describe('TMDB out for the shows', () => {
 
   test('the films are as they were, the log has the reason, and the next read tries again', async () => {
     const fixture = useFixture()
-    const films = releases({ kinds: { include: ['film'] } })
+    const films = releasesOfTheDay({ kinds: { include: ['film'] } })
     const whole = await fixture.ok(films, RECORDED)
     const other = useFixture()
     const recordings = recordingsCopy(other)
@@ -352,7 +394,7 @@ describe('TMDB out for the shows', () => {
     const vars = { ...RECORDED, FILMES_GRAVACOES: recordings }
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
 
-    const listed = await other.ok(releases({}), vars)
+    const listed = await other.ok(releasesOfTheDay({}), vars)
 
     // The new seasons are other questions, which TMDB answered.
     expect(listed.items.filter((item) => item.kind !== 'season')).toEqual(
@@ -385,6 +427,36 @@ describe('a day without visitors', () => {
       expect(await shows()).toBe(0)
 
       await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000)
+
+      vi.useRealTimers()
+      await vi.waitFor(async () => expect(await shows()).toBe(2), {
+        timeout: 10_000,
+        interval: 50,
+      })
+    } finally {
+      await engine.dispose()
+    }
+  })
+
+  test('and a process that a deploy started reads too, a while after', async () => {
+    const fixture = useFixture()
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      // After the hour: the last process may have ended before it.
+      now: new Date('2026-11-20T10:00:00-03:00'),
+    })
+    const engine = makeEngine({ ...fixture.vars, ...RECORDED })
+    const shows = async () => {
+      const outcome = await engine.run(kept)
+      if (outcome.exitCode !== 0) throw new Error('the list was not read')
+      return outcome.output.filter((title) => title.kind === 'show').length
+    }
+    try {
+      await shows()
+      await vi.advanceTimersByTimeAsync(4 * 60 * 1000)
+      expect(await shows()).toBe(0)
+
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
 
       vi.useRealTimers()
       await vi.waitFor(async () => expect(await shows()).toBe(2), {

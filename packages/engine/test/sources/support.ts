@@ -5,7 +5,12 @@ import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
-import { Run } from '../../src/index.ts'
+import {
+  refreshReleases,
+  releases,
+  type ReleasesRequest,
+  Run,
+} from '../../src/index.ts'
 import { ROOT, type Fixture } from '../fixture.ts'
 
 /** The recorded answers (`tests/fixture/gravacoes`). */
@@ -16,6 +21,7 @@ export const RECORDED = {
   FILMES_OMDB_CHAVE: 'chave-de-teste',
   FILMES_DDD_CHAVE: 'chave-de-teste',
   FILMES_TMDB_CHAVE: 'chave-de-teste',
+  FILMES_GUARDIAN_CHAVE: 'chave-de-teste',
   FILMES_GRAVACOES: RECORDINGS,
 } as const
 
@@ -24,6 +30,7 @@ export const OFFLINE = {
   FILMES_OMDB_CHAVE: undefined,
   FILMES_DDD_CHAVE: undefined,
   FILMES_TMDB_CHAVE: undefined,
+  FILMES_GUARDIAN_CHAVE: undefined,
   FILMES_GRAVACOES: '/nonexistent/recordings',
 } as const
 
@@ -33,6 +40,14 @@ export const withWarnings = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     const value = yield* effect
     return { value, warnings: yield* (yield* Run).warnings }
   })
+
+/** The Lançamentos after the daily read: a page alone does not wait for the
+ * shows. */
+export const releasesOfTheDay = (request: ReleasesRequest = {}) =>
+  Effect.andThen(
+    refreshReleases.pipe(Effect.provide(Run.layer, { local: true })),
+    releases(request),
+  )
 
 /** A copy of the recordings the test may add to. */
 export const recordingsCopy = (fixture: Fixture): string => {

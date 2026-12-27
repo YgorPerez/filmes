@@ -8,6 +8,10 @@
 // well, so its raw size says little about what the browser downloads, while
 // raw JS still costs parse time on the phone.
 //
+// The page of a TV's own browser and the Cast receiver (`tv-page-*`, #4020)
+// have ceilings of their own: nobody who uses the site downloads them, so they
+// are in none of the site's numbers.
+//
 // - Fails if any metric exceeds `ceiling * 1.03` (3% noise margin).
 // - Fails if any non-tiny metric drops below `ceiling * 0.90` without
 //   tightening `.github/bundle-budget.json`.
@@ -49,6 +53,9 @@ export type BundleMetrics = {
   largestJsRaw: number
   largestJsGzip: number
   jsChunkCount: number
+  tvPageJsRaw: number
+  tvPageJsGzip: number
+  tvPageCssGzip: number
 }
 
 export type MetricKey = keyof BundleMetrics
@@ -68,6 +75,9 @@ export const METRICS: readonly MetricSpec[] = [
   { key: 'largestJsRaw', label: 'Largest JS chunk (raw)', kind: 'bytes' },
   { key: 'largestJsGzip', label: 'Largest JS chunk (gzip)', kind: 'bytes' },
   { key: 'jsChunkCount', label: 'JS chunk count', kind: 'count' },
+  { key: 'tvPageJsRaw', label: "TV's page JS (raw)", kind: 'bytes' },
+  { key: 'tvPageJsGzip', label: "TV's page JS (gzip)", kind: 'bytes' },
+  { key: 'tvPageCssGzip', label: "TV's page CSS (gzip)", kind: 'bytes' },
 ]
 
 type AssetInfo = {
@@ -119,10 +129,17 @@ function findEntryChunk(
   )
 }
 
+/** Built by `frontend/vite.tv.config.ts`. */
+const ofTvPage = ({ name }: AssetInfo) => name.startsWith('tv-page-')
+
 export function measureBundle(assetsDir: string): BundleMetrics {
   const assets = walkAssets(assetsDir)
-  const jsFiles = assets.filter((f) => f.name.endsWith('.js'))
-  const cssFiles = assets.filter((f) => f.name.endsWith('.css'))
+  const site = assets.filter((f) => !ofTvPage(f))
+  const jsFiles = site.filter((f) => f.name.endsWith('.js'))
+  const cssFiles = site.filter((f) => f.name.endsWith('.css'))
+  const tvPage = assets.filter(ofTvPage)
+  const tvPageJs = tvPage.filter((f) => f.name.endsWith('.js'))
+  const tvPageCss = tvPage.filter((f) => f.name.endsWith('.css'))
 
   const sumRaw = (files: readonly AssetInfo[]) =>
     files.reduce((sum, f) => sum + f.raw, 0)
@@ -144,6 +161,9 @@ export function measureBundle(assetsDir: string): BundleMetrics {
     largestJsRaw: largest?.raw ?? 0,
     largestJsGzip: largest?.gzip ?? 0,
     jsChunkCount: jsFiles.length,
+    tvPageJsRaw: sumRaw(tvPageJs),
+    tvPageJsGzip: sumGzip(tvPageJs),
+    tvPageCssGzip: sumGzip(tvPageCss),
   }
 }
 

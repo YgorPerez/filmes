@@ -168,3 +168,10 @@ export const choiceAfter = <T>(
   if (stage === 'changed') return opened
   return stage === 'asked' ? asked : before
 }
+
+/** How long a pick has to open a file, whatever is waited for: the server's
+ * answer, one file or several (#3916). Then the film goes on as `failed`. A
+ * file that got ready by then still takes over, and is the last one tried. */
+export const PICK_LIMIT_MS = 60_000
+/** How long one file of them has, when others may come after it. */
+export const PICK_FILE_LIMIT_MS = 20_000

@@ -8,6 +8,7 @@ import { limited } from './app-reads'
 import { downloadReceiver, finderClient } from './client'
 import { receiveConnection } from './connection'
 import { FinderDevice } from './device'
+import { reportFailure } from './failure-report'
 import { finderQrUrl } from './finder-qr'
 import { pendingLinks } from './handoff'
 import { keptSessions } from './kept-sessions'
@@ -87,7 +88,24 @@ export function openWeb(path: string) {
 export function openAtTmdb(url: string) {
   if (device.television) return toast(AT_TMDB.none)
   goesOut()
-  Linking.openURL(url).catch(() => toast('Não foi possível abrir o navegador.'))
+  Linking.openURL(url).catch((error: unknown) => {
+    reportFailure({ operation: 'action', error })
+    toast('Não foi possível abrir o navegador.')
+  })
+}
+
+/** A page of the site in Chrome, by its name, which only it can cast from
+ * (#4030); false when this phone has no Chrome to open. */
+export async function openChrome(path: string) {
+  goesOut()
+  try {
+    await device.call('navegador', JSON.stringify({ path, chrome: true }))
+    return true
+  } catch {
+    // The native side refuses it for this alone, and the player keeps the
+    // reason in its trace (`no_chrome`).
+    return false
+  }
 }
 
 /** The native player, with the play's JSON. */

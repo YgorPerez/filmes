@@ -28,7 +28,7 @@ import {
 import type { ScrollNode, ViewNode } from './native-refs'
 import { focusOn as remoteOn } from './question'
 import { useInsets, useViewport } from './viewport-root'
-import { shelfCardWidth } from './viewport'
+import { RAIL_WIDTH, shelfCardWidth } from './viewport'
 import { cardsKept, cardsNear, shelfNear } from './shelf-window'
 import { Separator } from './ui/separator'
 import { PosterArt, CinemaRow } from './posters'
@@ -107,7 +107,7 @@ function MenuLogo({ open }: { open: boolean }) {
   const colors = useColors()
   return (
     <View
-      className="absolute top-5 left-[11px] h-[52px] overflow-hidden"
+      className="absolute top-5 left-[50px] h-[52px] overflow-hidden"
       style={{ width: open ? 149 : 37 }}
     >
       <Image
@@ -329,10 +329,12 @@ export function Navigation({
         // opens (#3552). Closed, it lets Início's hero run under it, to the
         // screen's edge.
         className={
-          // Between the logo and the safe area's foot: seven items fit.
-          'absolute inset-y-0 left-0 z-20 justify-center pt-[72px] pb-[27px] ' +
-          (named ? 'w-60 bg-canvas' : 'w-[68px]')
+          // Between the logo and the safe area's foot: seven items fit. Her
+          // face, the widest in the column, starts 48 in (#4147).
+          'absolute inset-y-0 left-0 z-20 justify-center pt-[72px] pb-[27px] pl-[39px] ' +
+          (named ? 'w-[279px] bg-canvas' : '')
         }
+        style={named ? undefined : { width: RAIL_WIDTH }}
       >
         <MenuLogo open={named} />
         {bar}
@@ -635,7 +637,7 @@ function TvHero({
   if (!shown) return null
   const { film } = shown
   return (
-    <View className="-mt-[22px] -mr-7 -ml-[78px]">
+    <View className="-mt-[22px] -mr-7 -ml-[105px]">
       <Hero
         tv
         film={marks?.film(film) ?? film}
@@ -1207,7 +1209,7 @@ export function Catalog({
         'flex-1 bg-canvas',
         tv && 'pt-[22px] pr-7',
         // Clear of the closed menu, which with no titles is beside the page.
-        tv && (rows.length ? 'pl-[78px]' : 'pl-3.5'),
+        tv && (rows.length ? 'pl-[105px]' : 'pl-3.5'),
       )}
     >
       {tv && (

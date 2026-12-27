@@ -34,10 +34,12 @@ import {
   TraktAccess,
   type TraktConnection,
 } from '../sources/Source.ts'
+import { Guardian, guardianExpiryLayer } from '../sources/Guardian.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { accessFor } from '../people/people.ts'
+import { BackgroundReads } from './BackgroundReads.ts'
 import { AccountAccess, Owner, ResultCache, Run } from './Run.ts'
 import {
   EngineError,
@@ -89,10 +91,12 @@ export type EngineServices =
   | SourceCache
   | Omdb
   | DoesTheDogDie
+  | Guardian
   | Tmdb
   | Transport
   | ShelfCache
   | ResultCache
+  | BackgroundReads
   | PredictionStore
 
 /** The on-demand sources, sharing one cache connection and one transport
@@ -100,6 +104,7 @@ export type EngineServices =
 const sourcesLayer = Layer.mergeAll(
   Omdb.layer,
   DoesTheDogDie.layer,
+  Guardian.layer,
   Tmdb.layer,
 ).pipe(
   Layer.provideMerge(Transport.layer),
@@ -130,11 +135,11 @@ const restoreLayer = (ask: boolean) =>
     restoreAddedTitles.pipe(
       Effect.tap((listed) =>
         ask
-          ? Effect.flatMap(settleOrLog(), (send) =>
+          ? Effect.andThen(
+              settleOrLog(),
               Effect.forkScoped(
                 Effect.all(
                   [
-                    send,
                     keepMissingExtras(listed),
                     listed.some(lacksEpisodes)
                       ? refreshAddedEpisodes({ missing: true })
@@ -174,6 +179,7 @@ export const engineLayer = (
           dailyReleasesLayer,
           reportExpiryLayer,
           speedExpiryLayer,
+          guardianExpiryLayer,
         )
       : Layer.empty,
     restoreLayer(nightly),
@@ -186,6 +192,7 @@ export const engineLayer = (
         sourcesLayer,
         ShelfCache.layer,
         ResultCache.layer,
+        BackgroundReads.layer,
         PredictionStore.layer,
         restartStoreLayer,
       ),

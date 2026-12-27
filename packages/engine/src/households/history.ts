@@ -7,12 +7,12 @@ import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
   progress as episodeProgress,
-  sendEpisodesToTrakt,
   episodeCatalog,
   orderedEpisodes,
   showEpisodes,
   type EpisodeJson,
 } from '../episodes/actions.ts'
+import { sendEpisodesToTrakt } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import { mergeImportedEpisodes } from '../episodes/facts.ts'
 import * as crypto from 'node:crypto'
@@ -56,7 +56,12 @@ import {
 } from '../recommendation/shelves.ts'
 import { openingShows, releases } from '../catalog/availability.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
-import { dayThere, engineError, Environment } from '../runtime/EngineError.ts'
+import {
+  dayThere,
+  type EngineError,
+  engineError,
+  Environment,
+} from '../runtime/EngineError.ts'
 import {
   AccountAccess,
   ownSignIn,
@@ -102,12 +107,14 @@ import { offered } from '../stats/reports.ts'
 import {
   type Household,
   isBrowserRemote,
+  isWebTv,
   membershipOf,
   type RemoteGrant,
   type TvGrant,
   readHouseholds,
   readHouseholdFile,
   tvGrants,
+  webTvId,
   withTvGrants,
   writeHousehold,
 } from './Household.ts'
@@ -272,6 +279,8 @@ const installationHash = (value: string) =>
 
 type Entering = {
   readonly target: boolean
+  /** `isWebTv`. */
+  readonly web?: boolean
   readonly shared: boolean
   readonly installation?: string
 }
@@ -290,23 +299,30 @@ function makeRoom(grants: Map<string, TvGrant>) {
   for (const { id } of byUse.slice(0, -(SHARED_DEVICES - 1))) grants.delete(id)
 }
 
-const issueDevice = Effect.fnUntraced(function* (
-  h: Household,
-  today: string,
-  { target, shared, installation }: Entering,
-) {
-  const deviceToken =
-    h.slug + '.' + crypto.randomBytes(32).toString('base64url')
-  const id = crypto.randomBytes(8).toString('hex')
-  const grants = tvGrants(h)
-  const phone = installation && (yield* installationHash(installation))
-  // The same phone again: its old entry goes, and the name she gave it stays.
+/** Takes the entries of the phone that enters again out, and gives the name it
+ * had: it stays. */
+function takeOlder(grants: Map<string, TvGrant>, phone: string) {
   let name: string | undefined
   for (const [device, grant] of grants) {
-    if (!phone || grant.installation !== phone) continue
+    if (grant.installation !== phone) continue
     name = grant.name ?? name
     grants.delete(device)
   }
+  return name
+}
+
+const issueDevice = Effect.fnUntraced(function* (
+  h: Household,
+  today: string,
+  { target, web, shared, installation }: Entering,
+) {
+  const deviceToken =
+    h.slug + '.' + crypto.randomBytes(32).toString('base64url')
+  const random = crypto.randomBytes(8).toString('hex')
+  const id = web ? webTvId(random) : random
+  const grants = tvGrants(h)
+  const phone = installation && (yield* installationHash(installation))
+  const name = phone ? takeOlder(grants, phone) : undefined
   if (shared) makeRoom(grants)
   grants.set(id, {
     hash: digest(deviceToken),
@@ -326,12 +342,13 @@ export const pairTv = Effect.fnUntraced(function* (
   household: string,
   target = false,
   installation?: string,
+  web = false,
 ) {
   yield* ownSignIn
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
-    issueDevice(h, today, { target, shared: false, installation }),
+    issueDevice(h, today, { target, web, shared: false, installation }),
   )
 })
 
@@ -388,7 +405,15 @@ const paired = Effect.fnUntraced(function* (token: string) {
     id: grant[0],
     deviceName: grant[1].name,
     target: grant[1].target,
+    web: isWebTv(grant[0]),
   }
+})
+
+/** Whether the grant is of the page of a TV's browser (#4026), which may ask
+ * what no app may. It is as the pairing recorded it, whatever asks now. */
+export const isTvPage = Effect.fnUntraced(function* (token: string) {
+  const { web } = yield* paired(token)
+  return { web }
 })
 
 export const currentMembers = Effect.fnUntraced(function* (h: Household) {
@@ -573,6 +598,31 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   }
 })
 
+/** The Casa as a Chromecast needs it (#4029): what `tvProfiles` tells a
+ * paired TV, of the signed-in profile alone. */
+export const castProfile = Effect.fnUntraced(function* (household: string) {
+  const person = yield* reader
+  const h = yield* visible(household, person)
+  const terms = yield* playbackTermsOf(h.slug, [person.slug])
+  return {
+    /** Another once she left the Casa, also if she came back. */
+    membership: membershipOf(h, person.slug),
+    casa: {
+      household: h.slug,
+      name: h.name,
+      profiles: [
+        {
+          person: person.slug,
+          name: person.name,
+          playbackProfile: person.audioProfile ?? DEFAULT_AUDIO_PROFILE,
+        },
+      ],
+      playback: terms !== null,
+      ...(terms?.pending.length && { playbackTerms: terms }),
+    },
+  }
+})
+
 export const setHouseholdLogin = Effect.fnUntraced(function* (
   household: string,
   identifier: string,
@@ -654,12 +704,14 @@ export const sharedHousehold = Effect.fnUntraced(function* (
 })
 
 /** Pairs the device of who proved the identifier and the password, or opened
- * `link`, the token of the Link da Casa, which must still work now. */
+ * `link`, the token of the Link da Casa, which must still work now; or a TV
+ * that a browser of the Casa confirms (#4068). It leaves with that password. */
 export const pairSignedIn = Effect.fnUntraced(function* (
   access: HouseholdAccess,
   target = false,
   installation?: string,
   link?: string,
+  web = false,
 ) {
   const today = yield* requestToday
   return yield* (yield* DataStore).transactionFiles(
@@ -670,6 +722,7 @@ export const pairSignedIn = Effect.fnUntraced(function* (
         return yield* loginDenied()
       return yield* issueDevice(h, today, {
         target,
+        web,
         shared: true,
         installation,
       })
@@ -736,6 +789,16 @@ function profileList(
   }
 }
 
+/** A row of the home its read failed for: empty, with the error's code in the
+ * log. */
+const noRow =
+  <A = never>(row: string) =>
+  ({ code }: EngineError) =>
+    Effect.as(
+      Effect.logWarning(`Início: the row ${row} is empty (${code})`),
+      [] as A[],
+    )
+
 /** The home's Lançamentos (#1953): the films, the ones the Catálogo has, so each
  * opens and plays like any other card. A source that fails leaves the row
  * empty, never the home. */
@@ -760,9 +823,7 @@ const homeReleases = releases({ kinds: { include: ['film'] } }).pipe(
     ),
   ),
   // A broken database is not a failing source: it still fails the home.
-  Effect.catchTag('EngineError', () =>
-    Effect.succeed<ReturnType<typeof card>[]>([]),
-  ),
+  Effect.catchTag('EngineError', noRow<ReturnType<typeof card>>('lancamentos')),
 )
 
 /** How many the home's row of shows has. */
@@ -790,7 +851,7 @@ const homeOpenings = (person: string) =>
         ...(show.season !== undefined && { newSeason: show.season }),
       })),
     ),
-    Effect.catchTag('EngineError', () => Effect.succeed([])),
+    Effect.catchTag('EngineError', noRow('estreias')),
   )
 
 /** Each card with the TMDB still the Catálogo keeps, or the one a series'
@@ -1877,6 +1938,9 @@ const placeOf = (
 ) =>
   point?.places?.find((p) => p.episode === episode && p.household === household)
 /** Where the title, or this Episode of it, goes on from in the Casa. */
+const idOf = (item: { readonly episode: string } | undefined | null) =>
+  item?.episode
+
 function startOf(
   point: Point | undefined,
   household: string,
@@ -1942,12 +2006,12 @@ export const tvPosition = Effect.fnUntraced(function* (
   const run = Effect.fnUntraced(function* (db: Connection) {
     const { h, members } = yield* playbackGroup(access, attendees, session)
     const item = yield* positionTarget(db, film, target)
-    const episode = item?.episode
     const viewers = attendees.map((id) => members.find((p) => p.slug === id)!)
     const saved = viewers.map((p) => positionOf(p, film))
     const revisions = saved.map((p) => p?.revision ?? 0)
     const index = attendees.indexOf(chooser)
     if (index < 0) return yield* invalid()
+    const episode = idOf(item)
     const start = startOf(saved[index], h.slug, episode)
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
@@ -2285,6 +2349,12 @@ const manualConflict = Effect.fnUntraced(function* (
     return score
 })
 
+/** The event with the id its Episódio has now (#4083). */
+const eventNow = (sent: PlaybackEvent, episode: string | undefined) =>
+  episode !== undefined && sent.target
+    ? { ...sent, target: { ...sent.target, episode } }
+    : sent
+
 export const tvSync = Effect.fnUntraced(function* (
   token: string,
   sent: PlaybackEvent,
@@ -2304,10 +2374,7 @@ export const tvSync = Effect.fnUntraced(function* (
       const conflict = yield* manualConflict(db.releases(), viewer, sent)
       if (conflict !== undefined) return { saved: false, conflict }
       const item = yield* positionTarget(db, film, sent.target)
-      const event =
-        item && sent.target
-          ? { ...sent, target: { ...sent.target, episode: item.episode } }
-          : sent
+      const event = eventNow(sent, item?.episode)
       const at = viewingTime(event, yield* Clock.currentTimeMillis)
       const next = reconcile(viewer, event, h.slug, at)
       const playbackEvents = [...events, id]

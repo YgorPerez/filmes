@@ -1,0 +1,216 @@
+{
+  "response": {
+    "status": "ok",
+    "total": 11,
+    "results": [
+      {
+        "id": "film/2008/invented-1",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2008-10-03T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2008/invented-1",
+        "fields": {
+          "headline": "Fronteira review – a border town holds its breath",
+          "trailText": "Rui Tavares&rsquo;s <em>quiet</em> thriller waits, and waits",
+          "byline": "Ada Vale",
+          "bodyText": "The film is directed by Rui Tavares."
+        },
+        "tags": [
+          {
+            "type": "keyword",
+            "webTitle": "Fronteira",
+            "keywordType": "work-of-art-or-product"
+          }
+        ]
+      },
+      {
+        "id": "film/2009/invented-2",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2009-02-11T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2009/invented-2",
+        "fields": {
+          "headline": "&lsquo;We shot it in nine days&rsquo;: Rui Tavares on Fronteira",
+          "trailText": "The director looks back",
+          "byline": "Ada Vale and Ben Ode",
+          "bodyText": "The film is directed by Rui Tavares."
+        },
+        "tags": [
+          {
+            "type": "keyword",
+            "webTitle": "Fronteira",
+            "keywordType": "work-of-art-or-product"
+          }
+        ]
+      },
+      {
+        "id": "film/2008/invented-3",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2008-09-01T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2008/invented-3",
+        "fields": {
+          "headline": "Venice: Fronteira wins the jury over",
+          "trailText": "A first prize for a small film",
+          "byline": "",
+          "bodyText": "The film is directed by Rui Tavares."
+        },
+        "tags": [
+          {
+            "type": "keyword",
+            "webTitle": "Fronteira",
+            "keywordType": "work-of-art-or-product"
+          }
+        ]
+      },
+      {
+        "id": "film/2008/invented-4",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2008-10-04T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2008/invented-4",
+        "fields": {
+          "headline": "Five things to see this week",
+          "trailText": "Fronteira, and four more",
+          "byline": "Ada Vale",
+          "bodyText": "The film is directed by Rui Tavares."
+        },
+        "tags": [
+          {
+            "type": "keyword",
+            "webTitle": "Fronteira",
+            "keywordType": "work-of-art-or-product"
+          }
+        ]
+      },
+      {
+        "id": "film/2008/invented-5",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2008-10-05T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2008/invented-5",
+        "fields": {
+          "headline": "Fronteira and the week in film",
+          "trailText": "What opened, and what closed",
+          "byline": "Ada Vale",
+          "bodyText": "No one is named here."
+        },
+        "tags": []
+      },
+      {
+        "id": "film/2012/invented-6",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2012-05-02T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2012/invented-6",
+        "fields": {
+          "headline": "Fronteira II review – back over the line",
+          "trailText": "Rui Tavares returns",
+          "byline": "Ada Vale",
+          "bodyText": "The film is directed by Rui Tavares."
+        },
+        "tags": [
+          {
+            "type": "keyword",
+            "webTitle": "Fronteira II",
+            "keywordType": "work-of-art-or-product"
+          }
+        ]
+      },
+      {
+        "id": "film/2024/invented-7",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2024-05-02T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2024/invented-7",
+        "fields": {
+          "headline": "Fronteira: Part Two trailer lands",
+          "trailText": "Rui Tavares is behind the camera again",
+          "byline": "Ada Vale",
+          "bodyText": "The film is directed by Rui Tavares."
+        },
+        "tags": []
+      },
+      {
+        "id": "film/2018/invented-8",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2018-05-02T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2018/invented-8",
+        "fields": {
+          "headline": "Where Rui Tavares went after Fronteira",
+          "trailText": "He is back to shoot Fronteira II",
+          "byline": "Ada Vale",
+          "bodyText": "The film is directed by Rui Tavares."
+        },
+        "tags": [
+          {
+            "type": "keyword",
+            "webTitle": "Fronteira",
+            "keywordType": "work-of-art-or-product"
+          }
+        ]
+      },
+      {
+        "id": "film/2019/invented-9",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2019-05-02T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2019/invented-9",
+        "fields": {
+          "headline": "Rui Tavares on the end of the Fronteira films",
+          "trailText": "The series is over",
+          "byline": "Ada Vale",
+          "bodyText": "The film is directed by Rui Tavares."
+        },
+        "tags": [
+          {
+            "type": "keyword",
+            "webTitle": "Fronteira",
+            "keywordType": "work-of-art-or-product"
+          }
+        ]
+      },
+      {
+        "id": "film/2020/invented-10",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2020-05-02T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2020/invented-10",
+        "fields": {
+          "headline": "Who will direct his Fronteira next?",
+          "trailText": "Rui Tavares may make one more Fronteira film",
+          "byline": "Ada Vale",
+          "bodyText": "The film is directed by Rui Tavares."
+        },
+        "tags": [
+          {
+            "type": "keyword",
+            "webTitle": "Fronteira",
+            "keywordType": "work-of-art-or-product"
+          }
+        ]
+      },
+      {
+        "id": "film/2001/invented-11",
+        "type": "article",
+        "sectionId": "film",
+        "webPublicationDate": "2001-05-02T10:00:00Z",
+        "webUrl": "https://www.theguardian.com/film/2001/invented-11",
+        "fields": {
+          "headline": "Fronteira, a play by Rui Tavares, opens",
+          "trailText": "On stage",
+          "byline": "Ada Vale",
+          "bodyText": "The film is directed by Rui Tavares."
+        },
+        "tags": [
+          {
+            "type": "keyword",
+            "webTitle": "Fronteira",
+            "keywordType": "work-of-art-or-product"
+          }
+        ]
+      }
+    ]
+  }
+}

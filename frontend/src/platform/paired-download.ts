@@ -115,6 +115,16 @@ function registeredPhones(
     }))
 }
 
+/** The id of `ids` (JSON) a request to the phone already went under. */
+function sentAs(db: DatabaseSync, asked: string[], ids: string) {
+  const sent = db
+    .prepare(
+      'SELECT title FROM requests WHERE household=? AND device=? AND person=? AND title IN (SELECT value FROM json_each(?))',
+    )
+    .get(...asked, ids)
+  return sent && String(sent.title)
+}
+
 function send(
   db: DatabaseSync,
   { household, person, name, devices, receiver }: Scope,
@@ -142,17 +152,8 @@ function send(
       ...(item && { show: film, season: item.season, number: item.number }),
     }
     if (typeof destination === 'string') {
-      const sent = db
-        .prepare(
-          'SELECT title FROM requests WHERE household=? AND device=? AND person=? AND title IN (SELECT value FROM json_each(?))',
-        )
-        .get(household, destination, person, ids)
-      const args = [
-        household,
-        destination,
-        person,
-        sent ? String(sent.title) : id,
-      ]
+      const asked = [household, destination, person]
+      const args = [...asked, sentAs(db, asked, ids) ?? id]
       db.prepare(
         "INSERT OR IGNORE INTO requests VALUES(?,?,?,?,?,?,'requested')",
       ).run(...args, randomUUID(), JSON.stringify(payload))

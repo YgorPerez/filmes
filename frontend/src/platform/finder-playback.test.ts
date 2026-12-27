@@ -8,6 +8,7 @@ import {
   orderHouseholdDebrid,
   pairTv,
   progress,
+  provenTvKinds,
   refreshAddedEpisodes,
   releases,
   removeHouseholdDebrid,
@@ -1190,6 +1191,33 @@ test('a source reaches the player without the site it was found on or its seeds 
   }
 })
 
+test('a source recorded in a cinema says so, and any other does not (#4173)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const streams = ['720p.WEB', '1080p.HDCAM'].map((quality, i) => ({
+    name: `Torrentio\n${quality.split('.')[0]}`,
+    title: `Film.2021.${quality}.x264 👤 31`,
+    infoHash: String(i + 1).repeat(40),
+    behaviorHints: { filename: `Film.2021.${quality}.x264.mp4` },
+  }))
+  stubRealDebrid('camera', undefined, streams)
+  const answer = await post('resolver', {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+  })
+  const { sourceDetails } = (await answer.json()) as {
+    sourceDetails: { resolution: number; camera?: true }[]
+  }
+  expect(sourceDetails.map((d) => [d.resolution, d.camera])).toEqual([
+    // What the account already holds.
+    [1080, undefined],
+    [720, undefined],
+    [1080, true],
+  ])
+})
+
 /** Real-Debrid holds nothing and Torrentio and Brazuca each list one file of
  * the film, alike in all but the addon and Torrentio's `quality`. */
 function equivalentAddons(key: string, quality = '1080p') {
@@ -1349,6 +1377,45 @@ test('a paired device reports how a source played into the same anonymous counts
   const unknown = 'casa.' + 'x'.repeat(43)
   expect((await api('desfecho', unknown, {})).status).not.toBe(204)
   expect(aggregates.snapshot()[0].attempts).toBe(1)
+})
+
+test('what goes wrong on the page of a TV reaches the log by its kind alone (spec #4020)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const warned = vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  onTestFinished(() => warned.mockRestore())
+  const secret = 'https://debrid.test/key'
+  for (const [body, line] of [
+    [{ trouble: 'converter', status: 503 }, 'TV page: converter 503'],
+    [
+      { trouble: 'file_stopped', reason: 'media_stalled' },
+      'TV page: file_stopped media_stalled',
+    ],
+    [{ trouble: 'conversion', reason: secret }, 'TV page: conversion other'],
+    [{ trouble: 'conversion', status: 7 }, 'TV page: conversion other'],
+  ] as const) {
+    expect((await api('desfecho', deviceToken, body)).status).toBe(204)
+    expect(warned.mock.lastCall).toEqual([line])
+  }
+  const unknown = { trouble: secret, reason: 'media_error' }
+  expect((await api('desfecho', deviceToken, unknown)).status).toBe(400)
+  expect(JSON.stringify(warned.mock.calls)).not.toContain(secret)
+})
+
+test('a paired TV proves its kind once, and a kind that does not exist is refused (#4028)', async () => {
+  const { api, deviceToken, engine } = await pairedDevice(useFixture())
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  const proven = async () => (await engine.run(provenTvKinds)).output
+  const finished = (kind: unknown, token = deviceToken) =>
+    api('desfecho', token, { finished: kind })
+  expect((await finished('vega-os', 'casa.' + 'x'.repeat(43))).status).toBe(401)
+  expect((await finished('other')).status).toBe(400)
+  expect(await proven()).toEqual([])
+  expect((await finished('chromecast')).status).toBe(204)
+  expect((await finished('chromecast')).status).toBe(204)
+  expect(await proven()).toEqual(['chromecast'])
+  // It is no report of how a source played.
+  expect(aggregates.snapshot()).toEqual([])
 })
 
 /** The stages the server keeps, from none, and what the console was told. */

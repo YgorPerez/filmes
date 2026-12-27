@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
-import { useFixture, ROOT } from '../../engine/test/fixture.ts'
+import { type Fixture, useFixture, ROOT } from '../../engine/test/fixture.ts'
 import { ORIGINAL, RELEASE, addReleases } from '../../engine/test/releases.ts'
 import { crowdedCatalog } from '../../engine/test/titled-catalog.ts'
 import { connect } from './connect.ts'
@@ -12,6 +12,7 @@ import {
 } from '../../engine/test/sources/support.ts'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
+import { refreshReleases } from '@filmes/engine'
 import { INSTRUCTIONS } from '../src/index.ts'
 
 describe('browse catalog', () => {
@@ -509,8 +510,14 @@ describe('search tags', () => {
 })
 
 describe('releases', () => {
+  /** A connection after the daily read: no tool waits for the shows. */
+  const connectAfterRead = async (person: string, fixture: Fixture) => {
+    await fixture.ok(refreshReleases, RECORDED)
+    return connect(fixture, person, RECORDED)
+  }
+
   test('lists the window by popularity, each title with an IMDb id with its tconst (#2459)', async () => {
-    const c = await connect(useFixture(), 'bruno', RECORDED)
+    const c = await connectAfterRead('bruno', useFixture())
 
     const out = await c.ok('releases', {})
 
@@ -536,7 +543,7 @@ describe('releases', () => {
   })
 
   test('each says its kind, and the kinds filter (#4084)', async () => {
-    const c = await connect(useFixture(), 'bruno', RECORDED)
+    const c = await connectAfterRead('bruno', useFixture())
     const listed = async (kinds: object) =>
       (await c.ok('releases', { kinds })).items.map(
         (item: { tmdbId: number; kind: string }) => [item.tmdbId, item.kind],
@@ -560,9 +567,7 @@ describe('releases', () => {
   test('a season says its number, and hers come to her alone (#4085)', async () => {
     const fixture = useFixture()
     const listed = async (person: string) =>
-      (
-        await (await connect(fixture, person, RECORDED)).ok('releases', {})
-      ).items
+      (await (await connectAfterRead(person, fixture)).ok('releases', {})).items
         .filter((item: { kind: string }) => item.kind === 'season')
         .map((item: { filmId: string; season: number; title: string }) => [
           item.filmId,
@@ -602,7 +607,7 @@ describe('releases', () => {
   })
 
   test('sort date: the oldest date first', async () => {
-    const c = await connect(useFixture(), 'bruno', RECORDED)
+    const c = await connectAfterRead('bruno', useFixture())
 
     const out = await c.ok('releases', { sort: 'date' })
 

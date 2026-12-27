@@ -364,6 +364,38 @@ export const SeveralDebridKeys: Story = {
   },
 }
 
+/** Without a key, a Dono member asks for the Chave do Finder (#4022). */
+export const KeyRequest: Story = {
+  args: { technical: 'debrid', household: HOUSEHOLD },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('button', {
+        name: 'Pedir a Chave do Finder',
+      }),
+    ).toBeEnabled()
+  },
+}
+
+/** Asked: the day, and no button. */
+export const KeyRequested: Story = {
+  args: {
+    technical: 'debrid',
+    household: { ...HOUSEHOLD, keyRequest: { requestedOn: '2026-11-20' } },
+    notice: 'debrid-pedido',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(
+        'Chave do Finder pedida em 20 nov 2026. Falta um admin responder.',
+      ),
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('button', { name: 'Pedir a Chave do Finder' }),
+    ).toBeNull()
+  },
+}
+
 const LENT = 'Esta Casa pode usar a Chave do Finder.'
 const COVERED = 'A chave da Casa precisa de conserto.'
 
@@ -371,7 +403,7 @@ const COVERED = 'A chave da Casa precisa de conserto.'
 export const PlatformKey: Story = {
   args: {
     technical: 'debrid',
-    household: { ...HOUSEHOLD, platformKey: true },
+    household: { ...HOUSEHOLD, platformKey: true, keyRequest: null },
   },
   play: async ({ canvasElement }) => {
     await expect(canvasElement).toHaveTextContent(LENT)
@@ -383,7 +415,7 @@ export const PlatformKey: Story = {
 export const PlatformKeyRow: Story = {
   args: {
     technical: 'tecnicos',
-    household: { ...HOUSEHOLD, platformKey: true },
+    household: { ...HOUSEHOLD, platformKey: true, keyRequest: null },
   },
   play: async ({ canvasElement }) => {
     await expect(canvasElement).toHaveTextContent(LENT)
@@ -393,7 +425,10 @@ export const PlatformKeyRow: Story = {
 /** Its own keys need fixing, though films still play: TorBox has no premium
  * and Real-Debrid refuses. */
 export const PlatformKeyCovers: Story = {
-  args: { technical: 'debrid', household: { ...SEVERAL, platformKey: true } },
+  args: {
+    technical: 'debrid',
+    household: { ...SEVERAL, platformKey: true, keyRequest: null },
+  },
   decorators: [
     answering({
       debrid: SEVERAL_ANSWERS.debrid?.map((one) =>
@@ -415,7 +450,7 @@ export const PlatformKeyCovers: Story = {
 export const PlatformKeyIdle: Story = {
   args: {
     technical: 'debrid',
-    household: { ...CONFIGURED_HOUSEHOLD, platformKey: true },
+    household: { ...CONFIGURED_HOUSEHOLD, platformKey: true, keyRequest: null },
   },
   decorators: [answering(WORKING)],
   play: async ({ canvasElement }) => {
@@ -450,6 +485,14 @@ export const LinkedToDevices: Story = {
     await expect(
       within(section).getByRole('link', { name: 'Conectar' }),
     ).toHaveAttribute('href', '/tv')
+  },
+}
+
+/** With no device, the way to the guide that puts Finder on a TV (#4021). */
+export const NoDevices: Story = {
+  args: {
+    technical: 'tecnicos',
+    household: { ...CONFIGURED_HOUSEHOLD, tvs: [] },
   },
 }
 

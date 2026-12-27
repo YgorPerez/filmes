@@ -75,13 +75,21 @@ export type AdditionToKeep = CatalogAddition &
   Partial<Pick<KeptAddition, 'extras' | 'episodes'>>
 
 /** The entry without its extras and Episódios. */
-export const withoutExtras = (kept: KeptAddition): CatalogAddition => {
+export const bareAddition = (kept: KeptAddition): CatalogAddition => {
   const { extras: _extras, episodes: _episodes, ...addition } = kept
   return addition
 }
 
+/** Whether `extras` say more than the entry's: any when it has none, else the
+ * Brazilian rating it lacks. */
+const saysMore = (kept: AddedExtras | null, extras: AddedExtras | null) =>
+  extras !== null &&
+  (kept === null ||
+    (kept.certificationBr === null && extras.certificationBr !== null))
+
 /** `listed` with `added`: a tconst already there keeps its entry, and takes
- * the extras only when it has none. The same array when nothing changes. */
+ * the extras only when they say more (`saysMore`). The same array when nothing
+ * changes. */
 export const mergedAdditions = (
   listed: ReadonlyArray<KeptAddition>,
   added: ReadonlyArray<AdditionToKeep>,
@@ -91,8 +99,7 @@ export const mergedAdditions = (
   for (const addition of added) {
     const extras = addition.extras ?? null
     const kept = byTconst.get(addition.tconst)
-    if (kept !== undefined && (kept.extras !== null || extras === null))
-      continue
+    if (kept !== undefined && !saysMore(kept.extras, extras)) continue
     byTconst.set(addition.tconst, {
       ...(kept ?? addition),
       extras,
@@ -211,19 +218,25 @@ const isEpisode = (value: unknown): value is AddedEpisode =>
 const areEpisodes = (value: unknown): value is ReadonlyArray<AddedEpisode> =>
   Array.isArray(value) && value.every(isEpisode)
 
+/** What an entry has beside its minimal row; undefined out of shape. */
+const keptOf = (entry: Record<string, unknown>) => {
+  const { extras = null, episodes = null } = entry
+  const kind = entry['kind'] === 'show' ? ('show' as const) : ('film' as const)
+  return (extras === null || isExtras(extras)) &&
+    (episodes === null || areEpisodes(episodes))
+    ? { kind, extras, episodes }
+    : undefined
+}
+
 const additionOf = (value: unknown): KeptAddition | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
   const entry = value as Record<string, unknown>
   const valid = Object.entries(FIELDS).every(([key, check]) =>
     check(entry[key]),
   )
-  const extras = entry['extras'] ?? null
-  const kind = entry['kind'] === 'show' ? 'show' : 'film'
-  const episodes = entry['episodes'] ?? null
-  return valid &&
-    (extras === null || isExtras(extras)) &&
-    (episodes === null || areEpisodes(episodes))
-    ? { ...(entry as unknown as CatalogAddition), kind, extras, episodes }
+  const kept = keptOf(entry)
+  return valid && kept
+    ? { ...(entry as unknown as CatalogAddition), ...kept }
     : undefined
 }
 

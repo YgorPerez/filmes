@@ -172,8 +172,12 @@ async function signedIn(fixture: Fixture, email = BRUNO, { step = true } = {}) {
     connectTv: (household: string, code: string) =>
       scoped(() => {
         const http = post('/')
-        const data = { household, code, device: undefined, target: undefined }
-        return households.serveTvAction({ http, headers: http.headers, data })
+        const data = { household, code }
+        return households.serveTvConfirmAction({
+          http,
+          headers: http.headers,
+          data,
+        })
       }),
     casaLogin: (
       action: string,

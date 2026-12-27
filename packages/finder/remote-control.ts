@@ -152,13 +152,15 @@ export function remoteNow(screen?: TvScreen, frame?: RemoteFrame) {
     frame && frame.type !== 'state' && screen?.at !== 'app'
       ? frame.loading
       : undefined
+  const failed = frame?.type === 'idle' ? frame.failed : undefined
   return {
     note: volumeNote(screen?.volume),
     field,
     playing,
     loading,
+    failed,
     waiting: !screen,
-    idle: screen !== undefined && !field && !playing && !loading,
+    idle: screen !== undefined && !field && !playing && !loading && !failed,
   }
 }
 
@@ -218,8 +220,10 @@ export const FACE_BUTTON: Record<RemoteFace, string> = {
   keys: 'Voltar ao player',
 }
 
-export const whereItPlays = (tv: string, loading = false) =>
-  loading ? `Carregando na ${tv}…` : 'Tocando na ' + tv
+export const whereItPlays = (tv: string, loading = false) => {
+  const there = (/^chromecast/i.test(tv) ? 'no ' : 'na ') + tv
+  return loading ? `Carregando ${there}…` : 'Tocando ' + there
+}
 
 /** The title the TV plays or loads, and what it says of a pick (#3911). */
 export type OnTv = Pick<

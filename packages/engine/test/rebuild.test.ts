@@ -1027,7 +1027,7 @@ describe('update', () => {
       await failWithRecording(useCatalog(), 'title.basics.tsv', 'tcon'),
     ).toEqual({
       code: 'update_failed',
-      message: 'cabeçalho inesperado em title.basics.tsv.gz',
+      message: 'title.basics.tsv.gz: cabeçalho inesperado',
     })
   })
 
@@ -1040,7 +1040,8 @@ describe('update', () => {
       await failWithRecording(useCatalog(), 'wikipedia-competicoes.json', dump),
     ).toEqual({
       code: 'update_failed',
-      message: 'wikipedia-competicoes.json.gz fora do formato',
+      message:
+        'wikipedia-competicoes não foi baixado (wikipedia-competicoes.json.gz fora do formato), e o catálogo não tem a cópia anterior',
     })
   })
 

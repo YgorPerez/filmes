@@ -436,3 +436,64 @@ it('a file the converter gave nothing of says why, though a later one opens', as
   expect(file()).toBe('c')
   expect(await codes()).toEqual([['preview_unconfirmed', id('b')]])
 })
+
+/** The clock from here on, with what the page waits for in between. */
+const pass = (ms: number) =>
+  act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+it.each(['the server never answers', 'no file shows its picture'])(
+  'a pick ends in a minute when %s, and the film goes on',
+  async (why) => {
+    const page = await playing()
+    const { player, quality, said, beside } = page
+    vi.useFakeTimers()
+    try {
+      const silent = why === 'the server never answers'
+      if (silent) held = new Promise(() => {})
+      else files.push(file(7, 'g', 1080), file(8, 'h', 1080))
+      await quality(1080)
+      await pass(19_000)
+      expect(beside()).toBe(silent ? undefined : 'b')
+      // The next file has its turn, and the last one only what is left.
+      await pass(2_000)
+      expect(beside()).toBe(silent ? undefined : 'c')
+      await pass(38_000)
+      expect(said()?.changing).toBe(true)
+      await pass(2_000)
+      expect(said()).toEqual({
+        button: '720p',
+        changing: false,
+        notice: '1080p não abriu. Continua em 720p.',
+      })
+      expect(player().pending).toBe(false)
+      expect(player().replacement).toBeUndefined()
+      expect(player().failure).toBeUndefined()
+      expect(page.file()).toBe('a')
+      expect(kept()).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
+it('a source she picked ends in a minute too, and one that opened stays', async () => {
+  const { player, source, quality, opens, file } = await playing()
+  vi.useFakeTimers()
+  try {
+    await source(2)
+    await pass(59_000)
+    expect(player().pending).toBe(true)
+    await pass(2_000)
+    expect(player().pending).toBe(false)
+    expect(player().failure?.message).toMatch(
+      /^Fonte 2 não abriu. Continua na Fonte 1./,
+    )
+    await quality(1080)
+    await opens()
+    await pass(61_000)
+    expect(file()).toBe('b')
+    expect(player().failure).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+  }
+})

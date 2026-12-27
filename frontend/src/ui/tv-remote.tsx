@@ -13,6 +13,7 @@ import { TvRemoteView } from './tv-remote-view'
 
 // In the remote's chunk: the player reaches for a TV before it is the remote.
 export { handing } from './handing'
+export { casting } from './cast-link'
 
 const readTitle = (film: string) => readRemoteTitle({ data: film })
 
@@ -60,6 +61,14 @@ export default function TvRemote({
       write={(value) => link.send({ type: 'text', value })}
       submit={() => link.send({ type: 'submit' })}
       choose={(value) => link.send({ type: 'choose', value })}
+      again={({ film, episodeId, season, episode }) =>
+        link.send({
+          type: 'title',
+          chooser: viewer.person,
+          film,
+          ...(episodeId && { episodeId, season, episode }),
+        })
+      }
       control={link.control}
       claim={link.claim}
       leave={() => link.release()}

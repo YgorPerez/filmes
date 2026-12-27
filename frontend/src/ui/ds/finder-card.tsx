@@ -177,18 +177,22 @@ function CardCaption({
           </span>
         )}
       </span>
-      {release?.place && (
-        <span aria-hidden="true" className="truncate text-caption text-fg-2">
-          {release.place}
-        </span>
-      )}
-      {release?.originalTitle && (
-        <span aria-hidden="true" className="truncate text-caption text-fg-2">
-          {release.originalTitle}
-        </span>
-      )}
+      {release && <ReleaseLines {...release} />}
     </div>
   )
+}
+
+/** Under a release's date, each on a line of its own. */
+function ReleaseLines({ place, originalTitle }: ReleaseCaption) {
+  return [place, originalTitle].filter(Boolean).map((line) => (
+    <span
+      key={line}
+      aria-hidden="true"
+      className="truncate text-caption text-fg-2"
+    >
+      {line}
+    </span>
+  ))
 }
 
 /** The card while it loads: the same box, so the grid does not move. */

@@ -77,15 +77,18 @@ export function sectionsOf<T>(
 /** The query's part that says what the list holds. */
 type Asked = KindFields & { readonly onde?: string }
 
+/** The one kind of title the query's list holds; undefined with more. In
+ * cinemas there are films alone. */
+export const listKind = (search: Asked) =>
+  search.onde === 'cinema' ? 'filme' : singleKind(search)
+
 /** Whether every release of the query is in the cinemas' lists. */
-export const onlyFilms = (search: Asked) =>
-  singleKind(search) === 'filme' || search.onde === 'cinema'
+export const onlyFilms = (search: Asked) => listKind(search) === 'filme'
 
 const nounOf = (search: Asked) => {
-  if (onlyFilms(search)) return ['filme', 'filmes']
-  return singleKind(search) === 'serie'
-    ? ['série', 'séries']
-    : ['título', 'títulos']
+  const kind = listKind(search)
+  if (kind === 'filme') return ['filme', 'filmes']
+  return kind === 'serie' ? ['série', 'séries'] : ['título', 'títulos']
 }
 
 export type ReleaseSectionKey = keyof typeof WORDS.titles

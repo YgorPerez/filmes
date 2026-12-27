@@ -6,8 +6,13 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
 import { filmDetails, filmReleases, releases } from '../src/index.ts'
+import { datesKeptFor } from '../src/sources/Tmdb.ts'
 import { useFixture, type Fixture } from './fixture.ts'
-import { RECORDED, recordingsCopy } from './sources/support.ts'
+import {
+  RECORDED,
+  recordingsCopy,
+  releasesOfTheDay,
+} from './sources/support.ts'
 
 const FICHA_COMPLETA = 'tt9055801'
 const FICHA_VAZIA = 'tt9055802'
@@ -218,4 +223,82 @@ test('one TMDB answer gives the Ficha its crew and studios, and the dates', asyn
   expect(out.elsewhere).toMatchObject([
     { country: 'Estados Unidos', date: '2019-06-01', rating: 'R' },
   ])
+})
+
+/** What TMDB says of Guardiões' cinema date in Brazil. */
+const guardioesOpens = (dir: string, date: string) =>
+  writeFileSync(
+    join(dir, 'tmdb', 'estreia-64006-BR.json'),
+    JSON.stringify({
+      results: [
+        {
+          iso_3166_1: 'BR',
+          release_dates: [{ type: 3, release_date: `${date}T00:00:00.000Z` }],
+        },
+      ],
+    }),
+  )
+
+/** Guardiões' cinema date on its page and among the Lançamentos. */
+const guardioesOn = async (fixture: Fixture, dir: string, today: string) => {
+  const vars = { ...RECORDED, FILMES_GRAVACOES: dir, FILMES_HOJE: today }
+  const { brazil } = await fixture.ok(filmReleases({ film: GUARDIOES }), vars)
+  const { items } = await fixture.ok(releasesOfTheDay({}), vars)
+  const listed = items.find(({ filmId }) => filmId === GUARDIOES)
+  return [brazil.cinema, listed?.date]
+}
+
+test('a date TMDB corrects near the release shows the next day (#4133)', async () => {
+  const fixture = useFixture()
+  const dir = recordingsCopy(fixture)
+  await fixture.ok(releases({}), { ...RECORDED, FILMES_GRAVACOES: dir })
+  guardioesOpens(dir, '2026-11-22')
+
+  // The same day has the cached answer.
+  expect(await guardioesOn(fixture, dir, '2026-11-20')).toEqual([
+    '2026-11-20',
+    '2026-11-20',
+  ])
+  expect(await guardioesOn(fixture, dir, '2026-11-21')).toEqual([
+    '2026-11-22',
+    '2026-11-22',
+  ])
+})
+
+test('a date stays when TMDB does not answer', async () => {
+  const fixture = useFixture()
+  const dir = recordingsCopy(fixture)
+  await fixture.ok(releases({}), { ...RECORDED, FILMES_GRAVACOES: dir })
+  writeFileSync(
+    join(dir, 'tmdb', 'estreia-64006-BR.falha.json'),
+    JSON.stringify({ motivo: 'HTTP 503' }),
+  )
+
+  expect((await guardioesOn(fixture, dir, '2026-11-21'))[0]).toBe('2026-11-20')
+})
+
+test('dates near today are kept for a day, those ahead or just past for a week', () => {
+  const kept = (...dates: ReadonlyArray<readonly [string, string]>) =>
+    datesKeptFor(
+      dates.map(([country, date]) => ({
+        country,
+        date,
+        type: 3,
+        certification: '',
+      })),
+      '2026-11-20',
+    )
+
+  expect(kept(['BR', '2026-11-06'])).toBe(1)
+  expect(kept(['BR', '2026-12-04'])).toBe(1)
+  expect(kept(['BR', '2026-12-05'])).toBe(7)
+  expect(kept(['BR', '2028-01-01'])).toBe(7)
+  expect(kept(['BR', '2026-08-22'])).toBe(7)
+  expect(kept(['BR', '2026-08-21'])).toBe(182)
+  // A film of 1999 back in the cinemas.
+  expect(kept(['BR', '1999-05-21'], ['BR', '2026-11-26'])).toBe(1)
+  // Another country's date counts only when Brazil has none.
+  expect(kept(['BR', '2019-08-01'], ['US', '2026-11-20'])).toBe(182)
+  expect(kept(['US', '2026-11-20'])).toBe(1)
+  expect(kept()).toBe(182)
 })

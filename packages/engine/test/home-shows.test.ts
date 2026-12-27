@@ -10,7 +10,7 @@ import {
   type EngineServices,
   Fetch,
   makeEngine,
-  releases,
+  refreshReleases,
   type Run,
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
@@ -20,6 +20,7 @@ import {
   recordFailure,
   RECORDED,
   recordingsCopy,
+  releasesOfTheDay,
 } from './sources/support.ts'
 
 // The home's row of shows that open now or soon (#4087, spec #4076). Today is
@@ -41,6 +42,13 @@ const engineOf = (
   return engine
 }
 
+/** An engine whose daily read is done. */
+const readyEngine = async (...args: Parameters<typeof engineOf>) => {
+  const engine = engineOf(...args)
+  expect((await engine.run(refreshReleases)).exitCode).toBe(0)
+  return engine
+}
+
 const homeOf = async (engine: Engine, person: string) => {
   const outcome = await engine.run(accountShelves(person), { owner: person })
   if (outcome.exitCode !== 0) throw new Error('the home was not read')
@@ -54,7 +62,7 @@ const ids = (row: Awaited<ReturnType<typeof openings>>) =>
   row?.films.map((film) => film.id)
 
 test('the shows that open and the new seasons have a row, apart from the films', async () => {
-  const home = await homeOf(engineOf(useFixture()), 'bruno')
+  const home = await homeOf(await readyEngine(useFixture()), 'bruno')
   // An app from before this row takes the first row of shows for hers.
   expect(home.find(({ films }) => 'kind' in (films[0] ?? {}))?.slug).toBe(
     'series',
@@ -88,7 +96,7 @@ test('with no show to give, the row is not there', async () => {
     vi.restoreAllMocks()
   })
   const home = await homeOf(
-    engineOf(fixture, { ...RECORDED, FILMES_GRAVACOES: recordings }),
+    await readyEngine(fixture, { ...RECORDED, FILMES_GRAVACOES: recordings }),
     'bruno',
   )
   expect(home.map(({ slug }) => slug)).not.toContain('estreias')
@@ -97,10 +105,17 @@ test('with no show to give, the row is not there', async () => {
 
 test('a season of a show she follows leads her row and is in no other', async () => {
   const engine = engineOf(useFixture())
-  // Her home asks TMDB nothing about them: the daily read or her Lançamentos did.
-  expect(ids(await openings(engine, 'vera'))).not.toContain(NORTE)
-  const listed = await engine.run(releases({ viewer: 'vera' }))
-  expect(listed.exitCode).toBe(0)
+  // Her home does not wait for TMDB about them, and starts the asking.
+  await homeOf(engine, 'vera')
+  await vi.waitFor(
+    async () => expect(ids(await openings(engine, 'vera'))).toContain(NORTE),
+    { timeout: 10_000, interval: 50 },
+  )
+  await vi.waitFor(
+    async () =>
+      expect(ids(await openings(engine, 'vera'))?.length).toBeGreaterThan(1),
+    { timeout: 10_000, interval: 50 },
+  )
   const [hers, other, again] = await Promise.all(
     ['vera', 'bruno', 'vera'].map((person) => openings(engine, person)),
   )
@@ -112,7 +127,7 @@ test('a season of a show she follows leads her row and is in no other', async ()
 
 test('a child has only the shows her age allows, and none with no rating', async () => {
   const fixture = useFixture()
-  const engine = engineOf(fixture)
+  const engine = await readyEngine(fixture)
   expect(ids(await openings(engine, 'teo'))).toHaveLength(3)
   const born = childBirthYearSet({ person: 'teo', birthYear: 2013 })
   expect((await engine.run(born, { owner: 'bruno' })).exitCode).toBe(0)
@@ -204,7 +219,7 @@ test('a warm home asks TMDB nothing, and reads her shows once', async () => {
   let row: { films: readonly { id: string }[] } | undefined
   const counts = await measureQueries(
     async () => {
-      await run(releases({ viewer: 'bruno' }))
+      await run(releasesOfTheDay({ viewer: 'bruno' }))
       await run(accountShelves('bruno'))
     },
     async () => {

@@ -144,9 +144,16 @@ export {
 export * from './catalog/list-filter-fields.ts'
 export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
+export { RELEASES_AFTER, RELEASES_BEFORE } from './catalog/release-window.ts'
+export { refreshReleases } from './catalog/daily-releases.ts'
+export { refreshAgeRatings } from './catalog/additions.ts'
 export {
-  RELEASES_BEFORE,
-  RELEASES_AFTER,
+  filmNews,
+  filmNewsOffered,
+  type FilmNewsRequest,
+} from './catalog/film-news.ts'
+export type { GuardianHeadline } from './sources/Guardian.ts'
+export {
   type OpeningShow,
   openingShows,
   type ReleaseSort,
@@ -712,6 +719,15 @@ export {
   removePlatformKey,
 } from './households/platform-keys.ts'
 export {
+  type PlatformKeyRequest,
+  platformKeyRequest,
+  requestPlatformKey,
+  approvePlatformKeyRequest,
+  refusePlatformKeyRequest,
+} from './households/platform-key-requests.ts'
+export { type TestedTvKind } from './households/tv-kinds.ts'
+export { provenTvKinds, proveTvKind } from './households/proven-tv-kinds.ts'
+export {
   type HouseholdDeeplStatus,
   readHouseholdDeepl,
   setHouseholdDeepl,
@@ -820,6 +836,7 @@ export {
   sendSessionInvites,
   sendFailureNews,
   sendNewcomers,
+  sendPlatformKeyRequest,
   type PushKeys,
   type NewPushSubscription,
   type PushSubscription,
@@ -919,7 +936,7 @@ export {
   type ErrorReason,
   EngineError,
   engineError,
-  databasePath,
+  localPaths,
   Environment,
   SOURCE_KEY_VARIABLES,
   type ConfigName,
@@ -1682,3 +1699,5 @@ export {
 export * from './social/people-search.ts'
 export { votingReport } from './sessions/voting-report.ts'
 export { presenteName } from './sessions/history.ts'
+export * from './catalog/outside-reviews.ts'
+export type { ReviewBlock, ReviewRun } from './catalog/review-text.ts'

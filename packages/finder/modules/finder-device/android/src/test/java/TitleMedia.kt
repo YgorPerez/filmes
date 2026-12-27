@@ -87,6 +87,8 @@ class PlayerEvents {
     @RealObject lateinit var real: ExoPlayer
     @Implementation fun addListener(value: Player.Listener) { listener = value }
     @Implementation fun getTotalBufferedDuration(): Long = held?.aheadMs ?: itself("getTotalBufferedDuration")
+    @Implementation fun getBufferedPosition(): Long =
+        held?.let { real.currentPosition + it.aheadMs } ?: itself("getBufferedPosition")
     @Implementation fun isLoading(): Boolean = held?.loading ?: itself("isLoading")
     @Implementation fun getCurrentPosition(): Long = at ?: itself("getCurrentPosition")
     @Implementation fun getPlaybackState(): Int = held?.state ?: itself("getPlaybackState")

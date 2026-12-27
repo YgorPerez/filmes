@@ -130,8 +130,8 @@ const byP4835 = (db: Connection, tvdb: string) =>
   Effect.map(
     db.all(
       `SELECT DISTINCT f.id FROM metadados_wikidata t
-       JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
-       JOIN filmes f ON f.id = i.valor AND f.kind = 'show'
+       CROSS JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
+       CROSS JOIN filmes f ON f.id = i.valor AND f.kind = 'show'
        WHERE t.propriedade = 'P4835' AND t.valor = ?`,
       tvdb,
     ),

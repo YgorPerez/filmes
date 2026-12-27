@@ -1,7 +1,7 @@
 // The settings of the Casa and of a profile.
 import { memo, useState } from 'react'
 import { Text, View } from 'react-native'
-import { device, client, account, network } from './app-device'
+import { device, client, account, network, openWeb } from './app-device'
 import { type Screen } from './app-screens'
 import { body } from './cinema'
 import { enterSource } from './household-enter-source'
@@ -13,6 +13,7 @@ import { BackLink, ListRow, PageTitle } from './page-parts'
 import { profileInUse } from './profile-in-use'
 import { PROFILE_TITLES } from './profile-sections'
 import { profileVisit } from './tab-pages'
+import { TV_GUIDE_PATH } from './tv-guide'
 import { type Pages } from './use-app'
 
 /** Whose profile to change. */
@@ -101,6 +102,7 @@ export const AdministrationPage = memo(function AdministrationPage({
       managers={house && managersLine(house.home.members, chooser?.person)}
       search={chooser && ((query) => client.search(chooser.person, query))}
       television={device.television}
+      tvGuide={device.television ? undefined : () => openWeb(TV_GUIDE_PATH)}
       origin={device.origin}
       send={client.administer}
       openedProfile={client.openedProfile}

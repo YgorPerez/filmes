@@ -118,9 +118,9 @@ test('a visitor reads the privacy policy from Entrar, with no account', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Política de privacidade' }),
   ).toBeVisible()
-  await expect(page.getByText(/^Versão 10, em vigor desde /)).toBeVisible()
+  await expect(page.getByText(/^Versão 11, em vigor desde /)).toBeVisible()
   // What changed in it is said too.
-  await expect(page.getByText(/^Versão 10: /)).toBeVisible()
+  await expect(page.getByText(/^Versão 11: /)).toBeVisible()
   await expect(page.getByText(/CNPJ 60\.431\.991\/0001-99/)).toBeVisible()
   await expect(page).toHaveTitle('Política de privacidade · Finder')
 })
@@ -313,7 +313,13 @@ test(
     await page.getByRole('button', { name: 'Continuar' }).click()
     await expect(page.getByRole('alert')).toContainText('já expirou')
     await snap(page, info, 'device-login-refused')
+  },
+)
 
+test(
+  'a code is confirmed with the Conta open on the site, and the request that waits for it ends then (#4069)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
     const registered = await page.request.post('/oauth/register', {
       data: {
         client_name: 'Finder no celular',
@@ -324,13 +330,33 @@ test(
     const started = await page.request.post('/oauth/device_authorization', {
       form: { client_id, scope: 'finder' },
     })
-    const { user_code } = (await started.json()) as { user_code: string }
+    const { user_code, device_code } = (await started.json()) as {
+      user_code: string
+      device_code: string
+    }
+    // Signed out: the login, which comes back to the code.
     await page.goto(`/oauth/device?user_code=${user_code}`)
+    await page.getByLabel('E-mail').fill('bruno@example.org')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await pastSignUpStep(page)
     await expect(page.getByText(user_code)).toBeVisible()
+    await expect(page.getByText('como Bruno (@bruno)')).toBeVisible()
     await snap(page, info, 'device-login-code')
+
+    // Signed in by now: the client's open request ends with her confirmation (#4069).
+    const waiting = page.request.post('/oauth/token', {
+      form: {
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+        device_code,
+        client_id,
+        wait: '30',
+      },
+    })
+    await page.getByRole('button', { name: 'Continuar', exact: true }).click()
     await expect(
-      page.getByRole('button', { name: 'Entrar com o Google e conectar' }),
+      page.getByRole('heading', { name: 'Pronto, conectado' }),
     ).toBeVisible()
+    expect(await (await waiting).json()).toMatchObject({ scope: 'finder' })
   },
 )
 
@@ -500,7 +526,6 @@ test(
       '/meu-gosto/dados',
       '/meu-gosto/conta',
       '/meu-gosto/excluir-conta',
-      '/tv',
       '/trakt',
       '/pessoas/iara/entregar',
     ]) {

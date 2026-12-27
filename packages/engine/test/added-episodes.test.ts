@@ -21,7 +21,6 @@ import {
   progress,
   rebuild,
   refreshAddedEpisodes,
-  releases,
   showEpisodes,
   tvPosition,
   pairTv,
@@ -36,6 +35,7 @@ import {
   RECORDED,
   recordFailure,
   recordingsCopy,
+  releasesOfTheDay,
 } from './sources/support.ts'
 
 // The Episódios TMDB gives an added show (#4083, spec #4076). Luzes do Porto
@@ -93,7 +93,7 @@ const marks = async (fixture: Fixture, vars: Vars = OFFLINE) =>
 describe('an added show has the Episódios of TMDB', () => {
   test('from the read that joined it, and she marks and rates one', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
 
     const listed = await fixture.ok(showEpisodes({ show: LUZES }), OFFLINE)
     expect(listed.episodes).toEqual([
@@ -124,7 +124,7 @@ describe('an added show has the Episódios of TMDB', () => {
 
   test('and keeps them through a rebuild with no TMDB', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     await mark(fixture, [FIRST], 9)
     const elsewhere = {
       ...OFFLINE,
@@ -168,7 +168,7 @@ const SECOND_TARGET = { episode: SECOND, season: 1, number: 2 }
 
 /** Bruno has something under each kind of record that names an Episódio. */
 const everyRecord = async (fixture: Fixture) => {
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   await fixture.ok(
     markEpisodes({
       person: 'bruno',
@@ -279,7 +279,7 @@ describe('when the IMDb id arrives, everything under the provisional one moves',
 
   test('marks on both ids become one, with the first day and the newest rating', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const line = (day: string, id: string, rating: number) =>
       `- ${day} · conversa com o Dono · Luzes do Porto (${LUZES}) · T1E1 O Primeiro Apagão (${id}) · nota ${rating}\n`
     fixture.docs.write(
@@ -359,7 +359,7 @@ describe('a mark it cannot place stays, and the log says why', () => {
     },
   ] as const)('$name', async ({ rows, reason }) => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     await mark(fixture, [FIRST], 9)
     const dumps = dumpsWith(fixture, rows)
     await fixture.ok(rebuild, dumps)
@@ -376,7 +376,7 @@ describe('a mark it cannot place stays, and the log says why', () => {
 
 test('a rating of a provisional Episódio goes to Trakt once, when it has its IMDb id', async () => {
   const fixture = useFixture()
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   const known = withImdbIds(fixture, IMDB_IDS)
   const recordings = String(known['FILMES_GRAVACOES'])
   const answerTo = (kind: string, body: unknown) => {
@@ -433,6 +433,95 @@ test('a rating of a provisional Episódio goes to Trakt once, when it has its IM
   }
 })
 
+describe('what a Trakt that is out did not take', () => {
+  /** Trakt's answers, by the kind of the send and its body. */
+  const traktSays = (vars: Vars) => {
+    const folder = join(String(vars['FILMES_GRAVACOES']), 'trakt')
+    mkdirSync(folder, { recursive: true })
+    return (kind: 'history' | 'ratings', episode: object) => {
+      const body = { episodes: [episode] }
+      const hash = createHash('sha256')
+        .update(JSON.stringify(body))
+        .digest('hex')
+        .slice(0, 12)
+      writeFileSync(
+        join(folder, `post-${kind}-${hash}.json`),
+        JSON.stringify({
+          request: { path: `/sync/${kind}`, body },
+          response: { not_found: { episodes: [] } },
+        }),
+      )
+    }
+  }
+  const OWED = 'trakt-due/bruno.json'
+  const at = '2026-11-19T12:00:00.000Z'
+  const ofFirst = { ids: { imdb: FIRST_IMDB } }
+
+  /** One daily read of a process of its own, with Bruno's Trakt connected. */
+  const dailyRead = async (fixture: Fixture, vars: Vars) => {
+    const accessToken = vi.fn<(person: string) => Promise<string>>(
+      async () => 'fixture-token',
+    )
+    const engine = makeEngine(
+      { ...fixture.vars, ...vars },
+      { trakt: { clientId: 'fixture', accessToken } },
+    )
+    try {
+      await engine.run(refreshAddedEpisodes())
+    } finally {
+      await engine.dispose()
+    }
+    return accessToken.mock.calls.length
+  }
+
+  test('is sent by the next process, and then no more', async () => {
+    const fixture = useFixture()
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
+    await mark(fixture, [FIRST], 9)
+    const known = withImdbIds(fixture, IMDB_IDS)
+    const log = logged()
+
+    // No recorded answer: the send fails.
+    await dailyRead(fixture, known)
+
+    expect(await marks(fixture)).toEqual([[FIRST_IMDB, 'T1E1', 9]])
+    expect(JSON.parse(fixture.docs.read(OWED))).toEqual({
+      history: [FIRST_IMDB],
+      ratings: [FIRST_IMDB],
+    })
+    expect(log()).toContain('sent again later')
+    expect(log()).not.toContain('bruno')
+
+    const answers = traktSays(known)
+    answers('history', { ...ofFirst, watched_at: at })
+    answers('ratings', { ...ofFirst, rating: 9, rated_at: at })
+    expect(await dailyRead(fixture, known)).toBe(2)
+
+    expect(fixture.docs.exists(OWED)).toBe(false)
+    expect(await dailyRead(fixture, known)).toBe(0)
+  })
+
+  test('has the rating alone when the IMDb id had a mark with none', async () => {
+    const fixture = useFixture()
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
+    const line = (id: string, more = '') =>
+      `- 2026-11-19 · conversa com o Dono · Luzes do Porto (${LUZES}) · T1E1 O Primeiro Apagão (${id})${more}\n`
+    fixture.docs.write(
+      'episodes/bruno.md',
+      `## Episódios vistos\n\n${line(FIRST, ' · nota 9')}${line(FIRST_IMDB)}`,
+    )
+    logged()
+
+    await dailyRead(fixture, withImdbIds(fixture, IMDB_IDS))
+
+    expect(await marks(fixture)).toEqual([[FIRST_IMDB, 'T1E1', 9]])
+    expect(JSON.parse(fixture.docs.read(OWED))).toEqual({
+      history: [],
+      ratings: [FIRST_IMDB],
+    })
+  })
+})
+
 describe('TMDB out', () => {
   const FAILURE = { motivo: 'HTTP 503' }
 
@@ -442,7 +531,7 @@ describe('TMDB out', () => {
     const out = { ...RECORDED, FILMES_GRAVACOES: recordings }
     recordFailure(recordings, 'tmdb', 'episodios-tv-65001-1', FAILURE)
 
-    await fixture.ok(releases({}), out)
+    await fixture.ok(releasesOfTheDay({}), out)
 
     expect(await ids(fixture)).toEqual([])
     expect(await fixture.ok(refreshAddedEpisodes(), out)).toBe(false)
@@ -452,7 +541,7 @@ describe('TMDB out', () => {
 
   test('a show that has Episódios keeps them', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const recordings = recordingsCopy(fixture)
     recordFailure(recordings, 'tmdb', 'episodios-tv-65001-1', FAILURE)
 
@@ -470,7 +559,7 @@ describe('TMDB out', () => {
 
 test('its new season is a Lançamento, and opens with the Episódios of TMDB (#4085)', async () => {
   const fixture = useFixture()
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   const recordings = recordingsCopy(fixture)
   const edit = (
     key: string,
@@ -520,7 +609,7 @@ test('its new season is a Lançamento, and opens with the Episódios of TMDB (#4
       episodes.map((e) => e.episode),
     ])
   const seasonListed = async () =>
-    (await fixture.ok(releases({}), later)).items.find(
+    (await fixture.ok(releasesOfTheDay({}), later)).items.find(
       (item) => item.filmId === LUZES,
     )
   // TMDB has the season and none of its Episódios: the page has none to say.

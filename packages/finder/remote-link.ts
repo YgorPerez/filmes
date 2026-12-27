@@ -1,5 +1,6 @@
 import type {
   ClaimRefusal,
+  FailedTitle,
   LoadingTitle,
   PhoneFrame,
   PhoneReply,
@@ -87,6 +88,7 @@ export function remoteLink(
   let state: RemoteLinkState = {}
   let viewer: Viewer | undefined
   let connected = false
+  let casts = false
   let wait = FIRST_WAIT
   let callOff: (() => void) | undefined
   /** The TV to take again when it is back. */
@@ -151,6 +153,9 @@ export function remoteLink(
     /** Whether `tvs` is what is open now: a paused connection keeps the last
      * ones it was told. */
     connected: () => connected,
+    /** Whether the site has a receiver for a Chromecast (#4030), as it says
+     * beside the TVs. */
+    casts: () => connected && casts,
     /** Follows the TVs as this Pessoa, for as long as her pages are open. */
     follow(next: Viewer) {
       if (viewer?.household === next.household && viewer.person === next.person)
@@ -206,7 +211,7 @@ export function remoteLink(
     receive(
       frame:
         | Exclude<RemoteFrame, { type: 'idle' | 'closed' }>
-        | { type: 'idle'; loading?: LoadingTitle }
+        | { type: 'idle'; loading?: LoadingTitle; failed?: FailedTitle }
         | PhoneReply
         | ({ type: 'closed' } & Ending),
     ) {
@@ -215,6 +220,7 @@ export function remoteLink(
           return closed(frame)
         case 'tvs':
           answered()
+          casts = frame.cast === true
           return listed(frame.tvs)
         case 'refused':
           answered()

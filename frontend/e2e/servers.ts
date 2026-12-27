@@ -86,6 +86,10 @@ export interface E2EServer {
 /** The run's own copy of the engine's fixture, in `E2E_SERVERS`: another
  * run in this checkout may replace the cached one meanwhile. */
 export const FIXTURE = '.fixture'
+/** The same after the daily read of the Lançamentos: no page waits for the
+ * shows (spec #4076), so the files about them start with them read. */
+export const FIXTURE_READ = '.fixture-read'
+const READ_FILES = new Set(['gallery', 'link-preview', 'releases'])
 
 /** What a file adds to its copy before its server starts: the server reads
  * the config once, so a `beforeAll` is too late for it. */
@@ -99,7 +103,8 @@ function copyFixture(root: string, folder: string) {
   const own = `${folder}.${process.pid}`
   mkdirSync(own)
   const engine = join(own, 'engine')
-  cpSync(join(root, FIXTURE), engine, { recursive: true })
+  const fixture = READ_FILES.has(basename(folder)) ? FIXTURE_READ : FIXTURE
+  cpSync(join(root, fixture), engine, { recursive: true })
   PREPARE.get(basename(folder))?.({
     database: join(engine, 'filmes.sqlite'),
     config: join(engine, 'config'),
@@ -192,6 +197,10 @@ export function appEnv(file: string): Record<string, string> {
     ...(file === 'operations.e2e.ts' && {
       FILMES_ADDONS: OPERATIONS_ADDONS,
     }),
+    // Made up: Google's scripts answer from the test (#4029).
+    ...(file === 'cast-receiver.e2e.ts' && {
+      FILMES_CAST_RECEIVER: '0A1B2C3D',
+    }),
     ...(file === 'webrtc-signaling.e2e.ts' && {
       FILMES_TORRENTIO_URL: 'https://torrentio.test/',
     }),
@@ -207,6 +216,8 @@ export function preload(file: string): string[] {
   return [
     'live.e2e.ts',
     'remotes.e2e.ts',
+    'tv-page.e2e.ts',
+    'cast-receiver.e2e.ts',
     'failure-reports.e2e.ts',
     'play-once.e2e.ts',
     'playback-start.e2e.ts',

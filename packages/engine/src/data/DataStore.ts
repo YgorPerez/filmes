@@ -45,7 +45,7 @@ import {
   parseAdditions,
   sortedAdditions,
   withEpisodes,
-  withoutExtras,
+  bareAddition,
 } from './catalog-additions.ts'
 
 // The documents and the audit trail (#465). `body` holds the exact text or bytes the git store would write at
@@ -379,6 +379,22 @@ const USERS_MIGRATIONS: readonly string[] = [
   // NULL for a film added before it, until the engine asks TMDB.
   `
   ALTER TABLE catalog_additions ADD COLUMN extras TEXT;
+  `,
+  // The Pedidos da Chave do Finder (#4022): the Casas that wait for an
+  // admin's answer, and since when. Nothing of who asked.
+  `
+  CREATE TABLE platform_key_requests (
+    household TEXT PRIMARY KEY,
+    requested_on TEXT NOT NULL
+  ) STRICT;
+  `,
+  // The kinds of TV a title was watched whole on (#4028), and the first day.
+  // Nothing of the Casa, the person or the title.
+  `
+  CREATE TABLE proven_tv_kinds (
+    kind TEXT PRIMARY KEY,
+    proven_on TEXT NOT NULL
+  ) STRICT;
   `,
   // Whether each Título acrescentado is a film or a Série de TV (#4082):
   // only films joined before it.
@@ -834,7 +850,7 @@ export interface DataStoreShape {
     EngineError
   >
   /** Puts the films on the list of the Títulos acrescentados; a tconst
-   * already there keeps its entry, and takes the extras if it has none. Inside a `transaction`, so it commits
+   * already there keeps its entry, and takes the extras if they say more (`mergedAdditions`). Inside a `transaction`, so it commits
    * with the Catálogo rows the use writes. */
   readonly addToCatalog: (
     additions: ReadonlyArray<AdditionToKeep>,
@@ -920,31 +936,26 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
           documents.read(CATALOG_ADDITIONS_PATH),
           (text) => (text === null ? Effect.succeed([]) : parseAdditions(text)),
         )
+        const writeAdditions = (additions: ReadonlyArray<KeptAddition>) =>
+          Effect.andThen(
+            documents.write(CATALOG_ADDITIONS_PATH, formatAdditions(additions)),
+            trackGitPath(CATALOG_ADDITIONS_PATH),
+          )
         return DataStore.of({
           ...documents,
           keptAdditions,
           catalogAdditions: Effect.map(keptAdditions, (kept) =>
-            kept.map(withoutExtras),
+            kept.map(bareAddition),
           ),
           addToCatalog: (additions) =>
-            Effect.gen(function* () {
-              const kept = yield* keptAdditions
+            Effect.flatMap(keptAdditions, (kept) => {
               const merged = mergedAdditions(kept, additions)
-              if (merged === kept) return
-              yield* documents.write(
-                CATALOG_ADDITIONS_PATH,
-                formatAdditions(merged),
-              )
-              yield* trackGitPath(CATALOG_ADDITIONS_PATH)
+              return merged === kept ? Effect.void : writeAdditions(merged)
             }),
           keepEpisodes: (episodes) =>
-            Effect.gen(function* () {
-              yield* documents.write(
-                CATALOG_ADDITIONS_PATH,
-                formatAdditions(withEpisodes(yield* keptAdditions, episodes)),
-              )
-              yield* trackGitPath(CATALOG_ADDITIONS_PATH)
-            }),
+            Effect.flatMap(keptAdditions, (kept) =>
+              writeAdditions(withEpisodes(kept, episodes)),
+            ),
           write: (path, content) =>
             documents
               .write(path, content)
@@ -1134,6 +1145,7 @@ const HOUSEHOLD_TABLES = [
   'household_links',
   'household_platform_key',
   'platform_key_opens',
+  'platform_key_requests',
   'household_playback',
 ]
 
@@ -1420,7 +1432,9 @@ const makeSqliteStore = Effect.gen(function* () {
              (tconst, kind, tmdb_id, added_on, title, original_title, year, poster, extras, episodes)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (tconst) DO UPDATE SET extras = excluded.extras
-           WHERE catalog_additions.extras IS NULL AND excluded.extras IS NOT NULL`,
+           WHERE excluded.extras IS NOT NULL AND (catalog_additions.extras IS NULL OR (
+             catalog_additions.extras ->> 'certificationBr' IS NULL
+             AND excluded.extras ->> 'certificationBr' IS NOT NULL))`,
         )
         let added = 0
         for (const a of sortedAdditions(additions))

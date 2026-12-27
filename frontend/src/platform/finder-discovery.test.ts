@@ -8,6 +8,7 @@ import {
   watchlistAdd,
   childBirthYearSet,
   personVeto,
+  refreshReleases,
   releases,
 } from '@filmes/engine'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
@@ -520,6 +521,7 @@ test('Finder: the Lançamentos have the web’s titles, kinds, sections and word
     FILMES_GRAVACOES: RECORDINGS,
   }
   const { engine, api, deviceToken } = await pairedDevice({ ...f, vars })
+  expect((await engine.run(refreshReleases)).exitCode).toBe(0)
   const read = async (kinds: Record<string, string>, person = 'bruno') => {
     const asked = { destaque: 'lancamentos', ...kinds }
     const reply = await api('explorar', deviceToken, exploreBody(person, asked))

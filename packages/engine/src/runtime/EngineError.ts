@@ -243,6 +243,10 @@ const ERROR_REASONS = [
   // API, or DeepL could not be asked.
   'deepl_refused',
   'deepl_unavailable',
+  // The Pedido da Chave do Finder (#4022, `invalid_usage`): the Casa has a key
+  // already, or another admin answered the request first.
+  'key_not_needed',
+  'key_request_answered',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]
@@ -539,8 +543,9 @@ export type SeedRankingWeights = Pick<
 //     FILMES_CACHE       the on-demand sources' cache         [paths] cache
 //     FILMES_GRAVACOES   recorded source answers, not the net [paths] recordings
 //     FILMES_AVALIACOES  `avaliar`'s reports                  [paths] evaluations
-//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE  the on-demand
-//                        sources' API keys (environment only, never local.toml)
+//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE
+//     FILMES_GUARDIAN_CHAVE  the on-demand sources' API keys (environment
+//                        only, never local.toml)
 //     FILMES_DEBRID_CHAVE the encryption key for Casa debrid credentials
 //     FILMES_DATA_REMOTE   where `DataStore` pushes filmes-dados (a git URL)
 //     FILMES_DATA_KEY      the deploy key's file for that push (a path; the
@@ -616,6 +621,7 @@ export const SOURCE_KEY_VARIABLES = [
   'FILMES_OMDB_CHAVE',
   'FILMES_DDD_CHAVE',
   'FILMES_TMDB_CHAVE',
+  'FILMES_GUARDIAN_CHAVE',
 ] as const
 
 export type SourceKeyVariable = (typeof SOURCE_KEY_VARIABLES)[number]
@@ -963,13 +969,18 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   })
 })
 
-/** Where the derived SQLite lives on this machine (`FILMES_BANCO`, or
- * `[paths] database` in local.toml), for `pnpm db:pull`. */
-export const databasePath: Effect.Effect<string, EngineError, Environment> =
-  Effect.gen(function* () {
-    const environment = yield* Environment
-    return yield* environment.path('database')
+/** Where this machine keeps the derived SQLite, the pinned dumps, their
+ * manifest and the sources' cache, for `pnpm db:pull` and `pnpm
+ * catalog:store`. */
+export const localPaths = Effect.gen(function* () {
+  const { path } = yield* Environment
+  return yield* Effect.all({
+    database: path('database'),
+    catalog: path('catalog'),
+    versions: path('versions'),
+    cache: path('cache'),
   })
+})
 
 // Today's date, the engine's clock. `FILMES_HOJE` pins it (tests); otherwise it is the date in America/Sao_Paulo,
 // from Effect's `Clock`, so a `TestClock` moves it. Python's `date.today()` was the host's local date, which was BRT
