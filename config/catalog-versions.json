@@ -64,23 +64,23 @@
       "url": "https://datasets.imdbws.com/title.principals.tsv.gz"
     },
     "title.ratings.tsv.gz": {
-      "bytes": 8833974,
-      "date": "2026-12-25",
-      "sha256": "2df0a7bc7905d8cdbaabd00b28461994f789d0e8b55ff9c6b8a086757ddbbf1d",
+      "bytes": 8836066,
+      "date": "2026-12-26",
+      "sha256": "7b0edea9cb572ed334036f8508b4c819c9e045ae980354d8035feb9612b94d55",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.ratings.tsv.gz"
     },
     "tmdb-extras.jsonl.gz": {
-      "bytes": 13984226,
-      "date": "2026-12-26",
-      "sha256": "61cb5bfdc73021d4bb17f6b647a0e52bfd696fe0670e9dead5b9ab558780cf41",
+      "bytes": 13988555,
+      "date": "2026-12-27",
+      "sha256": "2533cd29c8052591cc48846ce9362bc08b5c07c896c3892783e73bbc38257b6c",
       "source": "TMDB",
       "url": "https://api.themoviedb.org/3/movie"
     },
     "tmdb-titulos-pt-br.jsonl.gz": {
-      "bytes": 409542,
-      "date": "2026-12-26",
-      "sha256": "e9749c839da5bdac3275139fc40f71c6d43a061ec1457a90845c63af9f40fd2f",
+      "bytes": 409686,
+      "date": "2026-12-27",
+      "sha256": "e839896250ee80fc751d04eeed680b15cb68e423cf7d1662ae17aa4ec8f45c03",
       "source": "TMDB",
       "url": "https://api.themoviedb.org/3/find"
     },
