@@ -39,7 +39,7 @@ function moocaPage(url: URL) {
     const room = `<div><div><p>D-BOX · 2D · ${language} · ROOM 4</p></div>
     <div><div onclick="location.href='${path}/assentos?sessionId=00000000-0000-4000-8000-000000000999'"><div><p>Hoje, 20 Nov</p><p>13h10</p></div></div></div></div>`
     return new Response(
-      `<button>${title}</button><div><div><p>SHOWTIMES AT: MOOCA PLAZA SHOPPING</p></div>
+      `<button>${title}</button><div><div><p>SHOWTIMES AT: MOOCA PLAZA SHOPPING</p><p>3.2KM AWAY</p><button>PRICING</button></div>
     <div>${room}${title === 'Outro filme' ? room : ''}</div></div>`,
       { headers },
     )
