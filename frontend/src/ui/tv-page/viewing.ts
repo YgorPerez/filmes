@@ -730,9 +730,9 @@ export class Viewing {
           ? incompatible
           : 1
     if (wanted) choices.sort((a, b) => rank(a) - rank(b))
-    const seen = new Set<string | number>()
+    const seen = new Set<string | SourceDetail>()
     return choices.filter((detail) => {
-      const id = detail.fileId || detail.next
+      const id = fileKey(detail)
       if (seen.has(id)) return false
       seen.add(id)
       return !wanted || rank(detail) !== incompatible
