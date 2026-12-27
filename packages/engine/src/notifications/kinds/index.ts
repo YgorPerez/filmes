@@ -1,4 +1,4 @@
-import { Effect, Result, Clock, DateTime, Duration } from 'effect'
+import { Effect, Result, Clock, DateTime, Duration, Option } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../../data/DataStore.ts'
 import {
   readHouseholdFile,
@@ -53,6 +53,7 @@ import { authorFor } from '../../sessions/directory.ts'
 import type { FailureNews, FailureState } from '../../failures/join.ts'
 import { fixedInWords, LACK_WORDS } from '../../failures/words.ts'
 import { dayMonthText } from '../../evidence/wording.ts'
+import { episodeNotice } from './episode.ts'
 import { releasesDue, type DueRelease } from './release.ts'
 
 // The Chegou [arrival] (#657, map #461): a film someone in a Casa wants arrived on one of the Casa's Serviços. Once
@@ -256,6 +257,7 @@ export type NotificationTarget =
   | 'tell'
   | 'sessionLink'
   | 'film'
+  | 'episode'
   | 'failure'
   | 'pin'
   | 'keyRequests'
@@ -275,7 +277,7 @@ export interface SessionNotification extends NotificationBase {
   readonly session: string
   readonly target: Exclude<
     NotificationTarget,
-    'film' | 'failure' | 'pin' | 'keyRequests'
+    'film' | 'episode' | 'failure' | 'pin' | 'keyRequests'
   >
 }
 
@@ -309,7 +311,16 @@ interface KeyRequestNotification extends NotificationBase {
   readonly target: 'keyRequests'
 }
 
+interface EpisodeNotification extends NotificationBase {
+  readonly session: null
+  readonly target: 'episode'
+  readonly show: string
+  readonly season: number | null
+  readonly episode: string | null
+}
+
 export type Notification =
+  | EpisodeNotification
   | NewcomerNotification
   | KeyRequestNotification
   | SessionNotification
@@ -735,6 +746,39 @@ export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
   arrival,
   newcomer,
   release,
+  {
+    name: 'episode',
+    field: null,
+    due: (today) =>
+      Effect.gen(function* () {
+        const midnight = DateTime.makeZonedUnsafe(today, {
+          timeZone: TIME_ZONE,
+          adjustForTimeZone: true,
+        })
+        const noon = DateTime.setParts(midnight, { hour: SENDING_HOUR })
+        const notices: Notification[] = []
+        for (const person of yield* takers('episode')) {
+          // One digest per person, using the newest opted-in browser with a zone.
+          const browsers = yield* readFile(pushFile(person))
+          const zone =
+            browsers.findLast((s) => s.timeZone && takesKind(s, 'episode'))
+              ?.timeZone ?? TIME_ZONE
+          const localDay = DateTime.formatIsoDate(
+            DateTime.setZoneNamedUnsafe(noon, zone),
+          )
+          const due = yield* episodeNotice(person, today, localDay, zone).pipe(
+            Effect.catchTag('EngineError', ({ code }) =>
+              Effect.as(
+                Effect.logWarning(`notifications: episode skipped: ${code}`),
+                [],
+              ),
+            ),
+          )
+          notices.push(...due)
+        }
+        return notices
+      }),
+  },
   failureKind,
   keyRequest,
 ]
@@ -851,6 +895,7 @@ export interface NewPushSubscription {
   readonly keys: PushKeys
   /** A short label, "Chrome no Android" (`deviceLabel`). */
   readonly device: string
+  readonly timeZone?: string
   /** The Aviso kinds it takes; omitted or null, every kind. */
   readonly kinds?: ReadonlyArray<string> | null
 }
@@ -860,6 +905,7 @@ export interface PushSubscription {
   readonly keys: PushKeys
   readonly created_on: string
   readonly device: string
+  readonly timeZone?: string
   /** The Aviso kinds it takes; null, every kind. */
   readonly kinds: ReadonlyArray<string> | null
 }
@@ -922,6 +968,10 @@ const decodeEntry = (entry: unknown): PushSubscription | null => {
     keys: { p256dh: keys['p256dh'], auth: keys['auth'] },
     created_on: e['created_on'],
     device: e['device'],
+    ...(isText(e['timeZone']) &&
+      Option.isSome(DateTime.zoneMakeNamed(e['timeZone'])) && {
+        timeZone: e['timeZone'],
+      }),
     kinds: kinds && withLater(kinds, e['offered']),
   }
 }
@@ -953,6 +1003,7 @@ const encodeEntry = (s: PushSubscription) => ({
   keys: { p256dh: s.keys.p256dh, auth: s.keys.auth },
   created_on: s.created_on,
   device: s.device,
+  ...(s.timeZone && { timeZone: s.timeZone }),
   // Read back, `kinds` has every later one already.
   ...(s.kinds === null
     ? {}
@@ -1033,6 +1084,7 @@ const subscribed = (
   keys: { p256dh: next.keys.p256dh, auth: next.keys.auth },
   created_on: before?.created_on ?? today,
   device: next.device,
+  ...(next.timeZone && { timeZone: next.timeZone }),
   kinds: next.kinds !== undefined ? next.kinds : (before?.kinds ?? null),
 })
 
@@ -1046,6 +1098,11 @@ export const subscribePush = (
   Effect.gen(function* () {
     yield* requirePerson(person)
     yield* checkKinds(subscription.kinds)
+    if (
+      subscription.timeZone !== undefined &&
+      Option.isNone(DateTime.zoneMakeNamed(subscription.timeZone))
+    )
+      return yield* engineError('invalid_usage', 'Fuso horário inválido')
     const { today } = yield* Run
     const path = pushFile(person)
     return yield* write(
@@ -1056,16 +1113,14 @@ export const subscribePush = (
         const list = yield* readFile(path)
         const at = list.findIndex((s) => s.endpoint === subscription.endpoint)
         const entry = subscribed(list[at], subscription, today)
-        yield* writeFile(
-          path,
-          at === -1 ? [...list, entry] : list.with(at, entry),
-        )
+        // Renewal makes this the latest browser for the digest's time zone.
+        yield* writeFile(path, [...list.filter((_, i) => i !== at), entry])
         return entry
       }),
     )
   })
 
-/** The Pessoa's Inscrições de aviso, in the order she subscribed. */
+/** The Pessoa's Inscrições de aviso, in order of subscription or renewal. */
 export const pushSubscriptions = (
   person: string,
 ): Effect.Effect<ReadonlyArray<PushSubscription>, EngineError, DataStore> =>

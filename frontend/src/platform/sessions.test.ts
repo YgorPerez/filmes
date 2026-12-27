@@ -23,6 +23,7 @@ import { writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   makeEngine,
+  pushSubscriptions,
   recommendSession,
   REQUEST_READING_MAX_LENGTH,
   type ErrorCode,
@@ -3676,9 +3677,12 @@ describe('join-code', () => {
     const on = await act({
       action: 'subscribe',
       presente: 'teo',
-      subscription: PHONE,
+      subscription: { ...PHONE, timeZone: 'Asia/Tokyo' },
     })
     expect(on.status).toBe(200)
+    expect(await fixture.ok(pushSubscriptions('teo'))).toMatchObject([
+      { timeZone: 'Asia/Tokyo' },
+    ])
     expect(await on.json()).toEqual({ subscribed: true })
     expect((await pushSettings('teo', engine))?.devices).toEqual([
       {

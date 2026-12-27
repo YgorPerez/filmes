@@ -863,6 +863,7 @@ const HOUSEHOLD_HEADS = new Set([
   'household-offers',
   'notifications',
   'release-notices',
+  'episode-notices',
 ])
 const SOCIAL_HEADS = new Set([
   'diary',
