@@ -20,7 +20,7 @@ const SALA = { id: 'a1', name: 'TV da sala' }
 function Page(props: Partial<Parameters<typeof TvPicker>[0]>) {
   return (
     <ScreenFrame television={false} tab="today">
-      <TvPicker control={press} claim={press} {...props} />
+      <TvPicker control={press} claim={press} guide={press} {...props} />
     </ScreenFrame>
   )
 }

@@ -87,7 +87,9 @@ function Page(props: Props) {
         leave={press}
         openTitle={press}
         watchHere={press}
-        picker={<TvPicker control={press} claim={press} tvs={[]} />}
+        picker={
+          <TvPicker control={press} claim={press} guide={press} tvs={[]} />
+        }
         {...props}
       />
     </View>
@@ -883,6 +885,7 @@ export const NotConnected = {
         <TvPicker
           control={press}
           claim={press}
+          guide={press}
           tvs={[{ id: 'a1', name: 'TV da sala' }]}
         />
       }

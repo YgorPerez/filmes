@@ -315,6 +315,7 @@ const WAYS = {
     // Routes of their own
     '/controle',
     '/saude',
+    '/apk',
     '/.well-known/assetlinks.json',
     '/app/atualizacao',
     '/avatares/$',
