@@ -829,3 +829,85 @@ test.each(['one', 'all'])(
     }
   },
 )
+
+test.each([null, 9])(
+  'first combined sync respects an individual Trakt read followed by a remote change to %s',
+  async (rating) => {
+    const { engine, trakt, current, sync, history } = useEpisodeReads('one')
+    try {
+      trakt.does(
+        person,
+        { change: 'watched', title, at },
+        { change: 'rated', title, rating: 7, at },
+      )
+      expect(await current()).toMatchObject({ rating: 7, date: '2026-11-01' })
+      trakt.does(
+        person,
+        { change: 'unwatched', title },
+        rating === null
+          ? { change: 'unrated', title }
+          : { change: 'rated', title, rating, at },
+      )
+      await sync()
+      await ok(engine.run(reloadData))
+      await sync()
+      const line = (await history()).find((row) => row.episode === episode)
+      expect(line && [line.date, line.rating]).toEqual(
+        rating === null ? undefined : [null, rating],
+      )
+      expect(trakt.written).toEqual([])
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
+test('adopting a Trakt watch keeps an identical independent Finder rating', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, current } = useEpisodeReads('one')
+  onTestFinished(() => engine.dispose())
+  const input = { person, show, episodes: [episode] }
+  await ok(engine.run(markEpisodes(input)))
+  await ok(engine.run(markEpisodes({ ...input, rating: 5 })))
+  await ok(engine.run(unmarkEpisodes(input)))
+  await ok(engine.run(reloadData))
+  trakt.does(
+    person,
+    { change: 'watched', title, at },
+    { change: 'rated', title, at, rating: 5 },
+  )
+  expect(await current()).toMatchObject({ rating: 5, date: '2026-11-01' })
+  trakt.does(person, { change: 'unrated', title })
+  expect(await current()).toMatchObject({ rating: 5, date: '2026-11-01' })
+  expect(trakt.written).toEqual([])
+})
+
+test.each([null, 9])(
+  'undo restores the latest Trakt value after a remote change to %s during override',
+  async (rating) => {
+    const { engine, trakt, current, sync } = useEpisodeReads('one')
+    try {
+      trakt.does(person, { change: 'rated', title, rating: 7, at })
+      await current()
+      const input = { person, show, episodes: [episode] }
+      await ok(engine.run(markEpisodes({ ...input, rating: 5 })))
+      trakt.does(
+        person,
+        rating === null
+          ? { change: 'unrated', title }
+          : { change: 'rated', title, rating, at },
+      )
+      expect(await current()).toMatchObject({ rating: 5 })
+      await ok(engine.run(unmarkEpisodes(input)))
+      const line = await current()
+      expect(line && [line.date, line.rating]).toEqual(
+        rating === null ? undefined : [null, rating],
+      )
+      await sync()
+      expect(trakt.written).toEqual([])
+    } finally {
+      await engine.dispose()
+    }
+  },
+)

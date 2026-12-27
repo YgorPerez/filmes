@@ -43,6 +43,7 @@ import {
   type Snapshot,
 } from './service-agreement.ts'
 import {
+  type PlacedEntry,
   byTitle,
   dayOf,
   latest,
@@ -154,6 +155,33 @@ const local = Effect.fnUntraced(function* (
   return result
 })
 
+function episodeFacts(
+  entry: PlacedEntry,
+  shownEpisode: (episode: string) => string,
+  add: (item: Observation) => void,
+) {
+  for (const { episodes, at, rating, ratedAt, ratingOnly } of entry.watched) {
+    for (const episode of episodes ?? []) {
+      if (rating !== undefined)
+        add({
+          id: shownEpisode(episode),
+          kind: 'episode',
+          field: 'rated',
+          value: rating,
+          at: ratedAt ?? null,
+        })
+      if (ratingOnly) continue
+      add({
+        id: shownEpisode(episode),
+        kind: 'episode',
+        field: 'watched',
+        value: 'watched',
+        at,
+      })
+    }
+  }
+}
+
 const snapshot = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
@@ -239,34 +267,10 @@ const snapshot = Effect.fnUntraced(function* (
           value: entry.state,
           at: entry.stateAt ?? null,
         })
-      for (const {
-        episodes,
-        at,
-        rating,
-        ratedAt,
-        ratingOnly,
-      } of entry.watched) {
-        if (kind === 'film')
+      if (kind === 'film')
+        for (const { at } of entry.watched)
           add({ id, kind, field: 'watched', value: 'watched', at })
-        for (const episode of episodes ?? []) {
-          if (rating !== undefined)
-            add({
-              id: shownEpisode(episode),
-              kind: 'episode',
-              field: 'rated',
-              value: rating,
-              at: ratedAt ?? null,
-            })
-          if (ratingOnly) continue
-          add({
-            id: shownEpisode(episode),
-            kind: 'episode',
-            field: 'watched',
-            value: 'watched',
-            at,
-          })
-        }
-      }
+      episodeFacts(entry, shownEpisode, add)
     }
   }
   return result
@@ -602,6 +606,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   const [before, ownBefore] = yield* (yield* Sqlite).read((db) =>
     Effect.all([local(db, person), local(db, person, true)]),
   )
+  const prior: PlacedEntry[] = []
   const ready: Account[] = []
   const covered = new Map<ServiceId, ReturnType<typeof coverage>>()
   for (const account of accounts) {
@@ -644,8 +649,10 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         Effect.as(logServiceFailure(service.id, 'read', failure), null),
       ),
     )
-    if (record || !lastSync)
+    if (record || !lastSync) {
       ready.push({ ...account, previous: record ?? previous })
+      for (const entry of done.placed.values()) prior.push(entry)
+    }
   }
   if (!ready.length) return
   // A reconnection revokes the old lease. Never reconcile a stale snapshot
@@ -682,6 +689,20 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       if (childAgeOn(current.birthYear, (yield* Run).today) !== null)
         return null
       const ledger = yield* agreements(slug)
+      // An individual read can populate history before the first agreement.
+      // The previous account list identifies mirrors, even if this read removed
+      // them. A Finder edit or a file from the same service is independent.
+      const { shownEpisode } = db.releases()
+      const skipMirror = (item: Observation) => {
+        const place = key(item)
+        if (
+          !ledger.has(place) &&
+          !ownBefore.has(place) &&
+          before.get(place)?.value === item.value
+        )
+          before.delete(place)
+      }
+      for (const entry of prior) episodeFacts(entry, shownEpisode, skipMirror)
       compare(ledger, 'finder', new Map(before), now)
       // Re-read her edits under the data write lock. A service may have
       // answered after she rated or finished another title.

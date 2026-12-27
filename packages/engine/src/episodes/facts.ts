@@ -529,7 +529,9 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
         undated: e.undated ?? false,
         rating,
         ratingService:
-          rating === previous.rating ? previous.ratingService : e.ratingService,
+          rating === previous.rating
+            ? (previous.ratingService ?? 'finder')
+            : e.ratingService,
       }
       imported.set(e.episode, at)
       added += 1

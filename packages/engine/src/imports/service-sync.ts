@@ -382,11 +382,22 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
     const updateRating =
       ownsRating || (line.rating === null && watch?.rating !== undefined)
     const rating = updateRating ? (watch?.rating ?? null) : line.rating
+    // The rating underneath a temporary mark is still a service fact.
+    // Keep undo current without disturbing the visible override.
+    const saved =
+      line.beforeRatingService === service
+        ? {
+            ...line,
+            beforeWatch: watch?.rating ?? null,
+            beforeRatingService:
+              watch?.rating === undefined ? undefined : service,
+          }
+        : line
     const updated =
       rating === line.rating
-        ? line
+        ? saved
         : {
-            ...line,
+            ...saved,
             rating,
             ratingService: rating === null ? undefined : service,
           }
@@ -737,18 +748,19 @@ export const readAndBring = Effect.fnUntraced(function* (
           unmatched: waiting.length,
         })
   if (lease && connection.stageSync) {
-    return yield* Effect.acquireUseRelease(
+    const brought = yield* Effect.acquireUseRelease(
       promised(() => connection.stageSync!(person.slug, lease, record), null),
       (finish) => (finish ? apply : Effect.succeed(null)),
       (finish, exit) => Effect.sync(() => finish?.(Exit.isSuccess(exit))),
     )
+    return brought && { brought, placed }
   }
   const brought = yield* apply
   yield* promised(
     connection.keepSync && (() => connection.keepSync!(person.slug, record)),
     undefined,
   )
-  return brought
+  return { brought, placed }
 })
 
 const childNow = (person: Person) =>
@@ -870,7 +882,7 @@ export const syncService = Effect.fnUntraced(function* (
           )
           if (done === null) return { status: 'not_connected' }
           if (done === ACCESS_REVOKED) return { status: 'revoked' }
-          return { status: 'synced', ...done }
+          return { status: 'synced', ...done.brought }
         }),
       (lease) =>
         lease && connection.endSync
