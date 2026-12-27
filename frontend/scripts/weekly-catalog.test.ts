@@ -1,0 +1,462 @@
+// The weekly update's dry run (#4079) with a fake VPS, fake processes and no
+// network: what it runs, what it refuses and what it tells the public log.
+import { createHash } from 'node:crypto'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { DatabaseSync } from 'node:sqlite'
+import { gzipSync } from 'node:zlib'
+import { describe, expect, it } from 'vite-plus/test'
+import { fakeVps } from './fake-vps.ts'
+import type { Vps } from './vps.ts'
+import {
+  liveProbe,
+  parseLiveProbe,
+  peaksOf,
+  runWeekly,
+  type Tool,
+} from './weekly-catalog.ts'
+import { ROOT, useFixture } from '../../packages/engine/test/fixture.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
+
+/** The VPS tests run the scripts in a bash, which Windows lacks. */
+const NO_BASH = process.platform === 'win32'
+
+const SCHEMA = 76297224
+const LIVE_SHA = 'a'.repeat(40)
+const HEAD = 'b'.repeat(40)
+
+/** Everything that may never be in a public log. */
+const SECRETS = {
+  VPS_HOST: 'vps.example',
+  VPS_SSH_KEY: '/keys/vps-key',
+  FILMES_DATA_REMOTE: 'git@example.org:someone/private-data.git',
+  FILMES_DATA_DEPLOY_KEY: '/keys/data-key',
+  FILMES_TMDB_CHAVE: 'tmdb-secret-value',
+}
+
+const gz = (text: string) => gzipSync(text)
+const FILES = {
+  'embeddings.jsonl.gz': gz(
+    '{"model":"m"}\n{"tconst":"tt1","vector":"AA=="}\n{"tconst":"tt2","vector":"AA=="}\n',
+  ),
+  'wikidata-ids.json.gz': gz('old ids'),
+}
+const shaOf = (bytes: Buffer) =>
+  createHash('sha256').update(bytes).digest('hex')
+const pinOf = (bytes: Buffer, date: string) => ({
+  bytes: bytes.length,
+  date,
+  sha256: shaOf(bytes),
+  source: 'a source',
+})
+const DUMPS = {
+  'embeddings.jsonl.gz': pinOf(FILES['embeddings.jsonl.gz'], '2026-12-11'),
+  'wikidata-ids.json.gz': pinOf(FILES['wikidata-ids.json.gz'], '2026-12-26'),
+  'title.basics.tsv.gz': {
+    ...pinOf(Buffer.from('imdb'), '2026-12-25'),
+    source: 'IMDb',
+  },
+}
+
+function buildFile(file: string, schema: number, films: readonly string[]) {
+  mkdirSync(dirname(file), { recursive: true })
+  const db = new DatabaseSync(file)
+  db.exec(`
+    PRAGMA user_version = ${schema};
+    CREATE TABLE filmes (id TEXT PRIMARY KEY, kind TEXT NOT NULL);
+    CREATE TABLE episodios (id TEXT PRIMARY KEY);
+    CREATE TABLE vetores_do_enredo (filme_id TEXT PRIMARY KEY) WITHOUT ROWID;
+    INSERT INTO filmes VALUES ('tt9', 'show');
+    INSERT INTO episodios VALUES ('tt10');`)
+  for (const id of films) {
+    db.prepare("INSERT INTO filmes VALUES (?, 'film')").run(id)
+    if (id !== 'tt3') db.exec(`INSERT INTO vetores_do_enredo VALUES ('${id}')`)
+  }
+  db.close()
+}
+
+type Asked = {
+  /** The live database's line, or what the VPS says instead. */
+  probe?: string
+  masterSchema?: number
+  builtSchema?: number
+  films?: string[]
+  /** What the engine's `update` and `rebuild` print and exit with. */
+  update?: { status?: number | null; stdout?: string; stderr?: string }
+  rebuild?: { status?: number | null; stdout?: string; stderr?: string }
+  /** The store was not seeded. */
+  noStore?: boolean
+  /** The error of the SSH. */
+  sshFails?: string
+  /** The command that fails. */
+  fails?: string
+  env?: Record<string, string>
+  liveSha?: string
+}
+
+/** Runs the dry run over a machine where all goes well but for `asked`. */
+function dryRun(asked: Asked = {}) {
+  const {
+    masterSchema = SCHEMA,
+    builtSchema = SCHEMA,
+    films = ['tt1', 'tt2', 'tt3'],
+    liveSha = LIVE_SHA,
+  } = asked
+  const root = tempFolder('weekly-catalog')
+  const work = join(root, 'work')
+  const repo = join(root, 'repo')
+  mkdirSync(join(repo, 'config'), { recursive: true })
+  writeFileSync(
+    join(repo, 'config/catalog-versions.json'),
+    JSON.stringify({ dumps: DUMPS }),
+  )
+  writeFileSync(
+    join(repo, 'config/catalog-checks.json'),
+    '{"largestFall":0.01}',
+  )
+  const said: string[] = []
+  const calls: { line: string; env: Record<string, string | undefined> }[] = []
+
+  const vps: Vps = {
+    run(script) {
+      if (asked.sshFails) throw new Error(asked.sshFails)
+      if (script.includes('docker run'))
+        return asked.probe ?? `${liveSha} ${SCHEMA} 3 1 1\n`
+      if (asked.noStore) return ''
+      return Object.values(FILES)
+        .map((bytes) => `stored ${shaOf(bytes)}\n`)
+        .join('')
+    },
+    upload: () => expect.unreachable('nothing goes up'),
+    send: () => expect.unreachable('nothing goes up'),
+    receive(_, to) {
+      const name = Object.keys(FILES).find((file) => to.includes(file))!
+      writeFileSync(to, FILES[name as keyof typeof FILES])
+    },
+  }
+
+  const ok = { status: 0, stdout: '', stderr: '' }
+  const update = () => {
+    const versions = join(work, 'state/catalog-versions.json')
+    const { dumps } = JSON.parse(readFileSync(versions, 'utf8')) as {
+      dumps: typeof DUMPS
+    }
+    dumps['title.basics.tsv.gz'].date = '2027-01-01'
+    writeFileSync(versions, JSON.stringify({ dumps }))
+    const kept = [
+      {
+        source: 'wikidata-ids',
+        date: '2026-12-26',
+        reason: 'QLever: HTTP 429',
+      },
+    ]
+    const warnings = ['a warning with words of the network']
+    return {
+      ...ok,
+      stdout: JSON.stringify({ kept, warnings }),
+      ...asked.update,
+    }
+  }
+  const rebuild = () => {
+    buildFile(join(work, 'out/filmes.sqlite'), builtSchema, films)
+    return { ...ok, stdout: '{"database":"x","tables":{}}', ...asked.rebuild }
+  }
+  const run: Tool = (command, args, { env }) => {
+    const line = [command, ...args].join(' ')
+    calls.push({ line, env })
+    if (asked.fails && line.includes(asked.fails))
+      return {
+        status: 128,
+        stdout: '',
+        stderr: `fatal: ${SECRETS.FILMES_DATA_REMOTE} people/someone.md`,
+      }
+    if (line.includes('rev-parse')) return { ...ok, stdout: `${HEAD}\n` }
+    if (line.includes(' show '))
+      return {
+        ...ok,
+        stdout: `export const SCHEMA_VERSION = ${masterSchema}\n`,
+      }
+    if (line.includes('clone')) {
+      mkdirSync(join(work, 'data/catalog'), { recursive: true })
+      writeFileSync(
+        join(work, 'data/catalog/additions.jsonl'),
+        '{"tconst":"tt3","title":"A Secret Title"}\n',
+      )
+    }
+    if (line.includes('catalog-update.ts')) return update()
+    if (line.includes('db-rebuild.ts')) return rebuild()
+    return ok
+  }
+
+  let summary = ''
+  const passed = runWeekly({
+    env: { ...SECRETS, GITHUB_TOKEN: 'github-token', ...asked.env },
+    repo,
+    work,
+    connect: () => vps,
+    run,
+    say: (line) => said.push(line),
+    summarize: (text) => {
+      summary = text
+    },
+    peaks: () => ({ memory: 4 * 1024 ** 3, disk: 9 * 1024 ** 3 }),
+  })
+  const log = said.join('\n')
+  return { passed, log, summary, calls, all: `${log}\n${summary}` }
+}
+
+describe('the dry run', () => {
+  it('updates the dumps, builds at the live commit and reports, and publishes nothing', () => {
+    const { passed, summary, calls } = dryRun()
+
+    expect(summary).toContain('passed every check')
+    expect(passed).toBe(true)
+    expect(summary).toContain(LIVE_SHA)
+    expect(summary).toContain('| films | 3 | 3 | +0 |')
+    expect(summary).toContain('| episodes | 1 | 1 | +0 |')
+    expect(summary).toContain(
+      '| title.basics.tsv.gz | 2026-12-25 | 2027-01-01 |',
+    )
+    expect(summary).toContain(
+      '| wikidata-ids | 2026-12-26 | QLever: HTTP 429 |',
+    )
+    expect(summary).toContain('| Peak memory of the machine | 4.0 GB |')
+    expect(summary).toContain('| Peak disk of the run | 9.0 GB |')
+    expect(summary).toMatch(/\| Build the database \| [\d.]+ s \|/)
+
+    const built = calls.find(({ line }) => line.includes('db-rebuild.ts'))!
+    const worktree = calls.find(
+      ({ line }) => line.includes('worktree') && line.includes(LIVE_SHA),
+    )!
+    const tree = worktree.line.split(' ').at(-2)!
+    expect(built.line).toContain(`${tree}:/repo:ro`)
+  })
+
+  it('installs one tree when the live commit is the one it runs from', () => {
+    const installs = (liveSha: string) =>
+      dryRun({ liveSha }).calls.filter(({ line }) => line.includes('install'))
+    expect(installs(LIVE_SHA)).toHaveLength(2)
+    expect(installs(HEAD)).toHaveLength(1)
+  })
+
+  it('keeps every secret, warning and private name out of the log and the summary', () => {
+    const { all } = dryRun()
+    for (const secret of [
+      ...Object.values(SECRETS),
+      'a warning',
+      'Secret Title',
+      'tt3',
+      'github-token',
+    ])
+      expect(all).not.toContain(secret)
+  })
+
+  it('gives the engine the TMDB key only to update, never with the private data, and nothing else', () => {
+    const { calls } = dryRun()
+    const boxes = calls.filter(({ line }) => line.startsWith('docker run'))
+    expect(boxes).toHaveLength(4)
+    for (const { line, env } of boxes) {
+      const updates = line.includes('catalog-update.ts')
+      const builds = line.includes('db-rebuild.ts')
+      expect(line).toContain('--cap-drop ALL')
+      expect(line).not.toContain('docker.sock')
+      for (const secret of Object.values(SECRETS))
+        expect(line).not.toContain(secret)
+      expect(Object.keys(env).filter((name) => name in SECRETS)).toEqual(
+        updates ? ['FILMES_TMDB_CHAVE'] : [],
+      )
+      expect(line.includes('-e FILMES_TMDB_CHAVE')).toBe(updates)
+      expect(line.includes(':/data:ro')).toBe(builds)
+      expect(line.includes('--network none')).toBe(builds)
+    }
+  })
+})
+
+it('counts as the disk of the run only what it added', () => {
+  expect(peaksOf('500 1000\n900 4000\n700 3000\n', 1000)).toEqual({
+    memory: 900,
+    disk: 3000,
+  })
+})
+
+/** What a stopped run says; it never passes. */
+function stopped(asked: Asked) {
+  const { passed, summary, log, calls, all } = dryRun(asked)
+  expect(passed).toBe(false)
+  for (const secret of [...Object.values(SECRETS), 'someone.md'])
+    expect(all).not.toContain(secret)
+  expect(summary).toContain('stopped')
+  return { summary, log, calls }
+}
+
+describe('what stops it', () => {
+  it('a schema master changed since the live image: a database release is pending', () => {
+    const { summary, calls } = stopped({ masterSchema: 5 })
+    expect(summary).toContain('A database release is pending')
+    expect(calls.some(({ line }) => line.startsWith('docker'))).toBe(false)
+  })
+
+  it('a built database of another schema', () => {
+    const { summary } = stopped({ builtSchema: 5 })
+    expect(summary).toContain('a database release is pending')
+  })
+
+  it('a failed check, with the counts', () => {
+    const { summary } = stopped({ films: ['tt1', 'tt2'] })
+    expect(summary).toContain('The films fell from 3 to 2')
+    expect(summary).toContain('1 of the 1 Filmes acrescentados')
+    expect(summary).toContain('| films | 3 | 2 | -1 |')
+  })
+
+  it('an engine error, by its code and never by its words', () => {
+    const { summary } = stopped({
+      rebuild: {
+        status: 1,
+        stdout:
+          '{"error":{"code":"invalid_data","message":"people/someone.md: nota"}}',
+      },
+    })
+    expect(summary).toContain('Build the database: invalid_data')
+  })
+
+  it('an engine that dies without an answer, by what kind of death', () => {
+    const update = { status: 137, stdout: '', stderr: 'people/someone.md' }
+    expect(stopped({ update }).summary).toContain(
+      'Update the dumps: exit 137, killed, perhaps for lack of memory',
+    )
+    const rebuild = {
+      status: 1,
+      stdout: 'people/someone.md',
+      stderr: "Error [ERR_MODULE_NOT_FOUND]: Cannot find 'people/someone.md'",
+    }
+    expect(stopped({ rebuild }).summary).toContain(
+      'Build the database: exit 1, ERR_MODULE_NOT_FOUND',
+    )
+    const full = {
+      status: 1,
+      stdout: '',
+      stderr: "{ code: 'ENOSPC', path: 'people/someone.md' }",
+    }
+    expect(stopped({ rebuild: full }).summary).toContain(
+      'Build the database: exit 1, ENOSPC',
+    )
+  })
+
+  it.each([
+    ['clone', 'Fetch filmes-dados: exit 128'],
+    ['worktree', 'Check out the code: exit 128'],
+    ['install', 'Install the engine: exit 128'],
+    [' show ', "Look at master's schema: exit 128"],
+  ])('a %s that fails, by its exit code', (fails, reason) => {
+    expect(stopped({ fails }).summary).toContain(reason)
+  })
+
+  it('a store nobody seeded, saying what it lacks', () => {
+    expect(stopped({ noStore: true }).summary).toContain(
+      'Fetch the private store: The store does not have embeddings.jsonl.gz, wikidata-ids.json.gz',
+    )
+  })
+
+  it('a VPS out of reach, with the reason of the SSH', () => {
+    expect(stopped({ sshFails: 'ssh timed out.' }).summary).toContain(
+      'Ask what is live: ssh timed out.',
+    )
+  })
+
+  it('a VPS that answers something else, without quoting it', () => {
+    const { summary } = stopped({ probe: 'people/someone.md' })
+    expect(summary).toContain('The VPS did not say what is live.')
+  })
+
+  it.each([
+    'VPS_HOST',
+    'FILMES_TMDB_CHAVE',
+    'FILMES_DATA_REMOTE',
+    'FILMES_DATA_DEPLOY_KEY',
+  ])('no %s, before it asks anyone anything', (name) => {
+    const { summary, calls } = stopped({ env: { [name]: '' } })
+    expect(summary).toContain(`${name} is missing`)
+    expect(calls).toEqual([])
+  })
+
+  it('a source kept for a reason out of the usual, which is not quoted', () => {
+    const kept = [
+      { source: 'wikidata-ids', date: '2026-12-26', reason: '<b>@who</b>' },
+    ]
+    const { summary } = dryRun({ update: { stdout: JSON.stringify({ kept }) } })
+    expect(summary).toContain('| wikidata-ids | 2026-12-26 | another reason |')
+    expect(summary).not.toContain('@who')
+  })
+})
+
+describe.skipIf(NO_BASH)('what is live on the VPS', () => {
+  /** A fake VPS with the app live, and no database yet. */
+  const aVps = () => {
+    const vps = fakeVps()
+    mkdirSync(join(vps.paths.data, 'db'), { recursive: true })
+    vps.seedLiveImage()
+    return vps
+  }
+
+  it('comes from the live image and database, only read', () => {
+    const { database } = useFixture()
+    const vps = aVps()
+    writeFileSync(join(vps.paths.folder, 'db-live'), 'v1\n')
+    const file = join(vps.paths.data, 'db', 'v1.sqlite')
+    writeFileSync(file, readFileSync(database))
+
+    const [sha, ...counts] = vps.vps.run(liveProbe(vps.paths)).trim().split(' ')
+
+    expect(sha).toBe('fixture')
+    expect(counts).toHaveLength(4)
+    expect(parseLiveProbe([LIVE_SHA, ...counts].join(' '))).toMatchObject({
+      sha: LIVE_SHA,
+      counts: { films: expect.any(Number) },
+    })
+  })
+
+  it('fails with no live database', () => {
+    const vps = aVps()
+    expect(() => vps.vps.run(liveProbe(vps.paths))).toThrow(
+      'No app or no database is live',
+    )
+  })
+})
+
+const { parse } = createRequire(join(ROOT, 'packages/engine/package.json'))(
+  'yaml',
+) as { parse: (text: string, options: object) => Workflow }
+type Workflow = {
+  on: Record<string, unknown>
+  jobs: Record<string, { uses?: string; if?: string; steps?: object[] }>
+}
+
+describe('the workflow', () => {
+  const folder = resolve(ROOT, '.github/workflows')
+  const read = (name: string) =>
+    parse(readFileSync(join(folder, name), 'utf8'), { merge: true })
+
+  it('starts by hand or on a schedule, never from a pull request or a push', () => {
+    const own = read('weekly-catalog.yml')
+    expect(Object.keys(own.on).sort()).toEqual([
+      'workflow_call',
+      'workflow_dispatch',
+    ])
+    const callers = readdirSync(folder).filter((name) =>
+      Object.values(read(name).jobs).some(({ uses }) =>
+        uses?.endsWith('/weekly-catalog.yml'),
+      ),
+    )
+    for (const name of callers)
+      expect(Object.keys(read(name).on).sort()).toEqual([
+        'schedule',
+        'workflow_dispatch',
+      ])
+  })
+
+  it('keeps nothing in an artifact or a cache', () => {
+    const text = JSON.stringify(read('weekly-catalog.yml').jobs)
+    expect(text).not.toMatch(/artifact|cache/)
+  })
+})

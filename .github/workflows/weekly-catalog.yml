@@ -1,0 +1,53 @@
+# The weekly update of the Catálogo (spec #4075), for now only its dry run
+# (#4079): it updates the dumps, builds the database at the live image's
+# commit, checks it against the live one and writes a summary. It publishes
+# nothing. What it does is `frontend/scripts/weekly-catalog.ts`.
+#
+# The repository is public, and so are its logs, artifacts and caches: the job
+# keeps no artifact and no cache, and prints nothing the engine or git said.
+# It starts by hand or on a schedule, never from a pull request
+# (`frontend/scripts/weekly-catalog.test.ts`).
+#
+# It goes to the VPS by direct SSH: the tunnel has one peer, and a job in it
+# would hold every deploy for as long as the build takes.
+name: Weekly catalog
+
+'on':
+  workflow_dispatch:
+  # From the Nightly, for the runs before this file is on `master`.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-catalog
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The script only imports Node's own modules: no install.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Update, build and check
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          FILMES_DATA_REMOTE: ${{ secrets.FILMES_DATA_REMOTE }}
+          FILMES_DATA_DEPLOY_KEY: ${{ secrets.FILMES_DATA_DEPLOY_KEY }}
+          FILMES_TMDB_CHAVE: ${{ secrets.FILMES_TMDB_CHAVE }}
+        run: node frontend/scripts/weekly-catalog.ts
