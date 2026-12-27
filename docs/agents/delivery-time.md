@@ -15,3 +15,40 @@ Na consulta de 27/12/2026 acima, a #4274 chegou pelo PR #4278 à verificação d
 - A publicação exige um job publish ou publish-retry bem-sucedido com a etapa Verify the live site bem-sucedida em um descendente ou no próprio commit. Mede a primeira verificação, sem inferir adoção ou permanência em produção.
 - CI une os intervalos dos jobs observados de pr.yml, incluindo novas tentativas, entre a abertura e o merge ou fim da janela. Entra pelo número do PR ou, na ausência dele, por um único PR correspondente ao número do ticket no ramo. Sem jobs identificáveis ou com horários incompletos, a medida fica ausente. A retenção do GitHub e vínculos incompletos podem reduzir a cobertura.
 - Cada consulta paginada tem teto de dez páginas de cem registros. Se atingir o teto, o comando falha para evitar resultados truncados. Use janelas recentes e curtas. Os testes reproduzem a consulta sem rede com `pnpm exec vp test run scripts/delivery-time.test.ts`, usando `--fixture` e um Git temporário.
+
+## Comparação de duas semanas
+
+1. Antes da mudança, fixe a capacidade disponível (horas de agentes, runners e lanes), o critério de aceite pelo Dono e o porte estimado de cada entrega. Use S para uma alteração local, M para várias partes de um cliente e L para vários sistemas. Atribua um ID numérico estável por funcionalidade e repita-o em todos os tickets dela. Mantenha o porte original mesmo que divida o trabalho.
+2. Registre os [eventos de trabalho](lanes.md) em cada clone. No fim dos sete dias, guarde a saída de `delivery-time.ts --json` da semana em UTF-8 fora do repositório. Por exemplo, use `--from 2026-12-07T03:00:00Z --to 2026-12-14T03:00:00Z`. Repita depois da mudança com a mesma capacidade, mesmo dia e hora inicial e mais sete dias completos. Se a consulta atingir o teto, deixe a comparação pendente. Somar relatórios diários perderia publicações do dia seguinte.
+3. Guarde a saída de `node scripts/work-events.ts export` de cada clone. Acompanhe cada publicação por mais sete dias. Registre os dados abaixo com horários UTC em milissegundos. Use apenas IDs, códigos, horários e contagens. Mantenha os arquivos locais, sem nomes, logs, textos, caminhos privados ou credenciais.
+4. Monte um JSON com `baseline` e `followUp` contendo os dois relatórios integrais, `work` contendo a lista de exportações e os dois campos do exemplo abaixo. Rode `node scripts/delivery-comparison.ts < comparison.json` no Bash ou `Get-Content -Raw comparison.json | node scripts/delivery-comparison.ts` no PowerShell. Para reproduzir sem rede com Git temporário, custo ausente e semana incompleta, rode `pnpm exec vp test run scripts/delivery-time.test.ts scripts/delivery-comparison.test.ts`.
+
+```json
+{
+  "observations": [
+    {
+      "issue": 12,
+      "client": "web",
+      "size": "S",
+      "feature": 7,
+      "runnerCents": 0,
+      "agentCents": null,
+      "failures": 1,
+      "reversals": 0,
+      "observedThrough": "2026-12-21T03:00:00.000Z",
+      "reworkAt": ["2026-12-12T12:00:00.000Z"]
+    }
+  ],
+  "features": [{ "id": 7, "acceptedAt": "2026-12-10T16:00:00.000Z" }]
+}
+```
+
+Uma observação por ticket. Use `web`, `android`, `tv`, `extension`, `engine`, `tooling` ou `multi`. O alvo vem do PR. Conte execuções que falharam e reversões confirmadas na janela, atribuindo cada ocorrência e custo medido em centavos de dólar uma única vez. Omita o que desconhece. Zero exige medição. Em `features`, registre o primeiro aceite explícito, use null para uma funcionalidade confirmadamente sem aceite e omita o registro se desconhecido. Publicação sozinha não comprova aceite.
+
+### Leitura do resultado v1
+
+- Cada semana acompanha os tickets criados nela até o fim exclusivo. `open` conta os sem publicação verificada. Veja os percentis em segundos do tempo total e do CI junto de `n` e `missing`. A semana traz limites UTC e em Brasília.
+- `accepted` conta funcionalidades distintas desses tickets aceitas dentro da própria janela. Uma funcionalidade que atravessa grupos aparece em cada grupo envolvido e uma só vez no total semanal. Não some grupos. Se faltar vínculo ou decisão, consulte o mínimo conhecido em `knownAccepted`. Aceites de trabalho iniciado em semanas anteriores ficam fora desta medida.
+- `acceptedRatio` divide o volume posterior pelo inicial apenas para semanas completas alinhadas e grupos presentes em ambas com mesmo cliente, porte e alvo (master ou spec), decisões conhecidas e base positiva. Confira `unclassified`, a cobertura e a capacidade antes de interpretar a razão. Uma amostra pequena ou uma queda no P50 do CI não demonstra ganho de 10 vezes. O comando não infere causalidade nem certifica ganho.
+- `measured` soma os valores disponíveis e `total` exige cobertura integral. Uma espera vai de wait ao resume imediatamente seguinte. Empates e intervalos incompletos invalidam a medida do ticket. Zero sem espera exige início e fim registrados.
+- `rework7d` conta em `affected` cada ticket publicado com ao menos uma correção desde a publicação até antes de completar 168 horas. Informe `reworkAt: []` quando conferiu e não houve correção. Só entram em `n` os acompanhados pelo período inteiro com essa lista. Os demais publicados ficam em `missing`. Reexecute após completar a observação, sem alterar os cortes originais.
