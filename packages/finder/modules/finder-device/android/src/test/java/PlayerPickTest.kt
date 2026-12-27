@@ -42,4 +42,11 @@ class PlayerPickTest {
             assertEquals(case.getString("name"), case.getBoolean("takes"),
                 takesOver(case.number("asked"), case.number("opened"), case.number("playing")))
     }
+
+    @Test fun aQualityThatDidNotOpenIsNotKept() {
+        for (case in cases("choice"))
+            assertEquals(case.getString("name"), case.number("choice"),
+                choiceAfter(PickStage.valueOf(case.getString("stage").uppercase()), case.number("asked"), case.number("before"),
+                    case.number("opened") ?: case.number("asked")))
+    }
 }
