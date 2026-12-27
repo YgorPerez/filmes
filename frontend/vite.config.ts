@@ -299,10 +299,11 @@ export default defineConfig({
                 // These small server function references, the mark that follows one on a poster
                 // and what was typed before a page was ready: most screens read them, each a few lines.
                 // So are the head of a sheet and how it closes, which a screen with the rating strip reads before
-                // any sheet opens: one file of them all, since the entry names each file once for each page.
+                // any sheet opens, and her reasons with the head of a title (#3829), which the Cartaz and the
+                // title page draw: one file of them all, since the entry names each file once for each page.
                 {
                   name: 'reads',
-                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|ds\/(?:typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
+                  test: /\/(?:evidence\/star-wording|content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both ask her face before a page opens (#3678).
