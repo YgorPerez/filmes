@@ -100,7 +100,7 @@ export type TvGuide = {
   steps: readonly TvStep[]
   notes: readonly string[]
   /** What to do when the steps fail. */
-  fallback?: { title: string; steps: readonly TvStep[] }
+  fallback?: { title: string; lead: string; steps: readonly TvStep[] }
   sticks?: { work: readonly string[]; avoid: readonly string[] }
 }
 
@@ -119,6 +119,7 @@ const TV_PAGE_STEPS: readonly TvStep[] = [
 
 const FALLBACK = {
   title: 'Não conseguiu instalar?',
+  lead: 'O Finder também abre no navegador da TV, sem instalar nada.',
   steps: TV_PAGE_STEPS,
 } as const
 

@@ -68,7 +68,10 @@ export function HouseholdDevices({
           <p className="text-body-m text-fg-2">Nenhum aparelho conectado.</p>
           <AppLink
             href={tvGuidePath()}
-            className={cx(buttonClass({ variant: 'quiet' }), 'self-start')}
+            className={cx(
+              buttonClass({ variant: 'quiet' }),
+              '-ml-2 self-start',
+            )}
           >
             {TV_GUIDE.open}
           </AppLink>

@@ -104,9 +104,12 @@ function KindPath({ kind }: { kind: TvKind }) {
           aria-labelledby="nao-instalou"
           className="flex flex-col gap-4 border-t border-line pt-6"
         >
-          <h2 id="nao-instalou" className="text-title-m">
-            {fallback.title}
-          </h2>
+          <div className="flex flex-col gap-1">
+            <h2 id="nao-instalou" className="text-title-m">
+              {fallback.title}
+            </h2>
+            <p className="text-body-m text-fg-2">{fallback.lead}</p>
+          </div>
           <Steps steps={fallback.steps} />
         </section>
       )}

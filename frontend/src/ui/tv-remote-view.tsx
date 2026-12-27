@@ -296,7 +296,7 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
       </p>
       <AppLink
         href={tvGuidePath()}
-        className={cx(buttonClass({ variant: 'quiet' }), 'self-start')}
+        className={cx(buttonClass({ variant: 'quiet' }), '-ml-2 self-start')}
       >
         {TV_GUIDE.open}
       </AppLink>
