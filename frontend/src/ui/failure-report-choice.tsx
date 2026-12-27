@@ -28,8 +28,8 @@ function useShown(state: 'new' | 'shown') {
     const element = strip.current
     if (state !== 'new' || !element) return
     // A tab behind draws no frame, so it sees nothing cross.
-    const seen = new IntersectionObserver(([entry]) => {
-      if (!entry?.isIntersecting) return
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return
       seen.disconnect()
       void saveFailureReportChoice({ data: { notice: 'shown' } }).catch(
         () => undefined,

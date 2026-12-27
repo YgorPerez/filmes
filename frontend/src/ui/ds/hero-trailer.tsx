@@ -123,8 +123,9 @@ export function HeroTrailer({ stoppable = false, ...props }: HeroTrailerProps) {
       set((was) => (was === 'stopped' ? was : 'waiting'))
     }
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        inside = entry!.intersectionRatio >= 0.4
+      (entries) => {
+        // A busy page tells several changes in one call, the last one at the end.
+        inside = entries.at(-1)!.intersectionRatio >= 0.4
         look()
       },
       { threshold: 0.4 },
