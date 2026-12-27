@@ -104,7 +104,9 @@ export const withoutContinue = <
 ): S => ({
   ...shelf,
   unfinished: shelf.unfinished?.map((point) =>
-    point.id === film ? { ...point, position: 0, dismissed: true } : point,
+    point.id === film
+      ? { ...point, position: 0, places: undefined, dismissed: true }
+      : point,
   ),
 })
 

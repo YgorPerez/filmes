@@ -19,12 +19,15 @@ import { PageTitle, SectionTitle } from './page-parts'
 import {
   FACE_BUTTON,
   titlePage,
+  whereItPlays,
+  type OnTv,
   type RemoteFace,
   type RemoteTitle,
   type remoteKeys,
 } from './remote-control'
 import {
   Countdown,
+  LoadingChoices,
   PlayingGround,
   PlayingPicture,
   PlayingWords,
@@ -56,6 +59,8 @@ export type RemoteViewProps = {
   volume: (change: 'up' | 'down' | 'mute') => void
   write: (value: string) => void
   submit: () => void
+  /** Presses a button of the TV's loading screen (#3999), by its words. */
+  choose: (words: string) => void
   back: () => void
   /** Stops controlling the TV, which still remembers the phone. */
   leave: () => void
@@ -89,9 +94,10 @@ export function RemoteView(props: RemoteViewProps) {
     screen,
     controlled && !setup ? frame : undefined,
   )
-  const { face, playing } = now
-  const onPlayer = tv !== undefined && face === 'player' && playing
-  const change = playing && !typing && (
+  const { face, playing, loading } = now
+  const film = playing ?? loading
+  const onPlayer = tv !== undefined && face === 'player' && film
+  const change = film && !typing && (
     <FaceButton face={face} press={now.change} beside={beside} />
   )
   return (
@@ -113,7 +119,13 @@ export function RemoteView(props: RemoteViewProps) {
           <Text className="text-brand-ink">‹ Fechar</Text>
         </Button>
         {onPlayer && beside && (
-          <PlayingWords tv={tv} playing={playing} title={title} beside />
+          <PlayingWords
+            tv={tv}
+            playing={film}
+            loading={waitsForFile(now)}
+            title={title}
+            beside
+          />
         )}
         {beside && change}
         {tv !== undefined && (
@@ -123,13 +135,31 @@ export function RemoteView(props: RemoteViewProps) {
         )}
       </View>
       {onPlayer ? (
-        <PlayerFace
-          {...props}
-          {...now}
-          tv={tv}
-          playing={playing}
-          beside={beside}
-        />
+        playing ? (
+          <PlayerFace
+            {...props}
+            {...now}
+            tv={tv}
+            playing={playing}
+            beside={beside}
+          />
+        ) : (
+          <PlayerFrame
+            tv={tv}
+            film={film}
+            loading
+            title={title}
+            note={now.note}
+            beside={beside}
+          >
+            <View className={beside ? 'flex-1 justify-center' : undefined}>
+              <LoadingChoices
+                choices={loading?.choices}
+                choose={props.choose}
+              />
+            </View>
+          </PlayerFrame>
+        )
       ) : (
         <KeysFace
           {...props}
@@ -147,6 +177,10 @@ export function RemoteView(props: RemoteViewProps) {
 }
 
 type Now = ReturnType<typeof useRemoteFace>
+
+/** The TV opens the title, or its picture stopped for the file. */
+const waitsForFile = ({ playing, loading }: Now) =>
+  !!loading || !!playing?.buffering
 
 /** The one button between the two faces, always at the same place: the foot
  * of a phone held up, the top bar of one lying down. */
@@ -173,8 +207,6 @@ function FaceButton({
 /** What the controls take under the picture, on a phone held up. */
 const CONTROLS = 480
 
-/** The picture on top and the controls at the foot, under the thumb; lying
- * down, the player's own place for each. */
 function PlayerFace({
   tv,
   playing,
@@ -195,7 +227,6 @@ function PlayerFace({
   note?: string
   beside: boolean
 }) {
-  const { width, height } = useViewport()
   const opened = useRemotePanel(ask, panel, accepts)
   const page = titlePage(playing, title)
   const controls = (
@@ -210,12 +241,49 @@ function PlayerFace({
       beside={beside}
     />
   )
+  return (
+    <PlayerFrame
+      tv={tv}
+      film={playing}
+      loading={playing.buffering}
+      title={title}
+      note={note}
+      skip={<Skip playing={playing} playback={playback} />}
+      beside={beside}
+    >
+      {controls}
+    </PlayerFrame>
+  )
+}
+
+/** The picture on top and the controls at the foot, under the thumb; lying
+ * down, the player's own place for each. While a title loads, only what the
+ * TV's loading screen offers. */
+function PlayerFrame({
+  tv,
+  film,
+  loading,
+  title,
+  note,
+  skip,
+  beside,
+  children,
+}: Pick<RemoteViewProps, 'title'> & {
+  tv: string
+  film: OnTv
+  loading?: boolean
+  note?: string
+  skip?: ReactNode
+  beside: boolean
+  children?: ReactNode
+}) {
+  const { width, height } = useViewport()
   const said = note && <Note>{note}</Note>
   if (beside)
     return (
       <View className="flex-1 px-gutter pb-2">
         {said}
-        {controls}
+        {children}
       </View>
     )
   // A short phone gives the picture's height to the controls.
@@ -224,14 +292,19 @@ function PlayerFace({
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
       <View className="overflow-hidden bg-sunken" style={{ height: picture }}>
         <PlayingPicture title={title} />
-        <Skip playing={playing} playback={playback} />
+        {skip}
       </View>
       <View className="grow justify-between gap-4 p-gutter">
         <View className="gap-group">
-          <PlayingWords tv={tv} playing={playing} title={title} />
+          <PlayingWords
+            tv={tv}
+            playing={film}
+            loading={loading}
+            title={title}
+          />
           {said}
         </View>
-        <View className="gap-4">{controls}</View>
+        <View className="gap-4">{children}</View>
       </View>
     </ScrollView>
   )
@@ -297,15 +370,18 @@ function useKeyboardShown() {
 
 /** What the TV takes now besides the keys. */
 function Taken({
+  tv = 'TV',
   note,
   field,
   playing,
+  loading,
   waiting,
   idle,
   title,
   playback,
   write,
   submit,
+  choose,
 }: RemoteViewProps & Now) {
   return (
     <>
@@ -332,6 +408,13 @@ function Taken({
           </Text>
         </View>
       )}
+      {loading && (
+        <View>
+          {title && <Text variant="h3">{title.title}</Text>}
+          <Text className="text-fg-2">{whereItPlays(tv, true)}</Text>
+        </View>
+      )}
+      <LoadingChoices choices={loading?.choices} choose={choose} overKeys />
       {playing?.countdown !== undefined && (
         <Countdown steps={playbackSteps(playing, playback)} overKeys />
       )}
@@ -405,6 +488,9 @@ function Keys({
     onPressOut: () => keys.up(name),
     onPress: () => keys.press(name),
   })
+  // Lying down there is no height for a row of theirs: Voltar and Início go
+  // beside the arrow down.
+  const low = short && beside
   const pad = 'm-0 w-[84px] items-center ' + (short ? 'h-[50px]' : 'h-[70px]')
   const wide = 'm-0 flex-1 items-center ' + (short ? 'h-[50px]' : 'h-14')
   const arrow = (name: 'up' | 'down' | 'left' | 'right', label: string) => (
@@ -413,10 +499,29 @@ function Keys({
     </Button>
   )
   const muted = outside ? outside.muted : screen?.volume?.muted
+  const back = (
+    <Button
+      {...key('back')}
+      accessibilityLabel="Voltar, na TV"
+      className={low ? pad : wide}
+    >
+      <Text>Voltar</Text>
+    </Button>
+  )
+  const home = (
+    <Button
+      {...key('home')}
+      accessibilityLabel="Início, na TV"
+      className={low ? pad : wide}
+    >
+      <Text>Início</Text>
+    </Button>
+  )
   return (
     <View
       className={
-        'gap-3 border-line px-gutter pb-4 pt-3 ' +
+        'gap-3 border-line px-gutter ' +
+        (low ? 'py-2 ' : 'pb-4 pt-3 ') +
         (beside ? 'w-[360px] border-l' : 'border-t')
       }
     >
@@ -434,24 +539,18 @@ function Keys({
           </Button>
           {arrow('right', 'Para a direita')}
         </View>
-        {arrow('down', 'Para baixo')}
+        <View className="flex-row gap-1.5">
+          {low && back}
+          {arrow('down', 'Para baixo')}
+          {low && home}
+        </View>
       </View>
-      <View className="flex-row gap-2">
-        <Button
-          {...key('back')}
-          accessibilityLabel="Voltar, na TV"
-          className={wide}
-        >
-          <Text>Voltar</Text>
-        </Button>
-        <Button
-          {...key('home')}
-          accessibilityLabel="Início, na TV"
-          className={wide}
-        >
-          <Text>Início</Text>
-        </Button>
-      </View>
+      {!low && (
+        <View className="flex-row gap-2">
+          {back}
+          {home}
+        </View>
+      )}
       <View className="flex-row gap-2">
         <Button
           onPress={() => volume('down')}

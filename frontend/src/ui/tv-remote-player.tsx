@@ -27,9 +27,10 @@ import {
 import { watchHere } from '@filmes/finder/from-tv'
 import {
   episodeOf,
-  playingOn,
   skipStep,
   titlePage,
+  whereItPlays,
+  type OnTv,
   type RemoteTitle,
 } from '@filmes/finder/remote-control'
 import {
@@ -38,6 +39,7 @@ import {
   type PanelName,
 } from '@filmes/finder/remote-panels'
 import { barClock, seekText } from '@filmes/finder/seek-drag'
+import { useAskedPlace } from '@filmes/finder/use-asked-place'
 import type { RemotePanelLink } from '@filmes/finder/use-remote-panel'
 import { Button } from './ds/button'
 import { cx } from './ds/cx'
@@ -201,8 +203,9 @@ function useBar({ position, duration, seek }: Film) {
 }
 
 /** Where the title is, and the times under it. */
-function Bar(film: Film) {
-  const { position, duration } = film
+function Bar({ duration, ...given }: Film) {
+  const film = { duration, ...useAskedPlace(given) }
+  const { position } = film
   const { to, drag, moving, bar, keys } = useBar(film)
   const at = percent(to, duration)
   return (
@@ -399,12 +402,13 @@ function Panels({
   )
 }
 
-/** The title, the episode and where it plays. */
-function Words({
-  tv,
-  playing,
-  title,
-}: Pick<RemotePlayerProps, 'tv' | 'playing' | 'title'>) {
+/** The title, the episode and where it plays, or loads, or what the TV says of
+ * a pick: in the same place, it moves nothing. */
+type Loaded = Pick<RemotePlayerProps, 'tv' | 'title'> & {
+  playing: OnTv
+  loading?: boolean
+}
+function Words({ tv, playing, title, loading }: Loaded) {
   const episode = episodeOf(playing, title?.episodes)
   return (
     <div
@@ -413,7 +417,9 @@ function Words({
     >
       {title && <h4 className="line-clamp-2 text-title-l">{title.title}</h4>}
       {episode && <p className="line-clamp-2">{episode}</p>}
-      <p className="text-fg-2">{playingOn(tv)}</p>
+      <p role="status" className={playing.pick ? undefined : 'text-fg-2'}>
+        {playing.pick ?? whereItPlays(tv, loading)}
+      </p>
     </div>
   )
 }
@@ -509,34 +515,76 @@ function Controls({
   )
 }
 
+/** The player's place, over the title's picture. */
+const Stage = ({
+  title,
+  children,
+}: Pick<RemotePlayerProps, 'title'> & { children: ReactNode }) => (
+  <section
+    aria-label="Player da TV"
+    data-theme="dark"
+    data-remote="player"
+    className="relative flex flex-col overflow-hidden rounded-sm bg-canvas text-fg scheme-dark"
+  >
+    <Picture title={title} />
+    <div className="relative flex grow flex-col gap-3 p-3">{children}</div>
+  </section>
+)
+
+/** The buttons of the TV's loading screen (#3999), in its words. */
+export const LoadingChoices = ({
+  choices = [],
+  choose,
+}: {
+  choices?: readonly string[]
+  choose: (words: string) => void
+}) =>
+  choices.length > 0 && (
+    <div className="mx-auto flex w-full max-w-md flex-col gap-3">
+      {choices.map((words) => (
+        <Button key={words} variant="secondary" onClick={() => choose(words)}>
+          {words}
+        </Button>
+      ))}
+    </div>
+  )
+
+/** While the TV opens a title there is only what its loading screen offers. */
+export const RemoteLoading = ({
+  children,
+  ...film
+}: Omit<Loaded, 'loading'> & { children?: ReactNode }) => (
+  <Stage title={film.title}>
+    <Words {...film} loading />
+    <div className="m-auto w-full">{children}</div>
+  </Stage>
+)
+
 export function RemotePlayer({ tv, title, ...player }: RemotePlayerProps) {
   return (
-    <section
-      aria-label="Player da TV"
-      data-theme="dark"
-      data-remote="player"
-      className="relative flex flex-col overflow-hidden rounded-sm bg-canvas text-fg scheme-dark"
-    >
-      <Picture title={title} />
-      <div className="relative flex grow flex-col gap-3 p-3">
-        {/* Over the picture, or beside the words with the controls over it:
+    <Stage title={title}>
+      {/* Over the picture, or beside the words with the controls over it:
             it moves none of them. */}
-        <div
-          data-remote="foot"
-          className="absolute right-3 pb-3"
-          style={{ bottom: '100%' }}
-        >
+      <div
+        data-remote="foot"
+        className="absolute right-3 pb-3"
+        style={{ bottom: '100%' }}
+      >
+        <Skip {...player} />
+      </div>
+      <div className="flex items-start justify-between gap-3">
+        <Words
+          tv={tv}
+          playing={player.playing}
+          title={title}
+          loading={player.playing.buffering}
+        />
+        <div data-remote="top" className="hidden shrink-0">
           <Skip {...player} />
         </div>
-        <div className="flex items-start justify-between gap-3">
-          <Words tv={tv} playing={player.playing} title={title} />
-          <div data-remote="top" className="hidden shrink-0">
-            <Skip {...player} />
-          </div>
-        </div>
-        <Controls {...player} />
-        <Panels {...player} title={title} />
       </div>
-    </section>
+      <Controls {...player} />
+      <Panels {...player} title={title} />
+    </Stage>
   )
 }

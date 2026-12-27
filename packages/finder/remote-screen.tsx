@@ -153,8 +153,9 @@ export const RemotePage = memo(function RemotePage({
   const { tv, lost, frame, screen, panel, accepts } = link
   const whole = useWholeTvParts(link)
   const playback = usePlaybackRemote(tvLink.send, frame)
+  const { playing, loading } = remoteNow(screen, frame)
   const title = useRemoteTitle(
-    remoteNow(screen, frame).playing,
+    playing ?? loading,
     useCallback(
       async (film: string) =>
         viewer === undefined ? undefined : readTitle(viewer, film),
@@ -177,6 +178,7 @@ export const RemotePage = memo(function RemotePage({
       volume={changeVolume}
       write={(value) => sendToTv({ type: 'text', value })}
       submit={() => sendToTv({ type: 'submit' })}
+      choose={(value) => sendToTv({ type: 'choose', value })}
       back={() => void back()}
       leave={() => tvLink.release()}
       openTitle={({ id, code }) => openTitleFrom(page, id, code)}

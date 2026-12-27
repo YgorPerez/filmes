@@ -42,6 +42,12 @@ class QualityListTest {
                 case.number("playing"), case.optJSONArray("blocked").numbers().toSet(), case.getInt("ceiling"), case.asked()))
     }
 
+    @Test fun aQualityIsOnlyInAnotherLanguageWhenEverySourceNamesOne() {
+        for (case in cases("has"))
+            assertEquals(case.getString("name"), HasQuality.valueOf(case.getString("has").uppercase()),
+                qualityHas(SourceDetail.list(case.getJSONArray("details")), case.asked()))
+    }
+
     @Test fun anotherQualityIsSaidWithItsReason() {
         for (case in cases("fallbacks"))
             assertEquals(case.getString("name"), case.text("notice"), qualityNotice(case.number("picked"), case.number("playing"),

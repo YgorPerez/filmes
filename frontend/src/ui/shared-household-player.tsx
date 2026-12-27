@@ -18,7 +18,12 @@ import {
 } from '@filmes/finder/title-page'
 import { useEarlySources } from '@filmes/finder/web-player'
 import { useRouter } from '@tanstack/react-router'
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import type {
   SharedHouseholdAsk,
   SharedSelection,
@@ -29,6 +34,7 @@ import { cx } from './ds/cx'
 import { Stars } from './ds/stars'
 import { FilmPlayer } from './film-watch'
 import { MoreMenu } from './film-more'
+import { usePlayNow } from './use-play-now'
 import { CLEAR } from './film-tabs'
 import { EpisodeCard, type EpisodePlay } from './episode-card'
 import { MarkAction, type MarkPlace } from './episode-menu'
@@ -97,11 +103,16 @@ function CasaTitle({
   )
 }
 
-function playsImmediately(continuar: string | undefined, item: Film) {
-  return (
-    continuar === 'sim' && (cardInfo(item).continuing || item.kind !== 'show')
+const unfollowed = () => () => undefined
+
+/** Whether the address still asks to play. The server, and the page as it
+ * takes over from it, have only what the router read. */
+const useInAddress = () =>
+  useSyncExternalStore(
+    unfollowed,
+    () => new URLSearchParams(window.location.search).has('continuar'),
+    () => true,
   )
-}
 
 type CasaPlayerProps = {
   household: string
@@ -148,6 +159,11 @@ export function CasaPlayer(
   },
 ) {
   const { title, household, selected, item, ask, continuar } = props
+  // `continuar=sim` plays at once: where she stopped, or a film from the
+  // start, as the hero's Assistir asks (#2103). Once (#3912): the router goes
+  // on saying it after the address dropped it.
+  const inAddress = useInAddress()
+  const asked = usePlayNow(continuar === 'sim' && inAddress)
   const chooser = activeViewer(selected)
   if (!chooser) return null
   const details = title && (
@@ -159,9 +175,6 @@ export function CasaPlayer(
     />
   )
   const continuing = cardInfo(item).continuing
-  // `continuar=sim` plays at once: where she stopped, or a film from the
-  // start, as the hero's Assistir asks (#2103).
-  const resumeNow = playsImmediately(continuar, item)
   const personal = (
     <PlayerActions
       household={household}
@@ -172,7 +185,6 @@ export function CasaPlayer(
     />
   )
   const playback = {
-    resumeNow,
     household,
     shared: selected,
     person: chooser.person,
@@ -198,9 +210,10 @@ export function CasaPlayer(
           details={details}
           selected={selected}
           playback={playback}
+          resume={asked && continuing ? item.episode?.episode : undefined}
         />
       ) : (
-        <CasaFilm {...playback} />
+        <CasaFilm {...playback} resumeNow={asked} />
       )}
       {item.kind !== 'show' && details}
       {personal}
@@ -225,10 +238,13 @@ function CasaShow({
   details,
   selected,
   playback,
+  resume,
 }: {
   ask: SharedHouseholdAsk
   selected: SharedSelection
   details: ReactNode
+  /** The episode that plays as the page opens. */
+  resume: string | undefined
   playback: ComponentProps<typeof CasaEpisodes>['playback']
   viewer?: { person: string; name: string }
 }) {
@@ -249,7 +265,7 @@ function CasaShow({
       viewerProgress={selected.viewerProgress}
       playback={playback}
       seasons={selected.seasons}
-      resume={playback.resumeNow ? item.episode?.episode : undefined}
+      resume={resume}
     />
   )
 }

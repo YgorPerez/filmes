@@ -1239,8 +1239,8 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     computeFilmPage(request),
   )
 
-// The name page (#474): a director's, writer's, actor's, cinematographer's or producer's films in the Catálogo, one
-// list per role, newest first. For whoever looks, her Nota and Já visto on each film, and her elo weight of Como o
+// The name page (#474): a director's, writer's, actor's, cinematographer's, producer's or composer's (#3913) films in
+// the Catálogo, one list per role, newest first. For whoever looks, her Nota and Já visto on each film, and her elo weight of Como o
 // app escolhe on the name's roles (#1300) and what she said of the name, read only. Since #1536, the person's
 // photo, birth and first lines of her biography from TMDB, which are not Fatos.
 
@@ -1261,8 +1261,20 @@ export const NAME_ROLES = [
   'cast',
   'cinematography',
   'producer',
+  'music',
 ] as const
 export type NameRole = (typeof NAME_ROLES)[number]
+
+/** The stored `predicado` of each role. Música is only here: `LINK_PREDICATE` feeds the Elo and the Recomendação,
+ * which do not count composers (#3913). */
+const ROLE_PREDICATE: Readonly<Record<NameRole, string>> = {
+  director: LINK_PREDICATE.director,
+  writer: LINK_PREDICATE.writer,
+  cast: LINK_PREDICATE.cast,
+  cinematography: LINK_PREDICATE.cinematography,
+  producer: LINK_PREDICATE.producer,
+  music: 'musica',
+}
 
 /** One film of the name, in one role. */
 export interface NameFilm extends TitleKindMark {
@@ -1335,13 +1347,13 @@ const FILMS_SQL = `
     JOIN filmes f ON f.id = a.filme_id
     LEFT JOIN atores_imdb i ON a.predicado = 'elenco' AND i.item = a.entidade_id
     LEFT JOIN elenco_principal_imdb c ON c.filme_id = f.id AND c.ator_imdb = i.imdb
-   WHERE a.entidade_id = ?1 AND a.predicado IN (${NAME_ROLES.map((r) => `'${LINK_PREDICATE[r]}'`).join(', ')})
+   WHERE a.entidade_id = ?1 AND a.predicado IN (${NAME_ROLES.map((r) => `'${ROLE_PREDICATE[r]}'`).join(', ')})
      AND ${isShownSql('f.id')}
    GROUP BY a.predicado, f.id
    ORDER BY f.ano IS NULL, f.ano DESC, f.votos DESC, f.id`
 
 const roleOf = (predicate: string): NameRole =>
-  NAME_ROLES.find((r) => LINK_PREDICATE[r] === predicate)!
+  NAME_ROLES.find((r) => ROLE_PREDICATE[r] === predicate)!
 
 const filmOf = (row: Row, viewer: boolean): NameFilm => {
   const rating = numOrNull(row, 'nota_imdb')

@@ -2,15 +2,12 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { account } from './app-device'
 import { type Screen } from './app-screens'
+import { UNPAIRED } from './account-sign-in'
 import { listenReturns } from './incoming-link'
 import { toast } from './toast'
 
 const NOT_BACK =
   'Não deu para entrar pelo navegador. Tente de novo ou use um código.'
-
-/** She confirmed, and left the Casa or lost it before the return (#3199). */
-const UNPAIRED =
-  'Você entrou na sua Conta. Não deu para conectar este celular à Casa.'
 
 type Show = (next: Screen | ((current: Screen) => Screen)) => void
 

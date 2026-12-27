@@ -8,6 +8,7 @@ import { QR } from './story-qr'
 // story calls a native operation, but Sua Conta clears her ZIP as it closes and
 // the Convite de amizade draws its QR (#3201).
 export const FinderDevice: (typeof NativeModules)[string] = {
+  tick: () => {},
   accountZip: async () => null,
   // The APK reads the picture's pixels (`FilmLogo.kt`): here its name says it
   // would not read, and one with no answer yet never gets it.

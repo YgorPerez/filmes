@@ -396,6 +396,7 @@ await test('a download says Continuar for the film or the episode she left halfw
         code: 'T2E3',
         title: 'O sino',
       },
+      places: { tt9000704: 30000 },
     },
     // The next episode, not begun.
     {
@@ -414,6 +415,8 @@ await test('a download says Continuar for the film or the episode she left halfw
   const place = (id: string, position?: number) =>
     downloadPlace({ id, position }, unfinished)
   assert.equal(place('tt9000702'), 90000)
+  // Another episode of the series keeps its own (#3993).
+  assert.equal(place('tt9000704'), 30000)
   assert.equal(place('tt9000703'), 0)
   assert.equal(place('tt9000802'), 0)
   assert.equal(downloadPlace({ id: 'tt9000702' }, undefined), 0)

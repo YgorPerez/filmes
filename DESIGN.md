@@ -220,7 +220,7 @@ Celular primeiro, a 390×844. A partir de 900px, as abas sobem para o topo e o F
 - Archivo (variável no peso e na largura) para tudo: a largura estreita faz os títulos, a normal o que se lê.
 - Filtros de três estados, desenhados como poltronas: incluir, excluir, nada.
 - Chapado: profundidade por tom e por fio de 1px, nunca por sombra.
-- Carregando tem a forma da peça. Não há spinner.
+- Carregando tem a forma da peça. Spinner, só no player, sobre um filme que fica na tela.
 - Claro e escuro desde o primeiro componente.
 
 ## Colors
@@ -357,7 +357,7 @@ Na TV, uma página se dissolve na seguinte (#3958): a que ela deixou some em 250
 
 No Início da TV, um passo leva 250ms na mesma curva da casa (#3957): a fileira desliza para o alto da página, os pôsteres deslizam ao lado do cartão aberto, que não sai do lugar, e a imagem e as palavras dele passam de um título para o outro. Uma tecla acaba com o movimento, e com a seta segurada não há nenhum.
 
-Com `prefers-reduced-motion`, nada se move: a folha aparece, a página da TV troca de uma vez, o Início dela também, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
+Com `prefers-reduced-motion`, nada se move: a folha aparece, a página da TV troca de uma vez, o Início dela também, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam) e os spinners do player ficam parados.
 
 ## Components
 
@@ -648,7 +648,7 @@ O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao
 
 - **Don't** pintar de vermelho ou âmbar fora dos papéis deles (The Two Lights Rule).
 - **Don't** pôr dois botões vermelhos cheios na mesma tela.
-- **Don't** usar spinner.
+- **Don't** usar spinner fora do player. Nele há dois: o que gira sobre a imagem parada enquanto o filme carrega, e a marca de troca, um arco de 12px no canto do botão de Qualidade ou de Voz, enquanto o arquivo que a Pessoa escolheu se apronta e o filme continua (decisão do Dono de 2026-12-26, #3911).
 - **Don't** usar sombra, gradiente decorativo ou desfoque de fundo.
 - **Don't** desenhar o cinema (rolo, claquete, pipoca, neon, grão).
 - **Don't** usar a forma de poltrona fora dos chips de filtro.
