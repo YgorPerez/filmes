@@ -1,4 +1,6 @@
+import { PADRAO } from '@filmes/finder/subtitle-appearance'
 import type {
+  SubtitleAppearance,
   FilmDetails,
   FilmPage,
   ListsWithFilm,
@@ -244,13 +246,10 @@ const PROFILE = {
   autoSkip: false,
   maxResolution: 0,
   subtitlesOnlyWhenAudioDiffers: true,
-  subtitleSize: 'medium',
-  subtitleStyle: 'white',
   subtitleAutosync: true,
-  subtitleEdge: 'outline',
-  subtitleBackground: 0,
-  subtitleFont: 'sans',
-  subtitlePosition: 'bottom',
+  ...(PADRAO as SubtitleAppearance),
+  subtitleSize: 'medium',
+  subtitleStyle: 'yellow',
 } as const
 
 /** `page` where Bruno's Casa plays it: the film, or every episode. */

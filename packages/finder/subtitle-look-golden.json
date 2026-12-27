@@ -1,0 +1,255 @@
+{
+  "about": "The Aparência da legenda (#3944): the rule every player follows, read by the tests of the engine, the site and the app. `saved` is what a look kept before the sliders reads as, `before` what an app from before reads of a look of today, `written` what a write from that app leaves, and `drawn` what a player paints.",
+  "standard": {
+    "subtitleScale": 100,
+    "subtitleColor": "#FFB52E",
+    "subtitleEdge": "outline",
+    "subtitleEdgeWidth": 100,
+    "subtitleEdgeColor": "#000000",
+    "subtitleBackground": 0,
+    "subtitleBackgroundColor": "#000000",
+    "subtitleFont": "sans",
+    "subtitlePosition": "bottom"
+  },
+  "ranges": {
+    "subtitleScale": { "min": 50, "max": 200, "step": 2.5 },
+    "subtitlePosition": { "min": 5, "max": 80, "step": 1 },
+    "subtitleBackground": { "min": 0, "max": 100, "step": 1 },
+    "subtitleEdgeWidth": { "min": 25, "max": 300, "step": 5 }
+  },
+  "presets": [
+    { "label": "Padrão", "look": {} },
+    { "label": "Branca", "look": { "subtitleColor": "#FFFFFF" } },
+    {
+      "label": "Grande e legível",
+      "look": { "subtitleScale": 150, "subtitleBackground": 50 }
+    },
+    {
+      "label": "Amarelo clássico",
+      "look": { "subtitleColor": "#FFEB3B", "subtitleEdge": "shadow" }
+    },
+    {
+      "label": "Com fundo",
+      "look": { "subtitleEdge": "none", "subtitleBackground": 75 }
+    }
+  ],
+  "heights": [
+    { "position": "bottom", "percent": 6 },
+    { "position": "higher", "percent": 22 },
+    { "position": "top", "percent": 80 },
+    { "position": "5%", "percent": 5 },
+    { "position": "38%", "percent": 38 },
+    { "position": "80%", "percent": 80 }
+  ],
+  "saved": [
+    {
+      "kept": { "subtitleSize": "medium", "subtitleStyle": "white" },
+      "look": {}
+    },
+    {
+      "kept": { "subtitleSize": "x-small", "subtitleStyle": "white" },
+      "look": { "subtitleScale": 75 }
+    },
+    {
+      "kept": { "subtitleSize": "small", "subtitleStyle": "cyan" },
+      "look": { "subtitleScale": 87.5, "subtitleColor": "#4DD0E1" }
+    },
+    {
+      "kept": {
+        "subtitleSize": "large",
+        "subtitleStyle": "yellow",
+        "subtitleEdge": "raised",
+        "subtitleBackground": 25,
+        "subtitleFont": "serif",
+        "subtitlePosition": "top"
+      },
+      "look": {
+        "subtitleScale": 125,
+        "subtitleColor": "#FFEB3B",
+        "subtitleEdge": "raised",
+        "subtitleBackground": 25,
+        "subtitleFont": "serif",
+        "subtitlePosition": "top"
+      }
+    },
+    {
+      "kept": {
+        "subtitleSize": "x-large",
+        "subtitleStyle": "green",
+        "subtitlePosition": "38%"
+      },
+      "look": {
+        "subtitleScale": 150,
+        "subtitleColor": "#8BC34A",
+        "subtitlePosition": "38%"
+      }
+    }
+  ],
+  "before": [
+    { "look": {}, "size": "medium", "style": "yellow" },
+    {
+      "look": { "subtitleScale": 50, "subtitleColor": "#FFFFFF" },
+      "size": "x-small",
+      "style": "white"
+    },
+    {
+      "look": { "subtitleScale": 90, "subtitleColor": "#2962FF" },
+      "size": "small",
+      "style": "cyan"
+    },
+    {
+      "look": { "subtitleScale": 120, "subtitleColor": "#00FF00" },
+      "size": "large",
+      "style": "green"
+    },
+    {
+      "look": { "subtitleScale": 200, "subtitleColor": "#FF5252" },
+      "size": "x-large",
+      "style": "yellow"
+    }
+  ],
+  "written": [
+    {
+      "name": "another field alone keeps the size and the colours",
+      "look": {
+        "subtitleScale": 110,
+        "subtitleColor": "#FF5252",
+        "subtitleEdgeWidth": 200,
+        "subtitleEdgeColor": "#0D2B52",
+        "subtitleBackgroundColor": "#424242"
+      },
+      "write": { "subtitleFont": "serif" },
+      "after": {
+        "subtitleScale": 110,
+        "subtitleColor": "#FF5252",
+        "subtitleEdgeWidth": 200,
+        "subtitleEdgeColor": "#0D2B52",
+        "subtitleBackgroundColor": "#424242",
+        "subtitleFont": "serif"
+      }
+    },
+    {
+      "name": "a size it knows takes the place of hers, and the colour stays",
+      "look": { "subtitleScale": 110, "subtitleColor": "#FF5252" },
+      "write": { "subtitleSize": "x-large" },
+      "after": { "subtitleScale": 150, "subtitleColor": "#FF5252" }
+    },
+    {
+      "name": "a colour it knows takes the place of hers, and the size stays",
+      "look": { "subtitleScale": 110, "subtitleColor": "#FF5252" },
+      "write": { "subtitleStyle": "white" },
+      "after": { "subtitleScale": 110, "subtitleColor": "#FFFFFF" }
+    }
+  ],
+  "drawn": [
+    {
+      "look": {},
+      "cue": {
+        "data-edge": "outline",
+        "data-font": "sans",
+        "style": {
+          "--cue-scale": 1,
+          "--cue-color": "#FFB52E",
+          "--cue-line": 1,
+          "--cue-edge": "#000000",
+          "--cue-box": "0%",
+          "--cue-back": "#000000"
+        }
+      },
+      "ass": {
+        "FontName": "Arial",
+        "FontSize": 40,
+        "PrimaryColour": "FFB52E00",
+        "OutlineColour": "00000000",
+        "BackColour": "00000080",
+        "BorderStyle": 1,
+        "Outline": 2.5,
+        "Shadow": 0,
+        "MarginV": 20
+      }
+    },
+    {
+      "look": {
+        "subtitleScale": 150,
+        "subtitleColor": "#FFFFFF",
+        "subtitleEdgeWidth": 200,
+        "subtitleEdgeColor": "#0D2B52",
+        "subtitleFont": "serif",
+        "subtitlePosition": "25%"
+      },
+      "cue": {
+        "data-edge": "outline",
+        "data-font": "serif",
+        "style": {
+          "--cue-scale": 1.5,
+          "--cue-color": "#FFFFFF",
+          "--cue-line": 2,
+          "--cue-edge": "#0D2B52",
+          "--cue-box": "0%",
+          "--cue-back": "#000000"
+        }
+      },
+      "ass": {
+        "FontName": "Georgia",
+        "FontSize": 60,
+        "PrimaryColour": "FFFFFF00",
+        "OutlineColour": "0D2B5200",
+        "BackColour": "0D2B5280",
+        "BorderStyle": 1,
+        "Outline": 7.5,
+        "Shadow": 0,
+        "MarginV": 180
+      }
+    },
+    {
+      "look": {
+        "subtitleEdge": "none",
+        "subtitleBackground": 75,
+        "subtitleBackgroundColor": "#424242",
+        "subtitlePosition": "top"
+      },
+      "cue": {
+        "data-edge": "none",
+        "data-font": "sans",
+        "style": {
+          "--cue-scale": 1,
+          "--cue-color": "#FFB52E",
+          "--cue-line": 1,
+          "--cue-edge": "#000000",
+          "--cue-box": "75%",
+          "--cue-back": "#424242"
+        }
+      },
+      "ass": {
+        "FontName": "Arial",
+        "FontSize": 40,
+        "PrimaryColour": "FFB52E00",
+        "OutlineColour": "42424240",
+        "BackColour": "00000080",
+        "BorderStyle": 3,
+        "Outline": 5,
+        "Shadow": 0,
+        "MarginV": 568
+      }
+    }
+  ],
+  "vanishes": [
+    { "look": {}, "scenes": [] },
+    {
+      "look": { "subtitleColor": "#000000" },
+      "scenes": ["escuras"]
+    },
+    {
+      "look": { "subtitleColor": "#FFFFFF", "subtitleEdge": "none" },
+      "scenes": ["claras"]
+    },
+    {
+      "look": {
+        "subtitleColor": "#FFFFFF",
+        "subtitleEdgeColor": "#FFFFFF",
+        "subtitleBackground": 75
+      },
+      "scenes": []
+    }
+  ]
+}

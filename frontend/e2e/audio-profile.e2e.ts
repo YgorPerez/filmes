@@ -117,6 +117,11 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     maxResolution: 1080,
     subtitlesOnlyWhenAudioDiffers: false,
     subtitleSize: 'large',
+    subtitleScale: 125,
+    subtitleColor: '#FFEB3B',
+    subtitleEdgeWidth: 100,
+    subtitleEdgeColor: '#000000',
+    subtitleBackgroundColor: '#000000',
     subtitleStyle: 'yellow',
     subtitleAutosync: false,
     subtitleEdge: 'shadow',
@@ -236,21 +241,19 @@ async function chooseAppearance(page: Page, info: TestInfo) {
 }
 
 /** In the sheet (#3369): "Voltar ao Padrão" undoes the choices before it,
- * and the arrows of the keyboard choose as a tap does. */
+ * and the arrows of the keyboard move a slider as a drag does. */
 async function checkCustomize(sheet: Locator, info: TestInfo) {
   const line = sheet.locator('[data-cue]')
   await sheet.getByRole('radio', { name: 'Verde' }).check()
   await expect(line).toHaveCSS('color', 'rgb(139, 195, 74)')
   await sheet.getByRole('button', { name: 'Voltar ao Padrão' }).click()
-  await expect(line).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(line).toHaveCSS('color', 'rgb(255, 181, 46)')
   await sheet.getByRole('radio', { name: 'Amarela' }).check()
   await sheet.getByRole('radio', { name: 'Sombra' }).check()
-  await sheet.getByRole('radio', { name: 'Média' }).focus()
-  await sheet.page().keyboard.press('ArrowRight')
-  await expect(
-    sheet.getByRole('radio', { name: 'Grande', exact: true }),
-  ).toBeChecked()
-  await sheet.getByRole('radio', { name: '50%' }).check()
+  const size = sheet.getByRole('slider', { name: 'Tamanho' })
+  for (let step = 0; step < 10; step++) await size.press('ArrowRight')
+  await expect(size).toHaveAttribute('aria-valuetext', '125%')
+  await sheet.getByRole('slider', { name: 'Opacidade do fundo' }).fill('50')
   const page = sheet.page()
   await snap(page, info, 'subtitle-customize', sheet)
   const desktop = page.viewportSize()!

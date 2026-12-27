@@ -36,12 +36,18 @@ describe('person', () => {
         onlySubtitleLanguages: true,
         preferredAudioLanguage: 'ja',
         fallbackAudioLanguage: 'ja',
+        subtitleScale: 125,
         subtitleSize: 'large',
+        subtitleColor: '#4DD0E1',
+        subtitleStyle: 'cyan',
         // The Aparência da legenda (#2045).
         subtitleEdge: 'shadow',
-        subtitleBackground: 50,
+        subtitleEdgeWidth: 150,
+        subtitleEdgeColor: '#0D2B52',
+        subtitleBackground: 42,
+        subtitleBackgroundColor: '#424242',
         subtitleFont: 'mono',
-        subtitlePosition: 'higher',
+        subtitlePosition: '38%',
       }
       assert.equal(
         (
@@ -76,7 +82,7 @@ describe('person', () => {
       })
       assert.deepEqual(
         (await person(c, { action: 'audio_profile', person: 'teo' })).profile,
-        { ...profile, subtitleSize: 'small' },
+        { ...profile, subtitleSize: 'small', subtitleScale: 87.5 },
       )
     })
 
