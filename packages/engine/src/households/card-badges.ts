@@ -6,7 +6,6 @@ import {
   type SeedKind,
   seedStrength,
 } from '../evidence/ruler.ts'
-import type { Person } from '../people/Person.ts'
 import { individualUtility } from '../recommendation/attributions.ts'
 import { catalogFilms } from '../recommendation/candidates.ts'
 import {
@@ -20,13 +19,14 @@ import { awards, SIGNALS } from '../recommendation/signals/index.ts'
 import { applyVetoes } from '../recommendation/vetoes.ts'
 import { kindOf, num, text, textOrNull } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
+import type { CardViewer } from './households.ts'
 
 // The Selo do cartão [card badge] (#3960): what the TV's focused card says of a title besides its facts, one at most and
 // always with a reason. This file alone decides which, in the order of `REASONS`. A title no reason speaks of has none.
 //
 // It reads only the database: no source is asked, and the Evidence is the recommendation's own, on the titles shown.
 
-export interface CardBadge {
+interface CardBadge {
   /** `group` is what the app thinks, drawn in amber; new `episodes` and an
    * `award` are facts. */
   readonly kind: 'episodes' | 'group' | 'award'
@@ -34,12 +34,10 @@ export interface CardBadge {
   readonly text: string
 }
 
-type Viewer = Pick<Person, 'slug' | 'name'>
-
 /** The titles still without a badge, and who is watching. */
 interface Asked {
   readonly round: Round
-  readonly viewers: ReadonlyArray<Viewer>
+  readonly viewers: ReadonlyArray<CardViewer>
   readonly news: ReadonlyMap<string, string>
 }
 
@@ -156,7 +154,7 @@ const REASONS = [episodes, group, award]
  * is what `newEpisodes` says of them. */
 export const cardBadges = Effect.fnUntraced(function* (
   ids: ReadonlyArray<string>,
-  viewers: ReadonlyArray<Viewer>,
+  viewers: ReadonlyArray<CardViewer>,
   news: ReadonlyMap<string, string>,
 ) {
   const people = viewers.map(({ slug }) => slug)

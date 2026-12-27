@@ -255,8 +255,20 @@ export const AwardsToml = Schema.Record(
   Schema.Struct({ win: Schema.String, nomination: Schema.String }),
 )
 
-// The prizes (#281): one line per prize of `config/awards.toml` the film won or was nominated for. Not a Fato. Only the
-// title's page reads it: the Owner took it out of the Recomendação (#4017).
+// The prizes (#281): one line per prize of `config/awards.toml` the film won or was nominated for. Not a Fato. The
+// title's page and TV cards read it. The Owner took it out of the Recomendação (#4017).
+
+const awardRows = (round: Round, ids: readonly string[]) =>
+  round.db.all(
+    `SELECT filme_id, entidade_id, predicado, fato_id, fonte, data
+       FROM arestas
+      WHERE ${round.few ? '+' : ''}entidade_id IN (SELECT value FROM json_each(?))
+        AND predicado IN ('premio', 'indicacao')
+        ${round.few ? 'AND filme_id IN (SELECT value FROM json_each(?))' : ''}
+      ORDER BY filme_id, predicado DESC, entidade_id, data DESC, fato_id`,
+    JSON.stringify(ids),
+    ...(round.few ? [candidatesJson(round)] : []),
+  )
 
 export const awards: Signal = {
   module: 'premios',
@@ -268,16 +280,7 @@ export const awards: Signal = {
         'awards',
         AwardsToml,
       )
-      const rows = yield* round.db.all(
-        `SELECT filme_id, entidade_id, predicado, fato_id, fonte, data
-           FROM arestas
-          WHERE ${round.few ? '+' : ''}entidade_id IN (SELECT value FROM json_each(?))
-            AND predicado IN ('premio', 'indicacao')
-            ${round.few ? 'AND filme_id IN (SELECT value FROM json_each(?))' : ''}
-          ORDER BY filme_id, predicado DESC, entidade_id, data DESC, fato_id`,
-        JSON.stringify(Object.keys(labels)),
-        ...(round.few ? [candidatesJson(round)] : []),
-      )
+      const rows = yield* awardRows(round, Object.keys(labels))
 
       const byFilm = new Map<string, Set<string>>()
       const lines: Evidence[] = []
