@@ -1,3 +1,4 @@
+import { refreshAniSkip } from '../../server/aniskip'
 import { BORROWED_PROFILE } from '#/content/profile-reasons'
 import { dirname, join } from 'node:path'
 import {
@@ -253,6 +254,11 @@ async function nameEpisodesDaily(log: (line: string) => void) {
 
 const HOUR_MS = 3_600_000
 
+async function updateSkipsWeekly() {
+  const ok = await refreshAniSkip()
+  setTimeout(() => void updateSkipsWeekly(), ok ? 7 * DAY_MS : HOUR_MS).unref()
+}
+
 /** The anime id map (#4184), now and each day; sooner after a day whose
  * files did not come, which leaves the last map and the reason in the log. */
 async function updateAnimeDaily(log: (line: string) => void) {
@@ -293,6 +299,7 @@ async function joinImportedDaily(log: (line: string) => void) {
 async function warmWhileServing(log: (line: string) => void) {
   // Beside the homes: it waits for TMDB, not for the processor.
   void nameEpisodesDaily(log)
+  void updateSkipsWeekly()
   void updateAnimeDaily(log)
   void joinImportedDaily(log)
   await warmStep(

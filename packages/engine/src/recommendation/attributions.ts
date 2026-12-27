@@ -160,6 +160,7 @@ export type CreditSource =
   | 'Subdl'
   | 'SubSource'
   | 'DeepL'
+  | 'AniSkip'
   | 'IntroDB'
   | 'AniBridge'
   | 'Fribb/anime-lists'
@@ -292,6 +293,12 @@ export const CREDITS: ReadonlyArray<Credit> = [
     url: 'https://www.deepl.com',
     notice:
       'Traduções de legendas pela API do DeepL (https://www.deepl.com), marcadas na lista como “traduzida · DeepL”. O DeepL não responde pelo texto delas.',
+  },
+  {
+    source: 'AniSkip',
+    url: 'https://aniskip.com',
+    notice:
+      'Skip times from AniSkip (https://aniskip.com), available under the ODbL 1.0. https://opendatacommons.org/licenses/odbl/1-0/',
   },
   // The line IntroDB's terms (introdb.app/docs/terms) suggest; the API asks
   // for none, its open data export for this one.
