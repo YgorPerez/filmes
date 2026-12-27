@@ -38,9 +38,13 @@ vi.mock('nitro/app', () => ({
     }
     if (path === '/api/tv/controle') {
       const { person } = JSON.parse(init.body!) as { person: string }
-      const id = new Headers(init.headers as HeadersInit).get('cookie')
+      const headers = new Headers(init.headers as HeadersInit)
+      const id = headers.get('cookie')
       return Promise.resolve(
-        signedIn && members.includes(person)
+        signedIn &&
+          members.includes(person) &&
+          // As the site refuses a page drawn for another profile (#4068).
+          headers.get('x-finder-profile') === person
           ? Response.json({ id })
           : new Response(null, { status: 403 }),
       )

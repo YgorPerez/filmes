@@ -246,10 +246,10 @@ Um grupo de Pessoas com nome que dura entre as Sessões, como "Casa da Iara" ou 
 _Evitar_: grupo, turma, família
 
 **Pareamento da TV** [TV pairing, `tvPairing`]:
-Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
+Quem está na Casa confirma em `/tv` o código que a TV mostra: um Dono membro, que escolhe a Casa, ou um navegador que entrou com a senha dela, para essa Casa (#4068). O QR abre a página com o código preenchido (#1810).
 
 **Página da TV** [TV page, `tvPage`, `web-tv`]:
-A página que o navegador da própria TV abre em `/tv` quando ninguém entrou nele e o endereço não traz um código. Mostra o QR do Pareamento da TV e, depois de conectada, espera um título e o toca no perfil de quem mandou (#4025), convertido pelo debrid se a TV não abre o arquivo (#4026). A TV conta como receptor e aparece em Aparelhos como "Navegador da TV <marca>" (#4024).
+A página que o navegador da própria TV abre em `/tv` quando ninguém entrou nele, nem com a senha de uma Casa, e o endereço não traz um código. Mostra o QR do Pareamento da TV e, depois de conectada, espera um título e o toca no perfil de quem mandou (#4025), convertido pelo debrid se a TV não abre o arquivo (#4026). A TV conta como receptor e aparece em Aparelhos como "Navegador da TV <marca>" (#4024).
 _Evitar_: app da TV, site da TV
 
 **Receptor do Chromecast** [Cast receiver, `castTv`, `chromecast`]:
@@ -284,7 +284,7 @@ A TV mostra um QR com um código de um uso só, que vence em minutos. O celular 
 _Evitar_: parear o celular, Receber do celular
 
 **Controle lembrado** [remembered remote, `RememberedRemote`, `remotes`]:
-Um celular que leu o QR de Conectar celular e que a TV aceita de novo sem outra leitura, até alguém o remover em "Controles conectados", o celular ou a TV sair da Casa, ou quem leu o QR deixar de ser membro. Vale para uma Casa (#3035). Um navegador também: cada login dele no site é um controle lembrado [`isBrowserRemote`], que sair do site encerra (#3040).
+Um celular que leu o QR de Conectar celular e que a TV aceita de novo sem outra leitura, até alguém o remover em "Controles conectados", o celular ou a TV sair da Casa, ou quem leu o QR deixar de ser membro. Vale para uma Casa (#3035). Um navegador também: cada login dele no site é um controle lembrado [`isBrowserRemote`], que sair do site encerra (#3040); no que entrou com a senha da Casa, cada entrada é um, que sair da Casa encerra (#4068).
 _Evitar_: celular pareado, controle aprovado
 
 **Face do controle** [remote face, `RemoteFace`]:
