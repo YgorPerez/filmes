@@ -7,6 +7,7 @@ import {
   type TitleKindMark,
 } from './title-kind.ts'
 import type { PlaybackProfile } from '../people/audio-profile.ts'
+import { aniListOf, type AniListMedia } from '../sources/AniList.ts'
 import { Effect } from 'effect'
 import {
   type EngineError,
@@ -766,6 +767,8 @@ export interface OtherReleaseLink extends RelatedFilm {
 
 /** A film or a Série de TV (#529): the page serves both. */
 export interface FilmPage extends TitleKindMark {
+  /** Per outside entry. A season's score is never the show's. */
+  readonly aniList?: ReadonlyArray<AniListMedia>
   readonly id: string
   /** The year a show ended; null for a film or a show still running. */
   readonly endYear: number | null
@@ -1302,6 +1305,15 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     request,
     { perViewer: true, scope: { viewer: true, social: true, sessions: true } },
     computeFilmPage(request),
+  ).pipe(
+    // The queue may have filled since this page went into the results cache.
+    Effect.filterOrElse(
+      (page) => !page.anime,
+      (page) =>
+        Effect.map(aniListOf(page.id), (aniList) =>
+          aniList.length ? { ...page, aniList } : page,
+        ),
+    ),
   )
 
 // The name page (#474): the films in the Catálogo of anyone a title's page names, one list per role, newest first.
