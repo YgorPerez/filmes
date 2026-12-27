@@ -135,6 +135,7 @@ export function receiver(
   let choices: string[] = []
   let generation = previousGeneration
   let sample = 0
+  let lastObsolete = 0
   /** When it said each report that a command may still answer. The first one
    * spends them all. A report that crosses a command leaves it good (#4138). */
   const reports = new Map<number, number>()
@@ -184,7 +185,13 @@ export function receiver(
       ? act({ do: 'leave' })
       : act({ do: 'look', person: sent.person })
   }
-  function spend({ generation: of, sample: seen }: TvCommand) {
+  function spend(frame: TvCommand) {
+    const { generation: of, sample: seen } = frame
+    if (
+      seen <= lastObsolete &&
+      ('value' in frame || frame.type === 'subtitleReset')
+    )
+      return false
     const at = reports.get(seen)
     const fresh = at !== undefined && of === generation && now() - at < FRESH_MS
     if (fresh) reports.clear()
@@ -348,6 +355,10 @@ export function receiver(
       choices = []
       reports.clear()
       return { say: [viewing(), here()] }
+    },
+    /** A number from the previous file may mean a different track now. */
+    invalidateChoices(this: void) {
+      lastObsolete = sample
     },
     report(player: PlayerReport): TvFrame[] {
       if (!playing) return []

@@ -10,7 +10,7 @@ import {
   type NoSource,
   type Sources,
 } from './sources'
-import { troubles } from './trouble'
+import type { Troubles } from './trouble'
 
 // The debrid's converted version of what this TV did not open (#4026), after
 // the files it might open as they are. What joins the converter's pieces is
@@ -47,8 +47,8 @@ function converter(
   ask: Asking,
   { fallback, acceptedAudio, ...body }: Body,
   film: () => Promise<ToFilm>,
+  trouble: Troubles,
 ) {
-  const trouble = troubles(ask)
   let asked = 0
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
@@ -100,7 +100,7 @@ function whyNone(why: NoSource, asked: number, never: boolean): NoSource {
 
 class TitleSources implements Sources {
   private readonly _files: Files
-  private readonly _trouble: ReturnType<typeof troubles>
+  readonly trouble: Troubles
   private readonly _opensMkv: boolean
   private readonly _converted: ReturnType<typeof converter>
   private readonly _judge: Judge
@@ -120,10 +120,10 @@ class TitleSources implements Sources {
   ) {
     const { fallback: _, ...body } = asked
     const opens = body.capabilities.nativeContainers ?? []
-    this._trouble = troubles(ask)
     this._files = fileSources(ask, body)
+    this.trouble = this._files.trouble
     this._opensMkv = opens.includes('mkv')
-    this._converted = converter(ask, asked, film)
+    this._converted = converter(ask, asked, film, this.trouble)
     this._judge = judge
   }
 
@@ -155,7 +155,7 @@ class TitleSources implements Sources {
       }
       if (said !== 'convert') return file
     }
-    this._trouble('source', { reason: 'source_unsupported' })
+    this.trouble('source', { reason: 'source_unsupported' })
     return undefined
   }
 

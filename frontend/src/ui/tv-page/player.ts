@@ -23,14 +23,14 @@ export type Player = {
    * `media_` reason. With a `film`, it plays that and no address. */
   open: (url: string, at: number, film?: Film) => Promise<string | undefined>
   /** False when the browser wants a key of the TV before any sound. */
-  play: () => Promise<boolean>
+  play: () => Promise<boolean | 'media_error'>
   pause: () => void
   seek: (position: number) => void
-  height?: () => number
+  height: () => number
   now: () => Playing
   /** None takes the ones on away. */
-  subtitles: (url?: string, applied?: (ok: boolean) => void) => void
-  delaySubtitles?: (ms: number) => void
+  subtitles: (url: string | undefined, applied: (ok: boolean) => void) => void
+  delaySubtitles: (ms: number) => void
   /** Whoever plays now hears it. */
   heard: (event: PlayerEvent) => void
   close: () => void
@@ -54,6 +54,7 @@ export class VideoPlayer implements Player {
   private _stall: ReturnType<typeof setTimeout> | undefined
   private _track: HTMLTrackElement | undefined
   private _pending: HTMLTrackElement | undefined
+  private _paused = false
   private _film: Film | undefined
   heard: Player['heard'] = () => undefined
 
@@ -141,18 +142,19 @@ export class VideoPlayer implements Player {
       video.load()
     })
   }
-  async play() {
+  async play(): ReturnType<Player['play']> {
+    this._paused = false
     try {
       await this._video.play()
       return true
     } catch (error) {
-      // Any other end of it comes as an `error`, or a pause came first.
       const { name } = error as Error
-      if (name !== 'AbortError') console.warn('TV page: play', name)
-      return name !== 'NotAllowedError'
+      if (name === 'AbortError' && this._paused) return true
+      return name === 'NotAllowedError' ? false : 'media_error'
     }
   }
   pause() {
+    this._paused = true
     this._video.pause()
   }
   seek(position: number) {
@@ -173,11 +175,11 @@ export class VideoPlayer implements Player {
   delaySubtitles(delay: number) {
     applyDelay(this._video.textTracks, delay)
   }
-  subtitles(url?: string, applied?: (ok: boolean) => void) {
+  subtitles(url: string | undefined, applied: (ok: boolean) => void) {
     this._pending?.remove()
     if (url === undefined) {
       this._quiet()
-      return applied?.(true)
+      return applied(true)
     }
     const element = document.createElement('track')
     this._pending = element
@@ -185,10 +187,9 @@ export class VideoPlayer implements Player {
     element.src = url
     element.onerror = () => {
       if (this._pending !== element) return
-      console.warn('TV page: subtitle load failed')
       element.remove()
       this._pending = undefined
-      applied?.(false)
+      applied(false)
     }
     element.onload = () => {
       if (this._pending !== element) return
@@ -200,7 +201,7 @@ export class VideoPlayer implements Player {
       }
       element.track.oncuechange = draw
       draw()
-      applied?.(true)
+      applied(true)
     }
     this._video.append(element)
     // The page draws them, to follow the profile's look.

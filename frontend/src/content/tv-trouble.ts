@@ -5,6 +5,7 @@
 export const TV_TROUBLES = [
   /** The selected source could not be resolved or opened. */
   'source',
+  'subtitle',
   /** A file played and then failed. */
   'file_stopped',
   /** The debrid gave no converted version. */

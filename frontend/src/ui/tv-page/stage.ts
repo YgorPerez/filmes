@@ -167,6 +167,7 @@ export class Stage implements Taker {
         this._report()
       },
       advanced: (next) => receiver.advanced(next),
+      invalidateChoices: receiver.invalidateChoices,
       over: (why?: NoSource) => {
         if (this._session === session)
           void this._end(why && this._whyNot(why, episode))
