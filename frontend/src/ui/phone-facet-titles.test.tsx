@@ -8,6 +8,24 @@ import type {
   FacetTitles,
 } from '../../../packages/finder/facet-titles'
 
+type Asked = {
+  body: Record<string, unknown>
+  answer: PromiseWithResolvers<unknown>
+}
+const asked = vi.hoisted((): Asked[] => [])
+
+vi.mock('../../../packages/finder/app-device', () => {
+  const request = (_: string, body: Record<string, unknown>) => {
+    const answer = Promise.withResolvers<unknown>()
+    asked.push({ body, answer })
+    return answer.promise
+  }
+  return { request, pages: { request, listen: () => () => undefined } }
+})
+/** The app's own, which the site does not install. */
+const ROUTER = '../../../packages/finder/node_modules/expo-router'
+vi.doMock(ROUTER, () => ({ useIsFocused: () => true }))
+
 /** By a variable: Expo's own types, which the hook's module brings, would
  * change `process.env` for the whole site. */
 const HOOK = '../../../packages/finder/use-facet-titles.ts'
@@ -28,24 +46,6 @@ const { useFacetTitles } = await vi.importActual<{
     retry: () => void
   }
 }>(HOOK)
-
-type Asked = {
-  body: Record<string, unknown>
-  answer: PromiseWithResolvers<unknown>
-}
-const asked = vi.hoisted((): Asked[] => [])
-
-vi.mock('../../../packages/finder/app-device', () => {
-  const request = (_: string, body: Record<string, unknown>) => {
-    const answer = Promise.withResolvers<unknown>()
-    asked.push({ body, answer })
-    return answer.promise
-  }
-  return { request, pages: { request, listen: () => () => undefined } }
-})
-vi.mock('../../../packages/finder/node_modules/expo-router', () => ({
-  useIsFocused: () => true,
-}))
 
 beforeEach(() => void (asked.length = 0))
 afterEach(cleanup)
