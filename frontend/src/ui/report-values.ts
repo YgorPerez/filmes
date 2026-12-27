@@ -1,4 +1,5 @@
 import type { FailureReport } from '@filmes/engine'
+import { resolutionLabel } from '@filmes/finder/source-details'
 import type { ReactNode } from 'react'
 
 // The names and values `report-facts.tsx` draws, from a Relatório de falha.
@@ -27,14 +28,41 @@ export const clock = (seconds: number) =>
     .map((part) => String(Math.floor(part)).padStart(2, '0'))
     .join(':')
 
-/** "4,2 s": how long a slow screen took (#3167). */
+/** "4,2 s", from milliseconds. */
+const secondsText = (ms: number) =>
+  `${(ms / 1000).toLocaleString('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })} s`
+
+/** How long a slow screen took (#3167). */
 export const tookText = ({ took }: Pick<FailureReport, 'took'>) =>
-  took === undefined
-    ? undefined
-    : `${(took / 1000).toLocaleString('pt-BR', {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      })} s`
+  took === undefined ? undefined : secondsText(took)
+
+/** How much the film stopped, or its picture did not follow it (#4057). */
+const stutterFacts = ({
+  stutter: { times, total, longest, played, shown, dropped } = {},
+}: FailureReport): readonly Fact[] => [
+  ['Travou', times && `${times} ${times === 1 ? 'vez' : 'vezes'}`],
+  ['Tempo travado', total && secondsText(total)],
+  ['A mais longa', longest && secondsText(longest)],
+  ['Tempo tocado', played && clock(played / 1000)],
+  ['Quadros mostrados', shown],
+  ['Quadros perdidos', dropped],
+]
+
+const heightText = (height?: number) =>
+  height === 0 ? 'nenhuma' : height && resolutionLabel(height)
+
+/** What she asked for, and what there was (#4057). */
+const missedFacts = ({
+  missed: { resolution, listed, inLanguage, heard } = {},
+}: FailureReport): readonly Fact[] => [
+  ['Qualidade pedida', heightText(resolution)],
+  ['Maior encontrada', heightText(listed)],
+  ['Maior no idioma pedido', heightText(inLanguage)],
+  ['Áudio que tocou', heard],
+]
 
 /** What was being done, and why it failed. */
 export const whatFacts = (report: FailureReport): readonly Fact[] => [
@@ -51,6 +79,8 @@ export const whatFacts = (report: FailureReport): readonly Fact[] => [
   ],
   ['Áudio', report.audio],
   ['Legenda', report.subtitle === 'off' ? 'desligada' : report.subtitle],
+  ...stutterFacts(report),
+  ...missedFacts(report),
 ]
 
 /** The version and the browser or device. */
