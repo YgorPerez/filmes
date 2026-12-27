@@ -1,0 +1,565 @@
+import type { TvFrame, TvReply } from '@filmes/finder/live'
+import { receiver } from '@filmes/finder/receiver'
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { tvKey } from './keys'
+import type { Player } from './player'
+import type { Answer, Casa, Profile, Unlocked } from './site'
+import { Stage } from './stage'
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+const tastes = {
+  preferredAudioLanguage: 'original',
+  fallbackAudioLanguage: 'en',
+  subtitleLanguage: 'pt-BR',
+  subtitleFallbacks: ['en'],
+  autoplay: true,
+  autoSkip: false,
+  maxResolution: 0,
+  subtitlesOnlyWhenAudioDiffers: true,
+  subtitleSize: 'medium',
+  subtitleStyle: 'white',
+  subtitleAutosync: false,
+  subtitleEdge: 'outline',
+  subtitleBackground: 0,
+  subtitleFont: 'sans',
+  subtitlePosition: 'bottom',
+}
+const profile = (person: string, more: Partial<Profile> = {}): Profile => ({
+  person,
+  name: person[0]!.toUpperCase() + person.slice(1),
+  playbackProfile: tastes,
+  ...more,
+})
+
+type Body = Record<string, unknown>
+const ok = (body: unknown): Answer => ({ status: 200, body })
+
+/** A TV with a player that opens what `opens` says, and a site that answers
+ * as the server does. */
+function tv(
+  given: {
+    casa?: Partial<Casa>
+    tastes?: Partial<typeof tastes>
+    site?: Record<string, (body: Body) => Answer | Promise<Answer>>
+    opens?: (url: string) => string | undefined
+    sound?: () => boolean
+    unlock?: (pin: string) => Unlocked
+  } = {},
+) {
+  const casa: Casa = {
+    household: 'casa-do-bruno',
+    name: 'Casa do Bruno',
+    playback: true,
+    profiles: [
+      profile('bruno', { playbackProfile: { ...tastes, ...given.tastes } }),
+      profile('ana', { locked: true }),
+      profile('caio'),
+    ],
+    ...given.casa,
+  }
+  const said: TvFrame[] = []
+  const asked: [string, Body][] = []
+  const video = {
+    url: '',
+    playing: false,
+    position: 0,
+    duration: 0,
+    subtitles: '',
+  }
+  const player: Player = {
+    heard: () => undefined,
+    async open(url, at) {
+      const reason = given.opens?.(url)
+      Object.assign(video, {
+        url,
+        playing: false,
+        position: at,
+        duration: 1_000_000,
+        subtitles: '',
+      })
+      return reason
+    },
+    async play() {
+      video.playing = given.sound?.() ?? true
+      return video.playing
+    },
+    pause: () => void (video.playing = false),
+    seek: (to) => void (video.position = to),
+    now: () => ({
+      playing: video.playing,
+      position: video.position,
+      duration: video.duration,
+      buffering: false,
+    }),
+    subtitles: (url) => void (video.subtitles = url),
+    close: () => Object.assign(video, { url: '', playing: false, position: 0 }),
+  }
+  let revision = 1
+  const answers: Record<string, (body: Body) => Answer | Promise<Answer>> = {
+    posicao: ({ position }) =>
+      ok({
+        position: position ?? 120_000,
+        revisions: [position === undefined ? revision : ++revision],
+      }),
+    transmitir: () => ok([{ film: 'tt1', title: 'Filme' }]),
+    resolver: ({ from }) =>
+      Number(from) < 3
+        ? ok({ url: `file-${Number(from) + 1}`, next: Number(from) + 1 })
+        : { status: 404, body: { error: 'no_source' } },
+    legendas: () => ok({ subtitles: [] }),
+    assistida: () => ok({}),
+    desfecho: () => ({ status: 204, body: null }),
+    ...given.site,
+  }
+  const machine = receiver(casa.household)
+  const lock = vi.fn<() => Promise<Answer>>(async () => ok({}))
+  const on = new Stage({
+    receiver: machine,
+    say: (frames) => void said.push(...frames),
+    site: {
+      casa: async () => casa,
+      unlock: async (_, pin) => (given.unlock ?? (() => 'opened'))(pin),
+      lock,
+      asking: async (action, body) => {
+        asked.push([action, body as Body])
+        return answers[action]!(body as Body)
+      },
+    },
+    player,
+    capabilities: async () => ({ video: ['H.264'] }),
+    changed: () => undefined,
+  })
+  const settle = () => vi.advanceTimersByTimeAsync(0)
+  async function hears(frame: TvReply) {
+    const step = machine.receive(frame)
+    said.push(...step.say)
+    if (step.act) on.act(step.act)
+    await settle()
+  }
+  const opened = () =>
+    hears({
+      type: 'opened',
+      id: 'tv',
+      remotes: ['bb', 'cc'].map((id) => ({ id, name: id, connected: true })),
+    })
+  const title = {
+    type: 'title',
+    film: 'tt1',
+    chooser: 'bruno',
+    controller: 'bb',
+  } as const
+  const last = <T extends TvFrame['type']>(type: T) =>
+    said
+      .filter((f): f is Extract<TvFrame, { type: T }> => f.type === type)
+      .at(-1)
+  /** What was asked of one operation. */
+  const of = (action: string) =>
+    asked.filter(([name]) => name === action).map(([, body]) => body)
+  const saves = () => of('posicao').filter((body) => 'position' in body)
+  return {
+    on,
+    video,
+    player,
+    said,
+    hears,
+    opened,
+    title,
+    last,
+    of,
+    saves,
+    lock,
+    settle,
+    answered: () => said.flatMap((f) => (f.type === 'title' ? [f.answer] : [])),
+  }
+}
+async function playing(given?: Parameters<typeof tv>[0], sent: object = {}) {
+  const set = tv(given)
+  await set.opened()
+  await set.hears({ ...set.title, ...sent })
+  return set
+}
+const episode = {
+  film: 'tt2',
+  episodeId: 'tt21',
+  season: 1,
+  episode: 1,
+} as const
+const second = { episode: 'tt22', season: 1, number: 2, code: 'T1E2' }
+const series = {
+  resolver: ({ episode: number }: Body) =>
+    ok({
+      url: `episode-${String(number)}`,
+      next: 1,
+      ...(number === 1 && { nextEpisode: second }),
+    }),
+}
+
+test('a title plays as whoever sent it, from where she stopped, with no question', async () => {
+  const { video, answered, last, of, on } = await playing()
+  expect(answered()).toEqual(['opening'])
+  expect(video).toMatchObject({
+    url: 'file-1',
+    playing: true,
+    position: 120_000,
+  })
+  expect(on.shown()).toMatchObject({ view: { at: 'playing', name: 'Filme' } })
+  expect(last('viewing')).toEqual({ type: 'viewing', attendees: ['bruno'] })
+  expect(last('state')).toMatchObject({ film: 'tt1', playing: true })
+  expect(of('resolver')[0]).toMatchObject({
+    attendees: ['bruno'],
+    chooser: 'bruno',
+    browser: true,
+    from: 0,
+    capabilities: { video: ['H.264'] },
+  })
+})
+
+test('Ver na TV starts where the phone stopped, not where the server knows', async () => {
+  const { video } = await playing({}, { position: 700_000 })
+  expect(video.position).toBe(700_000)
+})
+
+test('a locked profile asks for the PIN, typed on the TV with the arrows and OK', async () => {
+  const { on, answered, video, settle, last } = await playing(
+    { unlock: (pin) => (pin === '1205' ? 'opened' : { code: 'pin' }) },
+    { chooser: 'ana' },
+  )
+  expect(answered()).toEqual(['asking'])
+  expect(last('screen')?.field).toMatchObject({ secret: true, numeric: true })
+  // 1, 2, 0 and 5, from the 1.
+  for (const key of [
+    'ok',
+    'right',
+    'ok',
+    'down',
+    'down',
+    'down',
+    'ok',
+  ] as const)
+    on.key(key)
+  expect(on.shown().question).toMatchObject({ pin: true, typed: 3 })
+  for (const key of ['up', 'up', 'ok'] as const) on.key(key)
+  await settle()
+  expect(answered()).toEqual(['asking', 'opening'])
+  expect(video.playing).toBe(true)
+})
+
+test('the phone types the PIN: a wrong one says so, and leaving locks the profile again', async () => {
+  const { on, hears, video, lock, settle } = await playing(
+    { unlock: (pin) => (pin === '0482' ? 'opened' : { code: 'pin' }) },
+    { chooser: 'ana' },
+  )
+  await hears({ type: 'text', value: '1111' })
+  expect(on.shown().question).toMatchObject({
+    typed: 0,
+    trouble: 'Confira o PIN e tente de novo.',
+  })
+  await hears({ type: 'text', value: '0482' })
+  expect(video.playing).toBe(true)
+  expect(lock).not.toHaveBeenCalled()
+  on.key('back')
+  await settle()
+  expect(lock).toHaveBeenCalledOnce()
+})
+
+test('Back at the PIN refuses the title', async () => {
+  const { on, answered } = await playing({}, { chooser: 'ana' })
+  expect(on.key('back')).toBe(true)
+  expect(answered()).toEqual(['asking', 'declined'])
+  expect(on.shown().question).toBeUndefined()
+  // With nothing on, Back is the browser's.
+  expect(on.key('back')).toBe(false)
+})
+
+test("another profile's title waits for a yes on the TV, and then takes the place of the first", async () => {
+  const { on, hears, last, video, settle, saves } = await playing()
+  const { generation, sample } = last('state')!
+  video.position = 300_000
+  await hears({
+    type: 'replace',
+    film: 'tt3',
+    chooser: 'caio',
+    controller: 'cc',
+    position: 5000,
+    generation,
+    sample,
+  })
+  expect(on.shown()).toMatchObject({
+    question: { name: 'Caio', pin: false, replaces: true },
+    buttons: [{ label: 'Assistir' }, { label: 'Agora não' }],
+  })
+  expect(video.playing).toBe(true)
+  on.key('ok')
+  await settle()
+  expect(saves()).toMatchObject([{ film: 'tt1', position: 300_000 }])
+  expect(video).toMatchObject({ playing: true, position: 5000 })
+  expect(last('viewing')?.attendees).toEqual(['caio'])
+})
+
+test('a title whose place cannot be saved stays on', async () => {
+  let up = true
+  const { hears, last, video, answered } = await playing({
+    site: {
+      posicao: () => (up ? ok({ position: 0, revisions: [1] }) : null),
+    },
+  })
+  up = false
+  video.position = 300_000
+  const { generation, sample } = last('state')!
+  await hears({
+    type: 'replace',
+    film: 'tt3',
+    chooser: 'bruno',
+    controller: 'bb',
+    position: 0,
+    generation,
+    sample,
+  })
+  expect(answered()).toEqual(['opening', 'declined'])
+  expect(video).toMatchObject({ url: 'file-1', playing: true })
+})
+
+test('the place is saved on pause, after a jump and on leaving, each over the revisions of the last', async () => {
+  const { on, video, saves, settle } = await playing()
+  video.position = 200_000
+  on.key('ok')
+  await settle()
+  expect(video.playing).toBe(false)
+  on.key('right')
+  on.key('right')
+  await vi.advanceTimersByTimeAsync(2000)
+  on.key('back')
+  await settle()
+  // Nothing moved after the jump, so leaving had nothing new to say.
+  expect(saves()).toMatchObject([
+    { position: 200_000, revisions: [1], duration: 1_000_000 },
+    { position: 220_000, revisions: [2] },
+  ])
+  expect(video.url).toBe('')
+})
+
+test('a place that another device took is not written over', async () => {
+  const { on, video, saves, settle } = await playing({
+    site: {
+      posicao: ({ position }) =>
+        position === undefined
+          ? ok({ position: 0, revisions: [1] })
+          : { status: 400, body: {} },
+    },
+  })
+  video.position = 200_000
+  on.key('pause')
+  await settle()
+  video.position = 210_000
+  on.key('back')
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(saves()).toHaveLength(1)
+})
+
+test('a place that did not reach the server is tried again after leaving', async () => {
+  let up = false
+  const { on, video, saves } = await playing({
+    site: {
+      posicao: ({ position }) =>
+        position === undefined
+          ? ok({ position: 0, revisions: [1] })
+          : up
+            ? ok({ position, revisions: [2] })
+            : null,
+    },
+  })
+  video.position = 200_000
+  on.key('back')
+  up = true
+  await vi.advanceTimersByTimeAsync(90_000)
+  expect(saves()).toMatchObject([
+    { position: 200_000, revisions: [1] },
+    { position: 200_000, revisions: [1] },
+  ])
+})
+
+test('it saves by itself now and then: a TV turned off says nothing', async () => {
+  const { video, saves } = await playing()
+  video.position = 180_000
+  await vi.advanceTimersByTimeAsync(65_000)
+  expect(saves()).toMatchObject([{ position: 180_000 }])
+})
+
+test('a film past 90% is recorded once, and starts over the next time', async () => {
+  const { player, video, of, saves, on, settle, last } = await playing()
+  video.position = 950_000
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(of('assistida')).toEqual([
+    {
+      household: 'casa-do-bruno',
+      attendees: ['bruno'],
+      film: 'tt1',
+      viewers: [{ person: 'bruno' }],
+    },
+  ])
+  video.position = 1_000_000
+  player.heard('ended')
+  await settle()
+  expect(of('assistida')).toHaveLength(1)
+  expect(saves().at(-1)).toMatchObject({ position: 0 })
+  expect(last('viewing')?.attendees).toEqual([])
+  expect(on.shown().view).toBeUndefined()
+})
+
+test('an episode that ends is completed and the next one comes, counted down', async () => {
+  const { player, on, video, saves, of, last } = await playing(
+    { site: series },
+    episode,
+  )
+  player.heard('ended')
+  expect(on.shown().view).toMatchObject({ at: 'next', seconds: 10 })
+  expect(last('state')).toMatchObject({ countdown: true, hasNext: true })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(saves()[0]).toMatchObject({
+    episodeId: 'tt21',
+    position: 0,
+    completed: true,
+  })
+  expect(of('assistida')).toEqual([])
+  expect(video).toMatchObject({ url: 'episode-2', playing: true })
+  expect(last('state')).toMatchObject({ episodeId: 'tt22', episode: 2 })
+})
+
+test('the count is stopped from the phone, and a profile without it waits for OK', async () => {
+  const counted = await playing({ site: series }, episode)
+  counted.player.heard('ended')
+  const { generation, sample } = counted.last('state')!
+  await counted.hears({ type: 'cancel', generation, sample })
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(counted.video.url).toBe('episode-1')
+
+  const manual = await playing(
+    { site: series, tastes: { autoplay: false } },
+    episode,
+  )
+  manual.player.heard('ended')
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(manual.on.shown().view).toMatchObject({ at: 'next' })
+  manual.on.key('ok')
+  await manual.settle()
+  expect(manual.video.url).toBe('episode-2')
+})
+
+test('a file that does not open gives way to the next one', async () => {
+  const { video, of } = await playing({
+    opens: (url) => (url === 'file-3' ? undefined : 'media_error'),
+  })
+  expect(video).toMatchObject({ url: 'file-3', playing: true })
+  expect(of('resolver').map(({ from }) => from)).toEqual([0, 1, 2])
+  expect(of('desfecho').map(({ played }) => played)).toEqual([
+    false,
+    false,
+    true,
+  ])
+})
+
+test('a file that stops goes on in the next one, from the same place', async () => {
+  const { player, video, settle, saves } = await playing()
+  video.position = 400_000
+  player.heard({ failed: 'media_stalled' })
+  await settle()
+  expect(video).toMatchObject({ url: 'file-2', position: 400_000 })
+  expect(saves()).toMatchObject([{ position: 400_000 }])
+})
+
+test('when none opens the screen says so, and the TV is free for another title', async () => {
+  const { on, last, hears, title, answered } = await playing({
+    opens: () => 'media_error',
+  })
+  expect(on.shown()).toMatchObject({
+    failure:
+      'Tentamos 3 fontes deste título e nenhuma abriu nesta TV. Tente no celular ou no computador.',
+    buttons: [{ label: 'Voltar' }],
+  })
+  expect(last('viewing')?.attendees).toEqual([])
+  await hears(title)
+  expect(answered()).toEqual(['opening', 'opening'])
+})
+
+test('a Casa without debrid is told to ask for the Chave do Finder on the phone', async () => {
+  const refused = (body: object) => ({
+    site: { resolver: () => ({ status: 422, body }) },
+  })
+  const without = await playing(refused({ error: 'torrent_only' }))
+  expect(without.on.shown().failure).toMatch(
+    /precisa de um serviço de debrid.*No celular.*“Pedir a Chave do Finder”/,
+  )
+  const itsOwn = await playing(
+    refused({ error: 'torrent_only', debrid: 'invalid_key' }),
+  )
+  expect(itsOwn.on.shown().failure).toContain('foi recusada')
+})
+
+test('who has terms to accept is sent to the phone, and the title is refused', async () => {
+  const { on, answered, of } = await playing({
+    casa: { playbackTerms: { pending: ['bruno'] } },
+  })
+  expect(answered()).toEqual(['declined'])
+  expect(on.shown().failure).toContain('Termos de reprodução')
+  expect(of('resolver')).toEqual([])
+})
+
+test('a TV that refuses the sound waits for OK', async () => {
+  let pressed = false
+  const { on, video, settle, last } = await playing({ sound: () => pressed })
+  expect(on.shown()).toMatchObject({
+    view: { at: 'sound' },
+    buttons: [{ label: 'Começar' }],
+  })
+  expect(last('state')).toMatchObject({ playing: false })
+  pressed = true
+  on.key('ok')
+  await settle()
+  expect(video.playing).toBe(true)
+  expect(on.shown().view?.at).toBe('playing')
+})
+
+test('the subtitle follows the profile: none for a film heard in its language', async () => {
+  const subtitles = [
+    { id: 'a', url: '/api/legendas/en.vtt', language: 'en', match: 'hash' },
+    { id: 'b', url: '/api/legendas/pt.vtt', language: 'pt-BR', match: 'imdb' },
+  ]
+  const heard = (audio: string[]) => ({
+    site: {
+      legendas: () => ok({ subtitles }),
+      resolver: () => ok({ url: 'file', next: 1, audio }),
+    },
+  })
+  const foreign = await playing(heard(['en']))
+  expect(foreign.video.subtitles).toBe('/api/legendas/pt.vtt')
+  const dubbed = await playing(heard(['pt-BR']))
+  expect(dubbed.video.subtitles).toBe('')
+})
+
+test('what the phone gives up closes, and what it only leaves goes on', async () => {
+  const { hears, video } = await playing()
+  await hears({
+    type: 'remotes',
+    remotes: [{ id: 'bb', name: 'bb', connected: false }],
+  })
+  expect(video.playing).toBe(true)
+  await hears({ type: 'left', controller: 'bb' })
+  expect(video.url).toBe('')
+})
+
+test.each([
+  ['Tizen', { ok: 13, left: 37, back: 10009, play: 415, playpause: 10252 }],
+  ['webOS', { ok: 13, right: 39, back: 461, pause: 19, forward: 417 }],
+  ['Silk', { ok: 13, up: 38, back: 27, playpause: 179, rewind: 227 }],
+])('the keys of %s', (_, keys) => {
+  for (const [meant, keyCode] of Object.entries(keys))
+    expect(tvKey({ key: 'Unidentified', keyCode })).toBe(meant)
+})

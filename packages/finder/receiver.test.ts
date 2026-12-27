@@ -172,10 +172,11 @@ void test('no to the question, or a profile that may not play, tells the phone',
 })
 
 void test('a phone that gives up, or leaves, takes its question with it', () => {
-  for (const gone of [
+  const ways: TvReply[] = [
     { type: 'left', controller: 'aabb' },
     { type: 'remotes', remotes: [{ ...phone, connected: false }] },
-  ] as const) {
+  ]
+  for (const gone of ways) {
     const it = opened()
     it.receive({ type: 'remotes', remotes: [phone] })
     it.receive(sent(film))

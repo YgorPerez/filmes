@@ -18,6 +18,7 @@ import { serveWebTv } from './web-tv'
 const LG = 'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/68.0.3440.106 Safari/537'
 const MARK = { 'x-finder-device': 'web-tv' }
 const COOKIE = 'local-tv'
+const PIN = '0482'
 type Site = Awaited<ReturnType<typeof site>>
 type Browser = ReturnType<Site['browser']>
 
@@ -152,6 +153,8 @@ test('the cookie counts for nothing on a request not marked as the page', async 
       ['sair', 'POST'],
       ['posicao', 'POST'],
       ['resolver', 'POST'],
+      ['desbloquear', 'POST'],
+      ['legendas', 'POST'],
       ['nome', 'POST'],
     ] as const) {
       const reply = await ask(
@@ -194,6 +197,55 @@ test('the page asks only what it needs: the rest of the TV API is closed to its 
   expect((await ask(tv, 'perfis', MARK, {}, 'GET')).status).toBe(403)
 })
 
+test('a PIN opens the profile to the page, and its script never sees the proof', async () => {
+  const { browser, ask, pair, page, pin } = await living(useFixture())
+  const tv = browser()
+  await pair(tv)
+  await pin('vera', PIN)
+  const film = {
+    household: CASA,
+    film: 'tt9000403',
+    attendees: ['vera'],
+    chooser: 'vera',
+  }
+  const place = async () => (await ask(tv, 'posicao', MARK, film)).status
+  const unlock = (value: string) =>
+    ask(tv, 'desbloquear', MARK, { person: 'vera', pin: value })
+  expect(await place()).toBe(403)
+  const wrong = await unlock('9999')
+  expect(wrong.status).toBe(403)
+  expect(wrong.headers.getSetCookie()).toEqual([])
+
+  const opened = await unlock(PIN)
+  expect(await opened.text()).toBe('{"confirmed":true}')
+  expect(opened.headers.getSetCookie()).toEqual([
+    expect.stringMatching(
+      /^local-tv-pin=[\w-]{56}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=21600$/,
+    ),
+  ])
+  expect(await place()).toBe(200)
+  // It opens nothing to a request that is not the page's.
+  const site = { 'x-finder-device': '' }
+  expect((await ask(tv, 'posicao', site, film)).status).toBe(401)
+  // And each title still asks for it.
+  const { profiles } = (await (await ask(tv, 'perfis')).json()) as {
+    profiles: { person: string; locked?: boolean }[]
+  }
+  expect(profiles.find(({ person }) => person === 'vera')?.locked).toBe(true)
+
+  // The player closed.
+  expect((await ask(tv, 'trancar')).status).toBe(200)
+  expect(tv.jar.has('local-tv-pin')).toBe(false)
+  expect(await place()).toBe(403)
+
+  // The page opened again, by anyone.
+  await unlock(PIN)
+  expect(await place()).toBe(200)
+  tv.keep(page(tv, '/tv')!)
+  expect(await place()).toBe(403)
+  expect((await ask(tv, 'perfis')).status).toBe(200)
+})
+
 test('the site signed in on the same browser is as if the cookie were not there', async () => {
   const { vera, ask, pair, page, owners } = await living(useFixture())
   const film = { household: CASA, film: 'tt9000403', person: 'vera' }
@@ -220,7 +272,7 @@ test('the site signed in on the same browser is as if the cookie were not there'
       await vera.inUse(),
       (await vera.asks(owners.currentOwner))?.person,
       // The approval page, and not the TV's.
-      await page(vera, '/tv'),
+      page(vera, '/tv'),
     ]
   }
   const without = await answers()
@@ -336,6 +388,8 @@ test('/tv is the page of the TV only for who is signed out and brings no code', 
   expect(policy).toContain("default-src 'none'")
   expect(policy).toContain("script-src 'self'")
   expect(policy).toContain("connect-src 'self' ws://localhost:3000")
+  // The film comes from the Casa's debrid, whose addresses vary.
+  expect(policy).toMatch(/media-src 'self' blob: [^;]*https:;/)
   expect(policy).toContain("frame-ancestors 'none'")
   expect(policy).not.toContain('unsafe')
   const html = await reply.text()

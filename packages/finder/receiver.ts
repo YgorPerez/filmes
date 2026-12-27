@@ -194,6 +194,8 @@ export function receiver(household: string, now: () => number = Date.now) {
 
   return {
     state: () => state,
+    /** Whose PIN the question asks for. */
+    asks: () => offer?.person,
     /** The first word of each connection. */
     hello: (): TvFrame => ({ type: 'open', household, accepts: ACCEPTS }),
     /** What to say back, and to do. */

@@ -18,8 +18,7 @@ export type Code = {
   expiresIn: number
   interval: number
 }
-/** Whoever a title plays as. `playbackProfile` is missing while locked in an
- * older answer. */
+/** Whoever a title plays as. */
 export type Profile = {
   person: string
   name: string
@@ -29,6 +28,9 @@ export type Profile = {
 export type Casa = {
   household: string
   name: string
+  /** Whether the Casa may play at all, and who has terms to accept. */
+  playback: boolean
+  playbackTerms?: { pending: string[] }
   profiles: Profile[]
 }
 export type Answer = { status: number; body: unknown } | null
@@ -45,6 +47,27 @@ export type Asking = (
 ) => Promise<Answer>
 
 type Options = { body?: object; bearer?: string; wait?: number }
+
+/** `wait`: its message is the seconds until another PIN is taken. */
+export type Unlocked =
+  | 'opened'
+  | { code: 'pin' }
+  | { code: 'wait'; message: string }
+  | null
+function unlocked(answer: Answer): Unlocked {
+  switch (answer?.status) {
+    case 200:
+      return 'opened'
+    case 403:
+      return { code: 'pin' }
+    case 429: {
+      const { wait = 60 } = answer.body as { wait?: number }
+      return { code: 'wait', message: String(wait) }
+    }
+    default:
+      return null
+  }
+}
 
 export function tvSite(request: typeof fetch = (...asked) => fetch(...asked)) {
   /** The answer, or null when none came. */
@@ -109,18 +132,11 @@ export function tvSite(request: typeof fetch = (...asked) => fetch(...asked)) {
       if (answer?.status === 200) return 'confirmed'
       return answer?.status === 410 ? 'expired' : 'waiting'
     },
-    /** Whether the PIN opened the profile, or the seconds until another is
-     * taken; null when the site could not say. */
-    async unlock(
-      person: string,
-      pin: string,
-    ): Promise<'opened' | 'wrong' | { wait: number } | null> {
+    /** Whether the PIN opened the profile, or why not, as `pinRefusal` takes
+     * it. */
+    async unlock(person: string, pin: string) {
       const answer = await ask('desbloquear', { body: { person, pin } })
-      if (answer?.status === 200) return 'opened'
-      if (answer?.status === 400) return 'wrong'
-      if (answer?.status !== 429) return null
-      const { wait } = answer.body as { wait?: number }
-      return { wait: wait ?? 60 }
+      return unlocked(answer)
     },
     /** What the PIN opened is closed with the player. */
     lock: () => ask('trancar'),

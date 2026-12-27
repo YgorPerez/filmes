@@ -1,5 +1,5 @@
 import type { LIVE_CLOSE, TvFrame, TvReply } from '@filmes/finder/live'
-import type { Receiver } from '@filmes/finder/receiver'
+import type { Action, Receiver } from '@filmes/finder/receiver'
 
 // The live connection of the page of a TV's browser (#4024): it comes back
 // after a drop, and ends only when the TV left the Casa or another tab has it.
@@ -8,6 +8,7 @@ import type { Receiver } from '@filmes/finder/receiver'
 // The numbers alone: the file they live in brings the player's words along.
 const REVOKED: (typeof LIVE_CLOSE)['revoked'] = 1008
 const TAKEN: (typeof LIVE_CLOSE)['taken'] = 4002
+const OPEN: (typeof WebSocket)['OPEN'] = 1
 const FIRST_WAIT = 3000
 const LAST_WAIT = 60_000
 /** Under the shortest wait of what is between the two for an idle socket. */
@@ -21,18 +22,23 @@ type Link = {
   stillIn: () => Promise<boolean>
   /** The receiver's state may be another. */
   changed: () => void
+  /** What the receiver heard is to be done. */
+  act: (action: Action) => void
 }
 
 /** Follows the connection for as long as there is one to follow. */
-export const liveLink = ({ connect, receiver, stillIn, changed }: Link) =>
-  new Promise<'out' | 'taken'>((end) => {
-    let socket: WebSocket | undefined
+export function liveLink({ connect, receiver, stillIn, changed, act }: Link) {
+  let socket: WebSocket | undefined
+  /** With nobody to hear it, it is not said: the next connection starts from
+   * what is so then. */
+  function say(frames: TvFrame[]) {
+    if (socket?.readyState !== OPEN) return
+    for (const frame of frames) socket.send(JSON.stringify(frame))
+  }
+  const ended = new Promise<'out' | 'taken'>((end) => {
     let beat: ReturnType<typeof setInterval> | undefined
     let wait = FIRST_WAIT
 
-    function say(frames: TvFrame[]) {
-      for (const frame of frames) socket?.send(JSON.stringify(frame))
-    }
     function open() {
       const next = connect()
       socket = next
@@ -44,8 +50,10 @@ export const liveLink = ({ connect, receiver, stillIn, changed }: Link) =>
         if (socket !== next) return
         const frame = JSON.parse(String(data)) as TvReply
         if (frame.type === 'opened') wait = FIRST_WAIT
-        say(receiver.receive(frame))
+        const step = receiver.receive(frame)
+        say(step.say)
         changed()
+        if (step.act) act(step.act)
       }
       next.onclose = ({ code }) => {
         if (socket === next) void closed(code)
@@ -69,3 +77,5 @@ export const liveLink = ({ connect, receiver, stillIn, changed }: Link) =>
     }
     open()
   })
+  return { ended, say }
+}

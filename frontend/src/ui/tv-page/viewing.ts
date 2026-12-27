@@ -1,0 +1,428 @@
+import type { TvTitle } from '@filmes/finder/live'
+import type { PlayerReport } from '@filmes/finder/receiver'
+import { chooseSubtitle, type ExternalSubtitle } from '@filmes/finder/subtitles'
+import type { TvKey } from './keys'
+import { Place } from './place'
+import type { Player, PlayerEvent } from './player'
+import type { Asking, Profile } from './site'
+import {
+  type Episode,
+  fileSources,
+  type Found,
+  type NoSource,
+  type Sources,
+} from './sources'
+
+// One title sent to the page of a TV (#4025), from its place to its end: it
+// goes through the files until one opens, keeps the place, and offers the
+// next episode. What is on the screen is `view`, and the page draws it.
+
+type Now =
+  /** `tried`: the files that did not open. */
+  | { at: 'loading'; tried: number }
+  /** The browser waits for a key of the TV to start. */
+  | { at: 'sound' }
+  | { at: 'playing' }
+  /** `seconds` until it goes by itself. */
+  | { at: 'next'; episode: Episode; seconds?: number }
+export type View = { name?: string } & Now
+
+type Given = {
+  ask: Asking
+  household: string
+  profile: Profile
+  title: TvTitle
+  player: Player
+  /** What this TV opens. */
+  capabilities: () => Promise<object>
+  sources?: (ask: Asking, body: { audio: string }) => Sources
+  /** The view or the player is another. */
+  changed: () => void
+  /** The next episode took the place of this one. */
+  advanced: (title: TvTitle) => void
+  /** It is over by itself; `why` when nothing played. */
+  over: (why?: NoSource) => void
+}
+
+const COUNTDOWN = 10
+const STEP_MS = 10_000
+/** A TV is turned off at the wall, which says nothing to the page. */
+const SAVES_MS = 60_000
+/** How long after a jump the place is where she wants it. */
+const SETTLES_MS = 1500
+const AGAIN_MS = [0, 2000, 5000]
+const LAST_AGAIN_MS = [5000, 15_000, 60_000]
+
+const CONTEXT = { device: 'tv', network: 'unknown' }
+const wait = (ms: number) =>
+  new Promise<void>((done) => {
+    setTimeout(done, ms)
+  })
+/** `crypto.randomUUID` came after these browsers. */
+const playId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+
+type Told = {
+  film: string
+  title: string
+  item?: { episode: string; code?: string; title?: string }
+}
+const nameOf = ({ title, item }: Told) =>
+  [title, item?.code, item?.title].filter(Boolean).join(' · ')
+
+/** The refusals that say more than that the place did not come. */
+const PLACE_ERRORS = ['age_rating', 'locked', 'playback_terms', 'playback_off']
+function placeRefusal(status: number, error = '') {
+  if (PLACE_ERRORS.includes(error)) return error
+  return status === 401 ? 'unauthorized' : 'place'
+}
+/** No answer, or a server that may answer later. */
+const mayPass = (status: number) =>
+  status === 0 || status === 429 || status >= 500
+
+export class Viewing {
+  readonly #given: Given
+  readonly #who: { household: string; attendees: string[] }
+  #title: TvTitle
+  #view: View = { at: 'loading', tried: 0 }
+  #place: Place | undefined
+  #files: Sources | undefined
+  #found: Found | undefined
+  #ended = false
+  #closed = false
+  /** Past the end already saved, so that it is not said each time. */
+  #crossed = false
+  /** Changes with each title and each file, so that what comes late is
+   * dropped. */
+  #turn = 0
+  #savedAt = Date.now()
+  #settling: ReturnType<typeof setTimeout> | undefined
+  #countdown: ReturnType<typeof setInterval> | undefined
+  #clock: ReturnType<typeof setInterval> | undefined
+
+  constructor(given: Given) {
+    this.#given = given
+    this.#title = given.title
+    const { household, profile } = given
+    this.#who = { household, attendees: [profile.person] }
+  }
+
+  /** Whoever has it hears of it from here on. */
+  start() {
+    this.#given.player.heard = (event) => this.#heard(event)
+    this.#clock = setInterval(() => this.#tick(), 5000)
+    void this.#open()
+  }
+
+  view = () => this.#view
+  now = () => this.#given.player.now()
+
+  #show(next: Now) {
+    this.#view = { name: this.#view.name, ...next }
+    this.#given.changed()
+  }
+  #named() {
+    const { film, season, episode, episodeId } = this.#title
+    return episodeId === undefined ? { film } : { film, season, episode }
+  }
+  #completed() {
+    const { position, duration } = this.now()
+    return this.#ended || (duration > 0 && position > duration * 0.9)
+  }
+
+  /** Whether nothing is left to save. */
+  async save(): Promise<boolean> {
+    this.#savedAt = Date.now()
+    clearTimeout(this.#settling)
+    if (!this.#place) return true
+    // With no file open there is no other place than what waits.
+    if (!this.#found) return this.#place.save()
+    const { position, duration } = this.now()
+    this.#crossed = this.#completed()
+    return this.#place.save({ position, duration, completed: this.#crossed })
+  }
+  #tick() {
+    if (this.#view.at !== 'playing' || !this.now().playing) return
+    const late = Date.now() - this.#savedAt >= SAVES_MS
+    if (late || (!this.#crossed && this.#completed())) void this.save()
+  }
+
+  async #name(mine: number) {
+    const { film, episodeId } = this.#title
+    const answer = await this.#given.ask('transmitir', { ...this.#who, film })
+    if (mine !== this.#turn || answer?.status !== 200) return
+    const told = (answer.body as Told[]).find(
+      ({ item }) => item?.episode === episodeId,
+    )
+    if (told) this.#view = { ...this.#view, name: nameOf(told) }
+    this.#given.changed()
+  }
+  async #subtitles({ audio, release }: Found, mine: number) {
+    const tastes = this.#given.profile.playbackProfile
+    const { subtitleLanguage, subtitleFallbacks } = tastes
+    const answer = await this.#given.ask('legendas', {
+      ...this.#who,
+      ...this.#named(),
+      language: subtitleLanguage,
+      subtitleFallbacks,
+      autosync: tastes.subtitleAutosync,
+      release,
+    })
+    if (mine !== this.#turn) return
+    if (answer?.status !== 200)
+      return console.warn('TV page: subtitles', answer?.status ?? 'no answer')
+    const listed = (answer.body as { subtitles: ExternalSubtitle[] }).subtitles
+    const at = chooseSubtitle(
+      listed.map(({ language, match }) => ({ language, origin: match })),
+      {
+        audio,
+        subtitleLanguage,
+        subtitleFallbacks,
+        onlyWhenAudioDiffers: tastes.subtitlesOnlyWhenAudioDiffers,
+      },
+    )
+    if (at !== null) this.#given.player.subtitles(listed[at]!.url)
+  }
+  /** How the file opened, for the server's anonymous counts. */
+  #tell({ provider }: Found, asked: number, reason?: string) {
+    const after = Date.now() - asked
+    void this.#given.ask('desfecho', {
+      provider,
+      route: 'debrid',
+      context: CONTEXT,
+      played: reason === undefined,
+      ...(reason === undefined
+        ? { firstFrame: after }
+        : { reason, failedAfter: after }),
+    })
+  }
+
+  async #open() {
+    const mine = ++this.#turn
+    this.#ended = false
+    this.#crossed = false
+    this.#found = undefined
+    this.#show({ at: 'loading', tried: 0 })
+    void this.#name(mine)
+    const { ask, capabilities, sources = fileSources } = this.#given
+    const { episodeId, position } = this.#title
+    const place = new Place(ask, this.#who, {
+      ...this.#named(),
+      ...(episodeId !== undefined && { episodeId }),
+    })
+    this.#place = place
+    const [read, opens] = await Promise.all([
+      this.#read(place, mine),
+      capabilities(),
+    ])
+    if (mine !== this.#turn) return
+    if (typeof read === 'string')
+      return this.#given.over({ error: read, tried: 0 })
+    this.#files = sources(ask, this.#request(opens))
+    // Where the sender stopped is newer than what was saved.
+    return this.#play(position ?? read)
+  }
+  /** Where it was, asked again when no answer came; or why it did not say. */
+  async #read(place: Place, mine: number): Promise<number | string> {
+    let why = 'place'
+    for (const again of AGAIN_MS) {
+      if (again) await wait(again)
+      if (mine !== this.#turn) break
+      const read = await place.read()
+      if (typeof read === 'number') return read
+      why = placeRefusal(read.status, read.error)
+      if (!mayPass(read.status)) break
+    }
+    return why
+  }
+  #request(capabilities: object) {
+    const { person, playbackProfile: tastes } = this.#given.profile
+    return {
+      ...this.#who,
+      ...this.#named(),
+      chooser: person,
+      browser: true,
+      sources: true,
+      ...(this.#title.episodeId === undefined
+        ? { title: true }
+        : { successor: true }),
+      audio: tastes.preferredAudioLanguage,
+      maxResolution: tastes.maxResolution,
+      pickedQuality: false,
+      play: playId(),
+      context: CONTEXT,
+      capabilities,
+    }
+  }
+  /** The files from the next one on, until one opens at `position`. */
+  async #play(position: number) {
+    const mine = ++this.#turn
+    this.#found = undefined
+    for (let tried = 0; ; tried++) {
+      this.#show({ at: 'loading', tried })
+      const next = await this.#files!.next()
+      if (mine !== this.#turn) return
+      if ('error' in next) return this.#given.over(next)
+      const asked = Date.now()
+      const reason = await this.#given.player.open(next.url, position)
+      if (mine !== this.#turn) return
+      this.#tell(next, asked, reason)
+      if (reason === undefined) {
+        this.#found = next
+        void this.#subtitles(next, mine)
+        return this.#begin()
+      }
+      console.warn('TV page: a file did not open', reason)
+    }
+  }
+  async #begin() {
+    const mine = this.#turn
+    const sounds = await this.#given.player.play()
+    if (mine === this.#turn) this.#show({ at: sounds ? 'playing' : 'sound' })
+  }
+
+  #heard(event: PlayerEvent) {
+    if (this.#closed || !this.#found || this.#view.at === 'loading') return
+    if (event === 'changed') this.#given.changed()
+    else if (event !== 'ended') this.#stopped(event.failed)
+    else if (this.#view.at !== 'next') this.#finish()
+  }
+  /** It played, and then the file failed: the next one goes on from there. */
+  #stopped(reason: string) {
+    console.warn('TV page: the file stopped', reason)
+    const { position } = this.now()
+    void this.save()
+    void this.#play(position)
+  }
+  #next() {
+    const episode = this.#found?.nextEpisode
+    return episode?.season && episode.number ? episode : undefined
+  }
+  #finish() {
+    this.#ended = true
+    const episode = this.#next()
+    if (!episode) return this.#given.over()
+    void this.save()
+    // It jumps no episode by itself.
+    const { autoplay } = this.#given.profile.playbackProfile
+    const counts = autoplay && !episode.missing
+    this.#show({ at: 'next', episode, ...(counts && { seconds: COUNTDOWN }) })
+    if (counts) this.#countdown = setInterval(() => this.#count(), 1000)
+  }
+  #count() {
+    const view = this.#view
+    if (view.at !== 'next' || view.seconds === undefined) this.#stopCount()
+    else if (view.seconds > 1)
+      this.#show({ ...view, seconds: view.seconds - 1 })
+    else this.next()
+  }
+  #stopCount() {
+    clearInterval(this.#countdown)
+    this.#countdown = undefined
+  }
+  async #goOn({ episode, season, number }: Episode) {
+    this.#stopCount()
+    const mine = ++this.#turn
+    this.#given.player.pause()
+    const saved = this.save()
+    this.#show({ at: 'loading', tried: 0 })
+    await saved
+    if (mine !== this.#turn) return
+    this.#title = {
+      film: this.#title.film,
+      episodeId: episode,
+      season: season!,
+      episode: number!,
+    }
+    this.#view = { at: 'loading', tried: 0 }
+    this.#given.advanced(this.#title)
+    return this.#open()
+  }
+
+  play = () => {
+    if (this.#view.at === 'next') this.next()
+    else if (this.#view.at !== 'loading') void this.#begin()
+  }
+  pause = () => {
+    if (this.#view.at !== 'playing') return
+    this.#given.player.pause()
+    void this.save()
+  }
+  next = () => {
+    const episode = this.#next()
+    if (episode) void this.#goOn(episode)
+  }
+  /** Stops the count; the episode is still offered. */
+  cancel = () => {
+    this.#stopCount()
+    if (this.#view.at === 'next')
+      this.#show({ at: 'next', episode: this.#view.episode })
+  }
+  seek(position: number) {
+    if (this.#view.at !== 'playing') return
+    const { duration } = this.now()
+    this.#given.player.seek(
+      Math.max(0, Math.min(position, duration || position)),
+    )
+    clearTimeout(this.#settling)
+    this.#settling = setTimeout(() => void this.save(), SETTLES_MS)
+    this.#given.changed()
+  }
+  #toggle = () => (this.now().playing ? this.pause() : this.play())
+  #back = () => this.seek(this.now().position - STEP_MS)
+  #forth = () => this.seek(this.now().position + STEP_MS)
+  readonly #keys: Partial<Record<TvKey, () => void>> = {
+    ok: this.#toggle,
+    playpause: this.#toggle,
+    play: this.play,
+    pause: this.pause,
+    next: this.next,
+    left: this.#back,
+    rewind: this.#back,
+    right: this.#forth,
+    forward: this.#forth,
+  }
+  /** A key while it plays, of the TV or of the phone. */
+  key(key: TvKey) {
+    this.#keys[key]?.()
+  }
+
+  report(): PlayerReport {
+    const view = this.#view
+    if (view.at === 'loading') return 'loading'
+    return {
+      ...this.now(),
+      hasNext: this.#next() !== undefined,
+      ...(view.at === 'next' && { countdown: view.seconds !== undefined }),
+    }
+  }
+  /** Pauses and says whether the place is kept. */
+  leave() {
+    this.#stopCount()
+    this.#given.player.pause()
+    return this.save()
+  }
+  /** Ends it, and resolves once nothing of it is left to say. */
+  async close() {
+    this.#closed = true
+    this.#turn += 1
+    this.#stopCount()
+    clearInterval(this.#clock)
+    const { player } = this.#given
+    player.pause()
+    // Read before the file is taken out.
+    const last = { ...this.now(), completed: this.#completed() }
+    const ends = this.#found !== undefined && last.completed
+    const kept = this.save()
+    player.heard = () => undefined
+    player.close()
+    this.#found = undefined
+    if (await kept) return
+    for (const again of LAST_AGAIN_MS) {
+      await wait(again)
+      if (await this.#place!.save(ends ? last : undefined)) return
+    }
+  }
+}

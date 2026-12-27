@@ -4,7 +4,7 @@ import { parse } from 'acorn'
 import { build } from 'vite-plus'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { LIVE_CLOSE } from '@filmes/finder/live'
-import { receiver } from '@filmes/finder/receiver'
+import { type Action, receiver } from '@filmes/finder/receiver'
 import { tempFolder } from '../../../../packages/engine/test/temp-folder.ts'
 import { liveLink } from './live-link'
 import { pairing } from './pairing'
@@ -27,6 +27,7 @@ function server() {
   }[] = []
   const connect = () => {
     const socket: Partial<WebSocket> = {
+      readyState: 1,
       send: (data) =>
         void entry.said.push(JSON.parse(data as string) as { type: string }),
       close: () => void (entry.closed = true),
@@ -58,14 +59,14 @@ function followed(stillIn = async () => true) {
   const changed = vi.fn<() => void>()
   const tv = receiver('casa-do-bruno')
   let end: string | undefined
-  void liveLink({ connect, receiver: tv, stillIn, changed }).then(
-    (why) => (end = why),
-  )
+  const act = vi.fn<(action: Action) => void>()
+  const link = liveLink({ connect, receiver: tv, stillIn, changed, act })
+  void link.ended.then((why) => (end = why))
   const open = async () => {
     await vi.advanceTimersByTimeAsync(0)
     sockets.at(-1)!.hears({ type: 'opened', id: 'aa', remotes: [] })
   }
-  return { sockets, open, ended: () => end, tv }
+  return { sockets, open, ended: () => end, tv, act, say: link.say }
 }
 const types = (said: readonly { type: string }[]) => said.map((f) => f.type)
 
@@ -77,6 +78,24 @@ test('the connection says what the receiver says, and stays warm', async () => {
   socket!.hears({ type: 'invite', code: 'ABCDEFGH', url: '', expiresIn: 300 })
   await vi.advanceTimersByTimeAsync(60_000)
   expect(types(socket!.said).slice(3)).toEqual(['screen', 'screen'])
+})
+
+test('what the receiver heard is done after it is answered, and nothing is said to nobody', async () => {
+  const { sockets, open, act, say } = followed()
+  await open()
+  const remotes = [{ id: 'bb', name: 'Celular', connected: true }]
+  sockets[0]!.hears({ type: 'remotes', remotes })
+  sockets[0]!.hears({
+    type: 'title',
+    film: 'tt9000101',
+    chooser: 'bruno',
+    controller: 'bb',
+  })
+  expect(act.mock.calls).toEqual([[{ do: 'look', person: 'bruno' }]])
+  sockets[0]!.falls(1006)
+  const { length } = sockets[0]!.said
+  say([{ type: 'viewing', attendees: [] }])
+  expect(sockets[0]!.said).toHaveLength(length)
 })
 
 test('a drop is followed by another try, later each time, and soon again once it opened', async () => {
@@ -199,6 +218,10 @@ test('the build is one script Chromium 68 reads, and one plain CSS file', async 
       sourceType: 'script',
     })
   expect(read).not.toThrow()
+  // Nor does the build add the functions that came after it.
+  expect(readFileSync(join(assets, script!), 'utf8')).not.toMatch(
+    /\.(?:flat|flatMap|at|replaceAll|matchAll|fromEntries|allSettled|any|randomUUID|findLast|toSorted|toReversed|replaceChildren|structuredClone)\(|queueMicrotask|globalThis|AbortSignal\.|ListFormat/,
+  )
   // It drops a whole rule, or a whole block, for one of these.
   expect(readFileSync(join(assets, style!), 'utf8')).not.toMatch(
     /@layer|@property|@container|:has\(|:is\(|:where\(|:focus-visible|color-mix|oklch|\binset:|[^-]gap:|\d[ds]vh/,
