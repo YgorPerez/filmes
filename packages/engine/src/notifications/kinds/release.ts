@@ -167,34 +167,53 @@ const looksDue = (
   })
 }
 
-/** The films to ask TMDB about today: those due by the dates known, then
- * those asked longest ago. */
+/** A film to ask TMDB about. */
+interface Asked {
+  readonly film: string
+  /** Whether its Aviso looks due today. */
+  readonly due: boolean
+  /** The day of the dates known; empty with none. */
+  readonly fetched: string
+}
+
+/** Whether TMDB is to be asked about the film today for this Pessoa. */
+const askFor = (
+  film: string,
+  notice: Notice | undefined,
+  dates: DatedReleases | undefined,
+  today: string,
+): Asked | null => {
+  const fetched = dates?.fetchedOn ?? ''
+  if (fetched === today || !awaited(notice, dates, today)) return null
+  const due = looksDue(notice, dates, today)
+  return due || fetched <= addDays(today, -RECHECK_DAYS)
+    ? { film, due, fetched }
+    : null
+}
+
+/** Those due first, then those asked longest ago. */
+const byNeed = (a: Asked, b: Asked) =>
+  Number(b.due) - Number(a.due) ||
+  a.fetched.localeCompare(b.fetched) ||
+  a.film.localeCompare(b.film)
+
+/** The films to ask TMDB about today, each once. */
 const toAsk = (
   wanted: ReadonlyArray<Wanted>,
   before: ReadonlyMap<string, Notices>,
   known: ReadonlyMap<string, DatedReleases | null>,
   today: string,
 ) => {
-  const films = new Map<string, { due: boolean; fetched: string }>()
-  for (const { person, film } of wanted) {
+  const asked = wanted.flatMap(({ person, film }) => {
     const dates = known.get(film)
-    if (dates === null || dates?.fetchedOn === today) continue
-    const notice = before.get(person)?.[film]
-    if (!awaited(notice, dates, today)) continue
-    const due = looksDue(notice, dates, today)
-    const fetched = dates?.fetchedOn ?? ''
-    if (due || fetched <= addDays(today, -RECHECK_DAYS))
-      films.set(film, { due: due || films.get(film)?.due === true, fetched })
-  }
-  return [...films]
-    .toSorted(
-      ([a, x], [b, y]) =>
-        Number(y.due) - Number(x.due) ||
-        x.fetched.localeCompare(y.fetched) ||
-        a.localeCompare(b),
-    )
-    .slice(0, FILMS_A_DAY)
-    .map(([film]) => film)
+    // TMDB does not have the film.
+    if (dates === null) return []
+    return askFor(film, before.get(person)?.[film], dates, today) ?? []
+  })
+  return [...new Set(asked.toSorted(byNeed).map(({ film }) => film))].slice(
+    0,
+    FILMS_A_DAY,
+  )
 }
 
 /** The dates TMDB gave today, by film. */
@@ -253,6 +272,30 @@ const sinceOf = (added: string, { today, last }: Check) => {
   return added > last ? added : last
 }
 
+/** The types of one film that are out and not settled yet, each with whether
+ * she is to hear of it. */
+const newlyOut = (
+  { person, film, title }: Wanted,
+  notice: Notice & { readonly since: string },
+  arrived: boolean,
+  { today, dates }: Check,
+) =>
+  TYPES.flatMap((type) => {
+    const date = dates.get(film)?.[type] ?? null
+    if (notice[type] !== undefined || date === null || date > today) return []
+    const tells =
+      !arrived && date > notice.since && date >= addDays(today, -LATE_DAYS)
+    return [{ tells, release: { person, film, title, type, date } }]
+  })
+
+/** What she was told of, ever, without the days the films were listed from. */
+const toldOf = (before: Notices) => {
+  const told: Record<string, Notice> = {}
+  for (const [film, { since: _, ...types }] of Object.entries(before))
+    if (Object.values(types).some((day) => day !== OUT)) told[film] = types
+  return told
+}
+
 /** Her notices after the check, and what she is to hear. */
 const settle = (
   before: Notices,
@@ -260,28 +303,24 @@ const settle = (
   arrived: ReadonlySet<string>,
   check: Check,
 ) => {
-  const after: Record<string, Notice> = {}
+  const after = { ...toldOf(before) }
   const due: DueRelease[] = []
-  for (const [film, { since: _, ...told }] of Object.entries(before))
-    if (Object.values(told).some((day) => day !== OUT)) after[film] = told
-  for (const { person, film, title, added } of wanted) {
-    const since = before[film]?.since ?? sinceOf(added, check)
-    const notice: { -readonly [K in keyof Notice]: Notice[K] } = {
-      ...before[film],
-      since,
+  for (const one of wanted) {
+    const notice = {
+      ...before[one.film],
+      since: before[one.film]?.since ?? sinceOf(one.added, check),
     }
-    for (const type of TYPES) {
-      const date = check.dates.get(film)?.[type] ?? null
-      if (notice[type] !== undefined || date === null || date > check.today)
-        continue
-      const tells =
-        date > since &&
-        date >= addDays(check.today, -LATE_DAYS) &&
-        !arrived.has(film)
-      notice[type] = tells ? check.today : OUT
-      if (tells) due.push({ person, film, title, type, date })
+    const out = newlyOut(one, notice, arrived.has(one.film), check)
+    after[one.film] = {
+      ...notice,
+      ...Object.fromEntries(
+        out.map(({ tells, release }) => [
+          release.type,
+          tells ? check.today : OUT,
+        ]),
+      ),
     }
-    after[film] = notice
+    due.push(...out.filter(({ tells }) => tells).map(({ release }) => release))
   }
   return { after, due }
 }
