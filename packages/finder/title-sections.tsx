@@ -358,7 +358,6 @@ export function TitleSections({
                   client={client}
                   person={person}
                   film={film}
-                  unfolded={unfolded}
                 />
               )
             }

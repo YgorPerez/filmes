@@ -8,6 +8,7 @@ import { FilmScreen } from '../film-screen'
 import { ALL } from '../title-writeups.fixture'
 import { onScreen } from './screen.fixture'
 import {
+  withNews,
   withOtherTitles,
   withReleases,
   withSimilar,
@@ -283,7 +284,7 @@ export const Resenhas: StoryObj<typeof FilmScreen> = {
   },
 }
 
-/** Notícias (#3850), closed, after the Resenhas and the ones from Trakt
+/** Notícias (#3850, #4537), after the Resenhas and the ones from Trakt
  * (#3833). */
 export const Noticias: StoryObj<typeof FilmScreen> = {
   args: {
@@ -295,13 +296,17 @@ export const Noticias: StoryObj<typeof FilmScreen> = {
       news: true,
     },
   },
+  decorators: [withNews(FILM_PAGE.id)],
   play: async ({ canvas }) => {
-    const fold = canvas.getByText('Notícias')
-    await expect(fold.closest('details')).not.toHaveAttribute('open')
+    const news = canvas.getByRole('region', { name: 'Notícias' })
+    news.scrollIntoView()
+    await expect(
+      await within(news).findByRole('link', { name: /a slow burn/ }),
+    ).toBeVisible()
     const order = [
       canvas.getByRole('region', { name: 'Resenhas' }),
       canvas.getByText('Resenhas do Trakt'),
-      fold,
+      news,
     ]
     for (const [i, section] of order.slice(1).entries())
       await expect(
