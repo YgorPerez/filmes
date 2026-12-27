@@ -355,7 +355,9 @@ O swipe (`ui/vote-sides.ts`) é o outro momento: o cartão segue o dedo e, ao vo
 
 Na TV, uma página se dissolve na seguinte (#3958): a que ela deixou some em 250ms por cima da nova, que já está inteira embaixo, e uma imagem que ainda não estava na memória termina de aparecer aos 400ms, depois das palavras. Uma seta corta o movimento.
 
-Com `prefers-reduced-motion`, nada se move: a folha aparece, a página da TV troca de uma vez, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
+No Início da TV, um passo leva 250ms na mesma curva da casa (#3957): a fileira desliza para o alto da página, os pôsteres deslizam ao lado do cartão aberto, que não sai do lugar, e a imagem e as palavras dele passam de um título para o outro. Uma tecla acaba com o movimento, e com a seta segurada não há nenhum.
+
+Com `prefers-reduced-motion`, nada se move: a folha aparece, a página da TV troca de uma vez, o Início dela também, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
 
 ## Components
 

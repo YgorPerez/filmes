@@ -2,13 +2,14 @@
 // spot, 16:9 and as tall as the posters beside it, with what it says of the
 // title right below.
 import { useEffect, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { Animated, StyleSheet, View } from 'react-native'
 import { asset } from './asset'
 import { FilmLogo } from './film-logo'
 import { dark, large } from './home-hero'
 import { CARD_REST_MS } from './home-place'
 import { Image } from './image'
 import type { Film } from './screens'
+import { SLIDE_MS, useCrossfade } from './shelf-slide'
 import { theme } from './theme'
 import { resumeFacts, titleFacts } from './title-facts'
 import { Badge } from './ui/badge'
@@ -28,15 +29,20 @@ export const FootShade = () => (
 /** The logo's, in the shade of `FOOT` and clear of a poster alone. */
 const LOGO_ROOM = { width: 220, height: 84 }
 
-/** Her Episódio's picture, else the title's wide one; without one, the poster whole at the right; without
- * either, the Finder's F. */
-function usePicture(film: Film) {
+/** Pictures that were on the page already: the card shows them at once, even
+ * to one who holds the arrow (#3957). */
+const loaded = new Set<string>()
+
+const pictureOf = (film: Film, failed: readonly string[] = []) =>
+  [film.scene, film.backdrop, film.poster && large(film.poster)].find(
+    (picture) => picture && !failed.includes(picture),
+  )
+
+/** Her Episódio's picture, else the title's wide one; without one, the poster
+ * whole at the right; without either, the Finder's F. */
+function usePicture(film: Film, fades: boolean, ready?: () => void) {
   const [failed, fail] = useState<readonly string[]>([])
-  const uri = [
-    film.scene,
-    film.backdrop,
-    film.poster && large(film.poster),
-  ].find((picture) => picture && !failed.includes(picture))
+  const uri = pictureOf(film, failed)
   const wide = !!uri && (uri === film.scene || uri === film.backdrop)
   return {
     kind: wide ? 'wide' : uri ? 'poster' : 'none',
@@ -45,6 +51,12 @@ function usePicture(film: Film) {
         <Image
           testID="wide-picture"
           source={{ uri }}
+          // Android fades in only one that was not in memory.
+          fadeDuration={fades ? SLIDE_MS : 0}
+          onLoad={() => {
+            loaded.add(uri)
+            ready?.()
+          }}
           onError={() => fail([...failed, uri])}
           className={
             wide
@@ -66,8 +78,10 @@ function usePicture(film: Film) {
 
 /** Whether to load the picture: not of a card she only passes with the arrow
  * held, until she stops on it. */
-function useStopped(passing: () => boolean) {
-  const [stopped, stop] = useState(() => !passing())
+function useStopped(film: Film, passing: () => boolean) {
+  const [stopped, stop] = useState(
+    () => !passing() || loaded.has(pictureOf(film) ?? ''),
+  )
   useEffect(() => {
     if (stopped) return
     const timer = setTimeout(() => stop(true), CARD_REST_MS)
@@ -76,9 +90,16 @@ function useStopped(passing: () => boolean) {
   return stopped
 }
 
+/** What stood where the card opens (#3957): the open card of the title she
+ * stepped from, or in another row the title's own poster. None as the page
+ * opens, with the arrow held or with the system's animations off. */
+type Before = Film | 'poster'
+
 export function WideCard({
   film,
   box,
+  before,
+  still,
   passing,
   marks,
   trailer,
@@ -86,6 +107,9 @@ export function WideCard({
 }: {
   film: Film
   box: Box
+  before: () => Before | undefined
+  /** The system's animations are off. */
+  still: boolean
   /** The arrow is held, and she is on her way past it. */
   passing: () => boolean
   /** The episode and her Já vi, over the title. */
@@ -95,18 +119,79 @@ export function WideCard({
   /** Along the card's edges. */
   children?: ReactNode
 }) {
-  const stopped = useStopped(passing)
-  const { kind, draw } = usePicture(film)
+  const { under, opacity, ready, late } = useCrossfade(() => {
+    const was = before()
+    // Over the poster alone, one in memory leaves no room without a picture.
+    return was === 'poster' && loaded.has(pictureOf(film) ?? '')
+      ? undefined
+      : was
+  }, true)
   return (
     <View
       testID="wide-card"
-      className="justify-end overflow-hidden rounded-sm"
+      className="overflow-hidden rounded-sm"
       // The dark room's, in the light theme too.
       style={{
         width: box.width,
         height: box.height,
         backgroundColor: theme.color.sunken,
       }}
+    >
+      {/* In memory for when the card closes, or it would be a grey box. */}
+      {!!film.poster && (
+        <Image
+          source={{ uri: film.poster }}
+          className="absolute inset-y-0 left-0 aspect-[2/3]"
+        />
+      )}
+      {under && under !== 'poster' && (
+        <View testID="under" className="absolute inset-0">
+          <Face film={under} passing={passing} />
+        </View>
+      )}
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity }]}>
+        <Face
+          film={film}
+          fades={late && !still}
+          passing={passing}
+          marks={marks}
+          trailer={trailer}
+          ready={ready}
+        />
+      </Animated.View>
+      {children}
+    </View>
+  )
+}
+
+/** The picture with the title at its foot. */
+function Face({
+  film,
+  fades = false,
+  passing,
+  marks,
+  trailer,
+  ready,
+}: {
+  film: Film
+  /** A picture that is still to come fades in by itself. */
+  fades?: boolean
+  passing: () => boolean
+  marks?: ReactNode
+  trailer?: ReactNode
+  /** Its picture came. */
+  ready?: () => void
+}) {
+  const stopped = useStopped(film, passing)
+  const { kind, draw } = usePicture(film, fades, ready)
+  // The Finder's F is in the APK.
+  useEffect(() => {
+    if (kind === 'none') ready?.()
+  }, [kind, ready])
+  return (
+    <View
+      className="size-full justify-end"
+      style={{ backgroundColor: theme.color.sunken }}
     >
       {stopped && draw()}
       {kind === 'wide' && <FootShade />}
@@ -134,7 +219,6 @@ export function WideCard({
       {film.badge && (
         <CardBadge badge={film.badge} besidePoster={kind === 'poster'} />
       )}
-      {children}
     </View>
   )
 }
@@ -175,20 +259,48 @@ function CardBadge({
 export function WideWords({
   film,
   box,
+  before,
   resumes,
 }: {
   film: Film
   box: Box
-  /** Its OK plays on from where she stopped. */
+  before: () => Before | undefined
+  /** Its OK plays on from where she stopped, as in all of its row. */
+  resumes: boolean
+}) {
+  const { under, opacity } = useCrossfade(before)
+  return (
+    <View testID="wide-words" style={{ height: box.words }}>
+      <Animated.View style={{ opacity }}>
+        <Words film={film} box={box} resumes={resumes} />
+      </Animated.View>
+      {under && under !== 'poster' && (
+        <Animated.View
+          aria-hidden
+          style={[
+            StyleSheet.absoluteFill,
+            { opacity: Animated.subtract(1, opacity) },
+          ]}
+        >
+          <Words film={under} box={box} resumes={resumes} />
+        </Animated.View>
+      )}
+    </View>
+  )
+}
+
+function Words({
+  film,
+  box,
+  resumes,
+}: {
+  film: Film
+  box: Box
   resumes: boolean
 }) {
   const facts = resumes ? resumeFacts(film) : titleFacts(film)
   return (
-    <View
-      testID="wide-words"
-      className="px-1.5 pt-1.5"
-      style={{ height: box.words }}
-    >
+    <View className="px-1.5 pt-1.5">
       {!!facts && <Text numberOfLines={box.factLines}>{facts}</Text>}
       {!!film.synopsis && (
         <Text className="text-fg-2" numberOfLines={3}>
