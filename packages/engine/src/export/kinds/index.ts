@@ -182,6 +182,14 @@ const MY_DATA_KINDS: readonly MyDataKind[] = [
     'as séries que cada Pessoa sua pausou ou largou, e desde quando.',
   ),
   personal(
+    'connected-services',
+    'o que veio de cada serviço que uma Pessoa sua conectou (o Simkl), título por título, com o que você viu, a nota e o estado de lá.',
+  ),
+  personal(
+    'unmatched',
+    'os títulos desses serviços que o Finder ainda não achou no Catálogo.',
+  ),
+  personal(
     'part-ratings',
     'as Notas que cada Pessoa sua deu às partes de uma série, com os episódios de cada parte.',
   ),

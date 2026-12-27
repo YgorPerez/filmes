@@ -937,6 +937,15 @@ export {
   type ServiceWritten,
   type SyncRecord,
 } from './sources/connected-service.ts'
+export { simklService } from './sources/simkl-service.ts'
+export {
+  forgetService,
+  serviceSummary,
+  syncService,
+  type ServiceSummary,
+  type ServiceSync,
+  type WaitingTitle,
+} from './imports/service-sync.ts'
 export type { ServiceId } from './sources/service-ids.ts'
 export {
   TRAKT_REVOKED,

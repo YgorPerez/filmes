@@ -30,7 +30,7 @@ const WAYS = {
     'POST /auth/aceite',
     'POST /auth/perfil',
     'POST /auth/pin',
-    // Outside apps: codes, connections, Trakt (its three addresses), a device.
+    // Outside apps: codes, connections, Trakt and Simkl (their addresses), a device.
     'GET /oauth/authorize',
     'POST /oauth/authorize',
     'GET /oauth/device',
@@ -41,6 +41,11 @@ const WAYS = {
     'CONNECT',
     'CALLBACK',
     'DISCONNECT',
+    'readSimklPage',
+    'SIMKL_CONNECT',
+    'SIMKL_CALLBACK',
+    'SIMKL_DISCONNECT',
+    'SIMKL_READ',
     'tvMutation',
     '/api/tv/aprovar',
     // Handing a Pessoa over by a link.
@@ -508,6 +513,7 @@ const STRICT = [
   `${OWNERS}#currentRightsHolder`,
   `${OWNERS}#currentConsent`,
   'platform/imports.ts#browserTrakt',
+  'platform/service-pages.ts#browserSimkl',
 ]
 const OPENED = [
   'content/owner.ts#profileMiddleware',
@@ -572,6 +578,12 @@ const OWN_ROUTES = {
   handleAuthRequest: () =>
     every(source(OWNERS), /^ +'(\w+ \/auth\/[^']+)': /gm),
   handleTraktRequest: () => ['CONNECT', 'CALLBACK', 'DISCONNECT'],
+  handleSimklRequest: () => [
+    'SIMKL_CONNECT',
+    'SIMKL_CALLBACK',
+    'SIMKL_DISCONNECT',
+    'SIMKL_READ',
+  ],
   handleMcpRequest: () => [
     '/mcp',
     ...every(source(OWNERS), /^ +'(\w+ \/(?:oauth|\.well-known)\/[^']+)': /gm),
@@ -604,6 +616,12 @@ test('every way in is listed once, as acting, signed, login or public', () => {
       /pathname !== (\w+)/g,
     ),
   ).toEqual(OWN_ROUTES.handleTraktRequest())
+  expect(
+    every(
+      bodyOf('platform/service-pages.ts', 'handleSimklRequest'),
+      /pathname !== (\w+)/g,
+    ),
+  ).toEqual(OWN_ROUTES.handleSimklRequest())
 
   const there = new Set([
     ...[...found.keys()].filter((name) => !families.has(name)),
@@ -656,6 +674,7 @@ test('one place reads what the session keeps of the profile', () => {
   expect(having(/\.verifiedSession\(/).toSorted()).toEqual([
     'platform/imports.ts',
     OWNERS,
+    'platform/service-pages.ts',
     'platform/tv-page.ts',
   ])
 })

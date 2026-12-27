@@ -5,6 +5,7 @@ import { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import type { Transport } from '../sources/Source.ts'
 import {
+  alsoFrom,
   type WatchedEpisode,
   episodeLines,
   readHistory,
@@ -589,7 +590,8 @@ function addMarks(
       history.push(line)
     } else {
       already.push(e)
-      const before = lines[at]!
+      const before = alsoFrom(lines[at]!, entry.source)
+      lines[at] = before
       if (!changesRating(before, rating)) continue
       line = { ...before, rating }
       lines[at] = line

@@ -131,6 +131,7 @@ import {
   signedSessionLinkPath,
 } from './session-link'
 import { serviceOff } from './connected-service'
+import { simklLink } from './service-pages'
 import { CALLBACK, Trakt, traktOptions } from './trakt'
 import type { QuickReactionCommand } from '#/content/session-mutations'
 
@@ -1014,7 +1015,10 @@ export const appImportsPage = async (person: string, viewer: Owner) => {
           ? { available: false, connected: false }
           : await traktLink(page.person),
         ...(page.own &&
-          !viewer.borrowed && { lists: await exportLists(page.person) }),
+          !viewer.borrowed && {
+            lists: await exportLists(page.person),
+            simklLink: await simklLink(page.person),
+          }),
       }
     : page
 }

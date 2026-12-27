@@ -7,6 +7,7 @@ import { voiceIndex, animeFacts, type AnimeFacts } from './anime-facts.ts'
 import { animeThemesOf, type AnimeTheme } from './anime-themes.ts'
 import { stateOf, type StatedShow } from '../episodes/show-state-actions.ts'
 import { readShowStates } from '../episodes/show-states.ts'
+import { servicePages, type ServicePage } from '../imports/service-list.ts'
 import {
   animeOf,
   titleKindOf,
@@ -803,6 +804,8 @@ export interface FilmPageViewer {
   /** Her Pausado or Larguei of a Série de TV, and since when (#4190); null
    * without one, and on a film. */
   readonly showState: Pick<StatedShow, 'state' | 'date'> | null
+  /** Its page on each connected service that brought it to her (#4197). */
+  readonly services?: ReadonlyArray<ServicePage>
 }
 
 /** The page of the same work under its other IMDb id. */
@@ -1129,6 +1132,7 @@ const viewerOf = (
     return {
       person,
       showState: mark ? { state: mark.state, date: mark.date } : null,
+      services: yield* servicePages(db, person, id),
       progress:
         kind === 'show' ? yield* showPageProgress(db, person, page) : null,
       rating:

@@ -35,6 +35,8 @@ import {
   type PyValue,
   casefold,
 } from '../compat/text.ts'
+import { hasServiceList, ownRatings } from '../imports/service-list.ts'
+import { reloadPersonSimkl } from '../imports/backups.ts'
 import { syncEpisodes } from '../episodes/facts.ts'
 import {
   items,
@@ -602,11 +604,23 @@ const outdated = (error: SqliteError) =>
 export const syncPerson = (
   db: Connection,
   person: Person,
-): Effect.Effect<void, EngineError, DataStore> =>
+): Effect.Effect<void, EngineError, DataStore | Environment> =>
   Effect.gen(function* () {
     yield* createMissingTables(db)
+    const before = (yield* hasServiceList(person.slug))
+      ? yield* ownRatings(db, person.slug)
+      : null
     yield* deleteRows(db, person.slug)
     yield* loadPerson(db, person)
+    // A Finder Nota can displace a connected rating or give it back.
+    if (before !== null) {
+      const after = yield* ownRatings(db, person.slug)
+      if (
+        before.size !== after.size ||
+        [...before].some((title) => !after.has(title))
+      )
+        yield* reloadPersonSimkl(db, person)
+    }
     // A Nota of a show she now gave or took back changes its derived one.
     yield* syncEpisodes(db, person.slug)
   }).pipe(

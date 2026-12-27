@@ -14,6 +14,15 @@ export const SERVICE_IDS = [
 
 export type ServiceId = (typeof SERVICE_IDS)[number]
 
+/** Each one as a Pessoa reads it, in a Fonte too: "Simkl de Ana". */
+export const SERVICE_NAMES: Readonly<Record<ServiceId, string>> = {
+  trakt: 'Trakt',
+  simkl: 'Simkl',
+  anilist: 'AniList',
+  myanimelist: 'MyAnimeList',
+  kitsu: 'Kitsu',
+}
+
 /** The names of a comma list, without the blank ones. */
 export const serviceNames = (list: string | undefined): readonly string[] =>
   (list ?? '')

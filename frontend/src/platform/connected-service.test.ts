@@ -572,3 +572,58 @@ test('turned off, Trakt has no page, no address, no offer and no access, and she
   )
   expect(await on?.connected?.('vera')).toBe(true)
 })
+
+test('a replacement grant owns both its record and its running sync', async () => {
+  const { service, connect } = serviceOf(BARE, authDatabase())
+  await connect(tokens('old'))
+  const old = service.startSync(VERA, 1000)
+  await service.disconnect(VERA)
+  await connect(tokens('new'))
+  const current = service.startSync(VERA, 1000)
+  service.keepSync(VERA, {
+    cursor: 'replacement',
+    syncedAt: START,
+    failure: null,
+  })
+  expect(service.lastSync(VERA, old!)).toBeNull()
+  expect(await service.accessToken(VERA, signal(), undefined, old!)).toBeNull()
+  expect(old).not.toEqual(current)
+  if (!old || !current) throw new Error('missing lease')
+  const record = { cursor: 'old', syncedAt: START, failure: null }
+  expect(service.stageSync(VERA, old, record)).toBeNull()
+  service.endSync(VERA, old)
+  expect(service.syncing(VERA)).toBe(true)
+  expect(service.lastSync(VERA)?.cursor).toBe('replacement')
+  const finish = service.stageSync(VERA, current, { ...record, cursor: 'new' })
+  finish!(true)
+  expect(service.lastSync(VERA)?.cursor).toBe('new')
+})
+
+test('an expired reader cannot save a failure or refresh the replacement token', async () => {
+  const { service, connect, clock } = serviceOf(BARE, authDatabase())
+  await connect(tokens('one'))
+  const old = service.startSync(VERA, 1000)!
+  expect(service.lastSync(VERA)?.triedAt).toBe(START)
+  clock.now += 1001
+  expect(
+    service.stageSync(VERA, old, {
+      cursor: null,
+      syncedAt: null,
+      failure: 'HTTP 503',
+    }),
+  ).toBeNull()
+  const current = service.startSync(VERA, 1000)!
+  expect(
+    await service.accessToken(VERA, signal(), 'access-one', old),
+  ).toBeNull()
+  expect(await service.accessToken(VERA, signal(), undefined, current)).toBe(
+    'access-one',
+  )
+  const finish = service.stageSync(VERA, current, {
+    cursor: 'rollback',
+    syncedAt: START,
+    failure: null,
+  })
+  finish!(false)
+  expect(service.lastSync(VERA)?.cursor).toBeNull()
+})

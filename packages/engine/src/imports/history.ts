@@ -139,7 +139,7 @@ const isShow = (db: Connection, tconst: string | null) =>
       )
 
 /** The one show of the Catálogo Wikidata gives the TheTVDB id. */
-const byP4835 = (db: Connection, tvdb: string) =>
+export const byP4835 = (db: Connection, tvdb: string) =>
   Effect.map(
     db.all(
       `SELECT DISTINCT f.id FROM metadados_wikidata t

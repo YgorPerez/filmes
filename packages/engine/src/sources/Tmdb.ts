@@ -182,6 +182,7 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 // the same SEARCH profile:
 //
 //     find-tvdb-<id>               GET /find/<id>?external_source=tvdb_id, for the TMDB tv id
+//     adulto-tv-<id>               GET /tv/<id>, for its `adult` (#4197)
 //     externos-tv-<id>             GET /tv/<id>/external_ids, for the show's imdb_id
 //
 // A name's page (#1536) asks for the person, by her IMDb id when the Catálogo has one, else by her Wikidata id:
@@ -1542,6 +1543,14 @@ export class Tmdb extends Context.Service<
     readonly showImdbId: (
       tvdbId: string,
     ) => Effect.Effect<string | undefined, SourceError, Run>
+    /** Whether TMDB has the title as an adult one (#4197), by the first of
+     * its numbers it knows; `null` when it knows none, or is out. */
+    readonly adult: (title: {
+      readonly kind: 'film' | 'show'
+      readonly imdb?: string | undefined
+      readonly tvdb?: string | undefined
+      readonly tmdb?: string | undefined
+    }) => Effect.Effect<boolean | null, SourceError, Run>
     /** A list of TMDB's films in Brazil, every page, in pt-BR; `undefined`
      * when TMDB is out. */
     readonly releases: (
@@ -1851,6 +1860,11 @@ export class Tmdb extends Context.Service<
           ? ask(POSTERS, ...findRequest(tconst))
           : Effect.undefined
 
+      const findTvdb = (tvdbId: string) =>
+        ask(SEARCH, `find-tvdb-${tvdbId}`, `/find/${tvdbId}`, {
+          external_source: 'tvdb_id',
+        })
+
       const sheet = (tmdbId: string | number) => {
         const id = String(tmdbId)
         if (!TMDB_ID.test(id)) return Effect.undefined
@@ -2054,13 +2068,33 @@ export class Tmdb extends Context.Service<
         tvImdbId: (tmdbId) => tvImdbId(tmdbId),
         showImdbId: (tvdbId) =>
           Effect.gen(function* () {
-            const found = foundOf(
-              yield* ask(SEARCH, `find-tvdb-${tvdbId}`, `/find/${tvdbId}`, {
-                external_source: 'tvdb_id',
-              }),
-            )
+            const found = foundOf(yield* findTvdb(tvdbId))
             const id = found?.path === '/tv' ? idOf(found) : undefined
             return id === undefined ? undefined : yield* tvImdbId(id)
+          }),
+        adult: ({ kind, imdb, tvdb, tmdb }) =>
+          Effect.gen(function* () {
+            const said = (entry: unknown) => {
+              const adult = field(entry, 'adult')
+              return typeof adult === 'boolean' ? adult : null
+            }
+            const byImdb =
+              imdb === undefined
+                ? null
+                : said(foundOf(yield* find(imdb))?.entry)
+            if (byImdb !== null) return byImdb
+            const byTvdb =
+              tvdb === undefined || kind === 'film'
+                ? null
+                : said(foundOf(yield* findTvdb(tvdb))?.entry)
+            if (byTvdb !== null || tmdb === undefined || !TMDB_ID.test(tmdb))
+              return byTvdb
+            return said(
+              (kind === 'film'
+                ? yield* sheet(tmdb)
+                : yield* ask(SEARCH, `adulto-tv-${tmdb}`, `/tv/${tmdb}`)
+              )?.body,
+            )
           }),
         releases: (which) =>
           Effect.map(

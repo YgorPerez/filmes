@@ -50,6 +50,9 @@ export interface ServiceProvider {
     /** How the way back is proved to be of who left: S256, the verifier
      * itself, or not at all where the service has no PKCE. */
     readonly pkce: 'S256' | 'plain' | null
+    /** What its `iss` says on the way back (RFC 9207), for a service that
+     * sends one: another's answer is not taken for its own. */
+    readonly issuer?: string
   }
   /** Whether it gives a refresh token. Without one, the end of the token is
    * the end of the connection. */
@@ -181,12 +184,13 @@ class ServiceStore {
 
   /** Drops the Pessoa's attempts and grant; the tokens it held, for the app
    * to revoke at the service, or `null` without a grant. */
-  disconnect(identity: ServiceIdentity): ServiceTokens | null {
+  async disconnect(identity: ServiceIdentity, forget?: () => Promise<boolean>) {
     const { person, email } = identity
     const { service } = this.provider
     using db = openAuthDatabase(this.database)
     db.exec('BEGIN IMMEDIATE')
     let row: Record<string, unknown> | undefined
+    let forgotten = true
     try {
       db.prepare(
         `DELETE FROM ${this.attempts} WHERE service = ? AND person = ?`,
@@ -196,14 +200,19 @@ class ServiceStore {
           `DELETE FROM ${this.grants} WHERE service = ? AND person = ? AND identity_hash = ? RETURNING tokens`,
         )
         .get(service, person, tokenHash(email))
+      // Keep the grant lock until local cleanup finishes. A replacement
+      // connection may start as soon as we commit, even during revocation.
+      if (forget) forgotten = await forget()
       db.exec('COMMIT')
     } catch (error) {
       db.exec('ROLLBACK')
       throw error
     }
-    return row?.tokens instanceof Uint8Array
-      ? this.unseal(identity, Buffer.from(row.tokens))
-      : null
+    const tokens =
+      row?.tokens instanceof Uint8Array
+        ? this.unseal(identity, Buffer.from(row.tokens))
+        : null
+    return { tokens, forgotten }
   }
 
   /** When her grant's token ends, or `null` without a grant. */
@@ -217,21 +226,32 @@ class ServiceStore {
     return row === undefined ? null : Number(row.expires_at)
   }
 
-  /** Her access token, renewed by `refresh` when it is about to end; without
-   * `refresh`, a token that ended ends the grant. */
+  /** Her access token, renewed by `refresh` when it is about to end, or when
+   * it is still the one the service has just `refused`; without `refresh`, a
+   * token that ended ends the grant. */
   async access(
     identity: ServiceIdentity,
     now: number,
     refresh: ((token: string) => Promise<ServiceTokens>) | null,
+    refused?: string,
+    leaseId?: string,
   ): Promise<ServiceAccess> {
     const { person, email } = identity
     const { service, name } = this.provider
     using db = openAuthDatabase(this.database)
     const row = db
       .prepare(
-        `SELECT tokens, expires_at FROM ${this.grants} WHERE service = ? AND person = ? AND identity_hash = ?`,
+        `SELECT tokens, expires_at FROM ${this.grants} g WHERE service = ? AND person = ? AND identity_hash = ?
+          AND (? IS NULL OR EXISTS (SELECT 1 FROM service_syncs s WHERE s.service = g.service AND s.person = g.person AND s.lease = ? AND s.running_until > ?))`,
       )
-      .get(service, person, tokenHash(email))
+      .get(
+        service,
+        person,
+        tokenHash(email),
+        leaseId ?? null,
+        leaseId ?? null,
+        now,
+      )
     if (row === undefined) return null
     if (
       !(row.tokens instanceof Uint8Array) ||
@@ -239,7 +259,8 @@ class ServiceStore {
     )
       throw new Error(`Invalid ${name} grant`)
     const tokens = this.unseal(identity, Buffer.from(row.tokens))
-    if (row.expires_at > now + 30_000) return tokens.access
+    if (row.expires_at > now + 30_000 && tokens.access !== refused)
+      return tokens.access
 
     // Refresh tokens are single-use, including across the blue/green
     // processes that share auth.sqlite. Claim with a bounded lease.
@@ -289,20 +310,31 @@ class ServiceStore {
     }
   }
 
-  lastSync({ person, email }: ServiceIdentity): SyncRecord | null {
+  lastSync(
+    { person, email }: ServiceIdentity,
+    lease?: string,
+  ): SyncRecord | null {
     using db = openAuthDatabase(this.database)
     const row = db
       .prepare(
-        `SELECT s.cursor, s.synced_at, s.failure FROM service_syncs s
+        `SELECT s.* FROM service_syncs s
        JOIN ${this.grants} g ON g.service = s.service AND g.person = s.person
-       WHERE s.service = ? AND s.person = ? AND g.identity_hash = ?`,
+       WHERE s.service = ? AND s.person = ? AND g.identity_hash = ? AND (? IS NULL OR s.lease = ?)`,
       )
-      .get(this.provider.service, person, tokenHash(email))
+      .get(
+        this.provider.service,
+        person,
+        tokenHash(email),
+        lease ?? null,
+        lease ?? null,
+      )
     if (row === undefined) return null
     return {
       cursor: typeof row.cursor === 'string' ? row.cursor : null,
       syncedAt: typeof row.synced_at === 'number' ? row.synced_at : null,
       failure: typeof row.failure === 'string' ? row.failure : null,
+      ...(typeof row.tried_at === 'number' && { triedAt: row.tried_at }),
+      ...(typeof row.wait_until === 'number' && { waitUntil: row.wait_until }),
     }
   }
 
@@ -310,16 +342,109 @@ class ServiceStore {
   keepSync({ person, email }: ServiceIdentity, record: SyncRecord) {
     using db = openAuthDatabase(this.database)
     db.prepare(
-      `INSERT OR REPLACE INTO service_syncs (service, person, cursor, synced_at, failure)
-       SELECT service, person, ?, ?, ? FROM ${this.grants}
-       WHERE service = ? AND person = ? AND identity_hash = ?`,
+      `INSERT INTO service_syncs (service, person, cursor, synced_at, failure, tried_at, wait_until)
+       SELECT service, person, ?, ?, ?, ?, ? FROM ${this.grants}
+       WHERE service = ? AND person = ? AND identity_hash = ?
+       ON CONFLICT DO UPDATE SET cursor = excluded.cursor, synced_at = excluded.synced_at,
+         failure = excluded.failure, tried_at = excluded.tried_at, wait_until = excluded.wait_until`,
     ).run(
       record.cursor,
       record.syncedAt,
       record.failure,
+      record.triedAt ?? null,
+      record.waitUntil ?? null,
       this.provider.service,
       person,
       tokenHash(email),
+    )
+  }
+
+  /** Takes her one sync until `until`; null while another has it, in this
+   * process or in the other image's, or without a grant. */
+  startSync({ person, email }: ServiceIdentity, now: number, until: number) {
+    using db = openAuthDatabase(this.database)
+    const lease = randomBytes(16).toString('hex')
+    const result = db
+      .prepare(
+        `INSERT INTO service_syncs (service, person, running_until, lease, tried_at)
+       SELECT service, person, ?, ?, ? FROM ${this.grants}
+       WHERE service = ? AND person = ? AND identity_hash = ?
+       ON CONFLICT DO UPDATE SET running_until = excluded.running_until, lease = excluded.lease, tried_at = excluded.tried_at
+       WHERE running_until <= ?`,
+      )
+      .run(
+        until,
+        lease,
+        now,
+        this.provider.service,
+        person,
+        tokenHash(email),
+        now,
+      )
+    return result.changes === 1 ? lease : null
+  }
+
+  // A grant replacement deletes the sync row. Stage its cursor under the
+  // same write lock that excludes replacement until the data commit ends.
+  stageSync(
+    { person, email }: ServiceIdentity,
+    lease: string,
+    now: number,
+    record: SyncRecord,
+  ) {
+    const db = openAuthDatabase(this.database)
+    const finish = (commit: boolean) => {
+      try {
+        if (db.isTransaction) db.exec(commit ? 'COMMIT' : 'ROLLBACK')
+      } finally {
+        db.close()
+      }
+    }
+    try {
+      db.exec('BEGIN IMMEDIATE')
+      const saved = db
+        .prepare(
+          `UPDATE service_syncs SET cursor = ?, synced_at = ?, failure = ?, tried_at = ?, wait_until = ?
+          WHERE service = ? AND person = ? AND lease = ? AND running_until > ?
+          AND EXISTS (SELECT 1 FROM ${this.grants} g WHERE g.service = service_syncs.service
+            AND g.person = service_syncs.person AND g.identity_hash = ?)`,
+        )
+        .run(
+          record.cursor,
+          record.syncedAt,
+          record.failure,
+          record.triedAt ?? null,
+          record.waitUntil ?? null,
+          this.provider.service,
+          person,
+          lease,
+          now,
+          tokenHash(email),
+        )
+      if (saved.changes === 1) return finish
+    } catch (error) {
+      finish(false)
+      throw error
+    }
+    finish(false)
+    return null
+  }
+
+  endSync({ person }: ServiceIdentity, lease: string) {
+    using db = openAuthDatabase(this.database)
+    db.prepare(
+      'UPDATE service_syncs SET running_until = 0, lease = NULL WHERE service = ? AND person = ? AND lease = ?',
+    ).run(this.provider.service, person, lease)
+  }
+
+  syncing({ person }: ServiceIdentity, now: number): boolean {
+    using db = openAuthDatabase(this.database)
+    return (
+      db
+        .prepare(
+          'SELECT 1 FROM service_syncs WHERE service = ? AND person = ? AND running_until > ?',
+        )
+        .get(this.provider.service, person, now) !== undefined
     )
   }
 
@@ -458,7 +583,12 @@ export class ConnectedService {
     return this.provider.refreshes ? null : this.store.expiry(identity)
   }
 
-  async accessToken(identity: ServiceIdentity, signal: AbortSignal) {
+  async accessToken(
+    identity: ServiceIdentity,
+    signal: AbortSignal,
+    refused?: string,
+    lease?: string,
+  ) {
     try {
       return await this.store.access(
         identity,
@@ -470,6 +600,8 @@ export class ConnectedService {
                 signal,
               )
           : null,
+        refused,
+        lease,
       )
     } catch (error) {
       console.warn(`${this.provider.name} access failed: ${failureOf(error)}`)
@@ -477,24 +609,47 @@ export class ConnectedService {
     }
   }
 
-  lastSync(identity: ServiceIdentity) {
-    return this.store.lastSync(identity)
+  lastSync(identity: ServiceIdentity, lease?: string) {
+    return this.store.lastSync(identity, lease)
   }
 
   keepSync(identity: ServiceIdentity, record: SyncRecord) {
     this.store.keepSync(identity, record)
   }
 
+  startSync(identity: ServiceIdentity, forMs: number) {
+    const now = this.now()
+    return this.store.startSync(identity, now, now + forMs)
+  }
+
+  stageSync(identity: ServiceIdentity, lease: string, record: SyncRecord) {
+    return this.store.stageSync(identity, lease, this.now(), record)
+  }
+
+  endSync(identity: ServiceIdentity, lease: string) {
+    this.store.endSync(identity, lease)
+  }
+
+  /** Whether her list is being read now. */
+  syncing(identity: ServiceIdentity) {
+    return this.store.syncing(identity, this.now())
+  }
+
   /** Drops her connection here and revokes the token at the service. */
-  async disconnect(identity: ServiceIdentity) {
-    const tokens = this.store.disconnect(identity)
+  async disconnect(identity: ServiceIdentity, forget?: () => Promise<boolean>) {
+    const { tokens, forgotten } = await this.store.disconnect(identity, forget)
     if (tokens) await this.revoke(tokens.access)
+    return forgotten
   }
 
   /** The connect, the way back and the disconnect. Without a `visitor`
    * nothing happens and she goes to the page: whoever may not connect is
    * refused by giving none. */
-  async handle(request: Request, visitor: ServiceVisitor | null) {
+  async handle(
+    request: Request,
+    visitor: ServiceVisitor | null,
+    forget?: () => Promise<boolean>,
+  ) {
     const { page, callback, disconnect, name } = this.provider
     const url = new URL(request.url)
     if (!visitor) return seeOther(page)
@@ -505,8 +660,8 @@ export class ConnectedService {
       if (request.headers.get('origin') !== this.options.origin)
         return new Response('Origem recusada', { status: 403 })
       if (url.pathname === disconnect) {
-        await this.disconnect(visitor)
-        return seeOther(page)
+        const forgotten = await this.disconnect(visitor, forget)
+        return seeOther(forgotten ? page : `${page}?erro=apagar`)
       }
       const form = await request.formData()
       if (form.get('consentir') !== 'sim')
@@ -544,6 +699,11 @@ export class ConnectedService {
   }
 
   private async complete(url: URL, visitor: ServiceVisitor) {
+    const { issuer } = this.provider.authorize
+    if (issuer !== undefined && url.searchParams.get('iss') !== issuer) {
+      console.warn(`${this.provider.name} connection failed: another issuer`)
+      return this.failed()
+    }
     const state = url.searchParams.get('state')
     const code = url.searchParams.get('code')
     if (!state || !code) return this.failed()
@@ -695,19 +855,29 @@ export function engineConnection(
   }
   return {
     clientId,
-    accessToken: (slug, signal) =>
+    accessToken: (slug, signal, refused, lease) =>
       of<ServiceAccess>(slug, null, (identity) =>
-        service.accessToken(identity, signal),
+        service.accessToken(identity, signal, refused, lease),
       ),
     connected: (slug) =>
       of(slug, false, (identity) => service.connected(identity)),
-    lastSync: (slug) =>
+    lastSync: (slug, lease) =>
       of<SyncRecord | null>(slug, null, (identity) =>
-        service.lastSync(identity),
+        service.lastSync(identity, lease),
       ),
     keepSync: (slug, record) =>
       of<void>(slug, undefined, (identity) =>
         service.keepSync(identity, record),
       ),
+    startSync: (slug, forMs) =>
+      of<string | null>(slug, null, (identity) =>
+        service.startSync(identity, forMs),
+      ),
+    stageSync: (slug, lease, record) =>
+      of<((commit: boolean) => void) | null>(slug, null, (identity) =>
+        service.stageSync(identity, lease, record),
+      ),
+    endSync: (slug, lease) =>
+      of<void>(slug, undefined, (identity) => service.endSync(identity, lease)),
   }
 }

@@ -206,6 +206,7 @@ export const PERSON_IMPORTS = {
       own ? 'De onde vêm as suas notas?' : `De onde vêm as notas de ${name}?`,
     letterboxd: 'Letterboxd',
     trakt: 'Trakt',
+    simkl: 'Simkl',
     other: 'Outro site ou planilha',
     /** Right after an import, the sources folded under it. */
     more: 'Importar mais',

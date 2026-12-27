@@ -31,23 +31,44 @@ export interface SyncRecord {
   readonly syncedAt: number | null
   /** The status or code of the failure since then, or null. */
   readonly failure: string | null
+  /** When the last one started, whatever came of it, in milliseconds. */
+  readonly triedAt?: number | null
+  /** The service asked for no request before this, in milliseconds: her day's
+   * quota there ran out. */
+  readonly waitUntil?: number | null
 }
 
 /** The app supplies consented credentials from its server-only store. */
 export interface ServiceConnection {
   /** The app's own id there, which some services want in each request. */
   readonly clientId: string
+  /** `refused`: the token the service has just refused, so it is renewed
+   * before its time, unless somebody else already did. */
   readonly accessToken: (
     person: string,
     signal: AbortSignal,
+    refused?: string,
+    lease?: string,
   ) => Promise<ServiceAccess>
   /** Whether she has her own account connected, without asking the service
    * (#1741: her Trakt watches are hers to edit). Absent: never. */
   readonly connected?: (person: string) => Promise<boolean>
   /** Her sync record, or null before the first sync. Absent: none is kept. */
-  readonly lastSync?: (person: string) => Promise<SyncRecord | null>
+  readonly lastSync?: (
+    person: string,
+    lease?: string,
+  ) => Promise<SyncRecord | null>
   /** Keeps `record`, while she is still connected. */
   readonly keepSync?: (person: string, record: SyncRecord) => Promise<void>
+  /** Unique to this grant and reader. Null while another reader owns it. */
+  readonly startSync?: (person: string, forMs: number) => Promise<string | null>
+  /** Hold the grant through the data commit. Null if the lease is gone. */
+  readonly stageSync?: (
+    person: string,
+    lease: string,
+    record: SyncRecord,
+  ) => Promise<((commit: boolean) => void) | null>
+  readonly endSync?: (person: string, lease: string) => Promise<void>
 }
 
 /** The bases whose numbers a service names a title by. */
@@ -57,6 +78,7 @@ export type NumberBase =
   | 'tvdb'
   | 'simkl'
   | 'anilist'
+  | 'anidb'
   | 'mal'
   | 'kitsu'
 
@@ -69,6 +91,14 @@ export interface ServiceTitle {
    * having no number of its own. */
   readonly season?: number
   readonly number?: number
+  /** An entry of an anime site: its episodes count from 1 in the entry, and
+   * the anime id map says which Título it is (#4184). */
+  readonly anime?: true
+  /** What the service calls it, to show one the Catálogo does not have. */
+  readonly name?: string
+  readonly year?: number
+  /** The end of its page's address there. */
+  readonly slug?: string
 }
 
 /** Where she is with a title, as the services' lists have it. */
@@ -118,6 +148,12 @@ export interface ServiceRead {
    * one had and this one has not is a deletion. False when they are only what
    * changed, or when a part did not come. */
   readonly whole: boolean
+  /** The titles these changes say all of: what an earlier read had of one and
+   * this has not is gone. In a whole read, a title not here came in part. */
+  readonly complete?: readonly ServiceTitle[]
+  /** Every title she has there now, by its own number, when the service can
+   * only say that of what left: the ones not here are gone. */
+  readonly listed?: readonly string[]
 }
 
 /** What a write left out: the title is not one the service knows, or it has no
@@ -144,11 +180,17 @@ export interface LiveService {
    * detail in `rating`, so its own score comes back changed. */
   readonly scale: { readonly max: number; readonly step: number }
   readonly connection: ServiceConnection
+  /** The title's page there, for whoever shows what came from it. */
+  readonly page?: (title: ServiceTitle) => string | null
   /** Her changes since `cursor`; null for her whole list. No `read` on a
    * service the Finder only writes to (MyAnimeList, #4199): what she has there
    * is not known, so nothing of it comes in, wins or counts as a deletion. */
   readonly read:
-    | ((person: string, cursor: string | null) => OnHerAccount<ServiceRead>)
+    | ((
+        person: string,
+        cursor: string | null,
+        lease?: string,
+      ) => OnHerAccount<ServiceRead>)
     | null
   /** Writes `changes`, in order of kind. Writing one twice changes nothing
    * more there. */

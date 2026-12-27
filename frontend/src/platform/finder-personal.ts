@@ -59,6 +59,7 @@ import { accountZip, personCsv } from '../../server/account-zip'
 import { serverEnv } from './server-env'
 
 import { finderImport } from './finder-import'
+import { readServicesSoon } from './service-pages'
 import { applyEdit } from './personal-edits'
 
 export type PersonalDeps = {
@@ -68,6 +69,8 @@ export type PersonalDeps = {
   engine: Engine
   /** Reads per Conta, in this process. */
   reads: RequestLimit
+  /** She opened the app, by any read of it. */
+  opened?: (person: string) => void
   /** Actions per Conta, in this process; apart from the reads. */
   writes?: RequestLimit
   /** Seals the `next` of the Amigos pages (the Session link's key, `signingKey`). */
@@ -457,6 +460,7 @@ export async function personalRequest(
   }
   if (!allowed(reads, signed.account, now()))
     return reply({ error: 'busy' }, 429)
+  deps.opened?.(signed.owner.person)
   return READERS[action](new URL(request.url), as, {
     ...signed,
     ...cursorsOf(cursorKey, signed.account),
@@ -506,5 +510,6 @@ export function servePersonal(
     cursorKey,
     siteLink: (holder, path) => auth.siteLink(holder, path),
     siteLinks: appSiteLinks,
+    opened: readServicesSoon,
   })
 }
