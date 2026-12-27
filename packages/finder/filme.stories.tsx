@@ -1,3 +1,5 @@
+import { ALL_SCORES, SOME_SCORES } from './story-anime-scores'
+import type { AnimeScores } from './title-page'
 import { AccessibilityInfo, Linking, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
@@ -1113,3 +1115,41 @@ export const TVAnimeThemes = {
       throw new Error('The TV offers a link')
   },
 }
+
+function scoresStory(television: boolean, scores?: AnimeScores) {
+  const reads = titleClient({
+    ...FILM_PAGE,
+    anime: true,
+    about: { ...FILM_PAGE.about, ...(scores ? { animeScores: scores } : {}) },
+  })
+  return {
+    ...(television ? tv : phone),
+    render: () => <Filme television={television} reads={reads} />,
+    play: async ({ canvas, userEvent }: Play) => {
+      if (!scores) {
+        await canvas.findByText('Onde assistir')
+        if (canvas.queryByText('Notas do público'))
+          throw new Error('Empty section')
+        return
+      }
+      await canvas.findByText('Notas do público')
+      for (const item of scores.visible) button(item.label)
+      if (!scores.more.length) {
+        if (canvas.queryByText('Mais notas'))
+          throw new Error('Empty disclosure')
+        return
+      }
+      if (canvas.queryByText(/Simkl/))
+        throw new Error('Extra score already open')
+      await userEvent.click(button('Mais notas'))
+      for (const item of scores.more) button(item.label)
+      await userEvent.click(button('Menos notas'))
+    },
+  }
+}
+export const PhoneAnimeScores = scoresStory(false, ALL_SCORES)
+export const TVAnimeScores = scoresStory(true, ALL_SCORES)
+export const PhoneSomeScores = scoresStory(false, SOME_SCORES)
+export const TVSomeScores = scoresStory(true, SOME_SCORES)
+export const PhoneNoScores = scoresStory(false)
+export const TVNoScores = scoresStory(true)

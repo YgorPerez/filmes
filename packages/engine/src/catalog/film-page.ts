@@ -1,3 +1,4 @@
+import { animeScoresOf, type AnimeScore } from './anime-scores.ts'
 import { watchOrderOf, type WatchStep } from './watch-order.ts'
 import type { SourceCache } from '../sources/SourceCache.ts'
 import { voiceIndex, animeFacts, type AnimeFacts } from './anime-facts.ts'
@@ -794,6 +795,7 @@ export interface OtherReleaseLink extends RelatedFilm {
 export interface FilmPage extends TitleKindMark {
   readonly animeFacts?: AnimeFacts
   /** Per outside entry. A season's score is never the show's. */
+  readonly animeScores?: readonly AnimeScore[]
   readonly aniList?: ReadonlyArray<AniListMedia>
   readonly id: string
   /** The year a show ended; null for a film or a show still running. */
@@ -1344,10 +1346,12 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
         Effect.gen(function* () {
           const facts = yield* animeFacts(page.id)
           const aniList = yield* aniListOf(page.id)
+          const scores = yield* animeScoresOf(page, aniList)
           return {
             ...page,
             ...(facts && { animeFacts: facts }),
             ...(aniList.length && { aniList }),
+            ...(scores.length ? { animeScores: scores } : {}),
           }
         }),
     ),

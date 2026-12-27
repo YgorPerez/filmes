@@ -2,13 +2,14 @@ import {
   TITLE_PAGE,
   themeLinks,
   type AnimeTheme,
+  type AnimeScores,
 } from '@filmes/finder/title-page'
+import { AppLink, Button } from './ds/button'
 import { titlePath } from '#/content/paths'
-import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import type { FilmPage } from '@filmes/engine'
 import type { TitlePage } from '@filmes/finder/title-page'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   FilmCollectionsAndReviews,
   FilmLinks,
@@ -103,6 +104,9 @@ export function FilmAboutTab({
       <div className={COLUMNS}>
         <div className={COLUMN}>
           <FilmSynopsis page={page} />
+          {view?.about.animeScores && (
+            <PublicScores scores={view.about.animeScores} />
+          )}
           {why && (
             <WhyLines viewer={page.viewer!} breakdown={view?.you?.breakdown} />
           )}
@@ -166,6 +170,41 @@ function AnimeThemes({ themes }: { themes: readonly AnimeTheme[] }) {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+function PublicScores({ scores }: { scores: AnimeScores }) {
+  const [expanded, setExpanded] = useState(false)
+  const shown = expanded ? [...scores.visible, ...scores.more] : scores.visible
+  return (
+    <section
+      aria-label={TITLE_PAGE.animeScores}
+      className="flex flex-col gap-2"
+    >
+      <h2 className="text-title-m">{TITLE_PAGE.animeScores}</h2>
+      <div className="-mx-2 flex flex-wrap gap-2">
+        {shown.map(({ label, url }) => (
+          <AppLink
+            key={url}
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClass({ variant: 'quiet' })}
+          >
+            {label}
+          </AppLink>
+        ))}
+        {scores.more.length > 0 && (
+          <Button
+            variant="secondary"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? TITLE_PAGE.fewerScores : TITLE_PAGE.moreScores}
+          </Button>
+        )}
+      </div>
     </section>
   )
 }

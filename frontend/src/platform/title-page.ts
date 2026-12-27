@@ -363,6 +363,29 @@ async function otherReleaseOf(
   return card && { words: TITLE_PAGE.otherRelease(other), card }
 }
 
+function scoresOf(page: FilmPage) {
+  if (!page.animeScores?.length) return
+  const visible = page.imdbRatingText
+    ? [{ label: 'IMDb · ' + page.imdbRatingText + '/10', url: page.imdbUrl }]
+    : []
+  const more = []
+  const shown = new Set<string>()
+  for (const { source, value, scale, url, part } of page.animeScores) {
+    const label =
+      source +
+      ' · ' +
+      value.toLocaleString('pt-BR') +
+      '/' +
+      scale +
+      (part ? ' · ' + part : '')
+    if (visible.length < 3 && !shown.has(source)) {
+      visible.push({ label, url })
+      shown.add(source)
+    } else more.push({ label, url })
+  }
+  return { visible, more }
+}
+
 function themesOf(themes: FilmPage['animeThemes']) {
   const several = new Set(themes?.map((theme) => theme.part)).size > 1
   return themes?.map(
@@ -431,6 +454,7 @@ async function aboutOf(
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
       otherVideos: page.otherVideos,
+      animeScores: scoresOf(page),
       watchOrder: await watchOrderOf(page, allowed),
       animeThemes: themesOf(page.animeThemes),
       ...releases,

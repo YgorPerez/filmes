@@ -162,6 +162,45 @@ test('an unavailable cache leaves the title with no AniList entries', async () =
   expect(entries).toEqual([])
 })
 
+test('an anime film links its public scores to the exact entries and respects each service switch', async () => {
+  const { fixture, engine, page } = await source(useFixture())
+  await page()
+  await engine.run(Effect.yieldNow)
+  const read = (off: string) =>
+    fixture.ok(filmPage({ id }), {
+      ...RECORDED,
+      FILMES_MAL_CLIENT_ID: 'fixture',
+      FILMES_SIMKL_CLIENT_ID: 'fixture',
+      FILMES_CONNECTIONS_OFF: off,
+    })
+  expect((await read('')).animeScores).toEqual([
+    {
+      source: 'MyAnimeList',
+      value: 8.77,
+      scale: 10,
+      url: 'https://myanimelist.net/anime/199',
+    },
+    {
+      source: 'AniList',
+      value: 86,
+      scale: 100,
+      url: 'https://anilist.co/anime/199',
+    },
+    {
+      source: 'Simkl',
+      value: 8.8,
+      scale: 10,
+      url: 'https://simkl.com/anime/39079/spirited-away',
+    },
+  ])
+  expect(
+    (await read('myanimelist,anilist')).animeScores?.map(
+      (score) => score.source,
+    ),
+  ).toEqual(['Simkl'])
+  expect((await read('myanimelist,anilist,simkl')).animeScores).toBeUndefined()
+})
+
 test('discovery includes and excludes cached anime tags without collecting a catalogue', async () => {
   const { engine, page, fixture } = await source(useFixture())
   await page()

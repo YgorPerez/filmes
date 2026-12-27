@@ -125,6 +125,12 @@ export type CastEntry = {
   readonly character?: string
 }
 
+type ScoreLink = { readonly label: string; readonly url: string }
+export type AnimeScores = {
+  readonly visible: readonly ScoreLink[]
+  readonly more: readonly ScoreLink[]
+}
+
 export type AnimeTheme = {
   readonly label: string
   readonly name: string
@@ -153,6 +159,7 @@ export type TitleAbout = {
   /** It has videos besides the trailer (#3838), which the page reads when she
    * opens their section. */
   readonly otherVideos?: true
+  readonly animeScores?: AnimeScores
   readonly watchOrder?: readonly {
     card: TitleCard
     label: string
@@ -377,6 +384,9 @@ export function breakdownLines(
 
 /** The words of the title page on the phone and the TV. */
 export const TITLE_PAGE = {
+  animeScores: 'Notas do público',
+  moreScores: 'Mais notas',
+  fewerScores: 'Menos notas',
   watchOrder: 'Ordem para assistir',
   animeThemes: 'Aberturas e encerramentos',
   rating: (rating: string) => `Classificação: ${rating}`,

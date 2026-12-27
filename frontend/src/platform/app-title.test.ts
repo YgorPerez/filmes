@@ -1041,6 +1041,86 @@ test('the Finder title offers external music only for songs with a service link'
   expect(page.about.animeThemes?.[1]?.song).toBeNull()
 })
 
+test('Sobre names a partial score beside the series IMDb score on every client', async () => {
+  const fixture = useFixture()
+  addThemes(fixture)
+  const { engine } = await pairedDevice({
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      ...RECORDED,
+      FILMES_MAL_CLIENT_ID: 'fixture',
+      FILMES_CONNECTIONS_OFF: undefined,
+    },
+  })
+  await engine.run(updateAnimeMap)
+  const page = await titlePage(engine, 'tt9050701', 'bruno', { log: () => {} })
+  expect(page && page !== 'unknown' && page.about.animeScores).toEqual({
+    visible: [
+      {
+        label: expect.stringMatching(/^IMDb · .+\/10$/),
+        url: expect.stringContaining('tt9050701'),
+      },
+      {
+        label: 'MyAnimeList · 8,12/10 · T2 E1, T3 E1',
+        url: 'https://myanimelist.net/anime/27989',
+      },
+    ],
+    more: [],
+  })
+})
+
+test('the first three title links give Simkl the empty place when a preferred service is missing', async () => {
+  const { engine } = await pairedDevice(useFixture())
+  const page = await engine.run(filmPage({ id: FICHA_COMPLETA }))
+  if (page.exitCode !== 0) throw new Error('no page')
+  const mal = {
+    source: 'MyAnimeList',
+    value: 8.77,
+    scale: 10,
+    url: 'https://myanimelist.net/anime/199',
+  } as const
+  const ani = {
+    source: 'AniList',
+    value: 86,
+    scale: 100,
+    url: 'https://anilist.co/anime/199',
+  } as const
+  const simkl = {
+    source: 'Simkl',
+    value: 8.8,
+    scale: 10,
+    url: 'https://simkl.com/anime/39079/spirited-away',
+  } as const
+  const read = async (
+    animeScores: readonly (typeof mal | typeof ani | typeof simkl)[],
+  ) =>
+    (
+      await titlePageOf(
+        engine,
+        {
+          ...page.output,
+          imdbRating: 8.6,
+          imdbRatingText: '8,6',
+          anime: true,
+          animeScores,
+        },
+        { friends: false, log: () => {} },
+      )
+    ).about.animeScores
+  const all = await read([mal, ani, simkl])
+  expect(all?.visible.map((score) => score.url)).toEqual([
+    page.output.imdbUrl,
+    mal.url,
+    ani.url,
+  ])
+  expect(all?.more).toEqual([{ label: 'Simkl · 8,8/10', url: simkl.url }])
+  expect((await read([ani, simkl]))?.visible.map((score) => score.url)).toEqual(
+    [page.output.imdbUrl, ani.url, simkl.url],
+  )
+  expect(await read([])).toBeUndefined()
+})
+
 test('the app keeps anime credits and hides a tag marked as a spoiler in any part', async () => {
   const { engine } = await pairedDevice(useFixture())
   const page = await engine.run(filmPage({ id: 'tt9271301' }))

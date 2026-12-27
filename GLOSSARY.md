@@ -1074,6 +1074,9 @@ Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção a
 Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece como linha do filme no Cartaz ("na Criterion Collection"). A Regra soma o bônus uma vez por filme, à parte do bônus dos Prêmios, e a lista não conta como Fato.
 _Evitar_: seleção, coleção (para o conjunto das listas)
 
+**Nota externa de anime** [anime score, `AnimeScore`]:
+A média pública do MyAnimeList, AniList ou Simkl para um Anime ou uma parte dele. Não é Nota da Pessoa nem Evidência (#4216).
+
 **Nota da crítica** [critics' score, `critics`]:
 O Tomatometer do Rotten Tomatoes e o Metascore do Metacritic, lidos da resposta do OMDb só para os filmes que chegam às primeiras posições. Aparece como linha do filme no Cartaz ("93% no Rotten Tomatoes"), soma um bônus que só reordena essas posições e não conta como Fato.
 
