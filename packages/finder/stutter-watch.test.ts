@@ -57,7 +57,7 @@ void test('a film that stops to load and goes on says how often and for how long
   f.plays(10)
   f.waits(1)
   f.plays(5)
-  assert.deepEqual(f.told, [])
+  assert.equal(f.told.length, 0)
   f.end()
   assert.equal(f.told.length, 1)
   const [code, stutter] = f.told[0]!
