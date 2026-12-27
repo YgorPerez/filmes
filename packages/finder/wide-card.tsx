@@ -11,6 +11,7 @@ import { Image } from './image'
 import type { Film } from './screens'
 import { theme } from './theme'
 import { titleFacts } from './title-facts'
+import { Badge } from './ui/badge'
 import { Text } from './ui/text'
 import type { openCard } from './viewport'
 
@@ -121,7 +122,42 @@ export function WideCard({
           </Text>
         </FilmLogo>
       </View>
+      {film.badge && (
+        <CardBadge badge={film.badge} besidePoster={kind === 'poster'} />
+      )}
       {children}
+    </View>
+  )
+}
+
+/** The badge (#3960), in the upper corner as a poster's seal, on a tone of its
+ * own: it reads over any picture. The card's label says it. */
+function CardBadge({
+  badge,
+  besidePoster,
+}: {
+  badge: NonNullable<Film['badge']>
+  besidePoster: boolean
+}) {
+  return (
+    <View
+      testID="card-badge"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      className={
+        'absolute top-3 left-4 items-start ' +
+        (besidePoster ? 'right-[176px]' : 'right-4')
+      }
+    >
+      <Badge
+        // Amber is what the app thinks (The Two Lights Rule).
+        variant={badge.kind === 'group' ? 'mark' : 'secondary'}
+        className="self-start rounded-xs px-1.5"
+      >
+        <Text maxFontSizeMultiplier={1.2} numberOfLines={1}>
+          {badge.text}
+        </Text>
+      </Badge>
     </View>
   )
 }

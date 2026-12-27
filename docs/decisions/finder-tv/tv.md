@@ -93,3 +93,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Um episódio continua com o código e o nome dele na tela de carregar, que o logo da série não diz.
   - Um título que o TMDB não conhece empresta a imagem larga da mesma obra, mas não o logo, que pode trazer outro título.
   - Os filmes do Catálogo ganham logo quando o `pnpm catalog:update` e o `pnpm db:publish --build` rodarem de novo; até lá, fica o texto.
+- **O cartão em foco do Início da TV tem no máximo um selo, sempre com um motivo.** Em grupo, "Combina com Ana e Teo", em âmbar; senão, um prêmio que o Catálogo já tem. Sem motivo, não há selo, e nunca uma palavra de propaganda. O leitor de tela o diz junto com o cartão. A regra mora só no motor (`packages/engine/src/households/card-badges.ts`), e os Episódios novos (#3961) entram na frente. Decisão do Dono de 2026-12-26 (#3960, spec #3954). O celular e o site não mudam. Do agente:
+  - "Combina com" nomeia quem tem uma Evidência a favor que não seja palpite e cuja utilidade passa de 0,5. Quem tem um Veto ao título ou deu a ele uma Nota contra fica de fora.
+  - O prêmio é a primeira linha de prêmio do filme: um ganho vem antes de uma indicação. Ele fica em tom neutro, porque é um fato, e não o que o app acha. As Listas curadas não são prêmio.
+  - O selo vale para toda fileira, também Continuar assistindo, e fica no canto de cima, à esquerda, com fundo próprio, para se ler sobre qualquer imagem.
