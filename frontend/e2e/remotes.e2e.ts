@@ -919,6 +919,125 @@ test('an episode comes from the TV into its place in the series page (#3767)', a
   await snap(page, info, 'ver-aqui-episodio')
 })
 
+/** Phone and desktop, as the page draws them. */
+async function snapSizes(page: Page, info: TestInfo, name: string) {
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await snap(page, info, `${name}-${width}`)
+  }
+}
+
+test('a film goes to the TV from its page, which plays nothing here (#4023)', async ({
+  page,
+  baseURL,
+}, info) => {
+  let tv = await connect(baseURL!, true)
+  await openTv(tv, ['place'])
+  tv.send({ type: 'screen', at: 'app' })
+  await controlledFromSite(tv, page)
+  // With the TV closed, the pages are as they were.
+  tv.socket.close()
+  const send = page.getByRole('button', { name: 'Assistir na TV' })
+  await page.goto('/serie/tt9050703')
+  await page.getByRole('button', { name: 'Ir para a Temporada 2' }).click()
+  await page.getByRole('button', { name: /^Mais sobre T2E1/ }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'T2E1 · Linha Nova' }),
+  ).toBeVisible()
+  await expect(send).toHaveCount(0)
+  await snapSizes(page, info, 'assistir-na-tv-serie-sem-tv')
+  await filmPage(page)
+  await expect(page.getByRole('button', { name: START })).toBeVisible()
+  await expect(send).toHaveCount(0)
+  await snapSizes(page, info, 'assistir-na-tv-sem-tv')
+
+  tv = await again(tv)
+  await openTv(tv, ['place'])
+  tv.send({ type: 'screen', at: 'app' })
+  await expect(send).toBeVisible()
+  await snapSizes(page, info, 'assistir-na-tv-filme')
+  await send.click()
+  const title = await heard(tv)
+  expect(title).toEqual({
+    type: 'title',
+    film: 'tt9000101',
+    chooser: 'bruno',
+    controller: title.controller,
+  })
+  const answer = (said: string) =>
+    tv.send({ type: 'title', controller: title.controller, answer: said })
+  answer('nobody')
+  const refused = page.getByRole('dialog', { name: /escolha quem vai/ })
+  await expect(refused).toBeVisible()
+  await snapSizes(page, info, 'assistir-na-tv-recusado')
+  await refused.getByRole('button', { name: 'Fechar' }).click()
+
+  await send.click()
+  expect(await heard(tv)).toMatchObject({ type: 'title', film: 'tt9000101' })
+  answer('opening')
+  tv.send({ type: 'viewing', attendees: ['bruno'] })
+  tv.send({ type: 'screen', at: 'player' })
+  tv.send({ ...film, film: 'tt9000101' })
+  await expect(page.getByRole('button', { name: 'Pausar' })).toBeInViewport()
+  await expect(page.locator('video')).toHaveCount(0)
+  await snapSizes(page, info, 'assistir-na-tv-controle')
+  await page.getByRole('button', { name: 'Pausar' }).click()
+  expect(await heard(tv)).toMatchObject({ type: 'pause' })
+})
+
+test('an episode goes to the TV from its menu, over what plays there, and comes back to its card (#4023)', async ({
+  page,
+  baseURL,
+}, info) => {
+  const tv = await connect(baseURL!, true)
+  await keepPositionsInPage(page)
+  const { options, report } = await watchesOnTv(
+    page,
+    tv,
+    { film: 'tt9000102' },
+    ['bruno'],
+  )
+  await page.goto('/serie/tt9050703')
+  const episode = {
+    film: 'tt9050703',
+    episodeId: 'tt9050733',
+    season: 2,
+    episode: 1,
+  }
+  const card = page.locator(`li[id="${episode.episodeId}"]`)
+  // Not the next one, which the page's own button sends.
+  await page.getByRole('button', { name: 'Ir para a Temporada 2' }).click()
+  await card.getByRole('button', { name: /^Mais sobre/ }).click()
+  const sheet = page.getByRole('dialog').filter({ hasText: 'Assistir na TV' })
+  await expect(sheet).toBeVisible()
+  await snapSizes(page, info, 'assistir-na-tv-episodio')
+  report()
+  await sheet.getByRole('button', { name: 'Assistir na TV' }).click()
+  const replace = page.getByRole('dialog', { name: /^Substituir o que/ })
+  await expect(replace).toContainText('entra no lugar')
+  await snapSizes(page, info, 'assistir-na-tv-substituir')
+  await replace.getByRole('button', { name: 'Substituir na TV' }).click()
+  expect(await heard(tv)).toMatchObject({
+    type: 'replace',
+    ...episode,
+  })
+  let sample = 100
+  const plays = () =>
+    tv.send({ ...film, ...episode, generation: 2, sample: ++sample })
+  plays()
+  await expect(page.getByRole('button', { name: 'Pausar' })).toBeInViewport()
+  await snapSizes(page, info, 'assistir-na-tv-serie-controle')
+
+  const dialog = await options(page)
+  await dialog.getByRole('button', { name: 'Ver aqui' }).click()
+  await expect(card.locator('[data-playing]')).toBeVisible()
+  expect(await heard(tv)).toMatchObject({ type: 'panel', do: 'close' })
+  expect(await heard(tv)).toMatchObject({ type: 'here', ...episode })
+})
+
 test('a browser is removed on the TV, and signing out of the site forgets it', async ({
   page,
   baseURL,

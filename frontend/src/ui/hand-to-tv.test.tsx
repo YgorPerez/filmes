@@ -54,7 +54,7 @@ it('offers the guide only once no TV is known to be open, and Ver na TV only wit
     }),
   )
   let close: (() => void) | undefined
-  act(() => (close = result.current.look()))
+  void act(() => (close = result.current.look()))
   await waitFor(() => expect(sockets).toHaveLength(1))
   // Nobody said yet which TVs are open.
   expect(result.current.offered).toBeUndefined()

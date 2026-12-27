@@ -20,6 +20,7 @@ import {
   type Outcome,
   filmCovers,
   filmPage,
+  playbackGate,
   playbackPositions,
   unfinishedFilms,
   audioProfile,
@@ -312,6 +313,7 @@ async function filmPageFor(
           ...page.viewer,
           playbackFraction: context.saved?.fraction,
           ...context.off,
+          ...context.terms,
           ...playback,
         },
       }
@@ -352,9 +354,14 @@ async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   const members = await playingHouseholds(run, households)
   // Her Casas exist, and none plays.
   const closed = households.length > 0 && members.length === 0
+  const [casa] = members
+  const gate =
+    casa && (await run(playbackGate(casa.household, [viewer]), owner))
+  const terms = gate?.exitCode === 0 && gate.output === 'terms'
   return {
     members,
     off: closed ? { playbackOff: true as const } : {},
+    terms: terms ? { playbackTerms: true as const } : {},
     profile: audio.output.profile,
     saved: saved.output[id],
   }

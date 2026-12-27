@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import {
   caughtUpLabel,
@@ -40,6 +40,8 @@ export function useShowControls<
   viewerProgress?: ShowProgressView,
   /** Opens the part of the page the episodes are in. */
   open?: () => void,
+  /** Assistir na TV (#4023), for the episode the main button plays. */
+  tv?: (episode: T) => ReactNode,
 ) {
   const seasons = useId()
   const selection = useState<{ id: string; household?: string }>()
@@ -50,9 +52,17 @@ export function useShowControls<
     open?.()
     goToEpisodes(seasons, episode)
   }
+  /** Plays the episode in its card, and shows it. */
+  function playIn(id: string) {
+    // Drawn first: its card may be of another season or range.
+    flushSync(() => selection[1]({ id }))
+    reveal(id)
+  }
   return {
     seasons,
     selection,
+    play: playIn,
+    reveal,
     /** How many times she asked for her episode: each opens the season and the
      * range it is in, whatever she was browsing. */
     recalls,
@@ -67,15 +77,14 @@ export function useShowControls<
             variant={selection[0] ? 'secondary' : 'primary'}
             className="min-h-control-lg grow"
             onClick={() => {
-              // Drawn first: its card may be of another season or range.
-              flushSync(() => selection[1]({ id: play.item.episode }))
-              reveal(play.item.episode)
+              playIn(play.item.episode)
             }}
           >
             <PlayIcon />
             {play.label}
           </Button>
         )}
+        {play && tv?.(play.item)}
         {caughtUp && <p className="text-body-m">{caughtUpLabel}</p>}
         <Button
           variant={play ? 'secondary' : 'primary'}
