@@ -4,10 +4,8 @@
 // The timings on a slow network opt in with E2E_SLOW_SAMPLES=20. Each sample
 // starts in a fresh Chrome context. Keep HTTP caches and history intact for
 // the second opening.
-import { once } from 'node:events'
-import { createServer, get } from 'node:http'
-import { createGzip } from 'node:zlib'
 import type { Page } from '@playwright/test'
+import { compressedSite } from './compressed-site'
 import { expect, loginAsBruno, reactHydrated, snap, tab, test } from './support'
 
 test.describe('a slow page', () => {
@@ -101,44 +99,6 @@ const targets = {
   login: 3000,
 }
 type Step = keyof typeof targets
-
-// The fixture serves raw assets. Mirror the production Nginx compression
-// for these reads without Playwright routing, which disables HTTP caching.
-async function compressedSite(origin: string) {
-  const server = createServer((request, response) => {
-    const upstream = get(
-      origin + (request.url ?? '/'),
-      { headers: request.headers },
-      (reply) => {
-        const headers = { ...reply.headers }
-        const compress =
-          !headers['content-encoding'] &&
-          /text\/|javascript|json|svg/.test(headers['content-type'] ?? '')
-        if (compress) {
-          headers['content-encoding'] = 'gzip'
-          delete headers['content-length']
-        }
-        response.writeHead(reply.statusCode ?? 502, headers)
-        const body = compress ? reply.pipe(createGzip({ level: 5 })) : reply
-        body.pipe(response)
-      },
-    )
-    upstream.on('error', () => response.destroy())
-    response.on('close', () => upstream.destroy())
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  if (!address || typeof address === 'string')
-    throw new Error('Missing HTTP port')
-  return {
-    origin: `http://127.0.0.1:${address.port}`,
-    [Symbol.dispose]() {
-      server.close()
-      server.closeAllConnections()
-    },
-  }
-}
 
 async function journey(page: Page, origin: string) {
   const network = await page.context().newCDPSession(page)
