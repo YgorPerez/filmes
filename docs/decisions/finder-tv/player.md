@@ -156,7 +156,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Uma troca de fonte que falha com o filme tocando não fecha nada. A mensagem aparece sobre o filme, no lugar do aviso de troca de fonte, com o botão de seguir quando a falha tem um, também na tela cheia. Ela fica 8 segundos, ou enquanto o foco está nela, e depois passa para a página, embaixo do player. Com Voz aberta, é o painel que a diz. A de uma fonte escolhida na lista de torrents continua na linha dela.
   - O app no celular e na TV já diz a falha na tela do player, e não muda.
 - **Uma escolha no player responde na hora, no site.** Quando a Pessoa escolhe em Qualidade, Voz ou Fonte algo que está em outro arquivo, o botão já diz o que ela pediu, com a marca de carregando, e um aviso diz "Mudando para 1080p…". O filme continua, ou fica pausado, até o arquivo novo estar pronto, e segue do mesmo ponto. Se nada abre, o filme não recomeça, o botão volta e o aviso diz "1080p não abriu. Continua em 720p.". Se 4K falha e 1080p abre no lugar de 720p, toca 1080p, com um aviso só. Outra escolha toma o lugar da que está em andamento, e tocar no que já toca a cancela. Uma voz que está no próprio arquivo muda na hora, sem "Mudando". Muda no site o #3652, em que o botão dizia sempre a qualidade que tocava e a tela de carregamento cobria o filme durante a troca. O app faz o mesmo desde o #3915. Decisão do Dono de 2026-12-26 (#3914, spec #3911). Do agente:
-  - As palavras e os estados saem de uma regra só, `packages/finder/player-pick.ts`, com os exemplos em `player-pick-golden.json`, que o app também vai ler.
+  - As palavras e os estados saem de uma regra só, `packages/finder/player-pick.ts`, com os exemplos em `player-pick-golden.json`, que o app também lê.
   - Cancelar diz só "Continua em 720p.".
   - Sem a qualidade pedida, a busca desce até a que toca e para ali: uma qualidade pior que a de agora não entra no lugar dela.
   - Numa falha de Voz ou de Fonte, o motivo vem depois do aviso, quando há um a dizer. Um arquivo que o serviço de debrid bloqueou continua com a mensagem dele, que leva a “Onde assistir”.
@@ -168,3 +168,5 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Os arquivos da escolha são tentados um por vez, e não mais em corrida: o filme já toca, e dois downloads ao lado o fariam parar.
   - O aviso fica no alto do player, não recebe o foco da TV e o TalkBack o lê uma vez. Os controles ficam como estavam: escondidos, continuam escondidos.
   - Automática, depois de uma Fonte escolhida por ela, volta a escolher. Antes o toque não fazia nada.
+  - Com Ver na TV em andamento, no app e no site, o arquivo novo espera a resposta da TV: entra se o filme fica aqui, e é largado se a TV aceita. Em Ver aqui, a TV larga a escolha ao guardar o ponto.
+  - A leitura da legenda embutida (#3917) também espera enquanto o arquivo escolhido se apronta.

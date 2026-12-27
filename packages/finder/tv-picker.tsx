@@ -2,7 +2,7 @@
 // code of a TV whose QR it could not read.
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { connectCode, type RemoteLinkState, type RemoteTv } from './remote-link'
 import { Input } from './ui/input'
@@ -80,7 +80,7 @@ export function TvPicker({
       />
       {code !== undefined && (
         <Choice primary onPress={submit}>
-          <Text className={label}>Conectar</Text>
+          <Text className={primaryLabel}>Conectar</Text>
         </Choice>
       )}
     </View>

@@ -55,7 +55,9 @@ O deploy e o rollback tentam o WireGuard antes do SSH direto. Na VPS, o serviço
 `wg-quick@wg-filmes` escuta em UDP 51820. A interface usa `10.203.197.1/32`,
 aceita um peer em `10.203.197.2/32` e permite apenas TCP para a porta SSH no
 endereço do túnel. As regras de entrada e de encaminhamento acompanham a
-interface. Mantenha a exclusão mútua do grupo `deploy` porque o peer é único.
+interface. O peer é único: dois jobs no túnel ao mesmo tempo derrubam a conexão
+do primeiro. Por isso todo job que roda o `deploy-tunnel.sh` espera a vez no
+grupo `vps-tunnel`, com `queue: max`, que não cancela quem espera.
 
 No ambiente `production`, o secret `VPS_WIREGUARD` contém, na mesma linha,
 a chave privada do runner e a chave pública da VPS separadas por um espaço.

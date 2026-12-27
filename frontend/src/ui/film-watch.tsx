@@ -2,25 +2,29 @@ import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
 import { WholePlayer } from './whole-player'
 import type { FinderPlayerProps } from './finder-player'
+import type { BrowserLink } from './browser-link'
+import { comingTo } from './from-tv'
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type RefObject,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import {
   PairedDownload,
   type DownloadPreview,
 } from '@filmes/finder/paired-download'
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
-import { clockText } from '@filmes/finder/live'
+import { clockText, type TvTitle } from '@filmes/finder/live'
 import { titleWord } from '@filmes/engine/title-word'
 import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
@@ -420,7 +424,8 @@ function useFocusOnClose(
   left: ReturnType<typeof usePlayer>['left'],
 ) {
   useEffect(() => {
-    if (left)
+    // The TV's remote took the player's place, and the focus with it.
+    if (left && !left.onTv)
       root.current?.querySelector('button')?.focus({ preventScroll: true })
   }, [root, left])
 }
@@ -536,6 +541,73 @@ function useRefused(
   }
 }
 
+const TvRemote = lazy(() => import('./tv-remote'))
+
+/** The remote of the TV the film went on on (#3768), where the player was. A
+ * small player was at the top of the screen, and its place may be off it. */
+const RemoteInPlace = ({
+  below,
+  ...props
+}: ComponentProps<typeof TvRemote> & {
+  /** What failed here stands over it, and stays in view. */
+  below: boolean
+}) => (
+  <Suspense fallback={<p role="status">Abrindo o controle…</p>}>
+    <div
+      className="w-full scroll-mt-22"
+      ref={(place) => {
+        if (!below) place?.scrollIntoView({ block: 'nearest' })
+      }}
+    >
+      <TvRemote {...props} />
+    </div>
+  </Suspense>
+)
+
+type RemoteHere = ReturnType<typeof useState<BrowserLink>>
+
+/** Ver na TV (#3768): who watches, for the player to send the film as, and the
+ * remote once the TV has it. A play that failed here (#3777) leaves the title
+ * on the TV: the remote stands under what it says. */
+function useOnTv(
+  { household, person, ...props }: FilmPlayerProps,
+  { comeAndPlay }: Pick<ReturnType<typeof usePlayer>, 'comeAndPlay'>,
+  { opened, failed }: { opened: boolean; failed: boolean },
+  [onTv, setOnTv]: RemoteHere,
+  root: RefObject<HTMLDivElement | null>,
+) {
+  const handed = useMemo(
+    () => ({ viewer: { household, person }, accepted: setOnTv }),
+    [household, person, setOnTv],
+  )
+  /** Ver aqui (#3767): this title, or another episode of the page's show. */
+  function here({ film, episodeId }: TvTitle) {
+    if (film !== props.film) return false
+    if (episodeId === props.episode?.episodeId) {
+      comeAndPlay()
+      return true
+    }
+    if (!episodeId || !props.advance) return false
+    setOnTv(undefined)
+    props.advance(episodeId)
+    return true
+  }
+  const remote = onTv && !opened && (
+    <RemoteInPlace
+      {...handed.viewer}
+      below={failed}
+      connection={onTv}
+      here={here}
+      close={() => {
+        flushSync(() => setOnTv(undefined))
+        // Fechar was under the focus: the play button takes it.
+        root.current?.querySelector('button')?.focus()
+      }}
+    />
+  )
+  return { handed, remote }
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -546,7 +618,9 @@ export function FilmPlayer({
   ...props
 }: FilmPlayerProps & FilmPlayerSlots & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
-  const player = usePlayer(props, viewing.progress, readSpeech)
+  const onTv = useState<BrowserLink>()
+  const [fromTv] = useState(() => comingTo(props, onTv[1]))
+  const player = usePlayer({ ...props, fromTv }, viewing.progress, readSpeech)
   // An episode's player is there only once she picked it: its page looks.
   useEarlySources(
     props.episode ? undefined : props,
@@ -560,6 +634,13 @@ export function FilmPlayer({
   const { opened, ended, stuck, root, close } = usePlace(player)
   const episode = props.episode?.code
   const refused = useRefused(player, opened, props)
+  const { handed, remote } = useOnTv(
+    props,
+    player,
+    { opened, failed: ended !== undefined },
+    onTv,
+    root,
+  )
   return (
     <div
       ref={root}
@@ -597,9 +678,11 @@ export function FilmPlayer({
                 />
               )
             }
+            tv={handed}
           />
         </PlayerPlace>
       )}
+      {remote}
       {!opened && !ended && still?.(() => void player.play(0))}
       {notice}
       {(opened || ended || !still) && (

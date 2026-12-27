@@ -1164,6 +1164,79 @@ class SourceTest {
         }
     }
 
+    /** The phones' remotes stay on the player while the TV looks for a title, and leave it once it says why it stopped (#3769). */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun thePhonesHearWhichTitleTheTelevisionLoads() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","attendees":["bruno"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}""")
+        val loading = """{"film":"tt9050701","episodeId":"tt9050713","season":2,"episode":1}"""
+        assertEquals(loading, phone.state().getJSONObject("loading").toString())
+        phone.answer(source(1))
+        assertEquals(loading, phone.state().getJSONObject("loading").toString())
+        ready()
+        assertEquals("state", phone.state().getString("type"))
+        assertFalse(phone.state().has("loading"))
+        // Another source: the film goes on until its file is ready (#3911).
+        phone.receive(phone.state().put("type", "source").put("value", 2))
+        phone.answer(source(2))
+        assertEquals("state", phone.state().getString("type"))
+        assertEquals("Mudando para a Fonte 2…", phone.state().getString("pick"))
+        assertFalse(phone.state().has("loading"))
+        // It takes the place of the first one, and its picture takes longer than a moment.
+        takes()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        assertEquals("idle", phone.state().getString("type"))
+        assertEquals(loading, phone.state().getJSONObject("loading").toString())
+        ready()
+        assertEquals(2, phone.state().getInt("source"))
+    }
+
+    @Test fun aTitleThatFailedLoadsNoMore() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        assertTrue(phone.state().has("loading"))
+        phone.answer(null)
+        assertFalse(phone.state().has("loading"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aTitleThatWaitsForItsFileStillPlaysForThePhones() {
+        start()
+        PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+        try {
+            assertTrue(phone.state().getBoolean("playing"))
+            assertTrue(phone.state().getBoolean("buffering"))
+            player.pause()
+            assertFalse(phone.state().getBoolean("playing"))
+            assertFalse(phone.state().has("buffering"))
+        } finally {
+            PlayerEvents.held = null
+        }
+    }
+
+    @Test fun theVolumeIconSaysThatAPhoneTookTheTelevisionsSoundOut() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+        assertNotNull(bar("Volume"))
+        FinderHost.shown = java.lang.ref.WeakReference(phone)
+        val remote = TvRemote(app, {}, { _, _ -> })
+        try {
+            remote.phones(true)
+            audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, 0)
+            remote.receive(JSONObject("""{"type":"submit"}"""))
+            assertNotNull(bar("Volume, mudo"))
+            audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_UNMUTE, 0)
+            remote.receive(JSONObject("""{"type":"submit"}"""))
+            assertNotNull(bar("Volume"))
+        } finally {
+            remote.phones(false)
+            FinderHost.shown = null
+        }
+    }
+
     @Test fun castKeepsTheTelevisionChooserAndViewers() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)

@@ -8,9 +8,20 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vite-plus/test'
 import { film } from './film-props.fixture'
 import { FilmPlayer } from './film-watch'
+
+// The player is a file of its own, which the first play fetches. On a busy
+// machine that took longer than a query waits.
+beforeAll(() => import('./finder-player'))
 
 const PILL = 'Toque para tela cheia'
 const SOURCE = {

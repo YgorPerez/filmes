@@ -131,6 +131,17 @@ export async function writeWatch(
   )
 }
 
+/** The Conta of the fixture's Dono `slug`, before a Pessoa is created for
+ * her: created while another worker's test logs her in for the first time, the
+ * Pessoa could miss both the login's sweep and her Conta's keeping, and then
+ * she would not see her (#3910). */
+async function openAccount(slug: string) {
+  const email = `${slug}@example.org`
+  await engineRun((engine) =>
+    engine.run(signIn({ sub: email, email, name: null })),
+  )
+}
+
 /** A Pessoa of one test alone: the file's other tests and its other
  * project read the fixture's Pessoas on the same copy, and an import or a
  * Já vi changes their Declarados and Notas. On a retry she is already
@@ -138,13 +149,7 @@ export async function writeWatch(
  * Pessoas: her Conta keeps her (#516), or, before her first login, the
  * login keeps every Pessoa there is. */
 export async function addPerson(name: string, by = 'bruno') {
-  // The Dono's Conta first: created while another worker's test logs her
-  // in for the first time, the Pessoa could miss both the login's sweep
-  // and her Conta's keeping, and then she would not see her.
-  const email = `${by}@example.org`
-  await engineRun((engine) =>
-    engine.run(signIn({ sub: email, email, name: null })),
-  )
+  await openAccount(by)
   await engineRun((engine) =>
     engine.run(personCreate({ name }), { owner: by }),
   ).catch((error: Error) => {
@@ -171,16 +176,18 @@ const ownPeople = new Map<string, { person: string; name: string }>()
 /** A Pessoa of this run of the test alone (`ownName`), created by the Dono
  * the first time it is asked for: a guest's Votos, Já vi and Trocados, or
  * a Session the engine reuses for the same Presentes (#547), never reach
- * another test (#1054). Gives her slug and name. */
+ * another test (#1054). The Dono is Bruno, whom every test of the file logs
+ * in, or `owner`, one of this test alone. Gives her slug and name. */
 export async function ownPerson(
   base: string,
-  owner = 'bruno',
+  owner?: string,
 ): Promise<{ person: string; name: string }> {
   const name = ownName(base)
   const known = ownPeople.get(name)
   if (known) return known
+  if (owner === undefined) await openAccount('bruno')
   const { person } = await engineRun((engine) =>
-    engine.run(personCreate({ name }), { owner }),
+    engine.run(personCreate({ name }), { owner: owner ?? 'bruno' }),
   )
   const own = { person, name }
   ownPeople.set(name, own)

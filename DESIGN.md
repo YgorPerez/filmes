@@ -220,7 +220,7 @@ Celular primeiro, a 390×844. A partir de 900px, as abas sobem para o topo e o F
 - Archivo (variável no peso e na largura) para tudo: a largura estreita faz os títulos, a normal o que se lê.
 - Filtros de três estados, desenhados como poltronas: incluir, excluir, nada.
 - Chapado: profundidade por tom e por fio de 1px, nunca por sombra.
-- Carregando tem a forma da peça. Não há spinner.
+- Carregando tem a forma da peça. Spinner, só no player, sobre um filme que fica na tela.
 - Claro e escuro desde o primeiro componente.
 
 ## Colors
@@ -273,7 +273,7 @@ O selo da Ficha (`film-details.tsx`) usa as cores oficiais (`classind-l` a `clas
 
 ### Named Rules
 
-- **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu. A exceção é a barra de progresso do player, na luz do corredor por decisão do Dono (#2052).
+- **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu. A exceção é a barra de progresso do player e do controle da TV, na luz do corredor por decisão do Dono (#2052).
 - **The Swipe Exception.** Os quatro lados do swipe (swipe-no, swipe-yes, swipe-like, swipe-dislike) aparecem só no swipe e no tutorial dele. Fora delas, das cores das Pessoas e do selo da Classificação indicativa, toda cor é um neutro, o veludo, a luz do corredor ou erro/ok.
 - **The One Velvet Rule.** Um botão vermelho cheio por tela (ou por folha). O resto é secundário ou quieto; o escolhido é contorno de veludo sobre o veludo claro, nunca cheio, e o botão desligado é neutro (sunken, texto fg-2), nunca um veludo apagado (#1350).
 
@@ -353,7 +353,7 @@ Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **sta
 
 O swipe (`ui/vote-sides.ts`) é o outro momento: o cartão segue o dedo e, ao votar, voa para o lado do Voto, girando, com a cor do lado e o carimbo; o botão daquele lado cresce e acende. Uma vibração curta, onde o navegador deixa, marca o ponto em que soltar vota.
 
-Com `prefers-reduced-motion`, nada se move: a folha aparece, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
+Com `prefers-reduced-motion`, nada se move: a folha aparece, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam) e os spinners do player ficam parados.
 
 ## Components
 
@@ -519,6 +519,12 @@ A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. Sobre
 
 A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
 
+### Controle da TV: `tv-remote-view.tsx`, `tv-remote-player.tsx`, `tv-remote-panel.tsx` (site), `remote-view.tsx`, `remote-player.tsx`, `remote-panel.tsx` (app)
+
+Duas faces e um botão que troca entre elas, sempre no mesmo lugar (#3764). O player tem a imagem em 16:9, os ícones do player e a barra em `mark`. Reproduzir é um disco cheio em fg, porque o veludo do controle é do OK. Cada painel abre de um ícone com o nome embaixo; um botão novo entra nessa linha, que quebra em duas. "Pular abertura" fica sobre a imagem, no canto de baixo à direita (no site largo, ao lado das palavras), para não mover nenhum botão. Em pé, os botões ficam embaixo da imagem; deitado e ao lado das teclas, sobre ela, com a sala escurecendo a imagem.
+
+O painel abre numa folha, com as linhas que a TV manda (#3765): a bandeira e o código, o nome, uma nota e a marca na que está em uso; uma Fonte usa o cartão dela. Uma página abre no lugar da outra, com "Voltar" ao lado do título. Enquanto a TV não responde, ficam as linhas em esqueleto.
+
 ### Cabeçalho da tela: `page-header.tsx`
 
 A volta para a página da aba ("‹ Explorar", o `ScreenBackLink`), o título estreito e uma linha do que a tela tem. `PageHead` é o mesmo cabeçalho sem a volta. Um título que recebe o foco ou dá nome a uma seção usa a mesma aparência pelo `PAGE_TITLE` de `page-title.ts` (#2832). Toda tela abaixo de uma aba começa assim, então a que esconde as abas com a própria barra de ação continua com a saída no topo.
@@ -638,7 +644,7 @@ O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao
 
 - **Don't** pintar de vermelho ou âmbar fora dos papéis deles (The Two Lights Rule).
 - **Don't** pôr dois botões vermelhos cheios na mesma tela.
-- **Don't** usar spinner.
+- **Don't** usar spinner fora do player. Nele há dois: o que gira sobre a imagem parada enquanto o filme carrega, e a marca de troca, um arco de 12px no canto do botão de Qualidade ou de Voz, enquanto o arquivo que a Pessoa escolheu se apronta e o filme continua (decisão do Dono de 2026-12-26, #3911).
 - **Don't** usar sombra, gradiente decorativo ou desfoque de fundo.
 - **Don't** desenhar o cinema (rolo, claquete, pipoca, neon, grão).
 - **Don't** usar a forma de poltrona fora dos chips de filtro.

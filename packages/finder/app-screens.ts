@@ -190,11 +190,19 @@ export type Screen =
       film?: Film & { lookupCode?: string }
       fromSession?: Extract<Screen, { kind: 'session' }>
       /** What opened this title: the Histórico with it in a row (#2885), or
-       * the page of another (#2978), or Para ver or its row in Você (#3684). */
+       * the page of another (#2978), or Para ver or its row in Você (#3684),
+       * or the TV's remote (#3766). */
       from?: Extract<
         Screen,
         {
-          kind: 'you' | 'friends' | 'social' | 'shelf' | 'toWatch' | 'menu'
+          kind:
+            | 'you'
+            | 'friends'
+            | 'social'
+            | 'shelf'
+            | 'toWatch'
+            | 'menu'
+            | 'remote'
         }
       >
       /** The Casa plays nothing (#2610): no play action, no download. */

@@ -37,27 +37,16 @@ private fun memoryAhead(context: Context): Int {
 
 /** On Wi-Fi two minutes, within [memoryAhead]; what does not fit there, [disk] holds. The connection may change
  * while the film plays, and the amount goes with it. */
-internal class VideoAhead(private val context: Context, private val disk: FilmAhead? = null,
+internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
                           private val memory: Int = memoryAhead(context)) : DefaultLoadControl(
     DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), (AHEAD_US / 1000).toInt(), (AHEAD_US / 1000).toInt(),
     DEFAULT_BUFFER_FOR_PLAYBACK_MS, DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS, memory,
     DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS, DEFAULT_BACK_BUFFER_DURATION_MS, DEFAULT_RETAIN_BACK_BUFFER_FROM_KEYFRAME) {
     private val period = Timeline.Period()
-    private var wifi = false
-    private var asked = 0L
-
-    /** The player asks many times a second; the device is asked once in one. */
-    private fun wifi(): Boolean {
-        val now = System.nanoTime()
-        if (asked == 0L || now - asked > 1_000_000_000) {
-            asked = now
-            wifi = context.onWifi()
-        }
-        return wifi
-    }
+    private val connection = WifiCheck(context)
 
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
-        val wifi = wifi()
+        val wifi = connection.now()
         val held = parameters.bufferedDurationUs
         // What the disk's reader keeps in memory counts too.
         val room = memory - (if (wifi && disk != null) FilmAhead.MEMORY else 0)

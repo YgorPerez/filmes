@@ -94,14 +94,17 @@ const bearerToken = (request: Request) =>
     request.headers.get('authorization') ?? '',
   )?.[1]
 
+/** The ChatGPT pilot has the Sessions tools only (ADR 0007). */
+const opensPersonal = ({ scopes, extra }: AuthInfo) =>
+  scopes.includes(FINDER_SCOPE) && extra?.chatgpt !== true
+
 /** Her Conta and Pessoa from what the OAuth server knows of a token, or the refusal. */
 function holderOf(auth: AuthInfo | null) {
   const account = auth?.extra?.account
   const owner = auth?.extra?.owner as Owner | undefined
   if (!auth || typeof account !== 'string' || !owner)
     return reply({ error: 'unauthorized' }, 401)
-  if (!auth.scopes.includes(FINDER_SCOPE))
-    return reply({ error: 'insufficient_scope' }, 403)
+  if (!opensPersonal(auth)) return reply({ error: 'insufficient_scope' }, 403)
   return {
     account,
     owner,

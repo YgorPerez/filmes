@@ -48,12 +48,14 @@ const ICONS: Record<Exclude<PanelKind, 'quality'>, ReactNode> = {
   speed: <SpeedIcon />,
 }
 
-/** The small mark on a button whose pick is still opening (#3914). */
+/** The small mark on a button whose pick is still opening (#3914). The app's
+ * is the same arc (`ChangingMark`). */
 const ChangingMark = () => (
   <span
     aria-hidden="true"
     data-changing
-    className="absolute top-0.5 right-0 size-3 animate-spin rounded-full border-2 border-fg/30 border-t-fg"
+    className="absolute top-0 right-0 size-3 rounded-full border-2 border-fg motion-safe:animate-spin"
+    style={{ borderRightColor: 'transparent' }}
   />
 )
 

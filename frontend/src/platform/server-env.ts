@@ -498,6 +498,10 @@ const migrations: readonly string[] = [
   // the image before profiles, which a rollback brings back, reads it as
   // signed out, and not as the Conta that signed in.
   `ALTER TABLE web_sessions ADD COLUMN login_expires_at INTEGER;`,
+  // A phone in no Casa asked for the code, so her confirmation connects it to
+  // hers, which stays here until the phone trades the code (#3985).
+  `ALTER TABLE oauth_device_codes ADD COLUMN casa INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE oauth_device_codes ADD COLUMN household TEXT;`,
 ]
 
 /** When a login ends, in SQL. A bare `web_sessions.expires_at` is 0 while the
