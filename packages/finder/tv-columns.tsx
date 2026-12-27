@@ -127,24 +127,24 @@ function LinePlace({ open, children }: { open: boolean; children: ReactNode }) {
 /** What a line says. Right comes into it by the piece it names
  * (`useColumnEntry`), and once she was in, by the one she left. */
 function Beside({
-  guide,
+  guideRef,
   children,
 }: {
-  guide: RefObject<FocusGuide | null>
+  guideRef: RefObject<FocusGuide | null>
   children: ReactNode
 }) {
   const entered = useRef(false)
   const enters = useCallback(
     (piece: ViewNode) => {
-      if (!entered.current) guide.current?.setDestinations([piece])
+      if (!entered.current) guideRef.current?.setDestinations([piece])
     },
-    [guide],
+    [guideRef],
   )
   useEffect(() => {
-    const column = guide.current
+    const column = guideRef.current
     // The next line's may name none.
     return () => column?.setDestinations([])
-  }, [guide])
+  }, [guideRef])
   return (
     <ColumnEntryContext value={enters}>
       <View
@@ -152,7 +152,7 @@ function Beside({
         onFocus={() => {
           if (entered.current) return
           entered.current = true
-          guide.current?.setDestinations([])
+          guideRef.current?.setDestinations([])
         }}
       >
         {children}
@@ -308,7 +308,7 @@ export function TvColumns<Key extends string | number>({
         style={{ flex: 1 }}
       >
         {/* Each line's starts at its top. */}
-        <Beside key={open} guide={beside}>
+        <Beside key={open} guideRef={beside}>
           {scrolls && said ? (
             <OwnColumn room={room}>{said}</OwnColumn>
           ) : (
