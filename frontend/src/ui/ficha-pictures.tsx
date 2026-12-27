@@ -14,6 +14,8 @@ import { FACE_ROLES, FILM_DETAILS, personHref } from './ficha-words'
 
 const GRID =
   '-mx-1 grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-1 gap-y-2'
+const UNDERLINE =
+  'underline decoration-line-strong underline-offset-4 group-hover:decoration-fg'
 /** The room of the focus ring. */
 const CELL = 'min-w-0 p-1'
 
@@ -24,17 +26,21 @@ export function FichaPictures({ details }: { details: FilmDetails }) {
       <People details={details} />
       <Tiles kind="studio" words={FILM_DETAILS.studios} list={studios}>
         {({ id, name }) => (
-          <StudioLogo
-            name={name}
-            logo={id === null ? undefined : pictures?.studios[id]}
-          />
+          <span className={id === null ? undefined : UNDERLINE}>
+            <StudioLogo
+              name={name}
+              logo={id === null ? undefined : pictures?.studios[id]}
+            />
+          </span>
         )}
       </Tiles>
       <Tiles kind="country" words={FILM_DETAILS.countries} list={countries}>
-        {({ name, code }) => (
+        {({ id, name, code }) => (
           <span className="flex flex-col gap-1.5">
             {code && <CountryFlag code={code} size="tile" />}
-            <span className="text-control-s leading-tight break-words">
+            <span
+              className={`text-control-s leading-tight break-words ${id === null ? '' : UNDERLINE}`}
+            >
               {name}
             </span>
           </span>
@@ -115,7 +121,7 @@ function Tiles<T extends DetailEntity>({
             ) : (
               <AppLink
                 href={facetHref({ kind, id: item.id })}
-                className="tap-target block rounded-md text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+                className="group tap-target block rounded-md text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
               >
                 {children(item)}
               </AppLink>
