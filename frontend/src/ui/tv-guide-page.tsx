@@ -11,6 +11,7 @@ import {
   type TvKind,
   type TvStep,
 } from '@filmes/finder/tv-guide'
+import { householdTechnicalPath } from '@filmes/finder/household-page'
 import { ABOUT_BACK } from './dates'
 import { LinkList } from './ds/link-list'
 import { FRAME } from './ds/page-title'
@@ -73,7 +74,38 @@ function Sticks({ title, names }: { title: string; names: readonly string[] }) {
   )
 }
 
-function KindPath({ kind }: { kind: TvKind }) {
+/** A Casa its Dono may ask the Chave do Finder for (#4022). */
+type Asking = { household: string; name: string }
+
+/** Where she asks for the key the TV page plays through. */
+function KeyRequests({ casas }: { casas: readonly Asking[] }) {
+  if (casas.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="max-w-[60ch] text-body-m">{TV_GUIDE.keyLead}</p>
+      <LinkList
+        items={casas.map(({ household, name }) => ({
+          href: householdTechnicalPath(household, 'debrid'),
+          label: TV_GUIDE.keyRequest(name),
+        }))}
+      />
+    </div>
+  )
+}
+
+/** The kinds whose own path is the TV page. */
+const ON_TV_PAGE: ReadonlySet<TvKind> = new Set<TvKind>([
+  'vega-os',
+  'samsung-lg',
+])
+
+function KindPath({
+  kind,
+  mayAsk,
+}: {
+  kind: TvKind
+  mayAsk: readonly Asking[]
+}) {
   const { title, lead, steps, notes, fallback, sticks } = tvGuide(kind)
   const fireTv = kind === 'fire-os' || kind === 'vega-os'
   // "Em teste" (#4028) goes beside this title, by `kind`.
@@ -88,6 +120,7 @@ function KindPath({ kind }: { kind: TvKind }) {
           <Steps steps={steps} />
         </section>
       )}
+      {ON_TV_PAGE.has(kind) && <KeyRequests casas={mayAsk} />}
       {sticks && (
         <>
           <Sticks title={TV_GUIDE.work} names={sticks.work} />
@@ -111,6 +144,7 @@ function KindPath({ kind }: { kind: TvKind }) {
             <p className="text-body-m text-fg-2">{fallback.lead}</p>
           </div>
           <Steps steps={fallback.steps} />
+          <KeyRequests casas={mayAsk} />
         </section>
       )}
     </TextColumn>
@@ -121,8 +155,10 @@ function KindPath({ kind }: { kind: TvKind }) {
 export function TvGuideView({
   choice,
   back,
+  mayAsk = [],
 }: {
   choice?: TvChoice
+  mayAsk?: readonly Asking[]
   /** Where the first question goes back to. */
   back?: ScreenBack
 }) {
@@ -138,7 +174,7 @@ export function TvGuideView({
         <LinkList items={rows(FIRE_TV_ANSWERS)} />
       </TextColumn>
     )
-  return <KindPath kind={choice} />
+  return <KindPath kind={choice} mayAsk={mayAsk} />
 }
 
 /** The page: a Dono's in the app shell, anyone else's under the bar with the
@@ -146,9 +182,12 @@ export function TvGuideView({
 export function TvGuidePage({
   owner,
   address,
+  mayAsk,
 }: {
   owner: ShellOwner | null | undefined
   address?: string
+  /** The Casas she may ask the Chave do Finder for; none signed out. */
+  mayAsk?: readonly Asking[]
 }) {
   const choice = tvChoice(address)
   if (!owner)
@@ -159,7 +198,7 @@ export function TvGuidePage({
     )
   return (
     <AppShell owner={owner} path={TV_GUIDE_PATH} alert={null}>
-      <TvGuideView choice={choice} back={ABOUT_BACK} />
+      <TvGuideView choice={choice} back={ABOUT_BACK} mayAsk={mayAsk} />
     </AppShell>
   )
 }

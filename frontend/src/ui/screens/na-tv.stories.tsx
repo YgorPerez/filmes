@@ -24,6 +24,16 @@ export const FireOs: Story = { args: { address: 'fire-os' } }
 
 export const VegaOs: Story = { args: { address: 'vega-os' } }
 
+/** A Dono whose Casa has no debrid key may ask for the Chave do Finder
+ * (#4022). */
+export const VegaOsMayAsk: Story = {
+  args: {
+    owner: STORY_OWNER,
+    address: 'vega-os',
+    mayAsk: [{ household: 'casa-do-bruno', name: 'Casa do Bruno' }],
+  },
+}
+
 export const AndroidTv: Story = { args: { address: 'android-tv' } }
 
 export const SamsungLg: Story = { args: { address: 'samsung-lg' } }

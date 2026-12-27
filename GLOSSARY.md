@@ -407,6 +407,10 @@ A chave de um Serviço de debrid que um Dono membro guardou para a Casa dele. A 
 A chave de um Serviço de debrid que um admin guarda em Operações e várias Casas usam. Só a usa a Casa que um admin autorizou, e só quando ela não tem Chave da Casa ou quando todas as dela foram recusadas, estão sem premium ou fora do ar (#3434). A autorização começa desligada, só vale numa Casa com Reprodução liberada e sai quando a reprodução é bloqueada (#3448).
 _Evitar_: pool, debrid compartilhado, chave do admin
 
+**Pedido da Chave do Finder** [key request, `platformKeyRequest`; no motor, `platform_key_requests`]:
+O que um Dono membro faz, com um toque, para uma Casa sem Chave da Casa usar a Chave do Finder. A Casa tem no máximo um em aberto, só com o dia. Um admin o aprova, o que libera a reprodução e a Chave do Finder de uma vez, ou o recusa; nos dois casos ele sai (#4022).
+_Evitar_: solicitação, convite
+
 **Abertura** [open, `platformOpens`; no motor, `platform_key_opens`]:
 Um link que a Chave do Finder deu a uma Casa para assistir ou para um Download. Uma reprodução conta uma vez, mesmo quando tenta vários arquivos. Operações mostra quantas cada Casa teve por dia, por 90 dias, sem título, arquivo, Pessoa nem hora (#3452). A Conferência do arquivo não é uma Abertura: tem uma conta à parte [`checks`], no mesmo lugar e pelo mesmo prazo (#3456).
 _Evitar_: uso, play, acesso

@@ -1863,6 +1863,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   debrid_unavailable: 'indisponivel',
   deepl_refused: 'indisponivel',
   deepl_unavailable: 'indisponivel',
+  key_not_needed: 'indisponivel',
+  key_request_answered: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it failed, and the log says how. */

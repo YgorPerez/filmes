@@ -367,6 +367,14 @@ const USERS_MIGRATIONS: readonly string[] = [
     own_waits_until INTEGER NOT NULL
   ) STRICT;
   `,
+  // The Pedidos da Chave do Finder (#4022): the Casas that wait for an
+  // admin's answer, and since when. Nothing of who asked.
+  `
+  CREATE TABLE platform_key_requests (
+    household TEXT PRIMARY KEY,
+    requested_on TEXT NOT NULL
+  ) STRICT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
@@ -1076,6 +1084,7 @@ const HOUSEHOLD_TABLES = [
   'household_links',
   'household_platform_key',
   'platform_key_opens',
+  'platform_key_requests',
   'household_playback',
 ]
 

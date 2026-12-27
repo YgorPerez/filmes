@@ -130,6 +130,15 @@ export const readHouseholdsList = createServerFn({ method: 'GET' })
     return appHouseholdsList(context.owner)
   })
 
+/** The Casas she may ask the Chave do Finder for (`keyRequestPlaces`). */
+export const readKeyRequestPlaces = createServerFn({ method: 'GET' })
+  .middleware([profileMiddleware])
+  .handler(async ({ context }) => {
+    requireOwner(context.owner)
+    const { appKeyRequestPlaces } = await import('#/platform/households')
+    return appKeyRequestPlaces(context.owner)
+  })
+
 /** `/casas/nova`: the Pessoas she can put in it (`newHouseholdPage`). By her
  * own sign-in: a Casa outlasts a profile someone else opened. */
 export const readNewHousehold = createServerFn({ method: 'GET' })

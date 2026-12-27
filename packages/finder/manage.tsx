@@ -822,6 +822,7 @@ function Settings({
         keys={keys}
         statuses={data.status?.debridKeys ?? []}
         platformKey={data.platformKey}
+        keyRequest={data.keyRequest}
         save={save}
         confirmed={confirmed}
         field={field}
