@@ -1118,3 +1118,37 @@ test.each([
     }
   },
 )
+
+test.each([false, true])(
+  'a remote removal leaves an unsent Finder score intact (individual read %s)',
+  async (individual) => {
+    const { engine, trakt, current, sync, history } = useEpisodeReads('one')
+    try {
+      trakt.does(person, { change: 'rated', title, rating: 7, at })
+      await current()
+      await sync()
+      await ok(
+        engine.run(
+          markEpisodes({ person, show, episodes: [episode], rating: 5 }),
+        ),
+      )
+      trakt.does(person, { change: 'unrated', title })
+      if (individual) await current()
+      expect(
+        (await history()).find((row) => row.episode === episode),
+      ).toMatchObject({ rating: 5 })
+      await ok(engine.run(reloadData))
+      await sync()
+      await ok(engine.run(reloadData))
+      await sync()
+      expect(
+        (await history()).find((row) => row.episode === episode),
+      ).toMatchObject({ rating: 5 })
+      expect(trakt.list(person)).toContainEqual(
+        expect.objectContaining({ change: 'rated', title, rating: 5 }),
+      )
+    } finally {
+      await engine.dispose()
+    }
+  },
+)

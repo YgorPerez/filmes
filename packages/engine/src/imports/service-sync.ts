@@ -372,6 +372,7 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
   const history = yield* readHistory(person.slug)
   const ledger = yield* agreements(person.slug)
   const from = `${SERVICE_NAMES[service]} de `
+  const unsent = new Set<string>()
   const lines = history.flatMap((line): readonly WatchedEpisode[] => {
     const id = db.releases().shownEpisode(line.episode)
     const key =
@@ -393,8 +394,18 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
         line.replacedRating?.service === service &&
         (previous?.rating !== watch?.rating ||
           previous?.ratedAt !== watch?.ratedAt)
-      )
+      ) {
+        // Remember the unsent edit before discarding the old account
+        // score. An individual read consumes the previous list too.
+        if (
+          watch?.rating === undefined &&
+          line.replacedRating.rating === previous?.rating &&
+          score?.observed[service] === previous?.rating &&
+          score?.observed.finder !== line.rating
+        )
+          unsent.add(key)
         saved = without(saved, 'replacedRating')
+      }
       if (
         line.beforeRatingService === service &&
         previous?.rating !== watch?.rating
@@ -475,6 +486,7 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
       const awaiting = { ...row.awaiting }
       const observed = { ...row.observed }
       if (awaiting[service] !== undefined) delete awaiting[service]
+      else if (unsent.has(key)) observed[service] = null
       else if (
         watch?.rating !== undefined &&
         observed[service] === watch.rating

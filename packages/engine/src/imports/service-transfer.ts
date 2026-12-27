@@ -740,19 +740,6 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             (latestScore?.value !== item.value || latestScore.at === item.at)
           )
             known.set(place, saved)
-          // Removing the old account score does not remove a Finder edit
-          // that has never been sent to this account.
-          if (
-            !latestScore &&
-            row &&
-            row.observed[service] === item.value &&
-            row.observed.finder !== ownBefore.get(place)?.value &&
-            row.awaiting?.[service] === undefined
-          )
-            ledger.set(place, {
-              ...row,
-              observed: { ...row.observed, [service]: null },
-            })
         })
       compare(ledger, 'finder', new Map(before), now)
       for (const [place, { service, rating }] of known) {
