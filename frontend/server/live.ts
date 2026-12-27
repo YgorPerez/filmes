@@ -6,7 +6,7 @@ import { serverFetch } from 'nitro/app'
 import { attemptLimit } from '#/platform/attempt-limit'
 import { onAccessChange } from './access-changes'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
-import { panelAsk, panelFrame, skipOffer, tooLong } from './panel-frames'
+import { panelAsk, panelFrame, skipOffer, tooLong, words } from './panel-frames'
 import {
   choiceNames,
   isInput,
@@ -36,6 +36,8 @@ type LiveTv = {
   attendees: string[]
   id: string
   state?: Frame
+  /** What its player looks for or opens, with nothing to control yet. */
+  loading?: ReturnType<typeof loadingTitle>
   reported: number
   controllers: Map<string, Controller>
   /** What an `open` TV is and remembers, as last read; none on a `host`. */
@@ -259,7 +261,8 @@ const householdId = (value: unknown): value is string =>
 function playback(m: Frame) {
   const { generation, sample } = m
   if (![generation, sample].every(integer)) return
-  if (m.type === 'ready') return { type: 'ready', generation, sample }
+  if (m.type === 'ready')
+    return { type: 'ready', generation, sample, loading: loadingTitle(m) }
   if (m.type === 'state') return playingState(m)
 }
 const sourceNumber = (value: unknown) =>
@@ -281,6 +284,13 @@ function episodeFields(m: Frame) {
   if (filmId(m.episodeId) && [m.season, m.episode].every(sourceNumber))
     return { episodeId: m.episodeId, season: m.season, episode: m.episode }
 }
+/** The title the player looks for or opens, as the phones hear it. */
+function loadingTitle({ loading }: Frame) {
+  if (typeof loading !== 'object' || loading === null) return
+  const { film, ...m } = loading as Frame
+  const target = episodeFields(m)
+  if (target && filmId(film)) return { film, ...target }
+}
 /** Where a title goes on from (#3768), in ms. */
 const place = ({ position }: Frame) => (integer(position) ? { position } : {})
 function playbackOptions(m: Frame) {
@@ -294,11 +304,13 @@ function playbackOptions(m: Frame) {
     audioNames: choiceNames(m.audioNames),
     subtitleNames: choiceNames(m.subtitleNames),
     skip: skipOffer(m.skip),
+    pick: words(m.pick),
     selectedAudio: sourceNumber(m.selectedAudio),
     selectedSubtitles: integer(m.selectedSubtitles)
       ? m.selectedSubtitles
       : undefined,
     hasNext: m.hasNext === true ? true : undefined,
+    buffering: m.buffering === true ? true : undefined,
   }
 }
 function playingState({
@@ -351,6 +363,7 @@ async function receiveTv(tv: LiveTv, m: Frame) {
   return publish(tv, m)
 }
 async function publish(tv: LiveTv, m: Frame) {
+  tv.loading = m.type === 'idle' ? loadingTitle(m) : undefined
   if (m.type === 'idle') tv.state = undefined
   else {
     tv.state = playback(m)
@@ -381,7 +394,7 @@ function showScreen(tv: LiveTv, screen?: TvScreen) {
 }
 function show(c: Controller) {
   if (c.tv.state) report(c)
-  else send(c.peer, { type: 'idle' })
+  else send(c.peer, { type: 'idle', loading: c.tv.loading })
 }
 
 const transport = new Set<unknown>(['play', 'pause'])
@@ -612,6 +625,7 @@ const tvName = ({ id, deviceName }: Pick<TvRemotes, 'id' | 'deviceName'>) =>
 function endViewing(tv: LiveTv) {
   tv.attendees = []
   tv.state = undefined
+  tv.loading = undefined
   for (const c of tv.controllers.values()) {
     c.nonce = undefined
     send(c.peer, { type: 'idle' })

@@ -16,11 +16,11 @@ const ROLE_PARAMS = {
   producer: 'producao',
   originalAuthor: 'autoria',
   editor: 'montagem',
-  music: 'musica',
   casting: 'producao-de-elenco',
   productionDesigner: 'direcao-de-arte',
   costumeDesigner: 'figurino',
   crew: 'equipe',
+  music: 'musica',
 } as const satisfies Record<NameRole, string>
 
 const ALL_ROLES = Object.keys(ROLE_PARAMS) as NameRole[]

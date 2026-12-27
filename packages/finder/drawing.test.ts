@@ -40,3 +40,7 @@ void test('no picture fades in, the ones of the APK and on disk least of all', (
       /ImagePrimitive\s+fadeDuration=\{0\}|<NativeImage fadeDuration=\{0\}/,
     )
 })
+
+void test('nothing calls Vibration, which throws in react-native-tvos and has no permission here', () => {
+  assert.deepEqual(importers('Vibration', 'react-native'), [])
+})

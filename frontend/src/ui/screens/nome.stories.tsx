@@ -2,10 +2,16 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { type ComponentProps, useState } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { NameBiography } from '@filmes/engine'
+import { receiveFailures } from '@filmes/finder/failure-report'
 import type { NameSearch } from '#/content/name-search'
 import { NameScreen } from '../name-screen'
 import { onScreen } from './screen.fixture'
-import { LONG_NAME_PAGE, NAME_COVERS, NAME_PAGE } from './title-samples.fixture'
+import {
+  COMPOSER_PAGE,
+  LONG_NAME_PAGE,
+  NAME_COVERS,
+  NAME_PAGE,
+} from './title-samples.fixture'
 
 // `/nome/$id`, a director's, actor's or writer's page (#474): who she is,
 // from TMDB, and her titles in one grid (#3179), with Bruno's Já vi on each.
@@ -38,6 +44,25 @@ export const Web: Story = {
       canvas.queryByRole('button', { name: /^Ordenar e exibir/ }),
     ).toBeNull()
     await expect(canvas.queryByRole('link', { name: 'Direção' })).toBeNull()
+    await expect(
+      canvas.getByRole('link', { name: 'O que assistir com Helena Prado?' }),
+    ).toBeVisible()
+  },
+}
+
+/** A composer (#3913): the titles alone. "O que assistir com" finds no one by Música, so it is not offered. */
+export const Composer: Story = {
+  args: { page: COMPOSER_PAGE },
+  play: async ({ canvasElement }) => {
+    await expect(titles(canvasElement)).toEqual([
+      'Milagres de Domingo',
+      'O Farol de Areia',
+    ])
+    await expect(
+      within(canvasElement).queryByRole('link', {
+        name: /^O que assistir com/,
+      }),
+    ).toBeNull()
   },
 }
 
@@ -280,12 +305,16 @@ export const NoBiography: Story = {
   },
 }
 
-/** The read failed: the first lines stay, and the next tap asks again. */
+const failed = fn<(failure: unknown) => void>()
+
+/** The read failed: it leaves why, the first lines stay, and the next tap asks again. */
 export const BiographyFailed: Story = {
   args: LongBiography.args,
   beforeEach: () => {
     readBiography.mockClear()
     readBiography.mockResolvedValueOnce(null)
+    failed.mockClear()
+    return receiveFailures({ leaves: async () => true, send: failed })
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -293,6 +322,8 @@ export const BiographyFailed: Story = {
     await expect(await canvas.findByRole('alert')).toHaveTextContent(
       'A biografia não carregou.',
     )
+    await expect(failed).toHaveBeenCalledTimes(1)
+    await expect(failed.mock.lastCall?.[0]).toMatchObject({ operation: 'page' })
     await expect(canvas.getByText(PARAGRAPHS[0]!)).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Ler mais' }))
     await expect(await canvas.findByText(PARAGRAPHS[1]!)).toBeVisible()

@@ -26,7 +26,7 @@ import { FilmCard, FilmGrid, MarkedCards } from './home'
 // goes on to 100 titles, with Explorar's filters (#3841): `similar-list.tsx`, which loads then.
 
 /** The room of the list's filters until they come. */
-const FILTERS_ROOM = <div className="h-26" />
+const FILTERS_ROOM = <div className="box-content h-24 pb-2" />
 
 const SimilarList = lazy(async () => ({
   default: (await import('./similar-list')).SimilarList,

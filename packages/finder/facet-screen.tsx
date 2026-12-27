@@ -10,6 +10,7 @@ import { CardMenu } from './card-menu'
 import { TitleCard } from './cinema'
 import type { Filters } from './discovery'
 import { FACET_PARAM, facetHref } from './facet-page'
+import { filteredOver } from './facet-titles'
 import { FacetView } from './facet-view'
 import { editsFilters, FilterRoute } from './filter-route'
 import { cardLabel, returnToShelf, withProgress } from './home'
@@ -36,15 +37,24 @@ function FacetTitlesPage({ screen, ...app }: Props) {
   const { back, exploreFrom, marks, posterSize, setScreen, width } = app
   const { facet, name, search } = screen
   const shell = returnToShelf(screen.back)
-  const read = useFacetTitles(facet, chooserOf(screen), search.filters)
+  const read = useFacetTitles(
+    facet,
+    chooserOf(screen),
+    search.filters,
+    true,
+    search.results,
+  )
   const posters = posterGrid(width, false, posterSize)
   const { attendees, view } = shelfPlay(app, shell)
   const unfinished = shell.shelf.unfinished ?? []
-  const results = read.titles?.first
+  const results = filteredOver(read)
   // TMDB's address of a studio of the Catálogo reads as the Catálogo's (#3819).
   const { id } = read.last?.page ?? facet
   const show = (filters: Filters, highlight?: string) =>
-    setScreen({ ...screen, search: { query: '', filters, highlight } })
+    setScreen({
+      ...screen,
+      search: { query: '', filters, highlight, results: read.last },
+    })
   // Back from it brings her here again.
   const open = (film: Film) => setScreen({ ...shell, film, from: screen })
   const card = (item: Film) => {
@@ -158,6 +168,8 @@ function FacetFilters({
           search: {
             query: '',
             filters: draft.filters,
+            // The page keeps its header while the new titles come.
+            results,
             // The row then shows the chip she came from.
             highlight: straight ? search.facet : undefined,
           },

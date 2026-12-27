@@ -18,12 +18,14 @@ import { galleryQuery, galleryViewOf } from './gallery-query'
 // What the page of a studio, a country or a language reads before it draws (#3817).
 
 /** The header of the page of a studio, a country or a language (#3817). A
- * change of filters keeps it: it is of the whole page. */
+ * change of filters keeps it: it is of the whole page. One the server could
+ * not read (null) is asked again on the next visit. */
 const facetQuery = (facet: Facet, person?: string) =>
   queryOptions({
     queryKey: ['galeria', 'pagina', { ...facet, person }],
     queryFn: () => readFacetPage({ data: facet }),
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: ({ state }) =>
+      state.data === null ? 0 : Number.POSITIVE_INFINITY,
   })
 
 /** The titles of the page, narrowed by its address. */

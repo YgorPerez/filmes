@@ -7,8 +7,8 @@ import { Choice, label } from './access'
 import { body } from './cinema'
 import { discoveryStatus, type Discovery, type Filters } from './discovery'
 import { ExploreChips, FiltersChip } from './explore-chips'
-import type { FacetTitles } from './facet-titles'
-import { PartNotOpened } from './not-opened'
+import { filteredOver, type FacetTitles } from './facet-titles'
+import { TitlesNotOpened } from './not-opened'
 import { SectionTitle } from './page-parts'
 import type { Film } from './screens'
 import { SIMILAR_LIST } from './similar-list'
@@ -68,7 +68,7 @@ export function AllSimilar({
   return (
     <>
       {filtering && !(read.failed && !last) && (
-        <Filtering {...filtering} last={last} first={titles?.first} />
+        <Filtering {...filtering} read={read} />
       )}
       {titles?.offered && (
         <Choice onPress={read.reorder}>
@@ -79,9 +79,10 @@ export function AllSimilar({
         <Notice titles={titles} more={more !== undefined} />
       )}
       {narrowed && read.failed && (
-        <PartNotOpened again={read.retry}>
-          Não deu para abrir os títulos agora.
-        </PartNotOpened>
+        <TitlesNotOpened
+          again={read.retry}
+          clear={() => filtering?.apply({})}
+        />
       )}
       {!shown && !read.failed && <Busy />}
       {shown && shown.length > 0 && draw(shown)}
@@ -91,7 +92,7 @@ export function AllSimilar({
           <Text className={body}>{SIMILAR_LIST.emptyHint}</Text>
         </View>
       )}
-      {narrowed && !shown?.length && (titles || read.failed) && (
+      {narrowed && titles?.films.length === 0 && (
         <Choice onPress={() => filtering?.apply({})}>
           <Text className={label}>{SIMILAR_LIST.clear}</Text>
         </Choice>
@@ -117,14 +118,11 @@ function Filtering({
   picked,
   apply,
   edit,
-  last,
-  first,
-}: SimilarFiltering & {
-  last: Discovery | undefined
-  /** The answer to these filters: Filtros opens over it. */
-  first: Discovery | undefined
-}) {
-  const open = (facet?: string) => first && edit(first, facet)
+  read,
+}: SimilarFiltering & { read: Read }) {
+  const { last } = read
+  const over = filteredOver(read)
+  const open = (facet?: string) => over && edit(over, facet)
   return (
     <>
       <View className="flex-row">

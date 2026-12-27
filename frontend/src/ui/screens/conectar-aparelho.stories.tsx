@@ -1,5 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { ConnectPhone, DeviceAnswer, DeviceLogin } from '../device-login'
+import {
+  ConnectPhone,
+  DeviceAnswer,
+  DeviceLogin,
+  DeviceSignIn,
+} from '../device-login'
 import { onScreen } from './screen.fixture'
 
 // The pages a phone sees outside the app: the device login (#3373), and the QR of Conectar celular (#3035).
@@ -22,6 +27,26 @@ export const Confirms: Story = {
     device: { client: 'Finder no celular', personal: true, shown: 'ABCD-EFGH' },
   },
 }
+
+const signsIn = (households: { household: string; name: string }[]): Story => ({
+  render: () => (
+    <DeviceSignIn
+      name="Bruno"
+      person="bruno"
+      shown="ABCD-EFGH"
+      address="/oauth/device?user_code=ABCD-EFGH"
+      households={households}
+    />
+  ),
+})
+const HOME = { household: 'casa-do-bruno', name: 'Casa do Bruno' }
+
+export const ConnectsHerCasa = signsIn([HOME])
+
+export const PicksTheCasa = signsIn([
+  HOME,
+  { household: 'casa-da-praia', name: 'Casa da Praia' },
+])
 
 export const Connected: Story = {
   render: () => (

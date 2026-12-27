@@ -310,6 +310,61 @@ export const Dragging: Story = {
   },
 }
 
+/** The thumb stays where she let go: the TV here says the old place once
+ * more, and never the new one. */
+export const LetGo: Story = {
+  ...live,
+  play: async ({ canvas, userEvent }) => {
+    const bar = canvas.getByRole('slider', { name: 'Posição' }).parentElement!
+    const { left, top, width, height } = bar.getBoundingClientRect()
+    const at = (part: number) => ({
+      target: bar,
+      coords: { clientX: left + width * part, clientY: top + height / 2 },
+    })
+    await userEvent.pointer([
+      { keys: '[MouseLeft>]', ...at(1 / 4) },
+      at(1 / 2),
+      { keys: '[/MouseLeft]', ...at(1 / 2) },
+    ])
+    await expect(canvas.getByText('−52:30')).toBeVisible()
+    await new Promise((later) => setTimeout(later, 500))
+    await expect(canvas.getByText('−52:30')).toBeVisible()
+  },
+}
+
+/** The TV looks for the title, or changes its source: the picture and the
+ * name stay, with nothing to control yet. */
+export const Loading: Story = {
+  args: {
+    title: show,
+    screen: { ...app, at: 'player' },
+    frame: {
+      type: 'idle',
+      loading: {
+        film: episode.film,
+        episodeId: 'tt9050712',
+        season: 1,
+        episode: 2,
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    const player = canvas.getByRole('region', { name: 'Player da TV' })
+    const loads = 'Carregando na TV da sala…'
+    await expect(within(player).getByText(loads)).toBeVisible()
+    // A computer has the keys beside it.
+    if (!matchMedia(PHONE).matches) return
+    await expect(pad(canvas)).toBeNull()
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Controle completo' }),
+    )
+    await expect(pad(canvas)).toBeVisible()
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Voltar ao player' }),
+    )
+  },
+}
+
 /** The one button changes the face, the TV's field takes the keys for as long
  * as it is there, and the focus stays in the remote. */
 export const Faces: Story = {
@@ -620,6 +675,19 @@ export const SkipIntro: Story = {
     await expect(sent.mock.calls).toEqual([
       [{ type: 'seek', nonce: 'a', position: 1_600_000 }],
     ])
+  },
+}
+
+/** What the TV says of a pick (#3911), in the place of where it plays. */
+export const PickUnderWay: Story = {
+  ...live,
+  args: {
+    ...panels.args,
+    frame: { ...playing, pick: 'Mudando para 1080p…' },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Mudando para 1080p…')).toBeVisible()
+    await expect(canvas.queryByText('Tocando na TV da sala')).toBeNull()
   },
 }
 

@@ -14,6 +14,7 @@ import type {
   NamePageViewer,
   NameFilm,
 } from '@filmes/engine'
+import { readFailed } from '@filmes/finder/failure-report'
 import { SORT_LABELS } from '@filmes/finder/filter-options'
 import type { ExploreChoice } from '@filmes/finder/explore-chrome'
 import type { SeenMark } from '@filmes/finder/title-card'
@@ -42,8 +43,8 @@ import { KindRow } from './kind-row'
 import { usePosterGrid } from './poster-grid'
 import { initialsOf } from './social-queries'
 
-// The name page (#474), `/nome/<id>`: a director's, writer's or actor's titles in one grid of posters, each once (#3179),
-// with the year, the Nota do IMDb and the Dono's Nota or Já visto, and a link to its page. With more than one role, the
+// The name page (#474), `/nome/<id>`: a director's, writer's, actor's or composer's titles in one grid of posters, each once
+// (#3179), with the year, the Nota do IMDb and the Dono's Nota or Já visto, and a link to its page. With more than one role, the
 // kinds it has titles of (#3189) and the
 // roles are filters over the grid: a tap turns one on or off, and the ones on add up. From 7 titles on, Explorar's button
 // orders them (the newest first, or the most voted) and sizes the posters. Both stay in the address, so Back from a title
@@ -129,7 +130,8 @@ export function NameScreen({
   )
 }
 
-/** The head: the way back, the name and her roles, what TMDB says of her and, for a Dono, "O que assistir com" her. */
+/** The head: the way back, the name and her roles, what TMDB says of her and, for a Dono, "O que assistir com" her,
+ * when a Sessão takes her: "Com" does not know composers, and would refuse a name with Música alone (#3913). */
 function NameHead({
   page,
   visitor,
@@ -191,11 +193,13 @@ function useWholeBiography(
   const [open, setOpen] = useState(false)
   const { data, isError, isFetching, refetch } = useQuery({
     queryKey: ['name-biography', id],
-    queryFn: async () => {
-      const read = await load()
-      if (read === null) throw new Error('The biography was not read')
-      return read
-    },
+    queryFn: () =>
+      load()
+        .then((read) => {
+          if (read === null) throw new Error('The biography was not read')
+          return read
+        })
+        .catch(readFailed),
     enabled: open && lines.more,
     staleTime: Infinity,
     retry: false,

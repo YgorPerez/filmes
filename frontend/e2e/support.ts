@@ -40,6 +40,29 @@ export const openUsersDb = () =>
     timeout: BUSY_TIMEOUT_MS,
   })
 
+/** Gives title `film` the country, the language and the studio it lacks, for
+ * the links of its Ficha técnica (#3817). */
+export function inventFacets(film: string) {
+  const db = new DatabaseSync(join(engineRoot(), 'filmes.sqlite'), {
+    timeout: BUSY_TIMEOUT_MS,
+  })
+  for (const [predicate, id] of [
+    ['pais', 'Q9055806'],
+    ['estudio', 'Q9055807'],
+  ])
+    db.prepare(
+      `INSERT OR IGNORE INTO arestas (fato_id, filme_id, predicado, entidade_id, fonte, data)
+       SELECT 'e2e-' || ?1 || ?2, ?1, ?2, ?3, 'Wikidata', '2026-11-20'
+       WHERE NOT EXISTS (SELECT 1 FROM arestas WHERE filme_id = ?1 AND predicado = ?2)`,
+    ).run(film, predicate!, id!)
+  db.prepare(
+    `INSERT OR IGNORE INTO idiomas_originais (fato_id, filme_id, idioma_id, codigo, rotulo, fonte, data)
+     SELECT 'e2e-idioma-' || ?1, ?1, 'Q5146', 'pt', 'português', 'Wikidata', '2026-11-20'
+     WHERE NOT EXISTS (SELECT 1 FROM idiomas_originais WHERE filme_id = ?1)`,
+  ).run(film)
+  db.close()
+}
+
 /** This browser's login made more than five minutes ago: the next thing
  * that needs a recent one asks for Google (#3203). Only hers: the file's
  * other tests share the server. */

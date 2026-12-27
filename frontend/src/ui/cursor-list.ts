@@ -15,8 +15,11 @@ import { useCallback } from 'react'
 /** A list read is never read again on its own: refetching an infinite
  * query reads every page it holds, one after the other, which is what the
  * cursor spares. Left alone for 5 minutes (TanStack Query's `gcTime`), it
- * is dropped, and the next visit starts from the first page. */
-const LIST_STALE = Number.POSITIVE_INFINITY
+ * is dropped, and the next visit starts from the first page. A first page
+ * that could not be read is kept for no visit: the next one asks again. */
+const listStale = (query: {
+  state: { data?: { pages: readonly unknown[] } | undefined }
+}) => (query.state.data?.pages[0] === null ? 0 : Number.POSITIVE_INFINITY)
 
 /** The infinite query of a list whose pages say the cursor of the next
  * (`nextOf`, null on the last). `read` reads the page after `cursor`, the
@@ -38,7 +41,7 @@ export function cursorListQuery<P>(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: P | null) =>
       (last === null ? null : nextOf(last)) ?? undefined,
-    staleTime: LIST_STALE,
+    staleTime: listStale,
   })
 }
 

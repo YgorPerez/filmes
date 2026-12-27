@@ -52,6 +52,7 @@ import { childLimitOf, plainWarnings } from './warnings'
 import { dropped, listDone, listRefusal, reorderFilms } from './session-request'
 import { countRequestOf, parseRestrictions } from './request-form'
 import { requestGuideOf } from './request-fields'
+import { startingTags } from '../ui/request-summary'
 import { showActionInput } from '#/content/gallery'
 import {
   parseShowMarking,
@@ -506,6 +507,23 @@ describe('sessions', () => {
       expect(parseRestrictions(any)).toMatchObject({
         ok: { onlyTags: ['heist', 'love'] },
       })
+    })
+
+    it('shows each of them once in the form, and one taken out stops pulling (#3808)', () => {
+      const asked = {
+        moods: [],
+        tags: ['heist', 'love', 'paris'],
+        filters: { include: { tags: ['heist', 'love'] }, allTags: true },
+      }
+      const posted = requestGuideOf(asked)
+      expect(posted).toMatchObject({
+        tags: ['paris'],
+        'so-tags': ['heist', 'love'],
+      })
+      expect(startingTags(asked, []).map(({ name }) => name)).toEqual(['paris'])
+
+      const read = parseRestrictions({ ...posted, 'so-tags': ['heist'] })
+      expect(read).toMatchObject({ ok: { tags: ['paris', 'heist'] } })
     })
   })
 

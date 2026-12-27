@@ -26,7 +26,7 @@ export async function fullCrewView(
       id,
       name,
       ...(photo !== null && { photo }),
-      jobs: jobWords(jobs),
+      ...jobWords(jobs),
     })),
   }))
 }

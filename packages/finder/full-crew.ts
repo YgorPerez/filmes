@@ -10,7 +10,12 @@ export type CrewPerson = {
   readonly photo?: string
   /** "Direção, Roteiro, Produção". */
   readonly jobs: string
+  /** The same, one by one, when TMDB's name of one stands in English: the site
+   * tells the screen reader. */
+  readonly jobParts?: readonly CrewJob[]
 }
+
+export type CrewJob = { readonly text: string; readonly language?: 'en' }
 
 export type CrewSection = {
   /** The department: "Direção". */

@@ -502,6 +502,16 @@ function usePlace(player: ReturnType<typeof usePlayer>) {
     player.dismissFailure()
     player.leave()
   }
+  // Back to a page the browser kept whole, its film with it, does not start
+  // it (#3912).
+  const comeBack = useEffectEvent(({ persisted }: PageTransitionEvent) => {
+    if (persisted && (opened || ended)) close()
+  })
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => comeBack(event)
+    window.addEventListener('pageshow', shown)
+    return () => window.removeEventListener('pageshow', shown)
+  }, [])
   return { opened, ended, stuck, root, close }
 }
 

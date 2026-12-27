@@ -1,6 +1,7 @@
-import { AccessibilityInfo, Text, View } from 'react-native'
+import { AccessibilityInfo, Linking, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
+import { receiveFailures } from './failure-report'
 import type { Filters } from './discovery'
 import { EPISODE_MENU } from './episode-marks'
 import { BackLink } from './page-parts'
@@ -390,6 +391,27 @@ export const PhoneParecidosSemLista = {
   },
 }
 
+/** What a filter leaves did not come (#3808): she asks again, or takes it
+ * out. */
+export const PhoneParecidosFiltroNaoAbriu = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      similar={{ filters: { visto: 'sim' }, failed: true }}
+    />
+  ),
+  play: async (play: Play) => {
+    await parecidos(play)
+    const failed = 'Não deu para abrir os títulos agora.'
+    await play.canvas.findByText(failed)
+    play.canvas.getByLabelText('Filtros, 1 ligados')
+    await play.userEvent.click(play.canvas.getByText('Tentar de novo'))
+    await play.canvas.findByText('3 resultados')
+    if (play.canvas.queryByText(failed)) throw new Error('It came')
+  },
+}
+
 /** "Por tema" (#3842), a row per theme with its name over it. */
 export const PhoneParecidosPorTema = {
   ...phone,
@@ -456,6 +478,35 @@ export const PhoneVideos = {
     await play.canvas.findByText('O Farol de Areia | Teaser')
     await play.canvas.findByText('Bastidores')
     button(VIDEOS).scrollIntoView()
+  },
+}
+
+const refused: unknown[] = []
+
+/** The device opens no link: the failure leaves its reason (#3808). */
+export const PhoneVideoNaoAbre = {
+  ...phone,
+  beforeEach: () => {
+    refused.length = 0
+    const openURL = Linking.openURL.bind(Linking)
+    Linking.openURL = () => Promise.reject(new TypeError('No Activity'))
+    const stop = receiveFailures({
+      leaves: async () => true,
+      send: (failure) => refused.push(failure),
+    })
+    return () => {
+      Linking.openURL = openURL
+      stop()
+    }
+  },
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.userEvent.click(button(VIDEOS))
+    await play.userEvent.click(
+      await play.canvas.findByText('O Farol de Areia | Teaser'),
+    )
+    await until('it says why', () => refused.length === 1)
   },
 }
 

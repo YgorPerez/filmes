@@ -65,6 +65,36 @@ export const Equipe: Story = {
   },
 }
 
+/** A job with no word in Portuguese is read as English, alone. */
+export const FuncaoEmIngles: Story = {
+  decorators: [
+    withCrew([
+      {
+        title: 'Outras funções',
+        people: [
+          {
+            key: 1,
+            name: 'Zuleica Maia',
+            jobs: 'Pigeon Wrangler, Dublê',
+            jobParts: [
+              { text: 'Pigeon Wrangler', language: 'en' },
+              { text: 'Dublê' },
+            ],
+          },
+        ],
+      },
+    ]),
+  ],
+  play: async (play) => {
+    const { sheet } = await opened(play)
+    const job = sheet.getByText('Pigeon Wrangler')
+    await expect(job).toHaveAttribute('lang', 'en')
+    const line = job.parentElement!
+    await expect(line).toHaveTextContent(/^Pigeon Wrangler, Dublê$/)
+    await expect(line).not.toHaveAttribute('lang')
+  },
+}
+
 /** TMDB has nobody. */
 export const SemEquipe: Story = {
   decorators: [withCrew([])],
