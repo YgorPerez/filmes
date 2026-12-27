@@ -1,68 +1,7 @@
-import { reportFailure } from '@filmes/finder/failure-report'
 import { PREVIEW } from '@filmes/finder/preview-words'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { Button, PendingLine } from './ds/button'
-import { FoldRow } from './ds/fold-row'
-
-/** A closed section of a title's page that asks for its list when it opens,
- * and says in a line that it is on its way, came empty or failed. One that
- * failed is asked again when she opens it again. */
-export function AskedFold<T>({
-  id,
-  words,
-  ask,
-  className,
-  note,
-  width,
-  children,
-}: {
-  /** For a link to the section (`#id`). */
-  id?: string
-  words: Readonly<Record<'title' | 'none' | 'failed' | 'loading', string>>
-  /** Null when the server failed. */
-  ask: () => Promise<readonly T[] | null>
-  className?: string
-  /** The size of that line. */
-  note: string
-  /** Of the line while the list is on its way. */
-  width?: string
-  children: (list: readonly T[]) => ReactNode
-}) {
-  const [asked, setAsked] = useState<
-    readonly T[] | 'idle' | 'loading' | 'failed'
-  >('idle')
-  const open = () => {
-    if (asked !== 'idle' && asked !== 'failed') return
-    setAsked('loading')
-    ask().then(
-      (list) => setAsked(list ?? 'failed'),
-      (error: unknown) => {
-        reportFailure({ operation: 'page', error })
-        setAsked('failed')
-      },
-    )
-  }
-  return (
-    <FoldRow id={id} summary={words.title} onOpen={open}>
-      <div className={className}>
-        {typeof asked === 'object' && asked.length > 0 ? (
-          children(asked)
-        ) : (
-          <p role="status" className={`${note} text-fg-2`}>
-            {typeof asked === 'object' ? (
-              words.none
-            ) : asked === 'failed' ? (
-              words.failed
-            ) : (
-              <PendingLine label={words.loading} width={width} />
-            )}
-          </p>
-        )}
-      </div>
-    </FoldRow>
-  )
-}
 
 /** What was read, or that it is on its way, or that it failed and she can ask
  * again. Asked again, the button stays while it reads, and what comes takes

@@ -3,7 +3,7 @@ import type { NewsHeadline } from '@filmes/finder/news-headlines'
 import type { Allowed, Log } from './title-page'
 
 // Notícias on a film's page (#3850), for the site and the phone: whether the page has the section, and the Guardian's
-// headlines once it opens. The engine decides both: none to a child. Server only.
+// headlines as she comes near it. The engine decides both: none to a child. Server only.
 
 /** Whether the film's page has the section. It never waits for the
  * Guardian. */
@@ -19,7 +19,7 @@ export async function newsOffered(
   return null
 }
 
-/** The headlines, for whoever opens the section; `unknown` over what she may
+/** The headlines, for whoever comes near the section; `unknown` over what she may
  * see (`allowed`), null when the engine failed (logged). */
 export async function newsOf(
   engine: Engine,
