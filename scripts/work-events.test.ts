@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vite-plus/test'
 import { tempFolder } from '../packages/engine/test/temp-folder.ts'
 import { envWithoutHookGit } from './git-env.ts'
-import type { WorkExport } from './work-events.ts'
+import { replayWorkEvents, type WorkExport } from './work-events.ts'
 
 const script = join(import.meta.dirname, 'work-events.ts')
 function repository(cwd = tempFolder('events')) {
@@ -68,12 +68,37 @@ it('replays concurrent writes, retries and late boundaries once per ticket', asy
   await record('12', 'review', later)
   await record('12', 'finish')
   const { events } = JSON.parse(run('export').stdout) as WorkExport
-  expect(events).toHaveLength(5)
+  expect(events).toHaveLength(6)
   expect(events).toContainEqual({ ticket: 13, transition: 'start', at })
   expect(events.filter((event) => event.ticket === 12)).toEqual([
     { ticket: 12, transition: 'wait', reason: 'quota', at },
+    {
+      ticket: 12,
+      transition: 'wait',
+      reason: 'quota',
+      at: '2020-12-27T11:30:30.000Z',
+    },
     { ticket: 12, transition: 'resume', at: later },
     { ticket: 12, transition: 'review', at: later },
     { ticket: 12, transition: 'finish', at: expect.stringMatching(/Z$/) },
   ])
+})
+
+it('keeps a second wait when another clone resumed the ticket in between', () => {
+  const first = repository()
+  const second = repository()
+  const resumed = '2020-12-27T11:31:00.000Z'
+  const paused = '2020-12-27T11:32:00.000Z'
+  expect(first('record', '12', 'wait', 'quota', at).status).toBe(0)
+  expect(first('record', '12', 'wait', 'quota', paused).status).toBe(0)
+  expect(second('record', '12', 'resume', resumed).status).toBe(0)
+  const a = JSON.parse(first('export').stdout) as WorkExport
+  const b = JSON.parse(second('export').stdout) as WorkExport
+  expect(a.events.map((event) => event.at)).toEqual([at, paused])
+  expect(replayWorkEvents([a, b, a]).map((event) => event.at)).toEqual([
+    at,
+    resumed,
+    paused,
+  ])
+  expect(replayWorkEvents([a]).map((event) => event.at)).toEqual([at])
 })

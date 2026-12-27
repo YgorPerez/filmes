@@ -50,4 +50,6 @@ O comando `export` e `workEvents(folder).export()` de `scripts/work-events.ts` e
 
 Cada clone compartilha um SQLite entre as lanes no diretório Git comum. A gravação é atômica. O limite é de 8192 páginas (normalmente 32 MiB). Se falhar, o comando explícito sai com erro e o gerenciador avisa sem impedir o uso da lane. O histórico pode estar incompleto.
 
-Para juntar exportações, elimine repetições dos quatro campos, ordene por `at` preservando a ordem local nos empates e mantenha só o primeiro evento de cada sequência de transição e motivo iguais por ticket. Conte a espera apenas de `wait` até o próximo evento daquele ticket quando for `resume`. Com limites ausentes ou ordem ambígua entre clones, a duração é desconhecida.
+O `export` elimina apenas repetições exatas de ticket, instante, transição e motivo. Dois `wait quota` em instantes diferentes ficam na saída, pois outro clone pode ter registrado um `resume` entre eles.
+
+Passe todas as exportações juntas a `replayWorkEvents([a, b])`. A função ordena por `at`, preserva a ordem local nos empates e elimina repetições exatas entre clones. Só então mantém o primeiro evento de cada sequência de transição e motivo iguais por ticket. Guarde as exportações originais para incluir novos históricos. Conte a espera apenas de `wait` até o próximo evento daquele ticket quando for `resume`. Com limites ausentes ou ordem ambígua entre clones, a duração é desconhecida.

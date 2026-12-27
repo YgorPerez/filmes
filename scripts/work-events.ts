@@ -52,6 +52,35 @@ function parse(
   throw new InvalidEvent()
 }
 
+// Replay all clones together. Stable sorting preserves local order for ties.
+export function replayWorkEvents(
+  histories: readonly WorkExport[],
+): WorkEvent[] {
+  const ordered = histories
+    .flatMap((history) => history.events)
+    .sort((a, b) => a.at.localeCompare(b.at))
+  const seen = new Set<string>()
+  const last = new Map<number, WorkEvent>()
+  return ordered.filter((event) => {
+    const key = JSON.stringify([
+      event.ticket,
+      event.at,
+      event.transition,
+      event.reason,
+    ])
+    if (seen.has(key)) return false
+    seen.add(key)
+    const previous = last.get(event.ticket)
+    if (
+      previous?.transition === event.transition &&
+      previous.reason === event.reason
+    )
+      return false
+    last.set(event.ticket, event)
+    return true
+  })
+}
+
 export function workEvents(folder: string) {
   const directory = execFileSync(
     'git',
@@ -106,25 +135,15 @@ export function workEvents(folder: string) {
             'SELECT ticket, at, transition, reason FROM events ORDER BY at, rowid',
           )
           .all()
-        // Collapse retries only at read time. A late event may split a run.
-        const last = new Map<number, WorkEvent>()
-        const events: WorkEvent[] = []
-        for (const row of rows) {
-          const event = parse(
+        // Another clone may have recorded a transition between equal states.
+        const events = rows.map((row) =>
+          parse(
             String(row.ticket),
             String(row.transition),
             String(row.reason),
             String(row.at),
-          )
-          const previous = last.get(event.ticket)
-          if (
-            previous?.transition === event.transition &&
-            previous.reason === event.reason
-          )
-            continue
-          events.push(event)
-          last.set(event.ticket, event)
-        }
+          ),
+        )
         return { version: 1, events }
       })
     },
