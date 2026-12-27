@@ -15,8 +15,8 @@ import {
   parseLiveProbe,
   peaksOf,
   runWeekly,
-  type Tool,
 } from './weekly-catalog.ts'
+import type { Tool } from './weekly-run.ts'
 import { ROOT, useFixture } from '../../packages/engine/test/fixture.ts'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
@@ -86,6 +86,8 @@ type Asked = {
   /** What the engine's `update` and `rebuild` print and exit with. */
   update?: { status?: number | null; stdout?: string; stderr?: string }
   rebuild?: { status?: number | null; stdout?: string; stderr?: string }
+  /** What the engine prints of the catalog additions. */
+  additions?: string
   /** The store was not seeded. */
   noStore?: boolean
   /** The error of the SSH. */
@@ -204,13 +206,8 @@ function dryRun(asked: Asked = {}) {
         ...ok,
         stdout: `export const SCHEMA_VERSION = ${masterSchema}\n`,
       }
-    if (line.includes('clone')) {
-      mkdirSync(join(work, 'data/catalog'), { recursive: true })
-      writeFileSync(
-        join(work, 'data/catalog/additions.jsonl'),
-        '{"tconst":"tt3","title":"A Secret Title"}\n',
-      )
-    }
+    if (line.includes('catalog-additions.ts'))
+      return { ...ok, stdout: asked.additions ?? '{"added":["tt3"]}\n' }
     if (line.includes('catalog-update.ts')) return update()
     if (line.includes('db-rebuild.ts')) return rebuild()
     return ok
@@ -221,7 +218,7 @@ function dryRun(asked: Asked = {}) {
   const passed = runWeekly({
     env: { ...SECRETS, GITHUB_TOKEN: 'github-token', ...asked.env },
     repo,
-    work,
+    folder: work,
     connect: () => vps,
     run,
     say: (line) => said.push(line),
@@ -272,7 +269,7 @@ describe('the dry run', () => {
     expect(onVps).toEqual([])
     expect(plans).toEqual([])
     expect(log).toContain('Check, films: 3, and 3 live; 1% may go.')
-    expect(log).toContain('Check, Filmes acrescentados: 1 of 1.')
+    expect(log).toContain('Check, catalog additions: 1 of 1.')
     expect(log).toContain(
       'wikidata-ids kept its copy of 2026-12-26: QLever: HTTP 429.',
     )
@@ -290,20 +287,19 @@ describe('the dry run', () => {
     for (const secret of [
       ...Object.values(SECRETS),
       'a warning',
-      'Secret Title',
       'tt3',
       'github-token',
     ])
       expect(all).not.toContain(secret)
   })
 
-  it('gives the engine the TMDB key only to update, never with the private data, and nothing else', () => {
+  it('gives the engine the TMDB key only to update, never with the private data nor both with a network, and nothing else', () => {
     const { calls } = dryRun()
     const boxes = calls.filter(({ line }) => line.startsWith('docker run'))
-    expect(boxes).toHaveLength(4)
+    expect(boxes).toHaveLength(5)
     for (const { line, env } of boxes) {
       const updates = line.includes('catalog-update.ts')
-      const builds = line.includes('db-rebuild.ts')
+      const reads = /db-rebuild\.ts|catalog-additions\.ts/.test(line)
       expect(line).toContain('--cap-drop ALL')
       expect(line).not.toContain('docker.sock')
       for (const secret of Object.values(SECRETS))
@@ -312,8 +308,8 @@ describe('the dry run', () => {
         updates ? ['FILMES_TMDB_CHAVE'] : [],
       )
       expect(line.includes('-e FILMES_TMDB_CHAVE')).toBe(updates)
-      expect(line.includes(':/data:ro')).toBe(builds)
-      expect(line.includes('--network none')).toBe(builds)
+      expect(line.includes(':/data:ro')).toBe(reads)
+      expect(line.includes('--network none')).toBe(reads)
     }
   })
 })
@@ -399,7 +395,7 @@ describe('what stops it', () => {
   it('a failed check, with the counts', () => {
     const { summary } = stopped({ films: ['tt1', 'tt2'] })
     expect(summary).toContain('The films fell from 3 to 2')
-    expect(summary).toContain('1 of the 1 Filmes acrescentados')
+    expect(summary).toContain('1 of the 1 catalog additions')
     expect(summary).toContain('| films | 3 | 2 | -1 |')
   })
 
@@ -434,6 +430,47 @@ describe('what stops it', () => {
     }
     expect(stopped({ rebuild: full }).summary).toContain(
       'Build the database: exit 1, ENOSPC',
+    )
+  })
+
+  it.each([
+    [
+      'title.basics.tsv.gz: HTTP 503',
+      'title.basics.tsv.gz did not come (HTTP 503)',
+    ],
+    [
+      'wikidata-ids não foi baixado (QLever: UND_ERR_CONNECT_TIMEOUT; WDQS: HTTP 500), e o catálogo não tem a cópia anterior',
+      'wikidata-ids did not come (QLever: UND_ERR_CONNECT_TIMEOUT; WDQS: HTTP 500), with no last copy that serves',
+    ],
+    [
+      'title.basics.tsv.gz: connect to someone.md failed',
+      'title.basics.tsv.gz did not come (another reason)',
+    ],
+    [
+      'someone.md: timed out',
+      'a source the manifest does not name did not come (timed out)',
+    ],
+    [
+      'people/someone.md quebrou',
+      'a source the manifest does not name did not come (another reason)',
+    ],
+  ])(
+    'an update that failed with "%s", by its source and kind',
+    (message, said) => {
+      const update = {
+        status: 1,
+        stdout: JSON.stringify({ error: { code: 'update_failed', message } }),
+      }
+      expect(stopped({ update }).summary).toContain(`Update the dumps: ${said}`)
+    },
+  )
+
+  it.each([
+    '{"error":{"code":"invalid_data"}}',
+    '{"added":["people/someone.md"]}',
+  ])('catalog additions the engine does not give: %s', (additions) => {
+    expect(stopped({ additions }).summary).toContain(
+      'Read the catalog additions: the engine did not say which films they are',
     )
   })
 
@@ -474,13 +511,25 @@ describe('what stops it', () => {
     expect(calls).toEqual([])
   })
 
-  it('a source kept for a reason out of the usual, which is not quoted', () => {
-    const kept = [
-      { source: 'wikidata-ids', date: '2026-12-26', reason: '<b>@who</b>' },
-    ]
+  it.each([
+    ['<b>@who</b>', 'another reason'],
+    ['datasets.imdbws.com', 'another reason'],
+    [
+      'QLever: UND_ERR_SOCKET; WDQS: words of a server',
+      'QLever: UND_ERR_SOCKET; WDQS: another reason',
+    ],
+    [
+      'rótulos: QLever: timed out; WDQS: resposta vazia',
+      'rótulos: QLever: timed out; WDQS: resposta vazia',
+    ],
+    [
+      'resposta pequena demais (12 de 4000 bytes)',
+      'resposta pequena demais (12 de 4000 bytes)',
+    ],
+  ])('a source kept for "%s" is said by its kind', (reason, said) => {
+    const kept = [{ source: 'wikidata-ids', date: '2026-12-26', reason }]
     const { summary } = dryRun({ update: { stdout: JSON.stringify({ kept }) } })
-    expect(summary).toContain('| wikidata-ids | 2026-12-26 | another reason |')
-    expect(summary).not.toContain('@who')
+    expect(summary).toContain(`| wikidata-ids | 2026-12-26 | ${said} |`)
   })
 })
 
@@ -530,7 +579,7 @@ type Workflow = {
     string,
     {
       if?: string
-      needs?: string[]
+      needs?: string | string[]
       outputs?: Record<string, string>
       permissions?: object
       concurrency?: object
@@ -551,19 +600,57 @@ describe('the workflow', () => {
     ])
   })
 
+  const TRIES = ['publish', 'publish-2', 'publish-3']
+  const TURNS = ['turn', 'turn-2', 'turn-3']
+
   it("publishes in the deploy's turn, without cancelling who waits for it, and builds out of it", () => {
-    expect(own.jobs['publish']!.concurrency).toEqual({
-      group: read('deploy.yml').concurrency!.group,
-      'cancel-in-progress': false,
-      queue: 'max',
-    })
-    expect(own.jobs['build']!.concurrency).toBeUndefined()
+    for (const name of TRIES)
+      expect(own.jobs[name]!.concurrency).toEqual({
+        group: read('deploy.yml').concurrency!.group,
+        'cancel-in-progress': false,
+        queue: 'max',
+      })
+    for (const name of ['build', ...TURNS])
+      expect(own.jobs[name]!.concurrency).toBeUndefined()
     expect(own.concurrency!.group).toBe('weekly-catalog')
   })
 
-  it('publishes only what the build handed over, and only that job writes to the repository', () => {
-    expect(own.jobs['publish']!.if).toBe("needs.build.outputs.plan != ''")
-    expect(own.jobs['publish']!.permissions).toEqual({ contents: 'write' })
+  it('leaves a burst of pushes with one deploy waiting, the newest', () => {
+    expect(read('deploy.yml').concurrency).toEqual({
+      group: 'deploy',
+      'cancel-in-progress': false,
+    })
+  })
+
+  it('tries again, twice and no more, only when a deploy took its turn', () => {
+    expect(own.jobs['turn']!.if).toBe("needs.build.outputs.plan != ''")
+    expect(own.jobs['publish']!.needs).toEqual(['build', 'turn'])
+    for (const [at, lost] of [
+      [2, 'publish'],
+      [3, 'publish-2'],
+    ] as const) {
+      expect(own.jobs[`turn-${at}`]).toMatchObject({
+        needs: lost,
+        if: `\${{ !cancelled() && needs.${lost}.result == 'cancelled' }}`,
+      })
+      expect(own.jobs[`publish-${at}`]).toMatchObject({
+        needs: ['build', `turn-${at}`],
+        if: `\${{ !cancelled() && needs.turn-${at}.result == 'success' }}`,
+      })
+    }
+    expect(Object.keys(own.jobs).sort()).toEqual(
+      ['build', 'issue', ...TRIES, ...TURNS].sort(),
+    )
+  })
+
+  it('lets only the publication write to the repository', () => {
+    for (const name of TRIES)
+      expect(own.jobs[name]!.permissions).toEqual({ contents: 'write' })
+    for (const name of TURNS)
+      expect(own.jobs[name]!.permissions).toEqual({
+        contents: 'read',
+        actions: 'read',
+      })
     expect(own.jobs['build']!.permissions).toBeUndefined()
     expect(own.permissions).toEqual({ contents: 'read' })
   })
@@ -573,17 +660,19 @@ describe('the workflow', () => {
     expect(text).not.toContain('secrets.VPS_PORT')
   })
 
-  it('opens the issue after both jobs, whatever happened to them, and never on a dry run', () => {
+  it('opens the issue after all of them, whatever happened to them, and never on a dry run', () => {
     const issue = own.jobs['issue']!
-    expect(issue.needs).toEqual(['build', 'publish'])
+    expect([issue.needs!].flat().sort()).toEqual(
+      ['build', ...TRIES, ...TURNS].sort(),
+    )
     expect(issue.if).toBe(
       "always() && (github.event_name == 'schedule' || !inputs.dry_run)",
     )
     expect(issue.permissions).toEqual({ contents: 'read', issues: 'write' })
     // The reasons it reads are outputs the two jobs have.
-    for (const job of ['build', 'publish'])
+    for (const job of ['build', ...TRIES])
       expect(own.jobs[job]!.outputs?.stopped).toBe(
-        `\${{ steps.${job}.outputs.stopped }}`,
+        `\${{ steps.${job.replace(/-\d$/, '')}.outputs.stopped }}`,
       )
   })
 

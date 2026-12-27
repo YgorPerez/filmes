@@ -99,21 +99,32 @@ async function probe(
 type Device = {
   browser?: boolean
   motor?: boolean
-  capabilities?: { linkHeaders?: boolean }
+  capabilities?: {
+    linkHeaders?: boolean
+    repackage?: readonly string[]
+    proxy?: boolean
+  }
 }
+
+const browserTakesType = (type: string, { motor, capabilities }: Device) =>
+  /^video\/(?:mp4|webm)\b/.test(type) ||
+  (/^video\/(?:x-)?matroska\b/.test(type) &&
+    capabilities?.repackage?.includes('mkv') === true &&
+    (capabilities?.proxy === true || motor === true))
 
 /** Whether the device plays what the link turned out to be, where its name
  * did not say. */
 function deviceTakes(
   { filename }: Stream,
   { url, type }: { url: URL; type: string },
-  { browser, motor, capabilities }: Device,
+  device: Device,
 ) {
+  const { browser, motor, capabilities } = device
   // The app knows a list of pieces by the end of its address.
   if (/mpegurl/.test(type) || isHls(url))
     return capabilities?.linkHeaders === true && !browser && isHls(url)
   if (!browser && !motor) return true
-  return filename !== undefined || /^video\/(?:mp4|webm)\b/.test(type)
+  return filename !== undefined || browserTakesType(type, device)
 }
 
 type Asked = Device &

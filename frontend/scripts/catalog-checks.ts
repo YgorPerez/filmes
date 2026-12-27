@@ -7,7 +7,7 @@
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { gunzipSync } from 'node:zlib'
@@ -54,23 +54,15 @@ export function checksConfig(config: string): { largestFall: number } {
   return { largestFall }
 }
 
-/** The `tconst` of each line that has one. */
-const tconstsOf = (lines: string) =>
-  lines.split('\n').flatMap((line) => {
-    const found = /"tconst":"(tt\d+)"/.exec(line)?.[1]
-    return found === undefined ? [] : [found]
-  })
-
 /** The films of a dump of plot vectors (`catalog/embeddings.ts`). */
 export const vectorFilms = (file: string) =>
-  tconstsOf(gunzipSync(readFileSync(file)).toString('utf8'))
-
-/** The Filmes acrescentados of a checkout of filmes-dados
- * (`CATALOG_ADDITIONS_PATH`), which has no file while there is none. */
-export function addedFilms(data: string) {
-  const file = join(data, 'catalog', 'additions.jsonl')
-  return existsSync(file) ? tconstsOf(readFileSync(file, 'utf8')) : []
-}
+  gunzipSync(readFileSync(file))
+    .toString('utf8')
+    .split('\n')
+    .flatMap((line) => {
+      const found = /"tconst":"(tt\d+)"/.exec(line)?.[1]
+      return found === undefined ? [] : [found]
+    })
 
 /** What a check found, and its numbers for the log, passed or not. */
 type Check = { problems: string[]; line: string }
@@ -182,9 +174,9 @@ function addedProblems(db: DatabaseSync, added: readonly string[]): Check {
       missing === 0
         ? []
         : [
-            `${missing} of the ${added.length} Filmes acrescentados are not in the database.`,
+            `${missing} of the ${added.length} catalog additions are not in the database.`,
           ],
-    line: `Filmes acrescentados: ${added.length - missing} of ${added.length}`,
+    line: `catalog additions: ${added.length - missing} of ${added.length}`,
   }
 }
 
@@ -203,7 +195,7 @@ export function checkBuilt({
   largestFall: number
   /** The films of the pinned dump of plot vectors. */
   vectors: readonly string[]
-  /** The Filmes acrescentados. */
+  /** The catalog additions (ADR 0018). */
   added: readonly string[]
 }): { problems: string[]; counts: Counts | null; lines: string[] } {
   const db = new DatabaseSync(file, { readOnly: true })

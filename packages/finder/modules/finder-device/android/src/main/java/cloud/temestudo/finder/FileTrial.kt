@@ -41,6 +41,8 @@ internal class FileTrial(
     private val film: () -> FilmPlace?,
     /** Told why the disk keeps nothing of it: it opens all the same. */
     uncached: (Throwable) -> Unit,
+    /** How long it has to open. */
+    limitMs: Long = PICK_FILE_LIMIT_MS,
     private val done: (Result<Ready>) -> Unit
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -48,7 +50,7 @@ internal class FileTrial(
     private val player: ExoPlayer = ExoPlayer.Builder(context) { _, _, _, _, _ ->
         arrayOf<Renderer>(Waiting(C.TRACK_TYPE_VIDEO, pictures(context)), Waiting(C.TRACK_TYPE_AUDIO))
     }.setLoadControl(DefaultLoadControl.Builder()
-        .setBufferDurationsMs(HELD_MS, HELD_MS, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS)
+        .setBufferDurationsMs(HELD_MS, HELD_MS, READY_MS, READY_MS)
         // The film in play holds most of the memory.
         .setTargetBufferBytes(HELD_BYTES).setPrioritizeTimeOverSizeThresholds(false).build())
         .setMediaSourceFactory((if (file != null) DefaultMediaSourceFactory(file) else DefaultMediaSourceFactory(context))
@@ -57,7 +59,7 @@ internal class FileTrial(
     private var over = false
     private val late = Runnable { if (opened) finish(null) else end(Result.failure(Stuck())) }
 
-    /** It opened no further in [LIMIT_MS]. */
+    /** It opened no further in its time. */
     class Stuck : Exception()
 
     /** The file is ready, for a player that starts at [at], or with none where the film was last. */
@@ -97,14 +99,21 @@ internal class FileTrial(
         })
         TitlePlayback(null).apply { restore(aim.toInt(), false) }.open(player, url)
         player.prepare()
-        main.postDelayed(late, LIMIT_MS)
+        main.postDelayed(late, limitMs)
+    }
+
+    /** Nothing more is waited for: a file that got ready is given as it is. Gives whether one was. */
+    fun hurry(): Boolean {
+        if (opened) finish(null)
+        return opened
     }
 
     private var waiting = false
 
     /** Waits at the first whole picture the film gets to once the file has read it. */
     private fun ahead(place: FilmPlace) {
-        val lead = (tookMs + LEAD_MS * (aims + 1)).coerceAtMost(MOST_LEAD_MS)
+        // The first read said nothing of how long the hold takes.
+        val lead = (tookMs + LEAD_MS * (aims + 1).coerceAtLeast(2)).coerceAtMost(MOST_LEAD_MS)
         aims++
         send(place.at + (lead * place.speed).toLong(), whole = true)
     }
@@ -182,10 +191,13 @@ internal class FileTrial(
     }
 
     private companion object {
-        const val HELD_MS = 5_000
+        const val HELD_MS = 8_000
+        /**
+         * What it holds before it is ready. The player that takes over opens the host again, and plays this meanwhile: with
+         * a second alone its first picture stood still until the host answered (#3916).
+         */
+        const val READY_MS = 4_000
         const val HELD_BYTES = 16 * 1024 * 1024
-        /** As long as a film may stand still before the player leaves its source ([StallWatch]). */
-        const val LIMIT_MS = 40_000L
         /** What a read may take beyond the first, before the film gets to where it goes. */
         const val LEAD_MS = 1_000L
         const val MOST_LEAD_MS = 8_000L

@@ -5,6 +5,7 @@ import {
   UPDATE_STATE,
   type UpdateState,
 } from '@filmes/finder/about-words'
+import { TV_GUIDE, tvGuidePath } from '@filmes/finder/tv-guide'
 import { RELEASE_NOTES, SITE_VERSION } from '@filmes/finder/release-notes'
 import { shortDate, YOU_BACK } from './dates'
 import { Button } from './ds/button'
@@ -22,6 +23,10 @@ import { useUpdate } from './updates'
 // is `packages/finder/about-parts.tsx`, with the same words and news.
 
 const LEGAL = LEGAL_PAGES.map(({ path, label }) => ({ href: path, label }))
+
+const TV_ROW = [
+  { href: tvGuidePath(), label: TV_GUIDE.title, hint: TV_GUIDE.open },
+]
 
 type Update = {
   state: UpdateState
@@ -137,6 +142,7 @@ export function AboutView(update: Update) {
         <div className={cx(COLUMN, LEVEL)}>
           <News />
           <InstallSection />
+          <LinkList items={TV_ROW} />
           <section aria-labelledby="legal" className="flex flex-col gap-group">
             <h2 id="legal" className="text-title-m">
               {ABOUT.legal}

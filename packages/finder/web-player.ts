@@ -85,7 +85,8 @@ import {
   rememberUnreadLinks,
 } from './extension'
 import { linkCapabilities } from './native-containers'
-import { convertedPictures, DOLBY_VISION } from './picture-conversion'
+import { convertedPictures } from './picture-conversion'
+import { decodedCodecs } from './decoded-codecs'
 import { browserStorage, readMaxQuality } from './settings'
 import {
   forgetLink,
@@ -103,6 +104,8 @@ import {
   qualityNotice,
 } from './quality-list'
 import {
+  PICK_FILE_LIMIT_MS,
+  PICK_LIMIT_MS,
   choiceAfter,
   pickTold,
   takesOver,
@@ -1055,7 +1058,7 @@ class TermsRequired extends Error {
 /** She accepts the Termos de reprodução of `version` (#2611), for
  * `person`: her own profile, or one of the Casa browser's. */
 export async function acceptPlaybackTerms(
-  { household, shared }: FilmPlayerProps,
+  { household, shared }: Pick<FilmPlayerProps, 'household' | 'shared'>,
   version: number,
   person: string,
 ) {
@@ -1087,6 +1090,14 @@ function fileFailure(error: unknown) {
     if (error.code === 'preparing') return 'missing'
   }
 }
+
+/** Fails with the reason of `signal` once it aborts. */
+const aborted = (signal: AbortSignal) =>
+  new Promise<never>((_, fail) =>
+    signal.addEventListener('abort', () => fail(signal.reason as Error), {
+      once: true,
+    }),
+  )
 
 /** Why a resolver request got no answer (#2147): it outlasted
  * RESOLVER_TIMEOUT_MS, as on Android (#2171), the browser is offline, or the
@@ -3409,6 +3420,20 @@ function useSource(
     const work = new AbortController()
     controller.current?.abort()
     controller.current = work
+    /** The file getting ready beside the film. */
+    const previewing: { file?: Source } = {}
+    /** Whatever a pick waits for, it ends (#3916): nothing it asked for goes
+     * on, and the film does. */
+    const limit =
+      pick &&
+      window.setTimeout(() => {
+        testFile(previewing.file)
+        work.abort(
+          previewing.file
+            ? new PreviewFailure('incompatible')
+            : new PlaybackProblem('network_timeout'),
+        )
+      }, PICK_LIMIT_MS)
     const attempted = new Set<number>()
     const automatic = !manual && !mode && !requestedAudio
     /** The language an automatic play looks for first (#2578), until she
@@ -3536,9 +3561,14 @@ function useSource(
       }
     }
     async function preview(candidate: Source) {
+      previewing.file = candidate
       const result = await new Promise<PreviewFailure['result'] | undefined>(
         (finish) => {
-          const timeout = window.setTimeout(() => check(), RESOLVER_TIMEOUT_MS)
+          // With no other to try, it has all that is left of the pick.
+          const timeout = window.setTimeout(
+            () => check(),
+            onlyThis.current ? PICK_LIMIT_MS : PICK_FILE_LIMIT_MS,
+          )
           function cancel() {
             setReplacement(undefined)
             engine.activate(source?.url)
@@ -3574,6 +3604,7 @@ function useSource(
           work.signal.addEventListener('abort', cancel)
         },
       )
+      previewing.file = undefined
       work.signal.throwIfAborted()
       if (result === 'incompatible') testFile(candidate)
       if (result === 'incompatible' && candidate.fileId)
@@ -4065,8 +4096,12 @@ function useSource(
     }
     let chosen: Source
     try {
-      const found =
-        filmInPlay && !manual ? await findBeside(filmInPlay) : await find()
+      const opens = filmInPlay && !manual ? findBeside(filmInPlay) : find()
+      // Not everything it waits for hears of the abort.
+      const found = await (pick
+        ? Promise.race([opens, aborted(work.signal)])
+        : opens)
+      window.clearTimeout(limit)
       if (version !== revision.current) return
       if (!found) {
         setPending(false)
@@ -4107,6 +4142,7 @@ function useSource(
         ...(mediaFailed ? { replaced: true } : source && { chosen: true }),
       }
     } catch (error) {
+      window.clearTimeout(limit)
       if (version !== revision.current) return
       setRecovering('')
       if (
@@ -4715,29 +4751,11 @@ const NO_PEERS: TorrentObservation = { peers: 0, throughput: 0 }
 const READY_WAIT =
   'Uma fonte já está pronta. Esperando alguns segundos por uma melhor'
 
-const DECODED: [name: string, type: string, kind: 'video' | 'audio'][] = [
-  ['H.264', 'video/mp4; codecs="avc1.640028"', 'video'],
-  ['HEVC', 'video/mp4; codecs="hvc1.1.6.L120.90"', 'video'],
-  ['AV1', 'video/mp4; codecs="av01.0.08M.08"', 'video'],
-  ['VP9', 'video/webm; codecs="vp09.00.40.08"', 'video'],
-  ['VP8', 'video/webm; codecs="vp8"', 'video'],
-  ['DV', `video/mp4; codecs="${DOLBY_VISION}"`, 'video'],
-  ['AC-3', 'audio/mp4; codecs="ac-3"', 'audio'],
-  ['E-AC-3', 'audio/mp4; codecs="ec-3"', 'audio'],
-  ['MP3', 'audio/mpeg', 'audio'],
-  ['FLAC', 'audio/mp4; codecs="flac"', 'audio'],
-  ['Vorbis', 'audio/webm; codecs="vorbis"', 'audio'],
-]
 /** What this browser decodes as it is (#2575): the resolver ranks a file it
  * cannot decode behind one it can. Nothing to probe, nothing said. */
 function browserCapabilities() {
   if (typeof document === 'undefined') return undefined
-  const probe = document.createElement('video')
-  const can = DECODED.filter(([, type]) => probe.canPlayType(type) !== '')
-  const of = (kind: 'video' | 'audio') =>
-    can.filter((d) => d[2] === kind).map(([name]) => name)
-  const video = of('video')
-  const audio = of('audio')
+  const { video, audio } = decodedCodecs(document.createElement('video'))
   if (typeof MediaSource === 'undefined') return { video, audio }
   // A Real-Debrid link nobody can read goes to the browser's own decoder,
   // which shows some Dolby Vision in the wrong colours (#3160).

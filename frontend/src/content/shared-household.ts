@@ -1,3 +1,4 @@
+import { redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 
@@ -27,16 +28,20 @@ export const readSharedHousehold = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const [{ goToProfiles, householdTitle }, { asCasaBrowser }] =
+    const [{ goToProfiles, householdTitle }, { asCasaBrowser }, { takeBack }] =
       await Promise.all([
         import('#/platform/households'),
         import('#/platform/server-env'),
+        import('#/platform/shared-browsers'),
       ])
     return asCasaBrowser(async () => {
       const view = await goToProfiles(getRequest(), {
         ...data,
         mode: data.refresh ? 'refresh' : 'saved',
       })
+      // She was on her way to a TV's page, and now somebody watches here.
+      const back = takeBack(getRequest())
+      if (back) throw redirect({ href: back })
       return (
         view && {
           ...view,

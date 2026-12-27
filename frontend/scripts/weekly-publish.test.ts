@@ -2,12 +2,18 @@
 // (`fake-vps.ts`), with a fake site, a fake `git` and a fake GitHub: what goes
 // live, what comes back, and what lands on `master`.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import type { Vps } from './vps.ts'
 import { aVps, SHA_1, SHA_2 } from './vps-test-kit.ts'
-import type { Tool } from './weekly-catalog.ts'
+import type { Tool } from './weekly-run.ts'
 import { publishWeekly } from './weekly-publish.ts'
 
 /** The VPS tests run the plan in a bash, which Windows lacks. */
@@ -32,7 +38,10 @@ const BODIES: Record<string, string> = {
 
 type Asked = {
   /** The answer of a page, by the database that is live. */
-  page?: (path: string, live: string) => Response | 'slow' | undefined
+  page?: (
+    path: string,
+    live: string,
+  ) => Response | 'slow' | 'refused' | undefined
   masterSchema?: number
   masterManifest?: string
   /** The exits of the PUTs that commit the manifest, in order. */
@@ -133,6 +142,12 @@ async function publishing(asked: Asked = {}, vps = aReadyVps()) {
       const answer = asked.page?.(path, live)
       if (answer === 'slow')
         throw new DOMException('The operation timed out.', 'TimeoutError')
+      if (answer === 'refused')
+        throw new TypeError('fetch failed', {
+          cause: Object.assign(new Error('at vps.example'), {
+            code: 'ECONNREFUSED',
+          }),
+        })
       return answer ?? new Response(BODIES[path])
     },
     async wait(ms) {
@@ -249,6 +264,11 @@ describe.skipIf(NO_BASH)('the publication of the weekly update', () => {
   it.each([
     ['slow', () => 'slow' as const, '/ took more than 8 s'],
     ['broken', () => new Response('', { status: 500 }), '/ answered 500'],
+    [
+      'refusing connections',
+      () => 'refused' as const,
+      '/ did not connect (Error ECONNREFUSED)',
+    ],
     ['empty', () => new Response('<html>'), '/ came without what it shows'],
   ])('does not swap on a site that is %s already', async (_, page, reason) => {
     const run = await publishing({ page })
@@ -277,6 +297,44 @@ describe.skipIf(NO_BASH)('the publication of the weekly update', () => {
     expect(run.passed).toBe(true)
     expect(run.live).toBe(VERSION)
     expect(run.commits).toHaveLength(1)
+  })
+})
+
+describe.skipIf(NO_BASH)('why something failed stays in the log', () => {
+  const slowNow = (path: string, live: string) =>
+    path === '/' && live === VERSION ? ('slow' as const) : undefined
+  /** The VPS whose scripts `fails` says stop answering. */
+  const without =
+    (fails: (script: string, swaps: number) => boolean) => (vps: Vps) => {
+      let swaps = 0
+      return {
+        ...vps,
+        run(script: string) {
+          if (script.includes('probe_new_container')) swaps += 1
+          if (fails(script, swaps)) throw new Error('ssh timed out.')
+          return vps.run(script)
+        },
+      }
+    }
+
+  it('of a swap, when the VPS then does not say what is live', async () => {
+    const run = await publishing({
+      through: without((_, swaps) => swaps > 0),
+    })
+    expect(run.log).toContain('The swap did not end well:')
+    expect(run.summary).toContain('Nobody knows which database the site has')
+  })
+
+  it('of the page and of the way back, when the VPS then says nothing', async () => {
+    const run = await publishing({
+      page: slowNow,
+      through: without((_, swaps) => swaps > 1),
+    })
+    expect(run.log).toContain('/ took more than 8 s: going back to')
+    expect(run.log).toContain('Going back did not end well:')
+    expect(run.reasons.at(-1)).toBe(
+      '/ took more than 8 s, and nobody knows whether the site went back to the database v2: look at it now.',
+    )
   })
 })
 
@@ -321,6 +379,35 @@ describe.skipIf(NO_BASH)('what it finds changed since the build', () => {
 })
 
 describe.skipIf(NO_BASH)('the manifest on master', () => {
+  const noLanding = { puts: [500, 500, 500, 500, 500] } as const
+  const slow = (_: string, live: string) =>
+    live === VERSION ? ('slow' as const) : undefined
+
+  it('lands on a later try without taking back a database whose pages opened once, however slow the site is', async () => {
+    const vps = aReadyVps()
+    await publishing(noLanding, vps)
+
+    const again = await publishing({ page: slow }, vps)
+
+    expect(again.passed).toBe(true)
+    expect(again.live).toBe(VERSION)
+    expect(again.databases).toEqual(['v2.sqlite', `${VERSION}.sqlite`])
+    expect(again.commits).toHaveLength(1)
+    expect(again.visits).toEqual([])
+  })
+
+  it('a try that died between the swap and the pages still opens them, and goes back', async () => {
+    const vps = aReadyVps()
+    await publishing(noLanding, vps)
+    rmSync(join(vps.paths.folder, 'db-proven'))
+
+    const again = await publishing({ page: slow }, vps)
+
+    expect(again.passed).toBe(false)
+    expect(again.live).toBe('v2')
+    expect(again.commits).toEqual([])
+  })
+
   it('lands past a push that got there first, and once when the answer is lost', async () => {
     const run = await publishing({ puts: [409, 'lost'] })
     expect(run.passed).toBe(true)

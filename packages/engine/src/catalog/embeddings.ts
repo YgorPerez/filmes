@@ -12,7 +12,6 @@ import {
 import { Run } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import type { PinnedDump } from './update.ts'
 import {
   dumpPath,
   EMBEDDINGS,
@@ -21,6 +20,7 @@ import {
   writeManifest,
   type Dump,
 } from './dumps.ts'
+import type { PinnedDump } from './update.ts'
 
 // The plot embeddings (#1412, map #1401, ADR 0009): one vector per film, from its English Wikipedia plot (else the
 // TMDB overview) and its TMDB keywords, written by a local open model on a GPU machine. No model runs here:
@@ -155,19 +155,12 @@ const formatDump = (dump: EmbeddingsDump): string =>
 export const pinsEmbeddings = (versions: string): boolean =>
   EMBEDDINGS in manifestDumps(versions)
 
-/** The manifest's pin of the dump while its file is in the catalog: what
- * `update` keeps, since no download makes it. */
-export const keptEmbeddings = (
-  versions: string,
-  catalog: string,
-): PinnedDump | undefined => keptDump(versions, catalog, EMBEDDINGS)
-
 /** The pinned dump, without checking its SHA-256 (the rebuild does). */
 const readPinned = (
   versions: string,
   catalog: string,
 ): EmbeddingsDump | undefined => {
-  const pin = keptEmbeddings(versions, catalog)
+  const pin = keptDump(versions, catalog, EMBEDDINGS)
   if (pin === undefined) return undefined
   return parseDump(
     gunzipSync(readFileSync(join(catalog, pin.sha256, EMBEDDINGS))).toString(

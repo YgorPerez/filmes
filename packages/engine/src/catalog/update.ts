@@ -47,6 +47,7 @@ import {
   IMDB_RATINGS,
   keptDump,
   LABELS,
+  manifestDumps,
   ML_LATEST,
   MODEL_TAGS,
   MOVIELENS,
@@ -72,7 +73,7 @@ import {
   GROUPLENS_SOURCES,
   validateZip,
 } from './availability.ts'
-import { keptEmbeddings, pinsEmbeddings } from './embeddings.ts'
+import { pinsEmbeddings } from './embeddings.ts'
 import { prefetchTmdbExtras, prefetchTmdbTitles } from './film-details.ts'
 
 // `atualizar` (`catalogo/atualizacao.py`): downloads the IMDb, Wikidata and GroupLens dumps and pins them in the
@@ -83,7 +84,8 @@ import { prefetchTmdbExtras, prefetchTmdbTitles } from './film-details.ts'
 //
 // A Wikidata group, the Wikipedia competitions, the labels or a TMDB dump that does not come keeps the pin the
 // manifest already has, with its date (#4078): `kept` and a warning name it. IMDb and GroupLens have no such
-// copy to fall back on: their failure ends the update.
+// copy to fall back on: their failure ends the update. An answer with nothing in it, or under half the size of
+// the last one, is a failure too.
 //
 // With `FILMES_GRAVACOES`, the "network" is `<recordings>/catalogo/<name>` (without `.gz`): tests never download.
 //
@@ -365,7 +367,7 @@ const checkImdb = async (file: string, name: string) => {
   let head = Buffer.alloc(0)
   const check = () => {
     if (!head.subarray(0, header.length).equals(header))
-      throw failure(`cabeçalho inesperado em ${name}`)
+      throw failure('cabeçalho inesperado')
   }
   for await (const chunk of gzipBytes(file))
     if (head.length < header.length) {
@@ -458,14 +460,41 @@ interface UpdateRun {
 const recording = (run: UpdateRun, name: string) =>
   join(run.recordings!, name.replace(/\.gz$/, ''))
 
-/** `_guardar`: pins the file under its SHA-256. */
+/** The least an answer may be of the last one, in bytes: these sources only
+ * grow, so one under it was cut short somewhere. Well below what the WDQS's
+ * longer rows compress to against QLever's. */
+const LEAST_SHARE = 0.5
+
+/** The bytes the manifest has for these dumps, or undefined when it lacks
+ * one. */
+const lastBytes = (run: UpdateRun, names: ReadonlyArray<string>) => {
+  const dumps = manifestDumps(run.versions)
+  const sizes = names.map((name) => {
+    const pin = dumps[name] as { readonly bytes?: unknown } | undefined
+    return typeof pin?.bytes === 'number' ? pin.bytes : undefined
+  })
+  return sizes.every((size) => size !== undefined)
+    ? sizes.reduce((sum, size) => sum + size, 0)
+    : undefined
+}
+
+/** Refuses an answer far smaller than the last one. */
+const checkSize = (bytes: number, last: number | undefined) => {
+  if (last !== undefined && bytes < last * LEAST_SHARE)
+    throw failure(`resposta pequena demais (${bytes} de ${last} bytes)`)
+}
+
+/** `_guardar`: pins the file under its SHA-256, unless it is far smaller
+ * than `last`, by default the pin the manifest has of it. */
 const keep = (
   run: UpdateRun,
   name: string,
   pin: { readonly source: string; readonly url: string; readonly date: string },
+  last = lastBytes(run, [name]),
 ) =>
   attempt(async () => {
     const file = join(run.folder, name)
+    checkSize(statSync(file).size, last)
     const hash = sha256(file)
     const destination = join(run.catalog, hash, name)
     mkdirSync(dirname(destination), { recursive: true })
@@ -495,7 +524,7 @@ const grouplens = (run: UpdateRun, name: string) => {
       await save(bytes, file)
       await validateZip(file, name)
     }, true)
-  }).pipe(named(name), Effect.andThen(keep(run, name, { source, url, date })))
+  }).pipe(Effect.andThen(keep(run, name, { source, url, date })), named(name))
 }
 
 const imdb = (run: UpdateRun, name: string) =>
@@ -504,16 +533,13 @@ const imdb = (run: UpdateRun, name: string) =>
     const file = join(run.folder, name)
     let date = run.today
     if (run.recordings === undefined) {
-      const opened = yield* open(run.fetch, url).pipe(named(name))
+      const opened = yield* open(run.fetch, url)
       date = opened.headers.get('x-amz-meta-run-date') ?? run.today
-      yield* attempt(() => save(opened.bytes, file)).pipe(named(name))
-    } else
-      yield* attempt(() =>
-        compress(fileBytes(recording(run, name)), file),
-      ).pipe(named(name))
+      yield* attempt(() => save(opened.bytes, file))
+    } else yield* attempt(() => compress(fileBytes(recording(run, name)), file))
     yield* attempt(() => checkImdb(file, name))
     yield* keep(run, name, { source: 'IMDb', url, date })
-  })
+  }).pipe(named(name))
 
 /** Every Wikidata item a SPARQL dump names, checking each row has the
  * fields the dump needs. */
@@ -533,12 +559,14 @@ const itemsIn = (file: string, name: string) =>
     return found
   })
 
-/** Downloads a dump and pins it; the items it names. */
+/** Downloads a dump and pins it; the items it names. Each of these queries
+ * has rows, so an answer with none is a failure. */
 const sparql = (
   run: UpdateRun,
   name: string,
   endpoint: { readonly source: string; readonly url: string },
   query: string,
+  last = lastBytes(run, [name]),
 ) =>
   Effect.gen(function* () {
     const file = join(run.folder, name)
@@ -548,7 +576,8 @@ const sparql = (
         : fileBytes(recording(run, name))
     yield* attempt(() => compress(bytes, file))
     const seen = yield* itemsIn(file, name)
-    yield* keep(run, name, { ...endpoint, date: run.today })
+    if (seen.size === 0) return yield* failure('resposta vazia')
+    yield* keep(run, name, { ...endpoint, date: run.today }, last)
     return seen
   })
 
@@ -682,6 +711,7 @@ const orLastCopy = <R>(
   )
 }
 
+/** Downloads a group into `run`, which has no dump of its own yet. */
 const wikidata = (
   run: UpdateRun,
   group: string,
@@ -690,12 +720,17 @@ const wikidata = (
 ) =>
   Effect.gen(function* () {
     yield* progress(0, `Consultando o QLever (${group})`)
+    // The last time may have come the other way, one dump per property.
+    const last = groupSource(group, properties)
+      .shapes.map((names) => lastBytes(run, names))
+      .find((bytes) => bytes !== undefined)
     return yield* orWdqs(
       sparql(
         run,
         wikidataName(group),
         { source: 'QLever', url: QLEVER },
         groupQuery(group, properties),
+        last,
       ),
       (reason) =>
         Effect.gen(function* () {
@@ -717,6 +752,15 @@ const wikidata = (
             )
             for (const item of seen) items.add(item)
           }
+          yield* attempt(async () =>
+            checkSize(
+              Object.values(run.dumps).reduce(
+                (sum, { bytes }) => sum + bytes,
+                0,
+              ),
+              last,
+            ),
+          )
           return items
         }),
     )
@@ -731,6 +775,7 @@ const editionRows = (run: UpdateRun, progress: Fraction) => {
         const rows: Binding[] = []
         for await (const chunk of sparqlBindings(opened.bytes))
           rows.push(...chunk)
+        if (rows.length === 0) throw failure('resposta vazia')
         return rows
       })
     })
@@ -776,6 +821,7 @@ const competitions = (run: UpdateRun, progress: Fraction) =>
         yield* editionRows(run, progress),
         wikipediaApi(run),
       )
+      if (editions.length === 0) return yield* failure('resposta vazia')
       const text = `${JSON.stringify({ editions }, null, 2)}\n`
       yield* attempt(() => compress(Readable.from([Buffer.from(text)]), file))
     } else {
@@ -814,7 +860,7 @@ const modelTags = (run: UpdateRun) =>
     const records = yield* Effect.try({
       try: () => parseModelTags(text),
       catch: (error) => failure((error as Error).message),
-    })
+    }).pipe(named(MODEL_TAGS))
     yield* attempt(() =>
       compress(
         Readable.from([Buffer.from(text)]),
@@ -941,9 +987,9 @@ const TMDB_FIND_URL = 'https://api.themoviedb.org/3/find'
 const TMDB_MOVIE_URL = 'https://api.themoviedb.org/3/movie'
 
 /** Pins what `ask` gets of TMDB as the dump `name`; whether it did. With
- * the key missing, or TMDB out, the last dump stays: the answers the cache
- * has are only some of it. With no last dump, those answers are pinned, or
- * nothing without the key. */
+ * the key missing, TMDB out, or far less than the last time, the last dump
+ * stays: the answers the cache has are only some of it. With no last dump,
+ * those answers are pinned, or nothing without the key. */
 const keepTmdb = <R>(
   run: UpdateRun,
   name: string,
@@ -955,23 +1001,34 @@ const keepTmdb = <R>(
     const text = yield* ask.pipe(
       Effect.mapError((error) => failure(error.message)),
     )
+    const stays = (reason: string) =>
+      Effect.gen(function* () {
+        const pins = yield* attempt(async () => lastPins(run, [name]))
+        if (pins === undefined) return false
+        yield* keepPins(run, name.replace(/\.jsonl\.gz$/, ''), pins, reason)
+        return true
+      })
     // TMDB is the only on-demand source an update asks.
     const reason =
       text === undefined ? 'sem chave de API' : yield* request.failure
-    if (reason !== undefined) {
-      const pins = yield* attempt(async () => lastPins(run, [name]))
-      if (pins !== undefined) {
-        yield* keepPins(run, name.replace(/\.jsonl\.gz$/, ''), pins, reason)
-        return false
-      }
-    }
+    if (reason !== undefined && (yield* stays(reason))) return false
     if (text === undefined) return false
     yield* attempt(() =>
       compress(Readable.from([Buffer.from(text)]), join(run.folder, name)),
     )
-    yield* keep(run, name, { source: 'TMDB', url, date: run.today })
-    return true
-  })
+    const pin = { source: 'TMDB', url, date: run.today }
+    return yield* keep(run, name, pin).pipe(
+      Effect.as(true),
+      Effect.catchTag('UpdateFailure', (error) =>
+        Effect.gen(function* () {
+          if (yield* stays(error.message)) return false
+          // The file of the last one is gone, so the little there is serves.
+          yield* keep(run, name, pin, 0)
+          return true
+        }),
+      ),
+    )
+  }).pipe(named(name))
 
 /** The TMDB pt-BR titles (#468) and extras (#568) of the Candidatos. */
 const tmdbTitles = (run: UpdateRun) =>
@@ -1045,7 +1102,7 @@ const downloadAll = (
     // The Criterion edge points at the collection's item, which no row
     // names (#411): its label comes with the others.
     run.items.set(
-      'listas',
+      'lists',
       new Set([...LIST_EDGES.values()].map(([, target]) => target)),
     )
     yield* orLastCopy(run, COMPETITIONS_SOURCE, (trial) =>
@@ -1069,7 +1126,7 @@ const downloadAll = (
     yield* tmdbTitles(run)
     // No network makes the plot embeddings (#1412): the pin `pnpm
     // embeddings merge` wrote stays while its file is in the catalog.
-    const embeddings = keptEmbeddings(run.versions, run.catalog)
+    const embeddings = keptDump(run.versions, run.catalog, EMBEDDINGS)
     if (embeddings !== undefined) run.dumps[EMBEDDINGS] = embeddings
     else if (pinsEmbeddings(run.versions))
       yield* (yield* Run).warn(

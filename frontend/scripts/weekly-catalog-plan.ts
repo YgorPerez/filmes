@@ -6,6 +6,7 @@
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
 
+import { dumpsOf } from './catalog-manifest.ts'
 import {
   checkVersion,
   LOCK,
@@ -41,17 +42,19 @@ export function planFrom(text: string | undefined): WeeklyPlan {
   if (!text) throw new Error('The build left no plan to publish.')
   const { replaces, schema, manifest } = JSON.parse(text) as WeeklyPlan
   checkVersion(replaces)
-  const { dumps } = JSON.parse(manifest) as { dumps?: object }
-  if (!Number.isSafeInteger(schema) || !dumps)
-    throw new Error('The build left a plan that says nothing.')
+  if (!Number.isSafeInteger(schema))
+    throw new Error('The build left a plan with no schema.')
+  dumpsOf(manifest)
   return { replaces, schema, manifest }
 }
 
-/** The databases in use, by name. */
-export type Pointers = { live: string; previous: string }
+/** The databases in use, by name. `proven` is the last one whose real pages
+ * opened after its swap (`provenScript`), or empty. */
+export type Pointers = { live: string; previous: string; proven: string }
 
 const POINTERS = String.raw`echo "db-live $(cat db-live 2>/dev/null || true)"
 echo "db-previous $(cat db-previous 2>/dev/null || true)"
+echo "db-proven $(cat db-proven 2>/dev/null || true)"
 `
 
 export const pointersScript = () => POINTERS
@@ -66,9 +69,21 @@ export function parsePointers(output: string): Pointers {
     new RegExp(`^${name} ([\\w-]*)$`, 'm').exec(output)?.[1]
   const live = of('db-live')
   const previous = of('db-previous')
-  if (!live || previous === undefined)
+  const proven = of('db-proven')
+  if (!live || previous === undefined || proven === undefined)
     throw new Error('The VPS did not say which database is live.')
-  return { live, previous }
+  return { live, previous, proven }
+}
+
+/** Marks the database `version` as good, before the retention deletes the one
+ * from two swaps ago: from there on, a run that only has the manifest left to
+ * land never takes it back. */
+export function provenScript(version: string) {
+  checkVersion(version)
+  return String.raw`${LOCK}
+[ "$(cat db-live 2>/dev/null || true)" = "${version}" ] || { echo "Another database went live meanwhile." >&2; exit 1; }
+echo "${version}" > db-proven
+`
 }
 
 /** Deletes the databases that weekly runs sent and nothing uses: a run that
@@ -98,6 +113,7 @@ export function forgetScript(
   checkVersion(version)
   if (before) checkVersion(before)
   return String.raw`${LOCK}
+if [ "$(cat db-proven 2>/dev/null || true)" = "${version}" ]; then rm -f db-proven; fi
 if [ "$(cat db-previous 2>/dev/null || true)" = "${version}" ]; then
   ${before ? `echo "${before}" > db-previous` : 'rm -f db-previous'}
 fi
@@ -113,6 +129,7 @@ const REASONS = [
   /The new app did not answer on \/\w* at port \d+/,
   /The image sha-\w+ was built for another schema than the database [\w-]+/,
   /nginx -t refused the new configuration/,
+  /Another database went live meanwhile/,
   /Another deploy has been running on the VPS for 10 min/,
   /The upload of [\w-]+ (?:is not a SQLite database|does not have \d+ bytes)/,
   /No (?:app|database)(?: or no database)? is live on the VPS/,

@@ -506,6 +506,30 @@ class SourceTest {
         leavesDark(42000)
     }
 
+    /** The resolver refused the first file and named the others: one of them opens where she stopped, and is saved (#4109). */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFilmWhoseFirstFileIsRefusedOpensWhereSheStopped() {
+        fun file(n: Int) = n.toString().repeat(64)
+        val details = org.json.JSONArray((1..3).map { JSONObject().put("next", it).put("fileId", file(it)) })
+        val refused = JSONObject().put("fileId", file(1)).put("next", 1).put("remaining", 2).put("reason", "unavailable")
+        intent.putExtra("post", true).putExtra("status", 202)
+            .putExtra("source", JSONObject().put("advance", refused).put("sources", org.json.JSONArray("[1,2,3]")).put("sourceDetails", details).toString())
+        phone.savedPosition = 42000
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(file(2), file(3)), phone.alternatives.map { it.first.getString("expectedFile") })
+        phone.alternatives[0].second(source(2).put("fileId", file(2)).put("sources", org.json.JSONArray("[1,2,3]")).put("sourceDetails", details))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://fixture.test/2", player.url)
+        assertEquals(42000L, player.currentPosition)
+        ready()
+        player.seekTo(50000)
+        phone.finish()
+        controller.pause().stop()
+        phone.worker.runAll()
+        assertEquals(50000, phone.posts.last { it.first == "posicao" }.second.getInt("position"))
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun theNextEpisodeLeavesAFileWithoutPicture() {
         finishEpisode()
