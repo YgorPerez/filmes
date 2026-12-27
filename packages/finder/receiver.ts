@@ -357,7 +357,7 @@ export function receiver(
       return { say: [viewing(), here()] }
     },
     /** A number from the previous file may mean a different track now. */
-    invalidateChoices() {
+    invalidateChoices(this: void) {
       lastObsolete = sample
     },
     report(player: PlayerReport): TvFrame[] {
