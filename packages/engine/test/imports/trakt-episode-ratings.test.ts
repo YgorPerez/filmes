@@ -912,9 +912,15 @@ test.each([null, 9])(
   },
 )
 
-test.each([true, false])(
-  'first combined sync orders the Finder rating against individual reads (already watched: %s)',
-  async (already) => {
+test.each([
+  [true, false, null, 5],
+  [false, false, at, 5],
+  [false, true, at, 5],
+  [false, false, '2026-11-22T15:00:00Z', 9],
+  [false, true, '2026-11-22T15:00:00Z', 9],
+] as const)(
+  'first combined sync orders Finder and Trakt scores (watched %s, individual %s, changed at %s)',
+  async (already, individual, changedAt, rating) => {
     const { engine, trakt, current, sync, history } = useEpisodeReads('one')
     try {
       if (already) trakt.does(person, { change: 'watched', title, at })
@@ -923,16 +929,9 @@ test.each([true, false])(
       const input = { person, show, episodes: [episode] }
       await ok(engine.run(markEpisodes({ ...input, rating: 5 })))
       await ok(engine.run(reloadData))
-      if (!already) {
-        trakt.does(person, {
-          change: 'rated',
-          title,
-          rating: 9,
-          at: '2026-11-22T15:00:00Z',
-        })
-        await current()
-      }
-      const rating = already ? 5 : 9
+      if (changedAt)
+        trakt.does(person, { change: 'rated', title, rating: 9, at: changedAt })
+      if (individual) await current()
       await sync()
       const sent = trakt.written.length
       await ok(engine.run(reloadData))
@@ -948,10 +947,15 @@ test.each([true, false])(
           .flatMap((batch) => batch.changes)
           .filter((change) => change.change === 'rated')
           .map((change) => change.rating),
-      ).toEqual(already ? [5] : [])
+      ).toEqual(rating === 5 ? [5] : [])
       expect(trakt.written).toHaveLength(sent)
       await ok(engine.run(unmarkEpisodes(input)))
-      expect(await current()).toMatchObject({ rating, date: null })
+      // Undo restores the independent score underneath the Finder watch,
+      // even when that score was older and lost the sync comparison.
+      expect(await current()).toMatchObject({
+        rating: changedAt ? 9 : 5,
+        date: null,
+      })
     } finally {
       await engine.dispose()
     }
@@ -1119,14 +1123,19 @@ test.each([
   },
 )
 
-test.each([false, true])(
-  'a remote removal leaves an unsent Finder score intact (individual read %s)',
-  async (individual) => {
+test.each([
+  [false, false],
+  [false, true],
+  [true, false],
+  [true, true],
+] as const)(
+  'a remote removal leaves an unsent Finder score intact (individual read %s, established %s)',
+  async (individual, established) => {
     const { engine, trakt, current, sync, history } = useEpisodeReads('one')
     try {
       trakt.does(person, { change: 'rated', title, rating: 7, at })
       await current()
-      await sync()
+      if (established) await sync()
       await ok(
         engine.run(
           markEpisodes({ person, show, episodes: [episode], rating: 5 }),

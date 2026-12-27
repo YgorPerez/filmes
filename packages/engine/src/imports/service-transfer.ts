@@ -718,9 +718,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             service.id,
             yield* snapshot(db, slug, service.id, mapped),
           )
-      // A mark saved the account score it replaced. Seed that observation
-      // so removals still count. A new date on the same score in this read
-      // would otherwise look like a confirmation of the old value.
+      // Only an unchanged account score is already known to the Finder
+      // mark that replaced it. Its absence on the first combined read is
+      // not a deletion of the unsent mark. Compare new scores by date.
       const known = new Map<string, PriorScore>()
       for (const [service, entry] of prior)
         episodeFacts(entry, shownEpisode, (item) => {
@@ -729,15 +729,12 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           const saved = overrides.get(place)
           const latestScore = snapshots.get(service)?.get(place)
           if (
-            saved?.service !== service ||
-            saved.rating !== item.value ||
-            !ownBefore.has(place)
-          )
-            return
-          const row = ledger.get(place)
-          if (
-            !row &&
-            (latestScore?.value !== item.value || latestScore.at === item.at)
+            saved?.service === service &&
+            saved.rating === item.value &&
+            ownBefore.has(place) &&
+            !ledger.has(place) &&
+            latestScore?.value === item.value &&
+            latestScore.at === item.at
           )
             known.set(place, saved)
         })
