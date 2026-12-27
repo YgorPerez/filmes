@@ -40,7 +40,7 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
     var none = false
         private set
 
-    /** The site has a receiver for a Chromecast (#4030): the player offers Transmitir, whatever TVs are open. */
+    /** The site offers Chromecast through Chrome alongside Finder TVs (#4359). */
     var casts = false
         private set
 
@@ -51,11 +51,33 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
 
     private fun say(what: String, more: JSONObject = JSONObject()) { tell?.invoke(more.put("do", what).toString()) }
 
-    fun start() {
+    private var choices = emptyList<JSONObject>()
+
+    /** Capture the choices shown. A list update must never redirect a tap to another TV. */
+    fun choose() {
+        val shown = choices
+        if (!casts && shown.size <= 1) return start(shown.singleOrNull()?.getString("id"))
+        close()
+        dialog = AlertDialog.Builder(screen, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(PlayerOptions.label("tv"))
+            .setItems(shown.map { it.getString("label") }.toTypedArray()) { _, index ->
+                dialog = null
+                val picked = shown[index]
+                when (picked.getString("route")) {
+                    "finder" -> start(picked.getString("id"))
+                    "cast" -> cast()
+                    "guide" -> guide()
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show().cinemaDialog()
+    }
+
+    private fun start(id: String?) {
         if (going) return
         going = true
         film.hold({ title, name ->
-            if (going) say("start", JSONObject().put("title", title).put("name", name))
+            if (going) say("start", JSONObject().put("title", title).put("name", name).put("id", id))
         }) { unsaved() }
     }
 
@@ -65,7 +87,7 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
 
     /** Chrome opens at the title, to cast it from there: once it is open this player closes, as when a TV has the film, and
      * without Chrome the film goes on here. */
-    fun cast() {
+    private fun cast() {
         if (going) return
         going = true
         film.hold({ title, _ -> if (going) say("cast", JSONObject().put("title", title)) }) { unsaved() }
@@ -121,6 +143,7 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
                 open = frame.getBoolean("open")
                 none = frame.optBoolean("none")
                 casts = frame.optBoolean("cast")
+                choices = frame.optJSONArray("choices")?.let { List(it.length(), it::getJSONObject) }.orEmpty()
                 film.offered()
             }
             "wait" -> if (going) {

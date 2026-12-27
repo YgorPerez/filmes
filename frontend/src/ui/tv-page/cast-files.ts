@@ -1,5 +1,11 @@
 import { sourceSummary, type SourceDetail } from '@filmes/finder/source-details'
-import type { Found } from './sources'
+import {
+  acceptsAudio,
+  type AudioLists,
+  languageBase,
+  namesLanguage,
+} from '@filmes/finder/language-lists'
+import { type Found, voiceName } from './sources'
 
 // What an old Chromecast plays (#4029): H.264 up to High 4.1 at 1080p, with AAC
 // in stereo, in an MP4. Google's `canPlayType` says more than the device does,
@@ -64,4 +70,77 @@ export function castPlays(
   if (outside) return 'convert'
   const says = codec && resolution && /\baac/i.test(release)
   return says ? 'plays' : 'ask'
+}
+
+type Voice = {
+  name: string
+  selected: boolean
+  track?: number
+  other?: { detail: SourceDetail; language: string }
+}
+
+function alternatives(file: Found, detail: SourceDetail) {
+  const { audio, assumedAudio, ambiguousAudio } = detail
+  if (!audio || assumedAudio || detail.next === file.detail.next) return []
+  if (
+    (audio.length > 1 || ambiguousAudio) &&
+    (file.converts.never || !file.converts.download)
+  )
+    return []
+  return audio
+}
+
+/** The receiver keeps the file and language behind each numbered row. */
+export function castVoices(
+  file: Found,
+  choices: SourceDetail[],
+  profile: AudioLists,
+) {
+  const accepts = (tag: string) =>
+    acceptsAudio(profile, [tag], file.converts.original)
+  const tracks = file.film?.voices
+  const rows: Voice[] = []
+  tracks?.names.forEach((name, track) => {
+    const language = tracks.languages?.[track]
+    const selected = tracks.on() === track
+    if (selected || !namesLanguage(language) || accepts(language!))
+      rows.push({ name, selected, track })
+  })
+
+  // Keep direct voices in source order, even after switching files.
+  const direct =
+    !tracks && !file.detail.assumedAudio ? languageBase(file.audio ?? '') : ''
+  const seen = new Set(tracks?.languages)
+  if (namesLanguage(direct)) {
+    seen.add(direct)
+    rows.push({ name: voiceName(direct), selected: true })
+  }
+  for (const detail of choices) {
+    for (const tag of alternatives(file, detail)) {
+      const language = languageBase(tag)
+      if (!namesLanguage(language) || seen.has(language) || !accepts(language))
+        continue
+      seen.add(language)
+      rows.push({
+        name: voiceName(language),
+        selected: false,
+        other: { detail, language },
+      })
+    }
+  }
+  if (!tracks) {
+    const rank = (row: Voice) => row.other?.detail.next ?? file.detail.next ?? 0
+    rows.sort((a, b) => rank(a) - rank(b))
+  }
+  const selected = rows.findIndex((row) => row.selected)
+  return {
+    rows,
+    report: rows.length
+      ? {
+          audio: rows.map((_, index) => index + 1),
+          audioNames: rows.map((row) => row.name),
+          selectedAudio: selected < 0 ? undefined : selected + 1,
+        }
+      : {},
+  }
 }

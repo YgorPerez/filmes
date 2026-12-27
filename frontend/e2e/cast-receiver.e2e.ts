@@ -175,10 +175,20 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
       v.currentTime = 20
     })
     const options = await openOptions(page)
-    const cast = options.getByRole('button', { name: 'Transmitir' })
-    await expect(cast).toHaveCount(1)
+    const choose = options.getByRole('button', { name: 'Ver na TV' })
+    await expect(choose).toBeVisible()
+    await expect(
+      options.getByRole('button', { name: 'Transmitir' }),
+    ).toHaveCount(0)
     await snap(page, info, 'cast-options')
-    await cast.click()
+    await choose.press('Enter')
+    const cast = page.getByRole('button', { name: 'Chromecast pelo Chrome' })
+    await expect(cast).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Finder na sua TV' }),
+    ).toBeVisible()
+    await snap(page, info, 'cast-choices')
+    await cast.tap()
     expect(await namespace).toBe('urn:x-cast:cloud.temestudo.finder')
 
     const video = tv.locator('video')
@@ -314,12 +324,15 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       await route.fulfill({
         json: {
           ...file,
+          audio: [from ? 'de' : 'en'],
+          selfSufficient: false,
           url: file.url + '#source-' + (from + 1),
           next: from + 1,
           sources: [1, 2],
           sourceDetails: [1080, 720].map((resolution, index) => ({
             next: index + 1,
             resolution,
+            audio: [index ? 'de' : 'en'],
             codec: 'H.264',
             release: 'Film.AAC',
           })),
@@ -387,6 +400,30 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await page.getByRole('button', { name: 'Fonte 1 · 1080p' }).tap()
     await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
     await preview()
+    const voice = page.getByRole('button', { name: 'Voz', exact: true })
+    const voices = page.getByRole('dialog', { name: 'Voz' })
+    const german = voices.getByRole('button', { name: 'Alemão' })
+    await voice.tap()
+    await expect(
+      voices.getByRole('button', { name: 'Inglês' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await snap(page, info, 'cast-voice-390', voices)
+    await german.tap()
+    await expect(video).toHaveAttribute('src', /#source-2$/)
+    await expect(page.getByText('Tocando na Fonte 2.')).toBeVisible()
+    await preview()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await voice.press('Enter')
+    await expect(german).toHaveAttribute('aria-pressed', 'true')
+    await snap(page, info, 'cast-voice-1280', voices)
+    await voices.getByRole('button', { name: 'Inglês' }).press('Enter')
+    await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
+    await expect(video).toHaveAttribute('src', /#source-1$/)
+    await preview()
+    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+    expect(
+      await video.evaluate((v: HTMLVideoElement) => v.currentTime),
+    ).toBeCloseTo(at, 1)
     // From now on the server knows the point.
     await expect(page).toHaveURL('/transmitir?titulo=tt9000101')
 

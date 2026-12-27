@@ -220,6 +220,187 @@ test('the sender switches a paused film using only the compatible file numbers',
   expect(JSON.stringify(on.said)).not.toMatch(/private|https:|one-time/i)
 })
 
+const dubbed = (body: Body) => ({
+  ...listed(body),
+  sourceDetails: files.map((file, index) => ({
+    ...file,
+    audio: [['en'], ['pt-BR'], ['fr'], ['de']][index],
+  })),
+})
+
+test('Voz opens the other direct file and keeps the explicit caption while paused', async () => {
+  const { on, video, last } = chromecast({ resolver: dubbed })
+  on.hears(title)
+  await settle()
+  expect(last('state')).toMatchObject({
+    audioNames: ['Inglês', 'Português'],
+    selectedAudio: 1,
+  })
+  video.playing = false
+  video.position = 180_000
+  on.hears({ ...last('state'), type: 'subtitles', value: 1 })
+  on.hears({ ...last('state'), type: 'audio', value: 2 })
+  await settle()
+  on.event('senderconnected')
+  expect(video).toMatchObject({
+    url: 'https://private.example/1',
+    subtitles: '/api/legendas/a.vtt',
+    playing: false,
+    position: 180_000,
+  })
+  expect(last('state')).toMatchObject({
+    source: 2,
+    audioNames: ['Inglês', 'Português'],
+    selectedAudio: 2,
+    selectedSubtitles: 1,
+  })
+  expect(JSON.stringify(on.said)).not.toMatch(/private|https:|one-time/i)
+})
+
+test('a voice missing from the resolved file leaves the current one playing', async () => {
+  const { on, video, last, of } = chromecast({
+    resolver: (body) =>
+      body.manual ? { ...listed(body), audio: ['de'] } : dubbed(body),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'audio', value: 2 })
+  await settle()
+  expect(video).toMatchObject({
+    url: 'https://private.example/0',
+    playing: true,
+  })
+  expect(last('state')).toMatchObject({
+    selectedAudio: 1,
+    pick: 'Não foi possível mudar para Português. Continua na Fonte 1.',
+  })
+  expect(of('desfecho')).toContainEqual(
+    expect.objectContaining({ reason: 'voice_unavailable' }),
+  )
+})
+
+test('Voz waits for the converted track and keeps manual subtitles in the same file', async () => {
+  let selected = 0
+  let finish: (ok: boolean) => void
+  const { on, video, last, of } = chromecast(
+    {
+      resolver: (body) => ({
+        ...dubbed(body),
+        download: 'private',
+        converts: true,
+        remux: true,
+      }),
+      conversao: () => ({}),
+    },
+    fakeCast(),
+    async () => () => ({
+      start: () => undefined,
+      stop: () => undefined,
+      voices: {
+        names: ['Inglês', 'Português'],
+        languages: ['en', 'pt'],
+        on: () => selected,
+        language: () => (selected ? 'pt' : 'en'),
+        hear: (to, applied) => {
+          finish = (ok) => {
+            if (ok) selected = to
+            applied?.(ok)
+          }
+        },
+      },
+    }),
+  )
+  on.hears(title)
+  await settle()
+  video.playing = false
+  on.hears({ ...last('state'), type: 'subtitles', value: 1 })
+  on.hears({ ...last('state'), type: 'audio', value: 2 })
+  expect(last('state')).toMatchObject({
+    selectedAudio: 1,
+    audioNames: ['Inglês', 'Português', 'Francês'],
+    pick: 'Mudando para Português…',
+  })
+  finish!(true)
+  expect(last('state')).toMatchObject({
+    selectedAudio: 2,
+    selectedSubtitles: 1,
+  })
+  on.hears({ ...last('state'), type: 'audio', value: 1 })
+  finish!(false)
+  expect(last('state')).toMatchObject({
+    selectedAudio: 2,
+    pick: 'Não foi possível mudar para Inglês. Continua na voz anterior.',
+  })
+  expect(video).toMatchObject({
+    playing: false,
+    position: 60_000,
+    subtitles: '/api/legendas/a.vtt',
+  })
+  expect(of('resolver')).toHaveLength(1)
+})
+
+test('Voz respects the profile and original language on Chromium 68', async () => {
+  const { on, last } = chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      playback: true,
+      profiles: [
+        {
+          person: 'bruno',
+          playbackProfile: {
+            ...tastes,
+            onlyAudioLanguages: true,
+            audioLanguages: ['original'],
+          },
+        },
+      ],
+    }),
+    resolver: (body) => ({ ...dubbed(body), originalAudio: ['en'] }),
+  })
+  on.hears(title)
+  await settle()
+  expect(last('state')).toMatchObject({
+    audioNames: ['Inglês'],
+    selectedAudio: 1,
+  })
+})
+
+test('a compatible MP4 with multiple voices needs conversion for the requested track', async () => {
+  const { on, last, of } = chromecast(
+    {
+      resolver: (body) => ({
+        ...listed(body),
+        download: 'private',
+        converts: true,
+        sourceDetails: [
+          { ...files[0], audio: ['en'] },
+          { ...files[1], audio: ['en', 'de'] },
+        ],
+      }),
+      conversao: () => ({}),
+    },
+    fakeCast(),
+    async () =>
+      (_, { languages }) => ({
+        start: () => undefined,
+        stop: () => undefined,
+        voices: {
+          names: ['Inglês', 'Alemão'],
+          languages: ['en', 'de'],
+          on: () => (languages[0] === 'de' ? 1 : 0),
+          language: () => languages[0]!,
+          hear: () => undefined,
+        },
+      }),
+  )
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'audio', value: 2 })
+  await settle()
+  expect(of('conversao')).toHaveLength(1)
+  expect(last('state')).toMatchObject({ source: 2, selectedAudio: 2 })
+})
+
 test('a failed switch from a converted file restores its picture and position', async () => {
   const { on, video, player, last } = chromecast(
     {
