@@ -476,6 +476,7 @@ const prepare = (
       today: run.today,
       attendees,
       householdFilms: new Set(options.householdList?.keys()),
+      kept,
     }
     const asked = makeConstraintSet(context, options.constraints ?? [])
     const scales = new Map(loaded?.scales)
