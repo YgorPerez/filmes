@@ -242,26 +242,54 @@ export const VoicePanel: StoryObj<typeof meta> = {
   render: () => <PlayerPanel title="Voz" groups={[voice]} onClose={choose} />,
 }
 
-/** Two tracks in one language say what differs (#3185). */
+/** Two tracks in one language are versions of its line, and what plays says
+ * which (#3185, #3938). */
 export const VoiceOfOneLanguage: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
-    <PlayerPanel
+    <PlayerMenu
       title="Voz"
-      groups={[
+      kind="voice"
+      rows={[
         {
-          ...voice,
-          value: 'de',
-          choices: [
-            { value: 'de', label: 'Alemão', note: '5.1' },
-            { value: 'de2', label: 'Alemão', note: 'comentário · estéreo' },
-            { value: 'en', label: 'Inglês' },
-          ],
+          label: 'Voz',
+          lines: {
+            ...voice,
+            value: 'de',
+            choices: [
+              {
+                value: 'de',
+                label: 'Alemão (original)',
+                note: '5.1',
+                versions: [
+                  { value: 'de', label: 'Alemão', note: '5.1' },
+                  {
+                    value: 'de2',
+                    label: 'Alemão',
+                    note: 'comentário · estéreo',
+                  },
+                ],
+              },
+              { value: 'en', label: 'Inglês' },
+            ],
+          },
         },
       ]}
       onClose={choose}
     />
   ),
+  play: async () => {
+    const panel = (name: string) =>
+      within(document.body).findByRole('dialog', { name })
+    await userEvent.click(
+      within(await panel('Voz')).getByRole('button', {
+        name: 'Versões: Alemão (original)',
+      }),
+    )
+    await expect(
+      within(await panel('Alemão (original)')).getAllByRole('radio'),
+    ).toHaveLength(2)
+  },
 }
 
 /** One language left: the row that plays, checked (#3185). */

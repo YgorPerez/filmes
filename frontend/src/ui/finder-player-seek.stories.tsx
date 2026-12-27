@@ -6,7 +6,7 @@ import FinderPlayer from './finder-player'
 import { hold, wholeBar } from './player-device.fixture'
 import { profile, storyPlayer } from './player.fixture'
 
-// A drag on the player's bar (#3762), over a film of 42 minutes stopped at 15:37. A real mouse and a real finger are in
+// A drag on the player's bar (#3762, #3942), over a film of 42 minutes stopped at 15:37. A real mouse and a real finger are in
 // `playback-controls.e2e.ts`.
 
 const idle = () => undefined
@@ -76,6 +76,7 @@ async function atTheMark(canvas: HTMLElement, pointerType = 'mouse') {
     buttons: number,
     // The browser's own mouse, the one pointer a page may capture here.
     pointerId = 1,
+    up = 0,
   ) => {
     const { top, height } = bar.getBoundingClientRect()
     bar.dispatchEvent(
@@ -85,12 +86,13 @@ async function atTheMark(canvas: HTMLElement, pointerType = 'mouse') {
         pointerId,
         pointerType,
         clientX,
-        clientY: top + height / 2,
+        clientY: top + height / 2 - up,
         buttons,
       }),
     )
   }
   let last = 0
+  let raised = 0
   return {
     bar,
     slider,
@@ -104,9 +106,12 @@ async function atTheMark(canvas: HTMLElement, pointerType = 'mouse') {
     press: (second: number, beside = 0) =>
       send('pointerdown', (last = x(second, beside)), 1),
     move: (second: number, beside = 0) =>
-      send('pointermove', (last = x(second, beside)), 1),
+      send('pointermove', (last = x(second, beside)), 1, 1, raised),
+    /** The finger goes up over the bar, from its last place. */
+    raise: (up: number) => send('pointermove', last, 1, 1, (raised = up)),
     release: () => {
-      send('pointerup', last, 0)
+      send('pointerup', last, 0, 1, raised)
+      raised = 0
       send('lostpointercapture', last, 0)
     },
     /** Lets go at another place than the last move's. */
@@ -120,6 +125,7 @@ async function atTheMark(canvas: HTMLElement, pointerType = 'mouse') {
       send('pointermove', x(2000), 1, 2)
       send('pointerout', x(2000), 0, 2)
     },
+    hover: (second: number) => send('pointermove', x(second), 0),
     cancel: () => {
       send('pointercancel', last, 0)
       send('lostpointercapture', last, 0)
@@ -145,8 +151,12 @@ export const Dragging: Story = {
     const bar = await atTheMark(canvasElement)
     bar.press(MARK)
     for (const second of [900, 700, 500, 420]) bar.move(second)
-    await bar.says('7:00 (−8:37)')
+    await bar.says('7:00')
     await expect(bar.center(bar.mark()!)).toBeCloseTo(bar.x(MARK), 0)
+    // A small dot, no taller than the bar's line.
+    const dot = bar.mark()!.getBoundingClientRect()
+    await expect(dot.width).toBeCloseTo(dot.height, 0)
+    await expect(dot.height).toBeLessThanOrEqual(6)
     await expect(bar.center(bar.slider)).toBeCloseTo(bar.x(420), 0)
     const spoken = bar.slider.getAttribute('aria-valuetext')
     await expect(spoken).toBe('7 minutos de 42 minutos')
@@ -176,7 +186,7 @@ export const LettingGo: Story = {
   play: async ({ canvasElement }) => {
     const bar = await atTheMark(canvasElement)
     bar.press(MARK)
-    bar.releaseAt(MARK, 10)
+    bar.releaseAt(MARK, 4)
     await stays(bar)
     bar.press(MARK)
     bar.move(1500)
@@ -195,10 +205,10 @@ export const SecondFinger: Story = {
     const bar = await atTheMark(canvasElement, 'touch')
     bar.press(MARK)
     bar.move(420)
-    await bar.says('7:00 (−8:37)')
+    await bar.says('7:00')
     bar.otherFinger()
     await new Promise(requestAnimationFrame)
-    await bar.says('7:00 (−8:37)')
+    await bar.says('7:00')
     await expect(bar.bar).toHaveAttribute('data-pointing')
     bar.cancel()
     await waitFor(() => expect(bar.bar).not.toHaveAttribute('data-pointing'))
@@ -212,7 +222,7 @@ export const OpenedAgain: Story = {
     const bar = await atTheMark(canvasElement)
     bar.press(MARK)
     bar.move(420)
-    await bar.says('7:00 (−8:37)')
+    await bar.says('7:00')
     bar.video.load()
     await waitFor(() => expect(bar.mark()).toBeNull())
     await waitFor(() => expect(bar.video.duration).toBeGreaterThan(MARK), {
@@ -234,10 +244,10 @@ export const Holding: Story = {
     const bar = await atTheMark(canvasElement, 'touch')
     bar.press(MARK)
     bar.move(1500)
-    await bar.says('25:00 (+9:23)')
+    await bar.says('25:00')
     await expect(buzzes).toEqual([])
-    bar.move(MARK, 6)
-    bar.move(MARK, -5)
+    bar.move(MARK, 2)
+    bar.move(MARK, -4)
     await bar.says(/^15:37$/)
     await expect(bar.center(bar.slider)).toBeCloseTo(bar.x(MARK), 0)
     await expect(buzzes).toHaveLength(1)
@@ -254,7 +264,7 @@ export const SmallSlip: Story = {
   play: async ({ canvasElement }) => {
     const bar = await atTheMark(canvasElement, 'touch')
     bar.press(MARK)
-    bar.move(MARK, 6)
+    bar.move(MARK, 4)
     await bar.says(/^15:37$/)
     await expect(bar.center(bar.slider)).toBeCloseTo(bar.x(MARK), 0)
     bar.release()
@@ -262,13 +272,87 @@ export const SmallSlip: Story = {
     await stays(bar)
     await expect(buzzes).toEqual([])
     bar.press(MARK)
-    bar.move(MARK, 6)
-    bar.move(MARK, 20)
+    bar.move(MARK, 5)
     await waitFor(() =>
-      expect(bar.center(bar.slider)).toBeCloseTo(bar.x(MARK, 20), 0),
+      expect(bar.center(bar.slider)).toBeCloseTo(bar.x(MARK, 5), 0),
     )
     bar.release()
     await waitFor(() => expect(bar.seeks).toHaveLength(1))
+  },
+}
+
+/** With the finger up, the bar goes one second at a time and nothing holds it:
+ * a jump of three seconds. */
+export const SecondBySecond: Story = {
+  beforeEach: hearBuzzes,
+  play: async ({ canvasElement }) => {
+    const bar = await atTheMark(canvasElement, 'touch')
+    bar.press(MARK)
+    bar.raise(50)
+    for (const [beside, text] of [
+      [4, '15:38'],
+      [8, '15:39'],
+      [12, '15:40'],
+    ] as const) {
+      bar.move(MARK, beside)
+      await bar.says(text)
+    }
+    await expect(bar.center(bar.slider)).toBeCloseTo(bar.x(MARK + 2.5), 0)
+    await stays(bar)
+    await expect(buzzes).toEqual([])
+    bar.release()
+    await waitFor(() => expect(bar.video.currentTime).toBeCloseTo(MARK + 3, 3))
+    await expect(bar.seeks).toHaveLength(1)
+  },
+}
+
+/** From far away the finger goes up, and the seconds count from there; down
+ * again, the thumb is under it. */
+export const SlowedFarAway: Story = {
+  play: async ({ canvasElement }) => {
+    const bar = await atTheMark(canvasElement, 'touch')
+    bar.press(MARK)
+    bar.move(1500)
+    await bar.says('25:00')
+    bar.raise(50)
+    bar.move(1500, -40)
+    await bar.says(/^24:5[01]$/)
+    bar.raise(0)
+    await waitFor(() =>
+      expect(bar.center(bar.slider)).toBeCloseTo(bar.x(1500, -40), 0),
+    )
+    bar.cancel()
+  },
+}
+
+/** Back exactly to where she was, second by second: the device vibrates, and
+ * letting go changes nothing. */
+export const BackBySeconds: Story = {
+  beforeEach: hearBuzzes,
+  play: async ({ canvasElement }) => {
+    const bar = await atTheMark(canvasElement, 'touch')
+    bar.press(MARK)
+    bar.raise(50)
+    bar.move(MARK, 8)
+    await bar.says('15:39')
+    bar.move(MARK)
+    await bar.says('15:37')
+    await expect(buzzes).toHaveLength(1)
+    bar.release()
+    await waitFor(() => expect(bar.mark()).toBeNull())
+    await stays(bar)
+  },
+}
+
+/** A mouse over the bar says the time there, with no dot. */
+export const Hovering: Story = {
+  play: async ({ canvasElement }) => {
+    const bar = await atTheMark(canvasElement)
+    bar.hover(420)
+    await bar.says('7:00')
+    await expect(bar.bar).toHaveAttribute('data-pointing')
+    await expect(bar.mark()).toBeNull()
+    await stays(bar)
   },
 }
 
@@ -291,7 +375,7 @@ export const Cancelled: Story = {
     const bar = await atTheMark(canvasElement, 'touch')
     bar.press(MARK)
     bar.move(300)
-    await bar.says(/−/)
+    await bar.says('5:00')
     bar.cancel()
     await waitFor(() => expect(bar.mark()).toBeNull())
     await stays(bar)
@@ -309,8 +393,8 @@ const insideAtBothEnds: Story['play'] = async ({ canvasElement }) => {
     .getBoundingClientRect()
   bar.press(MARK)
   for (const [second, text] of [
-    [0, '0:00 (−15:37)'],
-    [2520, '42:00 (+26:23)'],
+    [0, '0:00'],
+    [2520, '42:00'],
   ] as const) {
     bar.move(second, second ? 200 : -200)
     await bar.says(text)
@@ -320,7 +404,7 @@ const insideAtBothEnds: Story['play'] = async ({ canvasElement }) => {
     await expect(said.height).toBeLessThan(30)
   }
   bar.move(600)
-  await bar.says('10:00 (−5:37)')
+  await bar.says('10:00')
   // Nothing of the middle is over the text.
   const middle = canvasElement.querySelector('[data-controls-middle]')!
   await waitFor(() => expect(middle).not.toBeVisible())

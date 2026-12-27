@@ -1,6 +1,13 @@
 // What the menu of the face says besides `profile-menu.ts` (#3674, spec #3671): the PIN typed in it or on its own page,
 // and why a profile did not open. A narrow file: the shell every page loads imports it.
 
+/** Why a PIN did not open a profile. Apart from the rest: the page of a TV
+ * carries only these. */
+export const PIN_WRONG = 'Confira o PIN e tente de novo.'
+/** The same, when the device cannot say which it was. */
+export const PIN_UNSURE =
+  'Confira o PIN. Depois de muitas tentativas, é preciso esperar um pouco.'
+
 export const PROFILE_MENU = {
   /** After the name of a profile in use. */
   inUse: 'em uso',
@@ -21,14 +28,11 @@ export const PROFILE_MENU = {
   again: 'Tentar de novo',
   /** Why a profile did not open. */
   errors: {
-    pin: 'Confira o PIN e tente de novo.',
+    pin: PIN_WRONG,
     /** With no wait told: `pin-wait.ts` says how long (#3675). */
     limite: 'Muitas tentativas. Tente de novo em um minuto.',
     falha: 'Não deu para trocar de perfil agora. Tente de novo.',
   },
-  /** The same, when the device cannot say which it was. */
-  unsure:
-    'Confira o PIN. Depois de muitas tentativas, é preciso esperar um pouco.',
 } as const
 
 export type ProfileChangeError = keyof typeof PROFILE_MENU.errors

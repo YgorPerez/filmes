@@ -42,6 +42,7 @@ import {
   subtitlesPanel,
   switchSource,
   vlcLink,
+  pickVersion,
 } from './playback-steps'
 
 test.describe.configure({ mode: 'default' })
@@ -53,7 +54,7 @@ test.beforeEach(({ isMobile }, info) =>
 )
 
 /** The bar (#2043): Qualidade, Voz, Legenda, Velocidade, Opções and Tela cheia
- * on the right; up top, the way back, the title, Detalhes and the × (#3780). */
+ * on the right; up top, the title, Detalhes and the × (#3780). */
 async function expectBar(
   page: Page,
   info: TestInfo,
@@ -63,7 +64,7 @@ async function expectBar(
   const top = page.locator('[data-controls-top]')
   await expect(top.getByText('O Farol de Areia')).toBeVisible()
   await expect(row.getByText('O Farol de Areia')).toHaveCount(0)
-  for (const name of ['Voltar', 'Detalhes', 'Fechar o player'])
+  for (const name of ['Detalhes', 'Fechar o player'])
     await expect(top.getByRole('button', { name, exact: true })).toBeVisible()
   const right = [
     'Qualidade: 48p',
@@ -411,8 +412,8 @@ async function expectBands(page: Page, frame: Locator, video: Locator) {
   })
   const box = (await frame.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  const back = frame.getByRole('button', { name: 'Voltar' })
-  await expect(back).toBeVisible()
+  const close = frame.getByRole('button', { name: 'Fechar o player' })
+  await expect(close).toBeVisible()
   const corner = async (control: Locator) => {
     const at = (await control.boundingBox())!
     return pixelAt(page, at.x + 2, at.y + 2)
@@ -422,7 +423,7 @@ async function expectBands(page: Page, frame: Locator, video: Locator) {
     .first()
     .boundingBox())!
   await expect
-    .poll(async () => contrastWithWhite(await corner(back)))
+    .poll(async () => contrastWithWhite(await corner(close)))
     .toBeGreaterThanOrEqual(3)
   const fullscreen = frame.getByRole('button', { name: 'Tela cheia' })
   expect(contrastWithWhite(await corner(fullscreen))).toBeGreaterThanOrEqual(3)
@@ -728,7 +729,6 @@ test('a tap outside a side panel only closes it and gives the focus back (#2891)
   await expectOnlyCloses(page, video, timeline, { x: 40, y: 12 })
   const controls = isMobile
     ? [
-        page.getByRole('button', { name: 'Voltar', exact: true }),
         page.getByRole('button', { name: 'Detalhes', exact: true }),
         page
           .locator('[data-player]')
@@ -835,7 +835,7 @@ async function playUpright(page: Page) {
   return { video, frame: video.locator('..') }
 }
 
-test('the × of the picture closes the film, upright, sideways and in full screen (#3780) @layout', async ({
+test('the × of the picture closes the film, upright and sideways, and full screen has only the arrow out of it (#3780, #3941) @layout', async ({
   page,
   isMobile,
 }, info) => {
@@ -857,9 +857,15 @@ test('the × of the picture closes the film, upright, sideways and in full scree
     await video.dispatchEvent('pointermove', { pointerType: 'mouse' })
     await expectApart(frame)
     await snap(page, info, 'close-' + held, frame)
+    if (held === 'whole') {
+      await expect(
+        frame.getByRole('button', { name: 'Fechar o player' }),
+      ).toHaveCount(0)
+      await frame.getByRole('button', { name: 'Voltar' }).click()
+      await expect.poll(() => inFullscreen(page)).toBe(false)
+    }
     await frame.getByRole('button', { name: 'Fechar o player' }).click()
     await expect(page.locator('video')).toHaveCount(0)
-    await expect.poll(() => inFullscreen(page)).toBe(false)
     await expect(start).toBeVisible()
     await expect(page).toHaveURL(/\/filme\//)
   }
@@ -946,17 +952,19 @@ test('play and the two jumps sit at the picture’s centre, upright, sideways an
       .boundingBox())!
     expect(middle.y + middle.height, name).toBeLessThanOrEqual(bar.y)
   }
-  const expectCentred = async (name: string) => {
+  const expectCentred = async (name: string, lifted = 1) => {
     await snap(page, info, 'centre-' + name, frame)
     const picture = await centre(frame)
     const play = await centre(frame.getByRole('button', { name: 'Reproduzir' }))
     expect(Math.abs(play.x - picture.x), name).toBeLessThanOrEqual(1)
-    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(1)
+    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(lifted)
     await expectClear(name)
   }
   await expectCentred('upright')
   await page.setViewportSize({ width: 360, height: 780 })
-  await expectCentred('narrow')
+  // In the page's margins (#3941) the picture is so low that play clears the
+  // bar by going up a little (#3779).
+  await expectCentred('narrow', 2)
   await page.setViewportSize({ width: 844, height: 390 })
   await expectCentred('sideways')
   // Lower, with the browser's bars: play goes up from the centre, not onto the
@@ -1201,14 +1209,13 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   const list = await subtitlesPanel(page)
   await expect(
     list.getByRole('radio', {
-      name: 'Português 1, combina com este arquivo',
+      name: 'Português, combina com este arquivo',
     }),
   ).toBeChecked()
-  const second = list.getByRole('radio', {
-    name: /^Português 2/,
-  })
-  await second.press('Space')
+  await pickVersion(page, 'Português', /^Português 2/)
+  const second = list.getByRole('radio', { name: 'Português, sincronizada' })
   await expect(second).toBeChecked()
+  await expect(second).toBeFocused()
   // The credit OpenSubtitles.com asks of a free key (map #2650).
   await expect(
     page.getByRole('link', { name: 'Subtitles provided by OpenSubtitles.com' }),
@@ -1216,15 +1223,9 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('captions', 'English', 'en')
   })
-  const others = list.getByRole('button', { name: 'Outros idiomas (1)' })
-  await others.click()
-  await page.getByRole('button', { name: 'Inglês (1)' }).click()
   await expect(
-    page.getByRole('radio', { name: 'Inglês 1, embutida' }),
-  ).toBeFocused()
-  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
-  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
-  await expect(others).toBeFocused()
+    list.getByRole('radio', { name: 'Inglês, embutida' }),
+  ).toBeVisible()
   await expect(second).toBeChecked()
 }
 
@@ -2039,7 +2040,7 @@ test(
     await pointer.press(10)
     for (const second of [20, 30, 40]) await pointer.move(second)
     await expect(mark).toBeVisible()
-    await expect(says).toHaveText(/^0:\d\d \(\+0:\d\d\)$/)
+    await expect(says).toHaveText(/^0:\d\d$/)
     const dragging = await time()
     await expect.poll(time).toBeGreaterThan(dragging + 0.5)
     await expect(video).toHaveAttribute('data-seeks', '0')
@@ -2070,16 +2071,25 @@ test(
     await expect.poll(() => inFullscreen(page)).toBe(true)
     await pointer.press(30)
     await pointer.move(50.5)
-    await expect(says).toHaveText('0:50 (+0:20)')
-    await pointer.move(30, 4)
+    await expect(says).toHaveText('0:50')
+    await pointer.move(30, 2)
     await expect(says).toHaveText('0:30')
     await snap(page, info, 'drag-held', video.locator('..'))
     await pointer.release()
     await expect(mark).toHaveCount(0)
     // Nor does a small slip of the hand that takes the thumb.
     await pointer.press(30)
-    await pointer.move(30, 6)
+    await pointer.move(30, 4)
     await expect(mark).toBeVisible()
+    await expect(says).toHaveText('0:30')
+    await pointer.release()
+    await expect(mark).toHaveCount(0)
+    // With the finger up, second by second and back to the mark (#3942).
+    await pointer.press(30)
+    await pointer.move(30, 0, 60)
+    await pointer.move(35, 0, 60)
+    await expect(says).toHaveText('0:35')
+    await pointer.move(30, 0, 60)
     await expect(says).toHaveText('0:30')
     await pointer.release()
     await expect(mark).toHaveCount(0)

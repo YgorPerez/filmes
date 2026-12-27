@@ -1,19 +1,52 @@
 // Reprodução on the phone and the TV (#2961): the site's groups, in its
 // order (`audio-profile-page.tsx`).
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useEffectEvent, useState } from 'react'
 import { View } from 'react-native'
 import { CaptionLook } from './caption-look'
+import { LanguageOrder } from './language-order'
+import { audioList, subtitleList } from './language-lists'
 import { SectionTitle } from './page-parts'
+import { appearanceOf } from './subtitle-appearance'
 import {
   PLAYBACK_LABELS,
   LANGUAGES,
   PLAYBACK_QUALITIES,
   PREFERRED_AUDIO,
+  playbackToSave,
   type PlaybackPreferences,
 } from './settings'
 import { ChoiceField, PreferenceSwitch } from './settings-screens'
 
-type Update = (patch: Partial<PlaybackPreferences>) => void
+type Update = (patch: Partial<PlaybackPreferences>, moving?: boolean) => void
+
+/** A slider's value is saved once it rests this long: the server takes 60
+ * writes a minute of each Pessoa (#3944). */
+const REST_MS = 400
+
+/** Saves at once, or the last of what keeps `moving` when it rests or the page
+ * closes. `waiting`: one is still to be saved. */
+function useRestedSave(save: (profile: PlaybackPreferences) => void) {
+  const [waiting, wait] = useState<PlaybackPreferences>()
+  const flush = useEffectEvent(() => {
+    if (waiting) save(waiting)
+  })
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => {
+      flush()
+      wait(undefined)
+    }, REST_MS)
+    return () => clearTimeout(timer)
+  }, [waiting])
+  useEffect(() => () => flush(), [])
+  return {
+    waiting: !!waiting,
+    send: (profile: PlaybackPreferences, moving = false) => {
+      wait(moving ? profile : undefined)
+      if (!moving) save(profile)
+    },
+  }
+}
 
 const QUALITIES = PLAYBACK_QUALITIES.map(
   ({ value, label: text }) => [value, text] as const,
@@ -40,53 +73,59 @@ export function PlaybackSettings({
   save: (command: {
     action: 'playback'
     person: string
-    profile: PlaybackPreferences
+    profile: ReturnType<typeof playbackToSave>
   }) => void
 }) {
   // What she chose shows at once (#3369), until the Conta answers with what
   // it keeps: the same, or what stood before when the save failed.
   const [answer, setAnswer] = useState(saved)
   const [playback, setPlayback] = useState(saved)
+  const { waiting, send } = useRestedSave((profile) =>
+    save({ action: 'playback', person, profile: playbackToSave(profile) }),
+  )
   if (answer !== saved) {
     setAnswer(saved)
-    setPlayback(saved)
+    // An answer to what came before does not move a slider back.
+    if (!waiting) setPlayback(saved)
   }
-  const update: Update = (patch) => {
+  const update: Update = (patch, moving) => {
     const profile = { ...playback, ...patch }
     setPlayback(profile)
-    save({ action: 'playback', person, profile })
+    send(profile, moving)
   }
   return (
     <View className="gap-section">
       <Group title="Áudio">
-        <ChoiceField
-          title={PLAYBACK_LABELS.preferredAudioLanguage}
+        <LanguageOrder
+          title={PLAYBACK_LABELS.audioLanguages}
+          add={PLAYBACK_LABELS.addAudioLanguage}
           options={PREFERRED_AUDIO}
-          value={playback.preferredAudioLanguage}
-          choose={(preferredAudioLanguage) =>
-            update({ preferredAudioLanguage })
-          }
+          list={audioList(playback)}
+          change={(audioLanguages) => update({ audioLanguages })}
         />
-        <ChoiceField
-          title={PLAYBACK_LABELS.fallbackAudioLanguage}
-          options={LANGUAGES}
-          value={playback.fallbackAudioLanguage}
-          choose={(fallbackAudioLanguage) => update({ fallbackAudioLanguage })}
+        <PreferenceSwitch
+          title={PLAYBACK_LABELS.onlyAudioLanguages}
+          on={playback.onlyAudioLanguages ?? false}
+          toggle={() =>
+            update({ onlyAudioLanguages: !playback.onlyAudioLanguages })
+          }
         />
       </Group>
       <Group title="Legendas">
-        <ChoiceField
-          title={PLAYBACK_LABELS.subtitleLanguage}
+        <LanguageOrder
+          title={PLAYBACK_LABELS.subtitleLanguages}
+          add={PLAYBACK_LABELS.addSubtitleLanguage}
           options={LANGUAGES}
-          value={playback.subtitleLanguage}
-          // The first language cannot also be one of the next.
-          choose={(subtitleLanguage) =>
-            update({
-              subtitleLanguage,
-              subtitleFallbacks: playback.subtitleFallbacks.filter(
-                (language) => language !== subtitleLanguage,
-              ),
-            })
+          list={subtitleList(playback)}
+          change={([subtitleLanguage = '', ...subtitleFallbacks]) =>
+            update({ subtitleLanguage, subtitleFallbacks })
+          }
+        />
+        <PreferenceSwitch
+          title={PLAYBACK_LABELS.onlySubtitleLanguages}
+          on={playback.onlySubtitleLanguages ?? false}
+          toggle={() =>
+            update({ onlySubtitleLanguages: !playback.onlySubtitleLanguages })
           }
         />
         <PreferenceSwitch
@@ -108,7 +147,11 @@ export function PlaybackSettings({
         />
       </Group>
       <Group title="Aparência da legenda">
-        <CaptionLook look={playback} television={television} update={update} />
+        <CaptionLook
+          look={appearanceOf(playback)}
+          television={television}
+          update={update}
+        />
       </Group>
       <Group title="Vídeo">
         <ChoiceField

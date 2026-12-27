@@ -1,64 +1,63 @@
-/** The Aparência da legenda (#2045, map #2041): how a subtitle looks, saved
- * in the Perfil de reprodução and the same on the web, the phone and the TV.
- * The fields are the engine's `SubtitleAppearance`. */
+/** The Aparência da legenda (#2045, map #2041; sliders and colours since
+ * #3944): how a subtitle looks, saved in the Perfil de reprodução and the same
+ * on the web, the phone and the TV. The fields are the engine's
+ * `SubtitleAppearance`, and subtitle-look-golden.json holds the examples every
+ * player follows. */
 export type SubtitleAppearance = {
-  subtitleSize: string
-  subtitleStyle: string
+  /** The letters, in percent of the standard size. */
+  subtitleScale: number
+  subtitleColor: string
   subtitleEdge: string
+  /** The outline's width, in percent of the standard one. */
+  subtitleEdgeWidth: number
+  subtitleEdgeColor: string
   subtitleBackground: number
+  subtitleBackgroundColor: string
   subtitleFont: string
+  /** Altura da legenda: a percentage of the picture, or the name a look of
+   * before gave it. */
   subtitlePosition: string
 }
 
-export const APPEARANCE_FIELDS = [
-  'subtitleSize',
-  'subtitleStyle',
-  'subtitleEdge',
-  'subtitleBackground',
-  'subtitleFont',
-  'subtitlePosition',
-] as const satisfies readonly (keyof SubtitleAppearance)[]
+/** A profile may come from before the sliders, with the two fields of then. */
+export type KeptAppearance = Partial<SubtitleAppearance> & {
+  subtitleSize?: string
+  subtitleStyle?: string
+}
 
+type Field = keyof SubtitleAppearance
 type Options = readonly (readonly [string, string])[]
 
-/** The five sizes, smallest first, with the engine's values. */
-export const SIZE_OPTIONS: Options = [
-  ['x-small', 'Muito pequena'],
-  ['small', 'Pequena'],
-  ['medium', 'Média'],
-  ['large', 'Grande'],
-  ['x-large', 'Muito grande'],
+const TEXT_COLOURS: Options = [
+  ['#FFB52E', 'Laranja'],
+  ['#FFFFFF', 'Branca'],
+  ['#FFEB3B', 'Amarela'],
+  ['#4DD0E1', 'Ciano'],
+  ['#8BC34A', 'Verde'],
 ]
 
-export const COLOR_OPTIONS: Options = [
-  ['white', 'Branca'],
-  ['yellow', 'Amarela'],
-  ['cyan', 'Ciano'],
-  ['green', 'Verde'],
+/** Of the outline and of the background. */
+const DARK_COLOURS: Options = [
+  ['#000000', 'Preta'],
+  ['#424242', 'Cinza'],
+  ['#0D2B52', 'Azul-escura'],
+  ['#FFFFFF', 'Branca'],
 ]
 
-export const EDGE_OPTIONS: Options = [
+const EDGE_OPTIONS: Options = [
   ['outline', 'Contorno'],
   ['shadow', 'Sombra'],
   ['raised', 'Relevo'],
   ['none', 'Nenhuma'],
 ]
 
-/** The box behind the text: its opacity, from none to solid. */
-export const BACKGROUND_OPTIONS: Options = [
-  ['0', 'Sem fundo'],
-  ['25', '25%'],
-  ['50', '50%'],
-  ['75', '75%'],
-  ['100', 'Sólido'],
-]
-
-export const FONT_OPTIONS: Options = [
+const FONT_OPTIONS: Options = [
   ['sans', 'Sem serifa'],
   ['serif', 'Com serifa'],
   ['mono', 'Monoespaçada'],
 ]
 
+/** Altura da legenda in percent of the picture. */
 export function subtitleHeight(position: string) {
   if (position === 'top') return 80
   if (position === 'higher') return 22
@@ -67,67 +66,154 @@ export function subtitleHeight(position: string) {
     : 6
 }
 
-export const POSITION_OPTIONS: Options = [
-  ['bottom', 'Embaixo'],
-  ['higher', 'Um pouco acima'],
-  ['top', 'No alto'],
+type Range = {
+  kind: 'range'
+  field:
+    | 'subtitleScale'
+    | 'subtitlePosition'
+    | 'subtitleBackground'
+    | 'subtitleEdgeWidth'
+  label: string
+  min: number
+  max: number
+  step: number
+}
+type Listed = {
+  kind: 'colour' | 'list'
+  field: Exclude<Field, Range['field']>
+  label: string
+  options: Options
+}
+export type LookControl = Range | Listed
+
+/** What Personalizar changes, in order. */
+export const LOOK_CONTROLS: readonly LookControl[] = [
+  {
+    kind: 'range',
+    field: 'subtitleScale',
+    label: 'Tamanho',
+    min: 50,
+    max: 200,
+    step: 2.5,
+  },
+  {
+    kind: 'range',
+    field: 'subtitlePosition',
+    label: 'Altura da legenda',
+    min: 5,
+    max: 80,
+    step: 1,
+  },
+  {
+    kind: 'list',
+    field: 'subtitleFont',
+    label: 'Fonte',
+    options: FONT_OPTIONS,
+  },
+  {
+    kind: 'colour',
+    field: 'subtitleColor',
+    label: 'Cor do texto',
+    options: TEXT_COLOURS,
+  },
+  {
+    kind: 'list',
+    field: 'subtitleEdge',
+    label: 'Borda',
+    options: EDGE_OPTIONS,
+  },
+  {
+    kind: 'range',
+    field: 'subtitleEdgeWidth',
+    label: 'Espessura do contorno',
+    min: 25,
+    max: 300,
+    step: 5,
+  },
+  {
+    kind: 'colour',
+    field: 'subtitleEdgeColor',
+    label: 'Cor da borda',
+    options: DARK_COLOURS,
+  },
+  {
+    kind: 'range',
+    field: 'subtitleBackground',
+    label: 'Opacidade do fundo',
+    min: 0,
+    max: 100,
+    step: 1,
+  },
+  {
+    kind: 'colour',
+    field: 'subtitleBackgroundColor',
+    label: 'Cor do fundo',
+    options: DARK_COLOURS,
+  },
 ]
 
-/** Each choice of Personalizar: the field, its name and its options. */
-export const APPEARANCE_CHOICES = [
-  ['subtitleSize', 'Tamanho', SIZE_OPTIONS],
-  ['subtitleStyle', 'Cor do texto', COLOR_OPTIONS],
-  ['subtitleEdge', 'Borda', EDGE_OPTIONS],
-  ['subtitleBackground', 'Fundo', BACKGROUND_OPTIONS],
-  ['subtitleFont', 'Fonte', FONT_OPTIONS],
-  ['subtitlePosition', 'Posição', POSITION_OPTIONS],
-] as const
+/** The controls that change this look: what it does not draw has none. */
+export const lookControls = (look: SubtitleAppearance) =>
+  LOOK_CONTROLS.filter(
+    ({ field }) =>
+      (field !== 'subtitleEdgeWidth' || look.subtitleEdge === 'outline') &&
+      (field !== 'subtitleEdgeColor' || look.subtitleEdge !== 'none') &&
+      (field !== 'subtitleBackgroundColor' || look.subtitleBackground > 0),
+  )
 
-/** The choices of Personalizar for this look: a height set in the player
- * stands beside the three ready ones. */
-export function appearanceChoices(look: SubtitleAppearance) {
-  return APPEARANCE_CHOICES.map(([field, title, options]) => {
-    const value = String(look[field])
-    const own = field === 'subtitlePosition' && value.endsWith('%')
-    return {
-      field,
-      title,
-      value,
-      options: own ? [...options, [value, value] as const] : options,
-    }
-  })
-}
+const percent = (value: number) => String(value).replace('.', ',') + '%'
 
-/** The look after one choice of Personalizar. */
-export function withChoice(
+/** Where a slider stands, and what it says. */
+export function rangeOf(
   look: SubtitleAppearance,
-  field: keyof SubtitleAppearance,
-  value: string,
-): SubtitleAppearance {
-  return {
-    ...look,
-    [field]: field === 'subtitleBackground' ? Number(value) : value,
-  }
+  { field }: Pick<Range, 'field'>,
+) {
+  const value =
+    field === 'subtitlePosition'
+      ? subtitleHeight(look.subtitlePosition)
+      : look[field]
+  return { value, text: percent(value) }
 }
+
+/** The look after a slider moves. */
+export const withRange = (
+  look: SubtitleAppearance,
+  field: Range['field'],
+  value: number,
+): SubtitleAppearance => ({
+  ...look,
+  [field]:
+    field === 'subtitlePosition'
+      ? value === subtitleHeight(PADRAO.subtitlePosition)
+        ? PADRAO.subtitlePosition
+        : `${value}%`
+      : value,
+})
 
 /** What Personalizar's sheet, dialog and page say (#3369). */
 export const CUSTOMIZE = {
   open: 'Personalizar',
   title: 'Personalizar legenda',
   undo: 'Voltar ao Padrão',
+  colour: 'Outra cor',
 } as const
 
+/** Orange yellow with a black outline (#3944). */
 export const PADRAO: SubtitleAppearance = {
-  subtitleSize: 'medium',
-  subtitleStyle: 'white',
+  subtitleScale: 100,
+  subtitleColor: '#FFB52E',
   subtitleEdge: 'outline',
+  subtitleEdgeWidth: 100,
+  subtitleEdgeColor: '#000000',
   subtitleBackground: 0,
+  subtitleBackgroundColor: '#000000',
   subtitleFont: 'sans',
   subtitlePosition: 'bottom',
 }
 
-/** The ready-made looks; Padrão is a streaming service's: white, medium, a
- * dark outline and a soft shadow, no box. */
+export const APPEARANCE_FIELDS = Object.keys(PADRAO) as readonly Field[]
+
+/** The ready-made looks. */
 export const SUBTITLE_PRESETS: readonly {
   id: string
   label: string
@@ -135,14 +221,19 @@ export const SUBTITLE_PRESETS: readonly {
 }[] = [
   { id: 'padrao', label: 'Padrão', values: PADRAO },
   {
+    id: 'branca',
+    label: 'Branca',
+    values: { ...PADRAO, subtitleColor: '#FFFFFF' },
+  },
+  {
     id: 'grande',
     label: 'Grande e legível',
-    values: { ...PADRAO, subtitleSize: 'x-large', subtitleBackground: 50 },
+    values: { ...PADRAO, subtitleScale: 150, subtitleBackground: 50 },
   },
   {
     id: 'amarelo',
     label: 'Amarelo clássico',
-    values: { ...PADRAO, subtitleStyle: 'yellow', subtitleEdge: 'shadow' },
+    values: { ...PADRAO, subtitleColor: '#FFEB3B', subtitleEdge: 'shadow' },
   },
   {
     id: 'fundo',
@@ -151,49 +242,177 @@ export const SUBTITLE_PRESETS: readonly {
   },
 ]
 
-/** Only the appearance of a whole profile. */
-export function appearanceOf(profile: SubtitleAppearance): SubtitleAppearance {
-  return Object.fromEntries(
-    APPEARANCE_FIELDS.map((field) => [field, profile[field]]),
-  ) as SubtitleAppearance
+const OLD_SCALES: Record<string, number> = {
+  'x-small': 75,
+  small: 87.5,
+  medium: 100,
+  large: 125,
+  'x-large': 150,
 }
 
-/** The preset that looks like this; none for a Personalizada one. */
-export function presetOf(profile: SubtitleAppearance) {
-  return SUBTITLE_PRESETS.find(({ values }) =>
-    APPEARANCE_FIELDS.every((field) => values[field] === profile[field]),
+/** White was the default, so a look of before that is white has today's. */
+const OLD_COLOURS: Record<string, string> = {
+  yellow: '#FFEB3B',
+  cyan: '#4DD0E1',
+  green: '#8BC34A',
+}
+
+/** Only the appearance of a whole profile, one of before the sliders too. */
+export function appearanceOf(profile: KeptAppearance): SubtitleAppearance {
+  const old: Partial<SubtitleAppearance> = {
+    subtitleScale: OLD_SCALES[profile.subtitleSize ?? ''],
+    subtitleColor: OLD_COLOURS[profile.subtitleStyle ?? ''],
+  }
+  // No `Object.fromEntries`: a TV's Chromium 68 reads this too.
+  return Object.assign(
+    { ...PADRAO },
+    ...APPEARANCE_FIELDS.map((field) => ({
+      [field]: profile[field] ?? old[field] ?? PADRAO[field],
+    })),
   )
 }
 
-/** The cue's look, for the rules of `base.css` (the web's colours are
- * the DESIGN.md tokens there). */
-const SCALES: Record<string, number> = {
-  'x-small': 0.75,
-  small: 0.875,
-  medium: 1,
-  large: 1.25,
-  'x-large': 1.5,
+/** The preset that looks like this; none for a Personalizada one. */
+export function presetOf(look: SubtitleAppearance) {
+  return SUBTITLE_PRESETS.find(({ values }) =>
+    APPEARANCE_FIELDS.every((field) => values[field] === look[field]),
+  )
 }
 
-export function cueData(appearance: SubtitleAppearance) {
+/** The cue's look, for the rules of `subtitle-cue.css`. */
+export const cueData = (look: SubtitleAppearance) => ({
+  'data-edge': look.subtitleEdge,
+  'data-font': look.subtitleFont,
+  style: {
+    '--cue-scale': look.subtitleScale / 100,
+    '--cue-color': look.subtitleColor,
+    '--cue-line': look.subtitleEdgeWidth / 100,
+    '--cue-edge': look.subtitleEdgeColor,
+    '--cue-box': `${look.subtitleBackground}%`,
+    '--cue-back': look.subtitleBackgroundColor,
+  },
+})
+
+const channels = (colour: string) =>
+  [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16) / 255)
+
+/** WCAG's relative luminance. */
+const luminance = (rgb: readonly number[]) =>
+  rgb
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0)
+
+const contrast = (one: readonly number[], other: readonly number[]) => {
+  const lights = [luminance(one), luminance(other)]
+  return (Math.max(...lights) + 0.05) / (Math.min(...lights) + 0.05)
+}
+
+/** The scenes this look is lost on: neither what is behind the letters nor
+ * their edge sets them apart, at WCAG's 3:1 of a large text. */
+export function vanishesIn(look: SubtitleAppearance) {
+  const text = channels(look.subtitleColor)
+  if (
+    look.subtitleEdge !== 'none' &&
+    contrast(text, channels(look.subtitleEdgeColor)) >= 3
+  )
+    return []
+  const box = look.subtitleBackground / 100
+  const behind = (scene: number) =>
+    channels(look.subtitleBackgroundColor).map(
+      (c) => c * box + scene * (1 - box),
+    )
+  return (
+    [
+      ['claras', 1],
+      ['escuras', 0],
+    ] as const
+  ).flatMap(([name, scene]) =>
+    contrast(text, behind(scene)) < 3 ? [name] : [],
+  )
+}
+
+/** Says so beside the colours of a look `vanishesIn` finds. */
+export function lostWords(look: SubtitleAppearance) {
+  const scenes = vanishesIn(look)
+  return scenes.length
+    ? `Esta legenda pode sumir em cenas ${scenes.join(' e ')}.`
+    : undefined
+}
+
+/** A colour as the sliders of "Outra cor" move it (#3945): the hue in degrees,
+ * the other two in percent. */
+export type Tint = { hue: number; saturation: number; light: number }
+
+type TintControl = {
+  part: keyof Tint
+  label: string
+  unit: string
+  min: number
+  max: number
+  step: number
+}
+
+/** The sliders of "Outra cor", in order. The TV leaves the saturation out. */
+export const TINT_CONTROLS: readonly TintControl[] = [
+  { part: 'hue', label: 'Matiz', unit: '°', min: 0, max: 355, step: 5 },
+  {
+    part: 'saturation',
+    label: 'Saturação',
+    unit: '%',
+    min: 0,
+    max: 100,
+    step: 1,
+  },
+  { part: 'light', label: 'Brilho', unit: '%', min: 0, max: 100, step: 1 },
+]
+
+export function tintOf(colour: string): Tint {
+  const [r, g, b] = channels(colour) as [number, number, number]
+  const most = Math.max(r, g, b)
+  const span = most - Math.min(r, g, b)
+  const light = most - span / 2
+  if (span === 0) return { hue: 0, saturation: 0, light: light * 100 }
+  const sixth =
+    most === r
+      ? ((g - b) / span + 6) % 6
+      : most === g
+        ? (b - r) / span + 2
+        : (r - g) / span + 4
   return {
-    'data-color': appearance.subtitleStyle,
-    'data-edge': appearance.subtitleEdge,
-    'data-font': appearance.subtitleFont,
-    style: {
-      '--cue-scale': SCALES[appearance.subtitleSize] ?? 1,
-      '--cue-box': `${appearance.subtitleBackground}%`,
-    },
+    hue: sixth * 60,
+    saturation: (span / (1 - Math.abs(2 * light - 1))) * 100,
+    light: light * 100,
   }
 }
 
-/** libass colours, 0xRRGGBBAA with AA the transparency; the same as the
- * web's `--color-subtitle-*` tokens. */
-const ASS_COLOURS: Record<string, number> = {
-  white: 0xffffff00,
-  yellow: 0xffeb3b00,
-  cyan: 0x4dd0e100,
-  green: 0x8bc34a00,
+export function colourOf({ hue, saturation, light }: Tint) {
+  const middle = light / 100
+  const reach = (saturation / 100) * Math.min(middle, 1 - middle)
+  return (
+    '#' +
+    [0, 8, 4]
+      .map((from) => {
+        const at = (from + hue / 30) % 12
+        const part = middle - reach * Math.max(-1, Math.min(at - 3, 9 - at, 1))
+        return Math.round(part * 255)
+          .toString(16)
+          .padStart(2, '0')
+      })
+      .join('')
+      .toUpperCase()
+  )
+}
+
+/** The colour after one slider moves. A grey has no hue to turn, nor has black
+ * or white: they take a full one. */
+export function withTint(tint: Tint, part: keyof Tint, value: number): Tint {
+  const moved = { ...tint, [part]: value }
+  if (part !== 'hue') return moved
+  return {
+    hue: value,
+    saturation: tint.saturation || 100,
+    light: tint.light > 0 && tint.light < 100 ? tint.light : 50,
+  }
 }
 
 const ASS_FONTS: Record<string, string> = {
@@ -212,7 +431,6 @@ type AssLook = {
   BorderStyle: number
   Outline: number
   Shadow: number
-  Alignment: number
   MarginV: number
 }
 
@@ -226,37 +444,42 @@ const assMargin = (position: string, size: number, scriptHeight: number) =>
     ),
   )
 
-const opaque = (percent: number) => Math.round(255 * (1 - percent / 100))
+/** A libass colour, 0xRRGGBBAA with AA the transparency. */
+const assColour = (colour: string, transparency = 0) =>
+  Number.parseInt(colour.slice(1), 16) * 256 + transparency
 
 /** The style an ASS subtitle is drawn with under this appearance, over
- * the file's first style; none with Padrão, which keeps the file's own
- * typesetting. */
+ * the file's own, in the units of its script. */
 export function assStyle<T extends AssLook>(
   appearance: SubtitleAppearance,
   file: T,
   scriptHeight = 288,
-): T | undefined {
-  if (presetOf(appearance)?.id === 'padrao') return undefined
-  const size = file.FontSize * (SCALES[appearance.subtitleSize] ?? 1)
+): T {
+  const size = (file.FontSize * appearance.subtitleScale) / 100
   const box = appearance.subtitleBackground
   const edge = appearance.subtitleEdge
+  const width = (size / 16) * (appearance.subtitleEdgeWidth / 100)
   return {
     ...file,
     FontName: ASS_FONTS[appearance.subtitleFont] ?? 'Arial',
     FontSize: size,
-    PrimaryColour: ASS_COLOURS[appearance.subtitleStyle] ?? ASS_COLOURS.white,
+    PrimaryColour: assColour(appearance.subtitleColor),
     // With a box (BorderStyle 3) libass paints it in the outline colour.
     BorderStyle: box > 0 ? 3 : 1,
-    OutlineColour: box > 0 ? opaque(box) : 0,
-    BackColour: 0x00000080,
-    Outline: box > 0 ? size / 8 : edge === 'outline' ? size / 16 : 0,
+    OutlineColour:
+      box > 0
+        ? assColour(
+            appearance.subtitleBackgroundColor,
+            Math.round(255 * (1 - box / 100)),
+          )
+        : assColour(appearance.subtitleEdgeColor),
+    BackColour: assColour(appearance.subtitleEdgeColor, 0x80),
+    Outline: box > 0 ? size / 8 : edge === 'outline' ? width : 0,
     Shadow: edge === 'shadow' || edge === 'raised' ? size / 20 : 0,
-    Alignment: appearance.subtitlePosition === 'top' ? 8 : 2,
-    MarginV: appearance.subtitlePosition.endsWith('%')
-      ? assMargin(appearance.subtitlePosition, size, scriptHeight)
-      : appearance.subtitlePosition === 'higher'
-        ? file.MarginV + size * 3
-        : file.MarginV,
+    MarginV:
+      appearance.subtitlePosition === 'bottom'
+        ? file.MarginV
+        : assMargin(appearance.subtitlePosition, size, scriptHeight),
   }
 }
 

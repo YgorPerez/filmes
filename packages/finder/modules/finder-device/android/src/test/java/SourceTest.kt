@@ -195,7 +195,7 @@ class SourceTest {
         assertEquals(places.sorted(), places)
         entry("Aparência, Padrão, abre outra página").performClick()
         entry("Voltar a Legenda").performClick()
-        entry("Português 1, embutida").performClick()
+        entry("Português, embutida").performClick()
         assertEquals(2, player.trackSelectionParameters.overrides.size)
         shownButton("Desligada").performClick()
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
@@ -622,7 +622,7 @@ class SourceTest {
                     choice.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
             } else choice.performClick()
         }
-        pick("Português 1")
+        pick("Português")
         update("pt", full, forced)
         assertTrue(full.mediaTrackGroup in player.trackSelectionParameters.overrides)
         pick("Desligada")
@@ -1037,10 +1037,10 @@ class SourceTest {
         shownButton("Amarelo clássico").performClick()
         appearance("Amarelo clássico").performClick()
         shownButton("Personalizar").performClick()
-        shownButton("Muito grande").performClick()
+        shownButton("Com serifa").performClick()
         appearance("Personalizada")
         phone.worker.runAll()
-        assertEquals("x-large", phone.store.appearance("bruno")?.size)
+        assertEquals("serif", phone.store.appearance("bruno")?.font)
     }
 
     /** A source with one subtitle in the file, on or not. */
@@ -1105,12 +1105,12 @@ class SourceTest {
         choose("Amarelo clássico", yellow = true)
         shownButton("Personalizar").performClick()
         val shown = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
-        assertTrue("$shown", shown.containsAll(APPEARANCE_CHOICES.map { it.second }))
+        assertTrue("$shown", shown.containsAll(listOf("Fonte", "Cor do texto", "Borda", "Cor da borda")))
         assertTrue(screen.allViews.any { it.isShown && it.contentDescription == "Altura da legenda" })
         assertTrue(overlay().back())
         assertSame(line("Amarelo clássico"), panel.findFocus())
         phone.worker.runAll()
-        assertEquals("yellow", phone.store.appearance("bruno")?.color)
+        assertEquals("#FFEB3B", phone.store.appearance("bruno")?.color)
 
         closePanel()
         bar("Opções").performClick()
