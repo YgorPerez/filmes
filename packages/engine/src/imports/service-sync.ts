@@ -234,7 +234,7 @@ const titlesOf = (
   const gone = new Set(
     [...had.keys()].filter(
       (key) =>
-        (read.whole && !entries.has(key)) ||
+        ((read.whole || complete.has(key)) && !entries.has(key)) ||
         (there !== null && !there.has(key) && !entries.has(key)),
     ),
   )
@@ -337,7 +337,7 @@ const takeEpisodes = Effect.fnUntraced(function* (
   db: Connection,
   person: Person,
   service: ServiceId,
-  gone: ReadonlySet<string>,
+  gone: ReadonlyMap<string, ListedWatch>,
 ) {
   if (gone.size === 0) return
   const others = new Map<string, ServiceId>()
@@ -349,12 +349,16 @@ const takeEpisodes = Effect.fnUntraced(function* (
   const history = yield* readHistory(person.slug)
   const from = `${SERVICE_NAMES[service]} de `
   const lines = history.flatMap((line): readonly WatchedEpisode[] => {
-    if (!gone.has(line.episode) || !line.source.startsWith(from)) return [line]
+    const previous = gone.get(line.episode)
+    if (!previous || !line.source.startsWith(from)) return [line]
     const other = others.get(line.episode)
     if (other !== undefined)
       return other === service
         ? [line]
         : [{ ...line, source: `${SERVICE_NAMES[other]} de ${person.name}` }]
+    // A rating alone never supplied a watch to keep after its removal.
+    if (previous.ratingOnly && line.undated && line.rating === previous.rating)
+      return []
     return line.rating === null ? [] : [{ ...line, source: finderSource }]
   })
   if (
@@ -509,7 +513,7 @@ const bringEntries = Effect.fnUntraced(function* (
     db,
     person,
     service,
-    new Set([...had.keys()].filter((id) => !has.has(id))),
+    new Map([...had].filter(([id]) => !has.has(id))),
   )
   // A correction belongs only to a watch still owned by this service.
   const changed = new Map(

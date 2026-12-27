@@ -32,6 +32,8 @@ import { Sqlite, type SqliteError, type Connection } from '../sqlite/Sqlite.ts'
 import { text, numOrNull } from '../sqlite/row.ts'
 import {
   agreements,
+  awaitingRead,
+  coverage,
   compare,
   keep,
   key,
@@ -110,17 +112,28 @@ const local = Effect.fnUntraced(function* (
     const kind = kinds.get(id)
     if (kind) add({ id, kind, field: 'state', value: 'planned', at: line.date })
   }
+  // An undated history line can represent a rating alone. Consult its
+  // source only when we encounter such a line, once per service.
+  const sources = Object.entries(SERVICE_NAMES)
+  const ratingsOnly = new Map<string, Set<string>>()
   for (const line of yield* readHistory(person.slug)) {
-    if (
-      ownOnly &&
-      Object.values(SERVICE_NAMES).some((name) =>
-        line.source.startsWith(name + ' de '),
-      )
-    )
-      continue
+    const source = sources.find(([, name]) =>
+      line.source.startsWith(name + ' de '),
+    )?.[0]
+    if (ownOnly && source) continue
     const id = shownEpisode(line.episode)
     const at = line.undated ? null : line.date
-    add({ id, kind: 'episode', field: 'watched', value: 'watched', at })
+    if (line.undated && source && !ratingsOnly.has(source)) {
+      const ratings = new Set<string>()
+      for (const entry of yield* readServiceList(person.slug, source))
+        for (const watch of entry.watched)
+          if (watch.ratingOnly)
+            for (const episode of watch.episodes ?? [])
+              ratings.add(shownEpisode(episode))
+      ratingsOnly.set(source, ratings)
+    }
+    if (!line.undated || !source || !ratingsOnly.get(source)?.has(id))
+      add({ id, kind: 'episode', field: 'watched', value: 'watched', at })
     if (line.rating !== null)
       add({
         id,
@@ -158,7 +171,9 @@ const snapshot = Effect.fnUntraced(function* (
     // The title-level result is what the Finder itself displays. Sites that
     // split a show receive each entry under its own mapped number below.
     const parts = group.toSorted((a, b) => a.key.localeCompare(b.key))
-    const split = parts.some((entry) => entry.as === 'show' && entry.anime)
+    const split =
+      (mapped.get(id)?.length ?? 0) > 1 &&
+      parts.some((entry) => entry.as === 'show' && entry.anime)
     if (split) {
       const rated = parts.filter((entry) => entry.rating !== undefined)
       const score = showFacts(id, parts, false).find(
@@ -279,14 +294,14 @@ const target = Effect.fnUntraced(function* (
   const imdb = title?.ids.imdb
   if (!title || !imdb) return null
   const base = service.numbers[0]
-  if (
-    base === 'imdb' ||
-    (base === 'simkl' && !anime.has(imdb) && !mapped.get(imdb)?.length)
-  )
-    return row.part ? null : title
-  if (kind === 'show' && !row.part && mapped.get(imdb)?.length) return null
+  if (base === 'imdb') return row.part ? null : title
   const entries = mapped.get(imdb) ?? (yield* outsideEntriesOf(imdb))
   mapped.set(imdb, entries)
+  if (base === 'simkl' && !anime.has(imdb) && !entries.length)
+    return row.part ? null : title
+  // A single outside entry and the Finder title describe the same show.
+  // A split show needs a part-specific score or state.
+  if (kind === 'show' && !row.part && entries.length > 1) return null
   const matches = entries.flatMap((entry) =>
     entry.sites.flatMap((site): ServiceTitle[] => {
       if (site.site !== base || (row.part && partKey(entry) !== row.part))
@@ -562,7 +577,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     Effect.all([local(db, person), local(db, person, true)]),
   )
   const ready: Account[] = []
-  const whole = new Set<ServiceId>()
+  const covered = new Map<ServiceId, ReturnType<typeof coverage>>()
   for (const account of accounts) {
     const { service, lease, previous } = account
     const { read } = service
@@ -577,8 +592,8 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           read(...args).pipe(
             Effect.tap((result) =>
               Effect.sync(() => {
-                if (result && result !== ACCESS_REVOKED && result.whole)
-                  whole.add(service.id)
+                if (result && result !== ACCESS_REVOKED)
+                  covered.set(service.id, coverage(service, result))
               }),
             ),
           ),
@@ -659,7 +674,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             id,
             yield* snapshot(db, slug, id, mapped),
             now,
-            whole.has(id),
+            covered.get(id),
           )
       const updated = yield* applyLocal(db, current, ledger)
       yield* applyStates(slug, ledger)
@@ -706,6 +721,11 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       : { leftOut: [] }
     if (done === null || done === ACCESS_REVOKED) continue
     const skipped = new Set<ServiceChange>(done.leftOut)
+    const known = new Map(
+      (service.read && changes.size ? yield* readServiceList(slug, id) : [])
+        .filter((entry) => entry.via === 'account' && !entry.anime)
+        .map((entry) => [entry.title, entry.ids]),
+    )
     for (const [change, place] of changes) {
       if (skipped.has(change)) continue
       const row = ledger.get(place)!
@@ -713,13 +733,12 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         ...row,
         ...(!service.read && { pending: false }),
         ...(service.read && {
-          awaiting: {
-            ...row.awaiting,
-            [id]:
-              row.awaiting?.[id] !== undefined
-                ? row.awaiting[id]
-                : (row.observed[id] ?? null),
-          },
+          awaiting: awaitingRead(
+            row,
+            id,
+            change.title,
+            known.get(change.title.ids.imdb ?? '') ?? {},
+          ),
         }),
         observed: { ...row.observed, [id]: row.value },
       })

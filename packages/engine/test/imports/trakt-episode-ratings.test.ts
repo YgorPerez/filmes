@@ -26,12 +26,12 @@ const ok = async <A>(result: Promise<Outcome<A>>) => {
   return done.output
 }
 
-const useTrakt = () => {
+const useTrakt = (...others: FakeService[]) => {
   const trakt = Object.assign(
     new FakeService({ id: 'trakt', sinceCursor: false }).connect(person),
     { episodeIds: true as const },
   )
-  const engine = makeEngine(useFixture().vars, { services: [trakt] })
+  const engine = makeEngine(useFixture().vars, { services: [trakt, ...others] })
   const sync = () => ok(engine.run(syncServices({ person, asked: true })))
   const history = async () =>
     (await ok(engine.run(episodeHistory(person)))).flatMap((series) =>
@@ -135,4 +135,49 @@ test('Trakt can change and clear a rating without removing the episode', async (
     expect.objectContaining({ episode, rating: null, date: '2026-11-01' }),
   )
   expect(trakt.written).toEqual([])
+})
+
+const watchesSent = (service: FakeService) =>
+  service.written
+    .flatMap((batch) => batch.changes)
+    .filter((change) => change.change === 'watched')
+
+test('a Trakt rating alone never sends a watch to Trakt or another service', async ({
+  onTestFinished,
+}) => {
+  const other = new FakeService({ id: 'simkl' }).connect(person)
+  const { engine, trakt, sync, history } = useTrakt(other)
+  onTestFinished(() => engine.dispose())
+  trakt.does(person, { change: 'rated', title, rating: 8, at })
+  await sync()
+  await sync()
+  await sync()
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 8, date: null }),
+  )
+  expect(trakt.written).toEqual([])
+  expect(watchesSent(other)).toEqual([])
+  trakt.does(person, { change: 'watched', title, at: null })
+  await sync()
+  await sync()
+  expect(watchesSent(other)).toHaveLength(1)
+  expect(trakt.written).toEqual([])
+})
+
+test('removing a Trakt rating alone leaves no Finder watch to send', async ({
+  onTestFinished,
+}) => {
+  const other = new FakeService({ id: 'simkl' }).connect(person)
+  const { engine, trakt, sync, history } = useTrakt(other)
+  onTestFinished(() => engine.dispose())
+  trakt.does(person, { change: 'rated', title, rating: 8, at })
+  await sync()
+  trakt.does(person, { change: 'unrated', title })
+  await sync()
+  await sync()
+  expect(await history()).not.toContainEqual(
+    expect.objectContaining({ episode }),
+  )
+  expect(trakt.written).toEqual([])
+  expect(watchesSent(other)).toEqual([])
 })

@@ -20,6 +20,7 @@ import {
   type LiveService,
   type ServiceChange,
   type ServiceTitle,
+  type ServiceRead,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 import { FakeService } from '../sources/fake-service.ts'
@@ -493,3 +494,71 @@ test('first sync compares the instant a local state changed and keeps the Finder
     shows: [{ show: series, state: 'left' }],
   })
 })
+
+test.each(['complete', 'listed', 'explicit', 'native'])(
+  'incremental %s confirms a deletion before a write is echoed',
+  async (evidence) => {
+    // The destination has a rating but no watch in its last cached list.
+    const native = evidence === 'native'
+    const first = new FakeService({
+      id: 'simkl',
+      numbers: native ? ['simkl', 'imdb'] : ['imdb'],
+    }).connect(person, [
+      {
+        title: native
+          ? { kind: 'show', ids: { ...title.ids, simkl: '501' } }
+          : title,
+        change: 'rated',
+        rating: 7,
+        at,
+      },
+    ])
+    const second = new FakeService({ id: 'trakt' }).connect(person, [
+      episode(1),
+    ])
+    let delta: Partial<ServiceRead> = {}
+    const quiet: LiveService = {
+      ...asLiveService(first),
+      read: (slug, cursor) =>
+        cursor === null
+          ? first.read!(slug, cursor)
+          : Effect.succeed({ whole: false, changes: [], cursor, ...delta }),
+    }
+    const engine = makeEngine(useFixture().vars, { services: [quiet, second] })
+    engines.push(engine)
+    const sync = async () =>
+      expect(
+        (await engine.run(syncServices({ person, asked: true }))).exitCode,
+      ).toBe(0)
+    await sync()
+    const unrelated: ServiceTitle = { kind: 'show', ids: { imdb: 'tt9050703' } }
+    delta = {
+      complete: [unrelated],
+      listed: [native ? '501' : 'tt9050701'],
+      changes: [{ change: 'unwatched', title: episode(2).title }],
+    }
+    await sync()
+    expect(second.list(person)).toContainEqual(episode(1))
+    first.does(person, { change: 'unwatched', title: episode(1).title })
+    delta =
+      evidence === 'listed' || native
+        ? { listed: [native ? '502' : 'tt9050703'] }
+        : evidence === 'complete'
+          ? { complete: [title] }
+          : { changes: [{ change: 'unwatched', title: episode(1).title }] }
+    await sync()
+    delta = {}
+    await sync()
+    await sync()
+    expect(second.list(person)).not.toContainEqual(episode(1))
+    expect(
+      second.written
+        .flatMap((batch) => batch.changes)
+        .filter((change) => change.change === 'unwatched'),
+    ).toEqual([{ change: 'unwatched', title: episode(1).title }])
+    expect(first.written).toHaveLength(1)
+    expect(second.list(person).map((item) => item.change)).toEqual(
+      evidence === 'explicit' ? ['rated'] : [],
+    )
+  },
+)

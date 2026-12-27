@@ -1,6 +1,11 @@
 import { Effect, Schema } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
 import { engineError } from '../runtime/EngineError.ts'
+import type {
+  LiveService,
+  ServiceRead,
+  ServiceTitle,
+} from '../sources/connected-service.ts'
 import { SERVICE_IDS, type ServiceId } from '../sources/service-ids.ts'
 
 // The Finder and each account have their own observation. A successful write
@@ -26,6 +31,17 @@ const Field = Schema.Struct({
   at: Schema.NullOr(Schema.String),
 })
 const Origin = Schema.Literals(['finder', ...SERVICE_IDS])
+// Previously only the stale value was kept. A pending write needs the
+// service's own numbers too, so a partial read can identify what it covers.
+const Pending = Schema.Union([
+  Value,
+  Schema.Struct({
+    before: Value,
+    ids: Schema.Record(Schema.String, Schema.String),
+    season: Schema.optionalKey(Schema.Int),
+    number: Schema.optionalKey(Schema.Int),
+  }),
+])
 const Row = Schema.Struct({
   /** The Finder changed since the write-only connection was established. */
   pending: Schema.optionalKey(Schema.Boolean),
@@ -33,7 +49,7 @@ const Row = Schema.Struct({
   origin: Origin,
   instant: Schema.Finite,
   /** The last read before a send. A delta can leave that stale image in place. */
-  awaiting: Schema.optionalKey(Schema.Record(Schema.String, Value)),
+  awaiting: Schema.optionalKey(Schema.Record(Schema.String, Pending)),
   observed: Schema.Record(Schema.String, Value),
 })
 export type Observation = typeof Field.Type
@@ -65,12 +81,71 @@ export const keep = Effect.fnUntraced(function* (slug: string, ledger: Ledger) {
   else yield* store.remove(path(slug))
 })
 
+const prior = (pending: typeof Pending.Type) =>
+  pending !== null && typeof pending === 'object' ? pending.before : pending
+
+export function awaitingRead(
+  row: Agreement,
+  service: ServiceId,
+  title: ServiceTitle,
+  ids: ServiceTitle['ids'],
+) {
+  const previous = row.awaiting?.[service]
+  const before =
+    previous === undefined ? (row.observed[service] ?? null) : prior(previous)
+  return {
+    ...row.awaiting,
+    [service]: {
+      before,
+      ids: { ...ids, ...title.ids },
+      ...(title.season !== undefined && { season: title.season }),
+      ...(title.number !== undefined && { number: title.number }),
+    },
+  }
+}
+
+const removal = { rated: 'unrated', state: 'unlisted', watched: 'unwatched' }
+
+// A complete title covers all its episodes. A list of IDs only proves
+// absence when we know its native ID, or the list itself is empty.
+export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
+  const listed = read.listed && new Set(read.listed)
+  const base = numbers[0]
+  return (row: Agreement) => {
+    const pending = row.awaiting?.[id]
+    if (!pending || typeof pending !== 'object') return read.whole
+    const matches = (title: ServiceTitle) => {
+      const shared = numbers.find(
+        (n) => pending.ids[n] !== undefined && title.ids[n] !== undefined,
+      )
+      return shared !== undefined && title.ids[shared] === pending.ids[shared]
+    }
+    if (read.complete?.some(matches)) return true
+    const changes = read.changes.filter((change) => matches(change.title))
+    if (!changes.length) {
+      const native = base && pending.ids[base]
+      return (
+        read.whole ||
+        listed?.size === 0 ||
+        (listed !== undefined && native !== undefined && !listed.has(native))
+      )
+    }
+    if (read.whole && !read.complete) return true
+    return changes.some(
+      ({ title, change }) =>
+        (change === row.field || change === removal[row.field]) &&
+        title.number === pending.number &&
+        title.season === pending.season,
+    )
+  }
+}
+
 export function compare(
   ledger: Ledger,
   origin: ServiceId | 'finder',
   snapshot: Snapshot,
   now: number,
-  whole = false,
+  covered?: (row: Agreement) => boolean,
 ) {
   for (const [place, row] of ledger)
     if (
@@ -87,18 +162,19 @@ export function compare(
       })
   for (const [place, change] of snapshot) {
     const old = ledger.get(place)
-    const stale = old?.awaiting?.[origin]
+    const pending = old?.awaiting?.[origin]
     if (
-      !whole &&
-      stale !== undefined &&
-      stale === change.value &&
-      old?.observed[origin] !== change.value
+      old &&
+      pending !== undefined &&
+      prior(pending) === change.value &&
+      old.observed[origin] !== change.value &&
+      !covered?.(old)
     )
       continue
     const awaiting = { ...old?.awaiting }
     delete awaiting[origin]
     if (old?.observed[origin] === change.value) {
-      if (stale !== undefined) ledger.set(place, { ...old, awaiting })
+      if (pending !== undefined) ledger.set(place, { ...old, awaiting })
       continue
     }
     const observed = { ...old?.observed, [origin]: change.value }
