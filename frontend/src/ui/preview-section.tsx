@@ -234,7 +234,8 @@ function Rail<T>({
         cards(
           data ?? first,
           !data && (
-            <PreviewCard>
+            // What the page's column leaves beside a trailer.
+            <PreviewCard width="w-52">
               <ReadBody
                 failed={failed}
                 read={read}
