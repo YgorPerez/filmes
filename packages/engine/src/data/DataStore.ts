@@ -963,14 +963,12 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
               .pipe(Effect.tap(() => trackGitPath(path))),
           remove: (path) =>
             documents.remove(path).pipe(Effect.tap(() => trackGitPath(path))),
-          transaction: (options, use) => {
+          transaction: (options, body) => {
             const paths = new Set<string>()
+            const run = (db: Connection) =>
+              withGitPaths(pusher.openRepo, options, paths, body(db))
             return sqlite
-              .writeScoped(
-                () => paths,
-                (db) => withGitPaths(pusher.openRepo, options, paths, use(db)),
-                options,
-              )
+              .writeScoped(() => paths, run, options)
               .pipe(Effect.tap(() => pusher.kick))
           },
           transactionFiles: (options, body) =>
