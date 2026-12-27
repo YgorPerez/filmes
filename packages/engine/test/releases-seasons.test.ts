@@ -6,6 +6,8 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   Fetch,
   makeEngine,
+  markEpisodes,
+  personSeen,
   releases,
   watchlistAdd,
   type Releases,
@@ -298,6 +300,56 @@ describe('the new seasons of the shows she follows', () => {
       await engine.dispose()
       vi.restoreAllMocks()
     }
+  })
+})
+
+describe('a new season is seen when she saw that season', () => {
+  const AGAIN = ['tt9050741', 'tt9050742']
+  const BEFORE = [
+    'tt9050711',
+    'tt9050712',
+    'tt9050713',
+    'tt9050714',
+    'tt9050715',
+  ]
+
+  const useNewSeason = () => {
+    const fixture = useFixture()
+    using db = new DatabaseSync(fixture.database)
+    AGAIN.forEach((id, i) =>
+      db
+        .prepare('INSERT INTO episodios VALUES (?, ?, 4, ?, ?, 2026, 45)')
+        .run(id, VILA, i + 1, `Volta ${i + 1}`),
+    )
+    return fixture
+  }
+  const watch = (fixture: Fixture, episodes: string[]) =>
+    fixture.ok(
+      markEpisodes({
+        person: 'iara',
+        show: VILA,
+        episodes,
+        date: '2026-11-19',
+      }),
+    )
+  const listed = async (fixture: Fixture, seen: 'seen' | 'unseen') =>
+    seasonsOf(await read(fixture, { viewer: 'iara', seen }))
+
+  test('not when she saw the show before it, or a part of it', async () => {
+    const fixture = useNewSeason()
+    await watch(fixture, [...BEFORE, AGAIN[0]!])
+    await fixture.ok(personSeen({ person: 'iara', film: VILA }))
+
+    expect(await listed(fixture, 'unseen')).toEqual([[VILA, 4]])
+    expect(await listed(fixture, 'seen')).toEqual([])
+  })
+
+  test('but when she saw all of its Episódios', async () => {
+    const fixture = useNewSeason()
+    await watch(fixture, AGAIN)
+
+    expect(await listed(fixture, 'unseen')).toEqual([])
+    expect(await listed(fixture, 'seen')).toEqual([[VILA, 4]])
   })
 })
 

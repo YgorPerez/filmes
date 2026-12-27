@@ -19,6 +19,7 @@ import {
   pairTv,
   personSeen,
   rebuild,
+  refreshAgeRatings,
   recommend,
   searchCatalog,
   tvTitles,
@@ -185,6 +186,44 @@ describe('a show premiere joins the Catálogo', () => {
     expect(await titles('teo')).toEqual([LUZES])
     expect(await titles('iara')).toEqual([])
   })
+})
+
+test('a rating Brazil gives later reaches the children it suits the next day, with no rebuild', async () => {
+  const fixture = useFixture()
+  const recordings = recordingsCopy(fixture)
+  const vars = { ...RECORDED, FILMES_GRAVACOES: recordings }
+  const owner = { owner: 'bruno' }
+  const { deviceToken } = await fixture.ok(
+    pairTv('casa-do-bruno'),
+    undefined,
+    owner,
+  )
+  await fixture.ok(
+    childBirthYearSet({ person: 'teo', birthYear: 2013 }),
+    undefined,
+    owner,
+  )
+  await fixture.ok(releasesOfTheDay({}), vars)
+  const his = () => fixture.ok(tvTitles(deviceToken, 'teo', [CASA_DO_PENHASCO]))
+  expect(await his()).toEqual([])
+
+  writeFileSync(
+    join(recordings, 'tmdb/classificacao-tv-65003.json'),
+    JSON.stringify({
+      id: 65003,
+      results: [{ iso_3166_1: 'BR', rating: '12', descriptors: [] }],
+    }),
+  )
+  // The same day has the answer it got.
+  await fixture.ok(refreshAgeRatings, vars)
+  expect(await his()).toEqual([])
+
+  await fixture.ok(refreshAgeRatings, { ...vars, FILMES_HOJE: '2026-11-21' })
+
+  expect(await his()).toEqual([CASA_DO_PENHASCO])
+  // And a rebuild with no TMDB keeps it.
+  await fixture.ok(rebuild, elsewhere(fixture))
+  expect(await his()).toEqual([CASA_DO_PENHASCO])
 })
 
 describe('an added show stays a show', () => {
@@ -388,6 +427,36 @@ describe('a day without visitors', () => {
       expect(await shows()).toBe(0)
 
       await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000)
+
+      vi.useRealTimers()
+      await vi.waitFor(async () => expect(await shows()).toBe(2), {
+        timeout: 10_000,
+        interval: 50,
+      })
+    } finally {
+      await engine.dispose()
+    }
+  })
+
+  test('and a process that a deploy started reads too, a while after', async () => {
+    const fixture = useFixture()
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      // After the hour: the last process may have ended before it.
+      now: new Date('2026-11-20T10:00:00-03:00'),
+    })
+    const engine = makeEngine({ ...fixture.vars, ...RECORDED })
+    const shows = async () => {
+      const outcome = await engine.run(kept)
+      if (outcome.exitCode !== 0) throw new Error('the list was not read')
+      return outcome.output.filter((title) => title.kind === 'show').length
+    }
+    try {
+      await shows()
+      await vi.advanceTimersByTimeAsync(4 * 60 * 1000)
+      expect(await shows()).toBe(0)
+
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
 
       vi.useRealTimers()
       await vi.waitFor(async () => expect(await shows()).toBe(2), {

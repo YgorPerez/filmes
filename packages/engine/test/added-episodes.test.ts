@@ -433,6 +433,95 @@ test('a rating of a provisional Episódio goes to Trakt once, when it has its IM
   }
 })
 
+describe('what a Trakt that is out did not take', () => {
+  /** Trakt's answers, by the kind of the send and its body. */
+  const traktSays = (vars: Vars) => {
+    const folder = join(String(vars['FILMES_GRAVACOES']), 'trakt')
+    mkdirSync(folder, { recursive: true })
+    return (kind: 'history' | 'ratings', episode: object) => {
+      const body = { episodes: [episode] }
+      const hash = createHash('sha256')
+        .update(JSON.stringify(body))
+        .digest('hex')
+        .slice(0, 12)
+      writeFileSync(
+        join(folder, `post-${kind}-${hash}.json`),
+        JSON.stringify({
+          request: { path: `/sync/${kind}`, body },
+          response: { not_found: { episodes: [] } },
+        }),
+      )
+    }
+  }
+  const OWED = 'trakt-due/bruno.json'
+  const at = '2026-11-19T12:00:00.000Z'
+  const ofFirst = { ids: { imdb: FIRST_IMDB } }
+
+  /** One daily read of a process of its own, with Bruno's Trakt connected. */
+  const dailyRead = async (fixture: Fixture, vars: Vars) => {
+    const accessToken = vi.fn<(person: string) => Promise<string>>(
+      async () => 'fixture-token',
+    )
+    const engine = makeEngine(
+      { ...fixture.vars, ...vars },
+      { trakt: { clientId: 'fixture', accessToken } },
+    )
+    try {
+      await engine.run(refreshAddedEpisodes())
+    } finally {
+      await engine.dispose()
+    }
+    return accessToken.mock.calls.length
+  }
+
+  test('is sent by the next process, and then no more', async () => {
+    const fixture = useFixture()
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
+    await mark(fixture, [FIRST], 9)
+    const known = withImdbIds(fixture, IMDB_IDS)
+    const log = logged()
+
+    // No recorded answer: the send fails.
+    await dailyRead(fixture, known)
+
+    expect(await marks(fixture)).toEqual([[FIRST_IMDB, 'T1E1', 9]])
+    expect(JSON.parse(fixture.docs.read(OWED))).toEqual({
+      history: [FIRST_IMDB],
+      ratings: [FIRST_IMDB],
+    })
+    expect(log()).toContain('sent again later')
+    expect(log()).not.toContain('bruno')
+
+    const answers = traktSays(known)
+    answers('history', { ...ofFirst, watched_at: at })
+    answers('ratings', { ...ofFirst, rating: 9, rated_at: at })
+    expect(await dailyRead(fixture, known)).toBe(2)
+
+    expect(fixture.docs.exists(OWED)).toBe(false)
+    expect(await dailyRead(fixture, known)).toBe(0)
+  })
+
+  test('has the rating alone when the IMDb id had a mark with none', async () => {
+    const fixture = useFixture()
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
+    const line = (id: string, more = '') =>
+      `- 2026-11-19 · conversa com o Dono · Luzes do Porto (${LUZES}) · T1E1 O Primeiro Apagão (${id})${more}\n`
+    fixture.docs.write(
+      'episodes/bruno.md',
+      `## Episódios vistos\n\n${line(FIRST, ' · nota 9')}${line(FIRST_IMDB)}`,
+    )
+    logged()
+
+    await dailyRead(fixture, withImdbIds(fixture, IMDB_IDS))
+
+    expect(await marks(fixture)).toEqual([[FIRST_IMDB, 'T1E1', 9]])
+    expect(JSON.parse(fixture.docs.read(OWED))).toEqual({
+      history: [],
+      ratings: [FIRST_IMDB],
+    })
+  })
+})
+
 describe('TMDB out', () => {
   const FAILURE = { motivo: 'HTTP 503' }
 
