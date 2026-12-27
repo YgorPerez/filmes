@@ -1,5 +1,6 @@
 import {
   Fragment,
+  startTransition,
   use,
   useMemo,
   useState,
@@ -791,9 +792,7 @@ function ShelfCard({
     // RowSlide.kt moves it: a view of its own.
     <View collapsable={false} style={{ width: across }}>
       {card}
-      {open && (
-        <WideWords film={film} box={box} before={before} resumes={resumes} />
-      )}
+      {open && <WideWords film={film} box={box} resumes={resumes} />}
     </View>
   )
 }
@@ -881,8 +880,14 @@ function Shelf({
     const at = spot.current
     if (!at) return
     const near = shelfNear(at, { offset, view }, away === undefined)
-    if (near) setSlowly(false)
-    if (near || !tv) setAway((was) => (near ? undefined : (was ?? at.height)))
+    const draw = () => {
+      if (near) setSlowly(false)
+      if (near || !tv) setAway((was) => (near ? undefined : (was ?? at.height)))
+    }
+    // A step opens its card first. With the arrow held she is about to get to
+    // this shelf (#4277).
+    if (tv && !place.passing()) startTransition(draw)
+    else draw()
   }
   const follow = useEffectEvent(look)
   useEffect(() => page.watch((offset) => follow(offset)), [page])

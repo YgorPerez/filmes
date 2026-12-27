@@ -145,7 +145,7 @@ export function WideCard({
       )}
       {under && under !== 'poster' && (
         <View testID="under" className="absolute inset-0">
-          <Face film={under} />
+          <Behind film={under} />
         </View>
       )}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity }]}>
@@ -159,6 +159,18 @@ export function WideCard({
       </Animated.View>
       {children}
     </View>
+  )
+}
+
+/** The picture that fades away under the new one. Its words go at once: to draw
+ * them again took as long as the new card (#4277). */
+function Behind({ film }: { film: Film }) {
+  const { kind, draw } = usePicture(film, false)
+  return (
+    <>
+      {draw()}
+      {kind === 'wide' && <FootShade />}
+    </>
   )
 }
 
@@ -254,48 +266,20 @@ function CardBadge({
 export function WideWords({
   film,
   box,
-  before,
   resumes,
 }: {
   film: Film
   box: Box
-  before: () => Before | undefined
   /** Its OK plays on from where she stopped, as in all of its row. */
-  resumes: boolean
-}) {
-  const { under, opacity } = useCrossfade(before)
-  return (
-    <View testID="wide-words" style={{ height: box.words }}>
-      <Animated.View style={{ opacity }}>
-        <Words film={film} box={box} resumes={resumes} />
-      </Animated.View>
-      {under && under !== 'poster' && (
-        <Animated.View
-          aria-hidden
-          style={[
-            StyleSheet.absoluteFill,
-            { opacity: Animated.subtract(1, opacity) },
-          ]}
-        >
-          <Words film={under} box={box} resumes={resumes} />
-        </Animated.View>
-      )}
-    </View>
-  )
-}
-
-function Words({
-  film,
-  box,
-  resumes,
-}: {
-  film: Film
-  box: Box
   resumes: boolean
 }) {
   const facts = resumes ? resumeFacts(film) : titleFacts(film)
   return (
-    <View className="px-1.5 pt-1.5">
+    <View
+      testID="wide-words"
+      className="px-1.5 pt-1.5"
+      style={{ height: box.words }}
+    >
       {!!facts && <Text numberOfLines={box.factLines}>{facts}</Text>}
       {!!film.synopsis && (
         <Text className="text-fg-2" numberOfLines={3}>

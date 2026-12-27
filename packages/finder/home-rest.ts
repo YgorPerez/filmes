@@ -6,8 +6,8 @@ import type { HomePlace } from './home-place.ts'
 
 /** How long the remote is still before the page goes on, and the time between
  * two cards. */
-export const REST_MS = 500
-export const NEXT_MS = 80
+export const REST_MS = 400
+export const NEXT_MS = 50
 
 type Part = {
   /** Where its shelf is on the page. */
