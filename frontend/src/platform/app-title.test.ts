@@ -27,7 +27,7 @@ import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
 import { pairedDevice, pairedEpisodes, protectedPair } from '../../test/finder'
 import { similarCards, similarThemeCards } from './similar-titles'
 import { foreignReleases, titlePage, titlePageOf } from './title-page'
-import type { SimilarThemeRow } from '@filmes/finder/title-page'
+import type { Filmography, SimilarThemeRow } from '@filmes/finder/title-page'
 import type { TitleCard } from '@filmes/finder/title-card'
 
 // The title page on the phone and the TV (#2153): `titulo` answers the
@@ -107,6 +107,7 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   expect(ficha.about.ficha).toContainEqual({
     label: 'Direção',
     value: 'Irene Faria',
+    credits: [{ id: 'Q9055801', name: 'Irene Faria' }],
   })
   expect(ficha.about.cast?.map((member) => member.name)).toContain(
     'Zeca Prates',
@@ -114,9 +115,21 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   // Of its crew, only who edited, designed and dressed it is known (#3813).
   expect((await read('tt9381101')).about.ficha).toEqual([
     { label: 'Duração', value: '1h37' },
-    { label: 'Montagem', value: 'Noemi Prado' },
-    { label: 'Direção de arte', value: 'Olga Serra' },
-    { label: 'Figurino', value: 'Tito Vidal' },
+    {
+      label: 'Montagem',
+      value: 'Noemi Prado',
+      credits: [{ id: 'Q9381111', name: 'Noemi Prado' }],
+    },
+    {
+      label: 'Direção de arte',
+      value: 'Olga Serra',
+      credits: [{ id: 'Q9381113', name: 'Olga Serra' }],
+    },
+    {
+      label: 'Figurino',
+      value: 'Tito Vidal',
+      credits: [{ id: 'Q9381112', name: 'Tito Vidal' }],
+    },
   ])
   // For Voz in the player of a Casa.
   expect(ficha.about.originalLanguages).toMatchObject([
@@ -909,6 +922,51 @@ test('the videos besides the trailer come apart from the page, and keep to the a
   const set = childBirthYearSet({ person: 'teo', birthYear: 2016 })
   expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
   expect((await ask('teo', FICHA_COMPLETA, 'videos')).status).toBe(404)
+})
+
+test('filmographies page through distinct titles the profile may open', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const read = (
+    person: string,
+    offset = 0,
+    credit = 'Q9000001',
+    film = 'tt9000104',
+  ) =>
+    api('titulo', deviceToken, {
+      person,
+      film,
+      part: 'filmography',
+      credit,
+      offset,
+    })
+  const first = await read('bruno')
+  expect(first.status).toBe(200)
+  const { filmography } = (await first.json()) as {
+    filmography: Filmography
+  }
+  expect(filmography.name).toBe('Helena Prado')
+  const ids = filmography.titles.map((t) => t.id)
+  expect(ids).toContain('tt9000104')
+  expect(new Set(ids).size).toBe(ids.length)
+  expect(await (await read('bruno', 1)).json()).toMatchObject({
+    filmography: { titles: filmography.titles.slice(1) },
+  })
+  expect((await read('bruno', 0, 'invalid')).status).toBe(404)
+  expect(
+    (
+      await engine.run(childBirthYearSet({ person: 'teo', birthYear: 2013 }), {
+        owner: 'bruno',
+      })
+    ).exitCode,
+  ).toBe(0)
+  expect((await read('teo', 0, 'Q9000001', 'tt9000401')).status).toBe(404)
+  const child = await read('teo')
+  expect(child.status).toBe(200)
+  const result = (await child.json()) as {
+    filmography: Filmography
+  }
+  expect(result.filmography.total).toBeLessThan(filmography.total)
+  expect(result.filmography.titles.map((t) => t.id)).toContain('tt9000104')
 })
 
 test('Parecidos keeps to what the age of a child allows', async () => {

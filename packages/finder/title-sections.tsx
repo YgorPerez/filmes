@@ -9,11 +9,20 @@
 import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
+import {
+  type ComponentProps,
+  type ReactNode,
+  use,
+  useCallback,
+  useMemo,
+  useEffect,
+  useState,
+} from 'react'
 import { cn } from './cn'
 import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import type { Facet } from './facet-page.ts'
+import { Credits, FilmographySheet } from './filmography'
 import { FichaNames } from './ficha-names'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
@@ -65,6 +74,8 @@ import {
   BREAKDOWN,
   breakdownLines,
   type CastEntry,
+  type CreditVisit,
+  type Filmography,
   type FichaRow,
   type SimilarView,
   type TitlePage,
@@ -85,6 +96,12 @@ type TitleClient = ActionClient &
   OtherTitlesClient &
   NewsClient &
   OutsideClient & {
+    filmography(
+      person: string,
+      film: string,
+      credit: string,
+      offset: number,
+    ): Promise<Filmography>
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -109,6 +126,7 @@ export function TitleSections({
   listen,
   television,
   open,
+  initialCredit,
   openFacet,
   askSimilar,
   openWeb,
@@ -154,9 +172,9 @@ export function TitleSections({
   client: TitleClient
   television: boolean
   /** Opens the page of another title, from a card on this one. */
-  open: (card: Film) => void
-  /** Opens the page of a country, a language or a studio (#3818); the TV has
-   * none of them. */
+  open: (card: Film, credit?: CreditVisit) => void
+  initialCredit?: CreditVisit
+  /** A country, language or studio in its own page or in Explorar. */
   openFacet?: (facet: Facet, name: string) => void
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
@@ -217,7 +235,21 @@ export function TitleSections({
       stop()
     }
   }, [client, person, film, attempt, listen])
-  const [chosen, setChosen] = useState<TitleTab>()
+  const [visit, setVisit] = useState(initialCredit)
+  const [returned, restore] = useState<CreditVisit>()
+  const closeCredit = () => {
+    restore(visit)
+    setVisit(undefined)
+  }
+  const credits = useMemo(() => ({ choose: setVisit, returned }), [returned])
+  const readCredit = useCallback(
+    (id: string, offset: number) =>
+      client.filmography(person, film, id, offset),
+    [client, person, film],
+  )
+  const [chosen, setChosen] = useState<TitleTab | undefined>(
+    initialCredit ? (initialCredit.role ? 'about' : 'cast') : undefined,
+  )
   const choose = (tab: TitleTab) => {
     setChosen(tab)
     if (tab === 'similar') similarList.opened?.()
@@ -350,7 +382,7 @@ export function TitleSections({
       room={room}
       television={television}
       tabs={tabs}
-      tab={chosen ?? tabs[0]!}
+      tab={chosen && tabs.includes(chosen) ? chosen : tabs[0]!}
       choose={choose}
       head={
         <>
@@ -378,14 +410,30 @@ export function TitleSections({
       over={episodes?.over}
     />
   )
-  return children({
-    page,
-    actions,
-    more,
-    draw,
-    openTab: choose,
-    cutSynopsis,
-  })
+  return (
+    <Credits value={credits}>
+      {children({
+        page,
+        actions,
+        more,
+        draw,
+        openTab: choose,
+        cutSynopsis,
+      })}
+      {visit && (
+        <FilmographySheet
+          visit={visit}
+          television={television}
+          read={readCredit}
+          turn={setVisit}
+          close={closeCredit}
+          open={(card, place) =>
+            card.id === film ? closeCredit() : open(card, place)
+          }
+        />
+      )}
+    </Credits>
+  )
 }
 
 /** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the
@@ -732,7 +780,40 @@ function Friends({
   )
 }
 
-/** The cast, every face at once, a tab's; on the TV each takes the focus. */
+function Face({
+  member,
+  television,
+  children,
+}: {
+  member: CastEntry
+  television: boolean
+  children: ReactNode
+}) {
+  const credits = use(Credits)
+  const { id, name, photo, character } = member
+  const words = [name, character].filter(Boolean).join(', ')
+  if (!id || !credits)
+    return (
+      <ReadingRow television={television} accessibilityLabel={words}>
+        {children}
+      </ReadingRow>
+    )
+  return (
+    <Choice
+      card
+      accessibilityLabel={words}
+      accessibilityHint="Abrir filmografia"
+      preferred={
+        television && credits.returned?.id === id && !credits.returned.role
+      }
+      onPress={() => credits.choose({ id, name, photo, offset: 0 })}
+    >
+      {children}
+    </Choice>
+  )
+}
+
+/** The cast, one stop per person. */
 function Faces({
   cast,
   television,
@@ -740,41 +821,45 @@ function Faces({
   cast: readonly CastEntry[]
   television: boolean
 }) {
+  const nav = use(Credits)
   return (
     <View className="flex-row flex-wrap gap-y-4">
       {cast.map((member) => (
-        <ReadingRow
+        <View
           key={member.id ?? member.name}
-          television={television}
-          accessibilityLabel={[member.name, member.character]
-            .filter(Boolean)
-            .join(', ')}
-          className={cn(
-            'items-center gap-1 px-1',
-            television ? 'w-1/7' : 'w-1/3',
-          )}
+          className={television ? 'w-1/7' : 'w-1/3'}
         >
-          {member.photo ? (
-            <Image
-              source={{ uri: member.photo }}
-              className="h-20 w-20 rounded-full"
-            />
-          ) : (
-            <View className="h-20 w-20 items-center justify-center rounded-full border border-line bg-sunken">
-              <Text className="text-title-s text-fg-2">
-                {member.name.slice(0, 1)}
+          <Face member={member} television={television}>
+            <View className="items-center gap-1 px-1">
+              {member.photo ? (
+                <Image
+                  source={{ uri: member.photo }}
+                  className="h-20 w-20 rounded-full"
+                />
+              ) : (
+                <View className="h-20 w-20 items-center justify-center rounded-full border border-line bg-sunken">
+                  <Text className="text-title-s text-fg-2">
+                    {member.name.slice(0, 1)}
+                  </Text>
+                </View>
+              )}
+              <Text
+                numberOfLines={2}
+                className={cn(
+                  'text-center text-body-m',
+                  member.id && nav ? 'text-brand-ink' : 'text-fg',
+                )}
+              >
+                {member.name}
               </Text>
+              {member.character && (
+                <Text numberOfLines={2} className={small + ' text-center'}>
+                  {member.character}
+                </Text>
+              )}
             </View>
-          )}
-          <Text numberOfLines={2} className="text-center text-body-m text-fg">
-            {member.name}
-          </Text>
-          {member.character && (
-            <Text numberOfLines={2} className={small + ' text-center'}>
-              {member.character}
-            </Text>
-          )}
-        </ReadingRow>
+          </Face>
+        </View>
       ))}
     </View>
   )
@@ -856,7 +941,7 @@ function Ficha({
 }
 
 function FichaLine({
-  row: { label: role, value, names = [], links },
+  row: { label: role, value, names = [], links, credits },
   television,
   all,
   show,
@@ -869,17 +954,30 @@ function FichaLine({
   show: () => void
   open?: (facet: Facet, name: string) => void
 }) {
+  const nav = use(Credits)
   if (open && links) return <FichaNames role={role} links={links} open={open} />
   const { shown, more } = firstNames(names)
-  const folded = more > 0 && !all
+  const folded = more > 0 && !all && nav?.returned?.role !== role
   return (
     <View className="border-b border-line">
-      <ReadingRow television={television} className="mx-[-3px] flex-row gap-4">
-        <Text className={small + ' w-28 pt-2'}>{role}</Text>
-        <Text className={cn(text, 'flex-1 py-1.5', READING)}>
-          {folded ? shown.join(', ') : value}
-        </Text>
-      </ReadingRow>
+      {credits && nav ? (
+        <FichaNames
+          role={role}
+          credits={folded ? firstNames(credits).shown : credits}
+          nav={nav}
+          television={television}
+        />
+      ) : (
+        <ReadingRow
+          television={television}
+          className="mx-[-3px] flex-row gap-4"
+        >
+          <Text className={small + ' w-28 pt-2'}>{role}</Text>
+          <Text className={cn(text, 'flex-1 py-1.5', READING)}>
+            {folded ? shown.join(', ') : value}
+          </Text>
+        </ReadingRow>
+      )}
       {folded && (
         <View className="pl-32">
           <Choice
