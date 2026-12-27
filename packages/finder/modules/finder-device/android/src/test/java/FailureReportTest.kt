@@ -129,6 +129,7 @@ class FailureReportTest {
     private fun become(state: Int) {
         Played.state = state
         Played.listener.onPlaybackStateChanged(state)
+        if (state == Player.STATE_READY) Played.listener.onRenderedFirstFrame()
     }
 
     private fun turnTo(audio: String, text: String? = null) {

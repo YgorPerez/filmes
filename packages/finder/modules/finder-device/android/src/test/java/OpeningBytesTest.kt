@@ -185,6 +185,15 @@ class OpeningBytesTest {
         assertTrue("GET bytes=${2 * MB}-${4 * MB - 1}" in asked)
     }
 
+    /** What the opening heard is the answer: the same link is not asked again (#3916). */
+    @Test fun aLinkThatIsGoneIsAskedForOnce() {
+        gone = true
+        val error = assertThrows(java.io.IOException::class.java) { part(tv(), 0, 1000) }
+        assertEquals(404, generateSequence<Throwable>(error) { it.cause }
+            .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().first().responseCode)
+        assertEquals(listOf("GET bytes=0-${2 * MB - 1}"), asked)
+    }
+
     @Test fun anEndThatDoesNotComeIsReadAsBefore() {
         refuses = { it == "bytes=0-${2 * MB - 1}" }
         val video = phone()
