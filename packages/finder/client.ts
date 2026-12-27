@@ -19,6 +19,7 @@ import type { TitleCard } from './title-card.ts'
 import type { NewsHeadline } from './news-headlines.ts'
 import type { CrewSection } from './full-crew.ts'
 import type {
+  Filmography,
   SimilarThemeRow,
   TitleAction,
   TitleActionDone,
@@ -1385,6 +1386,22 @@ export function finderClient(request: Request) {
         news?: readonly NewsHeadline[]
       }
       return news
+    },
+    async filmography(
+      person: string,
+      film: string,
+      credit: string,
+      offset: number,
+    ) {
+      const { filmography } = (await request('titulo', {
+        person,
+        film,
+        part: 'filmography',
+        credit,
+        offset,
+      })) as { filmography?: Filmography }
+      if (!filmography) throw new Error('Invalid filmography response')
+      return filmography
     },
     /** Everyone who worked on it (#3814), read once she opens the list:
      * under `titulo`, as the Parecidos. */

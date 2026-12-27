@@ -1,6 +1,6 @@
-// Notícias (#3850), on a film's page on the site and the phone: the Guardian's headlines about it, read once the
+// Notícias (#3850), on a film's page on the site and the app: the Guardian's headlines about it, read once the
 // section opens. Its terms rule them: unedited, in English, each with its byline and link, under its logo, and kept
-// by nobody for a day, so no device saves them with the page (`page-cache.ts`). The TV has no such section.
+// by nobody for a day, so no device saves them with the page (`page-cache.ts`).
 
 /** A headline as the Guardian wrote it. */
 export type NewsHeadline = {

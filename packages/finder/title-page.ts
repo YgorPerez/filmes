@@ -144,10 +144,29 @@ export type WhyLine = {
 export type FichaRow = {
   readonly label: string
   readonly value: string
+  /** People with a filmography, in display order together with unlinked names. */
+  readonly credits?: readonly CastEntry[]
   /** The names of `value`, when there are more of them than the row shows. */
   readonly names?: readonly string[]
   /** Each country, language or studio, with its page (#3818). */
   readonly links?: readonly { readonly name: string; readonly facet?: Facet }[]
+}
+
+export type CreditVisit = {
+  id: string
+  name: string
+  photo?: string
+  role?: string
+  offset: number
+  picked?: string
+}
+export type Filmography = {
+  name: string
+  photo?: string
+  biography?: string
+  titles: readonly TitleCard[]
+  total: number
+  size: number
 }
 
 /** Someone of the cast: her `/nome` id when the Catálogo has one. */

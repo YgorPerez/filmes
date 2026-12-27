@@ -333,7 +333,8 @@ function Ajustes({ television }: { television: boolean }) {
           playback: press,
           device: press,
           reports: press,
-          ...(television ? { import: press, site: press } : { account: press }),
+          account: press,
+          ...(television && { import: press, site: press }),
         }}
       />
     </ScreenFrame>
@@ -352,6 +353,8 @@ export const TVSettings = {
   render: () => <Ajustes television />,
   play: ({ canvasElement }: Room) => {
     const rows = pressable(canvasElement)
+    if (!rows.some((row) => row.startsWith('Conta')))
+      throw new Error('No account settings')
     if (!rows.some((row) => row.startsWith('Site no celular')))
       throw new Error('No Site no celular: ' + rows.join(', '))
     if (rows.some((row) => row.startsWith('Editar perfil')))

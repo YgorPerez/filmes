@@ -127,7 +127,11 @@ export const FILM_PAGE: TitlePage = {
     otherTitles: true,
     otherVideos: true,
     ficha: [
-      { label: 'Direção', value: 'Helena Prates' },
+      {
+        label: 'Direção',
+        value: 'Helena Prates',
+        credits: [{ id: 'Q9000001', name: 'Helena Prates' }],
+      },
       {
         label: 'Roteiro',
         value: 'Helena Prates, Caio Vilela, Iara Souto, Dora Lins, Beto Maia',
@@ -142,8 +146,8 @@ export const FILM_PAGE: TitlePage = {
       { label: 'País', value: 'Brasil' },
     ],
     cast: [
-      { id: 'nm9000001', name: 'Marina Duarte', character: 'Lia' },
-      { id: 'nm9000002', name: 'Otávio Reis', character: 'Seu Dito' },
+      { id: 'Q9000011', name: 'Marina Duarte', character: 'Lia' },
+      { id: 'Q9000012', name: 'Otávio Reis', character: 'Seu Dito' },
       { name: 'Joana Lessa', character: 'Cida' },
     ],
     related: [{ heading: 'Série: Trilogia da Maré', films: [...related] }],
@@ -479,6 +483,13 @@ export const downloads = {
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
+  filmography: async (_person: string, _film: string, id: string) => ({
+    name: id === 'Q9000001' ? 'Helena Prates' : 'Marina Duarte',
+    biography: 'Atriz de cinema e televisão.',
+    titles: [...SIMILAR].sort((a, b) => b.year - a.year),
+    total: SIMILAR.length,
+    size: 12,
+  }),
   fullCrew: async () => MANY_CREW,
   similarThemes: async () => THEMES,
   foreignReleases: async () => MANY_RELEASES,

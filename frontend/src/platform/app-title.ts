@@ -1,6 +1,7 @@
 import {
   filmPage,
   filmTrailer,
+  namePage,
   personRate,
   personSeenOf,
   tvTitles,
@@ -17,6 +18,7 @@ import { FILM_ACTIONS } from '#/ui/film-declared'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
+import { titleCards } from './title-cards'
 import { fullCrewView } from './full-crew'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { titlesElsewhere } from './other-titles'
@@ -41,7 +43,12 @@ import { makeUnseenSends } from './unsee'
 // in the page or among its related films. Server only.
 
 /** A request of the app for one profile and one title. */
-type Asked = { readonly person: string; readonly film: string }
+type Asked = {
+  readonly person: string
+  readonly film: string
+  credit?: string
+  offset?: number
+}
 
 const FILM = /^tt\d+$/
 
@@ -51,7 +58,21 @@ export function askedOf(body: Record<string, unknown>): Asked | null {
   return typeof person === 'string' &&
     typeof film === 'string' &&
     FILM.test(film)
-    ? { person, film }
+    ? {
+        person,
+        film,
+        ...(body.part === 'filmography' &&
+          typeof body.credit === 'string' &&
+          /^(Q|tmdb-person-)\d{1,12}$/.test(body.credit) && {
+            credit: body.credit,
+            offset:
+              typeof body.offset === 'number' &&
+              Number.isSafeInteger(body.offset) &&
+              body.offset >= 0
+                ? body.offset
+                : 0,
+          }),
+      }
     : null
 }
 
@@ -163,6 +184,59 @@ async function appNews(
   return pageReply(found, refused, (news) => ({ news }))
 }
 
+/** Filter before counting or requesting posters. */
+async function appFilmography(
+  engine: Engine,
+  token: string,
+  { person, film, credit, offset = 0 }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  if (!credit) return missing()
+  const result = await granted(engine, token, person, async (allowed) => {
+    if (!(await allowed([film])).includes(film)) return 'unknown'
+    const found = await engine.run(namePage({ id: credit }))
+    if (found.exitCode !== 0) {
+      if (found.output.error.code === 'unknown_target') return 'unknown'
+      log(found)
+      return null
+    }
+    const { name, roles, person: info } = found.output
+    const unique = new Map(
+      roles.flatMap((role) =>
+        role.films.map((title) => [title.id, title] as const),
+      ),
+    )
+    const kept = new Set(await allowed([...unique.keys()]))
+    const sorted = [...unique.values()]
+      .filter((title) => kept.has(title.id))
+      .sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || b.votes - a.votes)
+    const size = 12
+    const batch = sorted.slice(offset, offset + size)
+    const titles = batch.length
+      ? await titleCards(
+          engine,
+          person,
+          batch.map((known) => ({
+            id: known.id,
+            originalTitle: known.originalTitle,
+            known,
+          })),
+          log,
+        )
+      : []
+    return {
+      name,
+      photo: info?.photo,
+      biography: info?.biography?.text,
+      titles,
+      total: sorted.length,
+      size,
+    }
+  })
+  return pageReply(result, refused, (filmography) => ({ filmography }))
+}
+
 /** `titulo` with `part: 'crew'` (#3814): everyone who worked on the title,
  * which the app asks for when she opens the list. */
 async function appTitleCrew(
@@ -265,6 +339,8 @@ export function titleRead(part: unknown) {
       return appSimilarTitles
     case 'themes':
       return appSimilarThemes
+    case 'filmography':
+      return appFilmography
     case 'crew':
       return appTitleCrew
     case 'releases':
