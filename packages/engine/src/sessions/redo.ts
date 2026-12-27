@@ -1050,7 +1050,7 @@ const rankInSession = (
         rankingOf(ask, household?.slug, count, session, retry),
       ),
     )
-    const { ranked, reused, constraints } = yield* rankOnce(
+    const made = yield* rankOnce(
       session,
       request,
       dry ? inPreparingPlace(ranking) : ranking,
@@ -1062,9 +1062,7 @@ const rankInSession = (
       session,
       synced,
       count,
-      ranked,
-      reused,
-      constraints,
+      ...made,
     }
   })
 

@@ -198,42 +198,53 @@ const asText = (value: unknown) =>
 
 type Films = readonly { readonly id: string }[]
 
-/** Opens `request` as `way` says, redoes it when `again`, and keeps what
- * each gave under `name`. */
-async function ask(
-  { engine, module }: Version,
-  way: (typeof WAYS)[number],
-  { said, lists }: Answers,
-  name: string,
-  request: RecommendSessionRequest,
-  again: boolean,
-) {
-  const send = (change: Partial<RecommendSessionRequest> = {}) =>
+/** What opens or redoes `request`, and counts how each list came. */
+const sender =
+  (
+    { engine, module }: Version,
+    { lists }: Answers,
+    request: RecommendSessionRequest,
+  ) =>
+  (change: Partial<RecommendSessionRequest> = {}) =>
     engine.run(module.recommendSession({ ...request, ...change }), {
       ...OWNER,
       onOpening: ({ list }) => (lists[list] = (lists[list] ?? 0) + 1),
     })
+
+/** Opens `request` as `way` says, and keeps what it gave under `name`. */
+async function ask(
+  version: Version,
+  way: (typeof WAYS)[number],
+  answers: Answers,
+  name: string,
+  request: RecommendSessionRequest,
+) {
   const preparing =
     way !== 'nothing prepared' &&
-    engine.run(module.prepareSession(request), OWNER)
+    version.engine.run(version.module.prepareSession(request), OWNER)
   await (way === 'prepared' ? preparing : turn())
-  const opened = await send()
+  const opened = await sender(version, answers, request)()
   await preparing
-  said.set(name, asText(opened))
-  if (!again || opened.exitCode !== 0) return
-  const { films, session } = opened.output as {
-    films: Films
-    session: { id: string }
-  }
-  const [first, second] = films.map(({ id }) => id)
-  const redo = { session: session.id }
-  if (first)
-    said.set(`${name}, swapped`, asText(await send({ ...redo, swap: [first] })))
-  if (second)
-    said.set(
-      `${name}, kept`,
-      asText(await send({ ...redo, keep: [second], moods: ['tenso'] })),
-    )
+  answers.said.set(name, asText(opened))
+  return valueOf(opened)
+}
+
+/** Redoes the Session `opened`, with its first film changed and then with
+ * its second one kept. */
+async function redo(
+  version: Version,
+  answers: Answers,
+  name: string,
+  request: RecommendSessionRequest,
+  opened: { films: Films; session: { id: string } },
+) {
+  const send = sender(version, answers, request)
+  const session = opened.session.id
+  const [first, second] = opened.films.map(({ id }) => id)
+  const swapped = await send({ session, swap: [first!] })
+  answers.said.set(`${name}, swapped`, asText(swapped))
+  const kept = await send({ session, keep: [second!], moods: ['tenso'] })
+  answers.said.set(`${name}, kept`, asText(kept))
 }
 
 /** Some film pages, as each of two people sees them. */
@@ -286,16 +297,12 @@ async function answersOf(
       setSources(folder, answer)
       await inTurn(
         requests.filter(([kind]) => answer || WITHOUT_SOURCES.includes(kind)),
-        ([kind, request]) => {
+        async ([kind, given]) => {
           const asked = answer ? kind : `${kind}, no source`
-          return ask(
-            version,
-            way,
-            answers,
-            asked,
-            { ...request, request: asked },
-            REDONE.includes(kind),
-          )
+          const request = { ...given, request: asked }
+          const opened = await ask(version, way, answers, asked, request)
+          if (REDONE.includes(kind))
+            await redo(version, answers, asked, request, opened)
         },
       )
     })

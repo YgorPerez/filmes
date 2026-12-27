@@ -21,7 +21,7 @@ import type * as FilmesEngine from '@filmes/engine'
 import type { Engine, Outcome } from '@filmes/engine'
 import { REPO } from './db-build.ts'
 
-export const TODAY = '2026-11-20'
+const TODAY = '2026-11-20'
 
 // The made-up Catálogo
 

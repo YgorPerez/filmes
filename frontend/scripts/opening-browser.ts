@@ -67,6 +67,23 @@ async function freePort() {
   return port
 }
 
+/** Whether `url` answers what it does when `isReady`, within two minutes and
+ * before its server `ended`. */
+async function answered(
+  url: string,
+  isReady: (body: string) => boolean,
+  ended: () => boolean,
+) {
+  const until = Date.now() + 120_000
+  while (!ended() && Date.now() < until) {
+    // Not up yet: `until` says when that is a failure.
+    const response = await fetch(url).catch(() => null)
+    if (response && isReady(await response.text())) return true
+    await sleep(100)
+  }
+  return false
+}
+
 /** A Node process that ends with this one, once `url` answers what it does
  * when `isReady`. */
 async function start(
@@ -91,18 +108,10 @@ async function start(
     output.on('data', (data: Buffer) =>
       said.push(...String(data).split('\n').filter(Boolean)),
     )
-  const answers = async () => {
-    // Not up yet: `until` says when that is a failure.
-    const response = await fetch(url).catch(() => null)
-    return response?.ok === true && isReady(await response.text())
-  }
-  const until = Date.now() + 120_000
-  while (!(await answers())) {
-    if (child.exitCode !== null || Date.now() > until) {
-      child.kill('SIGKILL')
-      throw new Error(`the server did not start: ${said.join('\n')}`)
-    }
-    await sleep(100)
+  const ready = await answered(url, isReady, () => child.exitCode !== null)
+  if (!ready) {
+    child.kill('SIGKILL')
+    throw new Error(`the server did not start: ${said.join('\n')}`)
   }
   return { process: child, said }
 }
@@ -300,6 +309,18 @@ const PRESSES = [
 ]
 type Press = (typeof PRESSES)[number]
 
+/** The times the page noted, in ms from the click. */
+async function timesOf(page: Page) {
+  const seen = await page.waitForFunction(() =>
+    (window as SeenWindow).seenFilms(),
+  )
+  const { pressed, billboard, card } = (await seen.jsonValue())!
+  return {
+    'to the first film': card - pressed,
+    'to the Cartaz under it': billboard - pressed,
+  }
+}
+
 /** One press: how the list came, and the times from the click. */
 async function press(site: Site, context: BrowserContext, how: Press) {
   await changeTaste(site)
@@ -308,22 +329,13 @@ async function press(site: Site, context: BrowserContext, how: Press) {
   if (how.changed) await changeTaste(site)
   const from = site.server.said.length
   await recommendButton(page).click()
-  const seen = await page.waitForFunction(() =>
-    (window as SeenWindow).seenFilms(),
-  )
-  const { pressed, billboard, card } = (await seen.jsonValue())!
+  const times: Record<string, number> = await timesOf(page)
   const open = openingsSince(site, from).find(({ kind }) => kind === 'open')
+  if (open) times['of it, the engine'] = open.ms
   await leaveSession(site, page)
   // What the page asked last still runs on the server.
   await sleep(300)
-  return {
-    list: open?.list ?? '?',
-    times: {
-      'to the first film': card - pressed,
-      'to the Cartaz under it': billboard - pressed,
-      ...(open && { 'of it, the engine': open.ms }),
-    },
-  }
+  return { list: open ? open.list : '?', times }
 }
 
 /** Presses in every window and way, the versions taking turns, and gives
@@ -361,9 +373,9 @@ async function measurePresses(
   await inTurn(turns, async ({ round, size, how, site }) => {
     const context = await signIn(browser, site, BRUNO, size)
     const { list, times } = await press(site, context, how)
-    if (round < WARM_UP_ROUNDS) return
-    for (const [time, ms] of Object.entries(times))
-      keep([size, how.name, site.name, list, time], ms)
+    if (round >= WARM_UP_ROUNDS)
+      for (const [time, ms] of Object.entries(times))
+        keep([size, how.name, site.name, list, time], ms)
   })
   return [
     ...header(['window', 'press', 'version', 'list', 'time']),
