@@ -12,7 +12,7 @@ export type HomeCard = {
   index: number
 }
 
-/** Steps closer than this are an arrow held (#3955). */
+/** Without key events, infer a hold from the interval between steps (#3955). */
 export const CARD_REST_MS = 250
 
 export function homePlace() {
@@ -25,14 +25,15 @@ export function homePlace() {
   /** When she got to it, and whether she had just got to the one before. */
   let since = -Infinity
   let passing = false
-  /** An arrow went down, and no card was reached since. */
-  let pressed = false
-  /** The arrow is up: she stops on the card she gets to. */
-  let released = false
+  // The first repeat on Fire Stick comes after about 500 ms, longer than
+  // CARD_REST_MS. Only a new press or release separates it from the step.
+  let arrow: 'pressed' | 'down' | 'up' | undefined
   let stopping: ReturnType<typeof setTimeout> | undefined
   let from: HomeCard | undefined
   const steps = heard()
   const stops = heard()
+  const openings = heard()
+  stops.listen(openings.tell)
   const stop = () => {
     clearTimeout(stopping)
     passing = false
@@ -56,27 +57,30 @@ export function homePlace() {
     /** An arrow went down anew: however soon after the one before, it is a step
      * and no arrow held (#3963). */
     onArrow(this: void) {
-      pressed = true
-      released = false
+      arrow = 'pressed'
     },
     /** The arrow came up: she is where she stops, with nothing to wait for
      * (#4277). Its card may still be on its way here. */
     onArrowUp(this: void) {
-      released = true
+      arrow = 'up'
       if (!passing) return
       stop()
       stops.tell()
     },
     /** She reached a card. */
     onCard(next: HomeCard) {
+      const wasPassing = passing
       if (card?.id !== next.id || card.row !== next.row) {
         const now = Date.now()
-        const held = !pressed && !released && now - since < CARD_REST_MS
-        pressed = false
+        const held =
+          arrow === 'down' ||
+          (arrow === undefined && now - since < CARD_REST_MS)
+        if (arrow === 'pressed') arrow = 'down'
         stop()
         if (held) {
           passing = true
           stopping = setTimeout(() => {
+            if (arrow === 'down') arrow = undefined
             passing = false
             stops.tell()
           }, CARD_REST_MS)
@@ -88,6 +92,7 @@ export function homePlace() {
       away = false
       aside = false
       landed = true
+      if (!wasPassing || !passing) openings.tell()
       steps.tell()
     },
     /** She holds the arrow, on her way past the card she is on, until she has
@@ -101,6 +106,9 @@ export function homePlace() {
     isOn: (id: string) => landed && !away && !aside && card?.id === id,
     /** She has been on a card since the page opened. */
     landed: () => landed,
+    /** The cards all stay closed between repeats. Only the first repeat
+     * closes a card and only the stop opens one (#4316). */
+    onOpenChange: openings.listen,
     /** Each step of the remote. */
     onStep: steps.listen,
     /** Each step, and the stop after the arrow was held, which is no new rest:
@@ -112,6 +120,7 @@ export function homePlace() {
     /** She went to another page: its card is no longer in focus here. */
     left() {
       landed = false
+      arrow = undefined
       stop()
       from = undefined
     },
@@ -135,6 +144,7 @@ export function homePlace() {
       away = false
       aside = false
       landed = false
+      arrow = undefined
       stop()
       from = undefined
       y = 0
