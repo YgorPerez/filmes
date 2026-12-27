@@ -1,10 +1,11 @@
 // A country's flag on the phone and the TV (#4516), as the site's `ds/country-flag.tsx`: a picture the APK carries, or
 // the country's code. Decoration: whoever shows it also writes the country's name.
 import { useState } from 'react'
-import { Image, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { asset } from './asset'
 import { cn } from './cn'
 import { countryMark } from './country-flags'
+import { Image } from './image'
 
 /** The flag's box, 3 by 2, the code's in its place and its letters. In a
  * line the code's grows, since three letters do not fit. */
