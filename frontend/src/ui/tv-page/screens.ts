@@ -99,7 +99,9 @@ function stateWords({ playing, buffering }: OnView['playing']) {
   if (buffering) return 'Carregando…'
   return playing ? '' : 'Pausado'
 }
-function barOf({ name, playing }: OnView) {
+const CAMERA =
+  'Só abriu uma gravação feita no cinema: a imagem e o som são piores.'
+function barOf({ name, playing }: OnView, camera?: true) {
   const { position, duration } = playing
   const done = element('div', 'done')
   if (duration > 0)
@@ -108,6 +110,7 @@ function barOf({ name, playing }: OnView) {
     'div',
     'bar',
     name && text('h2', name),
+    camera && text('p', CAMERA),
     element('div', 'line', done),
     element(
       'p',
@@ -118,14 +121,18 @@ function barOf({ name, playing }: OnView) {
     ),
   )
 }
-const loadingOf = (name: string | undefined, tried: number) => [
-  heading(name ?? 'Abrindo o título…'),
-  text(
-    'p',
-    tried === 0
-      ? 'Procurando um arquivo que esta TV abra…'
-      : `Tentando outro arquivo · ${tried + 1}ª tentativa`,
-  ),
+type Loading = Extract<OnView, { at: 'loading' }>
+function loadingWords({ tried, camera, preparing }: Loading) {
+  if (preparing)
+    return 'O serviço de debrid está preparando o arquivo. Isso pode levar até 2 minutos.'
+  if (camera) return CAMERA
+  return tried === 0
+    ? 'Procurando um arquivo que esta TV abra…'
+    : `Tentando outro arquivo · ${tried + 1}ª tentativa`
+}
+const loadingOf = (view: Loading) => [
+  heading(view.name ?? 'Abrindo o título…'),
+  text('p', loadingWords(view)),
 ]
 const soundOf = () => [
   heading('Aperte OK para começar'),
@@ -144,13 +151,13 @@ const nextOf = ({ code, title }: Episode, seconds?: number): Child[] => [
 function viewOf(view: OnView, bar: boolean): Child[] {
   switch (view.at) {
     case 'loading':
-      return loadingOf(view.name, view.tried)
+      return loadingOf(view)
     case 'sound':
       return soundOf()
     case 'next':
       return nextOf(view.episode, view.seconds)
     case 'playing':
-      return bar ? [barOf(view)] : []
+      return bar ? [barOf(view, view.camera)] : []
   }
 }
 function stageOf({ question, view, bar, failure }: Shown): [string, Child[]] {
