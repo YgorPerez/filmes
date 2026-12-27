@@ -292,7 +292,7 @@ const tastes = {
 }
 /** What the line of a subtitle takes from a profile. */
 function dressed(more: Partial<Parameters<typeof dressLine>[1]>) {
-  document.body.innerHTML = '<div><span></span></div>'
+  document.body.innerHTML = '<div class="cues"><div><span></span></div></div>'
   const line = document.querySelector('span')!
   dressLine(line, { ...tastes, ...more })
   const read = (name: string) => line.style.getPropertyValue(name)
@@ -302,7 +302,7 @@ function dressed(more: Partial<Parameters<typeof dressLine>[1]>) {
     line: read('--cue-line'),
     back: read('--cue-back'),
     size: line.style.fontSize,
-    bottom: line.parentElement!.style.bottom,
+    bottom: line.closest<HTMLElement>('.cues')!.style.bottom,
   }
 }
 

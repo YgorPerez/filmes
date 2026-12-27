@@ -211,13 +211,20 @@ video,
 }
 /* The subtitles, with the look of `ui/subtitle-cue.css`. */
 .film[data-at='playing'] .cues {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  top: 0;
   position: fixed;
   left: 5%;
   width: 90%;
   z-index: 1;
   text-align: center;
   font-size: 2.8vw;
+}
+.cues > div {
+  flex-shrink: 0;
+  margin-top: auto;
 }
 .cues span {
   padding: 0.04em 0.3em;
