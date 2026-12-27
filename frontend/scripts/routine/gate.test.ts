@@ -103,6 +103,7 @@ test('what holds or guards a secret, and what the routine itself relies on, is t
     'frontend/src/platform/owners.ts',
     'frontend/src/platform/web-tv.ts',
     'frontend/src/platform/tv-page.ts',
+    'frontend/src/platform/cast.ts',
     'frontend/src/platform/profile-session.ts',
     'frontend/src/platform/device-profile.ts',
     'frontend/src/platform/child-profile.ts',

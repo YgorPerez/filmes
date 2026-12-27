@@ -211,11 +211,12 @@ test('the page loads on a browser from before `Intl.DisplayNames` and `AbortSign
     import('./stage'),
     import('./screens'),
     import('./converted-film'),
+    import('./cast'),
   ])
-  expect(loaded).toHaveLength(3)
+  expect(loaded).toHaveLength(4)
 })
 
-test('the build is one script Chromium 68 reads, the part that joins a converted film, and one plain CSS file', async () => {
+test('the build is one script Chromium 68 reads, the parts of a converted film and of a Chromecast, and one plain CSS file', async () => {
   vi.useRealTimers()
   const folder = tempFolder('tv-page-')
   await build({
@@ -228,14 +229,16 @@ test('the build is one script Chromium 68 reads, the part that joins a converted
   const { script, style, parts } = JSON.parse(
     readFileSync(join(folder, 'server/tv-page.json'), 'utf8'),
   ) as { script: string; style: string; parts: string[] }
-  expect(parts).toHaveLength(1)
+  expect(parts).toHaveLength(2)
   expect(readdirSync(assets).map((file) => '/assets/' + file)).toEqual(
     expect.arrayContaining([script, style, ...parts]),
   )
-  expect(readdirSync(assets)).toHaveLength(3)
+  expect(readdirSync(assets)).toHaveLength(4)
   const code = (file: string) =>
     readFileSync(join(folder, 'public', file), 'utf8')
   expect(code(script)).not.toContain('MediaSource')
+  // The Cast receiver's (#4029), which a TV's browser never loads.
+  expect(code(script)).not.toContain('urn:x-cast')
   for (const file of [script, ...parts]) {
     // ES2019 is all of Chromium 68's syntax: `?.` and `??` came with 80. It
     // has `import()` too, which ES2020 brought.

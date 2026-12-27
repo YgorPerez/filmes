@@ -244,6 +244,18 @@ export function screens(root: HTMLElement, site: string) {
           ),
         remotesLine(state),
       ),
+    /** On a Chromecast (#4029), with nothing playing. */
+    casting: (opening = false) =>
+      show(
+        'waiting',
+        text('h1', opening ? 'Abrindo o título…' : 'Pronto para transmitir'),
+        text(
+          'p',
+          opening
+            ? 'Ele começa de onde você parou.'
+            : 'No Chrome, abra um título no Finder e escolha Transmitir em Opções.',
+        ),
+      ),
     /** What the stage has on: a question, a title or why it did not play. */
     stage(shown: Shown) {
       const [at, words] = stageOf(shown)

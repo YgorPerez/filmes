@@ -4,7 +4,9 @@ import type { NoSource } from './sources'
 // Why a title does not play on this TV, and what to do about it (#4025).
 // Nothing is fixed on the TV itself, so each says where.
 
-const WORDS: Record<string, string> = {
+/** By the server's word. */
+export type Words = Partial<Record<string, string>>
+const WORDS: Words = {
   torrent_only:
     'Para assistir neste navegador, a Casa precisa de um serviço de debrid. No celular, abra a Casa, entre em Serviço de debrid e toque em “Pedir a Chave do Finder”.',
   playback_terms:
@@ -24,9 +26,10 @@ const WORDS: Record<string, string> = {
 
 export function whyNot(
   { error, tried }: NoSource,
-  { episode }: { episode: boolean },
+  { episode, words = {} }: { episode: boolean; words?: Words },
 ): string {
-  if (WORDS[error]) return WORDS[error]
+  const said = words[error] ?? WORDS[error]
+  if (said) return said
   const { message } = resolverRecovery(error, { episode, tried })
   return tried > 0 && error === 'no_source'
     ? message.replace(/\.$/, ' nesta TV. Tente no celular ou no computador.')

@@ -267,6 +267,7 @@ const WAYS = {
     '/api/tv/controle',
     '/api/tv/impressao',
     '/api/tv/PERSONAL_ACTIONS',
+    '/api/tv/transmissao',
   ],
   /** Of the login alone, the same in any profile and with none open. It is the
    * way out of a profile, so it cannot refuse in one as `signed` does; and it
@@ -317,6 +318,7 @@ const WAYS = {
     // Routes of their own
     '/controle',
     'GET /tv',
+    'GET /receptor',
     '/saude',
     '/apk',
     '/.well-known/assetlinks.json',
@@ -367,6 +369,8 @@ const WAYS = {
     '/api/tv/administrar',
     '/api/tv/codigo',
     '/api/tv/convite',
+    // By a Chromecast's grant, which takes no login (#4029)
+    '/api/tv/desfecho',
   ],
 }
 
@@ -549,8 +553,9 @@ const OWN_ROUTES = {
   ],
   // Only sends a page to `/aceite`, whoever's it is.
   consentGate: () => [],
-  // The page of a TV's browser, for who is signed out (#4024).
-  tvPage: () => ['GET /tv'],
+  // The page of a TV's browser, for who is signed out (#4024), and the one a
+  // Chromecast opens (#4029).
+  tvPage: () => ['GET /tv', 'GET /receptor'],
   handleFailureReports: () => ['/api/falhas'],
   handlePageSpeed: () => ['/api/velocidade'],
 }

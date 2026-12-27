@@ -19,13 +19,21 @@ export type Listing = (ask: Asking, body: Body) => Sources
 const MOST = 3
 
 type ToFilm = typeof import('./converted-film').convertedFilm
+/** Whether the file plays here as it is, before it is tried: `ask` goes to the
+ * converted version where there is one. */
+export type Judge = (
+  found: Found,
+  detail: Found['detail'],
+) => 'plays' | 'ask' | 'convert'
 
-/** `film`: what plays a converted file here; a test brings its own. */
+/** `film`: what plays a converted file here; a test brings its own. `judge`:
+ * for a device whose limits are known (#4029); a browser tries each file. */
 export function titleSources(
   ask: Asking,
   { fallback, ...body }: Body,
   film: () => Promise<ToFilm> = async () =>
     (await import('./converted-film')).convertedFilm,
+  judge: Judge = () => 'plays',
 ): Sources {
   const files = fileSources(ask, body)
   const opensMkv = body.capabilities.nativeContainers?.includes('mkv')
@@ -72,7 +80,8 @@ export function titleSources(
           if (found) return found
         }
         if (end) return why(end)
-        if (asked >= MOST) return { error: 'conversion', tried: asked }
+        if (converting && asked >= MOST)
+          return { error: 'conversion', tried: asked }
         const found = await files.next()
         if ('error' in found) {
           end = found
@@ -80,6 +89,16 @@ export function titleSources(
           continue
         }
         never ||= found.converts.never
+        const said = judge(found, found.detail)
+        if (said !== 'plays') {
+          const { download } = found.converts
+          if (download && asked < MOST) {
+            asked += 1
+            const film = await converted(found)
+            if (film) return film
+          } else if (said === 'ask' && !download) return found
+          continue
+        }
         if (found.converts.download) kept.push(found)
         // The server puts what a browser does not open after all the rest.
         if (!found.converts.packed || opensMkv) return found

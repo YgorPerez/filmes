@@ -70,15 +70,20 @@ function unlocked(answer: Answer): Unlocked {
   }
 }
 
-export function tvSite(request: typeof fetch = (...asked) => fetch(...asked)) {
+type Request = typeof fetch
+const pageFetch: Request = (...asked) => fetch(...asked)
+
+/** Asks the site as `device`, whose cookie then counts: the page of a TV, or
+ * the receiver of a Chromecast (#4029). */
+export function asker(device: string, request: Request = pageFetch) {
   /** The answer, or null when none came. */
-  async function ask(
+  return async function ask(
     action: string,
     { body = {}, bearer, wait = ANSWER_MS }: Options = {},
   ): Promise<Answer> {
     const headers: Record<string, string> = {
       'content-type': 'application/json',
-      'x-finder-device': 'web-tv',
+      'x-finder-device': device,
     }
     if (bearer) headers['authorization'] = `Bearer ${bearer}`
     const late = new AbortController()
@@ -106,10 +111,16 @@ export function tvSite(request: typeof fetch = (...asked) => fetch(...asked)) {
       clearTimeout(timer)
     }
   }
-  const asking: Asking = (action, body) =>
+}
+export const askingBy =
+  (ask: ReturnType<typeof asker>): Asking =>
+  (action, body) =>
     ask(action, { body, wait: action === 'resolver' ? SOURCE_MS : ANSWER_MS })
+
+export function tvSite(request?: Request) {
+  const ask = asker('web-tv', request)
   return {
-    asking,
+    asking: askingBy(ask),
     /** The Casa of this TV; `out` when it is in none, and null when the site
      * could not say. */
     async casa(): Promise<Casa | 'out' | null> {

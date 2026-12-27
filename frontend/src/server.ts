@@ -98,7 +98,8 @@ async function ownRoute(request: Request): Promise<Response | null> {
         tellNewcomers: () => void tellNewcomers(),
       }),
     consentGate,
-    // `/tv` in a TV's own browser (#4024); the app keeps it for the rest.
+    // `/tv` in a TV's own browser (#4024); the app keeps it for the rest. And
+    // the page of Finder's Cast receiver (#4029).
     tvPage,
     handleFailureReports,
     handlePageSpeed,

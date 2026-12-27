@@ -1,5 +1,6 @@
 import { receiver } from '@filmes/finder/receiver'
 import { capabilities } from './capabilities'
+import type { CastReceiver } from './cast'
 import { followKeys } from './keys'
 import { liveLink } from './live-link'
 import { pairing } from './pairing'
@@ -81,15 +82,37 @@ async function live(casa: Casa, { show, keys, line, player }: Page) {
   keys.to(on)
   draw()
   const end = await link.ended
-  on.close()
+  void on.close()
   keys.to(undefined)
   if (end === 'taken') await show.taken()
+}
+
+/** The receiver of a Chromecast (#4029), on the same page. */
+async function casts(
+  { video, line, player }: ReturnType<typeof picture>,
+  show: Screens,
+) {
+  // By this Google's script knows it, and it has to be there before it starts.
+  video.className = 'castMediaElement'
+  const { castTv } = await import('./cast')
+  const { cast } = window as unknown as {
+    cast: {
+      framework: { CastReceiverContext: { getInstance: () => CastReceiver } }
+    }
+  }
+  castTv({
+    context: cast.framework.CastReceiverContext.getInstance(),
+    player,
+    show,
+    dress: ({ playbackProfile }) => dressLine(line, playbackProfile),
+  })
 }
 
 async function run() {
   const root = document.getElementById('tv')!
   const show = screens(root, root.dataset['site'] ?? location.host)
   const shown = picture()
+  if (root.dataset['cast'] !== undefined) return casts(shown, show)
   const page = { ...shown, show, keys: followKeys(shown.video) }
   let confirmed = false
   for (;;) {

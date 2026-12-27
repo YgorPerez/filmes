@@ -25,6 +25,8 @@ const ask = (body: object, keepalive = false) =>
     keepalive,
   })
 
+/** What the receiver calls the title, which it cannot ask. */
+type CastName = { title: string; code?: string }
 type Sent = { type: string; nonce?: string; [field: string]: unknown }
 
 /** The number a report has here is the receiver's own, which it takes back. */
@@ -44,6 +46,7 @@ function commandOf({ nonce = '', ...message }: Sent) {
 function castWire(
   context: CastContext,
   { household }: Viewer,
+  named: () => CastName | undefined,
   receive: Receive,
   ended: () => void,
 ) {
@@ -132,7 +135,7 @@ function castWire(
       return receive({ type: 'title', answer: 'declined' })
     }
     ;({ code } = (await answer.json()) as { code: string })
-    say({ ...title, type: 'title', code })
+    say({ ...title, type: 'title', code, named: named() })
   }
   function louder(change: unknown) {
     if (!session) return
@@ -198,11 +201,15 @@ function castWire(
 
 /** As `browserLink`, with the Chromecast of the page's Cast session as the only
  * TV there is. `connect` asks for one, from a tap (#4030 takes both). */
-export function castLink(viewer: Viewer, context: CastContext) {
+export function castLink(
+  viewer: Viewer,
+  context: CastContext,
+  named: () => CastName | undefined,
+) {
   const over = new Set<() => void>()
   let wire: ReturnType<typeof castWire>
   const link = browserLink(viewer, (receive) => {
-    wire = castWire(context, viewer, receive, () => {
+    wire = castWire(context, viewer, named, receive, () => {
       for (const hear of over) hear()
     })
     return wire
@@ -229,4 +236,12 @@ export const casting = (
   viewer: Viewer,
   around: Parameters<typeof handing>[1],
   context: CastContext,
-) => handing(viewer, around, castLink(viewer, context))
+) =>
+  handing(
+    viewer,
+    around,
+    castLink(viewer, context, () => {
+      const { details, episode } = around.now()
+      return details && { title: details.title, code: episode?.code }
+    }),
+  )

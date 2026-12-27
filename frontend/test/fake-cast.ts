@@ -2,6 +2,7 @@
 // one Chromecast, and what it hears from the receiver on it. Nothing here
 // reaches the network.
 import type { CastContext, CastSession } from '../src/ui/cast-sender'
+import type { CastReceiver } from '../src/ui/tv-page/cast'
 
 type Message = { type: string; [field: string]: unknown }
 
@@ -29,6 +30,8 @@ export function fakeCast() {
     /** All that was said to the receiver. */
     messages: [] as Message[],
     stopped: false,
+    /** What runs on it, when a test puts a receiver there (`fakeReceiver`). */
+    hears: undefined as ((message: object) => void) | undefined,
   }
   let session: CastSession | null = null
   let sessions = 0
@@ -52,6 +55,7 @@ export function fakeCast() {
       },
       sendMessage: (_, message) => {
         device.messages.push(message as Message)
+        device.hears?.(message)
         return Promise.resolve()
       },
       addMessageListener: (_, hear) => void channel.add(hear),
@@ -100,4 +104,31 @@ export function fakeCast() {
     resume: () => begin('SESSION_RESUMED'),
     last: (type: string) => device.messages.findLast((m) => m.type === type),
   }
+}
+
+/** The other end: the `CastReceiverContext` of the page on the Chromecast. */
+export function fakeReceiver(cast?: ReturnType<typeof fakeCast>) {
+  const events = new Map<string, () => void>()
+  const it = {
+    options: undefined as object | undefined,
+    stopped: false,
+    said: [] as Message[],
+    /** The site says this. */
+    hears: (message: object): void => void message,
+    event: (type: string) => events.get(type)?.(),
+  }
+  const context: CastReceiver = {
+    start: (options) => void (it.options = options),
+    stop: () => void (it.stopped = true),
+    addCustomMessageListener: (_, heard) => {
+      it.hears = (data) => heard({ data })
+      if (cast) cast.device.hears = it.hears
+    },
+    sendCustomMessage: (_, __, message) => {
+      it.said.push(message as Message)
+      cast?.says(message)
+    },
+    addEventListener: (type, heard) => void events.set(type, heard),
+  }
+  return { context, on: it }
 }
