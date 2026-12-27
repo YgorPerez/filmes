@@ -5560,6 +5560,43 @@ const castPlay =
       request,
     )
 
+/** What a TV remembers of the browser that asks, once it may control one of
+ * that Casa. */
+async function browserControl(request: Request) {
+  const { owner, origin } = await actingIdentity(request)
+  const id = owner && authFromEnvironment().browserRemote(request)
+  if (
+    !origin ||
+    request.headers.get('origin') !== origin ||
+    !id ||
+    request.method !== 'POST' ||
+    request.headers.has('authorization')
+  )
+    return response({}, 403)
+  const body: unknown = await request.json().catch(() => null)
+  if (
+    !object(body) ||
+    typeof body.household !== 'string' ||
+    owner.person !== body.person
+  )
+    return invalid()
+  // Someone else's profile controls the TVs of the Casa it was opened in,
+  // and not of another its Pessoa is in.
+  const session = await currentProfile(request)
+  if (
+    session.state !== 'active' ||
+    (session.borrowed && session.household !== body.household)
+  )
+    return response({}, 403)
+  const casa = await appEngine().run(
+    readHousehold({ household: body.household }),
+    { owner: owner.person },
+  )
+  return casa.exitCode === 0 && casa.output.members.includes(owner.person)
+    ? response({ id })
+    : response({}, 403)
+}
+
 export async function serveTv(request: Request, action: string) {
   if (isWebTv(request)) {
     const { APP_ORIGIN: site } = serverEnv()
@@ -5578,40 +5615,7 @@ export async function serveTv(request: Request, action: string) {
   if (action === 'transmissao') return serveCastSender(request, castCasas)
   if (action === 'administrar')
     return tvRequest(request, action, appEngine(), pairing, undefined)
-  if (action === 'controle') {
-    const { owner, origin } = await actingIdentity(request)
-    const id = owner && authFromEnvironment().browserRemote(request)
-    if (
-      !origin ||
-      request.headers.get('origin') !== origin ||
-      !id ||
-      request.method !== 'POST' ||
-      request.headers.has('authorization')
-    )
-      return response({}, 403)
-    const body: unknown = await request.json().catch(() => null)
-    if (
-      !object(body) ||
-      typeof body.household !== 'string' ||
-      owner.person !== body.person
-    )
-      return invalid()
-    // Someone else's profile controls the TVs of the Casa it was opened in,
-    // and not of another its Pessoa is in.
-    const session = await currentProfile(request)
-    if (
-      session.state !== 'active' ||
-      (session.borrowed && session.household !== body.household)
-    )
-      return response({}, 403)
-    const casa = await appEngine().run(
-      readHousehold({ household: body.household }),
-      { owner: owner.person },
-    )
-    return casa.exitCode === 0 && casa.output.members.includes(owner.person)
-      ? response({ id })
-      : response({}, 403)
-  }
+  if (action === 'controle') return browserControl(request)
   if (
     (action === 'aprovar' ||
       action === 'impressao' ||

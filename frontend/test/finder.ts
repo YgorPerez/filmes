@@ -195,27 +195,19 @@ export function tvPairingSetup(
     user: typeof tvOwner | null = tvOwner,
     from = tvOrigin,
     device?: string,
-  ) =>
-    device
-      ? tvAction(
-          {
-            headers: new Headers({ origin: from }),
-            data: { household: tvCasa, device },
-          },
-          user,
-          tvOrigin,
-          engine,
-        )
+  ) => {
+    const headers = new Headers({ origin: from })
+    const data = { household: tvCasa }
+    return device
+      ? tvAction({ headers, data: { ...data, device } }, user, tvOrigin, engine)
       : tvConfirmAction(
-          {
-            headers: new Headers({ origin: from }),
-            data: { code, household: tvCasa },
-          },
+          { headers, data: { ...data, code } },
           user,
           tvOrigin,
           engine,
           pairing,
         )
+  }
   return {
     engine,
     api,
