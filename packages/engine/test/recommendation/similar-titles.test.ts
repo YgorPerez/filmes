@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
-import { personVeto, similarTitles } from '../../src/index.ts'
+import { personVeto, recommend, similarTitles } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 
 // The Parecidos of a title's page (#2978): the Parecido's own films, in its
@@ -68,4 +68,72 @@ test('what she vetoed is not there, and it is for whoever did not', async () => 
 test('an id out of the Catálogo is unknown', async () => {
   const out = await useFixture().run(similarTitles({ film: 'tt0000000' }))
   expect(out).toMatchObject({ output: { error: { code: 'unknown_target' } } })
+})
+
+// The country counts beside the Parecença (#3824): it changes the order,
+// by how rare the country is, and brings no film in.
+
+/** Gives each film a country (`pais`, P495), by its Wikidata item. */
+const withCountries = (
+  database: string,
+  countries: Readonly<Record<string, string>>,
+) => {
+  const db = new DatabaseSync(database)
+  for (const [film, country] of Object.entries(countries)) {
+    db.prepare(
+      'INSERT OR IGNORE INTO entidades (id, rotulo) VALUES (?, ?)',
+    ).run(country, `País ${country}`)
+    db.prepare(
+      `INSERT INTO arestas (filme_id, predicado, entidade_id, fonte, data, fato_id)
+       VALUES (?, 'pais', ?, 'Wikidata', '2026-11-20', ?)`,
+    ).run(film, country, `${film}-${country}`)
+  }
+  db.close()
+}
+
+test('a rare country in common moves a film up', async () => {
+  const fixture = useFixture()
+  withCountries(fixture.database, {
+    [WRITING_LETTERS]: 'Q38240',
+    [SUNDAY_TABLE]: 'Q38240',
+  })
+  expect(
+    ids(await fixture.ok(similarTitles({ film: WRITING_LETTERS }))),
+  ).toEqual([SUNDAY_TABLE, INK_AND_PAPER, DRAFT])
+})
+
+test('a country in common brings no film in', async () => {
+  const fixture = useFixture()
+  // On the Road shares no genre with Writing Letters.
+  withCountries(fixture.database, {
+    [WRITING_LETTERS]: 'Q38240',
+    tt9006713: 'Q38240',
+  })
+  expect(
+    ids(await fixture.ok(similarTitles({ film: WRITING_LETTERS }))),
+  ).toEqual([INK_AND_PAPER, SUNDAY_TABLE, DRAFT])
+})
+
+test('the line of a Parecido names the rarest country in common', async () => {
+  const fixture = useFixture()
+  withCountries(fixture.database, {
+    [WRITING_LETTERS]: 'Q38240',
+    [SUNDAY_TABLE]: 'Q38240',
+  })
+  // The common one: three films of the fixture are from it already.
+  withCountries(fixture.database, {
+    [WRITING_LETTERS]: 'Q9055401',
+    [SUNDAY_TABLE]: 'Q9055401',
+    [INK_AND_PAPER]: 'Q9055401',
+  })
+  const out = await fixture.ok(
+    recommend({ attendees: ['dono'], similar: [WRITING_LETTERS] }),
+  )
+  const line = (film: string) =>
+    out.films
+      .find(({ id }) => id === film)
+      ?.filmLines.find(({ text }) => text.startsWith('parecido com'))?.text
+  expect(line(SUNDAY_TABLE)).toMatch(/; mesmo país: País Q38240$/)
+  expect(line(INK_AND_PAPER)).toMatch(/; mesmo país: Brasil$/)
+  expect(line(DRAFT)).not.toContain('país')
 })

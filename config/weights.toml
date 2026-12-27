@@ -39,7 +39,8 @@ floor = 0.25
 # daqui não entra no caminho; o texto de cada um fica em
 # packages/engine/src/recommendation/signals/index.ts.
 # Diretor, roteiro, gênero, fotografia, produtor e criador saíram no #3823, e
-# música, estúdio e país nunca entraram (#283): o `evaluate` não mostrou ganho.
+# música, estúdio e país nunca entraram (#283, e de novo no #3824): o `evaluate` não
+# mostrou ganho.
 series = 1.0
 cast = 0.5
 
@@ -312,6 +313,9 @@ movielens_tags = 20
 # referência mais parecida, como o bônus do Clima (#534): a Parecença também
 # ordena, não só filtra.
 order_weight = 0.3
+# Na ordem dos Parecidos, a Parecença ganha este peso vezes o país em comum (0 a 1,
+# pela raridade do país). Só reordena: não traz filme nenhum (#3824).
+country_weight = 0.4
 # Um Vetor do enredo pode bastar para o Parecido acima deste cosseno (#1414).
 plot_embedding_min_cosine = 0.75
 
