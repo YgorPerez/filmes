@@ -48,9 +48,11 @@ export const Avisos: StoryObj<typeof MyTastePage> = {
     },
   },
   play: async ({ canvas }) => {
-    const kinds = await canvas.findAllByRole<HTMLInputElement>('checkbox', {
+    const kinds = await canvas.findAllByRole('checkbox', {
       name: 'Filme da lista estreou nos cinemas ou saiu em digital',
     })
-    await expect(kinds.map(({ checked }) => checked)).toEqual([true, false])
+    await expect(
+      kinds.map((kind) => kind.getAttribute('aria-checked')),
+    ).toEqual(['true', 'false'])
   },
 }

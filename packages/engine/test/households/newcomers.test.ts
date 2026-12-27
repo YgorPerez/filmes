@@ -113,7 +113,7 @@ test('a browser that chose its kinds before this one takes it, until she turns i
   const kinds = async () =>
     (await f.ok(pushSubscriptions('vera'))).map((one) => one.kinds)
   chose({ kinds: ['reminder'] })
-  expect(await kinds()).toEqual([['reminder', 'newcomer']])
+  expect(await kinds()).toEqual([['reminder', 'newcomer', 'release']])
   // All off is all off.
   chose({ kinds: [] })
   expect(await kinds()).toEqual([[]])

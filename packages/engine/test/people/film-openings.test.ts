@@ -90,7 +90,7 @@ const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
     return { results: [NETFLIX] }
   }
   const tmdb: typeof globalThis.fetch = (input) => {
-    const { pathname } = new URL(String(input))
+    const { pathname } = new URL(new Request(input).url)
     if (/\/find\/|\/release_dates$/.test(pathname)) asked.push(pathname)
     return Promise.resolve(Response.json(answer(pathname), { status }))
   }
