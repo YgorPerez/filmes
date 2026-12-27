@@ -185,6 +185,7 @@ internal class RailFocus(
             slide.end()
             if (event.repeatCount == 0) pressed()
         }
+        if (pastTheRows(event.keyCode)) return true
         val focused = root.findFocus()?.tag as? String ?: return false
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused.startsWith("keyboard/edge/")) {
             keyboardKey = focused
@@ -200,6 +201,19 @@ internal class RailFocus(
             ?: posterKey?.let { root.findViewWithTag<View>(it) }
         if (back?.requestFocus() == true) return true
         return event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && intoThePage()
+    }
+
+    /** Up or Down from a card with no card there yet, as a held arrow gets to a row before React drew it (#4180).
+     * Android would go to the menu, which only Left opens: the focus waits on the card. */
+    private fun pastTheRows(key: Int): Boolean {
+        val direction = when (key) {
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            else -> return false
+        }
+        val card = root.findFocus()?.takeIf { (it.tag as? String)?.startsWith("poster/") == true } ?: return false
+        // The menu's focus guide has no tag, and passes the focus on to an item.
+        return generateSequence(card.focusSearch(direction)) { it.parent as? View }.any { it.tag == "menu" || it.inMenu() }
     }
 
     /** To what is nearest to the closed menu: Android looks from the open one's edge, past what it covers (#3552). */
