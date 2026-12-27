@@ -351,6 +351,7 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
         !watch ||
         watch.at !== previous.at ||
         watch.rating !== previous.rating ||
+        watch.ratedAt !== previous.ratedAt ||
         watch.ratingOnly !== previous.ratingOnly
       )
     }),
@@ -383,15 +384,22 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
     const echo =
       score?.awaiting?.[service] !== undefined &&
       score.observed[service] === (watch?.rating ?? null)
-    const saved =
-      line.beforeRatingService === service &&
-      previous?.rating !== watch?.rating &&
-      !echo
-        ? {
-            ...line,
-            beforeWatch: watch?.rating ?? null,
-          }
-        : line
+    let saved = line
+    if (!echo) {
+      // Once changed or removed, a score can never be the observation
+      // replaced by the mark again, even if the same number returns.
+      if (
+        line.replacedRating?.service === service &&
+        (previous?.rating !== watch?.rating ||
+          previous?.ratedAt !== watch?.ratedAt)
+      )
+        saved = without(saved, 'replacedRating')
+      if (
+        line.beforeRatingService === service &&
+        previous?.rating !== watch?.rating
+      )
+        saved = { ...saved, beforeWatch: watch?.rating ?? null }
+    }
     if (!previous) return [saved]
     // Older files kept only the watch source. Infer ownership only when
     // the source and the last imported value still agree.

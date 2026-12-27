@@ -707,19 +707,28 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         )
           before.delete(place)
       }
-      // A mark saved the account score it replaced. That observation
-      // predates the mark, even if the mark has no date. Only seed that
-      // account, leaving other sources and new scores to normal comparison.
+      const snapshots = new Map<ServiceId, Snapshot>()
+      for (const { service } of ready)
+        if (service.read)
+          snapshots.set(
+            service.id,
+            yield* snapshot(db, slug, service.id, mapped),
+          )
+      // A mark saved the account score it replaced. Seed that observation
+      // so removals still count. A new date on the same score in this read
+      // would otherwise look like a confirmation of the old value.
       const known = new Map<string, PriorScore>()
       for (const [service, entry] of prior)
         episodeFacts(entry, shownEpisode, (item) => {
           skipMirror(item)
           const place = key(item)
           const saved = overrides.get(place)
+          const latestScore = snapshots.get(service)?.get(place)
           if (
             !ledger.has(place) &&
             saved?.service === service &&
             saved.rating === item.value &&
+            (latestScore?.value !== item.value || latestScore.at === item.at) &&
             ownBefore.has(place)
           )
             known.set(place, saved)
@@ -743,13 +752,8 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       compare(ledger, 'finder', latest, yield* Clock.currentTimeMillis, {
         duringRead: true,
       })
-      for (const {
-        service: { id, read },
-      } of ready)
-        if (read)
-          compare(ledger, id, yield* snapshot(db, slug, id, mapped), now, {
-            covered: covered.get(id),
-          })
+      for (const [id, entries] of snapshots)
+        compare(ledger, id, entries, now, { covered: covered.get(id) })
       const updated = yield* applyLocal(db, current, ledger)
       yield* applyStates(slug, ledger)
       const after = yield* local(db, updated)

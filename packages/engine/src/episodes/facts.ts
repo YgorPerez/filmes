@@ -42,7 +42,7 @@ export interface WatchedEpisode {
   readonly ratingOnly?: boolean
   /** A connected service may supply the rating independently of the watch. */
   readonly ratingService?: ServiceId | 'finder' | undefined
-  /** Account score known at edit time. Unlike undo, later reads cannot replace it. */
+  /** Account score known at edit time, until the account changes it. */
   readonly replacedRating?: { service: ServiceId; rating: number } | undefined
   /** If this mark assigned a rating, the value to put back on undo. */
   readonly beforeWatch?: number | null

@@ -958,6 +958,63 @@ test.each([true, false])(
   },
 )
 
+test.each([
+  ['removed', false],
+  ['changed', true],
+  ['rerated', false],
+  ['combined', true],
+] as const)(
+  'first combined sync recognizes a new Trakt rating with the original value (%s)',
+  async (step, watched) => {
+    const { engine, trakt, current, sync, history } = useEpisodeReads('one')
+    try {
+      const later = '2026-11-22T15:00:00Z'
+      if (watched) trakt.does(person, { change: 'watched', title, at })
+      trakt.does(person, {
+        change: 'rated',
+        title,
+        rating: 7,
+        at: step === 'changed' ? later : at,
+      })
+      await current()
+      await ok(
+        engine.run(
+          markEpisodes({ person, show, episodes: [episode], rating: 5 }),
+        ),
+      )
+      if (step === 'removed' || step === 'changed') {
+        trakt.does(
+          person,
+          step === 'removed'
+            ? { change: 'unrated', title }
+            : { change: 'rated', title, rating: 9, at },
+        )
+      }
+      expect(await current()).toMatchObject({ rating: 5 })
+      trakt.does(person, {
+        change: 'rated',
+        title,
+        rating: 7,
+        at: later,
+      })
+      if (step !== 'combined') await current()
+      await sync()
+      await ok(engine.run(reloadData))
+      await sync()
+      expect(
+        (await history()).find((row) => row.episode === episode),
+      ).toMatchObject({ rating: 7 })
+      expect(
+        trakt.written
+          .flatMap((batch) => batch.changes)
+          .filter((change) => change.change === 'rated'),
+      ).toEqual([])
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
 test('a recreated Trakt score remains underneath a Finder mark across reload', async ({
   onTestFinished,
 }) => {
