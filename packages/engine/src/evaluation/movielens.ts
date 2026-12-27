@@ -266,7 +266,7 @@ export const measuredPeople = (
 // neighbourhood and of the MovieLens tags, and measured like the Pessoas.
 
 export const SEED = 27
-export const SAMPLE_SIZE = 1000
+export const SAMPLE_SIZE = Number(process.env['LAB_USERS'] ?? 1000)
 /** The MovieLens dump's name in the versions manifest. */
 const MOVIELENS_DUMP = 'ml-32m.zip'
 

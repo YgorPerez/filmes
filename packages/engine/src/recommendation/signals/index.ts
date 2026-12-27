@@ -1024,6 +1024,15 @@ const WORDING: Readonly<
 > = {
   cast: { seed: 'também com {}', node: 'com {} no elenco' },
   series: { seed: 'também da série {}', node: 'da série {}' },
+  studio: { seed: 'também de {}', node: 'feito por {}' },
+  country: { seed: 'também de {}', node: 'de {}' },
+  music: { seed: 'também com música de {}', node: 'música de {}' },
+  editing: { seed: 'também montado por {}', node: 'montagem de {}' },
+  production_design: {
+    seed: 'também com direção de arte de {}',
+    node: 'direção de arte de {}',
+  },
+  costume_design: { seed: 'também com figurino de {}', node: 'figurino de {}' },
 }
 
 const isLink = (name: string): name is ContentLink => name in WORDING
@@ -1530,6 +1539,37 @@ export const contentByPart = (round: Round, person: string) =>
       nodes: out,
       seeds: [...seeds.values()],
     }))
+  })
+
+/** The Evidence of one link the engine does not have (#3824), at weight 1, by film. */
+export const newLinkEvidence = (
+  round: Round,
+  person: string,
+  link: ContentLink,
+) =>
+  Effect.gen(function* () {
+    const into = emptyOutput()
+    yield* linkEvidence(
+      {
+        round,
+        person,
+        readSeed: seedReader(round, scaleOf(round, person)),
+        link,
+        weight: 1,
+        wording: WORDING[link],
+      },
+      candidateTurns(round),
+      into,
+    )
+    const byFilm = new Map<string, { nodes: Evidence[]; seeds: Evidence[] }>()
+    const of = (film: string) => {
+      const found = byFilm.get(film) ?? { nodes: [], seeds: [] }
+      byFilm.set(film, found)
+      return found
+    }
+    for (const e of into.out) of(e.filmId).nodes.push(e)
+    for (const e of into.seeds.values()) of(e.filmId).seeds.push(e)
+    return byFilm
   })
 
 /** One film's seed Evidence from several parts, each Nota once, by its

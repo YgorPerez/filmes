@@ -175,6 +175,12 @@ export const DB_LINKS: Readonly<Record<Link, string>> = {
   cinematography: 'fotografia',
   producer: 'produtor',
   creator: 'criador',
+  studio: 'estúdio',
+  country: 'país',
+  music: 'música',
+  editing: 'montagem',
+  production_design: 'direção de arte',
+  costume_design: 'figurino',
 }
 
 /** A Declarado's or a Relato's reaction, as the database keeps it. */

@@ -28,6 +28,12 @@ export type Link =
   | 'cinematography'
   | 'producer'
   | 'creator'
+  | 'studio'
+  | 'country'
+  | 'music'
+  | 'editing'
+  | 'production_design'
+  | 'costume_design'
 
 /** The level of an old Ajuste [adjustment], read only to fold it into
  * the elo weight of Como o app escolhe (#1300). */
@@ -260,13 +266,28 @@ export const castStrength = (
 ): Strength => (principal === false ? 'weak' : strength)
 
 /** The links the taste path reads; the others left with no measured gain (#3823). */
-export type ContentLink = Extract<Link, 'series' | 'cast'>
+export type ContentLink = Extract<Link, 'series' | 'cast' | NewLink>
+
+/** The links #3824 tests, not in `[path.weight]`. */
+export type NewLink =
+  | 'studio'
+  | 'country'
+  | 'music'
+  | 'editing'
+  | 'production_design'
+  | 'costume_design'
 
 /** The strongest each content link can be (the Dono's decision of
  * 2026-11-22): the same series says more than the same actor. */
 export const LINK_CEILING: Readonly<Record<string, Strength>> = {
   series: 'strong',
   cast: 'moderate',
+  studio: 'moderate',
+  country: 'moderate',
+  music: 'moderate',
+  editing: 'moderate',
+  production_design: 'moderate',
+  costume_design: 'moderate',
 }
 
 /** The weaker of the given strength (the seed's or the node's) and the

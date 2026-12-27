@@ -1364,6 +1364,7 @@ export {
   type AdminJob,
   type AdminJobs,
 } from './evaluation/admin-jobs.ts'
+export * from './evaluation/new-signals.ts'
 export * from './evaluation/replay-sessions.ts'
 export {
   dumpYaml as dumpReportYaml,

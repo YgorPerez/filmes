@@ -9,6 +9,7 @@ import {
 } from '../compat/text.ts'
 import {
   contribution,
+  type ContentLink,
   evidenceToJson,
   withoutFact,
   type Evidence,
@@ -129,6 +130,7 @@ import {
   contentByPart,
   SIGNAL_NAMES,
   SIGNALS,
+  newLinkEvidence,
   strongestSeeds,
 } from './signals/index.ts'
 import { predictRatings } from './similarity.ts'
@@ -1780,6 +1782,85 @@ export const signalOrders = (
         },
       }
     }).pipe(Effect.provideService(Environment, { ...env, weights }))
+  })
+
+/** Links to add to the engine, each with its weight (#3824). */
+export type AddedLinks = ReadonlyArray<readonly [ContentLink, number]>
+
+/** The order of every Candidate today, and with each of `variants` added; `visit` gets them one at a time. */
+export const addedOrders = <R>(
+  db: Connection,
+  options: RankOptions,
+  variants: ReadonlyArray<AddedLinks>,
+  visit: (
+    variant: number,
+    order: ReadonlyArray<MeasuredFilm>,
+    spoken: ReadonlySet<string>,
+  ) => Effect.Effect<void, never, R>,
+) =>
+  Effect.gen(function* () {
+    const { round, ...rest } = yield* prepare(db, options)
+    const r: Ranking = { round, ...rest }
+    const person = options.attendees[0]!
+    const parts = yield* linesBySignal(round)
+    const moods = yield* moodSupport(round)
+    const measured = filmMeasurer(r, parts, moods)
+    const whole = [...round.candidates.keys()]
+      .map((id) => measured(id))
+      .sort(byKey)
+    yield* visit(-1, whole, new Set())
+    const lines = new Map<
+      ContentLink,
+      Effect.Success<ReturnType<typeof newLinkEvidence>>
+    >()
+    for (const [at, variant] of variants.entries()) {
+      for (const [link] of variant)
+        if (!lines.has(link))
+          lines.set(link, yield* newLinkEvidence(round, person, link))
+      const spoken = new Set(
+        variant.flatMap(([link]) => [...lines.get(link)!.keys()]),
+      )
+      const added = new Map(parts)
+      const scaled = (e: Evidence, weight: number) => ({
+        ...e,
+        base: e.base * weight,
+      })
+      const again: MeasuredFilm[] = []
+      for (const id of spoken) {
+        if (!round.candidates.has(id)) continue
+        added.set(id, [
+          ...(parts.get(id) ?? []),
+          ...variant.flatMap(([link, weight]) => {
+            const of = lines.get(link)!.get(id)
+            return of
+              ? [
+                  {
+                    signal: link,
+                    person: [],
+                    nodes: of.nodes.map((e) => scaled(e, weight)),
+                    seeds: of.seeds.map((e) => scaled(e, weight)),
+                    film: [],
+                  },
+                ]
+              : []
+          }),
+        ])
+        const film = filmMeasurer(r, added, moods)(id)
+        added.delete(id)
+        again.push(film)
+      }
+      yield* visit(
+        at,
+        merged(
+          whole.filter((film) => !spoken.has(film.id)),
+          again.sort(byKey),
+        ),
+        spoken,
+      )
+      for (const link of lines.keys())
+        if (!variants.slice(at + 1).some((v) => v.some(([l]) => l === link)))
+          lines.delete(link)
+    }
   })
 
 const rankWith = (

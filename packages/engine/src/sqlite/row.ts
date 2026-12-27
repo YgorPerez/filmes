@@ -54,6 +54,12 @@ export const LINK_PREDICATE: Readonly<Record<Link, string>> = {
   producer: 'produtor',
   // A Série de TV's creator, Wikidata's P170 (#509).
   creator: 'criador',
+  studio: 'estudio',
+  country: 'pais',
+  music: 'musica',
+  editing: 'montador',
+  production_design: 'diretor_de_arte',
+  costume_design: 'figurinista',
 }
 
 /** A tag group key, as `vetos.alvo` stores it, and its `tag_vetoes.toml`

@@ -588,7 +588,7 @@ const CUT_TABLES = [
 ] as const
 
 /** `preparar`: the TEMP tables and views. */
-const prepareOffline = (
+export const prepareOffline = (
   db: Connection,
   people: ReadonlyArray<MeasuredPerson>,
   sample: ReadonlyArray<MeasuredPerson>,
@@ -789,7 +789,7 @@ const measuresOf = (
 
 /** `ranking` of one Pessoa on the day of her cut, with these weights; its
  * warnings are not the evaluation's (Python's were a list of its own). */
-const onTheCut = <A, E, R>(
+export const onTheCut = <A, E, R>(
   person: MeasuredPerson,
   weights: Weights,
   ranking: (attendees: RankOptions['attendees']) => Effect.Effect<A, E, R>,
