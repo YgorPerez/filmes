@@ -5,7 +5,7 @@ import { type FilmNotice } from '#/content/film-search'
 import { CARD_MENU } from '@filmes/finder/card-menu-words'
 import { listed, shortDate } from './dates'
 import { FILM_REFUSALS } from './film-refusals'
-import type { FilmPageViewer } from '@filmes/engine'
+import type { FilmPageViewer, ShowState } from '@filmes/engine'
 import { onOwnList } from './film-marks'
 import { ownSourceText } from './account-labels'
 
@@ -65,6 +65,11 @@ export const FILM_ACTIONS = {
     vez: 'Salvo no seu Diário.',
     'na-lista': 'Na sua lista para ver.',
     'fora-da-lista': 'Fora da sua lista para ver.',
+    pausada:
+      'Pausada: saiu de Continuar assistindo até você ver outro episódio.',
+    largada:
+      'Anotado: saiu de Continuar assistindo e das suas recomendações até você ver outro episódio.',
+    retomada: 'Desfeito: a série volta a valer como antes.',
     igual: 'Isso já estava salvo.',
     'nao-vi': 'Não vi: o Já visto, a nota e o que você registrou saíram.',
     desfeito: 'Desfeito: voltou tudo como estava.',
@@ -104,6 +109,10 @@ export const FILM_PAGE = {
    * card. */
   backToVote: 'Voltar à votação',
   seen: (date: string) => `Você já viu · ${date}`,
+  showState: {
+    paused: (date: string) => `Você pausou esta série · ${date}`,
+    left: (date: string) => `Você largou esta série · ${date}`,
+  } satisfies Record<ShowState, (date: string) => string>,
   watchlist: (source: string) => `Na sua lista para ver · ${source}`,
   veto: (text: string, target: string) => `Seu Veto: “${text}” (${target})`,
   statement: (text: string) => `Você disse: “${text}”`,
@@ -146,7 +155,11 @@ export function viewerFacts(viewer: FilmPageViewer): string[] {
     : viewer.seen
       ? [FILM_PAGE.seen(shortDate(viewer.seen.date))]
       : []
+  const { showState } = viewer
   return [
+    ...(showState
+      ? [FILM_PAGE.showState[showState.state](shortDate(showState.date))]
+      : []),
     ...seen,
     // On her own Lista, Minha lista pressed says it.
     ...(viewer.watchlist && !onOwnList(viewer)

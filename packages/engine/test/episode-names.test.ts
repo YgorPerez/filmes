@@ -17,6 +17,7 @@ import {
   nameWatchedShows,
   progress,
   seasonPreviews,
+  setShowState,
   showEpisodes,
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
@@ -194,4 +195,19 @@ test('the page, player, progress and Continue watching agree on the unseen episo
   expect(
     shelf.unfinished.find((item) => item.id === SHOW)?.episode,
   ).toMatchObject(hidden)
+
+  for (const state of ['paused', 'left'] as const) {
+    await f.ok(setShowState({ person, show: SHOW, state }))
+    expect((await f.ok(progress({ person }))).shows).not.toContainEqual(
+      expect.objectContaining({ show: SHOW }),
+    )
+    expect((await page()).viewer?.progress?.next).toMatchObject(hidden)
+    await f.ok(setShowState({ person, show: SHOW, state: null }))
+    expect((await f.ok(progress({ person }))).shows).toContainEqual(
+      expect.objectContaining({
+        show: SHOW,
+        next: expect.objectContaining(hidden),
+      }),
+    )
+  }
 })

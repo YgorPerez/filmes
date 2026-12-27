@@ -13,9 +13,8 @@ import {
 import {
   type WatchedEpisode,
   episodeLines,
-  syncEpisodes,
   readHistory,
-  writeHistory,
+  saveHistory,
 } from './facts.ts'
 import { pyReprStr } from '../compat/text.ts'
 import {
@@ -28,6 +27,7 @@ import {
   type PersonWriteError,
   type WrittenBy,
 } from '../people/actions.ts'
+import { readShowStates } from './show-states.ts'
 import { onlineRating, finderSource } from '../people/Person.ts'
 import {
   readPersonBySlug,
@@ -251,16 +251,30 @@ const progressIn = Effect.fnUntraced(function* (
   return { shows, finished }
 })
 
-/** Her shows in progress, each with the next episode. */
+/** Her shows in progress, each with the next episode. One she paused or left is not (#4190). */
 export const progress = (input: {
   readonly person: string
 }): Effect.Effect<ProgressResult, EngineError | SqliteError, PersonServices> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
-    const read = yield* (yield* Sqlite).read((db) =>
-      progressIn(db, person.slug, person.audioProfile?.hideSpoilers),
+    const stopped = yield* readShowStates(person.slug)
+    return yield* (yield* Sqlite).read((db) =>
+      Effect.gen(function* () {
+        const { same } = db.releases()
+        const { shows, finished } = yield* progressIn(
+          db,
+          person.slug,
+          person.audioProfile?.hideSpoilers,
+        )
+        return {
+          person: person.slug,
+          shows: shows.filter(
+            ({ show }) => !stopped.some((mark) => same(mark.show, show)),
+          ),
+          finished,
+        }
+      }),
     )
-    return { person: person.slug, ...read }
   })
 
 const editableEpisode = (source: string) =>
@@ -441,7 +455,10 @@ export interface MarkEpisodesResult {
   readonly progress: ShowProgress | null
 }
 
-const showTitle = Effect.fnUntraced(function* (db: Connection, show: string) {
+export const showTitle = Effect.fnUntraced(function* (
+  db: Connection,
+  show: string,
+) {
   const row = yield* db.get(
     `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
     show,
@@ -624,8 +641,7 @@ const writeMarking = (input: MarkEpisodesInput) =>
         yield* savePerson(yield* onlineRating(person, rated.episode))
       if (!prior) {
         if (receipt) yield* receipt.record(marked)
-        yield* writeHistory(person.slug, lines)
-        yield* syncEpisodes(db, person.slug)
+        yield* saveHistory(db, person.slug, lines)
       }
       const { shows } = yield* progressIn(
         db,
@@ -745,11 +761,11 @@ const unmarkIn = (
       ]
       if (removed.length > 0) {
         if (revokeAdditions(book.entries, gone)) yield* book.save()
-        yield* writeHistory(
+        yield* saveHistory(
+          db,
           person.slug,
           history.filter((h) => !gone.has(h.episode)),
         )
-        yield* syncEpisodes(db, person.slug)
       }
       return { person: person.slug, removed }
     }),

@@ -184,6 +184,10 @@ export const MY_DATA_RESTORE = {
     programs: count('Programa', 'Programas'),
     episodes: count('episódio visto', 'episódios vistos'),
     favorites: count('Favorito', 'Favoritos'),
+    showStates: count(
+      'série pausada ou largada',
+      'séries pausadas ou largadas',
+    ),
   },
   confirm: 'Restaurar',
   restoring: 'Restaurando…',

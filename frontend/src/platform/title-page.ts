@@ -419,6 +419,8 @@ function youOf(
       }),
     })),
     actions: actionsOf(viewer),
+    // No place in a film.
+    ...(viewer.progress && { showState: viewer.showState?.state ?? null }),
     ...present({
       seenElsewhere: seenElsewhereText(viewer.seenElsewhere),
       predicted: predicted && {
