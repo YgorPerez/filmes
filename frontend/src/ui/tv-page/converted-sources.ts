@@ -1,3 +1,4 @@
+import { languageBase } from '@filmes/finder/language-lists'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
@@ -132,12 +133,15 @@ class TitleSources implements Sources {
     if (!file) return undefined
     if (!file.detail.unplayable) {
       const said = file.unsure ? 'convert' : this.#judge(file, file.detail)
-      if (said === 'plays') return file
+      // The browser always starts the first track, even on a playable MP4.
+      const choose =
+        language && languageBase(file.audio ?? '') !== languageBase(language)
+      if (said === 'plays' && !choose) return file
       if (file.converts.download && !file.converts.never) {
         const converted = await this.#converted.of(file, language)
         if (converted) return converted
       }
-      if (said === 'ask') return file
+      if (said !== 'convert') return file
     }
     this.#trouble('source', { reason: 'source_unsupported' })
     return undefined

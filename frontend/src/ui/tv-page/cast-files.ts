@@ -1,6 +1,11 @@
-import { languageBase, namesLanguage } from '@filmes/finder/language-lists'
 import { sourceSummary, type SourceDetail } from '@filmes/finder/source-details'
-import type { Found, Sources } from './sources'
+import {
+  acceptsAudio,
+  type AudioLists,
+  languageBase,
+  namesLanguage,
+} from '@filmes/finder/language-lists'
+import { type Found, voiceName } from './sources'
 
 // What an old Chromecast plays (#4029): H.264 up to High 4.1 at 1080p, with AAC
 // in stereo, in an MP4. Google's `canPlayType` says more than the device does,
@@ -52,38 +57,6 @@ export function castSources(file: Found, cap: number, height?: number) {
   }
 }
 
-/** Prefer a known match. Check the resolved track before replacing the picture. */
-export async function castQuality(
-  choices: SourceDetail[],
-  pick: NonNullable<Sources['pick']>,
-  language: string | undefined,
-  incompatible: (reason: 'source_changed' | 'source_unsupported') => void,
-) {
-  const wanted =
-    language && namesLanguage(language) ? languageBase(language) : undefined
-  const matches = (code: string) => languageBase(code) === wanted
-  const candidates = choices.filter(
-    ({ audio }) =>
-      !wanted || !audio?.some(namesLanguage) || audio.some(matches),
-  )
-  if (!candidates.length) incompatible('source_unsupported')
-  const rank = ({ audio }: SourceDetail) =>
-    Number(!!wanted && !audio?.some(matches))
-  for (const detail of candidates.sort((a, b) => rank(a) - rank(b))) {
-    const file = await pick(detail, language)
-    if (!file) continue
-    if (file.detail.resolution !== detail.resolution) {
-      incompatible('source_changed')
-      continue
-    }
-    const direct = file.detail.assumedAudio ? undefined : file.audio
-    const heard = file.film?.voices.language() ?? direct
-    if (!wanted || (heard && matches(heard))) return file
-    incompatible('source_unsupported')
-  }
-  return undefined
-}
-
 /** Ten bits a colour, and more frames than level 4.1 has at 1080p. */
 const PICTURE =
   /\b(?:10[ .-]?bits?|hi10p?)\b|\b(?:4[89]|50|59|60|120)[ .]?fps\b/i
@@ -107,4 +80,77 @@ export function castPlays(
   if (outside) return 'convert'
   const says = codec && resolution && /\baac/i.test(release)
   return says ? 'plays' : 'ask'
+}
+
+type Voice = {
+  name: string
+  selected: boolean
+  track?: number
+  other?: { detail: SourceDetail; language: string }
+}
+
+function alternatives(file: Found, detail: SourceDetail) {
+  const { audio, assumedAudio, ambiguousAudio } = detail
+  if (!audio || assumedAudio || detail.next === file.detail.next) return []
+  if (
+    (audio.length > 1 || ambiguousAudio) &&
+    (file.converts.never || !file.converts.download)
+  )
+    return []
+  return audio
+}
+
+/** The receiver keeps the file and language behind each numbered row. */
+export function castVoices(
+  file: Found,
+  choices: SourceDetail[],
+  profile: AudioLists,
+) {
+  const accepts = (tag: string) =>
+    acceptsAudio(profile, [tag], file.converts.original)
+  const tracks = file.film?.voices
+  const rows: Voice[] = []
+  tracks?.names.forEach((name, track) => {
+    const language = tracks.languages?.[track]
+    const selected = tracks.on() === track
+    if (selected || !namesLanguage(language) || accepts(language!))
+      rows.push({ name, selected, track })
+  })
+
+  // Keep direct voices in source order, even after switching files.
+  const direct =
+    !tracks && !file.detail.assumedAudio ? languageBase(file.audio ?? '') : ''
+  const seen = new Set(tracks?.languages)
+  if (namesLanguage(direct)) {
+    seen.add(direct)
+    rows.push({ name: voiceName(direct), selected: true })
+  }
+  for (const detail of choices) {
+    for (const tag of alternatives(file, detail)) {
+      const language = languageBase(tag)
+      if (!namesLanguage(language) || seen.has(language) || !accepts(language))
+        continue
+      seen.add(language)
+      rows.push({
+        name: voiceName(language),
+        selected: false,
+        other: { detail, language },
+      })
+    }
+  }
+  if (!tracks) {
+    const rank = (row: Voice) => row.other?.detail.next ?? file.detail.next ?? 0
+    rows.sort((a, b) => rank(a) - rank(b))
+  }
+  const selected = rows.findIndex((row) => row.selected)
+  return {
+    rows,
+    report: rows.length
+      ? {
+          audio: rows.map((_, index) => index + 1),
+          audioNames: rows.map((row) => row.name),
+          selectedAudio: selected < 0 ? undefined : selected + 1,
+        }
+      : {},
+  }
 }
