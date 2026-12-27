@@ -13,7 +13,7 @@ import {
   MAX_UPLOAD_BYTES,
 } from '#/content/import-form'
 import { reply, unavailable } from './app-reply'
-import { finderFile } from './imports'
+import { finderFile, animeList } from './imports'
 
 function exportBytes(value: unknown) {
   const bytes = decodeExport(value)
@@ -174,6 +174,23 @@ function uploadedFile(body: RequestBody) {
 async function handleFile(engine: Engine, owner: Owner, body: RequestBody) {
   const file = uploadedFile(body)
   if (!file) return invalid()
+  const head = file.content.subarray(0, 256)
+  if (
+    (head[0] === 31 && head[1] === 139) ||
+    head.toString('utf8').trimStart().startsWith('<') ||
+    /\.xml(?:\.gz)?$/i.test(file.original)
+  ) {
+    const result = await animeList(
+      engine,
+      owner.person,
+      { name: owner.name, email: owner.email },
+      file.content,
+      body.action === 'preview',
+    )
+    return 'error' in result
+      ? reply({ error: result.error }, 400)
+      : reply(result)
+  }
   const source = exportSource(file.content) ?? 'csv'
   let action
   if (source === 'csv') {

@@ -58,10 +58,13 @@ function DataWeKeep() {
         declara gostar ou não, as Listas e as Sessões de que você participa.
         Quando você importa de outro serviço (Letterboxd, Trakt, IMDb, Netflix,
         TV Time, Simkl ou uma planilha), guardamos o arquivo enviado como ele
-        chegou, para refazer a importação, e o que ele trouxe. Se você conectar
-        a sua conta do Simkl, guardamos a lista que ele nos dá: o que você viu e
-        quando, as notas, os estados e a lista para ver, com o nome e os números
-        de cada título. Título adulto não entra, nem o nome.
+        chegou, para refazer a importação, e o que ele trouxe. Do MyAnimeList e
+        do Kitsu, guardamos só os códigos dos animes e o que você marcou
+        (episódios, notas, datas, estado e reprises). O arquivo, os comentários,
+        os mangás e os títulos identificados como adultos são descartados. Se
+        você conectar a sua conta do Simkl, guardamos a lista que ele nos dá: o
+        que você viu e quando, as notas, os estados e a lista para ver, com o
+        nome e os números de cada título. Título adulto não entra, nem o nome.
       </p>
       <p>
         <strong>O que você publica.</strong> O Perfil, as Resenhas, os

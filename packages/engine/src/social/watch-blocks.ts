@@ -32,6 +32,8 @@ const SOURCES: Readonly<Record<string, HistorySourceKind>> = {
   [TRAKT_API_KIND]: 'trakt',
   imdb: 'imdb',
   simkl: 'simkl',
+  myanimelist: 'myanimelist',
+  kitsu: 'kitsu',
   tvtime: 'tvtime',
   csv: 'csv',
   netflix: 'netflix',

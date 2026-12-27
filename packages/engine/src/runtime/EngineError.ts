@@ -87,6 +87,11 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * not her own, a Lista too long, a Seguir, a Curtida, a Comentário público
  * and Moderação have them. */
 const ERROR_REASONS = [
+  'anime_xml',
+  'anime_gzip',
+  'anime_large',
+  'anime_entities',
+  'anime_empty',
   'profile_locked',
   // It takes her own sign-in, and someone else opened her profile (#3676,
   // `invalid_usage`).

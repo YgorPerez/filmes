@@ -32,3 +32,34 @@ test('TV cannot resolve an import shared with a locked profile (#2372)', async (
     expect(await result.json()).toMatchObject({ queue: [{ id }] })
   }
 })
+
+test('a paired profile previews only counts for a Kitsu list, then confirms', async () => {
+  const { api, partial } = await protectedPair(useFixture())
+  const item = {
+    person: 'bruno',
+    original: 'kitsu-private-anime.xml',
+    content: Buffer.from(
+      '<myanimelist><myinfo><user_export_type>2</user_export_type></myinfo><manga><manga_title>private</manga_title></manga></myanimelist>',
+    ).toString('base64'),
+  }
+  for (const action of ['preview', 'apply']) {
+    const response = await api('importar', partial, { ...item, action })
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result).toMatchObject({
+      source: 'kitsu',
+      matched: 0,
+      manga: 1,
+      adult: 0,
+      outside: 0,
+    })
+    expect(JSON.stringify(result)).not.toContain('private')
+  }
+  const broken = await api('importar', partial, {
+    ...item,
+    action: 'preview',
+    content: Buffer.from('<myanimelist>').toString('base64'),
+  })
+  expect(broken.status).toBe(400)
+  expect(await broken.json()).toEqual({ error: 'anime_xml' })
+})

@@ -158,6 +158,7 @@ const WAYS = {
     'readReactions',
     // content/import-actions.ts
     'queueActionMutation',
+    'animeListMutation',
     'importActionMutation',
     // content/lists.ts
     'readMyLists',

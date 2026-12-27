@@ -134,7 +134,7 @@ import { StarScale } from './ds/star-scale'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
 import { FilmCover, FilmTitle } from './ds/film-cover'
-import { importActionSubmit } from '#/content/import-actions'
+import { importActionSubmit, animeListMutation } from '#/content/import-actions'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
 import { useBack } from './came-from'
@@ -3943,7 +3943,105 @@ function OtherSites({
           </>
         )}
       </ImportForm>
+      <AnimeList key={slug} slug={slug} />
     </Section>
+  )
+}
+
+function AnimeList({ slug }: { slug: string }) {
+  const router = useRouter()
+  const [file, pick] = useState<File | null>(null)
+  const [result, show] =
+    useState<Awaited<ReturnType<typeof animeListMutation>>>()
+  const [busy, wait] = useState(false)
+  const [done, finish] = useState(false)
+  const [failed, fail] = useState(false)
+  const preview = result && !('error' in result) ? result : null
+  async function send() {
+    if (!file || busy) return
+    const data = new FormData()
+    data.set('_person', slug)
+    data.set('_search', '')
+    data.set('arquivo', file, 'lista.xml')
+    if (preview) data.set('confirmar', 'sim')
+    wait(true)
+    fail(false)
+    try {
+      const answer = await animeListMutation({ data })
+      show(answer)
+      if (preview && !('error' in answer)) {
+        finish(true)
+        void router.invalidate()
+      }
+    } catch {
+      // No server answer. Never include the selected file in a diagnostic.
+      fail(true)
+    }
+    wait(false)
+  }
+  return (
+    <div className="flex flex-col gap-3.5">
+      <h3 className="text-title-s">MyAnimeList e Kitsu</h3>
+      <p>
+        Exporte a lista de animes em XML ou XML.gz. O Kitsu só exporta títulos
+        com código do MyAnimeList. Suas Notas do Finder ficam como estão.
+      </p>
+      <fieldset className="min-w-0" disabled={busy}>
+        <FilePicker
+          name="anime"
+          label="Lista de anime"
+          pickedLabel="Lista selecionada"
+          accept=".xml,.gz"
+          extensions={['.xml', '.gz']}
+          wrongType="Escolha o XML ou XML.gz da lista."
+          copy={COPY.picker}
+          onPick={(next) => {
+            pick(next)
+            show(undefined)
+            finish(false)
+            fail(false)
+          }}
+        />
+      </fieldset>
+      {failed ? (
+        <Alert>
+          O servidor não respondeu. Confira seu histórico antes de tentar de
+          novo.
+        </Alert>
+      ) : result && 'error' in result ? (
+        <Alert>{result.message}</Alert>
+      ) : null}
+      {preview && (
+        <div role="status">
+          <p className="text-title-s">
+            {done ? 'Lista importada' : 'Prévia · Nada foi salvo'}
+          </p>
+          <p>
+            Títulos identificados: {preview.matched} · Novos episódios:{' '}
+            {preview.episodes} · Reprises: {preview.rewatches} · Revendo:{' '}
+            {preview.rewatching}
+          </p>
+          <p>
+            Sem correspondência total ou parcial: {preview.outside} · Mangás
+            ignorados: {preview.manga} · Títulos adultos ignorados:{' '}
+            {preview.adult}
+          </p>
+        </div>
+      )}
+      {!done && (
+        <Button
+          variant="secondary"
+          disabled={!file || busy}
+          onClick={() => void send()}
+        >
+          {busy
+            ? 'Aguarde…'
+            : preview
+              ? 'Confirmar importação'
+              : 'Ver prévia da lista'}
+        </Button>
+      )}
+    </div>
   )
 }
 

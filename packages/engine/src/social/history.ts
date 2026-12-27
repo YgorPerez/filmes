@@ -72,6 +72,8 @@ export type HistorySourceKind =
   | 'trakt'
   | 'imdb'
   | 'simkl'
+  | 'myanimelist'
+  | 'kitsu'
   | 'tvtime'
   | 'csv'
   | 'netflix'
@@ -186,6 +188,8 @@ const IMPORTS: Readonly<Record<string, HistorySourceKind>> = {
   trakt: 'trakt',
   imdb: 'imdb',
   simkl: 'simkl',
+  myanimelist: 'myanimelist',
+  kitsu: 'kitsu',
   tvtime: 'tvtime',
   csv: 'csv',
   netflix: 'netflix',
@@ -206,6 +210,8 @@ const RANK: Readonly<Record<HistorySourceKind, number>> = {
   trakt: 3,
   imdb: 3,
   simkl: 3,
+  myanimelist: 3,
+  kitsu: 3,
   tvtime: 3,
   csv: 3,
   netflix: 3,

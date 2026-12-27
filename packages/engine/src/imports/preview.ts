@@ -9,7 +9,7 @@ export function previewImport<A, E, R>(operation: Effect.Effect<A, E, R>) {
   return Effect.gen(function* () {
     const store = yield* DataStore
     const sqlite = yield* Sqlite
-    const files = new Map<string, string | Uint8Array>()
+    const files = new Map<string, string | Uint8Array | null>()
     const preview: DataStoreShape = {
       ...store,
       markdown: undefined,
@@ -18,9 +18,11 @@ export function previewImport<A, E, R>(operation: Effect.Effect<A, E, R>) {
         return value === undefined
           ? store.read(path)
           : Effect.succeed(
-              typeof value === 'string'
-                ? value
-                : new TextDecoder().decode(value),
+              value === null
+                ? null
+                : typeof value === 'string'
+                  ? value
+                  : new TextDecoder().decode(value),
             )
       },
       readBytes: (path) => {
@@ -28,16 +30,21 @@ export function previewImport<A, E, R>(operation: Effect.Effect<A, E, R>) {
         return value === undefined
           ? store.readBytes(path)
           : Effect.succeed(
-              typeof value === 'string'
-                ? new TextEncoder().encode(value)
-                : value,
+              value === null
+                ? null
+                : typeof value === 'string'
+                  ? new TextEncoder().encode(value)
+                  : value,
             )
       },
       write: (path, value) =>
         Effect.sync(() => {
           files.set(path, value)
         }),
-      remove: () => Effect.die('Unexpected import deletion'),
+      remove: (path) =>
+        Effect.sync(() => {
+          files.set(path, null)
+        }),
       // What the import would add is rolled back with its rows.
       addToCatalog: () => Effect.void,
       keepEpisodes: () => Effect.die('Unexpected catalog change'),

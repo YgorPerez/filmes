@@ -9,6 +9,8 @@ const SOURCES: Readonly<Record<string, string>> = {
   trakt: 'Trakt',
   imdb: 'IMDb',
   simkl: 'Simkl',
+  myanimelist: 'MyAnimeList',
+  kitsu: 'Kitsu',
   tvtime: 'TV Time',
   csv: 'CSV',
   netflix: 'Netflix',

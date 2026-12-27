@@ -1812,6 +1812,11 @@ const backTo =
 
 /** The create form's reason for each of the engine's (`createPerson`). */
 const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
+  anime_xml: 'indisponivel',
+  anime_gzip: 'indisponivel',
+  anime_large: 'indisponivel',
+  anime_empty: 'indisponivel',
+  anime_entities: 'indisponivel',
   profile_locked: 'indisponivel',
   borrowed_profile: 'indisponivel',
   slug_taken: 'existe',

@@ -163,3 +163,18 @@ test('local CSV mapping is previewed on TV and cancellation consumes the selecti
   })
   expect((await tv.raw('confirm', { operation })).status).toBe(403)
 })
+
+test('anime lists from a phone show only counts or a safe refusal on the TV', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const { operation } = await begin('import')
+  await mobile.act(
+    'upload',
+    { operation, original: 'kitsu-private-anime.xml' },
+    new Blob([
+      '<myanimelist><manga><manga_title>private</manga_title></manga></myanimelist>',
+    ]),
+  )
+  const status = await tv.act('status')
+  expect(status).toMatchObject({ stage: 'preview', report: { manga: 1 } })
+  expect(JSON.stringify(status)).not.toContain('private')
+})

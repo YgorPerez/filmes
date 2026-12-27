@@ -50,7 +50,7 @@ import { reloadPersonSimkl } from './backups.ts'
 import {
   byTitle,
   dayOf,
-  layServiceFacts,
+  reloadListFacts,
   ownRatings,
   readServiceList,
   readUnmatched,
@@ -147,7 +147,7 @@ const after = (entry: ServiceEntry, change: ServiceChange): ServiceEntry => {
 }
 
 /** What she had of a title, placed or not, as one entry again. */
-const whole = (
+export const whole = (
   placed: PlacedEntry | undefined,
   left: Unmatched | undefined,
 ): ServiceEntry | undefined => {
@@ -327,7 +327,11 @@ const applyStates = Effect.fnUntraced(function* (
     const at =
       was.has(title) || standing.at === null
         ? yield* Clock.currentTimeMillis
-        : Date.parse(standing.at)
+        : Date.parse(
+            standing.at.length === 10
+              ? standing.at + 'T12:00:00Z'
+              : standing.at,
+          )
     const date = dayOf(new Date(at).toISOString())!
     const wentOn = history.some(
       (line) =>
@@ -349,7 +353,7 @@ const applyStates = Effect.fnUntraced(function* (
 const reloadFacts = (db: Connection, person: Person, service: ServiceId) =>
   service === 'simkl'
     ? reloadPersonSimkl(db, person)
-    : layServiceFacts(db, person, service)
+    : reloadListFacts(db, person, service)
 
 interface Placing {
   readonly entry: ServiceEntry
@@ -396,7 +400,7 @@ export interface ServiceBrought {
 
 /** Puts titles of the service into her data, and takes `gone` out. It runs inside the caller's transaction, and it is the way
  * in for a file of the site too (`via: 'file'`). */
-const bringEntries = Effect.fnUntraced(function* (
+export const bringEntries = Effect.fnUntraced(function* (
   db: Connection,
   person: Person,
   service: ServiceId,
