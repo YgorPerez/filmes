@@ -40,8 +40,10 @@ export function useCinemaRadius(owner: string) {
       ? favorites.filter((value) => value !== id)
       : [...favorites, id]
     setSaved(next)
+    const storage = openStorage()
+    if (!storage) return
     try {
-      openStorage()?.setItem(key, next.join(','))
+      storage.setItem(key, next.join(','))
     } catch {
       // A full store still lets her keep favorites for this visit.
     }
