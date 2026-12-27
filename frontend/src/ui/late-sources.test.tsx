@@ -10,6 +10,7 @@ const file = (next: number) => ({
   next,
   fileId: String(next).repeat(64),
   audio: ['pt-BR'],
+  ...(next === 2 && { resolution: 1080 }),
 })
 const listing = (...numbers: number[]) => ({
   sources: numbers,
@@ -39,7 +40,9 @@ beforeEach(() => {
     const body = JSON.parse(init.body as string) as Body
     asked.push(body)
     if (body.list) return list.promise
-    return Response.json(answer(Number(body.from) + 1, more))
+    // The quality she picks is the second file's.
+    const second = body.exactQuality && body.from === 0
+    return Response.json(answer(second ? 2 : Number(body.from) + 1, more))
   })
 })
 afterEach(() => {
@@ -113,11 +116,14 @@ it('what a play goes on to ask keeps the quality she picked, beside her ceiling 
   await act(() => player.current.play(0))
   expect(asked.at(-1)).toMatchObject({ maxResolution: 2160 })
   expect(asked.at(-1)).not.toHaveProperty('exactQuality')
-  await act(() => player.current.chooseQuality(1080))
+  await act(async () => void player.current.chooseQuality(1080))
   const picked = { maxResolution: 2160, exactQuality: 1080, anyAudio: true }
   expect(asked.at(-1)).toMatchObject(picked)
+  await act(async () =>
+    player.current.replacement!.check(document.createElement('video')),
+  )
   // Another file, or one she picks.
-  await act(() => player.current.play(1, true))
+  await act(() => player.current.play(2, true))
   expect(asked.at(-1)).toMatchObject(picked)
   await act(() => player.current.chooseQuality())
   expect(asked.at(-1)).not.toHaveProperty('exactQuality')
