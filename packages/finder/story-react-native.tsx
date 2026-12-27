@@ -20,6 +20,7 @@ import {
   Image as WebImage,
   Modal as WebModal,
   Pressable as WebPressable,
+  ScrollView as WebScrollView,
   StyleSheet,
   Text as WebText,
   useWindowDimensions as useWebDimensions,
@@ -136,6 +137,14 @@ export function TVFocusGuideView({
 }: ComponentProps<typeof View> & { trapFocusUp?: boolean }) {
   const says = { dataSet: { trapUp: trapFocusUp } }
   return <View {...props} {...says} className={undefined} />
+}
+
+/** Whether Android brings what takes the focus into view, for a story to read:
+ * a browser always does (#3963). */
+export function ScrollView(props: ComponentProps<typeof WebScrollView>) {
+  const { scrollsChildToFocus = true } = props
+  const says = { dataSet: { bringsFocus: scrollsChildToFocus } }
+  return <WebScrollView {...props} {...says} />
 }
 
 /** What took the focus behind an open Modal. Each Android window keeps a focus

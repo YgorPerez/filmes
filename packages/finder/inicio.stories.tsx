@@ -102,7 +102,10 @@ function Inicio({
   const [listed, list] = useState(false)
   const [place] = useState(() => {
     const made = homePlace()
-    if (left) made.onCard(left)
+    if (left) {
+      made.onCard(left)
+      made.left()
+    }
     return made
   })
   const [answer] = useState(() => {
@@ -508,10 +511,20 @@ const LEFT = {
 export const TVBack = {
   ...tv,
   render: () => <Inicio television left={LEFT} />,
-  play: ({ canvasElement }: Room) => {
+  play: async ({ canvasElement }: Room) => {
     opensOn(canvasElement, 'poster/3/' + LEFT.id)
     const { title } = SHELF.home!.shelves[2]!.films[1]!
     opened(canvasElement, title)
+    // The focus comes before the page has a layout: Android would bring the
+    // page to its top for it (#3963).
+    const card = canvasElement.querySelector<HTMLElement>(
+      `[data-testid="poster/3/${LEFT.id}"]`,
+    )!
+    const { dataset } = scrollerOf(card, true)
+    if (dataset.bringsFocus !== 'false')
+      throw new Error('The page moves as the focus lands')
+    card.focus()
+    await until('page after her', () => dataset.bringsFocus === 'true')
   },
 }
 
@@ -1765,6 +1778,27 @@ export const TVTrailerLeft = {
     await holdOk(card)
     inSheet('Assistir')!.click()
     await ends('under the player')
+  },
+}
+
+/** So does what is no card, as the button of Sessão de hoje and those of the
+ * last Sessão (#3963). */
+export const TVTrailerSession = {
+  ...tv,
+  render: () => <Inicio television shelf={TRAILED} sessions={TONIGHT} />,
+  play: async ({ canvasElement }: Room) => {
+    const card = canvasElement.querySelector<HTMLElement>(
+      '[data-testid^="poster/0/"]',
+    )!
+    for (const name of ['Voltar para a Sessão', 'Ver']) {
+      card.focus()
+      await until('trailer', () => !!trailerIn(canvasElement))
+      const button = stopsOf(canvasElement).find(
+        ({ textContent }) => textContent === name,
+      )!
+      button.focus()
+      await until('card without it on ' + name, () => !trailerIn(canvasElement))
+    }
   },
 }
 

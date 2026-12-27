@@ -18,6 +18,8 @@ export const CARD_REST_MS = 250
 export function homePlace() {
   let card: HomeCard | undefined
   let away = false
+  /** The remote is on what is no card: a button of Sessão de hoje. */
+  let aside = false
   /** She has been on a card since the page opened. */
   let landed = false
   /** When she got to it, and whether she had just got to the one before. */
@@ -36,6 +38,11 @@ export function homePlace() {
       steps.tell()
     },
     inMenu: () => away,
+    /** She reached something on the page that is no card (#3963). */
+    offCards: () => {
+      aside = true
+      steps.tell()
+    },
     /** She reached a card. */
     onCard(next: HomeCard) {
       if (card?.id !== next.id || card.row !== next.row) {
@@ -46,6 +53,7 @@ export function homePlace() {
       }
       card = next
       away = false
+      aside = false
       landed = true
       steps.tell()
     },
@@ -55,8 +63,10 @@ export function homePlace() {
      * movement (#3957): none as the page opens, nor with the arrow held. */
     cameFrom: () => (Date.now() - since < CARD_REST_MS ? from : undefined),
     /** The remote is on that title, or went from it to a sheet: not to the menu
-     * (#3956). */
-    isOn: (id: string) => landed && !away && card?.id === id,
+     * (#3956) nor to what is no card. */
+    isOn: (id: string) => landed && !away && !aside && card?.id === id,
+    /** She has been on a card since the page opened. */
+    landed: () => landed,
     /** Each step of the remote. */
     onStep: steps.listen,
     /** She went to another page: its card is no longer in focus here. */
@@ -83,6 +93,7 @@ export function homePlace() {
     clear() {
       card = undefined
       away = false
+      aside = false
       landed = false
       passing = false
       from = undefined
