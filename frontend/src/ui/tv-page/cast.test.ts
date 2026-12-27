@@ -418,6 +418,15 @@ test('Cast bounds the preview, reports it on reconnect and restores the profile 
   }
   const settings = () => last('state')!.subtitleSettings
   expect(settings()).toEqual({ scale: 125, delay: 0 })
+  adjust('subtitleScale', 10)
+  adjust('subtitleDelay', 0.5)
+  expect(settings()).toEqual({ scale: 125, delay: 0 })
+  adjust('subtitles', 0)
+  expect(settings()).toBeUndefined()
+  adjust('subtitleScale', 1)
+  on.event('senderconnected')
+  adjust('subtitles', 1)
+  expect(settings()).toEqual({ scale: 125, delay: 0 })
   for (const by of [1, -1]) {
     for (let i = 0; i < 201; i++) {
       adjust('subtitleScale', by)

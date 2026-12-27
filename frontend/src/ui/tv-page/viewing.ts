@@ -1,4 +1,4 @@
-import { appearanceOf, LOOK_CONTROLS } from '@filmes/finder/subtitle-appearance'
+import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
 import { steppedDelay } from '@filmes/finder/subtitle-delay'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvTitle } from '@filmes/finder/live'
@@ -298,31 +298,22 @@ export class Viewing {
     type: 'subtitleScale' | 'subtitleDelay' | 'subtitleReset',
     by?: number,
   ) {
-    if (
-      !this.#casting ||
-      this.#view.at !== 'playing' ||
-      !this.#selectedSubtitles
-    )
-      return
+    if (!this.#casting || this.#view.at !== 'playing') return
+    // A command spends the report even if the track has since been turned off.
+    if (!this.#selectedSubtitles) return this.#given.changed()
     if (type === 'subtitleReset') {
       this.subtitleScale = undefined
-      this.#delay = 0
+      this.#setDelay(0)
     } else if (by === 1 || by === -1) {
-      if (type === 'subtitleDelay') this.#delay = steppedDelay(this.#delay, by)
-      else {
-        const size = LOOK_CONTROLS.find(
-          (control) => control.field === 'subtitleScale',
-        )
-        if (size?.kind === 'range')
-          this.subtitleScale = Math.max(
-            size.min,
-            Math.min(size.max, this.#settings().scale + by * size.step),
-          )
-      }
+      if (type === 'subtitleDelay')
+        this.#setDelay(steppedDelay(this.#delay, by))
+      else this.subtitleScale = steppedScale(this.#settings().scale, by)
     }
-    if (type !== 'subtitleScale')
-      this.#given.player.delaySubtitles?.(this.#delay)
     this.#given.changed()
+  }
+  #setDelay(delay: number) {
+    this.#delay = delay
+    this.#given.player.delaySubtitles?.(delay)
   }
   #subtitleOptions() {
     if (!this.#casting || !this.#listed.length) return {}

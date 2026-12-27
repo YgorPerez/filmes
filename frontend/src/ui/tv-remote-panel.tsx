@@ -208,17 +208,7 @@ function Fact({ fact }: { fact: PanelFact }) {
 }
 
 function Section({
-  section: {
-    title,
-    note,
-    facts = [],
-    card,
-    rows,
-    credit,
-    slider,
-    under,
-    stepper,
-  },
+  section,
   named,
   take,
 }: {
@@ -227,6 +217,7 @@ function Section({
   named: boolean
   take: Take
 }) {
+  const { title, note, facts = [], card, credit, slider, stepper } = section
   return (
     <section aria-label={title} className="flex flex-col gap-1">
       {named && <h3 className="mt-2 px-2 text-title-s">{title}</h3>}
@@ -246,7 +237,7 @@ function Section({
           <SourceCardFace card={card} />
         </div>
       )}
-      <Rows rows={rows} take={take} />
+      <Rows rows={section.rows} take={take} />
       {credit && (
         <a
           href={credit.url}
@@ -258,7 +249,7 @@ function Section({
         </a>
       )}
       {slider && <Slider slider={slider} take={take} />}
-      <Rows rows={under} take={take} />
+      <Rows rows={section.under} take={take} />
       {stepper && (
         <RemoteStepper
           stepper={stepper}
