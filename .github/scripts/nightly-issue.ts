@@ -176,7 +176,41 @@ export const mergedIn = (messages: readonly string[]) =>
     ),
   ].reverse()
 
-const gh = (args: string[]) => execFileSync('gh', args, { encoding: 'utf8' })
+export const gh = (args: string[]) =>
+  execFileSync('gh', args, { encoding: 'utf8' })
+
+/** The open issue of a kind, by its label and title. */
+export function openIssue(repo: string, kind: Kind): number | null {
+  const found = gh([
+    'issue',
+    'list',
+    '-R',
+    repo,
+    '--label',
+    kind.label,
+    '--state',
+    'open',
+    '--json',
+    'number,title',
+    '--jq',
+    `[.[] | select(.title == "${kind.title}")][0].number // empty`,
+  ]).trim()
+  return found === '' ? null : Number(found)
+}
+
+/** Does the action, or on a dry run prints its command. */
+export function carryOut(
+  script: string,
+  action: Action,
+  repo: string,
+  kind: Kind,
+  dryRun: boolean,
+) {
+  const args = ghArgs(action, repo, kind)
+  console.log(`${script}: ${action.kind}`)
+  if (args.length > 0 && !dryRun) console.log(gh(args).trim())
+  else if (args.length > 0) console.log(`gh ${args.join(' ')}`)
+}
 
 if (import.meta.main) {
   const { REPO, RUN_ID, RUN_URL, SUITE, DRY_RUN, SHA } = process.env
@@ -194,20 +228,6 @@ if (import.meta.main) {
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line))
-  const open = gh([
-    'issue',
-    'list',
-    '-R',
-    REPO,
-    '--label',
-    kind.label,
-    '--state',
-    'open',
-    '--json',
-    'number,title',
-    '--jq',
-    `[.[] | select(.title == "${kind.title}")][0].number // empty`,
-  ]).trim()
   const suspects = () => {
     if (!kind.workflow || !SHA) return []
     const green = gh([
@@ -233,10 +253,7 @@ if (import.meta.main) {
       kind,
       suspects: suspects(),
     }),
-    open === '' ? null : Number(open),
+    openIssue(REPO, kind),
   )
-  const args = ghArgs(action, REPO, kind)
-  console.log(`nightly-issue: ${action.kind}`)
-  if (args.length > 0 && !DRY_RUN) console.log(gh(args).trim())
-  else if (args.length > 0) console.log(`gh ${args.join(' ')}`)
+  carryOut('nightly-issue', action, REPO, kind, Boolean(DRY_RUN))
 }

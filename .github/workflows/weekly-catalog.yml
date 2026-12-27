@@ -13,6 +13,10 @@
 # pages, goes back if one is slow, and only then commits the manifest
 # (`frontend/scripts/weekly-publish.ts`).
 #
+# A run that does not publish opens one issue with the label `weekly-catalog`,
+# or comments on the open one, and the next that publishes closes it
+# (`.github/scripts/weekly-issue.ts`, #4081). A dry run leaves it alone.
+#
 # That commit starts no workflow, since GitHub starts none for a push made with
 # a job's token, and none is needed: the image reads no manifest, and the next
 # push deploys as always.
@@ -54,6 +58,7 @@ jobs:
     timeout-minutes: 180
     outputs:
       plan: ${{ steps.build.outputs.plan }}
+      stopped: ${{ steps.build.outputs.stopped }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -91,6 +96,8 @@ jobs:
       cancel-in-progress: false
       queue: max
     timeout-minutes: 40
+    outputs:
+      stopped: ${{ steps.publish.outputs.stopped }}
     # The commit of the manifest.
     permissions:
       contents: write
@@ -106,6 +113,7 @@ jobs:
           node-version: 24
 
       - name: Swap, open real pages and land the manifest
+        id: publish
         env:
           WEEKLY_PLAN: ${{ needs.build.outputs.plan }}
           GH_TOKEN: ${{ github.token }}
@@ -113,3 +121,34 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: node frontend/scripts/weekly-publish.ts
+
+  # After both jobs, whatever happened to them, and never on a dry run.
+  issue:
+    needs: [build, publish]
+    if: always() && (github.event_name == 'schedule' || !inputs.dry_run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Open, comment or close
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          BUILD: ${{ needs.build.result }}
+          BUILD_STOPPED: ${{ needs.build.outputs.stopped }}
+          PUBLISH: ${{ needs.publish.result }}
+          PUBLISH_STOPPED: ${{ needs.publish.outputs.stopped }}
+        run: node .github/scripts/weekly-issue.ts

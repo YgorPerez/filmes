@@ -49,6 +49,7 @@ import {
   plainly,
   spawnTool,
   Stopped,
+  stoppedOutput,
   table,
   type Tool,
 } from './weekly-catalog.ts'
@@ -191,6 +192,8 @@ type Publish = {
   wait: (ms: number) => Promise<void>
   say: (line: string) => void
   summarize: (text: string) => void
+  /** Leaves why it stopped for the job that opens the issue. */
+  stopped: (reasons: readonly string[]) => void
   paths?: VpsPaths
 }
 
@@ -399,13 +402,14 @@ export async function publishWeekly(publish: Publish): Promise<boolean> {
     publish.say(`Stopped. ${problem}`)
   }
   publish.say(report.now)
+  if (problem) publish.stopped([problem, report.now])
   publish.summarize(reportOf(report, problem))
   return problem === null
 }
 
 if (import.meta.main) {
-  const { GITHUB_STEP_SUMMARY } = process.env
-  if (!GITHUB_STEP_SUMMARY)
+  const { GITHUB_STEP_SUMMARY, GITHUB_OUTPUT } = process.env
+  if (!GITHUB_STEP_SUMMARY || !GITHUB_OUTPUT)
     throw new Error('It runs on GitHub Actions (weekly-catalog.yml).')
   const passed = await publishWeekly({
     env: process.env,
@@ -416,6 +420,7 @@ if (import.meta.main) {
     wait: (ms) => new Promise((ready) => setTimeout(ready, ms)),
     say: (line) => console.log(`[weekly] ${line}`),
     summarize: (text) => appendFileSync(GITHUB_STEP_SUMMARY, text),
+    stopped: (reasons) => appendFileSync(GITHUB_OUTPUT, stoppedOutput(reasons)),
   })
   if (!passed) process.exitCode = 1
 }
