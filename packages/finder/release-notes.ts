@@ -19,6 +19,9 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'Enquanto o aplicativo ainda procura uma fonte, Assistir em outro idioma e Cancelar continuam na tela, no celular e na TV.',
       'No aplicativo, um torrent que para de carregar tenta de novo antes de o filme trocar de fonte ou desistir.',
       'No aplicativo, com Wi-Fi ou cabo, um filme que abre em 1080p pode passar para um torrent em 4K logo no começo, quando a conexão aguenta.',
+      'No aplicativo, uma troca de Qualidade, Voz ou Fonte termina em até cerca de um minuto: abre a sua escolha ou avisa o que continua tocando.',
+      'No aplicativo, se você pausa durante uma troca, o filme continua pausado quando o arquivo novo abre.',
+      'Quando o filme trava ou abre abaixo do 4K ou do áudio original que você prefere, o Finder guarda um relatório para corrigirmos.',
     ],
   },
   {
