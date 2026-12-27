@@ -53,6 +53,20 @@ const schedule = (body: unknown) => {
 const monthOf = (day: string) =>
   Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1
 
+type ArchiveRow = Broadcast | { id: number; number: number; withdrawn: true }
+const identity = (row: ArchiveRow) => row.id + ':' + row.number
+
+// Read all retained archives oldest first once per cache revision. Only the
+// requested months are refreshed, but a move learned anywhere supersedes a
+// stale copy even when the two weeks are opened in different requests.
+const byArchive = (entries: Iterable<readonly [string, unknown]>) => {
+  const latest = new Map<string, { key: string; row: ArchiveRow }>()
+  for (const [key, body] of entries)
+    for (const row of body as ArchiveRow[])
+      latest.set(identity(row), { key, row })
+  return Map.groupBy(latest.values(), (entry) => entry.key)
+}
+
 const monthSchedule = Effect.fnUntraced(function* (
   month: number,
   cachedOnly: boolean,
@@ -64,13 +78,9 @@ const monthSchedule = Effect.fnUntraced(function* (
   const part = (month % 12) + 1
   const key = `calendar-${year}-${part}`
   const cache = yield* SourceCache
-  if (
-    cachedOnly ||
-    (yield* run.isSourceDisabled('simkl')) ||
-    (yield* cache.peek('simkl-calendar', key, run.today))?.fetchedOn ===
-      run.today
-  )
-    return key
+  if (cachedOnly || (yield* run.isSourceDisabled('simkl'))) return key
+  const kept = yield* cache.peek('simkl-calendar', key, run.today)
+  if (kept?.fetchedOn === run.today) return key
   const params = new URLSearchParams({
     client_id: Redacted.value(client),
     'app-name': 'Finder',
@@ -103,20 +113,20 @@ const monthSchedule = Effect.fnUntraced(function* (
     if (reason === 'HTTP 429') yield* run.disableSource('simkl', reason)
     return key
   }
-  yield* cache.write('simkl-calendar', key, rows, run.today, 3650)
+  // When the latest archive drops an episode, keep its identity without a
+  // date so an older copy cannot surface. A later listing in any month wins.
+  // Only the current owner can withdraw it, even on repeated empty refreshes.
+  const archive: ArchiveRow[] = [...rows]
+  if (kept) {
+    const previous = yield* cache.index('simkl-calendar', run.today, byArchive)
+    const listed = new Set(rows.map(identity))
+    for (const { row } of previous.get(key) ?? [])
+      if (!listed.has(identity(row)))
+        archive.push({ id: row.id, number: row.number, withdrawn: true })
+  }
+  yield* cache.write('simkl-calendar', key, archive, run.today, 3650)
   return key
 })
-
-// Read all retained archives oldest first once per cache revision. Only the
-// requested months are refreshed, but a move learned anywhere supersedes a
-// stale copy even when the two weeks are opened in different requests.
-const byArchive = (entries: Iterable<readonly [string, unknown]>) => {
-  const latest = new Map<string, { key: string; row: Broadcast }>()
-  for (const [key, body] of entries)
-    for (const row of body as Broadcast[])
-      latest.set(row.id + ':' + row.number, { key, row })
-  return Map.groupBy(latest.values(), (entry) => entry.key)
-}
 
 export const broadcasts = Effect.fnUntraced(function* (
   from: string,
@@ -134,5 +144,9 @@ export const broadcasts = Effect.fnUntraced(function* (
     (yield* Run).today,
     byArchive,
   )
-  return keys.flatMap((key) => index.get(key)?.map(({ row }) => row) ?? [])
+  return keys.flatMap(
+    (key) =>
+      index.get(key)?.flatMap(({ row }) => ('withdrawn' in row ? [] : [row])) ??
+      [],
+  )
 })

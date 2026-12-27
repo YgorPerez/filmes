@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import { AS_BRUNO, CASA } from './households/support.ts'
@@ -344,6 +344,38 @@ test.each([true, false])(
     ])
     expect(await week(11)).toEqual([])
     expect(await week(12)).toHaveLength(1)
+
+    // A failed December refresh retains the move. Retry the same day with
+    // a confirmed withdrawal, while November still cannot be refreshed.
+    const failure = (part: number) =>
+      join(recordings, 'anime', 'calendar-2026-' + part + '.falha.json')
+    recordFailure(recordings, 'anime', 'calendar-2026-12', {
+      motivo: 'HTTP 503',
+    })
+    const refresh = (part: number) => week(part, '2026-11-22')
+    expect(await refresh(12)).toMatchObject([{ date: '2026-12-10' }])
+    rmSync(failure(12))
+    const withdraw = (part: number) =>
+      writeFileSync(
+        join(recordings, 'anime', 'calendar-2026-' + part + '.json'),
+        JSON.stringify({ calendar: [], metadata: {} }),
+      )
+    withdraw(12)
+    expect(await refresh(newFirst ? 12 : 11)).toEqual([])
+    expect(await refresh(newFirst ? 11 : 12)).toEqual([])
+    expect(await refresh(11)).toEqual([])
+    expect(await week(12, '2026-11-23')).toEqual([])
+    expect(await week(11, '2026-11-23')).toEqual([])
+
+    // November recovers and explicitly lists the episode again. A later
+    // empty December archive must not cancel the reinstated November date.
+    rmSync(failure(11))
+    expect(await week(11, '2026-11-23')).toEqual(old)
+    expect(await week(12, '2026-11-24')).toEqual([])
+    recordFailure(recordings, 'anime', 'calendar-2026-11', {
+      motivo: 'HTTP 503',
+    })
+    expect(await week(11, '2026-11-24')).toEqual(old)
   },
 )
 
