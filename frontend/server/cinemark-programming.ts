@@ -91,7 +91,9 @@ function programmingTools() {
     return (
       venue instanceof HTMLElement &&
       visible(venue) &&
-      fold(venue.innerText) === 'showtimes at: mooca plaza shopping'
+      /^showtimes at: mooca plaza shopping(?: [0-9]+(?:[.,][0-9]+)?km away)?(?: pricing)?$/.test(
+        fold(venue.innerText),
+      )
     )
   }
   return { fold, visible, roomHeading }
