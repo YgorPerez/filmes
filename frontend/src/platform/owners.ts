@@ -941,6 +941,19 @@ function connectorAccount(
     : signed
 }
 
+/** What a client says when it asks for the tokens of a device code, or the error to answer. */
+function deviceAsk(form: URLSearchParams) {
+  const code = single(form, 'device_code')
+  const clientId = single(form, 'client_id')
+  const wait = Number(single(form, 'wait') ?? 0)
+  return code && clientId && wait >= 0
+    ? { code, clientId, wait }
+    : oauthError(
+        'invalid_request',
+        'device_code and client_id are required; wait is a number of seconds.',
+      )
+}
+
 export class OAuthServer {
   private readonly options: OAuthServerOptions
   /** The connector URL, the `resource` of every token. */
@@ -1600,7 +1613,10 @@ export class OAuthServer {
   }
 
   /** The row of a device code, spent once it was confirmed or expired. */
-  private takeDevice(code: string, clientId: string) {
+  private takeDevice(
+    code: string,
+    clientId: string,
+  ): { row: Row; waiting: boolean } | null {
     return this.db((db) => {
       const row = db
         .prepare('SELECT * FROM oauth_device_codes WHERE device_hash = ?')
@@ -1636,6 +1652,7 @@ export class OAuthServer {
     seconds: number,
     ask: { code: string; clientId: string; signal: AbortSignal },
   ) {
+    if (seconds === 0) return waiting
     await this.deviceNews(
       String(waiting.row.user_hash),
       Math.min(seconds, DEVICE_WAIT_SECONDS),
@@ -1651,18 +1668,13 @@ export class OAuthServer {
    * and not the RFC's (#4069), the answer holds up to that many seconds and
    * comes as soon as she confirms. */
   private async deviceToken(form: URLSearchParams, request: Request) {
-    const code = single(form, 'device_code')
-    const clientId = single(form, 'client_id')
-    const wait = Number(single(form, 'wait') ?? 0)
-    if (!code || !clientId || !(wait >= 0))
-      return oauthError(
-        'invalid_request',
-        'device_code and client_id are required; wait is a number of seconds.',
-      )
+    const ask = deviceAsk(form)
+    if (ask instanceof Response) return ask
+    const { code, clientId, wait } = ask
     let device = this.takeDevice(code, clientId)
     if (device?.waiting && this.polledTooSoon(device.row))
       return oauthError('slow_down', 'Poll less often.')
-    if (device?.waiting && wait > 0)
+    if (device?.waiting)
       device = await this.deviceAfterWait(device, wait, {
         code,
         clientId,

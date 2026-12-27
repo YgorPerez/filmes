@@ -3273,27 +3273,28 @@ describe('oauth-server', () => {
     })
   })
 
-  describe('a request that waits for the confirmation (#4069)', () => {
-    const waits = (
-      server: Server,
-      device: Record<string, string>,
-      wait: string,
-      signal?: AbortSignal,
-    ) =>
-      server.send('/oauth/token', {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          grant_type: DEVICE,
-          device_code: device.device_code!,
-          client_id: device.clientId!,
-          wait,
-        }),
-        signal,
-      })
-    /** Lets the request read its form and start to wait. */
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+  /** The client's request that stays open for `wait` seconds (#4069). */
+  const waits = (
+    server: Server,
+    device: Record<string, string>,
+    wait: string,
+    signal?: AbortSignal,
+  ) =>
+    server.send('/oauth/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: DEVICE,
+        device_code: device.device_code!,
+        client_id: device.clientId!,
+        wait,
+      }),
+      signal,
+    })
+  /** Lets the request read its form and start to wait. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 
+  describe('a request that waits for the confirmation (#4069)', () => {
     it('answers with the tokens as soon as she confirms', async () => {
       const server = new Server()
       const device = await deviceStart(server)

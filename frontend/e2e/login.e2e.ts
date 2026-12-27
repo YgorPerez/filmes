@@ -311,7 +311,13 @@ test(
     await page.getByRole('button', { name: 'Continuar' }).click()
     await expect(page.getByRole('alert')).toContainText('já expirou')
     await snap(page, info, 'device-login-refused')
+  },
+)
 
+test(
+  'a code is confirmed with the Conta open on the site, and the request that waits for it ends then (#4069)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
     const registered = await page.request.post('/oauth/register', {
       data: {
         client_name: 'Finder no celular',
