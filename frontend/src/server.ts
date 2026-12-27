@@ -33,6 +33,7 @@ import { previewForBot } from '#/platform/preview-bot'
 import { profileRefusal } from '#/platform/profile-session'
 import { handleTraktRequest } from '#/platform/imports'
 import { openPageResponse } from '#/platform/open-page'
+import { tvPage } from '#/platform/tv-page'
 
 // Filmes-dados reloaded into the live database as the server starts
 // (`platform/engine.ts`, #104); each request waits for it.
@@ -97,6 +98,8 @@ async function ownRoute(request: Request): Promise<Response | null> {
         tellNewcomers: () => void tellNewcomers(),
       }),
     consentGate,
+    // `/tv` in a TV's own browser (#4024); the app keeps it for the rest.
+    tvPage,
     handleFailureReports,
     handlePageSpeed,
   ]) {

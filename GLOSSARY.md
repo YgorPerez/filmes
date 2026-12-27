@@ -241,6 +241,10 @@ _Evitar_: grupo, turma, família
 **Pareamento da TV** [TV pairing, `tvPairing`]:
 Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
 
+**Página da TV** [TV page, `tvPage`, `web-tv`]:
+A página que o navegador da própria TV abre em `/tv` quando ninguém entrou nele e o endereço não traz um código. Mostra o QR do Pareamento da TV e, depois de conectada, espera um título. A TV conta como receptor e aparece em Aparelhos como "Navegador da TV <marca>" (#4024).
+_Evitar_: app da TV, site da TV
+
 **Finder na sua TV** [TV guide, `tvGuide`]:
 O guia em `/na-tv` que pergunta qual é a TV e mostra o caminho que funciona nela (#4021).
 _Evitar_: tutorial da TV
