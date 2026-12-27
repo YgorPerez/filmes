@@ -1,13 +1,15 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import {
   createFileRoute,
   Outlet,
   redirect,
   useLocation,
+  useRouter,
 } from '@tanstack/react-router'
 import { readSearchCovers } from '#/content/search-covers'
 import { adminPushAlert } from '#/content/push-alert'
 import { CAST_PAGE, loginBack, tabPath } from '#/content/paths'
+import { watchLowFpsOf } from '#/ui/page-low-fps'
 import { SearchCoversProvider } from '#/ui/search-covers'
 import { AppShell, NotFound } from '#/ui/shell'
 
@@ -66,6 +68,8 @@ function OwnerNotFound() {
 function OwnerLayout() {
   const { owner } = Route.useRouteContext()
   const { pathname, search } = useLocation()
+  const router = useRouter()
+  useEffect(() => watchLowFpsOf(router), [router])
   return (
     <SearchCoversProvider value={loadCovers}>
       <AppShell

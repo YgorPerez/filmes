@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.SilenceMediaSource
+import androidx.media3.exoplayer.source.SinglePeriodTimeline
+import androidx.media3.exoplayer.source.WrappingMediaSource
 import org.junit.rules.ExternalResource
 import org.robolectric.Robolectric
 import org.robolectric.android.controller.ActivityController
@@ -36,8 +38,13 @@ var openedPlayback: TitlePlayback? = null
 private fun open(real: TitlePlayback, media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
     openedSubtitles = subtitles
     openedPlayback = real
-    (media as ExoPlayer).setMediaSource(SilenceMediaSource.Factory().setDurationUs(60_000_000).setTag(url)
-        .createMediaSource(), real.positionMs)
+    val minuteUs = 60_000_000L
+    val silence = SilenceMediaSource.Factory().setDurationUs(minuteUs).setTag(url).createMediaSource()
+    // Tests can send READY before the playback thread publishes the silence's seekable timeline.
+    val source = object : WrappingMediaSource(silence) {
+        override fun getInitialTimeline() = SinglePeriodTimeline(minuteUs, true, false, false, null, silence.mediaItem)
+    }
+    (media as ExoPlayer).setMediaSource(source, real.positionMs)
 }
 
 /** Opens without playing, so real Media3 callbacks can be drained without reaching the end. */

@@ -255,8 +255,20 @@ export const AwardsToml = Schema.Record(
   Schema.Struct({ win: Schema.String, nomination: Schema.String }),
 )
 
-// The prizes (#281): one line per prize of `config/awards.toml` the film won or was nominated for. Not a Fato. Only the
-// title's page reads it: the Owner took it out of the Recomendação (#4017).
+// The prizes (#281): one line per prize of `config/awards.toml` the film won or was nominated for. Not a Fato. The
+// title's page and TV cards read it. The Owner took it out of the Recomendação (#4017).
+
+const awardRows = (round: Round, ids: readonly string[]) =>
+  round.db.all(
+    `SELECT filme_id, entidade_id, predicado, fato_id, fonte, data
+       FROM arestas
+      WHERE ${round.few ? '+' : ''}entidade_id IN (SELECT value FROM json_each(?))
+        AND predicado IN ('premio', 'indicacao')
+        ${round.few ? 'AND filme_id IN (SELECT value FROM json_each(?))' : ''}
+      ORDER BY filme_id, predicado DESC, entidade_id, data DESC, fato_id`,
+    JSON.stringify(ids),
+    ...(round.few ? [candidatesJson(round)] : []),
+  )
 
 export const awards: Signal = {
   module: 'premios',
@@ -268,14 +280,7 @@ export const awards: Signal = {
         'awards',
         AwardsToml,
       )
-      const rows = yield* round.db.all(
-        `SELECT filme_id, entidade_id, predicado, fato_id, fonte, data
-           FROM arestas
-          WHERE entidade_id IN (SELECT value FROM json_each(?))
-            AND predicado IN ('premio', 'indicacao')
-          ORDER BY filme_id, predicado DESC, entidade_id, data DESC, fato_id`,
-        JSON.stringify(Object.keys(labels)),
-      )
+      const rows = yield* awardRows(round, Object.keys(labels))
 
       const byFilm = new Map<string, Set<string>>()
       const lines: Evidence[] = []
@@ -1045,17 +1050,22 @@ const SEED_COLUMNS = `n.filme_id,
        n.tipo AS nota_tipo, n.sessao AS nota_sessao, n.par_a_par,
        ${displayTitleSql('f')} AS titulo, f.ano, f.kind`
 
-/** The Pessoa's Notas on films linked to each entity of the predicate. */
-const SEEDS = `
+/** The Pessoa's Notas on films linked to each entity of the predicate; with
+ * `entities`, only to those of the JSON list `?3`. */
+const seedsSql = (entities = '') => `
 SELECT s.entidade_id, e.rotulo AS entidade,
        ${SEED_COLUMNS}, ${GENRES('n.filme_id')}
 FROM notas_vigentes n
 JOIN arestas s   ON s.filme_id = n.filme_id AND s.predicado = ?1
 JOIN entidades e ON e.id = s.entidade_id
 JOIN filmes f    ON f.id = n.filme_id
-WHERE n.pessoa = ?2
+WHERE n.pessoa = ?2${entities}
 ORDER BY s.entidade_id, n.nota DESC, f.titulo, f.ano, n.filme_id
 `
+const SEEDS = seedsSql()
+const SEEDS_OF = seedsSql(
+  ' AND +s.entidade_id IN (SELECT value FROM json_each(?3))',
+)
 
 /** The TMDB collection link (`colecao_tmdb`) uses the series path with its
  * own catalog rows. Wikidata takes precedence for each candidate-seed pair. */
@@ -1111,6 +1121,13 @@ ORDER BY c.filme_id, c.entidade_id
 const EDGES_BY_ENTITY = `${EDGE_COLUMNS}
 WHERE c.predicado = ?1 AND c.entidade_id IN (SELECT value FROM json_each(?2))
   AND +c.filme_id IN (SELECT value FROM json_each(?3))
+ORDER BY c.filme_id, c.entidade_id
+`
+
+/** Every edge of the Candidates, `?2`, whatever it links to: for a round of
+ * a `few` titles, whose entities then say which seeds to read. */
+const EDGES_OF_FEW = `${EDGE_COLUMNS}
+WHERE c.predicado = ?1 AND c.filme_id IN (SELECT value FROM json_each(?2))
 ORDER BY c.filme_id, c.entidade_id
 `
 
@@ -1397,6 +1414,39 @@ const candidateTurns = (round: Round): ReadonlyArray<string> => {
   return turns
 }
 
+const byEntityOf = (path: LinkPath, seeds: ReadonlyArray<Row>) =>
+  Map.groupBy(seeds.map(path.readSeed), (seed) => text(seed.row, 'entidade_id'))
+
+/** `linkEvidence` from the Candidates' side, for a round of a `few` titles:
+ * the entities of a Pessoa with a thousand Notas have tens of thousands of
+ * edges, read from all over the file (#3963). */
+const fewLinkEvidence = Effect.fnUntraced(function* (
+  path: LinkPath,
+  into: EvidenceOutput,
+) {
+  const { db } = path.round
+  const predicate = LINK_PREDICATE[path.link]
+  yield* Effect.yieldNow
+  const edges = yield* db.all(
+    EDGES_OF_FEW,
+    predicate,
+    candidatesJson(path.round),
+  )
+  if (edges.length === 0) return
+  const entities = new Set(edges.map((row) => text(row, 'entidade_id')))
+  yield* Effect.yieldNow
+  const byEntity = byEntityOf(
+    path,
+    yield* db.all(
+      SEEDS_OF,
+      predicate,
+      path.person,
+      JSON.stringify([...entities]),
+    ),
+  )
+  for (const row of edges) addEdge(path, byEntity, row, into)
+})
+
 const linkEvidence = Effect.fnUntraced(function* (
   path: LinkPath,
   turns: ReadonlyArray<string>,
@@ -1405,10 +1455,7 @@ const linkEvidence = Effect.fnUntraced(function* (
   const { db } = path.round
   const params = [LINK_PREDICATE[path.link], path.person] as const
 
-  const byEntity = Map.groupBy(
-    (yield* db.all(SEEDS, ...params)).map(path.readSeed),
-    (seed) => text(seed.row, 'entidade_id'),
-  )
+  const byEntity = byEntityOf(path, yield* db.all(SEEDS, ...params))
 
   // Walking the entities costs the same for any number of Candidates.
   const byEntityWalk = byEntity.size <= BY_ENTITY_MAX
@@ -1538,7 +1585,10 @@ const walkContent = Effect.fnUntraced(function* (
   // every link hold the event loop for seconds (#2632).
   const turns = candidateTurns(round)
   for (const path of yield* contentPaths(round, person)) {
-    yield* linkEvidence(path, turns, into(path.link))
+    const output = into(path.link)
+    yield* round.few
+      ? fewLinkEvidence(path, output)
+      : linkEvidence(path, turns, output)
     if (path.link === 'series')
       yield* collectionEvidence(
         {

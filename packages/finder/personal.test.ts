@@ -13,6 +13,7 @@ import {
   feedTarget,
   followWords,
   listSaveBody,
+  listReaction,
   moveItem,
   openedProfile,
   personalClient,
@@ -159,6 +160,17 @@ const list: ListJsonView = {
   editedOn: '2026-11-20',
   items: [{ film: 'tt0000001', title: 'Filme', year: 2020, note: 'O melhor' }],
 }
+
+void test('only public lists offer the same reactions as their feed card (#4313)', () => {
+  assert.equal(listReaction(list, 'iara'), null)
+  const shown = { ...list, visibility: 'public' } as const
+  assert.deepEqual(listReaction(shown, 'iara'), {
+    target: 'list:a1b2c3d4e5',
+    title: 'Faróis',
+    own: false,
+  })
+  assert.equal(listReaction(shown, 'bruno')?.own, true)
+})
 
 await test('a Lista line says what the site says, and one opens at its owner (#2110, #2155)', async () => {
   assert.equal(listDetails(list), '1 título, numerada, privada')
@@ -519,6 +531,8 @@ await test('Voltar names the page under the open one, or the one it all opened o
   } as const
   assert.equal(backName([], 'Amigos'), 'Amigos')
   assert.equal(backName([following], 'Amigos'), 'Amigos')
+  assert.equal(backName([following], 'Amigos', profile), 'Perfil')
+  assert.equal(backName([], 'Amigos', profile), 'Título')
   assert.equal(backName([following, profile], 'Amigos'), 'Seguindo')
   assert.equal(
     backName([{ ...following, side: 'followers' }, profile], 'Amigos'),

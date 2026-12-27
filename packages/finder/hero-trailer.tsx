@@ -1,4 +1,5 @@
-// The trailer in the TV's hero (#2971, map #2937, D6), the site's
+// The trailer on the TV (#2971, map #2937, D6), at the top of a title's page
+// and in Início's open card (`card-trailer.tsx`, #3956), the site's
 // `ds/hero-trailer.tsx`: over the picture and under the dark, muted, after a
 // still moment, and gone while the player or another app is in front. The
 // remote never lands on it: on Início, the card's sheet stops it (#3421). The
@@ -9,35 +10,21 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { AccessibilityInfo, AppState, View } from 'react-native'
+import { AppState, View } from 'react-native'
 import { FinderDevice, TrailerView } from './device'
-import { trailerStart } from './home'
+import { trailerAffordable, trailerStart } from './home'
 import { listeners } from './listeners'
 import type { Film } from './screens'
 import { trailerPage } from './trailer'
+import { useStill } from './use-still'
 import { useTrailer, type Wait } from './use-trailer'
 
 /** Android's `isLowRamDevice`. */
 const { lowMemory } = FinderDevice as { lowMemory?: boolean }
 
-/** Whether this device plays trailers by itself, once it has said so. */
-function useAffords() {
-  const [reducedMotion, reduce] = useState(true)
-  useEffect(() => {
-    let current = true
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
-      if (current) reduce(reduced)
-    })
-    return () => {
-      current = false
-    }
-  }, [])
-  return { lowMemory, reducedMotion }
-}
-
-/** The trailer of the title in the TV's hero, and its sound. */
+/** The trailer of a title on the TV, and its sound. */
 export function useHeroTrailer(film: Film, tv: boolean) {
-  const affords = useAffords()
+  const affords = { lowMemory, reducedMotion: useStill() }
   const [stage, setStage] = useState(() => ({
     front: AppState.currentState === 'active',
     left: false,
@@ -56,6 +43,13 @@ export function useHeroTrailer(film: Film, tv: boolean) {
   return {
     /** The film to play now. */
     film: showing ? film : undefined,
+    /** One she rests on would play, and this title came with none (#4004). */
+    wanted:
+      tv &&
+      !film.trailer &&
+      stage.front &&
+      !stage.left &&
+      trailerAffordable(affords),
     loud: played && showing && state.loud,
     /** Each time it comes into view, the sound is off again. */
     started: () => set({ film: film.id, loud: false, stopped: false }),
@@ -79,12 +73,16 @@ export function useHeroTrailer(film: Film, tv: boolean) {
 
 type HeroTrailer = ReturnType<typeof useHeroTrailer>
 
-/** What Início's hero says of its trailer to the shelves under it, which it
- * draws nothing of (#3421). */
-export function trailerSwitch() {
+/** What the trailer in Início's open card (`card-trailer.tsx`, #3956) says to
+ * the sheets of its cards (#3421). */
+export function trailerSwitch(
+  /** The trailer of a title that came with none (#4004). */
+  find?: (film: string) => Promise<string | undefined>,
+) {
   let now: { id: string; trailer: HeroTrailer } | undefined
   const { listen, tell } = listeners()
   return {
+    find,
     now: () => now,
     say: (id: string, trailer: HeroTrailer) => {
       now = { id, trailer }
@@ -99,7 +97,7 @@ export type TrailerSwitch = ReturnType<typeof trailerSwitch>
 const silent = () => () => undefined
 const nothing = () => undefined
 
-/** What the sheet of `film` can do with the trailer in the hero: none unless
+/** What the sheet of `film` can do with the trailer on the page: none unless
  * it is that title's and has played. */
 export function useTrailerOf(film: string, from?: TrailerSwitch) {
   const hero = useSyncExternalStore(

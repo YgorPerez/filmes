@@ -212,7 +212,7 @@ export function dressLine(line: HTMLElement, profile: PlaybackPreferences) {
   line.style.fontSize = style['--cue-scale'] + 'em'
   // No higher than three lines fit in the picture, as in the app (#3419).
   const most = 100 - EDGE - 3 * LINE * style['--cue-scale']
-  line.parentElement!.style.bottom =
+  line.closest<HTMLElement>('.cues')!.style.bottom =
     Math.min(subtitleHeight(look.subtitlePosition), most) + '%'
 }
 

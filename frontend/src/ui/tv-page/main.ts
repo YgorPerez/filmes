@@ -22,7 +22,9 @@ function picture() {
   const media = videoPlayer()
   const cues = document.createElement('div')
   cues.className = 'cues'
-  cues.append(media.line)
+  const rows = document.createElement('div')
+  rows.append(media.line)
+  cues.append(rows)
   document.body.prepend(media.video, cues)
   return media
 }

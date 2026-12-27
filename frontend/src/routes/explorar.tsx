@@ -404,6 +404,7 @@ function CatalogRoute({ search: address }: { search: RatingModeSearch }) {
     return failed ? <LoadFailed /> : <PageSkeleton shape="grid" />
   return (
     <GalleryScreen
+      cinemas={!!owner && !owner.borrowed}
       sheet={
         search.q
           ? {

@@ -234,3 +234,12 @@ export function filterLevel(search: Search): FilterNavigation {
     ? { level: 'facets' }
     : { level: 'facet', facet: search.facet }
 }
+
+/** A saved filmography is only for the return from its poster. */
+export function dismissCredit<
+  S extends { film?: { id: string; credit?: unknown } },
+>(screen: S) {
+  return screen.film?.credit
+    ? { ...screen, film: { ...screen.film, credit: undefined } }
+    : screen
+}

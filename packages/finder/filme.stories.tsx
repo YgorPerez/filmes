@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import type { CreditVisit } from './title-page'
+import type { Film } from './screens'
 import { AccessibilityInfo, Linking, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
@@ -99,15 +102,17 @@ function Filme({
   tvOpen = false,
   film = FILM,
   reads = client,
-  openWeb = press,
+  initialCredit,
+  open = press,
   similar: similarOf = {},
-  reader = writtenReader(television ? undefined : press),
+  reader = writtenReader(press),
 }: {
   television: boolean
   tvOpen?: boolean
   film?: typeof FILM
   reads?: typeof client
-  openWeb?: (path: string) => void
+  initialCredit?: CreditVisit
+  open?: (card: Film, visit?: CreditVisit) => void
   similar?: { filters?: Filters; failed?: boolean }
   reader?: WriteupsReader
 }) {
@@ -130,7 +135,7 @@ function Filme({
     >
       <TitleSections
         title={FILM.title}
-        group={false}
+        attendees={[ANA.person]}
         rare={rareFor(television)}
         watched={done}
         account={account}
@@ -140,10 +145,10 @@ function Filme({
         film={FILM.id}
         client={reads}
         television={television}
-        open={press}
+        open={open}
+        initialCredit={initialCredit}
         askSimilar={press}
         similarList={similarList}
-        openWeb={openWeb}
         explore={press}
         reader={reader}
         room={pageRoom(pageWidth(width, television), television, 'film')}
@@ -871,14 +876,36 @@ export const TVResenhas = {
   play: writeups,
 }
 
-/** The server offers the Notícias to any profile; the TV leaves them out. */
+/** TV reads only on expansion. The article stays with its publisher. */
 export const TVNoticias = {
   ...tv,
   render: () => <Filme television reads={reported} />,
   play: async (play: Play) => {
+    await news(play)
+    await play.userEvent.click(
+      await play.canvas.findByText('The Sand Lighthouse review – a slow burn'),
+    )
+    await until(
+      'the article QR',
+      () => !!document.querySelector('[aria-label="QR para abrir no celular"]'),
+    )
+  },
+}
+
+export const TVNoticiasCarregando = {
+  ...tv,
+  render: () => (
+    <Filme
+      television
+      reads={{ ...reported, titleNews: () => new Promise<never>(() => {}) }}
+    />
+  ),
+  play: async (play: Play) => {
     await sections(play)
-    if (play.canvas.queryByText('Notícias'))
-      throw new Error('The TV has Notícias')
+    await play.canvas.findByText('Notícias')
+    await play.userEvent.click(button('Notícias'))
+    const pending = await play.canvas.findByLabelText('Carregando notícias')
+    pending.scrollIntoView()
   },
 }
 
@@ -997,6 +1024,109 @@ export const TVElenco = {
   },
 }
 
+function FilmographyTrip({ television }: { television: boolean }) {
+  const [place, setPlace] = useState<{ credit?: CreditVisit; card?: Film }>({})
+  if (place.card)
+    return (
+      <Choice onPress={() => setPlace({ credit: place.credit })}>
+        <Text>Voltar de {place.card.title}</Text>
+      </Choice>
+    )
+  return (
+    <Filme
+      television={television}
+      open={(card, credit) => setPlace({ card, credit })}
+      initialCredit={place.credit}
+    />
+  )
+}
+
+async function openFilmography(play: Play, remote: boolean) {
+  await sections(play)
+  const director = await play.canvas.findByLabelText('Direção: Helena Prates')
+  await play.userEvent.click(director)
+  await until(
+    'the director',
+    () =>
+      !!document
+        .querySelector('[role="dialog"]')
+        ?.textContent.includes('Helena Prates'),
+  )
+  const back = Array.from(
+    document.querySelectorAll<HTMLElement>('[role="dialog"] [role="button"]'),
+  ).find((el) => el.textContent === 'Voltar')!
+  await play.userEvent.click(back)
+  await until(
+    'the title again',
+    () => !document.querySelector('[role="dialog"]'),
+  )
+  await play.userEvent.click(play.canvas.getByRole('tab', { name: 'Elenco' }))
+  const face = await play.canvas.findByLabelText('Marina Duarte, Lia')
+  if (remote) {
+    face.focus()
+    await play.userEvent.keyboard('{Enter}')
+  } else await play.userEvent.click(face)
+  const panel = () => document.querySelector('[role="dialog"]')
+  await until(
+    'the selected actor and her films',
+    () =>
+      !!panel()?.textContent.includes('Atriz de cinema e televisão.') &&
+      !!panel()?.textContent.includes('A Volta do Mar'),
+  )
+  const card = button('A Volta do Mar, 2011')
+  if (remote) {
+    card.focus()
+    await play.userEvent.keyboard('{Enter}')
+  } else {
+    card.scrollIntoView({ block: 'center' })
+    await play.userEvent.click(card)
+  }
+  await play.userEvent.click(
+    await play.canvas.findByText('Voltar de A Volta do Mar'),
+  )
+  await until(
+    'the same filmography',
+    () => !!panel()?.textContent.includes('A Volta do Mar'),
+  )
+  if (!remote) {
+    await until('the selected poster in view', () => {
+      const bounds = panel()!.getBoundingClientRect()
+      const poster = button('A Volta do Mar, 2011').getBoundingClientRect()
+      return poster.top >= bounds.top && poster.bottom <= bounds.bottom
+    })
+  }
+  await play.userEvent.click(button('Próximos'))
+  await until(
+    'the last page',
+    () => !!panel()?.textContent.includes('13–13 de 13'),
+  )
+  await play.userEvent.click(button('Anteriores'))
+  await until(
+    'the first page',
+    () => !!panel()?.textContent.includes('1–12 de 13'),
+  )
+  const close = Array.from(
+    panel()!.querySelectorAll<HTMLElement>('[role="button"]'),
+  ).find((el) => el.textContent === 'Voltar')
+  if (!close) throw new Error('No way back to the cast')
+  await play.userEvent.click(close)
+  await until(
+    'back on the cast',
+    () => !panel() && !!play.canvas.queryByText('Marina Duarte'),
+  )
+}
+
+export const TVFilmografia = {
+  ...tv,
+  render: () => <FilmographyTrip television />,
+  play: (play: Play) => openFilmography(play, true),
+}
+export const PhoneFilmografia = {
+  ...phone,
+  render: () => <FilmographyTrip television={false} />,
+  play: (play: Play) => openFilmography(play, false),
+}
+
 /** The remote opens Parecidos. */
 export const TVParecidos = {
   ...tv,
@@ -1065,16 +1195,10 @@ export const PhoneFicha = {
 
 const WHOLE_CREW = 'Ver toda a equipe'
 
-const wentTo: string[] = []
-
-/** Ver toda a equipe (#3814): a sheet of more than a hundred people, of whom
- * only those near the screen are drawn; a person with a page opens it on the
- * site, and the focus goes back to the button after. */
+/** A linked name opens her filmography. Back returns to the crew first. */
 export const PhoneEquipe = {
   ...phone,
-  render: () => (
-    <Filme television={false} openWeb={(path) => wentTo.push(path)} />
-  ),
+  render: () => <Filme television={false} />,
   play: async (play: Play) => {
     await sections(play)
     const opener = button(WHOLE_CREW)
@@ -1089,11 +1213,16 @@ export const PhoneEquipe = {
     // Caio Quadros has no photo.
     if (!says('CQ')) throw new Error('No initials')
     if (says('Zuleica Maia')) throw new Error('It draws the whole list')
-    wentTo.length = 0
     await play.userEvent.click(
       button('Helena Prates, Direção, Roteiro, Produção'),
     )
-    if (wentTo.join() !== '/nome/Q9000001') throw new Error('No page of hers')
+    await until('her native filmography', () => !!says('1–12 de 13'))
+    const back = Array.from(
+      sheet()!.querySelectorAll<HTMLElement>('[role="button"]'),
+    ).find((el) => el.textContent === 'Voltar')
+    if (!back) throw new Error('No way back to the crew')
+    await play.userEvent.click(back)
+    await until('back to the crew', () => !!says('Direção, Roteiro, Produção'))
     await play.userEvent.click(button('Fechar'))
     await until('the focus is back', () => document.activeElement === opener)
     await play.userEvent.click(opener)

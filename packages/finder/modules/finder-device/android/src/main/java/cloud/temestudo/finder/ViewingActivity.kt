@@ -1684,6 +1684,7 @@ open class ViewingActivity : Activity() {
             if (!missing && readsDirectly(error)) source.plain()?.let { return@FileTrial tryBeside(id, it) }
             lastMedia = when {
                 missing -> "media_wrong_language" to null
+                error is FileTrial.CannotResume -> "media_cannot_resume" to null
                 error is PlaybackException -> mediaCode(error) to mediaStatus(error)
                 else -> "media_stalled" to null
             }
@@ -1910,7 +1911,9 @@ open class ViewingActivity : Activity() {
             else session.optJSONObject("details")?.takeIf { titleId == session.optString("film") } ?: listed()
         // An episode is its code and its name, as on the site.
         val line = episode?.title ?: subtitle.takeIf { download?.show != null } ?: film.title
-        loading.describe(line, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
+        fun picture(of: String) = card?.optString(of)?.takeIf { it.startsWith("https://") }
+        // The logo says the title alone, and an episode's line says more. The phone's screen has none yet (#3977).
+        loading.describe(line, picture("backdrop"), picture("logo").takeIf { isTelevision() && line == film.title })
     }
 
     /** Detalhes (#2055, #3761): the way to the title's page, the film, then what plays. */
@@ -4687,7 +4690,8 @@ open class ViewingActivity : Activity() {
             is java.io.IOException -> "network_error"
             else -> "app_error"
         })
-        if (failure is PlaybackFailure) answer.put("tried", failure.tried).put("status", failure.status).put("failures", failure.failures)
+        if (failure is PlaybackFailure) answer.put("tried", failure.tried).put("status", failure.status)
+            .put("failures", failure.failures).put("asks", failure.asks)
         return answer
     }
 

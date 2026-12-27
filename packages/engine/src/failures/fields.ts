@@ -236,7 +236,12 @@ export const LOW_FPS = 'low_fps'
 /** The codes of each operation; any other is `error`. */
 const CODES: Readonly<Record<string, readonly RegExp[]>> = {
   playback: [PLAYBACK, MEDIA3],
-  page: [ERRORS, EDITS, new RegExp(`^(?:${SLOW}|${LOW_FPS})$`)],
+  page: [
+    ERRORS,
+    EDITS,
+    /^(?:picture_prefetch|picture_display|motion_unavailable)$/,
+    new RegExp(`^(?:${SLOW}|${LOW_FPS})$`),
+  ],
   download: [PLAYBACK, DOWNLOAD],
   crash: [ERRORS, CRASHES],
 }

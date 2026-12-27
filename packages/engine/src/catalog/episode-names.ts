@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { Run } from '../runtime/Run.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
-import type { EpisodeDetails } from '../sources/Tmdb.ts'
+import { KeptAnswersOnly } from '../sources/Source.ts'
 import { nameOf } from '../episodes/added.ts'
 import { originalOf, seasonDetails } from './same-work.ts'
 
@@ -32,8 +32,6 @@ export const labelOfEpisode = (e: {
   readonly code: string | null
   readonly title: string
 }) => [e.code, e.title].filter(Boolean).join(' ') || e.episode
-
-const realName = (details: EpisodeDetails | undefined) => nameOf(details?.title)
 
 interface CatalogEpisode {
   readonly episode: string
@@ -91,7 +89,9 @@ const readSeason = Effect.fnUntraced(function* (
     seasonDetails(show, season, episodes, language)
   const { details, names, broke } = yield* Effect.gen(function* () {
     const pt = yield* read('pt-BR')
-    const unnamed = episodes.some(({ number }) => !realName(pt.get(number)))
+    const unnamed = episodes.some(
+      ({ number }) => !nameOf(pt.get(number)?.title),
+    )
     // The other release of a work (#3377) is not in TMDB: its names are the IMDb's, in English.
     const original = unnamed ? yield* originalOf(show) : undefined
     const en =
@@ -102,8 +102,8 @@ const readSeason = Effect.fnUntraced(function* (
         ({ episode, number, title }) =>
           [
             episode,
-            realName(pt.get(number)) ||
-              realName(en?.get(number)) ||
+            nameOf(pt.get(number)?.title) ||
+              nameOf(en?.get(number)?.title) ||
               (original === undefined ? '' : title),
           ] as const,
       ),
@@ -140,6 +140,21 @@ export const seasonWithNames = Effect.fnUntraced(function* (
     season,
     all.filter((e) => e.season === season),
   )
+})
+
+/** The picture of an episode, by the seasons already read: it never asks TMDB. Null when its season was not read, or
+ * when TMDB has no picture of it or leaves in doubt which one it is. */
+export const keptStill = Effect.fnUntraced(function* (
+  show: string,
+  { season, number }: { season: number; number: number },
+) {
+  const all = yield* (yield* Sqlite).read((db) => episodesOf(db, show))
+  const details = yield* seasonDetails(
+    show,
+    season,
+    all.filter((e) => e.season === season),
+  ).pipe(Effect.provideService(KeptAnswersOnly, true))
+  return details.get(number)?.still ?? null
 })
 
 /** Keeps the names of the seasons of `show` that TMDB was not read for, `first` before the others; `again` also reads
