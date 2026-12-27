@@ -137,6 +137,7 @@ const WAYS = {
     'readOwnerSagaCards',
     'readOwnerSagaFilms',
     'readReleases',
+    'readCalendar',
     'filmActionMutation',
     'nominateFromGalleryMutation',
     'showActionMutation',
