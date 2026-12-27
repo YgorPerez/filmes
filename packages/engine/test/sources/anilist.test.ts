@@ -102,7 +102,8 @@ test('the same anime request still recommends a title with cached tags when AniL
   makeAnime(fixture, other)
   await page()
   await engine.run(Effect.yieldNow)
-  expect((await page()).output.aniList?.[0]?.tags).toContainEqual(
+  const cached = await fixture.ok(filmPage({ id }), RECORDED)
+  expect(cached.aniList?.[0]?.tags).toContainEqual(
     expect.objectContaining({ tag: 'coming of age' }),
   )
 
