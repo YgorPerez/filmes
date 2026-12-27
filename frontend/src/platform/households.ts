@@ -6080,7 +6080,7 @@ async function addonSeries(
             number: e.number,
             code: e.code,
             title: e.title,
-            hidden: e.hidden,
+            ...(e.hidden && { hidden: e.hidden }),
           },
         ]
       : [],
@@ -6133,7 +6133,7 @@ async function browserSeries(
             number: item.number,
             code: item.code,
             title: item.title,
-            hidden: item.hidden,
+            ...(item.hidden && { hidden: item.hidden }),
           },
         ]
       : [],

@@ -65,6 +65,17 @@ type EpisodeCardProps = {
   mark?: (at: MarkPlace) => ReactNode
 }
 
+async function revealEpisode(preview: Preview) {
+  try {
+    const details = await preview.reveal?.()
+    if (!details) reportFailure({ operation: 'page', code: 'missing_episode' })
+    return details
+  } catch (error) {
+    reportFailure({ operation: 'page', error })
+    return undefined
+  }
+}
+
 export function EpisodeCard({
   item: preview,
   settled = true,
@@ -82,17 +93,9 @@ export function EpisodeCard({
   const item =
     preview.hidden && opened?.episode === preview.episode ? opened : preview
   async function reveal() {
-    try {
-      const details = await preview.reveal?.()
-      if (details) open(details)
-      else {
-        reportFailure({ operation: 'page', code: 'missing_episode' })
-        fail(true)
-      }
-    } catch (error) {
-      reportFailure({ operation: 'page', error })
-      fail(true)
-    }
+    const details = await revealEpisode(preview)
+    if (details) open(details)
+    else fail(true)
   }
   const { many, whole, away } = use(ManyCards)
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
