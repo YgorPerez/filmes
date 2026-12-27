@@ -8,6 +8,11 @@
 // Nothing here changes a value or gives one out: each is read where it is used, on each call, because a test sets some
 // while the server runs. `.server.ts`: the build fails when code of the browser imports this file.
 import { createPrivateKey } from 'node:crypto'
+import {
+  isServiceId,
+  SERVICE_IDS,
+  serviceNames,
+} from '@filmes/engine/service-ids'
 import { createEnv } from '@t3-oss/env-core'
 import { Schema } from 'effect'
 import { addonAddress } from './addons/address'
@@ -63,6 +68,12 @@ const json = variable('JSON', (value) => {
   }
 })
 
+/** A name it does not know would leave on a service the Dono turned off. */
+const services = variable(
+  `a comma list of ${SERVICE_IDS.join(', ')}`,
+  (value) => serviceNames(value).every(isServiceId),
+)
+
 export const VARIABLES = {
   // The site and its sign-in (`src/platform/server-env.ts` says what each is).
   APP_ORIGIN: webAddress,
@@ -72,6 +83,8 @@ export const VARIABLES = {
   GOOGLE_STUB_ORIGIN: text,
   FILMES_TRAKT_CLIENT_ID: text,
   FILMES_TRAKT_TOKEN_KEY: aesKey,
+  /** The connected services that are off (#4193). */
+  FILMES_CONNECTIONS_OFF: services,
   FILMES_VAPID_CHAVE: pushKey,
 
   // Files and folders. One that is not there yet is made, or `/saude` says so.

@@ -2,12 +2,14 @@ import { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import { unknownToTrakt } from '../sessions/history.ts'
 import {
+  ACCESS_REVOKED,
+  type ServiceChange,
+} from '../sources/connected-service.ts'
+import { traktService } from '../sources/trakt-service.ts'
+import {
   guardTraktSend,
-  TRAKT_REVOKED,
   TraktAccess,
   traktRevokedWarning,
-  traktTimestamp,
-  writeTrakt,
   type Transport,
 } from '../sources/Source.ts'
 import {
@@ -62,20 +64,33 @@ export interface EpisodesDue {
 
 // An episode marked "sem data" was not watched on the day it was marked: Trakt places it on the episode's release
 // instead.
-const watchedAt = (e: WatchedEpisode) =>
-  e.undated ? 'released' : traktTimestamp(e.date)
+const dayOf = (e: WatchedEpisode) => (e.undated ? null : e.date)
 
-const historyItem = (e: WatchedEpisode) => ({
+const titleOf = (e: WatchedEpisode) => ({
+  kind: 'episode' as const,
   ids: { imdb: e.episode },
-  watched_at: watchedAt(e),
 })
 
-// Her episode rating is already on Trakt's scale of 1 to 10. Undated, Trakt dates it on arrival.
-const ratingItem = (e: WatchedEpisode) => ({
-  ids: { imdb: e.episode },
-  rating: e.rating,
-  ...(!e.undated && { rated_at: traktTimestamp(e.date) }),
-})
+/** The due episodes as a connected service takes them (#4193). */
+const changesOf = ({ history, ratings }: EpisodesDue): ServiceChange[] => [
+  ...history.map((e) => ({
+    change: 'watched' as const,
+    title: titleOf(e),
+    at: dayOf(e),
+  })),
+  ...ratings.flatMap((e) =>
+    e.rating === null
+      ? []
+      : [
+          {
+            change: 'rated' as const,
+            title: titleOf(e),
+            rating: e.rating,
+            at: dayOf(e),
+          },
+        ],
+  ),
+]
 
 const label = (e: WatchedEpisode) => `${e.showLabel} ${e.episodeLabel}`
 
@@ -89,26 +104,19 @@ export const sendEpisodesToTrakt = (
     if (!connection) return [] as ReadonlyArray<string>
     return yield* guardTraktSend(FAILED, (warnings) =>
       Effect.gen(function* () {
-        const missing = new Set<string>()
-        const post = (kind: 'history' | 'ratings', items: unknown[]) =>
-          writeTrakt(kind, { episodes: items }, connection, person.slug)
-        if (due.history.length > 0) {
-          const out = yield* post('history', due.history.map(historyItem))
-          if (out === null) return warnings
-          if (out === TRAKT_REVOKED) {
-            warnings.push(traktRevokedWarning(person.name))
-            return warnings
-          }
-          for (const episode of out) missing.add(episode)
-        }
-        const rated = due.ratings.filter((e) => !missing.has(e.episode))
-        if (rated.length > 0) {
-          const out = yield* post('ratings', rated.map(ratingItem))
-          if (out === TRAKT_REVOKED)
-            warnings.push(traktRevokedWarning(person.name))
-          else if (out !== null) for (const episode of out) missing.add(episode)
+        const out = yield* traktService(connection).write(
+          person.slug,
+          changesOf(due),
+        )
+        if (out === null) return warnings
+        if (out === ACCESS_REVOKED) {
+          warnings.push(traktRevokedWarning(person.name))
+          return warnings
         }
         const all = [...due.history, ...due.ratings]
+        const missing = new Set(
+          out.leftOut.map(({ title }) => title.ids.imdb ?? ''),
+        )
         for (const episode of missing) {
           const e = all.find((x) => x.episode === episode)
           warnings.push(unknownToTrakt(e === undefined ? episode : label(e)))

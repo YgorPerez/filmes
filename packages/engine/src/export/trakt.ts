@@ -12,6 +12,7 @@ import {
   field,
   type Transport,
   guardTraktSend,
+  logServiceFailure,
   readOwnTraktFilms,
   TRAKT_REVOKED,
   TraktAccess,
@@ -133,6 +134,9 @@ const tokenOf = (connection: TraktConnection, slug: string) =>
 /** Her account's films, or `source_unavailable`. */
 const readAccount = (connection: TraktConnection, token: string) =>
   readOwnTraktFilms(connection.clientId, token).pipe(
+    Effect.tapErrorTag('SourceFailure', (failure) =>
+      logServiceFailure('trakt', 'read', failure),
+    ),
     Effect.catchTag('SourceFailure', (failure) =>
       Effect.fail(
         engineError(

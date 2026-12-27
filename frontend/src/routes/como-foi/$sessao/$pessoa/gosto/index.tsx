@@ -15,7 +15,7 @@ export const Route = createFileRoute('/como-foi/$sessao/$pessoa/gosto/')({
   }),
   loaderDeps: ({ search: { chave } }) => ({ chave }),
   loader: async ({ params, deps }) => ({
-    taste: await (
+    ...(await (
       await import('#/content/session-link')
     ).readQuickReactionTaste({
       data: {
@@ -23,7 +23,7 @@ export const Route = createFileRoute('/como-foi/$sessao/$pessoa/gosto/')({
         person: params.pessoa,
         chave: deps.chave,
       },
-    }),
+    })),
     title: GUEST_IMPORT.title,
   }),
   headers: () => sessionLinkHeaders,
@@ -33,7 +33,7 @@ export const Route = createFileRoute('/como-foi/$sessao/$pessoa/gosto/')({
 function QuickReactionTasteRoute() {
   const { sessao, pessoa } = Route.useParams()
   const { chave = '', erro, feito, notas, vistos } = Route.useSearch()
-  const { taste } = Route.useLoaderData()
+  const { taste, traktOff } = Route.useLoaderData()
   return (
     <div className="flex min-h-dvh flex-col bg-canvas font-ui text-fg">
       <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-8 pb-10">
@@ -49,6 +49,7 @@ function QuickReactionTasteRoute() {
               feito && { notice: feito, ratings: notas ?? 0, seen: vistos ?? 0 }
             }
             afterNight
+            traktOff={traktOff}
           />
         )}
       </main>
