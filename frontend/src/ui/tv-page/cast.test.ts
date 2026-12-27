@@ -668,6 +668,206 @@ test('a failed quality change restores the paused picture and the selected subti
   })
 })
 
+type Size = [width: number, height: number]
+
+/** The receiver's own player, over an element that decodes `sizes`, one for
+ * each file of the list. `opens` runs before a file says that it can play. */
+function decoding(sizes: Size[], opens?: () => void) {
+  const video = document.createElement('video')
+  let paused = true
+  let at = 0
+  const says = (type: string) => void video.dispatchEvent(new Event(type))
+  const size = () => sizes[Number(video.src.split('/').at(-1))] ?? [0, 0]
+  Object.defineProperties(video, {
+    src: { writable: true, value: '' },
+    currentTime: {
+      get: () => at,
+      set: (to: number) => {
+        at = to
+        says('seeked')
+      },
+    },
+    duration: { value: 900 },
+    readyState: { value: 4 },
+    paused: { get: () => paused },
+    videoWidth: { get: () => size()[0] },
+    videoHeight: { get: () => size()[1] },
+  })
+  video.pause = () => {
+    paused = true
+    says('pause')
+  }
+  video.play = async () => {
+    paused = false
+    says('playing')
+  }
+  video.load = () => {
+    paused = true
+    at = 0
+    says('loadedmetadata')
+    opens?.()
+    says('canplay')
+  }
+  return { video, media: new VideoPlayer(video, document.createElement('p')) }
+}
+
+/** A film paused at 147 s in the first of two files, both in English. */
+async function pausedOn(
+  [first, second]: { label: number; size: Size }[],
+  opens?: () => void,
+) {
+  const { video, media } = decoding([first!.size, second!.size], opens)
+  const sourceDetails = [first!, second!].map(({ label }, index) => ({
+    ...files[index],
+    resolution: label,
+    audio: ['en'],
+  }))
+  const receiver = chromecast(
+    {
+      resolver: (body) => ({ ...listed(body), sourceDetails }),
+      legendas: () => ({ subtitles: [] }),
+    },
+    fakeCast(),
+    undefined,
+    media,
+  )
+  const { on, last } = receiver
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'pause' })
+  on.hears({ ...last('state'), type: 'seek', position: 147_000 })
+  await settle()
+  return { ...receiver, video }
+}
+
+const FULL_HD = { label: 1080, size: [1920, 1080] as Size }
+const HD = { label: 720, size: [1280, 720] as Size }
+
+test.each<{ name: string; label: number; size: Size }>([
+  { name: '2.40:1 in 1080p', label: 1080, size: [1920, 800] },
+  { name: '1.85:1 in 1080p', label: 1080, size: [1920, 1038] },
+  { name: 'cropped at the sides too', label: 1080, size: [1916, 796] },
+  { name: 'padded to a multiple of 16', label: 1080, size: [1920, 1088] },
+  { name: 'the 2K of cinemas', label: 1080, size: [2048, 858] },
+  { name: '4:3 in 1080p', label: 1080, size: [1440, 1080] },
+  { name: '2.40:1 in 720p', label: 720, size: [1280, 534] },
+  { name: '4:3 in 720p', label: 720, size: [960, 720] },
+  { name: '2.35:1 in 576p', label: 576, size: [1024, 436] },
+  { name: '2.40:1 in 480p', label: 480, size: [854, 356] },
+  { name: 'as wide as a DVD in 480p', label: 480, size: [720, 304] },
+  { name: 'a cropped DVD in 480p', label: 480, size: [704, 304] },
+])(
+  'a quality pick plays a picture less tall than its label: $name',
+  async ({ label, size }) => {
+    const other = label === 1080 ? HD : FULL_HD
+    const { on, last, video, of } = await pausedOn([other, { label, size }])
+    on.hears({ ...last('state'), type: 'quality', value: label })
+    await settle()
+    expect(last('state')).toMatchObject({
+      source: 2,
+      quality: label,
+      qualities: [1080, label === 1080 ? 720 : label],
+      pick: 'Tocando em ' + label + 'p.',
+      playing: false,
+      position: 147_000,
+      selectedAudio: 1,
+      audioNames: ['Inglês'],
+    })
+    expect(video).toMatchObject({
+      src: 'https://private.example/1',
+      currentTime: 147,
+    })
+    expect(of('desfecho').filter((body) => body.trouble)).toEqual([])
+  },
+)
+
+test.each<{ name: string; label: number; size: Size }>([
+  { name: 'a 480p behind 1080p', label: 1080, size: [854, 480] },
+  { name: 'a widescreen 480p behind 1080p', label: 1080, size: [854, 356] },
+  { name: 'a 720p behind 1080p', label: 1080, size: [1280, 720] },
+  { name: 'a widescreen 720p behind 1080p', label: 1080, size: [1280, 534] },
+  { name: 'a 576p behind 720p', label: 720, size: [1024, 576] },
+  { name: 'a widescreen 480p behind 720p', label: 720, size: [854, 356] },
+  { name: 'a widescreen 1080p behind 720p', label: 720, size: [1920, 800] },
+  { name: 'a 480p behind 576p', label: 576, size: [864, 480] },
+  { name: 'a 360p behind 480p', label: 480, size: [640, 360] },
+])(
+  'a quality pick refuses $name and restores the film',
+  async ({ label, size }) => {
+    const other = label === 1080 ? HD : FULL_HD
+    const { on, last, video, of } = await pausedOn([other, { label, size }])
+    on.hears({ ...last('state'), type: 'quality', value: label })
+    await settle()
+    expect(last('state')).toMatchObject({
+      source: 1,
+      quality: other.label,
+      pick: `A qualidade ${label}p não abriu. Continua na Fonte 1.`,
+      playing: false,
+      position: 147_000,
+      selectedAudio: 1,
+    })
+    expect(video).toMatchObject({
+      src: 'https://private.example/0',
+      currentTime: 147,
+    })
+    expect(of('desfecho')).toContainEqual({
+      trouble: 'source',
+      reason: 'source_changed',
+    })
+  },
+)
+
+test('a widescreen film marks the quality of its label, and offers no other name for it', async () => {
+  const { last } = await pausedOn([{ label: 1080, size: [1920, 800] }, HD])
+  expect(last('state')).toMatchObject({ quality: 1080, qualities: [1080, 720] })
+})
+
+test('a source of another quality than its label says the one that plays', async () => {
+  const mislabelled = { label: 1080, size: [854, 356] as Size }
+  const { on, last } = await pausedOn([HD, mislabelled])
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  expect(last('state')).toMatchObject({ source: 2, quality: 480 })
+})
+
+test.each([
+  { name: 'widescreen', size: [1280, 534] as Size, source: 2, quality: 720 },
+  { name: 'refused', size: [854, 356] as Size, source: 1, quality: 1080 },
+])(
+  'a seek and a play during a quality switch hold in the $name file',
+  async ({ size, source, quality }) => {
+    let during: (() => void) | undefined
+    const { on, last, video } = await pausedOn(
+      [
+        { label: 1080, size: [1920, 800] },
+        { label: 720, size },
+      ],
+      () => {
+        during?.()
+        during = undefined
+      },
+    )
+    during = () => {
+      on.hears({ ...last('state'), type: 'seek', position: 200_000 })
+      on.hears({ ...last('state'), type: 'play' })
+    }
+    on.hears({ ...last('state'), type: 'quality', value: 720 })
+    await settle()
+    expect(last('state')).toMatchObject({
+      source,
+      quality,
+      playing: true,
+      position: 200_000,
+      selectedAudio: 1,
+    })
+    expect(video).toMatchObject({ paused: false, currentTime: 200 })
+    // And the bar still moves the file that took over.
+    on.hears({ type: 'hello' })
+    on.hears({ ...last('state'), type: 'seek', position: 60_000 })
+    expect(video.currentTime).toBe(60)
+  },
+)
+
 const dubbed = (body: Body) => ({
   ...listed(body),
   sourceDetails: files.map((file, index) => ({
