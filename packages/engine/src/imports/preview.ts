@@ -1,6 +1,12 @@
-import { Effect } from 'effect'
+import { Effect, Scope } from 'effect'
 import { DataStore, type DataStoreShape } from '../data/DataStore.ts'
-import { Sqlite } from '../sqlite/Sqlite.ts'
+import {
+  bareAddition,
+  mergedAdditions,
+  sortedAdditions,
+  type AdditionToKeep,
+} from '../data/catalog-additions.ts'
+import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 
 /** Run a file reader with its usual reload and counts. The uploaded bytes
  * and updated Pessoa exist only in this request. Roll the derived rows
@@ -10,9 +16,44 @@ export function previewImport<A, E, R>(operation: Effect.Effect<A, E, R>) {
     const store = yield* DataStore
     const sqlite = yield* Sqlite
     const files = new Map<string, string | Uint8Array | null>()
+    const additions: AdditionToKeep[] = []
+    const keptAdditions = Effect.map(store.keptAdditions, (kept) =>
+      sortedAdditions(mergedAdditions(kept, additions)),
+    )
+    // Parsing, mapping and the first TMDB requests happen before we need a writer.
+    const scope = yield* Effect.scope
+    let active: Connection | undefined
+    const writer = yield* Effect.cached(
+      Scope.provide(sqlite.preview, scope).pipe(
+        Effect.tap((db) =>
+          Effect.sync(() => {
+            active = db
+          }),
+        ),
+      ),
+    )
+    const local = Sqlite.of({
+      ...sqlite,
+      read: (use, options) =>
+        Effect.suspend(() =>
+          active && !options ? use(active) : sqlite.read(use, options),
+        ),
+      write: (use) => Effect.flatMap(writer, use),
+      writeScoped: (_, use) => Effect.flatMap(writer, use),
+    })
     const preview: DataStoreShape = {
       ...store,
       markdown: undefined,
+      list: (prefix) =>
+        Effect.map(store.list(prefix), (paths) => {
+          const visible = new Set(paths)
+          for (const [path, value] of files) {
+            if (!path.startsWith(prefix + '/')) continue
+            if (value === null) visible.delete(path)
+            else visible.add(path)
+          }
+          return [...visible].sort()
+        }),
       read: (path) => {
         const value = files.get(path)
         return value === undefined
@@ -45,20 +86,21 @@ export function previewImport<A, E, R>(operation: Effect.Effect<A, E, R>) {
         Effect.sync(() => {
           files.set(path, null)
         }),
-      // What the import would add is rolled back with its rows.
-      addToCatalog: () => Effect.void,
+      keptAdditions,
+      catalogAdditions: Effect.map(keptAdditions, (kept) =>
+        kept.map(bareAddition),
+      ),
+      addToCatalog: (titles) =>
+        Effect.sync(() => {
+          additions.push(...titles)
+        }),
       keepEpisodes: () => Effect.die('Unexpected catalog change'),
-      transactionFiles: () => Effect.die('Unexpected document transaction'),
-      transaction: (_, use) =>
-        sqlite.write((db) =>
-          Effect.gen(function* () {
-            yield* db.exec('SAVEPOINT import_preview')
-            const result = yield* use(db)
-            yield* db.exec('ROLLBACK TO import_preview; RELEASE import_preview')
-            return result
-          }),
-        ),
+      transactionFiles: (_, use) => local.write(use),
+      transaction: (_, use) => local.write(use),
     }
-    return yield* Effect.provideService(operation, DataStore, preview)
-  })
+    return yield* operation.pipe(
+      Effect.provideService(DataStore, preview),
+      Effect.provideService(Sqlite, local),
+    )
+  }).pipe(Effect.scoped)
 }

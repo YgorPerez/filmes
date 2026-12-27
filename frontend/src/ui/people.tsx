@@ -1,3 +1,4 @@
+import { reportFailure, TOLD } from '@filmes/finder/failure-report'
 import { Input } from './shadcn/input'
 import { AppLink, Button, BusyLabel } from './ds/button'
 import { personCreateSubmit } from '#/content/people-mutations'
@@ -3948,6 +3949,20 @@ function OtherSites({
   )
 }
 
+/** Send only a known action code. A rejection can include private file data. */
+function animeRequestFailure(error: unknown) {
+  const name =
+    error instanceof Error || error instanceof DOMException ? error.name : ''
+  if (name === 'TimeoutError') return 'timeout_error'
+  if (name === 'AbortError') return 'operation_error'
+  if (
+    name === 'NetworkError' ||
+    (error instanceof TypeError && TOLD.test(error.message))
+  )
+    return 'network_error'
+  return 'unknown_error'
+}
+
 function AnimeList({ slug }: { slug: string }) {
   const router = useRouter()
   const [file, pick] = useState<File | null>(null)
@@ -3966,18 +3981,21 @@ function AnimeList({ slug }: { slug: string }) {
     if (preview) data.set('confirmar', 'sim')
     wait(true)
     fail(false)
+    let answer
     try {
-      const answer = await animeListMutation({ data })
-      show(answer)
-      if (preview && !('error' in answer)) {
-        finish(true)
-        void router.invalidate()
-      }
-    } catch {
-      // No server answer. Never include the selected file in a diagnostic.
+      answer = await animeListMutation({ data })
+    } catch (error) {
+      reportFailure({ operation: 'action', code: animeRequestFailure(error) })
       fail(true)
+      wait(false)
+      return
     }
     wait(false)
+    show(answer)
+    if (preview && !('error' in answer)) {
+      finish(true)
+      void router.invalidate()
+    }
   }
   return (
     <div className="flex flex-col gap-3.5">

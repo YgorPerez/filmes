@@ -76,11 +76,21 @@ const count = (raw: string | undefined, max = 100000) => {
 function date(raw: string | undefined) {
   if (!raw || raw === '0000-00-00') return undefined
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) refuse()
-  if (raw.endsWith('-00')) return undefined
-  const day = new Date(raw)
-  if (!Number.isFinite(day.valueOf()) || !day.toISOString().startsWith(raw))
+  // Validate known components against a leap year and a 31-day month
+  // when either is absent. The placeholders never enter the history.
+  const [year, month, day] = raw.split('-')
+  const candidate = [
+    year === '0000' ? '2000' : year,
+    month === '00' ? '01' : month,
+    day === '00' ? '01' : day,
+  ].join('-')
+  const parsed = new Date(candidate)
+  if (
+    !Number.isFinite(parsed.valueOf()) ||
+    !parsed.toISOString().startsWith(candidate)
+  )
     refuse()
-  return raw
+  return candidate === raw ? raw : undefined
 }
 
 function entry(
@@ -193,6 +203,30 @@ function parse(content: Uint8Array, today: string) {
   }
 }
 
+/** A file may predate the last one or describe a rewatch. Keep the union
+ * of the entry's numbered episodes, including those still waiting for a
+ * match. A missing date in one export does not erase a known day. */
+function withHistory(
+  entry: ServiceEntry,
+  previous: ServiceEntry | undefined,
+): ServiceEntry {
+  if (!previous) return entry
+  const watches = new Map(
+    previous.watched.map((watch) => [watch.number, watch]),
+  )
+  for (const watch of entry.watched) {
+    const known = watches.get(watch.number)
+    if (!known || watch.at !== null) watches.set(watch.number, watch)
+  }
+  return {
+    ...entry,
+    since: previous.since,
+    watched: [...watches.values()].sort(
+      (a, b) => (a.number ?? 0) - (b.number ?? 0),
+    ),
+  }
+}
+
 export const importAnimeFile = Effect.fnUntraced(function* (input: {
   person: string
   content: Uint8Array
@@ -219,18 +253,20 @@ export const importAnimeFile = Effect.fnUntraced(function* (input: {
     (one) => one.service === service && one.entry.via === 'file',
   )
   const incoming = new Set(entries.map((e) => e.key))
-  const since = new Map(waiting.map(({ entry }) => [entry.key, entry.since]))
+  const leftByKey = new Map(waiting.map((one) => [one.entry.key, one]))
   // Give previous misses another chance, including partially placed shows.
   const again = waiting
     .filter((one) => !incoming.has(one.entry.key))
     .map((one) => whole(old.get(one.entry.key), one)!)
-  const asked = [...entries, ...again]
+  const asked = [
+    ...entries.map((entry) =>
+      withHistory(entry, whole(old.get(entry.key), leftByKey.get(entry.key))),
+    ),
+    ...again,
+  ]
   const matches = yield* matchEntries(asked, author)
   const placing = asked.map((entry, i) => ({
-    entry: {
-      ...entry,
-      since: old.get(entry.key)?.since ?? since.get(entry.key) ?? entry.since,
-    },
+    entry,
     match: matches[i]!,
   }))
   const kept = placing

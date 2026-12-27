@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { expect, test } from 'vite-plus/test'
 import {
+  episodeHistory,
   importAnimeFile,
   showStates,
   personImports,
@@ -205,4 +206,67 @@ test('a paused Kitsu part has only its known day, and can be removed', async () 
   expect(
     await fixture.ok(importAnimeFile({ person, content }), vars),
   ).toMatchObject({ episodes: 2 })
+})
+
+test('an older file keeps the episodes already seen, separately for each profile', async () => {
+  const { fixture, vars, add, update } = useAnime()
+  add(TITAN, TITAN_SEASONS)
+  await update()
+  const read = (slug: string, n: number, fields = '') =>
+    fixture.ok(
+      importAnimeFile({
+        person: slug,
+        content: xml(
+          row(
+            38524,
+            'Watching',
+            '<my_watched_episodes>' + n + '</my_watched_episodes>' + fields,
+          ),
+        ),
+      }),
+      vars,
+    )
+  const history = async (slug: string) =>
+    (await fixture.ok(episodeHistory(slug), vars))
+      .filter((show) => show.show === TITAN)
+      .flatMap((show) => show.seasons.flatMap((season) => season.episodes))
+  await read('teo', 7, '<my_start_date>2025-01-02</my_start_date>')
+  await read('iara', 2)
+  expect(await read('teo', 3)).toMatchObject({ episodes: 0 })
+  expect(await history('teo')).toHaveLength(7)
+  expect((await history('teo'))[0]?.date).toBe('2025-01-02')
+  expect(await history('iara')).toHaveLength(2)
+  expect(await read('iara', 3)).toMatchObject({ episodes: 1 })
+  expect(await read('teo', 8)).toMatchObject({ episodes: 1 })
+  expect(await history('iara')).toHaveLength(3)
+})
+
+test('an incomplete date never invents a day but the known components must be valid', async () => {
+  const { fixture, vars, add, update } = useAnime()
+  add(TITAN, TITAN_SEASONS)
+  await update()
+  const read = (date: string) =>
+    importAnimeFile({
+      person,
+      content: xml(
+        row(
+          38524,
+          'Watching',
+          '<my_watched_episodes>1</my_watched_episodes><my_start_date>' +
+            date +
+            '</my_start_date>',
+        ),
+      ),
+    })
+  for (const date of ['2026-99-00', '2026-00-32', '0000-02-30']) {
+    expect(await fixture.run(read(date), vars)).toMatchObject({
+      output: { error: { reason: 'anime_xml' } },
+    })
+  }
+  for (const date of ['2026-00-15', '2026-02-00', '0000-02-29']) {
+    await fixture.ok(read(date), vars)
+    expect(await fixture.ok(episodeHistory(person), vars)).toMatchObject([
+      { show: TITAN, seasons: [{ episodes: [{ date: null }] }] },
+    ])
+  }
 })
