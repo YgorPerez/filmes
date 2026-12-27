@@ -1979,12 +1979,22 @@ export const feedRun = (engine: Engine, post: ReactionPost, owner: Owner) => {
       return engine.run(unheart({ target: post.target, author }), options)
     case 'comment':
       return engine.run(
-        comment({ target: post.target, text: post.text, author }),
+        comment({
+          target: post.target,
+          text: post.text,
+          spoiler: post.spoiler,
+          author,
+        }),
         options,
       )
     case 'edit':
       return engine.run(
-        commentEdit({ id: post.id, text: post.text, author }),
+        commentEdit({
+          id: post.id,
+          text: post.text,
+          spoiler: post.spoiler,
+          author,
+        }),
         options,
       )
     case 'remove':
@@ -2036,6 +2046,14 @@ async function reactionAction(
   return destination(
     reactionsHref(post.back, { answer: ReactionsDONE[post.kind], at }),
   )
+}
+
+/** The episode has no social owner. Its comments carry their own hearts. */
+export async function appEpisodeComments(
+  input: import('#/content/episode-comments').EpisodeThread,
+) {
+  const result = await appEngine().run(publicComments(input))
+  return outputOf(result)
 }
 
 /** The item's Curtidas and comments for the app. */

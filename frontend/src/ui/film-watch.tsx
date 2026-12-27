@@ -405,6 +405,7 @@ const Extras = ({
 type Still = (play?: () => void) => ReactNode
 
 export type FilmPlayerSlots = {
+  discuss?: () => void
   /** Where her own media and the download go (`Extras`). */
   extras?: HTMLElement | null
   /** How that place draws them. */
@@ -657,6 +658,7 @@ export function FilmPlayer({
   extrasLook: look = still ? 'sheet' : 'menu',
   outcome,
   onSupplied,
+  discuss,
   ...props
 }: FilmPlayerProps & FilmPlayerSlots & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
@@ -703,7 +705,12 @@ export function FilmPlayer({
             advance={props.advance}
             ended={player.ended}
             markers={markers}
-            overlay={nextOffer(source, profile.autoplay, props.advance)}
+            overlay={nextOffer(
+              source,
+              profile.autoplay,
+              props.advance,
+              discuss && episode ? { episode, discuss } : undefined,
+            )}
             onRefused={refused.hear}
             refused={refused.over}
             failed={
@@ -1020,26 +1027,55 @@ function EpisodeGap({
   )
 }
 
-/** What comes after the episode, when there is one to go to. */
+type Discussion = { episode: string; discuss: () => void }
+
+function Discuss({
+  discussion,
+  cancel,
+}: {
+  discussion: Discussion
+  cancel?: () => void
+}) {
+  return (
+    <Button
+      className="mb-2"
+      variant="secondary"
+      icon="comment"
+      onClick={() => {
+        cancel?.()
+        discussion.discuss()
+      }}
+    >
+      Comentar {discussion.episode}
+    </Button>
+  )
+}
+
+/** Comments are there even on the final episode. */
 const nextOffer = (
   source: Source | undefined,
   autoplay: boolean,
   advance: FilmPlayerProps['advance'],
+  discussion?: Discussion,
 ) =>
-  source?.nextEpisode &&
-  advance && (
+  source?.nextEpisode && advance ? (
     <NextEpisode
+      discussion={discussion}
       next={source.nextEpisode}
       autoplay={autoplay}
       advance={advance}
     />
+  ) : (
+    discussion && <Discuss discussion={discussion} />
   )
 
 function NextEpisode({
+  discussion,
   next,
   autoplay,
   advance,
 }: {
+  discussion?: Discussion
   next: Next
   autoplay: boolean
   advance: (id: string) => void
@@ -1050,16 +1086,25 @@ function NextEpisode({
     advance,
   )
   const [closed, setClosed] = useState(false)
-  if (next.missing)
-    return <EpisodeGap missing={next.missing} next={next} start={start} />
-  return closed ? null : (
-    <NextEpisodeCard
-      code={next.code}
-      title={next.title}
-      seconds={seconds}
-      onPlay={start}
-      onCancel={cancel}
-      onClose={() => setClosed(true)}
-    />
+  return (
+    <>
+      {discussion && <Discuss discussion={discussion} cancel={cancel} />}
+      {next.missing ? (
+        <EpisodeGap missing={next.missing} next={next} start={start} />
+      ) : (
+        !closed && (
+          <div className="relative">
+            <NextEpisodeCard
+              code={next.code}
+              title={next.title}
+              seconds={seconds}
+              onPlay={start}
+              onCancel={cancel}
+              onClose={() => setClosed(true)}
+            />
+          </div>
+        )
+      )}
+    </>
   )
 }
