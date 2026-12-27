@@ -104,7 +104,10 @@ class HandToTvTest {
         HandToTv.tell = { told += JSONObject(it) }
         ShadowToast.reset()
     }
-    @After fun noPages() { HandToTv.tell = null }
+    @After fun noPages() {
+        HandToTv.tell = null
+        PlayerEvents.at = null
+    }
 
     private lateinit var viewing: Viewing
     /** What the pages, the site and the player still had to do, and then this long. */
@@ -328,19 +331,28 @@ class HandToTvTest {
     }
 
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
-    @Test fun aFileThatGetsReadyMeanwhilePlaysOnceTheTvRefuses() {
-        val saved = readyWhileTheTvDecides()
+    @Test fun aFileThatGetsReadyMeanwhilePlaysOnceTheTvRefuses() = takesOverAt(42_000)
+
+    /** The film had gone on from the place she sent. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFileThatGetsReadyMeanwhileStartsWhereTheFilmIsAndNotAtThePlaceSheSent() = takesOverAt(43_500)
+
+    private fun takesOverAt(place: Long) {
+        readyWhileTheTvDecides()
+        PlayerEvents.at = place
         pages("""{"step":"refused","words":"A TV não aceitou o título.","reason":"declined"}""")
         assertEquals("https://fixture.test/2", viewing.player().url)
         assertTrue(openedPlayback!!.playWhenReady)
-        // The simulated sound may run a playing film to its end: the new file starts wherever this one was saved.
-        assertEquals(saved.size + 1, viewing.saved.size)
-        assertEquals(viewing.saved.last().toLong(), openedPlayback!!.positionMs)
+        // Where the new file itself starts, and the place the site has.
+        PlayerEvents.at = null
+        assertEquals(place, viewing.player().currentPosition)
+        assertEquals(place, viewing.saved.last().toLong())
     }
 
     private fun readyWhileTheTvDecides(): List<Int> {
         val ready = changing()
         pages("""{"step":"tvs","open":true}""")
+        PlayerEvents.at = 42_000
         // The source opens paused in a test.
         viewing.player().playWhenReady = true
         viewing.send()
