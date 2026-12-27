@@ -1,5 +1,6 @@
 import { Text, View } from 'react-native'
 import { CHOICE_LABEL } from './choice-look'
+import { Choice } from './access'
 import { useColors } from './palette'
 
 // The play action's face on the phone and the TV (#2719, spec #2709 D10): a
@@ -58,3 +59,21 @@ export function PlayLabel({
     </View>
   )
 }
+
+/** The play of a title's page on the TV, the first line of its list (#3964):
+ * its icon stands over the other lines'. */
+export const TvPlay = ({
+  preferred,
+  press,
+  children,
+}: {
+  preferred: boolean
+  press: () => void
+  children: string
+}) => (
+  <Choice primary preferred={preferred} onPress={press}>
+    <View className="self-stretch">
+      <PlayLabel>{children}</PlayLabel>
+    </View>
+  </Choice>
+)

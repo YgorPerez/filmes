@@ -1,16 +1,27 @@
+import type { ComponentProps, ReactNode } from 'react'
 import { AccessibilityInfo, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
 import { EPISODE_MENU } from './episode-marks'
 import { BackLink } from './page-parts'
-import { PlayLabel } from './play-action'
+import { PlayLabel, TvPlay } from './play-action'
 import { PlayRow } from './play-row'
 import { phoneDestination } from './send-to-phone'
 import { fingerOn } from './story-finger'
-import { readable, titleOnScreen, uncut } from './story-fit'
+import { readable, uncut } from './story-fit'
 import { menuOver } from './story-menu'
-import { TRY_AGAIN } from './announce'
+import { NOT_SAVED, TRY_AGAIN } from './announce'
 import { find, pinnedLogo, settles } from './story-press'
+import {
+  firstScreen as tvFirstScreen,
+  goBack,
+  line,
+  listSays,
+  remote,
+  remoteOn,
+  ShownPage,
+  vertical,
+} from './story-title-list'
 import { ScreenFrame } from './story-screen'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import {
@@ -29,18 +40,17 @@ import { TitleHeader } from './title-header'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { TvBar } from './tv-bar'
+import { TvTitleHeader } from './tv-title-header'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
-import { TITLE_PAGE } from './title-page'
 import { ViewingChoices } from './viewing-choices'
 
 // The title page of a film on the phone and the TV (#2723, path
 // `/filme/$id`), in the order of `title-screen.tsx`: the header with the
 // IMDb's note and the previsto, Assistir, her marks and her stars (#2948),
 // with the rare actions in the ⋯, then the tabs (title-scroll.tsx) with what
-// they open (title-sections.tsx) as the server built it. The phone plays under
-// the header and reads the synopsis first in Sobre; the TV puts them all beside
-// the poster and offers Baixar no celular.
+// they open (title-sections.tsx) as the server built it. The TV has the words over
+// the picture and one list under them (#3964), which opens the sections.
 
 export default {
   title: 'Screens/Filme',
@@ -92,11 +102,17 @@ function Filme({
   tvOpen = false,
   film = FILM,
   reads = client,
+  plays = true,
+  registration,
 }: {
   television: boolean
   tvOpen?: boolean
   film?: typeof FILM
-  reads?: typeof client
+  reads?: ComponentProps<typeof TitleSections>['client']
+  /** False in a Casa that does not play (#2610). */
+  plays?: boolean
+  /** A Casa of two or more: what stands in Já vi's place. */
+  registration?: ReactNode
 }) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
@@ -114,9 +130,11 @@ function Filme({
         )
       }
     >
+      <ShownPage />
       <TitleSections
-        title={FILM.title}
-        group={false}
+        title={film.title}
+        group={!!registration}
+        registration={registration}
         rare={rareFor(television)}
         watched={done}
         account={account}
@@ -131,36 +149,51 @@ function Filme({
         room={pageRoom(pageWidth(width, television), television, 'film')}
         synopsis={film.synopsis}
       >
-        {({ page, actions, more, draw, cutSynopsis }) =>
+        {({ page, actions, more, draw, cutSynopsis, list, away }) =>
           draw(
             <>
-              {!television && (
-                <View className="flex-row items-center justify-between">
-                  <BackLink label="Voltar" onPress={press} />
-                  {more}
-                </View>
-              )}
-              <TitleHeader
-                film={film}
-                page={page}
-                posterWidth={posterWidth}
-                television={television}
-                more={more}
-                actions={actions}
-                cutSynopsis={cutSynopsis}
-                play={
-                  <PlayRow
-                    tv={tvOpen && <TvAction play={press} />}
+              {television ? (
+                <TvTitleHeader
+                  film={film}
+                  page={page}
+                  away={away}
+                  cutSynopsis={cutSynopsis}
+                >
+                  {(trailer) =>
+                    list({
+                      trailer,
+                      play: plays && (
+                        <TvPlay preferred press={press}>
+                          Assistir nesta TV
+                        </TvPlay>
+                      ),
+                    })
+                  }
+                </TvTitleHeader>
+              ) : (
+                <>
+                  <View className="flex-row items-center justify-between">
+                    <BackLink label="Voltar" onPress={press} />
+                    {more}
+                  </View>
+                  <TitleHeader
+                    film={film}
+                    page={page}
+                    posterWidth={posterWidth}
+                    actions={actions}
                     play={
-                      <Choice primary preferred onPress={press}>
-                        <PlayLabel>
-                          {television ? 'Assistir nesta TV' : 'Assistir'}
-                        </PlayLabel>
-                      </Choice>
+                      <PlayRow
+                        tv={tvOpen && <TvAction play={press} />}
+                        play={
+                          <Choice primary preferred onPress={press}>
+                            <PlayLabel>Assistir</PlayLabel>
+                          </Choice>
+                        }
+                      />
                     }
                   />
-                }
-              />
+                </>
+              )}
               <ViewingChoices person={ANA.person} request={noChoices} />
             </>,
           )
@@ -246,12 +279,6 @@ async function triesAgain(play: Play) {
 export const PhoneNotSaved = {
   ...phone,
   render: () => <Filme television={false} reads={losesOne()} />,
-  play: triesAgain,
-}
-
-export const TVNotSaved = {
-  ...tv,
-  render: () => <Filme television reads={losesOne()} />,
   play: triesAgain,
 }
 
@@ -503,27 +530,48 @@ export const PhonePosterBroken = {
   },
 }
 
-type TvPlay = Play & { canvasElement: HTMLElement }
+type TvPage = Play & { canvasElement: HTMLElement }
 
-/** Her first screen on the TV (#3553), and the lines under it. */
+/** The page is read once her marks are in the list, and Parecidos after it. */
+const read = () => settles(() => void line('Parecidos'))
+
+const FIRST = 'Assistir nesta TV'
+const LIST = [
+  FIRST,
+  'Minha lista, Fora da lista',
+  'Já vi, Não visto',
+  'Sua nota, Sem nota',
+  'Por que',
+  'Sobre',
+  'Elenco',
+  'Parecidos',
+]
+const RARE = ['Baixar nesta TV', 'Baixar no celular', 'Nunca mais']
+
+/** The words and one list (#3964): the first screen has the start of it, and
+ * Down reaches every line. */
 export const TV = {
-  ...tv,
+  ...remote,
   render: () => <Filme television />,
-  play: async (play: TvPlay) => {
-    await sections(play)
+  play: async (play: TvPage) => {
+    await listSays([...LIST, ...RARE])
+    vertical()
     pinnedLogo()
-    // There is no pinch: the poster is only a picture (#3497).
-    if (document.querySelector(`[aria-label="${ENLARGE}"]`))
-      throw new Error('The remote stops on the poster')
-    titleOnScreen(play.canvasElement, FILM.synopsis!)
+    tvFirstScreen(play.canvasElement, FILM.synopsis!)
     readable(play.canvasElement)
-    // It fits: Sobre does not say it again.
-    await shownIn(FILM.synopsis!, [true])
+    if (
+      play.canvasElement.querySelector(
+        '[role="tablist"]:not([data-testid="menu"], [data-testid="menu"] *)',
+      )
+    )
+      throw new Error('The TV has tabs')
+    await remoteOn(FIRST)
   },
 }
 
-/** A title of two lines and the trailer's two buttons still leave the tabs on
- * the first screen. */
+/** Two lines of title and the trailer behind the words still leave the start
+ * of the list on the first screen. What stops it is a line, and stopped it
+ * may play again. */
 export const TVTrailer = {
   ...tv,
   render: () => (
@@ -536,27 +584,119 @@ export const TVTrailer = {
       }}
     />
   ),
-  play: async (play: TvPlay) => {
-    await sections(play)
-    for (const start = performance.now(); ;) {
-      if (document.body.textContent.includes('Parar trailer')) break
-      if (performance.now() - start > 15_000) throw new Error('No trailer')
-      await new Promise(requestAnimationFrame)
-    }
-    titleOnScreen(play.canvasElement, FILM.synopsis!)
+  play: async (play: TvPage) => {
+    await read()
+    const shown = () => document.querySelector('[data-testid="trailer"]')
+    // It waits for a still moment (`use-trailer.ts`).
+    await find('[role=button]', 'Parar trailer', 900)
+    tvFirstScreen(play.canvasElement, FILM.synopsis!)
+    await listSays([...LIST, 'Parar trailer', 'Ligar o som', ...RARE])
+    await play.userEvent.click(line('Parar trailer'))
+    await settles(() => {
+      line('Ver trailer')
+      if (shown()) throw new Error('It plays on')
+    })
+    await play.userEvent.click(line('Ver trailer'))
+    await find('[role=button]', 'Parar trailer', 900)
+    // It does not play behind a section.
+    await play.userEvent.click(line('Elenco'))
+    await settles(() => {
+      if (shown()) throw new Error('It plays behind Elenco')
+    })
   },
 }
 
-/** The system's font at its largest: the page scrolls, and no words of its
- * header are cut. */
+/** The film's logo where the title goes, and a screen reader hears the
+ * title. */
+export const TVLogo = {
+  ...tv,
+  render: () => <Filme television film={{ ...FILM, logo: LOGO }} />,
+  play: async (play: TvPage) => {
+    await read()
+    await settles(() => {
+      if (!document.querySelector('[data-testid="film-logo"]'))
+        throw new Error('No logo')
+      tvFirstScreen(play.canvasElement, FILM.synopsis!)
+    })
+    play.canvas.getByRole('heading', { name: FILM.title })
+  },
+}
+
+const LOGO =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="160" viewBox="0 0 500 160"><text x="250" y="70" fill="#f4d58d" font-family="Georgia, serif" font-size="64" text-anchor="middle">O FAROL</text><text x="250" y="140" fill="#f4d58d" font-family="Georgia, serif" font-size="56" text-anchor="middle">DE AREIA</text></svg>',
+  )
+
+/** With no wide picture the poster is whole at the right, clear of the
+ * words. */
+export const TVNoWidePicture = {
+  ...tv,
+  render: () => <Filme television film={{ ...FILM, backdrop: undefined }} />,
+  play: async (play: TvPage) => {
+    await read()
+    const picture = document
+      .querySelector('[data-testid="title-still"] img')!
+      .getBoundingClientRect()
+    const words = play.canvasElement
+      .querySelector('[data-testid="title-header"]')!
+      .getBoundingClientRect()
+    if (picture.left < words.right || picture.right > 960)
+      throw new Error('The poster is not beside the words')
+  },
+}
+
+/** The system's font at its largest: the page scrolls, and no words of it are
+ * cut. */
 export const TVLargeText = {
   ...tv,
   decorators: [framedLargeText],
   render: () => <Filme television />,
-  play: async (play: TvPlay) => {
-    await sections(play)
+  play: async (play: TvPage) => {
+    await read()
     uncut(play.canvasElement.querySelector('[data-testid="title-header"]')!)
+    uncut(play.canvasElement.querySelector('[data-testid="title-list"]')!)
+    vertical()
+    const page = scrollerOf(line(FIRST))
+    page.scrollTop = page.scrollHeight
+    await settles(() => {
+      if (line('Nunca mais').getBoundingClientRect().bottom > 540)
+        throw new Error('The page does not reach its last line')
+    })
   },
+}
+
+/** A Casa that does not play: the rest of the list is there, and the remote
+ * starts on its first line. */
+export const TVNoPlay = {
+  ...remote,
+  render: () => <Filme television plays={false} />,
+  play: async () => {
+    await listSays([...LIST.slice(1), ...RARE])
+    await remoteOn('Minha lista')
+  },
+}
+
+/** A Casa of two or more registers for all, in the list's place of Já vi. */
+export const TVGroup = {
+  ...tv,
+  render: () => (
+    <Filme
+      television
+      registration={
+        <Choice onPress={press}>
+          <Text className={label}>Registrar que vimos</Text>
+        </Choice>
+      }
+    />
+  ),
+  play: () =>
+    listSays([
+      ...LIST.slice(0, 2),
+      'Registrar que vimos',
+      ...LIST.slice(4),
+      ...RARE,
+    ]),
 }
 
 /** More of it than the header's three lines hold (#3576). */
@@ -565,33 +705,34 @@ const LONG = {
   synopsis: Array.from({ length: 4 }, () => FILM.synopsis).join(' '),
 }
 
-/** Whether each place that shows the words has them whole, from the top. */
+/** Whether the places that show the words have them whole. */
 const placesOf = (words: string) =>
   [...document.querySelectorAll<HTMLElement>('[dir="auto"]')]
     .filter(
       (piece) =>
-        piece.textContent === words && getComputedStyle(piece).opacity !== '0',
+        piece.textContent === words &&
+        piece.offsetParent &&
+        getComputedStyle(piece).opacity !== '0',
     )
     .map((piece) => piece.scrollHeight <= piece.clientHeight + 2)
 
-/** The words show in these places and no other. */
-async function shownIn(words: string, places: boolean[]) {
-  // The header is measured after it is drawn.
-  for (let frame = 0; frame < 10; frame++)
-    await new Promise(requestAnimationFrame)
-  const found = placesOf(words)
-  if (String(found) !== String(places))
-    throw new Error(`Whole: ${found.join()}, and not ${places.join()}`)
-}
+const shownIn = (words: string, places: boolean[]) =>
+  settles(() => {
+    const found = placesOf(words)
+    if (String(found) !== String(places))
+      throw new Error(`Whole: ${found.join()}, and not ${places.join()}`)
+  })
 
 /** What the header cuts, Sobre has whole, and the remote gets there. */
 export const TVLongSynopsis = {
   ...tv,
   render: () => <Filme television film={LONG} />,
-  play: async (play: TvPlay) => {
-    await sections(play)
-    titleOnScreen(play.canvasElement, LONG.synopsis)
-    await shownIn(LONG.synopsis, [false, true])
+  play: async (play: TvPage) => {
+    await read()
+    await shownIn(LONG.synopsis, [false])
+    tvFirstScreen(play.canvasElement, LONG.synopsis)
+    await play.userEvent.click(line('Sobre'))
+    await shownIn(LONG.synopsis, [true])
     const row = [
       ...play.canvasElement.querySelectorAll<HTMLElement>('[tabindex="0"]'),
     ].find((node) => node.textContent === LONG.synopsis)
@@ -604,57 +745,200 @@ export const TVLongSynopsisLargeText = {
   ...tv,
   decorators: [framedLargeText],
   render: () => <Filme television film={LONG} />,
-  play: async (play: TvPlay) => {
-    await sections(play)
+  play: async (play: TvPage) => {
+    await read()
     await shownIn(LONG.synopsis, [true])
+    await play.userEvent.click(line('Sobre'))
+    await shownIn(LONG.synopsis, [])
   },
 }
 
-/** While the page is read, the ⋯ is already where it will be, and Baixar is
- * not on the page to go from under the remote (#3419). */
+/** While the page is read, what needs no answer is already there. */
 export const TVReading = {
   ...tv,
   render: () => <Filme television reads={never} />,
-  play: async ({ canvas }: Play) => {
-    await canvas.findByText('Assistir nesta TV')
-    canvas.getByLabelText(TITLE_PAGE.more)
-    if (document.body.textContent.includes('Baixar nesta TV'))
-      throw new Error('Baixar stands on the page')
+  play: () =>
+    listSays([FIRST, 'Sobre', 'Baixar nesta TV', 'Baixar no celular']),
+}
+
+/** A line opens its section in the list's place, with the remote in it, and
+ * Back comes to the line she left. */
+export const TVSections = {
+  ...remote,
+  render: () => <Filme television />,
+  play: async (play: TvPage) => {
+    await read()
+    for (const [name, holds] of [
+      ['Por que', 'Por que pode ser para você'],
+      ['Sobre', 'Onde assistir'],
+      ['Elenco', 'Marina Duarte'],
+      ['Parecidos', 'O que assistir parecido com este?'],
+    ] as const) {
+      line(name).focus()
+      await play.userEvent.keyboard('{Enter}')
+      await remoteOn(name + ', ' + FILM.title)
+      const piece = await play.canvas.findByText(holds)
+      await settles(() => {
+        if (!piece.offsetParent) throw new Error(name + ' has no ' + holds)
+      })
+      if (
+        document.querySelector<HTMLElement>('[data-testid="title-list"]')!
+          .offsetParent
+      )
+        throw new Error('The list shows with ' + name)
+      goBack()
+      await remoteOn(name)
+      await listSays([...LIST, ...RARE])
+    }
   },
 }
 
-/** The remote opens Elenco and stays on the row of tabs. */
-export const TVElenco = {
+/** Each section by itself, as she sees it. */
+const opened = (name: string) => ({
   ...tv,
   render: () => <Filme television />,
-  play: async (play: Play) => {
-    await sections(play)
-    const tab = play.canvas.getByRole('tab', { name: 'Elenco' })
-    tab.focus()
+  play: async (play: TvPage) => {
+    await read()
+    await play.userEvent.click(line(name))
+    await find('[role=heading]', name)
+    readable(play.canvasElement)
+  },
+})
+export const TVPorQue = opened('Por que')
+export const TVSobre = opened('Sobre')
+export const TVElenco = opened('Elenco')
+export const TVParecidos = opened('Parecidos')
+
+/** The site as a play drives it: each write waits until it is told how it
+ * ended. */
+function told() {
+  const waiting: { rating?: number; end: (saved: boolean) => void }[] = []
+  let page = FILM_PAGE
+  const write = (you: Partial<NonNullable<typeof page.you>>, rating?: number) =>
+    new Promise<{ notice: string; page: typeof page }>((resolve, reject) =>
+      waiting.push({
+        rating,
+        end: (saved) => {
+          if (!saved) return reject(new Error('no network'))
+          page = { ...page, you: { ...page.you!, ...you } }
+          resolve({ notice: '', page })
+        },
+      }),
+    )
+  return {
+    waiting,
+    reads: {
+      ...client,
+      rateTitle: (_person: string, _film: string, rating: number) =>
+        write({ rating, watched: true }, rating),
+      titleAction: (
+        _person: string,
+        _film: string,
+        { kind }: { kind: string },
+      ) =>
+        write({
+          actions: [
+            { kind: kind === 'want' ? 'unwant' : 'want' },
+            { kind: 'veto' },
+          ],
+        }),
+    },
+  }
+}
+
+const answers = told()
+
+/** Sua nota turns into stars on its own line: they open in the middle, Right
+ * goes by a half, Back leaves the Nota as it was and OK saves the half she is
+ * on, which the line says at once. */
+export const TVStars = {
+  ...remote,
+  render: () => <Filme television reads={answers.reads} />,
+  play: async (play: TvPage) => {
+    answers.waiting.length = 0
+    await read()
+    const asked = () => answers.waiting.map(({ rating }) => rating).join()
+    const { top, height } = line('Sua nota').getBoundingClientRect()
+    const opens = async () => {
+      line('Sua nota').focus()
+      await play.userEvent.keyboard('{Enter}')
+      await remoteOn('3 de 5 estrelas')
+    }
+    await opens()
+    const half = button('3,5 de 5 estrelas')
+    const box = half.getBoundingClientRect()
+    if (Math.abs(box.top + box.height / 2 - top - height / 2) > 4)
+      throw new Error('The stars are not on the line')
+    half.focus()
+    goBack()
+    await remoteOn('Sua nota, Sem nota')
+    if (asked()) throw new Error('Back saved ' + asked())
+    await opens()
+    button('3,5 de 5 estrelas').focus()
     await play.userEvent.keyboard('{Enter}')
-    await play.canvas.findByText('Marina Duarte')
-    if (document.activeElement !== tab) throw new Error('The focus left Elenco')
+    await remoteOn('Sua nota, 3,5 de 5 estrelas')
+    line('Já vi, Visto')
+    if (asked() !== '7') throw new Error('Asked to save ' + asked())
   },
 }
 
-/** The remote opens Parecidos. */
-export const TVParecidos = {
-  ...tv,
+/** The stars, open, as she sees them. */
+export const TVStarsOpen = {
+  ...remote,
   render: () => <Filme television />,
-  play: async (play: Play) => {
-    await sections(play)
-    await play.canvas.findByText('Parecidos')
-    play.canvas.getByRole('tab', { name: 'Parecidos' }).focus()
-    await play.userEvent.keyboard('{Enter}')
-    similar()
+  play: async (play: TvPage) => {
+    await read()
+    await play.userEvent.click(line('Sua nota'))
+    button('4 de 5 estrelas').focus()
+  },
+}
+
+/** Minha lista says her pick before the site answers. Not saved, the line goes
+ * back and says so, and she may try again there. */
+export const TVNotSaved = {
+  ...remote,
+  render: () => <Filme television reads={answers.reads} />,
+  play: async (play: TvPage) => {
+    answers.waiting.length = 0
+    await read()
+    const ends = async (saved: boolean) => {
+      await settles(() => {
+        if (!answers.waiting.length) throw new Error('Nothing was asked')
+      })
+      answers.waiting.shift()!.end(saved)
+    }
+    await play.userEvent.click(line('Minha lista'))
+    await settles(() => void line('Minha lista, Na lista'))
+    await ends(false)
+    await settles(() => void line('Minha lista, Fora da lista'))
+    const notice = await play.canvas.findByText(NOT_SAVED)
+    const under = notice.getBoundingClientRect()
+    if (
+      under.top < line('Minha lista').getBoundingClientRect().bottom - 7 ||
+      under.bottom > line('Já vi').getBoundingClientRect().top + 7
+    )
+      throw new Error('It is not said under the line')
+    await play.userEvent.click(line(TRY_AGAIN))
+    await settles(() => void line('Minha lista, Na lista'))
+    await ends(true)
+    await settles(() => {
+      line('Minha lista, Na lista')
+      if (play.canvas.queryByText(NOT_SAVED)) throw new Error('Still said')
+    })
+    await play.userEvent.click(line('Sua nota'))
+    await play.userEvent.click(button('4 de 5 estrelas'))
+    await settles(() => void line('Sua nota, 4 de 5 estrelas'))
+    await ends(false)
+    await settles(() => void line('Sua nota, Sem nota'))
+    await play.canvas.findByText(NOT_SAVED)
   },
 }
 
 export const TVMenuOver = {
   ...tv,
   render: () => <Filme television />,
-  play: async (play: Play & { canvasElement: HTMLElement }) => {
-    await sections(play)
+  play: async (play: TvPage) => {
+    await read()
     await menuOver('Início')(play)
   },
 }

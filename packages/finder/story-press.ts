@@ -19,9 +19,10 @@ export async function onTv(play: () => Promise<void>) {
   }
 }
 
-/** The first of `selector` that says `words`, once it is there. */
-export async function find(selector: string, words: string) {
-  for (let i = 0; i < 60; i++) {
+/** The first of `selector` that says `words`, once it is there, in as many
+ * frames as `tries`. */
+export async function find(selector: string, words: string, tries = 60) {
+  for (let i = 0; i < tries; i++) {
     const found = [...document.querySelectorAll(selector)].find(
       (node) => (node.getAttribute('aria-label') ?? node.textContent) === words,
     )
