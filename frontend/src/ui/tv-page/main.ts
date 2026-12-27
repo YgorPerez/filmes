@@ -4,7 +4,7 @@ import type { CastReceiver } from './cast'
 import { followKeys } from './keys'
 import { liveLink } from './live-link'
 import { pairing } from './pairing'
-import { VideoPlayer } from './player'
+import { videoPlayer } from './player'
 import { dressLine, screens, type Screens } from './screens'
 import { type Casa, tvSite } from './site'
 import { Stage } from './stage'
@@ -19,17 +19,14 @@ const site = tvSite()
 
 /** The picture and the subtitles, behind everything the page writes. */
 function picture() {
-  const video = document.createElement('video')
-  video.preload = 'auto'
-  const line = document.createElement('span')
+  const media = videoPlayer()
   const cues = document.createElement('div')
   cues.className = 'cues'
   const rows = document.createElement('div')
-  rows.append(line)
+  rows.append(media.line)
   cues.append(rows)
-  document.body.insertBefore(cues, document.body.firstChild)
-  document.body.insertBefore(video, cues)
-  return { video, line, player: new VideoPlayer(video, line) }
+  document.body.prepend(media.video, cues)
+  return media
 }
 
 /** The site's word on the Casa, however long the connection takes. */
@@ -74,7 +71,7 @@ async function live(casa: Casa, { show, keys, line, player }: Page) {
     say: link.say,
     site,
     player,
-    capabilities,
+    capabilities: () => capabilities(root.dataset['mkv']!),
     kind: tvKind(navigator.userAgent),
     changed: draw,
   })

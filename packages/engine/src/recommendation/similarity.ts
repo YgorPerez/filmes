@@ -1,4 +1,5 @@
 import { hasGenomeSql, noGenomeSql } from '../catalog/tag-films.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { Array as Arr, Effect } from 'effect'
@@ -11,6 +12,7 @@ import {
 } from '../evidence/ruler.ts'
 import { readRatingScale } from '../people/facts.ts'
 import type { Weights } from '../runtime/EngineError.ts'
+import { giveTurn } from '../runtime/RankingTurns.ts'
 import {
   calibrate,
   fitCalibration,
@@ -86,12 +88,17 @@ interface TastePrediction {
   readonly residual: number
 }
 
-/** Her Notas, without a pairwise answer's: it says only which of two
- * films she liked more, not where it sits on her scale. */
-const OWN_RATINGS = `
-SELECT filme_id, nota, data FROM notas_vigentes
-WHERE pessoa = ? AND tipo = 'nota' AND NOT par_a_par ORDER BY filme_id
-`
+/** Every Nota that counts of hers, with its film's title (null with none in
+ * the Catálogo): the taste neighbours and the neighbourhood's seeds are of the
+ * same Notas, which one Recomendação then reads once (#4543). */
+export const ownRatings = (db: Connection, person: string) =>
+  db.all(
+    `SELECT n.filme_id, n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo,
+            ${displayTitleSql('f')} AS titulo, f.ano
+       FROM notas_vigentes n LEFT JOIN filmes f ON f.id = n.filme_id
+      WHERE n.pessoa = ? ORDER BY n.filme_id`,
+    person,
+  )
 
 /** The percentiles of every sample user who rated one of these films. */
 const SHARED = `
@@ -251,7 +258,7 @@ const sharedRatings = Effect.fnUntraced(function* (
   const sums = new Map<number, UserSums>()
   const byFilm = new Map<string, FilmRaters>()
   for (const films of Arr.chunksOf(own.keys(), FILMS_PER_TURN)) {
-    yield* Effect.yieldNow
+    yield* giveTurn
     const rows = yield* db.allAlone(SHARED, JSON.stringify(films))
     for (const [film, ratings] of Map.groupBy(rows, (row) =>
       text(row, 'filme_id'),
@@ -295,17 +302,25 @@ const tasteNeighbourhood = (
 ): Effect.Effect<Neighbourhood, SqliteError> =>
   Effect.gen(function* () {
     const own = new Map<string, OwnRating>(
-      (yield* db.all(OWN_RATINGS, person)).map((row) => {
-        const rating = num(row, 'nota')
-        return [
-          text(row, 'filme_id'),
-          {
-            rating,
-            percentile: ratingPercentile(scale, rating),
-            decay: ratingDecay(text(row, 'data'), today, weights.rating_decay),
-          },
-        ]
-      }),
+      (yield* ownRatings(db, person))
+        // A pairwise answer's says only which of two films she liked more, not
+        // where it sits on her scale.
+        .filter(
+          (row) =>
+            text(row, 'nota_tipo') === 'nota' && num(row, 'par_a_par') === 0,
+        )
+        .map((row) => {
+          const rating = num(row, 'nota')
+          const date = text(row, 'nota_data')
+          return [
+            text(row, 'filme_id'),
+            {
+              rating,
+              percentile: ratingPercentile(scale, rating),
+              decay: ratingDecay(date, today, weights.rating_decay),
+            },
+          ]
+        }),
     )
     const { k, min_shared } = weights.taste_neighbors
     const key = JSON.stringify([person, k, min_shared, [...own]])
@@ -346,11 +361,11 @@ const neighbourhoodOf = (
     if (own.size < min_shared || k <= 0)
       return { neighbors: [], comparisons: [] }
     const { sums, byFilm } = yield* sharedRatings(db, own)
-    yield* Effect.yieldNow
+    yield* giveTurn
     const everyone = ranked(sums, min_shared)
     const comparisons: RatedComparison[] = []
     for (const films of Arr.chunksOf(own, FILMS_PER_TURN)) {
-      yield* Effect.yieldNow
+      yield* giveTurn
       for (const [film, mine] of films) {
         const raters = byFilm.get(film)
         if (raters === undefined) continue
@@ -417,7 +432,7 @@ export const personPredictionError = (
       weights.rating_decay,
       weights.rating_percentile,
       weights.prediction_calibration,
-      yield* db.all(OWN_RATINGS, person),
+      yield* ownRatings(db, person),
     ])
     if (errors.has(key)) return errors.get(key)!
     const { comparisons } = yield* tasteNeighbourhood(
@@ -1041,7 +1056,7 @@ const zeroWithoutCommon = (
         .map(([filmId]) => filmId)
       for (const id of yield* withData(db, facts, source, missing, model))
         pairs.get(id)?.sources.set(source, 0)
-      yield* Effect.yieldNow
+      yield* giveTurn
     }
   })
 
@@ -1080,15 +1095,15 @@ export const measure = (
       ['people', people(db, facts, reference, limit, pairOf)],
     ] as const) {
       present.set(source, yield* read)
-      yield* Effect.yieldNow
+      yield* giveTurn
     }
     measured.delete(reference)
     // A film with nothing in common leaves; one whose plot is close enough
     // comes back with what it had (the cast it shares, #1414).
     const pairs = yield* withPlots(db, reference, config, limit.ids, measured)
-    yield* Effect.yieldNow
+    yield* giveTurn
     yield* zeroWithoutCommon(db, facts, model, present, pairs)
-    yield* Effect.yieldNow
+    yield* giveTurn
     yield* genres(db, facts, reference, pairs)
     return pairs
   })

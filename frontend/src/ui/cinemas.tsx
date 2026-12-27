@@ -1,11 +1,8 @@
-import { reportFailure } from '@filmes/finder/failure-report'
+import { seatCheckKey } from '#/content/seat-checks'
+import { SeatComparison, useInventory, type Refresh } from './cinema-comparison'
 import type { Inventory } from './cinema-checkout'
-import { lazy, Suspense, useRef, useState } from 'react'
-import type {
-  CinemaSchedule,
-  Showtime,
-  SeatMap,
-} from '@filmes/finder/cinema-schedules'
+import { lazy, Suspense, useState } from 'react'
+import type { CinemaSchedule, Showtime } from '@filmes/finder/cinema-schedules'
 import { CinemaRadius, useCinemaRadius } from './cinema-radius'
 import type { LocationProvider } from './trip-origin'
 import { BACK_TO_EXPLORE } from './dates'
@@ -18,7 +15,6 @@ import {
   ticketPrice,
   modes,
   saleLabel,
-  showtimeKey,
 } from '@filmes/finder/cinema-schedules'
 import { useShowtimeFilters } from './use-showtime-filters'
 import { Exclusions, ShowtimeFilters } from './showtime-filters'
@@ -28,6 +24,35 @@ const CinemaCheckout = lazy(() => import('./cinema-checkout'))
 
 const fold = (text: string) =>
   text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+function CheckSeats({
+  item,
+  inventory,
+}: {
+  item: Showtime
+  inventory: Inventory
+}) {
+  const [pending, setPending] = useState(false)
+  async function check() {
+    setPending(true)
+    await inventory.check(seatCheckKey(item)).finally(() => setPending(false))
+  }
+  return (
+    <div className="flex flex-wrap gap-2">
+      {item.canCheckSeats && (
+        <Button
+          variant="secondary"
+          onClick={check}
+          disabled={inventory.pending}
+        >
+          {pending ? 'Verificando assentos' : 'Verificar assentos'} ·{' '}
+          {item.time}
+        </Button>
+      )}
+      <ShowtimeLink showtime={item} />
+    </div>
+  )
+}
 
 function ShowtimeLink({ showtime }: { showtime: Showtime }) {
   const { checkout, cinema, time, room, day } = showtime
@@ -75,7 +100,7 @@ function FilmTimes(props: FilmTimesProps) {
       item.preSale,
       item.price,
       item.fee,
-      item.seatMap !== undefined && item.id,
+      item.seatMap !== undefined && seatCheckKey(item),
     ]),
   )
   return (
@@ -110,6 +135,12 @@ function RoomTimes({
           Conferir: {missing.get(item)?.join(', ')}
         </p>
       )}
+      {item.seatMap && !block && (
+        <p className="text-caption">
+          Mapa inconclusivo em {item.seatMap.checkedAt}. Confira na venda
+          oficial.
+        </p>
+      )}
       {item.seatMap === null && (
         <p role="status" className="text-caption">
           Não foi possível verificar os assentos. Confira no site de venda.
@@ -118,7 +149,7 @@ function RoomTimes({
       {block ? (
         <Suspense fallback={null}>
           <CinemaCheckout
-            key={inventory.criteria}
+            key={seatCheckKey(item) + inventory.criteria}
             item={item}
             block={block}
             inventory={inventory}
@@ -127,7 +158,7 @@ function RoomTimes({
       ) : (
         <div className="flex flex-wrap gap-2">
           {times.map((item) => (
-            <ShowtimeLink key={item.id} showtime={item} />
+            <CheckSeats key={item.id} item={item} inventory={inventory} />
           ))}
         </div>
       )}
@@ -221,54 +252,11 @@ function matches(title: string | null, query: string) {
 }
 
 type CinemasProps = {
-  refresh?: (id: string) => Promise<SeatMap | null>
+  refresh?: Refresh
   initialTitle?: string
   location?: LocationProvider
   owner: string
   schedules: CinemaSchedule[]
-}
-
-function useInventory(
-  schedules: CinemaSchedule[],
-  filters: ReturnType<typeof useShowtimeFilters>,
-  refresh: CinemasProps['refresh'] = async () => null,
-) {
-  const [maps, setMaps] = useState(() => new Map<string, SeatMap | null>())
-  const requests = useRef(new Map<string, Promise<SeatMap | null>>())
-  const inventory = {
-    async check(id: string) {
-      // Reuse an in-flight check when the user changes filters and returns.
-      const pending =
-        requests.current.get(id) ??
-        refresh(id).catch((error: unknown) => {
-          reportFailure({
-            operation: 'action',
-            code:
-              error instanceof TypeError
-                ? 'cinema_seats_network'
-                : 'cinema_seats_failed',
-          })
-          return null
-        })
-      requests.current.set(id, pending)
-      const map = await pending
-      requests.current.delete(id)
-      setMaps((current) => new Map(current).set(id, map))
-    },
-    criteria: JSON.stringify([
-      filters.choices,
-      filters.seats.partySize,
-      filters.seats.minimumRow,
-    ]),
-  }
-  const updated = schedules.map((schedule) => ({
-    ...schedule,
-    showtimes: schedule.showtimes.map((item) => {
-      const map = maps.get(showtimeKey(item))
-      return map === undefined ? item : { ...item, seatMap: map }
-    }),
-  }))
-  return { inventory, updated }
 }
 
 export function Cinemas({
@@ -282,7 +270,7 @@ export function Cinemas({
   const [search, setSearch] = useState(initialTitle ?? '')
   const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
   const filters = useShowtimeFilters(owner)
-  const { inventory, updated } = useInventory(schedules, filters, refresh)
+  const { inventory, updated, read } = useInventory(schedules, filters, refresh)
   const { results, missing, excluded, blocks } = matchingFilms(
     updated,
     search,
@@ -311,6 +299,7 @@ export function Cinemas({
       />
       <ShowtimeFilters schedules={schedules} filters={filters} />
       <Coverage schedules={schedules} />
+      <SeatComparison items={results} pending={inventory.pending} read={read} />
       <Exclusions excluded={excluded} />
       {!filters.invalid &&
         !filters.seats.invalid &&

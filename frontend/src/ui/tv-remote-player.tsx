@@ -540,6 +540,14 @@ function Controls({
     )
   return (
     <>
+      {playing.waiting && (
+        <Button
+          variant="secondary"
+          onClick={() => playback.command(playing, 'cancel')}
+        >
+          Cancelar troca
+        </Button>
+      )}
       {duration > 0 && (
         <Bar
           // Another film ends the drag on the one before.

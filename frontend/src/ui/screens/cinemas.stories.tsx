@@ -1,3 +1,4 @@
+import { listingKey } from '#/content/seat-checks'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import type {
@@ -292,7 +293,9 @@ export const AdjacentSeats: Story = {
     ).toBeVisible()
     await userEvent.click(page.getByText('Idioma, formato, sala e assento'))
     await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'excluded')
-    await expect(page.getByText(/K8, K6, K4.*11:35/)).toBeVisible()
+    await expect(page.getByText(/K8, K6, K4.*sem D-BOX.*11:35/)).toBeVisible()
+    await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'required')
+    await expect(page.getByText(/B2, B3, B4.*com D-BOX/)).toBeVisible()
   },
 }
 
@@ -304,15 +307,48 @@ const exampleMap = {
 }
 const mapped = [{ ...schedule, showtimes: [{ ...film, seatMap: exampleMap }] }]
 
+export const UnnumberedDBox: Story = {
+  args: {
+    owner: 'cinema-unnumbered-story',
+    schedules: [
+      {
+        ...schedule,
+        showtimes: [
+          {
+            ...film,
+            features: ['D-BOX'],
+            seatMap: { ...exampleMap, incomplete: true, dBoxCheck: 'number' },
+          },
+        ],
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(
+      await page.findByText('Idioma, formato, sala e assento'),
+    )
+    await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'required')
+    await expect(page.getByText('A conferir')).toBeVisible()
+    await expect(
+      page.getByText(/números dos assentos D-BOX não exibidos/),
+    ).toBeVisible()
+    await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'excluded')
+    await expect(page.getByText(/K8.*sem D-BOX/)).toBeVisible()
+  },
+}
+
 export const ChangedSeats: Story = {
   args: {
     owner: 'cinema-changed-story',
     schedules: mapped,
-    refresh: async () => ({
-      ...exampleMap,
-      checkedAt: '20/11/2026 às 11:43',
-      rows: [[normalSeat('K6')]],
-    }),
+    refresh: async () => [
+      {
+        ...exampleMap,
+        checkedAt: '20/11/2026 às 11:43',
+        rows: [[normalSeat('K6')]],
+      },
+    ],
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -336,7 +372,7 @@ export const UnavailableSeats: Story = {
   args: {
     owner: 'cinema-failed-story',
     schedules: mapped,
-    refresh: async () => null,
+    refresh: async () => [null],
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -351,11 +387,13 @@ export const SoldOut: Story = {
   args: {
     owner: 'cinema-sold-story',
     schedules: mapped,
-    refresh: async () => ({
-      ...exampleMap,
-      checkedAt: '20/11/2026 às 11:43',
-      rows: [[{ ...normalSeat('K8'), status: 'occupied' as const }]],
-    }),
+    refresh: async () => [
+      {
+        ...exampleMap,
+        checkedAt: '20/11/2026 às 11:43',
+        rows: [[{ ...normalSeat('K8'), status: 'occupied' as const }]],
+      },
+    ],
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -384,7 +422,7 @@ export const ClosestTiedSeats: Story = {
         }),
       search: async () => [],
     },
-    refresh: async () => ({ ...exampleMap, checkedAt: '20/11/2026 às 11:43' }),
+    refresh: async () => [{ ...exampleMap, checkedAt: '20/11/2026 às 11:43' }],
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -405,5 +443,88 @@ export const ClosestTiedSeats: Story = {
     await expect(
       await results.findByRole('link', { name: /Abrir venda oficial/ }),
     ).toHaveAttribute('href', 'https://example.org/2')
+  },
+}
+
+export const CheckOneShowtime: Story = {
+  args: {
+    owner: 'cinema-verify-story',
+    schedules: [
+      {
+        ...other,
+        showtimes: other.showtimes.map((item) => ({
+          ...item,
+          canCheckSeats: true,
+        })),
+      },
+    ],
+    refresh: async () => [exampleMap],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      await page.findByRole('link', { name: /17:20.*Abrir venda oficial/ }),
+    ).toBeVisible()
+    await userEvent.click(
+      await page.findByRole('button', { name: /Verificar assentos.*17:20/ }),
+    )
+    await expect(
+      await page.findByText(/K8.*Verificado em.*11:35/),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /Comprar.*17:20/ }),
+    ).toBeVisible()
+  },
+}
+
+export const CompareShowtimes: Story = {
+  args: {
+    owner: 'cinema-comparison-story',
+    schedules: [
+      {
+        ...schedule,
+        showtimes: ['13:10', '14:10', '15:10', '16:10', '17:10'].map(
+          (time, i) => ({
+            ...film,
+            time,
+            id: String(i + 1),
+            canCheckSeats: true,
+          }),
+        ),
+      },
+    ],
+    refresh: async (ids) =>
+      ids.map((key) => {
+        const id = listingKey(key)
+        if (id === 'mooca:1' || id === 'mooca:3') return null
+        if (id === 'mooca:4')
+          return { ...exampleMap, incomplete: true, rows: [[null]] }
+        return {
+          ...exampleMap,
+          rows: [[normalSeat(id === 'mooca:2' ? 'K8' : 'A4')]],
+        }
+      }),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const compare = await page.findByRole('button', {
+      name: /Comparar assentos.*4/,
+    })
+    await expect(page.queryByText(/K8/)).not.toBeInTheDocument()
+    await userEvent.click(compare)
+    await expect(await page.findByText(/K8.*11:35/)).toBeVisible()
+    await expect(
+      page.getAllByText(/Não foi possível verificar os assentos/),
+    ).toHaveLength(2)
+    await expect(page.getByText(/Mapa inconclusivo em.*11:35/)).toBeVisible()
+    await expect(page.getByText(/Horários ainda sem consulta: 1/)).toBeVisible()
+    await expect(page.queryByText(/A4/)).not.toBeInTheDocument()
+    await userEvent.click(
+      page.getByRole('button', { name: /Comparar assentos.*1/ }),
+    )
+    await expect(await page.findByText(/A4.*11:35/)).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /Comparar assentos/ }),
+    ).toBeDisabled()
   },
 }
