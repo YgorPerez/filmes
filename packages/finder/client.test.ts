@@ -1396,6 +1396,7 @@ await test('the picker queues an episode or its season for the first group viewe
       number: 2,
       code: 'T2E2',
       title: 'O Farol',
+      airDate: '2026-11-21',
     },
   ]
   const client = finderClient(async (action, body) => {
@@ -1412,6 +1413,7 @@ await test('the picker queues an episode or its season for the first group viewe
     successorCode: 'T2E2',
   }
   const second = {
+    airDate: '2026-11-21',
     id: 'tt9050714',
     season: 2,
     number: 2,

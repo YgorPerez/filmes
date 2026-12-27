@@ -1,3 +1,4 @@
+import { nextPremiere } from '@filmes/finder/title-card'
 import type { ReactNode } from 'react'
 import { type ShowFormTarget, personTarget } from './show-form'
 import { type ShowFormWhere, type ShowDone } from '#/content/person-action'
@@ -112,6 +113,7 @@ function WatchingRow({
   entry: WatchingShow
   target: ShowFormTarget
 }) {
+  const next = entry.episodes.find((e) => e.episode === entry.next.episode)
   return (
     <li className="flex flex-col gap-2.5 rounded-md border border-line bg-raised p-2.5">
       {/* The title's link covers the card's top (#922): the cover and the
@@ -133,7 +135,7 @@ function WatchingRow({
             </AppLink>
           </h3>
           <p className="text-control-s">
-            {SHOW_PROGRESS.next(entry.next.code)}
+            {nextPremiere(next) ?? SHOW_PROGRESS.next(entry.next.code)}
           </p>
           <p className="truncate text-caption text-fg-2">{entry.next.title}</p>
         </div>

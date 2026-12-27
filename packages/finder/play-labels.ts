@@ -2,7 +2,7 @@
 // map #2090): one wording for the web player and the Android one, whose port
 // is PlayLabels.kt. play-labels-golden.json holds the examples both read.
 
-import { shortDate } from './dates.ts'
+import { futurePremiere, shortDate } from './dates.ts'
 import { clockText } from './clock.ts'
 import type { LeftSource } from './playback-recovery.ts'
 import { languageName } from './subtitles.ts'
@@ -120,9 +120,7 @@ export type EpisodeCalendar = {
 export const UPCOMING_HEADING = 'Ainda não estrearam'
 export const UPCOMING_WARNING = 'Pode ainda não estar disponível'
 
-export function upcomingEpisode({ airDate, today }: EpisodeCalendar) {
-  return !!airDate && !!today && airDate > today
-}
+export const upcomingEpisode = futurePremiere
 
 /** Find the boundary before a range or a virtual list hides any cards. */
 export function upcomingStart(

@@ -926,7 +926,16 @@ export function finderClient(request: Request) {
         quality,
         cellular,
         episodes: episodes.map(
-          ({ episode, season, number, code, title, successorCode }) => ({
+          ({
+            episode,
+            season,
+            number,
+            code,
+            title,
+            successorCode,
+            airDate,
+          }) => ({
+            ...(airDate && { airDate }),
             ...(successorCode && { successorCode }),
             id: episode,
             season,

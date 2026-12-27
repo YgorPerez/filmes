@@ -60,6 +60,15 @@ export function shortDate(iso: string, currentYear?: number): string {
   return year === currentYear ? date : `${date} ${year}`
 }
 
+/** Only a confirmed future premiere stops automatic advance. */
+export function futurePremiere(
+  episode?: { airDate?: string; today?: string } | null,
+): episode is { airDate: string; today: string } {
+  return (
+    !!episode?.airDate && !!episode.today && episode.airDate > episode.today
+  )
+}
+
 /** "8 dez": a day close to today, whose year nobody asks (#1175). */
 export function dayAndMonth(iso: string): string {
   const parts = partsOf(iso)
