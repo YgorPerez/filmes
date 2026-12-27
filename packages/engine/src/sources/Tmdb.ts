@@ -1112,7 +1112,7 @@ const cachedReleaseDatesIn =
     })
 
 /** TMDB gave no answer about a film; `failed` is how (`failureKind`). */
-export interface Unanswered {
+interface Unanswered {
   readonly failed: string
 }
 
