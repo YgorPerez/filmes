@@ -162,6 +162,7 @@ export type CreditSource =
   | 'DeepL'
   | 'AniSkip'
   | 'IntroDB'
+  | 'SkipTheFiller'
   | 'AniBridge'
   | 'Fribb/anime-lists'
 
@@ -307,6 +308,12 @@ export const CREDITS: ReadonlyArray<Credit> = [
     url: 'https://introdb.app',
     notice:
       'Contains data from IntroDB (introdb.app), available under the ODbL.',
+  },
+  {
+    source: 'SkipTheFiller',
+    url: 'https://skipthefiller.com',
+    notice:
+      'Classificações de episódios adaptadas de Anime Filler List Data, de SkipTheFiller, sob licença CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).',
   },
   // The anime id map (#4184): MIT, and the ODbL, whose §4.3 asks for the
   // database's name and its licence wherever what came from it is shown.

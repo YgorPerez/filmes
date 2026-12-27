@@ -1144,7 +1144,13 @@ const unfinished = Effect.fnUntraced(function* (
         const key = credentials.get(household) ?? null
         const episode = list.find(
           (e, i) =>
-            (p.completed ? i > at : i === at) &&
+            (p.completed
+              ? i > at &&
+                !(
+                  person.audioProfile?.skipFiller?.includes(id) &&
+                  e.episodeKind === 'filler'
+                )
+              : i === at) &&
             (!available || available(household, id, e.season!, e.number!, key)),
         )
         if (!episode?.code) return []

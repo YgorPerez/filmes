@@ -581,6 +581,7 @@ const AUDIO_PROFILE_KEYS = [
   ['theme', 'theme'],
   ['anime_audio', 'animeAudio'],
   ['anime_voices', 'animeVoices'],
+  ['skip_filler', 'skipFiller'],
   ['preferred_audio_language', 'preferredAudioLanguage'],
   ['fallback_audio_language', 'fallbackAudioLanguage'],
   ['subtitle_language', 'subtitleLanguage'],
@@ -631,6 +632,10 @@ const encodeAudioProfile = (
 ) => {
   const values = new Map<string, YamlValue>()
   for (const [key, field] of profileOverrides(profile)) {
+    if (field === 'skipFiller') {
+      if (profile.skipFiller?.length) values.set(key, [...profile.skipFiller])
+      continue
+    }
     if (field === 'animeVoices') {
       if (profile.animeVoices)
         values.set(key, new Map(Object.entries(profile.animeVoices)))

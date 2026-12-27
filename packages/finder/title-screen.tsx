@@ -305,8 +305,13 @@ function Title({
           return film.kind === 'show' ? (
             <ShowEpisodes
               lookupCode={screen.film?.lookupCode}
-              // Another episode asked for opens its season anew.
-              key={film.id + (screen.film?.lookupCode ?? '')}
+              // Re-read the episodes and their successor when the profile or choice changes.
+              key={[
+                film.id,
+                chooser.person,
+                screen.film?.lookupCode,
+                page?.you?.actions.some((a) => a.kind === 'includeFiller'),
+              ].join(':')}
               show={film.id}
               seriesImage={wide.backdrop || wide.poster}
               resume={resume}
