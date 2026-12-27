@@ -1,5 +1,6 @@
 import type { ShowPageProgress, PageEpisode, FilmPage } from '@filmes/engine'
 import { type ReactNode, useState, useSyncExternalStore } from 'react'
+import { episodeCommentTarget } from '@filmes/finder/social-views'
 import { CARD_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { ValidatedForm } from './post-form'
@@ -302,10 +303,7 @@ function PageEpisodeCard({
       comments={
         page.viewer?.episodeComments
           ? {
-              target:
-                episode.season === null || episode.number === null
-                  ? 'episode:' + episode.episode
-                  : `episode:${page.id}.${episode.season}.${episode.number}`,
+              target: episodeCommentTarget(page.id, episode),
               viewer: page.viewer.person,
               back: '/serie/' + page.id,
             }

@@ -4555,21 +4555,24 @@ async function pairedEpisodes(
   show: string,
   season?: number,
   reveal?: string,
+  attendees: string[] = [person],
 ) {
   if (season !== undefined) {
-    const kept = await engine.run(tvTitles(token, person, [show]))
+    const kept = await engine.run(tvTitles(token, attendees, [show]))
     if (kept.exitCode !== 0) return result(kept)
     if (!kept.output.includes(show))
       return response({ error: 'not_found' }, 404)
   }
   const catalog = await engine.run(
-    tvEpisodes(token, person, show, season, reveal),
+    tvEpisodes(token, person, show, season, reveal, attendees),
   )
   if (catalog.exitCode !== 0 || season !== undefined) return result(catalog)
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
   const { household } = profiles.output
-  const grant = await engine.run(playbackCredential(household, [person], token))
+  const grant = await engine.run(
+    playbackCredential(household, attendees, token),
+  )
   const available = episodeAvailability()
   return response({
     ...catalog.output,
@@ -4656,13 +4659,18 @@ const PLAY: Readonly<Record<string, Play>> = {
   conversao: tvPageConversion,
   baixar: pairedDownload,
   transmitir: casting,
-  episodios: async (engine, token, { person, show, season, reveal }) =>
+  episodios: async (
+    engine,
+    token,
+    { person, show, season, reveal, attendees },
+  ) =>
+    (attendees === undefined || strings(attendees)) &&
     (reveal === undefined || typeof reveal === 'string') &&
     typeof person === 'string' &&
     typeof show === 'string' &&
     (season === undefined ||
       (typeof season === 'number' && Number.isSafeInteger(season)))
-      ? pairedEpisodes(engine, token, person, show, season, reveal)
+      ? pairedEpisodes(engine, token, person, show, season, reveal, attendees)
       : invalid(),
   'episodio-visto': async (engine, token, { show, episode, attendees }) =>
     typeof show === 'string' &&

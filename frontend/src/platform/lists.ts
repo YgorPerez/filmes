@@ -1,5 +1,6 @@
 import type { ReactionsCommand } from '#/content/reactions'
 import {
+  type EpisodeConversation,
   type HistorySeries,
   type ProfileSearchView,
   FLAG_REASON_LABELS,
@@ -2049,11 +2050,31 @@ async function reactionAction(
 }
 
 /** The episode has no social owner. Its comments carry their own hearts. */
+export async function episodeCommentsPage(
+  engine: Engine,
+  owner: Owner,
+  input: Omit<import('#/content/episode-comments').EpisodeThread, 'viewer'>,
+): Promise<EpisodeConversation | 'unknown' | null> {
+  const result = await engine.run(
+    publicComments({ ...input, viewer: owner.person }),
+  )
+  if (result.exitCode !== 0) {
+    if (result.output.error.code === 'not_found') return 'unknown'
+    logEngineError(result)
+    return null
+  }
+  const { watched } = result.output
+  return watched === undefined
+    ? 'unknown'
+    : { ...result.output, watched, admin: owner.admin }
+}
+
 export async function appEpisodeComments(
   input: import('#/content/episode-comments').EpisodeThread,
+  owner: Owner,
 ) {
-  const result = await appEngine().run(publicComments(input))
-  return outputOf(result)
+  const view = await episodeCommentsPage(appEngine(), owner, input)
+  return view === 'unknown' ? null : view
 }
 
 /** The item's Curtidas and comments for the app. */
@@ -2403,7 +2424,8 @@ function householdShelfFromEngine(
   const as = { owner }
   return {
     progress: (household) => engine.run(householdProgress({ household }), as),
-    episodes: (show) => engine.run(showEpisodes({ show })),
+    episodes: (show) =>
+      engine.run(showEpisodes({ show, viewer: { person: owner } })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}

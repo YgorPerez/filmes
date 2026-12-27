@@ -30,6 +30,5 @@ export const readEpisodeComments = createServerFn({ method: 'GET' })
   .handler(async ({ data, context }) => {
     if (!context.owner || context.owner.person !== data.viewer) return null
     const { appEpisodeComments } = await import('#/platform/lists')
-    const result = await appEpisodeComments(data)
-    return result && { ...result, admin: context.owner.admin }
+    return appEpisodeComments(data, context.owner)
   })

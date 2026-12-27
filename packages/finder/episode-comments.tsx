@@ -3,10 +3,15 @@ import { ScrollView, View } from 'react-native'
 import { shortDate } from './dates'
 import { reportFailure } from './failure-report'
 import { FEED_ITEM } from './feed-words'
-import type { EpisodeComment, PersonalClient } from './personal'
+import type { PersonalClient } from './personal'
 import { ask } from './question'
 import { Failed, Field, FlagChoices, useAct } from './social-parts'
-import { FLAG_REASON_LABELS, type FlagReasonView } from './social-views'
+import {
+  EPISODE_COMMENTS,
+  type EpisodeComment,
+  FLAG_REASON_LABELS,
+  type FlagReasonView,
+} from './social-views'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'
@@ -25,7 +30,7 @@ export function ConversationButton(props: Props) {
   return (
     <>
       <Button focusable onPress={() => setOpen(true)}>
-        <Text>Comentários</Text>
+        <Text>{EPISODE_COMMENTS.title}</Text>
       </Button>
       {open && <EpisodeComments {...props} close={() => setOpen(false)} />}
     </>
@@ -280,11 +285,11 @@ export function EpisodeComments({
             contentContainerClassName="gap-3 p-4"
           >
             <Text accessibilityRole="header" className="text-title-m">
-              Comentários · {code}
+              {EPISODE_COMMENTS.title} · {code}
             </Text>
             {failed ? (
               <>
-                <Failed>Não foi possível abrir os comentários.</Failed>
+                <Failed>{EPISODE_COMMENTS.failed}</Failed>
                 <Button focusable onPress={refresh}>
                   <Text>Tentar de novo</Text>
                 </Button>
@@ -296,10 +301,7 @@ export function EpisodeComments({
                 <Text>{FEED_ITEM.comments(page.total)}</Text>
                 {!page.watched && !query.reveal ? (
                   <>
-                    <Text>
-                      Você ainda não viu este episódio. A conversa pode contar o
-                      que acontece.
-                    </Text>
+                    <Text>{EPISODE_COMMENTS.warning}</Text>
                     <Button
                       focusable
                       hasTVPreferredFocus={television}
@@ -308,7 +310,7 @@ export function EpisodeComments({
                         setQuery({ reveal: true, number: 1 })
                       }}
                     >
-                      <Text>Mostrar mesmo assim</Text>
+                      <Text>{EPISODE_COMMENTS.reveal}</Text>
                     </Button>
                   </>
                 ) : (
@@ -339,7 +341,7 @@ export function EpisodeComments({
                           setQuery({ ...query, number: query.number + 1 })
                         }}
                       >
-                        <Text>Mais comentários</Text>
+                        <Text>{EPISODE_COMMENTS.more}</Text>
                       </Button>
                     )}
                     {!television && (

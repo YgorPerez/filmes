@@ -316,6 +316,47 @@ export type CommentView = {
   readonly hidden?: HiddenNoticeView
 }
 
+export type EpisodeComment = CommentView & {
+  target: string
+  watched?: boolean
+  spoiler?: boolean
+  hearts?: number
+  hearted?: boolean
+}
+
+export type EpisodeConversation = {
+  target: string
+  page: number
+  watched: boolean
+  admin: boolean
+  total: number
+  more: boolean
+  comments: readonly EpisodeComment[]
+}
+
+/** A unique place survives an id change. Where it cannot identify an episode, only its id can. */
+export const episodeCommentTarget = (
+  show: string,
+  item: {
+    episode: string
+    season: number | null
+    number: number | null
+    ambiguous?: boolean
+  },
+) =>
+  item.ambiguous || item.season === null || item.number === null
+    ? 'episode:' + item.episode
+    : `episode:${show}.${item.season}.${item.number}`
+
+export const EPISODE_COMMENTS = {
+  title: 'Comentários',
+  failed: 'Não foi possível abrir os comentários.',
+  more: 'Mais comentários',
+  warning:
+    'Você ainda não viu este episódio. A conversa pode contar o que acontece.',
+  reveal: 'Mostrar mesmo assim',
+}
+
 /** An item's Curtidas and comments, and who may do what with them. */
 export type ReactionsView = {
   readonly target: string
