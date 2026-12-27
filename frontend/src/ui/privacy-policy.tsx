@@ -370,19 +370,18 @@ function OutsideServices() {
           toca em &quot;Ver o trailer&quot;, e cada um dos outros vídeos, quando
           você toca nele.
         </li>
-        <li>
-          <strong>As fotos das notícias.</strong> Na página de um filme, a foto
-          de cada matéria em &quot;Notícias&quot; vem direto do The Guardian
-          (Reino Unido), do endereço guim.co.uk. Quando você chega perto da
-          seção, no site, no celular ou na TV, ele recebe o seu IP e quais fotos
-          foram pedidas, mesmo que você não toque em nada.
-        </li>
       </List>
       <p>
         No celular, quando você toca em &quot;Traduzir no Google Tradutor&quot;
         numa resenha do Trakt, o texto dela abre no aplicativo do Google
         (Estados Unidos) que está no seu aparelho. Vai só o texto: não dizemos
         quem você é nem de que título é a resenha.
+      </p>
+      <p>
+        Na página de um filme, a foto de cada matéria em &quot;Notícias&quot;
+        vem direto do The Guardian (Reino Unido), do endereço guim.co.uk. Quando
+        você chega perto da seção, no site, no celular ou na TV, ele recebe o
+        seu IP e quais fotos foram pedidas, mesmo que você não toque em nada.
       </p>
     </>
   )

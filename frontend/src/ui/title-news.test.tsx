@@ -80,7 +80,9 @@ test('a photo that does not load leaves the headline, the byline and the day', a
 })
 
 test('a page left open lets go of the headlines within the hour, and asks again when she is there', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+  })
   render(<TitleNews id="tt9000104" />)
   await sight(true)
   await act(() => vi.advanceTimersByTimeAsync(10))

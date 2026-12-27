@@ -25,12 +25,12 @@ export function TitleNews({ id }: { /** The film's. */ id: string }) {
   // Nobody may keep them for a day, and a page can stay open for one: this one
   // lets go of them, and asks again if she is still there.
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const timer = setInterval(() => {
       client.removeQueries({ queryKey: newsQuery(id).queryKey })
-      setRound(round + 1)
+      setRound((n) => n + 1)
     }, NEWS_HELD_MS)
-    return () => clearTimeout(timer)
-  }, [client, id, round])
+    return () => clearInterval(timer)
+  }, [client, id])
   return (
     <PreviewSection
       key={round}

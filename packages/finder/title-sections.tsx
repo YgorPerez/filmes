@@ -533,7 +533,9 @@ function AboutPart({
           {page.about.foreignReleases && (
             <ForeignReleases {...reads} television={television} />
           )}
-          {!television && page.about.otherTitles && <OtherTitles {...reads} />}
+          {page.about.otherTitles && (
+            <OtherTitles {...reads} television={television} />
+          )}
           {!television && <Links page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
