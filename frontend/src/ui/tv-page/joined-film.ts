@@ -33,6 +33,9 @@ const FIRST_MS = 20_000
 const CHECK_MS = 250
 
 const reasonOf = (error: unknown) => errorCode((error as Error).name)
+/** Why a piece brought nothing: this page gave up on it, or it was cut. */
+const emptyOf = (error: unknown, { aborted }: AbortSignal) =>
+  aborted ? 'no_answer' : reasonOf(error)
 
 /** Whether the converter ended the piece, or this page did: the network's
  * failures are TypeErrors, and the buffer's are not. */
@@ -68,6 +71,8 @@ type Heard = {
   /** Nothing more comes. */
   lost: () => void
   trouble: Troubles
+  /** How long it has now for its first film, when not `FIRST_MS`. */
+  patience?: () => number | undefined
 }
 
 export class JoinedFilm {
@@ -172,7 +177,7 @@ export class JoinedFilm {
 
   async #follow(from: number, run: Run) {
     await this.#forget(Infinity, run)
-    const late = Date.now() + FIRST_MS
+    const late = Date.now() + (this.#heard.patience?.() ?? FIRST_MS)
     const got: Got = { empty: 0, works: false }
     let at = Math.floor(from)
     while (await this.#goesOn(got, late, run)) {
@@ -235,7 +240,7 @@ export class JoinedFilm {
       if (!isCut(error, request.signal)) throw error
       // One that brought film ended as they all do.
       if (!run.over && !brought)
-        this.#heard.trouble('piece', { reason: reasonOf(error) })
+        this.#heard.trouble('piece', { reason: emptyOf(error, request.signal) })
     } finally {
       patience()
     }
