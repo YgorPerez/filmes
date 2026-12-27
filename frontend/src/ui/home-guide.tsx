@@ -8,15 +8,14 @@ import { rateFromHref } from '#/content/gallery-search'
 import type { GuideSetup } from './home'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import {
-  HOME,
-  BRING_TASTE,
   guideSteps,
   homeSteps,
   isSkipped,
   setupState,
   type GuideStep,
-  buttonVariants,
-} from './session-actions'
+} from './home-setup'
+import { buttonVariants } from './session-actions'
+import { BRING_TASTE, GUIDE } from './guide-words'
 
 import { ValidatedForm, useHydrated } from './post-form'
 import { InlineIcon } from './ds/icons'
@@ -33,7 +32,7 @@ const BringTasteSources = import.meta.env.SSR
 
 /** The step's mark: its number in a ring while pending, a check
  * when done, its number in a faint ring when skipped. */
-type StepState = keyof typeof HOME.guide.state
+type StepState = keyof typeof GUIDE.state
 
 function Mark({ state, n }: { state: StepState; n: number }) {
   return (
@@ -54,7 +53,7 @@ function Mark({ state, n }: { state: StepState; n: number }) {
 
 /** Pular, named for the step it skips by the title the step shows (#1560). */
 function Skip({ step, name }: { step: GuideStep['step']; name: string }) {
-  const { guide } = HOME
+  const guide = GUIDE
   return (
     <ValidatedForm
       submit={setupSkipSubmit}
@@ -96,7 +95,7 @@ type CopyAddressProps = {
 export function CopyAddress({
   url,
   label,
-  pasted = HOME.guide.pasteIt,
+  pasted = GUIDE.pasteIt,
 }: CopyAddressProps) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const live = useHydrated()
@@ -147,7 +146,7 @@ export function CopyAddress({
                 : 'invisible [grid-area:1/1]'
             }
           >
-            {HOME.guide.copied}
+            {GUIDE.copied}
           </span>
         </span>
       </SessionButton>
@@ -160,7 +159,7 @@ export function CopyAddress({
         {state === 'copied'
           ? pasted
           : state === 'failed'
-            ? HOME.guide.copyFailed
+            ? GUIDE.copyFailed
             : ''}
       </span>
     </>
@@ -191,7 +190,7 @@ export function ConnectorBody({
  * broke the first one early at 1280 while the others ran the full measure
  * (#345). */
 function ConnectorHow() {
-  const { guide } = HOME
+  const guide = GUIDE
   return (
     <>
       <ol className="flex list-decimal flex-col gap-1 pl-5.5 text-body-m">
@@ -209,12 +208,12 @@ function ConnectorHow() {
  * and "8 de 20"; at zero, how long it takes instead of an empty bar. */
 function Counter({ ratings, needed }: { ratings: number; needed: number }) {
   if (ratings === 0)
-    return <p className="text-caption text-fg-2">{HOME.guide.quick}</p>
+    return <p className="text-caption text-fg-2">{GUIDE.quick}</p>
   const share = Math.min(1, ratings / Math.max(1, needed))
   return (
     <div
       role="img"
-      aria-label={HOME.guide.counterLabel(ratings, needed)}
+      aria-label={GUIDE.counterLabel(ratings, needed)}
       className="flex items-center gap-2"
     >
       <span className="h-3.5 w-full max-w-[200px] overflow-hidden rounded-full border border-line-strong">
@@ -224,7 +223,7 @@ function Counter({ ratings, needed }: { ratings: number; needed: number }) {
         />
       </span>
       <span className="text-control-s whitespace-nowrap text-fg-2 tabular-nums">
-        {HOME.guide.counter(ratings, needed)}
+        {GUIDE.counter(ratings, needed)}
       </span>
     </div>
   )
@@ -234,7 +233,7 @@ function Counter({ ratings, needed }: { ratings: number; needed: number }) {
  * (#571, #1508). `lead`: the page's one
  * velvet button, on the first visit (#1109). */
 function RateLink({ lead = false }: { lead?: boolean }) {
-  const { taste } = HOME.guide.steps
+  const { taste } = GUIDE.steps
   return (
     <AppLink
       href={rateFromHref()}
@@ -252,7 +251,7 @@ function RateLink({ lead = false }: { lead?: boolean }) {
 /** Where Meu gosto gets done past the first visit: her Notas, or an
  * import of her history. The first visit has "Traga o seu gosto" (#1512). */
 function TasteActions({ person }: { person: string }) {
-  const { taste } = HOME.guide.steps
+  const { taste } = GUIDE.steps
   return (
     <>
       <RateLink />
@@ -296,9 +295,7 @@ function StepContent({
       </Suspense>
       <div className="flex flex-wrap items-center gap-1.5">
         <RateLink lead />
-        {skip && (
-          <Skip step="taste" name={HOME.guide.steps.taste.bring.title} />
-        )}
+        {skip && <Skip step="taste" name={GUIDE.steps.taste.bring.title} />}
       </div>
     </>
   ) : step.step === 'taste' ? (
@@ -306,17 +303,15 @@ function StepContent({
       <Counter ratings={ratings} needed={needed} />
       <div className="flex flex-wrap items-center gap-1.5">
         <TasteActions person={person} />
-        {skip && <Skip step="taste" name={HOME.guide.steps.taste.name} />}
+        {skip && <Skip step="taste" name={GUIDE.steps.taste.name} />}
       </div>
     </>
   ) : (
     <>
       {mcpUrl && <ConnectorBody url={mcpUrl} />}
       <div className="flex flex-wrap items-center gap-1.5">
-        {mcpUrl && <CopyAddress url={mcpUrl} label={HOME.guide.copyAddress} />}
-        {skip && (
-          <Skip step="connector" name={HOME.guide.steps.connector.name} />
-        )}
+        {mcpUrl && <CopyAddress url={mcpUrl} label={GUIDE.copyAddress} />}
+        {skip && <Skip step="connector" name={GUIDE.steps.connector.name} />}
       </div>
     </>
   )
@@ -325,7 +320,7 @@ function StepContent({
 /** A pending step: its line, then its content. */
 function Pending({ n, ...content }: StepProps) {
   const { step, lead } = content
-  const { guide } = HOME
+  const guide = GUIDE
   // The first visit's Meu gosto is "Traga o seu gosto" (#1512).
   const copy =
     step.step === 'taste' && lead
@@ -347,7 +342,7 @@ function Pending({ n, ...content }: StepProps) {
  * whole line opening it again; open, "Retomar" reads "Fechar". */
 function Skipped({ n, ...content }: StepProps) {
   const { step } = content
-  const { guide } = HOME
+  const guide = GUIDE
   const copy = guide.steps[step.step]
   return (
     <StepFrame state="skipped" n={n}>
@@ -417,11 +412,9 @@ export function Guide({
     >
       <div className="flex flex-col gap-1.5">
         <h2 id="guia" className="text-title-m">
-          {HOME.guide.title}
+          {GUIDE.title}
         </h2>
-        <p className="text-body-m text-pretty text-fg-2">
-          {HOME.guide.firstPayoff}
-        </p>
+        <p className="text-body-m text-pretty text-fg-2">{GUIDE.firstPayoff}</p>
       </div>
       {name}
       <StepList setup={setup} person={person} mcpUrl={mcpUrl} lead />

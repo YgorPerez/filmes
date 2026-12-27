@@ -296,16 +296,24 @@ class PlayerControlsTest {
         controls.describe(mare, null)
         controls.update(5000, 60000, playing = true, active = true)
         controls.onDetails = {
-            controls.openPanel("Detalhes", { listOf(
-                PanelSection("film", "Detalhes", facts = filmFacts(mare, null)),
-                PanelSection("playing", "Em reprodução", facts = listOf(PanelFact("1080p · H.264", "Fonte",
-                    listOf("Torrentio", "Mare.2015.1080p.WEB"))))) })
+            controls.openPanel("Detalhes", { 
+                detailsPanel(mare, null) { NowPlaying(SourceDetail(1, 1080, "Mare.2015.1080p.WEB", "H.264", addons = listOf("torrentio")),
+                    Listener(emptyList())) } })
         }
         controls.described("Detalhes").performClick()
         val shown = controls.texts().map { it.replace("\u200B", "") }
-        assertTrue(shown.containsAll(listOf("Maré Baixa", "2015 · 1h38 · Drama · Romance · 14 anos", "Nota prevista: 4 de 5 estrelas",
+        assertTrue(shown.containsAll(listOf("Maré Baixa", "2015 · 1h38 · Drama · Romance", "14", "Nota prevista: 4 de 5 estrelas",
             "Uma cidade espera a maré voltar.", "Direção", "Helena Prado", "Elenco", "Ana Luz, Rui Mar, Bia Sol, Teo Lua",
-            "Em reprodução", "Fonte", "1080p · H.264", "Torrentio", "Mare.2015.1080p.WEB")))
+            "Em reprodução", "1080p", "Dados técnicos")))
+        assertFalse(shown.contains("Mare.2015.1080p.WEB"))
+        // OK on the TV opens the page, and Back returns to its line, then closes the panel.
+        val line = controls.allViews.filterIsInstance<Button>().single { it.text.toString() == "Dados técnicos" }
+        assertTrue(line.requestFocus())
+        line.performClick()
+        assertTrue(controls.texts().map { it.replace("\u200B", "") }.containsAll(listOf("Fonte", "Fonte 1", "Arquivo",
+            "Mare.2015.1080p.WEB", "Add-ons", "Torrentio", "Vídeo", "H.264", "Legenda", "Sem legendas")))
+        assertTrue(controls.back())
+        assertEquals("Dados técnicos", (controls.findFocus() as Button).text.toString())
         assertTrue(controls.back())
         assertTrue(controls.shown)
         assertFalse(controls.texts().contains("Uma cidade espera a maré voltar."))

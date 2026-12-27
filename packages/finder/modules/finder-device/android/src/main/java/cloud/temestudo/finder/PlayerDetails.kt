@@ -99,27 +99,24 @@ private fun decimal(value: Double) = NumberFormat.getNumberInstance(portuguese).
 private fun JSONArray?.objects() = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 private fun JSONArray?.strings() = if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it).ifBlank { null } }
 
-/** The source playing, as Detalhes tells it: its picture and size, who lists it, its release name and its audio. */
-internal data class PlayingDetails(val picture: String, val provider: String? = null, val release: String? = null, val audio: String? = null)
-
 /** One line of Detalhes: what it is ([label]), then its [notes]. */
 internal class PanelFact(val value: String, val label: String? = null, val notes: List<String> = emptyList(),
-                         val kind: Kind = Kind.BODY, val mark: IntRange? = null) {
-    /** [mark] is the part of [value] in the mark's ink: a Nota prevista (DESIGN.md, Two Lights). */
-    enum class Kind { TITLE, SUBTITLE, BODY, QUIET }
+                         val kind: Kind = Kind.BODY, val mark: IntRange? = null, val seal: String? = null) {
+    /** [mark] is the part of [value] in the mark's ink: a Nota prevista (DESIGN.md, Two Lights). [seal] is ClassInd's, after it. */
+    enum class Kind { TITLE, SUBTITLE, BODY, QUIET, FILE }
 }
 
-/** Detalhes' film part, as the web's `FilmFacts`: title, episode, facts, ratings, synopsis, who made it. */
+/** Detalhes' film part, as the site's `filmLines`: title, episode, facts, synopsis, ratings, who made it. */
 internal fun filmFacts(film: FilmFacts, episode: String?): List<PanelFact> = listOfNotNull(
     PanelFact(film.title, kind = PanelFact.Kind.TITLE),
     episode?.let { PanelFact(it, kind = PanelFact.Kind.SUBTITLE) },
-    (listOfNotNull(film.facts) + film.genres + listOfNotNull(film.ageRating?.let(::ageRatingLabel)))
-        .joinToString(" · ").ifBlank { null }?.let { PanelFact(it, kind = PanelFact.Kind.QUIET) },
+    PanelFact((listOfNotNull(film.facts) + film.genres).joinToString(" · "), kind = PanelFact.Kind.QUIET, seal = film.ageRating)
+        .takeIf { it.value.isNotEmpty() || it.seal != null },
+    film.synopsis?.let { PanelFact(it, kind = PanelFact.Kind.QUIET) },
     film.ratings.takeIf { it.isNotEmpty() }?.let { ratings ->
         val predicted = film.score?.takeIf { it.predicted }?.line
         PanelFact(ratings.joinToString(" · "), mark = predicted?.let { 0 until it.length })
     },
-    film.synopsis?.let { PanelFact(it, kind = PanelFact.Kind.QUIET) },
     film.directors.takeIf { it.isNotEmpty() }?.let { PanelFact(it.joinToString(", "), "Direção") },
     film.cast.takeIf { it.isNotEmpty() }?.let { PanelFact(it.take(5).joinToString(", "), "Elenco") }
 )

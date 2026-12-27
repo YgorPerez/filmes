@@ -50,11 +50,11 @@ internal fun trackSections(
 }
 
 /**
- * Detalhes › Em reprodução (#2055, #2057), as the web's `playingFacts`: the source [playing], the
- * subtitle [media] plays, named as Legenda names it, and its audio by its technical name (#3185); the
- * audio is the source's when Media3 lists none, and the delay shows when it is not zero.
+ * What Detalhes tells of what plays: the source's [detail], the audio [media] plays by its technical name (#3185), and
+ * the subtitle as Legenda names it, with its delay.
  */
-internal fun playingFacts(playing: PlayingDetails, media: Player?, playback: TitlePlayback?): List<PanelFact> {
+internal fun nowPlaying(detail: SourceDetail, listener: Listener, media: Player?, playback: TitlePlayback?,
+                        downloaded: Boolean = false, previous: PlaybackRecovery.LeftSource? = null): NowPlaying {
     val tracks = media?.currentTracks
     val audio = tracks?.available(C.TRACK_TYPE_AUDIO)?.withIndex()
         ?.firstOrNull { (_, track) -> track.group.isTrackSelected(track.index) }
@@ -62,13 +62,8 @@ internal fun playingFacts(playing: PlayingDetails, media: Player?, playback: Tit
     val text = tracks?.available(C.TRACK_TYPE_TEXT).orEmpty()
     val on = text.firstOrNull { it.group.isTrackSelected(it.index) }?.key(text)
     val subtitle = subtitleSections(listedSubtitles(text, playback), emptyList()).flatMap { it.entries }.firstOrNull { it.value == on }
-    val delay = playback?.subtitleDelayMs ?: 0L
-    return listOf(
-        PanelFact(playing.picture, "Fonte", listOfNotNull(playing.provider, playing.release)),
-        PanelFact(audio ?: playing.audio ?: audioTrackLabel(1), "Voz"),
-        PanelFact(subtitle?.label ?: "Sem legendas", "Legenda",
-            listOfNotNull(subtitle?.note, if (subtitle?.note != null && delay != 0L) "Atraso de " + delayLabel(delay) else null))
-    )
+    return NowPlaying(detail, listener, downloaded, previous, audio,
+        subtitle?.let { SubtitleInPlay(it.label, it.note, playback?.subtitleDelayMs ?: 0) })
 }
 
 internal fun delayLabel(ms: Long): String {

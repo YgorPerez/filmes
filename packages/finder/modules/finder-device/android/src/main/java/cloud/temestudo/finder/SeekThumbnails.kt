@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import okhttp3.Call
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,8 +52,13 @@ internal fun interface FrameReaders {
  * platform's own retriever or extractor: MediaTek's asks again after that end, forever, and outlives the app (#3410).
  */
 internal class RangeSource(
-    private val url: String, private val http: OkHttpClient, private val stop: RaceCancel,
+    private val url: String, http: OkHttpClient, private val stop: RaceCancel,
 ) : MediaDataSource() {
+    /** Where the link led, when it led elsewhere. */
+    private var place: HttpUrl? = null
+    private val client = http.newBuilder().addInterceptor { chain ->
+        chain.proceed(chain.request()).also { if (it.request.url != chain.request().url && it.code == 206) place = it.request.url }
+    }.build()
     /** A replay's address stands for the engine's own, once it opened the torrent; null when it did not. */
     private val address by lazy { runCatching { EngineAddress.of(Uri.parse(url)) ?: url }.getOrNull() }
     private var length = -1L
@@ -84,29 +90,56 @@ internal class RangeSource(
         return count
     }
 
+    /**
+     * The block at [index]. Each request costs Real-Debrid's host a second or more whatever its size, so a reading that
+     * goes on, as a heavy key frame does, asks for [RUN] blocks at once; and never for what is past the end of the
+     * file: that host promises those bytes, sends none, and the read fails (#3725).
+     */
     private fun block(index: Long): ByteArray? {
         if (lost != null || stop.cancelled) return null
         blocks[index]?.let { return it }
         val start = index * BLOCK
-        val request = Request.Builder().url(address ?: return null).header("Range", "bytes=$start-${start + BLOCK - 1}").build()
+        val wanted = BLOCK.toLong() * if (index - 1 in blocks) RUN else 1
+        val count = if (length < 0) wanted else minOf(wanted, length - start)
         val bytes = runCatching {
-            val call = http.newCall(request).also { asking = it }
-            if (stop.cancelled) return null
-            val (range, read) = call.readRange(BLOCK.toLong())
+            val (range, read) = ask(start, count) ?: return null
             length = range!!.substringAfterLast('/').toLong()
             read
         }.getOrElse {
             if (!stop.cancelled) lost = it
             return null
         }
-        blocks[index] = bytes
-        return bytes
+        for (from in bytes.indices step BLOCK) {
+            blocks[index + from / BLOCK] = bytes.copyOfRange(from, minOf(from + BLOCK, bytes.size))
+        }
+        return blocks[index] ?: ByteArray(0)
+    }
+
+    /** The bytes from [start], straight from where the link led before; from the link again once that place refuses. */
+    private fun ask(start: Long, count: Long): Pair<String?, ByteArray>? {
+        val link = address?.toHttpUrlOrNull() ?: return null
+        val known = place ?: return read(link, start, count)
+        return try {
+            read(known, start, count)
+        } catch (error: IOException) {
+            place = null
+            if (stop.cancelled) throw error
+            read(link, start, count)
+        }
+    }
+
+    private fun read(from: HttpUrl, start: Long, count: Long): Pair<String?, ByteArray>? {
+        val request = Request.Builder().url(from).header("Range", "bytes=$start-${start + count - 1}").build()
+        val call = client.newCall(request).also { asking = it }
+        if (stop.cancelled) return null
+        return call.readRange(count)
     }
 
     override fun close() = Unit
 
     private companion object {
         const val BLOCK = 128 * 1024
+        const val RUN = 8
         const val KEPT = 16
     }
 }
@@ -126,13 +159,24 @@ internal class KeyFrameReaders(private val decode: (File, Int) -> Bitmap? = ::de
             else extractor.setDataSource(source)
             val video = extractor.selectVideo() ?: throw IOException("no video")
             return object : FrameReader {
+                /** What the frames are said to be: smaller than they are once the device took one only that way. */
+                private var said = video
                 override fun frame(atMs: Long, width: Int): Bitmap? {
+                    val sample = extractor.keyFrame(atMs * 1000)
+                    // A source that was lost looks like the end of the file.
+                    source?.lost?.let { throw it }
+                    if (sample == null || stop.cancelled) return null
+                    decoded(sample, said, width)?.let { return it }
+                    val smaller = said.withinFullHd()
+                    if (smaller == said || stop.cancelled) return null
+                    return decoded(sample, smaller, width)?.also { said = smaller }
+                }
+
+                private fun decoded(sample: ByteBuffer, format: Format, width: Int): Bitmap? {
                     val file = File.createTempFile("key-frame", ".mp4")
                     try {
-                        val written = extractor.writeKeyFrame(atMs * 1000, video, file)
-                        // A source that was lost looks like the end of the file.
-                        source?.lost?.let { throw it }
-                        return if (written && !stop.cancelled) decode(file, width) else null
+                        file.writeFrame(sample, format)
+                        return decode(file, width)
                     } finally {
                         file.delete()
                     }
@@ -162,21 +206,35 @@ private fun MediaExtractorCompat.selectVideo(): Format? {
     return format
 }
 
-/** Writes the key frame closest to [atUs] alone into [file]; false when the source ends before one. */
-private fun MediaExtractorCompat.writeKeyFrame(atUs: Long, video: Format, file: File): Boolean {
+/** The key frame closest to [atUs]; null when the source ends before one. */
+private fun MediaExtractorCompat.keyFrame(atUs: Long): ByteBuffer? {
     seekTo(atUs, MediaExtractorCompat.SEEK_TO_CLOSEST_SYNC)
     // A seek in a transport stream lands between key frames.
-    while (sampleTime >= 0 && sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC == 0) if (!advance()) return false
+    while (sampleTime >= 0 && sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC == 0) if (!advance()) return null
     val size = sampleSize.toInt()
-    if (size <= 0) return false
-    val sample = ByteBuffer.allocateDirect(size)
-    if (readSampleData(sample, 0) != size) return false
-    Mp4Muxer.Builder(FileOutputStream(file)).build().use { muxer ->
-        val track = muxer.addTrack(video)
-        muxer.writeSampleData(track, sample, BufferInfo(0, size, C.BUFFER_FLAG_KEY_FRAME))
+    if (size <= 0) return null
+    return ByteBuffer.allocateDirect(size).takeIf { readSampleData(it, 0) == size }
+}
+
+/** Writes [sample], a key frame, alone into this file. */
+private fun File.writeFrame(sample: ByteBuffer, format: Format) {
+    val bytes = sample.duplicate().apply { clear() }
+    Mp4Muxer.Builder(FileOutputStream(this)).build().use { muxer ->
+        val track = muxer.addTrack(format)
+        muxer.writeSampleData(track, bytes, BufferInfo(0, bytes.remaining(), C.BUFFER_FLAG_KEY_FRAME))
         muxer.writeSampleData(track, ByteBuffer.allocateDirect(0), BufferInfo(FRAME_US, 0, C.BUFFER_FLAG_END_OF_STREAM))
     }
-    return true
+}
+
+/**
+ * The same video said to fit in 1920x1080. A MediaTek TV refuses a second decoder above that while a film is on
+ * screen, going by the size the file declares: said to be smaller, a 4K frame comes out whole (#3719).
+ */
+private fun Format.withinFullHd(): Format {
+    val scale = minOf(1920f / width, 1080f / height)
+    if (width <= 0 || height <= 0 || scale >= 1) return this
+    fun even(size: Int) = (size * scale).toInt().coerceAtLeast(2) / 2 * 2
+    return buildUpon().setWidth(even(width)).setHeight(even(height)).build()
 }
 
 private const val FRAME_US = 40_000L

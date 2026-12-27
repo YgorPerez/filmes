@@ -27,7 +27,7 @@ import { comesBack } from './visit'
 const codeOf = (error: unknown) =>
   error instanceof Object && 'code' in error ? error.code : undefined
 
-/** The screen and the shelf screen whose header and tabs stay on her other
+/** The screen and the shelf screen whose tabs stay on her other
  * pages (#2148). `entrance`: where a device without a Casa starts, when it
  * is not the login itself. */
 export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {

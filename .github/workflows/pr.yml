@@ -6,11 +6,14 @@
 # health against the base, Vitest `--changed` in the folders the plan picks
 # (everything when it says so), the stories and the build with its bundle
 # budget. It runs no e2e: the whole suite, with it, runs after the merge
-# (#3001).
+# (#3001). A PR into a `spec/*` leaves the stories, the build and the code
+# health to the spec's own PR into `master`, which runs them on the same code
+# (#3863).
 #
-# `plan` decides that; then the jobs in parallel, each on its own runner:
-# `check-app 1/2` and `2/2`, `check-engine`, `stories`, `build` and, in the whole suite,
-# `e2e 1/10` to `e2e 10/10` (three at night). `check-code` waits for no plan.
+# The account's 20 runners are what a PR waits for, longer than for any job.
+# So a job waits for `plan` only when the plan may leave it out
+# (`check-engine`, `stories`, `e2e`); the others start at once, and
+# `check-app 1/2` and `2/2` read the plan themselves (#3863).
 #
 # Each suite runs through `.github/scripts/run-tests.ts`, which runs a failing
 # test again alone: a flaky one, or one the base branch fails too, gets an
@@ -58,6 +61,8 @@ env:
   TEST_BASE: ${{ (github.base_ref || inputs.base) && format('origin/{0}', github.base_ref || inputs.base) || '' }}
   FILMES_TEST_STORES: ${{ inputs.complete && 'all' || '' }}
   E2E_ALL_MOBILE: ${{ inputs.complete && '1' || '' }}
+  # `true` on a PR into a `spec/*`.
+  INTO_SPEC: ${{ startsWith(github.base_ref || inputs.base, 'spec/') }}
 
 # A new push to the same PR cancels the previous run: the result that counts
 # is the one for the last commit.
@@ -235,7 +240,7 @@ jobs:
 
       # How much the shipped code grew: a notice, for the PR's comment.
       - name: Code size
-        if: env.TEST_BASE != ''
+        if: env.TEST_BASE != '' && env.INTO_SPEC != 'true'
         run: |
           mkdir -p report
           node scripts/code-size.ts "$TEST_BASE" --report report/2-size.md
@@ -243,7 +248,7 @@ jobs:
       # fallow and React Doctor at the merge base and at HEAD: fails only
       # when HEAD is worse (#3000).
       - name: Code health
-        if: env.TEST_BASE != ''
+        if: env.TEST_BASE != '' && env.INTO_SPEC != 'true'
         run: node scripts/check-code-health.ts "$TEST_BASE" --report report/1-health.md
 
       # Proves any derived-database schema migration from the base branch
@@ -292,7 +297,6 @@ jobs:
   # `--shard`; the other folders run after the second half, the faster one (#3429).
   check-app:
     name: check-app ${{ matrix.part }}/2
-    needs: plan
     strategy:
       fail-fast: false
       matrix:
@@ -329,10 +333,17 @@ jobs:
       - name: CI scripts
         run: test -f .github/scripts/run-tests.ts || git checkout origin/master -- .github/scripts
 
+      - name: Plan
+        id: plan
+        if: env.TEST_BASE != ''
+        # With `bash`, a plan that fails fails the job, `tee` or not.
+        shell: bash
+        run: node scripts/affected.ts "$TEST_BASE" | tee -a "$GITHUB_OUTPUT"
+
       # Every folder runs, even after one fails, and then the time ceiling
       # over the reports they left.
       - name: Tests
-        if: needs.plan.outputs.mode == 'full'
+        if: env.TEST_BASE == ''
         run: |
           failed=
           folders=(frontend)
@@ -353,10 +364,10 @@ jobs:
       # (`check-engine`): `--changed` since the base, or every test when the
       # plan says so.
       - name: Affected tests
-        if: needs.plan.outputs.mode == 'affected'
+        if: env.TEST_BASE != ''
         env:
-          FULL: ${{ needs.plan.outputs.full }}
-          FOLDERS: ${{ needs.plan.outputs.vitest }}
+          FULL: ${{ steps.plan.outputs.full }}
+          FOLDERS: ${{ steps.plan.outputs.vitest }}
         run: |
           failed=
           if [ -n "$FULL" ]; then echo "Everything: $FULL"; fi
@@ -462,7 +473,9 @@ jobs:
   # proves. On a PR, runs only when the plan says stories are affected.
   stories:
     needs: plan
-    if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.stories == 'true'
+    if: >-
+      needs.plan.outputs.mode == 'full' || (needs.plan.outputs.stories == 'true'
+      && !startsWith(github.base_ref || inputs.base, 'spec/'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -515,10 +528,9 @@ jobs:
           retention-days: 14
 
   # The app build, as the deploy will do it, within its bundle budget, and
-  # its `/` answering; then Storybook's, when the plan says stories are
-  # affected.
+  # its `/` answering; then, in the whole suite, Storybook's.
   build:
-    needs: plan
+    if: ${{ !startsWith(github.base_ref || inputs.base, 'spec/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -565,9 +577,10 @@ jobs:
           exit 1
 
       # Here and not in `stories`, whose tests do not use it: there it held
-      # them for 80 to 150 s (#3429).
+      # them for 80 to 150 s (#3429). Not on a PR, whose stories already open
+      # in `stories` (#3863).
       - name: Build Storybook
-        if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.stories == 'true'
+        if: env.TEST_BASE == ''
         run: pnpm build-storybook
 
   # Every e2e spec, in three jobs (Playwright's `--shard`), each with a build

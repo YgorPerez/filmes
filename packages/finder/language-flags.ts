@@ -19,8 +19,12 @@ export const flagPaths = (
   flag: FlagName,
 ): readonly { fill: string; d: string }[] => drawn.flags[flag]
 
-const LANGUAGES: Record<string, { code: string; flag: string; name?: string }> =
-  drawn.languages
+/** One with a `name` is not left to the system, which may write it another
+ * way: "híndi". */
+const LANGUAGES: Record<
+  string,
+  { code: string; flag?: string; name?: string }
+> = drawn.languages
 
 /** Portuguese and Spanish are told apart by region; Spanish of any country but
  * Spain is Latin American. */
@@ -37,9 +41,10 @@ function regional(tag: string) {
 export function languageMark(tag: string): LanguageMark {
   const language = regional(tag)
   const known = LANGUAGES[language]
-  return known
-    ? { code: known.code, flag: known.flag as FlagName }
-    : { code: language.toUpperCase() }
+  return {
+    code: known?.code ?? language.toUpperCase(),
+    ...(known?.flag && { flag: known.flag as FlagName }),
+  }
 }
 
 /** The language inside a sentence: `inglês`, `espanhol latino`. */

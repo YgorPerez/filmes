@@ -2,7 +2,7 @@ package cloud.temestudo.finder
 
 // The card of a Fonte de reprodução in the list (#3646, spec #3644): the port of packages/finder/source-card.ts.
 // SourceCardTest reads the web's examples, source-card-golden.json. The number, codec, addons and release name are
-// in Detalhes ([playingDetails]).
+// in Detalhes ([technicalFacts]).
 
 /** Whom the card is for: the profile's audio [languages], the first wanted first, where `original` stands for the
  * title's own, and the title's [original] languages, when they are known. */
@@ -34,11 +34,11 @@ private const val SHOWN = 3
 private val CHANNELS = mapOf("1.0" to "mono", "2.0" to "estéreo")
 
 /** `inglês, russo e mais 4`. */
-private fun inOneBreath(names: List<String>) =
+internal fun inOneBreath(names: List<String>) =
     if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString(", ") + " e " + names.last()
 
 /** One tag for each language the card would show apart, hers first, in her order; the others as the server lists them. */
-private fun hersFirst(audio: List<String>, listener: Listener): List<String> {
+internal fun hersFirst(audio: List<String>, listener: Listener): List<String> {
     val hers = listener.languages.flatMap { if (it == "original") listener.original else listOf(it) }.map(::languageBase)
     return audio.filter(::namesLanguage).distinctBy { languageMark(it).code }
         .sortedBy { tag -> hers.indexOf(languageBase(tag)).let { if (it < 0) hers.size else it } }

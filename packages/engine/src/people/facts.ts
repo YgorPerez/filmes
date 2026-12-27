@@ -877,19 +877,36 @@ export const ratingProgress = (
 /** Her Fatos of the film that she can delete from here: those of her file. */
 const OWN_FACTS = "(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')"
 
-/** The Fontes of her Já vistos of `film` that came from elsewhere (an import, a Sessão, a Relato), the latest first. */
+/** For each of `films`, the Fontes of her Já vistos that came from elsewhere (an import, a Sessão, a Relato), the latest first. A film with none is left out. */
+export const seenElsewhereOf = (
+  db: Connection,
+  person: string,
+  films: readonly string[],
+): Effect.Effect<Record<string, string[]>, SqliteError> =>
+  Effect.map(
+    db.all(
+      `SELECT asked.value AS filme_id, j.fonte, max(j.data) AS data FROM json_each(?) asked
+         JOIN ja_vistos j ON j.filme_id = shown_title(asked.value)
+        WHERE j.pessoa = ? AND NOT ${OWN_FACTS}
+        GROUP BY asked.value, j.fonte ORDER BY max(j.data) DESC, j.fonte`,
+      JSON.stringify(films),
+      person,
+    ),
+    (rows) => {
+      const sources: Record<string, string[]> = {}
+      for (const row of rows)
+        (sources[text(row, 'filme_id')] ??= []).push(text(row, 'fonte'))
+      return sources
+    },
+  )
+
+/** `seenElsewhereOf` of one film. */
 export const seenElsewhere = (
   db: Connection,
   person: string,
   film: string,
 ): Effect.Effect<string[], SqliteError> =>
   Effect.map(
-    db.all(
-      `SELECT fonte, max(data) AS data FROM ja_vistos
-        WHERE pessoa = ? AND filme_id = shown_title(?) AND NOT ${OWN_FACTS}
-        GROUP BY fonte ORDER BY data DESC, fonte`,
-      person,
-      film,
-    ),
-    (rows) => rows.map((row) => text(row, 'fonte')),
+    seenElsewhereOf(db, person, [film]),
+    (sources) => sources[film] ?? [],
   )
