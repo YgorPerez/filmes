@@ -42,6 +42,7 @@ const films = first!.films.map((film, i) => ({
   ...film,
   title: 'Título ' + String.fromCharCode(65 + i),
   backdrop: i % 2 ? white : black,
+  ...(!i && { trailer: 'https://www.youtube.com/watch?v=abcDEF123' }),
 }))
 const shelf = {
   ...SHELF,
@@ -222,6 +223,33 @@ export const TVPages = {
     if (wrong.length) throw new Error(wrong.join('; '))
     if (seen.size !== 3) throw new Error('Saw only ' + [...seen].join(', '))
     await until('end of the dissolve', () => !all('leaving').length)
+  },
+}
+
+/** The page she left still dissolves over the new one, and its trailer does not
+ * go on there (#3956). */
+export const TVLeavesTrailer = {
+  ...tv,
+  render: () => <Shell />,
+  play: async ({ canvasElement }: Room) => {
+    const piece = (id: string) =>
+      canvasElement.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    piece('poster/0/' + films[0]!.id)!.focus()
+    await until('trailer', () => !!piece('trailer'))
+    let left = false
+    let played = false
+    const watcher = new MutationObserver(() => {
+      const leaving = piece('leaving')
+      if (!leaving?.querySelector('[data-testid="wide-card"]')) return
+      left = true
+      if (piece('trailer')) played = true
+    })
+    watcher.observe(canvasElement, { childList: true, subtree: true })
+    // By the click alone: the focus going to the menu would end it too.
+    piece('menu/you')!.click()
+    await until('Você alone', () => left && !piece('leaving'))
+    watcher.disconnect()
+    if (played) throw new Error('The trailer goes on in the page she left')
   },
 }
 
