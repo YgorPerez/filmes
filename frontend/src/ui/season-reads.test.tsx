@@ -122,12 +122,34 @@ const choose = async (season: number) => {
   await act(async () => row.click())
 }
 
+test('only future cards warn, with a single heading after the premiere today', async () => {
+  const page = pageAt()
+  const episodes = seasons
+    .flatMap((s) => s.episodes)
+    .slice(0, 4)
+    .map((item, at) => ({
+      ...item,
+      today: '2026-11-20',
+      airDate: at === 1 ? '2026-11-20' : '2026-11-21',
+    }))
+  await open({ ...page, viewer: null, seasons: [{ number: 1, episodes }] })
+  const cards = screen.getAllByRole('listitem')
+  expect(
+    cards.map((card) =>
+      card.textContent?.includes('Pode ainda não estar disponível'),
+    ),
+  ).toEqual([true, false, true, true])
+  expect(heading(/Ainda não estrearam/)?.closest('li')).toBe(cards[2])
+})
+
 test('a Temporada she comes back to is there at once, and nothing is asked again', async () => {
   const { client, leave } = await open()
   expect(asked()).toEqual([1])
   await comes('T1E1')
   expect(screen.getByText(/Estreia amanhã · 21 nov/)).toBeTruthy()
   expect(screen.getByText(/Data a confirmar · 2026/)).toBeTruthy()
+  expect(screen.getByText('Pode ainda não estar disponível')).toBeTruthy()
+  expect(heading(/Ainda não estrearam/)).toBeNull()
   await choose(3)
   await comes('T3E1')
   read.mockClear()

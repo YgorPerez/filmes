@@ -27,6 +27,22 @@ void test('episode cards use the original day and the year relative to Hoje', ()
   assert.equal(episodeAirDate({}), 'Data a confirmar')
 })
 
+void test('the play action warns until the original air day in São Paulo', () => {
+  const item = { code: 'T1E1', airDate: '2026-11-21' }
+  assert.equal(
+    episodePlayLabel({ ...item, today: '2026-11-20' }),
+    'Reproduzir T1E1 · Pode ainda não estar disponível',
+  )
+  assert.equal(
+    episodePlayLabel({ ...item, today: '2026-11-21' }),
+    'Reproduzir T1E1',
+  )
+  assert.equal(
+    episodePlayLabel({ code: 'T1E1', year: 2027 }),
+    'Reproduzir T1E1',
+  )
+})
+
 // The examples the Android port reads too (PlayLabelsTest.kt): one wording
 // for both players (#2097).
 const golden = JSON.parse(

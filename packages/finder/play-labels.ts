@@ -117,6 +117,27 @@ export type EpisodeCalendar = {
   year?: number | null
 }
 
+export const UPCOMING_HEADING = 'Ainda não estrearam'
+export const UPCOMING_WARNING = 'Pode ainda não estar disponível'
+
+export function upcomingEpisode({ airDate, today }: EpisodeCalendar) {
+  return !!airDate && !!today && airDate > today
+}
+
+/** Find the boundary before a range or a virtual list hides any cards. */
+export function upcomingStart(
+  episodes: readonly (EpisodeCalendar & { episode: string })[],
+  details?: ReadonlyMap<string, EpisodeCalendar>,
+) {
+  let start = episodes.length
+  while (start > 0) {
+    const item = episodes[start - 1]!
+    if (!upcomingEpisode(details?.get(item.episode) ?? item)) break
+    start--
+  }
+  return episodes[start]?.episode
+}
+
 /** Both ISO days come from the engine, independent of the device's zone. */
 export function episodeAirDate({ airDate, today, year }: EpisodeCalendar) {
   if (!airDate || !today)
@@ -141,7 +162,7 @@ export function episodeStatus(position?: number, next = false) {
 /** An episode's play button (#2103): one press plays it, on the web, the phone
  * and the TV, and each says it the same way. */
 export function episodePlayLabel(
-  episode: { code: string; title?: string },
+  episode: EpisodeCalendar & { code: string; title?: string },
   {
     watched,
     position,
@@ -154,6 +175,7 @@ export function episodePlayLabel(
     position && clockText(position),
     !position && next && episodeStatus(undefined, true),
     watched && watchedLabel,
+    upcomingEpisode(episode) && UPCOMING_WARNING,
   ]
     .filter(Boolean)
     .join(' · ')

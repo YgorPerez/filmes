@@ -131,10 +131,14 @@ async function pressPlay({
   canvas,
   userEvent,
 }: Parameters<NonNullable<Story['play']>>[0]) {
+  // The two-line preview gains its action after the first layout.
+  await canvas.findByRole('button', { name: 'Detalhes de T1E1' })
   const boxes = () => {
     const [card, next] = canvas.getAllByRole('listitem')
     const top = card!.getBoundingClientRect().top
-    const picture = card!.firstElementChild!.getBoundingClientRect()
+    const picture = card!
+      .querySelector(':scope > div > :first-child')!
+      .getBoundingClientRect()
     return {
       picture: [picture.width, picture.height].map(Math.round),
       name: Math.round(
