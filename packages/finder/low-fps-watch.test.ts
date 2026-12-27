@@ -88,7 +88,7 @@ void test('computes 1% low from the 99th-percentile frame time, not the mean', (
     operation: 'page',
     code: 'low_fps',
     route: '/diario',
-    fps: { low: 16.7, mean: 59.8, worst: 60, ms: 2008 },
+    fps: { low: 16.7, mean: 60, worst: 60, ms: 2008 },
   })
 })
 
@@ -111,15 +111,14 @@ void test('caps emission to at most one report per route per session, while allo
   assert.equal(m.said.length, 2)
 })
 
-void test('pause breaks the frame chain without discarding accumulated active frames', () => {
+void test('pause clears the in-progress window so frames across a pause do not merge', () => {
   const m = monitor()
   m.step(0, '/explorar')
   // 25 frames at 40 ms = 1,000 ms
   m.frames(25, 40, '/explorar')
   m.watch.pause()
-  // 5 seconds idle, then resume with another 1,000 ms of 40 ms frames
+  // 5 seconds idle, then resume with another 1,000 ms of 40 ms frames; must not combine with before pause.
   m.step(5000, '/explorar')
   m.frames(25, 40, '/explorar')
-  assert.equal(m.said.length, 1)
-  assert.deepEqual(m.said[0]?.fps, { low: 25, mean: 25, worst: 40, ms: 2000 })
+  assert.deepEqual(m.said, [])
 })

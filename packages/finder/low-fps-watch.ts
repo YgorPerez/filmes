@@ -29,12 +29,13 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 /** Computes 1% low FPS, mean FPS, worst frame time (ms), and window ms. */
 function computeFps(frames: readonly number[], windowMs: number): LowFps {
   const sorted = [...frames].sort((a, b) => a - b)
-  const p99Index = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))
+  const p99Index = Math.max(0, Math.ceil(sorted.length * 0.99) - 1)
   const p99 = sorted[p99Index]!
   const worst = sorted[sorted.length - 1]!
+  const totalMs = frames.reduce((sum, dt) => sum + dt, 0)
   return {
     low: round1(1000 / p99),
-    mean: round1((frames.length * 1000) / windowMs),
+    mean: totalMs > 0 ? Math.round((frames.length * 1000) / totalMs) : 0,
     worst: Math.round(worst),
     ms: Math.round(windowMs),
   }
@@ -70,6 +71,7 @@ export function lowFpsWatch({
   }
 
   function pause() {
+    resetWindow()
     last = undefined
   }
 

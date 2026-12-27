@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.FrameMetrics
 import android.view.Window
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import org.json.JSONObject
 
@@ -14,7 +15,7 @@ import org.json.JSONObject
 internal data class FpsReport(
     val route: String,
     val low: Double,
-    val mean: Double,
+    val mean: Int,
     val worst: Long,
     val ms: Long,
 ) {
@@ -86,19 +87,19 @@ internal class LowFpsWatch(private val emit: (FpsReport) -> Unit) {
         frames.clear()
         windowMs = 0.0
         if (samples.isEmpty() || route in reportedRoutes) return
-        val p99Index = minOf(samples.lastIndex, ceil(samples.size * 0.99).toInt() - 1).coerceAtLeast(0)
+        val p99Index = (ceil(samples.size * 0.99).toInt() - 1).coerceIn(0, samples.lastIndex)
         val p99Ms = samples[p99Index]
         if (p99Ms <= 0.0) return
         val low = 1000.0 / p99Ms
         if (low >= LOW_FPS_THRESHOLD) return
-        val totalFrameMs = samples.sum()
-        val mean = if (totalFrameMs > 0.0) samples.size * 1000.0 / totalFrameMs else 0.0
+        val totalMs = samples.sum()
+        val mean = if (totalMs > 0.0) (samples.size * 1000.0 / totalMs).roundToInt() else 0
         reportedRoutes += route
         emit(
             FpsReport(
                 route = route,
                 low = round1(low),
-                mean = round1(mean),
+                mean = mean,
                 worst = samples.last().roundToLong(),
                 ms = elapsed.roundToLong(),
             ),
@@ -158,6 +159,7 @@ internal class UiFrameMonitor(
         main.post {
             if (window == null || window === attachedWindow) return@post
             detachNow()
+            // Android throws IllegalArgumentException if the window is not hardware-accelerated or already gone.
             runCatching {
                 window.addOnFrameMetricsAvailableListener(activeListener, main)
                 attachedWindow = window
@@ -169,14 +171,13 @@ internal class UiFrameMonitor(
         main.post { detachNow() }
     }
 
-    fun pause() {
-        main.post { watch.pause() }
-    }
-
     private fun detachNow() {
         val activeListener = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) listener else null
         if (activeListener != null) {
-            attachedWindow?.let { win -> runCatching { win.removeOnFrameMetricsAvailableListener(activeListener) } }
+            attachedWindow?.let { win ->
+                // Android throws IllegalArgumentException if the listener is already detached or the window is gone.
+                runCatching { win.removeOnFrameMetricsAvailableListener(activeListener) }
+            }
         }
         attachedWindow = null
         watch.pause()

@@ -195,6 +195,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             val login = store.waiting.loginOf(guest)
             val bearer = requests.reporter(guest, store.deviceToken(), account)
             failureWorker.execute {
+                // Best-effort telemetry reporting from the UI frame monitor; must not throw on the UI/worker thread.
                 runCatching { requests.failures.tell(reactApplicationContext, Viewers(bearer, watchers, login), report) }
             }
         }
@@ -314,8 +315,13 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
 
     fun view(body: String) {
         fpsMonitor.detach()
-        warmup?.handOver()
-        reactApplicationContext.currentActivity?.let { playback.open(it, body) }
+        try {
+            warmup?.handOver()
+            reactApplicationContext.currentActivity?.let { playback.open(it, body) }
+        } catch (error: Throwable) {
+            fpsMonitor.attach(reactApplicationContext.currentActivity?.window)
+            throw error
+        }
     }
 
     fun control(action: String, body: String) {

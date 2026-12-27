@@ -62,6 +62,7 @@ export function useReports({
           guest: place.guest,
         }),
       )
+      // Best-effort native route sync for UI FPS telemetry; failure must not disrupt navigation.
       .catch(() => undefined)
   }, [place.route, place.watchers, place.guest])
   useEffect(
