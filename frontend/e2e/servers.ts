@@ -207,6 +207,7 @@ export function preload(file: string): string[] {
   return [
     'live.e2e.ts',
     'remotes.e2e.ts',
+    'tv-page.e2e.ts',
     'failure-reports.e2e.ts',
     'play-once.e2e.ts',
     'playback-start.e2e.ts',

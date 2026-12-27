@@ -82,7 +82,8 @@ import {
   rememberUnreadLinks,
 } from './extension'
 import { linkCapabilities } from './native-containers'
-import { convertedPictures, DOLBY_VISION } from './picture-conversion'
+import { convertedPictures } from './picture-conversion'
+import { decodedCodecs } from './decoded-codecs'
 import { browserStorage, readMaxQuality } from './settings'
 import {
   forgetLink,
@@ -4604,29 +4605,11 @@ const NO_PEERS: TorrentObservation = { peers: 0, throughput: 0 }
 const READY_WAIT =
   'Uma fonte já está pronta. Esperando alguns segundos por uma melhor'
 
-const DECODED: [name: string, type: string, kind: 'video' | 'audio'][] = [
-  ['H.264', 'video/mp4; codecs="avc1.640028"', 'video'],
-  ['HEVC', 'video/mp4; codecs="hvc1.1.6.L120.90"', 'video'],
-  ['AV1', 'video/mp4; codecs="av01.0.08M.08"', 'video'],
-  ['VP9', 'video/webm; codecs="vp09.00.40.08"', 'video'],
-  ['VP8', 'video/webm; codecs="vp8"', 'video'],
-  ['DV', `video/mp4; codecs="${DOLBY_VISION}"`, 'video'],
-  ['AC-3', 'audio/mp4; codecs="ac-3"', 'audio'],
-  ['E-AC-3', 'audio/mp4; codecs="ec-3"', 'audio'],
-  ['MP3', 'audio/mpeg', 'audio'],
-  ['FLAC', 'audio/mp4; codecs="flac"', 'audio'],
-  ['Vorbis', 'audio/webm; codecs="vorbis"', 'audio'],
-]
 /** What this browser decodes as it is (#2575): the resolver ranks a file it
  * cannot decode behind one it can. Nothing to probe, nothing said. */
 function browserCapabilities() {
   if (typeof document === 'undefined') return undefined
-  const probe = document.createElement('video')
-  const can = DECODED.filter(([, type]) => probe.canPlayType(type) !== '')
-  const of = (kind: 'video' | 'audio') =>
-    can.filter((d) => d[2] === kind).map(([name]) => name)
-  const video = of('video')
-  const audio = of('audio')
+  const { video, audio } = decodedCodecs(document.createElement('video'))
   if (typeof MediaSource === 'undefined') return { video, audio }
   // A Real-Debrid link nobody can read goes to the browser's own decoder,
   // which shows some Dolby Vision in the wrong colours (#3160).
