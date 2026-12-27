@@ -193,6 +193,7 @@ const FIVE_LINES = 200
 function Biography({
   text,
   more,
+  language,
   television,
   read,
 }: NonNullable<NameHeader['biography']> & {
@@ -205,7 +206,9 @@ function Biography({
     <View className={'gap-3 ' + READING}>
       {lines.map((line) => (
         <ReadingRow key={line} television={television} className="mx-[-3px]">
-          <Text className={body}>{line}</Text>
+          <Text accessibilityLanguage={language} className={body}>
+            {line}
+          </Text>
         </ReadingRow>
       ))}
     </View>
@@ -213,7 +216,11 @@ function Biography({
   return (
     <View className="items-start gap-1">
       {!open ? (
-        <Text numberOfLines={5} className={body + ' ' + READING}>
+        <Text
+          accessibilityLanguage={language}
+          numberOfLines={5}
+          className={body + ' ' + READING}
+        >
           {text}
         </Text>
       ) : more ? (

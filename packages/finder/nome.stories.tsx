@@ -35,7 +35,7 @@ const HELENA: NameHeader = {
   seen: 3,
   photo: farol,
   born: 'Nasceu em 3 de novembro de 1971, em Recife.',
-  biography: { text: FIRST, more: true },
+  biography: { text: FIRST, more: true, language: 'pt' },
   roles: [
     { key: 'direcao', label: 'Direção' },
     { key: 'roteiro', label: 'Roteiro' },

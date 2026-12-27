@@ -73,7 +73,11 @@ function headerOf(page: Page): NameHeader {
     photo: person?.photo ?? null,
     born: bornLine(person),
     biography: person?.biography
-      ? { text: person.biography.text, more: person.biography.more }
+      ? {
+          text: person.biography.text,
+          more: person.biography.more,
+          language: person.biography.language,
+        }
       : null,
     roles: page.roles.map(({ role }) => ({
       key: roleParam(role),

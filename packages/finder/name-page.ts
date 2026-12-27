@@ -19,8 +19,13 @@ export type NameHeader = FacetCounts & {
   readonly photo: string | null
   /** "Nasceu em 3 de novembro de 1971, em Recife." */
   readonly born: string | null
-  /** The first lines, and whether there is more to read. */
-  readonly biography: { readonly text: string; readonly more: boolean } | null
+  /** The first lines, whether there is more to read, and the language of all
+   * of it: English when TMDB has none in Portuguese. */
+  readonly biography: {
+    readonly text: string
+    readonly more: boolean
+    readonly language: string
+  } | null
   /** Each role she has a title in, by its word in the address. */
   readonly roles: readonly { readonly key: string; readonly label: string }[]
   /** The kinds worth a filter. */

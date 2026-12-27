@@ -1218,7 +1218,7 @@ test('the page of a person needs no title, and says what the site says of her', 
     ],
   })
   expect(page?.born).toMatch(/^Nasceu em /)
-  expect(page?.biography?.more).toBe(true)
+  expect(page?.biography).toMatchObject({ more: true, language: 'pt' })
   expect(page?.seen).toBeGreaterThan(0)
   expect(total).toBe(19)
   expect(films).toHaveLength(19)
