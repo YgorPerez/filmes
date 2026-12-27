@@ -149,12 +149,12 @@ async function watchOf(
   return null
 }
 
-/** When film `id` opens out of Brazil (#3812), for the section that asks
+/** When film `id` opens in every country (#3812), for the section that asks
  * when it opens; `unknown` out of the Catálogo, null when the engine failed
  * (logged). */
 export async function foreignReleases(engine: Engine, id: string, log: Log) {
   const outcome = await engine.run(filmReleases({ film: id }))
-  if (outcome.exitCode === 0) return outcome.output.elsewhere
+  if (outcome.exitCode === 0) return outcome.output.releases
   if (outcome.output.error.code === 'unknown_target') return 'unknown'
   log(outcome)
   return null
@@ -169,7 +169,9 @@ async function releasesOf(engine: Engine, page: FilmPage, log: Log) {
   if (!found) return {}
   return {
     brazil: brazilLine(found.brazil),
-    foreignReleases: found.elsewhere.length > 0 ? (true as const) : null,
+    foreignReleases: found.releases.some(({ code }) => code !== 'BR')
+      ? (true as const)
+      : null,
   }
 }
 

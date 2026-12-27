@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { pathSlug, profileMiddleware } from './owner'
 
-/** When a film opens out of Brazil (#3812), read when the section opens:
+/** When a film opens in every country (#3812), read when the section opens:
  * for anyone, logged in or not. A read that failed throws, so the section
  * says so and asks again. */
 export const readForeignReleases = createServerFn({ method: 'GET' })

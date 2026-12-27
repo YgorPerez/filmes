@@ -576,7 +576,8 @@ test('the dates of a film in other countries keep to what its page gives (#3812)
   }))
   expect(visitor.bundle.view?.about.foreignReleases).toBe(true)
   expect(visitor.dates).toMatchObject([
-    { country: 'Estados Unidos', date: '2019-06-01', rating: 'R' },
+    { code: 'US', date: '2019-06-01', rating: 'R' },
+    { code: 'BR', date: '2019-08-01' },
   ])
   await vera.open('iara')
   expect(await dates(over)).toEqual(visitor.dates)

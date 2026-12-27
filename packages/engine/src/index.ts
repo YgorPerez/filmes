@@ -212,9 +212,9 @@ export {
 } from './catalog/full-crew.ts'
 export {
   filmReleases,
+  type FilmRelease,
   type FilmReleases,
   type FilmReleasesRequest,
-  type ForeignRelease,
   type ReleaseType,
 } from './catalog/film-releases.ts'
 export {

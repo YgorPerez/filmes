@@ -13,7 +13,7 @@ import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
 import type { OutsideReviewView } from './outside-reviews.ts'
 import type { OtherVideo } from './other-videos.ts'
-import type { ForeignRelease } from './release-dates.ts'
+import type { FilmRelease } from './release-dates.ts'
 import type { OtherTitle } from './other-titles.ts'
 import type { TitleCard } from './title-card.ts'
 import type { NewsHeadline } from './news-headlines.ts'
@@ -1435,12 +1435,12 @@ export function finderClient(request: Request) {
       if (!videos) throw new Error('Invalid videos response')
       return videos
     },
-    /** When it opens out of Brazil (#3812), read once she opens the
-     * section: under `titulo`, as the Parecidos. */
+    /** When it opens in every country (#3812), Brazil too (#4516), read once
+     * she opens the section: under `titulo`, as the Parecidos. */
     async foreignReleases(person: string, film: string) {
-      const body = { person, film, part: 'releases' }
+      const body = { person, film, part: 'dates' }
       const { releases } = (await request('titulo', body)) as {
-        releases?: ForeignRelease[]
+        releases?: FilmRelease[]
       }
       if (!releases) throw new Error('Invalid releases response')
       return releases
