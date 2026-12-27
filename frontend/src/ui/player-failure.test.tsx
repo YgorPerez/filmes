@@ -107,6 +107,38 @@ it('says what failed in the picture, once, with the way on and the way to close 
   expect(screen.queryByRole('button', { name: 'Assistir filme' })).toBeNull()
 })
 
+it('asks in the picture before another language plays (#3940)', async () => {
+  answers = [
+    () =>
+      Response.json(
+        {
+          error: 'no_source',
+          asks: {
+            message: 'Quer assistir em outro idioma?',
+            languages: [{ code: 'hi', label: 'Hindi' }],
+          },
+        },
+        { status: 404 },
+      ),
+  ]
+  const user = await fail({
+    ...titled,
+    profile: { ...film.profile, onlyAudioLanguages: true },
+  })
+  const inside = within(picture())
+  expect(inside.getByRole('alert').textContent).toBe(
+    'Quer assistir em outro idioma?',
+  )
+  expect(inside.queryByRole('button', { name: 'Tentar novamente' })).toBeNull()
+  await user.click(inside.getByRole('button', { name: 'Hindi' }))
+  expect(asked.at(-1)).toMatchObject({
+    acceptedAudio: expect.arrayContaining(['hi']) as string[],
+  })
+  // The search takes the same picture.
+  expect(picture()).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it('Buscar novas fontes searches in the same picture and keeps the focus there', async () => {
   answers = [blocked]
   const user = await fail()
@@ -136,26 +168,15 @@ it('closed, the page is as before the play', async () => {
   )
 })
 
-it('at the top of an upright phone it stays there, and leads to the list in the page', async () => {
-  upright = true
-  answers = [torrents]
-  const user = await fail()
-  const stuck = document.querySelector('[data-stuck]')!
-  expect(stuck.contains(screen.getByRole('alert'))).toBe(true)
-  // The list is long: it is in the page.
-  const list = screen.getByText('Trocar fonte')
-  expect(stuck.contains(list)).toBe(false)
-  await user.click(
-    within(picture()).getByRole('button', { name: 'Mais opções' }),
-  )
-  expect(document.activeElement?.contains(list)).toBe(true)
-})
-
-it('in its place in the page, with the list right under it, has no button for it', async () => {
-  answers = [torrents]
-  await fail()
-  expect(screen.queryByRole('button', { name: 'Mais opções' })).toBeNull()
-})
+for (const held of ['upright', 'sideways'])
+  it(`${held}, in its place in the page, with the list right under it, has no button for it`, async () => {
+    upright = held === 'upright'
+    answers = [torrents]
+    await fail()
+    expect(screen.getByText('Trocar fonte')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Mais opções' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull()
+  })
 
 it('while she tries a Fonte from the list, the picture stays', async () => {
   answers = [torrents]

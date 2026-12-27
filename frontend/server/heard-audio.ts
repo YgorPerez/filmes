@@ -54,15 +54,26 @@ export function knownAudio<F extends Listed>(
 type Asked = AskedAudio & {
   /** The title's original languages, when they are known. */
   original?: readonly string[]
+  /** "Só estes": no guess is enough to start a file (#3937). */
+  onlyAudio?: boolean
 }
 
+const isEnglish = (tag: string) => languageBase(tag) === 'en'
+
 /** Whether a listing that names no language says nothing: the title was not
- * made in English, and English is not what is asked for. */
-function namesNothing({ original = [], language, requestedAudio }: Asked) {
+ * made in English, and English is not what is asked for. With "Só estes" only
+ * a title made in English lets it pass for English. */
+function namesNothing({
+  original = [],
+  language,
+  requestedAudio,
+  onlyAudio,
+}: Asked) {
+  if (onlyAudio) return !original.some(isEnglish)
   const asked = [requestedAudio ?? language ?? []].flat()
   return (
     original.some((tag) => namesLanguage(tag)) &&
-    ![...original, ...asked].some((tag) => languageBase(tag) === 'en')
+    ![...original, ...asked].some(isEnglish)
   )
 }
 

@@ -26,10 +26,10 @@ import {
 } from './failure-ways'
 import { frameClass, tap } from './player-frame'
 import { useWholePlayer } from './player-panel-shape'
-import { back, leaveWhole } from './player-whole'
+import { leaveWhole } from './player-whole'
 
 // A play that ended without a film keeps the player's place (#3777): the title's wide picture, what failed and the way on
-// are where she was looking, at the top of an upright phone or over the whole screen. The lists stay in the page, under
+// are where she was looking, in the page or over the whole screen. The lists stay in the page, under
 // it (failure-options.tsx).
 
 /** The focus stays in the player while what is drawn in it changes. */
@@ -122,7 +122,10 @@ function PageWays({
         key={action}
         href={href}
         className={buttonClass({
-          variant: action === 'settings' ? 'primary' : 'secondary',
+          variant:
+            action === 'settings' && !failure.languages
+              ? 'primary'
+              : 'secondary',
         })}
       >
         {RECOVERY_LABELS[action]}
@@ -148,7 +151,12 @@ function PositionWays({ settle }: Player) {
 /** Looks again, unless a second try would fail the same. */
 function Retry({ player, failure }: { player: Player; failure: Failure }) {
   const { discoverAgain, actions } = failure
-  if (failure.terms || (!discoverAgain && actions?.length === 0)) return null
+  if (
+    failure.languages ||
+    failure.terms ||
+    (!discoverAgain && actions?.length === 0)
+  )
+    return null
   const second = actions?.includes('settings') || appOf(failure)
   return (
     <Button
@@ -227,26 +235,45 @@ type FailedProps = Pick<FilmPlayerProps, 'details' | 'household'> & {
   player: Player
   failure: Failure
   episode?: string
-  /** At the top of an upright phone, away from what is under it in the page. */
-  stuck: boolean
   /** Brings what is under it in the page into view. */
   showOptions: () => void
   close: () => void
 }
 
-function Ways({ player, failure, household, stuck, showOptions }: FailedProps) {
+/** Another language than hers plays only once she says so (#3940). */
+function LanguageWays({
+  player,
+  failure,
+}: {
+  player: Player
+  failure: Failure
+}) {
+  return failure.languages?.map(({ code, label }, i) => (
+    <Button
+      key={label}
+      variant={i || appOf(failure) ? 'secondary' : undefined}
+      disabled={player.pending}
+      onClick={going(() => player.acceptLanguage(code))}
+    >
+      {label}
+    </Button>
+  ))
+}
+
+function Ways({ player, failure, household, showOptions }: FailedProps) {
   const whole = useWholePlayer()
   if (failure.position) return <PositionWays {...player} />
   const pages = <PageWays failure={failure} household={household} />
   // Her settings are what may change the answer.
-  const first = failure.actions?.includes('settings')
+  const first = failure.actions?.includes('settings') && !failure.languages
   return (
     <>
       <AppWay failure={failure} />
+      <LanguageWays player={player} failure={failure} />
       {first && pages}
       <Retry player={player} failure={failure} />
       {!first && pages}
-      {(whole || stuck) && hasOptions(player, failure) && (
+      {whole && hasOptions(player, failure) && (
         <Button
           variant="secondary"
           onClick={({ currentTarget }) =>
@@ -260,57 +287,73 @@ function Ways({ player, failure, household, stuck, showOptions }: FailedProps) {
   )
 }
 
+/** The title's picture behind the failure; none when it does not load. */
+function Backdrop({ url }: { url?: string | null }) {
+  const [broken, setBroken] = useState<string>()
+  if (!url || url === broken) return null
+  return (
+    <img
+      src={url}
+      onError={() => setBroken(url)}
+      alt=""
+      className="absolute inset-0 size-full object-cover opacity-30"
+    />
+  )
+}
+
 /** The player's frame once the play ended without a film. */
 export function FailedPlayer(props: FailedProps) {
   const { player, failure, details, episode, close } = props
   const frame = useRef<HTMLDivElement>(null)
-  const [broken, setBroken] = useState<string>()
+  const whole = useWholePlayer()
   useEffect(() => {
     // It was on a button that left with the loading screen or the film.
     if (document.activeElement === document.body) holdFocus(frame.current!)
   }, [])
-  const backdrop = details?.backdrop
   return (
     <div ref={frame} data-player data-theme="dark" className={frameClass}>
-      {backdrop && backdrop !== broken && (
-        <img
-          src={backdrop}
-          onError={() => setBroken(backdrop)}
-          alt=""
-          className="absolute inset-0 size-full object-cover opacity-30"
-        />
+      <Backdrop url={details?.backdrop} />
+      {whole && (
+        <button
+          type="button"
+          aria-label="Voltar"
+          onClick={({ currentTarget }) => {
+            // The arrow goes with the full screen.
+            holdFocus(currentTarget)
+            void leaveWhole(currentTarget)
+          }}
+          className={tap + ' absolute top-1 left-1 z-10 size-11'}
+        >
+          <Icon name="back" />
+        </button>
       )}
-      <button
-        type="button"
-        aria-label="Voltar"
-        onClick={({ currentTarget }) => back(currentTarget)}
-        className={tap + ' absolute top-1 left-1 z-10 size-11'}
-      >
-        <Icon name="back" />
-      </button>
       <div className="absolute inset-0 overflow-auto">
         <div className="flex min-h-full flex-col items-start justify-center gap-2 p-3 @lg:px-5">
           <FailureMessage
             failure={failure}
             episode={episode}
             quiet={player.torrents?.chosen !== undefined && !failure.position}
-            // Clear of the buttons in the corners; a phone's picture has room
+            // Clear of the one button in a corner; a phone's picture has room
             // for three lines over two rows of buttons.
-            className="px-10 text-caption @lg:text-body-m"
+            className={
+              (whole ? 'pl-10' : 'pr-10') + ' text-caption @lg:text-body-m'
+            }
           />
           <div className="flex flex-wrap items-center gap-2">
             <Ways {...props} />
           </div>
         </div>
       </div>
-      <button
-        type="button"
-        aria-label="Fechar o player"
-        onClick={close}
-        className={tap + ' absolute top-1 right-1 size-11'}
-      >
-        <Icon name="close" size={22} />
-      </button>
+      {!whole && (
+        <button
+          type="button"
+          aria-label="Fechar o player"
+          onClick={close}
+          className={tap + ' absolute top-1 right-1 size-11'}
+        >
+          <Icon name="close" size={22} />
+        </button>
+      )}
     </div>
   )
 }

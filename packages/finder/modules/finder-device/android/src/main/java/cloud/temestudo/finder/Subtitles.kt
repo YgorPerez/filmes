@@ -103,9 +103,9 @@ internal fun language(tag: String): String {
  * external by the file's hash > external by the title's IMDb id > translated.
  */
 fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int? {
-    val primary = language(subtitleLanguage)
+    val languages = lists.subtitles.map(::language)
+    val primary = languages.firstOrNull() ?: return null
     val onlyForced = subtitlesOnlyWhenAudioDiffers && audio.isNotBlank() && language(audio) == primary
-    val languages = (listOf(subtitleLanguage) + subtitleFallbacks).map(::language)
     fun firstLanguage(full: Boolean) = languages.firstOrNull { code ->
         tracks.any { (!full || !it.forced) && language(it.language) == code }
     }

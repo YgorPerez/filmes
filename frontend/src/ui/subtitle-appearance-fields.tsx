@@ -1,34 +1,25 @@
 import { useState, type ReactNode } from 'react'
 import {
-  APPEARANCE_FIELDS,
   CUSTOMIZE,
   PADRAO,
   SAMPLE_CUE,
   SUBTITLE_PRESETS,
-  appearanceChoices,
   appearanceOf,
   presetOf,
-  withChoice,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 import { Button } from './ds/button'
 import { Option } from './ds/option'
 import { Sheet } from './ds/sheet'
 import { CueArea, CueLine } from './subtitle-cue'
+import { LookControls } from './subtitle-look-controls'
 
-// Você › Reprodução › Aparência da legenda (#2045, map #2041): the same presets and options as the player's Legenda
+// Você › Reprodução › Aparência da legenda (#2045, map #2041): the same presets and controls as the player's Legenda
 // (`finder-player-appearance.tsx`), in the page's form, with the line drawn live over a bright and a dark frame. Personalizar opens them in a sheet, a
 // dialog on the desktop, with the preview over them (#3369).
 
-/** Each field's name in the form (`audioProfileInput`). */
-const NAMES = {
-  subtitleSize: 'legenda-tamanho',
-  subtitleStyle: 'legenda-estilo',
-  subtitleEdge: 'legenda-borda',
-  subtitleBackground: 'legenda-fundo',
-  subtitleFont: 'legenda-fonte',
-  subtitlePosition: 'legenda-posicao',
-} as const
+/** The look's one field in the form (`audioProfileInput`), as JSON. */
+const FIELD = 'legenda-aparencia'
 
 function SubtitlePreview({
   appearance,
@@ -88,36 +79,6 @@ function Presets({
   )
 }
 
-/** Every choice of a look of her own, one open group each: a closed list
- * would cover the preview as it opens. */
-function Choices({
-  look,
-  choose,
-}: {
-  look: SubtitleAppearance
-  choose: (look: SubtitleAppearance) => void
-}) {
-  return appearanceChoices(look).map(({ field, title, value, options }) => (
-    <fieldset key={field}>
-      <legend className="mb-2 text-title-s">{title}</legend>
-      <div className="flex flex-wrap gap-2">
-        {options.map(([id, text]) => (
-          <Option
-            key={id}
-            type="radio"
-            name={'escolha-' + NAMES[field]}
-            value={id}
-            checked={id === value}
-            onChange={() => choose(withChoice(look, field, id))}
-          >
-            {text}
-          </Option>
-        ))}
-      </div>
-    </fieldset>
-  ))
-}
-
 /** The preview, still, over the choices that change it: a sheet on the phone,
  * a dialog on the desktop. */
 function CustomizeSheet({
@@ -154,7 +115,7 @@ function CustomizeSheet({
         {/* Its own scroll, so nothing that takes the focus goes under the
             preview. */}
         <div className="-mx-4 -mb-4 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pb-4">
-          <Choices look={look} choose={choose} />
+          <LookControls look={look} change={choose} />
         </div>
       </div>
     </Sheet>
@@ -178,14 +139,7 @@ export function SubtitleAppearanceFields({
   const [open, setOpen] = useState(false)
   return (
     <div className="flex flex-col gap-3">
-      {APPEARANCE_FIELDS.map((field) => (
-        <input
-          key={field}
-          type="hidden"
-          name={NAMES[field]}
-          value={look[field]}
-        />
-      ))}
+      <input type="hidden" name={FIELD} value={JSON.stringify(look)} />
       <SubtitlePreview
         appearance={look}
         className="max-w-[560px] sm:aspect-video"
