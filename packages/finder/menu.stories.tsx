@@ -49,6 +49,22 @@ const shelf = {
   unfinished: [],
   home: { shelves: [{ ...first!, films }, ...others] },
 }
+/** With pictures no other card has shown: one she has seen opens at once. */
+const unseen = {
+  ...shelf,
+  home: {
+    shelves: [
+      {
+        ...first!,
+        films: films.map((film, i) => ({
+          ...film,
+          backdrop: `${film.backdrop}#unseen-${i}`,
+        })),
+      },
+      ...others,
+    ],
+  },
+}
 
 const items = deviceDestinations(true)
 
@@ -68,11 +84,13 @@ function Shell({
   exiting,
   changing = false,
   device = TAUGHT,
+  home = shelf,
 }: {
   exiting?: boolean
   /** Whatever she opens is another profile, which never comes. */
   changing?: boolean
   device?: ReturnType<typeof memory>
+  home?: typeof shelf
 }) {
   const { height } = useViewport()
   const [page, show] = useState<Page>(HOME)
@@ -113,7 +131,7 @@ function Shell({
             resume={press}
             select={press}
             explore={press}
-            shelf={shelf}
+            shelf={home}
             tv
           />
         )
@@ -280,7 +298,7 @@ export const TVWaitsForProfile = {
  * one she stops on asks for its wide picture (#3955). */
 export const TVPassing = {
   ...tv,
-  render: () => <Shell />,
+  render: () => <Shell home={unseen} />,
   play: async ({ canvasElement }: Room) => {
     const title = () =>
       /Título [A-Z]/.exec(
@@ -299,7 +317,8 @@ export const TVPassing = {
       [4, 'Título D'],
     ] as const) {
       card(n).focus()
-      await frame()
+      // Drawn already, and no frame later: a slow one is as long as a rest.
+      await Promise.resolve()
       if (title() !== name) throw new Error(`${title()} for ${name}`)
       if (pictured()) throw new Error('A picture for ' + name)
     }

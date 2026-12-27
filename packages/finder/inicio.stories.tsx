@@ -351,7 +351,7 @@ export const TVOpenCardLarge = largeWide(1.3)
 export const TVOpenCardLargest = largeWide(2)
 
 /** The open card of a group's home, or of one alone, with its one badge
- * (#3960): in sight inside the card, clear of the title, and in the label the
+ * (#3960, #3961): in sight inside the card, clear of the title, and in the label the
  * screen reader says. */
 const badged = (
   badge: NonNullable<Film['badge']>,
@@ -410,6 +410,10 @@ export const TVSuitsLargest = badged(SUITS, {
   title: FULL_SHELF[1]!.title,
 })
 export const TVAward = badged({ kind: 'award', text: 'Palma de Ouro' })
+export const TVNextEpisode = badged({
+  kind: 'episodes',
+  text: 'Próximo episódio: sex, 27 nov',
+})
 
 /** Right and Left bring each title of the row to one spot, the last too, and
  * Down brings the next row there; a row keeps the card she left it on, and the
