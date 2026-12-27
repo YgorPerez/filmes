@@ -796,6 +796,7 @@ open class ViewingActivity : Activity() {
                 followMarkers()
                 loadingStep()
                 loading.estimate()
+                tellOffers()
                 replay?.let(::followReplay)
                 main.postDelayed(this, 500)
                 checkStall()
@@ -1992,7 +1993,24 @@ open class ViewingActivity : Activity() {
 
     /** The title on its way, for the phones' remotes to stay on it (#3769); a failure or a choice has none. */
     private fun JSONObject.loadingTitle() = apply {
-        if (arriving || replacing) put("loading", JSONObject().put("film", titleId).also { episode?.report(it) })
+        if (!arriving && !replacing) return@apply
+        val coming = JSONObject().put("film", titleId).also { episode?.report(it) }
+        toldOffers = offersNow()
+        if (toldOffers.isNotEmpty()) coming.put("choices", JSONArray(toldOffers))
+        put("loading", coming)
+    }
+
+    private fun offersNow() = loading.offers.map { it.text.toString() }
+    private var toldOffers = emptyList<String>()
+
+    /** The loading screen's buttons changed since the phones heard of them. */
+    private fun tellOffers() {
+        if (arriving && offersNow() != toldOffers) report()
+    }
+
+    /** A phone pressed one of them, by its words: one that left the screen meanwhile does nothing. */
+    private fun choseOffer(frame: JSONObject) {
+        loading.offers.find { it.text.toString() == frame.optString("value") }?.performClick()
     }
 
     internal open fun report() {
@@ -2103,6 +2121,7 @@ open class ViewingActivity : Activity() {
             }
             "panel" -> askedPanel(frame)
             "here" -> leaveToPhone(frame)
+            "choose" -> choseOffer(frame)
             "start" -> if (acceptsStart) ready.accept(frame, generation)?.let { cast(frame) }
             "source" -> {
                 val player = controls.player ?: return

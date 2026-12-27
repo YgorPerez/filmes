@@ -79,3 +79,4 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - A linha some durante a contagem do próximo episódio.
   - Se a TV já passou para outro título quando a imagem aparece aqui, ela continua nele.
   - No site, o player abre na página do título, no episódio certo.
+- **O controle remoto oferece o que a tela de carregamento da TV oferece.** Enquanto a TV procura uma fonte, o controle, no app e no site, mostra os mesmos botões dela, com as mesmas palavras ("Assistir em outro idioma", "Cancelar"), e tocar neles faz o que o OK faz na TV. Eles somem quando o filme começa ou a TV os tira. Uma TV com o app de antes mostra só "Carregando". Do agente, de 2026-12-26 (#3999).

@@ -40,7 +40,12 @@ import { Icon } from './ds/icons'
 import { Alert } from './ds/notice'
 import { Input } from './shadcn/input'
 import { Label } from './shadcn/label'
-import { Countdown, RemoteLoading, RemotePlayer } from './tv-remote-player'
+import {
+  Countdown,
+  LoadingChoices,
+  RemoteLoading,
+  RemotePlayer,
+} from './tv-remote-player'
 import './tv-remote-player.css'
 
 export type TvRemoteViewProps = Pick<
@@ -56,6 +61,8 @@ export type TvRemoteViewProps = Pick<
   volume: (change: 'up' | 'down' | 'mute') => void
   write: (value: string) => void
   submit: () => void
+  /** Presses a button of the TV's loading screen (#3999), by its words. */
+  choose: (words: string) => void
   /** Takes one of the open TVs. */
   control: (id: string) => void
   /** Spends the code of a TV's Conectar celular. */
@@ -450,11 +457,13 @@ function Now({
   now: { note, field, playing, loading, waiting, idle, face },
   write,
   submit,
+  choose,
   ...props
 }: TvRemoteViewProps & {
   tv: NonNullable<TvRemoteViewProps['tv']>
   now: Face
 }) {
+  const offers = <LoadingChoices choices={loading?.choices} choose={choose} />
   return (
     <div className="flex min-w-0 grow flex-col gap-3">
       {waiting && (
@@ -478,9 +487,15 @@ function Now({
       {loading && (
         <Faces
           face={face}
-          line={<Line title={props.title}>{whereItPlays(tv.name, true)}</Line>}
+          line={
+            <Line title={props.title} more={offers}>
+              {whereItPlays(tv.name, true)}
+            </Line>
+          }
         >
-          <RemoteLoading tv={tv.name} playing={loading} title={props.title} />
+          <RemoteLoading tv={tv.name} playing={loading} title={props.title}>
+            {offers}
+          </RemoteLoading>
         </Faces>
       )}
       {idle && (

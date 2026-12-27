@@ -1211,9 +1211,11 @@ class SourceTest {
         intent.putExtra("viewing", """{"film":"tt9050701","household":"home","attendees":["bruno"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}""")
         val loading = """{"film":"tt9050701","episodeId":"tt9050713","season":2,"episode":1}"""
-        assertEquals(loading, phone.state().getJSONObject("loading").toString())
+        // Its buttons are thePhonesOfferWhatTheLoadingScreenOffers'.
+        fun title() = phone.state().getJSONObject("loading").apply { remove("choices") }.toString()
+        assertEquals(loading, title())
         phone.answer(source(1))
-        assertEquals(loading, phone.state().getJSONObject("loading").toString())
+        assertEquals(loading, title())
         ready()
         assertEquals("state", phone.state().getString("type"))
         assertFalse(phone.state().has("loading"))
@@ -1227,6 +1229,30 @@ class SourceTest {
         takes()
         ready()
         assertEquals(2, phone.state().getInt("source"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun thePhonesOfferWhatTheLoadingScreenOffers() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        fun offers() = phone.state().optJSONObject("loading")?.optJSONArray("choices")?.toString()
+        fun choose(words: String) {
+            phone.receive(JSONObject().put("type", "choose").put("value", words))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals("""["Assistir em outro idioma","Cancelar"]""", offers())
+        choose("Trocar fonte")
+        assertTrue(phone.request.has("requestedAudio"))
+        choose("Assistir em outro idioma")
+        assertFalse(phone.request.has("requestedAudio"))
+        assertEquals("""["Cancelar"]""", offers())
+        choose("Assistir em outro idioma")
+        assertFalse(phone.isFinishing)
+        choose("Cancelar")
+        assertTrue(phone.isFinishing)
     }
 
     @Test fun aTitleThatFailedLoadsNoMore() {
