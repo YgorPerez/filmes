@@ -151,18 +151,15 @@ export async function handleSimklRequest(request: Request) {
     await readForPage(person)
     return seeOther(PAGE)
   }
-  const answer = await simkl.handle(request, identity)
-  if (answer.headers.get('Location') !== PAGE) return answer
-  if (pathname === SIMKL_CALLBACK) await readForPage(person)
-  if (leaving) {
+  const answer = await simkl.handle(request, identity, async () => {
     const outcome = await appEngine().run(
       forgetService({ person, service: SERVICE }),
     )
-    if (outcome.exitCode !== 0) {
-      logEngineError(outcome)
-      return seeOther(`${PAGE}?erro=apagar`)
-    }
-  }
+    if (outcome.exitCode !== 0) logEngineError(outcome)
+    return outcome.exitCode === 0
+  })
+  if (pathname === SIMKL_CALLBACK && answer.headers.get('Location') === PAGE)
+    await readForPage(person)
   return answer
 }
 

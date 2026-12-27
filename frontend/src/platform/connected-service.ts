@@ -184,12 +184,13 @@ class ServiceStore {
 
   /** Drops the Pessoa's attempts and grant; the tokens it held, for the app
    * to revoke at the service, or `null` without a grant. */
-  disconnect(identity: ServiceIdentity): ServiceTokens | null {
+  async disconnect(identity: ServiceIdentity, forget?: () => Promise<boolean>) {
     const { person, email } = identity
     const { service } = this.provider
     using db = openAuthDatabase(this.database)
     db.exec('BEGIN IMMEDIATE')
     let row: Record<string, unknown> | undefined
+    let forgotten = true
     try {
       db.prepare(
         `DELETE FROM ${this.attempts} WHERE service = ? AND person = ?`,
@@ -199,14 +200,19 @@ class ServiceStore {
           `DELETE FROM ${this.grants} WHERE service = ? AND person = ? AND identity_hash = ? RETURNING tokens`,
         )
         .get(service, person, tokenHash(email))
+      // Keep the grant lock until local cleanup finishes. A replacement
+      // connection may start as soon as we commit, even during revocation.
+      if (forget) forgotten = await forget()
       db.exec('COMMIT')
     } catch (error) {
       db.exec('ROLLBACK')
       throw error
     }
-    return row?.tokens instanceof Uint8Array
-      ? this.unseal(identity, Buffer.from(row.tokens))
-      : null
+    const tokens =
+      row?.tokens instanceof Uint8Array
+        ? this.unseal(identity, Buffer.from(row.tokens))
+        : null
+    return { tokens, forgotten }
   }
 
   /** When her grant's token ends, or `null` without a grant. */
@@ -630,15 +636,20 @@ export class ConnectedService {
   }
 
   /** Drops her connection here and revokes the token at the service. */
-  async disconnect(identity: ServiceIdentity) {
-    const tokens = this.store.disconnect(identity)
+  async disconnect(identity: ServiceIdentity, forget?: () => Promise<boolean>) {
+    const { tokens, forgotten } = await this.store.disconnect(identity, forget)
     if (tokens) await this.revoke(tokens.access)
+    return forgotten
   }
 
   /** The connect, the way back and the disconnect. Without a `visitor`
    * nothing happens and she goes to the page: whoever may not connect is
    * refused by giving none. */
-  async handle(request: Request, visitor: ServiceVisitor | null) {
+  async handle(
+    request: Request,
+    visitor: ServiceVisitor | null,
+    forget?: () => Promise<boolean>,
+  ) {
     const { page, callback, disconnect, name } = this.provider
     const url = new URL(request.url)
     if (!visitor) return seeOther(page)
@@ -649,8 +660,8 @@ export class ConnectedService {
       if (request.headers.get('origin') !== this.options.origin)
         return new Response('Origem recusada', { status: 403 })
       if (url.pathname === disconnect) {
-        await this.disconnect(visitor)
-        return seeOther(page)
+        const forgotten = await this.disconnect(visitor, forget)
+        return seeOther(forgotten ? page : `${page}?erro=apagar`)
       }
       const form = await request.formData()
       if (form.get('consentir') !== 'sim')

@@ -247,7 +247,10 @@ const getter = (
         if (status < 400) {
           if (validAnswer(path, query, body)) return body
           return yield* new SourceFailure({
-            reason: 'resposta não é JSON',
+            reason:
+              body === undefined
+                ? 'resposta não é JSON'
+                : `HTTP ${status} invalid_response`,
             transient: false,
           })
         }
@@ -401,8 +404,8 @@ const itemsOf = (body: unknown): Items =>
     }),
   )
 
-// Missing kinds mean empty lists, but only in a well-formed answer. In
-// particular a bad removal list must never be interpreted as "remove all".
+// A delta may omit unchanged kinds. Deletions use a full ID list, so an
+// absent kind must never stand in for an explicitly empty one.
 const validAnswer = (
   path: string,
   query: Readonly<Record<string, string>>,
@@ -427,9 +430,11 @@ const validAnswer = (
       })
     )
   }
-  if (query['extended'] === 'simkl_ids_only' && Object.keys(body).length === 0)
-    return false
   const requested = path.split('/')[3]
+  if (query['extended'] === 'simkl_ids_only') {
+    const required = requested ? [requested] : KINDS
+    if (!required.every((kind) => Object.hasOwn(body, kind))) return false
+  }
   return Object.keys(body).every((key) => {
     const kind = KINDS.find((k) => k === key)
     const rows = field(body, key)

@@ -518,14 +518,45 @@ export type ServiceSync =
   /** The service takes no more requests of hers until then. */
   | { readonly status: 'waiting'; readonly until: number }
 
+// A rejected connection may include the grant or an address in its message.
+// Keep only known network and store codes, including fetch's nested cause.
+const connectionCodes = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ETIMEDOUT',
+  'EACCES',
+  'ENOSPC',
+  'ERR_SQLITE_ERROR',
+])
+
+const connectionFailure = (error: unknown) => {
+  if (error instanceof Error && error.name === 'TimeoutError')
+    return 'timed out'
+  for (const item of [error, error instanceof Error ? error.cause : null]) {
+    if (
+      item &&
+      typeof item === 'object' &&
+      'code' in item &&
+      typeof item.code === 'string' &&
+      connectionCodes.has(item.code)
+    )
+      return item.code
+  }
+  return 'erro de conexão'
+}
+
 const promised = <A>(ask: (() => Promise<A>) | undefined, without: A) =>
   ask === undefined
     ? Effect.succeed(without)
     : Effect.tryPromise({
         try: ask,
-        catch: () =>
+        catch: (error) =>
           new SourceFailure({
-            reason: 'não deu para ler a conexão com o serviço',
+            reason: connectionFailure(error),
             transient: false,
           }),
       })
@@ -674,13 +705,12 @@ export const syncService = Effect.fnUntraced(function* (
           if (!before) return { status: 'not_connected' }
           if (input.incrementalOnly && !before.cursor)
             return { status: 'recent' }
-          const failed = (failure: string, retryAfter?: number) => {
+          const failed = (failure: string, waitUntil: number | null = null) => {
             const record = {
               ...before,
               triedAt: now,
               failure,
-              waitUntil:
-                retryAfter === undefined ? null : now + retryAfter * 1000,
+              waitUntil,
             }
             if (lease && connection.stageSync)
               return Effect.map(
@@ -713,8 +743,18 @@ export const syncService = Effect.fnUntraced(function* (
             Effect.onExit((exit) => {
               if (Exit.isSuccess(exit)) return Effect.void
               const error = Exit.findErrorOption(exit)
-              if (Option.isSome(error) && error.value._tag === 'SourceFailure')
-                return failed(failureKind(error.value), error.value.retryAfter)
+              if (
+                Option.isSome(error) &&
+                error.value._tag === 'SourceFailure'
+              ) {
+                const failure = failureKind(error.value)
+                const { retryAfter } = error.value
+                return retryAfter === undefined
+                  ? failed(failure)
+                  : Effect.flatMap(Clock.currentTimeMillis, (receivedAt) =>
+                      failed(failure, receivedAt + retryAfter * 1000),
+                    )
+              }
               return failed(
                 Option.isSome(error) ? error.value._tag : 'interrupted',
               )

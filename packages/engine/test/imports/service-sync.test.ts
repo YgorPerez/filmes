@@ -756,3 +756,48 @@ test('a session never starts a first read and a storage failure delays the next 
   })
   expect(await sync(false)).toEqual({ status: 'recent' })
 })
+
+test('Retry-After starts when Simkl responds even after a long read', async () => {
+  const { site, sync, logins } = useSimkl()
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  const start = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+  const reply = start + 240_000
+  vi.spyOn(site.answers, 'shift').mockImplementationOnce(() => {
+    clock.mockReturnValue(reply)
+    return refusal(429, 'user_limit_exceeded', { 'Retry-After': '600' })
+  })
+  expect(await sync()).toEqual({ status: 'failed' })
+  expect(logins.records.get('teo')).toMatchObject({
+    triedAt: start,
+    waitUntil: reply + 600_000,
+  })
+  clock.mockReturnValue(start + 600_000)
+  expect(await sync()).toEqual({ status: 'waiting', until: reply + 600_000 })
+})
+
+test('a connection rejection logs only the known failure type', async () => {
+  const { sync, logins } = useSimkl()
+  const said = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const connected = vi.spyOn(logins.connection, 'connected')
+  connected.mockRejectedValueOnce(
+    new Error('private URL', { cause: { code: 'ECONNRESET' } }),
+  )
+  expect(await sync()).toEqual({ status: 'failed' })
+  expect(said.mock.calls.flat().join('\n')).toContain(
+    'connected service simkl: read failed: ECONNRESET',
+  )
+  connected.mockRejectedValueOnce(
+    Object.assign(new Error('private URL'), {
+      code: 'ESECRET',
+      name: 'TimeoutError',
+    }),
+  )
+  expect(await sync()).toEqual({ status: 'failed' })
+  connected.mockRejectedValueOnce({ code: 'ESECRET', message: 'private URL' })
+  expect(await sync()).toEqual({ status: 'failed' })
+  const log = said.mock.calls.flat().join('\n')
+  expect(log).toContain('connected service simkl: read failed: no connection')
+  expect(log).toContain('connected service simkl: read failed: timed out')
+  expect(log).not.toMatch(/private URL|ESECRET/)
+})

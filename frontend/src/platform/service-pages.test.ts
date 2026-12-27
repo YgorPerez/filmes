@@ -87,6 +87,7 @@ async function appOver(fixture: Fixture) {
 
   // Simkl: its login beside its lists.
   const site = new SimklSite()
+  let revoking: (() => Promise<void>) | undefined
   const posts: { url: string; body: Record<string, string> }[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!url.startsWith('https://api.simkl.com/oauth2/'))
@@ -95,6 +96,7 @@ async function appOver(fixture: Fixture) {
       url: url.slice('https://api.simkl.com'.length),
       body: Object.fromEntries(new URLSearchParams(init?.body as string)),
     })
+    if (url.endsWith('/revoke')) await revoking?.()
     return Response.json({
       access_token: site.token,
       token_type: 'Bearer',
@@ -123,6 +125,9 @@ async function appOver(fixture: Fixture) {
     send(path, { method: 'POST', body: new URLSearchParams(body) })
   return {
     site,
+    duringRevoke: (run: () => Promise<void>) => {
+      revoking = run
+    },
     posts,
     send,
     post,
@@ -150,8 +155,17 @@ async function appOver(fixture: Fixture) {
 
 test('she connects Simkl, her list comes in, and disconnecting takes it out', async () => {
   const fixture = useFixture()
-  const { site, posts, send, post, connect, page, signed, cookie } =
-    await appOver(fixture)
+  const {
+    site,
+    duringRevoke,
+    posts,
+    send,
+    post,
+    connect,
+    page,
+    signed,
+    cookie,
+  } = await appOver(fixture)
   site.put({
     kind: 'movies',
     simkl: 601,
@@ -243,6 +257,43 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   })
   expect(await page()).toMatchObject({ status: 'disconnected', titles: 0 })
   expect(fixture.docs.exists('connected-services/vera')).toBe(false)
+
+  // The old grant has gone locally. Its remote revocation must not clear
+  // a second account that finishes its first read before Simkl answers.
+  await connect()
+  const started = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  duringRevoke(() => {
+    started.resolve()
+    return resume.promise
+  })
+  const leaving = post('/simkl/desconectar')
+  await started.promise
+  try {
+    site.token = 'simkl_at_2'
+    site.remove(601)
+    site.put({
+      kind: 'movies',
+      simkl: 602,
+      ids: { imdb: 'tt9000202' },
+      title: 'The Last Tram',
+      status: 'completed',
+    })
+    expect((await connect()).landed).toBe('/simkl')
+    expect(await page()).toMatchObject({
+      status: 'connected',
+      titles: 1,
+      reading: false,
+    })
+  } finally {
+    resume.resolve()
+    await leaving
+  }
+  expect(await page()).toMatchObject({
+    status: 'connected',
+    titles: 1,
+    readAt: expect.any(Number),
+  })
 
   // A child connects nothing, whatever page she posts from.
   await connect()

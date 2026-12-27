@@ -174,13 +174,17 @@ export class SimklSite {
         // Strictly after, as it says.
         (from === null || item[since] > from),
     )
-    // A key only for a list with something in it.
-    return Object.fromEntries(
+    // Deltas omit empty lists.
+    const rows = Object.fromEntries(
       [...Map.groupBy(found, (item) => item.kind)].map(([of, items]) => [
         of,
         items.map((item) => this.row(item, query)),
       ]),
     )
+    if (query.get('extended') !== 'simkl_ids_only') return rows
+    return kind
+      ? { [kind]: [], ...rows }
+      : { movies: [], shows: [], anime: [], ...rows }
   }
 
   readonly fetch = async (
