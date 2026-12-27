@@ -26,7 +26,7 @@ function opened() {
   return it
 }
 
-test('it opens saying what it does, and asks for the code of Conectar celular', () => {
+void test('it opens saying what it does, and asks for the code of Conectar celular', () => {
   const it = tv()
   assert.deepEqual(it.hello(), {
     type: 'open',
@@ -46,7 +46,7 @@ test('it opens saying what it does, and asks for the code of Conectar celular', 
   })
 })
 
-test('a code that was spent gives place to another, and one of before does not', () => {
+void test('a code that was spent gives place to another, and one of before does not', () => {
   const it = opened()
   const spent = (code: string) =>
     it.receive({ type: 'claimed', code, name: phone.name })
@@ -58,7 +58,7 @@ test('a code that was spent gives place to another, and one of before does not',
   assert.deepEqual(it.state().remotes, [phone])
 })
 
-test('a code that ran out is changed, once, at the next beat', () => {
+void test('a code that ran out is changed, once, at the next beat', () => {
   const it = opened()
   it.pass(299_000)
   assert.deepEqual(it.beat(), [HERE])
@@ -67,7 +67,7 @@ test('a code that ran out is changed, once, at the next beat', () => {
   assert.deepEqual(it.beat(), [HERE])
 })
 
-test('a connection that answers nothing is taken as gone, and one that has nothing to answer is not', () => {
+void test('a connection that answers nothing is taken as gone, and one that has nothing to answer is not', () => {
   const it = opened()
   it.pass(250_000)
   assert.equal(it.silent(), false)
@@ -83,7 +83,7 @@ test('a connection that answers nothing is taken as gone, and one that has nothi
   assert.equal(it.state().invite, undefined)
 })
 
-test('a title is declined while there is no player, so the phone does not wait', () => {
+void test('a title is declined while there is no player, so the phone does not wait', () => {
   const title: TvReply = {
     type: 'title',
     film: 'tt9000403',
@@ -95,6 +95,6 @@ test('a title is declined while there is no player, so the phone does not wait',
   ])
 })
 
-test('what it does not know is left alone', () => {
+void test('what it does not know is left alone', () => {
   assert.deepEqual(opened().receive({ type: 'text', value: '0042' }), [])
 })

@@ -324,12 +324,12 @@ test('/tv is the page of the TV only for who is signed out and brings no code', 
     '/entrar',
     '/tv/outra',
   ])
-    expect([path, await page(nobody, path)]).toEqual([path, null])
-  expect(await page(vera, '/tv')).toBeNull()
+    expect([path, page(nobody, path)]).toEqual([path, null])
+  expect(page(vera, '/tv')).toBeNull()
   await vera.open('iara')
-  expect(await page(vera, '/tv')).toBeNull()
+  expect(page(vera, '/tv')).toBeNull()
 
-  const reply = (await page(nobody, '/tv'))!
+  const reply = page(nobody, '/tv')!
   expect(reply.status).toBe(200)
   expect(reply.headers.get('cache-control')).toBe('no-store')
   const policy = reply.headers.get('content-security-policy')!

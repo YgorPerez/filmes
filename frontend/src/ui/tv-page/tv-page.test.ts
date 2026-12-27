@@ -28,7 +28,7 @@ function server() {
   const connect = () => {
     const socket: Partial<WebSocket> = {
       send: (data) =>
-        void entry.said.push(JSON.parse(String(data)) as { type: string }),
+        void entry.said.push(JSON.parse(data as string) as { type: string }),
       close: () => void (entry.closed = true),
     }
     const entry = {
