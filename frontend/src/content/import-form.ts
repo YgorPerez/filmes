@@ -144,6 +144,7 @@ export function csvPreviewRequest(value: unknown): CsvPreviewRequest {
     typeof original !== 'string' ||
     typeof text !== 'string' ||
     text.length > MAX_TEXT ||
+    animeNumbers(text) !== null ||
     !KINDS.has(map.kind as string) ||
     (map.scale !== undefined && !SCALE_VALUES.has(map.scale))
   )
@@ -302,7 +303,8 @@ const parseUpload: ImportParser = async (form) => {
 /** A CSV with its mapping (#645). */
 const parseCsv: ImportParser = async (form) => {
   const upload = await uploadOf(form, 'import.csv')
-  if (upload === null) return 'arquivo'
+  if (upload === null || animeNumbers(csvTextOf(upload.content)) !== null)
+    return 'arquivo'
   const mapping = csvMappingOf(form)
   return mapping ? { kind: 'csv', mapping, ...upload } : 'pedido'
 }

@@ -1,3 +1,4 @@
+import { MY_DATA_PAGE } from './paths'
 import { animeNumbers, MAX_UPLOAD_BYTES } from './import-form'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
@@ -150,7 +151,18 @@ const restoreMutation = createServerFn({ method: 'POST' })
     const { serveRestore } = await import('#/platform/push')
     return serveRestore(context(data.fields, data.search))
   })
-export const restoreSubmit = submit(restoreMutation, upload)
+const restore = submit(restoreMutation, upload)
+export async function restoreSubmit(...args: Parameters<typeof restore>) {
+  const file = args[1].get('pacote')
+  if (
+    file &&
+    typeof file !== 'string' &&
+    file.size &&
+    (await file.slice(0, 2).text()) !== 'PK'
+  )
+    return { to: MY_DATA_PAGE + '?restauro-erro=nao-e-pacote#meus-dados' }
+  return restore(...args)
+}
 
 const guestImportMutation = createServerFn({ method: 'POST' })
   .validator(multipart)

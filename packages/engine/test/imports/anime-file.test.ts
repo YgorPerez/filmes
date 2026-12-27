@@ -384,3 +384,51 @@ test('ambiguous AniList scores require a scale before preview or import', async 
     service: 'anilist',
   })
 })
+
+test.each(['myanimelist', 'kitsu', 'anilist'] as const)(
+  'adult title via %s is discarded before storing the list',
+  async (service) => {
+    const { fixture, config, update, vars } = useAnime()
+    const site = service === 'anilist' ? 'anilist' : 'mal'
+    appendFileSync(
+      join(config, 'anime_ids.toml'),
+      '\n[[entries]]\nsite = "' +
+        site +
+        '"\nid = 6543210\ntitle = "tt9000301"\n',
+    )
+    await update()
+    const content =
+      service === 'anilist'
+        ? Buffer.from(
+            JSON.stringify({
+              lists: [
+                { series_id: 6543210, series_type: 0, status: 2, progress: 1 },
+              ],
+            }),
+          )
+        : xml(
+            (service === 'kitsu'
+              ? '<myinfo><user_export_type>1</user_export_type></myinfo>'
+              : '') +
+              row(
+                6543210,
+                'Completed',
+                '<my_watched_episodes>1</my_watched_episodes>',
+              ),
+          )
+    const op = importAnimeFile({ person, content })
+    for (const run of [previewImport(op), op])
+      expect(await fixture.ok(run, vars)).toMatchObject({
+        service,
+        adult: 1,
+        matched: 0,
+        outside: 0,
+        episodes: 0,
+      })
+    expect(
+      (await fixture.ok(serviceSummary({ person, service }), vars)).waiting,
+    ).toEqual([])
+    for (const path of fixture.docs.list(''))
+      expect(fixture.docs.read(path)).not.toContain('6543210')
+  },
+)

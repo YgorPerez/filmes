@@ -4,8 +4,9 @@ import {
   guestImportSubmit,
   importActionSubmit,
   quickReactionImportSubmit,
+  restoreSubmit,
 } from './import-actions'
-import { animeNumbers } from './import-form'
+import { animeNumbers, csvPreviewRequest, parseImport } from './import-form'
 
 const partial =
   '{"user":{"name":"private"},"messages":["private"],"activity":[]}'
@@ -41,4 +42,32 @@ test('the JSON filter refuses partial and overflowing exports and leaves unrelat
     '<myanimelist/>',
   ])
     expect(animeNumbers(source)).toBeNull()
+})
+
+test('restore refuses an account export disguised as a ZIP before upload', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+  const form = new FormData()
+  form.set('pacote', new File([partial], 'export.zip'))
+  expect(
+    await restoreSubmit('/meus-dados/restaurar', form, { fetch }),
+  ).toMatchObject({ to: expect.stringContaining('restauro-erro=nao-e-pacote') })
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('a renamed account file is refused by both CSV request readers', async () => {
+  const mapping = { kind: 'seen', title: 'Título' }
+  expect(() =>
+    csvPreviewRequest({
+      person: 'bruno',
+      original: 'lista.csv',
+      text: partial,
+      mapping,
+    }),
+  ).toThrow('CSV preview request required')
+  const form = new FormData()
+  form.set('acao', 'csv')
+  form.set('tipo', 'vistos')
+  form.set('col-titulo', 'Título')
+  form.set('arquivo', new File([partial], 'lista.csv'))
+  expect(await parseImport(form)).toBe('arquivo')
 })

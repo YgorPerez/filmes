@@ -6,8 +6,10 @@ import {
 import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi, onTestFinished } from 'vite-plus/test'
+import type { CsvPreviewer } from '#/content/import-form'
 import * as imports from '#/content/import-actions'
 import { showScreen } from '../../test/show-screen'
+import { CsvMapper } from './imports'
 import { PersonImportsScreen } from './people'
 import { IMPORTS } from './screens/imports.fixture'
 
@@ -146,5 +148,62 @@ test.each([
     )
     await screen.findByText('O JSON não é uma lista válida do AniList.')
     expect(send).not.toHaveBeenCalled()
+  },
+)
+
+test.each([
+  { kind: 'owner', name: 'export.csv', action: undefined },
+  {
+    kind: 'guest',
+    name: 'export.txt',
+    action: '/participar/importar/enviar?de=csv',
+  },
+])(
+  'the $kind CSV picker drops a disguised AniList export before mapping or preview',
+  async ({ name, action }) => {
+    const preview = vi
+      .fn<CsvPreviewer>()
+      .mockResolvedValue({ ok: false, message: 'Prévia recebida' })
+    const owner = vi
+      .spyOn(imports, 'importActionSubmit')
+      .mockRejectedValue(new Error('unexpected upload'))
+    const guest = vi
+      .spyOn(imports, 'guestImportSubmit')
+      .mockRejectedValue(new Error('unexpected upload'))
+    await showScreen(
+      '/meu-gosto/importar',
+      <CsvMapper slug="bruno" preview={preview} {...(action && { action })} />,
+    )
+    const input = await screen.findByLabelText('Arquivo CSV')
+    const csv = 'Título,Ano,Nota\nCais,2025,8'
+    await userEvent.upload(input, new File([csv], 'valid.csv'))
+    await screen.findByRole('button', { name: 'Ver a prévia' })
+    const data = JSON.stringify(
+      {
+        lists: [{ series_type: 0, series_id: 123, status: 2 }],
+        messages: ['private'],
+      },
+      null,
+      2,
+    )
+    await userEvent.upload(
+      input,
+      new File(['\uFEFF' + data], name, { type: 'text/plain' }),
+    )
+    await screen.findByText('Esse arquivo não é um CSV.')
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ver a prévia' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Importar' })).toBeNull()
+    expect(preview).not.toHaveBeenCalled()
+    expect(owner).not.toHaveBeenCalled()
+    expect(guest).not.toHaveBeenCalled()
+    await userEvent.upload(input, new File([csv], 'valid.csv'))
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Ver a prévia' }),
+    )
+    await screen.findByText('Prévia recebida')
+    expect(preview).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ text: csv }),
+    )
   },
 )

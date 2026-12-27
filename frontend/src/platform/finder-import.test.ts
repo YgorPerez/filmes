@@ -89,3 +89,18 @@ test('the app gets a scale question for AniList and only counts after answering'
     expect(JSON.stringify(result)).not.toContain('private')
   }
 })
+
+test('a partial account outside the sniffed prefix cannot become CSV columns on the app', async () => {
+  const { api, partial } = await protectedPair(useFixture())
+  const content = Buffer.from(
+    ' '.repeat(300) + '{"messages":["private"],\n"activity":[]}',
+  ).toString('base64')
+  const result = await api('importar', partial, {
+    action: 'preview',
+    person: 'bruno',
+    original: 'export.csv',
+    content,
+  })
+  expect(result.status).toBe(400)
+  expect(JSON.stringify(await result.json())).not.toContain('private')
+})
