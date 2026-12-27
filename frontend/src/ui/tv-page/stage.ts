@@ -249,8 +249,9 @@ export class Stage implements Taker {
 
   private _pick(session: Viewing, action: Action) {
     switch (action.do) {
+      case 'quality':
       case 'source':
-        return void session.source(action.value)
+        return void session.select(action.do, action.value)
       case 'audio':
         return session.hear(action.value)
       case 'subtitleScale':
