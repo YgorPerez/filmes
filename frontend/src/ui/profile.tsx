@@ -1,3 +1,4 @@
+import { Checkbox } from './shadcn/checkbox'
 import { PublicShell, type ShellOwner } from './shell'
 import { reactionsSubmit } from '#/content/reactions'
 import { FRIEND_INVITE } from '@filmes/finder/friend-invite'
@@ -46,6 +47,7 @@ import {
   LoadMoreFoot,
   PagedList,
   SocialPage,
+  SpoilerFold,
   AddFriend,
 } from './feed'
 import { SkeletonText } from './ds/skeleton'
@@ -112,11 +114,20 @@ export function ModerationSheet({
   danger = false,
   children,
 }: ModerationSheetProps & { shown: boolean; close: () => void }) {
+  const sheet = useContext(CommentSheet)
   return (
     <Sheet open={shown} onClose={close} title={title} description={lead}>
       {/* The page stays (a Perfil, an entry): once it has the answer,
           the sheet closes over it. */}
-      <PostAnswers onAnswer={() => close}>
+      <PostAnswers
+        onAnswer={(to) => {
+          if (sheet?.answer(to)) {
+            close()
+            return true
+          }
+          return close
+        }}
+      >
         <ValidatedForm
           submit={moderationActionSubmit}
           values={{ ...values, voltar: back }}
@@ -331,6 +342,55 @@ const { comments: COPY } = REACTIONS
  * comment starts at one line and grows with what she writes. */
 const CompactReactions = createContext(false)
 
+/** The episode sheet edits in place, keeping the player mounted. */
+const CommentSheet = createContext<{
+  edit: (id?: string) => void
+  answer: (to: string) => boolean
+} | null>(null)
+
+export function EpisodeReplies({
+  edit,
+  answer,
+  admin,
+  viewer,
+  back,
+  ...list
+}: Omit<
+  Parameters<typeof CommentList>[0],
+  'owner' | 'moderation' | 'viewer'
+> & {
+  edit: (id?: string) => void
+  answer: (to: string) => boolean
+  admin: boolean
+  viewer: string
+}) {
+  return (
+    <CommentSheet value={{ edit, answer }}>
+      <CommentList
+        {...list}
+        viewer={viewer}
+        back={back}
+        moderation={(said) => (
+          <>
+            <HeartButton
+              target={'comment:' + said.id}
+              hearts={said.hearts ?? 0}
+              hearted={said.hearted ?? false}
+              state={said.author === viewer ? 'own' : 'can'}
+              back={back}
+            />
+            <CommentModeration
+              said={said}
+              owner={{ person: viewer, admin }}
+              back={back}
+            />
+          </>
+        )}
+      />
+    </CommentSheet>
+  )
+}
+
 /** Browsers without intrinsic textarea sizing still grow on typing and paste. */
 function growComment({
   currentTarget: field,
@@ -374,7 +434,7 @@ function CommentList({
   moderation,
 }: {
   comments: readonly PublicCommentJson[]
-  owner: string
+  owner?: string
   viewer: string | null
   back: string
   editing?: string
@@ -468,8 +528,17 @@ function ThreadTitle({ total }: { total: number }) {
   )
 }
 
+function SpoilerMark({ marked }: { marked?: boolean }) {
+  return (
+    <label className="flex min-h-control cursor-pointer items-center gap-2 text-control-m">
+      <Checkbox name="spoiler" value="sim" defaultChecked={marked} />
+      Tem spoiler
+    </label>
+  )
+}
+
 /** The form of a new comment on `target`. */
-function NewComment({ target, back }: { target: string; back: string }) {
+export function NewComment({ target, back }: { target: string; back: string }) {
   return (
     <ValidatedForm
       submit={reactionsSubmit}
@@ -481,12 +550,28 @@ function NewComment({ target, back }: { target: string; back: string }) {
       {(busy) => (
         <>
           <TextField />
+          {target.startsWith('episode:') && <SpoilerMark />}
           <Button type="submit" className="self-start" disabled={busy}>
             <BusyLabel busy={busy} label={COPY.send} pending={COPY.sending} />
           </Button>
         </>
       )}
     </ValidatedForm>
+  )
+}
+
+function CommentText({ said }: { said: PublicCommentJson }) {
+  const text = (
+    <p className="max-w-[60ch] text-body-m text-pretty wrap-anywhere whitespace-pre-line">
+      {said.text}
+    </p>
+  )
+  return said.spoiler ? (
+    <SpoilerFold summaryClassName="min-h-11 text-control-m text-brand-ink">
+      {text}
+    </SpoilerFold>
+  ) : (
+    text
   )
 }
 
@@ -505,6 +590,7 @@ function Comment({
   back: string
   moderation?: ReactNode
 }) {
+  const sheet = useContext(CommentSheet)
   return (
     <li
       id={`comentario-${said.id}`}
@@ -519,24 +605,31 @@ function Comment({
       {editing && mine ? (
         <EditComment said={said} back={back} />
       ) : (
-        <p className="max-w-[60ch] text-body-m text-pretty break-words whitespace-pre-line">
-          {said.text}
-        </p>
+        <CommentText said={said} />
       )}
       {(mine || removable || moderation) && !editing && (
         <div className="-ml-2 flex flex-wrap items-start gap-1">
-          {mine && (
-            <AppLink
-              href={reactionsHref(back, {
-                editing: said.id,
-                at: `comentario-${said.id}`,
-              })}
-              aria-label={COPY.editLabel(said.name)}
-              className={ACTION}
-            >
-              {COPY.edit}
-            </AppLink>
-          )}
+          {mine &&
+            (sheet ? (
+              <Button
+                variant="neutral"
+                aria-label={COPY.editLabel(said.name)}
+                onClick={() => sheet.edit(said.id)}
+              >
+                {COPY.edit}
+              </Button>
+            ) : (
+              <AppLink
+                href={reactionsHref(back, {
+                  editing: said.id,
+                  at: `comentario-${said.id}`,
+                })}
+                aria-label={COPY.editLabel(said.name)}
+                className={ACTION}
+              >
+                {COPY.edit}
+              </AppLink>
+            ))}
           {removable && <RemoveComment said={said} back={back} />}
           {moderation}
         </div>
@@ -568,10 +661,16 @@ function EditComment({
   said: PublicCommentJson
   back: string
 }) {
+  const sheet = useContext(CommentSheet)
   return (
     <ValidatedForm
       submit={reactionsSubmit}
-      values={{ acao: 'editar-comentario', id: said.id, voltar: back }}
+      values={{
+        acao: 'editar-comentario',
+        id: said.id,
+        alvo: said.target,
+        voltar: back,
+      }}
       action={REACTIONS_SEND_PATH}
       label={COPY.editTitle}
       className="flex flex-col gap-3"
@@ -579,17 +678,24 @@ function EditComment({
       {(busy) => (
         <>
           <TextField text={said.text} />
+          {sheet && <SpoilerMark marked={said.spoiler} />}
           <div className="flex flex-wrap items-center gap-2">
             {/* The new comment below keeps the page's velvet (#2719). */}
             <Button type="submit" variant="secondary" disabled={busy}>
               <BusyLabel busy={busy} label={COPY.save} pending={COPY.saving} />
             </Button>
-            <AppLink
-              href={reactionsHref(back, { at: `comentario-${said.id}` })}
-              className={buttonClass({ variant: 'quiet' })}
-            >
-              {COPY.cancel}
-            </AppLink>
+            {sheet ? (
+              <Button variant="quiet" onClick={() => sheet.edit()}>
+                {COPY.cancel}
+              </Button>
+            ) : (
+              <AppLink
+                href={reactionsHref(back, { at: `comentario-${said.id}` })}
+                className={buttonClass({ variant: 'quiet' })}
+              >
+                {COPY.cancel}
+              </AppLink>
+            )}
           </div>
         </>
       )}

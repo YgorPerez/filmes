@@ -311,6 +311,18 @@ function PageEpisodeCard({
   return (
     <EpisodeCard
       item={preview}
+      comments={
+        page.viewer?.episodeComments
+          ? {
+              target:
+                episode.season === null || episode.number === null
+                  ? 'episode:' + episode.episode
+                  : `episode:${page.id}.${episode.season}.${episode.number}`,
+              viewer: page.viewer.person,
+              back: '/serie/' + page.id,
+            }
+          : undefined
+      }
       settled={settled}
       art={page.details.backdrop ?? page.poster}
       show={page.title}
