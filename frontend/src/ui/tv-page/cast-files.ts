@@ -26,7 +26,7 @@ export const CAST_CAPABILITIES = {
 export const CAST_HEIGHT = 1080
 
 /** Only numbered choices go over Cast. Release names and file IDs stay here. */
-export function castSources(file: Found, cap: number, height?: number) {
+export function castSources(file: Found, cap: number, quality?: number) {
   const source = file.detail.next
   const choices = (file.listed ?? []).filter((detail) => {
     if (detail.next === source) return true
@@ -39,7 +39,6 @@ export function castSources(file: Found, cap: number, height?: number) {
       (!converts.never && !!converts.download)
     )
   })
-  const quality = height || file.detail.resolution
   const heights = new Set<number>()
   if (quality) heights.add(quality)
   for (const { next, resolution } of choices) {
