@@ -198,7 +198,7 @@ export function PageSkeleton({
         // shelves.
         <>
           {session ? (
-            <View className={tv ? 'pt-[34px] pr-7 pl-[78px]' : undefined}>
+            <View className={tv ? 'pt-[34px] pr-7 pl-[105px]' : undefined}>
               <SessionSkeleton tv={tv} />
             </View>
           ) : (
@@ -215,7 +215,7 @@ export function PageSkeleton({
             </View>
           )}
           {repeat(2, () => (
-            <View className={'gap-4 ' + (tv ? 'pl-[84px]' : 'pl-gutter')}>
+            <View className={'gap-4 ' + (tv ? 'pl-[111px]' : 'pl-gutter')}>
               <Line width="40%" height={20} />
               <View
                 testID="shelf-skeleton"
