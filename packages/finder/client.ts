@@ -1392,13 +1392,17 @@ export function finderClient(request: Request) {
       film: string,
       credit: string,
       offset: number,
+      attendees?: readonly string[],
+      roleFilter?: string,
     ) {
       const { filmography } = (await request('titulo', {
         person,
         film,
         part: 'filmography',
+        ...(roleFilter && { roleFilter }),
         credit,
         offset,
+        ...(attendees && attendees.length > 1 && { attendees }),
       })) as { filmography?: Filmography }
       if (!filmography) throw new Error('Invalid filmography response')
       return filmography

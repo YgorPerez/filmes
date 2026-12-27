@@ -7,6 +7,7 @@
 // way.
 
 import { ALL_TAGS_PARAM } from './filter-fields.ts'
+import type { CrewPerson } from './full-crew.ts'
 import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
@@ -159,8 +160,132 @@ export type CreditVisit = {
   role?: string
   offset: number
   picked?: string
+  roleFilter?: string
+  crew?: boolean
 }
-export type Filmography = {
+
+export function crewCredit({
+  id,
+  name,
+  photo,
+}: CrewPerson): CreditVisit | undefined {
+  if (id) return { id, name, photo, offset: 0, crew: true }
+}
+
+export const creditTab = (visit: CreditVisit): TitleTab =>
+  visit.crew || visit.role ? 'about' : 'cast'
+
+export const nameStatement = (text: string) => `Você disse: “${text}”`
+
+type NameRole =
+  | 'director'
+  | 'writer'
+  | 'cast'
+  | 'cinematography'
+  | 'producer'
+  | 'originalAuthor'
+  | 'editor'
+  | 'casting'
+  | 'productionDesigner'
+  | 'costumeDesigner'
+  | 'crew'
+  | 'music'
+
+type NameFilm = {
+  readonly id: string
+  readonly kind: 'film' | 'show'
+  readonly anime?: true
+  readonly title: string
+  readonly originalTitle: string | null
+  readonly year: number | null
+  readonly imdbRating: number | null
+  readonly imdbRatingText: string | null
+  readonly votes: number
+  readonly votesText: string
+  readonly billing: number | null
+  readonly viewer: {
+    readonly rating: number | null
+    readonly seen: boolean
+  } | null
+}
+
+type NamePage = {
+  readonly id: string
+  readonly name: string
+  readonly roles: readonly {
+    readonly role: NameRole
+    readonly films: readonly NameFilm[]
+  }[]
+  readonly withPeople: boolean
+  readonly viewer: {
+    readonly person: string
+    readonly links: readonly {
+      readonly role: NameRole
+      readonly factor: number
+    }[]
+    readonly statements: readonly {
+      readonly text: string
+      readonly date: string
+      readonly source: string
+    }[]
+  } | null
+  readonly person: {
+    readonly photo: string | null
+    readonly birthday: string | null
+    readonly placeOfBirth: string | null
+    readonly biography: {
+      readonly text: string
+      readonly language: 'pt' | 'en'
+      readonly more: boolean
+    } | null
+  } | null
+  readonly attributions: readonly {
+    readonly source: string
+    readonly text: string
+  }[]
+}
+
+/** What the name's card draws. */
+interface NameCardShows {
+  readonly revision: 1
+  readonly name: string
+  /** The TMDB photo, or null for the initials. */
+  readonly photo: string | null
+  /** "Direção · 12 filmes"; null when the name has no film. */
+  readonly role: string | null
+  readonly films: ReadonlyArray<{
+    readonly id: string
+    readonly title: string
+    readonly poster: string | null
+  }>
+}
+
+/** The name page's preview: what `linkPreview` takes. */
+export interface NamePreview {
+  readonly path: string
+  readonly title: string
+  readonly description: string
+  readonly card: { readonly path: string; readonly shows: NameCardShows }
+}
+
+/** The web grid keeps all roles. A native page carries the same fields
+ * for its window of titles, with the preview of the whole permitted grid. */
+export type NameRead<Page extends NamePage = NamePage> = {
+  readonly page: Page
+  readonly filters: readonly {
+    readonly label: string
+    readonly selected: boolean
+    readonly next?: string
+  }[]
+  readonly weights: readonly string[]
+  readonly covers: Readonly<Record<string, string | null>>
+  readonly preview: NamePreview
+  readonly total: number
+  readonly size: number
+}
+
+/** Older servers and saved solo pages only have the card fields. */
+export type Filmography = Partial<NameRead> & {
   name: string
   photo?: string
   biography?: string
@@ -191,6 +316,11 @@ export function restorePoster() {
     },
   }
 }
+
+/** A new array or a different seating order is still the same audience.
+ * Keep duplicates so the server can reject an invalid group. */
+export const filmographyGroup = (attendees: readonly string[]) =>
+  JSON.stringify([...attendees].sort())
 
 /** The profile or catalogue can have changed since she picked a poster. */
 export async function filmographyPage(

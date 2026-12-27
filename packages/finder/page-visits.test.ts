@@ -90,3 +90,14 @@ await test('nothing of whoever left stays, on the page or dissolving (#3671)', (
   assert.equal(next.leaving?.page, undefined)
   assert.notEqual(next.current?.id, home.current?.id)
 })
+
+await test('turning off motion cuts both a pending skeleton fade and the leaving page', () => {
+  const pending = at(undefined)
+  const waiting = go(go(home, at('/voce')), pending)
+  assert.equal(waiting.current?.waits, true)
+  const still = go(waiting, pending, { cut: true })
+  assert.equal(still.current?.waits, false)
+  assert.equal(still.current?.page, waiting.current?.page)
+  assert.equal(still.leaving, undefined)
+  assert.equal(go(still, pending, { cut: true }), still)
+})

@@ -331,7 +331,13 @@ export function savedPages(
           return saved.page
         }
       }
-      if (fresh) {
+      // A group can have a new age limit or a newly locked member, even
+      // when the same chooser opened this page a moment ago.
+      const groupCredits =
+        action === 'titulo' &&
+        body?.part === 'filmography' &&
+        Array.isArray(body.attendees)
+      if (fresh || groupCredits) {
         const revision = revisionOf(key)
         const page = await request(action, body)
         const shelves = key.startsWith('prateleiras:')

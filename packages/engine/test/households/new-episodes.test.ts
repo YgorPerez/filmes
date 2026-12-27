@@ -241,3 +241,22 @@ test('a home kept in memory loses the badge when its day is over in Brazil', asy
   vi.setSystemTime(new Date('2026-11-28T00:01:00-03:00'))
   expect(await home()).toBeUndefined()
 })
+
+test('a broken show recording logs only the failure kind and the refresh continues', async () => {
+  const { f } = await viewingFixture(useFixture())
+  await saw(f, 'iara')
+  const vars = dated(f, PREMIERE)
+  writeFileSync(
+    join(vars.FILMES_GRAVACOES, 'tmdb', KEY + '.json'),
+    'private-recording',
+  )
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  onTestFinished(() => {
+    log.mockRestore()
+  })
+  await f.ok(refreshFollowedShows, vars)
+  const output = log.mock.calls.flat().join('\n')
+  expect(output).toContain('show dates: Die')
+  expect(output).not.toContain('private')
+  expect(output).not.toContain('SyntaxError')
+})

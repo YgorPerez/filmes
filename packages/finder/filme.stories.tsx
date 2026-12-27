@@ -102,7 +102,6 @@ function Filme({
   tvOpen = false,
   film = FILM,
   reads = client,
-  openWeb = press,
   initialCredit,
   open = press,
   similar: similarOf = {},
@@ -112,7 +111,6 @@ function Filme({
   tvOpen?: boolean
   film?: typeof FILM
   reads?: typeof client
-  openWeb?: (path: string) => void
   initialCredit?: CreditVisit
   open?: (card: Film, visit?: CreditVisit) => void
   similar?: { filters?: Filters; failed?: boolean }
@@ -137,7 +135,7 @@ function Filme({
     >
       <TitleSections
         title={FILM.title}
-        group={false}
+        attendees={[ANA.person]}
         rare={rareFor(television)}
         watched={done}
         account={account}
@@ -151,7 +149,6 @@ function Filme({
         initialCredit={initialCredit}
         askSimilar={press}
         similarList={similarList}
-        openWeb={openWeb}
         explore={press}
         reader={reader}
         room={pageRoom(pageWidth(width, television), television, 'film')}
@@ -1198,16 +1195,10 @@ export const PhoneFicha = {
 
 const WHOLE_CREW = 'Ver toda a equipe'
 
-const wentTo: string[] = []
-
-/** Ver toda a equipe (#3814): a sheet of more than a hundred people, of whom
- * only those near the screen are drawn; a person with a page opens it on the
- * site, and the focus goes back to the button after. */
+/** A linked name opens her filmography. Back returns to the crew first. */
 export const PhoneEquipe = {
   ...phone,
-  render: () => (
-    <Filme television={false} openWeb={(path) => wentTo.push(path)} />
-  ),
+  render: () => <Filme television={false} />,
   play: async (play: Play) => {
     await sections(play)
     const opener = button(WHOLE_CREW)
@@ -1222,11 +1213,16 @@ export const PhoneEquipe = {
     // Caio Quadros has no photo.
     if (!says('CQ')) throw new Error('No initials')
     if (says('Zuleica Maia')) throw new Error('It draws the whole list')
-    wentTo.length = 0
     await play.userEvent.click(
       button('Helena Prates, Direção, Roteiro, Produção'),
     )
-    if (wentTo.join() !== '/nome/Q9000001') throw new Error('No page of hers')
+    await until('her native filmography', () => !!says('1–12 de 13'))
+    const back = Array.from(
+      sheet()!.querySelectorAll<HTMLElement>('[role="button"]'),
+    ).find((el) => el.textContent === 'Voltar')
+    if (!back) throw new Error('No way back to the crew')
+    await play.userEvent.click(back)
+    await until('back to the crew', () => !!says('Direção, Roteiro, Produção'))
     await play.userEvent.click(button('Fechar'))
     await until('the focus is back', () => document.activeElement === opener)
     await play.userEvent.click(opener)

@@ -1,7 +1,6 @@
 import {
   filmPage,
   filmTrailer,
-  namePage,
   personRate,
   personSeenOf,
   tvTitles,
@@ -18,7 +17,8 @@ import { FILM_ACTIONS } from '#/ui/film-declared'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
-import { titleCards } from './title-cards'
+import { strings } from './is-object'
+import { filmographyFor } from './name-page'
 import { fullCrewView } from './full-crew'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { titlesElsewhere } from './other-titles'
@@ -46,6 +46,8 @@ import { makeUnseenSends } from './unsee'
 type Asked = {
   readonly person: string
   readonly film: string
+  attendees?: readonly string[]
+  roleFilter?: string
   credit?: string
   offset?: number
 }
@@ -54,26 +56,29 @@ const FILM = /^tt\d+$/
 
 /** The profile and the title of `body`, or null when it holds neither. */
 export function askedOf(body: Record<string, unknown>): Asked | null {
-  const { person, film } = body
-  return typeof person === 'string' &&
-    typeof film === 'string' &&
-    FILM.test(film)
-    ? {
-        person,
-        film,
-        ...(body.part === 'filmography' &&
-          typeof body.credit === 'string' &&
-          /^(Q|tmdb-person-)\d{1,12}$/.test(body.credit) && {
-            credit: body.credit,
-            offset:
-              typeof body.offset === 'number' &&
-              Number.isSafeInteger(body.offset) &&
-              body.offset >= 0
-                ? body.offset
-                : 0,
-          }),
-      }
-    : null
+  const { person, film, attendees, credit, offset } = body
+  if (
+    typeof person !== 'string' ||
+    typeof film !== 'string' ||
+    !FILM.test(film)
+  )
+    return null
+  if (body.part !== 'filmography') return { person, film }
+  if (attendees !== undefined && !strings(attendees)) return null
+  if (typeof credit !== 'string' || !/^(Q|tmdb-person-)\d{1,12}$/.test(credit))
+    return { person, film }
+  return {
+    person,
+    film,
+    attendees,
+    roleFilter:
+      typeof body.roleFilter === 'string' ? body.roleFilter : undefined,
+    credit,
+    offset:
+      typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0
+        ? offset
+        : 0,
+  }
 }
 
 /** What `read` gives of the title through the TV's grant, or why the grant
@@ -83,10 +88,11 @@ async function granted<T>(
   token: string,
   person: string,
   read: (allowed: Allowed) => Promise<T>,
+  attendees?: readonly string[],
 ): Promise<T | Outcome<never>> {
   let refused: Outcome<never> | null = null
   const page = await read(async (ids) => {
-    const kept = await engine.run(tvTitles(token, person, ids))
+    const kept = await engine.run(tvTitles(token, person, ids, attendees))
     if (kept.exitCode === 0) return kept.output
     refused ??= kept
     return []
@@ -188,52 +194,29 @@ async function appNews(
 async function appFilmography(
   engine: Engine,
   token: string,
-  { person, film, credit, offset = 0 }: Asked,
+  { person, film, credit, attendees, roleFilter, offset = 0 }: Asked,
   log: Log,
   refused: (outcome: Outcome<never>) => Response,
 ) {
   if (!credit) return missing()
-  const result = await granted(engine, token, person, async (allowed) => {
-    if (!(await allowed([film])).includes(film)) return 'unknown'
-    const found = await engine.run(namePage({ id: credit }))
-    if (found.exitCode !== 0) {
-      if (found.output.error.code === 'unknown_target') return 'unknown'
-      log(found)
-      return null
-    }
-    const { name, roles, person: info } = found.output
-    const unique = new Map(
-      roles.flatMap((role) =>
-        role.films.map((title) => [title.id, title] as const),
-      ),
-    )
-    const kept = new Set(await allowed([...unique.keys()]))
-    const sorted = [...unique.values()]
-      .filter((title) => kept.has(title.id))
-      .sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || b.votes - a.votes)
-    const size = 12
-    const batch = sorted.slice(offset, offset + size)
-    const titles = batch.length
-      ? await titleCards(
-          engine,
-          person,
-          batch.map((known) => ({
-            id: known.id,
-            originalTitle: known.originalTitle,
-            known,
-          })),
-          log,
-        )
-      : []
-    return {
-      name,
-      photo: info?.photo,
-      biography: info?.biography?.text,
-      titles,
-      total: sorted.length,
-      size,
-    }
-  })
+  const result = await granted(
+    engine,
+    token,
+    person,
+    async (allowed) => {
+      if (!(await allowed([film])).includes(film)) return 'unknown'
+      return filmographyFor(
+        engine,
+        credit,
+        person,
+        offset,
+        allowed,
+        log,
+        roleFilter,
+      )
+    },
+    attendees,
+  )
   return pageReply(result, refused, (filmography) => ({ filmography }))
 }
 

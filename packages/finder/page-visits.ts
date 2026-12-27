@@ -17,6 +17,7 @@ export type Visit<S> = {
   id: number
   page?: Shown<S>
   onItsWay?: Shown<S>
+  waits?: boolean
 }
 
 export type Visits<S> = { current?: Visit<S>; leaving?: Visit<S> }
@@ -44,24 +45,33 @@ export function nextVisits<S>(
     nobody: boolean
   },
 ): Visits<S> {
-  const { current, leaving } = visits
+  const { current } = visits
+  const leaving = cut ? undefined : visits.leaving
   const id = (current?.id ?? 0) + 1
   if (now.path === undefined) {
     const kept = nobody ? undefined : current?.page
+    const waits = !!kept && !cut
     if (
       current &&
       same(current.onItsWay, now) &&
       kept === current.page &&
-      !(nobody && leaving)
+      waits === current.waits &&
+      !(nobody && leaving) &&
+      leaving === visits.leaving
     )
       return visits
     return {
-      current: { id: current?.id ?? id, page: kept, onItsWay: now },
+      current: { id: current?.id ?? id, page: kept, onItsWay: now, waits },
       leaving: nobody ? undefined : leaving,
     }
   }
   if (current?.page?.path === now.path) {
-    if (!current.onItsWay && same(current.page, now)) return visits
+    if (
+      !current.onItsWay &&
+      same(current.page, now) &&
+      leaving === visits.leaving
+    )
+      return visits
     return { current: { id: current.id, page: now }, leaving }
   }
   return { current: { id, page: now }, leaving: cut ? undefined : current }

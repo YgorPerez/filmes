@@ -3,6 +3,7 @@
 // title right below.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Animated, StyleSheet, View } from 'react-native'
+import { cardPictures } from './card-pictures'
 import { asset } from './asset'
 import { FilmLogo } from './film-logo'
 import { dark, large } from './home-hero'
@@ -28,17 +29,12 @@ export const FootShade = () => (
 /** The logo's, in the shade of `FOOT` and clear of a poster alone. */
 const LOGO_ROOM = { width: 220, height: 84 }
 
-/** Pictures that were on the page already: the card shows them at once
- * (#3957). */
-const loaded = new Set<string>()
+const pictures = cardPictures(prefetchPicture)
 
 const pictureOf = (film: Film, failed: readonly string[] = []) =>
   [film.scene, film.backdrop, film.poster && large(film.poster)].find(
     (picture) => picture && !failed.includes(picture),
   )
-
-/** Those already asked for ahead of their card. */
-const ahead = new Set<string>()
 
 /** Downloads the pictures of titles she may step to next: a card with one still
  * to come is dark until it arrives (#4275). They wait on the device's storage,
@@ -46,11 +42,7 @@ const ahead = new Set<string>()
 export function fetchAhead(films: readonly (Film | undefined)[]) {
   for (const film of films) {
     const picture = film && pictureOf(film)
-    if (!picture || loaded.has(picture) || ahead.has(picture)) continue
-    ahead.add(picture)
-    // The reason comes again when the card itself asks for the picture and goes
-    // on to the next one (`onError`).
-    prefetchPicture(picture).catch(() => ahead.delete(picture))
+    if (picture) void pictures.fetch(picture)
   }
 }
 
@@ -70,10 +62,15 @@ function usePicture(film: Film, fades: boolean, ready?: () => void) {
           // Android fades in only one that was not in memory.
           fadeDuration={fades ? SLIDE_MS : 0}
           onLoad={() => {
-            loaded.add(uri)
+            pictures.loaded(uri)
             ready?.()
           }}
-          onError={() => fail([...failed, uri])}
+          onError={() => {
+            pictures.failed(uri)
+            fail((previous) =>
+              previous.includes(uri) ? previous : [...previous, uri],
+            )
+          }}
           className={
             wide
               ? 'absolute inset-0'
