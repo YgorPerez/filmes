@@ -6,8 +6,13 @@ import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.s
 import type { Episode, Profile, Season, ShelfData } from './client'
 import type { OutsideReviewView } from './outside-reviews'
 import { personalClient } from './personal'
+import { brazilLine } from './release-dates'
 import type { Film } from './screens'
+import { MANY_CREW } from './story-crew'
 import { FILMS } from './story-films'
+import { MANY_TITLES } from './story-other-titles'
+import { MANY_VIDEOS } from './story-other-videos'
+import { MANY_RELEASES } from './story-releases'
 import type { TitlePage, TitleWriteupView } from './title-page'
 import type { NewsHeadline } from './news-headlines.ts'
 import type { WriteupsReader } from './title-writeups'
@@ -69,10 +74,21 @@ const related = [
 ] as const
 
 /** The Parecidos of either page. */
-const SIMILAR = [
+export const SIMILAR = [
   { ...related[0], seen: 8, imdbRating: 7.4 },
   ...related.slice(1),
   { id: 'tt9000403', title: 'A Volta do Mar', year: 2011, imdbRating: 6.9 },
+]
+
+/** Their rows by theme (#3842). */
+const THEMES = [
+  { tags: ['small town'], label: 'cidade pequena', titles: SIMILAR },
+  { tags: ['family'], label: 'família', titles: [...SIMILAR].reverse() },
+  {
+    tags: ['small town', 'family', 'feel-good'],
+    label: 'cidade pequena, família, aconchegante',
+    titles: SIMILAR,
+  },
 ]
 
 export const FILM_PAGE: TitlePage = {
@@ -81,6 +97,11 @@ export const FILM_PAGE: TitlePage = {
     ageRating: '14 anos',
     votes: '81 mil votos',
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
+    fullCrew: true,
+    brazil: brazilLine({ cinema: '2012-06-14', digital: '2012-09-20' })!,
+    foreignReleases: true,
+    otherTitles: true,
+    otherVideos: true,
     ficha: [
       { label: 'Direção', value: 'Helena Prates' },
       {
@@ -290,6 +311,27 @@ export const LONG_PROGRESS = {
   next: 'T1:E250',
 }
 
+/** A film whose Ficha has the ten roles (#3813). */
+export const WHOLE_CREW_PAGE: TitlePage = {
+  ...FILM_PAGE,
+  about: {
+    ...FILM_PAGE.about,
+    ficha: [
+      { label: 'Direção', value: 'Helena Prates' },
+      { label: 'Roteiro', value: 'Helena Prates, Caio Vilela' },
+      { label: 'Autoria original', value: 'Célia Marinho' },
+      { label: 'Fotografia', value: 'Davi Rocha' },
+      { label: 'Montagem', value: 'Noemi Prado' },
+      { label: 'Música', value: 'Fábio Nunes' },
+      { label: 'Produção', value: 'Gil Porto, Marta Reis' },
+      { label: 'Produção de elenco', value: 'Hugo Alencar' },
+      { label: 'Direção de arte', value: 'Olga Serra' },
+      { label: 'Figurino', value: 'Tito Vidal' },
+      { label: 'Estúdios', value: 'Maré Filmes, Estúdio Azul' },
+    ],
+  },
+}
+
 export const LONG_PAGE: TitlePage = {
   ...SHOW_PAGE,
   id: LONG_SHOW.id,
@@ -404,6 +446,11 @@ export const downloads = {
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
+  fullCrew: async () => MANY_CREW,
+  similarThemes: async () => THEMES,
+  foreignReleases: async () => MANY_RELEASES,
+  otherTitles: async () => MANY_TITLES,
+  otherVideos: async () => MANY_VIDEOS,
   outsideReviews: async () => OUTSIDE,
   titleNews: async () => NEWS,
   rateTitle: async () => ({ notice: '', page }),

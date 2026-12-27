@@ -614,10 +614,13 @@ const input = z.object({
     ),
   entity: z
     .string()
-    .regex(/^Q\d+$/, 'ID do Wikidata: Q seguido de dígitos')
+    .regex(
+      /^(Q|tmdb-(person|company)-)\d+$/,
+      'ID do Wikidata (Q seguido de dígitos) ou do TMDB (tmdb-person-... ou tmdb-company-...)',
+    )
     .optional()
     .describe(
-      'alvo, ou assunto de skip: a entidade (Q...) de diretor, ator ou gênero',
+      'alvo, ou assunto de skip: a entidade (Q...) de diretor, ator ou gênero, ou a pessoa ou o estúdio que só o TMDB tem (tmdb-person-..., tmdb-company-...)',
     ),
   group: word('grupo')
     .optional()

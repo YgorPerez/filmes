@@ -155,3 +155,32 @@ it('keeps the local database when only the live WAL has the expected schema', ()
     writer.close()
   }
 })
+
+// Without `fakeVps`, whose folders Windows cannot create: only there does the
+// local `join` give other separators than the VPS's.
+it('asks for the database by a path of the VPS, also from Windows', () => {
+  const target = join(folder(), 'filmes.sqlite')
+  const asked: string[] = []
+  const refuse = () => {
+    throw new Error('db:pull only reads')
+  }
+
+  runCommand({
+    argv: [],
+    env: ENV,
+    connect: () => ({
+      run: () => `20261205-120000 1024 ${SCHEMA}`,
+      upload: refuse,
+      send: refuse,
+      receive: (from, to) => {
+        asked.push(from)
+        database(to, SCHEMA, 'pulled')
+      },
+    }),
+    say: () => undefined,
+    database: target,
+    schema: SCHEMA,
+  })
+
+  expect(asked).toEqual(['/opt/filmes/data/db/20261205-120000.sqlite'])
+})

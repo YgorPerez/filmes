@@ -296,13 +296,18 @@ function Settings({
   )
 }
 
-/** This page with the settings area opened or closed, the rest kept. */
+/** This page with the settings area opened or closed, the rest kept but what
+ * asks to play, which is of the tap that opened it (#3912). */
 function settingsPath(
   search: SharedHouseholdSearch,
   area: SettingsArea | undefined,
 ) {
   const params = new URLSearchParams()
-  for (const [key, value] of Object.entries({ ...search, ajustes: area }))
+  for (const [key, value] of Object.entries({
+    ...search,
+    continuar: undefined,
+    ajustes: area,
+  }))
     if (value) params.set(key, String(value))
   const query = params.toString()
   return '/perfis' + (query ? '?' + query : '')

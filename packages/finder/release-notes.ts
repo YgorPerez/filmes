@@ -13,6 +13,15 @@ export type ReleaseNote = {
 /** The newest first. */
 export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
   {
+    date: '2026-12-27',
+    title: 'Menos espera na tela',
+    notes: [
+      'Enquanto o aplicativo ainda procura uma fonte, Assistir em outro idioma e Cancelar continuam na tela, no celular e na TV.',
+      'No aplicativo, um torrent que para de carregar tenta de novo antes de o filme trocar de fonte ou desistir.',
+      'No aplicativo, com Wi-Fi ou cabo, um filme que abre em 1080p pode passar para um torrent em 4K logo no começo, quando a conexão aguenta.',
+    ],
+  },
+  {
     date: '2026-12-26',
     title: 'Trocar de perfil num toque',
     notes: [
@@ -26,11 +35,25 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'No celular com a sua Conta, o aplicativo reabre na última pessoa que usou. Se ela tem PIN, ele pergunta quem vai assistir.',
       'No aplicativo, pular para outro ponto do filme não troca mais de fonte enquanto a que toca ainda recebe o vídeo.',
       'No Wi-Fi, cerca de 2 minutos de filme ficam carregados à frente, no aplicativo e no site. Nos dados móveis, nada muda.',
+      'No aplicativo, a imagem de um filme pesado volta mais rápido depois de um pulo. Nos dados móveis, ele não lê mais o arquivo inteiro para preparar legendas.',
       'As miniaturas da barra chegam antes, sem travar o filme, e continuam lá quando a fonte muda.',
       'O aviso de troca de fonte diz se a anterior parou de carregar, e não conta mais as que nem chegaram a abrir.',
       'Ao arrastar a barra do player, o filme só pula quando você solta. Uma marca mostra onde você estava, e o tempo diz quanto você avança ou volta.',
       'Se você solta a barra perto dessa marca, o filme fica onde estava. Um toque na barra sempre vai para lá.',
       'Em Detalhes, o filme vem primeiro: sinopse, notas, direção e elenco. O que está tocando fica num cartão curto, e o resto abre em Dados técnicos.',
+      'Com um filme na TV, o controle abre com os botões do player, no celular e no computador. “Controle completo” traz as setas.',
+      'Pelo controle, você muda Voz, Legenda, Qualidade e episódio e pula a abertura, sem abrir painel sobre o filme na TV.',
+      '“Ver na TV”, nas Opções do player, leva o filme para a TV do ponto em que você está. “Ver aqui”, nas Opções do controle, traz de volta.',
+      'No controle do celular, a barra vibra de leve quando você volta ao ponto em que o filme estava.',
+      'Enquanto a TV abre um título, o controle mostra “Carregando” em vez das setas.',
+      '“Usar um código” agora conecta o celular à sua Conta e à sua Casa na mesma confirmação.',
+      'Quando a TV demora para achar uma fonte, o controle no celular mostra os mesmos botões dela: Assistir em outro idioma e Cancelar.',
+      'Cada episódio guarda o ponto em que você parou.',
+      'Qualidade, Voz e Fonte respondem na hora: o botão mostra a escolha, e o filme continua até o arquivo novo ficar pronto.',
+      'Se a escolha não abre, o filme não para, e um aviso diz o que continua tocando.',
+      'No aplicativo, um arquivo que o aparelho não consegue mostrar não fica mais em tela preta com som: o próximo toca no lugar.',
+      'Voltar à página de um filme não o começa mais sozinho.',
+      'Os compositores têm página.',
       'Em “O que assistir?”, o nome da Casa aparece inteiro no celular, e os títulos que você escolhe aparecem pelo nome, com pôster.',
     ],
   },

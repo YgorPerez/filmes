@@ -69,7 +69,7 @@ A resposta não mostra os créditos das fontes, porque só o Dono usa o
 
 ## Catálogo local
 
-O catálogo e o banco são montados no servidor-azul e publicados na VPS
+O catálogo e o banco são montados no PC do Dono (Windows, com a GPU no WSL) e publicados na VPS
 (ADR 0006). Os caminhos vêm de `config/local.toml` (fora do git) ou das
 variáveis `FILMES_DADOS`, `FILMES_CATALOGO` e `FILMES_BANCO`, sempre fora do
 repo.

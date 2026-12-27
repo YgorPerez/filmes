@@ -12,6 +12,7 @@ import {
   filledFilm,
   firstNames,
   moreNames,
+  themeFilters,
 } from './title-page.ts'
 import { titleFacts } from './title-facts.ts'
 import type { Film } from './screens.tsx'
@@ -159,6 +160,51 @@ await test('Parecidos are read under titulo, and a server from before them has n
   ])
   answer = { id: 'tt9006701', about: {} }
   assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [])
+})
+
+await test('the app asks for the whole crew under titulo, and a server from before it fails the read', async () => {
+  const crew = [
+    {
+      title: 'Direção',
+      people: [{ key: 1, name: 'Helena Prates', jobs: 'Direção, Roteiro' }],
+    },
+  ]
+  const asked: unknown[] = []
+  let answer: unknown = { crew }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return answer
+  })
+  assert.deepEqual(await client.fullCrew('bruno', 'tt9055801'), crew)
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'bruno', film: 'tt9055801', part: 'crew' }],
+  ])
+  answer = { id: 'tt9055801', about: {} }
+  await assert.rejects(client.fullCrew('bruno', 'tt9055801'))
+})
+
+await test('the Parecidos by theme are read under titulo, and a server from before them has none', async () => {
+  const row = { tags: ['christmas'], label: 'Natal', titles: [] }
+  const asked: unknown[] = []
+  let answer: unknown = { themes: [row] }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return answer
+  })
+  assert.deepEqual(await client.similarThemes('bruno', 'tt9006701'), [row])
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'bruno', film: 'tt9006701', part: 'themes' }],
+  ])
+  answer = { id: 'tt9006701', about: {} }
+  assert.deepEqual(await client.similarThemes('bruno', 'tt9006701'), [])
+})
+
+await test('a theme opens Explorar with its tag, and themes together with all of theirs', () => {
+  assert.deepEqual(themeFilters(['christmas']), { tag: 'christmas' })
+  assert.deepEqual(themeFilters(['christmas', 'romance']), {
+    tag: 'christmas,romance',
+    todas_tags: 'sim',
+  })
 })
 
 await test('Notícias are read under titulo, and a server from before them has none', async () => {

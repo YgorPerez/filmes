@@ -1,4 +1,6 @@
 import { clockText } from './clock.ts'
+import type { PanelFrame } from './remote-panels.ts'
+import { barClock } from './seek-drag.ts'
 
 export { clockText }
 
@@ -10,24 +12,41 @@ export type Playback = {
   audioNames?: string[]
   subtitleNames?: string[]
   sourceNames?: string[]
+  /** The mark its player offers to skip now, and where it ends (#3766). */
+  skip?: { label: string; to: number }
+  /** What its player says of the pick under way, or how it ended (#3911). */
+  pick?: string
   selectedAudio?: number
   selectedSubtitles?: number
   hasNext?: boolean
   countdown?: boolean
   generation?: number
   episodeId?: string
+  /** Beside `episodeId`: the numbers of its season and of it there. */
+  season?: number
+  episode?: number
   type: 'state'
   film: string
   playing: boolean
   position: number
   duration: number
   source?: number
+  /** Who holds this remote is among those who watch there (#3767); only from
+   * a TV that accepts `here`. */
+  mine?: boolean
+  /** It plays, and waits for its file. */
+  buffering?: boolean
   nonce: string
 }
 export type RemoteFrame =
   | Playback
-  | { type: 'ready'; nonce: string }
-  | { type: 'idle' | 'closed' }
+  | ({ type: 'ready'; nonce: string } & Loading)
+  | ({ type: 'idle' | 'closed' } & Loading)
+/** The title its player looks for or opens, with nothing to control yet. An
+ * older TV does not say it. */
+type Loading = { loading?: LoadingTitle }
+/** `choices`: the buttons of its loading screen, in its words (#3999). */
+export type LoadingTitle = TvTitle & { choices?: readonly string[] }
 // The frames of the remote for all of Finder (#3034), on the same socket
 // `/api/tv/ao-vivo` as the ones above, which stay as they are.
 
@@ -57,11 +76,15 @@ export type RemoteInput =
   | { type: 'text'; value: string }
   /** The keyboard's Enter, on the focused field. */
   | { type: 'submit' }
+  /** A button of the loading screen (#3999), by its words: one that left the
+   * screen meanwhile does nothing. */
+  | { type: 'choose'; value: string }
 
 /** Assistir na TV with nothing playing there (#3037): `film` is the series'
  * for an episode. The server adds who sends it. It has no nonce, since it
- * replaces nothing: a TV whose player is open answers `busy`. */
-export type TvTitle = { film: string } & (
+ * replaces nothing: a TV whose player is open answers `busy`. `position`, in
+ * ms, is Ver na TV's (#3768), only for a TV that accepts `place`. */
+export type TvTitle = { film: string; position?: number } & (
   | { episodeId?: never; season?: never; episode?: never }
   | { episodeId: string; season: number; episode: number }
 )
@@ -71,8 +94,29 @@ export type SentTitle = {
   controller: string
 } & TvTitle
 /** What the TV did with it. `asking`: the phone's profile is not the one
- * chosen there, and the TV asks. `nobody`: no one is chosen on it. */
-export type TitleAnswer = 'opening' | 'asking' | 'nobody' | 'busy'
+ * chosen there, and the TV asks. `nobody`: no one is chosen on it.
+ * `declined`: only for a title with its place, whose sender waits to close its
+ * own player. */
+export type TitleAnswer = 'opening' | 'asking' | 'nobody' | 'busy' | 'declined'
+
+/** What a TV takes beyond the first remote: it says it as it opens, and a
+ * phone hears it as it takes the TV. One from before says nothing.
+ * `place`: a title with the place to go on from, started, replaced or with
+ * nothing on. The TV answers each one, `opening` once it plays it. The others:
+ * the panels of its player it answers with (`remote-panels.ts`).
+ * `here`: Ver aqui (#3767), closing its player once another one has the
+ * title. */
+export const TV_ACCEPTS = [
+  'place',
+  'here',
+  'voice',
+  'subtitles',
+  'quality',
+  'episodes',
+  'details',
+  'options',
+] as const
+export type TvAccepts = (typeof TV_ACCEPTS)[number]
 
 /** Where the TV is, sent on change and relayed to its remotes. The field is
  * the focused one, never with its value. */
@@ -105,13 +149,15 @@ export const LIVE_CLOSE = {
 
 /** From the TV: open while Finder is on the screen, with no Presentes. */
 export type TvFrame =
-  | { type: 'open'; household: string }
+  | { type: 'open'; household: string; accepts?: TvAccepts[] }
   /** The player opened for these Presentes, and reports as it always did;
    * with none, it closed. */
   | { type: 'viewing'; attendees: string[] }
   | { type: 'invite' }
   | { type: 'forget'; remote: string }
   | { type: 'title'; controller: string; answer: TitleAnswer }
+  /** It let go of the title the remote plays now, its place saved. */
+  | { type: 'here'; controller: string }
   | TvScreen
 
 /** To the TV. `expiresIn` is in seconds. */
@@ -124,24 +170,34 @@ export type TvReply =
    * is only in `remotes`. */
   | { type: 'claimed'; code: string; name: string }
   | SentTitle
+  /** The remote gave the TV up, with Sair do controle: what plays with the
+   * profile it handed over ends. One that only disconnects is in `remotes`. */
+  | { type: 'left'; controller: string }
+  /** The remote shows this title's picture (#3767): if it is what plays
+   * here, this player saves the place, closes and answers. */
+  | ({ type: 'here'; controller: string } & TvTitle)
   | RemoteInput
 
 /** From the phone, or the site's remote (#3040): `claim` spends a code, `watch` follows the open TVs that
- * remember it, `control` takes one of them. */
+ * remember it, `control` takes one of them, `release` gives it up. */
 export type PhoneFrame =
   | { type: 'claim'; household: string; person: string; code: string }
   | { type: 'watch'; household: string; person: string }
   | { type: 'control'; id: string }
-  | ({ type: 'title' } & TvTitle)
+  /** Sair do controle: it controls no TV, and stays connected. */
+  | { type: 'release' }
+  | ({ type: 'title' | 'here' } & TvTitle)
   | RemoteInput
 
 /** To the phone. */
 export type PhoneReply =
-  | { type: 'connected'; tv: string; name: string }
+  | { type: 'connected'; tv: string; name: string; accepts?: TvAccepts[] }
   | { type: 'refused'; reason: ClaimRefusal }
   | { type: 'tvs'; tvs: { id: string; name: string }[] }
   | { type: 'title'; answer: TitleAnswer }
+  | { type: 'here' }
   | TvScreen
+  | PanelFrame
 
 export function liveController(send: (frame: object) => void, now = Date.now) {
   let last: RemoteFrame | undefined
@@ -215,21 +271,25 @@ export function playbackSteps(
   remote: ReturnType<typeof liveController>,
 ) {
   function action(
+    icon: 'back' | 'play' | 'pause' | 'forward' | 'next' | 'cancel',
     label: string,
     type: Parameters<typeof remote.command>[1],
     value?: number,
   ) {
-    return { label, run: () => remote.command(state, type, value) }
+    return { icon, label, run: () => remote.command(state, type, value) }
   }
-  const next = action('Próximo episódio', 'next')
+  const next = action('next', 'Próximo episódio', 'next')
   if (state.countdown !== undefined)
     return state.countdown
-      ? [action('Cancelar contagem', 'cancel'), next]
+      ? [action('cancel', 'Cancelar contagem', 'cancel'), next]
       : [next]
   return [
-    action('Voltar 10 s', 'seek', Math.max(0, state.position - 10000)),
-    state.playing ? action('Pausar', 'pause') : action('Reproduzir', 'play'),
+    action('back', 'Voltar 10 s', 'seek', Math.max(0, state.position - 10000)),
+    state.playing
+      ? action('pause', 'Pausar', 'pause')
+      : action('play', 'Reproduzir', 'play'),
     action(
+      'forward',
       'Avançar 10 s',
       'seek',
       Math.min(state.duration, state.position + 10000),
@@ -240,16 +300,21 @@ export function playbackSteps(
 
 export function playbackStatus({
   playing,
+  buffering,
   position,
   duration,
   source,
-}: Pick<Playback, 'playing' | 'position' | 'duration' | 'source'>) {
+}: Pick<
+  Playback,
+  'playing' | 'buffering' | 'position' | 'duration' | 'source'
+>) {
+  const playback = playing ? 'Em reprodução' : 'Em pausa'
   return (
-    (playing ? 'Em reprodução' : 'Em pausa') +
+    (buffering ? 'Carregando' : playback) +
     ' · ' +
-    clockText(position) +
+    barClock(position) +
     ' / ' +
-    clockText(duration) +
+    barClock(duration) +
     (source ? ' · Fonte ' + source : '')
   )
 }

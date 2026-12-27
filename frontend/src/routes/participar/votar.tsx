@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { pairwisePath } from '#/content/paths'
-import { readVoteDeck } from '#/content/session-link'
 import { voteSearch } from '#/content/paths'
 import { SheetWanted } from '#/ui/household-settings'
 import { reminderLink } from '#/ui/my-taste-queries'
@@ -24,8 +23,10 @@ export const Route = createFileRoute('/participar/votar')({
     if (participation?.tonight?.confirmed && home)
       throw redirect({ href: home })
   },
-  loader: ({ deps: { sessao, chave, presente, fora } }) =>
-    readVoteDeck({ data: { sessao, chave, presente, fora } }),
+  loader: async ({ deps: { sessao, chave, presente, fora } }) => {
+    const { readVoteDeck } = await import('#/content/session-link')
+    return readVoteDeck({ data: { sessao, chave, presente, fora } })
+  },
   component: VoteRoute,
 })
 

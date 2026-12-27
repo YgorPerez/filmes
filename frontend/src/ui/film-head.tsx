@@ -11,6 +11,7 @@ import { buttonClass, HEAD_COLUMN } from './ds/button-class'
 import { FilmTrailer } from './film-trailer'
 import { FilmPlayer } from './film-watch'
 import { PlayIcon } from './ds/icons'
+import { usePlayNow } from './use-play-now'
 
 // The title page's poster opens over the whole screen (#3495). The screen it opens comes on the first tap, with the
 // zoom library, so the page loads neither.
@@ -88,10 +89,11 @@ const factsOf = (page: FilmPage) =>
   ].join(' · ')
 
 /** What the page's header shows of the film. */
-const headerFilm = (page: FilmPage) => ({
+const headerFilm = (page: FilmPage, brazil?: string) => ({
   title: page.title,
   originalTitle: page.originalTitle,
   facts: factsOf(page),
+  brazil,
   posterUrl: page.poster,
   fraction: page.viewer?.playbackFraction,
   backdropUrl: page.details.backdrop,
@@ -109,12 +111,15 @@ const headerFilm = (page: FilmPage) => ({
  * two Notas, then Assistir, her marks and her stars. */
 export function FilmHead({
   page,
+  brazil,
   heading,
   top,
   column,
   children,
 }: {
   page: FilmPage
+  /** When it opens in Brazil (#3812), in words. */
+  brazil?: string
   /** The title's: `h1` on the page, `h2` in the sheet. */
   heading: 'h1' | 'h2'
   /** The page's top row. */
@@ -142,7 +147,7 @@ export function FilmHead({
             )
           : undefined
       }
-      film={headerFilm(page)}
+      film={headerFilm(page, brazil)}
       badge={<FactsAgeRating details={page.details} />}
     >
       {children}
@@ -205,6 +210,11 @@ function FilmPlayback({
   extras,
   viewer,
 }: FilmWatchProps & { viewer: FilmPageViewer }) {
+  const resumeNow = usePlayNow(
+    paged &&
+      typeof window !== 'undefined' &&
+      window.location.hash === '#continuar',
+  )
   if (!viewer.playbackPosition)
     return (
       <details>
@@ -238,11 +248,7 @@ function FilmPlayback({
       fullWidth
       extras={extras}
       extrasLook="menu"
-      resumeNow={
-        paged &&
-        typeof window !== 'undefined' &&
-        window.location.hash === '#continuar'
-      }
+      resumeNow={resumeNow}
       film={page.id}
       details={playerDetails(page, viewer)}
       person={viewer.person}

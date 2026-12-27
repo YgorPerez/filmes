@@ -12,6 +12,7 @@ import { ConnectPage } from './connect-screen'
 import { DevicePage } from './device-screen'
 import { DownloadsPage, LibraryPage, UnlockPage } from './downloads-screen'
 import { ErrorPage } from './error-screen'
+import { FacetPage } from './facet-screen'
 import { ExplorePage } from './explore-screen'
 import { editsFilters, FilterPage } from './filter-route'
 import { homePage } from './home-screen'
@@ -31,6 +32,8 @@ import { ProfilesPage } from './profiles-screen'
 import { RemotePage } from './remote-screen'
 import { ReportsPage } from './reports-screen'
 import { AskPage, sessionPage, SessionsPage } from './session-pages'
+import { SimilarFilters } from './similar-screen'
+import { similarOn } from './similar-list'
 import { TitlePage } from './title-screen'
 import { ToWatchPage } from './to-watch-screen'
 import { ImportPage, SitePage, SocialPage } from './tv-you-screens'
@@ -62,6 +65,7 @@ const views: Views = {
   ),
   error: (pages, screen) => <ErrorPage {...pages.error} screen={screen} />,
   shelf: shelfPage,
+  facet: (pages, screen) => <FacetPage {...pages.facet} screen={screen} />,
   menu: menuPage,
   you: (pages, screen) => <PersonalPage {...pages.personal} screen={screen} />,
   friends: (pages, screen) => (
@@ -71,7 +75,7 @@ const views: Views = {
     <ToWatchPage {...pages.toWatch} screen={screen} />
   ),
   connect: (pages) => <ConnectPage {...pages.connect} />,
-  remote: (pages) => <RemotePage {...pages.remote} />,
+  remote: (pages, screen) => <RemotePage {...pages.remote} screen={screen} />,
   social: (pages, screen) => <SocialPage {...pages.social} screen={screen} />,
   import: (pages, screen) => (
     <ImportPage {...pages.importing} screen={screen} />
@@ -108,6 +112,11 @@ const views: Views = {
 /** The shelf screen's pages: the filters, a title, Explorar or Início. */
 function shelfPage(pages: Pages, screen: ShelfScreen, frame: PageFrame) {
   const { film, search } = screen
+  const similar = similarOn(screen)
+  if (similar?.editing)
+    return (
+      <SimilarFilters {...pages.filters} screen={screen} search={similar} />
+    )
   if (editsFilters(search))
     return <FilterPage {...pages.filters} screen={screen} search={search} />
   if (film)
@@ -211,6 +220,7 @@ const Together = memo(function Together({
 const hasGroupRow = (screen: Screen): screen is ShelfScreen =>
   screen.kind === 'shelf' &&
   screen.profiles.length > 1 &&
+  !similarOn(screen)?.editing &&
   (!!screen.film || screen.viewers.length > 1)
 
 /** A page of hers as its route draws it. */

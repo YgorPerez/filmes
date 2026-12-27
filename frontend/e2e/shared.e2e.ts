@@ -1333,6 +1333,13 @@ test('Continuar assistindo is the first row of title cards: a tap resumes and Re
   const resolver = page.waitForRequest('**/api/casa/resolver')
   await card.click()
   expect((await resolver).postDataJSON()).toMatchObject({ film: first!.id })
+  // The address asked once (#3912): loaded again, the player is closed.
+  await expect(page).not.toHaveURL(/continuar=/)
+  await expect(page).toHaveURL(new RegExp('filme=' + first!.id))
+  await page.reload()
+  const again = page.getByRole('button', { name: 'Assistir filme' })
+  await reactHydrated(again)
+  await expect(page.locator('[data-playing]')).toHaveCount(0)
   await page.goBack()
   await row.getByRole('button', { name: 'Opções: ' + second!.title }).click()
   await page
