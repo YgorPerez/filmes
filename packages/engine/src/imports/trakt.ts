@@ -57,6 +57,7 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import {
+  logServiceFailure,
   readTraktLists,
   TRAKT_REVOKED,
   TRAKT_SHOW_LISTS,
@@ -1321,6 +1322,9 @@ const fetchTraktSnapshot = Effect.fnUntraced(function* (
       'trakt_user_missing',
     )
   const lists = yield* readTraktLists(user, connection.clientId, token).pipe(
+    Effect.tapErrorTag('SourceFailure', (failure) =>
+      logServiceFailure('trakt', 'read', failure),
+    ),
     Effect.catchTag('SourceFailure', (failure) =>
       Effect.fail(
         engineError(

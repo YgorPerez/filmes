@@ -70,6 +70,7 @@ function GuestImportRoute() {
   return (
     <GuestImport
       guest={guest}
+      traktOff={participation.traktOff === true}
       action={post()}
       back={home}
       refusal={inFold ? undefined : erro}
