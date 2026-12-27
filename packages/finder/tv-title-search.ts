@@ -89,7 +89,11 @@ export function searchRequest<T extends object>(screen: T, input: Search) {
   return {
     pending,
     finish<U>(this: void, current: U, result: Search): U {
-      return waiting(current) ? ({ ...current, search: result } as U) : current
+      if (!waiting(current)) return current
+      // Lista can finish behind an open calendar or its title sheet.
+      const { calendar, broadcast } = current.search
+      const search = calendar ? { ...result, calendar, broadcast } : result
+      return { ...current, search } as U
     },
   }
 }
