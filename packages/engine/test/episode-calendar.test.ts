@@ -23,6 +23,11 @@ import {
   markEpisodes,
   makeEngine,
   episodeCalendar,
+  dueNotifications,
+  sendDueNotifications,
+  subscribePush,
+  setPushKinds,
+  type Notification,
 } from '../src/index.ts'
 import { episodeId, TITAN, TITAN_SEASONS, useAnime } from './anime-shows.ts'
 
@@ -432,4 +437,106 @@ test('a calendar refresh updates warmed completion reads on the same engine', as
   } finally {
     await engine.dispose()
   }
+})
+
+const subscriber = async (anime: ReturnType<typeof useAnime>) => {
+  const { fixture, record } = await scene(anime)
+  const endpoint = 'https://push/bruno'
+  await fixture.ok(
+    subscribePush('bruno', {
+      endpoint,
+      keys: { p256dh: 'key', auth: 'auth' },
+      device: 'Chrome no Android',
+    }),
+  )
+  await fixture.ok(
+    markEpisodes({
+      person: 'bruno',
+      show: TITAN,
+      episodes: [episodeId(TITAN, 3, 12)],
+    }),
+  )
+  const on = (day: string) => ({
+    ...anime.vars,
+    FILMES_SIMKL_CLIENT_ID: 'test',
+    FILMES_HOJE: day,
+  })
+  const due = (day: string) => fixture.ok(dueNotifications('episode'), on(day))
+  return { fixture, record, endpoint, on, due }
+}
+
+test('the noon run tells a follower once even when the episode moves', async () => {
+  const { fixture, record, endpoint, on, due } = await subscriber(useAnime())
+  const got: Notification[] = []
+  await fixture.ok(
+    sendDueNotifications((notice) => {
+      got.push(notice)
+      return Promise.resolve('sent')
+    }),
+    on('2026-11-19'),
+  )
+  expect(got.filter((notice) => notice.kind === 'episode')).toMatchObject([
+    {
+      person: 'bruno',
+      show: TITAN,
+      episode: episodeId(TITAN, 3, 13),
+      season: 3,
+      body: expect.stringContaining('Japão'),
+    },
+  ])
+  expect(await due('2026-11-19')).toEqual([])
+  record('2026-11-20T16:30:00Z')
+  expect(await due('2026-11-20')).toEqual([])
+  await fixture.ok(setPushKinds('bruno', endpoint, ['release']))
+  expect(await due('2026-11-21')).toEqual([])
+  await fixture.ok(setPushKinds('bruno', endpoint, null))
+  expect(await due('2026-11-21')).toMatchObject([
+    { body: expect.stringContaining('sem horário') },
+  ])
+})
+
+test('two episodes on the same day share a line and both stay claimed', async () => {
+  const { record, due } = await subscriber(useAnime())
+  record('2026-11-21T13:00:00Z')
+  const notices = await due('2026-11-21')
+  expect(notices).toHaveLength(1)
+  expect(notices[0]?.body.split('\n')).toEqual([
+    expect.stringMatching(/T3 E13.*T3 E14/),
+  ])
+  expect(await due('2026-11-21')).toEqual([])
+})
+
+test('seen episodes and shows on hold or left never trigger a notice', async () => {
+  const { fixture, due } = await subscriber(useAnime())
+  await fixture.ok(
+    markEpisodes({
+      person: 'bruno',
+      show: TITAN,
+      episodes: [episodeId(TITAN, 3, 13)],
+    }),
+  )
+  expect(await due('2026-11-19')).toEqual([])
+  for (const state of ['paused', 'left'] as const) {
+    await fixture.ok(setShowState({ person: 'bruno', show: TITAN, state }))
+    expect(await due('2026-11-21')).toEqual([])
+  }
+})
+
+test('anime and regular shows share one notice with a line for each', async () => {
+  const { fixture, due } = await subscriber(useAnime())
+  await fixture.ok(releasesOfTheDay(), RECORDED)
+  await fixture.ok(
+    markEpisodes({
+      person: 'bruno',
+      show: 'tt9408201',
+      episodes: ['tt0006500101'],
+    }),
+    OFFLINE,
+  )
+  const notices = await due('2026-11-19')
+  expect(notices).toHaveLength(1)
+  expect(notices[0]?.body.split('\n')).toEqual([
+    expect.stringContaining('Japão'),
+    expect.stringContaining('Luzes do Porto'),
+  ])
 })

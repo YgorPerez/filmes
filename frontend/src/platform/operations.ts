@@ -79,7 +79,12 @@ import {
   type WatchedMarkPage,
 } from '@filmes/engine'
 import { MY_PROFILE_PATH } from '@filmes/finder/settings'
-import { failurePath, filmPath, feedbackPath } from '#/content/paths'
+import {
+  failurePath,
+  filmPath,
+  feedbackPath,
+  seasonPath,
+} from '#/content/paths'
 import { appEngine, engineWarmed, logEngineError, appAdminJobs } from './engine'
 import { quickReactionLink } from './imports'
 import { signedSessionLink } from './session-link'
@@ -380,6 +385,10 @@ async function addressOf(
     return new URL(MY_PROFILE_PATH + '#pin', origin).href
   if (notification.target === 'keyRequests')
     return new URL('/operacoes#reproducao', origin).href
+  if (notification.target === 'episode') {
+    const path = seasonPath(notification.show, 'show', notification.season)
+    return new URL(path + '#' + notification.episode, origin).href
+  }
   if (notification.target === 'film')
     return new URL(filmPath(notification.film), origin).href
   if (notification.target === 'sessionLink')

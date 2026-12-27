@@ -53,6 +53,7 @@ import { authorFor } from '../../sessions/directory.ts'
 import type { FailureNews, FailureState } from '../../failures/join.ts'
 import { fixedInWords, LACK_WORDS } from '../../failures/words.ts'
 import { dayMonthText } from '../../evidence/wording.ts'
+import { episodeNotice } from './episode.ts'
 import { releasesDue, type DueRelease } from './release.ts'
 
 // The Chegou [arrival] (#657, map #461): a film someone in a Casa wants arrived on one of the Casa's Serviços. Once
@@ -256,6 +257,7 @@ export type NotificationTarget =
   | 'tell'
   | 'sessionLink'
   | 'film'
+  | 'episode'
   | 'failure'
   | 'pin'
   | 'keyRequests'
@@ -275,7 +277,7 @@ export interface SessionNotification extends NotificationBase {
   readonly session: string
   readonly target: Exclude<
     NotificationTarget,
-    'film' | 'failure' | 'pin' | 'keyRequests'
+    'film' | 'episode' | 'failure' | 'pin' | 'keyRequests'
   >
 }
 
@@ -309,7 +311,16 @@ interface KeyRequestNotification extends NotificationBase {
   readonly target: 'keyRequests'
 }
 
+interface EpisodeNotification extends NotificationBase {
+  readonly session: null
+  readonly target: 'episode'
+  readonly show: string
+  readonly season: number
+  readonly episode: string
+}
+
 export type Notification =
+  | EpisodeNotification
   | NewcomerNotification
   | KeyRequestNotification
   | SessionNotification
@@ -735,6 +746,26 @@ export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
   arrival,
   newcomer,
   release,
+  {
+    name: 'episode',
+    field: null,
+    due: (today) =>
+      Effect.gen(function* () {
+        const notices: Notification[] = []
+        for (const person of yield* takers('episode')) {
+          const due = yield* episodeNotice(person, today).pipe(
+            Effect.catchTag('EngineError', ({ code }) =>
+              Effect.as(
+                Effect.logWarning(`notifications: episode skipped: ${code}`),
+                [],
+              ),
+            ),
+          )
+          notices.push(...due)
+        }
+        return notices
+      }),
+  },
   failureKind,
   keyRequest,
 ]

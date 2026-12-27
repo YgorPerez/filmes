@@ -265,6 +265,7 @@ export const PUSH_SETTINGS = {
     invite: 'Convite para Sessão',
     arrival: 'Título da lista chegou num serviço da Casa',
     release: 'Filme da lista estreou nos cinemas ou saiu em digital',
+    episode: 'Episódios de hoje das séries que você acompanha',
     newcomer: 'Alguém pôs você numa Casa',
     failure: 'Falha nova no Finder, ou uma que voltou',
     keyRequest: 'Casa pediu a Chave do Finder',
