@@ -18,6 +18,11 @@ type Box = ReturnType<typeof openCard>
 /** The room under the title, at the picture's foot. */
 const FOOT = `linear-gradient(to top, ${dark(0.92)} 0%, ${dark(0.8)} 35%, ${dark(0.45)} 60%, ${dark(0)} 100%)`
 
+/** What keeps the title readable over a picture, or over the trailer. */
+export const FootShade = () => (
+  <View className="absolute inset-0" style={{ backgroundImage: FOOT }} />
+)
+
 /** The wide picture; without one, the poster whole at the right; without
  * either, the Finder's F. */
 function usePicture(film: Film) {
@@ -69,6 +74,7 @@ export function WideCard({
   box,
   passing,
   marks,
+  trailer,
   children,
 }: {
   film: Film
@@ -77,6 +83,8 @@ export function WideCard({
   passing: () => boolean
   /** The episode and her Já vi, over the title. */
   marks: ReactNode
+  /** Over the picture and under the title (#3956). */
+  trailer?: ReactNode
   /** Along the card's edges. */
   children?: ReactNode
 }) {
@@ -94,9 +102,8 @@ export function WideCard({
       }}
     >
       {stopped && draw()}
-      {kind === 'wide' && (
-        <View className="absolute inset-0" style={{ backgroundImage: FOOT }} />
-      )}
+      {kind === 'wide' && <FootShade />}
+      {trailer}
       <View
         className={
           'items-start gap-1.5 pb-4 pl-4 ' +

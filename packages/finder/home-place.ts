@@ -49,8 +49,9 @@ export function homePlace() {
     },
     /** She holds the arrow, on her way past the card she is on. */
     passing: () => passing,
-    /** The remote is on that title, or went from it to the menu or a sheet. */
-    isOn: (id: string) => landed && card?.id === id,
+    /** The remote is on that title, or went from it to a sheet: not to the menu
+     * (#3956). */
+    isOn: (id: string) => landed && !away && card?.id === id,
     /** Each step of the remote. */
     onStep: steps.listen,
     /** She went to another page: its card is no longer in focus here. */

@@ -2,7 +2,7 @@ import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useEffect, useState, type ComponentProps } from 'react'
 import type { CardMarks } from './card-marks'
-import { Text, View } from 'react-native'
+import { AccessibilityInfo, DeviceEventEmitter, Text, View } from 'react-native'
 import { Choice } from './access'
 import type { Screen, ShelfScreen } from './app-screens'
 import { Catalog } from './cinema'
@@ -24,6 +24,7 @@ import { ScreenFrame } from './story-screen'
 import { holdOk, inSheet, pinnedLogo } from './story-press'
 import { framed, framedInBars, phone, tv } from './story-rooms'
 import { ANA, FILM, noChoices, SHELF, SHOW } from './story-titles'
+import { TRAILER_STILL_MS } from './trailer'
 import { ViewingChoices } from './viewing-choices'
 
 // Início on the phone and the TV (#2723, path `/`): her Prateleiras as
@@ -1415,7 +1416,144 @@ const until = async (what: string, found: () => boolean) => {
   }
 }
 
-/** No trailer plays on Início: the sheet has nothing to stop. */
+const trailerIn = (canvas: HTMLElement) =>
+  canvas.querySelector<HTMLElement>('[data-testid="trailer"]')
+
+const inSight = (piece?: HTMLElement | null) =>
+  !!piece?.checkVisibility({ opacityProperty: true })
+
+/** After a still moment the trailer of the card in focus plays in the card,
+ * muted, with the title over it (#3956). The card's sheet stops it, the still
+ * is back, and the same button plays it again. */
+export const TVTrailer = {
+  ...tv,
+  render: () => <Inicio television shelf={TRAILED} />,
+  play: async ({ canvasElement }: Room) => {
+    const trailer = () => trailerIn(canvasElement)
+    const card = startsOn(canvasElement)!
+    card.focus()
+    if (trailer()) throw new Error('The trailer plays with no still moment')
+    await until('trailer', () => inSight(trailer()))
+    if (document.activeElement !== card) throw new Error('The focus moved')
+    if (trailer()!.ariaLabel !== 'sem som')
+      throw new Error('The trailer is not muted')
+    const { picture, card: open } = openIn(canvasElement)
+    const box = trailer()!.getBoundingClientRect()
+    for (const side of ['top', 'left', 'width', 'height'] as const)
+      if (Math.abs(box[side] - picture[side]) > 1)
+        throw new Error(`The ${side} of the trailer is ${box[side]}`)
+    const { title } = TRAILED.home!.shelves[0]!.films[0]!
+    const words = [...open.querySelectorAll('*')].find(
+      (piece) => !piece.childElementCount && piece.textContent === title,
+    )!
+    if (
+      !(
+        trailer()!.compareDocumentPosition(words) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    )
+      throw new Error('The trailer covers the title')
+    await holdOk(card)
+    if (inSheet('Ligar o som')) throw new Error('The sheet has the sound')
+    await until('way to stop it', () => !!inSheet('Parar trailer'))
+    inSheet('Parar trailer')!.click()
+    await until('still', () => !trailer() && !!inSheet('Ver trailer'))
+    inSheet('Ver trailer')!.click()
+    await until('trailer again', () => !!trailer())
+    if (!inSheet('Parar trailer')) throw new Error('It does not stop again')
+  },
+}
+
+/** No web view for `ms`, doing `step` meanwhile. */
+async function noTrailerFor(
+  ms: number,
+  canvas: HTMLElement,
+  step?: () => void,
+) {
+  const start = performance.now()
+  let last = start
+  await until('still moment', () => {
+    if (trailerIn(canvas)) throw new Error('The web view is there already')
+    const now = performance.now()
+    if (step && now - last > 100) {
+      last = now
+      step()
+    }
+    return now - start > ms
+  })
+}
+
+/** The first web view of the app holds the TV's screen as it is made (#3481):
+ * there is none as Início opens, nor while the remote moves. It comes once she
+ * rests on the title. */
+export const TVTrailerWaits = {
+  ...tv,
+  render: () => <Inicio television shelf={TRAILED} />,
+  play: async ({ canvasElement }: Room) => {
+    const card = startsOn(canvasElement)!
+    const other = canvasElement.querySelector<HTMLElement>(
+      '[data-testid^="poster/1/"]',
+    )!
+    // The focus is on no card yet.
+    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement)
+    let there = false
+    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement, () => {
+      there = !there
+      ;(there ? card : other).focus()
+    })
+    card.focus()
+    await until('trailer', () => !!trailerIn(canvasElement))
+  },
+}
+
+/** Another card, the menu and the player each end the trailer (#3956). */
+export const TVTrailerLeft = {
+  ...tv,
+  render: () => <Inicio television shelf={TRAILED} />,
+  play: async ({ canvasElement }: Room) => {
+    const card = startsOn(canvasElement)!
+    const plays = async () => {
+      card.focus()
+      await until('trailer', () => !!trailerIn(canvasElement))
+    }
+    const ends = (where: string) =>
+      until('card without it ' + where, () => !trailerIn(canvasElement))
+    await plays()
+    canvasElement
+      .querySelector<HTMLElement>('[data-testid^="poster/1/"]')!
+      .focus()
+    await ends('on another card')
+    await plays()
+    // As the TV tells it (FinderHost.kt).
+    card.blur()
+    DeviceEventEmitter.emit('FinderFocus', 'menu/today')
+    await ends('in the menu')
+    await plays()
+    await holdOk(card)
+    inSheet('Assistir')!.click()
+    await ends('under the player')
+  },
+}
+
+/** She asked the device for less motion: the still stays, past the moment the
+ * trailer would have come. */
+export const TVLessMotion = {
+  ...tv,
+  render: () => <Inicio television shelf={TRAILED} />,
+  beforeEach: () => {
+    const asked = { ...AccessibilityInfo }
+    AccessibilityInfo.isReduceMotionEnabled = async () => true
+    return () => {
+      Object.assign(AccessibilityInfo, asked)
+    }
+  },
+  play: async ({ canvasElement }: Room) => {
+    startsOn(canvasElement)!.focus()
+    await noTrailerFor(2 * TRAILER_STILL_MS, canvasElement)
+  },
+}
+
+/** The sheet of a title with no trailer has nothing to stop. */
 export const TVNoTrailer = {
   ...tv,
   render: () => <Inicio television />,
