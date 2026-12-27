@@ -1,3 +1,4 @@
+import type { ShowPartsView } from '@filmes/finder/show-parts'
 import type { TitleCard } from '@filmes/finder/title-card'
 import { onOwnList, seenBy } from '#/ui/film-marks'
 import { createHash } from 'node:crypto'
@@ -11,6 +12,7 @@ import {
   listsWithFilm,
   outsideReviewsOffered,
   predictionBreakdown,
+  showParts,
   titleWriteups,
   watchProviders,
   type Engine,
@@ -80,6 +82,19 @@ function withOwner(
   progress: ReturnType<typeof projectProgress>,
 ) {
   if (progress) return { person, name, ...progress }
+}
+
+/** The parts with the profile's own ratings, after the host checks access. */
+export async function readShowPartsView(
+  engine: Engine,
+  show: string,
+  person: string,
+  log: Log,
+): Promise<ShowPartsView | null> {
+  return outputOf(
+    await engine.run(showParts({ show, person }), { owner: person }),
+    log,
+  )
 }
 
 export async function readShowProgressView(

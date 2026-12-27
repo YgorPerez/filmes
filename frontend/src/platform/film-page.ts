@@ -3,7 +3,7 @@ import { redoBillboard } from './billboard-redo'
 import { episodeReceipt, validRequestId } from './episode-marks'
 import { noticeOf, runFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
-import { titlePageOf } from './title-page'
+import { readShowPartsView, titlePageOf } from './title-page'
 import {
   householdView,
   includesTitle,
@@ -51,7 +51,6 @@ import {
   markEpisodes,
   ratePart,
   type RatePartResult,
-  showParts,
   progress,
   requestToday,
   showEpisodes,
@@ -1444,13 +1443,7 @@ export const serveShowAction = async (request: ShowActionCommand) => {
 export async function appShowParts(owner: Owner | null, show: string) {
   // As with a season's details, a visitor asks TMDB for nothing.
   if (!owner) return null
-  const { person } = owner
-  const read = await appEngine().run(showParts({ show, person }), {
-    owner: person,
-  })
-  if (read.exitCode === 0) return read.output
-  logEngineError(read)
-  return null
+  return readShowPartsView(appEngine(), show, owner.person, logEngineError)
 }
 
 /** What TMDB says of a season's episodes over the Catálogo's, and whether it
