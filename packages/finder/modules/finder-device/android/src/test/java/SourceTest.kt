@@ -447,6 +447,22 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    /** The server asks with a 404 (#3940): the question reaches the screen from the answer as it comes over HTTP. */
+    @Test fun theServersQuestionReachesTheScreen() {
+        intent.putExtra("post", true).putExtra("status", 404).putExtra("source", """{"error":"no_source","asks":{
+            "message":"Quer assistir em outro idioma?","languages":[{"code":"it","label":"Italiano"}]}}""")
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white",
+            "audioLanguages":["pt-BR"],"onlyAudioLanguages":true}}""")
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(phone.posts.first().second.has("acceptedAudio"))
+        assertTrue(screen.allViews.filterIsInstance<android.widget.TextView>()
+            .any { it.isShown && it.text.toString() == "Quer assistir em outro idioma?" })
+        assertTrue(shownButton("Italiano").isShown)
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aFilmResumesOnMedia3WithTheChoosersLanguages() {
         intent.putExtra("post", true)

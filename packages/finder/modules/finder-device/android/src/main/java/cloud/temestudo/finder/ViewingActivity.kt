@@ -4666,7 +4666,8 @@ open class ViewingActivity : Activity() {
             is java.io.IOException -> "network_error"
             else -> "app_error"
         })
-        if (failure is PlaybackFailure) answer.put("tried", failure.tried).put("status", failure.status).put("failures", failure.failures)
+        if (failure is PlaybackFailure) answer.put("tried", failure.tried).put("status", failure.status)
+            .put("failures", failure.failures).put("asks", failure.asks)
         return answer
     }
 
