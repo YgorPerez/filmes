@@ -598,7 +598,12 @@ const askTmdb = Effect.fnUntraced(
     if (id !== undefined && places !== undefined) return { id, places }
     return (yield* (yield* Run).failure) === undefined ? 'none' : 'unavailable'
   },
-  Effect.catchTag('EngineError', () => Effect.succeed('unavailable' as const)),
+  Effect.catchTag('EngineError', (error) =>
+    Effect.as(
+      Effect.logWarning('Anime episode lookup: TMDB', error.code),
+      'unavailable' as const,
+    ),
+  ),
 )
 
 interface Asked {
