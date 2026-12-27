@@ -10,9 +10,6 @@ import java.util.Locale
 
 private val portuguese = Locale.forLanguageTag("pt-BR")
 
-/** What plays, when neither the file nor its source says the language. */
-internal const val SOURCE_AUDIO = "Áudio desta fonte"
-
 /** What a track is for besides the dialogue, as the file or its name says it. */
 internal enum class AudioRole(val word: String) { COMMENTARY("comentário"), DESCRIPTION("audiodescrição") }
 

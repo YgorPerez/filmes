@@ -2,6 +2,9 @@ package cloud.temestudo.finder
 
 import org.json.JSONObject
 
+/** The item of her audio list that stands for the languages a title was made in. */
+internal const val ORIGINAL = "original"
+
 /**
  * Her two language lists (#3937): which audio and which subtitles start by themselves, and in what order. "Só estes"
  * ([onlyAudio], [onlySubtitles]) leaves no other language to start. The website has the same rule
@@ -26,8 +29,6 @@ data class LanguageLists(
     fun acceptsSubtitle(tag: String): Boolean = !onlySubtitles || subtitles.any { language(it) == language(tag) }
 
     companion object {
-        private const val ORIGINAL = "original"
-
         /** The lists of a Perfil de reprodução; one the server or the phone kept from before has only the pair of audio languages. */
         fun of(profile: JSONObject?): LanguageLists {
             fun one(field: String) = listOfNotNull(profile?.optString(field)?.takeIf { it.isNotBlank() })

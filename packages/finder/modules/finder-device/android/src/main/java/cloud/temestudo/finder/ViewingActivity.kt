@@ -1212,11 +1212,9 @@ open class ViewingActivity : Activity() {
         val view = titleView
         val shown = shownMedia
         val source = prepared
-        sections += trackSections(shown, playback, ::tell, { tracks, file ->
-            val voices = if (offline || (source == null && download != null)) file
-                else sourceAudioSection(source?.data ?: JSONObject(), choices, active, tracks, file, blockedFiles,
-                    if (download == null) ::pickAudio else null, ::switchSource)
-            if (picking?.pick?.kind != PickKind.VOICE) voices else keepingVoice(voices, file)
+        sections += trackSections(shown, playback, ::tell, { tracks, take ->
+            if (offline || (source == null && download != null)) audioSection(tracks, plan?.lists, originals(), take)
+            else voicesOf(source?.data ?: JSONObject(), tracks, take)
         }, ::appearanceMenu) {
             view?.let { playback?.style(it) }
             report()
@@ -1224,7 +1222,7 @@ open class ViewingActivity : Activity() {
         if (shown != null) return sections
         fun waiting(key: String, title: String) = PanelSection(key, title, note = "O vídeo ainda está abrindo.")
         sections += if (download != null || offline) waiting("audio", "Voz")
-            else languageSection(language.picked ?: language.profile?.takeIf { it != "original" }, ::pickAudio)
+            else languageSection(language.preferred ?: language.profile, plan?.lists ?: NO_LISTS, originals(), ::pickAudio)
         if (arriving && playback != null) {
             sections += captionSection(playback, ::pickCaption)
             sections += subtitleOptions(null, ::appearanceMenu)
@@ -1232,20 +1230,29 @@ open class ViewingActivity : Activity() {
         return sections
     }
 
-    /** [voices] while another one is on its way: a tap on the one that plays cancels it, and one of the [file]'s own replaces it. */
-    private fun keepingVoice(voices: PanelSection, file: PanelSection) = PanelSection(voices.key, voices.title, note = voices.note, choices = voices.choices.map { row ->
-        if (!row.selected && row !in file.choices) row
-        else PanelChoice(row.label, row.selected, row.note, row.section, row.enabled, row.page, row.unsure, row.card, row.language, row.checks) {
-            if (row.selected) {
-                closePanels()
-                cancelPick()
-            } else {
+    /** The languages the title in play was made in, as the server told them. */
+    private fun originals() = language.originals.ifEmpty { media?.originalAudio.orEmpty() }
+
+    /** Voz of a source. While another voice is on its way, a tap on the one that plays cancels it, and one of the file's own replaces it. */
+    private fun voicesOf(data: JSONObject, tracks: () -> List<Track>, take: (Track, String) -> Unit): PanelSection {
+        val coming = picking?.pick?.takeIf { it.kind == PickKind.VOICE }
+        val opened = beforePick?.takeIf { coming != null }?.language ?: language
+        fun stay() {
+            if (coming == null) return
+            closePanels()
+            cancelPick()
+        }
+        return sourceAudioSection(data, choices, active, tracks, { track, name ->
+            if (coming == null) take(track, name)
+            else if (track.group.isTrackSelected(track.index)) stay()
+            else {
                 undoVoice()
                 dropVoice()
-                row.pick()
+                take(track, name)
             }
-        }
-    })
+        }, plan?.lists ?: NO_LISTS, originals(), opened.asked, coming?.asked?.language, blockedFiles,
+            ::stay, if (download == null) ::pickAudio else null, ::switchSource)
+    }
 
     /**
      * She picked an audio language (#2636): the file's track in it, when it has one; else the
@@ -1259,7 +1266,7 @@ open class ViewingActivity : Activity() {
         undoVoice()
         beforePick = BeforePick(pickedAudio, language, exact)
         pickedAudio = code
-        language = playLanguage()
+        language = playLanguage().also { it.learn(JSONArray(language.originals), null) }
         // From here on the language comes before the quality.
         exact = exact?.let { ExactQuality(it.height) }
         val playback = media

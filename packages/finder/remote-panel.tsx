@@ -13,6 +13,7 @@ import {
   rowWords,
   SILENT_TV,
   sectionKey,
+  versionsWords,
   type OpenPanel,
   type PanelFact,
   type PanelRow,
@@ -106,8 +107,15 @@ function RowName({ label, mark, unsure }: PanelRow) {
 }
 
 function Row({ row, take }: { row: PanelRow; take: Take }) {
-  const { selected = false, disabled = false, opens, note, card } = row
-  return (
+  const {
+    selected = false,
+    disabled = false,
+    opens,
+    versions,
+    note,
+    card,
+  } = row
+  const line = (
     <Button
       size="row"
       selected={selected}
@@ -128,6 +136,20 @@ function Row({ row, take }: { row: PanelRow; take: Take }) {
         {opens && <Text className="text-fg-2">›</Text>}
       </View>
     </Button>
+  )
+  if (versions === undefined) return line
+  return (
+    <View className="flex-row items-center gap-2">
+      <View className="min-w-0 flex-1">{line}</View>
+      <Button
+        variant="quiet"
+        accessibilityLabel={versionsWords(row)}
+        onPress={() => take(versions)}
+        className="w-12 items-center"
+      >
+        <Text className="text-fg-2">›</Text>
+      </Button>
+    </View>
   )
 }
 

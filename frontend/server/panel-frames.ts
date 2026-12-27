@@ -110,6 +110,7 @@ const row = record<PanelRow>(
     disabled: yes,
     unsure: yes,
     opens: yes,
+    versions: count,
     spoken: words,
     mark,
     card,

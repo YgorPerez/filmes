@@ -195,7 +195,7 @@ class SourceTest {
         assertEquals(places.sorted(), places)
         entry("Aparência, Padrão, abre outra página").performClick()
         entry("Voltar a Legenda").performClick()
-        entry("Português 1, embutida").performClick()
+        entry("Português, embutida").performClick()
         assertEquals(2, player.trackSelectionParameters.overrides.size)
         shownButton("Desligada").performClick()
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
@@ -622,7 +622,7 @@ class SourceTest {
                     choice.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
             } else choice.performClick()
         }
-        pick("Português 1")
+        pick("Português")
         update("pt", full, forced)
         assertTrue(full.mediaTrackGroup in player.trackSelectionParameters.overrides)
         pick("Desligada")
