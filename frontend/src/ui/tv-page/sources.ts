@@ -1,6 +1,7 @@
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
+import { troubles } from './trouble'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
@@ -40,6 +41,7 @@ export type Convertible = {
   original: string[]
 }
 export type Found = {
+  listed?: SourceDetail[]
   url: string
   /** Played in place of `url`. */
   film?: Film & { voices: Voices }
@@ -64,9 +66,12 @@ export type NoSource = {
   /** With "Só estes": whether another language may play (#3940). */
   asks?: AskedLanguage
 }
-export type Sources = { next: () => Promise<Found | NoSource> }
+export type Sources = {
+  next: () => Promise<Found | NoSource>
+  pick?: (detail: SourceDetail, language?: string) => Promise<Found | undefined>
+}
 /** `end`: no other of them is wanted, and why there is none. */
-export type Files = Sources & { end: () => Promise<NoSource> }
+export type Files = Required<Sources> & { end: () => Promise<NoSource> }
 
 /** So that a TV that opens nothing says so, and spends no more of the
  * debrid's account. */
@@ -119,7 +124,8 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
     },
-    detail,
+    detail: { ...detail, next },
+    listed: sourceDetails,
     ...heard(said, detail, wanted, only),
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',
@@ -159,6 +165,33 @@ export function fileSources(
   }
   return {
     end,
+    async pick({ next, fileId }) {
+      // A manual choice may go back to a file we opened. An empty list
+      // asks the resolver for the file ID without excluding earlier picks.
+      const answer = await resolve({
+        manual: true,
+        from: next - 1,
+        expectedFile: fileId,
+        failedFiles: [],
+      })
+      const said = answer?.body as Resolved | undefined
+      if (answer?.status !== 200) {
+        troubles(ask)(
+          'source',
+          answer ? { status: answer.status } : { reason: 'no_answer' },
+        )
+        return undefined
+      }
+      if (
+        !said?.url ||
+        said.next !== next ||
+        (fileId && said.fileId !== fileId)
+      ) {
+        troubles(ask)('source', { reason: 'source_changed' })
+        return undefined
+      }
+      return fileOf(said, audio, only)
+    },
     async next() {
       if (tried >= MOST) return end()
       const answer = await resolve()

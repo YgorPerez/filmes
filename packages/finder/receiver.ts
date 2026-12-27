@@ -52,6 +52,7 @@ export type Action =
   | { do: 'play' | 'pause' | 'next' | 'cancel' | 'close' | 'submit' }
   | { do: 'seek'; position: number }
   /** Another of the `audio` the player reports. */
+  | { do: 'source'; value: number }
   | { do: 'audio'; value: number }
   | { do: 'subtitles'; value: number }
   /** One of the `choices` it reports. */
@@ -77,6 +78,9 @@ export type PlayerReport =
       audio?: number[]
       audioNames?: string[]
       selectedAudio?: number
+      sources?: number[]
+      sourceNames?: string[]
+      source?: number
       subtitles?: number[]
       subtitleNames?: string[]
       selectedSubtitles?: number
@@ -189,6 +193,8 @@ export function receiver(
         return act({ do: frame.type })
       case 'seek':
         return act({ do: 'seek', position: frame.position })
+      case 'source':
+        return act({ do: 'source', value: frame.value })
       case 'audio':
         return act({ do: 'audio', value: frame.value })
       case 'subtitles':

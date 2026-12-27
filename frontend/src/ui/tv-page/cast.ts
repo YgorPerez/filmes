@@ -42,6 +42,7 @@ const HEARD: readonly string[] = [
   'seek',
   'next',
   'cancel',
+  'source',
   'audio',
   'subtitles',
   'key',
@@ -134,11 +135,11 @@ class CastTv {
       const nothing = each.type === 'viewing' && each.attendees.length === 0
       const said: TvFrame = nothing ? this.#nothing() : each
       if (TOLD.indexOf(said.type) < 0) continue
-      if (said.type === 'state') this.#generation = said.generation
       if (said.type === 'idle' && said.loading) {
         const { choices: _, ...title } = said.loading
         this.#title = title
       }
+      if (said.type === 'state') this.#generation = said.generation
       if (said.type === 'screen') this.#screen = said
       else if (said.type !== 'title') this.#frame = said
       this.#given.context.sendCustomMessage(CAST_CHANNEL, undefined, said)
@@ -221,6 +222,7 @@ class CastTv {
   }
   #staged(casa: Casa, tv: Receiver, named?: Named) {
     const { player, film } = this.#given
+    const ask = askingBy(this.#ask)
     return new Stage({
       receiver: tv,
       say: this.#say,
@@ -229,7 +231,10 @@ class CastTv {
         // Whoever sent it opened the profile there, and no PIN is asked here.
         unlock: () => Promise.resolve(null),
         lock: () => Promise.resolve(null),
-        asking: askingBy(this.#ask),
+        // A late result from the previous title must never make a follow-up
+        // request with the new grant's cookie.
+        asking: (action, body) =>
+          this.#on?.tv === tv ? ask(action, body) : Promise.resolve(null),
       },
       player,
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),

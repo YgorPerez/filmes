@@ -1,3 +1,4 @@
+import type { SourceDetail } from '@filmes/finder/source-details'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
 import type { Asking } from './site'
@@ -53,7 +54,7 @@ function converter(
   return {
     asked: () => asked,
     isOut: () => asked >= MOST,
-    async of(file: Found): Promise<Found | undefined> {
+    async of(file: Found, language?: string): Promise<Found | undefined> {
       asked += 1
       const { download, debridRef, resolution, original } = file.converts
       const answer = await ask('conversao', { ...body, download, debridRef })
@@ -69,7 +70,7 @@ function converter(
       doubted = true
       try {
         const play = (await film())(answer.body as ConvertedFile, {
-          languages: ([] as string[]).concat(
+          languages: (language ? [language] : []).concat(
             ...wanted.map((code) => (code === 'original' ? original : code)),
           ),
           resolution,
@@ -98,6 +99,7 @@ function whyNone(why: NoSource, asked: number, never: boolean): NoSource {
 
 class TitleSources implements Sources {
   readonly #files: Files
+  readonly #trouble: ReturnType<typeof troubles>
   readonly #opensMkv: boolean
   readonly #converted: ReturnType<typeof converter>
   readonly #judge: Judge
@@ -117,10 +119,28 @@ class TitleSources implements Sources {
   ) {
     const { fallback: _, ...body } = asked
     const opens = body.capabilities.nativeContainers ?? []
+    this.#trouble = troubles(ask)
     this.#files = fileSources(ask, body)
     this.#opensMkv = opens.includes('mkv')
     this.#converted = converter(ask, asked, film)
     this.#judge = judge
+  }
+
+  /** An explicit pick never consumes the automatic fallback queue. */
+  async pick(detail: SourceDetail, language?: string) {
+    const file = await this.#files.pick(detail)
+    if (!file) return undefined
+    if (!file.detail.unplayable) {
+      const said = file.unsure ? 'convert' : this.#judge(file, file.detail)
+      if (said === 'plays') return file
+      if (file.converts.download && !file.converts.never) {
+        const converted = await this.#converted.of(file, language)
+        if (converted) return converted
+      }
+      if (said === 'ask') return file
+    }
+    this.#trouble('source', { reason: 'source_unsupported' })
+    return undefined
   }
 
   async next() {
