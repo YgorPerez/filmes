@@ -1,0 +1,236 @@
+import { renameSync } from 'node:fs'
+import { execFile, execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { expect, it } from 'vite-plus/test'
+import { tempFolder } from '../packages/engine/test/temp-folder.ts'
+import { envWithoutHookGit } from './git-env.ts'
+
+const machine = {
+  id: 'linux',
+  account: 'a',
+  model: 'm',
+  limit: 1,
+  lanes: [],
+  available: true,
+}
+const input = {
+  version: 1,
+  issue: {
+    number: 4373,
+    state: 'open',
+    assignees: [],
+    issue_dependencies_summary: { blocked_by: 0 },
+  },
+  owner: 'YgorPerez',
+  coordinator: 'one',
+  account: 'a',
+  model: 'm',
+  base: 'spec/4365-delivery',
+  branch: 'ticket/4373-work-queue',
+  machines: [{ ...machine, id: 'win', lanes: [123] }, machine],
+  histories: [
+    {
+      version: 1,
+      events: [
+        { ticket: 4373, transition: 'ready', at: '2026-12-27T10:00:00.000Z' },
+      ],
+    },
+  ],
+}
+const script = join(import.meta.dirname, 'work-queue.ts')
+function clone(remote: string) {
+  const cwd = tempFolder('coordinator')
+  const options = { cwd, windowsHide: true, env: envWithoutHookGit() }
+  execFileSync('git', ['init', '-q'], options)
+  execFileSync('git', ['remote', 'add', 'work-queue', remote], options)
+  return async (command: string, changes = {}) => {
+    const child = promisify(execFile)(
+      process.execPath,
+      [script, command],
+      options,
+    )
+    child.child.stdin?.end(JSON.stringify({ ...input, ...changes }))
+    return JSON.parse((await child).stdout)
+  }
+}
+
+it('plans only ready work with matching capacity and native dependencies', async () => {
+  const run = clone(tempFolder('offline'))
+  expect(await run('plan')).toMatchObject({
+    version: 1,
+    status: 'planned',
+    machine: 'linux',
+    branch: input.branch,
+    base: input.base,
+  })
+  expect(
+    await run('plan', {
+      machines: [
+        input.machines[0],
+        { ...machine, model: 'other' },
+        { ...machine, id: 'mac', account: 'b' },
+      ],
+    }),
+  ).toMatchObject({ status: 'machine-capacity' })
+  expect(
+    await run('plan', {
+      issue: { ...input.issue, issue_dependencies_summary: { blocked_by: 1 } },
+    }),
+  ).toMatchObject({ status: 'dependency' })
+  expect(
+    await run('plan', {
+      issue: { ...input.issue, assignees: [{ login: 'someone' }] },
+    }),
+  ).toMatchObject({ status: 'owned' })
+  expect(await run('plan', { histories: [] })).toMatchObject({
+    status: 'not-ready',
+  })
+})
+
+function queue() {
+  const remote = tempFolder('queue')
+  execFileSync('git', ['init', '--bare', '-q', remote], {
+    windowsHide: true,
+    env: envWithoutHookGit(),
+  })
+  return { first: clone(remote), second: clone(remote), remote }
+}
+
+it('admits one coordinator across clones and reserves capacity until a lane is visible', async () => {
+  const { first, second } = queue()
+  const results = await Promise.all([
+    first('claim'),
+    second('claim', { coordinator: 'two' }),
+  ])
+  expect(results.map((r) => r.status).sort()).toEqual(['claimed', 'conflict'])
+  expect(await first('claim')).toMatchObject({ status: 'conflict' })
+  expect(
+    await second('claim', {
+      issue: { ...input.issue, number: 4374 },
+      branch: 'ticket/4374-next',
+      histories: [
+        {
+          version: 1,
+          events: [{ ...input.histories[0].events[0], ticket: 4374 }],
+        },
+      ],
+    }),
+  ).toMatchObject({ status: 'machine-capacity' })
+})
+
+it('recovers the last checkpoint after quota and disconnection only once for the current owner', async () => {
+  const { first, second, remote } = queue()
+  const { revision } = await first('claim')
+  const checkpoint = 'a'.repeat(40)
+  const issue = { ...input.issue, assignees: [{ login: input.owner }] }
+  const event = {
+    ticket: 4373,
+    transition: 'wait',
+    reason: 'quota',
+    at: '2026-12-27T11:00:00.000Z',
+  }
+  const waits = {
+    version: 1,
+    events: [event, { ...event, at: '2026-12-27T13:00:00.000Z' }],
+  }
+  const pause = {
+    issue,
+    revision,
+    checkpoint,
+    histories: [...input.histories, waits],
+  }
+  expect(await second('pause', { ...pause, coordinator: 'two' })).toMatchObject(
+    { status: 'owned' },
+  )
+  const saved = await first('pause', pause)
+  expect(saved).toMatchObject({ status: 'paused', checkpoint })
+  const moved = join(tempFolder('disconnected'), 'remote')
+  renameSync(remote, moved)
+  try {
+    expect(await second('inspect', { issue })).toMatchObject({
+      status: 'unavailable',
+    })
+  } finally {
+    renameSync(moved, remote)
+  }
+  expect(await second('inspect', { issue })).toMatchObject({
+    status: 'paused',
+    revision: saved.revision,
+    checkpoint,
+  })
+  const resumed = {
+    version: 1,
+    events: [
+      { ticket: 4373, transition: 'resume', at: '2026-12-27T12:00:00.000Z' },
+    ],
+  }
+  const retry = {
+    issue,
+    revision: saved.revision,
+    checkpoint,
+    histories: [waits, resumed],
+  }
+  expect(await second('resume', retry)).toMatchObject({ status: 'quota' })
+  resumed.events.push({
+    ticket: 4373,
+    transition: 'resume',
+    at: '2026-12-27T14:00:00.000Z',
+  })
+  expect(
+    await second('resume', { ...retry, checkpoint: 'b'.repeat(40) }),
+  ).toMatchObject({ status: 'stale' })
+  expect(await second('resume', { ...retry, revision })).toMatchObject({
+    status: 'stale',
+  })
+  expect(
+    await second('resume', { ...retry, coordinator: 'two' }),
+  ).toMatchObject({ status: 'owned' })
+  expect(
+    await second('resume', { ...retry, base: 'spec/1-other' }),
+  ).toMatchObject({ status: 'owned' })
+  const results = await Promise.all([
+    first('resume', retry),
+    second('resume', retry),
+  ])
+  expect(results.filter((r) => r.status === 'resumed')).toMatchObject([
+    { branch: input.branch, checkpoint },
+  ])
+  expect(await first('resume', retry)).toMatchObject({ status: 'stale' })
+})
+
+it('retires finished reservations without allowing stale ready snapshots to reopen them', async () => {
+  const { first, second } = queue()
+  const { revision } = await first('claim')
+  const issue = { ...input.issue, assignees: [{ login: input.owner }] }
+  const finish = {
+    issue,
+    revision,
+    histories: [
+      {
+        version: 1,
+        events: [
+          {
+            ticket: 4373,
+            transition: 'finish',
+            at: '2026-12-27T15:00:00.000Z',
+          },
+        ],
+      },
+    ],
+  }
+  expect(await first('finish', finish)).toMatchObject({ status: 'finished' })
+  expect(await second('claim')).toMatchObject({ status: 'conflict' })
+  expect(
+    await second('claim', {
+      issue: { ...input.issue, number: 4374 },
+      branch: 'ticket/4374-next',
+      histories: [
+        {
+          version: 1,
+          events: [{ ...input.histories[0].events[0], ticket: 4374 }],
+        },
+      ],
+    }),
+  ).toMatchObject({ status: 'claimed' })
+})

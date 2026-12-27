@@ -28,7 +28,7 @@ export type WorkExport = { version: 1; events: WorkEvent[] }
 
 class InvalidEvent extends Error {}
 
-function parse(
+export function parseWorkEvent(
   id: string,
   state: string,
   reason: string,
@@ -114,7 +114,7 @@ export function workEvents(folder: string) {
       const [id, state, ...rest] = args
       const code = state === 'wait' ? rest.shift() : ''
       if (rest.length > 1) throw new InvalidEvent()
-      const event = parse(
+      const event = parseWorkEvent(
         id,
         state,
         code ?? '',
@@ -137,7 +137,7 @@ export function workEvents(folder: string) {
           .all()
         // Another clone may have recorded a transition between equal states.
         const events = rows.map((row) =>
-          parse(
+          parseWorkEvent(
             String(row.ticket),
             String(row.transition),
             String(row.reason),
