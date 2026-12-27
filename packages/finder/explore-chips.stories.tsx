@@ -652,7 +652,8 @@ function returnStory(television: boolean) {
           const box = row.getBoundingClientRect()
           if (box.top < 0 || box.bottom > window.innerHeight)
             throw new Error('The episode is out of view')
-          if (television && !document.activeElement?.contains(row))
+          const button = row.closest('[role="button"]')
+          if (television && (!button || document.activeElement !== button))
             throw new Error('The remote missed the episode')
         })
       }
