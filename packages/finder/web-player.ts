@@ -85,6 +85,11 @@ import {
 } from './background-check'
 import { useAskFirst, type LanguageChoice } from './ask-first'
 import {
+  askLanguage,
+  type AskedLanguage,
+  type OfferedLanguage,
+} from './ask-language'
+import {
   extensionVersion,
   neutralLink,
   offersExtension,
@@ -1059,6 +1064,8 @@ class NoSource extends Error {
   constructor(
     readonly tried = 0,
     readonly status?: number,
+    /** With "Só estes": whether another language may play (#3940). */
+    readonly asks?: AskedLanguage,
   ) {
     super('no_source')
   }
@@ -1225,6 +1232,7 @@ async function post(
       torrents?: Torrent[]
       debrid?: string
       language?: string
+      asks?: AskedLanguage
     } | null
     if (!signal?.aborted) remember?.(data?.failures)
     if (data?.error === 'playback_terms') {
@@ -1251,7 +1259,7 @@ async function post(
         data.torrents,
         typeof data.language === 'string' ? data.language : undefined,
       )
-    if (code === 'no_source') throw new NoSource(tried, status)
+    if (code === 'no_source') throw new NoSource(tried, status, data?.asks)
     throw new PlaybackProblem(code, tried, status)
   }
   if (!response.ok) {
@@ -1723,6 +1731,8 @@ type Failure = {
   /** The Termos de reprodução wait for her (#2611): no message, the page
    * asks them. */
   terms?: true
+  /** `message` asks whether another language may play (#3940): these. */
+  languages?: OfferedLanguage[]
 }
 
 /** What a failed play says, from what failed. */
@@ -2310,6 +2320,35 @@ function useSource(
         },
     )
   }
+  /** The question before another language than hers plays (#3940), once a
+   * play that looks only for hers has no more to try; nothing when the title
+   * has no more to offer. */
+  function askedLanguage(error?: NoSource): Partial<Failure> {
+    const list = onlyAudio(props.profile)
+    if (!list || avoided.current || exact.current?.foreign) return {}
+    if (error?.asks) return error.asks
+    const { sourceDetails = [], originalAudio } = listed.current
+    const isGone = (id = '') =>
+      failedFiles.current.has(id) || blocked.current.has(id)
+    return (
+      askLanguage(
+        sourceDetails.filter(({ fileId }) => !isGone(fileId)),
+        {
+          list,
+          original: originalAudio,
+          episode: Boolean(props.episode),
+          tried: Math.max(tried.current, error?.tried ?? 0),
+        },
+      ) ?? {}
+    )
+  }
+  /** Any language plays, for this viewing. */
+  function acceptAnyLanguage() {
+    const wanted =
+      automaticLanguage(props, listed.current) ??
+      props.profile.preferredAudioLanguage
+    void play(0, false, 'error', false, undefined, wanted)
+  }
   /** The automatic attempts ended on `shown`: what else plays it, and the
    * files Real-Debrid did not block (#2762). */
   function ranOut(shown: Source, chosen?: number, error?: string) {
@@ -2319,12 +2358,15 @@ function useSource(
       sources: shown.sources.filter((n) => !refused[n]),
     }
     setSource(left)
+    const failed = handoff(props, left, playbackResume(shown), {
+      audio: selectedLanguage,
+      blocked: Object.keys(refused).length,
+      motor: engine.hasMotor(),
+    })
     fail(
-      handoff(props, left, playbackResume(shown), {
-        audio: selectedLanguage,
-        blocked: Object.keys(refused).length,
-        motor: engine.hasMotor(),
-      }),
+      shown.manual || shown.supplied || chosen
+        ? failed
+        : { ...failed, ...askedLanguage() },
       chosen,
       error,
     )
@@ -4243,6 +4285,15 @@ function useSource(
               : 'Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
           if (every) Object.assign(failed, allBlocked(files.length))
         }
+        if (automatic && !pick && error instanceof NoSource) {
+          const asked = askedLanguage(error)
+          if (asked.languages)
+            Object.assign(failed, asked, {
+              actions: ['settings'],
+              // Her own limit: nothing broke.
+              refused: !tried.current && !error.tried,
+            })
+        }
         if (pick) endChoice('failed', before)
         if (pick && !failed.terms && !failed.refused) {
           keepsFilm('failed')
@@ -4491,6 +4542,7 @@ function useSource(
       setTorrents(undefined)
     },
     play,
+    acceptAnyLanguage,
     chooseSource,
     /** Her pick that opens another file, from the tap until it plays, fails or
      * is cancelled; ended, what was said of it. */
@@ -5780,6 +5832,7 @@ export function usePlayer(
     converterFailed,
     proxyUnread,
     askedFirst,
+    acceptAnyLanguage,
     ...shared
   } = controls
   const { note } = controls
@@ -6228,6 +6281,10 @@ export function usePlayer(
       pickSubtitles,
       pickQuality: searchQuality,
     },
+    /** Her answer to a failure's `languages` (#3940): for this viewing alone,
+     * after which the same limit holds. With no code, any language. */
+    acceptLanguage: (code?: string) =>
+      code === undefined ? acceptAnyLanguage() : pickAudio(code),
     /** Closes the player where the film is, and saves the place. */
     leave: () => {
       setLeft({ position: checkpoint.leave(current.current) })

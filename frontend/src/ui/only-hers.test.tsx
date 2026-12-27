@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // "Só estes" of the audio she accepts, on the site (#3937): what starts by
 // itself is in one of her languages, in their order.
+import { askLanguage } from '@filmes/finder/ask-language'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -42,7 +43,16 @@ beforeEach(() => {
             .flatMap((code) => left.filter((f) => f.audio[0] === code))
             .at(0)
         : left[0]
-    if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
+    if (!found) {
+      const asks =
+        body.acceptedAudio &&
+        askLanguage(left, {
+          list: body.acceptedAudio,
+          episode: body.episodeId !== undefined,
+          tried: body.failedFiles.length,
+        })
+      return Response.json({ error: 'no_source', asks }, { status: 404 })
+    }
     return Response.json({
       ...found,
       url: 'https://link.example/' + found.next,
@@ -111,6 +121,65 @@ it('says that only her languages were looked for', async () => {
   files = []
   const { player } = await playing(propsOf(['pt-BR']))
   expect(player().failure?.message).toContain('nos seus idiomas de áudio')
+})
+
+/** What the title has, as the player offers it. */
+const offered = (player: ReturnType<typeof usePlayer>) =>
+  player.failure?.languages?.map(({ label }) => label)
+
+it('asks before another language plays, and plays the one she accepts for this viewing alone (#3940)', async () => {
+  files = ['hi', 'en', 'en']
+  const props = propsOf(['pt-BR'])
+  const { result } = renderHook(() => usePlayer(props, () => {}))
+  await act(() => result.current.play(0))
+  expect(result.current.source).toBeUndefined()
+  expect(result.current.failure?.message).toBe(
+    'Não achamos este título com áudio em português. Quer assistir em outro idioma, só neste título?',
+  )
+  expect(offered(result.current)).toEqual(['Hindi', 'Inglês'])
+  await act(async () => result.current.acceptLanguage('en'))
+  expect(result.current.source?.next).toBe(2)
+  // The next file is in it too, and then she is asked again.
+  await act(() => result.current.play(2, true))
+  expect(result.current.source?.next).toBe(3)
+  await act(() => result.current.play(3, true))
+  expect(result.current.failure?.message).toContain('em inglês ou português')
+  expect(offered(result.current)).toEqual(['Hindi'])
+  expect(opened()).not.toContain(id(1))
+  // Closed, the title starts as the profile says.
+  act(() => result.current.leave())
+  await act(() => result.current.play(0))
+  expect(result.current.source).toBeUndefined()
+  expect(asked.at(-1)?.acceptedAudio).toEqual(['pt-BR'])
+  expect(props.profile.audioLanguages).toEqual(['pt-BR'])
+})
+
+it('files that name no language play once she accepts any', async () => {
+  files = ['']
+  const { player } = await playing(propsOf(['pt-BR']))
+  expect(offered(player())).toEqual(['Assistir em outro idioma'])
+  await act(async () => player().acceptLanguage())
+  expect(player().source?.next).toBe(1)
+  expect(asked.at(-1)).toMatchObject({ avoidAudio: 'pt-BR' })
+})
+
+it('the next episode asks again', async () => {
+  files = ['en']
+  const episode = (number: number) => ({
+    ...propsOf(['pt-BR']),
+    episode: {
+      episodeId: 'tt000000' + number,
+      season: 1,
+      episode: number,
+      code: 'T1E' + number,
+    },
+  })
+  const first = await playing(episode(1))
+  await act(async () => first.player().acceptLanguage('en'))
+  expect(first.player().source?.next).toBe(1)
+  const next = await playing(episode(2))
+  expect(next.player().source).toBeUndefined()
+  expect(next.player().failure?.message).toContain('só neste episódio')
 })
 
 it('a source or a language she picks herself is not limited', async () => {

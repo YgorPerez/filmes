@@ -50,7 +50,7 @@ const ok = (body: unknown): Answer => ({ status: 200, body })
 function tv(
   given: {
     casa?: Partial<Casa>
-    tastes?: Partial<typeof tastes>
+    tastes?: Partial<Profile['playbackProfile']>
     site?: Record<string, (body: Body) => Answer | Promise<Answer>>
     opens?: (url: string) => string | undefined
     sound?: () => boolean
@@ -760,6 +760,93 @@ test('a TV that refuses the sound waits for OK', async () => {
   await settle()
   expect(video.playing).toBe(true)
   expect(on.shown().view?.at).toBe('playing')
+})
+
+const HERS = {
+  audioLanguages: ['de', 'it'],
+  onlyAudioLanguages: true,
+  preferredAudioLanguage: 'de',
+}
+/** English and Hindi files alone, for whoever accepts them. */
+const foreign = {
+  resolver: ({ acceptedAudio, episode: number }: Body) =>
+    (acceptedAudio as string[]).includes('en')
+      ? ok({
+          url: `english-${String(number)}`,
+          next: 1,
+          fileId: 'a',
+          audio: ['en'],
+          nextEpisode: number === 1 ? second : undefined,
+        })
+      : {
+          status: 404,
+          body: {
+            error: 'no_source',
+            asks: {
+              message: 'Quer assistir em outro idioma?',
+              languages: [
+                { code: 'hi', label: 'Hindi' },
+                { code: 'en', label: 'Inglês (original)' },
+              ],
+            },
+          },
+        },
+}
+
+test('with "Só estes" another language plays only once she says so, on the TV or on the phone, and the next episode asks again (#3940)', async () => {
+  const set = await playing({ site: foreign, tastes: HERS }, episode)
+  const { on, video, of, last, settle, hears, player } = set
+  expect(video.url).toBe('')
+  expect(on.shown()).toMatchObject({
+    view: { at: 'ask', asks: { message: 'Quer assistir em outro idioma?' } },
+    buttons: [
+      { label: 'Hindi' },
+      { label: 'Inglês (original)' },
+      { label: 'Cancelar' },
+    ],
+  })
+  expect(last('idle')?.loading?.choices).toEqual([
+    'Hindi',
+    'Inglês (original)',
+    'Cancelar',
+  ])
+  expect(of('resolver')[0]).toMatchObject({ acceptedAudio: ['de', 'it'] })
+  on.key('playpause')
+  on.key('right')
+  on.key('ok')
+  await settle()
+  expect(video).toMatchObject({ url: 'english-1', position: 120_000 })
+  expect(of('resolver').at(-1)).toMatchObject({
+    acceptedAudio: ['en', 'de', 'it'],
+  })
+  player.heard('ended')
+  await vi.advanceTimersByTimeAsync(11_000)
+  expect(on.shown().view?.at).toBe('ask')
+  await hears({ type: 'choose', value: 'Russo' })
+  expect(on.shown().view?.at).toBe('ask')
+  await hears({ type: 'choose', value: 'Inglês (original)' })
+  expect(video.url).toBe('english-2')
+})
+
+test('with "Só estes" a file of several languages plays only converted, in hers, and a tried file is not asked for again', async () => {
+  const files = [
+    { url: 'dual', next: 5, fileId: 'a', audio: ['hi', 'de'] },
+    { url: 'italian', next: 2, fileId: 'b', audio: ['it'] },
+  ]
+  const { video, of } = await playing({
+    tastes: HERS,
+    site: {
+      resolver: ({ failedFiles }) =>
+        ok(files[(failedFiles as string[]).length]!),
+    },
+  })
+  expect(video.url).toBe('italian')
+  expect(of('resolver').at(-1)).toMatchObject({ failedFiles: ['a'] })
+})
+
+test('without "Só estes" the server is told of no limit', async () => {
+  const { of } = await playing()
+  expect(of('resolver')[0]).not.toHaveProperty('acceptedAudio')
 })
 
 test('the subtitle follows the profile: none for a film heard in its language', async () => {

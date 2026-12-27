@@ -107,6 +107,38 @@ it('says what failed in the picture, once, with the way on and the way to close 
   expect(screen.queryByRole('button', { name: 'Assistir filme' })).toBeNull()
 })
 
+it('asks in the picture before another language plays (#3940)', async () => {
+  answers = [
+    () =>
+      Response.json(
+        {
+          error: 'no_source',
+          asks: {
+            message: 'Quer assistir em outro idioma?',
+            languages: [{ code: 'hi', label: 'Hindi' }],
+          },
+        },
+        { status: 404 },
+      ),
+  ]
+  const user = await fail({
+    ...titled,
+    profile: { ...film.profile, onlyAudioLanguages: true },
+  })
+  const inside = within(picture())
+  expect(inside.getByRole('alert').textContent).toBe(
+    'Quer assistir em outro idioma?',
+  )
+  expect(inside.queryByRole('button', { name: 'Tentar novamente' })).toBeNull()
+  await user.click(inside.getByRole('button', { name: 'Hindi' }))
+  expect(asked.at(-1)).toMatchObject({
+    acceptedAudio: expect.arrayContaining(['hi']) as string[],
+  })
+  // The search takes the same picture.
+  expect(picture()).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it('Buscar novas fontes searches in the same picture and keeps the focus there', async () => {
   answers = [blocked]
   const user = await fail()

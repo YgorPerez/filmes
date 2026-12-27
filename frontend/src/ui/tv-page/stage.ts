@@ -237,6 +237,8 @@ export class Stage implements Taker {
         return this.#session?.seek(action.position)
       case 'audio':
         return this.#session?.hear(action.value)
+      case 'choose':
+        return this.#session?.choose(action.value)
       case 'cancel':
         return this.#session?.cancel()
       case 'play':
@@ -276,16 +278,30 @@ export class Stage implements Taker {
     return { name: 'replace', row: 2, buttons }
   }
   /** Over what plays. */
-  #over({ view, play, next }: Viewing): Panel {
+  #over(session: Viewing): Panel {
+    const { view, play, next } = session
+    const now = view()
     const leaves = (label: string) => ({ label, press: () => void this.#end() })
     const all: Record<View['at'], Button[]> = {
       loading: [leaves('Cancelar')],
       sound: [{ label: 'Começar', press: play }],
       next: [{ label: 'Assistir agora', press: next }, leaves('Voltar')],
       playing: [],
+      ask:
+        now.at === 'ask'
+          ? [
+              ...now.asks.languages.map(({ label }) => ({
+                label,
+                press: () => session.choose(label),
+              })),
+              leaves('Cancelar'),
+            ]
+          : [],
     }
-    const name = view().at
-    return { name, row: 2, buttons: all[name] }
+    const buttons = all[now.at]
+    // They wrap as they fit: left and right go through them all.
+    const row = now.at === 'ask' ? buttons.length : 2
+    return { name: now.at, row, buttons }
   }
 
   #showBar() {

@@ -1,5 +1,7 @@
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvTitle } from '@filmes/finder/live'
+import type { AskedLanguage } from '@filmes/finder/ask-language'
+import { onlyAudio, withAudioFirst } from '@filmes/finder/language-lists'
 import type { PlayerReport } from '@filmes/finder/receiver'
 import { chooseSubtitle, type ExternalSubtitle } from '@filmes/finder/subtitles'
 import { type Listing, titleSources } from './converted-sources'
@@ -24,6 +26,8 @@ import { wait } from './wait'
 type Now =
   /** `tried`: the files that did not open. */
   | { at: 'loading'; tried: number }
+  /** Whether another language than hers plays (#3940). */
+  | { at: 'ask'; asks: AskedLanguage }
   /** The browser waits for a key of the TV to start. */
   | { at: 'sound' }
   | { at: 'playing' }
@@ -96,6 +100,11 @@ export class Viewing {
   #view: View = { at: 'loading', tried: 0 }
   #place: Place | undefined
   #files: Sources | undefined
+  /** What the TV opens, and where the title goes on from, for when she
+   * accepts another language: that one, or any (`any`), in this title. */
+  #opens: object = {}
+  #from = 0
+  #accepted: { code?: string } | undefined
   #found: Found | undefined
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   #listed: ExternalSubtitle[] = []
@@ -252,6 +261,7 @@ export class Viewing {
     if (typeof read === 'string')
       return this.#given.over({ error: read, tried: 0 })
     this.#trouble = troubles(ask)
+    this.#opens = opens
     this.#files = sources(ask, this.#request(opens))
     // Where the sender stopped is newer than what was saved.
     const begins = position ?? read
@@ -272,7 +282,13 @@ export class Viewing {
     return why
   }
   #request(capabilities: object) {
-    const { person, playbackProfile: tastes } = this.#given.profile
+    const { person, playbackProfile } = this.#given.profile
+    const accepted = this.#accepted
+    const tastes = accepted?.code
+      ? withAudioFirst(playbackProfile, accepted.code)
+      : playbackProfile
+    const list = onlyAudio(tastes)
+    const isAny = accepted !== undefined && !accepted.code
     return {
       ...this.#who,
       ...this.#named(),
@@ -284,6 +300,9 @@ export class Viewing {
         : { successor: true }),
       audio: tastes.preferredAudioLanguage,
       fallback: tastes.fallbackAudioLanguage,
+      ...(isAny
+        ? { avoidAudio: tastes.preferredAudioLanguage }
+        : list && { acceptedAudio: list }),
       maxResolution: tastes.maxResolution,
       pickedQuality: false,
       play: playId(),
@@ -295,11 +314,15 @@ export class Viewing {
   async #play(position: number) {
     const mine = ++this.#turn
     this.#found = undefined
+    this.#from = position
     for (let tried = 0; ; tried++) {
       this.#show({ at: 'loading', tried })
       const next = await this.#files!.next()
       if (mine !== this.#turn) return
-      if ('error' in next) return this.#given.over(next)
+      if ('error' in next) {
+        const { asks } = next
+        return asks ? this.#show({ at: 'ask', asks }) : this.#given.over(next)
+      }
       const asked = Date.now()
       const reason = await this.#given.player.open(
         next.url,
@@ -317,6 +340,17 @@ export class Viewing {
       }
       console.warn('TV page: a file did not open', reason)
     }
+  }
+  /** Her answer, by the words of the button. */
+  choose(label: string) {
+    const { ask, sources = titleSources } = this.#given
+    if (this.#view.at !== 'ask') return
+    const { languages } = this.#view.asks
+    const chosen = languages.find((each) => each.label === label)
+    if (!chosen) return
+    this.#accepted = chosen
+    this.#files = sources(ask, this.#request(this.#opens))
+    void this.#play(this.#from)
   }
   async #begin() {
     const mine = this.#turn
@@ -382,6 +416,7 @@ export class Viewing {
       episode: number!,
     }
     if (this.#called) this.#called = { title: this.#called.title, code }
+    this.#accepted = undefined
     this.#view = { at: 'loading', tried: 0 }
     this.#given.advanced(this.#title)
     return this.#open()
@@ -389,7 +424,7 @@ export class Viewing {
 
   play = () => {
     if (this.#view.at === 'next') this.next()
-    else if (this.#view.at !== 'loading') void this.#begin()
+    else if (this.#found) void this.#begin()
   }
   pause = () => {
     if (this.#view.at !== 'playing') return
@@ -454,6 +489,8 @@ export class Viewing {
   report(): PlayerReport {
     const view = this.#view
     if (view.at === 'loading') return 'loading'
+    if (view.at === 'ask')
+      return { choices: view.asks.languages.map(({ label }) => label) }
     return {
       ...this.now(),
       hasNext: this.#next() !== undefined,
