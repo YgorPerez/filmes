@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process'
+import { processFailure } from './process-failure.ts'
+import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { envWithoutHookGit } from './git-env.ts'
@@ -98,8 +99,10 @@ export function replayWorkEvents(
   })
 }
 
+class LookupFailure extends Error {}
+
 export function workEvents(folder: string) {
-  const directory = execFileSync(
+  const result = spawnSync(
     'git',
     ['rev-parse', '--path-format=absolute', '--git-common-dir'],
     {
@@ -109,7 +112,10 @@ export function workEvents(folder: string) {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     },
-  ).trim()
+  )
+  if (result.error || result.status !== 0)
+    throw new LookupFailure(String(processFailure(result)))
+  const directory = result.stdout.trim()
   function withJournal<T>(run: (db: DatabaseSync) => T): T {
     const db = new DatabaseSync(join(directory, 'work-events-v1.sqlite'))
     try {
@@ -176,12 +182,8 @@ export function workFailure(error: unknown) {
     typeof error.errcode === 'number'
   )
     return `Work event storage failed (${error.errcode})`
-  if (
-    error instanceof Error &&
-    'status' in error &&
-    typeof error.status === 'number'
-  )
-    return `Work event repository lookup failed (${error.status})`
+  if (error instanceof LookupFailure)
+    return `Work event repository lookup failed (${error.message})`
   return 'Work event storage unavailable'
 }
 

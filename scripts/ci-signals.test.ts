@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from 'node:child_process'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -142,4 +142,43 @@ it('counts inactivity from a delayed approval and never echoes invalid input', a
   await expect(check([job], { headRefOid: 'private' })).rejects.toMatchObject({
     stderr: '{"version":1,"error":"invalid-input"}\n',
   })
+})
+
+it('retains only safe gh diagnostics for failed reads and malformed responses', () => {
+  for (const [status, code, error] of [
+    [4, undefined, 'github-read'],
+    [null, 'ENOENT', 'github-read'],
+    [null, 'ETIMEDOUT', 'github-timeout'],
+    [0, undefined, 'github-invalid-json'],
+  ] as const) {
+    const preload = `
+      import child from 'node:child_process'
+      import { syncBuiltinESMExports } from 'node:module'
+      const code = ${JSON.stringify(code)}
+      child.spawnSync = () => ({
+        status: ${status}, stderr: 'private', stdout: 'https://example.invalid',
+        error: code && Object.assign(new Error('private'), { code }),
+      })
+      syncBuiltinESMExports()
+    `
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        'data:text/javascript,' + encodeURIComponent(preload),
+        join(import.meta.dirname, 'ci-signals.ts'),
+        '17',
+      ],
+      { encoding: 'utf8', windowsHide: true },
+    )
+    expect(result.status).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(result.stderr.trim()).toBe(
+      JSON.stringify({
+        version: 1,
+        error,
+        code: code ?? (status || undefined),
+      }),
+    )
+  }
 })

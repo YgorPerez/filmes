@@ -102,3 +102,18 @@ it('keeps a second wait when another clone resumed the ticket in between', () =>
   ])
   expect(replayWorkEvents([a]).map((event) => event.at)).toEqual([at])
 })
+
+it('distinguishes a missing Git executable from journal storage failure', () => {
+  const cwd = tempFolder('events')
+  const result = spawnSync(process.execPath, [script, 'export'], {
+    cwd,
+    windowsHide: true,
+    encoding: 'utf8',
+    env: { ...envWithoutHookGit(), PATH: cwd },
+  })
+  expect(result.status).toBe(1)
+  expect(result.stdout).toBe('')
+  expect(result.stderr.trim()).toBe(
+    'Work event repository lookup failed (ENOENT)',
+  )
+})
