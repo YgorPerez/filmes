@@ -11,13 +11,14 @@ import {
   test,
 } from './support'
 
-test('an unwatched episode keeps its conversation closed until requested', async ({
+test('an unwatched episode keeps its conversation closed until requested @layout', async ({
   page,
+  isMobile,
 }, info) => {
   const email = `conversa-${info.project.name}@example.org`
   await addOwner(`Conversa ${info.project.name}`, email)
   await loginAs(page, email)
-  await page.goto('/serie/tt9050703')
+  await page.goto(isMobile ? '/serie/tt9050702' : '/serie/tt9050703')
   const season = page.getByRole('list', { name: 'Temporada 1' })
   await expect(season).toBeVisible()
   await snap(page, info, 'list', season)

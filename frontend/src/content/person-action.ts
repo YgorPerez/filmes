@@ -5,7 +5,11 @@ import {
 } from '@filmes/finder/show-state'
 import { within, oneOf, dayOf } from './form-fields'
 import { historyWatchPath } from './history-paths'
-import { isCommentId, type ReactionAnswer } from './reaction-search'
+import {
+  isCommentId,
+  isEpisodeTarget,
+  type ReactionAnswer,
+} from './reaction-search'
 import { EPISODE } from './show-search'
 import { personPath, titlePath } from './paths'
 import type { FilmActionInput, ShowActionInput } from '#/content/gallery'
@@ -386,14 +390,15 @@ export function parseReactionForm(form: ReactionsInput): ReactionPost | null {
   const id = form.id?.trim() || undefined
   // The engine says what an empty or too long text is.
   const text = form.text ?? ''
-  const episode = target && /^episode:tt\d+(?:\.\d+\.\d+)?$/u.test(target)
+  const episode = isEpisodeTarget(target)
   const spoiler = episode ? { spoiler: form.spoiler === 'sim' } : {}
   switch (form.action) {
     case 'curtir':
     case 'descurtir':
       return target &&
-        (isReactionTarget(target) ||
-          (target.startsWith('comment:') && isCommentId(target.slice(8))))
+        ((target.startsWith('comment:') &&
+          isCommentId(target.slice('comment:'.length))) ||
+          isReactionTarget(target))
         ? {
             kind: form.action === 'curtir' ? 'heart' : 'unheart',
             target,

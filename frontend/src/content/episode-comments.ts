@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { isEpisodeTarget } from './reaction-search'
 import { profileMiddleware } from './owner'
 
 export type EpisodeThread = {
@@ -9,8 +10,7 @@ export type EpisodeThread = {
 }
 function thread(input: EpisodeThread) {
   if (
-    typeof input?.target !== 'string' ||
-    !/^episode:tt\d{1,15}(?:\.\d{1,9}\.\d{1,9})?$/u.test(input.target) ||
+    !isEpisodeTarget(input?.target) ||
     typeof input.viewer !== 'string' ||
     !Number.isSafeInteger(input.page) ||
     input.page < 1

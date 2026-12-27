@@ -2048,6 +2048,14 @@ async function reactionAction(
   )
 }
 
+/** The episode has no social owner. Its comments carry their own hearts. */
+export async function appEpisodeComments(
+  input: import('#/content/episode-comments').EpisodeThread,
+) {
+  const result = await appEngine().run(publicComments(input))
+  return outputOf(result)
+}
+
 /** The item's Curtidas and comments for the app. */
 export const appReactions = (target: string, viewer: string | null) =>
   reactionsOf(appEngine(), target, viewer)
@@ -2430,11 +2438,4 @@ export const serveHouseholdShows = async (
     householdShelfFromEngine(appEngine(), owner?.person ?? ''),
     origin,
   )
-}
-
-export async function appEpisodeComments(
-  input: import('#/content/episode-comments').EpisodeThread,
-) {
-  const result = await appEngine().run(publicComments(input))
-  return outputOf(result)
 }
