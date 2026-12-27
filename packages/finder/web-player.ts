@@ -6329,7 +6329,7 @@ export function usePlayer(
     attach,
     fileStart,
     audioChosen,
-    styledFailed(reason: string, language: string) {
+    styledFailed: (reason: string, language: string) => {
       note({ step: 'track', reason, language })
       tell('wrong_subtitle', { subtitle: language })
     },
