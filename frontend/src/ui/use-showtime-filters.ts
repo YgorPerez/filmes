@@ -1,4 +1,3 @@
-import { useSeats } from './cinema-seats'
 import { useState } from 'react'
 import type { Showtime } from '#/content/cinemas'
 import { useHydrated } from './post-form'
@@ -49,6 +48,46 @@ function useChoices(owner: string) {
     saveChoices(key, next)
   }
   return { choices: hydrated ? saved : {}, choose }
+}
+
+export function validSeatCount(value: string) {
+  return Number.isSafeInteger(Number(value)) && Number(value) > 0
+}
+function savedRow(key: string) {
+  try {
+    const value = openStorage()?.getItem(key)
+    if (value && validSeatCount(value)) return value
+  } catch {
+    // Disabled storage leaves the default in place.
+  }
+  return '1'
+}
+export function useSeats(owner: string) {
+  const key = 'finder:cinemas:minimum-row:' + owner
+  const hydrated = useHydrated()
+  const [size, setSize] = useState('1')
+  const [saved, setSaved] = useState(() => savedRow(key))
+  const row = hydrated ? saved : '1'
+  function setRow(value: string) {
+    setSaved(value)
+    if (!validSeatCount(value)) return
+    const storage = openStorage()
+    if (!storage) return
+    try {
+      storage.setItem(key, value)
+    } catch {
+      // A full store still lets this search use the new row.
+    }
+  }
+  return {
+    invalid: !validSeatCount(row) || !validSeatCount(size),
+    size,
+    setSize,
+    row,
+    setRow,
+    partySize: Number(size),
+    minimumRow: Number(row),
+  }
 }
 
 export function useShowtimeFilters(owner: string) {

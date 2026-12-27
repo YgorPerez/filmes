@@ -1,6 +1,8 @@
-﻿import type { Showtime } from '#/content/cinemas'
+﻿import type { Showtime, SeatMap } from '#/content/cinemas'
 
-import { seatBlock, type useSeats } from './cinema-seats'
+import type { SeatBlock } from './cinema-seats'
+import type { useSeats } from './use-showtime-filters'
+
 export const features = [
   'Dublado',
   'Legendado',
@@ -36,7 +38,12 @@ const opposite: Partial<Record<CinemaFeature, CinemaFeature>> = {
   '3D': '2D',
 }
 
-function presence(labels: Set<string>, feature: CinemaFeature) {
+function presence(
+  labels: Set<string>,
+  feature: CinemaFeature,
+  block: SeatBlock | null | undefined,
+) {
+  if (feature === 'D-BOX') return block?.dBox ?? null
   if (labels.has(feature.toUpperCase())) return true
   const other = opposite[feature]
   return other && labels.has(other.toUpperCase()) ? false : null
@@ -45,6 +52,108 @@ function presence(labels: Set<string>, feature: CinemaFeature) {
 function missingCheck(feature: CinemaFeature, excluded: boolean) {
   const prefix = feature === 'D-BOX' ? 'assento ' : ''
   return prefix + (excluded ? 'sem ' : 'com ') + feature
+}
+
+// Only adjacent physical columns are neighbors, independent of their labels.
+function* availableGroups(map: SeatMap, partySize: number, minimumRow: number) {
+  for (const [index, row] of map.rows.entries()) {
+    if (index + 1 < minimumRow) continue
+    let run = 0
+    for (const [end, seat] of row.entries()) {
+      run = seat?.status === 'available' ? run + 1 : 0
+      if (run < partySize) continue
+      const start = end - partySize + 1
+      yield {
+        row: index + 1,
+        offset:
+          Math.abs((start + end) / 2 - map.screenCenter) / map.screenWidth,
+        group: row.slice(start, end + 1).map((place) => place!),
+      }
+    }
+  }
+}
+
+function dBoxEligibility(
+  group: { dBox: boolean | null }[],
+  choice: Choices['D-BOX'],
+) {
+  if (choice !== 'required' && choice !== 'excluded') return 'eligible'
+  const required = choice === 'required'
+  if (group.some((place) => place.dBox !== null && place.dBox !== required))
+    return 'conflict'
+  return group.some((place) => place.dBox === null) ? 'unknown' : 'eligible'
+}
+
+function betterBlock(
+  best: SeatBlock | undefined,
+  offset: number,
+  dBox: boolean | null,
+  choice: Choices['D-BOX'],
+) {
+  if (!best || offset < best.offset) return true
+  return (
+    best.offset === offset &&
+    choice === 'preferred' &&
+    !best.dBox &&
+    dBox === true
+  )
+}
+
+// null rules out a block, undefined leaves a required check unresolved.
+function seatBlock(
+  map: SeatMap,
+  partySize: number,
+  minimumRow: number,
+  choice: Choices['D-BOX'],
+) {
+  let best: SeatBlock | undefined
+  let unresolved = false
+  for (const { row, offset, group } of availableGroups(
+    map,
+    partySize,
+    minimumRow,
+  )) {
+    const eligibility = dBoxEligibility(group, choice)
+    if (eligibility === 'conflict') continue
+    if (eligibility === 'unknown') {
+      unresolved = true
+      continue
+    }
+    const dBox = group.every((place) => place.dBox === group[0]!.dBox)
+      ? group[0]!.dBox
+      : null
+    if (!betterBlock(best, offset, dBox, choice)) continue
+    best = {
+      dBox,
+      labels: group.map((place) => place.label),
+      row,
+      offset,
+      checkedAt: map.checkedAt,
+    }
+  }
+  return best ?? (unresolved ? undefined : null)
+}
+
+function checkFeatures(
+  item: Showtime,
+  choices: Choices,
+  block: SeatBlock | null | undefined,
+) {
+  const labels = new Set(item.features.map((label) => label.toUpperCase()))
+  const missing: string[] = []
+  const violations: string[] = []
+  let preferred = 0
+  for (const feature of features) {
+    const choice = choices[feature]
+    if (!choice || choice === 'indifferent') continue
+    const present = presence(labels, feature, block)
+    if (choice === 'preferred') preferred += Number(present)
+    else if (present === null)
+      missing.push(missingCheck(feature, choice === 'excluded'))
+    else if (present !== (choice === 'required'))
+      violations.push((present ? 'Tem ' : 'Falta ') + feature)
+  }
+  return { missing, violations, preferred }
 }
 
 function check(
@@ -60,21 +169,7 @@ function check(
         choices['D-BOX'],
       )
     : undefined
-  const labels = new Set(item.features.map((label) => label.toUpperCase()))
-  const missing: string[] = []
-  const violations: string[] = []
-  let preferred = 0
-  for (const feature of features) {
-    const choice = choices[feature]
-    if (!choice || choice === 'indifferent') continue
-    const present =
-      feature === 'D-BOX' ? (block?.dBox ?? null) : presence(labels, feature)
-    if (choice === 'preferred') preferred += Number(present)
-    else if (present === null)
-      missing.push(missingCheck(feature, choice === 'excluded'))
-    else if (present !== (choice === 'required'))
-      violations.push((present ? 'Tem ' : 'Falta ') + feature)
-  }
+  const { missing, violations, preferred } = checkFeatures(item, choices, block)
   if (block === null) violations.push('Sem bloco de assentos para o grupo')
   return { item, missing, preferred, violations, block }
 }
