@@ -181,7 +181,7 @@ export function ReasonCard({
             </span>
           </span>
           {shows && <span className="sr-only"> {shows} </span>}
-          <span className="mt-1 block h-[1lh] truncate text-caption text-fg-2">
+          <span className="mt-1 block h-lh truncate text-caption text-fg-2">
             {reasonFoot(line)}
           </span>
         </span>

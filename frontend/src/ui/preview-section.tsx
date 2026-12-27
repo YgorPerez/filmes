@@ -130,7 +130,7 @@ export function PreviewSection<
           />
           {above?.(data)}
           <Size value={card}>
-            <div className="grid grid-cols-[minmax(0,1fr)] *:col-start-1 *:row-start-1">
+            <div className="grid grid-cols-1 *:col-start-1 *:row-start-1">
               <span aria-hidden className={card.height} />
               <Rail
                 key={rail}
