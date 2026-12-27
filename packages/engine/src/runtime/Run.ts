@@ -11,6 +11,7 @@ import {
   engineError,
   type EngineError,
 } from './EngineError.ts'
+import { openingStage } from './OpeningClock.ts'
 
 // The account of a request and the Pessoas it may see (#516, map #458, ADR 0010): the edge passes the Conta
 // (`engine.run(op, { account })`), or the logged-in Pessoa (`owner`), whose own Conta it is. Without either (a
@@ -359,6 +360,9 @@ interface SharedOptions {
   /** Whether to `structuredClone` shared values (default true for mutable
    * recommendations; set false for read-only payloads). */
   readonly clone?: boolean
+  /** Runs when the result comes from another request: `waited` for, or
+   * `reused`. */
+  readonly taken?: (how: 'waited' | 'reused') => Effect.Effect<void>
 }
 
 /** `effect`, the operation `name` on `input` for the logged-in Pessoa and
@@ -383,15 +387,23 @@ export const sharedRead = <A, E, R>(
     const cache = yield* ResultCache
     const run = yield* Run
     const clone = options.clone ?? true
+    const taken = options.taken ?? (() => Effect.void)
     const key = yield* sharedKey(name, input, options)
     const running = cache.running.get(key)
     if (running !== undefined) {
-      const joined = yield* Effect.exit(Deferred.await(running))
-      if (Exit.isSuccess(joined))
+      const joined = yield* Effect.exit(
+        openingStage('waiting', Deferred.await(running)),
+      )
+      if (Exit.isSuccess(joined)) {
+        yield* taken('waited')
         return (clone ? structuredClone(joined.value) : joined.value) as A
+      }
     }
     const kept = cache.get(key, { clone })
-    if (kept !== undefined) return kept.value as A
+    if (kept !== undefined) {
+      yield* taken('reused')
+      return kept.value as A
+    }
     const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
     cache.running.set(key, deferred)
     const before = yield* run.missedByFailure

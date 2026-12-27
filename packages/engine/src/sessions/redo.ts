@@ -100,6 +100,11 @@ import {
   requestCount,
 } from '../recommendation/recommend.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
+import {
+  openingList,
+  openingStage,
+  timedOpening,
+} from '../runtime/OpeningClock.ts'
 import { AccountAccess, Owner, sharedRead, Run } from '../runtime/Run.ts'
 import { recordBetMarks, yesFromEveryVoter } from './votes.ts'
 import { syncSession } from './facts.ts'
@@ -1001,9 +1006,15 @@ const rankInSession = (
   retry?: VotingRetry,
 ) =>
   Effect.gen(function* () {
-    const { household, request } = yield* householdRequest(given)
+    const { household, request } = yield* openingStage(
+      'request',
+      householdRequest(given),
+    )
     const requested = yield* requestCount(request)
-    const { keep, session } = yield* checkSessionRequest(request)
+    const { keep, session } = yield* openingStage(
+      'request',
+      checkSessionRequest(request),
+    )
     if (dry && session !== undefined)
       return yield* engineError(
         'invalid_usage',
@@ -1012,14 +1023,11 @@ const rankInSession = (
     const { today } = yield* Run
     const synced =
       session === undefined && !dry
-        ? yield* syncedTrakt(request.attendees ?? [])
+        ? yield* openingStage('trakt', syncedTrakt(request.attendees ?? []))
         : []
-    const ask = yield* sessionRequest(
-      request,
-      session,
-      keep,
-      expectedVersion,
-      today,
+    const ask = yield* openingStage(
+      'request',
+      sessionRequest(request, session, keep, expectedVersion, today),
     )
     const count = ask.asking.count ?? requested
     const ranking = rankingOf(ask, household?.slug, count, session, retry)
@@ -1062,9 +1070,18 @@ const rankOnce = <A, E, R>(
   ranking: Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
+    const computed = Effect.andThen(
+      openingList('computed'),
+      openingStage('candidates', ranking),
+    )
     return session === undefined && !(yield* OpeningTv)
-      ? yield* sharedRead('openSession', request, ranking)
-      : yield* ranking
+      ? yield* openingStage(
+          'sharing',
+          sharedRead('openSession', request, computed, {
+            taken: openingList,
+          }),
+        )
+      : yield* computed
   })
 
 /** The warnings of reading the Presentes' Trakt before a new Session
@@ -1145,12 +1162,20 @@ const recommendInSession = (
           )
         : reused?.versioned
           ? yield* currentRef(reused.id)
-          : yield* openSession(stored, context, household?.slug, reused?.id)
+          : yield* openingStage(
+              'writing',
+              openSession(stored, context, household?.slug, reused?.id),
+            )
     return { ...recommendation, session: ref, ...(reused && { reused: true }) }
   })
 
-export const recommendSession = (request: RecommendSessionRequest) =>
-  Effect.andThen(seeAttendeeOptions, recommendInSession(request))
+export const recommendSession = (request: RecommendSessionRequest) => {
+  const recommended = Effect.andThen(
+    seeAttendeeOptions,
+    recommendInSession(request),
+  )
+  return request.session ? recommended : timedOpening('open', recommended)
+}
 
 /** The Recomendação `recommendSession` would open for `request`, computed
  * now and written nowhere (#1583): no Session file, no Convite, no Trakt
@@ -1158,11 +1183,14 @@ export const recommendSession = (request: RecommendSessionRequest) =>
  * this list (or waits for it, if it is still being computed) instead of
  * computing another. Only a new Session is prepared. */
 export const prepareSession = (request: RecommendSessionRequest) =>
-  Effect.andThen(
-    seeAttendeeOptions,
-    Effect.map(rankInSession(request, undefined, true), ({ ranked }) => ({
-      films: ranked.films.length,
-    })),
+  timedOpening(
+    'prepare',
+    Effect.andThen(
+      seeAttendeeOptions,
+      Effect.map(rankInSession(request, undefined, true), ({ ranked }) => ({
+        films: ranked.films.length,
+      })),
+    ),
   )
 
 /** The number of the Session's current version. */

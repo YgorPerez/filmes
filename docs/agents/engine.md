@@ -14,6 +14,7 @@ pnpm db:publish --build --force      # reconstrói mesmo com o mesmo schema
 pnpm db:publish --build --allow-missing-dumps  # monta sem os dumps do Wikidata que faltam no manifesto
 pnpm db:pull [--dry-run]             # baixa o banco publicado na VPS para o caminho do banco desta máquina
 pnpm anon:copy [--no-start|--start|--clean]  # o banco e o users.sqlite da VPS anonimizados numa pasta fora do repositório, e o app sobre eles com o Google falso, para os testes de persona (#1005)
+pnpm opening:times [--rounds n] [--cases a,b] [--films 0,20000] [--engine <checkout>]...  # quanto demora cada etapa de abrir uma Sessão, em dados inventados e sem rede; com dois --engine, compara duas versões em turnos (#4541)
 pnpm failures new|list|show|prepare|play|clean|state|summary  # as Falhas do site e do app: ler, repetir neste PC e mudar o estado, com o login do MCP de um admin; o uso e os códigos de saída estão no topo de frontend/scripts/failures.ts
 pnpm cloudflare [--apply]            # confere (e com --apply acerta) a zona temestudo.cloud no Cloudflare, com o CLOUDFLARE_API_TOKEN do .env.deploy
 pnpm data:import <filmes-dados> <users.sqlite>   # a pasta em git para dentro do users.sqlite (#477)

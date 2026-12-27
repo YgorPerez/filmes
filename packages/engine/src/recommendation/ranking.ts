@@ -23,6 +23,7 @@ import {
   type EngineError,
   type Weights,
 } from '../runtime/EngineError.ts'
+import { nextOpeningStage } from '../runtime/OpeningClock.ts'
 import { Run } from '../runtime/Run.ts'
 import { readBetRecord } from '../sessions/votes.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
@@ -1829,7 +1830,9 @@ const rankWith = (
     const warningsBefore = (yield* run.warnings).length
     const r = yield* prepare(db, options)
     const removed = yield* keptRemovals(r)
+    yield* nextOpeningStage('signals')
     const signals = yield* signalEvidence(r.round)
+    yield* nextOpeningStage('order')
     return yield* finishRanking(r, signals, removed, warningsBefore)
   })
 
@@ -1968,6 +1971,7 @@ const finishRanking = (
       cautiousBets: placement.cautiousBets,
       moods: signals.moods,
     }
+    yield* nextOpeningStage('wording')
     const films = yield* placedFilms(r, finish, placement)
     yield* rankingWarnings(r, finish, films, removed)
     const result = yield* recommendation(r, {
@@ -1978,6 +1982,7 @@ const finishRanking = (
       tagRemoved,
     })
     if (!options.forVoting || options.attendees.length < 2) return result
+    yield* nextOpeningStage('order')
     return { ...result, votingDeck: yield* votingDeckOf(r, ordered, placement) }
   })
 
