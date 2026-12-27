@@ -180,6 +180,8 @@ const KINDS: Record<string, string> = {
   trakt: 'ZIP do Trakt',
   imdb: 'CSV do IMDb',
   simkl: 'Backup do Simkl',
+  myanimelist: 'Lista do MyAnimeList',
+  kitsu: 'Lista do Kitsu',
   tvtime: 'Backup do TV Time',
   csv: 'Outro CSV',
   netflix: 'Histórico da Netflix',

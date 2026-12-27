@@ -3,6 +3,7 @@ import {
   exportFilmList,
   exportRatings,
   previewImport,
+  importAnimeFile,
   type ImportItem,
   type Engine,
   type ExportFormat,
@@ -1027,6 +1028,54 @@ export const appQueuePage = () => queuePage(appImports())
 
 export const appCsvPreview = (request: CsvPreviewRequest) =>
   csvPreview(request, appImports())
+
+/** The web form and the device readers keep the same counts and never
+ * send back a title, a filename, a comment or a parser diagnostic. */
+export async function animeList(
+  engine: Engine,
+  person: string,
+  author: Author,
+  content: Uint8Array,
+  preview: boolean,
+) {
+  const operation = importAnimeFile({ person, author, content })
+  const done = await engine.run(preview ? previewImport(operation) : operation)
+  if (done.exitCode !== 0) {
+    const { code, message, reason } = done.output.error
+    if (code === 'invalid_file' && reason?.startsWith('anime_'))
+      return { error: reason, message } as const
+    logEngineError(done)
+    return {
+      error: 'invalid_file',
+      message: 'Não foi possível ler a lista agora.',
+    } as const
+  }
+  const { service, ...counts } = done.output
+  return { source: service, ...counts } as const
+}
+
+export async function serveAnimeList(request: Mutation, person: string) {
+  const { owner, origin } = await actingIdentity(request.http)
+  const signer = authorize(request, owner, origin)
+  if (isResult(signer))
+    return {
+      error: 'forbidden',
+      message: 'Entre de novo para importar.',
+    } as const
+  const file = request.fields.get('arquivo')
+  if (!file || typeof file === 'string' || file.size > MAX_UPLOAD_BYTES)
+    return {
+      error: 'invalid_file',
+      message: 'Escolha um arquivo de até 20 MB.',
+    } as const
+  return animeList(
+    appEngine(),
+    person,
+    ownerAuthor(signer),
+    new Uint8Array(await file.arrayBuffer()),
+    request.fields.get('confirmar') !== 'sim',
+  )
+}
 
 export const serveImportAction = async (request: Mutation, person: string) => {
   const { owner, origin } = await actingIdentity(request.http)

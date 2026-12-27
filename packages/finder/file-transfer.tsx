@@ -6,7 +6,12 @@ import { FinderDevice } from './device'
 import { label } from './access'
 import { body } from './cinema'
 import { Details, type Report as ZipReport } from './account-zip'
-import { Mapping, Summary, type Report as ImportReport } from './import-screen'
+import {
+  animeRefusal,
+  Mapping,
+  Summary,
+  type Report as ImportReport,
+} from './import-screen'
 
 const device: {
   call(action: string, json: string): Promise<string>
@@ -52,6 +57,7 @@ type State = {
   destination: string
   source: string
   original?: string
+  refusal?: string
   columns?: string[]
   report?: ZipReport | ImportReport
 }
@@ -187,7 +193,10 @@ export function FileTransfer({ person, television, picker }: Props) {
         </Text>
       )}
       <Text accessibilityLiveRegion="polite" className={body}>
-        {busy || error || (stage && messages[stage])}
+        {busy ||
+          error ||
+          animeRefusal(view?.refusal) ||
+          (stage && messages[stage])}
       </Text>
       {!!path && <Text className={body}>Arquivo salvo em {path}</Text>}
       {!busy &&
