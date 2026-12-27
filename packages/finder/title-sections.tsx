@@ -41,6 +41,18 @@ import {
   useSimilarTitles,
   type SimilarClient,
 } from './title-similar'
+import { TitleNews, type NewsClient } from './title-news'
+import {
+  TitleWriteups,
+  useTitleWriteups,
+  type WriteupsReader,
+} from './title-writeups'
+import {
+  OutsideReviews,
+  useOutsideReviews,
+  type OutsideClient,
+} from './title-outside'
+import { type Unfolded, useUnfolded } from './use-unfolded'
 import type { Film } from './screens'
 import type { SimilarList } from './similar-all'
 import type { TitleCard } from './title-card.ts'
@@ -70,7 +82,9 @@ type TitleClient = ActionClient &
   SimilarClient &
   CrewReader['client'] &
   ReleasesClient &
-  OtherTitlesClient & {
+  OtherTitlesClient &
+  NewsClient &
+  OutsideClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -100,6 +114,7 @@ export function TitleSections({
   openWeb,
   explore,
   similarList,
+  reader,
 }: {
   group: boolean
   title: string
@@ -151,6 +166,8 @@ export function TitleSections({
   explore: (tags: readonly string[]) => void
   /** Its Parecidos past the first ones (#3841). */
   similarList: SimilarList
+  /** Reads the Resenhas after the first few, and opens one's page. */
+  reader: WriteupsReader
 }) {
   const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)
@@ -207,6 +224,8 @@ export function TitleSections({
   }
   const unfolded = useUnfolded()
   const page = shown?.page
+  const writeups = useTitleWriteups(film, page?.writeups, reader)
+  const outside = useOutsideReviews(client, person, film)
   const similar = useSimilarTitles({
     client,
     person,
@@ -277,6 +296,33 @@ export function TitleSections({
             unfolded={unfolded}
             openWeb={openWeb}
             reads={{ client, person, film }}
+            writeups={
+              writeups && (
+                <TitleWriteups
+                  read={writeups}
+                  reader={reader}
+                  television={television}
+                  unfolded={unfolded}
+                />
+              )
+            }
+            outside={
+              page?.outside && (
+                <OutsideReviews read={outside} television={television} />
+              )
+            }
+            news={
+              page?.news &&
+              !television && (
+                <TitleNews
+                  key={film}
+                  client={client}
+                  person={person}
+                  film={film}
+                  unfolded={unfolded}
+                />
+              )
+            }
           />
         )
       case 'cast':
@@ -342,25 +388,9 @@ export function TitleSections({
   })
 }
 
-/** What she unfolded in a tab, by name. The page keeps it, not the piece:
- * the rows of a tab may go while another is open (#3471). */
-function useUnfolded() {
-  const [names, set] = useState<readonly string[]>([])
-  const open = (name: string) => set((now) => [...now, name])
-  return {
-    has: (name: string) => names.includes(name),
-    open,
-    turn: (name: string) =>
-      names.includes(name)
-        ? set((now) => now.filter((other) => other !== name))
-        : open(name),
-  }
-}
-
-type Unfolded = ReturnType<typeof useUnfolded>
-
 /** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the
- * friends, the prizes, what it goes with, the Ficha, and it elsewhere. */
+ * friends, the Resenhas, the Notícias, the prizes, what it goes with, the Ficha,
+ * and it elsewhere. */
 function AboutPart({
   synopsis,
   page,
@@ -370,6 +400,9 @@ function AboutPart({
   unfolded,
   openWeb,
   reads,
+  writeups,
+  outside,
+  news,
 }: {
   synopsis?: string | null
   page?: TitlePage
@@ -388,6 +421,12 @@ function AboutPart({
     person: string
     film: string
   }
+  /** The Finder's Resenhas (#3832); none, no section. */
+  writeups: ReactNode
+  /** The ones from Trakt (#3833). */
+  outside: ReactNode
+  /** The Guardian's headlines (#3850), a film's on the phone. */
+  news: ReactNode
 }) {
   return (
     <View className="gap-section">
@@ -422,6 +461,9 @@ function AboutPart({
       {!!page?.friends?.friends.length && (
         <Friends page={page} television={television} />
       )}
+      {writeups}
+      {outside}
+      {news}
       {page && (
         <>
           <Lines

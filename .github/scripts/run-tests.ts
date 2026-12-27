@@ -336,8 +336,9 @@ function scratch() {
 }
 
 function vitest({ root, folder, args }: Options): Suite {
-  // `--config` names the suite, so a test alone needs it too.
-  const config = args.filter((arg) => arg.startsWith('--config='))
+  // `--config` names the suite, and `--project` the part of it that failed,
+  // so a test alone needs them too.
+  const config = args.filter((arg) => /^--(config|project)=/.test(arg))
   const start = async (at: string, extra: readonly string[], file: string) => {
     const { code, output } = await run(
       'pnpm',
