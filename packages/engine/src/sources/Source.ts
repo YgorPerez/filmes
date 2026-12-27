@@ -21,6 +21,8 @@ import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import { createHash } from 'node:crypto'
+import { ACCESS_REVOKED, type ServiceConnection } from './connected-service.ts'
+import type { ServiceId } from './service-ids.ts'
 
 // Reading an API's JSON the way the Python did, with `dict.get` and truthiness: a field that is missing, null or of
 // another shape reads as nothing, never as a failure.
@@ -232,6 +234,9 @@ export const networkReason = (error: unknown): string => {
   return message
 }
 
+/** Why a POST did not reach the source; its cause may quote what it sent. */
+const NO_CONNECTION = 'erro de conexão'
+
 /** Reads JSON within `TIMEOUT`. A 404 returns null, other errors fail. */
 const requestJson = (
   url: string,
@@ -258,7 +263,7 @@ const requestJson = (
         }),
       catch: (error) =>
         transient(
-          postBody === undefined ? networkReason(error) : 'erro de conexão',
+          postBody === undefined ? networkReason(error) : NO_CONNECTION,
         ),
     })
     if (response.status === 404) return null
@@ -271,7 +276,7 @@ const requestJson = (
       try: () => response.text(),
       catch: (error) =>
         transient(
-          postBody === undefined ? networkReason(error) : 'erro de conexão',
+          postBody === undefined ? networkReason(error) : NO_CONNECTION,
         ),
     })
     return yield* Effect.try({
@@ -305,9 +310,20 @@ export const postJson = (
 /** What the log may say of a failure: its status, the network's code or that
  * the time ran out. The rest of a reason can quote an address. */
 export const failureKind = ({ reason }: SourceFailure) =>
-  /^(?:HTTP \d{3}|timed out|resposta não é JSON)$|\bE[A-Z_]{4,}\b/.exec(
+  /^(?:HTTP \d{3}(?:\/\d{3})?|timed out|resposta não é JSON)$|\bE[A-Z_]{4,}\b/.exec(
     reason,
   )?.[0] ?? 'failed'
+
+/** Logs why a request to a connected service failed: which one, at what, and
+ * the kind of the failure, never a title nor a token. */
+export const logServiceFailure = (
+  service: ServiceId,
+  doing: 'read' | 'send',
+  failure: SourceFailure,
+) =>
+  Effect.logWarning(
+    `connected service ${service}: ${doing} failed: ${failure.reason === NO_CONNECTION ? 'no connection' : failureKind(failure)}`,
+  )
 
 /** Asks a source for `key`: the cache, then (with the key, unless the
  * source is off in this request) the transport. `live` gets the API key.
@@ -862,26 +878,16 @@ export class DoesTheDogDie extends Context.Service<
   )
 }
 
-/** What the app answers when Trakt refused the Pessoa's refresh token
- * (`invalid_grant`): it dropped the grant, and she has to connect again. */
-export const TRAKT_REVOKED: unique symbol = Symbol('Trakt grant revoked')
+/** Trakt refused the Pessoa's refresh token (`invalid_grant`): the app dropped
+ * the grant, and she has to connect again. */
+export const TRAKT_REVOKED: typeof ACCESS_REVOKED = ACCESS_REVOKED
 
 /** What she is told when Trakt refused her grant, on a read or a send. */
 export const traktRevokedWarning = (name: string) =>
   `O Trakt de ${name} recusou a conexão; reconecte o Trakt para voltar a ler e enviar o histórico.`
 
-/** The app supplies consented credentials from its server-only store: the
- * token, `null` without consent, or `TRAKT_REVOKED`. */
-export interface TraktConnection {
-  readonly clientId: string
-  readonly accessToken: (
-    person: string,
-    signal: AbortSignal,
-  ) => Promise<string | null | typeof TRAKT_REVOKED>
-  /** Whether she has her own account connected, without asking Trakt
-   * (#1741: her Trakt watches are hers to edit). Absent: never. */
-  readonly connected?: (person: string) => Promise<boolean>
-}
+/** Her Trakt, as the app supplies it. */
+export type TraktConnection = ServiceConnection
 
 export const TraktAccess = Context.Reference<TraktConnection | null>(
   '@filmes/engine/sources/TraktAccess',
@@ -944,8 +950,18 @@ export const guardTraktSend = <E, R>(
     // Leave room for the write under the web proxy's timeout.
     Effect.timeoutOrElse({
       duration: '45 seconds',
-      orElse: () => Effect.succeed([...warnings, failed]),
+      orElse: () =>
+        logServiceFailure('trakt', 'send', transient('timed out')).pipe(
+          Effect.as([...warnings, failed]),
+        ),
     }),
+    Effect.tapError((error) =>
+      error instanceof SourceFailure
+        ? logServiceFailure('trakt', 'send', error)
+        : Effect.logWarning(
+            'connected service trakt: send failed: not at the service',
+          ),
+    ),
     // A bug, not Trakt: logged without the tokens or the request, and the
     // write still answers with the warning.
     Effect.catchDefect((defect) =>
@@ -1012,7 +1028,7 @@ export const writeTrakt = (
   })
 
 /** Films per page of the history; Trakt caps a page there. */
-const PAGE = 1000
+export const TRAKT_PAGE = 1000
 /** Pages read at most: 50,000 plays. */
 const PAGES = 50
 
@@ -1087,14 +1103,17 @@ const traktGets = (user: string, clientId: string, token: string | null) => {
       const items: unknown[] = []
       for (let page = 1; page <= PAGES; page++) {
         const answer = outcome(
-          yield* list(`${path}?page=${page}&limit=${PAGE}`, `${key}-${page}`),
+          yield* list(
+            `${path}?page=${page}&limit=${TRAKT_PAGE}`,
+            `${key}-${page}`,
+          ),
         )
         if (typeof answer === 'string') {
           if (page === 1) return answer
           break
         }
         items.push(...answer)
-        if (answer.length < PAGE) break
+        if (answer.length < TRAKT_PAGE) break
       }
       return items
     })
@@ -1162,8 +1181,10 @@ export const readTraktLists = (
     ]
     for (const [key, read] of reads) {
       const answer = yield* Effect.result(read)
-      if (Result.isFailure(answer)) showsFailed ??= answer.failure.reason
-      else if (typeof answer.success !== 'string') shows[key] = answer.success
+      if (Result.isFailure(answer)) {
+        yield* logServiceFailure('trakt', 'read', answer.failure)
+        showsFailed ??= answer.failure.reason
+      } else if (typeof answer.success !== 'string') shows[key] = answer.success
       // A profile may hide its watchlist alone: then it has none here.
       else if (key === 'showWatchlist') shows[key] = []
       else showsFailed ??= 'resposta sem a lista'

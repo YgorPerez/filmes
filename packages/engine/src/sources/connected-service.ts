@@ -1,0 +1,165 @@
+import { Context, type Effect } from 'effect'
+import type { Environment } from '../runtime/EngineError.ts'
+import type { Run } from '../runtime/Run.ts'
+import type { ServiceId } from './service-ids.ts'
+import type { SourceFailure, Transport } from './Source.ts'
+
+// A connected service [connected service] (#4193, spec #4191): an account outside that a Pessoa connected and the Finder
+// reads and writes, or only writes. Each one is a `LiveService`, with only what differs from the others: the numbers it
+// names a title by, its score scale, and its own way to read and to write. What is the same for all (whose change wins, the echo, the
+// limits) is not here, nor in any of them.
+//
+// The app owns the login and the tokens (`frontend/src/platform/connected-service.ts`) and gives the engine a
+// `ServiceConnection`. A service switched off (`FILMES_CONNECTIONS_OFF`), or without its keys, is not in
+// `LiveServices`: whoever goes through them has nothing to read, send or say about it.
+
+/** What the app answers when the service refused a Pessoa's grant, or it ended
+ * with no way to renew it: the app dropped it, and she has to connect again. */
+export const ACCESS_REVOKED: unique symbol = Symbol('service access revoked')
+
+/** The access to her account: the token, `null` without her consent, or
+ * `ACCESS_REVOKED`. */
+export type ServiceAccess = string | null | typeof ACCESS_REVOKED
+
+/** What the last sync of a connection left [sync record]. It goes with the
+ * connection: she disconnects or connects again, and it is gone. */
+export interface SyncRecord {
+  /** Where the next read starts, in the service's own words; null for the
+   * whole list. */
+  readonly cursor: string | null
+  /** When a sync last went through, in milliseconds; null before the first. */
+  readonly syncedAt: number | null
+  /** The status or code of the failure since then, or null. */
+  readonly failure: string | null
+}
+
+/** The app supplies consented credentials from its server-only store. */
+export interface ServiceConnection {
+  /** The app's own id there, which some services want in each request. */
+  readonly clientId: string
+  readonly accessToken: (
+    person: string,
+    signal: AbortSignal,
+  ) => Promise<ServiceAccess>
+  /** Whether she has her own account connected, without asking the service
+   * (#1741: her Trakt watches are hers to edit). Absent: never. */
+  readonly connected?: (person: string) => Promise<boolean>
+  /** Her sync record, or null before the first sync. Absent: none is kept. */
+  readonly lastSync?: (person: string) => Promise<SyncRecord | null>
+  /** Keeps `record`, while she is still connected. */
+  readonly keepSync?: (person: string, record: SyncRecord) => Promise<void>
+}
+
+/** The bases whose numbers a service names a title by. */
+export type NumberBase =
+  | 'imdb'
+  | 'tmdb'
+  | 'tvdb'
+  | 'simkl'
+  | 'anilist'
+  | 'mal'
+  | 'kitsu'
+
+/** A title on a service. */
+export interface ServiceTitle {
+  readonly kind: 'film' | 'show' | 'episode'
+  /** Its numbers; for an Episódio with a `number`, those of what holds it. */
+  readonly ids: Readonly<Partial<Record<NumberBase, string>>>
+  /** An Episódio the service counts inside the show or entry of `ids`, for
+   * having no number of its own. */
+  readonly season?: number
+  readonly number?: number
+}
+
+/** Where she is with a title, as the services' lists have it. */
+export type ServiceState =
+  | 'planned'
+  | 'watching'
+  | 'paused'
+  | 'left'
+  | 'completed'
+
+/** One change of her list, to or from a service. `at` is when it happened, a
+ * day or an instant in ISO 8601; null when nobody knows. */
+export type ServiceChange =
+  | {
+      readonly change: 'watched'
+      readonly title: ServiceTitle
+      readonly at: string | null
+    }
+  | {
+      readonly change: 'rated'
+      readonly title: ServiceTitle
+      /** From 1 to 10, whole, as the Finder keeps every Nota (its half stars
+       * are the same ten steps): the service turns it from and to its own
+       * scale. */
+      readonly rating: number
+      readonly at: string | null
+    }
+  | {
+      readonly change: 'state'
+      readonly title: ServiceTitle
+      readonly state: ServiceState
+      readonly at: string | null
+    }
+  | {
+      /** What it had of the title is gone: every watch, its rating, or its
+       * state, which takes it out of her list. */
+      readonly change: 'unwatched' | 'unrated' | 'unlisted'
+      readonly title: ServiceTitle
+    }
+
+/** What a read brought. */
+export interface ServiceRead {
+  readonly changes: readonly ServiceChange[]
+  /** The next read's cursor. */
+  readonly cursor: string | null
+  /** The changes are her whole list there, all of it answered: what the last
+   * one had and this one has not is a deletion. False when they are only what
+   * changed, or when a part did not come. */
+  readonly whole: boolean
+}
+
+/** What a write left out: the title is not one the service knows, or it has no
+ * place for the change. The rest was written. */
+export interface ServiceWritten {
+  readonly leftOut: readonly ServiceChange[]
+}
+
+/** `null` without her consent, `ACCESS_REVOKED` when the service refused it. */
+type OnHerAccount<A> = Effect.Effect<
+  A | null | typeof ACCESS_REVOKED,
+  SourceFailure,
+  Environment | Run | Transport
+>
+
+/** A service that is on, over the connection the app keeps. */
+export interface LiveService {
+  readonly id: ServiceId
+  /** As she reads it: "Trakt". */
+  readonly name: string
+  /** The numbers it takes and gives. */
+  readonly numbers: readonly NumberBase[]
+  /** Its own scores: from `step` to `max`. One finer than ten steps loses
+   * detail in `rating`, so its own score comes back changed. */
+  readonly scale: { readonly max: number; readonly step: number }
+  readonly connection: ServiceConnection
+  /** Her changes since `cursor`; null for her whole list. No `read` on a
+   * service the Finder only writes to (MyAnimeList, #4199): what she has there
+   * is not known, so nothing of it comes in, wins or counts as a deletion. */
+  readonly read:
+    | ((person: string, cursor: string | null) => OnHerAccount<ServiceRead>)
+    | null
+  /** Writes `changes`, in order of kind. Writing one twice changes nothing
+   * more there. */
+  readonly write: (
+    person: string,
+    changes: readonly ServiceChange[],
+  ) => OnHerAccount<ServiceWritten>
+}
+
+/** The services that are on in this process, in the order they are sent to. */
+export const LiveServices = Context.Reference<readonly LiveService[]>(
+  '@filmes/engine/sources/LiveServices',
+  { defaultValue: () => [] },
+)

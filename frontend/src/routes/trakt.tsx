@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, notFound } from '@tanstack/react-router'
 import { withOwnSignIn } from '#/content/own-sign-in'
 import { isTraktError } from '#/content/gallery-search'
 import { TraktScreen } from '#/ui/login'
@@ -14,7 +14,9 @@ export const Route = createFileRoute('/trakt')({
   loader: ({ context }) =>
     withOwnSignIn(context.owner, async () => {
       const { readTraktPage } = await import('#/content/import-actions')
-      return readTraktPage()
+      const page = await readTraktPage()
+      if (page.status === 'off') throw notFound()
+      return page
     }),
   component: TraktRoute,
 })
