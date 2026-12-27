@@ -2130,7 +2130,11 @@ await test('returning to a group updates the chooser’s episode without replaci
   ]
   const client = finderClient(async (path, body) => {
     assert.equal(path, 'prateleiras')
-    assert.deepEqual(body, { person: 'iara', attendees: ['bruno', 'iara'] })
+    assert.deepEqual(body, {
+      person: 'iara',
+      attendees: ['bruno', 'iara'],
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    })
     return { shelves: [], unfinished }
   })
   const group = { title: 'Juntos', films: [], session: 'keep' }

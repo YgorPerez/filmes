@@ -4,11 +4,18 @@
 // alone, with no ⋯ (#3423). The sheet plays, marks Já vi, rates and lists
 // without leaving the page, then opens the details.
 import { createContext, use, useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, View, type PressableProps } from 'react-native'
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  View,
+  type PressableProps,
+} from 'react-native'
 import { announceTrouble, TRY_AGAIN, type Told } from './announce'
 import type { CardMarks } from './card-marks'
 import { sayAside, ShowStates, type AsideRow } from './show-states'
 import { CARD_MENU, importedFrom } from './card-menu-words'
+import { reportFailure } from './failure-report'
 import { RING } from './focus-ring'
 import { useTrailerOf, type TrailerSwitch } from './hero-trailer'
 import { HOLD_OK } from './hold-hint'
@@ -218,6 +225,7 @@ function Options({
   close,
 }: OptionsProps) {
   const actions = cardActions(film, row)
+  const simkl = film.airing?.simkl
   const trailer = useTrailerOf(film.id, trailers)
   const undo = marks?.undo(film)
   const { busy, notice, retry, say, tell } = useSay(film.title)
@@ -324,6 +332,24 @@ function Options({
       >
         <Text>{actions.details}</Text>
       </Button>
+      {simkl && (
+        <Button
+          focusable
+          onPress={() =>
+            tell(
+              Linking.openURL(simkl).then(
+                () => ({ notice: '' }),
+                (error: unknown) => {
+                  reportFailure({ operation: 'action', error })
+                  return { notice: 'Não foi possível abrir o link.' }
+                },
+              ),
+            )
+          }
+        >
+          <Text>Simkl</Text>
+        </Button>
+      )}
       {remove && (
         <Button
           focusable
