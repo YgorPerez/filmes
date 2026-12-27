@@ -13,13 +13,9 @@ import {
   type BrowseOptions,
   type BrowseRequest,
   contentNotes,
-  filmDetails,
-  filmPage,
-  animeFacts,
-  aniListOf,
+  filmDetailsWithFacts,
+  watchOrder,
   searchCatalog,
-  type Attribution,
-  type FilmDetails,
   releases,
   RELEASE_MIN_PREDICTED,
   RELEASES_AFTER,
@@ -44,7 +40,6 @@ import {
   asRequestOwner,
   defineTool,
   personName,
-  requestOwner,
   imdbId,
 } from '../tool.ts'
 
@@ -344,52 +339,6 @@ export const contentNotesTool = defineTool({
 
 const FILMS_MAX = 10
 
-/** The ClassInd badge in words: "Livre", "14 anos". */
-const ageRatingText = (rating: FilmDetails['ageRating']) =>
-  rating === null ? null : rating === 'L' ? 'Livre' : `${rating} anos`
-
-const names = (list: ReadonlyArray<{ readonly name: string }>) =>
-  list.map((e) => e.name).join(', ')
-
-/** "Brasil, 2002 · 2h10 · 16 anos · Direção: ... · Elenco: ...", each
- * part only when the Ficha has it. */
-const summary = (
-  details: Omit<FilmDetails, 'attributions'>,
-  year: number | null,
-): string => {
-  const origin = [names(details.countries), year === null ? '' : `${year}`]
-    .filter(Boolean)
-    .join(', ')
-  const { director } = details.crew
-  return [
-    origin,
-    details.runtime,
-    ageRatingText(details.ageRating),
-    director.length > 0 && `Direção: ${names(director)}`,
-    details.cast.length > 0 && `Elenco: ${names(details.cast.slice(0, 3))}`,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
-/** Each source's notice once, from every Ficha that used it. */
-const attributionsOf = (fichas: ReadonlyArray<FilmDetails>) => {
-  const bySource = new Map<string, Attribution>()
-  for (const ficha of fichas)
-    for (const notice of ficha.attributions) bySource.set(notice.source, notice)
-  return [...bySource.values()]
-}
-
-/** The Catálogo's title and year of a film the Ficha already found. */
-const titleOf = (film: string) =>
-  Effect.map(
-    searchCatalog({ query: film, kinds: ['film'], limit: 1 }),
-    ({ films: [found] }) => ({
-      title: found?.title ?? null,
-      year: found?.year ?? null,
-    }),
-  )
-
 export const filmDetailsTool = defineTool({
   name: 'film_details',
   annotations: {
@@ -423,33 +372,7 @@ export const filmDetailsTool = defineTool({
       .max(FILMS_MAX)
       .describe('IDs do IMDb (tt...), de 1 a 10'),
   }),
-  run: ({ films, spoilers }) =>
-    Effect.gen(function* () {
-      const fichas = yield* filmDetails({ films })
-      const withText = yield* Effect.forEach(fichas, (ficha) =>
-        Effect.gen(function* () {
-          const { title, year } = yield* titleOf(ficha.id)
-          const facts = yield* animeFacts(ficha.id)
-          const entries = facts ? yield* aniListOf(ficha.id) : []
-          const tags = entries.flatMap((e) => e.tags)
-          const hidden = new Set(
-            tags.filter((t) => t.spoiler).map((t) => t.tag),
-          )
-          const { attributions: _, ...details } = ficha
-          return {
-            ...details,
-            title,
-            year,
-            ...(facts && { animeFacts: facts }),
-            ...(tags.length && {
-              animeTags: tags.filter((t) => spoilers || !hidden.has(t.tag)),
-            }),
-            text: summary(details, year),
-          }
-        }),
-      )
-      return { films: withText, attributions: attributionsOf(fichas) }
-    }),
+  run: ({ films, spoilers }) => filmDetailsWithFacts(films, spoilers),
 })
 
 const day = (description: string) =>
@@ -650,7 +573,8 @@ export const searchTagsTool = defineTool({
     'as do MovieLens com usuários bastantes, as palavras-chave do TMDB, os gêneros do Wikidata e os do IMDb, cada nome uma vez. Sem ligar para acento ' +
     'nem maiúscula, acha pelo nome em inglês ou pelo rótulo em português, quando há um ("inimigos" acha "enemies to lovers"). ' +
     'Devolve `tags` ({name, label, sources}): o nome inteiro vem antes, depois o começo do nome, depois o começo de uma palavra. ' +
-    'Passe o `name` (ou o `label`) a `recommend`.',
+    'Também encontra tags exclusivas do AniList. Quando filter for animeTags, passe name em include.animeTags ou exclude.animeTags de browse_catalog (kind anime). ' +
+    'Só passe a recommend o name ou label de uma tag sem filter.',
   input: z.object({
     query: z
       .string()
@@ -684,10 +608,5 @@ export const watchOrderTool = defineTool({
     'A ordem para assistir a um anime, pelo ID do IMDb. Em watchOrder, role distingue história principal (main), paralela (side) e resumo (recap). ' +
     'seen indica o que a Pessoa já viu e next marca o próximo da história principal. Inclua o link simkl de cada título que o trouxer. Sem ordem conhecida, a lista vem vazia.',
   input: z.object({ id: imdbId }),
-  run: ({ id }) =>
-    Effect.gen(function* () {
-      const viewer = (yield* requestOwner).slug
-      const page = yield* filmPage({ id, viewer })
-      return { watchOrder: page.watchOrder ?? [] }
-    }),
+  run: ({ id }) => asRequestOwner(watchOrder(id)),
 })

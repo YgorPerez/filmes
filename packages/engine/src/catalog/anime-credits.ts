@@ -13,7 +13,7 @@ import {
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { animeIdsOf } from './anime-entries.ts'
-import { tmdbMatches, tmdbLink } from './tmdb-credits.ts'
+import { tmdbMatches, tmdbLink, tmdbEntryId } from './tmdb-credits.ts'
 
 const value = (row: unknown, key: string) => jsonText(field(row, key)).trim()
 export const binding = (row: unknown, key: string) =>
@@ -111,6 +111,7 @@ export const animeCredits = Effect.fnUntraced(function* (
   }
   const roles: Array<{
     id: string
+    sourceId?: string
     character: string
     source: string
     date: string
@@ -162,6 +163,7 @@ export const animeCredits = Effect.fnUntraced(function* (
   const studios = companies
     .map((company) => ({
       ...tmdbLink('company', company, matched.companies),
+      sourceId: tmdbEntryId('company', company.id),
       date,
     }))
     .filter((studio) => visible(studio.name))
@@ -193,7 +195,13 @@ export const animeCredits = Effect.fnUntraced(function* (
       /\s*\((voice|voz)\)$/iu,
       '',
     )
-    roles.push({ id, character, source: 'TMDB', date })
+    roles.push({
+      id,
+      sourceId: tmdbEntryId('person', member.id),
+      character,
+      source: 'TMDB',
+      date,
+    })
   }
   for (const entry of yield* annict(title, original)) {
     const person = field(entry, 'person')

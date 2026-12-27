@@ -1,9 +1,4 @@
-import type {
-  ClassIndRating,
-  FilmCrew,
-  FilmDetails,
-  FilmPage,
-} from '@filmes/engine'
+import type { ClassIndRating, FilmCrew, FilmDetails } from '@filmes/engine'
 
 /** The Ficha técnica's words (#561). A pair is the label for one and for
  * more than one. */
@@ -101,45 +96,3 @@ export const ratingOrigin = (from: string): string => {
 // The Ficha and the Elenco name a person the same way.
 
 export const personHref = (id: string) => `/nome/${encodeURIComponent(id)}`
-
-/** Every part gets a say: one spoiler warning hides the tag everywhere on this page. */
-export function animeFicha(
-  details: FilmDetails,
-  anime?: Pick<FilmPage, 'animeFacts' | 'aniList'>,
-) {
-  const facts = anime?.animeFacts
-  const tags = anime?.aniList?.flatMap((entry) => entry.tags) ?? []
-  const hidden = new Set(
-    tags.filter((tag) => tag.spoiler).map((tag) => tag.tag),
-  )
-  const unique = [...new Map(tags.map((t) => [t.tag, t])).values()]
-  const extra =
-    facts?.studios.filter(
-      (studio) => !details.studios.some((other) => other.id === studio.id),
-    ) ?? []
-  return {
-    studios: [...details.studios, ...extra],
-    hidden,
-    animeTags: unique.map(({ tag, label }) => ({
-      tag,
-      label,
-      spoiler: hidden.has(tag),
-    })),
-    sourceWorks: facts?.sourceWorks.map(({ kind, name, authors }) => {
-      const prefix =
-        kind === 'manga'
-          ? 'Do mangá'
-          : kind === 'novel'
-            ? 'Do romance'
-            : kind === 'light novel'
-              ? 'Da light novel'
-              : 'Da obra'
-      return (
-        prefix +
-        ' ' +
-        name +
-        (authors?.length ? ', de ' + authors.join(', ') : '')
-      )
-    }),
-  }
-}
