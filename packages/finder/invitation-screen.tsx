@@ -338,7 +338,14 @@ function Step(page: Page) {
   if (view.questions) return <Questions {...page} />
   if (view.step === '/indicar') return <Nominate {...page} />
   if (view.step === '/importar' && view.guest)
-    return <ImportTaste post={post} go={page.go} tv={tv} />
+    return (
+      <ImportTaste
+        post={post}
+        go={page.go}
+        tv={tv}
+        traktOff={view.traktOff === true}
+      />
+    )
   return <Films {...page} />
 }
 function Films({ view, go, post }: Page) {
@@ -388,7 +395,12 @@ function Films({ view, go, post }: Page) {
     </>
   )
 }
-function ImportTaste({ post, go, tv }: Pick<Page, 'post' | 'go' | 'tv'>) {
+function ImportTaste({
+  post,
+  go,
+  tv,
+  traktOff,
+}: Pick<Page, 'post' | 'go' | 'tv'> & { traktOff: boolean }) {
   return (
     <>
       <Text className={body}>Importar minhas notas para esta Sessão</Text>
@@ -398,12 +410,14 @@ function ImportTaste({ post, go, tv }: Pick<Page, 'post' | 'go' | 'tv'>) {
         tv={tv}
         submit={(user) => post({ action: 'taste', source: 'rss', user })}
       />
-      <Field
-        placeholder="Usuário do Trakt"
-        action="Trazer do Trakt"
-        tv={tv}
-        submit={(user) => post({ action: 'taste', source: 'trakt', user })}
-      />
+      {!traktOff && (
+        <Field
+          placeholder="Usuário do Trakt"
+          action="Trazer do Trakt"
+          tv={tv}
+          submit={(user) => post({ action: 'taste', source: 'trakt', user })}
+        />
+      )}
       <Text className={body}>
         Para enviar um arquivo ou marcar sagas, continue no navegador.
       </Text>

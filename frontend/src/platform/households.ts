@@ -218,6 +218,8 @@ import {
   tvProfiles,
   tvPosition,
   dismissPlayback,
+  audioProfile,
+  audioProfileSet,
   subtitleAppearanceSet,
   sharedProgress,
   tvSync,
@@ -4647,6 +4649,9 @@ const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
   'termos-reproducao': acceptTerms,
   relatorios: deviceReports,
+  'audio-anime': forProfile(({ as, owner }, body) =>
+    saveAnimeVoice(as, owner.person, body),
+  ),
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   conversao: tvPageConversion,
   baixar: pairedDownload,
@@ -5108,6 +5113,32 @@ async function personalAppearance(
   return result(await engine.run(save, { owner: owner.person }))
 }
 
+/** Save only the current show's language for the authenticated chooser. */
+async function saveAnimeVoice(
+  engine: Engine,
+  person: string,
+  body: Record<string, unknown>,
+  options?: { owner?: string; borrowed?: string },
+) {
+  const { film, language } = body
+  if (
+    person !== body.person ||
+    typeof film !== 'string' ||
+    typeof language !== 'string'
+  )
+    return invalid()
+  const current = await engine.run(audioProfile({ person }), options)
+  if (current.exitCode !== 0) return result(current)
+  const { profile } = current.output
+  if (!profile.animeAudio) return invalid()
+  const animeVoices = { ...profile.animeVoices, [film]: language }
+  const saved = await engine.run(
+    audioProfileSet({ person, profile: { ...profile, animeVoices } }),
+    options,
+  )
+  return saved.exitCode === 0 ? response({ ok: true }) : result(saved)
+}
+
 /** What a signed-in browser asks for itself, as a device would. */
 const PERSONAL_PLAY: Readonly<
   Record<
@@ -5128,6 +5159,8 @@ const PERSONAL_PLAY: Readonly<
   conversao: conversionPlayback,
   remover: personalDismiss,
   aparencia: personalAppearance,
+  'audio-anime': (engine, _, body, owner) =>
+    saveAnimeVoice(engine, owner.person, body, { owner: owner.person }),
   'termos-reproducao': acceptTerms,
 }
 
@@ -6742,6 +6775,18 @@ const SHARED_BOUND = new Map<
   ) => Response | Promise<Response>
 >([
   ['continuar', sharedHandoff],
+  [
+    'audio-anime',
+    async (entry, body, { session, attendees }) => {
+      const person = session ? entry.groups.get(session)?.chooser : attendees[0]
+      if (!person || body.person !== person) return invalid()
+      const roster = await browserProfiles(entry)
+      if (roster.exitCode !== 0) return result(roster)
+      if (!roster.output.profiles.some((p) => p.person === person && !p.locked))
+        return forbidden()
+      return saveAnimeVoice(appEngine(), person, body, { borrowed: person })
+    },
+  ],
   ['conversao', sharedConversion],
   [
     'legendas',

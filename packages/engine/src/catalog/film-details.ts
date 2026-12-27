@@ -40,6 +40,7 @@ import {
 import { text, textOrNull, num, numOrNull } from '../sqlite/row.ts'
 import {
   belowFilmFloor,
+  mayBeFilm,
   type RatingFact,
   CLASSIND,
   TMDB_CLASSIND,
@@ -128,9 +129,11 @@ const candidateIds = (dumps: ImdbDumps) =>
         'tconst',
         'titleType',
         'isAdult',
+        'genres',
       ]))
-        for (const [id, type, adult] of rows)
-          if (type === 'movie' && adult === '0' && ids.has(id!)) films.push(id!)
+        for (const [id, type, adult, genres] of rows)
+          if (adult === '0' && ids.has(id!) && mayBeFilm(type!, genres!))
+            films.push(id!)
       return films
     })
   })

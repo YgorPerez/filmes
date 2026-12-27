@@ -14,7 +14,8 @@ export interface TitleKindMark {
 // By their Wikidata items, each with the variants `config/origins.toml` joins to it; `anime.test.ts` fails when that
 // file joins one that is missing here.
 
-const LANGUAGES = [
+/** The original languages of an Anime, as Wikidata's items. */
+export const ANIME_LANGUAGES: ReadonlyArray<string> = [
   // Japanese and Korean
   ['Q5287', 'Q9176'],
   // Mandarin, and Chinese that does not say which
@@ -29,7 +30,8 @@ const LANGUAGES = [
   ['Q34290', 'Q36718'],
 ].flat()
 
-const COUNTRIES = [
+/** The countries whose animation is an Anime, as Wikidata's items. */
+export const ANIME_COUNTRIES: ReadonlyArray<string> = [
   // Japan
   ['Q17', 'Q188712'],
   // China
@@ -43,13 +45,16 @@ const COUNTRIES = [
 const among = (ids: ReadonlyArray<string>) =>
   `IN (${ids.map((id) => `'${id}'`).join(', ')})`
 
+/** The genre of the IMDb every Anime has. */
+export const ANIME_GENRE = 'Animation'
+
 /** The definition, over a test of whether `table` has a row of the title. */
 const animeRule = (
   has: (table: string, title: string, test: string) => string,
 ): string =>
-  `(${has('generos_imdb', 'filme_id', "genero = 'Animation'")}
-  AND (${has('idiomas_originais', 'filme_id', `idioma_id ${among(LANGUAGES)}`)}
-    OR ${has('main_countries', 'film_id', `country_id ${among(COUNTRIES)}`)}))`
+  `(${has('generos_imdb', 'filme_id', `genero = '${ANIME_GENRE}'`)}
+  AND (${has('idiomas_originais', 'filme_id', `idioma_id ${among(ANIME_LANGUAGES)}`)}
+    OR ${has('main_countries', 'film_id', `country_id ${among(ANIME_COUNTRIES)}`)}))`
 
 /** Whether the title of `filmes f` is an anime, for a filter. */
 export const ANIME_SQL = animeRule(

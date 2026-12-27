@@ -12,6 +12,7 @@ export type SubtitleCandidate = {
   origin: SubtitleOrigin
   /** A forced track: only the foreign lines of a dubbed film. */
   forced?: boolean
+  label?: string
 }
 
 export type SubtitleWish = {
@@ -22,6 +23,8 @@ export type SubtitleWish = {
   /** The profile's default: subtitles only when the audio is in another
    * language. Off, the profile asks for them always. */
   onlyWhenAudioDiffers: boolean
+  /** Present only for a title with its own anime audio preference. */
+  animeAudio?: string
 }
 
 const ORDER: Record<SubtitleOrigin, number> = {
@@ -41,6 +44,20 @@ export function languageBase(tag: string) {
 export const namesLanguage = (code?: string) =>
   !['', 'mul', 'zxx'].includes(languageBase(code ?? ''))
 
+/** Fansubs often leave the forced flag unset on signs and lyrics. */
+function signs(track: SubtitleCandidate) {
+  return (
+    track.forced ||
+    (track.origin === 'embedded' &&
+      !/\b(?:full|dialogues?|di[aá]logos?|complet[ao]s?)\b/i.test(
+        track.label ?? '',
+      ) &&
+      /\b(?:signs?|songs?|placas?|letreiros?|m[uú]sicas?|canções|s\s*&\s*s)\b/i.test(
+        track.label ?? '',
+      ))
+  )
+}
+
 /** Which subtitle starts showing, or null for none. With the audio in the
  * profile's language, only a forced track, unless the profile asks for
  * subtitles always. Otherwise, in that language: embedded > external by the
@@ -52,30 +69,34 @@ export function chooseSubtitle(
     subtitleLanguage,
     subtitleFallbacks = [],
     onlyWhenAudioDiffers,
+    animeAudio,
   }: SubtitleWish,
 ): number | null {
   const primary = languageBase(subtitleLanguage)
   const dubbed = Boolean(audio) && languageBase(audio!) === primary
+  const anime = animeAudio === 'dubbed' || animeAudio === 'subtitled'
+  const partial = (track: SubtitleCandidate) =>
+    anime ? signs(track) : track.forced
+  const onlySigns = dubbed && (anime || onlyWhenAudioDiffers)
   const languages = [primary, ...subtitleFallbacks.map(languageBase)]
   const firstLanguage = (full: boolean) =>
     languages.find((code) =>
       candidates.some(
         (track) =>
-          (!full || !track.forced) && languageBase(track.language) === code,
+          (!full || !partial(track)) && languageBase(track.language) === code,
       ),
     )
-  const wanted =
-    dubbed && onlyWhenAudioDiffers
-      ? primary
-      : (firstLanguage(true) ?? firstLanguage(false))
+  const wanted = onlySigns
+    ? primary
+    : (firstLanguage(true) ?? (anime ? undefined : firstLanguage(false)))
   if (!wanted) return null
   const inLanguage = candidates
     .map((candidate, index) => ({ candidate, index }))
     .filter(({ candidate }) => languageBase(candidate.language) === wanted)
-  const forced = inLanguage.find(({ candidate }) => candidate.forced)
-  if (dubbed && onlyWhenAudioDiffers) return forced?.index ?? null
+  const forced = inLanguage.find(({ candidate }) => partial(candidate))
+  if (onlySigns) return forced?.index ?? null
   const full = inLanguage
-    .filter(({ candidate }) => !candidate.forced)
+    .filter(({ candidate }) => !partial(candidate))
     .sort(
       (a, b) =>
         ORDER[a.candidate.origin] - ORDER[b.candidate.origin] ||

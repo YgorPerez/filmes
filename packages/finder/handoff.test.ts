@@ -1,12 +1,18 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
+  playbackDetails,
   householdIntent,
   listenHandoff,
   pendingLinks,
   type readHandoff,
 } from './handoff.ts'
 import { listenHouseholdLinks, redirectSystemPath } from './incoming-link.ts'
+
+void test('the app passes the anime flag to the player for the selected title', () => {
+  const film = { id: 'tt42', title: 'Um anime', anime: true }
+  assert.equal(playbackDetails(film).anime, true)
+})
 
 const handoff = 'h'.repeat(32)
 const minute = 60_000

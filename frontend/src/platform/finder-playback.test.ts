@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { downloadReceiver, type Download } from '@filmes/finder/client'
 import {
+  audioProfile,
   audioProfileSet,
   DEFAULT_AUDIO_PROFILE,
   childBirthYearSet,
@@ -374,6 +375,41 @@ test('Finder playback: only the signed-in member can report their own viewing an
   expect(await watched.json()).toEqual({ film, watched: '2026-11-20' })
   expect((await post('assistida', report)).ok).toBe(true)
   expect(await read()).toEqual(saved)
+})
+
+test('an anime voice chosen in a browser reaches a paired TV and back', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post } = personalPlayback(fixture, { household: tvCasa })
+  const person = 'bruno'
+  const choice = { person, film: 'tt9050703', language: 'ja' }
+  await fixture.ok(
+    audioProfileSet({
+      person,
+      profile: { ...DEFAULT_AUDIO_PROFILE, animeAudio: 'dubbed' },
+    }),
+  )
+  expect((await post('audio-anime', choice)).ok).toBe(true)
+  const tv = (await (await api('perfis', deviceToken)).json()) as {
+    profiles: { person: string; playbackProfile: object }[]
+  }
+  expect(
+    tv.profiles.find((p) => p.person === person)?.playbackProfile,
+  ).toMatchObject({ animeVoices: { tt9050703: 'ja' } })
+  expect(
+    (await api('audio-anime', deviceToken, { ...choice, language: 'pt-BR' }))
+      .ok,
+  ).toBe(true)
+  expect((await fixture.ok(audioProfile({ person }))).profile).toMatchObject({
+    animeVoices: { tt9050703: 'pt-BR' },
+    animeAudio: 'dubbed',
+  })
+  expect((await post('audio-anime', { ...choice, person: 'ana' })).ok).toBe(
+    false,
+  )
+  expect(
+    (await post('audio-anime', { ...choice, language: 'invalid' })).ok,
+  ).toBe(false)
 })
 
 test('Finder playback: the Aparência da legenda she picks in the player is saved on her account and reaches the TV (#2045)', async () => {

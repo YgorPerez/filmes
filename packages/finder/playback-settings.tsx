@@ -5,6 +5,7 @@ import { View } from 'react-native'
 import { CaptionLook } from './caption-look'
 import { SectionTitle } from './page-parts'
 import {
+  ANIME_AUDIO,
   PLAYBACK_LABELS,
   LANGUAGES,
   PLAYBACK_QUALITIES,
@@ -72,6 +73,12 @@ export function PlaybackSettings({
           options={LANGUAGES}
           value={playback.fallbackAudioLanguage}
           choose={(fallbackAudioLanguage) => update({ fallbackAudioLanguage })}
+        />
+        <ChoiceField
+          title={PLAYBACK_LABELS.animeAudio}
+          options={ANIME_AUDIO}
+          value={playback.animeAudio ?? 'default'}
+          choose={(animeAudio) => update({ animeAudio })}
         />
       </Group>
       <Group title="Legendas">
