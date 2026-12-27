@@ -14,7 +14,11 @@ globalThis.fetch = async (input, init) => {
               id,
               sessaoAtiva: true,
               preco: 39.9,
-              tipos: [{ nome: 'Dublado', apelido: 'DUB' }],
+              tipos: [
+                { nome: 'Dublado', apelido: 'DUB' },
+                { nome: 'Normal', apelido: '2D' },
+                { nome: 'D-Box', apelido: 'D-BOX' },
+              ],
               horario: { dataHora: day + 'T13:10:00-03:00' },
               urlCompra:
                 'https://checkout.ingresso.com/?sessionId=' +
@@ -36,6 +40,10 @@ globalThis.fetch = async (input, init) => {
         {
           data: '2026-11-22',
           filmes: [film('Identificador inválido', 105, '2026-11-22')],
+        },
+        {
+          data: '2026-11-23',
+          filmes: [film('Navegantes', '106', '2026-11-23')],
         },
         {
           data: '2026-12-01',

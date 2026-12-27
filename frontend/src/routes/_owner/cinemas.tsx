@@ -13,5 +13,6 @@ export const Route = createFileRoute('/_owner/cinemas')({
 })
 
 function CinemaPage() {
-  return <Cinemas schedules={Route.useLoaderData()} />
+  const owner = Route.useRouteContext().owner.person
+  return <Cinemas key={owner} owner={owner} schedules={Route.useLoaderData()} />
 }

@@ -4,11 +4,18 @@ import { BACK_TO_EXPLORE } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TextField } from './ds/field'
+import { filterShowtimes } from './cinema-features'
+import {
+  Exclusions,
+  dateLabel,
+  ticketPrice,
+  useShowtimeFilters,
+  ShowtimeFilters,
+} from './showtime-filters'
 import { Screen } from './ds/page-head'
 
 const fold = (text: string) =>
   text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-const dateLabel = (day: string) => day.split('-').reverse().join('/')
 
 function ShowtimeLink({ showtime }: { showtime: Showtime }) {
   const { checkout, cinema, time, room, day } = showtime
@@ -45,7 +52,13 @@ const modes = [
 const saleLabel = (sale: boolean | null) =>
   sale === null ? 'Pré-venda não informada' : sale ? 'Pré-venda' : 'Em cartaz'
 
-function FilmTimes({ items }: { items: Showtime[] }) {
+function FilmTimes({
+  items,
+  missing,
+}: {
+  items: Showtime[]
+  missing: Map<Showtime, string[]>
+}) {
   const first = items[0]!
   const rooms = Map.groupBy(items, (item) =>
     JSON.stringify([
@@ -54,6 +67,8 @@ function FilmTimes({ items }: { items: Showtime[] }) {
       item.room,
       item.features,
       item.preSale,
+      item.price,
+      item.fee,
     ]),
   )
   return (
@@ -72,6 +87,12 @@ function FilmTimes({ items }: { items: Showtime[] }) {
                 ' · ',
               )}
             </p>
+            <p className="text-caption text-fg-2">{ticketPrice(times[0]!)}</p>
+            {!!missing.get(times[0]!)?.length && (
+              <p className="text-caption">
+                Conferir: {missing.get(times[0]!)?.join(', ')}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {times.map((item) => (
                 <ShowtimeLink key={item.id} showtime={item} />
@@ -131,27 +152,42 @@ function matchingFilms(
   schedules: CinemaSchedule[],
   search: string,
   mode: boolean | null,
+  filters: ReturnType<typeof useShowtimeFilters>,
 ) {
   const query = fold(search)
-  const results = schedules
+  const items = schedules
     .flatMap((schedule) => schedule.showtimes)
     .filter((item) => mode === null || item.preSale === mode)
     .filter(
       (item) =>
         matches(item.title, query) || matches(item.originalTitle, query),
     )
+    .filter(filters.matches)
     .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
-  return Map.groupBy(results, (item) => item.title)
+  return filterShowtimes(items, filters.choices)
 }
 
 function matches(title: string | null, query: string) {
   return title !== null && fold(title).includes(query)
 }
 
-export function Cinemas({ schedules }: { schedules: CinemaSchedule[] }) {
+export function Cinemas({
+  owner,
+  schedules,
+}: {
+  owner: string
+  schedules: CinemaSchedule[]
+}) {
   const [search, setSearch] = useState('')
   const [mode, setMode] = useState<boolean | null>(null)
-  const films = matchingFilms(schedules, search, mode)
+  const filters = useShowtimeFilters(owner)
+  const { results, missing, excluded } = matchingFilms(
+    schedules,
+    search,
+    mode,
+    filters,
+  )
+  const films = Map.groupBy(results, (item) => item.title)
   return (
     <Screen
       title="Cinemas"
@@ -188,15 +224,25 @@ export function Cinemas({ schedules }: { schedules: CinemaSchedule[] }) {
             </p>
           )}
       </div>
+      <ShowtimeFilters schedules={schedules} filters={filters} />
       <Coverage schedules={schedules} />
-      {!schedules.every((schedule) => schedule.unavailable) && (
-        <FilmResults films={films} />
-      )}
+      <Exclusions excluded={excluded} />
+      {!filters.invalid &&
+        !schedules.every((schedule) => schedule.unavailable) &&
+        (films.size > 0 || !excluded.length) && (
+          <FilmResults films={films} missing={missing} />
+        )}
     </Screen>
   )
 }
 
-function FilmResults({ films }: { films: Map<string, Showtime[]> }) {
+function FilmResults({
+  films,
+  missing,
+}: {
+  films: Map<string, Showtime[]>
+  missing: Map<Showtime, string[]>
+}) {
   return !films.size ? (
     <p role="status">Nenhum horário encontrado na programação consultada.</p>
   ) : (
@@ -207,7 +253,7 @@ function FilmResults({ films }: { films: Map<string, Showtime[]> }) {
       </p>
       <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
         {[...films].map(([title, items]) => (
-          <FilmTimes key={title} items={items} />
+          <FilmTimes key={title} items={items} missing={missing} />
         ))}
       </div>
     </section>
