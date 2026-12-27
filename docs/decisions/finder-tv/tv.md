@@ -80,6 +80,13 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Se a TV já passou para outro título quando a imagem aparece aqui, ela continua nele.
   - No site, o player abre na página do título, no episódio certo.
 - **O controle remoto oferece o que a tela de carregamento da TV oferece.** Enquanto a TV procura uma fonte, o controle, no app e no site, mostra os mesmos botões dela, com as mesmas palavras ("Assistir em outro idioma", "Cancelar"), e tocar neles faz o que o OK faz na TV. Eles somem quando o filme começa ou a TV os tira. Uma TV com o app de antes mostra só "Carregando". Do agente, de 2026-12-26 (#3999).
+- **O navegador da TV também entra na Casa, em `/tv`.** De 2026-12-26 (#4024, spec #4020).
+  - Sem login e sem código no endereço, `/tv` mostra o QR e o código. Com login ou com código, continua a ser a página em que se confirma a TV.
+  - A TV fica conectada até alguém a desconectar em Aparelhos, onde o nome diz que é o navegador de uma TV e a marca, quando se sabe.
+  - O navegador que confirma já vira um Controle lembrado dessa TV. Os outros celulares leem o QR de Conectar celular, que fica na tela enquanto ela espera.
+  - No mesmo computador, o site não muda em nada por a página ter sido aberta ali.
+  - Aberta em duas abas, só a mais nova recebe os títulos; a outra diz isso e oferece "Usar aqui".
+  - Enquanto a página não tem player (#4025), ela recusa o título que um celular manda.
 - **O site manda o título para a TV pela página dele.** "Assistir na TV" aparece no site como no app do celular: ao lado de Assistir, na página do filme e na da série, onde manda o episódio que o Assistir toca, e na folha do ⋯ de cada episódio que a Casa pode ver, depois de Vi até aqui. Só aparece com o Finder aberto numa TV que lembra este navegador, e sem TV nada muda na página. As perguntas e as recusas são as do app (#3037), do mesmo módulo, e o controle abre quando a TV aceita. Decisão do Dono de 2026-12-26 (#4023, spec #4020). Do agente:
   - A TV retoma de onde o servidor sabe, como no app. Os prazos da espera e o "Cancelar" são os de Ver na TV (#3768).
   - Uma recusa aparece numa caixa sobre a página, com "Fechar", porque o episódio pode estar longe do topo.

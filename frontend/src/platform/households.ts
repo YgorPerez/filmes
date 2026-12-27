@@ -324,6 +324,7 @@ import {
 import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
+import { isWebTv, serveWebTv, webTvName } from './web-tv'
 import { triedPin } from './pin-tries'
 import { sessionResponse } from './session-response'
 import { sessionTelling, tellsWhole } from './session-tell'
@@ -1832,6 +1833,9 @@ type Pending = {
   pollToken: string
   confirming: boolean
   installation: string | undefined
+  /** The name of a TV paired by its browser's page (#4024), whose grant only
+   * that page collects, in a cookie. */
+  webName: string | undefined
   grant?: { deviceToken: string; id: string }
 }
 
@@ -1864,6 +1868,7 @@ function start(
   client: string,
   device: string | null,
   installation: string | undefined,
+  webName: string | undefined,
 ) {
   prune(exchange)
   const { pending, now } = exchange
@@ -1875,12 +1880,13 @@ function start(
   const phone = device === 'android-phone'
   pending.set(code, {
     phone,
-    target: device === 'android-tv',
+    target: device === 'android-tv' || webName !== undefined,
     client,
     expires: now() + lifetime * 1000,
     pollToken,
     confirming: false,
     installation,
+    webName,
   })
   const url = origin + '/tv?codigo=' + code + (phone ? '&celular=sim' : '')
   return response({
@@ -1893,10 +1899,12 @@ function start(
   })
 }
 
-function poll(exchange: Exchange, token: string) {
+function poll(exchange: Exchange, token: string, web: boolean) {
   prune(exchange)
   for (const [code, entry] of exchange.pending) {
     if (entry.pollToken !== token) continue
+    // The page's grant leaves the server only in its cookie.
+    if ((entry.webName !== undefined) !== web) return forbidden()
     if (!entry.grant) return response({ status: 'pending' }, 202)
     exchange.pending.delete(code)
     return response(entry.grant)
@@ -1909,6 +1917,7 @@ async function confirm(
   { code, household }: { code: string; household: string },
   owner: Owner,
   engine: Engine,
+  browser?: string | null,
 ) {
   prune(exchange)
   const { pending, attempts, now } = exchange
@@ -1927,6 +1936,11 @@ async function confirm(
       { owner: owner.person },
     )
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
+    if (entry.webName)
+      await introduce(engine, paired.output.deviceToken, entry.webName, {
+        browser,
+        person: owner.person,
+      })
     entry.grant = paired.output
     return destination(
       householdTechnicalPath(household) +
@@ -1935,6 +1949,26 @@ async function confirm(
   } finally {
     entry.confirming = false
   }
+}
+
+/** What a TV's page gets with its grant (#4024): its name in Aparelhos, and
+ * the browser that approved it as a remote. The TV is in the Casa without
+ * them, so one that fails only says so in the log. */
+async function introduce(
+  engine: Engine,
+  token: string,
+  name: string,
+  { browser, person }: { browser?: string | null; person: string },
+) {
+  const told = [
+    await engine.run(nameDevice(token, name, true)),
+    ...(browser
+      ? [await engine.run(rememberRemote(token, browser, person))]
+      : []),
+  ]
+  for (const done of told)
+    if (done.exitCode !== 0)
+      console.warn('TV page not introduced:', done.output.error.code)
 }
 
 /** One server process owns the short handshake. Only the Casa grant
@@ -1963,10 +1997,17 @@ export function tvPairing(
       client: string,
       device: string | null = null,
       installation?: string,
-    ) => start(exchange, origin, client, device, installation),
-    poll: (token: string) => poll(exchange, token),
-    confirm: (code: string, household: string, owner: Owner, engine: Engine) =>
-      confirm(exchange, { code, household }, owner, engine),
+      webName?: string,
+    ) => start(exchange, origin, client, device, installation, webName),
+    poll: (token: string, web = false) => poll(exchange, token, web),
+    /** `browser`: what a TV remembers of the browser that confirms. */
+    confirm: (
+      code: string,
+      household: string,
+      owner: Owner,
+      engine: Engine,
+      browser?: string | null,
+    ) => confirm(exchange, { code, household }, owner, engine, browser),
   }
 }
 
@@ -1980,6 +2021,7 @@ export async function tvAction(
   origin: string | undefined,
   engine: Engine,
   exchange: ReturnType<typeof tvPairing>,
+  browser?: string | null,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
@@ -2014,12 +2056,14 @@ export async function tvAction(
     household,
     poster,
     engine,
+    browser,
   )
 }
 
 export async function serveTvAction(request: TvCommand) {
   const { owner, origin } = await identity(request.http)
-  return tvAction(request, owner, origin, appEngine(), pairing)
+  const browser = authFromEnvironment().browserRemote(request.http)
+  return tvAction(request, owner, origin, appEngine(), pairing, browser)
 }
 
 async function deviceGuide(engine: Engine) {
@@ -5080,6 +5124,9 @@ export async function tvRequest(
           clientIpHash(request),
           request.headers.get('x-finder-device'),
           installationOf(request),
+          isWebTv(request)
+            ? webTvName(request.headers.get('user-agent'))
+            : undefined,
         )
       : response({ error: 'unavailable' }, 503)
   if (
@@ -5243,7 +5290,7 @@ async function deviceRequest(
     request.headers.get('authorization') ?? '',
   )?.[1]
   if (!token) return response({ error: 'unauthorized' }, 401)
-  if (action === 'token') return exchange.poll(token)
+  if (action === 'token') return exchange.poll(token, isWebTv(request))
   if (token.startsWith('delivery.v1.'))
     return departedRequest(request, action, engine, exchange.delivery, token)
   if (!deviceBearer(action, token))
@@ -5282,6 +5329,12 @@ async function deviceCommand(
 }
 
 export async function serveTv(request: Request, action: string) {
+  if (isWebTv(request)) {
+    const { APP_ORIGIN: site } = serverEnv()
+    return serveWebTv(request, action, site, (asked) =>
+      tvRequest(asked, action, appLinkEngine(), pairing, site),
+    )
+  }
   if (action === 'administrar')
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') {
