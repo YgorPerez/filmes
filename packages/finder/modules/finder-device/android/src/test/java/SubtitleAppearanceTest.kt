@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /** The port of packages/finder/subtitle-appearance.ts, with the examples of its tests (#2057). */
 @RunWith(RobolectricTestRunner::class)
@@ -46,6 +47,25 @@ class SubtitleAppearanceTest {
         val old = SubtitleAppearance.of(JSONObject("""{"subtitleSize":"large","subtitleStyle":"yellow"}"""))
         assertEquals(SubtitleAppearance(size = "large", color = "yellow"), old)
         assertEquals(SubtitleAppearance(), SubtitleAppearance.of(null))
+    }
+
+    /** The site's looks have any size and colour (#3944): this app reads the nearest it knows, and sends that back. */
+    @Test fun aLookOfTheSitesSlidersReadsAsTheNearestThisAppKnows() {
+        val golden = JSONObject(listOf("../../../subtitle-look-golden.json", "packages/finder/subtitle-look-golden.json")
+            .map(::File).first { it.exists() }.readText())
+        val examples = golden.getJSONArray("before")
+        for (i in 0 until examples.length()) {
+            val example = examples.getJSONObject(i)
+            val profile = JSONObject(golden.getJSONObject("standard").toString())
+            example.getJSONObject("look").let { look -> look.keys().forEach { profile.put(it, look.get(it)) } }
+            profile.put("subtitleSize", example.getString("size")).put("subtitleStyle", example.getString("style"))
+            profile.put("subtitleBackground", 33).put("subtitlePosition", "41%")
+            val read = SubtitleAppearance.of(profile)
+            assertEquals(SubtitleAppearance(example.getString("size"), example.getString("style"), "outline", 33, "sans", "41%"), read)
+            assertEquals(41, read.height)
+            val sent = read.fields()
+            for (field in sent.keys()) assertEquals(field, profile.get(field), sent.get(field))
+        }
     }
 
     @Test fun theSizeScalesAsTheWebsAndTheBoxTakesTheEdgeColourAtItsOpacity() {
