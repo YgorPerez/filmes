@@ -109,6 +109,7 @@
     "./title-page": "./title-page.ts",
     "./full-crew": "./full-crew.ts",
     "./release-dates": "./release-dates.ts",
+    "./release-list": "./release-list.ts",
     "./other-titles": "./other-titles.ts",
     "./other-videos": "./other-videos.ts",
     "./navigation": "./navigation.ts",

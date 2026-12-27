@@ -25,6 +25,7 @@ import type {
 import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
+import { exploreBody } from './release-list.ts'
 import type { ReadTags, TagMenu } from './tag-menu'
 import { clockText } from './live.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
@@ -1119,7 +1120,10 @@ export function finderClient(request: Request) {
       return page
     },
     async explore(person: string, filters: Filters) {
-      const page = (await request('explorar', { person, filters })) as Discovery
+      const page = (await request(
+        'explorar',
+        exploreBody(person, filters),
+      )) as Discovery
       if (!Array.isArray(page.films) || !Array.isArray(page.groups))
         throw new Error('Invalid discovery response')
       return page

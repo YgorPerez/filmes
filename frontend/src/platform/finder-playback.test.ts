@@ -168,6 +168,17 @@ test('a download asked under a provisional id is the same one after the IMDb id 
   }
   // The phone has the one request, by the id its file is kept under.
   expect(await items(await inbox())).toEqual([{ ...sent, status: 'ready' }])
+  // The list says the old id, by which the phone finds that file (#4086).
+  const list = await api('episodios', tv, {
+    person: 'bruno',
+    show: 'tt9408201',
+  })
+  const { episodes } = (await list.json()) as {
+    episodes: { episode: string; former?: string[] }[]
+  }
+  expect(episodes.filter((episode) => episode.former)).toMatchObject([
+    { episode: imdb, former: [provisional] },
+  ])
 })
 
 test('paired downloads reconcile a lost reply and isolate the receiving library', async () => {
