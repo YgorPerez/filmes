@@ -7,8 +7,8 @@
 import type { Page } from '@playwright/test'
 import type { Sample } from '../scripts/shelf-timing'
 
-/** A press, a key, a wheel's turn or a finger's first move, by the time the
- * browser gave its event. */
+/** A press, a key, a wheel's turn, a finger's first move or its lift, by the
+ * time the browser gave its event. */
 export interface Heard {
   type: string
   at: number
@@ -111,7 +111,13 @@ export const addShelfProbe = (page: Page, name: string) =>
       }
       requestAnimationFrame(frame)
       // In the tab's session: a press may open another document.
-      for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove'])
+      for (const type of [
+        'pointerdown',
+        'keydown',
+        'wheel',
+        'touchmove',
+        'touchend',
+      ])
         addEventListener(
           type,
           (event) => {

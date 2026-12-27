@@ -274,10 +274,12 @@ test(
         const until = Date.now() + NEVER_MS
         const came = async () => {
           const all = await seen(page)
-          const at = all.heard.at(-1)?.at
+          const at = all.heard.findLast(({ type }) => type !== 'touchend')?.at
+          const lift = all.heard.findLast(({ type }) => type === 'touchend')?.at
           return {
             ...all,
             at,
+            lifted: lift && at && lift - at,
             answer:
               at === undefined ? null : shelfAnswer(all.samples, at, wanted),
           }
@@ -286,7 +288,7 @@ test(
         while ((await came()).answer?.landed == null && Date.now() < until)
           await sleep(50)
         await rest(page, NEVER_MS)
-        const { samples, cost, heard, at, answer } = await came()
+        const { samples, cost, heard, at, lifted, answer } = await came()
         lines.push({
           project: info.project.name,
           build: process.env.E2E_SHELF_BUILD,
@@ -298,6 +300,7 @@ test(
           load: loadavg()[0],
           at,
           heard: heard.length,
+          lifted,
           gap: Math.max(
             0,
             ...samples.slice(1).map((one, i) => one.at - samples[i]!.at),
@@ -423,10 +426,14 @@ test(
       if (by === 'keyboard') await target.focus()
       const kept = (await now()).x
       await command('open', wanted, () => press(page, cdp, target, by))
-      await page.goBack()
+      await page.goBack({ waitUntil: 'commit' })
+      await page.waitForSelector('nav a[data-tab]')
       await readiness(page)
-      await rest(page)
-      const back = await now()
+      const until = Date.now() + NEVER_MS
+      while ((await now()).x !== kept && Date.now() < until) await sleep(50)
+      const { samples } = await seen(page)
+      const drawn = samples.findIndex(({ whole }) => whole.length > 0)
+      const back = samples.findLastIndex(({ x }) => x !== kept) + 1
       lines.push({
         project: info.project.name,
         build: process.env.E2E_SHELF_BUILD,
@@ -434,8 +441,9 @@ test(
         by,
         name: 'return',
         kept,
-        came: back.x,
-        blank: back.blank.length,
+        came: samples.at(-1)!.x,
+        // From the row's first frame to the one at its place, to stay.
+        after: samples[back] && samples[back].at - samples[drawn]!.at,
       })
       const clock = traced
         ? await page.evaluate(

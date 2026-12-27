@@ -5,6 +5,9 @@ import type { Api } from './embla'
 // its place for Back. Apart from the Carousel, so that the site's first page
 // is no heavier for it.
 
+/** With no scroll for this long, the row rests. */
+const REST_MS = 100
+
 /** Asks for the pictures of the page after the one `row` shows: a lazy one
  * waits to be in sight, and each page came with blank cards. */
 function loadAhead(row: Element) {
@@ -49,6 +52,15 @@ export function followRow(
     if (entries.some((entry) => entry.isIntersecting)) loadAhead(frame)
   })
   sight.observe(frame)
-  gone.addEventListener('abort', () => sight.disconnect())
-  list.addEventListener('scroll', keep, { passive: true, signal: gone })
+  // Once it rests: `keep` reads the place of every card.
+  let rest: ReturnType<typeof setTimeout> | undefined
+  gone.addEventListener('abort', () => {
+    sight.disconnect()
+    clearTimeout(rest)
+  })
+  const moved = () => {
+    clearTimeout(rest)
+    rest = setTimeout(keep, REST_MS)
+  }
+  list.addEventListener('scroll', moved, { passive: true, signal: gone })
 }

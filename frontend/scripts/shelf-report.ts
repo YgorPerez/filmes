@@ -22,6 +22,8 @@ interface Command extends Launch {
   readonly name: string
   readonly first: boolean
   readonly at: number
+  /** When the finger left, from the press. */
+  readonly lifted?: number
   readonly answered: number | null
   readonly landed: number | null
   readonly ready: number | null
@@ -33,6 +35,8 @@ interface Return extends Launch {
   readonly name: 'return'
   readonly kept: number
   readonly came: number
+  /** From the row's first frame to its place. */
+  readonly after?: number
 }
 interface Trace extends Launch {
   readonly name: 'trace'
@@ -100,15 +104,29 @@ table(
 )
 table(
   'To the row at rest where it was asked, and to its pictures',
-  ['landed p50', 'landed p95', 'ready p50', 'ready p95', 'blank', 'wrong'],
+  [
+    'landed p50',
+    'landed p95',
+    'from the lift p50',
+    'ready p50',
+    'ready p95',
+    'blank',
+    'wrong',
+  ],
   plain.filter(({ name }) => ['next', 'back', 'burst'].includes(name)),
   nameOf,
   (group) => {
     const landed = commandTimes(group.map((one) => one.landed ?? null))
+    const lift = commandTimes(
+      group.map(({ landed, lifted }) =>
+        landed && lifted ? landed - lifted : null,
+      ),
+    )
     const ready = commandTimes(group.map((one) => one.ready ?? null))
     return [
       ms(landed.p50),
       ms(landed.p95),
+      ms(lift.p50),
       ms(ready.p50),
       ms(ready.p95),
       `${group.filter(({ blank }) => blank).length}/${group.length}`,
@@ -118,12 +136,14 @@ table(
 )
 table(
   'Back from a title: the row where she left it',
-  ['kept'],
+  ['kept', 'at its place p50', 'max'],
   lines.filter(isReturn),
   () => 'return',
-  (group) => [
-    `${group.filter(({ kept, came }) => Math.abs(kept - came) <= 1).length}/${group.length}`,
-  ],
+  (group) => {
+    const kept = group.filter(({ kept, came }) => Math.abs(kept - came) <= 1)
+    const times = commandTimes(kept.map(({ after }) => after ?? null))
+    return [`${kept.length}/${group.length}`, ms(times.p50), ms(times.max)]
+  },
 )
 
 /** The frames of each traced launch, with its commands before it. */
