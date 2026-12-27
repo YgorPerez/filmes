@@ -39,7 +39,7 @@ export function homePlace() {
     },
     inMenu: () => away,
     /** She reached something on the page that is no card (#3963). */
-    offCards() {
+    offCards: () => {
       aside = true
       steps.tell()
     },
