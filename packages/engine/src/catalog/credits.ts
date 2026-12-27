@@ -460,32 +460,26 @@ interface BasicsScan {
   >
 }
 
+function stageEpisode(scan: BasicsScan, row: readonly string[]) {
+  const [film, , title, original, , year, , runtime] = row
+  scan.episodes.push([
+    film!,
+    title!,
+    optionalInt(year!),
+    optionalInt(runtime!),
+    scan.ratingById.get(film!)?.[0] ?? scan.belowFloor.get(film!) ?? null,
+    original === NULL || original!.startsWith('Episode #') ? null : original!,
+  ])
+}
+
 /** The `filmes` rows of a batch of title.basics; an adult title goes to
  * `adults` instead, each title's genres to `genres` and each episode to
  * `episodes`. */
 function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
-  for (const [
-    film,
-    type,
-    title,
-    original,
-    adult,
-    year,
-    end,
-    runtime,
-    names,
-  ] of rows) {
+  for (const row of rows) {
+    const [film, type, title, original, adult, year, end, runtime, names] = row
     if (type === EPISODE) {
-      scan.episodes.push([
-        film!,
-        title!,
-        optionalInt(year!),
-        optionalInt(runtime!),
-        scan.ratingById.get(film!)?.[0] ?? scan.belowFloor.get(film!) ?? null,
-        original === NULL || original!.startsWith('Episode #')
-          ? null
-          : original!,
-      ])
+      stageEpisode(scan, row)
       continue
     }
     const kind = KIND_OF_TYPE.get(type!)

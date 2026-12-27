@@ -2295,10 +2295,8 @@ export class Tmdb extends Context.Service<
         trailer: (tconst) => Effect.map(videos(tconst), (v) => v.trailer),
         season: (show, season, language = 'pt-BR', expected = 1) =>
           Effect.gen(function* () {
-            const found = foundOf(yield* find(show))
-            const id = idOf(found)
-            if (found?.path !== '/tv' || id === undefined)
-              return new Map<number, EpisodeDetails>()
+            const id = showIdOf(yield* find(show))
+            if (id === undefined) return new Map<number, EpisodeDetails>()
             const key = `temporada-${id}-${season}-${language}`
             const { today } = yield* Run
             // Even an expired answer can stand in while TMDB is down.
