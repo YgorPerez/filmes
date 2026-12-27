@@ -126,8 +126,9 @@ function receiverRequests(
           ],
         })
       case '/api/tv/posicao':
-        if (String(options?.body).includes('"position"'))
-          writes.push(options?.body)
+        if (typeof options?.body !== 'string')
+          throw new Error('Expected a JSON request')
+        if ('position' in JSON.parse(options.body)) writes.push(options.body)
         return Response.json({ position: 60_000, revisions: [1] })
       case '/api/tv/conversao':
         await wait(50)

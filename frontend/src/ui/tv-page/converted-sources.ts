@@ -1,4 +1,4 @@
-import { keepsLanguage } from '@filmes/finder/playback-recovery'
+import { sameFile } from './cast-files'
 import { languageBase } from '@filmes/finder/language-lists'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
@@ -163,42 +163,35 @@ class TitleSources implements Sources {
 
   /** Borrow just the next automatic resolution. Anything that needs a
    * converter or changes the voice keeps its ordinary place in the queue. */
-  async beside(first: Found, cancel: AbortSignal) {
+  async beside(first: Found, cancel: AbortController) {
     const file = await this._files.next(cancel)
-    if (cancel.aborted) return
+    if (cancel.signal.aborted) return
     if (!('error' in file) && this._direct(file, first)) return file
     this._ahead = file
     return
   }
 
   private _direct(file: Found, first: Found) {
-    const {
-      fileId,
-      camera,
-      unplayable,
-      resolution,
-      assumedAudio,
-      ambiguousAudio,
-      audio,
-    } = file.detail
-    if (fileId && fileId === first.detail.fileId) return false
+    const detail = file.detail
     if (
-      camera ||
-      unplayable ||
-      assumedAudio ||
-      resolution !== 1080 ||
+      sameFile(first, detail) ||
+      detail.camera ||
+      detail.unplayable ||
+      detail.assumedAudio ||
+      detail.resolution !== 1080 ||
       this._verdict(file) !== 'plays'
     )
       return false
-    if (!file.audio && (ambiguousAudio || audio?.length)) return false
-    // As on the web, two unlabelled releases stay in automatic order.
-    // A named voice must match the actual track, even on a multi-track conversion.
-    const voice = first.film!.voices.language()
-    return keepsLanguage(
-      file.audio ? [file.audio] : undefined,
-      first.audio || first.detail.audio?.length ? [voice] : undefined,
-      voice,
-    )
+    // Cast opens the first direct track. Match the selected conversion track,
+    // or keep automatic order when neither release names any language.
+    return file.audio
+      ? languageBase(file.audio) === first.film!.voices.language()
+      : !(
+          detail.ambiguousAudio ||
+          detail.audio?.length ||
+          first.audio ||
+          first.detail.audio?.length
+        )
   }
 
   async next() {

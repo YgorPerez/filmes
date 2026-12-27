@@ -45,11 +45,11 @@ export type Asking = (
     | 'conversao'
     | 'desfecho',
   body: object,
-  cancel?: AbortSignal,
+  cancel?: AbortController,
 ) => Promise<Answer>
 
 type Options = {
-  cancel?: AbortSignal
+  cancel?: AbortController
   body?: object
   bearer?: string
   wait?: number
@@ -92,10 +92,8 @@ export function asker(device: string, request: Request = pageFetch) {
       'x-finder-device': device,
     }
     if (bearer) headers['authorization'] = `Bearer ${bearer}`
-    const late = new AbortController()
-    const abort = () => late.abort()
-    cancel?.addEventListener('abort', abort)
-    const timer = setTimeout(abort, wait)
+    const late = cancel ?? new AbortController()
+    const timer = setTimeout(() => late.abort(), wait)
     try {
       const answer = await request('/api/tv/' + action, {
         method: 'POST',
@@ -116,7 +114,6 @@ export function asker(device: string, request: Request = pageFetch) {
       console.warn('TV page:', action, (error as Error).name)
       return null
     } finally {
-      cancel?.removeEventListener('abort', abort)
       clearTimeout(timer)
     }
   }

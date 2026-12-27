@@ -77,8 +77,8 @@ export type NoSource = {
 }
 export type Sources = {
   trouble: Troubles
-  beside?: (first: Found, cancel: AbortSignal) => Promise<Found | undefined>
-  next: (cancel?: AbortSignal) => Promise<Found | NoSource>
+  beside?: (first: Found, cancel: AbortController) => Promise<Found | undefined>
+  next: (cancel?: AbortController) => Promise<Found | NoSource>
   pick: (
     detail: SourceDetail,
     language?: string,
@@ -153,6 +153,32 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   return { error: debrid ?? error ?? httpFailure(answer.status), asks }
 }
 
+function picked(
+  trouble: Troubles,
+  answer: Answer,
+  next: number,
+  fileId?: string,
+) {
+  if (!answer || answer.status !== 200) {
+    trouble(
+      'source',
+      answer ? { status: answer.status } : { reason: 'no_answer' },
+    )
+    return refusalOf(answer).error
+  }
+  const said = answer.body as Resolved
+  if (
+    !said ||
+    !said.url ||
+    said.next !== next ||
+    (fileId && said.fileId !== fileId)
+  ) {
+    trouble('source', { reason: 'source_changed' })
+    return
+  }
+  return said
+}
+
 /** `body`: the title, who watches and what this TV plays. */
 export function fileSources(
   ask: Asking,
@@ -163,7 +189,7 @@ export function fileSources(
   let opened: string[] = []
   let from = 0
   let tried = 0
-  const resolve = (more?: object, cancel?: AbortSignal) =>
+  const resolve = (more?: object, cancel?: AbortController) =>
     ask(
       'resolver',
       {
@@ -194,29 +220,14 @@ export function fileSources(
         expectedFile: fileId,
         failedFiles: [],
       })
-      if (!answer || answer.status !== 200) {
-        trouble(
-          'source',
-          answer ? { status: answer.status } : { reason: 'no_answer' },
-        )
-        return refusalOf(answer).error
-      }
-      const said = answer.body as Resolved
-      if (
-        !said ||
-        !said.url ||
-        said.next !== next ||
-        (fileId && said.fileId !== fileId)
-      ) {
-        trouble('source', { reason: 'source_changed' })
-        return
-      }
+      const said = picked(trouble, answer, next, fileId)
+      if (typeof said !== 'object') return said
       return fileOf(said, audio, only)
     },
     async next(cancel) {
       if (tried >= MOST) return end()
       const answer = await resolve(undefined, cancel)
-      if (cancel?.aborted) return { error: 'cancelled', tried }
+      if (cancel?.signal.aborted) return { error: 'cancelled', tried }
       if (answer?.status !== 200) return { ...refusalOf(answer), tried }
       const said = answer.body as Resolved
       opened = opened.concat(said.fileId || [])

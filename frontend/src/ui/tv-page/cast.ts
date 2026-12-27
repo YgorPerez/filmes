@@ -11,7 +11,7 @@ import { wait } from './wait'
 
 // Finder's receiver on a Chromecast (#4029): the page of a TV with the Cast
 // channel in place of the socket, no remote of its own, and the grant of each
-// title in place of a pairing. `main.ts` loads it only on the receiver's page.
+// title in place of a pairing. `main.ts` starts it only on the receiver's page.
 // Google's script comes in the page (`platform/tv-page.ts`).
 
 /** What this uses of `cast.framework.CastReceiverContext`. */

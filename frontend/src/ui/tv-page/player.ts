@@ -21,7 +21,12 @@ export type Film = {
 export type Player = {
   /** Shows the first picture from `at`, or says why it cannot, as a
    * `media_` reason. With a `film`, it plays that and no address. */
-  open: (url: string, at: number, film?: Film) => Promise<string | undefined>
+  open: (
+    url: string,
+    at: number,
+    film?: Film,
+    limit?: number,
+  ) => Promise<string | undefined>
   /** False when the browser wants a key of the TV before any sound. */
   play: () => Promise<boolean | 'media_error'>
   pause: () => void
@@ -118,7 +123,7 @@ export class VideoPlayer implements Player {
     this._film = undefined
   }
 
-  open(url: string, at: number, film?: Film, patience = OPENS_MS) {
+  open(url: string, at: number, film?: Film, limit = OPENS_MS) {
     this._quiet()
     this._moves()
     this._opening?.('media_error')
@@ -128,7 +133,7 @@ export class VideoPlayer implements Player {
       const place = () => {
         if (at > 0) video.currentTime = at / 1000
       }
-      const late = setTimeout(() => this._opening?.('media_stalled'), patience)
+      const late = setTimeout(() => this._opening?.('media_stalled'), limit)
       this._opening = (reason) => {
         this._opening = undefined
         clearTimeout(late)
@@ -137,7 +142,10 @@ export class VideoPlayer implements Player {
       }
       video.addEventListener('loadedmetadata', place)
       this._film = film
-      if (film) return film.start(video, at, () => this._fails('media_stalled'))
+      if (film)
+        return film.start(video, at, () => {
+          if (film === this._film) this._fails('media_stalled')
+        })
       video.src = url
       video.load()
     })

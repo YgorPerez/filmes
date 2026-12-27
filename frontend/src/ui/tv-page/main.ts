@@ -1,6 +1,6 @@
 import { receiver } from '@filmes/finder/receiver'
 import { capabilities } from './capabilities'
-import type { CastReceiver } from './cast'
+import { castTv, type CastReceiver } from './cast'
 import { followKeys } from './keys'
 import { liveLink } from './live-link'
 import { pairing } from './pairing'
@@ -85,13 +85,12 @@ async function live(casa: Casa, { show, keys, line, player }: Page) {
 }
 
 /** The receiver of a Chromecast (#4029), on the same page. */
-async function casts(
+function casts(
   { video, line, player }: ReturnType<typeof picture>,
   show: Screens,
 ) {
   // By this Google's script knows it, and it has to be there before it starts.
   video.className = 'castMediaElement'
-  const { castTv } = await import('./cast')
   const { cast } = window as unknown as {
     cast: {
       framework: { CastReceiverContext: { getInstance: () => CastReceiver } }
