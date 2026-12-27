@@ -106,22 +106,27 @@ type Device = {
   }
 }
 
+const repackagedMatroska = (type: string, { motor, capabilities }: Device) =>
+  /^video\/(?:x-)?matroska\b/.test(type) &&
+  capabilities?.repackage?.includes('mkv') === true &&
+  (capabilities?.proxy === true || motor === true)
+
 /** Whether the device plays what the link turned out to be, where its name
  * did not say. */
 function deviceTakes(
   { filename }: Stream,
   { url, type }: { url: URL; type: string },
-  { browser, motor, capabilities }: Device,
+  device: Device,
 ) {
+  const { browser, motor, capabilities } = device
   // The app knows a list of pieces by the end of its address.
   if (/mpegurl/.test(type) || isHls(url))
     return capabilities?.linkHeaders === true && !browser && isHls(url)
   if (!browser && !motor) return true
-  if (filename !== undefined || /^video\/(?:mp4|webm)\b/.test(type)) return true
   return (
-    /^video\/(?:x-)?matroska\b/.test(type) &&
-    capabilities?.repackage?.includes('mkv') === true &&
-    (capabilities?.proxy === true || motor === true)
+    filename !== undefined ||
+    /^video\/(?:mp4|webm)\b/.test(type) ||
+    repackagedMatroska(type, device)
   )
 }
 
