@@ -4,6 +4,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { downloadReceiver, type Download } from '@filmes/finder/client'
 import {
+  audioProfile,
+  audioProfileSet,
+  DEFAULT_AUDIO_PROFILE,
   childBirthYearSet,
   orderHouseholdDebrid,
   pairTv,
@@ -372,6 +375,41 @@ test('Finder playback: only the signed-in member can report their own viewing an
   expect(await watched.json()).toEqual({ film, watched: '2026-11-20' })
   expect((await post('assistida', report)).ok).toBe(true)
   expect(await read()).toEqual(saved)
+})
+
+test('an anime voice chosen in a browser reaches a paired TV and back', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post } = personalPlayback(fixture, { household: tvCasa })
+  const person = 'bruno'
+  const choice = { person, film: 'tt9050703', language: 'ja' }
+  await fixture.ok(
+    audioProfileSet({
+      person,
+      profile: { ...DEFAULT_AUDIO_PROFILE, animeAudio: 'dubbed' },
+    }),
+  )
+  expect((await post('audio-anime', choice)).ok).toBe(true)
+  const tv = (await (await api('perfis', deviceToken)).json()) as {
+    profiles: { person: string; playbackProfile: object }[]
+  }
+  expect(
+    tv.profiles.find((p) => p.person === person)?.playbackProfile,
+  ).toMatchObject({ animeVoices: { tt9050703: 'ja' } })
+  expect(
+    (await api('audio-anime', deviceToken, { ...choice, language: 'pt-BR' }))
+      .ok,
+  ).toBe(true)
+  expect((await fixture.ok(audioProfile({ person }))).profile).toMatchObject({
+    animeVoices: { tt9050703: 'pt-BR' },
+    animeAudio: 'dubbed',
+  })
+  expect((await post('audio-anime', { ...choice, person: 'ana' })).ok).toBe(
+    false,
+  )
+  expect(
+    (await post('audio-anime', { ...choice, language: 'invalid' })).ok,
+  ).toBe(false)
 })
 
 test('Finder playback: the Aparência da legenda she picks in the player is saved on her account and reaches the TV (#2045)', async () => {
@@ -3308,4 +3346,34 @@ test('refreshing a cached browser listing asks the addons again without opening 
     asked - 1,
   )
   expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
+})
+
+test('a spoiler preference also covers casting, player labels and the next episode', async () => {
+  const f = useFixture()
+  const { api, deviceToken } = await pairedDevice(f)
+  const first = { film: 'tt9050703', season: 1, episode: 1 }
+  sources({ ...direct, ...first }, { ...direct, ...first, season: 2 })
+  const target = { household: tvCasa, attendees: ['bruno', 'iara'] }
+  await f.ok(
+    audioProfileSet({
+      person: 'iara',
+      profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers: true },
+    }),
+  )
+  const resolved = await api('resolver', deviceToken, {
+    ...first,
+    ...target,
+    episodeId: 'tt9050731',
+    successor: true,
+  })
+  const hidden = { code: 'T2E1', title: '', hidden: true }
+  expect(await resolved.json()).toMatchObject({
+    nextEpisode: hidden,
+    allEpisodes: [{ label: 'T1E1' }, { label: 'T1E2' }, { label: 'T2E1' }],
+  })
+  const cast = await api('transmitir', deviceToken, target)
+  expect(await cast.json()).toMatchObject([
+    { item: { title: '' } },
+    { item: hidden },
+  ])
 })

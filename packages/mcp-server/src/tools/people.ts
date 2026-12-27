@@ -48,6 +48,9 @@ import {
   personVeto,
   personView,
   progress,
+  setShowState,
+  SHOW_STATES,
+  showStates,
   favoritesSet,
   programRemove,
   programRestore,
@@ -469,6 +472,8 @@ const PersonACTIONS = [
   'mark_episodes',
   'unmark_episode',
   'progress',
+  'show_states',
+  'set_show_state',
   'program_save',
   'program_remove',
   'program_restore',
@@ -500,6 +505,8 @@ const NEEDS: Readonly<
   mark_episodes: ['person', 'show'],
   unmark_episode: ['person', 'episode'],
   progress: ['person'],
+  show_states: ['person'],
+  set_show_state: ['person', 'show', 'showState'],
   program_save: ['program'],
   program_remove: ['program'],
   program_restore: [],
@@ -561,7 +568,7 @@ const input = z.object({
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
         'settings (ver Como o app escolhe), set_settings (gravar Como o app escolhe), audio_profile (ver áudio e legendas do Finder TV), set_audio_profile (gravar áudio e legendas do Finder TV), title_names (ver os Nomes de título), set_title_names (gravar os Nomes de título), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
-        'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), ' +
+        'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), show_states (séries pausadas e as que ela largou), set_show_state (pausar, largar ou desfazer), ' +
         'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono ou esconder um fixo), ' +
         'program_restore (restaurar os Programas fixos), ' +
         'watchlist_add (pôr na lista do Finder), watchlist_remove (tirar da lista do Finder) ou favorites (Favoritos)',
@@ -747,7 +754,15 @@ const input = z.object({
     ),
   show: imdbId
     .optional()
-    .describe('mark_episodes: a Série de TV (tt...), como search_catalog a dá'),
+    .describe(
+      'mark_episodes, set_show_state: a Série de TV (tt...), como search_catalog a dá',
+    ),
+  showState: z
+    .enum([...SHOW_STATES, 'none'])
+    .optional()
+    .describe(
+      'set_show_state: paused (Pausado: sai de Continuar assistindo, para voltar um dia), left (Larguei: sai também das recomendações) ou none (tira o estado). Ver outro episódio depois tira sozinho',
+    ),
   episode: imdbId
     .optional()
     .describe('unmark_episode: o episódio (tt...) a desmarcar'),
@@ -970,6 +985,15 @@ const run = (i: PersonInput) =>
         return yield* unmarkEpisode({ author, person, episode: i.episode! })
       case 'progress':
         return yield* progress({ person })
+      case 'show_states':
+        return yield* showStates({ person })
+      case 'set_show_state':
+        return yield* setShowState({
+          author,
+          person,
+          show: i.show!,
+          state: i.showState === 'none' ? null : i.showState!,
+        })
       case 'watchlist_add':
         return yield* watchlistAdd({
           author,
@@ -1012,7 +1036,8 @@ export const personTool = defineTool({
     'de hoje; o que veio de import ou do Feedback não se edita. ' +
     'mark_episodes: marca episódios de uma Série de TV (show) que a Pessoa viu, todos até upTo ou só episodes; um episódio ' +
     'visto faz a série contar como Já visto dela. progress: as séries em andamento dela, com o último episódio visto e o ' +
-    'próximo (a série que acabou sai); unmark_episode tira um episódio marcado por engano. ' +
+    'próximo (a série que acabou, a pausada e a que ela largou saem); show_states lista essas duas, com o dia em que ela disse; ' +
+    'set_show_state grava ou tira o estado de uma série (show, showState), e `previous` diz o que havia; unmark_episode tira um episódio marcado por engano. ' +
     'program_save: salva um Programa do Dono logado (program: nome, Climas e Restrições com as chaves do recommend), que só ele vê e que o recommend aceita em `program`; ' +
     'com o nome de um Programa fixo, é a versão dele, que toma o lugar do fixo só para ele. ' +
     'program_remove: tira um Programa dele pelo nome; o nome de um fixo (mudado por ele ou não) o esconde só para ele. ' +

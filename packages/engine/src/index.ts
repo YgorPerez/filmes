@@ -903,6 +903,21 @@ export {
   makeEngine,
 } from './runtime/Engine.ts'
 export {
+  ACCESS_REVOKED,
+  LiveServices,
+  type LiveService,
+  type NumberBase,
+  type ServiceAccess,
+  type ServiceChange,
+  type ServiceConnection,
+  type ServiceRead,
+  type ServiceState,
+  type ServiceTitle,
+  type ServiceWritten,
+  type SyncRecord,
+} from './sources/connected-service.ts'
+export type { ServiceId } from './sources/service-ids.ts'
+export {
   TRAKT_REVOKED,
   type TraktConnection,
   DDD_ATTRIBUTION,
@@ -1498,6 +1513,13 @@ export {
   type AnimeSite,
 } from './catalog/anime-map.ts'
 export {
+  animeFacts,
+  animeFactIndex,
+  updateAnimeFacts,
+  type AnimeFact,
+  type AnimeFacts,
+} from './catalog/anime-facts.ts'
+export {
   outsideEntriesOf,
   outsideOfEpisode,
   resolveOutsideEntries,
@@ -1518,6 +1540,7 @@ export {
   unmarkEpisode,
   unmarkEpisodes,
   type EpisodeJson,
+  type EpisodeViewer,
   type FinishedShow,
   type MarkEpisodesInput,
   type MarkEpisodesResult,
@@ -1529,6 +1552,20 @@ export {
   type UnmarkEpisodesInput,
   type UnmarkEpisodesResult,
 } from './episodes/actions.ts'
+export { SHOW_STATES, type ShowState } from './episodes/show-states.ts'
+export {
+  setShowState,
+  showStates,
+  type SetShowStateInput,
+  type SetShowStateResult,
+  type ShowStatesResult,
+  type StatedShow,
+} from './episodes/show-state-actions.ts'
+export {
+  profileShowStates,
+  type ProfileShowStates,
+  type ProfileStatedShow,
+} from './social/profile-show-states.ts'
 export {
   canSee,
   isPublic,

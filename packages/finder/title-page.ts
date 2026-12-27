@@ -6,6 +6,7 @@
 // which the app fills from the page's `header`, and plays the title its own
 // way.
 
+import type { ShowState } from './show-state.ts'
 import { ALL_TAGS_PARAM } from './filter-fields.ts'
 import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
@@ -194,6 +195,9 @@ export type TitleYou = {
   /** Her facts on the title, in words: "Você já viu · 20 nov". */
   readonly facts?: readonly string[]
   readonly actions: readonly TitleAction[]
+  /** Only on a série (#4190): the one she said, or null. Its buttons are
+   * `showStateChoices`. */
+  readonly showState?: ShowState | null
 }
 
 /** What the app's header shows of a title, for a page opened with no card or

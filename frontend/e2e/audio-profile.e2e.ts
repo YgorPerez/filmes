@@ -109,6 +109,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await snap(page, info, 'audio-profile')
 
   const profile: PlaybackProfile = {
+    animeAudio: 'dubbed',
     preferredAudioLanguage: 'ja',
     fallbackAudioLanguage: 'pt-BR',
     subtitleLanguage: 'es',
@@ -142,6 +143,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     await expect(second.getByLabel('Idioma de áudio preferido')).toHaveValue(
       'ja',
     )
+    await expect(second.getByLabel('Áudio de animes')).toHaveValue('dubbed')
     await expect(second.getByText('1. Espanhol')).toBeVisible()
     await expect(browserQuality(second)).toHaveValue('2160')
     await expect(second.getByLabel('Novo PIN')).toHaveCount(0)
@@ -186,6 +188,7 @@ async function chooseLanguages(page: Page) {
   await page
     .getByRole('combobox', { name: 'Idioma de áudio alternativo' })
     .selectOption('pt-BR')
+  await page.getByLabel('Áudio de animes').selectOption('dubbed')
   await setLanguages(page)
   await page
     .getByRole('checkbox', {

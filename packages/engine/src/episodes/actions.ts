@@ -3,20 +3,21 @@ import { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import { unknownToTrakt } from '../sessions/history.ts'
 import {
+  ACCESS_REVOKED,
+  type ServiceChange,
+} from '../sources/connected-service.ts'
+import { traktService } from '../sources/trakt-service.ts'
+import {
   guardTraktSend,
-  TRAKT_REVOKED,
   TraktAccess,
   traktRevokedWarning,
-  traktTimestamp,
-  writeTrakt,
   type Transport,
 } from '../sources/Source.ts'
 import {
   type WatchedEpisode,
   episodeLines,
-  syncEpisodes,
   readHistory,
-  writeHistory,
+  saveHistory,
 } from './facts.ts'
 import { pyReprStr } from '../compat/text.ts'
 import {
@@ -29,8 +30,13 @@ import {
   type PersonWriteError,
   type WrittenBy,
 } from '../people/actions.ts'
+import { readShowStates } from './show-states.ts'
 import { onlineRating, finderSource } from '../people/Person.ts'
-import { resolvePerson, savePerson } from '../people/people.ts'
+import {
+  readPersonBySlug,
+  resolvePerson,
+  savePerson,
+} from '../people/people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -64,20 +70,33 @@ export interface EpisodesDue {
 
 // An episode marked "sem data" was not watched on the day it was marked: Trakt places it on the episode's release
 // instead.
-const watchedAt = (e: WatchedEpisode) =>
-  e.undated ? 'released' : traktTimestamp(e.date)
+const dayOf = (e: WatchedEpisode) => (e.undated ? null : e.date)
 
-const historyItem = (e: WatchedEpisode) => ({
+const titleOf = (e: WatchedEpisode) => ({
+  kind: 'episode' as const,
   ids: { imdb: e.episode },
-  watched_at: watchedAt(e),
 })
 
-// Her episode rating is already on Trakt's scale of 1 to 10. Undated, Trakt dates it on arrival.
-const ratingItem = (e: WatchedEpisode) => ({
-  ids: { imdb: e.episode },
-  rating: e.rating,
-  ...(!e.undated && { rated_at: traktTimestamp(e.date) }),
-})
+/** The due episodes as a connected service takes them (#4193). */
+const changesOf = ({ history, ratings }: EpisodesDue): ServiceChange[] => [
+  ...history.map((e) => ({
+    change: 'watched' as const,
+    title: titleOf(e),
+    at: dayOf(e),
+  })),
+  ...ratings.flatMap((e) =>
+    e.rating === null
+      ? []
+      : [
+          {
+            change: 'rated' as const,
+            title: titleOf(e),
+            rating: e.rating,
+            at: dayOf(e),
+          },
+        ],
+  ),
+]
 
 const label = (e: WatchedEpisode) => `${e.showLabel} ${e.episodeLabel}`
 
@@ -91,26 +110,19 @@ export const sendEpisodesToTrakt = (
     if (!connection) return [] as ReadonlyArray<string>
     return yield* guardTraktSend(FAILED, (warnings) =>
       Effect.gen(function* () {
-        const missing = new Set<string>()
-        const post = (kind: 'history' | 'ratings', items: unknown[]) =>
-          writeTrakt(kind, { episodes: items }, connection, person.slug)
-        if (due.history.length > 0) {
-          const out = yield* post('history', due.history.map(historyItem))
-          if (out === null) return warnings
-          if (out === TRAKT_REVOKED) {
-            warnings.push(traktRevokedWarning(person.name))
-            return warnings
-          }
-          for (const episode of out) missing.add(episode)
-        }
-        const rated = due.ratings.filter((e) => !missing.has(e.episode))
-        if (rated.length > 0) {
-          const out = yield* post('ratings', rated.map(ratingItem))
-          if (out === TRAKT_REVOKED)
-            warnings.push(traktRevokedWarning(person.name))
-          else if (out !== null) for (const episode of out) missing.add(episode)
+        const out = yield* traktService(connection).write(
+          person.slug,
+          changesOf(due),
+        )
+        if (out === null) return warnings
+        if (out === ACCESS_REVOKED) {
+          warnings.push(traktRevokedWarning(person.name))
+          return warnings
         }
         const all = [...due.history, ...due.ratings]
+        const missing = new Set(
+          out.leftOut.map(({ title }) => title.ids.imdb ?? ''),
+        )
         for (const episode of missing) {
           const e = all.find((x) => x.episode === episode)
           warnings.push(unknownToTrakt(e === undefined ? episode : label(e)))
@@ -124,6 +136,7 @@ export const sendEpisodesToTrakt = (
 
 /** An Episódio of the Catalog. */
 export interface EpisodeJson {
+  readonly hidden?: true
   readonly episode: string
   readonly season: number | null
   readonly number: number | null
@@ -199,6 +212,7 @@ const releaseWatched = (marks: readonly Row[]) => {
 const progressIn = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
+  hideSpoilers?: boolean,
   within?: string,
 ) {
   const { episodeIds, shown, shownEpisode } = db.releases()
@@ -245,22 +259,36 @@ const progressIn = Effect.fnUntraced(function* (
     const named = titles.get(show)
     if (named === undefined) continue
     const base = { show, ...named, last, watched: count, date }
-    if (next) shows.push({ ...base, next })
+    if (next) shows.push({ ...base, next: hideSpoilers ? covered(next) : next })
     else finished.push(base)
   }
   return { shows, finished }
 })
 
-/** Her shows in progress, each with the next episode. */
+/** Her shows in progress, each with the next episode. One she paused or left is not (#4190). */
 export const progress = (input: {
   readonly person: string
 }): Effect.Effect<ProgressResult, EngineError | SqliteError, PersonServices> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
-    const read = yield* (yield* Sqlite).read((db) =>
-      progressIn(db, person.slug),
+    const stopped = yield* readShowStates(person.slug)
+    return yield* (yield* Sqlite).read((db) =>
+      Effect.gen(function* () {
+        const { same } = db.releases()
+        const { shows, finished } = yield* progressIn(
+          db,
+          person.slug,
+          person.audioProfile?.hideSpoilers,
+        )
+        return {
+          person: person.slug,
+          shows: shows.filter(
+            ({ show }) => !stopped.some((mark) => same(mark.show, show)),
+          ),
+          finished,
+        }
+      }),
     )
-    return { person: person.slug, ...read }
   })
 
 const editableEpisode = (source: string) =>
@@ -342,17 +370,72 @@ export interface ShowEpisodesResult extends SecondTitle {
   readonly episodes: readonly EpisodeJson[]
 }
 
+const covered = <T extends EpisodeJson>(item: T): T => ({
+  ...item,
+  title: '',
+  hidden: true,
+})
+
+export type EpisodeViewer = (
+  | { readonly person: string }
+  | { readonly attendees: readonly string[] }
+) & {
+  readonly reveal?: string
+}
+
+/** An explicit reveal lasts one read. A shared screen respects every viewer who opted in. */
+export const episodeVisibility = Effect.fnUntraced(function* (
+  db: Connection,
+  shows: readonly string[],
+  viewer?: EpisodeViewer,
+) {
+  const people = !viewer
+    ? []
+    : 'person' in viewer
+      ? [viewer.person]
+      : viewer.attendees
+  const histories: Set<string>[] = []
+  for (const slug of new Set(people)) {
+    const person = yield* readPersonBySlug(slug)
+    if (!person.audioProfile?.hideSpoilers) continue
+    const marks = yield* db.all(
+      `SELECT episodio_id FROM episodios_vistos WHERE pessoa = ?
+       AND serie_id IN (SELECT shown_title(value) FROM json_each(?))`,
+      person.slug,
+      JSON.stringify(shows),
+    )
+    histories.push(
+      new Set(
+        marks.flatMap((row) =>
+          db.releases().episodeIds(text(row, 'episodio_id')),
+        ),
+      ),
+    )
+  }
+  return <T extends EpisodeJson>(item: T): T =>
+    item.episode === viewer?.reveal ||
+    histories.every((seen) => seen.has(item.episode))
+      ? item
+      : covered(item)
+})
+
 /** The episodes of a Série de TV, the ones a Pessoa marks one after the
  * other. */
 export const showEpisodes = (input: {
   readonly show: string
-}): Effect.Effect<ShowEpisodesResult, EngineError | SqliteError, Sqlite> =>
+  readonly viewer?: EpisodeViewer
+}): Effect.Effect<
+  ShowEpisodesResult,
+  EngineError | SqliteError,
+  Sqlite | DataStore
+> =>
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.read((db) =>
       Effect.gen(function* () {
         const named = yield* showTitle(db, input.show)
         const episodes = yield* orderedEpisodes(db, input.show)
-        return { show: input.show, ...named, episodes }
+        const visible = yield* episodeVisibility(db, [input.show], input.viewer)
+        return { show: input.show, ...named, episodes: episodes.map(visible) }
       }),
     ),
   )
@@ -387,7 +470,10 @@ export interface MarkEpisodesResult {
   readonly progress: ShowProgress | null
 }
 
-const showTitle = Effect.fnUntraced(function* (db: Connection, show: string) {
+export const showTitle = Effect.fnUntraced(function* (
+  db: Connection,
+  show: string,
+) {
   const row = yield* db.get(
     `SELECT ${titlesSql('filmes')} FROM filmes WHERE id = ? AND kind = 'show'`,
     show,
@@ -571,10 +657,14 @@ const writeMarking = (input: MarkEpisodesInput) =>
         yield* savePerson(yield* onlineRating(person, rated.episode))
       if (!prior) {
         if (receipt) yield* receipt.record(marked)
-        yield* writeHistory(person.slug, lines)
-        yield* syncEpisodes(db, person.slug)
+        yield* saveHistory(db, person.slug, lines)
       }
-      const { shows } = yield* progressIn(db, person.slug, show)
+      const { shows } = yield* progressIn(
+        db,
+        person.slug,
+        person.audioProfile?.hideSpoilers,
+        show,
+      )
       const progress = shows.find((s) => s.show === show) ?? null
       const result = { person: person.slug, show, marked, already, progress }
       return { result, person, due: { history, ratings } }
@@ -687,11 +777,11 @@ const unmarkIn = (
       ]
       if (removed.length > 0) {
         if (revokeAdditions(book.entries, gone)) yield* book.save()
-        yield* writeHistory(
+        yield* saveHistory(
+          db,
           person.slug,
           history.filter((h) => !gone.has(h.episode)),
         )
-        yield* syncEpisodes(db, person.slug)
       }
       return { person: person.slug, removed }
     }),

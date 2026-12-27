@@ -244,7 +244,8 @@ test('the names of a title are chosen for the profile in use, and its page says 
     const page = await titlePage(engine, 'tt9000601', person, {
       log: () => {},
     })
-    return { title: page?.title, secondTitle: page?.header?.secondTitle }
+    if (page === null || page === 'unknown') throw new Error('no page')
+    return { title: page.title, secondTitle: page.header?.secondTitle }
   }
   const choose = (main: string, second: string) =>
     scope.withRequestScope(() =>
@@ -501,7 +502,7 @@ test("a child's profile shows and opens nothing over her limit", async () => {
     const page = await read(null, (owner) =>
       appNamePage('tmdb-person-502', owner),
     )
-    if (page === 'unknown') throw new Error('no page')
+    if (page === null || page === 'unknown') throw new Error('no page')
     return page.page!.roles.flatMap(({ films }) => films.map(({ id }) => id))
   }
   const northlight = { kind: 'studio', id: 'tmdb-company-601' } as const

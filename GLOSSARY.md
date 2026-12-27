@@ -24,7 +24,7 @@ _Evitar_: Meu perfil, o nome dela até o #3671
 A página de Ajustes onde a Pessoa ajusta seu Perfil de reprodução. Com a opção de pular automaticamente [`autoSkip`] ligada, o player pula o resumo e a abertura pelos Marcadores do episódio.
 
 **Perfil de reprodução** [playback profile, `PlaybackProfile`]:
-As preferências de uma Pessoa no Finder para o áudio original ou um idioma preferido e outro alternativo, as legendas (idioma principal e alternativas em ordem [`subtitleFallbacks`], regra de exibição e Aparência da legenda), a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+As preferências de uma Pessoa no Finder para o áudio original ou um idioma preferido e outro alternativo, o áudio de animes [`animeAudio`] (dublado ou legendado) e as exceções por série [`animeVoices`], as legendas (idioma principal e alternativas em ordem [`subtitleFallbacks`], regra de exibição e Aparência da legenda), a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
 
 **Continuar no app** [handoff, `HandoffPlace`]:
 O lugar de um filme ou Episódio que o navegador deixa para o player do Finder no Android: o áudio escolhido, a posição, a pausa e a legenda, desligada inclusive. O servidor o guarda por 30 minutos, preso à Casa e ao perfil, e o app o toma uma vez só, depois de conferir de novo o acesso. O link que abre o app leva só o código dele, nunca o link do vídeo nem uma credencial (#2571).
@@ -113,7 +113,7 @@ O texto que a Pessoa escreve sobre o filme numa vez do Diário (o Já vi ou a No
 _Evitar_: review (é o Tipo de Evidência de terceiros), crítica, comentário
 
 **Spoiler** [spoiler, `spoiler`]:
-A marca de que uma Resenha ou um Comentário público de Episódio conta o que acontece. O texto fica escondido até quem lê pedir para abrir.
+A marca de que uma Resenha ou um Comentário público de Episódio conta o que acontece. O texto fica escondido até quem lê pedir para abrir. No Perfil de reprodução, ocultar spoilers [`hideSpoilers`] esconde a imagem, o nome e a sinopse de cada Episódio ainda não visto, até a Pessoa pedir para revelar aquele Episódio.
 
 **Lista** [film list, `FilmList`]:
 Uma coleção de filmes que a Pessoa monta e nomeia, numerada ou não, com uma nota de texto por filme, pública ou só dela. Copiar a Lista de outra Pessoa cria uma cópia privada que lembra de onde veio. Não é Evidência.
@@ -341,8 +341,8 @@ _Evitar_: Posição de reprodução, que é o ponto salvo na Casa
 **Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:
 Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
 
-**Para ver** [to watch, `toWatch`; situação [situation: começado `started`, minha lista `list`]]:
-O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que Continuar assistindo mostra, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
+**Para ver** [to watch, `toWatch`; situação [situation: começado `started`, minha lista `list`, pausada `paused`, larguei `left`]]:
+O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que Continuar assistindo mostra, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. As pausadas e as que ela largou têm cada uma a sua situação, e só aparecem ali (#4190). O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
 _Evitar_: biblioteca (o nome de antes, #3539), pendentes, salvos
 
 **Download** [download, `Download`]:
@@ -629,12 +629,15 @@ Um filme ou uma Série de TV do Catálogo. O código antigo diz filme (a tabela 
 _Evitar_: obra, item
 
 **Série de TV** [show, `kind = 'show'`]:
-Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um filme. Não é a série de filmes da Série na ordem (`series`, do Wikidata). Telefilme, especial e curta de TV ficam fora (#507).
+Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um filme. Não é a série de filmes da Série na ordem (`series`, do Wikidata). Telefilme, especial, curta de TV e vídeo (`tvMovie`, `tvSpecial`, `tvShort`, `video`) só entram quando são Anime, e aí são filmes, como um OVA (#4185).
 _Evitar_: seriado (no código), programa
 
 **Anime** [anime, `FilterKind` `anime`, `titleWord`]:
 Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês, chinês ou coreano, ou do Japão, da China, de Taiwan, de Hong Kong ou da Coreia do Sul (o País do filme): o donghua e o aeni também são Anime (#4186). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190). O Diário, as Listas e a página do nome se cortam pelos três tipos com `KindSides`: os incluídos somados, menos os excluídos (#3189).
 _Evitar_: animação japonesa (no código)
+
+**Ficha do anime** [anime facts, `AnimeFacts`]:
+Os Fatos que dizem de qual obra veio o Anime [source work, `sourceWorks`], para qual público [demographic, `demographics`], de qual estúdio [studio, `studios`] e quem dá voz a cada personagem [voice, `voices`] (#4214).
 
 **Episódio** [episode, `Episode`]:
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
@@ -645,6 +648,10 @@ _Evitar_: página, bloco; Faixa sozinha (é a do arquivo de vídeo)
 
 **Episódio visto** [watched episode, `WatchedEpisode`; tabela `episodios_vistos`]:
 Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
+
+**Pausado** [paused, `paused`] e **Larguei** [left, `left`; os dois são o estado da série [show state, `ShowState`]; desde quando, a marca dele [`ShowStateMark`]]:
+O que uma Pessoa diz de uma Série de TV que parou de ver: Pausado, para voltar um dia, ou Larguei, porque não quer mais. Uma série tem um só. Os dois a tiram de Continuar assistindo, sem apagar onde ela parou nem os Episódios vistos. A que ela largou também não lhe é recomendada, nem num grupo com ela; a pausada pode ser. Ver outro Episódio depois disso acaba com qualquer um deles. Para ver e o Perfil listam as duas (#4190).
+_Evitar_: abandonado, dropado, `dropped` (é a Saída), Remover de Continuar assistindo, que esquece onde ela parou
 
 **Progresso** [progress, `ShowProgress`]:
 Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).
@@ -662,7 +669,7 @@ Os títulos de um filme ou de uma Série de TV nos outros países, do `title.aka
 Os vídeos oficiais de um filme ou de uma Série de TV no TMDB, além do trailer da página: outros trailers, teasers, cenas, bastidores. Cada um tem o nome, o tipo e o idioma, português ou inglês (#3838).
 
 **Filme acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
-Um Lançamento com ID do IMDb que entrou no Catálogo quando a lista foi lida, abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Fica para sempre na lista dos Filmes acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um filme como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`.
+Um Lançamento com ID do IMDb que entrou no Catálogo quando a lista foi lida, ou um filme ou uma Série de TV que um import trouxe (#4185), abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Fica para sempre na lista dos Filmes acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um filme como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`.
 
 **Prateleira** [shelf, `Shelf`, `shelves`]:
 Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomendação com ela sozinha como Presente e sem o que ela já viu. "Para você" é a ordem da Regra; há uma por Clima (os 3 mais pedidos nas últimas Sessões dela), "Da sua lista" (a Watchlist dela) e "Aposta" (as 5 melhores Apostas). Os Vetos dela valem, Restrição de Sessão nenhuma. Calculada uma vez por dia e guardada em memória; nada é gravado.
@@ -992,7 +999,17 @@ _Evitar_: origem
 Um export de uma Pessoa (o ZIP do Letterboxd ou do Trakt, o CSV de avaliações ou da Watchlist do IMDb, o backup do Simkl, o do TV Time, o histórico de visualização da Netflix, um CSV de qualquer lugar com as colunas que ela mapeou, o RSS público do Letterboxd dela ou a foto do Trakt dela lida pela API) guardado no repo de dados e registrado no arquivo dela. Do backup do TV Time (o export GDPR ou o do TV Time Liberator) fica só a parte dos filmes: as linhas de filme, com as colunas que o import lê, nunca as credenciais da conta, as séries nem o `user_id`. É a Fonte das Notas, dos Já vistos e da Watchlist que traz; tirar o Import tira os Fatos que só ele trazia. O RSS só entra com o sim da Pessoa.
 _Evitar_: upload; "sincronização" para o Import de um arquivo (o termo vale só para a Leitura do Trakt)
 
-**Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`]:
+**Serviço conectado** [connected service, `LiveService`; o nome dele, `ServiceId`: `trakt`, `simkl`, `anilist`, `myanimelist`, `kitsu`]:
+Um site de fora em que a Pessoa tem a lista dela e que o Finder lê e grava na conta dela, com o sim dela. No MyAnimeList ele só grava: a lista de lá entra pelo arquivo. O Dono desliga um pelo nome em `FILMES_CONNECTIONS_OFF`: desligado, ele não tem tela, leitura nem envio, e quem estava conectado continua assim para quando voltar.
+_Evitar_: Conexão sozinha (em Meu gosto, são os aparelhos e conectores que entram no Finder), integração, provedor
+
+**Mudança de um Serviço conectado** [service change, `ServiceChange`]:
+Uma coisa que mudou na lista de uma Pessoa, de um Serviço conectado para o Finder ou de volta: viu, deu Nota, pôs num estado (quer ver, vendo, Pausado, Larguei, terminou), ou tirou uma delas, com a data de quando foi.
+
+**Registro da sincronização** [sync record, `SyncRecord`; a linha, `service_syncs`]:
+O que a última sincronização de um Serviço conectado deixou de cada Pessoa: de onde a próxima leitura começa, quando deu certo e o código da falha desde então. Acaba com a conexão.
+
+**Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`, e o dos outros Serviços conectados, `service_grants`]:
 A autorização que uma Pessoa dá ao Finder para ler e gravar na conta dela do Trakt: ela entra em `/trakt` com o e-mail do arquivo dela, marca o consentimento e conecta pelo Trakt. O registro só existe com o consentimento e fica no banco de login da VPS (`auth.sqlite`), com os tokens cifrados, fora do repo de dados. Desconectar apaga o registro e revoga o token no Trakt; um token que o Trakt recusa também apaga o registro, e ela precisa conectar de novo. O motor recebe do app só o acesso de cada Pessoa [Trakt access, `TraktAccess`]: o token, nada sem conexão, ou "recusado" [`TRAKT_REVOKED`].
 _Evitar_: login do Trakt, integração
 

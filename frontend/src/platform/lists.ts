@@ -36,6 +36,8 @@ import {
   listsOf,
   titlesOverLimit,
   publicProfile,
+  profileShowStates,
+  type ShowState,
   type Engine,
   type ErrorOutput,
   type FilmListJson,
@@ -963,6 +965,8 @@ export type ProfilePage = {
   listCovers?: Readonly<Record<string, string | null>>
   /** Her Favoritos (#1174), each with its poster. */
   favorites: readonly ProfileFavorite[]
+  /** The séries she paused and the ones she left, as he may see them (#4190). */
+  aside?: ProfileAside
   /** The Avatar she chose (#1951), only in her own view: to anyone else, her initial. */
   avatar?: string
   /** Hoje: the latest of the Diário say the year of another one. */
@@ -971,6 +975,32 @@ export type ProfilePage = {
    * `closed` when no one else sees it (closed or Oculto), and then the
    * page holds her name and nothing of hers. */
   asFollower?: 'open' | 'closed'
+}
+
+export type ProfileAside = Readonly<
+  Record<ShowState, readonly ProfileFavorite[]>
+>
+
+/** The séries she put aside, with their posters; none when there is none or
+ * the engine cannot say (logged): the Perfil does without. */
+async function asideOf(
+  engine: Engine,
+  asked: Parameters<typeof profileShowStates>[0],
+): Promise<{ aside?: ProfileAside }> {
+  const read = await engine.run(profileShowStates(asked))
+  if (read.exitCode !== 0) {
+    logEngineError(read)
+    return {}
+  }
+  const { paused, left } = read.output
+  if (paused.length + left.length === 0) return {}
+  const posters = (shows: typeof paused) =>
+    withPosters(
+      engine,
+      shows.map(({ show, ...title }) => ({ ...title, film: show })),
+    )
+  const [stopped, gone] = await Promise.all([posters(paused), posters(left)])
+  return { aside: { paused: stopped, left: gone } }
 }
 
 /** The Perfil at `handle` as `viewer` sees it; `'unknown'` where she has
@@ -987,17 +1017,19 @@ export async function profilePage(
   if (as === 'follower' && profile === 'unknown')
     return closedToFollowers(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const [lists, favorites, avatar, day] = await Promise.all([
+  const [lists, favorites, avatar, day, aside] = await Promise.all([
     engine.run(listsOf({ handle, viewer, as })),
     withPosters(engine, profile.favorites),
     viewer === handle && as === 'self' ? avatarIn(engine, handle) : undefined,
     engine.run(requestToday),
+    asideOf(engine, { handle, viewer, as }),
   ])
   if (lists.exitCode !== 0) {
     logEngineError(lists)
     return null
   }
   return {
+    ...aside,
     profile,
     lists: lists.output.lists,
     listCovers: await listCovers(engine, lists.output.lists),
@@ -1017,10 +1049,11 @@ export async function ownProfilePage(
 ): Promise<ProfilePage | 'unknown' | null> {
   const page = await profilePage(engine, person, person)
   if (page !== 'unknown') return page
-  const [found, lists, avatar] = await Promise.all([
+  const [found, lists, avatar, aside] = await Promise.all([
     engine.run(resolvePerson(person)),
     listsView(engine, person, person),
     avatarIn(engine, person),
+    asideOf(engine, { handle: person, viewer: person }),
   ])
   if (found.exitCode !== 0) {
     logEngineError(found)
@@ -1029,6 +1062,7 @@ export async function ownProfilePage(
   if (lists === null || lists === 'unknown') return lists
   return {
     noConta: true,
+    ...aside,
     profile: {
       handle: person,
       name: found.output.name,
@@ -1945,12 +1979,22 @@ export const feedRun = (engine: Engine, post: ReactionPost, owner: Owner) => {
       return engine.run(unheart({ target: post.target, author }), options)
     case 'comment':
       return engine.run(
-        comment({ target: post.target, text: post.text, author }),
+        comment({
+          target: post.target,
+          text: post.text,
+          spoiler: post.spoiler,
+          author,
+        }),
         options,
       )
     case 'edit':
       return engine.run(
-        commentEdit({ id: post.id, text: post.text, author }),
+        commentEdit({
+          id: post.id,
+          text: post.text,
+          spoiler: post.spoiler,
+          author,
+        }),
         options,
       )
     case 'remove':
@@ -2002,6 +2046,14 @@ async function reactionAction(
   return destination(
     reactionsHref(post.back, { answer: ReactionsDONE[post.kind], at }),
   )
+}
+
+/** The episode has no social owner. Its comments carry their own hearts. */
+export async function appEpisodeComments(
+  input: import('#/content/episode-comments').EpisodeThread,
+) {
+  const result = await appEngine().run(publicComments(input))
+  return outputOf(result)
 }
 
 /** The item's Curtidas and comments for the app. */

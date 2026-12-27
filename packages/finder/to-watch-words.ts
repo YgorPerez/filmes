@@ -18,6 +18,8 @@ export const TO_WATCH = {
     todos: 'Todos',
     comecados: 'Começados',
     'minha-lista': 'Minha lista',
+    pausadas: 'Pausadas',
+    larguei: 'Larguei',
   },
   sorts: {
     recentes: 'Mais recentes',
@@ -58,7 +60,7 @@ const choice = <T extends string>(
   next: ToWatchFields,
 ): ExploreChoice<ToWatchFields> => ({ key, label, on, next })
 
-/** Todos, Começados or Minha lista: one of the three, the others as they are. */
+/** Todos, Começados, Minha lista, Pausadas or Larguei: one of them, the kinds and the order as they are. */
 export function situationChoices(
   fields: ToWatchFields,
 ): ExploreChoice<ToWatchFields>[] {
@@ -121,10 +123,12 @@ export type ToWatchSaid = {
 /** What becomes of a card once its sheet closes: it `leaves`, it `stays`, or
  * the page is read again (`read`), as it stays and is no longer a started one. */
 export function afterSheet(
-  card: Pick<ToWatchCard, 'started' | 'watchlist'>,
+  card: Pick<ToWatchCard, 'started' | 'watchlist' | 'state'>,
   { seen, watchlist, removed }: ToWatchSaid,
   { situacao }: ToWatchFields = {},
 ): 'leaves' | 'stays' | 'read' {
+  // What she says of the title takes no Pausado nor Larguei off.
+  if (card.state) return 'stays'
   if (seen) return 'leaves'
   const listed = watchlist != null
   if (!card.started) return card.watchlist && !listed ? 'leaves' : 'stays'

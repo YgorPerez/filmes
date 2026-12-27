@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 // What she picks while the title opens (#3466).
-import { usePlayer } from '@filmes/finder/web-player'
+import {
+  usePlayer,
+  styledDefault,
+  type FilmPlayerProps,
+} from '@filmes/finder/web-player'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
@@ -44,13 +48,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function open() {
+function open(props: FilmPlayerProps = film) {
   const video = document.createElement('video')
   Object.defineProperties(video, {
     readyState: { value: 0, writable: true },
     duration: { value: 6000 },
   })
-  const { result, unmount } = renderHook(() => usePlayer(film, () => {}))
+  const { result, unmount } = renderHook(() => usePlayer(props, () => {}))
   let detach: (() => void) | undefined
   return {
     player: () => result.current,
@@ -79,6 +83,69 @@ function open() {
       }),
   }
 }
+
+it('anime follows its own audio setting and an exception stays with one show', async () => {
+  const anime = {
+    ...film,
+    details: { anime: true, title: 'Anime' },
+    profile: {
+      ...film.profile,
+      preferredAudioLanguage: 'es',
+      animeAudio: 'subtitled',
+    },
+    episode: { season: 1, episode: 1, episodeId: 'tt1', code: 'S01E01' },
+  }
+  const first = open(anime)
+  await first.play()
+  expect(asked[0]?.body.audio).toBe('original')
+  await first.pick((viewing) => viewing.pickAudio('en'))
+  expect(
+    sent.find(({ url }) => url.endsWith('audio-anime'))?.body,
+  ).toMatchObject({ person: film.person, film: film.film, language: 'en' })
+  await first.leave()
+  const next = open({
+    ...anime,
+    episode: { ...anime.episode, episode: 2, episodeId: 'tt2' },
+  })
+  expect(next.player().viewing.audio).toBe('en')
+  expect(
+    open({
+      ...anime,
+      film: 'tt3',
+      profile: { ...anime.profile, animeAudio: 'dubbed' },
+    }).player().viewing.audio,
+  ).toBe('pt-BR')
+  expect(
+    open({ ...anime, details: { title: 'Film' } }).player().viewing.audio,
+  ).toBe('es')
+  expect(open({ ...anime, profile: film.profile }).player().viewing.audio).toBe(
+    'pt-BR',
+  )
+  expect(
+    open({
+      ...anime,
+      profile: { ...anime.profile, animeVoices: { [film.film]: 'ja' } },
+    }).player().viewing.audio,
+  ).toBe('ja')
+})
+
+it('styled signs follow the voice even when a full external subtitle is already showing', () => {
+  const video = document.createElement('video')
+  const external = {
+    kind: 'subtitles',
+    mode: 'showing',
+    id: 'finder-hash-0',
+    language: 'pt-BR',
+    label: 'external',
+  }
+  Object.defineProperty(video, 'textTracks', { value: [external] })
+  const signs = { language: 'pt', label: 'Signs', url: 'signs.ass' }
+  const dialogue = { language: 'pt', label: 'Full', url: 'full.ass' }
+  const profile = { ...film.profile, animeAudio: 'dubbed' }
+  expect(styledDefault(video, [dialogue, signs], profile, 'por')).toBe(signs)
+  expect(styledDefault(video, [signs, dialogue], profile, 'ja')).toBe(dialogue)
+  expect(styledDefault(video, [signs], profile, 'ja')).toBeUndefined()
+})
 
 it('another voice searches again at once, and the late answer is dropped', async () => {
   const opened = open()

@@ -204,11 +204,13 @@ export const audioProfileInput = input(
   {
     person: 'pessoa',
     theme: 'tema',
+    animeAudio: 'audio-animes',
     preferredAudioLanguage: 'audio-preferido',
     fallbackAudioLanguage: 'audio-alternativo',
     subtitleLanguage: 'legenda-idioma',
     autoplay: 'reproducao-automatica',
     autoSkip: 'pular-aberturas',
+    hideSpoilers: 'ocultar-spoilers',
     maxResolution: 'qualidade',
     subtitlesOnlyWhenAudioDiffers: 'legenda-audio-diferente',
     subtitleSize: 'legenda-tamanho',

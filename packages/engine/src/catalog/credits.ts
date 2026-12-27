@@ -1,6 +1,10 @@
 import { Effect } from 'effect'
 import { akaLanguage } from './aka-language.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
 import type { SqliteError, Connection } from '../sqlite/Sqlite.ts'
 import {
   casefold,
@@ -38,6 +42,8 @@ import {
   IMDB_PRINCIPALS,
 } from './dumps.ts'
 import { text } from '../sqlite/row.ts'
+import { loadMainCountries } from './main-country.ts'
+import { ANIME_GENRE, ANIME_SQL } from './title-kind.ts'
 
 // Age ratings on the scale L, 6, 10, 12, 14, 16, 18 (`catalogo/classificacao.py`).
 //
@@ -328,6 +334,10 @@ export const ABOVE_AGE_RATING_SQL = ageRatingSql('>')
 // TEMP tables, not in the heap: title.basics has some 9 million of them, and an array of their titles, each a slice
 // of its chunk of text, kept the whole decompressed file alive, about 3 GB (#1067). A Filme acrescentado (#2460,
 // ADR 0018) goes in under the floor, with whatever votes the dump gives it, none when title.ratings lacks it.
+//
+// Anime also comes in the types an OVA, an ONA or a special has (#4185). title.basics says that one is an animation and
+// not where it is from, so it waits in a TEMP table until `loadGraph` has read Wikidata's content and can ask the rule
+// of Anime (`title-kind.ts`). Whatever was imported goes in, of any of these types.
 
 const MIN_VOTES = 100
 
@@ -335,17 +345,29 @@ const MIN_VOTES = 100
 export const belowFilmFloor = (kind: string, votes: number) =>
   kind === 'film' && votes < MIN_VOTES
 
-/** A kept film title.ratings lacks: no rating, no votes. */
+/** A kept title title.ratings lacks: no rating, no votes. */
 const UNRATED: readonly [number, number] = [0, 0]
 const NULL = '\\N'
 
-/** The IMDb title types each kind of Título takes; `tvMovie`, `tvSpecial`
- * and `tvShort` stay out. */
+/** The IMDb title types each kind of Título takes. */
 const KIND_OF_TYPE: ReadonlyMap<string, 'film' | 'show'> = new Map([
   ['movie', 'film'],
   ['tvSeries', 'show'],
   ['tvMiniSeries', 'show'],
 ])
+/** The types that are a film when it is an anime (#4185). */
+const ANIME_TYPES: ReadonlySet<string> = new Set([
+  'tvMovie',
+  'tvSpecial',
+  'tvShort',
+  'video',
+])
+
+/** Whether title.basics lets the title be a Candidato's: a film, or an
+ * animation of the types only an anime comes in. */
+export const mayBeFilm = (type: string, genres: string) =>
+  type === 'movie' ||
+  (ANIME_TYPES.has(type) && genres.split(',').includes(ANIME_GENRE))
 const EPISODE = 'tvEpisode'
 
 /** Python's `int(text)`. */
@@ -389,7 +411,12 @@ const readRatings = (
     return ratingById
   })
 
-/** The TEMP tables the episodes wait in until title.basics has said which
+/** What `filmes` takes from title.basics and title.ratings. */
+const FILM_COLUMNS = `id, titulo, titulo_original, ano, duracao_min, votos, nota_imdb,
+  data_imdb, data_votos_imdb, kind, ano_fim`
+
+/** The TEMP tables the films that may be no anime wait in (`loadGraph`), and
+ * the episodes until title.basics has said which
  * shows went in: their places from title.episode, by id (a later line of
  * the same episode replaces an earlier one), and their titles from
  * title.basics, in the file's order. */
@@ -400,15 +427,16 @@ const STAGING = `
   CREATE TEMP TABLE episode_titles (
     id TEXT NOT NULL, titulo TEXT NOT NULL, ano INTEGER, duracao_min INTEGER
   );
+  CREATE TEMP TABLE open_films AS SELECT ${FILM_COLUMNS}, '' AS generos FROM filmes LIMIT 0;
 `
 
-/** title.episode: the place of each episode of a title with 100+ votes
- * (no other can be a show of the Catálogo). */
+/** title.episode: the place of each episode of a title with 100+ votes or
+ * on the `kept` list (no other can be a show of the Catálogo). */
 const stageEpisodePlaces = (
   db: Connection,
   catalog: string,
   episodes: Dump,
-  ratingById: ReadonlyMap<string, unknown>,
+  goesIn: (show: string) => boolean,
 ) =>
   forEachBatch(
     tsvColumns(dumpPath(catalog, IMDB_EPISODES, episodes), [
@@ -423,7 +451,7 @@ const stageEpisodePlaces = (
          VALUES (?, ?, ?, ?)`,
         (function* () {
           for (const [episode, show, season, number] of rows)
-            if (ratingById.has(show!))
+            if (goesIn(show!))
               yield [
                 episode!,
                 show!,
@@ -442,6 +470,9 @@ interface BasicsScan {
   readonly basics: Dump
   readonly ratings: Dump
   readonly adults: string[][]
+  /** The films of the batch at hand that go in only if they are anime, for
+   * `open_films`. */
+  readonly open: Array<ReadonlyArray<string | number | null>>
   readonly genres: Array<readonly [string, number, string]>
   /** The episodes of the batch at hand, for `episode_titles`. */
   readonly episodes: Array<
@@ -473,12 +504,14 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
       ])
       continue
     }
-    const kind = KIND_OF_TYPE.get(type!)
+    const kept = scan.kept.has(film!)
+    const animeType = ANIME_TYPES.has(type!)
+    const kind = animeType ? 'film' : KIND_OF_TYPE.get(type!)
     if (kind === undefined) continue
-    const rated =
-      scan.ratingById.get(film!) ??
-      (kind === 'film' && scan.kept.has(film!) ? UNRATED : undefined)
-    if (rated === undefined) continue
+    if (animeType && !kept && !mayBeFilm(type!, names!)) continue
+    const rated = scan.ratingById.get(film!) ?? (kept ? UNRATED : undefined)
+    // An adult anime counts whatever its votes: an import may bring it.
+    if (rated === undefined && !(animeType && adult === '1')) continue
     if (adult === '1') {
       const values = [film!, 'IMDb', scan.basics.date]
       scan.adults.push([factId('adultos', ...values), ...values])
@@ -489,11 +522,8 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
         'ValueError',
         `isAdult inesperado no IMDb para ${film}: ${pyReprStr(adult!)}`,
       )
-    if (names !== NULL)
-      names!
-        .split(',')
-        .forEach((genre, i) => scan.genres.push([film!, i + 1, genre]))
-    yield [
+    if (rated === undefined) continue
+    const row = [
       film!,
       title!,
       original === NULL ? null : original!,
@@ -506,6 +536,15 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
       kind,
       kind === 'show' ? optionalInt(end!) : null,
     ]
+    if (animeType && !kept) {
+      scan.open.push([...row, names!])
+      continue
+    }
+    if (names !== NULL)
+      names!
+        .split(',')
+        .forEach((genre, i) => scan.genres.push([film!, i + 1, genre]))
+    yield row
   }
 }
 
@@ -533,6 +572,8 @@ const insertScanned = (db: Connection, scan: BasicsScan) =>
     `)
   })
 
+/** Loads title.basics. The films that go in only if they are anime wait in
+ * `temp.open_films`, for `loadGraph`. */
 export const loadImdb = (
   db: Connection,
   catalog: string,
@@ -546,13 +587,19 @@ export const loadImdb = (
     const ratingById = yield* readRatings(catalog, ratings, kept)
     yield* db.exec(STAGING)
     if (episodes !== undefined)
-      yield* stageEpisodePlaces(db, catalog, episodes, ratingById)
+      yield* stageEpisodePlaces(
+        db,
+        catalog,
+        episodes,
+        (show) => ratingById.has(show) || kept.has(show),
+      )
     const scan: BasicsScan = {
       ratingById,
       kept,
       basics,
       ratings,
       adults: [],
+      open: [],
       genres: [],
       episodes: [],
     }
@@ -569,18 +616,22 @@ export const loadImdb = (
         'genres',
       ]),
       (rows) =>
-        Effect.andThen(
-          db.runMany(
-            `INSERT INTO filmes (id, titulo, titulo_original, ano, duracao_min, votos, nota_imdb, data_imdb, data_votos_imdb, kind, ano_fim)
+        Effect.gen(function* () {
+          yield* db.runMany(
+            `INSERT INTO filmes (${FILM_COLUMNS})
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             filmRows(scan, rows),
-          ),
-          () =>
-            db.runMany(
-              'INSERT INTO temp.episode_titles (id, titulo, ano, duracao_min) VALUES (?, ?, ?, ?)',
-              scan.episodes.splice(0),
-            ),
-        ),
+          )
+          yield* db.runMany(
+            'INSERT INTO temp.episode_titles (id, titulo, ano, duracao_min) VALUES (?, ?, ?, ?)',
+            scan.episodes.splice(0),
+          )
+          yield* db.runMany(
+            `INSERT INTO temp.open_films (${FILM_COLUMNS}, generos)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            scan.open.splice(0),
+          )
+        }),
     )
     yield* insertScanned(db, scan)
   })
@@ -1022,19 +1073,107 @@ const loadCompetitions = (
         }
   })
 
+/** A triple of titles whose place in the Catálogo is still open. */
+interface HeldTriple {
+  readonly row: Binding
+  readonly films: readonly string[]
+  readonly date: string
+}
+
+/** The tables the rule of Anime reads and `loadContent` writes. */
+const RULE_TABLES = [
+  'filmes',
+  'generos_imdb',
+  'entidades',
+  'arestas',
+  'idiomas_originais',
+  'classificacoes',
+  'main_countries',
+]
+
+/** Writes the open films among `ids` into `filmes`, with their genres. */
+const writeOpenFilms = (db: Connection, ids: Iterable<string>) => {
+  const among = 'o.id IN (SELECT value FROM json_each(?))'
+  const json = JSON.stringify([...ids])
+  return Effect.gen(function* () {
+    yield* db.run(
+      `INSERT INTO filmes (${FILM_COLUMNS})
+       SELECT ${FILM_COLUMNS} FROM temp.open_films o WHERE ${among} ORDER BY o.rowid`,
+      json,
+    )
+    yield* db.run(
+      `INSERT INTO generos_imdb (filme_id, ordem, genero)
+       SELECT o.id, g.key + 1, g.value FROM temp.open_films o,
+         json_each('["' || replace(o.generos, ',', '","') || '"]') g
+       WHERE ${among}`,
+      json,
+    )
+  })
+}
+
+/** Puts into the Catálogo the films of `temp.open_films` that are anime, with
+ * the triples `held` back for them, and gives their ids. The rule reads what
+ * those triples write, so it is asked over TEMP tables that stand in for the
+ * real ones: what is no anime then leaves nothing behind, nor its people. */
+const settleAnime = (
+  db: Connection,
+  open: ReadonlySet<string>,
+  held: ReadonlyArray<HeldTriple>,
+  entities: Map<string, Entity>,
+) =>
+  Effect.gen(function* () {
+    const load = (
+      films: ReadonlySet<string>,
+      known: Map<string, Entity>,
+    ): Effect.Effect<void, SqliteError> =>
+      Effect.forEach(
+        held,
+        (triple) => {
+          const mine = triple.films.filter((film) => films.has(film))
+          return mine.length === 0
+            ? Effect.void
+            : loadContent(db, triple.row, mine, known, triple.date)
+        },
+        { discard: true },
+      )
+    for (const table of RULE_TABLES)
+      yield* db.exec(
+        `CREATE TEMP TABLE ${table} AS SELECT * FROM main.${table} LIMIT 0`,
+      )
+    yield* writeOpenFilms(db, open)
+    yield* load(open, new Map(entities))
+    yield* loadMainCountries(db)
+    const anime = new Set(
+      (yield* db.all(`SELECT f.id FROM filmes f WHERE ${ANIME_SQL}`)).map(
+        (row) => text(row, 'id'),
+      ),
+    )
+    for (const table of RULE_TABLES) yield* db.exec(`DROP TABLE temp.${table}`)
+    yield* writeOpenFilms(db, anime)
+    yield* load(anime, entities)
+    return anime
+  })
+
+/** Loads Wikidata's graph of the titles of `filmes`, after `loadImdb`, and the
+ * films it left open that are anime. */
 export const loadGraph = (
   db: Connection,
   catalog: string,
   dumps: Dumps,
-): Effect.Effect<void, SqliteError | EngineError> =>
+): Effect.Effect<void, SqliteError | EngineError, Environment> =>
   Effect.gen(function* () {
     yield* loadIds(db, catalog, dumps)
     yield* loadLabels(db, catalog, dumps)
     yield* loadSeries(db, catalog, dumps)
-    yield* loadReleaseDates(db)
+    const open = new Set(
+      (yield* db.all('SELECT id FROM temp.open_films')).map((row) =>
+        text(row, 'id'),
+      ),
+    )
     const filmsByItem = new Map<string, string[]>()
     for (const row of yield* db.all(`
-      SELECT m.item, f.id FROM metadados_wikidata m JOIN filmes f ON f.id = m.valor
+      SELECT m.item, f.id FROM metadados_wikidata m
+      JOIN (SELECT id FROM filmes UNION ALL SELECT id FROM temp.open_films) f ON f.id = m.valor
       WHERE m.propriedade = 'P345'
       ORDER BY m.item, f.id
     `)) {
@@ -1044,6 +1183,8 @@ export const loadGraph = (
       filmsByItem.set(item, films)
     }
     const entities = new Map<string, Entity>()
+    const held: HeldTriple[] = []
+    const isOpen = (film: string) => open.has(film)
     for (const [name, dump] of dumpsNamed(
       dumps,
       'wikidata-conteudo',
@@ -1057,13 +1198,28 @@ export const loadGraph = (
           rows,
           (row) => {
             const films = filmsByItem.get(lastSegment(row['item']))
-            return films === undefined
+            if (films === undefined) return Effect.void
+            if (!films.some(isOpen))
+              return loadContent(db, row, films, entities, dump.date)
+            held.push({ row, films: films.filter(isOpen), date: dump.date })
+            const settled = films.filter((film) => !isOpen(film))
+            return settled.length === 0
               ? Effect.void
-              : loadContent(db, row, films, entities, dump.date)
+              : loadContent(db, row, settled, entities, dump.date)
           },
           { discard: true },
         ),
       )
+    if (open.size > 0) {
+      const anime = yield* settleAnime(db, open, held, entities)
+      for (const [item, films] of filmsByItem)
+        filmsByItem.set(
+          item,
+          films.filter((film) => !isOpen(film) || anime.has(film)),
+        )
+    }
+    yield* db.exec('DROP TABLE temp.open_films')
+    yield* loadReleaseDates(db)
     yield* loadCompetitions(db, catalog, dumps, filmsByItem, entities)
   })
 

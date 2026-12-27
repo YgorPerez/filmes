@@ -54,7 +54,9 @@ import {
   seedGrid,
   seenCheck,
   sessionTonight,
+  setShowState,
   showEpisodes,
+  showStates,
   similarTitles,
   statsTitles,
   surpriseDraw,
@@ -139,6 +141,11 @@ test('every answer that names a title says the pair its reader chose', async () 
     {},
     as,
   )
+  await ok(
+    setShowState({ person: 'bruno', show: 'tt9050702', state: 'paused' }),
+    {},
+    as,
+  )
   const { id: list } = await ok(
     listCreate({ title: 'Minha lista', items: [{ film: FILM }] }),
     {},
@@ -208,6 +215,7 @@ test('every answer that names a title says the pair its reader chose', async () 
     history: history({ person: 'bruno', viewer: 'bruno' }),
     profileWatched: profileWatched({ handle: 'bruno', viewer: 'bruno' }),
     listGet: listGet({ id: list, viewer: 'bruno' }),
+    showStates: showStates(me),
     listsWithFilm: listsWithFilm({ film: FILM, viewer: 'bruno' }),
     personView: personView('bruno', {
       predictionError: true,

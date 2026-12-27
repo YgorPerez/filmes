@@ -53,6 +53,7 @@ import type { ClassIndRating } from '../catalog/credits.ts'
 import { allowedTitles } from '../households/child-limit.ts'
 import { seeAttendeeOptions } from '../sessions/directory.ts'
 import { applyVetoes } from './vetoes.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 // Candidatos [candidates]: the Catálogo's titles of one kind (films, or Séries de TV since #512) with enough IMDb
 // votes and a high enough IMDb rating (`recomendacao/candidatos.py`). Vetos and Restrições remove films from here,
@@ -932,7 +933,7 @@ export interface ExpandSeedRequest {
 type GridEffect<A> = Effect.Effect<
   A,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 >
 
 /** What both operations read: the Candidatos left by the Vetos and what

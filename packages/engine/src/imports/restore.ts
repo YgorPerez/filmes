@@ -65,6 +65,12 @@ import {
   writeHistory,
   type WatchedEpisode,
 } from '../episodes/facts.ts'
+import {
+  parseShowStates,
+  readShowStates,
+  showStatesFile,
+  writeShowStates,
+} from '../episodes/show-states.ts'
 import { MY_DATA_VERSION } from '../export/kinds/index.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import { groupPickId, seenId, statementId } from '../people/facts.ts'
@@ -229,7 +235,7 @@ export const removeImport = (
 // manifest's version and takes only the taste of the package's own Pessoa (`self` in `account.json`): her Vetos, elo weights
 // (#1300), Declarados, Já vistos with their Notas (her Diário's entries of an older package among them, as the Histórico's
 // watches they became, #1744), Escolhas de grupo, her Lista do Finder (#564), her imports, her Programas, her episode
-// history and her Favoritos (#928). They go into the restoring Conta's own Pessoa and nowhere else; Sessions, the Pessoas
+// history, the shows she paused or left (#4190) and her Favoritos (#928). They go into the restoring Conta's own Pessoa and nowhere else; Sessions, the Pessoas
 // she kept, the social documents, the Casas and the devices (push subscriptions; the Stremio add-on of
 // a package made before #1818) stay out, counted in
 // `ignored`.
@@ -266,6 +272,8 @@ export interface RestoreCounts {
   /** Watched episodes of her episode history (#513). */
   readonly episodes: number
   readonly favorites: number
+  /** Séries de TV she paused or left (#4190). */
+  readonly showStates: number
 }
 
 export interface RestoreReport {
@@ -377,6 +385,7 @@ const NOT_SOCIAL = new Set([
   'programs',
   'episodes',
   'favorites',
+  'show-states',
   'diary',
   'lists',
   ...HOUSEHOLDS,
@@ -418,6 +427,7 @@ const zero = (): Record<keyof RestoreCounts, number> => ({
   programs: 0,
   episodes: 0,
   favorites: 0,
+  showStates: 0,
 })
 
 /** Counts `item` as added or kept, and adds it when it is new. */
@@ -547,7 +557,13 @@ const merged = (pack: Package, slug: string, releases: OtherReleases) =>
     merge.added.favorites = favorites?.added ?? 0
     merge.kept.favorites = favorites?.kept ?? 0
     const episodes = yield* mergedEpisodes(merge, pack)
-    return { merge, programs, favorites, episodes }
+    const states = yield* mergedShowStates(
+      merge,
+      pack,
+      releases,
+      episodes ?? (yield* readHistory(slug)),
+    )
+    return { merge, programs, favorites, episodes, states }
   })
 
 const mergePreferences = Effect.fnUntraced(function* (
@@ -612,6 +628,33 @@ const mergedEpisodes = (merge: Merge, pack: Package) =>
     return merge.added.episodes > 0 ? lines : null
   })
 
+/** Her Pausado and Larguei with the package's of the shows she has none of; null when none is added. One she watched
+ * after, by the history she ends with, is over. */
+const mergedShowStates = (
+  merge: Merge,
+  pack: Package,
+  { same }: OtherReleases,
+  history: readonly WatchedEpisode[],
+) =>
+  Effect.gen(function* () {
+    const file = showStatesFile(pack.self)
+    if (!pack.zip.names().includes(file)) return null
+    const incoming = yield* parseShowStates(
+      file,
+      pack.zip.read(file).toString('utf8'),
+    ).pipe(Effect.mapError(() => notPackage(`${file} não se lê`)))
+    const marks = [...(yield* readShowStates(merge.person.slug))]
+    for (const mark of incoming) {
+      const over = history.some(
+        (e) => same(e.show, mark.show) && !e.undated && e.date > mark.date,
+      )
+      if (over) continue
+      const has = marks.some((m) => same(m.show, mark.show))
+      if (tally(merge, 'showStates', !has)) marks.push(mark)
+    }
+    return merge.added.showStates > 0 ? marks : null
+  })
+
 const someAdded = (counts: RestoreCounts) =>
   Object.values(counts).some((n) => n > 0)
 
@@ -644,11 +687,8 @@ export const restoreMyData = (input: RestoreInput) =>
       },
       (db) =>
         Effect.gen(function* () {
-          const { merge, programs, favorites, episodes } = yield* merged(
-            pack,
-            slug,
-            releasesIn(db),
-          )
+          const { merge, programs, favorites, episodes, states } =
+            yield* merged(pack, slug, releasesIn(db))
           if (!someAdded(merge.added)) return merge
           for (const { path, content } of merge.files)
             yield* store.write(path, content)
@@ -658,6 +698,7 @@ export const restoreMyData = (input: RestoreInput) =>
             if (db !== null) yield* syncFavorites(db, slug, favorites.films)
           }
           yield* savePersonAndSync(db, merge.person)
+          if (states !== null) yield* writeShowStates(slug, states)
           if (episodes !== null) {
             yield* writeHistory(slug, episodes)
             // After her Notas: a show Nota of hers beats a derived one.

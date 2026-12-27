@@ -3,6 +3,7 @@ import {
   type Engine,
   type EngineServices,
   type Run,
+  setShowState,
   tvPosition,
   watchlistAdd,
 } from '@filmes/engine'
@@ -171,6 +172,22 @@ test('the filters and the order go by the words of the address on each route', a
   expect(await ids(await phone(query))).toEqual([HORAS])
   expect(await ids(await phone('?tipo=serie'))).toEqual([])
   expect(await ids(await phone('?situacao=comecados'))).toEqual([JARDIM])
+})
+
+test('a série she put aside has its own word, and every page says there is one', async () => {
+  const { engine, device, phone } = await toWatchCasa(useFixture())
+  const show = 'tt9050701'
+  await engine.run(setShowState({ person: 'bruno', show, state: 'paused' }))
+  const paused = (await (
+    await phone('?situacao=pausadas')
+  ).json()) as ToWatchView
+  expect(paused.films).toMatchObject([
+    { id: show, title: 'Vila Serena', state: 'paused' },
+  ])
+  const left = await device({ person: 'bruno', situacao: 'larguei' })
+  expect(await left.json()).toMatchObject({ films: [], total: 0, aside: 1 })
+  const all = (await (await phone()).json()) as ToWatchView
+  expect(all.films.map((film) => film.id)).toEqual([JARDIM, HORAS])
 })
 
 test('a cursor of no page, a stranger and a profile behind its PIN are refused', async () => {

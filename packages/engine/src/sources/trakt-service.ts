@@ -1,0 +1,226 @@
+import { Effect } from 'effect'
+import {
+  ACCESS_REVOKED,
+  type LiveService,
+  type ServiceChange,
+  type ServiceConnection,
+  type ServiceRead,
+  type ServiceTitle,
+} from './connected-service.ts'
+import {
+  field,
+  readTraktLists,
+  SourceFailure,
+  TRAKT_PAGE,
+  traktTimestamp,
+  writeTrakt,
+  type TraktItems,
+  type TraktSyncPath,
+} from './Source.ts'
+
+// Trakt as a connected service (#4193), over the readers and the writer in `Source.ts`. It names a film, a show and an
+// Episódio by their own IMDb numbers, and its scores go from 1 to 10, so a rating is the same on both sides. It has no
+// read from a cursor here: each one brings the whole lists.
+
+const NUMBERS = ['imdb', 'tmdb', 'tvdb'] as const
+
+const idsOf = (of: unknown): ServiceTitle['ids'] =>
+  Object.fromEntries(
+    NUMBERS.flatMap((base) => {
+      const id = field(field(of, 'ids'), base)
+      return typeof id === 'string' || typeof id === 'number'
+        ? [[base, String(id)]]
+        : []
+    }),
+  )
+
+/** The title an item of a Trakt list names, or null when it is of another
+ * kind. An Episódio Trakt has no IMDb number for goes by its place in the show. */
+const titleOf = (item: unknown, kind: ServiceTitle['kind']) => {
+  const own = field(item, kind === 'film' ? 'movie' : kind)
+  if (own === undefined) return null
+  const title: ServiceTitle = { kind, ids: idsOf(own) }
+  if (kind !== 'episode' || title.ids.imdb !== undefined) return title
+  const season = field(own, 'season')
+  const number = field(own, 'number')
+  return typeof season === 'number' && typeof number === 'number'
+    ? { kind, ids: idsOf(field(item, 'show')), season, number }
+    : title
+}
+
+const dateOf = (item: unknown, key: string) => {
+  const date = field(item, key)
+  return typeof date === 'string' ? date : null
+}
+
+type Items = readonly unknown[]
+
+/** The changes `make` finds in a list's items of `kind`. */
+const changesOf = (
+  items: Items = [],
+  kind: ServiceTitle['kind'],
+  make: (title: ServiceTitle, item: unknown) => ServiceChange | null,
+) =>
+  items.flatMap((item) => {
+    const title = titleOf(item, kind)
+    const change = title && make(title, item)
+    return change ? [change] : []
+  })
+
+const watched = (title: ServiceTitle, item: unknown): ServiceChange => ({
+  change: 'watched',
+  title,
+  at: dateOf(item, 'watched_at'),
+})
+
+const rated = (title: ServiceTitle, item: unknown): ServiceChange | null => {
+  const rating = field(item, 'rating')
+  return typeof rating === 'number'
+    ? { change: 'rated', title, rating, at: dateOf(item, 'rated_at') }
+    : null
+}
+
+const planned = (title: ServiceTitle, item: unknown): ServiceChange => ({
+  change: 'state',
+  title,
+  state: 'planned',
+  at: dateOf(item, 'listed_at'),
+})
+
+/** Whether a paged list may have stopped at a page that did not come. */
+const cut = (items: Items = []) =>
+  items.length > 0 && items.length % TRAKT_PAGE === 0
+
+const read = (connection: ServiceConnection, token: string) =>
+  Effect.gen(function* () {
+    const lists = yield* readTraktLists('me', connection.clientId, token)
+    if (typeof lists === 'string')
+      return yield* new SourceFailure({
+        // What `readTraktLists` makes of each.
+        reason: lists === 'private' ? 'HTTP 401/403' : 'HTTP 404',
+        transient: false,
+      })
+    const { history, ratings, watchlist, shows, showsFailed } = lists
+    const brought: ServiceRead = {
+      changes: [
+        ...changesOf(history, 'film', watched),
+        ...changesOf(shows.episodeHistory, 'episode', watched),
+        ...changesOf(ratings, 'film', rated),
+        ...changesOf(shows.showRatings, 'show', rated),
+        ...changesOf(shows.episodeRatings, 'episode', rated),
+        ...changesOf(watchlist, 'film', planned),
+        ...changesOf(shows.showWatchlist, 'show', planned),
+      ],
+      cursor: null,
+      whole:
+        showsFailed === null && !cut(history) && !cut(shows.episodeHistory),
+    }
+    return brought
+  })
+
+/** Trakt's lists of titles in a send. */
+const LISTS = { film: 'movies', show: 'shows', episode: 'episodes' } as const
+
+/** Where each kind of change goes, in the order they are sent. A state has no
+ * place here. */
+const POSTS = [
+  ['history/remove', 'unwatched'],
+  ['history', 'watched'],
+  ['ratings/remove', 'unrated'],
+  ['ratings', 'rated'],
+] as const satisfies ReadonlyArray<
+  readonly [TraktSyncPath, ServiceChange['change']]
+>
+
+/** An instant as it is; of a day alone, its noon. */
+const instant = (at: string) => (at.includes('T') ? at : traktTimestamp(at))
+
+/** A change with the IMDb number Trakt takes its title by. */
+type Named = { readonly change: ServiceChange; readonly imdb: string }
+
+/** A change as Trakt's sync takes it. A watch with no day goes on the day the
+ * title came out; a rating with none, on the day it arrives. */
+const itemOf = ({ change, imdb }: Named) => ({
+  ids: { imdb },
+  ...(change.change === 'watched' && {
+    watched_at: change.at === null ? 'released' : instant(change.at),
+  }),
+  ...(change.change === 'rated' && {
+    rating: change.rating,
+    ...(change.at !== null && { rated_at: instant(change.at) }),
+  }),
+})
+
+const bodyOf = (due: readonly Named[]): TraktItems =>
+  Object.fromEntries(
+    [...Map.groupBy(due, ({ change }) => LISTS[change.title.kind])].map(
+      ([list, named]) => [list, named.map(itemOf)],
+    ),
+  )
+
+/** The changes Trakt can take, and the ones it has no number or place for. */
+const sorted = (changes: readonly ServiceChange[]) => {
+  const named: Named[] = []
+  const without: ServiceChange[] = []
+  for (const change of changes) {
+    const { ids, number } = change.title
+    if (
+      ids.imdb === undefined ||
+      number !== undefined ||
+      change.change === 'state' ||
+      change.change === 'unlisted'
+    )
+      without.push(change)
+    else named.push({ change, imdb: ids.imdb })
+  }
+  return { named, without }
+}
+
+const write = (
+  connection: ServiceConnection,
+  person: string,
+  changes: readonly ServiceChange[],
+) =>
+  Effect.gen(function* () {
+    const { named, without } = sorted(changes)
+    const unknown = new Set<string>()
+    for (const [path, kind] of POSTS) {
+      // A title Trakt did not know a post ago does not go again.
+      const due = named.filter(
+        ({ change, imdb }) => change.change === kind && !unknown.has(imdb),
+      )
+      if (due.length === 0) continue
+      const missing = yield* writeTrakt(path, bodyOf(due), connection, person)
+      if (missing === null || missing === ACCESS_REVOKED) return missing
+      for (const imdb of missing) unknown.add(imdb)
+    }
+    // In the order Trakt said them.
+    const left = [...unknown].flatMap((id) =>
+      named.filter(({ imdb }) => imdb === id).map(({ change }) => change),
+    )
+    return { leftOut: [...left, ...without] }
+  })
+
+/** Trakt, over the connection the app keeps. */
+export const traktService = (connection: ServiceConnection): LiveService => ({
+  id: 'trakt',
+  name: 'Trakt',
+  numbers: NUMBERS,
+  scale: { max: 10, step: 1 },
+  connection,
+  read: (person) =>
+    Effect.gen(function* () {
+      const token = yield* Effect.tryPromise({
+        try: (signal) => connection.accessToken(person, signal),
+        catch: () =>
+          new SourceFailure({
+            reason: 'não deu para ler a conexão com o Trakt',
+            transient: false,
+          }),
+      })
+      return token === null || token === ACCESS_REVOKED
+        ? token
+        : yield* read(connection, token)
+    }),
+  write: (person, changes) => write(connection, person, changes),
+})

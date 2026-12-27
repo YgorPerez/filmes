@@ -217,6 +217,8 @@ import {
   tvProfiles,
   tvPosition,
   dismissPlayback,
+  audioProfile,
+  audioProfileSet,
   subtitleAppearanceSet,
   sharedProgress,
   tvSync,
@@ -362,6 +364,10 @@ import { titlePage } from './title-page'
 import { peopleFromEngine, type Acting } from './people'
 import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
+import {
+  isShowStateAction,
+  SHOW_STATE_ACTIONS,
+} from '@filmes/finder/show-state'
 import {
   appForeignReleases,
   appOtherTitles,
@@ -3470,7 +3476,9 @@ async function playbackEpisodes(
     if (named.exitCode !== 0)
       console.error(`engine: episode names: ${named.output.error.code}`)
   })
-  const result = await engine.run(showEpisodes({ show: film }))
+  const result = await engine.run(
+    showEpisodes({ show: film, viewer: { attendees: request.attendees } }),
+  )
   if (result.exitCode !== 0) return {}
   const available = episodeAvailability()
   return playerEpisodes(result.output.episodes, season, episode, (s, n) =>
@@ -4510,6 +4518,7 @@ async function pairedEpisodes(
   person: string,
   show: string,
   season?: number,
+  reveal?: string,
 ) {
   if (season !== undefined) {
     const kept = await engine.run(tvTitles(token, person, [show]))
@@ -4517,7 +4526,9 @@ async function pairedEpisodes(
     if (!kept.output.includes(show))
       return response({ error: 'not_found' }, 404)
   }
-  const catalog = await engine.run(tvEpisodes(token, person, show, season))
+  const catalog = await engine.run(
+    tvEpisodes(token, person, show, season, reveal),
+  )
   if (catalog.exitCode !== 0 || season !== undefined) return result(catalog)
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
@@ -4602,16 +4613,20 @@ const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
   'termos-reproducao': acceptTerms,
   relatorios: deviceReports,
+  'audio-anime': forProfile(({ as, owner }, body) =>
+    saveAnimeVoice(as, owner.person, body),
+  ),
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   conversao: tvPageConversion,
   baixar: pairedDownload,
   transmitir: casting,
-  episodios: async (engine, token, { person, show, season }) =>
+  episodios: async (engine, token, { person, show, season, reveal }) =>
+    (reveal === undefined || typeof reveal === 'string') &&
     typeof person === 'string' &&
     typeof show === 'string' &&
     (season === undefined ||
       (typeof season === 'number' && Number.isSafeInteger(season)))
-      ? pairedEpisodes(engine, token, person, show, season)
+      ? pairedEpisodes(engine, token, person, show, season, reveal)
       : invalid(),
   'episodio-visto': async (engine, token, { show, episode, attendees }) =>
     typeof show === 'string' &&
@@ -5062,6 +5077,32 @@ async function personalAppearance(
   return result(await engine.run(save, { owner: owner.person }))
 }
 
+/** Save only the current show's language for the authenticated chooser. */
+async function saveAnimeVoice(
+  engine: Engine,
+  person: string,
+  body: Record<string, unknown>,
+  options?: { owner?: string; borrowed?: string },
+) {
+  const { film, language } = body
+  if (
+    person !== body.person ||
+    typeof film !== 'string' ||
+    typeof language !== 'string'
+  )
+    return invalid()
+  const current = await engine.run(audioProfile({ person }), options)
+  if (current.exitCode !== 0) return result(current)
+  const { profile } = current.output
+  if (!profile.animeAudio) return invalid()
+  const animeVoices = { ...profile.animeVoices, [film]: language }
+  const saved = await engine.run(
+    audioProfileSet({ person, profile: { ...profile, animeVoices } }),
+    options,
+  )
+  return saved.exitCode === 0 ? response({ ok: true }) : result(saved)
+}
+
 /** What a signed-in browser asks for itself, as a device would. */
 const PERSONAL_PLAY: Readonly<
   Record<
@@ -5082,6 +5123,8 @@ const PERSONAL_PLAY: Readonly<
   conversao: conversionPlayback,
   remover: personalDismiss,
   aparencia: personalAppearance,
+  'audio-anime': (engine, _, body, owner) =>
+    saveAnimeVoice(engine, owner.person, body, { owner: owner.person }),
   'termos-reproducao': acceptTerms,
 }
 
@@ -6072,7 +6115,9 @@ async function addonSeries(
   )
   const enabled = grant.exitCode === 0 && !!grant.output?.plays
   const show =
-    enabled && film ? await engine.run(showEpisodes({ show: film })) : null
+    enabled && film
+      ? await engine.run(showEpisodes({ show: film, viewer: { attendees } }))
+      : null
   const items =
     show?.exitCode === 0 ? unambiguousEpisodes(show.output.episodes) : []
   const episodes = items.flatMap((e) =>
@@ -6084,6 +6129,7 @@ async function addonSeries(
             number: e.number,
             code: e.code,
             title: e.title,
+            ...(e.hidden && { hidden: e.hidden }),
           },
         ]
       : [],
@@ -6136,6 +6182,7 @@ async function browserSeries(
             number: item.number,
             code: item.code,
             title: item.title,
+            ...(item.hidden && { hidden: item.hidden }),
           },
         ]
       : [],
@@ -6415,6 +6462,10 @@ async function householdTitleAction(
     if (current.exitCode !== 0) return null
     return { ...rating, replaces: current.output.viewer?.rating?.id }
   }
+  if (isShowStateAction(action))
+    return page.you.showState === undefined
+      ? null
+      : { kind: 'showState' as const, state: SHOW_STATE_ACTIONS[action] }
   return selectedTitleAction(page.you.actions, action)
 }
 
@@ -6702,6 +6753,18 @@ const SHARED_BOUND = new Map<
   ) => Response | Promise<Response>
 >([
   ['continuar', sharedHandoff],
+  [
+    'audio-anime',
+    async (entry, body, { session, attendees }) => {
+      const person = session ? entry.groups.get(session)?.chooser : attendees[0]
+      if (!person || body.person !== person) return invalid()
+      const roster = await browserProfiles(entry)
+      if (roster.exitCode !== 0) return result(roster)
+      if (!roster.output.profiles.some((p) => p.person === person && !p.locked))
+        return forbidden()
+      return saveAnimeVoice(appEngine(), person, body, { borrowed: person })
+    },
+  ],
   ['conversao', sharedConversion],
   [
     'legendas',

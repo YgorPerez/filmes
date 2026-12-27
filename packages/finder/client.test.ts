@@ -2342,3 +2342,18 @@ await test('Para ver on the TV is of who chooses, with who watches too (#3684)',
     ['para-ver', { person: 'ana' }],
   ])
 })
+
+await test('the phone or TV asks to reveal one episode for this profile only', async () => {
+  const show = 'tt9050701'
+  const reveal = 'tt9050713'
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'episodios')
+    assert.deepEqual(body, { person: 'iara', show, season: 2, reveal })
+    return {
+      show,
+      episodes: [{ episode: reveal, season: 2, number: 1, title: 'Inverno' }],
+    }
+  })
+  const [season] = await client.seasons('iara', show, 2, reveal)
+  assert.equal(season.episodes[0].title, 'Inverno')
+})

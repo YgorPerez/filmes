@@ -10,9 +10,8 @@ import {
   type EpisodesDue,
 } from '../episodes/actions.ts'
 import {
-  syncEpisodes,
   readHistory,
-  writeHistory,
+  saveHistory,
   type WatchedEpisode,
 } from '../episodes/facts.ts'
 import {
@@ -242,8 +241,7 @@ const markMember = (
     const had = new Set(history.flatMap((h) => episodeIds(h.episode)))
     const added = range.filter((e) => !had.has(e.episode)).map(lines)
     if (added.length === 0) return added
-    yield* writeHistory(member, [...history, ...added])
-    yield* syncEpisodes(db, member)
+    yield* saveHistory(db, member, [...history, ...added])
     return added
   })
 
@@ -405,8 +403,7 @@ export const unmarkHouseholdEpisodes = (
               (l) => !(l.source === source && gone.has(l.episode)),
             )
             if (left.length === history.length) continue
-            yield* writeHistory(member, left)
-            yield* syncEpisodes(db, member)
+            yield* saveHistory(db, member, left)
           }
           const unmarked: Household = {
             ...h,

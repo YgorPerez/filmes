@@ -1,6 +1,7 @@
+import { childRating } from './child-profile'
 import { redoBillboard } from './billboard-redo'
 import { episodeReceipt, validRequestId } from './episode-marks'
-import { runFilmAction, type PersonFilmAction } from './film-action'
+import { noticeOf, runFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
 import { titlePageOf } from './title-page'
 import {
@@ -94,7 +95,7 @@ import {
   type ShowFormWhere,
   type ShowDone,
 } from '#/content/person-action'
-import { type FilmNotice, type FilmRefusal } from '#/content/film-search'
+import { type FilmRefusal } from '#/content/film-search'
 import type { SeasonSelection } from '#/content/season-previews'
 import type { Owner } from './owners'
 import { makeUnseenSends, type UnseenSends } from './unsee'
@@ -192,16 +193,6 @@ export const appContentNotes = (
 // run through `People` as the logged-in Dono on herself, who signs the commit; then back to `/filme/<id>`, which
 // reads the change. Server only.
 
-const NOTICES: Record<PersonFilmAction['kind'], FilmNotice> = {
-  rate: 'nota',
-  veto: 'vetado',
-  unveto: 'veto-removido',
-  state: 'declarado',
-  want: 'na-lista',
-  unwant: 'fora-da-lista',
-  watch: 'vez',
-}
-
 function refusalOf(outcome: { output: ErrorOutput }): FilmRefusal {
   const { code } = outcome.output.error
   if (code === 'invalid_usage') return 'pedido'
@@ -269,7 +260,7 @@ export async function applyFilmAction(
     return back(await unseeAction(action, unseen, poster, film))
   const outcome = await runFilmAction(people, poster, action, film)
   if (outcome.exitCode !== 0) return back(`erro=${refusalOf(outcome)}`)
-  const notice = outcome.output === 'igual' ? 'igual' : NOTICES[action.kind]
+  const notice = outcome.output === 'igual' ? 'igual' : noticeOf(action)
   return back(`feito=${notice}`)
 }
 
@@ -470,6 +461,20 @@ export async function appTitleBundle(
     friends,
     log: logEngineError,
   })
+  if (
+    page.kind === 'show' &&
+    owner &&
+    page.viewer &&
+    !(await childRating(engine, owner))
+  ) {
+    return {
+      page: {
+        ...page,
+        viewer: { ...page.viewer, episodeComments: true as const },
+      },
+      view,
+    }
+  }
   return { page, view }
 }
 
@@ -1219,7 +1224,7 @@ type By = { person: string; author: { name: string; email: string } }
 /** What the list and the forms need from the engine. */
 interface ShowShelf {
   progress(person: string): Promise<Outcome<ProgressResult>>
-  episodes(show: string): Promise<Outcome<ShowEpisodesResult>>
+  episodes(show: string, person: string): Promise<Outcome<ShowEpisodesResult>>
   covers(ids: readonly string[]): Promise<Record<string, string | null>>
   mark(
     input: By & { show: string; upTo: string; receipt?: string; date?: string },
@@ -1245,7 +1250,7 @@ async function showsOf(
   const { shows, finished } = read.output
   const [covers, episodes] = await Promise.all([
     shelf.covers([...shows, ...finished].map((s) => s.show)),
-    Promise.all(shows.map((s) => shelf.episodes(s.show))),
+    Promise.all(shows.map((s) => shelf.episodes(s.show, person))),
   ])
   const entry = (s: { show: string; title: string; last: EpisodeJson }) => ({
     show: s.show,
@@ -1361,7 +1366,8 @@ async function showAction(
 function showShelfFromEngine(engine: Engine): ShowShelf {
   return {
     progress: (person) => engine.run(progress({ person })),
-    episodes: (show) => engine.run(showEpisodes({ show })),
+    episodes: (show, person) =>
+      engine.run(showEpisodes({ show, viewer: { person } })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}
@@ -1413,11 +1419,18 @@ export async function appSeasonPreviews(
   {
     show,
     season,
+    reveal,
     household,
-  }: { show: string; season: number; household?: SeasonSelection },
+  }: {
+    show: string
+    season: number
+    reveal?: string
+    household?: SeasonSelection
+  },
 ) {
   // The visitor can browse catalog episodes without contacting TMDB.
   if (!household && !owner) return null
+  let attendees: string[] = owner ? [owner.person] : []
   let visible: Set<string> | undefined
   if (household) {
     const view = await householdView(
@@ -1429,11 +1442,14 @@ export async function appSeasonPreviews(
       'refresh',
     )
     if (!view?.selected || !includesTitle(view.selected, show)) return null
+    attendees = view.selected.viewers.map((viewer) => viewer.person)
     const chosen = view.selected.seasons.find((s) => s.number === season)
     if (!chosen) return null
     visible = new Set(chosen.episodes.map((e) => e.episode))
   }
-  const result = await appEngine().run(seasonPreviews(show, season))
+  const result = await appEngine().run(
+    seasonPreviews(show, season, { attendees, reveal }),
+  )
   if (result.exitCode !== 0) {
     console.error(`engine: season details: ${result.output.error.code}`)
     return null

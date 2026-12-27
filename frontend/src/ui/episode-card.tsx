@@ -1,7 +1,16 @@
-import { use, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  use,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { EPISODE_MENU, episodeOffer } from '@filmes/finder/episode-marks'
 import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
+import { Sheet } from './ds/sheet'
 import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
 import { PlaybackBar } from './ds/playback-bar'
@@ -10,6 +19,8 @@ import { FilmPlayer, PhoneDownload } from './film-watch'
 import { ManyCards } from './many-cards'
 import { SendToTv } from './send-to-tv'
 import type { Preview } from './season-previews'
+import { reportFailure } from '@filmes/finder/failure-report'
+import { Button } from './ds/button'
 
 // An episode as a card led by its picture (#2976, map #2937 D23), on the
 // series' page, in its sheet and in the Casa's `/perfis`: the picture as wide
@@ -42,7 +53,10 @@ export type EpisodePlay = Omit<FilmPlayerProps, 'episode' | 'position'> & {
   select: () => void
 }
 
+const EpisodeComments = lazy(() => import('./episode-comments'))
+
 type EpisodeCardProps = {
+  comments?: { target: string; viewer: string; back: string }
   item: Preview
   /** False while its still may yet come. */
   settled?: boolean
@@ -63,8 +77,20 @@ type EpisodeCardProps = {
   mark?: (at: MarkPlace) => ReactNode
 }
 
+async function revealEpisode(preview: Preview) {
+  try {
+    const details = await preview.reveal?.()
+    if (!details) reportFailure({ operation: 'page', code: 'missing_episode' })
+    return details
+  } catch (error) {
+    reportFailure({ operation: 'page', error })
+    return undefined
+  }
+}
+
 export function EpisodeCard({
-  item,
+  item: preview,
+  comments,
   settled = true,
   art,
   show,
@@ -75,7 +101,17 @@ export function EpisodeCard({
   play,
   mark,
 }: EpisodeCardProps) {
+  const [opened, open] = useState<Preview>()
+  const [failed, fail] = useState(false)
+  const item =
+    preview.hidden && opened?.episode === preview.episode ? opened : preview
+  async function reveal() {
+    const details = await revealEpisode(preview)
+    if (details) open(details)
+    else fail(true)
+  }
   const { many, whole, away } = use(ManyCards)
+  const [reading, read] = useState(false)
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
   const [extras, setExtras] = useState<HTMLElement | null>(null)
   const [cut, measure] = useState(false)
@@ -104,6 +140,7 @@ export function EpisodeCard({
       <Scene
         {...{ item, settled, art, fraction, play, extras, outcome }}
         held={player}
+        discuss={comments ? () => read(true) : undefined}
         onSupplied={() => {
           play?.select()
           sheet.close()
@@ -125,7 +162,36 @@ export function EpisodeCard({
         )}
         {offer === 'mark' && mark?.(place(true))}
       </CardText>
+      {item.reveal && (
+        <Button variant="quiet" onClick={reveal}>
+          {failed ? 'Tentar novamente' : 'Mostrar detalhes'} de {item.code}
+        </Button>
+      )}
       <Synopsis item={item} measure={measure} opens={offer === 'synopsis'} />
+      {comments && (
+        <>
+          <Button
+            variant="quiet"
+            icon="comment"
+            aria-label={`Comentários de ${item.code ?? item.title}`}
+            aria-haspopup="dialog"
+            onClick={() => read(true)}
+          >
+            Comentários
+          </Button>
+          <Sheet
+            open={reading}
+            onClose={() => read(false)}
+            title={`Comentários de ${item.code ?? item.title}`}
+          >
+            {reading && (
+              <Suspense fallback={null}>
+                <EpisodeComments {...comments} />
+              </Suspense>
+            )}
+          </Sheet>
+        </>
+      )}
       <EpisodeSheet
         name={name}
         synopsis={item.synopsis}
@@ -178,13 +244,14 @@ function Scene({
   extras,
   outcome,
   onSupplied,
+  discuss,
   ...picture
 }: Omit<Parameters<typeof Picture>[0], 'play'> & {
   play?: EpisodePlay
   held: boolean
 } & Pick<
     Parameters<typeof FilmPlayer>[0],
-    'extras' | 'outcome' | 'onSupplied'
+    'extras' | 'outcome' | 'onSupplied' | 'discuss'
   >) {
   if (!play || !held) return <Picture {...picture} play={play?.select} />
   const { playing, select, ...player } = play
@@ -192,7 +259,7 @@ function Scene({
     <FilmPlayer
       key={player.episode.episodeId}
       {...player}
-      {...{ extras, outcome, onSupplied }}
+      {...{ extras, outcome, onSupplied, discuss }}
       idle={!playing}
       position={0}
       still={(start) => (

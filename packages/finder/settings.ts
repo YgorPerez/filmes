@@ -47,12 +47,15 @@ export const SETTINGS = {
 /** A Pessoa's playback preferences, as the engine's `PlaybackProfile`. */
 export type PlaybackPreferences = {
   theme?: ThemePreference
+  animeAudio?: string
+  animeVoices?: Readonly<Record<string, string>>
   preferredAudioLanguage: string
   fallbackAudioLanguage: string
   subtitleLanguage: string
   subtitleFallbacks: readonly string[]
   autoplay: boolean
   autoSkip: boolean
+  hideSpoilers?: boolean
   maxResolution: number
   subtitlesOnlyWhenAudioDiffers: boolean
   subtitleSize: string
@@ -99,6 +102,12 @@ export const LANGUAGES: Options = [
   ['ar', 'Árabe'],
 ]
 
+export const ANIME_AUDIO: Options = [
+  ['default', 'Seguir a preferência geral'],
+  ['dubbed', 'Dublado no idioma das legendas'],
+  ['subtitled', 'Legendado com áudio original'],
+]
+
 export const PREFERRED_AUDIO: Options = [
   ['original', 'Áudio original'],
   ...LANGUAGES,
@@ -139,6 +148,7 @@ export const THEME_OPTIONS: Options = [
 /** The words of each preference, on the site, the phone and the TV. */
 export const PLAYBACK_LABELS = {
   theme: 'Tema no celular e na web',
+  animeAudio: 'Áudio de animes',
   preferredAudioLanguage: 'Idioma de áudio preferido',
   fallbackAudioLanguage: 'Idioma de áudio alternativo',
   subtitleLanguage: 'Idioma das legendas',
@@ -147,6 +157,7 @@ export const PLAYBACK_LABELS = {
   subtitleAutosync:
     'Sincronizar automaticamente as legendas feitas para outra versão do vídeo',
   autoplay: 'Reproduzir o próximo episódio automaticamente',
+  hideSpoilers: 'Ocultar spoilers de episódios que ainda não vi',
   autoSkip: 'Pular aberturas e resumos automaticamente',
 } as const
 
@@ -158,6 +169,7 @@ export const PLAYBACK_CHOICES = [
     PLAYBACK_LABELS.preferredAudioLanguage,
     PREFERRED_AUDIO,
   ],
+  ['animeAudio', PLAYBACK_LABELS.animeAudio, ANIME_AUDIO],
   ['fallbackAudioLanguage', PLAYBACK_LABELS.fallbackAudioLanguage, LANGUAGES],
   ['subtitleLanguage', PLAYBACK_LABELS.subtitleLanguage, LANGUAGES],
   ['subtitleSize', 'Tamanho da legenda', SUBTITLE_SIZES],

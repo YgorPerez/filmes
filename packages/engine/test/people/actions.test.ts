@@ -1677,6 +1677,34 @@ describe('taste', () => {
     })
   })
 
+  test('an anime audio choice survives older clients and can follow the usual audio again', async () => {
+    const fixture = useFixture()
+    const save = (animeAudio?: string) =>
+      fixture.run(
+        audioProfileSet({
+          person: 'iara',
+          profile: {
+            ...DEFAULT_AUDIO_PROFILE,
+            preferredAudioLanguage: 'es',
+            animeAudio,
+          },
+        }),
+      )
+    const read = async () =>
+      (await fixture.ok(audioProfile({ person: 'iara' }))).profile
+    await save('dubbed')
+    await save()
+    expect(await read()).toMatchObject({
+      preferredAudioLanguage: 'es',
+      animeAudio: 'dubbed',
+    })
+    await save('subtitled')
+    expect((await read()).animeAudio).toBe('subtitled')
+    expect((await save('bad')).exitCode).toBe(2)
+    await save('default')
+    expect((await read()).animeAudio).toBeUndefined()
+  })
+
   test('theme belongs to a Pessoa, survives an older client and can follow the system again', async () => {
     const fixture = useFixture()
     const save = (theme?: string) =>
