@@ -40,6 +40,14 @@ export * from 'react-native'
  * first. */
 Object.assign(globalThis, { global: globalThis })
 
+/** As on the phone (#3769): react-native-tvos 0.88 reads its native module
+ * without `.default`, so every call throws. The web's works, and hid it. */
+export const Vibration = {
+  vibrate() {
+    throw new TypeError('undefined is not a function')
+  },
+}
+
 /** The phone's font size, which a browser does not have: a story gives one, and a `Text` grows by it up to its
  * `maxFontSizeMultiplier`, as on Android. */
 export const FontScale = createContext(1)

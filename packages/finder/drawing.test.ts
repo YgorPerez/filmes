@@ -53,3 +53,7 @@ void test("a picture comes after the words only while the TV's page dissolves in
   page.done()
   assert.equal(page.duration(), 0)
 })
+
+void test('nothing calls Vibration, which throws in react-native-tvos and has no permission here', () => {
+  assert.deepEqual(importers('Vibration', 'react-native'), [])
+})

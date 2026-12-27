@@ -293,7 +293,7 @@ O Presente indicado pelo grupo para usar sua Posição de reprodução e seu Per
 Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: o primeiro toque numa parte vazia da tela, OK na TV, ou um clique ou Espaço na web o começa e não conta como tentativa (#3181). Os seguintes marcam o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257). Cada acerto aumenta a Sequência, acelera o marcador e estreita o alvo, até um piso; um erro zera a Sequência e volta à velocidade e ao alvo do começo. O Recorde fica no aparelho. O mesmo jogo segue até o primeiro quadro, também quando a fonte muda (#3237, #3238). Com as animações desligadas, o jogo não aparece (#2721).
 
 **Posição de reprodução** [playback position, `playbackPosition`]:
-O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira.
+O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, cada Episódio, pelo ID do IMDb, guarda a sua (#3993); Continuar assistindo mostra a do último que ela viu, e a revisão vale para a série inteira.
 
 **Marca da barra** [mark, `mark`]:
 O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece como um traço na barra até ela soltar ou, na TV, enquanto as setas andam. Um arrasto que termina perto dela não pula (#3762).
@@ -326,6 +326,10 @@ _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 **Qualidade escolhida** [picked quality, `exactQuality`]:
 A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Quando ela a escolheu nesta mesma reprodução, vale em qualquer idioma [`anyAudio`]. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
 _Evitar_: qualidade preferida
+
+**Escolha no player** [player pick, `PlayerPick`]:
+O que a Pessoa pede em Qualidade, Voz ou Fonte com um filme tocando, quando está em outro arquivo. Começa no toque e acaba quando o arquivo novo toca, quando nada abre ou quando ela toca no que já toca; até lá o filme de antes continua. Uma voz do próprio arquivo muda na hora e não é uma (#3914).
+_Evitar_: troca pendente
 
 **Via** [route, `PlaybackRoute`: debrid `debrid`, pares do aparelho `torrent`]:
 Por onde um arquivo chega ao aparelho: pelo Serviço de debrid da Casa ou pelos pares que o próprio aparelho alcança (o motor do app, o Motor do filmes ou os pares WebRTC do navegador). Um link Direct HTTP não tem via: o endereço vem do add-on, sem debrid nem pares (#3602). Quem assiste nunca vê a via; a ordem das fontes e o histórico anônimo a usam (#2578, mapa #2567).

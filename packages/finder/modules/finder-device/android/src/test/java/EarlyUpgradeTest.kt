@@ -521,6 +521,8 @@ class EarlyUpgradeTest {
         idle()
         viewing.answer(answer(files[1]))
         idle()
+        // Ready beside the film, it takes its place (#3915).
+        plays()
         plays()
         viewing.beside.clear()
         viewing.watch(2)

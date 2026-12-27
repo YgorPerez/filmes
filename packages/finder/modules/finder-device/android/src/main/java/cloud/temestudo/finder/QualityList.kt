@@ -29,6 +29,9 @@ internal data class AskedQuality(
 
     /** Whether [detail] speaks a language she asks for; every one does when she asks for none. */
     fun speaks(detail: SourceDetail) = hers.isEmpty() || detail.audio.any { languageBase(it) in hers }
+
+    /** How far [detail] is from them: 0 has one, 1 names none and may have hers (#3778), 2 names only others. */
+    fun distance(detail: SourceDetail) = if (speaks(detail)) 0 else if (detail.audio.none(::namesLanguage)) 1 else 2
 }
 
 internal const val AUTOMATIC = "Automática"
@@ -47,7 +50,7 @@ internal fun qualityLines(
         val height = detail.resolution ?: continue
         if (height > ceiling || ((detail.unplayable || detail.next in blocked) && detail.next != playing)) continue
         val best = opens[height]
-        if (best == null || (asked.speaks(detail) && !asked.speaks(best))) opens[height] = detail
+        if (best == null || asked.distance(detail) < asked.distance(best)) opens[height] = detail
     }
     val now = details.find { it.next == playing }?.resolution
     val automatic = QualityLine(label = AUTOMATIC,
@@ -55,12 +58,22 @@ internal fun qualityLines(
     return listOf(automatic) + opens.entries.sortedByDescending { it.key }.map { (height, detail) ->
         val other = detail.audio.firstOrNull(::namesLanguage)
         QualityLine(height, resolutionLabel(height), detail.size?.let(::sizeLabel),
-            other?.takeUnless { asked.speaks(detail) }?.let { "só em " + languageInWords(it) })
+            other?.takeIf { asked.distance(detail) == 2 }?.let { "só em " + languageInWords(it) })
     }
 }
 
 /** Whether the title has the quality she picked in a language this play takes, only in another, or not at all. */
 internal enum class HasQuality { HERS, OTHER, NONE }
+
+/** Which of them it is. A quality of a source that names no language is not only in another (#3778). */
+internal fun qualityHas(details: List<SourceDetail>, asked: AskedQuality): HasQuality {
+    val files = details.filter { it.resolution == asked.picked }
+    return when {
+        files.isEmpty() -> HasQuality.NONE
+        asked.anyAudio || files.any { asked.distance(it) < 2 } -> HasQuality.HERS
+        else -> HasQuality.OTHER
+    }
+}
 
 /** What the player says when it plays another quality than the one she [picked]. */
 internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String? {
@@ -77,18 +90,19 @@ internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String
 /**
  * The files of a play in the order they are tried, each tier whole before the next one. In Automática there is one.
  * With a quality picked, its files come first, then the next qualities down, then the ones above it; a quality kept
- * from another play goes down before it leaves her language. What nothing plays here comes after every other.
+ * from another play goes down before it leaves her language. In a height, what names no language comes between hers
+ * and the others (#3778). What nothing plays here comes after every other.
  */
 internal fun fallbackTiers(details: List<SourceDetail>, asked: AskedQuality): List<List<SourceDetail>> {
-    fun place(detail: SourceDetail): Pair<Int, Int> {
-        val picked = asked.picked ?: return 0 to 0
-        if (detail.unplayable) return Int.MAX_VALUE to Int.MAX_VALUE
+    fun place(detail: SourceDetail): Triple<Int, Int, Int> {
+        val picked = asked.picked ?: return Triple(0, 0, 0)
+        if (detail.unplayable) return Triple(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
         val height = detail.resolution ?: 0
-        val other = if (asked.speaks(detail)) 0 else 1
+        val away = asked.distance(detail)
         val down = if (height > picked) Int.MAX_VALUE else picked - height
-        return if (asked.anyAudio) down to other else other to down
+        return if (asked.anyAudio) Triple(down, away, 0) else Triple(away / 2, down, away)
     }
-    return details.groupBy(::place).entries.sortedWith(compareBy({ it.key.first }, { it.key.second }))
+    return details.groupBy(::place).entries.sortedWith(compareBy({ it.key.first }, { it.key.second }, { it.key.third }))
         .map { (_, files) -> files.sortedWith(compareBy({ !it.selfSufficient }, { it.next })) }
 }
 

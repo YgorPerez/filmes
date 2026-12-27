@@ -553,6 +553,14 @@ void test('her Conta comes back from the browser: the link goes to the phone, wh
   ])
 })
 
+void test('a code she confirmed may not connect the Casa, and the phone says so (#3985)', async () => {
+  const answers = ['unpaired', 'done', 'something else']
+  const account = personalClient(async () => ({ status: answers.shift() }))
+  assert.equal(await account.poll(), 'unpaired')
+  assert.equal(await account.poll(), 'done')
+  assert.equal(await account.poll(), 'expired')
+})
+
 void test('without a Casa, her own Conta is who uses the phone (#3198)', async () => {
   let casa: boolean | undefined = false
   const account = personalClient(async (_, body) => {

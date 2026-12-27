@@ -133,6 +133,15 @@ export interface GroupPick {
   readonly films: readonly string[]
 }
 
+/** Where she stopped an Episode of a series that is not the last she played (#3993). */
+export interface EpisodePlace {
+  readonly episode: string
+  readonly household: string
+  readonly position: number
+  readonly at?: number
+  readonly duration?: number
+}
+
 export interface Person {
   readonly slug: string
   readonly name: string
@@ -168,6 +177,8 @@ export interface Person {
     household: string
     position: number
     revision: number
+    /** The series' other Episodes, 0 for one she finished. */
+    places?: readonly EpisodePlace[]
   }[]
   readonly traktEdits?: readonly TraktEdit[]
   /** Private to this viewer, never written to the shared session. */
