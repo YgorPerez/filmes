@@ -1265,6 +1265,11 @@ export function Catalog({
   const [landing] = useState(tv && !!focusOn)
   const landed = useSyncExternalStore(tv ? place.onStep : never, place.landed)
   const still = useStill()
+  useEffect(() => {
+    if (!tv) return
+    const arrow = DeviceEventEmitter.addListener('FinderArrow', place.onArrow)
+    return () => arrow.remove()
+  }, [tv, place])
   const edge = tv ? 'px-1.5' : 'px-gutter'
   // The shelf she was on, or the first: where the page opens.
   const [from] = useState(() =>

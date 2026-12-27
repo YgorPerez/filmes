@@ -1,7 +1,7 @@
 import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useState } from 'react'
-import { View } from 'react-native'
+import { DeviceEventEmitter, View } from 'react-native'
 import { Catalog } from './cinema'
 import { holdHint, HOLD_OK } from './hold-hint'
 import { homePlace } from './home-place'
@@ -327,6 +327,30 @@ export const TVPassing = {
     }
     await until('picture of Título D', pictured)
     if (title() !== 'Título D') throw new Error('Then ' + title())
+  },
+}
+
+/** Two quick presses are two steps: each card opens at once (#3963). */
+export const TVQuickSteps = {
+  ...tv,
+  render: () => <Shell home={unseen} />,
+  play: async ({ canvasElement }: Room) => {
+    for (const [n, name] of [
+      [2, 'Título B'],
+      [3, 'Título C'],
+      [4, 'Título D'],
+    ] as const) {
+      DeviceEventEmitter.emit('FinderArrow')
+      canvasElement
+        .querySelector<HTMLElement>(
+          `[data-testid="poster/0/${films[n - 1]!.id}"]`,
+        )!
+        .focus()
+      await Promise.resolve()
+      const open = canvasElement.querySelector('[data-testid="wide-card"]')
+      if (!open?.textContent?.includes(name))
+        throw new Error(`${open?.textContent} for ${name}`)
+    }
   },
 }
 

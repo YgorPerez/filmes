@@ -52,6 +52,24 @@ void test('the arrow held is told to have stopped, once, on the last card (#3963
   assert.equal(told, 3)
 })
 
+void test('two quick presses are two steps, and only a key that repeats is held (#3963)', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const place = homePlace()
+  t.mock.timers.tick(5000)
+  place.onCard(card('irlandes'))
+  for (const id of ['ela', 'chegada']) {
+    t.mock.timers.tick(100)
+    place.onArrow()
+    place.onCard(card(id))
+    assert.equal(place.passing(), false, id)
+  }
+  assert.deepEqual(place.cameFrom(), card('ela'))
+  // The last press goes on: the key repeats.
+  t.mock.timers.tick(100)
+  place.onCard(card('lua'))
+  assert.equal(place.passing(), true)
+})
+
 void test('a step moves from the card before it, unless it is too quick or the page just opened (#3957)', (t) => {
   t.mock.timers.enable({ apis: ['Date'] })
   const place = homePlace()
