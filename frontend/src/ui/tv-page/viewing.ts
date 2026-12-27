@@ -30,7 +30,7 @@ import {
 import { castSources, fileKey, sameFile } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
-import { Place } from './place'
+import { passing, Place } from './place'
 import {
   videoPlayer,
   type Player,
@@ -125,9 +125,6 @@ function placeRefusal(status: number, error = '') {
   if (PLACE_ERRORS.includes(error)) return error
   return status === 401 ? 'unauthorized' : 'place'
 }
-/** No answer, or a server that may answer later. */
-const mayPass = (status: number) =>
-  status === 0 || status === 429 || status >= 500
 
 async function openAt(
   player: Player,
@@ -331,10 +328,7 @@ export class Viewing {
       if (ok) {
         this._selectedSubtitles = value
         if (value && this._delay) this._player.delaySubtitles(this._delay)
-        if (explicit)
-          this._choice = track
-            ? { id: track.id, language: track.language }
-            : null
+        if (explicit) this._choice = track ?? null
       }
       this._changed()
     })
@@ -436,7 +430,7 @@ export class Viewing {
       const read = await place.read()
       if (typeof read === 'number') return read
       why = placeRefusal(read.status, read.error)
-      if (!mayPass(read.status)) break
+      if (!passing(read.status)) break
     }
     return why
   }
@@ -473,8 +467,7 @@ export class Viewing {
   private async _play(position: number) {
     const mine = ++this._turn
     this._found = undefined
-    this._pending?.abort()
-    this._pending = undefined
+    this._abortPick()
     this._pick = undefined
     for (let tried = 0; ; tried++) {
       this._show({ at: 'loading', tried })
@@ -674,11 +667,14 @@ export class Viewing {
     const episode = this._next()
     if (episode) void this._goOn(episode)
   }
+  private _abortPick() {
+    this._pending?.abort()
+    this._pending = undefined
+  }
   /** Stops the count; the episode is still offered. */
   cancel = () => {
     if (this._pending?.waiting && this._view.at === 'playing') {
-      this._pending.abort()
-      this._pending = undefined
+      this._abortPick()
       return this._notify('Troca cancelada.')
     }
     this._stopCount()
@@ -1056,8 +1052,7 @@ export class Viewing {
   /** Ends it, and resolves once nothing of it is left to say. */
   async close() {
     this._turn += 1
-    this._pending?.abort()
-    this._pending = undefined
+    this._abortPick()
     this._stopCount()
     clearInterval(this._clock)
     const player = this._player

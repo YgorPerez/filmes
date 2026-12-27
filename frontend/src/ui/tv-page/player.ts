@@ -78,11 +78,13 @@ export class VideoPlayer implements Player {
   }
 
   private _quiet() {
-    this._pending?.remove()
+    if (this._pending) this._pending.remove()
     this._pending = undefined
-    if (this._track) this._track.track.oncuechange = null
-    this._track?.remove()
-    this._track = undefined
+    if (this._track) {
+      this._track.track.oncuechange = null
+      this._track.remove()
+      this._track = undefined
+    }
     this._line.textContent = ''
   }
   private _moves() {
@@ -119,15 +121,19 @@ export class VideoPlayer implements Player {
   }
 
   private _leaveFilm() {
-    this._film?.stop()
+    if (this._film) this._film.stop()
     this._film = undefined
   }
 
-  open(url: string, at: number, film?: Film, limit = OPENS_MS) {
+  private _reset() {
     this._quiet()
     this._moves()
     this._opening?.('media_error')
     this._leaveFilm()
+  }
+
+  open(url: string, at: number, film?: Film, limit = OPENS_MS) {
+    this._reset()
     const video = this._video
     return new Promise<string | undefined>((resolve) => {
       const place = () => {
@@ -184,11 +190,11 @@ export class VideoPlayer implements Player {
     applyDelay(this._video.textTracks, delay)
   }
   subtitles(url: string | undefined, applied: (ok: boolean) => void) {
-    this._pending?.remove()
     if (url === undefined) {
       this._quiet()
       return applied(true)
     }
+    if (this._pending) this._pending.remove()
     const element = document.createElement('track')
     this._pending = element
     element.kind = 'subtitles'
@@ -216,10 +222,7 @@ export class VideoPlayer implements Player {
     element.track.mode = 'hidden'
   }
   close() {
-    this._quiet()
-    this._moves()
-    this._opening?.('media_error')
-    this._leaveFilm()
+    this._reset()
     this._video.removeAttribute('src')
     this._video.load()
   }

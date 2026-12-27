@@ -18,9 +18,15 @@ type Title = {
 type Refusal = { status: number; error?: string }
 
 /** No answer, or one that may be another later. */
-const passing = (status = 0) => status === 0 || status === 429 || status >= 500
-const same = (a?: Sample, b?: Sample) =>
-  a?.position === b?.position && a?.completed === b?.completed
+export const passing = (status = 0) =>
+  status === 0 || status === 429 || status >= 500
+const same = (a: Sample, b?: Sample) =>
+  b && a.position === b.position && a.completed === b.completed
+
+function retryable(action: string, status?: number) {
+  console.warn('TV page: ' + action, status ?? 'no answer')
+  return passing(status)
+}
 
 export class Place {
   private readonly _ask: Asking
@@ -68,8 +74,7 @@ export class Place {
       this._saved = answer.body as Saved
       return true
     }
-    this._given = !passing(answer?.status)
-    console.warn('TV page: place not saved', answer?.status ?? 'no answer')
+    this._given = !retryable('place not saved', answer?.status)
     return false
   }
   private async _drain() {
@@ -114,8 +119,7 @@ export class Place {
       viewers: this._who.attendees.map((person) => ({ person })),
     })
     if (answer?.status === 200) return true
-    console.warn('TV page: not recorded', answer?.status ?? 'no answer')
-    return !passing(answer?.status)
+    return !retryable('not recorded', answer?.status)
   }
 
   /** Whether nothing of this viewing is left to save. With no `sample`, only
