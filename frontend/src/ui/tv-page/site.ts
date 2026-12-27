@@ -92,8 +92,10 @@ export function asker(device: string, request: Request = pageFetch) {
       'x-finder-device': device,
     }
     if (bearer) headers['authorization'] = `Bearer ${bearer}`
-    const late = cancel ?? new AbortController()
-    const timer = setTimeout(() => late.abort(), wait)
+    const late = new AbortController()
+    const abort = () => late.abort()
+    cancel?.signal.addEventListener('abort', abort)
+    const timer = setTimeout(abort, wait)
     try {
       const answer = await request('/api/tv/' + action, {
         method: 'POST',
@@ -114,6 +116,7 @@ export function asker(device: string, request: Request = pageFetch) {
       console.warn('TV page:', action, (error as Error).name)
       return null
     } finally {
+      cancel?.signal.removeEventListener('abort', abort)
       clearTimeout(timer)
     }
   }

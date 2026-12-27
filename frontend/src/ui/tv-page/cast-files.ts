@@ -37,7 +37,7 @@ export function castSources(
   const converts = { ...file.converts, packed: false }
   const choices = (file.listed || []).filter((detail) => {
     if (detail.next === source) return true
-    if (blocked.has(detail.fileId || detail)) return false
+    if (blocked.has(fileKey(detail))) return false
     if (detail.unplayable || (detail.resolution || 0) > cap) return false
     // Only resolution and release metadata are available before resolution.
     // The picked file's container is checked again before opening.
@@ -100,10 +100,12 @@ export function castPlays(
 type Voice = {
   name: string
   selected: boolean
-  track?: number
+  tracks: number[]
   choices: SourceDetail[]
   language: string
 }
+
+export const fileKey = (detail: SourceDetail) => detail.fileId || detail
 
 export function sameFile(file: Found, detail: Found['detail']) {
   return (
@@ -137,6 +139,7 @@ function castVoices(file: Found, choices: SourceDetail[], profile: AudioLists) {
       language,
       selected: false,
       choices: [],
+      tracks: [],
     }
     rows.push(row)
     return row
@@ -148,7 +151,7 @@ function castVoices(file: Found, choices: SourceDetail[], profile: AudioLists) {
       const selected = tracks.on() === track
       if (!selected && namesLanguage(language) && !accepts(language)) return
       const row = voice(language, name)
-      row.track ??= track
+      row.tracks.push(track)
       row.selected ||= selected
     })
   else if (!file.detail.assumedAudio) {

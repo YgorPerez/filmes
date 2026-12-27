@@ -5,7 +5,7 @@ import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
 import type { Asking } from './site'
 import { fileSources, type Found, type NoSource, type Sources } from './sources'
-import { failureOf, type Troubles } from './trouble'
+import { requestFailure, type Troubles } from './trouble'
 
 // The debrid's converted version of what this TV did not open (#4026), after
 // the files it might open as they are. What joins the converter's pieces is
@@ -50,12 +50,21 @@ function converter(
   return {
     asked: () => asked,
     isOut: () => asked >= MOST,
-    async of(file: Found, language?: string): Promise<Found | undefined> {
+    async of(
+      file: Found,
+      language?: string,
+      cancel?: AbortController,
+    ): Promise<Found | undefined> {
       asked += 1
       const { download, debridRef, resolution, original } = file.converts
-      const answer = await ask('conversao', { ...body, download, debridRef })
+      const answer = await ask(
+        'conversao',
+        { ...body, download, debridRef },
+        cancel,
+      )
+      if (cancel?.signal.aborted) return
       if (answer?.status !== 200) {
-        trouble('conversion', failureOf(answer))
+        trouble('conversion', requestFailure(answer))
         return undefined
       }
       const wanted = acceptedAudio ?? [body.audio, fallback]
@@ -129,14 +138,19 @@ export function titleSources(
   }
 
   /** An explicit pick never consumes the automatic fallback queue. */
-  async function pick(detail: SourceDetail, language?: string) {
-    const file = await files.pick(detail)
+  async function pick(
+    detail: SourceDetail,
+    language: string | undefined,
+    cancel: AbortController,
+  ) {
+    const file = await files.pick(detail, language, cancel)
     if (typeof file !== 'object') return file
     if (!file.detail.unplayable) {
       const said = verdict(file, language)
       if (said === 'plays') return file
       if (file.converts.download && !file.converts.never) {
-        const converted = await conversions.of(file, language)
+        const converted = await conversions.of(file, language, cancel)
+        if (cancel.signal.aborted) return
         if (converted) return converted
       }
       if (said !== 'convert') return file
@@ -150,9 +164,9 @@ export function titleSources(
   async function beside(first: Found, cancel: AbortController) {
     const file = await files.next(cancel)
     if (cancel.signal.aborted) return
-    if (!('error' in file) && direct(file, first)) return file
+    // Even a failed probe keeps its full foreground attempt.
     ahead = file
-    return
+    if (!('error' in file) && direct(file, first)) return file
   }
 
   function direct(file: Found, first: Found) {
@@ -166,6 +180,11 @@ export function titleSources(
       verdict(file) !== 'plays'
     )
       return false
+    return sameVoice(file, first)
+  }
+
+  function sameVoice(file: Found, first: Found) {
+    const detail = file.detail
     // Cast opens the first direct track. Match the selected conversion track,
     // or keep automatic order when neither release names any language.
     return file.audio
@@ -179,11 +198,7 @@ export function titleSources(
   }
 
   async function next() {
-    // The debrid was preparing what was left: the list is asked again.
-    if (end?.error === 'preparing') {
-      end = undefined
-      converting = false
-    }
+    restart()
     for (;;) {
       if (converting) {
         if (conversions.isOut()) end ??= await files.end()
@@ -193,12 +208,23 @@ export function titleSources(
           continue
         }
       }
-      if (end) return unsaid.shift() ?? whyNone(end, conversions.asked(), never)
+      if (end) return last(end)
       const opens = await listed()
       if (opens) return opens
     }
   }
 
+  function last(why: NoSource) {
+    return unsaid.shift() ?? whyNone(why, conversions.asked(), never)
+  }
+
+  function restart() {
+    // The debrid was preparing what was left: the list is asked again.
+    if (end && end.error === 'preparing') {
+      end = undefined
+      converting = false
+    }
+  }
   /** The next file of the list, when it is one to open now. */
   async function listed() {
     const file = ahead ?? (await files.next())
