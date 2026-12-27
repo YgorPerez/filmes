@@ -2554,6 +2554,14 @@ open class ViewingActivity : Activity() {
             player.playbackState == Player.STATE_BUFFERING && player.totalBufferedDuration >= PictureWatch.AHEAD_MS)
     }
 
+    /** The frames [player] put on the screen, while it plays a film that should have more than a few a second. */
+    private fun drawnBy(player: androidx.media3.exoplayer.ExoPlayer): Int? {
+        if (ended || replacing || paused || titleView?.player !== player || !player.isPlaying) return null
+        val own = player.videoFormat?.frameRate ?: return null
+        if (own > 0 && own < PictureWatch.FEWEST_A_SECOND * 2) return null
+        return player.videoDecoderCounters?.apply { ensureUpdated() }?.renderedOutputBufferCount
+    }
+
     private fun checkStall() {
         val source = playingSource ?: return
         val player = titleView?.player ?: return
@@ -4751,7 +4759,7 @@ open class ViewingActivity : Activity() {
         }
         val picture = PictureWatch()
         val promised = (playingResolution(source.data, source.next) ?: 0) > 0
-        lookForPicture = { now -> if (!dark) missingPicture(picture, media, promised, now)?.let(::leaveDark) }
+        lookForPicture = { now -> if (!dark) (missingPicture(picture, media, promised, now) ?: picture.crawling(now, drawnBy(media)))?.let(::leaveDark) }
         media.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 if (ended || titleView !== view) return
