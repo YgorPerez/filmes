@@ -709,6 +709,15 @@ export {
   removePlatformKey,
 } from './households/platform-keys.ts'
 export {
+  type PlatformKeyRequest,
+  platformKeyRequest,
+  requestPlatformKey,
+  approvePlatformKeyRequest,
+  refusePlatformKeyRequest,
+} from './households/platform-key-requests.ts'
+export { type TestedTvKind } from './households/tv-kinds.ts'
+export { provenTvKinds, proveTvKind } from './households/proven-tv-kinds.ts'
+export {
   type HouseholdDeeplStatus,
   readHouseholdDeepl,
   setHouseholdDeepl,
@@ -818,6 +827,7 @@ export {
   sendSessionInvites,
   sendFailureNews,
   sendNewcomers,
+  sendPlatformKeyRequest,
   type PushKeys,
   type NewPushSubscription,
   type PushSubscription,

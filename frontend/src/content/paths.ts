@@ -649,11 +649,11 @@ export const isClaimKey = (value: unknown): value is string =>
 // path>`, and the login lands her there again. A title, a name (#1633), a studio, a country or a language with its filters (#3817, #3808), a membership link (#1847) or a TV
 // pairing code (#1810), an approval's QR (#3039), a Perfil with an invite open on it (#3201; its code stays in the tab) or Explorar, the Lançamentos or Para ver with its query (#2061, #2062, #3683), or a page the TV's QR opens on
 // the phone (Importar, Dados e apps, the Casas, #2173), or Meu gosto right after a claim, past the sign-up step (#2534), or the app's
-// sign-in (#3198), which asks her on its page, is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
+// sign-in (#3198), which asks her on its page, or the title the app opened in Chrome to cast (#4030), is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
 // reads it in the entry chunk.
 
 const LOGIN_DESTINATION =
-  /^\/(?:(?:(?:filme|serie)\/tt|nome\/(?:Q|tmdb-person-))\d{1,12}|u\/[a-z0-9-]{1,64}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%&=-]+#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|casas|(?:explorar|lancamentos|para-ver|oauth\/authorize|(?:estudio|pais|idioma)\/(?:Q|tmdb-company-)\d{1,12})(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
+  /^\/(?:(?:(?:filme|serie)\/tt|nome\/(?:Q|tmdb-person-))\d{1,12}|u\/[a-z0-9-]{1,64}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%&=-]+#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|casas|transmitir\?titulo=tt\d{7,10}(?:&episodio=tt\d{7,10}&temporada=\d{1,5}&numero=\d{1,5})?(?:&ponto=\d{1,5})?|(?:explorar|lancamentos|para-ver|oauth\/(?:authorize|device)|(?:estudio|pais|idioma)\/(?:Q|tmdb-company-)\d{1,12})(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
 
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>
@@ -1085,3 +1085,9 @@ export function moved(path: string, search: string): never {
 
 // The audio and subtitle preferences (#1802) of the logged-in Dono or a Person she keeps.
 export const AUDIO_PROFILE_PATH = '/reproducao'
+
+/** Where the app's Transmitir leads (`@filmes/finder/cast-address`, #4030). */
+export const CAST_PAGE = '/transmitir'
+/** The guide of the TVs (`@filmes/finder/tv-guide`, #4027), for the player,
+ * which reads nothing else of it. */
+export const TV_GUIDE_PATH = '/na-tv'

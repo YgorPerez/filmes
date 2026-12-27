@@ -182,41 +182,41 @@ export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
   terms: 'Ver os termos',
 }
 
-const KINDS: Record<string, RecoveryKind> = {
-  no_source: 'none',
-  preparing: 'preparing',
-  provider_unavailable: 'provider',
-  addon_unavailable: 'provider',
-  addon_throttled: 'provider',
-  provider_denied: 'account',
-  invalid_key: 'account',
-  file_restricted: 'rules',
-  age_rating: 'rules',
-  unauthorized: 'session',
-  locked: 'profile',
-  playback_off: 'playback',
-  playback_terms: 'playback',
-  busy: 'server',
-  unavailable: 'server',
-  gateway_error: 'server',
-  network_timeout: 'network',
-  network_offline: 'network',
-  network_error: 'network',
-  invalid_request: 'request',
-  forbidden: 'request',
-  not_found: 'request',
-  http_error: 'request',
-  app_error: 'app',
-}
+/** A map: the page of a TV runs before `Object.hasOwn` (#4020). */
+const KINDS = new Map<string | undefined, RecoveryKind>(
+  Object.entries({
+    no_source: 'none',
+    preparing: 'preparing',
+    provider_unavailable: 'provider',
+    addon_unavailable: 'provider',
+    addon_throttled: 'provider',
+    provider_denied: 'account',
+    invalid_key: 'account',
+    file_restricted: 'rules',
+    age_rating: 'rules',
+    unauthorized: 'session',
+    locked: 'profile',
+    playback_off: 'playback',
+    playback_terms: 'playback',
+    busy: 'server',
+    unavailable: 'server',
+    gateway_error: 'server',
+    network_timeout: 'network',
+    network_offline: 'network',
+    network_error: 'network',
+    invalid_request: 'request',
+    forbidden: 'request',
+    not_found: 'request',
+    http_error: 'request',
+    app_error: 'app',
+  } satisfies Record<string, RecoveryKind>),
+)
 
 /** The kind of a resolver error code, as the server answers it, or of a
  * transport failure the host named (`network_*`, `gateway_error`,
  * `http_error`). */
-export function recoveryKind(error: string | undefined): RecoveryKind {
-  return error !== undefined && Object.hasOwn(KINDS, error)
-    ? KINDS[error]
-    : 'unknown'
-}
+export const recoveryKind = (error: string | undefined): RecoveryKind =>
+  KINDS.get(error) ?? 'unknown'
 
 const STATUS_CODES: Record<number, string> = {
   401: 'unauthorized',

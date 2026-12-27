@@ -128,13 +128,15 @@ const MAX_CONFIRMED = 20
 
 const TMDB_PROPERTY = { film: 'P4947', show: 'P4983' } as const
 
-/** The Catálogo titles of TMDB's numbers, by Wikidata's TMDB ids. */
+/** The Catálogo titles of TMDB's numbers, by Wikidata's TMDB ids. The CROSS
+ * JOINs keep SQLite from starting at the IMDb ids: on the real Catálogo it
+ * read every one of them for ten numbers, 120 MB a name page (#4103). */
 const linkedTitles = (db: Connection, kind: TmdbTitle['kind'], ids: number[]) =>
   Effect.map(
     db.all(
       `SELECT t.valor, min(f.id) AS film FROM metadados_wikidata t
-       JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
-       JOIN filmes f ON f.id = i.valor AND f.kind = ?
+       CROSS JOIN metadados_wikidata i ON i.item = t.item AND i.propriedade = 'P345'
+       CROSS JOIN filmes f ON f.id = i.valor AND f.kind = ?
        WHERE t.propriedade = ? AND t.valor IN (SELECT CAST(value AS TEXT) FROM json_each(?))
        GROUP BY t.valor`,
       kind,

@@ -106,7 +106,6 @@ test('Limpar disconnects only the devices it listed, for a Dono of the Casa, fro
       owner,
       tvOrigin,
       later.engine,
-      later.pairing,
     )
   expect(await clean(tvOwner, 'https://other.example')).toMatchObject({
     status: 403,
@@ -125,7 +124,7 @@ test('Limpar disconnects only the devices it listed, for a Dono of the Casa, fro
 })
 
 test('a device disconnected on its page has its live connection checked then', async () => {
-  const { pairing, engine, open, ...phone } = phones(useFixture())
+  const { engine, open, ...phone } = phones(useFixture())
   const { id, deviceToken } = await phone.byCode()
   const told: string[] = []
   onAccessChange((household) => told.push(household))
@@ -138,7 +137,6 @@ test('a device disconnected on its page has its live connection checked then', a
       owner,
       tvOrigin,
       engine,
-      pairing,
     )
   await disconnect({ ...tvOwner, person: 'vera' })
   expect(told).toEqual([])

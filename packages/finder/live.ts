@@ -116,7 +116,10 @@ export const TV_ACCEPTS = [
   'details',
   'options',
 ] as const
-export type TvAccepts = (typeof TV_ACCEPTS)[number]
+/** `lists`: the lists in its reports are all it has to choose from (#4026).
+ * Only the page of a TV's browser says it: the app has the panels instead. */
+export const RECEIVER_ACCEPTS = [...TV_ACCEPTS, 'lists'] as const
+export type TvAccepts = (typeof RECEIVER_ACCEPTS)[number]
 
 /** Where the TV is, sent on change and relayed to its remotes. The field is
  * the focused one, never with its value. */
@@ -139,7 +142,8 @@ export type TvScreen = {
 /** Why the server closed a connection. `revoked`: the device lost its access,
  * and does not connect again by itself. `again`: the server could not check
  * it now. `forgotten`: the TV no longer remembers this remote. `taken`: the
- * same one took the TV on another connection. */
+ * same one took the TV on another connection, or the page of a TV's browser
+ * was opened again elsewhere (#4024). */
 export const LIVE_CLOSE = {
   revoked: 1008,
   again: 4000,
@@ -159,13 +163,44 @@ export type TvFrame =
   /** It let go of the title the remote plays now, its place saved. */
   | { type: 'here'; controller: string }
   | TvScreen
+  | TvReport
+
+/** What the player says of itself, every 2.5 seconds and on each change. The
+ * server gives each one a nonce as it passes it on. */
+export type TvReport =
+  | (Omit<Playback, 'nonce' | 'generation'> & {
+      generation: number
+      sample: number
+    })
+  | ({ type: 'idle' } & Loading)
+
+/** What a remote asks of the player, on the report it saw. It is spent with
+ * the first one. */
+export type TvCommand = { generation: number; sample: number } & (
+  | { type: 'play' | 'pause' | 'next' | 'cancel' }
+  | { type: 'seek'; position: number }
+  | { type: 'source' | 'audio' | 'subtitles'; value: number }
+  /** A title in the place of what plays, or on a player with nothing on. */
+  | ({
+      type: 'start' | 'replace'
+      chooser: string
+      controller: string
+    } & TvTitle)
+)
 
 /** To the TV. `expiresIn` is in seconds. */
 export type TvReply =
   | { type: 'opened'; id: string; remotes: RememberedRemote[] }
   /** The whole list again, when a phone came, left, was renamed or removed. */
   | { type: 'remotes'; remotes: RememberedRemote[] }
-  | { type: 'invite'; code: string; url: string; expiresIn: number }
+  /** `qrSvg`: `url` drawn, for the page of a TV's browser (#4024). */
+  | {
+      type: 'invite'
+      code: string
+      url: string
+      qrSvg?: string
+      expiresIn: number
+    }
   /** Someone spent the code: the TV shows another. A phone that comes back
    * is only in `remotes`. */
   | { type: 'claimed'; code: string; name: string }
@@ -177,6 +212,7 @@ export type TvReply =
    * here, this player saves the place, closes and answers. */
   | ({ type: 'here'; controller: string } & TvTitle)
   | RemoteInput
+  | TvCommand
 
 /** From the phone, or the site's remote (#3040): `claim` spends a code, `watch` follows the open TVs that
  * remember it, `control` takes one of them, `release` gives it up. */
@@ -193,7 +229,9 @@ export type PhoneFrame =
 export type PhoneReply =
   | { type: 'connected'; tv: string; name: string; accepts?: TvAccepts[] }
   | { type: 'refused'; reason: ClaimRefusal }
-  | { type: 'tvs'; tvs: { id: string; name: string }[] }
+  /** `cast`: the site has a receiver of its own for a Chromecast (#4030). An
+   * older one does not say it. */
+  | { type: 'tvs'; tvs: { id: string; name: string }[]; cast?: boolean }
   | { type: 'title'; answer: TitleAnswer }
   | { type: 'here' }
   | TvScreen
