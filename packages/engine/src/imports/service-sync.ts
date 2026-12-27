@@ -516,6 +516,7 @@ export const bringEntries = Effect.fnUntraced(function* (
       ([id, watch]) =>
         had.has(id) &&
         (had.get(id)?.at !== watch.at ||
+          had.get(id)?.rating !== watch.rating ||
           had.get(id)?.ratingOnly !== watch.ratingOnly),
     ),
   )
@@ -530,13 +531,19 @@ export const bringEntries = Effect.fnUntraced(function* (
     const history = yield* readHistory(slug)
     const corrected = history.map((line) => {
       const watch = changed.get(line.episode)
-      if (
-        !watch ||
-        line.source !== `${SERVICE_NAMES[service]} de ${person.name}`
-      )
+      if (!watch || !line.source.startsWith(`${SERVICE_NAMES[service]} de `))
         return line
+      // A local edit since the last read belongs to the person, not the service.
+      const previous = had.get(line.episode)!
+      const rating =
+        line.rating === (previous.rating ?? null)
+          ? (watch.rating ?? null)
+          : line.rating
+      if (previous.at === watch.at && previous.ratingOnly === watch.ratingOnly)
+        return rating === line.rating ? line : { ...line, rating }
       return {
         ...line,
+        rating,
         date: dayOf(watch.at) ?? today,
         undated: watch.at === null,
         ratingOnly: !!watch.ratingOnly,

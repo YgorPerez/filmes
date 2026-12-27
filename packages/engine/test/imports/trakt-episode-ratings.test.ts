@@ -534,3 +534,70 @@ test('renaming a person preserves a film rating from the Trakt account alone', a
   await ok(engine.run(personRename({ person, name: 'Teodoro' })))
   expect(await rating()).toMatchObject({ rating: 9 })
 })
+
+test.each(['one', 'all'])(
+  'a standalone Trakt rating follows edits and removal after reload (%s)',
+  async (mode) => {
+    const { engine, trakt, sync, history } = useTrakt()
+    try {
+      const read =
+        mode === 'all'
+          ? sync
+          : () =>
+              ok(
+                engine.run(
+                  syncService({ person, service: 'trakt', asked: true }),
+                ),
+              )
+      for (const rating of [7, 9]) {
+        trakt.does(person, { change: 'rated', title, rating, at })
+        await read()
+        await ok(engine.run(reloadData))
+        expect(await history()).toContainEqual(
+          expect.objectContaining({ episode, rating, date: null }),
+        )
+      }
+      trakt.does(person, { change: 'unrated', title })
+      await read()
+      await ok(engine.run(reloadData))
+      await read()
+      expect(await history()).not.toContainEqual(
+        expect.objectContaining({ episode }),
+      )
+      expect(trakt.written).toEqual([])
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
+test('individual reads update a watched rating and preserve a later Finder edit', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, history } = useTrakt()
+  onTestFinished(() => engine.dispose())
+  const read = () =>
+    ok(engine.run(syncService({ person, service: 'trakt', asked: true })))
+  trakt.does(
+    person,
+    { change: 'watched', title, at },
+    { change: 'rated', title, rating: 7, at },
+  )
+  await read()
+  trakt.does(person, { change: 'rated', title, rating: 9, at })
+  await read()
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 9, date: '2026-11-01' }),
+  )
+  await ok(
+    engine.run(markEpisodes({ person, show, episodes: [episode], rating: 5 })),
+  )
+  await ok(engine.run(reloadData))
+  trakt.does(person, { change: 'rated', title, rating: 6, at })
+  await read()
+  trakt.does(person, { change: 'unrated', title })
+  await read()
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 5, date: '2026-11-01' }),
+  )
+})
