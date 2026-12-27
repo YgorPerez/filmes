@@ -1,4 +1,5 @@
-import { updateAnimeFacts } from '@filmes/engine'
+import { Effect } from 'effect'
+import { filmPage, updateAnimeMap, updateAnimeFacts } from '@filmes/engine'
 import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
@@ -13,7 +14,7 @@ import {
   recordingsCopy,
 } from '../../engine/test/sources/support.ts'
 import { join } from 'node:path'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { INSTRUCTIONS } from '../src/index.ts'
 
 describe('browse catalog', () => {
@@ -670,5 +671,52 @@ test('film_details reveals the anime source and a voice whose titles browse_cata
       })
     ).total,
     0,
+  )
+})
+
+test('AniList-only results route to browse_catalog and an explicit reveal returns one protected tag', async () => {
+  const fixture = useFixture()
+  const dir = recordingsCopy(fixture)
+  const file = join(dir, 'anilist/199.json')
+  const recorded = JSON.parse(readFileSync(file, 'utf8'))
+  const { tags } = recorded.response.data.Media
+  tags.push({ ...tags[1], isMediaSpoiler: false })
+  writeFileSync(file, JSON.stringify(recorded))
+  const vars = {
+    ...RECORDED,
+    FILMES_GRAVACOES: dir,
+    FILMES_CONNECTIONS_OFF: undefined,
+  }
+  const id = 'tt0245429'
+  {
+    using db = new DatabaseSync(fixture.database)
+    db.prepare(
+      'INSERT INTO filmes (id, titulo, ano, votos, kind) VALUES (?, ?, 2001, 900, ?)',
+    ).run(id, 'Spirited Away', 'film')
+  }
+  makeAnimation(fixture, id, { country: 'Q17' })
+  await fixture.ok(updateAnimeMap, vars)
+  await fixture.ok(Effect.andThen(filmPage({ id }), Effect.yieldNow), vars)
+  const { ok } = await connect(fixture, 'bruno', vars)
+  const read = async (spoilers = false) =>
+    (await ok('film_details', { films: [id], spoilers })).films[0].animeTags
+  await read()
+  const [match] = (await ok('search_tags', { query: 'metamorfose' })).tags
+  assert.equal(match.filter, 'animeTags')
+  const result = await ok('browse_catalog', {
+    kind: 'anime',
+    include: { [match.filter]: [match.name] },
+  })
+  assert.equal(result.films[0].id, id)
+  assert.deepEqual(
+    (await read()).map((t: { tag: string }) => t.tag),
+    ['coming of age'],
+  )
+  assert.deepEqual(
+    (await read(true)).map((t: { tag: string }) => [t.tag, t.spoiler]),
+    [
+      ['coming of age', false],
+      ['shapeshifting', true],
+    ],
   )
 })

@@ -3,6 +3,7 @@ import { onOwnList, seenBy } from '#/ui/film-marks'
 import { createHash } from 'node:crypto'
 import { filmVersion } from '@filmes/finder/edits'
 import {
+  animeTagsOf,
   favoritedBy,
   filmPage,
   filmReleases,
@@ -35,7 +36,6 @@ import { brazilLine } from '@filmes/finder/release-dates'
 import { titlesElsewhere } from './other-titles'
 import { ownSourceText } from '#/ui/account-labels'
 import {
-  animeFicha,
   CREW_ROLES,
   FILM_DETAILS,
   foreignRating,
@@ -93,6 +93,7 @@ export async function personalShowProgress(
 }
 
 type Options = {
+  readonly attendees?: readonly string[]
   readonly owner?: Reader | null
   /** "Amigos que viram": the web's film page and the app's film ask. */
   readonly friends: boolean
@@ -307,6 +308,43 @@ async function relatedOf(
   })
 }
 
+/** Every part gets a say: one spoiler warning hides the tag everywhere on this page. */
+function animeFicha(
+  details: FilmDetails,
+  anime?: Pick<FilmPage, 'animeFacts' | 'aniList'>,
+) {
+  const facts = anime?.animeFacts
+  const tags = animeTagsOf(anime?.aniList ?? [])
+  const extra =
+    facts?.studios.filter(
+      (studio) => !details.studios.some((other) => other.id === studio.id),
+    ) ?? []
+  return {
+    studios: [...details.studios, ...extra],
+    animeTags: tags.map(({ tag, label, spoiler }) => ({
+      tag,
+      label,
+      spoiler,
+    })),
+    sourceWorks: facts?.sourceWorks.map(({ kind, name, authors }) => {
+      const prefix =
+        kind === 'manga'
+          ? 'Do mangá'
+          : kind === 'novel'
+            ? 'Do romance'
+            : kind === 'light novel'
+              ? 'Da light novel'
+              : 'Da obra'
+      return (
+        prefix +
+        ' ' +
+        name +
+        (authors?.length ? ', de ' + authors.join(', ') : '')
+      )
+    }),
+  }
+}
+
 /** The Catálogo's part of the page, the same for anyone who looks. */
 export function catalogDetails(
   details: FilmDetails,
@@ -326,7 +364,10 @@ export function catalogDetails(
     })),
     ficha: [
       ...fichaOf({ ...details, studios }),
-      ...row(['Público', 'Público'], facts?.demographics ?? []),
+      ...row(
+        [TITLE_PAGE.demographic, TITLE_PAGE.demographic],
+        facts?.demographics ?? [],
+      ),
     ],
     cast: details.cast.map((member) =>
       present({
@@ -598,13 +639,16 @@ export async function titlePage(
   engine: Engine,
   id: string,
   person: string,
-  options: Pick<Options, 'log' | 'allowed'>,
+  options: Pick<Options, 'log' | 'allowed' | 'attendees'>,
 ): Promise<TitlePage | 'unknown' | null> {
   if (options.allowed && !(await options.allowed([id])).includes(id))
     return 'unknown'
-  const outcome = await engine.run(filmPage({ id, viewer: person }), {
-    owner: person,
-  })
+  const outcome = await engine.run(
+    filmPage({ id, viewer: person, attendees: options.attendees }),
+    {
+      owner: person,
+    },
+  )
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code === 'unknown_target') return 'unknown'
     options.log(outcome)

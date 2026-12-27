@@ -85,13 +85,18 @@ type TitleClient = ActionClient &
   CrewReader['client'] &
   ReleasesClient &
   OtherTitlesClient & {
-    title(person: string, film: string): Promise<TitlePage>
+    title(
+      person: string,
+      film: string,
+      attendees?: readonly string[],
+    ): Promise<TitlePage>
   }
 
 /** The page's sections under the header, for the profile `person`;
  * episodes remain available while the page loads or if it fails. */
 export function TitleSections({
   group,
+  attendees,
   title,
   rare,
   marks,
@@ -117,6 +122,7 @@ export function TitleSections({
   similarList,
 }: {
   group: boolean
+  attendees?: string[]
   title: string
   /** What the host seldom offers: the downloads, her own file or link. */
   rare: RareActions
@@ -140,6 +146,8 @@ export function TitleSections({
    * (`actions`) and the ⋯ (`more`), drawn by `draw` over the tabs, with a
    * series' episodes. */
   children: (read: {
+    audience: string[]
+    setAudience: (people: string[]) => void
     page: TitlePage | undefined
     actions: ReactNode
     more: ReactNode
@@ -179,6 +187,15 @@ export function TitleSections({
         () => setPersonal(false),
       )
   }, [account, person, television])
+  // The screen is keyed by the participants, including the chooser.
+  const [audience, setAudience] = useState(() => attendees ?? [person])
+  const viewers =
+    audience.length === 1 && audience[0] === person ? undefined : audience
+  // Only the read for this audience can supply songs. Actions return the chooser's page.
+  const [songs, setSongs] = useState<{
+    viewers?: string[]
+    themes?: TitlePage['about']['animeThemes']
+  }>()
   const [shown, setShown] = useState<{ page: TitlePage; notice?: string }>()
   const [attempt, retry] = useState(0)
   const [readRevision, setReadRevision] = useState(revision)
@@ -196,7 +213,7 @@ export function TitleSections({
     const stop = listen((event) => {
       if (
         !('key' in event) ||
-        event.key !== pageKey('titulo', { person, film })
+        event.key !== pageKey('titulo', { person, film, attendees: viewers })
       )
         return
       if (event.kind === 'saved') setSavedAt(event.savedAt)
@@ -209,9 +226,10 @@ export function TitleSections({
     const fail = () => {
       if (active) setFailedAttempt(attempt)
     }
-    const load = client.title(person, film)
+    const load = client.title(person, film, viewers)
     void load.then((page) => {
       if (!active) return
+      setSongs({ viewers, themes: page.about.animeThemes })
       setShown({ page })
       learn(page)
     }, fail)
@@ -221,14 +239,21 @@ export function TitleSections({
       leave()
       stop()
     }
-  }, [client, person, film, attempt, listen])
+  }, [client, person, film, viewers, attempt, listen])
   const [chosen, setChosen] = useState<TitleTab>()
   const choose = (tab: TitleTab) => {
     setChosen(tab)
     if (tab === 'similar') similarList.opened?.()
   }
   const unfolded = useUnfolded()
-  const page = shown?.page
+  const page = shown && {
+    ...shown.page,
+    about: {
+      ...shown.page.about,
+      animeThemes:
+        songs && songs.viewers === viewers ? songs.themes : undefined,
+    },
+  }
   const similar = useSimilarTitles({
     client,
     person,
@@ -357,6 +382,8 @@ export function TitleSections({
     />
   )
   return children({
+    audience,
+    setAudience,
     page,
     actions,
     more,
@@ -938,7 +965,9 @@ function Ficha({
       </View>
       {voices && explore && (
         <View className="flex-row gap-4 border-b border-line">
-          <Text className="w-28 pt-3.5 text-caption text-fg-2">Vozes</Text>
+          <Text className="w-28 pt-3.5 text-caption text-fg-2">
+            {TITLE_PAGE.voices}
+          </Text>
           <View className="min-w-0 flex-1 items-start">
             {voices.map(({ id, name, character }) => {
               const suffix = character ? ' · ' + character : ''
@@ -962,7 +991,7 @@ function Ficha({
       {children}
       {animeTags && explore && (
         <View className="items-start pt-3">
-          <Text className={small}>Tags do AniList</Text>
+          <Text className={small}>{TITLE_PAGE.animeTags}</Text>
           <View className="flex-row flex-wrap gap-x-3">{tags(false)}</View>
           {animeTags.some((tag) => tag.spoiler) && (
             <Choice
@@ -970,7 +999,7 @@ function Ficha({
               expanded={spoilers}
               onPress={() => unfolded.turn('animeTags')}
             >
-              <Text className={link}>Tags com spoilers</Text>
+              <Text className={link}>{TITLE_PAGE.spoilerTags}</Text>
             </Choice>
           )}
           {spoilers && (

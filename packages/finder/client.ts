@@ -1323,8 +1323,14 @@ export function finderClient(request: Request) {
     },
     tasteView,
     /** Her title page (#2153), the view model the web's `/filme` reads. */
-    async title(person: string, film: string) {
-      const page = (await request('titulo', { person, film })) as TitlePage
+    async title(person: string, film: string, attendees?: readonly string[]) {
+      // The chooser can leave the playback group while her profile still owns the page.
+      const viewers = attendees && [...new Set([person, ...attendees])]
+      const page = (await request('titulo', {
+        person,
+        film,
+        ...(viewers && viewers.length > 1 && { attendees: viewers }),
+      })) as TitlePage
       if (page.id !== film) throw new Error('Invalid title response')
       return page
     },

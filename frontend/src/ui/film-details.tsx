@@ -1,11 +1,15 @@
 import { initialsOf } from '@filmes/finder/words'
 import { facetHref, type FacetKind } from '@filmes/finder/facet-page'
 import { personHref } from './ficha-words'
-import { firstNames, moreNames } from '@filmes/finder/title-page'
-import { animeFicha, hasFicha } from './ficha-words'
+import {
+  firstNames,
+  moreNames,
+  TITLE_PAGE,
+  type TitleAbout,
+} from '@filmes/finder/title-page'
+import { hasFicha } from './ficha-words'
 import { SECTION_IDS } from './film-sections'
 import type {
-  FilmPage,
   FilmDetails as Details,
   ClassIndRating,
   ContentNotes,
@@ -624,44 +628,42 @@ function FewPeople({
 
 /** The Ficha técnica of the title page. */
 export function FilmViewDetails({
-  anime,
+  about,
   details,
   children,
 }: {
   details: Details
-  anime?: Pick<FilmPage, 'animeFacts' | 'aniList'>
+  about?: Pick<TitleAbout, 'sourceWorks' | 'voices' | 'animeTags' | 'ficha'>
   /** Under its rows: the way to the whole crew. */
   children?: ReactNode
 }) {
   const heading = useId()
-  const facts = anime?.animeFacts
-  const {
-    studios,
-    hidden,
-    animeTags: unique,
-    sourceWorks,
-  } = animeFicha(details, anime)
+  const { sourceWorks, voices, animeTags = [], ficha } = about ?? {}
+  const hidden = new Set(
+    animeTags.filter((tag) => tag.spoiler).map((tag) => tag.tag),
+  )
+  const studioLinks = ficha?.find((row) =>
+    row.links?.some(({ facet }) => facet?.kind === 'studio'),
+  )?.links
+  const studios =
+    studioLinks?.map(({ name, facet }) => ({ name, id: facet?.id ?? null })) ??
+    details.studios
   const rows = rowsOf({ ...details, studios }, 'page')
-  if (facts?.demographics.length)
+  const demographic = ficha?.find((row) => row.label === TITLE_PAGE.demographic)
+  if (demographic)
+    rows.push({ label: demographic.label, content: demographic.value })
+  if (voices?.length)
     rows.push({
-      label: 'Público',
-      content: facts.demographics.map((d) => d.name).join(', '),
-    })
-  if (facts?.voices.length)
-    rows.push({
-      label: 'Vozes',
+      label: TITLE_PAGE.voices,
       content: (
         <ul className="space-y-1">
-          {facts.voices.map((voice) => (
+          {voices.map((voice) => (
             <li key={voice.id}>
               <AppLink href={personHref(voice.id)} className={PAGE_LINK}>
                 {voice.name}
               </AppLink>
-              {voice.characters.length > 0 && (
-                <span className="text-fg-2">
-                  {' '}
-                  · {voice.characters.join(', ')}
-                </span>
+              {voice.character.length > 0 && (
+                <span className="text-fg-2"> · {voice.character}</span>
               )}
             </li>
           ))}
@@ -671,13 +673,13 @@ export function FilmViewDetails({
   if (
     !hasFicha(details) &&
     !rows.length &&
-    !facts?.sourceWorks.length &&
-    !unique.length
+    !sourceWorks?.length &&
+    !animeTags.length
   )
     return null
   const visibleTags = details.tags.filter((t) => !hidden.has(t.tag))
   const links = (spoiler: boolean) =>
-    unique
+    animeTags
       .filter((tag) => hidden.has(tag.tag) === spoiler)
       .map(({ tag, label }) => (
         <AppLink
@@ -716,12 +718,12 @@ export function FilmViewDetails({
         </dl>
       )}
       {children}
-      {unique.length > 0 && (
+      {animeTags.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h3 className="text-caption text-fg-2">Tags do AniList</h3>
+          <h3 className="text-caption text-fg-2">{TITLE_PAGE.animeTags}</h3>
           <div className="flex flex-wrap gap-3">{links(false)}</div>
           {hidden.size > 0 && (
-            <FoldRow summary="Tags com spoilers">
+            <FoldRow summary={TITLE_PAGE.spoilerTags}>
               <div className="flex flex-wrap gap-3">{links(true)}</div>
             </FoldRow>
           )}

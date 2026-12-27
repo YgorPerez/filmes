@@ -412,6 +412,8 @@ export interface Tag {
 
 /** A Tag as the search gives it. */
 export interface TagMatch {
+  /** Present when the name is only usable in this browse filter. */
+  readonly filter?: 'animeTags'
   readonly name: string
   readonly label: string | null
   readonly sources: ReadonlyArray<TagSource>
@@ -423,6 +425,7 @@ export interface TagSearch {
 }
 
 export interface TagSearchRequest {
+  readonly recommendation?: boolean
   readonly query: string
   /** At most this many; `TAG_SEARCH_LIMIT` when absent. */
   readonly limit?: number
@@ -588,7 +591,7 @@ export const searchTags = (request: TagSearchRequest) =>
         `o limite da busca de tags vai de 1 a ${TAG_SEARCH_LIMIT_MAX}`,
       )
     const found = yield* (yield* Sqlite).read((db) => tagsNamed(db, key))
-    const extra = yield* aniListTags
+    const extra = request.recommendation ? [] : yield* aniListTags
     if (!extra.length)
       return { query, tags: found.slice(0, limit).map(tagMatch) }
     const matches = new Map(
@@ -598,7 +601,8 @@ export const searchTags = (request: TagSearchRequest) =>
       if (rankOf(tag, key) === undefined) continue
       const name = searchKey(tag.name)
       const known = matches.get(name)
-      if (!known) matches.set(name, { ...tag, sources: ['anilist'] })
+      if (!known)
+        matches.set(name, { ...tag, sources: ['anilist'], filter: 'animeTags' })
       else if (!known.sources.includes('anilist'))
         matches.set(name, { ...known, sources: [...known.sources, 'anilist'] })
     }

@@ -108,6 +108,17 @@ await test('the app reads the title page and runs its actions for the profile', 
     ],
     ['acao', { person: 'bruno', film: 'tt9055801', acao: 'quero-ver' }],
   ])
+  const attendees = ['bruno', 'iara']
+  await client.title('bruno', 'tt9055801', attendees)
+  assert.deepEqual(asked.at(-1), [
+    'titulo',
+    { person: 'bruno', film: 'tt9055801', attendees },
+  ])
+  await client.title('bruno', 'tt9055801', ['iara'])
+  assert.deepEqual(asked.at(-1), [
+    'titulo',
+    { person: 'bruno', film: 'tt9055801', attendees },
+  ])
   await assert.rejects(client.title('bruno', 'tt0000001'))
 })
 

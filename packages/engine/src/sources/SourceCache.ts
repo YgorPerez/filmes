@@ -253,10 +253,6 @@ export class SourceCache extends Context.Service<
       today: string,
       build: Indexer<A>,
     ) => Effect.Effect<A, CacheError>
-    /** Names from fresh AniList responses, without asking the source. */
-    readonly aniListNames: (
-      today: string,
-    ) => Effect.Effect<ReadonlyArray<string>, CacheError>
     /** The answer of `source` for `key` that is still valid `today`. */
     readonly read: (
       source: string,
@@ -331,7 +327,6 @@ export class SourceCache extends Context.Service<
 
         // A search runs on every keystroke. Rebuild this small vocabulary
         // only after another answer or at midnight.
-        let names: { day: string; values: string[] } | undefined
         const indexes = new Map<
           string,
           { day: string; build: Indexer<unknown>; index: unknown }
@@ -353,26 +348,6 @@ export class SourceCache extends Context.Service<
                 catch: fail,
               }),
             ),
-          aniListNames: (today) =>
-            Effect.flatMap(openExisting, (opened) =>
-              Effect.try({
-                try: () => {
-                  if (!opened) return []
-                  if (names?.day === today) return names.values
-                  const rows = opened
-                    .prepare(
-                      `SELECT DISTINCT json_extract(t.value, '$.name') AS name
-                 FROM respostas r, json_each(r.corpo, '$.tags') t
-                 WHERE r.fonte = 'anilist' AND r.expira_em > ?`,
-                    )
-                    .all(today)
-                  const values = rows.map((row) => String(row['name']))
-                  names = { day: today, values }
-                  return values
-                },
-                catch: fail,
-              }),
-            ),
           read: readFrom(open, memory),
           readMany: readManyFrom(openExisting, memory),
           peek: readFrom(openExisting, memory),
@@ -382,7 +357,6 @@ export class SourceCache extends Context.Service<
                 try: () => {
                   indexes.delete(source)
                   if (source === 'anilist') {
-                    names = undefined
                     if (cleaned !== today) {
                       opened
                         .prepare(

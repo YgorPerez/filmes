@@ -1039,6 +1039,32 @@ test('the Finder title offers external music only for songs with a service link'
     song: 'https://open.spotify.com/track/59Swm876fBPn9qGsRByJNV',
   })
   expect(page.about.animeThemes?.[1]?.song).toBeNull()
+  expect(page.about.animeThemes?.[2]?.name).toBe('Ai wo Mitsuketa Basho')
+  const group = async () =>
+    (
+      (await (
+        await api('titulo', deviceToken, {
+          person: 'bruno',
+          film: 'tt9050701',
+          attendees: ['bruno', 'iara'],
+        })
+      ).json()) as TitlePage
+    ).about.animeThemes
+  expect((await group())?.[2]?.name).toBe('Ai wo Mitsuketa Basho')
+  await engine.run(
+    audioProfileSet({
+      person: 'iara',
+      profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers: true },
+    }),
+  )
+  const protectedSongs = await group()
+  expect(protectedSongs?.[0]?.name).toBe('DREAM SOLISTER')
+  expect(protectedSongs?.[2]).toMatchObject({
+    name: 'Música oculta para evitar spoilers',
+    artist: '',
+    video: null,
+    song: null,
+  })
 })
 
 test('Sobre names a partial score beside the series IMDb score on every client', async () => {

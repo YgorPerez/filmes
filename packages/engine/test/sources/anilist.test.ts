@@ -90,6 +90,16 @@ test('a fresh tag joins the searchable vocabulary by its Brazilian label and lea
       },
     ],
   })
+  const queryOnly = { query: 'metamorfose' }
+  expect((await engine.run(searchTags(queryOnly))).output).toMatchObject({
+    tags: [
+      { name: 'shapeshifting', sources: ['anilist'], filter: 'animeTags' },
+    ],
+  })
+  expect(
+    (await engine.run(searchTags({ ...queryOnly, recommendation: true })))
+      .output,
+  ).toMatchObject({ tags: [] })
   const off = await fixture.ok(query, {
     ...RECORDED,
     FILMES_CONNECTIONS_OFF: 'anilist',

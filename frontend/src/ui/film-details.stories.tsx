@@ -120,50 +120,15 @@ export const ManyDirectors: Story = {
   },
 }
 
-const credit = {
-  id: 'Q9900701',
-  name: 'Yuki Mar',
-  source: 'Wikidata',
-  date: '2026-11-20',
-  factId: 'voice',
-}
 export const Anime: Story = {
   args: {
-    anime: {
-      animeFacts: {
-        sourceWorks: [
-          {
-            ...credit,
-            id: 'Q204',
-            name: 'Luz',
-            kind: 'manga',
-            authors: ['Aya Mori'],
-          },
-        ],
-        demographics: [{ ...credit, id: 'seinen', name: 'Seinen' }],
-        studios: [],
-        voices: [{ ...credit, characters: ['Lua'], credits: [] }],
-      },
-      aniList: [
-        {
-          id: 199,
-          fetchedOn: '2026-11-20',
-          score: 86,
-          tags: [
-            {
-              tag: 'coming of age',
-              label: 'amadurecimento',
-              rank: 88,
-              spoiler: false,
-            },
-            {
-              tag: 'shapeshifting',
-              label: 'metamorfose',
-              rank: 78,
-              spoiler: true,
-            },
-          ],
-        },
+    about: {
+      sourceWorks: ['Do mangá Luz, de Aya Mori'],
+      ficha: [{ label: 'Público', value: 'Seinen' }],
+      voices: [{ id: 'Q9900701', name: 'Yuki Mar', character: 'Lua' }],
+      animeTags: [
+        { tag: 'coming of age', label: 'amadurecimento', spoiler: false },
+        { tag: 'shapeshifting', label: 'metamorfose', spoiler: true },
       ],
     },
   },
