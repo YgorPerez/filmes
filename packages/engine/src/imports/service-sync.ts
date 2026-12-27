@@ -567,7 +567,7 @@ const readAndBring = Effect.fnUntraced(function* (
     .filter((key) => !came.has(key) && !gone.has(key))
     .map((key) => had.get(key)!)
   const asked = [...entries, ...again]
-  const matches = yield* matchEntries(asked)
+  const matches = yield* matchEntries(asked, author)
   const placing = asked.flatMap((entry, i): Placing[] => {
     const match = matches[i]!
     // Still with no place, and nothing new of it.

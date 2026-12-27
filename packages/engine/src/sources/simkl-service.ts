@@ -75,7 +75,7 @@ const OWN = { ...EPISODES, include_all_episodes: 'original' }
 // Asking
 
 /** Between two requests: never ten in a second. */
-const GAP = Duration.millis(150)
+const GAP_MS = 150
 const RETRIES = 3
 /** A second's limit clears in one. */
 const BUSY = Duration.millis(1500)
@@ -205,6 +205,7 @@ type Get = (
 /** The requests of one read, one after another. */
 const getter = (
   clientId: string,
+  gapMs: number,
   tokenAfter: (refused?: string) => Token,
   appRefused: (forMs: number) => Effect.Effect<void>,
 ): Get => {
@@ -228,7 +229,7 @@ const getter = (
       })}`
       let renewed = false
       for (let tries = 1; ; tries++) {
-        if (asked) yield* Effect.sleep(GAP)
+        if (asked) yield* Effect.sleep(Duration.millis(gapMs))
         asked = true
         const bearer = token ?? (yield* renew())
         const answered = yield* Effect.catchTag(
@@ -565,8 +566,12 @@ const readList = (get: Get, before: string | null) =>
     } satisfies ServiceRead
   })
 
-/** Simkl, over the connection the app keeps. */
-export const simklService = (connection: ServiceConnection): LiveService => {
+/** Simkl, over the connection the app keeps. `gapMs` is for a test, whose
+ * Simkl has no limit. */
+export const simklService = (
+  connection: ServiceConnection,
+  gapMs = GAP_MS,
+): LiveService => {
   /** Until when nobody asks, once Simkl refuses the app itself. */
   let refusedUntil = 0
   const tokenOf = (person: string) => (refused?: string) =>
@@ -597,13 +602,17 @@ export const simklService = (connection: ServiceConnection): LiveService => {
             transient: false,
             waitMs: refusedUntil - now,
           })
-        const get = getter(connection.clientId, tokenOf(person), (forMs) =>
-          Effect.gen(function* () {
-            refusedUntil = (yield* Clock.currentTimeMillis) + forMs
-            yield* Effect.logError(
-              'connected service simkl: the app itself was refused (HTTP 412): check FILMES_SIMKL_CLIENT_ID and the app at simkl.com; nobody reads for an hour',
-            )
-          }),
+        const get = getter(
+          connection.clientId,
+          gapMs,
+          tokenOf(person),
+          (forMs) =>
+            Effect.gen(function* () {
+              refusedUntil = (yield* Clock.currentTimeMillis) + forMs
+              yield* Effect.logError(
+                'connected service simkl: the app itself was refused (HTTP 412): check FILMES_SIMKL_CLIENT_ID and the app at simkl.com; nobody reads for an hour',
+              )
+            }),
         )
         return yield* readList(get, cursor)
       }).pipe(

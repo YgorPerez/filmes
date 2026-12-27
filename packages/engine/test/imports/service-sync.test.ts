@@ -104,7 +104,7 @@ const useSimkl = (...people: string[]) => {
   const recordings = recordingsCopy(fixture)
   const engine = makeEngine(
     { ...fixture.vars, FILMES_GRAVACOES: recordings, FILMES_TMDB_CHAVE: 'k' },
-    { services: [simklService(logins.connection)] },
+    { services: [simklService(logins.connection, 0)] },
   )
   engines.push(engine)
   const run = engine.run
@@ -341,6 +341,25 @@ test('what has no match waits and is tried again', async () => {
   }
   // With nothing new there.
   expect(await sync()).toMatchObject({ titles: 2, unmatched: 1 })
+  expect(facts().seen).toEqual([['tt9999901', null]])
+})
+
+test('a title the Catálogo lacks joins it, when TMDB knows it', async () => {
+  const { site, sync, facts, tmdb } = useSimkl()
+  tmdb('find-tt9999901-pt-BR', {
+    movie_results: [
+      {
+        id: 7701,
+        title: 'Perdido',
+        original_title: 'Lost Film',
+        release_date: '2001-03-01',
+        adult: false,
+      },
+    ],
+    tv_results: [],
+  })
+  site.put(lost)
+  expect(await sync()).toMatchObject({ titles: 1, unmatched: 0 })
   expect(facts().seen).toEqual([['tt9999901', null]])
 })
 

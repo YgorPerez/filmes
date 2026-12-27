@@ -17,7 +17,8 @@ internal fun audioName(format: Format, position: Int): String = audioTrackLabel(
  */
 internal fun trackSections(
     media: Player?, playback: TitlePlayback?, told: (String) -> Unit = {},
-    voice: (List<Track>, PanelSection) -> PanelSection = { _, file -> file }, look: () -> MenuRow? = { null }, picked: () -> Unit
+    voice: (List<Track>, PanelSection) -> PanelSection = { _, file -> file }, look: () -> MenuRow? = { null },
+    heard: (String) -> Unit = {}, picked: () -> Unit
 ): List<PanelSection> {
     if (media == null) return emptyList()
     val tracks = media.currentTracks
@@ -35,6 +36,7 @@ internal fun trackSections(
     sections += voice(audio, audioSection(audio) { track, name ->
         val already = track.group.isTrackSelected(track.index)
         choose(C.TRACK_TYPE_AUDIO, track)
+        heard(track.language)
         if (!already) told(switchNotice(Switch.Audio(name)))
     })
     val text = tracks.available(C.TRACK_TYPE_TEXT)

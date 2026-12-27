@@ -1,3 +1,4 @@
+import { childRating } from './child-profile'
 import { redoBillboard } from './billboard-redo'
 import { episodeReceipt, validRequestId } from './episode-marks'
 import { noticeOf, runFilmAction } from './film-action'
@@ -460,6 +461,20 @@ export async function appTitleBundle(
     friends,
     log: logEngineError,
   })
+  if (
+    page.kind === 'show' &&
+    owner &&
+    page.viewer &&
+    !(await childRating(engine, owner))
+  ) {
+    return {
+      page: {
+        ...page,
+        viewer: { ...page.viewer, episodeComments: true as const },
+      },
+      view,
+    }
+  }
   return { page, view }
 }
 

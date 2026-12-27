@@ -481,6 +481,7 @@ export async function targetViewing(
 }
 
 export function playbackDetails({
+  anime,
   id,
   title,
   year,
@@ -491,6 +492,7 @@ export function playbackDetails({
   backdrop,
 }: Film) {
   return {
+    ...(anime && { anime }),
     id,
     title,
     year,

@@ -196,7 +196,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         }
         val listed = captions.map {
             Caption(it.language, ExternalSubtitle.origin(it.format.id),
-                it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0)
+                it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0, it.format.label)
         }
         val chosen = if (captionsOff) null else captions.match(written)
             ?: askedCaption?.let(listed::indexIn)?.let { captions[it] }

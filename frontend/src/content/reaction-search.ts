@@ -7,6 +7,10 @@ import { within } from './form-fields'
 export const isCommentId = (value: unknown): value is string =>
   typeof value === 'string' && /^\d{4}-\d{2}-\d{2}-\d+$/.test(value)
 
+export const isEpisodeTarget = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^episode:tt\d{1,15}(?:\.\d{1,9}\.\d{1,9})?$/u.test(value)
+
 /** What `?reacao=` says: what went through, or why not. */
 const REACTION_ANSWERS = [
   'comentado',

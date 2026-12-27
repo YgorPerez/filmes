@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
 import {
   outsideEntriesOf,
   resolveOutsideEntries,
@@ -6,13 +7,14 @@ import {
   type ResolvedOutside,
 } from '../catalog/anime-entries.ts'
 import { ANIME_SITES } from '../catalog/anime-map.ts'
+import { DataStore, type Author } from '../data/DataStore.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import type { ListedWatch, PlacedEntry, ServiceEntry } from './service-list.ts'
 import { hasWikidata, inCatalog, resolveFilmIds } from './stored.ts'
-import { showByTvdb } from './history.ts'
+import { byP4835 } from './history.ts'
 
 // Which Título, and which Episódios, a title of a connected service or of an anime site's file is (#4197): an anime's entry by
 // the anime id map (#4184), a film and a show by their own numbers. Never by a name, never a guess: what is not certain has no
@@ -113,12 +115,16 @@ const showOf = Effect.fnUntraced(function* ({
   tmdb,
 }: ServiceEntry['ids']) {
   if (imdb !== undefined) return imdb
+  const sources = yield* Tmdb
   const byTvdb =
-    tvdb === undefined ? null : yield* read((db) => showByTvdb(db, tvdb))
-  if (byTvdb !== null) return byTvdb
+    tvdb === undefined
+      ? null
+      : ((yield* read((db) => byP4835(db, tvdb))) ??
+        (yield* sources.showImdbId(tvdb)))
+  if (byTvdb) return byTvdb
   const id = Number(tmdb)
   return Number.isSafeInteger(id) && id > 0
-    ? ((yield* (yield* Tmdb).tvImdbId(id)) ?? null)
+    ? ((yield* sources.tvImdbId(id)) ?? null)
     : null
 })
 
@@ -309,10 +315,38 @@ const matchOne = Effect.fnUntraced(function* (entry: ServiceEntry) {
     : ({ kind: 'kept', ...place, named: adult === false } satisfies Match)
 })
 
-/** The place of each title, in the order given. */
-export const matchEntries = (entries: readonly ServiceEntry[]) =>
+const matchAll = (entries: readonly ServiceEntry[]) =>
   Effect.forEach(
     entries,
     (entry) => Effect.map(matchOne(entry), (match): Match => match),
     { concurrency: ON_DEMAND_CONCURRENCY },
   )
+
+/** The place of each title, in the order given. One the Catálogo lacks joins it, as what an import names does (#4185); a show
+ * waits for its Episódios until the next rebuild. */
+export const matchEntries = Effect.fnUntraced(function* (
+  entries: readonly ServiceEntry[],
+  author: Author,
+) {
+  const matches = yield* matchAll(entries)
+  const lacks = matches.flatMap((match) =>
+    match.kind === 'kept' &&
+    match.left?.reason === 'not_in_catalog' &&
+    match.left.title !== null
+      ? [match.left.title]
+      : [],
+  )
+  const joining = yield* titlesToJoin(lacks)
+  if (joining.length === 0) return matches
+  const store = yield* DataStore
+  yield* store.transaction(
+    { author, message: 'catalog add from a connected service' },
+    (db) => joinTitles(db, joining),
+  )
+  const joined = new Set(joining.map(({ tconst }) => tconst))
+  const again = (match: Match) =>
+    match.kind === 'kept' && joined.has(match.left?.title ?? '')
+  const second = yield* matchAll(entries.filter((_, i) => again(matches[i]!)))
+  let next = 0
+  return matches.map((match) => (again(match) ? second[next++]! : match))
+})
