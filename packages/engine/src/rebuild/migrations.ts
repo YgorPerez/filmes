@@ -100,6 +100,16 @@ FROM dias;`,
     titulo      TEXT NOT NULL
 ) WITHOUT ROWID;`,
   },
+  {
+    // The next IMDb rebuild supplies episode ratings (#4415).
+    from: 69262597,
+    to: 153115146,
+    sql: `CREATE TABLE episodios_imdb (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id) ON DELETE CASCADE,
+    titulo_original TEXT,
+    nota_imdb REAL
+) WITHOUT ROWID;`,
+  },
 ]
 
 export interface DatabaseSchemaStatus {

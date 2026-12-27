@@ -257,10 +257,10 @@ export const SynopsisAlone: Story = {
   args: { plays: false, marks: 0 },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      await canvas.findByRole('button', { name: 'Ler sinopse de T1E1' }),
+      await canvas.findByRole('button', { name: 'Detalhes de T1E1' }),
     )
     await expect(
-      canvas.getByRole('button', { name: 'Recolher sinopse de T1E1' }),
+      canvas.getByRole('button', { name: 'Detalhes de T1E1' }),
     ).toHaveAttribute('aria-expanded', 'true')
     await expect(
       canvas.queryByRole('button', { name: /^Mais sobre/ }),

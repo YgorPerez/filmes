@@ -2,11 +2,31 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   episodeCounts,
+  episodeDetails,
   confirmEpisodes,
   saveEpisodes,
   episodeMark,
   episodeOffer,
 } from './episode-marks.ts'
+
+void test('details omit unknown credits and identify an English synopsis', () => {
+  const episode = {
+    synopsis: 'The storm.',
+    synopsisLanguage: 'en' as const,
+    guests: ['Ana', 'Eva'],
+    imdbRating: 8.2,
+  }
+  assert.deepEqual(episodeDetails(episode), {
+    rating: 'IMDb 8,2',
+    synopsis: 'Em inglês · The storm.',
+    credits: ['Participações · Ana, Eva'],
+  })
+  assert.deepEqual(episodeDetails({}), {
+    rating: undefined,
+    synopsis: undefined,
+    credits: [],
+  })
+})
 
 void test('batch confirmation counts only additions across seasons', () => {
   const seasons = [

@@ -53,6 +53,74 @@ const named = (fixture: Fixture, pt: string[], en: string[]) => {
   return { ...RECORDED, FILMES_GRAVACOES: dir }
 }
 
+test('a localized title can still need the English synopsis and episode credits', async () => {
+  const fixture = useFixture()
+  const vars = named(fixture, ['Chegada', 'Volta'], ['Arrival', 'Return'])
+  writeFileSync(
+    join(vars.FILMES_GRAVACOES, 'tmdb', 'temporada-9501-1-en-US.json'),
+    JSON.stringify({
+      episodes: [1, 2].map((number) => ({
+        season_number: 1,
+        episode_number: number,
+        name: 'Arrival',
+        air_date: '2019-05-03',
+        overview: number === 1 ? 'A storm comes.' : '',
+        crew: [
+          { job: 'Director', name: 'Ana' },
+          { job: 'Screenplay', name: 'Leo' },
+          { job: 'Writer', name: 'Leo' },
+          { job: 'Editor', name: 'Lou' },
+        ],
+        guest_stars: [{ name: 'Eva' }],
+      })),
+    }),
+  )
+  const { episodes } = await fixture.ok(seasonPreviews(SHOW, 1), vars)
+  expect(episodes[0]).toMatchObject({
+    title: 'Chegada',
+    airDate: '2019-05-01',
+    synopsis: 'A storm comes.',
+    synopsisLanguage: 'en',
+    directors: ['Ana'],
+    writers: ['Leo'],
+    guests: ['Eva'],
+  })
+  expect(episodes[1]).not.toHaveProperty('synopsisLanguage')
+})
+
+test('a failed English lookup keeps the Brazilian episode name and synopsis', async () => {
+  const fixture = useFixture()
+  const vars = named(fixture, ['Chegada', 'Volta'], [])
+  const dir = vars.FILMES_GRAVACOES
+  writeFileSync(
+    join(dir, 'tmdb', 'temporada-9501-1-pt-BR.json'),
+    JSON.stringify({
+      episodes: [
+        {
+          season_number: 1,
+          episode_number: 1,
+          name: 'Atracando',
+          overview: 'Uma tempestade.',
+        },
+        { season_number: 1, episode_number: 2, name: 'Volta' },
+      ],
+    }),
+  )
+  recordFailure(dir, 'tmdb', 'temporada-9501-1-en-US', { motivo: 'HTTP 503' })
+  const read = await fixture.ok(seasonPreviews(SHOW, 1), vars)
+  expect(read).toMatchObject({
+    sourceFailed: true,
+    episodes: [
+      {
+        title: 'Atracando',
+        synopsis: 'Uma tempestade.',
+        synopsisLanguage: 'pt',
+      },
+      { title: 'Volta' },
+    ],
+  })
+})
+
 const names = async (fixture: Fixture) =>
   (await fixture.ok(showEpisodes({ show: SHOW }))).episodes
     .filter((e) => e.season === 1)

@@ -1,3 +1,4 @@
+import type { EpisodeDetails } from '@filmes/finder/episode-marks'
 import type { EpisodeCalendar } from '@filmes/finder/play-labels'
 import {
   queryOptions,
@@ -22,14 +23,14 @@ import { type Jump, SeasonList } from './season-list'
 import { createReading } from './season-reading'
 import { SeasonSelectors } from './season-selectors'
 
-export type Preview = EpisodeCalendar & {
-  episode: string
-  title: string
-  code: string | null
-  still?: string
-  synopsis?: string
-  runtime?: number | null
-}
+export type Preview = EpisodeCalendar &
+  EpisodeDetails & {
+    episode: string
+    title: string
+    code: string | null
+    still?: string
+    runtime?: number | null
+  }
 
 const HOUR_MS = 3_600_000
 

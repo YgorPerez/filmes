@@ -8,6 +8,7 @@ import { More } from './card-menu'
 import type { Episode } from './client'
 import {
   EPISODE_MENU,
+  episodeDetails,
   MARK_SHORT,
   MARK_WORDS,
   type EpisodeMark,
@@ -129,7 +130,9 @@ export function EpisodeSheet({
               {[item.code, item.title].filter(Boolean).join(' · ')}
             </Text>
             {item.synopsis && (
-              <Text className="text-body-m text-fg">{item.synopsis}</Text>
+              <Text className="text-body-m text-fg">
+                {episodeDetails(item).synopsis}
+              </Text>
             )}
             {history && (
               <HistoryButton history={history} code={item.code} first />
