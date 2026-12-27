@@ -7,7 +7,7 @@ const special = icon(
 )
 
 function row(name: string, places: string) {
-  const cells = [...places].map((seat) => {
+  const cells = Array.from(places, (seat) => {
     if (seat === '.') return '<div></div>'
     if (seat === 'x') return '<div>' + occupied + '</div>'
     if (seat === 's') return '<div>' + special + '</div>'
