@@ -1,3 +1,9 @@
+import { useLoaderData, useNavigate } from '@tanstack/react-router'
+import {
+  keepRate,
+  releasesOf,
+  type ReleasesHighlight,
+} from '#/content/explore-search'
 import { useState, type ComponentProps, lazy } from 'react'
 import { TextField } from './ds/field'
 import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
@@ -28,7 +34,7 @@ import type { ReleasesPage } from '#/platform/open-releases'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { usePosterImage } from './poster-grid'
-import { GalleryPoster } from './gallery'
+import { FilmSheetHost, GalleryPoster } from './gallery'
 import { QuickMenu, type Choice } from './gallery-filters'
 import { ListFilterControls, TriToggle } from './list-filters'
 import type { Release } from '@filmes/engine'
@@ -938,5 +944,38 @@ export function ProfileShelf({
         )
       }
     />
+  )
+}
+
+/** The Lançamentos under Explorar's header (#2715). */
+export function ReleasesRoute({
+  search,
+  sends,
+}: {
+  search: ReleasesHighlight
+  sends?: CardSends
+}) {
+  const { releases, arrivals } = useLoaderData({ from: '/explorar' })
+  const navigate = useNavigate({ from: '/explorar' })
+  // A title is there once, as a premiere or as a season.
+  const itemOf = (id: string) =>
+    releases?.items.find((item) => item.filmId === id)
+  return (
+    <FilmSheetHost
+      sends={sends}
+      kind={(id) => releaseTitleKind(itemOf(id)?.kind ?? 'film')}
+      season={(id) => itemOf(id)?.season}
+    >
+      <Releases
+        page={releases}
+        search={releasesOf(search)}
+        arrivals={arrivals}
+        onSearch={(next) =>
+          void navigate({
+            search: keepRate({ destaque: 'lancamentos', ...next }),
+          })
+        }
+      />
+    </FilmSheetHost>
   )
 }
