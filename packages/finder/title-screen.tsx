@@ -216,15 +216,12 @@ function Title({
             ? account
             : accountOf(chooser.person, app.verifiedPerson)
         }
-        reader={
-          device.television
-            ? { account: client.friends(chooser.person) }
-            : {
-                account: accountOf(chooser.person, app.verifiedPerson),
-                go: (route) =>
-                  setScreen({ kind: 'friends', back: screen, route }),
-              }
-        }
+        reader={{
+          account: device.television
+            ? client.friends(chooser.person)
+            : accountOf(chooser.person, app.verifiedPerson),
+          go: (route) => setScreen({ kind: 'friends', back: screen, route }),
+        }}
         key={JSON.stringify([chooser.person, film.id])}
         revision={viewingRevision}
         name={chooser.name}

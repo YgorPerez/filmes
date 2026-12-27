@@ -1,7 +1,7 @@
 // Resenhas (#3832, spec #3810), on the page of a film and of a series: what was written of it in the Finder, as the
 // site's page has it (frontend/src/ui/title-writeups.tsx). The first few come with the page and the rest when asked, a
-// page at a time. On the phone the author opens her Perfil, and the heart and the balloon answer; a profile without a
-// Conta, and the TV, read them alone.
+// page at a time. The author opens her Perfil, and the heart and the balloon answer; a profile without a
+// Conta reads them alone.
 
 import { useState, type ComponentProps } from 'react'
 import { Text, View } from 'react-native'
@@ -24,7 +24,7 @@ import { shownWriteups, withPage, type WriteupsRead } from './writeup-pages'
 const text = 'text-body-m text-fg'
 const small = 'text-caption text-fg-2'
 
-/** Who reads them, and where a tap on one goes; the TV has no such page. */
+/** Who reads them, and where a tap on one goes. */
 export type WriteupsReader = {
   account: Pick<PersonalClient, 'titleWriteups' | 'act'>
   go?: (route: SocialRoute) => void
@@ -144,7 +144,7 @@ function Writeup({
   )
   const nav: ComponentProps<typeof HeartLine>['nav'] = {
     account,
-    paired: !go,
+    readOnly: !go,
     go: go ?? (() => undefined),
   }
   return (
