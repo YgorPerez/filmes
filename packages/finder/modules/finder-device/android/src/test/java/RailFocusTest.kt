@@ -88,6 +88,26 @@ class RailFocusTest {
         assertFalse("pressed faster than the page scrolls", page.scroll.isRunning)
     }
 
+    @Test fun downFromACardWithNoRowDrawnBelowWaitsOnItInsteadOfGoingToTheMenu() {
+        fun View.at(left: Int, top: Int, right: Int, bottom: Int) = layout(left, top, right, bottom)
+        fun press(code: Int) = rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        root.at(0, 0, 1000, 1000)
+        val menu = LinearLayout(activity).apply { tag = "menu" }.also(root::addView)
+        // The guide around the menu's items, which takes the focus to pass it on.
+        val guide = Button(activity).apply { isFocusableInTouchMode = true }.also(menu::addView)
+        menu.at(0, 0, 100, 1000)
+        guide.at(0, 400, 100, 900)
+        val card = item("poster/1/film")
+        card.at(200, 100, 400, 300)
+        assertTrue(card.requestFocus())
+        assertSame(guide, card.focusSearch(View.FOCUS_DOWN))
+        assertTrue(press(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertSame(card, root.findFocus())
+        assertFalse("Left still opens it", press(KeyEvent.KEYCODE_DPAD_LEFT))
+        item("poster/2/film").at(200, 400, 400, 600)
+        assertFalse("the row came", press(KeyEvent.KEYCODE_DPAD_DOWN))
+    }
+
     @Test fun rightAfterWalkingTheRailReturnsToTheSameFilmInTheSameRow() {
         val home = item("menu/today")
         val search = item("menu/search")
