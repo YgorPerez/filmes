@@ -1080,13 +1080,33 @@ async function openFilmography(play: Play, remote: boolean) {
   if (remote) {
     card.focus()
     await play.userEvent.keyboard('{Enter}')
-  } else await play.userEvent.click(card)
+  } else {
+    card.scrollIntoView({ block: 'center' })
+    await play.userEvent.click(card)
+  }
   await play.userEvent.click(
     await play.canvas.findByText('Voltar de A Volta do Mar'),
   )
   await until(
     'the same filmography',
     () => !!panel()?.textContent.includes('A Volta do Mar'),
+  )
+  if (!remote) {
+    await until('the selected poster in view', () => {
+      const bounds = panel()!.getBoundingClientRect()
+      const poster = button('A Volta do Mar, 2011').getBoundingClientRect()
+      return poster.top >= bounds.top && poster.bottom <= bounds.bottom
+    })
+  }
+  await play.userEvent.click(button('Próximos'))
+  await until(
+    'the last page',
+    () => !!panel()?.textContent.includes('13–13 de 13'),
+  )
+  await play.userEvent.click(button('Anteriores'))
+  await until(
+    'the first page',
+    () => !!panel()?.textContent.includes('1–12 de 13'),
   )
   const close = Array.from(
     panel()!.querySelectorAll<HTMLElement>('[role="button"]'),

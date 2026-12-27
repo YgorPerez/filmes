@@ -14,6 +14,7 @@ import {
   openWeb,
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
+import { dismissCredit } from './back'
 import { FACET_PARAM } from './facet-page'
 import { facetScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
@@ -235,6 +236,7 @@ function Title({
         room={pageRoom(width, device.television, 'film')}
         // Back from it brings her here again.
         initialCredit={screen.film?.credit}
+        dismissCredit={() => setScreen(dismissCredit(screen))}
         open={(card, credit) =>
           setScreen({
             ...screen,

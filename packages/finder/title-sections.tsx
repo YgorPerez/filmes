@@ -130,6 +130,7 @@ export function TitleSections({
   television,
   open,
   initialCredit,
+  dismissCredit,
   openFacet,
   askSimilar,
   openWeb,
@@ -177,6 +178,7 @@ export function TitleSections({
   /** Opens the page of another title, from a card on this one. */
   open: (card: Film, credit?: CreditVisit) => void
   initialCredit?: CreditVisit
+  dismissCredit?: () => void
   /** A country, language or studio in its own page or in Explorar. */
   openFacet?: (facet: Facet, name: string) => void
   /** Opens O que assistir? with the title as its Parecido. */
@@ -242,6 +244,7 @@ export function TitleSections({
   const [returned, restore] = useState<CreditVisit>()
   const closeCredit = () => {
     restore(visit)
+    if (initialCredit) dismissCredit?.()
     setVisit(undefined)
   }
   const credits = useMemo(() => ({ choose: setVisit, returned }), [returned])
