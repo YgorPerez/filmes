@@ -68,7 +68,7 @@ export function missedWatch(judge: () => () => void) {
       if (watched >= SETTLED_SECONDS) end()
     },
     /** She leaves the title. */
-    end() {
+    end: () => {
       if (!settled) end()
     },
   }

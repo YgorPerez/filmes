@@ -134,13 +134,13 @@ export function stutterWatch(
     },
     /** The film stood still for so long that the player acts, which is told as
      * `media_stalled`: it opens again. */
-    stalled() {
+    stalled: () => {
       paused.drop()
       jumped = true
       if (paused.sum.total < PAUSED_MS) open.delete('media_paused')
     },
     /** She left the file, or the page. */
-    end() {
+    end: () => {
       tell('media_paused')
       tell('picture_stutter')
     },
@@ -198,7 +198,7 @@ export function watchStutter(
   window.addEventListener('pagehide', leave)
   return {
     stalled: watch.stalled,
-    end() {
+    end: () => {
       window.clearInterval(timer)
       window.removeEventListener('pagehide', leave)
       leave()
