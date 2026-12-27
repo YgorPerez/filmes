@@ -129,6 +129,24 @@ it('anime follows its own audio setting and an exception stays with one show', a
   ).toBe('ja')
 })
 
+it('a newly loaded profile can restore the voice this browser previously changed', async () => {
+  const fresh = () => ({
+    ...film,
+    details: { anime: true, title: 'Anime' },
+    profile: {
+      ...film.profile,
+      animeAudio: 'dubbed',
+      animeVoices: { [film.film]: 'ja' },
+    },
+    episode: { season: 1, episode: 1, episodeId: 'tt1', code: 'S01E01' },
+  })
+  const first = open(fresh())
+  await first.play()
+  await first.pick((v) => v.pickAudio('en'))
+  await first.leave()
+  expect(open(fresh()).player().viewing.audio).toBe('ja')
+})
+
 it('styled signs follow the voice even when a full external subtitle is already showing', () => {
   const video = document.createElement('video')
   const external = {

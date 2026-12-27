@@ -73,6 +73,7 @@ import { belowFilmFloor, type ClassIndRating } from './credits.ts'
 import {
   episodeVisibility,
   orderedEpisodes,
+  followsEpisode,
   absoluteEpisodeNumber,
   type EpisodeJson,
 } from '../episodes/actions.ts'
@@ -539,9 +540,7 @@ const showPageProgress = (db: Connection, person: string, id: string) =>
       last: episodes[at]?.code ?? null,
       ...(skipFiller !== undefined && { skipFiller }),
       next:
-        episodes.find(
-          (e, i) => i > at && !(skipFiller && e.episodeKind === 'filler'),
-        ) ?? null,
+        episodes.find((e, i) => followsEpisode(e, i, at, skipFiller)) ?? null,
     }
   })
 

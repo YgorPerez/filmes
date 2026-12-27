@@ -130,7 +130,15 @@ private const val CHUNK = 65536L
 
 /** The OpenSubtitles hash of the file at [url] and its size, from its first and last 64 KiB. */
 internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone? = null,
-                      chapters: ((JSONObject?) -> Unit)? = null): Pair<String, Long> {
+                      chapterFailed: (String) -> Unit = {}, chapters: ((JSONObject?) -> Unit)? = null): Pair<String, Long> {
+    fun inspect(first: ByteArray, length: Long, read: (Long, Long) -> ByteArray) {
+        if (chapters == null) return
+        try {
+            chapters(chapterMarkers(first, length, read))
+        } catch (error: Exception) {
+            chapterFailed(error.kind())
+        }
+    }
     val length = video?.length?.invoke()
     if (video != null && length != null) {
         val count = minOf(CHUNK, length)
@@ -144,7 +152,7 @@ internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone
             }
         }
         val first = read(0)
-        chapters?.invoke(chapterMarkers(first, length, ::read))
+        inspect(first, length, ::read)
         return hashEnds(length, first, if (count == length) first else read(length - count))
     }
     fun range(from: Long, to: Long): Pair<String?, ByteArray> {
@@ -154,11 +162,11 @@ internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone
     val (contentRange, head) = range(0, CHUNK - 1)
     val size = contentRange?.substringAfterLast('/')?.toLongOrNull() ?: error("size")
     check(size > 0)
-    chapters?.invoke(chapterMarkers(head, size) { start, count ->
+    inspect(head, size) { start, count ->
         val (content, data) = range(start, start + count - 1)
         check(content?.startsWith("bytes $start-") == true)
         data
-    })
+    }
     // A file under 64 KiB is read whole at both ends, as OpenSubtitles' own readers do.
     val chunk = minOf(CHUNK, size)
     val (_, tail) = range(size - chunk, size - 1)
@@ -210,12 +218,12 @@ internal fun subtitleRequest(body: JSONObject, profile: JSONObject?, source: JSO
  */
 internal fun findSubtitles(
     requests: FinderRequests, client: OkHttpClient, token: String, body: JSONObject, url: String,
-    language: String, budgetMs: Long = 4000, video: VideoCache.Phone? = null
+    language: String, budgetMs: Long = 4000, video: VideoCache.Phone? = null, chapterFailed: (String) -> Unit = {}
 ): FoundSubtitles {
     val quick = client.newBuilder().callTimeout(budgetMs / 2, TimeUnit.MILLISECONDS).build()
     val query = JSONObject(body.toString()).put("language", language)
     var chapters: JSONObject? = null
-    runCatching { fileHash(quick, url, video) { chapters = it } }.onSuccess { (hash, size) -> query.put("hash", hash).put("size", size) }
+    runCatching { fileHash(quick, url, video, chapterFailed) { chapters = it } }.onSuccess { (hash, size) -> query.put("hash", hash).put("size", size) }
     val answer = runCatching { requests.subtitles(token, query) }.getOrNull()
     val needs = answer?.optJSONArray("local")?.let { list -> List(list.length()) { list.optString(it) } }.orEmpty()
     return FoundSubtitles(ExternalSubtitle.list(answer?.optJSONArray("subtitles")), SubtitleFile.answered(query, answer), needs, chapters)

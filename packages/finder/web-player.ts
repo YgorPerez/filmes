@@ -154,6 +154,7 @@ import {
 } from './browser-torrent'
 import {
   chooseSubtitle,
+  signs,
   languageName,
   languageBase as language,
   externalLabel,
@@ -529,6 +530,7 @@ function readAddress({ file, url, converted }: Source) {
 export async function externalSubtitles(
   props: FilmPlayerProps,
   source: Source,
+  chapterFailed: (reason: string) => void,
 ): Promise<FoundSubtitles> {
   const url = readAddress(source)
   let ends: FileEnds | undefined
@@ -550,8 +552,7 @@ export async function externalSubtitles(
   const { assTracks, readChapters } = await import('./ass-track')
   const chapters = props.episode
     ? await readChapters(ends).catch((error: unknown) => {
-        console.warn(
-          'chapter index:',
+        chapterFailed(
           error instanceof Error && error.name === 'TimeoutError'
             ? 'timeout'
             : 'unreadable',
@@ -821,6 +822,20 @@ export type StyledSubtitle = {
   label?: string
   forced?: boolean
   embedded?: import('./ass-track').EmbeddedAss
+}
+
+/** If the script cannot be read, keep the selected language and purpose. */
+export function plainAlternative(
+  video: HTMLVideoElement,
+  subtitle: StyledSubtitle,
+) {
+  const tracks = subtitleTracks(video.textTracks)
+  const partial = signs({ ...subtitle, origin: 'embedded' })
+  return tracks.find(
+    (track) =>
+      language(track.language) === language(subtitle.language) &&
+      signs(candidate(track)) === partial,
+  )
 }
 
 /** Which ASS subtitle starts showing: the profile's language, unless the
@@ -5636,6 +5651,13 @@ export function useAudioMarkers(
     : source?.markers
 }
 
+// A still-open page can start another episode before it reloads the profile.
+// A fresh profile always takes precedence over an earlier local choice.
+const pageVoices = new WeakMap<
+  FilmPlayerProps['profile'],
+  Map<string, string>
+>()
+
 /** A manual voice is an exception for this chooser and show, across episodes. */
 function animePlayback({
   profile,
@@ -5647,25 +5669,10 @@ function animePlayback({
   const mode = details?.anime ? profile.animeAudio : undefined
   if (mode !== 'dubbed' && mode !== 'subtitled') return {}
   const shared = episode && profile.animeVoices?.[film]
-  const key =
-    episode && 'finder:anime:' + JSON.stringify([person, film, shared])
+  const key = episode && JSON.stringify([person, film])
   const audio =
     shared ?? (mode === 'dubbed' ? profile.subtitleLanguage : 'original')
-  try {
-    const voice = key && browserStorage()?.getItem(key)
-    return { audio: voice || audio, key }
-  } catch {
-    // Browser storage may be disabled. The profile still applies.
-    return { audio, key }
-  }
-}
-
-function saveAnimeVoice(key: string, language: string) {
-  try {
-    browserStorage()?.setItem(key, language)
-  } catch {
-    // Playback can continue without storage.
-  }
+  return { audio: (key && pageVoices.get(profile)?.get(key)) || audio, key }
 }
 
 export function usePlayer(
@@ -5685,9 +5692,14 @@ export function usePlayer(
   function keepVoice(language?: string) {
     if (!anime.key || !language || language === 'und') return
     void post(given, 'audio-anime', { person: given.person, language }).catch(
-      (error: unknown) => note({ step: 'track', reason: kindOf(error) }),
+      (error: unknown) => {
+        note({ step: 'track', reason: kindOf(error) })
+        tell('wrong_audio', { audio: language })
+      },
     )
-    saveAnimeVoice(anime.key, language)
+    const choices = pageVoices.get(input.profile) ?? new Map<string, string>()
+    choices.set(anime.key, language)
+    pageVoices.set(input.profile, choices)
   }
   const [picked, pick] = useState<Picked>({})
   const heardProfile = useMemo(
@@ -5937,7 +5949,13 @@ export function usePlayer(
   const subtitleDelay = useSubtitleDelay(reading, shown, video, fit)
   const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
     if (!source.subtitles)
-      return found(source, await externalSubtitles(reading, source))
+      return found(
+        source,
+        await externalSubtitles(reading, source, (reason) => {
+          note({ step: 'track', reason: 'chapter_' + reason })
+          tell('app_error')
+        }),
+      )
     if (props.shared || !source.needsEmbedded) return
     const motor = await knownLocalService(browserStorage())
     if (!motor) return

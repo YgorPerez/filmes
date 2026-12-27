@@ -380,6 +380,34 @@ test('Finder playback: only the signed-in member can report their own viewing an
   expect(await read()).toEqual(saved)
 })
 
+test('the TV profile picker withholds per-show choices until the PIN is cleared', async () => {
+  const fixture = useFixture()
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  const person = 'iara'
+  const read = async () => {
+    const tv = (await (await api('perfis', deviceToken)).json()) as {
+      profiles: { person: string; playbackProfile: object }[]
+    }
+    return tv.profiles.find((p) => p.person === person)!.playbackProfile
+  }
+  const choices = {
+    skipFiller: ['tt9050703'],
+    animeVoices: { tt9050703: 'ja' },
+  }
+  await fixture.ok(
+    audioProfileSet({
+      person,
+      profile: { ...DEFAULT_AUDIO_PROFILE, ...choices },
+    }),
+  )
+  await setFinderPin(engine, person, '0042')
+  const locked = await read()
+  expect(locked).not.toHaveProperty('skipFiller')
+  expect(locked).not.toHaveProperty('animeVoices')
+  await setFinderPin(engine, person, null)
+  expect(await read()).toMatchObject(choices)
+})
+
 test('an anime voice chosen in a browser reaches a paired TV and back', async () => {
   const fixture = useFixture()
   const { api, deviceToken } = await pairedDevice(fixture)

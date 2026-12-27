@@ -45,7 +45,7 @@ export const namesLanguage = (code?: string) =>
   !['', 'mul', 'zxx'].includes(languageBase(code ?? ''))
 
 /** Fansubs often leave the forced flag unset on signs and lyrics. */
-function signs(track: SubtitleCandidate) {
+export function signs(track: SubtitleCandidate) {
   return (
     track.forced ||
     (track.origin === 'embedded' &&

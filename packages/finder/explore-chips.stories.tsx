@@ -68,12 +68,14 @@ function Explore({
   television,
   size = 'medium',
   rating = false,
+  actor,
   films = FILMS,
 }: {
   filters: Filters
   television: boolean
   size?: PosterSize
   rating?: boolean
+  actor?: string
   films?: typeof FILMS
 }) {
   const highlight = EXPLORE_HIGHLIGHTS.find((key) => key === filters.destaque)
@@ -127,6 +129,7 @@ function Explore({
       </View>
       <ExploreChips
         chrome={chrome}
+        actor={actor}
         filters={filters}
         apply={press}
         open={press}
@@ -381,3 +384,28 @@ export const TVOpening = {
   render: () => <Opening />,
   play: lineOf(5),
 }
+
+const actorTitles = (television: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Explore
+      television={television}
+      actor="Yuki Mar"
+      filters={{ com: 'Q701', ordem: 'ano' }}
+      films={[...FILMS].sort((a, b) => (b.year ?? 0) - (a.year ?? 0))}
+    />
+  ),
+  play: ({
+    canvas,
+  }: {
+    canvas: {
+      getByText: (text: string) => HTMLElement
+      getByLabelText: (text: string) => HTMLElement
+    }
+  }) => {
+    canvas.getByText('Yuki Mar')
+    canvas.getByLabelText('Tirar Yuki Mar')
+  },
+})
+export const AnimePhone = actorTitles(false)
+export const AnimeTV = actorTitles(true)

@@ -1409,13 +1409,17 @@ export function useApp() {
   /** Explorar with `filters`, from a theme of the Parecidos of a title (#3842)
    * or the page of a studio, a country or a language (#3818); Back returns to
    * it. Hers alone, as a link's filters. */
-  const exploreFrom = (screen: ShelfScreen | FacetScreen, filters: Filters) => {
+  const exploreFrom = (
+    screen: ShelfScreen | FacetScreen,
+    filters: Filters,
+    actor?: string,
+  ) => {
     interrupt()
     discoverFilms(
       {
         ...returnToShelf(screen.kind === 'facet' ? screen.back : screen),
         exploredFrom: screen,
-        search: { query: '', filters },
+        search: { query: '', filters, actor },
       },
       filters,
     )

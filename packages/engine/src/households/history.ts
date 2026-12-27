@@ -9,6 +9,7 @@ import {
   progress as episodeProgress,
   sendEpisodesToTrakt,
   episodeCatalog,
+  followsEpisode,
   episodeVisibility,
   orderedEpisodes,
   showEpisodes,
@@ -782,8 +783,12 @@ function profileList(
       ...faceOf(member, today),
       // Her audio and subtitle choices (#1811); the TV picks the tracks.
       playbackProfile:
-        locked.has(member.slug) && member.audioProfile?.animeVoices
-          ? { ...member.audioProfile, animeVoices: undefined }
+        locked.has(member.slug) && member.audioProfile
+          ? {
+              ...member.audioProfile,
+              animeVoices: undefined,
+              skipFiller: undefined,
+            }
           : (member.audioProfile ?? DEFAULT_AUDIO_PROFILE),
     })),
   }
@@ -1145,10 +1150,11 @@ const unfinished = Effect.fnUntraced(function* (
         const episode = list.find(
           (e, i) =>
             (p.completed
-              ? i > at &&
-                !(
-                  person.audioProfile?.skipFiller?.includes(id) &&
-                  e.episodeKind === 'filler'
+              ? followsEpisode(
+                  e,
+                  i,
+                  at,
+                  person.audioProfile?.skipFiller?.includes(id),
                 )
               : i === at) &&
             (!available || available(household, id, e.season!, e.number!, key)),

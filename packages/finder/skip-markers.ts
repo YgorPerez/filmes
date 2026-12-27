@@ -63,7 +63,7 @@ export function episodeSkips(
   duration: number,
 ) {
   if (!markers) return undefined
-  const selected: EpisodeMarkers = {}
+  const selected: Parts & { ending?: Segment } = {}
   const valid = (m: Segment | undefined) =>
     m &&
     m.start >= 0 &&
@@ -73,36 +73,21 @@ export function episodeSkips(
       (duration > 0 &&
         m.duration !== undefined &&
         Math.abs(m.duration - duration) <= 1))
-  for (const kind of ['intro', 'recap', 'credits'] as const) {
-    const options = [
-      markers.chapter?.[kind],
-      markers.aniSkip?.find((m) => m.kind === kind && valid(m)),
-      markers[kind],
-      markers.fingerprint?.[kind],
-    ]
-    const first = options.find(valid)
-    if (first) selected[kind] = first
-  }
-  // A recap from a different edition must not immediately jump over a chapter.
-  const order = ['chapter', 'aniskip', 'introdb', 'fingerprint'] as const
-  const kinds = ['intro', 'recap', 'credits'] as const
-  for (const kind of kinds) {
-    const current = selected[kind]
-    if (!current?.source) continue
-    const rank = order.indexOf(current.source)
+  const add = (kind: Kind, part?: Segment) => {
+    if (!part || selected[kind] || !valid(part)) return
     if (
-      kinds.some((other) => {
-        const part = selected[other]
-        return (
-          part?.source &&
-          order.indexOf(part.source) < rank &&
-          part.start < current.end &&
-          part.end > current.start
-        )
-      })
+      Object.values(selected).some(
+        (other) => other.start < part.end && other.end > part.start,
+      )
     )
-      delete selected[kind]
+      return
+    selected[kind] = part
   }
+  const kinds = ['intro', 'recap', 'credits'] as const
+  for (const kind of kinds) add(kind, markers.chapter?.[kind])
+  for (const timing of markers.aniSkip ?? []) add(timing.kind, timing)
+  for (const kind of kinds) add(kind, markers[kind])
+  for (const kind of kinds) add(kind, markers.fingerprint?.[kind])
   const closing = selected.credits
   if (
     closing &&

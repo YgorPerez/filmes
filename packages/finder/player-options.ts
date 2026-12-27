@@ -7,7 +7,7 @@
 // reorders or renames one. Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.
 
-import { episodeKindLabel } from './episode-marks.ts'
+import { episodeLabel } from './episode-marks.ts'
 import timing from './player-timing.json' with { type: 'json' }
 
 /** Android reads the same timeout into BuildConfig for phone and TV. */
@@ -94,9 +94,7 @@ export function playerEpisodes(
       {
         ...e,
         season: e.season,
-        label: [e.code, episodeKindLabel(e.episodeKind), e.title]
-          .filter(Boolean)
-          .join(' · '),
+        label: episodeLabel(e),
         current,
         unavailable: !current && !available(e.season, e.number),
       },

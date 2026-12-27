@@ -17,6 +17,11 @@ internal class AnimeAudio(context: Context, person: String, private val show: St
         return JSONObject(base.toString()).put("preferredAudioLanguage", saved ?: shared ?: default).put("animePlayback", true)
     }
 
+    fun synced(language: String) {
+        if (show != null && preferences.getString(key, null) == language)
+            preferences.edit().remove(key).remove("$key/shared").apply()
+    }
+
     fun keep(language: String) {
         if (show != null) preferences.edit().putString(key, language).putString("$key/shared", shared).apply()
     }

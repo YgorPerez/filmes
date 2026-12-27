@@ -10,7 +10,7 @@ import {
 import {
   EPISODE_MENU,
   episodeOffer,
-  episodeKindLabel,
+  episodeLabel,
 } from '@filmes/finder/episode-marks'
 import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
@@ -122,9 +122,7 @@ export function EpisodeCard({
   const offer = episodeOffer({ more: !!play, mark: !!mark, cut })
   const [player, holdPlayer] = useHeldPlayer(!!play?.playing)
   const sheet = useSheet(holdPlayer)
-  const name = [item.code, episodeKindLabel(item.episodeKind), item.title]
-    .filter(Boolean)
-    .join(' · ')
+  const name = episodeLabel(item)
   const place = (compact: boolean): MarkPlace => ({
     compact,
     asking: !compact && sheet.asking,
