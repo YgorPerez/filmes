@@ -48,6 +48,8 @@ colors:
   classind-18: '#1d1815'
   on-classind: '#ffffff'
   on-classind-light: '#1a1216'
+  logo-plate: '#ddd7da'
+  logo-edge: '#130c10'
   dark-canvas: '#130c10'
   dark-raised: '#1d151a'
   dark-sunken: '#2a1f25'
