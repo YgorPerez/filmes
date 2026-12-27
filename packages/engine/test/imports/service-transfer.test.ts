@@ -835,3 +835,94 @@ test.each([true, false])(
     ).toEqual([8])
   },
 )
+
+test.each(['trakt', 'simkl'])(
+  'split automatic leases retain both confirmations when %s finishes first',
+  async (winner) => {
+    const held = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const accounts = (['trakt', 'simkl'] as const).map((id) => {
+      const fake = new FakeService({ id }).connect(person)
+      const { connection } = fake
+      const writing = Promise.withResolvers<void>()
+      const finish = Promise.withResolvers<void>()
+      const endSync = vi.fn<NonNullable<typeof connection.endSync>>(
+        connection.endSync!,
+      )
+      const delta = vi.fn<(cursor: string) => Effect.Effect<ServiceRead>>(
+        (cursor) => Effect.succeed({ changes: [], cursor, whole: false }),
+      )
+      let triedAt = 0
+      const service: LiveService = {
+        ...asLiveService(fake),
+        connection: {
+          ...connection,
+          endSync,
+          lastSync: async (slug, lease) => {
+            const record = await connection.lastSync!(slug, lease)
+            return lease
+              ? record
+              : {
+                  cursor: null,
+                  syncedAt: null,
+                  failure: null,
+                  ...record,
+                  triedAt,
+                }
+          },
+          startSync: async (slug, ms, cutoff) => {
+            const lease = await connection.startSync!(slug, ms, cutoff)
+            if (lease) {
+              triedAt = Date.now()
+              if (id === 'trakt') {
+                held.resolve()
+                await resume.promise
+              }
+            }
+            return lease
+          },
+        },
+        read: (slug, cursor) =>
+          cursor === null ? fake.read!(slug, cursor) : delta(cursor),
+        write: (...args) =>
+          Effect.promise(() => {
+            writing.resolve()
+            return finish.promise
+          }).pipe(Effect.andThen(() => fake.write(...args))),
+      }
+      return { service, fake, writing, finish, endSync, delta }
+    })
+    const { vars } = useFixture()
+    const make = () =>
+      makeEngine(vars, { services: accounts.map((a) => a.service) })
+    const a = make()
+    const b = make()
+    engines.push(a, b)
+    await a.run(
+      markEpisodes({ person, show: 'tt9050701', episodes: ['tt9050712'] }),
+    )
+    const run = async (engine: Engine, asked = false) =>
+      expect((await engine.run(syncServices({ person, asked }))).exitCode).toBe(
+        0,
+      )
+    const first = run(a)
+    await held.promise
+    const second = run(b)
+    await accounts[1]!.writing.promise
+    resume.resolve()
+    await accounts[0]!.writing.promise
+    for (const id of [winner, winner === 'trakt' ? 'simkl' : 'trakt']) {
+      const account = accounts.find((a) => a.service.id === id)!
+      account.finish.resolve()
+      await (id === 'trakt' ? first : second)
+      expect(account.endSync).toHaveBeenCalledOnce()
+      expect(account.fake.written).toHaveLength(1)
+    }
+    await run(a, true)
+    for (const { fake, endSync, delta } of accounts) {
+      expect(delta).toHaveBeenCalledOnce()
+      expect(endSync).toHaveBeenCalledTimes(2)
+      expect(fake.written).toHaveLength(1)
+    }
+  },
+)

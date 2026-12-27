@@ -841,10 +841,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     const first = !service.read && previous.syncedAt === null
     const changes = new Map<ServiceChange, string>()
     for (const [place, row] of ledger) {
-      if (!service.read && (first || !row.pending)) {
-        ledger.set(place, { ...row, pending: false })
-        continue
-      }
+      if (!service.read && (first || !row.pending)) continue
       if ((row.observed[id] ?? null) === row.value) continue
       const title = yield* target(service, row, places, mapped, anime)
       if (title) changes.set(changeOf(row, title), place)
@@ -866,23 +863,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         .filter((entry) => entry.via === 'account' && !entry.anime)
         .map((entry) => [entry.title, entry.ids]),
     )
-    for (const [change, place] of changes) {
-      if (skipped.has(change)) continue
-      const row = ledger.get(place)!
-      ledger.set(place, {
-        ...row,
-        ...(!service.read && { pending: false }),
-        ...(service.read && {
-          awaiting: awaitingRead(
-            row,
-            id,
-            change.title,
-            known.get(change.title.ids.imdb ?? '') ?? {},
-          ),
-        }),
-        observed: { ...row.observed, [id]: row.value },
-      })
-    }
+    const confirmed = new Map<string, ServiceTitle>()
+    for (const [change, place] of changes)
+      if (!skipped.has(change)) confirmed.set(place, change.title)
     yield* saveResult(
       slug,
       account,
@@ -893,11 +876,32 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           for (const [place, row] of ledger) {
             const current = saved.get(place)
             if (
-              current?.instant === row.instant &&
-              current.origin === row.origin &&
-              current.value === row.value
+              current?.instant !== row.instant ||
+              current.origin !== row.origin ||
+              current.value !== row.value
             )
-              saved.set(place, row)
+              continue
+            // Another run can hold a different account's lease. Only merge
+            // this account's confirmation into the latest agreement.
+            const title = confirmed.get(place)
+            if (!title) {
+              if (first) saved.set(place, { ...current, pending: false })
+              continue
+            }
+            saved.set(place, {
+              ...current,
+              ...(service.read
+                ? {
+                    awaiting: awaitingRead(
+                      current,
+                      id,
+                      title,
+                      known.get(title.ids.imdb ?? '') ?? {},
+                    ),
+                  }
+                : { pending: false }),
+              observed: { ...current.observed, [id]: current.value },
+            })
           }
           yield* keep(slug, saved)
         }),
