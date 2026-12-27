@@ -15,7 +15,7 @@ import {
 import { engineUsersDb, onSqlite, useFixture, type Fixture } from './fixture.ts'
 import { OFFLINE, RECORDED } from './sources/support.ts'
 
-// A Filme acrescentado keeps its credits and its Brazilian rating with its
+// A Título acrescentado keeps its credits and its Brazilian rating with its
 // entry on the list (#3808): `db:publish --build` has no TMDB key and a cache
 // that never saw the film.
 
@@ -135,7 +135,7 @@ test('a database published without them gets them back from the list, with no TM
 })
 
 test.skipIf(!onSqlite)(
-  'an older users.sqlite takes the column and keeps every film on its list',
+  'an older users.sqlite takes the columns and keeps every film on its list',
   async () => {
     const fixture = useFixture()
     await fixture.ok(releases({}), RECORDED)
@@ -145,8 +145,11 @@ test.skipIf(!onSqlite)(
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
     db.exec('ALTER TABLE catalog_additions DROP COLUMN extras')
-    db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(version)
-    db.exec(`PRAGMA user_version = ${version - 1}`)
+    db.exec('ALTER TABLE catalog_additions DROP COLUMN kind')
+    db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
+      version - 1,
+    )
+    db.exec(`PRAGMA user_version = ${version - 2}`)
     const tables = () =>
       db
         .prepare(
@@ -163,7 +166,9 @@ test.skipIf(!onSqlite)(
 
     const after = await fixture.ok(listed, OFFLINE)
 
-    expect(after).toEqual(before.map((film) => ({ ...film, extras: null })))
+    expect(after).toEqual(
+      before.map((film) => ({ ...film, kind: 'film', extras: null })),
+    )
     expect(tables()).toEqual(rows)
     expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(
       version,

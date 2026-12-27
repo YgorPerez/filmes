@@ -2,18 +2,24 @@ import { Effect } from 'effect'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Extras, TmdbCredit } from '../sources/Tmdb.ts'
 
-// The list of the Filmes acrescentados (#2459, ADR 0018): the Lançamentos that joined the Catálogo when the list
-// was read, under the dumps' vote floor. Each entry keeps the minimal row the film joined with (TMDB's titles, the
-// year, the poster), so a rebuild or a database swapped in by a deploy gives the film back its row with no network.
+// The list of the Títulos acrescentados (#2459, ADR 0018): the Lançamentos and the show premieres (#4082) that joined
+// the Catálogo when the list was read, under the dumps' vote floor. Each entry keeps the minimal row the film joined with (TMDB's titles, the
+// year, the poster), so a rebuild or a database swapped in by a deploy gives the title back its row with no network.
 // users.sqlite keeps it in `catalog_additions`; the git store and the export keep it as JSON Lines at
 // `CATALOG_ADDITIONS_PATH`, one film per line in tconst order with the keys in one order, so the export of the same
 // list is the same bytes. Once on it, a film stays. An entry also keeps what TMDB's extras say of the film, its credits
 // and its Brazilian certification, since `db:publish --build` has no TMDB key.
 
-/** One Filme acrescentado: its tconst, TMDB's id of it, the day it joined
+/** A film or a Série de TV. TMDB numbers each kind apart, so `tmdbId` says
+ * which title only together with it. */
+export type AddedKind = 'film' | 'show'
+
+/** One Título acrescentado: its tconst, TMDB's id of it, the day it joined
  * and the minimal row it joined with. */
 export interface CatalogAddition {
   readonly tconst: string
+  /** `film` on an entry of before the shows joined (#4082). */
+  readonly kind: AddedKind
   readonly tmdbId: number
   /** `YYYY-MM-DD`, `Today` when it joined. */
   readonly addedOn: string
@@ -26,7 +32,7 @@ export interface CatalogAddition {
   readonly poster: string | null
 }
 
-/** What a Filme acrescentado keeps of TMDB's extras: what its Fatos are
+/** What a Título acrescentado keeps of TMDB's extras: what its Fatos are
  * written from. */
 export interface AddedExtras extends Pick<Extras, 'crew' | 'certificationBr'> {
   readonly cast: ReadonlyArray<{
@@ -89,7 +95,8 @@ export const sortedAdditions = <A extends CatalogAddition>(
   )
 }
 
-/** The JSON Lines of the list; an entry with no extras has no such key. */
+/** The JSON Lines of the list; an entry with no extras has no such key, and
+ * only a show says its kind. */
 export const formatAdditions = (
   additions: ReadonlyArray<AdditionToKeep>,
 ): string =>
@@ -103,6 +110,7 @@ export const formatAdditions = (
         originalTitle: a.originalTitle,
         year: a.year,
         poster: a.poster,
+        ...(a.kind === 'show' ? { kind: a.kind } : {}),
         ...(a.extras ? { extras: a.extras } : {}),
       }),
     )
@@ -121,6 +129,7 @@ const orNull =
 /** What each field of an entry must be. */
 const FIELDS: Record<keyof CatalogAddition, (value: unknown) => boolean> = {
   tconst: (value) => isText(value) && TCONST.test(value),
+  kind: (value) => value === undefined || value === 'film' || value === 'show',
   tmdbId: Number.isSafeInteger,
   addedOn: (value) => isText(value) && DAY.test(value),
   title: isText,
@@ -157,8 +166,9 @@ const additionOf = (value: unknown): KeptAddition | undefined => {
     check(entry[key]),
   )
   const extras = entry['extras'] ?? null
+  const kind = entry['kind'] === 'show' ? 'show' : 'film'
   return valid && (extras === null || isExtras(extras))
-    ? { ...(entry as unknown as CatalogAddition), extras }
+    ? { ...(entry as unknown as CatalogAddition), kind, extras }
     : undefined
 }
 

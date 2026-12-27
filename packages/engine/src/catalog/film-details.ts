@@ -39,7 +39,7 @@ import {
 } from './dumps.ts'
 import { text, textOrNull, num, numOrNull } from '../sqlite/row.ts'
 import {
-  belowFilmFloor,
+  belowVoteFloor,
   type RatingFact,
   CLASSIND,
   TMDB_CLASSIND,
@@ -989,7 +989,7 @@ const catalogDetails = (
           details,
           stored: extras.get(film),
           show: kind === 'show',
-          belowFloor: belowFilmFloor(kind, num(row, 'votos')),
+          belowFloor: belowVoteFloor(num(row, 'votos')),
         }
       }),
     )
@@ -1145,7 +1145,7 @@ const fillDetails = (
 }
 
 /** The Ficha técnica of each film, in the order asked, with TMDB's sheet
- * of a film under the dumps' vote floor (a Filme acrescentado, null for any
+ * of a film under the dumps' vote floor (a Título acrescentado, null for any
  * other), which its page and card fill from. */
 export const detailsAndTmdbSheets = (request: FilmDetailsRequest) =>
   Effect.gen(function* () {
@@ -1159,8 +1159,15 @@ export const detailsAndTmdbSheets = (request: FilmDetailsRequest) =>
     const shows = new Map(
       yield* Effect.forEach(
         found.filter((row) => row.show),
-        ({ details: { id } }) =>
-          Effect.map(tmdb.showExtras(id), (extras) => [id, extras] as const),
+        ({ details: { id }, belowFloor }) =>
+          Effect.map(
+            Effect.all([
+              tmdb.showExtras(id),
+              belowFloor ? tmdb.showCertificationBr(id) : Effect.succeed(null),
+            ]),
+            ([extras, certificationBr]) =>
+              [id, extras && { ...extras, certificationBr }] as const,
+          ),
         { concurrency: ON_DEMAND_CONCURRENCY },
       ),
     )

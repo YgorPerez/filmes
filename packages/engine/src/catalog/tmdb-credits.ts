@@ -169,10 +169,11 @@ const likelyTitles = (db: Connection, titles: ReadonlyArray<TmdbTitle>) =>
     (rows) => rows.map((row) => titles[num(row, 'at')]!),
   )
 
-const keyOf = ({ kind, tmdbId }: TmdbTitle) => `${kind}-${tmdbId}`
+const keyOf = ({ kind, tmdbId }: Pick<TmdbTitle, 'kind' | 'tmdbId'>) =>
+  `${kind}-${tmdbId}`
 
 /** The tconst of each title TMDB answered that the Catálogo has: by
- * Wikidata, by the list of the Filmes acrescentados, or, for one with a
+ * Wikidata, by the list of the Títulos acrescentados, or, for one with a
  * Catálogo title's name and year, by its IMDb id on TMDB. */
 export const catalogTitles = (titles: ReadonlyArray<TmdbTitle>) =>
   Effect.gen(function* () {
@@ -188,9 +189,7 @@ export const catalogTitles = (titles: ReadonlyArray<TmdbTitle>) =>
     const { found, likely } = yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const known = new Map<string, string>([
-          ...added.map(
-            ({ tmdbId, tconst }) => [`film-${tmdbId}`, tconst] as const,
-          ),
+          ...added.map((title) => [keyOf(title), title.tconst] as const),
           ...(yield* linkedTitles(db, 'film', numbers('film'))),
           ...(yield* linkedTitles(db, 'show', numbers('show'))),
         ])

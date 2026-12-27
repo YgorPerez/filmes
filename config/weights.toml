@@ -71,6 +71,12 @@ min_votes = 1000
 # Nota mínima no IMDb para um filme virar Candidato (decisão do Dono, 2026-11-21).
 min_imdb_rating = 7.0
 
+[show_premieres]
+# Séries que estreiam na janela dos Lançamentos e entram no Catálogo sem serviço
+# no Brasil no TMDB: só as `popular` mais populares da janela (#4082). Uma página
+# do TMDB; valor conservador, ainda sem medida sobre respostas reais.
+popular = 20
+
 [recommendation]
 # Quantos filmes a Recomendação devolve quando o pedido não diz.
 size = 5

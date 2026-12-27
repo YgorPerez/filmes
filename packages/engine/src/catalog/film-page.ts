@@ -61,7 +61,7 @@ import {
   filmDetails,
   type FilmDetails,
 } from './film-details.ts'
-import { belowFilmFloor, type ClassIndRating } from './credits.ts'
+import { belowVoteFloor, type ClassIndRating } from './credits.ts'
 import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
 import {
   type Evidence,
@@ -374,7 +374,7 @@ const catalogCard = (db: Connection, film: string) =>
     )
     return {
       id: text(row, 'id'),
-      belowFloor: belowFilmFloor(text(row, 'kind'), num(row, 'votos')),
+      belowFloor: belowVoteFloor(num(row, 'votos')),
       brTitle: textOrNull(row, 'titulo_br'),
       originalTitle: textOrNull(row, 'titulo_original') ?? text(row, 'titulo'),
       year: numOrNull(row, 'ano'),
@@ -395,7 +395,7 @@ const cardFromSheet = (
 const hasCardData = (card: Card) =>
   card.poster !== null || card.titlePt !== null || card.overview !== null
 
-/** TMDB's poster of the card; a Filme acrescentado TMDB does not find keeps
+/** TMDB's poster of the card; a Título acrescentado TMDB does not find keeps
  * the poster it joined with. */
 const cardPoster = (card: Card, film: string, belowFloor: boolean) =>
   card.poster !== null || !belowFloor

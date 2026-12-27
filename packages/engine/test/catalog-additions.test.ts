@@ -126,9 +126,13 @@ describe('a Lançamento joins the Catálogo', () => {
     await filmIds(fixture)
     await fixture.ok(releases({}), { ...RECORDED, FILMES_HOJE: '2026-11-21' })
 
-    expect(await fixture.ok(additions)).toEqual([
+    const films = (await fixture.ok(additions)).filter(
+      (title) => title.kind === 'film',
+    )
+    expect(films).toEqual([
       {
         tconst: GUARDIOES,
+        kind: 'film',
         tmdbId: 64006,
         addedOn: '2026-11-20',
         title: 'Guardiões: Hora Final',
@@ -138,6 +142,7 @@ describe('a Lançamento joins the Catálogo', () => {
       },
       {
         tconst: LONGE_DEMAIS,
+        kind: 'film',
         tmdbId: 64005,
         addedOn: '2026-11-20',
         title: 'Longe Demais',
@@ -148,7 +153,7 @@ describe('a Lançamento joins the Catálogo', () => {
     ])
   })
 
-  test('a Filme acrescentado takes Já vi, a Nota and the Watchlist, and is in her Histórico', async () => {
+  test('a Título acrescentado takes Já vi, a Nota and the Watchlist, and is in her Histórico', async () => {
     const fixture = useFixture()
     await filmIds(fixture)
     await fixture.ok(personSeen({ person: 'bruno', film: GUARDIOES }))
@@ -198,7 +203,7 @@ describe('a Lançamento joins the Catálogo', () => {
   })
 })
 
-describe('a rebuild keeps the Filmes acrescentados (#2460)', () => {
+describe('a rebuild keeps the Títulos acrescentados (#2460)', () => {
   /** Joins both films and gives Guardiões Bruno's Já vi and Nota and Longe
    * Demais his Watchlist. */
   const joinAndMark = async (fixture: Fixture) => {
@@ -319,6 +324,7 @@ describe('a deploy keeps the films added since the last rebuild (story 28)', () 
             store.addToCatalog([
               {
                 tconst: GUARDIOES,
+                kind: 'film',
                 tmdbId: 64006,
                 addedOn: '2026-11-20',
                 title: 'Guardiões: Hora Final',
@@ -349,7 +355,7 @@ describe('a deploy keeps the films added since the last rebuild (story 28)', () 
   })
 })
 
-// A child profile sees a Filme acrescentado once TMDB gives its BR rating
+// A child profile sees a Título acrescentado once TMDB gives its BR rating
 // (#2496), as for any film: Guardiões is ClassInd 12 in TMDB's recorded
 // release dates, Longe Demais has no certification. Teo is 12 on the
 // fixture's day, Iara 9 (L).
@@ -383,7 +389,7 @@ const seenBy = async (fixture: Fixture, token: string, person: string) => {
   }
 }
 
-describe('a child profile and the Filmes acrescentados (#2496)', () => {
+describe('a child profile and the Títulos acrescentados (#2496)', () => {
   test('her rows and titles keep an added film her age allows, and only that', async () => {
     const fixture = useFixture()
     const token = await childTv(fixture)

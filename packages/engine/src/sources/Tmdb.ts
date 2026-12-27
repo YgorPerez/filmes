@@ -134,7 +134,7 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //                                  date of a popular Lançamento (#1971), cached 6 months
 //     ficha-<id>                   GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  for what tells two films of the same title apart,
-//                                  and the row a rebuild gives a Filme acrescentado the
+//                                  and the row a rebuild gives a Título acrescentado the
 //                                  dumps lack (#2460)
 //     extras-<id>                  GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  release_dates,images,alternative_titles,keywords,
@@ -261,6 +261,21 @@ const RELEASES: SourceProfile = {
 /** A Lançamento's Brazilian date: the extras' 6 months, and the
  * Lançamentos' warning. */
 const RELEASE_DATES: SourceProfile = { ...RELEASES, validityDays: 182 }
+
+/** The shows about to open (#4082), apart from the films' lists: a failure
+ * of one leaves the other on. */
+const PREMIERES: SourceProfile = {
+  ...RELEASES,
+  id: 'tmdb-premieres',
+  withoutIt: 'nenhuma série nova entra no Catálogo',
+}
+const PREMIERE_IDS: SourceProfile = { ...PREMIERES, validityDays: 182 }
+
+/** The offers of a service in Brazil that put a show on its list. */
+const ANY_OFFER = 'flatrate|free|ads|rent|buy'
+
+/** How many titles a page of TMDB's lists has. */
+const PAGE_SIZE = 20
 
 /** The pages a release list reads at most: TMDB's Brazil lists have a few. */
 const RELEASE_PAGES = 10
@@ -517,9 +532,10 @@ const runtimeOf = (answer: CachedAnswer | undefined) => {
 /** TMDB's sheet of a film (`ficha-<id>`): what tells two films of the
  * same title apart (#274), the directors, the runtime, the production
  * countries (ISO 3166-1), the original language (ISO 639-1) and the pt-BR
- * synopsis, when TMDB has one; and what a Filme acrescentado's page and
+ * synopsis, when TMDB has one; and what a Título acrescentado's page and
  * row take from it (#2460, #2461): the pt-BR genres, the pt-BR and original
- * titles and the year of its release date. */
+ * titles and the year of its release date. Of a Série de TV (#4082), its
+ * first season's date and an episode's runtime. */
 export interface TmdbMovie {
   readonly directors: ReadonlyArray<string>
   readonly runtime: number | null
@@ -534,10 +550,16 @@ export interface TmdbMovie {
   readonly year: number | null
 }
 
-const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
+const detailsOf = (
+  answer: CachedAnswer | undefined,
+  kind: TmdbTitle['kind'] = 'film',
+): TmdbMovie | null => {
   const body = answer?.body
   if (!truthy(body)) return null
-  const minutes = field(body, 'runtime')
+  const minutes =
+    kind === 'film'
+      ? field(body, 'runtime')
+      : list(field(body, 'episode_run_time'))[0]
   const language = field(body, 'original_language')
   return {
     directors: list(field(field(body, 'credits'), 'crew'))
@@ -553,20 +575,24 @@ const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
         ? language
         : null,
     overviewPt: pyStrip(jsonText(field(body, 'overview'))) || null,
-    ...sheetTitlesOf(body),
+    ...sheetTitlesOf(body, kind),
   }
 }
 
 /** The genres, titles and year of TMDB's sheet. */
-const sheetTitlesOf = (body: unknown) => {
-  const title = jsonText(field(body, 'title')) || null
-  const year = /^(\d{4})-/.exec(jsonText(field(body, 'release_date')))
+const sheetTitlesOf = (body: unknown, kind: TmdbTitle['kind']) => {
+  const [name, original, date] =
+    kind === 'film'
+      ? ['title', 'original_title', 'release_date']
+      : ['name', 'original_name', 'first_air_date']
+  const title = jsonText(field(body, name!)) || null
+  const year = /^(\d{4})-/.exec(jsonText(field(body, date!)))
   return {
     genres: list(field(body, 'genres'))
       .map((genre) => jsonText(field(genre, 'name')))
       .filter(Boolean),
     title,
-    originalTitle: jsonText(field(body, 'original_title')) || title,
+    originalTitle: jsonText(field(body, original!)) || title,
     year: year === null ? null : Number(year[1]),
   }
 }
@@ -750,6 +776,10 @@ const contentRatingOf = (
   }
   return undefined
 }
+
+/** The rating as the ClassInd badge; null when it is not a Brazilian one. */
+const brBadgeOf = (rating: TmdbAgeRating | undefined) =>
+  rating?.country === 'BR' ? classIndBadge(rating.label) : null
 
 /** One actor of TMDB's cast. */
 interface ExtrasCastMember {
@@ -1224,6 +1254,17 @@ export class Tmdb extends Context.Service<
     readonly releases: (
       list: ReleaseList,
     ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    /** The Séries de TV whose first season opens from `from` to `to`
+     * (#4082), in pt-BR, the most popular first: those a service offers in
+     * Brazil, or the first `popular` of all; `undefined` when TMDB is out. */
+    readonly showPremieres: (
+      window: { readonly from: string; readonly to: string },
+      which: 'on-service' | { readonly popular: number },
+    ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    /** `tvImdbId` for the show premieres, which warn as their own. */
+    readonly premiereImdbId: (
+      tmdbId: number,
+    ) => Effect.Effect<string | undefined, SourceError, Run>
     /** A Lançamento's Brazilian theatrical date (#1971), `YYYY-MM-DD`;
      * `null` with no answer or no BR date. */
     readonly releaseDateBr: (
@@ -1251,7 +1292,12 @@ export class Tmdb extends Context.Service<
     readonly details: (
       tmdbId: string | number,
     ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
-    /** The same sheet, by IMDb id. */
+    /** The same sheet, of a Série de TV; the answer is the one its extras
+     * come from. */
+    readonly showDetails: (
+      tmdbId: number,
+    ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
+    /** The sheet of a film or of a Série de TV, by IMDb id. */
     readonly detailsByImdbId: (
       tconst: string,
     ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
@@ -1343,6 +1389,15 @@ export class Tmdb extends Context.Service<
      * to the cache when it comes. */
     readonly showExtras: (
       tconst: string,
+    ) => Effect.Effect<Extras | null, SourceError, Run>
+    /** A Série de TV's Brazilian rating; `null` for a film and with none. */
+    readonly showCertificationBr: (
+      tconst: string,
+    ) => Effect.Effect<ClassIndRating | null, SourceError, Run>
+    /** What a Série de TV joins the Catálogo with (#4082): its extras, waited
+     * for, and its Brazilian rating; `null` when either was not answered. */
+    readonly joiningShowExtras: (
+      tmdbId: number,
     ) => Effect.Effect<Extras | null, SourceError, Run>
     /** Everyone behind the camera (#3814), from the same answer the extras
      * and `showExtras` read; nobody with no answer. */
@@ -1498,6 +1553,26 @@ export class Tmdb extends Context.Service<
           imdbIdOf,
         )
 
+      const showSheet = (tmdbId: string | number) =>
+        ask(...showExtrasRequest(String(tmdbId)), 1, isCurrentShowExtras)
+
+      const contentRatings = (id: string | number) => {
+        const key = `classificacao-tv-${id}`
+        return Effect.map(
+          ask(POSTERS, key, `/tv/${id}/content_ratings`),
+          (answer) => ({ answer, factId: `${POSTERS.folder}:${key}` }),
+        )
+      }
+
+      const contentRating = (tconst: string) =>
+        Effect.gen(function* () {
+          const found = foundOf(yield* find(tconst))
+          const id = idOf(found)
+          if (found?.path !== '/tv' || id === undefined) return undefined
+          const { answer, factId } = yield* contentRatings(id)
+          return contentRatingOf(answer, factId)
+        })
+
       /** The most voted titles of a studio. */
       const companyTitles = (id: number, kind: TmdbTitle['kind']) => {
         const path = kind === 'film' ? 'movie' : 'tv'
@@ -1556,6 +1631,43 @@ export class Tmdb extends Context.Service<
             ),
             results,
           ),
+        showPremieres: ({ from, to }, which) =>
+          Effect.map(
+            ask(
+              PREMIERES,
+              which === 'on-service'
+                ? 'estreias-tv-servicos-BR'
+                : 'estreias-tv-populares',
+              '/discover/tv',
+              {
+                'first_air_date.gte': from,
+                'first_air_date.lte': to,
+                sort_by: 'popularity.desc',
+                include_adult: 'false',
+                language: 'pt-BR',
+                ...(which === 'on-service' && {
+                  watch_region: 'BR',
+                  with_watch_monetization_types: ANY_OFFER,
+                }),
+              },
+              which === 'on-service'
+                ? RELEASE_PAGES
+                : Math.ceil(which.popular / PAGE_SIZE),
+            ),
+            (answer) =>
+              which === 'on-service'
+                ? results(answer)
+                : results(answer)?.slice(0, which.popular),
+          ),
+        premiereImdbId: (tmdbId) =>
+          Effect.map(
+            ask(
+              PREMIERE_IDS,
+              `externos-tv-${tmdbId}`,
+              `/tv/${tmdbId}/external_ids`,
+            ),
+            imdbIdOf,
+          ),
         releaseDateBr: (tmdbId) => {
           const id = String(tmdbId)
           if (!TMDB_ID.test(id)) return Effect.succeed(null)
@@ -1589,13 +1701,18 @@ export class Tmdb extends Context.Service<
             runtimeOf,
           )
         },
-        details: (tmdbId) => Effect.map(sheet(tmdbId), detailsOf),
+        details: (tmdbId) =>
+          Effect.map(sheet(tmdbId), (answer) => detailsOf(answer)),
+        showDetails: (tmdbId) =>
+          Effect.map(showSheet(tmdbId), (answer) => detailsOf(answer, 'show')),
         detailsByImdbId: (tconst) =>
           Effect.gen(function* () {
             const found = foundOf(yield* find(tconst))
             const id = idOf(found)
-            if (found?.path !== '/movie' || id === undefined) return null
-            return detailsOf(yield* sheet(id))
+            if (found === undefined || id === undefined) return null
+            return found.path === '/tv'
+              ? detailsOf(yield* showSheet(id), 'show')
+              : detailsOf(yield* sheet(id))
           }),
         searchDisabled,
         card: (tconst) => Effect.map(find(tconst), cardOf),
@@ -1660,17 +1777,9 @@ export class Tmdb extends Context.Service<
             if (found?.path !== '/tv' || id === undefined) return undefined
             return seasonSizesOf(yield* peek(`extras-tv-${id}`))
           }),
-        contentRating: (tconst) =>
-          Effect.gen(function* () {
-            const found = foundOf(yield* find(tconst))
-            const id = idOf(found)
-            if (found?.path !== '/tv' || id === undefined) return undefined
-            const key = `classificacao-tv-${id}`
-            return contentRatingOf(
-              yield* ask(POSTERS, key, `/tv/${id}/content_ratings`),
-              `${POSTERS.folder}:${key}`,
-            )
-          }),
+        contentRating,
+        showCertificationBr: (tconst) =>
+          Effect.map(contentRating(tconst), brBadgeOf),
         synopsis: (tconst) =>
           Effect.gen(function* () {
             const found = foundOf(yield* find(tconst))
@@ -1814,10 +1923,7 @@ export class Tmdb extends Context.Service<
             const found = foundOf(yield* find(tconst))
             const id = idOf(found)
             if (found?.path !== '/tv' || id === undefined) return null
-            const asked = yield* Effect.forkIn(
-              ask(...showExtrasRequest(id), 1, isCurrentShowExtras),
-              scope,
-            )
+            const asked = yield* Effect.forkIn(showSheet(id), scope)
             const answer = yield* Effect.timeoutOption(
               Fiber.join(asked),
               SHOW_EXTRAS_WAIT,
@@ -1835,13 +1941,23 @@ export class Tmdb extends Context.Service<
             )
             return null
           }),
+        joiningShowExtras: (tmdbId) =>
+          Effect.gen(function* () {
+            const extras = extrasOf(tmdbId, yield* showSheet(tmdbId))
+            const { answer, factId } = yield* contentRatings(tmdbId)
+            if (extras === null || answer === undefined) return null
+            return {
+              ...extras,
+              certificationBr: brBadgeOf(contentRatingOf(answer, factId)),
+            }
+          }),
         fullCrew: (tconst) =>
           Effect.gen(function* () {
             const found = foundOf(yield* find(tconst))
             const id = idOf(found)
             if (found === undefined || id === undefined) return []
             const answer = yield* found.path === '/tv'
-              ? ask(...showExtrasRequest(id), 1, isCurrentShowExtras)
+              ? showSheet(id)
               : ask(...extrasRequest(id))
             return fullCrewOf(answer?.body).map((person) => ({
               ...person,
