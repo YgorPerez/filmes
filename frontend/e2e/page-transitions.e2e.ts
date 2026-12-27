@@ -169,26 +169,32 @@ test.describe('the tabs', () => {
     },
   )
 
-  test(
-    'the bar stays while the first page behind the login opens',
-    { tag: '@layout' },
-    async ({ page }) => {
-      const release = await heldPage(page, '/explorar')
-      try {
-        await tab(page, 'Sessões').click()
-        await expect(page.locator('main[aria-busy=true]')).toBeVisible()
-        await expect(tab(page, 'Sessões')).toBeVisible()
-        await expect.poll(() => markedTab(page)).toBe('sessions')
-        await tab(page, 'Amigos').click()
-        await expect.poll(() => markedTab(page)).toBe('friends')
-      } finally {
-        release()
-      }
-      await expectOn(page, 'friends')
-      await page.goBack()
-      await expectOn(page, 'sessions')
-    },
-  )
+  for (const [path, asked] of [
+    ['/', 'explore'],
+    ['/explorar', 'sessions'],
+    ['/amigos', 'explore'],
+  ] as const)
+    test(
+      `the bar stays while the first ${TABS[asked]} opens from ${path}`,
+      { tag: '@layout' },
+      async ({ page }) => {
+        const release = await heldPage(page, path)
+        try {
+          await tab(page, TABS[asked]).click()
+          await expect(page.locator('main[aria-busy=true]')).toBeVisible()
+          await expect(tab(page, TABS[asked])).toBeVisible()
+          await expect.poll(() => markedTab(page)).toBe(asked)
+          await tab(page, 'Você').click()
+          await expect.poll(() => markedTab(page)).toBe('you')
+        } finally {
+          release()
+        }
+        await expect(tab(page, 'Você')).toHaveAttribute('aria-current', 'page')
+        await expect(page.locator('main[aria-busy=true]')).toHaveCount(0)
+        await page.goBack()
+        await expectOn(page, asked)
+      },
+    )
 
   test('the keyboard stays on the tab it pressed', async ({ page }) => {
     await loginAsBruno(page)
@@ -412,7 +418,8 @@ test(
       const pageOf = (id: Tab, y?: number): Wanted => ({
         kind: 'page',
         tab: id,
-        page: HEADINGS[id],
+        // A phone's Você starts with its faces.
+        page: phone && id === 'you' ? 'Quem está assistindo' : HEADINGS[id],
         y,
       })
       const pressTab = async (id: Tab) => {

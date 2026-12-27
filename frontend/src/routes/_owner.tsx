@@ -1,5 +1,4 @@
-import { Suspense, useEffect, type ReactNode } from 'react'
-import type { PushStatus } from '@filmes/engine'
+import { Suspense, useEffect } from 'react'
 import {
   createFileRoute,
   Outlet,
@@ -11,7 +10,6 @@ import { readSearchCovers } from '#/content/search-covers'
 import { adminPushAlert } from '#/content/push-alert'
 import { CAST_PAGE, loginBack, tabPath } from '#/content/paths'
 import { watchLowFpsOf } from '#/ui/page-low-fps'
-import { PageSkeleton } from '#/ui/page-skeleton'
 import { SearchCoversProvider } from '#/ui/search-covers'
 import { AppShell, NotFound } from '#/ui/shell'
 
@@ -49,7 +47,6 @@ export const Route = createFileRoute('/_owner')({
   },
   loader: ({ context }) => adminPushAlert(context.owner, context.queryClient),
   component: OwnerLayout,
-  pendingComponent: OwnerPending,
   notFoundComponent: OwnerNotFound,
 })
 
@@ -68,44 +65,19 @@ function OwnerNotFound() {
   )
 }
 
-/** Out of an open page (Explorar's own shell), the first page under this
- * layout waits in the shell too: the bar would go away meanwhile, and a press
- * on a tab with it (#4431). */
-function OwnerPending() {
-  return (
-    <OwnerShell alert={null}>
-      <PageSkeleton />
-    </OwnerShell>
-  )
-}
-
 function OwnerLayout() {
-  const router = useRouter()
-  useEffect(() => watchLowFpsOf(router), [router])
-  return (
-    <OwnerShell alert={Route.useLoaderData()}>
-      <Outlet />
-    </OwnerShell>
-  )
-}
-
-function OwnerShell({
-  alert,
-  children,
-}: {
-  alert: PushStatus | null
-  children: ReactNode
-}) {
   const { owner } = Route.useRouteContext()
   const { pathname, search } = useLocation()
+  const router = useRouter()
+  useEffect(() => watchLowFpsOf(router), [router])
   return (
     <SearchCoversProvider value={loadCovers}>
       <AppShell
         owner={owner}
         path={tabPath(pathname, search, owner.person)}
-        alert={alert}
+        alert={Route.useLoaderData()}
       >
-        {children}
+        <Outlet />
       </AppShell>
     </SearchCoversProvider>
   )
