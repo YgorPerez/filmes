@@ -86,13 +86,13 @@ function Motivos({
         account={account}
         name={ANA.name}
         listen={listen}
+        reader={writtenReader(television ? undefined : press)}
         person={ANA.person}
         film={FILM.id}
         client={CLIENTS[shows]}
         television={television}
         open={press}
         openWeb={press}
-        reader={writtenReader(television ? undefined : press)}
         explore={press}
         askSimilar={press}
         similarList={similarList}

@@ -961,7 +961,7 @@ O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem p
 _Evitar_: convite (é da Sessão), aceite
 
 **Estreou** [release, `release`, `release-notices`]:
-O Aviso de que um filme da Watchlist dela estreou nos cinemas do Brasil ou saiu em digital aqui: "Linha Cruzada estreia hoje nos cinemas", até três dias depois se o envio perdeu o dia. Uma vez por Pessoa, filme e tipo, nunca mais, mesmo se a data muda; leva à página do filme. Só sai com a data que o TMDB deu no próprio dia. Filme que já tinha estreado quando entrou na lista, que ela viu ou tirou, ou que já teve o Chegou não dá Aviso. O que cada uma recebeu fica em `release-notices/<slug>.json` (#3834).
+O Aviso de que um filme da Watchlist dela estreou nos cinemas do Brasil ou saiu em digital aqui: o título é o filme, e o texto começa pela novidade ("Estreia hoje nos cinemas. Está na sua lista"), até três dias depois se o envio perdeu o dia. Uma vez por Pessoa, filme e tipo, nunca mais, mesmo se a data muda; leva à página do filme. Só sai com a data que o TMDB deu no próprio dia. Filme que já tinha estreado quando entrou na lista, que ela viu ou tirou, ou que já teve o Chegou não dá Aviso. O que cada uma recebeu fica em `release-notices/<slug>.json` (#3834).
 _Evitar_: lançamento (é a lista Lançamentos), alerta de estreia
 
 **Inscrição de aviso** [push subscription, `pushSubscription`]:
