@@ -52,6 +52,7 @@ import {
   homeRows,
   orderedShelves,
   upcomingFilms,
+  withoutAiringTime,
 } from '@filmes/finder/home'
 
 import { continueHref, removeFromContinue } from '#/content/continue-watching'
@@ -525,13 +526,7 @@ function LoadedShelves({ shelves, rowOf, hero, unfinished }: ShelvesProps) {
         return {
           ...shelf,
           total: films.length,
-          films: hydrated
-            ? films
-            : films.map((film) =>
-                film.airing?.airsAt
-                  ? { ...film, airing: { ...film.airing, airsAt: null } }
-                  : film,
-              ),
+          films: hydrated ? films : films.map(withoutAiringTime),
         }
       }
       return shelf.title === lead

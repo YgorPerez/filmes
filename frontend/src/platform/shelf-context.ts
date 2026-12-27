@@ -51,16 +51,15 @@ async function upcomingEpisodes(
   const owner = { owner: viewer }
   const day = valueOrCode('home day', await engine.run(requestToday, owner))
   if (!day) return []
-  // Today is the São Paulo day. Shift that day by the difference between
-  // the two local calendars at the same instant, preserving fixture dates.
-  const now = Date.now()
-  const localDay = (zone: string) =>
-    new Date(now).toLocaleDateString('sv-SE', { timeZone: zone })
-  let today = day
+  // Keep the São Paulo time of day, even when Today pins another date.
+  const clock = Date.now()
+  const actualDay = new Date(clock).toLocaleDateString('sv-SE', {
+    timeZone: 'America/Sao_Paulo',
+  })
+  const now = clock + (Date.parse(day) - Date.parse(actualDay))
+  let today: string
   try {
-    const offset =
-      Date.parse(localDay(timeZone)) - Date.parse(localDay('America/Sao_Paulo'))
-    today = addDays(day, offset / 86_400_000)
+    today = new Date(now).toLocaleDateString('sv-SE', { timeZone })
   } catch {
     // Only the category is safe to log for a device-supplied zone.
     console.error('home calendar: invalid time zone')

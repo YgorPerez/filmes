@@ -25,8 +25,9 @@ export const Route = createFileRoute('/perfis')({
       (area) => area === search.ajustes,
     ),
   }),
+  // Keep the SSR match independent of the browser zone. Shelf keys include it.
+  gcTime: 0,
   loaderDeps: ({ search }) => ({
-    timeZone: homeTimeZone(),
     person: search.pessoa,
     film: search.filme,
     session: search.sessao,
@@ -36,8 +37,8 @@ export const Route = createFileRoute('/perfis')({
     if (context.owner && !context.owner.casa) throw redirect({ to: '/' })
   },
   loader: async ({ deps }) => {
-    const { timeZone } = deps
-    const initial = await readSharedHousehold({ data: deps })
+    const timeZone = homeTimeZone()
+    const initial = await readSharedHousehold({ data: { ...deps, timeZone } })
     return { initial, timeZone }
   },
   headers: () => ({ 'Cache-Control': 'private, no-store' }),

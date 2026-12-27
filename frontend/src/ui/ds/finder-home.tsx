@@ -1,8 +1,10 @@
+import { useHydrated } from '@tanstack/react-router'
 import { ASK_TITLE } from '@filmes/finder/words'
 import { heroAction } from '@filmes/finder/title-facts'
 import {
   cardActions,
   cardLabel,
+  withoutAiringTime,
   homeFeature,
   type CardProgress,
   type HomeRow,
@@ -87,7 +89,8 @@ function RowCard({
   marks?: CardMarks
   href: (id: string) => string
 }) {
-  const film = marks?.film(given) ?? given
+  const current = marks?.film(given) ?? given
+  const film = useHydrated() ? current : withoutAiringTime(current)
   const play = cardActions(film, row).primary === 'play'
   const details = href(film.id)
   const playback = details + '&continuar=sim'

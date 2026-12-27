@@ -53,16 +53,17 @@ export const Route = createFileRoute('/')({
   // The shelves are not awaited: the counter renders first, and they
   // stream in when the engine has ranked them (#654). The retry after
   // none came, `?prateleiras=agora`, waits for them (#1280).
+  // Keep the SSR match independent of the browser zone. Shelf keys include it.
+  gcTime: 0,
   loaderDeps: ({ search }) => ({
     now: search.prateleiras === 'agora',
-    timeZone: homeTimeZone(),
   }),
   loader: async ({ deps, context: { owner, queryClient } }) => {
     if (!owner) return visitorLanding()
     // A Casa's browser starts at the Casa's page of who watches (#3679).
     if (owner.casa) throw redirect({ href: owner.casa, reloadDocument: true })
     // A reread that fails keeps the ones she had (#2877).
-    const { timeZone } = deps
+    const timeZone = homeTimeZone()
     const shelves = readHomeShelves({ data: timeZone })
       .catch(() => ({ failed: true, shelves: [] }))
       .then((came) =>

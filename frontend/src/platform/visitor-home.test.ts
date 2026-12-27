@@ -455,7 +455,7 @@ test('the seventh evening in Manaus is already day eight in São Paulo', async (
     vars: { ...fixture.vars, ...vars, FILMES_SIMKL_CLIENT_ID: 'test' },
   })
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
-  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T14:00Z'))
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-27T14:00Z'))
   const person = 'bruno'
   await engine.run(watchlistAdd({ person, film: TITAN }), { owner: person })
   const row = (page: { shelves: readonly ShelfView[] }) =>

@@ -1046,3 +1046,42 @@ void test('a broadcast has a local time and no playback of an earlier episode', 
   assert.equal(cardActions(show, 'proximos-episodios').play, null)
   assert.match(cardLabel(show), /T1:E2, \d+ nov · \d\d:\d\d, Exibição no Japão/)
 })
+
+void test('pausing or leaving a show hides its broadcast until undo', () => {
+  const show = film('a')
+  const episode = {
+    code: 'T1:E1',
+    season: 1,
+    number: 1,
+    title: 'Começo',
+    episode: 'tt1',
+  }
+  const shelf = {
+    title: '',
+    films: [],
+    home: {
+      shelves: [
+        {
+          slug: 'proximos-episodios',
+          title: 'Próximos episódios',
+          films: [show],
+        },
+      ],
+    },
+    unfinished: [{ ...show, episode, position: 0 }],
+  }
+  const keys = (data: ShelfData) => shelfRows(data, 'Ana').map((row) => row.key)
+  for (const state of ['paused', 'left'] as const) {
+    for (const dismissed of [false, true]) {
+      const before = {
+        ...shelf,
+        unfinished: shelf.unfinished.map((point) => ({ ...point, dismissed })),
+      }
+      const expected = [dismissed ? 'proximos-episodios' : 'continuar']
+      assert.deepEqual(keys(before), expected)
+      const changed = withShowState(before, show.id, state)
+      assert.deepEqual(keys(changed), [])
+      assert.deepEqual(keys(withShowState(changed, show.id, null)), expected)
+    }
+  }
+})

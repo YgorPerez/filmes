@@ -171,17 +171,26 @@ export function withProgress<F extends { id: string }>(
     : film
 }
 
+/** Before hydration the server cannot know the viewer’s local hour. */
+export function withoutAiringTime<F extends CardProgress>(film: F): F {
+  return film.airing?.airsAt
+    ? { ...film, airing: { ...film.airing, airsAt: null } }
+    : film
+}
+
 /** A dismissed episode is no longer an offer to play now. */
 export function upcomingFilms<F extends { id: string } & CardProgress>(
   films: readonly F[],
   unfinished: readonly ({ id: string } & CardProgress)[] = [],
 ) {
-  const ready = new Set(
+  const excluded = new Set(
     unfinished
-      .filter((film) => film.episode && cardInfo(film).continuing)
+      .filter(
+        (film) => film.state || (film.episode && cardInfo(film).continuing),
+      )
       .map((film) => film.id),
   )
-  return films.filter((film) => !film.state && !ready.has(film.id))
+  return films.filter((film) => !film.state && !excluded.has(film.id))
 }
 
 /**
