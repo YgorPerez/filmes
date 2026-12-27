@@ -363,6 +363,17 @@ describe('without a record to trust, the whole PR is compared, and it says why',
     expect(why(pr.plan())).toContain('no earlier run')
   })
 
+  it('for the one suite that no run finished yet, and not for the others', () => {
+    const pr = pullRequest()
+    pr.push({ [SITE]: '1', [ENGINE]: '1' })
+    pr.run(pr.plan(), { cut: ['packages/engine'] })
+    pr.push({ 'README.md': 'text' })
+    const { suites } = pr.plan()
+    expect(suites['packages/engine']).toMatchObject({ runs: true, since: null })
+    expect(suites['packages/engine'].why).toContain('no earlier run finished')
+    expect(suites.frontend.runs).toBe(false)
+  })
+
   it('when the commit tested before cannot be fetched', () => {
     const pr = ran()
     const { pull, into, older } = pr.plan()
