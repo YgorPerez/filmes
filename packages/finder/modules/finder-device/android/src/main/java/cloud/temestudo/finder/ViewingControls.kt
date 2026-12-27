@@ -38,12 +38,13 @@ internal class ViewingControls(private val save: (Boolean) -> Unit, private val 
         if (reportIdle) report()
     }
 
-    fun playPauseButton(context: Context, onReplay: () -> Unit = {}, enabled: () -> Boolean = { true }) = Button(context).apply {
+    /** [changing] takes the press while no title is prepared, and gives whether it did. */
+    fun playPauseButton(context: Context, onReplay: () -> Unit = {}, changing: () -> Boolean = { false }, enabled: () -> Boolean = { true }) = Button(context).apply {
         text = "Reproduzir / pausar"
         isAllCaps = false
         setOnClickListener {
             if (!enabled()) return@setOnClickListener
-            val current = prepared ?: return@setOnClickListener
+            val current = prepared ?: return@setOnClickListener run { changing() }
             if (completed) {
                 onReplay()
                 completed = false

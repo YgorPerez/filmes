@@ -95,3 +95,9 @@ internal fun <T> choiceAfter(stage: PickStage, asked: T, before: T, opened: T = 
     PickStage.CHANGED -> opened
     PickStage.FAILED, PickStage.CANCELLED -> before
 }
+
+/** How long a pick has to open a file, whatever is waited for: the server's answer, one file or several (#3916). Then the
+ * film goes on as [PickStage.FAILED]. A file that got ready by then still takes over, and is the last one tried. */
+internal const val PICK_LIMIT_MS = 60_000L
+/** How long one file of them has, when others may come after it. */
+internal const val PICK_FILE_LIMIT_MS = 20_000L

@@ -2,6 +2,8 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
+  PICK_FILE_LIMIT_MS,
+  PICK_LIMIT_MS,
   choiceAfter,
   pickTold,
   takesOver,
@@ -14,6 +16,8 @@ import {
 const golden = JSON.parse(
   readFileSync(new URL('./player-pick-golden.json', import.meta.url), 'utf8'),
 ) as {
+  limitMs: number
+  fileLimitMs: number
   told: {
     name: string
     pick: PlayerPick
@@ -58,3 +62,8 @@ for (const { name, stage, asked, before, opened, choice } of golden.choice)
   void test('the quality of the title: ' + name, () => {
     assert.equal(choiceAfter(stage, asked, before, opened), choice)
   })
+
+test('a pick has as long on the site as in the app', () => {
+  assert.equal(PICK_LIMIT_MS, golden.limitMs)
+  assert.equal(PICK_FILE_LIMIT_MS, golden.fileLimitMs)
+})

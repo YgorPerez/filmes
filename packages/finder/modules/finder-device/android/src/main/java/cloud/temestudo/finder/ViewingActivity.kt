@@ -776,7 +776,7 @@ open class ViewingActivity : Activity() {
             completedFilm = false
             broughtToEnd = null
             nextEpisode.clear()
-        }) { !replacing }
+        }, { playChange() }) { !replacing }
         val back = Button(this).apply { setOnClickListener { seek(-10000) } }
         val forward = Button(this).apply { setOnClickListener { seek(10000) } }
         overlay.attachTransport(back, toggle, forward)
@@ -1402,8 +1402,40 @@ open class ViewingActivity : Activity() {
         var held: (() -> Unit)? = null
         /** What goes on once the film is back in its place, when the file ready beside it did not play there. */
         var back: (() -> Unit)? = null
+        /** Its [PICK_LIMIT_MS] are over: what is under way is the last of it. */
+        var late = false
     }
     @Volatile private var picking: Picking? = null
+
+    /** The picture is another file's from here on, or the film's again, and neither shows yet. */
+    private var changingPicture = false
+
+    /** She pauses or goes on while the picture changes: the file that shows next does so, whichever it is (#3916). */
+    private fun playChange(plays: Boolean? = null): Boolean {
+        val playback = media?.takeIf { changingPicture && controls.prepared == null } ?: return false
+        val player = titleView?.player
+        val now = plays ?: !(player?.playWhenReady ?: playback.playWhenReady)
+        playback.restore(playback.positionMs.toInt(), now)
+        player?.playWhenReady = now
+        overlay.shows(now)
+        return true
+    }
+
+    /**
+     * Whatever a pick waits for, it ends (#3916): the server's answer, the engine, a file or several, or the TV that
+     * decides. A picture that changes has a limit of its own, and nothing is tried after it.
+     */
+    private fun endPick(now: Picking) {
+        if (ended || picking !== now) return
+        now.late = true
+        if (now.taking || now.trial?.hurry() == true) return
+        trace.note("pick", "late")
+        lastMedia = "media_stalled" to null
+        ++resolution
+        val answered = now.trial != null || now.back != null || now.held != null
+        cancelOpening()
+        failPick(if (answered) null else "network_timeout")
+    }
 
     /** What the phones' remotes say of a pick, for as long as the notice over the film would stay. */
     private var pickSaid: String? = null
@@ -1437,6 +1469,7 @@ open class ViewingActivity : Activity() {
         val now = Picking(PlayerPick(kind, asked, playing), if (under == null) before else under.before,
             if (under == null) store.lastFile(chooser, playedTitle(titleId)) else under.last, onPhone = fromPhone)
         picking = now
+        main.postDelayed({ endPick(now) }, PICK_LIMIT_MS)
         showQuality()
         tellPick(now, pickTold(now.pick, PickStage.ASKED).notice, stays = true)
         report()
@@ -1490,7 +1523,8 @@ open class ViewingActivity : Activity() {
         settleQuality(now, PickStage.FAILED)
         val notice = pickTold(now.pick, PickStage.FAILED).notice
         val reason = error?.takeIf { it != "no_source" }?.let { PlaybackRecovery.resolver(it, episode = episode != null).message }
-        if (controls.prepared == null) {
+        // The film on its way back still comes.
+        if (controls.prepared == null && now.back == null) {
             dropPick()
             operation = "replacement"
             return resolve(titleId, 0)
@@ -1553,7 +1587,9 @@ open class ViewingActivity : Activity() {
         now.trial = FileTrial(this, source.url, source.video, {
             controls.prepared?.media3?.let { FilmPlace(it.currentPosition.coerceAtLeast(0), it.isPlaying, it.playbackParameters.speed) }
         },
-            uncached = { trace.note("read_ahead", it.kind(), "status" to it.status()) }) { opened ->
+            uncached = { trace.note("read_ahead", it.kind(), "status" to it.status()) },
+            // With no other to try, it has all that is left of the pick.
+            limitMs = if (source.manual && source.plain() == null) PICK_LIMIT_MS else PICK_FILE_LIMIT_MS) { opened ->
             if (ended || replacing || picking !== now) return@FileTrial
             now.trial = null
             val voice = now.pick.asked.language.takeIf { now.pick.kind == PickKind.VOICE }
@@ -1583,7 +1619,7 @@ open class ViewingActivity : Activity() {
         rememberFailure(source.data)
         gaveUp(played = false)
         fellBack = true
-        if (source.manual || remaining <= 0 && requestedAudio == null) return failPick()
+        if (picking?.late == true || source.manual || remaining <= 0 && requestedAudio == null) return failPick()
         operation = "replacement"
         resolve(id, source.next)
     }
@@ -1599,6 +1635,7 @@ open class ViewingActivity : Activity() {
         remember()
         if (at != null) media?.run { restore(at.toInt(), playWhenReady) }
         now.taking = true
+        changingPicture = true
         load(id, source, prepared)
     }
 
@@ -2140,7 +2177,10 @@ open class ViewingActivity : Activity() {
                         else if (controls.player != null) requestNext()
                 }
             }
-            else -> if (!replacing) controls.receive(frame)
+            else -> if (!replacing) {
+                val plays = when (frame.getString("type")) { "play" -> true; "pause" -> false; else -> null }
+                if (plays == null || !playChange(plays)) controls.receive(frame)
+            }
         }
     }
 
@@ -2426,7 +2466,8 @@ open class ViewingActivity : Activity() {
         val source = playingSource ?: return
         val player = titleView?.player ?: return
         val now = android.os.SystemClock.elapsedRealtime()
-        val waiting = !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+        // One that still opens is waited for paused too, or nothing would end it (#3916).
+        val waiting = !replacing && (player.playWhenReady || controls.prepared == null) && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
         val others = race?.ready == true || cameFrom != null
         media?.arrivals?.look(now)
@@ -4003,7 +4044,10 @@ open class ViewingActivity : Activity() {
 
     private fun load(id: String, source: Source, previous: Source?) {
         val changing = picking?.takeIf { it.taking || it.back != null }
-        if (changing == null) dropPick()
+        if (changing == null) {
+            dropPick()
+            changingPicture = false
+        }
         if (controls.prepared != null) stopSource()
         // A first frame from the device says nothing of the source.
         if (replay == null) outcomes.begin(source.data)
@@ -4141,6 +4185,7 @@ open class ViewingActivity : Activity() {
             active = shown.next
             sourceAction(failed = false)
             controls.prepared = current
+            changingPicture = false
             // A panel she opened while it loaded stays, now about what plays (#3466).
             refreshPanels()
             loading.done()
@@ -4611,6 +4656,12 @@ open class ViewingActivity : Activity() {
                 replay?.open()
                 rendered()
                 arrived()
+            }
+
+            override fun onPlayWhenReadyChanged(playing: Boolean, reason: Int) {
+                // The floating window's button, or another app that takes the sound.
+                if (titleView === view && changingPicture && controls.prepared == null)
+                    playback.restore(playback.positionMs.toInt(), playing)
             }
 
             override fun onTracksChanged(tracks: Tracks) {

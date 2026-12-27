@@ -150,6 +150,33 @@ class FileTrialPictureTest {
         assertEquals(6_400L, answer().getOrThrow().at)
     }
 
+    /** The file's host, which gives none of the [silent] bytes until it [goesOn]. */
+    private inner class Slow(val silent: LongRange) : DataSource.Factory {
+        @Volatile var goesOn = false
+        override fun createDataSource() = object : BaseDataSource(true) {
+            private val file = FileDataSource()
+            private var at = 0L
+            override fun open(spec: DataSpec) = file.open(spec).also { at = spec.position }
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                while (at in silent && !goesOn) Thread.sleep(5)
+                return file.read(buffer, offset, minOf(length, 256)).also { if (it > 0) at += it }
+            }
+            override fun getUri() = file.uri
+            override fun close() = file.close()
+        }
+    }
+
+    // The player that takes over plays what this one kept while the host opens a new connection to it.
+    @Test fun aFileIsNotReadyWithAMomentOfPictureAlone() {
+        // The first 2.4 seconds are in the first 4.4 KB.
+        val host = Slow(4_400L..20_000L)
+        trial(file("keyframes.mkv"), host)
+        pass(3_000)
+        assertNull("With 2 seconds", said)
+        host.goesOn = true
+        assertTrue("${answer().exceptionOrNull()}", answer().isSuccess)
+    }
+
     @Test fun withNoFilmLeftTheFileDoesNotWait() {
         film = FilmPlace(5_000, moving = true)
         trial(file("keyframes.mkv"))
