@@ -127,9 +127,9 @@ const bar = (part: 'top' | 'bottom') =>
 
 it('the top bar says what plays, and the bottom one is the panels’ and the next episode’s', async () => {
   await open()
-  expect(names(bar('top'))).toEqual(['Voltar', 'Detalhes', CLOSE])
+  expect(names(bar('top'))).toEqual(['Detalhes', CLOSE])
   await show()
-  expect(names(bar('top'))).toEqual(['Voltar', 'Detalhes', CLOSE])
+  expect(names(bar('top'))).toEqual(['Detalhes', CLOSE])
   expect(bar('top').textContent).toBe('Maxton Hall · T1E3 · Expostos')
   expect(bar('bottom').textContent).not.toContain('Maxton Hall')
   expect(names(bar('bottom')).slice(-7)).toEqual([
@@ -143,11 +143,33 @@ it('the top bar says what plays, and the bottom one is the panels’ and the nex
   ])
 })
 
+it('the page has only the ×, and full screen only the arrow, from the loading screen on (#3941)', async () => {
+  await open()
+  fireEvent.click(button('Tela cheia'))
+  await waitFor(() => expect(names(bar('top'))).toEqual(['Voltar', 'Detalhes']))
+  await show()
+  expect(names(bar('top'))).toEqual(['Voltar', 'Detalhes'])
+  fireEvent.click(button('Voltar'))
+  await waitFor(() => expect(names(bar('top'))).toEqual(['Detalhes', CLOSE]))
+  // The arrow left with the focus in it.
+  expect(focused()).toBe(button('Tela cheia'))
+})
+
+it('upright, the player takes the place of the episode’s picture (#3941)', async () => {
+  upright = true
+  render(<FilmPlayer {...series} still={() => <p>A imagem</p>} />)
+  await screen.findByText('Procurando fonte')
+  expect(screen.queryByText('A imagem')).toBeNull()
+  expect(screen.getAllByRole('button', { name: CLOSE })).toHaveLength(1)
+  fireEvent.click(button(CLOSE))
+  expect(await screen.findByText('A imagem')).toBeTruthy()
+})
+
 it('upright, the title stays under the picture’s controls, and Detalhes in the page', async () => {
   upright = true
   await open()
   await show()
-  expect(names(bar('top'))).toEqual(['Voltar', CLOSE])
+  expect(names(bar('top'))).toEqual([CLOSE])
   expect(bar('top').textContent).toBe('')
   expect(bar('bottom').textContent).toContain('T1E3 · Maxton Hall')
 })

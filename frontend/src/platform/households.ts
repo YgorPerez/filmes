@@ -50,6 +50,7 @@ import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
+import { acceptedAudio, throughAccepted } from '../../server/accepted-audio'
 import {
   householdViewer,
   issueVideo,
@@ -3021,6 +3022,7 @@ function sourceOptions(body: Record<string, unknown>) {
     pickedFile: body.pickedFile === true,
     requestedAudio:
       typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
+    onlyAudio: strings(body.acceptedAudio),
     avoidAudio:
       typeof body.avoidAudio === 'string' ? body.avoidAudio : undefined,
     expectedFile:
@@ -3730,7 +3732,10 @@ async function checkPlayback(
   if (!(await addonTitle(engine, request, asked))) return invalid()
   const openDebrids = openDebridsOf(access.output)
   if (!dynamicSources() || !openDebrids) return response({})
-  const body = { ...asked, originalAudio: await originals(engine, asked) }
+  const known = { ...asked, originalAudio: await originals(engine, asked) }
+  // With "Só estes" the file to find is in her first language (#3937).
+  const [first] = acceptedAudio(known) ?? []
+  const body = first ? { ...known, requestedAudio: first } : known
   const { own, fallback } = openDebrids
   const counter = checkCounter(engine, request.household)
   // The Chave do Finder goes on with what the Casa's keys left of them.
@@ -3760,21 +3765,25 @@ async function sourceAnswer(
   recovery: PlaybackRecovery,
   owner?: Owner,
 ) {
-  const play = await authorizedPlay(engine, token, asked, owner)
-  if (play instanceof Response) return play
-  const { request, access, authorizePlayback } = play
+  const allowed = await authorizedPlay(engine, token, asked, owner)
+  if (allowed instanceof Response) return allowed
+  const { request, access, authorizePlayback } = allowed
   if (asked.navigationOnly === true)
     return response(await playbackEpisodes(engine, request, access.output))
   const body = { ...asked, originalAudio: await originals(engine, asked) }
-  if (dynamicSources())
-    return dynamicPlayback(
-      engine,
-      request,
-      body,
-      access.output,
-      authorizePlayback,
-      recovery,
-    )
+  if (dynamicSources()) {
+    const play = (asking: Record<string, unknown>) =>
+      dynamicPlayback(
+        engine,
+        request,
+        asking,
+        access.output,
+        authorizePlayback,
+        recovery,
+      )
+    const accepted = acceptedAudio(body)
+    return accepted ? throughAccepted(body, accepted, play) : play(body)
+  }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
   return curatedPlayback(

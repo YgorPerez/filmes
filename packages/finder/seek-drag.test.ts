@@ -4,43 +4,59 @@ import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { test } from 'node:test'
 import { compileFunction } from 'node:vm'
-import { reached, seekDrag, seekText, type SeekDrag } from './seek-drag.ts'
+import { barClock, reached, seekDrag, type SeekDrag } from './seek-drag.ts'
 
-// The examples every player's bar and remote follow (#3762).
+// The examples of every bar (#3762, #3942): the Kotlin test of the app's own
+// player reads them too (#3943).
 const golden = JSON.parse(
   readFileSync(new URL('./seek-drag-golden.json', import.meta.url), 'utf8'),
 ) as {
-  texts: { from: number; to: number; text: string }[]
-  // The thumb waits for more than a click, follows the finger, comes back to
-  // the mark (with a buzz) or is held there.
-  drags: {
+  clocks: { ms: number; text: string }[]
+  // The thumb waits for more than a click, follows the finger or goes second
+  // by second, comes back to the mark (with a buzz) or is held there.
+  precise: {
     name: string
+    // How long a second of the film is on the bar, where the finger goes up.
+    second?: number
     steps: {
       distance: number
       moved: number
-      thumb: 'click' | 'follows' | 'back' | 'held'
+      up?: number
+      // Where it is not the distance: past an end of the bar.
+      along?: number
+      thumb: 'click' | 'follows' | 'back' | 'held' | 'slow'
+      // From the mark to where she goes, second by second.
+      seconds?: number
     }[]
   }[]
 }
 
-for (const { from, to, text } of golden.texts)
-  void test(`from ${from} to ${to} the bar says ${text}`, () => {
-    assert.equal(seekText(to, from), text)
+for (const { ms, text } of golden.clocks)
+  void test(`at ${ms} the bar says ${text}`, () => {
+    assert.equal(barClock(ms), text)
   })
 
-const thumb = ({ dragging, near, back }: SeekDrag) =>
-  !dragging ? 'click' : back ? 'back' : near ? 'held' : 'follows'
+function thumb({ dragging, near, back, slow }: SeekDrag) {
+  if (!dragging) return 'click'
+  if (near) return back ? 'back' : 'held'
+  return slow ? 'slow' : 'follows'
+}
 
-for (const { name, steps } of golden.drags)
-  void test('the hold near the mark: ' + name, () => {
+for (const { name, second, steps } of golden.precise)
+  void test('the drag: ' + name, () => {
     let drag: SeekDrag | undefined
-    const seen = steps.map(({ distance, moved }) => {
-      drag = seekDrag(distance, moved, drag)
-      return thumb(drag)
+    const seen = steps.map(({ distance, moved, up = 0, along = distance }) => {
+      drag = seekDrag(
+        distance,
+        moved,
+        drag,
+        second ? { up, along, second } : undefined,
+      )
+      return [thumb(drag), drag.slow?.seconds]
     })
     assert.deepEqual(
       seen,
-      steps.map((step) => step.thumb),
+      steps.map((step) => [step.thumb, step.seconds]),
     )
   })
 
@@ -74,7 +90,7 @@ function phoneBar(buzzes: number[], tick: () => void) {
   const { transformSync } = here('@babel/core') as {
     transformSync: (code: string, options: object) => { code: string }
   }
-  let handlers: Record<string, (event: object) => void> = {}
+  let handlers: Record<string, (event: object) => unknown> = {}
   const View = (props: { onResponderMove?: unknown; children?: unknown }) => {
     if (props.onResponderMove) handlers = props as typeof handlers
     return props.children
@@ -154,4 +170,45 @@ void test("the thumb back at the mark of the TV's remote ticks once with no buzz
   assert.deepEqual(buzzes, [])
   assert.equal(ticks, 1)
   assert.deepEqual(seeks, [90_000])
+})
+
+/** The remote's bar over a film of two hours, 360 wide, at half an hour. */
+function twoHours() {
+  const seeks: number[] = []
+  let ticks = 0
+  const send = phoneBar(
+    [],
+    () => (ticks += 1),
+  )({
+    position: 1_800_000,
+    duration: 7_200_000,
+    seek: (to: number) => seeks.push(to),
+  })
+  const finger = (name: string, x: number, up = 0) =>
+    send(name, { locationX: x, pageX: x, pageY: 500 - up })
+  send('onLayout', { layout: { width: 360 } })
+  return { seeks, ticks: () => ticks, finger }
+}
+
+void test("the finger over the TV's remote bar goes second by second", () => {
+  const { seeks, ticks, finger } = twoHours()
+  finger('onResponderGrant', 90)
+  finger('onResponderMove', 90, 40)
+  finger('onResponderMove', 102, 40)
+  finger('onResponderRelease', 102, 40)
+  assert.deepEqual(seeks, [1_803_000])
+  // Back at the very place: a tick, and letting go stays.
+  finger('onResponderGrant', 90)
+  finger('onResponderMove', 90, 40)
+  finger('onResponderMove', 98, 40)
+  finger('onResponderMove', 90, 40)
+  finger('onResponderRelease', 90, 40)
+  assert.equal(ticks(), 1)
+  assert.equal(seeks.length, 1)
+})
+
+// The page's ScrollView takes a finger that goes up, unless the bar's answer
+// to the grant is `true`.
+void test("the finger going up from the TV's remote bar does not scroll the page", () => {
+  assert.equal(twoHours().finger('onResponderGrant', 90), true)
 })

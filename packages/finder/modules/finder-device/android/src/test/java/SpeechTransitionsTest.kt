@@ -151,7 +151,9 @@ class SpeechTransitionsTest {
             } else button.performClick()
         }
 
-        // Same-language alternatives share a label. Keep the explicit track through dubbing.
+        // Same-language alternatives share a line, and its arrow lists them. Keep the explicit track through dubbing.
+        main.idle()
+        views.allViews.filterIsInstance<Button>().single { it.isShown && it.contentDescription == "Versões: Português" }.performClick()
         pick("Português 2")
         tracks(false, true)
         fun checkChoice() {

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import type { PlaybackProfile, PlaybackProfileJson } from '@filmes/engine'
+import { audioList, subtitleList } from '@filmes/finder/language-lists'
 import {
   PLAYBACK_LABELS,
   LANGUAGES,
@@ -16,7 +17,7 @@ import { PreferenceSelect, PreferencesForm } from './preferences-form'
 import { SettingsScreen } from './settings-head'
 import { Checkbox } from './shadcn/checkbox'
 import { SubtitleAppearanceFields } from './subtitle-appearance-fields'
-import { SubtitleLanguages } from './subtitle-languages'
+import { LanguageList } from './language-list'
 
 const QUALITIES = PLAYBACK_QUALITIES.map(
   ({ value, label }) => [value, label] as const,
@@ -56,7 +57,7 @@ export function PlaybackSettings({
                 className="gap-section"
                 left={
                   <>
-                    <AudioSection values={values} />
+                    <AudioSection values={values} changed={changed} />
                     <SubtitleSection values={values} changed={changed} />
                   </>
                 }
@@ -149,25 +150,30 @@ function EpisodeSection({ values }: { values: PlaybackProfile }) {
   )
 }
 
-function AudioSection({ values }: { values: PlaybackProfile }) {
+function AudioSection({
+  values,
+  changed,
+}: {
+  values: PlaybackProfile
+  changed: () => void
+}) {
   return (
     <Panel
       id="audio"
       title="Áudio"
-      lead="Se faltar o idioma preferido, o Finder tenta o alternativo."
+      lead="O Finder procura primeiro o idioma do topo da lista."
     >
-      <PreferenceSelect
-        name="audio-preferido"
-        label={PLAYBACK_LABELS.preferredAudioLanguage}
+      <LanguageList
+        title={PLAYBACK_LABELS.audioLanguages}
+        add={PLAYBACK_LABELS.addAudioLanguage}
         options={PREFERRED_AUDIO}
-        defaultValue={values.preferredAudioLanguage}
+        fields={['audio-idiomas', 'audio-idiomas']}
+        initial={audioList(values)}
+        onReorder={changed}
       />
-      <PreferenceSelect
-        name="audio-alternativo"
-        label={PLAYBACK_LABELS.fallbackAudioLanguage}
-        options={LANGUAGES}
-        defaultValue={values.fallbackAudioLanguage}
-      />
+      <CheckField name="audio-so-estes" checked={values.onlyAudioLanguages}>
+        {PLAYBACK_LABELS.onlyAudioLanguages}
+      </CheckField>
     </Panel>
   )
 }
@@ -185,10 +191,20 @@ function SubtitleSection({
       title="Legendas"
       lead="O primeiro idioma disponível começa sozinho."
     >
-      <SubtitleLanguages
+      <LanguageList
+        title={PLAYBACK_LABELS.subtitleLanguages}
+        add={PLAYBACK_LABELS.addSubtitleLanguage}
+        options={LANGUAGES}
+        fields={['legenda-idioma', 'legenda-outros-idiomas']}
+        initial={subtitleList(values)}
         onReorder={changed}
-        initial={[values.subtitleLanguage, ...values.subtitleFallbacks]}
       />
+      <CheckField
+        name="legenda-so-estes"
+        checked={values.onlySubtitleLanguages}
+      >
+        {PLAYBACK_LABELS.onlySubtitleLanguages}
+      </CheckField>
       <CheckField
         name="legenda-audio-diferente"
         checked={values.subtitlesOnlyWhenAudioDiffers}

@@ -1,16 +1,20 @@
 import { useState } from 'react'
+import { audioList, subtitleList } from '@filmes/finder/language-lists'
 import {
   MAX_QUALITIES,
   MY_PROFILE_PATH,
-  PLAYBACK_CHOICES,
+  PLAYBACK_LABELS,
+  languagesLine,
   PLAYBACK_SWITCHES,
   SETTINGS,
+  THEME_OPTIONS,
   optionLabel,
   browserStorage,
   readMaxQuality,
   saveMaxQuality,
   type PlaybackPreferences,
 } from '@filmes/finder/settings'
+import { appearanceOf, presetOf } from '@filmes/finder/subtitle-appearance'
 import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { householdPath } from '#/content/session-request'
 import { AppLink } from '#/ui/outside-shell'
@@ -110,13 +114,22 @@ export function ProfileSettings({
 function PlaybackChoices({ playback }: { playback: PlaybackPreferences }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-      {PLAYBACK_CHOICES.map(([field, title, options]) => (
-        <Row
-          key={field}
-          title={title}
-          value={optionLabel(options, playback[field] ?? 'system')}
-        />
-      ))}
+      <Row
+        title={PLAYBACK_LABELS.audioLanguages}
+        value={languagesLine(audioList(playback))}
+      />
+      <Row
+        title={PLAYBACK_LABELS.subtitleLanguages}
+        value={languagesLine(subtitleList(playback))}
+      />
+      <Row
+        title={PLAYBACK_LABELS.theme}
+        value={optionLabel(THEME_OPTIONS, playback.theme ?? 'system')}
+      />
+      <Row
+        title="Aparência da legenda"
+        value={presetOf(appearanceOf(playback))?.label ?? 'Personalizada'}
+      />
       {PLAYBACK_SWITCHES.map(([field, title]) => (
         <Row
           key={field}

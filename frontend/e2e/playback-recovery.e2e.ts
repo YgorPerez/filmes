@@ -245,17 +245,7 @@ if (process.env.E2E_PARITY === '1') {
           (v: HTMLVideoElement) => v.currentTime,
         )
         await snap(page, info, prefix + '-player')
-        const back = page.getByRole('button', { name: 'Voltar', exact: true })
-        const exit = (await back.isVisible()) ? 'Voltar' : 'Escape'
-        const targets = {
-          episode: episodeBox,
-          back: exit === 'Voltar' ? await back.boundingBox() : null,
-        }
-        // Faded, a tap only brings the controls back.
-        await video.dispatchEvent('pointermove', { pointerType: 'mouse' })
-        if (exit === 'Escape') await page.keyboard.press('Escape')
-        else if (isMobile) await back.tap()
-        else await back.press('Enter')
+        await page.goBack()
         await expect(title.or(episode).first()).toBeVisible()
         const viaDetails = await episode.isVisible()
         if (viaDetails) await page.goBack()
@@ -280,8 +270,7 @@ if (process.env.E2E_PARITY === '1') {
             positionMs,
             seconds,
             viaDetails,
-            exit,
-            targets,
+            episodeBox,
             result,
           }),
           contentType: 'application/json',
