@@ -45,6 +45,7 @@ const COPY = {
   requests: 'Pedidos da Chave do Finder',
   requestsLead:
     'Aprovar libera a reprodução e autoriza a Chave do Finder para a Casa, de uma vez.',
+  all: 'Todas as Casas',
   requestedOn: (day: string) => `Pedida em ${shortDate(day)}`,
   approve: 'Aprovar',
   approving: 'Aprovando…',
@@ -148,8 +149,8 @@ function Answer({
   )
 }
 
-/** The Casas that wait for an answer, the first to ask first; nothing without
- * one. */
+/** The Casas that wait for an answer, the first to ask first, and the heading
+ * of the list after them; nothing without one. */
 function Requests({
   households,
 }: {
@@ -160,36 +161,39 @@ function Requests({
     .toSorted((a, b) => a.keyRequestedOn!.localeCompare(b.keyRequestedOn!))
   if (asking.length === 0) return null
   return (
-    <section
-      aria-labelledby="pedidos-chave"
-      className="flex flex-col gap-2 border-b border-line pb-4"
-    >
-      <h3 id="pedidos-chave" className="text-title-s">
-        {COPY.requests}
-      </h3>
-      <p className="text-body-m text-fg-2">{COPY.requestsLead}</p>
-      <Items empty="">
-        {asking.map((casa) => (
-          <Item
-            key={casa.household}
-            actions={
-              <div className="flex flex-wrap gap-2">
-                <Answer casa={casa} approve />
-                <Answer casa={casa} approve={false} />
-              </div>
-            }
-          >
-            <span className="font-semibold">{casa.name}</span>
-            <Meta
-              parts={[
-                COPY.members(casa.members),
-                COPY.requestedOn(casa.keyRequestedOn!),
-              ]}
-            />
-          </Item>
-        ))}
-      </Items>
-    </section>
+    <>
+      <section
+        aria-labelledby="pedidos-chave"
+        className="flex flex-col gap-2 border-b border-line pb-4"
+      >
+        <h3 id="pedidos-chave" className="text-title-s">
+          {COPY.requests}
+        </h3>
+        <p className="text-body-m text-fg-2">{COPY.requestsLead}</p>
+        <Items empty="">
+          {asking.map((casa) => (
+            <Item
+              key={casa.household}
+              actions={
+                <div className="flex flex-wrap gap-2">
+                  <Answer casa={casa} approve />
+                  <Answer casa={casa} approve={false} />
+                </div>
+              }
+            >
+              <span className="font-semibold">{casa.name}</span>
+              <Meta
+                parts={[
+                  COPY.members(casa.members),
+                  COPY.requestedOn(casa.keyRequestedOn!),
+                ]}
+              />
+            </Item>
+          ))}
+        </Items>
+      </section>
+      <h3 className="text-title-s">{COPY.all}</h3>
+    </>
   )
 }
 

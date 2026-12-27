@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Failure, KeptReport, PageSpeed } from '@filmes/engine'
-import { expect } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import type { AddonStatus, PlaybackHousehold } from '#/content/operations-page'
 import type { PlatformKeyStatuses } from '#/content/platform-keys'
 import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
