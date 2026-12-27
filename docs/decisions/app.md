@@ -58,3 +58,11 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - O Perfil dela, que o nome abria, é no celular a linha "Seu Perfil", depois de Ajustes, como no app. O aviso de versão nova fica entre os rostos e as linhas; no computador, em cima das linhas.
   - "Quem vai assistir?", a entrada e as páginas de quem não entrou não têm abas e continuam com a marca no alto. No navegador da Casa sem ninguém escolhido, o rosto fica ali, e o menu dele abre num painel também no celular.
   - Editar perfil e Minha Casa daquele menu continuam no endereço (`/perfis?ajustes=…`); no celular com alguém assistindo, Você leva só a "Este aparelho", e o resto está nas linhas dela.
+- **Estreou.** O Aviso `release` diz a uma Pessoa que um filme da Watchlist dela estreou nos cinemas do Brasil, e outro, que saiu em digital aqui. Vai no envio diário das 12:00, no dia da data, e abre a página do filme. Decisão do Dono de 2026-12-26 (#3810); os detalhes são do agente (#3834, 2026-12-27):
+  - Um Aviso não se desfaz, então na dúvida ele não sai. Só vale a data que o TMDB deu no próprio dia: a guardada, seja qual for a validade dela, só diz por qual filme perguntar primeiro. Se o TMDB não responde, o filme espera o dia seguinte, até três dias depois da estreia.
+  - Uma vez por Pessoa, filme e tipo, nunca mais, mesmo se a data muda ou o filme sai da lista e volta. A Pessoa é marcada antes do envio, como no Chegou: um push que falha não se repete.
+  - Não sai para um filme que ela viu ou tirou da lista, que já tinha estreado quando entrou nela (o próprio dia da estreia conta como já estreado) ou que já teve o Chegou na Casa dela.
+  - No primeiro envio de todos, cada filme conta como posto na lista naquele dia. O que já estreou, naquele dia também, nunca dá Aviso.
+  - A pré-estreia (`premiere` do TMDB) não conta como estreia nos cinemas. Sem estreia ampla, vale a limitada, como na página do filme.
+  - Só os filmes do ano ou dos dois anteriores, e só os de quem tem um navegador que aceita o tipo. Cada um é perguntado ao TMDB de três em três dias e no dia em que a data vence, até 100 filmes por dia, até os dois tipos passarem; sem data digital, até 180 dias depois da estreia nos cinemas.
+  - Ela o desliga sozinho em "Avisos neste aparelho", na Conta do site, no celular e no computador. O app do celular e o da TV não têm Avisos.

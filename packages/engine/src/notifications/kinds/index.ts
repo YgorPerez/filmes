@@ -582,8 +582,8 @@ const newcomer: NotificationKind = {
 }
 
 // The Estreou [release] (#3834): a film of her Watchlist opened in Brazil's cinemas, or came out on digital there.
-// `release.ts` decides who hears what; here are its words. After the newcomer, so that a TMDB or a file that fails
-// holds back no other kind.
+// `release.ts` decides who hears what; here are its words. After the others sent daily, so that a file it
+// cannot read holds back none of them.
 
 const RELEASE = 'release'
 

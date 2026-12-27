@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { Effect, Logger } from 'effect'
 import { expect, test } from 'vite-plus/test'
 import {
+  deleteMyAccount,
   dueNotifications,
   Fetch,
   importImdb,
@@ -18,6 +19,7 @@ import {
   type Run,
   type RunOptions,
 } from '../../src/index.ts'
+import { signUp } from '../data/accounts.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 
 // The Aviso of a film of her Watchlist that opened in Brazil (#3834), through the daily run. TMDB is a `fetch` that
@@ -380,6 +382,20 @@ test('a run that missed the day still tells, up to three days late', async () =>
     },
   ])
   expect(await s.run('2026-11-24')).toEqual([])
+})
+
+test('what she was told goes with her Conta', async () => {
+  const f = useFixture()
+  const { account, person, as } = await signUp(f, 'sub-ana', 'Ana')
+  const s = await started(f, person)
+  s.opens(LINHA, [CINEMA, '2026-11-20'])
+  await s.adds('2026-11-10', LINHA, person)
+  expect(await s.run('2026-11-20')).toHaveLength(1)
+  const path = `release-notices/${person}.json`
+  expect(f.docs.read(path)).toContain('"cinema": "2026-11-20"')
+
+  await f.ok(deleteMyAccount({ confirm: person }), {}, { ...as, account })
+  expect(f.docs.exists(path)).toBe(false)
 })
 
 test('two runs on a day tell once', async () => {
