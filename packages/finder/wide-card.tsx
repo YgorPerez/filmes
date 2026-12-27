@@ -2,7 +2,7 @@
 // spot, 16:9 and as tall as the posters beside it, with what it says of the
 // title right below.
 import { useEffect, useState, type ReactNode } from 'react'
-import { Animated, StyleSheet, View } from 'react-native'
+import { Animated, Image as NativeImage, StyleSheet, View } from 'react-native'
 import { asset } from './asset'
 import { FilmLogo } from './film-logo'
 import { dark, large } from './home-hero'
@@ -36,6 +36,23 @@ const pictureOf = (film: Film, failed: readonly string[] = []) =>
   [film.scene, film.backdrop, film.poster && large(film.poster)].find(
     (picture) => picture && !failed.includes(picture),
   )
+
+/** Those already asked for ahead of their card. */
+const ahead = new Set<string>()
+
+/** Downloads the pictures of titles she may step to next: a card with one still
+ * to come is dark until it arrives (#4275). They wait on the device's storage,
+ * and take no memory. */
+export function fetchAhead(films: readonly (Film | undefined)[]) {
+  for (const film of films) {
+    const picture = film && pictureOf(film)
+    if (!picture || loaded.has(picture) || ahead.has(picture)) continue
+    ahead.add(picture)
+    // The reason comes again when the card itself asks for the picture and goes
+    // on to the next one (`onError`).
+    NativeImage.prefetch(picture).catch(() => ahead.delete(picture))
+  }
+}
 
 /** Her Episódio's picture, else the title's wide one; without one, the poster
  * whole at the right; without either, the Finder's F. */
