@@ -246,7 +246,7 @@ A página que o navegador da própria TV abre em `/tv` quando ninguém entrou ne
 _Evitar_: app da TV, site da TV
 
 **Finder na sua TV** [TV guide, `tvGuide`]:
-O guia em `/na-tv` que pergunta qual é a TV e mostra o caminho que funciona nela (#4021).
+O guia em `/na-tv` que pergunta qual é a TV e mostra o caminho que funciona nela (#4021). Com nenhuma TV aberta, é também uma linha de Opções no player [`guide`] (#4027).
 _Evitar_: tutorial da TV
 
 **Tipo de TV** [TV kind, `TvKind`]:

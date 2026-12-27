@@ -24,9 +24,11 @@ function pages() {
   link.receive({ type: 'tvs', tvs: [sala] })
   link.pause()
   let remote = 0
+  let guides = 0
   const player = playerToTv(link, play, {
     tell: (frame) => void heard.push(frame),
     accepted: () => void remote++,
+    guide: () => void guides++,
     hidden: () => true,
   })
   wire.splice(0)
@@ -36,6 +38,7 @@ function pages() {
     wire: () => wire.splice(0),
     heard: () => heard.splice(0),
     remote: () => remote,
+    guides: () => guides,
   }
 }
 
@@ -43,12 +46,25 @@ void test('a player hears of the TVs open now, not of the ones from before it', 
   const { link, player, wire, heard } = pages()
   player.receive({ do: 'look' })
   assert.deepEqual(wire(), ['open'])
-  assert.deepEqual(heard(), [{ step: 'tvs', open: false }])
+  assert.deepEqual(heard(), [{ step: 'tvs', open: false, none: false }])
   link.receive({ type: 'tvs', tvs: [sala] })
   link.receive({ type: 'tvs', tvs: [sala] })
-  assert.deepEqual(heard(), [{ step: 'tvs', open: true }])
+  assert.deepEqual(heard(), [{ step: 'tvs', open: true, none: false }])
   link.receive({ type: 'closed' })
-  assert.deepEqual(heard(), [{ step: 'tvs', open: false }])
+  assert.deepEqual(heard(), [{ step: 'tvs', open: false, none: false }])
+})
+
+void test('no TV open is told only once the site said so, and leads to the guide (#4027)', () => {
+  const { link, player, heard, guides } = pages()
+  player.receive({ do: 'look' })
+  heard()
+  link.receive({ type: 'tvs', tvs: [] })
+  assert.deepEqual(heard(), [{ step: 'tvs', open: false, none: true }])
+  assert.equal(guides(), 0)
+  player.receive({ do: 'guide' })
+  assert.equal(guides(), 1)
+  link.receive({ type: 'tvs', tvs: [sala] })
+  assert.deepEqual(heard(), [{ step: 'tvs', open: true, none: false }])
 })
 
 void test('the remote opens when the TV accepted, and stays connected', () => {

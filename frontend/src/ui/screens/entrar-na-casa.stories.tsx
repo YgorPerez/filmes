@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { HouseholdInviteScreen } from '../household-invite'
+import { HouseholdInviteScreen, JoinedScreen } from '../household-invite'
 import { onScreen } from './screen.fixture'
 
 // `/entrar-na-casa`, the page a Link da Casa opens (#3205).
@@ -64,6 +64,11 @@ export const Opening: Story = {
       'Abrindo a página',
     )
   },
+}
+
+/** Once in, Finder on the TV or going on (#4027). */
+export const Joined: Story = {
+  render: () => <JoinedScreen />,
 }
 
 export const Closed: Story = { args: { invite: null, refused: 'closed' } }

@@ -4,8 +4,10 @@ import { test } from 'node:test'
 import {
   PLAYER_BAR_ACTIONS,
   PLAYER_OPTION_ROWS,
+  optionRowLabel,
   playerEpisodes,
 } from './player-options.ts'
+import { TV_GUIDE } from './tv-guide.ts'
 
 void test('Android reads the same order and labels as the web', () => {
   const golden = JSON.parse(
@@ -18,6 +20,12 @@ void test('Android reads the same order and labels as the web', () => {
     rows: PLAYER_OPTION_ROWS.map(({ key, label }) => ({ key, label })),
     bar: [...PLAYER_BAR_ACTIONS],
   })
+})
+
+void test('the guide of the TVs stands in the place of Ver na TV, by its own name (#4027)', () => {
+  const keys = PLAYER_OPTION_ROWS.map((row) => row.key)
+  assert.equal(keys.indexOf('guide'), keys.indexOf('tv') + 1)
+  assert.equal(optionRowLabel('guide'), TV_GUIDE.title)
 })
 
 void test('Velocidade comes first, and Qualidade and Fonte are only in the bar', () => {
