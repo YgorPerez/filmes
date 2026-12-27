@@ -122,6 +122,7 @@ import {
 import { deeplStatus } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
+import { aniSkipTimes, hasAniSkip } from '../../server/aniskip'
 import { episodeMarkers } from '../../server/introdb'
 import {
   audioMarkers,
@@ -234,6 +235,7 @@ import {
   castTitles,
   filmTileMeta,
   nameEpisodes,
+  outsideOfEpisode,
   showEpisodes,
   unambiguousEpisodes,
   markEpisodes,
@@ -3484,6 +3486,35 @@ async function playbackEpisodes(
   )
 }
 
+/** A split or joined episode cannot safely inherit another cut's times. */
+async function animeTimes(
+  engine: Engine,
+  { film, season, episode }: PlaybackRequest,
+) {
+  if (!hasAniSkip() || !positive(season) || !positive(episode)) return
+  const result = await engine.run(
+    outsideOfEpisode(film, { season, number: episode }),
+  )
+  if (result.exitCode !== 0) {
+    console.error('engine: anime episode: ' + result.output.error.code)
+    return
+  }
+  const sites = result.output
+    .flatMap((entry) => entry.sites)
+    .filter((site) => site.site === 'mal')
+  const site = sites[0]
+  const range = site?.ranges[0]
+  if (
+    sites.length === 1 &&
+    site &&
+    site.ranges.length === 1 &&
+    range &&
+    range.first === range.last &&
+    range.from === range.to
+  )
+    return aniSkipTimes(site.id, range.first)
+}
+
 /** For a device that asked (`successor`): playable episodes and the
  * current episode's markers for its skip buttons (#1946). */
 async function episodeExtras(
@@ -3494,13 +3525,14 @@ async function episodeExtras(
 ) {
   if (body.successor !== true) return {}
   const { film: show, season, episode } = request
-  const [episodes, markers] = await Promise.all([
+  const [episodes, markers, aniSkip] = await Promise.all([
     playbackEpisodes(engine, request, credential),
     typeof season === 'number' && typeof episode === 'number'
       ? episodeMarkers({ show, season, episode })
       : undefined,
+    animeTimes(engine, request),
   ])
-  return { ...episodes, markers }
+  return { ...episodes, markers: aniSkip ? { ...markers, aniSkip } : markers }
 }
 
 /** Without IntroDB's markers, an episode's source names its file
@@ -3514,11 +3546,15 @@ function audioExtras<T extends { markers?: unknown }>(
   if (
     typeof request.season !== 'number' ||
     typeof request.episode !== 'number' ||
-    extras.markers ||
     !key
   )
     return extras
-  return { ...extras, audioFile: key, markers: audioMarkers(key) }
+  const fingerprint = audioMarkers(key)
+  return {
+    ...extras,
+    audioFile: key,
+    markers: extras.markers ? { ...extras.markers, fingerprint } : fingerprint,
+  }
 }
 
 async function receiverTitle(

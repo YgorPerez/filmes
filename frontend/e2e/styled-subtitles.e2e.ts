@@ -1,6 +1,6 @@
-import { expectColor, playFile } from './embedded-audio-support'
-import { openPlayerPanel } from './playback-support'
-import { expect, loginAsBruno, snap, test } from './support'
+import { expectColor, playFile, serveEpisodes } from './embedded-audio-support'
+import { browseSeason, openPlayerPanel } from './playback-support'
+import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 
 // styled.mkv is 12 seconds of black and silence, an OP chapter and an ASS
 // track. Its own tiny font has just one glyph, X, a solid square. The
@@ -121,3 +121,31 @@ for (const failure of ['ass_no_fonts', 'ass_font_invalid', 'ass_renderer']) {
     },
   )
 }
+
+test('the embedded OP chapter beats the episode recap for this file', async ({
+  page,
+}, info) => {
+  await serveEpisodes(page, { tt9050732: 'styled.mkv' })
+  await loginAsBruno(page)
+  await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.duration))
+    .toBeGreaterThan(10)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 1
+  })
+  const skip = page.getByRole('button', { name: 'Pular abertura' })
+  await expect(skip).toBeVisible()
+  await expect(skip).toHaveAttribute('data-source', 'chapter')
+  await snap(page, info, 'skip-chapter', video.locator('..'))
+  await skip.click()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeCloseTo(2, 1)
+})

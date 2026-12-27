@@ -544,13 +544,31 @@ export async function externalSubtitles(
   ).catch(() => undefined)
   const listed = listedSubtitles(props, file, releaseOf(source))
   if (!ends || !file) return listed
-  const { assTracks } = await import('./ass-track')
+  const { assTracks, readChapters } = await import('./ass-track')
+  const chapters = props.episode
+    ? await readChapters(ends).catch((error: unknown) => {
+        console.warn(
+          'chapter index:',
+          error instanceof Error && error.name === 'TimeoutError'
+            ? 'timeout'
+            : 'unreadable',
+        )
+        return undefined
+      })
+    : undefined
+  const chapter = chapters
+    ? (await import('./skip-markers.ts')).chaptersOf(chapters)
+    : undefined
+  const withChapter = chapter ? { markers: { ...source.markers, chapter } } : {}
+  if (!new TextDecoder('latin1').decode(ends.head).includes('S_TEXT/ASS'))
+    return { ...(await listed), ...withChapter }
   const embedded = assTracks(ends).map((track) => ({
     ...track,
     url: track.url + ':' + file.hash,
   }))
   return {
     ...(await listed),
+    ...withChapter,
     styledSubtitles: [
       ...embedded,
       ...(source.styledSubtitles ?? []).filter((t) => !t.embedded),
@@ -609,6 +627,7 @@ type FoundSubtitles = Pick<
   | 'subtitleFile'
   | 'subtitleDelay'
   | 'needsEmbedded'
+  | 'markers'
   | 'styledSubtitles'
 >
 
@@ -879,11 +898,8 @@ export type FilmPlayerProps = {
 }
 /** Where an episode's recap, intro and credits are, in seconds from its
  * start (IntroDB, #1946). */
-export type EpisodeMarkers = {
-  recap?: { start: number; end: number }
-  intro?: { start: number; end: number }
-  credits?: { start: number; end: number }
-}
+export type { EpisodeMarkers } from './skip-markers.ts'
+import type { EpisodeMarkers } from './skip-markers.ts'
 export type Source = {
   manualFallback?: boolean
   /** The episode's Marcadores, for its skip buttons; none without them. */
@@ -5591,7 +5607,9 @@ export function useAudioMarkers(
     return () => stop.abort()
   }, [audioFile, src])
   const detected = found?.key === audioFile ? found?.markers : undefined
-  return source?.markers ?? detected
+  return detected
+    ? { ...source?.markers, fingerprint: detected }
+    : source?.markers
 }
 
 export function usePlayer(

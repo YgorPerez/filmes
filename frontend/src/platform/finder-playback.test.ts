@@ -695,9 +695,9 @@ test('the resolver sends an episode its IntroDB markers, and none to an episode 
   expect(await resolve(marked, { successor: true })).toMatchObject({
     nextEpisode: { code: 'T2E1' },
     markers: {
-      recap: { start: 0, end: 8.5 },
-      intro: { start: 10, end: 30 },
-      credits: { start: 50, end: 60 },
+      recap: { start: 0, end: 8.5, source: 'introdb', duration: 60 },
+      intro: { start: 10, end: 30, source: 'introdb', duration: 60 },
+      credits: { start: 50, end: 60, source: 'introdb', duration: 60 },
     },
   })
   expect(await resolve(unmarked, { successor: true })).not.toHaveProperty(
@@ -762,9 +762,12 @@ test("without IntroDB markers, an episode gets the ones its season's audio finge
   })
   // IntroDB's markers, where it has them, still win.
   expect((await ask(2)).markers).toEqual({
-    recap: { start: 0, end: 8.5 },
-    intro: { start: 10, end: 30 },
-    credits: { start: 50, end: 60 },
+    fingerprint: expect.objectContaining({
+      intro: expect.objectContaining({ source: 'fingerprint' }),
+    }),
+    recap: { start: 0, end: 8.5, source: 'introdb', duration: 60 },
+    intro: { start: 10, end: 30, source: 'introdb', duration: 60 },
+    credits: { start: 50, end: 60, source: 'introdb', duration: 60 },
   })
 })
 

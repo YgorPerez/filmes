@@ -28,14 +28,31 @@ internal class EpisodeMarkers private constructor(private val segments: Map<Stri
         private val SKIPS = listOf("recap" to "Pular resumo", "intro" to "Pular abertura")
 
         /** None without a segment: no marker, no button. */
-        fun of(json: JSONObject?): EpisodeMarkers? {
+        fun of(json: JSONObject?, durationMs: Long = 0): EpisodeMarkers? {
             if (json == null) return null
-            val segments = listOf("recap", "intro", "credits").mapNotNull { kind ->
-                val segment = json.optJSONObject(kind) ?: return@mapNotNull null
+            val segments = mutableMapOf<String, LongRange>()
+            fun add(kind: String, segment: JSONObject?) {
+                if (segment == null || kind in segments) return
                 val start = (segment.optDouble("start", -1.0) * 1000).toLong()
                 val end = (segment.optDouble("end", -1.0) * 1000).toLong()
-                if (start >= 0 && end > start) kind to start..end else null
-            }.toMap()
+                if (start < 0 || end <= start || (durationMs > 0 && end > durationMs + 1000)) return
+                if (segment.optString("source") in listOf("introdb", "aniskip")) {
+                    val duration = segment.optDouble("duration") * 1000
+                    if (!duration.isFinite() || durationMs <= 0 || kotlin.math.abs(duration - durationMs) > 1000) return
+                }
+                if (segments.values.none { it.first < end && it.last > start }) segments[kind] = start..end
+            }
+            val kinds = listOf("intro", "recap", "credits")
+            for (kind in kinds) add(kind, json.optJSONObject("chapter")?.optJSONObject(kind))
+            json.optJSONArray("aniSkip")?.let { list ->
+                for (i in 0 until list.length()) {
+                    val item = list.optJSONObject(i) ?: continue
+                    val kind = item.optString("kind")
+                    if (kind in kinds) add(kind, item)
+                }
+            }
+            for (kind in kinds) add(kind, json.optJSONObject(kind))
+            for (kind in kinds) add(kind, json.optJSONObject("fingerprint")?.optJSONObject(kind))
             return if (segments.isEmpty()) null else EpisodeMarkers(segments)
         }
     }

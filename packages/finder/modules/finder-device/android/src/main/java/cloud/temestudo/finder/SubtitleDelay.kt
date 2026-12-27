@@ -30,5 +30,6 @@ internal data class SubtitleFile(val query: JSONObject, val delayMs: Long) {
  * and what it asks this device to read of the file (#1945: `speech`, `embedded`).
  */
 internal data class FoundSubtitles(
-    val subtitles: List<ExternalSubtitle>, val file: SubtitleFile? = null, val needs: List<String> = emptyList()
+    val subtitles: List<ExternalSubtitle>, val file: SubtitleFile? = null, val needs: List<String> = emptyList(),
+    val chapters: JSONObject? = null
 )
