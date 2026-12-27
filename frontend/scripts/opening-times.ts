@@ -262,7 +262,9 @@ async function builtData(
 /** The only network there is: no answer comes from outside. OMDb and TMDB know
  * little of any film, and Trakt says the same each time. */
 const madeUpNetwork: typeof globalThis.fetch = async (input) => {
-  const { host, pathname } = new URL(String(input))
+  const { host, pathname } = new URL(
+    input instanceof Request ? input.url : input,
+  )
   await sleep(NETWORK_MS)
   const answer = {
     'www.omdbapi.com': { Response: 'True', Metascore: '70' },
