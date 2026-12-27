@@ -12,6 +12,7 @@ import {
 } from 'vite-plus/test'
 import { LIVE_CLOSE } from '@filmes/finder/live'
 import { type Action, receiver } from '@filmes/finder/receiver'
+import { newerThan } from '../../../test/newer-than'
 import { tempFolder } from '../../../../packages/engine/test/temp-folder.ts'
 import { liveLink } from './live-link'
 import { pairing } from './pairing'
@@ -216,6 +217,50 @@ test('the page loads on a browser from before `Intl.DisplayNames` and `AbortSign
   expect(loaded).toHaveLength(4)
 })
 
+/** The page's own methods, which are named as a later one of the browser's,
+ * and what `languageName` asks for before it uses it. */
+const GUARDED = [
+  '.changed()',
+  '.lost()',
+  '.seek()',
+  '.stopped()',
+  'Intl.DisplayNames',
+]
+
+test('what came after a browser is found by its data, whoever has it', () => {
+  const found = (code: string) => newerThan(68, code)
+  expect(
+    found(`Object.hasOwn(a, b); Array.fromAsync(a); Promise.any(a)
+      structuredClone(a); new WeakRef(a); window.queueMicrotask(a)
+      new Intl.ListFormat('pt'); AbortSignal.timeout(1); a.at(-1)`),
+  ).toEqual([
+    '.at()',
+    'AbortSignal.timeout',
+    'Array.fromAsync',
+    'Intl.ListFormat',
+    'Object.hasOwn',
+    'Promise.any',
+    'WeakRef',
+    'queueMicrotask',
+    'structuredClone',
+  ])
+  expect(
+    found(`new ResizeObserver(a).observe(b, { box: 'border-box' })
+      a.addEventListener('b', c, { once: true, signal: d })
+      new Error('a', { cause: b }); new Intl.DateTimeFormat('pt', { dateStyle: 'short' })`),
+  ).toEqual([
+    '.addEventListener({ signal })',
+    '.observe({ box })',
+    'Error({ cause })',
+    'Intl.DateTimeFormat({ dateStyle })',
+  ])
+  expect(
+    found(`Object.assign({}, a); a.includes(b); new AbortController().abort()
+      fetch(a, { signal: b, keepalive: true }); a.finally(b)
+      crypto.getRandomValues(a); new ResizeObserver(a).observe(b)`),
+  ).toEqual([])
+})
+
 test('the build is one script Chromium 68 reads, the parts of a converted film and of a Chromecast, and one plain CSS file', async () => {
   vi.useRealTimers()
   const folder = tempFolder('tv-page-')
@@ -248,10 +293,11 @@ test('the build is one script Chromium 68 reads, the parts of a converted film a
         sourceType: 'module',
       })
     expect(read).not.toThrow()
-    // Nor does the build add the functions that came after it.
-    expect(code(file)).not.toMatch(
-      /\.(?:flat|flatMap|at|replaceAll|matchAll|fromEntries|allSettled|any|randomUUID|findLast|toSorted|toReversed|replaceChildren|structuredClone)\(|queueMicrotask|globalThis|AbortSignal\.|ListFormat|import\.meta/,
-    )
+    // Nor does the build add what came after it.
+    expect(
+      newerThan(68, code(file)).filter((name) => !GUARDED.includes(name)),
+    ).toEqual([])
+    expect(code(file)).not.toContain('import.meta')
   }
   // It drops a whole rule, or a whole block, for one of these.
   expect(code(style)).not.toMatch(

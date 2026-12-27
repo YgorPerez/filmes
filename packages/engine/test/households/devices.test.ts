@@ -132,3 +132,28 @@ test("only the page of a TV's browser is one, as it was paired, and it stays one
   expect(await is(phone.deviceToken)).toBe(false)
   await refuses(f.run(isTvPage(CASA + '.' + 'a'.repeat(43))))
 })
+
+/** The Casa's document as the version before the page of a TV writes it: of
+ * each TV it knows these fields, and drops the rest. */
+const olderWriter = (document: string) => {
+  const known = /^(?:hash|name|target|shared|paired_on|used_on|installation):/
+  return document.replaceAll(
+    /^( {2}[\w-]+: )\{(hash: .*)\}$/gm,
+    (_, id: string, fields: string) =>
+      `${id}{${fields
+        .split(', ')
+        .filter((field) => known.test(field))
+        .join(', ')}}`,
+  )
+}
+
+test("the page of a TV's browser is still one after a rollback wrote the Casa and the version came back (#4020)", async () => {
+  const f = useFixture()
+  const page = await asBruno(f, pairTv(CASA, true, undefined, true))
+  const app = await asBruno(f, pairTv(CASA, true))
+  const file = `households/${CASA}.md`
+  f.docs.write(file, olderWriter(f.docs.read(file)))
+  const is = async (token: string) => (await f.ok(isTvPage(token))).web
+  expect(await is(page.deviceToken)).toBe(true)
+  expect(await is(app.deviceToken)).toBe(false)
+})

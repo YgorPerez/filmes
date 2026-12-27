@@ -351,6 +351,9 @@ importers:
       '@filmes/extension':
         specifier: workspace:*
         version: link:../packages/extension
+      '@mdn/browser-compat-data':
+        specifier: 8.1.13
+        version: 8.1.13
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -1885,6 +1888,9 @@ packages:
     resolution: {integrity: sha512-1YVpNSmfdlnMXEumsiKmkdsWDounMQLaY+L7pfMZ+bOGNLV1hSRNQsMJyl6ygARwt/eRgb2OdwtxzkNBHbeMBQ==}
     peerDependencies:
       solid-js: ^1.9.8
+
+  '@mdn/browser-compat-data@8.1.13':
+    resolution: {integrity: sha512-g1JR8GXfzPYUt7VhVAFmA+/hi9YwrLVe1ZphkICGj99WntzAvRZz1Saycfv/7DKleDGKHY0pUonJhDDAf4JQiQ==}
 
   '@mediabunny/ac3@1.66.8':
     resolution: {integrity: sha512-CCQPIRmLTiWP0/uNpc4N69o65bsYPm6XKDSZD7gh9sUBCEg6QyEBPWQQatv8QELILvYujeV1uM8xawqSnc6CDQ==}
@@ -10707,6 +10713,8 @@ snapshots:
       '@solid-primitives/refs': 1.1.6(solid-js@1.9.21)
       '@solid-primitives/utils': 6.4.3(solid-js@1.9.21)
       solid-js: 1.9.21
+
+  '@mdn/browser-compat-data@8.1.13': {}
 
   '@mediabunny/ac3@1.66.8(mediabunny@1.66.8)':
     dependencies:

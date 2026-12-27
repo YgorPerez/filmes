@@ -217,6 +217,7 @@ function Document({
   children: ReactNode
 }) {
   const { pathname } = useLocation()
+  const { person, cast, theme } = owner ?? {}
   const staticLogin = import.meta.env.SSR && !failed && pathname === '/entrar'
   const contentFirst = !failed && (staticLogin || readsFirst(pathname, !owner))
   return (
@@ -227,9 +228,9 @@ function Document({
       lang="pt-BR"
       data-build={import.meta.env.FINDER_BUILD}
       // Whose page this is (`@filmes/finder/web-profile`).
-      data-profile={owner?.person}
-      data-cast={owner?.cast}
-      data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
+      data-profile={person}
+      data-cast={cast}
+      data-theme={viewerTheme(viewingPath(pathname), theme)}
       suppressHydrationWarning
     >
       <head>{contentFirst ? <ContentFirstHead /> : <HeadContent />}</head>

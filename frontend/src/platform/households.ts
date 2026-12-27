@@ -201,8 +201,12 @@ import {
   type TvViewer,
   disconnectUnused,
   openDevice,
+  castProfile,
   isTvPage,
   pairTv,
+  proveTvKind,
+  provenTvKinds,
+  type TestedTvKind,
   revokeTv,
   nameDevice,
   tvProfiles,
@@ -332,8 +336,12 @@ import {
 import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
-import { isCastReceiver, serveCastReceiver, serveCastSender } from './cast'
-import { proofOf } from './tv-kinds'
+import {
+  type CastCasas,
+  isCastReceiver,
+  serveCastReceiver,
+  serveCastSender,
+} from './cast'
 import { isWebTv, serveWebTv, webTvName } from './web-tv'
 import { triedPin } from './pin-tries'
 import { sessionResponse } from './session-response'
@@ -1330,6 +1338,20 @@ const coversFrom =
       ? {}
       : (succeeded(await engine.run(filmCovers({ films }))) ?? {})
 
+async function householdFilms(
+  engine: Engine,
+  covers: ReturnType<typeof coversFrom>,
+  household: string,
+  owner: Reader,
+) {
+  const as = { owner: owner.person }
+  const [collection, wanted] = await Promise.all([
+    engine.run(householdCollection({ household }), as),
+    engine.run(readHouseholdList({ household }), as),
+  ])
+  return filmsOf(covers, collection, wanted)
+}
+
 export function householdsFromEngine(
   engine: Engine,
   clock: ServiceClock = SYSTEM_CLOCK,
@@ -1342,14 +1364,8 @@ export function householdsFromEngine(
     services: () => engine.run(streamingServices),
     tvs: (household, owner) =>
       engine.run(householdTvs(household), { owner: owner.person }),
-    films: async (household, owner) => {
-      const as = { owner: owner.person }
-      const [collection, wanted] = await Promise.all([
-        engine.run(householdCollection({ household }), as),
-        engine.run(readHouseholdList({ household }), as),
-      ])
-      return filmsOf(covers, collection, wanted)
-    },
+    films: (household, owner) =>
+      householdFilms(engine, covers, household, owner),
     covers,
     history: (household, owner) =>
       engine.run(householdHistory({ household }), { owner: owner.person }),
@@ -5325,10 +5341,17 @@ async function forgetSignedOut(engine: Engine, token: string) {
   )
 }
 
-/** How a file opened, or a kind of TV that a title played whole on. */
+/** What the guide reads (#4028): none when the engine cannot say, and every
+ * kind of TV is then "em teste". */
+export const appProvenTvKinds = async (): Promise<TestedTvKind[]> =>
+  valueOrCode('proven TV kinds', await appEngine().run(provenTvKinds)) ?? []
+
+/** How a file opened, or a player's word that a title played whole on its kind
+ * of TV. */
 async function outcomeOrProof(engine: Engine, body: unknown) {
-  const proof = await proofOf(engine, body)
-  if (!proof) return outcomeAnswer(body)
+  if (typeof body !== 'object' || body === null || !('finished' in body))
+    return outcomeAnswer(body)
+  const proof = await engine.run(proveTvKind(body.finished))
   return proof.exitCode === 0
     ? new Response(null, { status: 204 })
     : result(proof)
@@ -5418,6 +5441,27 @@ async function deviceCommand(
   return play(engine, action, token, body, request)
 }
 
+/** What a Chromecast plays in (#4029). */
+const castCasas: CastCasas = async (household, person) => {
+  const found = await appEngine().run(castProfile(household), { owner: person })
+  if (found.exitCode === 0) return found.output
+  if (found.output.error.code === 'unknown_household') return 'out'
+  logEngineError(found)
+  return 'unavailable'
+}
+
+const castPlay =
+  (request: Request, action: string) =>
+  (body: Record<string, unknown>, owner: Owner) =>
+    personalPlayback(
+      appEngine(),
+      action,
+      body,
+      owner,
+      pairing.handoffs,
+      request,
+    )
+
 export async function serveTv(request: Request, action: string) {
   if (isWebTv(request)) {
     const { APP_ORIGIN: site } = serverEnv()
@@ -5426,19 +5470,14 @@ export async function serveTv(request: Request, action: string) {
     )
   }
   if (isCastReceiver(request))
-    return serveCastReceiver(request, action, (body, owner) =>
-      action === 'desfecho'
-        ? outcomeOrProof(appEngine(), body)
-        : personalPlayback(
-            appEngine(),
-            action,
-            body,
-            owner,
-            pairing.handoffs,
-            request,
-          ),
-    )
-  if (action === 'transmissao') return serveCastSender(request)
+    return serveCastReceiver(request, action, {
+      casas: castCasas,
+      play:
+        action === 'desfecho'
+          ? (body) => outcomeOrProof(appEngine(), body)
+          : castPlay(request, action),
+    })
+  if (action === 'transmissao') return serveCastSender(request, castCasas)
   if (action === 'administrar')
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') {

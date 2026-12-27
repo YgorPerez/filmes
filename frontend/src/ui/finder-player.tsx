@@ -137,7 +137,6 @@ import {
 } from '@filmes/finder/source-details'
 import type { NowPlaying } from '@filmes/finder/details-panel'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
-import { tvGuidePath } from '@filmes/finder/tv-guide'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
@@ -149,11 +148,16 @@ import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
-import { useCastToTv, useHandToTv, type OwnCast, type ToTv } from './hand-to-tv'
+import {
+  useCastToTv,
+  useHandToTv,
+  type OwnCast,
+  type ToTv,
+} from './use-hand-to-tv'
 import type { HandedTo } from './handing'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
-import { AUDIO_PROFILE_PATH } from '#/content/paths'
+import { AUDIO_PROFILE_PATH, TV_GUIDE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
 import { KeyList } from './finder-player-keys'
 import {
@@ -962,11 +966,8 @@ function QualityMenu({
   )
 }
 
-/** Rows the web's Opções leaves out: Conectar celular and Controles
- * conectados are a TV's, and Baixar the phone app's. */
-const ELSEWHERE = ['connect', 'remote', 'download'] as const
-const isElsewhere = (key: PlayerOptionKey): key is (typeof ELSEWHERE)[number] =>
-  (ELSEWHERE as readonly PlayerOptionKey[]).includes(key)
+/** What Opções shows by what is there now: null leaves a row out. */
+type RowsNow = Record<'float' | 'tv' | 'guide' | 'cast', MenuRow | null>
 
 /** Opções (#2043): a row per submenu, each with its current value, then
  * the rows that act at once or leave the player, in the order and with the
@@ -976,15 +977,9 @@ function optionRows(
   picture: PanelGroup,
   report: MenuRow,
   app: PlayerControls['inApp'],
-  floats: boolean,
-  tv: MenuRow | undefined,
-  /** Finder's own Transmitir, where there is one: null with no device. */
-  cast: MenuRow | null | undefined,
+  now: RowsNow,
 ): MenuRow[] {
-  const rows: Record<
-    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number] | 'tv' | 'guide'>,
-    MenuRow
-  > = {
+  const rows: Record<PlayerOptionKey, MenuRow | null> = {
     speed: {
       label: optionRowLabel('speed'),
       value: chosen(speed),
@@ -997,20 +992,37 @@ function optionRows(
       icon: <Icon name="picture" size={20} />,
       list: picture,
     },
-    ...ACTION_ROWS,
+    // Conectar celular and Controles conectados are a TV's, and Baixar the
+    // phone app's.
+    connect: null,
+    remote: null,
+    download: null,
+    settings: ACTION_ROWS.settings,
     report,
+    ...now,
   }
-  // Only the web leads to the app.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
-    if (isElsewhere(key)) return []
-    // Either one, in the same place.
-    if (key === 'tv') return tv ? [tv] : []
-    if (key === 'guide') return []
-    if (key === 'cast' && cast !== undefined) return cast ? [cast] : []
-    if (key === 'float' && !floats) return []
-    return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
+    const row = rows[key]
+    if (!row) return []
+    // Only the web leads to the app.
+    return key === 'settings' && app ? [appRow(app), row] : [row]
   })
 }
+
+/** Transmitir and the TVs: Finder's own receiver where there is one, and one
+ * row for a TV that is open or the guide of them. */
+const tvRows = (
+  { offered, start }: ToTv,
+  cast: OwnCast,
+  video: HTMLVideoElement | null,
+  onClose: () => void,
+): Omit<RowsNow, 'float'> => ({
+  tv: offered === 'tv' ? tvRow(() => start(onClose)) : null,
+  guide: offered === 'guide' ? guideRow(video) : null,
+  cast: cast.own ? ownCastRow(cast, onClose) : ACTION_ROWS.cast,
+})
+const ownCastRow = ({ offered, start }: OwnCast, onClose: () => void) =>
+  offered ? castRow(() => start(onClose)) : null
 
 /** Continuar no app (#3186), at this place, on an Android phone. */
 const appRow = (app: NonNullable<PlayerControls['inApp']>): MenuRow => ({
@@ -1091,7 +1103,7 @@ const guideRow = (video: HTMLVideoElement | null): MenuRow => ({
   label: optionRowLabel('guide'),
   render: ({ className, children }) => (
     <a
-      href={tvGuidePath()}
+      href={TV_GUIDE_PATH}
       target="_blank"
       rel="noreferrer"
       className={className}
@@ -1155,13 +1167,14 @@ function OptionsMenu({
   video,
   player,
   wait,
-  toTv: { look, offered, start },
+  toTv,
   toCast,
   onClose,
   ...props
 }: PanelProps & { speed: PanelGroup }) {
   const small = useSmallPlayer()
   const { enter } = usePanel(wait)
+  const { look } = toTv
   useEffect(look, [look])
   const { look: lookCast } = toCast
   useEffect(lookCast, [lookCast])
@@ -1170,14 +1183,10 @@ function OptionsMenu({
     props.picture,
     reportRow(video, props.report),
     player.inApp,
-    !useDrawing(video),
-    offered &&
-      (offered === 'tv' ? tvRow(() => start(onClose)) : guideRow(video)),
-    toCast.own
-      ? toCast.offered
-        ? castRow(() => toCast.start(onClose))
-        : null
-      : undefined,
+    {
+      float: useDrawing(video) ? null : ACTION_ROWS.float,
+      ...tvRows(toTv, toCast, video, onClose),
+    },
   )
   const episodes = source.allEpisodes ?? source.seasonEpisodes
   if (!small && advance && episodes?.length)

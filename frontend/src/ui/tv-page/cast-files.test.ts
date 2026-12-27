@@ -122,3 +122,31 @@ test('a converter that is down is left alone, and what plays by itself still doe
   expect(asked).toEqual(['a', 'b', 'c'])
   expect(played).toEqual(['file-5'])
 })
+
+test('a file whose name does not say enough opens as it is once nothing converted plays', async () => {
+  const unsaid = { ...plain, release: 'Filme.1080p.x264' }
+  const hevc = { ...plain, codec: 'HEVC' }
+  // The converter is out.
+  expect(
+    await opens(
+      [
+        { ...unsaid, download: 'a' },
+        { ...hevc, download: 'b' },
+      ],
+      503,
+    ),
+  ).toEqual({ played: ['file-1'], asked: ['a', 'b'], error: 'conversion' })
+  // Three were tried before it.
+  const three = ['a', 'b', 'c'].map((download) => ({ ...hevc, download }))
+  expect(
+    await opens([...three, { ...unsaid, download: 'd' }, plain], 503),
+  ).toEqual({
+    played: ['file-5', 'file-4'],
+    asked: ['a', 'b', 'c'],
+    error: 'conversion',
+  })
+  // Its converted version came, and the player did not open it.
+  expect(await opens([{ ...unsaid, download: 'a' }])).toMatchObject({
+    played: ['converted file-1', 'file-1'],
+  })
+})

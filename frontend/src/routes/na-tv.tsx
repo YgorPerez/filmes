@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readKeyRequestPlaces } from '#/content/household-collection'
-import { readProvenTvKinds } from '#/content/tv-kinds'
+import {
+  readKeyRequestPlaces,
+  readProvenTvKinds,
+} from '#/content/household-collection'
 import { TvGuidePage } from '#/ui/tv-guide-page'
 
 // Finder na sua TV (#4021): the guide, open to anyone, also to who came in by

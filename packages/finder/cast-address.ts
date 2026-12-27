@@ -5,7 +5,7 @@ import type { TvTitle } from './live.ts'
 // (`SITE_PATHS` in app.config.ts), or Android could hand it back to the app.
 // The address says what plays and nothing of who plays it.
 
-export const CAST_PAGE = '/transmitir'
+const PAGE = '/transmitir'
 
 export function castPath({
   film,
@@ -22,7 +22,7 @@ export function castPath({
   }
   if (position !== undefined)
     search.set('ponto', String(Math.floor(position / 1000)))
-  return `${CAST_PAGE}?${search.toString()}`
+  return `${PAGE}?${search.toString()}`
 }
 
 const DAY_SECONDS = 24 * 60 * 60

@@ -4,7 +4,6 @@
 import type { FilmPage } from '@filmes/engine'
 import { acceptPlaybackTerms } from '@filmes/finder/web-player'
 import {
-  createContext,
   use,
   useCallback,
   useEffect,
@@ -13,25 +12,16 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { BrowserLink } from './browser-link'
+import type { BrowserLink, Viewer } from './browser-link'
 import { Button } from './ds/button'
-import { HandDialog, loadRemote } from './hand-to-tv'
+import { HandDialog } from './hand-to-tv'
 import type { Shown } from './handing'
 import { PlaybackTerms } from './playback-terms'
 import type { Accepted, sending, Sent } from './sending'
+import { TvSends } from './tv-sends'
+import { loadRemote } from './use-hand-to-tv'
 
 const loadSending = () => import('./sending')
-
-type Sends = {
-  /** The Casa with a TV open. */
-  offered?: string
-  /** Without `accepted`, `remote` is what comes of it. */
-  send: (title: Sent, accepted?: Accepted) => void
-  /** The TV that has an episode of the page, for `show-on-tv.tsx`. */
-  remote?: BrowserLink
-  setRemote: (connection?: BrowserLink) => void
-}
-export const TvSends = createContext<Sends | undefined>(undefined)
 
 /** The Casa that plays the page's title. */
 const householdOf = ({ viewer }: FilmPage) =>
@@ -47,21 +37,32 @@ function useSending(household?: string, person?: string) {
   useEffect(() => {
     if (household === undefined || person === undefined) return
     const shut = new AbortController()
-    let open = false
-    // Offline, or a page of before a deploy: there is no TV to offer.
-    const without = () => undefined
-    function offer(now: boolean) {
-      open = now
+    const tv = { open: false }
+    async function offer(now: boolean) {
+      tv.open = now
       if (!now) return setOffered(false)
-      // The question and the remote come first: a tap needs both.
-      loadRemote().then(() => {
-        if (open && !shut.signal.aborted) setOffered(true)
-      }, without)
+      try {
+        // The question and the remote come first: a tap needs both.
+        await loadRemote()
+        if (shut.signal.aborted) return
+        if (tv.open) setOffered(true)
+      } catch {
+        // Offline, or a page of before a deploy: there is no TV to offer.
+      }
     }
-    loadSending().then((loaded) => {
-      if (shut.signal.aborted) return
-      current.current = loaded.sending({ household, person }, { offer, show })
-    }, without)
+    async function connect(viewer: Viewer) {
+      try {
+        const { sending } = await loadSending()
+        if (shut.signal.aborted) return
+        current.current = sending(viewer, {
+          offer: (now) => void offer(now),
+          show,
+        })
+      } catch {
+        // As above.
+      }
+    }
+    void connect({ household, person })
     return () => {
       shut.abort()
       current.current?.rest()
@@ -83,27 +84,24 @@ export function SendsToTv({
   const household = householdOf(page)
   const person = page.viewer?.person
   const { offered, shown, current } = useSending(household, person)
-  const [accepts, setAccepts] = useState(!page.viewer?.playbackTerms)
+  const [accepted, setAccepted] = useState(false)
+  const accepts = accepted || !page.viewer?.playbackTerms
   /** What waits for her to accept the Termos de reprodução. */
   const [waiting, setWaiting] = useState<() => void>()
   const [remote, setRemote] = useState<BrowserLink>()
   const send = useCallback(
-    (title: Sent, accepted: Accepted = setRemote) => {
-      const go = () => void current.current?.send(title, accepted)
+    (title: Sent, then: Accepted = setRemote) => {
+      const go = () => void current.current?.send(title, then)
       // The TV would refuse to play as her (#2611).
       if (accepts) go()
       else setWaiting(() => go)
     },
     [accepts, current],
   )
+  const at = offered ? household : undefined
   const sends = useMemo(
-    () => ({
-      offered: offered ? household : undefined,
-      send,
-      remote,
-      setRemote,
-    }),
-    [offered, household, send, remote],
+    () => ({ offered: at, send, remote, setRemote }),
+    [at, send, remote],
   )
   return (
     <TvSends value={sends}>
@@ -123,7 +121,7 @@ export function SendsToTv({
             acceptPlaybackTerms({ household }, version, who)
           }
           onAccepted={() => {
-            setAccepts(true)
+            setAccepted(true)
             setWaiting(undefined)
             waiting?.()
           }}

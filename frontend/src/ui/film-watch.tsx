@@ -567,6 +567,29 @@ export const RemoteInPlace = ({
 
 type RemoteHere = ReturnType<typeof useState<BrowserLink>>
 
+/** Whether the Chromecast it was on ended its session (#4029), and how another
+ * TV takes its place. */
+function useCastOver([onTv, setOnTv]: RemoteHere) {
+  const [castOver, setCastOver] = useState(false)
+  useEffect(
+    () =>
+      onTv?.ends?.(() => {
+        setCastOver(true)
+        setOnTv(undefined)
+      }),
+    [onTv, setOnTv],
+  )
+  const accepted = useCallback(
+    (connection: BrowserLink) => {
+      setCastOver(false)
+      setOnTv(connection)
+    },
+    [setOnTv],
+  )
+  return { castOver, accepted }
+}
+const CastOver = () => <p role="status">A transmissão terminou.</p>
+
 /** Ver na TV (#3768): who watches, for the player to send the film as, and the
  * remote once the TV has it. A play that failed here (#3777) leaves the title
  * on the TV: the remote stands under what it says. */
@@ -577,17 +600,10 @@ function useOnTv(
   [onTv, setOnTv]: RemoteHere,
   root: RefObject<HTMLDivElement | null>,
 ) {
-  /** The Chromecast it was on ended its session (#4029). */
-  const [castOver, setCastOver] = useState(false)
+  const { castOver, accepted } = useCastOver([onTv, setOnTv])
   const handed = useMemo(
-    () => ({
-      viewer: { household, person },
-      accepted(connection: BrowserLink) {
-        setCastOver(false)
-        setOnTv(connection)
-      },
-    }),
-    [household, person, setOnTv],
+    () => ({ viewer: { household, person }, accepted }),
+    [household, person, accepted],
   )
   const comes = useEffectEvent(comeAndPlay)
   const waits = props.idle ? undefined : props.episode?.episodeId
@@ -607,16 +623,9 @@ function useOnTv(
     props.advance(episodeId)
     return true
   }
-  useEffect(
-    () =>
-      onTv?.ends?.(() => {
-        setCastOver(true)
-        setOnTv(undefined)
-      }),
-    [onTv, setOnTv],
-  )
   const remote =
-    onTv && !opened ? (
+    !opened &&
+    (onTv ? (
       <RemoteInPlace
         {...handed.viewer}
         below={failed}
@@ -629,10 +638,18 @@ function useOnTv(
         }}
       />
     ) : (
-      castOver && !opened && <p role="status">A transmissão terminou.</p>
-    )
+      castOver && <CastOver />
+    ))
   return { handed, remote }
 }
+
+/** Assistir na TV (#4023), of a film: an episode has it in its card. */
+const FilmToTv = ({
+  accepted,
+  ...title
+}: FilmPlayerProps & { accepted: (connection: BrowserLink) => void }) =>
+  !title.episode &&
+  !title.shared && <SendToTv title={title} accepted={accepted} />
 
 export function FilmPlayer({
   fullWidth,
@@ -720,10 +737,7 @@ export function FilmPlayer({
           household={props.household}
           episode={episode}
           anime={props.details?.anime}
-          tv={
-            !props.episode &&
-            !props.shared && <SendToTv title={props} accepted={onTv[1]} />
-          }
+          tv={<FilmToTv {...props} accepted={onTv[1]} />}
           {...removal}
         />
       )}

@@ -101,12 +101,14 @@ import { offered } from '../stats/reports.ts'
 import {
   type Household,
   isBrowserRemote,
+  isWebTv,
   membershipOf,
   type RemoteGrant,
   type TvGrant,
   readHouseholds,
   readHouseholdFile,
   tvGrants,
+  webTvId,
   withTvGrants,
   writeHousehold,
 } from './Household.ts'
@@ -271,7 +273,7 @@ const installationHash = (value: string) =>
 
 type Entering = {
   readonly target: boolean
-  /** `TvGrant.web`. */
+  /** `isWebTv`. */
   readonly web?: boolean
   readonly shared: boolean
   readonly installation?: string
@@ -291,6 +293,18 @@ function makeRoom(grants: Map<string, TvGrant>) {
   for (const { id } of byUse.slice(0, -(SHARED_DEVICES - 1))) grants.delete(id)
 }
 
+/** Takes the entries of the phone that enters again out, and gives the name it
+ * had: it stays. */
+function takeOlder(grants: Map<string, TvGrant>, phone: string) {
+  let name: string | undefined
+  for (const [device, grant] of grants) {
+    if (grant.installation !== phone) continue
+    name = grant.name ?? name
+    grants.delete(device)
+  }
+  return name
+}
+
 const issueDevice = Effect.fnUntraced(function* (
   h: Household,
   today: string,
@@ -298,22 +312,16 @@ const issueDevice = Effect.fnUntraced(function* (
 ) {
   const deviceToken =
     h.slug + '.' + crypto.randomBytes(32).toString('base64url')
-  const id = crypto.randomBytes(8).toString('hex')
+  const random = crypto.randomBytes(8).toString('hex')
+  const id = web ? webTvId(random) : random
   const grants = tvGrants(h)
   const phone = installation && (yield* installationHash(installation))
-  // The same phone again: its old entry goes, and the name she gave it stays.
-  let name: string | undefined
-  for (const [device, grant] of grants) {
-    if (!phone || grant.installation !== phone) continue
-    name = grant.name ?? name
-    grants.delete(device)
-  }
+  const name = phone ? takeOlder(grants, phone) : undefined
   if (shared) makeRoom(grants)
   grants.set(id, {
     hash: digest(deviceToken),
     pairedOn: today,
     target,
-    ...(web && { web }),
     shared,
     ...(name && { name }),
     ...(phone && { installation: phone }),
@@ -391,7 +399,7 @@ const paired = Effect.fnUntraced(function* (token: string) {
     id: grant[0],
     deviceName: grant[1].name,
     target: grant[1].target,
-    web: grant[1].web === true,
+    web: isWebTv(grant[0]),
   }
 })
 

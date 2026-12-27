@@ -1,56 +1,37 @@
-// A Casa that took a device out (#3373): the live connections check their
-// devices then, instead of on their next round. It says which Casa and never
-// which device, since only the app's answer to that device's own token says
-// that it left.
-
-type Listener = (household: string) => void
-
-const KEY = Symbol.for('finder.access-changes')
-/** The process's listeners, shared by the pages and the WebSocket handler,
- * whichever bundle each one is in. */
-function listeners() {
-  const global = globalThis as { [KEY]?: Set<Listener> }
-  return (global[KEY] ??= new Set())
+/** The listeners of one word, which the process has once: the pages and the
+ * WebSocket handler share them, whichever bundle each one is in. */
+function word<Said extends unknown[]>(name: string) {
+  type Listener = (...said: Said) => void
+  const key = Symbol.for(name)
+  const listeners = () => {
+    const global = globalThis as { [key: symbol]: Set<Listener> | undefined }
+    return (global[key] ??= new Set())
+  }
+  return {
+    on: (listener: Listener) => {
+      listeners().add(listener)
+    },
+    say: (...said: Said) => {
+      for (const listener of listeners()) listener(...said)
+    },
+  }
 }
 
-export const onAccessChange = (listener: Listener) => {
-  listeners().add(listener)
-}
+/** A Casa that took a device out (#3373): the live connections check their
+ * devices then, instead of on their next round. It says which Casa and never
+ * which device, since only the app's answer to that device's own token says
+ * that it left. */
+export const { on: onAccessChange, say: accessChanged } = word<
+  [household: string]
+>('finder.access-changes')
 
-export function accessChanged(household: string) {
-  for (const listener of listeners()) listener(household)
-}
+/** Someone was put in a Casa (#3671): whoever sends the Avisos sends hers then,
+ * instead of on the daily run. */
+export const { on: onNewcomer, say: newcomerAdded } =
+  word<[]>('finder.newcomers')
 
-// Someone was put in a Casa (#3671): whoever sends the Avisos sends hers then,
-// instead of on the daily run.
-
-const NEWCOMER = Symbol.for('finder.newcomers')
-function newcomerListeners() {
-  const global = globalThis as { [NEWCOMER]?: Set<() => void> }
-  return (global[NEWCOMER] ??= new Set())
-}
-
-export const onNewcomer = (listener: () => void) => {
-  newcomerListeners().add(listener)
-}
-
-export function newcomerAdded() {
-  for (const listener of newcomerListeners()) listener()
-}
-
-// A Casa asked for the Chave do Finder (#4022): whoever sends the Avisos tells
-// the admins then.
-
-const KEY_REQUEST = Symbol.for('finder.key-requests')
-function keyRequestListeners() {
-  const global = globalThis as { [KEY_REQUEST]?: Set<Listener> }
-  return (global[KEY_REQUEST] ??= new Set())
-}
-
-export const onKeyRequest = (listener: Listener) => {
-  keyRequestListeners().add(listener)
-}
-
-export function keyRequested(household: string) {
-  for (const listener of keyRequestListeners()) listener(household)
-}
+/** A Casa asked for the Chave do Finder (#4022): whoever sends the Avisos tells
+ * the admins then. */
+export const { on: onKeyRequest, say: keyRequested } = word<
+  [household: string]
+>('finder.key-requests')

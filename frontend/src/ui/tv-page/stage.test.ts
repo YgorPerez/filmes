@@ -476,12 +476,18 @@ test('a file that does not open gives way to the next one', async () => {
 })
 
 test('a file that stops goes on in the next one, from the same place', async () => {
-  const { player, video, settle, saves } = await playing()
+  const { player, video, settle, saves, of } = await playing()
   video.position = 400_000
   player.heard({ failed: 'media_stalled' })
   await settle()
   expect(video).toMatchObject({ url: 'file-2', position: 400_000 })
   expect(saves()).toMatchObject([{ position: 400_000 }])
+  // The server's log is where anyone reads why (spec #4020), once a title.
+  player.heard({ failed: 'media_stalled' })
+  await settle()
+  expect(of('desfecho').filter((body) => 'trouble' in body)).toEqual([
+    { trouble: 'file_stopped', reason: 'media_stalled' },
+  ])
 })
 
 /** What was told of the kind of TV (#4028). */

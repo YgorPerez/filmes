@@ -36,6 +36,25 @@ type CastWindow = {
   __onGCastApiAvailable?: (there: boolean) => void
 }
 
+/** Google rejects with a code of its own, such as `timeout`. */
+export const codeOf = (reason: unknown) =>
+  typeof reason === 'string' ? reason : 'unknown'
+
+/** Tells what of Transmitir failed (spec #4020), by Google's code or by the
+ * status the site answered with: never what plays, nor on which device. */
+export const castFailed = (
+  what: 'script' | 'connect' | 'message' | 'volume' | 'code' | 'grant',
+  why: { reason?: string; status?: number },
+) =>
+  reportFailure({
+    operation: 'action',
+    code: why.status === undefined ? 'error' : `refused_${why.status}`,
+    steps: [{ step: `cast_${what}`, ago: 0, ...why }],
+  })
+/** Why the site did not do it; without an answer, only that. */
+export const refusalOf = (answer: Response | null) =>
+  answer ? { status: answer.status } : { reason: 'no_answer' }
+
 const SCRIPT =
   'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1'
 
@@ -68,7 +87,7 @@ export function castContext(receiverApplicationId: string) {
       // Blocked, or no connection: there is no Transmitir, and the next player
       // tries again.
       loading = undefined
-      console.warn('Cast: the script did not load')
+      castFailed('script', { reason: 'no_answer' })
       resolve(undefined)
     }
     document.head.append(script)
@@ -82,20 +101,23 @@ export const hasDevice = (context: CastContext) =>
 const NO_CHROMECAST =
   'Não foi possível conectar ao Chromecast. Veja se ele está ligado e tente de novo.'
 
+/** What came of asking for a device: `cancelled` when she chose none. */
+export type Connected =
+  | { is: 'connected' }
+  | { is: 'cancelled' }
+  | { is: 'failed'; words: string }
+
 /** Asks which device, in Chrome's own window, or goes on with the one there is.
- * Called from the tap itself: Chrome refuses it later. False when she chose
- * none, and the words when it failed. */
-export async function connectCast(
-  context: CastContext,
-): Promise<true | false | string> {
-  if (context.getCurrentSession()) return true
+ * Called from the tap itself: Chrome refuses it later. */
+export async function connectCast(context: CastContext): Promise<Connected> {
+  if (context.getCurrentSession()) return { is: 'connected' }
   try {
     await context.requestSession()
-    return context.getCurrentSession() !== null || NO_CHROMECAST
+    if (context.getCurrentSession()) return { is: 'connected' }
+    castFailed('connect', { reason: 'no_session' })
   } catch (reason) {
-    if (reason === 'cancel') return false
-    const code = typeof reason === 'string' ? reason : 'unknown'
-    reportFailure({ operation: 'action', error: new Error('cast ' + code) })
-    return NO_CHROMECAST
+    if (reason === 'cancel') return { is: 'cancelled' }
+    castFailed('connect', { reason: codeOf(reason) })
   }
+  return { is: 'failed', words: NO_CHROMECAST }
 }

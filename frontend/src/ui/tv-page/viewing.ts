@@ -6,6 +6,7 @@ import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { Place } from './place'
 import type { Player, PlayerEvent } from './player'
+import { Proof } from './proof'
 import type { Asking, Profile } from './site'
 import {
   type Episode,
@@ -13,6 +14,8 @@ import {
   type NoSource,
   type Sources,
 } from './sources'
+import { type Troubles, troubles } from './trouble'
+import { wait } from './wait'
 
 // One title sent to the page of a TV (#4025), from its place to its end: it
 // goes through the files until one opens, keeps the place, and offers the
@@ -57,18 +60,10 @@ const STEP_MS = 10_000
 const SAVES_MS = 60_000
 /** How long after a jump the place is where she wants it. */
 const SETTLES_MS = 1500
-/** A title that begins later than this was resumed. */
-const BEGINS_MS = 60_000
-/** The most of it that may be jumped over for it to count as watched whole. */
-const JUMPED = 0.1
 const AGAIN_MS = [0, 2000, 5000]
 const LAST_AGAIN_MS = [5000, 15_000, 60_000]
 
 const CONTEXT = { device: 'tv', network: 'unknown' }
-const wait = (ms: number) =>
-  new Promise<void>((done) => {
-    setTimeout(done, ms)
-  })
 /** `crypto.randomUUID` came after these browsers. */
 const playId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
@@ -109,11 +104,9 @@ export class Viewing {
   #closed = false
   /** Past the end already saved, so that it is not said each time. */
   #crossed = false
-  /** For the proof of its kind of TV: how much of the title was not played,
-   * whether it cannot count, and whether it was told. */
-  #jumped = 0
-  #spoiled = false
-  #proved = false
+  readonly #proof: Proof
+  /** Each title tells its own. */
+  #trouble: Troubles
   /** Changes with each title and each file, so that what comes late is
    * dropped. */
   #turn = 0
@@ -126,6 +119,8 @@ export class Viewing {
     this.#given = given
     this.#title = given.title
     this.#called = given.named
+    this.#proof = new Proof(given.ask, given.kind)
+    this.#trouble = troubles(given.ask)
     const { household, profile } = given
     this.#who = { household, attendees: [profile.person] }
   }
@@ -162,20 +157,8 @@ export class Viewing {
     if (!this.#found) return this.#place.save()
     const { position, duration } = this.now()
     this.#crossed = this.#completed()
-    if (this.#crossed) void this.#prove(duration)
+    if (this.#crossed) void this.#proof.ends(duration)
     return this.#place.save({ position, duration, completed: this.#crossed })
-  }
-  /** Tells the server the kind of TV, and nothing of the title. With no
-   * answer, the next save tells it again. */
-  async #prove(duration: number) {
-    const { ask, kind } = this.#given
-    if (!kind || this.#proved || this.#spoiled) return
-    if (this.#jumped > duration * JUMPED) return
-    this.#proved = true
-    const answer = await ask('desfecho', { finished: kind })
-    if (answer?.status === 204) return
-    this.#proved = false
-    console.warn('TV page: kind not told', answer?.status ?? 'no answer')
   }
   #tick() {
     if (this.#view.at !== 'playing' || !this.now().playing) return
@@ -268,12 +251,11 @@ export class Viewing {
     if (mine !== this.#turn) return
     if (typeof read === 'string')
       return this.#given.over({ error: read, tried: 0 })
+    this.#trouble = troubles(ask)
     this.#files = sources(ask, this.#request(opens))
     // Where the sender stopped is newer than what was saved.
     const begins = position ?? read
-    this.#jumped = begins
-    this.#spoiled = begins > BEGINS_MS
-    this.#proved = false
+    this.#proof.begins(begins)
     return this.#play(begins)
   }
   /** Where it was, asked again when no answer came; or why it did not say. */
@@ -353,9 +335,9 @@ export class Viewing {
   }
   /** It played, and then the file failed: the next one goes on from there. */
   #stopped(reason: string) {
-    console.warn('TV page: the file stopped', reason)
+    this.#trouble('file_stopped', { reason })
     const { position } = this.now()
-    this.#spoiled = true
+    this.#proof.spoil()
     void this.save()
     void this.#play(position)
   }
@@ -428,7 +410,7 @@ export class Viewing {
     if (this.#view.at !== 'playing') return
     const { position: from, duration } = this.now()
     const to = Math.max(0, Math.min(position, duration || position))
-    this.#jumped += to - from
+    this.#proof.jumps(to - from)
     this.#given.player.seek(to)
     clearTimeout(this.#settling)
     this.#settling = setTimeout(() => void this.save(), SETTLES_MS)

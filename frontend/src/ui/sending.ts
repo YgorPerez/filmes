@@ -53,9 +53,9 @@ export function sending(
      * than the server. */
     async send(title: Sent, then: Accepted, position?: number) {
       accepted = then
-      const there = through ? await through.connect() : true
-      if (closed || there === false) return
-      if (there !== true) return over.refused(there)
+      const there = await through?.connect()
+      if (closed || there?.is === 'cancelled') return
+      if (there?.is === 'failed') return over.refused(there.words)
       hand.start(...titleOf(title, position), WHICH_TV)
     },
     answer: (id: number) => hand.answer(id),

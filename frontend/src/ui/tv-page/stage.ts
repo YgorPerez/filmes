@@ -226,13 +226,22 @@ export class Stage implements Taker {
         return this.#type(action.value)
       case 'key':
         return void this.key(action.key)
+      default:
+        return this.#play(action)
+    }
+  }
+  /** What only a title that is on hears. */
+  #play(action: Action) {
+    switch (action.do) {
       case 'seek':
         return this.#session?.seek(action.position)
       case 'audio':
         return this.#session?.hear(action.value)
       case 'cancel':
         return this.#session?.cancel()
-      default:
+      case 'play':
+      case 'pause':
+      case 'next':
         return this.#session?.[action.do]()
     }
   }
