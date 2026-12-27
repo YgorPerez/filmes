@@ -184,11 +184,12 @@ function boxArgs({ folders, variables = {}, secrets = [], ...box }: Box) {
   ]
 }
 
-/** Only the engine's five dependencies, and the engine where the scripts of
- * `frontend/` look for it. */
+/** Only the engine's five dependencies, and what the scripts of `frontend/`
+ * import where they look for it: the engine, and the `effect` it has. */
 const INSTALL = `corepack pnpm install --frozen-lockfile --prod --ignore-scripts --filter @filmes/engine
 mkdir -p node_modules/@filmes
-ln -sfn ../../packages/engine node_modules/@filmes/engine`
+ln -sfn ../../packages/engine node_modules/@filmes/engine
+ln -sfn ../packages/engine/node_modules/effect node_modules/effect`
 
 // --- the report --------------------------------------------------------------
 
