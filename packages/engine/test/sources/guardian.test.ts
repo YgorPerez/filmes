@@ -65,18 +65,22 @@ test('the page gets the headlines about the film: not its sequels, its series, t
       byline: 'Ada Vale and Ben Ode',
       date: '2009-02-11',
       url: 'https://www.theguardian.com/film/2009/invented-2',
+      // Its picture was not at the Guardian's own address.
+      photo: null,
     },
     {
       headline: 'Fronteira review – a border town holds its breath',
       byline: 'Ada Vale',
       date: '2008-10-03',
       url: 'https://www.theguardian.com/film/2008/invented-1',
+      photo: 'https://media.guim.co.uk/invented-1/0_0_2560_1536/500.jpg',
     },
     {
       headline: 'Venice: Fronteira wins the jury over',
       byline: null,
       date: '2008-09-01',
       url: 'https://www.theguardian.com/film/2008/invented-3',
+      photo: null,
     },
   ])
 })
@@ -183,6 +187,7 @@ test('the search asks for the title and the director, and the key goes in no add
     '("Fronteira") AND ("Rui Tavares" OR "Tavares Rui")',
   )
   expect(searchParams.get('from-date')).toBe('2007-06-01')
+  expect(searchParams.get('show-fields')).toContain('thumbnail')
   expect(asked[0]!.key).toBe('chave-de-teste')
   expect(asked[0]!.url).not.toContain('chave-de-teste')
 })
@@ -234,7 +239,8 @@ test('nothing of the Guardian is kept for a day: asked again, or deleted with no
   const { asked, news, time } = network(fixture, Date.now() - 23 * HOUR)
   await news(FRONTEIRA)
   expect(onDisk(fixture, 'invented-1')).toBe(true)
-  // Only the headline, the byline, the day and the link are ever kept.
+  // Only the headline, the byline, the day, the link and the photo's address
+  // are ever kept.
   expect(onDisk(fixture, 'thriller waits')).toBe(false)
   expect(onDisk(fixture, 'chave-de-teste')).toBe(false)
   time.pass(21 * HOUR)

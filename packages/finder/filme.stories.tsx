@@ -237,8 +237,8 @@ const writeups = async (play: Play) => {
   heading.scrollIntoView()
 }
 
-/** Notícias (#3850), after the Resenhas and the ones from Trakt (#3833):
- * closed, then the headlines under the warning. */
+/** Notícias (#3850, #4537), after the Resenhas and the ones from Trakt
+ * (#3833): a card an article, whole, under the warning. */
 const reported = titleClient({ ...WRITTEN_PAGE, news: true })
 const follows = (before: Node, after: Node) =>
   before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -251,15 +251,28 @@ const news = async (play: Play) => {
   )
   if (order.some((section, i) => i && !follows(order[i - 1]!, section)))
     throw new Error('Out of order')
-  await play.userEvent.click(button('Notícias'))
-  await play.canvas.findByText('The Sand Lighthouse review – a slow burn')
+  order[2]!.scrollIntoView()
+  const review = await play.canvas.findByText(
+    'The Sand Lighthouse review – a slow burn',
+  )
   play.canvas.getByLabelText('Powered by The Guardian')
-  button('Notícias').scrollIntoView()
+  await settles(() => {
+    const drawn = articlesBy(review).filter(({ textContent }) => textContent)
+    // The third has no photo, and the one of the fourth does not load.
+    const photos = drawn.map((card) => !!card.querySelector('img'))
+    if (photos.length < 3 || photos.some((has, i) => has !== i < 2))
+      throw new Error('Photos: ' + photos.join())
+    for (const card of drawn)
+      if (card.scrollHeight > card.clientHeight)
+        throw new Error('Cut: ' + card.ariaLabel)
+  })
 }
-const nothingNew = {
-  ...reported,
-  titleNews: async () => [],
-}
+/** The cards of the rail `headline` is in. */
+const articlesBy = (headline: Element) => [
+  ...headline
+    .closest('[role="list"]')!
+    .querySelectorAll<HTMLElement>('[role="listitem"] [role="button"]'),
+]
 
 /** A button by its name; the ⋯'s are in a Modal, outside the canvas. */
 function button(words: string) {
@@ -300,15 +313,44 @@ export const PhoneNoticias = {
   play: news,
 }
 
-/** The Guardian had nothing, or did not answer. */
+export const PhoneNoticiasFonteGrande = {
+  ...phone,
+  decorators: [framedLargeText],
+  render: () => <Filme television={false} reads={reported} />,
+  play: news,
+}
+
+/** The Guardian had nothing or did not answer, or our server failed: no
+ * section. */
+const noNews = async (play: Play) => {
+  await sections(play)
+  play.canvas.queryByText('Notícias')?.scrollIntoView()
+  await settles(() => {
+    if (play.canvas.queryByText('Notícias')) throw new Error('Still there')
+  })
+}
 export const PhoneNoticiasNenhuma = {
   ...phone,
-  render: () => <Filme television={false} reads={nothingNew} />,
-  play: async (play: Play) => {
-    await sections(play)
-    await play.userEvent.click(button('Notícias'))
-    await play.canvas.findByText('Nenhuma notícia para mostrar agora.')
-  },
+  render: () => (
+    <Filme
+      television={false}
+      reads={{ ...reported, titleNews: async () => [] }}
+    />
+  ),
+  play: noNews,
+}
+export const PhoneNoticiasFalha = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      reads={{
+        ...reported,
+        titleNews: () => Promise.reject(new Error('no answer')),
+      }}
+    />
+  ),
+  play: noNews,
 }
 
 const isRated = (rated: boolean) => () => {
@@ -968,7 +1010,7 @@ export const TVResenhas = {
   play: writeups,
 }
 
-/** TV reads only on expansion. The article stays with its publisher. */
+/** OK on an article shows its QR: the article stays with its publisher. */
 export const TVNoticias = {
   ...tv,
   render: () => <Filme television reads={reported} />,
@@ -994,9 +1036,7 @@ export const TVNoticiasCarregando = {
   ),
   play: async (play: Play) => {
     await sections(play)
-    await play.canvas.findByText('Notícias')
-    await play.userEvent.click(button('Notícias'))
-    const pending = await play.canvas.findByLabelText('Carregando notícias')
+    const pending = await play.canvas.findByLabelText('Notícias, Carregando…')
     pending.scrollIntoView()
   },
 }
