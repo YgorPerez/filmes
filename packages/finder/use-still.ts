@@ -13,7 +13,7 @@ export function useStill() {
     )
     const listener = AccessibilityInfo.addEventListener(
       'reduceMotionChanged',
-      motion.changed,
+      (reduced) => motion.changed(reduced),
     )
     const stage = AppState.addEventListener('change', (state) =>
       motion.active(state === 'active'),
