@@ -1346,6 +1346,7 @@ export interface SimklImportInput {
  * leave out, and reloads her Simkl Fatos from all her backups. */
 export const saveSimkl = (
   input: SimklImportInput,
+  content: Uint8Array,
   rows: readonly SimklRow[],
   bring: (
     db: Connection,
@@ -1381,8 +1382,12 @@ export const saveSimkl = (
             person,
             SIMKL_KIND,
             input.original,
-            input.content,
-            simklExtension(input.content),
+            content,
+            simklExtension(content),
+            {
+              content: input.content,
+              extension: simklExtension(input.content),
+            },
           )
           const saved = yield* recordTmdbAnswers(
             db,

@@ -219,7 +219,8 @@ export const importSimkl = Effect.fnUntraced(function* (
     } else remember(latest, one.entry.key, one)
   }
   return yield* saveSimkl(
-    { ...input, content },
+    input,
+    content,
     rows,
     bringSeries([...latest.values()], omitted),
   )

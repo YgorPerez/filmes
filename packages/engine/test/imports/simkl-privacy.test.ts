@@ -1,5 +1,14 @@
+import { createHash } from 'node:crypto'
 import { expect, test } from 'vite-plus/test'
-import { exportMyData, importSimkl, previewImport } from '../../src/index.ts'
+import {
+  exportMyData,
+  importSimkl,
+  previewImport,
+  removeImport,
+  personRatingsOf,
+  episodeHistory,
+  reloadData,
+} from '../../src/index.ts'
 import { AUTHOR, signUp } from '../data/accounts.ts'
 import { useFixture } from '../fixture.ts'
 import { unzipStored, zipOf } from './zip.ts'
@@ -41,5 +50,102 @@ test.each(['json', 'zip'])(
     expect(String(files.get(saved.file))).toContain('tt9050701')
     for (const bytes of files.values())
       expect(String(bytes)).not.toMatch(/Shameful|tt9000301/)
+  },
+)
+
+test.each(['json', 'zip'])(
+  'reuploading a legacy %s cleans the original in place without replaying stale progress',
+  async (extension) => {
+    const fixture = useFixture()
+    const { account, person, as } = await signUp(fixture, 'ana-test', 'Ana')
+    const { docs } = fixture
+    const film = 'tt9050701'
+    const movies = [
+      { movie: { ids: { imdb: 'tt9000202' } }, status: 'completed' },
+    ]
+    const show = (rating: number, episodes: number[]) => ({
+      show: { ids: { simkl: 501, imdb: film } },
+      status: 'watching',
+      user_rating: rating,
+      seasons: [
+        { number: 1, episodes: episodes.map((number) => ({ number })) },
+      ],
+    })
+    const encode = (data: unknown) => {
+      const json = JSON.stringify(data)
+      return extension === 'zip'
+        ? zipOf([['SimklBackup.json', json]])
+        : Buffer.from(json)
+    }
+    const upload = (content: Buffer) =>
+      importSimkl({
+        person,
+        original: 'SimklBackup.' + extension,
+        content,
+        author: AUTHOR,
+      })
+    const seed = encode({ movies })
+    const legacy = encode({
+      movies,
+      shows: [
+        show(6, [1]),
+        {
+          show: { title: 'Shameful', ids: { simkl: 666, imdb: 'tt9000301' } },
+          status: 'completed',
+          is_rewatch: true,
+        },
+      ],
+    })
+    // The old importer kept verbatim bytes and only processed movies.
+    const saved = await fixture.ok(
+      upload(seed),
+      { FILMES_HOJE: '2026-10-08' },
+      as,
+    )
+    const hash = (bytes: Buffer) =>
+      createHash('sha256').update(bytes).digest('hex')
+    const raw = saved.file.replace(hash(seed), hash(legacy))
+    const profile = 'people/' + person + '.md'
+    docs.write(raw, legacy)
+    docs.remove(saved.file)
+    docs.write(profile, docs.read(profile).replaceAll(hash(seed), hash(legacy)))
+    await fixture.ok(reloadData)
+    const newer = await fixture.ok(
+      upload(encode({ shows: [show(10, [1, 2])] })),
+      {},
+      as,
+    )
+    const ratings = () => fixture.ok(personRatingsOf({ person, films: [film] }))
+    const episodes = async () =>
+      (await fixture.ok(episodeHistory(person))).flatMap((series) =>
+        series.seasons.flatMap((season) => season.episodes),
+      )
+    const expected = { newFile: false, adult: 1, episodes: 0 }
+    expect(
+      await fixture.ok(previewImport(upload(legacy)), {}, as),
+    ).toMatchObject(expected)
+    expect(docs.bytes(raw)).toEqual(legacy)
+    const clean = await fixture.ok(upload(legacy), {}, as)
+    expect(clean).toMatchObject(expected)
+    expect(docs.exists(raw)).toBe(false)
+    expect(docs.list('imports/' + person)).toHaveLength(2)
+    expect(await ratings()).toEqual({ [film]: 10 })
+    expect(await episodes()).toHaveLength(2)
+    expect(await fixture.ok(upload(legacy), {}, as)).toMatchObject(expected)
+    const files = unzipStored(
+      (await fixture.ok(exportMyData({ account }))).content,
+    )
+    expect(String(files.get(clean.file))).toContain(film)
+    for (const bytes of files.values())
+      expect(String(bytes)).not.toMatch(/Shameful|tt9000301/)
+    const remove = (file: string) =>
+      fixture.ok(removeImport({ file, person, author: AUTHOR }), {}, as)
+    await remove(newer.file)
+    expect(await ratings()).toEqual({ [film]: 6 })
+    expect(await episodes()).toHaveLength(1)
+    expect(await remove(clean.file)).toMatchObject({
+      removed: { date: '2026-10-08' },
+    })
+    expect(await episodes()).toHaveLength(0)
   },
 )

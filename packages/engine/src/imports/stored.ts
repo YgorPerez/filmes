@@ -99,17 +99,43 @@ export const storeImport = (
   original: string,
   content: Uint8Array,
   extension: string,
+  unfiltered?: { content: Uint8Array; extension: string },
 ): Effect.Effect<Stored, EngineError, DataStore | Environment | Run> =>
   Effect.gen(function* () {
     const sha = createHash('sha256').update(content).digest('hex')
-    const same = recordsOf(person, kind).find(
-      (record) => record.get('sha256') === sha,
-    )
+    const records = recordsOf(person, kind)
+    const same = records.find((record) => record.get('sha256') === sha)
+    const prefix = `imports/${person.slug}/${kind}-`
+    const file = `${prefix}${sha}.${extension}`
+    // Earlier importers kept the upload verbatim. Replace its bytes and
+    // digest in the original slot, keeping the date and resolution data.
+    if (unfiltered && unfiltered.content !== content) {
+      const raw = createHash('sha256').update(unfiltered.content).digest('hex')
+      const path = `${prefix}${raw}.${unfiltered.extension}`
+      const legacy = records.find(
+        (record) => record.get('sha256') === raw && record.get('file') === path,
+      )
+      if (legacy && legacy !== same) {
+        const store = yield* DataStore
+        const clean = new Map(legacy).set('file', file).set('sha256', sha)
+        const imports = same
+          ? person.imports.filter((record) => record !== legacy)
+          : person.imports.map((record) => (record === legacy ? clean : record))
+        const updated = { ...person, imports }
+        if (!same) yield* store.write(file, content)
+        yield* savePerson(updated)
+        yield* store.remove(path)
+        return {
+          person: updated,
+          file: same ? pyStrValue(same.get('file') ?? null) : file,
+          new: false,
+        }
+      }
+    }
     if (same !== undefined)
       return { person, file: pyStrValue(same.get('file') ?? null), new: false }
     const { today } = yield* Run
     if (kind !== TRAKT_API_KIND) yield* checkImportsQuota(today, TRAKT_API_KIND)
-    const file = `imports/${person.slug}/${kind}-${sha}.${extension}`
     yield* (yield* DataStore).write(file, content)
     const record: YamlMapping = new Map<string, string>([
       ['kind', kind],
