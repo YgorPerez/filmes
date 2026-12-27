@@ -57,7 +57,9 @@ export function ToWatchRow({
             ))}
           </View>
         ) : (
-          <Text className="text-body-m text-fg-2">{TO_WATCH.empty.body}</Text>
+          <Text className="text-body-m text-fg-2">
+            {view.aside ? TO_WATCH.onlyAside : TO_WATCH.empty.body}
+          </Text>
         ))}
     </View>
   )

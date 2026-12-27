@@ -7,6 +7,7 @@ import { createContext, use, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View, type PressableProps } from 'react-native'
 import { announceTrouble, TRY_AGAIN, type Told } from './announce'
 import type { CardMarks } from './card-marks'
+import { sayAside, ShowStates, type AsideRow } from './show-states'
 import { CARD_MENU, importedFrom } from './card-menu-words'
 import { RING } from './focus-ring'
 import { useTrailerOf, type TrailerSwitch } from './hero-trailer'
@@ -61,6 +62,9 @@ type CardMenuProps = {
   /** On a page that takes it out as the sheet closes, whether she asked it:
    * the same button takes it back. Without it, a press closes the sheet. */
   removing?: boolean
+  /** On Continuar assistindo, which a série leaves as she says it is Pausado
+   * or Larguei (#4230). */
+  asideRow?: AsideRow
   /** None for a profile that cannot mark. */
   marks?: CardMarks
   /** The trailer in the TV's hero, which has no button (#3421). */
@@ -208,6 +212,7 @@ function Options({
   resume,
   remove,
   removing,
+  asideRow,
   marks,
   trailers,
   close,
@@ -288,6 +293,17 @@ function Options({
           tell={tell}
           first={tv && !actions.play}
           newList={newList && (() => setListing(true))}
+        />
+      )}
+      {marks && film.kind === 'show' && (
+        <ShowStates
+          // What is on Continuar assistindo is neither.
+          now={asideRow ? null : marks.aside(film)}
+          choose={(state) => {
+            if (!asideRow) return tell(marks.putAside(film, state))
+            close()
+            sayAside({ marks, film, state, before: null, ...asideRow })
+          }}
         />
       )}
       <Text

@@ -1,4 +1,3 @@
-import type { ShowState } from './show-state.ts'
 import { kindFieldsOf, kindStateOf, type KindFields } from './kind-choices.ts'
 import type { CardProgress, TitleCard } from './title-card.ts'
 
@@ -41,8 +40,6 @@ export function toWatchFields(
 export type ToWatchCard = TitleCard &
   Pick<CardProgress, 'position' | 'lengthMs'> & {
     started?: true
-    /** A série she paused or left. */
-    state?: ShowState
     /** The Casa she played it in. */
     household?: string
     /** The episode to watch, of a started série. */
