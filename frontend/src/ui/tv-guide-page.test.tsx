@@ -76,6 +76,26 @@ it('the TV page path leads a Dono to where her Casa asks for the Chave do Finder
   expect(screen.queryByText(/chave de debrid/)).toBeNull()
 })
 
+it('a kind nobody watched a title whole on is "em teste" (#4028)', async () => {
+  const shown = async (address: string, proven?: ['vega-os']) => {
+    await show(
+      '/na-tv',
+      <TvGuidePage owner={null} address={address} proven={proven} />,
+    )
+    const said = screen.queryByText('Em teste') !== null
+    expect(screen.queryByText(/quer dizer que ninguém assistiu/) !== null).toBe(
+      said,
+    )
+    cleanup()
+    return said
+  }
+  // With nothing read, all that have a path are.
+  expect(await shown('vega-os')).toBe(true)
+  expect(await shown('outra')).toBe(false)
+  expect(await shown('vega-os', ['vega-os'])).toBe(false)
+  expect(await shown('samsung-lg', ['vega-os'])).toBe(true)
+})
+
 it('a Casa with no device leads to the guide', async () => {
   await show(
     '/casas/casa-do-bruno',

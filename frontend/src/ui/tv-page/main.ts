@@ -7,6 +7,7 @@ import { VideoPlayer } from './player'
 import { dressLine, screens, type Screens } from './screens'
 import { type Casa, tvSite } from './site'
 import { Stage } from './stage'
+import { tvKind } from './tv-kind'
 
 // The script of `/tv` in a TV's own browser (#4024, `platform/tv-page.ts`).
 // It is in a Casa and plays what a phone sends (#4025), or it shows the code
@@ -74,6 +75,7 @@ async function live(casa: Casa, { show, keys, line, player }: Page) {
     site,
     player,
     capabilities,
+    kind: tvKind(navigator.userAgent),
     changed: draw,
   })
   keys.to(on)

@@ -1,17 +1,11 @@
 // Finder na sua TV (#4021, spec #4020): the kinds of TV, the one path that
 // works on each and the sticks to suggest. The site draws it at `/na-tv`, and
 // the app opens that page.
+import { isTestedTvKind, type TestedTvKind } from '@filmes/engine/tv-kinds'
 import { LINK_HOST } from './app-links.ts'
 
-export type TvKind =
-  | 'fire-os'
-  | 'vega-os'
-  | 'android-tv'
-  /** From 2020 on. */
-  | 'samsung-lg'
-  /** Without Google TV. */
-  | 'chromecast'
-  | 'other'
+/** `other` has no path of its own to prove. */
+export type TvKind = TestedTvKind | 'other'
 
 /** What the page asks: a kind, or a Fire TV whose system she has yet to
  * read. */
@@ -41,6 +35,10 @@ export const TV_GUIDE = {
    * do Finder (#4022). */
   keyLead:
     'A página da TV toca por uma chave de debrid, e a sua Casa ainda não tem uma.',
+  /** On a kind no title was watched whole on (#4028). */
+  testing: 'Em teste',
+  testingLead:
+    '“Em teste” quer dizer que ninguém assistiu ainda a um título inteiro neste tipo de TV. Pode ser que algo não funcione.',
   keyRequest: (casa: string) => `Pedir a Chave do Finder para ${casa}`,
 } as const
 
@@ -239,6 +237,10 @@ export function tvGuide(
       }
   }
 }
+
+/** Whether the guide says "em teste" on a kind, given the `proven` ones. */
+export const inTesting = (kind: TvKind, proven: readonly TestedTvKind[]) =>
+  isTestedTvKind(kind) && !proven.includes(kind)
 
 /** Each choice in the guide's address. */
 const ADDRESSES: Readonly<Record<TvChoice, string>> = {

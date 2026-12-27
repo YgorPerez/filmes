@@ -2,6 +2,7 @@ import type { TvFrame, TvReply } from '@filmes/finder/live'
 import { receiver } from '@filmes/finder/receiver'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { titleSources } from './converted-sources'
+import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { tvKey } from './keys'
 import type { Player } from './player'
 import type { Answer, Casa, Profile, Unlocked } from './site'
@@ -56,6 +57,7 @@ function tv(
     unlock?: (pin: string) => Unlocked
     /** What the converter's pieces play as, here: nothing by itself. */
     film?: ToFilm
+    kind?: TestedTvKind
   } = {},
 ) {
   const casa: Casa = {
@@ -141,6 +143,7 @@ function tv(
     capabilities: async () => ({ video: ['H.264'] }),
     sources: (ask, body) =>
       titleSources(ask, body, async () => given.film ?? (() => undefined)),
+    kind: given.kind,
     changed: () => undefined,
   })
   const settle = () => vi.advanceTimersByTimeAsync(0)
@@ -479,6 +482,107 @@ test('a file that stops goes on in the next one, from the same place', async () 
   await settle()
   expect(video).toMatchObject({ url: 'file-2', position: 400_000 })
   expect(saves()).toMatchObject([{ position: 400_000 }])
+})
+
+/** What was told of the kind of TV (#4028). */
+const proofs = ({ of }: ReturnType<typeof tv>) =>
+  of('desfecho').filter((body) => 'finished' in body)
+/** Plays on to `position`, and lets the page look at it. */
+async function reaches(set: ReturnType<typeof tv>, position: number) {
+  set.video.position = position
+  await vi.advanceTimersByTimeAsync(5000)
+}
+const samsung = { kind: 'samsung-lg' } as const
+const fromStart = { position: 0 }
+
+test('a film watched whole proves its kind of TV, once and with nothing else', async () => {
+  const set = await playing(samsung, fromStart)
+  await reaches(set, 890_000)
+  expect(proofs(set)).toEqual([])
+  await reaches(set, 910_000)
+  await reaches(set, 960_000)
+  set.player.heard('ended')
+  await set.settle()
+  expect(proofs(set)).toEqual([{ finished: 'samsung-lg' }])
+})
+
+test('an episode proves it too, after one that was resumed', async () => {
+  const set = await playing(
+    {
+      ...samsung,
+      site: {
+        ...series,
+        posicao: () => ok({ position: 0, revisions: [1] }),
+      },
+    },
+    { ...episode, position: 700_000 },
+  )
+  await reaches(set, 950_000)
+  set.player.heard('ended')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(proofs(set)).toEqual([])
+  expect(set.video.url).toBe('episode-2')
+  await reaches(set, 950_000)
+  expect(proofs(set)).toEqual([{ finished: 'samsung-lg' }])
+})
+
+test('what was resumed, jumped over or broke on the way proves nothing', async () => {
+  const resumed = await playing(samsung)
+  await reaches(resumed, 950_000)
+  expect(proofs(resumed)).toEqual([])
+
+  const jumped = await playing(samsung, fromStart)
+  jumped.on.act({ do: 'seek', position: 800_000 })
+  await reaches(jumped, 950_000)
+  expect(proofs(jumped)).toEqual([])
+
+  const broken = await playing(samsung, fromStart)
+  broken.video.position = 400_000
+  broken.player.heard({ failed: 'media_error' })
+  await broken.settle()
+  await reaches(broken, 950_000)
+  expect(broken.video.url).toBe('file-2')
+  expect(proofs(broken)).toEqual([])
+})
+
+test('a file that gave way before the picture is no failure, nor is an opening skipped', async () => {
+  const set = await playing(
+    {
+      ...samsung,
+      opens: (url) => (url === 'file-1' ? 'media_error' : undefined),
+    },
+    fromStart,
+  )
+  set.on.act({ do: 'seek', position: 80_000 })
+  await reaches(set, 950_000)
+  expect(proofs(set)).toEqual([{ finished: 'samsung-lg' }])
+})
+
+test('a TV that does not say its kind tells none', async () => {
+  const set = await playing({}, fromStart)
+  await reaches(set, 950_000)
+  expect(proofs(set)).toEqual([])
+})
+
+test('a proof that did not reach the server is told again', async () => {
+  let up = false
+  const set = await playing(
+    {
+      ...samsung,
+      site: {
+        desfecho: ({ finished }) =>
+          finished && !up ? null : { status: 204, body: null },
+      },
+    },
+    fromStart,
+  )
+  await reaches(set, 950_000)
+  up = true
+  set.on.key('pause')
+  await set.settle()
+  set.on.key('back')
+  await set.settle()
+  expect(proofs(set)).toHaveLength(2)
 })
 
 test('when none opens the screen says so, and the TV is free for another title', async () => {
