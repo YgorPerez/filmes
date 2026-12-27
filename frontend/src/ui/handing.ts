@@ -79,16 +79,27 @@ type Around = {
   offer: (offered: Offered) => void
   show: (shown?: Shown) => void
 }
+/** What it goes through when it is no TV of the Casa: a Chromecast (#4029).
+ * `connect` runs from the tap, before the film stops: false when she gave up,
+ * or the words of why it cannot go. */
+type Through = {
+  connection: BrowserLink
+  connect: () => Promise<true | false | string>
+}
 
-export function handing(viewer: Viewer, { now, offer, show }: Around) {
-  const connection = browserLink(viewer)
+export function handing(
+  viewer: Viewer,
+  { now, offer, show }: Around,
+  through?: Through,
+) {
+  const connection = through?.connection ?? browserLink(viewer)
   const { link } = connection
   const over = overFilm(show)
   const state = { is: 'looking' as 'looking' | 'going' | 'over' }
   const hand = handToTv(link, watchOnTv(link, { ask: none, say: none }), step)
   const unsubscribe = link.subscribe(() => {
     if (state.is !== 'looking') return
-    const open = tvOpen(link)
+    const open = through ? true : tvOpen(link)
     if (open) offer(now().player.toTv.ready() ? 'tv' : undefined)
     else offer(open === false ? 'guide' : undefined)
   })
@@ -118,6 +129,14 @@ export function handing(viewer: Viewer, { now, offer, show }: Around) {
   async function start() {
     if (state.is !== 'looking') return
     state.is = 'going'
+    const there = through ? await through.connect() : true
+    if (!going()) return
+    if (there !== true) {
+      end()
+      link.leave()
+      if (there) now().tell(there)
+      return
+    }
     show({ step: 'wait', words: 'Guardando o ponto…' })
     const position = await now().player.toTv.hold()
     if (!going()) return

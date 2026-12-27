@@ -577,8 +577,16 @@ function useOnTv(
   [onTv, setOnTv]: RemoteHere,
   root: RefObject<HTMLDivElement | null>,
 ) {
+  /** The Chromecast it was on ended its session (#4029). */
+  const [castOver, setCastOver] = useState(false)
   const handed = useMemo(
-    () => ({ viewer: { household, person }, accepted: setOnTv }),
+    () => ({
+      viewer: { household, person },
+      accepted(connection: BrowserLink) {
+        setCastOver(false)
+        setOnTv(connection)
+      },
+    }),
     [household, person, setOnTv],
   )
   const comes = useEffectEvent(comeAndPlay)
@@ -599,19 +607,30 @@ function useOnTv(
     props.advance(episodeId)
     return true
   }
-  const remote = onTv && !opened && (
-    <RemoteInPlace
-      {...handed.viewer}
-      below={failed}
-      connection={onTv}
-      here={here}
-      close={() => {
-        flushSync(() => setOnTv(undefined))
-        // Fechar was under the focus: the play button takes it.
-        root.current?.querySelector('button')?.focus()
-      }}
-    />
+  useEffect(
+    () =>
+      onTv?.ends?.(() => {
+        setCastOver(true)
+        setOnTv(undefined)
+      }),
+    [onTv, setOnTv],
   )
+  const remote =
+    onTv && !opened ? (
+      <RemoteInPlace
+        {...handed.viewer}
+        below={failed}
+        connection={onTv}
+        here={here}
+        close={() => {
+          flushSync(() => setOnTv(undefined))
+          // Fechar was under the focus: the play button takes it.
+          root.current?.querySelector('button')?.focus()
+        }}
+      />
+    ) : (
+      castOver && !opened && <p role="status">A transmissão terminou.</p>
+    )
   return { handed, remote }
 }
 

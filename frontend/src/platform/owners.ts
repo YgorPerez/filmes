@@ -79,6 +79,8 @@ import {
   openedFor,
   ownOwner,
   profilesFromEngine,
+  provenUntil,
+  type HandedProfile,
   type ProfileDirectory,
   type ProfileSession,
   type SignedConta,
@@ -2105,6 +2107,15 @@ function profileNotOpened(
   return json({ error: 'unavailable' }, 503)
 }
 
+/** The Conta's own profile, opened with no PIN. */
+const ownProfile = (person: string): OpenedProfile => ({
+  person,
+  household: null,
+  membership: '',
+  signedMembership: '',
+  pin: null,
+})
+
 /** Her, in a profile someone else opened: neither her e-mail nor what she is
  * as an admin goes to who opened it. */
 export const borrowedActor = ({
@@ -2304,6 +2315,56 @@ export class Auth {
     }
   }
 
+  private keptIn(request: Request, session: string) {
+    const proof = readCookie(request, this.proofName)
+    return this.withDatabase((db) =>
+      keptProfile(db, session, { proof, now: this.now() }),
+    )
+  }
+
+  /** The profile `session` has in use, for what plays it on another screen
+   * (#4029), and until when its PIN counts; null with nobody signed in. */
+  handedProfile(
+    request: Request,
+    session: ProfileSession,
+  ): (HandedProfile & { until: number | null }) | null {
+    const login = this.verifiedSession(request)
+    if (!login || session.state !== 'active' || !session.signed) return null
+    const kept = this.keptIn(request, login.hash)
+    if (kept === 'closed') return null
+    return {
+      session: login.hash,
+      account: session.signed.account,
+      opened: kept === 'own' ? ownProfile(session.actor.person) : kept,
+      until: this.withDatabase((db) => provenUntil(db, login.hash)),
+    }
+  }
+
+  /** Who plays as `handed`, while its login is in and that profile stands,
+   * whatever the browser has open now: the rest of the request runs as them.
+   * Null once it is over; `unavailable` when nobody could say. */
+  async stillHanded({
+    session,
+    account,
+    opened,
+  }: HandedProfile): Promise<Owner | null | 'unavailable'> {
+    if (!this.withDatabase((db) => db.session(session, this.now()))) return null
+    const signed = await this.options.accounts.login(account, false)
+    if (!signed) return null
+    const found = await this.options.profiles?.inUse(account, opened)
+    if (found?.exitCode !== 0) {
+      if (found) logEngineError(found)
+      return 'unavailable'
+    }
+    if (found.output === null) return null
+    if (found.output.own) {
+      setRequestAccount(account)
+      return signed
+    }
+    setBorrowedProfile(opened.person, signed.person)
+    return borrowedActor(found.output)
+  }
+
   private async openedIn(
     request: Request,
     session: string,
@@ -2317,10 +2378,7 @@ export class Auth {
       household: null,
     } as const
     const choose = { state: 'choose', signed } as const
-    const proof = readCookie(request, this.proofName)
-    const opened = this.withDatabase((db) =>
-      keptProfile(db, session, { proof, now: this.now() }),
-    )
+    const opened = this.keptIn(request, session)
     // Her own with a PIN keeps the proof too: a login that has none is from
     // before the PIN, or was opened again since.
     if (opened === 'own') return signed.owner.pinned ? choose : own

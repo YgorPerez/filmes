@@ -332,6 +332,7 @@ import {
 import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
+import { isCastReceiver, serveCastReceiver, serveCastSender } from './cast'
 import { isWebTv, serveWebTv, webTvName } from './web-tv'
 import { triedPin } from './pin-tries'
 import { sessionResponse } from './session-response'
@@ -5414,6 +5415,18 @@ export async function serveTv(request: Request, action: string) {
       tvRequest(asked, action, appLinkEngine(), pairing, site),
     )
   }
+  if (isCastReceiver(request))
+    return serveCastReceiver(request, action, (body, owner) =>
+      personalPlayback(
+        appEngine(),
+        action,
+        body,
+        owner,
+        pairing.handoffs,
+        request,
+      ),
+    )
+  if (action === 'transmissao') return serveCastSender(request)
   if (action === 'administrar')
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') {

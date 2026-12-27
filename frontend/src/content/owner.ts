@@ -107,14 +107,19 @@ export const profileMiddleware = createMiddleware({ type: 'function' }).server(
  * the server. Whatever page asks: this is how it learns that the profile
  * changed. */
 const readOwner = createServerFn({ method: 'GET' }).handler(async () => {
-  const [{ currentProfile }, { ProfileRefused }] = await Promise.all([
-    import('#/platform/owners'),
-    import('#/platform/profile-session'),
-  ])
+  const [{ currentProfile }, { ProfileRefused }, { serverEnv }] =
+    await Promise.all([
+      import('#/platform/owners'),
+      import('#/platform/profile-session'),
+      import('#/platform/server-env'),
+    ])
   setResponseHeader('Cache-Control', 'private, no-store')
   const session = await currentProfile(getRequest())
   if (session.state === 'choose') throw new ProfileRefused(CHOOSE_PROFILE)
-  return ownerView(session.state === 'none' ? null : session.actor)
+  if (session.state === 'none') return null
+  const view = ownerView(session.actor)
+  const { FILMES_CAST_RECEIVER: cast } = serverEnv()
+  return view && cast && session.signed ? { ...view, cast } : view
 })
 
 /** Who is logged in, in the router's TanStack Query client (#995): the
@@ -146,6 +151,9 @@ type OwnerView = {
   avatar?: string
   theme?: ThemePreference
   failureNotice?: 'new' | 'shown'
+  /** The id of Finder's Cast receiver (#4029): only on a site that has one,
+   * and for a browser somebody signed in to, whose login its grant ends with. */
+  cast?: string
 }
 
 /** The Dono's public fields, or null without one. */
