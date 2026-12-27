@@ -1136,6 +1136,33 @@ test('a source reaches the player without the site it was found on or its seeds 
   }
 })
 
+test('a source recorded in a cinema says so, and any other does not (#4173)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const streams = ['720p.WEB', '1080p.HDCAM'].map((quality, i) => ({
+    name: `Torrentio\n${quality.split('.')[0]}`,
+    title: `Film.2021.${quality}.x264 👤 31`,
+    infoHash: String(i + 1).repeat(40),
+    behaviorHints: { filename: `Film.2021.${quality}.x264.mp4` },
+  }))
+  stubRealDebrid('camera', undefined, streams)
+  const answer = await post('resolver', {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+  })
+  const { sourceDetails } = (await answer.json()) as {
+    sourceDetails: { resolution: number; camera?: true }[]
+  }
+  expect(sourceDetails.map((d) => [d.resolution, d.camera])).toEqual([
+    // What the account already holds.
+    [1080, undefined],
+    [720, undefined],
+    [1080, true],
+  ])
+})
+
 /** Real-Debrid holds nothing and Torrentio and Brazuca each list one file of
  * the film, alike in all but the addon and Torrentio's `quality`. */
 function equivalentAddons(key: string, quality = '1080p') {

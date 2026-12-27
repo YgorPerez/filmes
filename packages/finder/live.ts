@@ -44,7 +44,10 @@ export type RemoteFrame =
   | ({ type: 'idle' | 'closed' } & Loading)
 /** The title its player looks for or opens, with nothing to control yet. An
  * older TV does not say it. */
-type Loading = { loading?: LoadingTitle }
+type Loading = { loading?: LoadingTitle; failed?: FailedTitle }
+/** The title that did not open there, and why, in the TV's words: Finder's
+ * receiver on a Chromecast says it (#4174). */
+export type FailedTitle = TvTitle & { why: string }
 /** `choices`: the buttons of its loading screen, in its words (#3999). */
 export type LoadingTitle = TvTitle & { choices?: readonly string[] }
 // The frames of the remote for all of Finder (#3034), on the same socket
