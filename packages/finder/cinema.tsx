@@ -32,7 +32,7 @@ import type { FocusGuide, ScrollNode, ViewNode } from './native-refs'
 import { focusOn as remoteOn } from './question'
 import { useInsets, useViewport } from './viewport-root'
 import { openCard, RAIL_WIDTH, shelfCardWidth } from './viewport'
-import { cardsKept, cardsNear, shelfNear } from './shelf-window'
+import { cardsKept, cardsNear, oneMore, shelfNear } from './shelf-window'
 import { Separator } from './ui/separator'
 import { PosterArt, CinemaRow } from './posters'
 import type { Film } from './screens'
@@ -929,6 +929,11 @@ const shelfHeight = (width: number, fontScale: number) =>
 /** Over the TV's Início: the safe area. */
 const TV_TOP = 27
 
+/** How long the remote is still before its row draws the rest of its cards
+ * (#4277), and the time between two of them. */
+const ROW_REST_MS = 600
+const MORE_MS = 100
+
 /** The cards of a shelf, scrolled to where she left it: those near what she
  * sees, in the room of all of them (#3416). */
 function ShelfTrack({
@@ -994,6 +999,31 @@ function ShelfTrack({
     const offset = place.along(row.key)
     setLast((was) => cardsNear({ ...size, offset }, was))
   }
+  /** Draws one card more of the row she rests on. Whether more are to come. */
+  const drawMore = useEffectEvent(() => {
+    if (place.passing() || open() < 0) return false
+    const next = oneMore(cards, films.length)
+    if (next === cards) return false
+    setLast(next)
+    return true
+  })
+  useEffect(() => {
+    if (!tv) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const more = () => {
+      if (drawMore()) timer = setTimeout(more, MORE_MS)
+    }
+    const rest = () => {
+      clearTimeout(timer)
+      timer = setTimeout(more, ROW_REST_MS)
+    }
+    rest()
+    const stop = place.onStepOrStop(rest)
+    return () => {
+      clearTimeout(timer)
+      stop()
+    }
+  }, [tv, place])
   // New rows came over the card she is on: it has the focus already, and only
   // that event brings the shelf's heading with it (#3426).
   const landAgain = useEffectEvent(() => {

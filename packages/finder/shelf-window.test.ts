@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { cardsKept, cardsNear, shelfNear } from './shelf-window.ts'
+import { cardsKept, cardsNear, oneMore, shelfNear } from './shelf-window.ts'
 
 // The TV's: 7 cards of 138 across.
 const tv = { view: 960, step: 138, count: 40 }
@@ -54,6 +54,19 @@ void test('the card the focus lands on is there, out of sight too', () => {
   const { from, to } = cardsNear({ ...tv, offset: 0, held: 25 })
   assert.ok(from === 0 && to > 25)
   assert.ok(cardsNear({ ...tv, offset: 138 * 20, held: 3 }).from <= 3)
+})
+
+void test('a row she rests on gets all its cards, one by one, and keeps them (#4277)', () => {
+  const row = { ...tv, count: 20 }
+  let cards = cardsNear({ ...row, offset: 138 * 10 })
+  assert.deepEqual(cards, { from: 5, to: 20 })
+  for (let more = 0; more < 5; more++) cards = oneMore(cards, 20)
+  assert.deepEqual(cards, { from: 0, to: 20 })
+  assert.equal(oneMore(cards, 20), cards)
+  for (let offset = 0; offset <= 138 * 20; offset += 138)
+    assert.equal(cardsNear({ ...row, offset }, cards), cards)
+  const long = cardsNear({ ...tv, offset: 0 })
+  assert.equal(oneMore(long, tv.count), long)
 })
 
 void test('a shelf has its cards from one screen away until two', () => {

@@ -46,6 +46,19 @@ export function cardsNear(
   return within(SPARE)
 }
 
+/** A row this long is drawn whole while the TV's remote rests on it. */
+const WHOLE = 24
+
+/** One more card for the row she rests on, at its end first (#4277). With all
+ * of them there, an arrow held along the row makes none: three at once took
+ * 0.1 s of the TV's screen. A longer row keeps to the cards near. */
+export const oneMore = (was: Cards, count: number): Cards =>
+  count > WHOLE || was.to - was.from >= count
+    ? was
+    : was.to < count
+      ? { ...was, to: was.to + 1 }
+      : { ...was, from: was.from - 1 }
+
 /** The same cards in a shelf that may have other titles now, more or fewer. */
 export const cardsKept = (was: Cards, shelf: Shelf) =>
   cardsNear(
