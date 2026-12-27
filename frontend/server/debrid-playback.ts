@@ -589,9 +589,9 @@ async function rankedCandidates(
   options: SourceOptions,
   from: readonly Addon[],
   whole = false,
+  deadline = AbortSignal.timeout(SEARCH_MS),
+  enough = AbortSignal.timeout(UNSTATED_MS),
 ) {
-  const deadline = AbortSignal.timeout(SEARCH_MS)
-  const enough = AbortSignal.timeout(UNSTATED_MS)
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])
     : deadline
@@ -688,6 +688,9 @@ async function rankedCandidates(
       clients,
       { ...options, everyAddon: true },
       from,
+      whole,
+      deadline,
+      enough,
     )
   list.keep(counted.files, list.waiting > 0)
   return counted
