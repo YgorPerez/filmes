@@ -106,7 +106,7 @@ function Filme({
   initialCredit,
   open = press,
   similar: similarOf = {},
-  reader = writtenReader(television ? undefined : press),
+  reader = writtenReader(press),
 }: {
   television: boolean
   tvOpen?: boolean
@@ -879,14 +879,36 @@ export const TVResenhas = {
   play: writeups,
 }
 
-/** The server offers the Notícias to any profile; the TV leaves them out. */
+/** TV reads only on expansion. The article stays with its publisher. */
 export const TVNoticias = {
   ...tv,
   render: () => <Filme television reads={reported} />,
   play: async (play: Play) => {
+    await news(play)
+    await play.userEvent.click(
+      await play.canvas.findByText('The Sand Lighthouse review – a slow burn'),
+    )
+    await until(
+      'the article QR',
+      () => !!document.querySelector('[aria-label="QR para abrir no celular"]'),
+    )
+  },
+}
+
+export const TVNoticiasCarregando = {
+  ...tv,
+  render: () => (
+    <Filme
+      television
+      reads={{ ...reported, titleNews: () => new Promise<never>(() => {}) }}
+    />
+  ),
+  play: async (play: Play) => {
     await sections(play)
-    if (play.canvas.queryByText('Notícias'))
-      throw new Error('The TV has Notícias')
+    await play.canvas.findByText('Notícias')
+    await play.userEvent.click(button('Notícias'))
+    const pending = await play.canvas.findByLabelText('Carregando notícias')
+    pending.scrollIntoView()
   },
 }
 

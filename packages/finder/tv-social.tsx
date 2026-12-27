@@ -27,7 +27,7 @@ import { FriendsSection } from './friends-screens'
 import { ListCards, ListPage } from './personal-lists'
 import { backName } from './page-names'
 import { BackLink, SectionTitle } from './page-parts'
-import { ProfileScreen, FollowsScreen } from './social-screens'
+import { ProfileScreen, FollowsScreen, ReactionsScreen } from './social-screens'
 import type { HistoryView, ListView } from './social-views'
 import { usePageBack } from './use-page-back'
 
@@ -231,6 +231,10 @@ function PairedRoute({
   )
   const page = { nav, from, back }
   switch (route.kind) {
+    case 'reactions':
+      return (
+        <ReactionsScreen {...page} target={route.target} title={route.title} />
+      )
     case 'profile':
       return (
         <ProfileScreen
@@ -270,11 +274,13 @@ function PairedRoute({
 
 /** A paired device always reads as the selected Pessoa, even while inspecting another Perfil. */
 export function PairedFriends({
+  initial,
   client,
   person,
   back,
   openTitle,
 }: {
+  initial?: SocialRoute
   client: Pick<Reads, 'socialProfile'> & {
     friends: (person: string) => PersonalClient
   }
@@ -307,14 +313,15 @@ export function PairedFriends({
     go,
     openTitle,
   }
-  if (top)
+  const route = top ?? initial
+  if (route)
     return (
       <PairedRoute
         key={stack.length}
-        route={top}
+        route={route}
         nav={nav}
-        from={backName(stack, 'Amigos')}
-        back={pop}
+        from={top ? backName(stack, 'Amigos') : 'Título'}
+        back={top ? pop : back}
       />
     )
   return (

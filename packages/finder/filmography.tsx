@@ -8,6 +8,7 @@ import { ReadingRow } from './page-parts'
 import { useRead } from './social-parts'
 import type { TitleCard } from './title-card'
 import type { CreditVisit, Filmography } from './title-page'
+import { Skeleton } from './ui/skeleton'
 import { Dialog, DialogContent } from './ui/dialog'
 import { PageFrameContext } from './use-landing'
 
@@ -81,7 +82,22 @@ function Page({ visit, television, read, turn, close, open }: Props) {
         contentContainerClassName="gap-3 px-5 pb-5"
       >
         {value === 'busy' && (
-          <Text className="text-body-m text-fg-2">Carregando filmografia…</Text>
+          <View
+            accessible
+            accessibilityLabel="Carregando filmografia"
+            accessibilityState={{ busy: true }}
+            className="gap-3"
+          >
+            <Skeleton className="h-5 w-4/5" />
+            <View className="flex-row">
+              {Array.from({ length: television ? 6 : 3 }, (_, index) => (
+                <View key={index} className="flex-1 gap-2 p-1">
+                  <Skeleton className="aspect-[2/3] w-full" />
+                  <Skeleton className="h-4 w-3/4" />
+                </View>
+              ))}
+            </View>
+          </View>
         )}
         {value === 'missing' && (
           <Text className="text-body-m text-fg">Filmografia indisponível.</Text>

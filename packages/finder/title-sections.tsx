@@ -344,9 +344,9 @@ export function TitleSections({
               )
             }
             news={
-              page?.news &&
-              !television && (
+              page?.news && (
                 <TitleNews
+                  television={television}
                   key={film}
                   client={client}
                   person={person}
@@ -473,7 +473,7 @@ function AboutPart({
   writeups: ReactNode
   /** The ones from Trakt (#3833). */
   outside: ReactNode
-  /** The Guardian's headlines (#3850), a film's on the phone. */
+  /** The Guardian's headlines, when offered for this profile. */
   news: ReactNode
 }) {
   return (

@@ -738,6 +738,16 @@ async function pairedFriends(fixture: Fixture) {
   const friends = (person: string, path: string, query = {}) =>
     api('amigos', deviceToken, { person, op: 'ler', path, query })
   expect((await friends('iara', 'feed')).status).toBe(403)
+  expect(
+    (
+      await api('amigos', deviceToken, {
+        person: 'iara',
+        op: 'agir',
+        path: 'curtir',
+        body: { target: 'diary:1', on: true },
+      })
+    ).status,
+  ).toBe(403)
   const signed = await engine.run(
     signedUp({ sub: 'iara', email: 'iara@example.org', name: 'Iara' }),
   )
@@ -747,6 +757,35 @@ async function pairedFriends(fixture: Fixture) {
   })
   return { api, deviceToken, engine, hidden, friends, as }
 }
+
+test('the selected TV profile reacts directly and removes its own comment on another watch', async () => {
+  const { api, deviceToken, friends } = await pairedFriends(useFixture())
+  const history = (await (
+    await friends('iara', 'historico', { de: 'bruno' })
+  ).json()) as HistoryView
+  const target = history.items.find((item) => item.film === 'tt9000101')!.target
+  const change = (path: string, body: object) =>
+    api('amigos', deviceToken, { person: 'iara', op: 'agir', path, body })
+  const view = async () =>
+    (await friends('iara', 'reacoes', { alvo: target })).json() as Promise<{
+      hearted: boolean
+      comments: { id: string; author: string; text: string }[]
+    }>
+  expect((await change('curtir', { target, on: true })).status).toBe(200)
+  expect(
+    (await change('comentar', { target, text: 'Que final!' })).status,
+  ).toBe(200)
+  const after = await view()
+  expect(after).toMatchObject({
+    hearted: true,
+    comments: [{ author: 'iara', text: 'Que final!' }],
+  })
+  expect(
+    (await change('comentario-apagar', { id: after.comments[0]!.id })).status,
+  ).toBe(200)
+  expect((await change('curtir', { target, on: false })).status).toBe(200)
+  expect(await view()).toMatchObject({ hearted: false, comments: [] })
+})
 
 test('her chosen Avatar comes with her own view of her Perfil, and with no one else’s (#2984)', async () => {
   const { api, deviceToken, engine, friends } =
