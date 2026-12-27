@@ -104,6 +104,8 @@ import {
   qualityNotice,
 } from './quality-list'
 import {
+  PICK_FILE_LIMIT_MS,
+  PICK_LIMIT_MS,
   choiceAfter,
   pickTold,
   takesOver,
@@ -1088,6 +1090,14 @@ function fileFailure(error: unknown) {
     if (error.code === 'preparing') return 'missing'
   }
 }
+
+/** Fails with the reason of `signal` once it aborts. */
+const aborted = (signal: AbortSignal) =>
+  new Promise<never>((_, fail) =>
+    signal.addEventListener('abort', () => fail(signal.reason as Error), {
+      once: true,
+    }),
+  )
 
 /** Why a resolver request got no answer (#2147): it outlasted
  * RESOLVER_TIMEOUT_MS, as on Android (#2171), the browser is offline, or the
@@ -3410,6 +3420,20 @@ function useSource(
     const work = new AbortController()
     controller.current?.abort()
     controller.current = work
+    /** The file getting ready beside the film. */
+    const previewing: { file?: Source } = {}
+    /** Whatever a pick waits for, it ends (#3916): nothing it asked for goes
+     * on, and the film does. */
+    const limit =
+      pick &&
+      window.setTimeout(() => {
+        testFile(previewing.file)
+        work.abort(
+          previewing.file
+            ? new PreviewFailure('incompatible')
+            : new PlaybackProblem('network_timeout'),
+        )
+      }, PICK_LIMIT_MS)
     const attempted = new Set<number>()
     const automatic = !manual && !mode && !requestedAudio
     /** The language an automatic play looks for first (#2578), until she
@@ -3537,9 +3561,14 @@ function useSource(
       }
     }
     async function preview(candidate: Source) {
+      previewing.file = candidate
       const result = await new Promise<PreviewFailure['result'] | undefined>(
         (finish) => {
-          const timeout = window.setTimeout(() => check(), RESOLVER_TIMEOUT_MS)
+          // With no other to try, it has all that is left of the pick.
+          const timeout = window.setTimeout(
+            () => check(),
+            onlyThis.current ? PICK_LIMIT_MS : PICK_FILE_LIMIT_MS,
+          )
           function cancel() {
             setReplacement(undefined)
             engine.activate(source?.url)
@@ -3575,6 +3604,7 @@ function useSource(
           work.signal.addEventListener('abort', cancel)
         },
       )
+      previewing.file = undefined
       work.signal.throwIfAborted()
       if (result === 'incompatible') testFile(candidate)
       if (result === 'incompatible' && candidate.fileId)
@@ -4066,8 +4096,12 @@ function useSource(
     }
     let chosen: Source
     try {
-      const found =
-        filmInPlay && !manual ? await findBeside(filmInPlay) : await find()
+      const opens = filmInPlay && !manual ? findBeside(filmInPlay) : find()
+      // Not everything it waits for hears of the abort.
+      const found = await (pick
+        ? Promise.race([opens, aborted(work.signal)])
+        : opens)
+      window.clearTimeout(limit)
       if (version !== revision.current) return
       if (!found) {
         setPending(false)
@@ -4108,6 +4142,7 @@ function useSource(
         ...(mediaFailed ? { replaced: true } : source && { chosen: true }),
       }
     } catch (error) {
+      window.clearTimeout(limit)
       if (version !== revision.current) return
       setRecovering('')
       if (
