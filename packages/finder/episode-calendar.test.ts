@@ -9,7 +9,7 @@ import {
   calendarDays,
 } from './episode-calendar.ts'
 
-test('only a signed-in week defaults to followed shows', () => {
+await test('only a signed-in week defaults to followed shows', () => {
   const week = { vista: 'semana', data: '2026-11-16', tipo: 'serie' } as const
   const zone = 'Europe/Lisbon'
   assert.deepEqual(calendarRequest(week, zone, 'bruno'), {
@@ -31,7 +31,7 @@ test('only a signed-in week defaults to followed shows', () => {
   )
 })
 
-test('a Japanese winter links back to autumn of the previous year', () => {
+await test('a Japanese winter links back to autumn of the previous year', () => {
   assert.deepEqual(calendarPeriod('season', '2027-01-01', '2027-03-31'), {
     label: 'Inverno de 2027',
     previous: '2026-10-01',
@@ -43,7 +43,7 @@ test('a Japanese winter links back to autumn of the previous year', () => {
   )
 })
 
-test('two unmapped broadcasts stay separate and only the next known instant counts down', () => {
+await test('two unmapped broadcasts stay separate and only the next known instant counts down', () => {
   const day = { id: 'a', date: '2026-11-20', episode: null, airsAt: null }
   const next = { ...day, id: 'b', airsAt: '2026-11-20T12:00:00Z' }
   const items = [day, next, next]
@@ -55,14 +55,14 @@ test('two unmapped broadcasts stay separate and only the next known instant coun
   assert.equal(nextBroadcast(items, Date.parse('2026-11-20T12:00:00Z')), null)
 })
 
-test('the week keeps the anime and series choices from the list', () => {
+await test('the week keeps the anime and series choices from the list', () => {
   assert.equal(calendarKind({ 'sem-tipo': 'anime' }), 'serie')
   assert.equal(calendarKind({ tipo: 'filme,anime' }), 'anime')
   assert.equal(calendarKind({ tipo: 'filme' }), undefined)
   assert.equal(calendarKind({ tipo: 'serie,anime' }), undefined)
 })
 
-test('an unmapped episode with no hour promises neither a season nor a midnight release', () => {
+await test('an unmapped episode with no hour promises neither a season nor a midnight release', () => {
   const item = { season: null, number: 8, time: null, watched: true }
   assert.equal(airingLabel(item, false), 'Episódio 8 · Horário a confirmar')
   assert.equal(
