@@ -17,7 +17,7 @@ import {
 } from '../episodes/move.ts'
 import { sendTraktDue } from '../episodes/trakt-due.ts'
 import { AccountAccess, Run } from '../runtime/Run.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { Tmdb, type TmdbEpisode } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite } from '../sqlite/Sqlite.ts'

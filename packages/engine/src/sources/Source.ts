@@ -45,9 +45,6 @@ import { createHash } from 'node:crypto'
 
 /** Seconds per HTTP request. */
 const TIMEOUT = '10 seconds'
-/** How many films ask a source at once. The answers are the same in any
- * order; the Recomendação only stops waiting for them one by one (#438). */
-export const ON_DEMAND_CONCURRENCY = 8
 /** Tries for a transient failure. */
 const TRIES = 3
 /** The pause before the second try; it doubles for each one after. */

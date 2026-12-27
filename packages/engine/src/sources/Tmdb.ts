@@ -1,9 +1,9 @@
+import { ON_DEMAND_CONCURRENCY } from './concurrency.ts'
 import { pyStrip, letterboxdSlug } from '../compat/text.ts'
 import { field, jsonText, list, truthy } from './json.ts'
 import {
   getJson,
   makeObtain,
-  ON_DEMAND_CONCURRENCY,
   type Obtain,
   type SourceProfile,
   type Transport,

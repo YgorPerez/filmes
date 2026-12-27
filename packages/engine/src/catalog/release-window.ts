@@ -1,3 +1,4 @@
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { Effect } from 'effect'
 import { addDays } from '../compat/days.ts'
 import { catalogFilms, type Candidate } from '../recommendation/candidates.ts'
@@ -5,11 +6,7 @@ import { BackgroundReads } from '../runtime/BackgroundReads.ts'
 import { Environment } from '../runtime/EngineError.ts'
 import { cachedRead, Run, sharedRead } from '../runtime/Run.ts'
 import { field, jsonText, list } from '../sources/json.ts'
-import {
-  ON_DEMAND_CONCURRENCY,
-  type WatchProvider,
-  type WatchProviders,
-} from '../sources/Source.ts'
+import { type WatchProvider, type WatchProviders } from '../sources/Source.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import {
   posterUrl,

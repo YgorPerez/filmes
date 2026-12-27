@@ -11,7 +11,7 @@ import { AccountAccess, Run } from '../runtime/Run.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import {
   CREW_ROLES,
   type Extras,

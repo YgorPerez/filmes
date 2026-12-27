@@ -8,7 +8,7 @@ import {
   type EngineError,
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import {
   CREW_ROLES,
   Tmdb,

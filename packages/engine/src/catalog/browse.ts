@@ -41,7 +41,7 @@ import {
   type TagMatch,
 } from '../recommendation/preferences.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { nameTitles } from './film-page.ts'
 import { similarList } from '../recommendation/similar-titles.ts'
 import { titleKindOf, titleKindSql, type TitleKindMark } from './title-kind.ts'

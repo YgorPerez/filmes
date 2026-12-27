@@ -1,3 +1,4 @@
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { Effect, Schema } from 'effect'
 import {
   compareTuple,
@@ -54,7 +55,6 @@ import {
   type Topic,
   type Topics,
   type TopicState,
-  ON_DEMAND_CONCURRENCY,
   JUSTWATCH_ATTRIBUTION,
   type WatchProvider,
   type WatchProviders,

@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { factId } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import {
   CREW_ROLES,
   type Extras,
