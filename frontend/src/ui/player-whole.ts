@@ -107,20 +107,14 @@ export async function toggleWhole(from: Element) {
   if (document.fullscreenElement) holdSideways()
 }
 
-/** Back to its place in the page, however it went whole. */
+/** Back to its place in the page, however it went whole, as a streaming
+ * app's back arrow does. */
 export async function leaveWhole(from: Element) {
   const whole = wholeOf(from)
   if (!whole) return
   collapse(whole)
   // Leaving says no only when it was left meanwhile.
   if (isNative(whole)) await leaveNative(whole).catch(() => undefined)
-}
-
-/** Leaves fullscreen, or the page, as a streaming app's back arrow does. */
-export function back(from: Element) {
-  const whole = wholeOf(from)
-  if (document.fullscreenElement) void document.exitFullscreen()
-  else if (!whole || !collapse(whole)) history.back()
 }
 
 function watchNative(change: () => void) {

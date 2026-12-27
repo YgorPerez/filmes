@@ -103,7 +103,6 @@ export const Buttons: Story = {
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'))
     await expect(names).toEqual([
-      'Voltar',
       'Detalhes',
       'Fechar o player',
       'Qualidade: Auto',
@@ -121,12 +120,7 @@ export const OwnFile: Story = {
     const names = within(canvasElement)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'))
-    await expect(names).toEqual([
-      'Voltar',
-      'Detalhes',
-      'Fechar o player',
-      'Tela cheia',
-    ])
+    await expect(names).toEqual(['Detalhes', 'Fechar o player', 'Tela cheia'])
   },
 }
 
@@ -137,7 +131,7 @@ export const Recovering: Story = {
     const boxes = within(canvasElement)
       .getAllByRole('button')
       .map((b) => [b.textContent, b.getBoundingClientRect()] as const)
-    await expect(boxes).toHaveLength(10)
+    await expect(boxes).toHaveLength(9)
     const together = boxes.flatMap(([name, a], i) =>
       boxes
         .slice(i + 1)

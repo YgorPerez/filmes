@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { keepPagePlace } from './page-place'
 import { fullscreenPill } from './player-frame'
 import { isOpening, toggleWhole, watchTurns } from './player-whole'
 
@@ -56,9 +57,11 @@ export function WholePlayer({
   const root = useRef<HTMLDivElement>(null)
   const [refused, tell] = useState(false)
   const now = useEffectEvent(() => plays(isOpening(root.current!)))
+  useEffect(() => keepPagePlace(root.current!), [])
   useEffect(() => watchTurns(root.current!, () => now(), tell), [])
   return (
-    <div ref={root} data-whole>
+    // Its layers stay in it: the app's bars go over its buttons.
+    <div ref={root} data-whole className="isolate w-full">
       {children}
       {refused && <Pill hidden={covered} gone={() => tell(false)} />}
     </div>
