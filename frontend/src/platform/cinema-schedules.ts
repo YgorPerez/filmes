@@ -1,3 +1,4 @@
+import { compareSeatMaps } from './seat-comparison'
 import { showtimeKey } from '@filmes/finder/cinema-schedules'
 import { requestToday } from '@filmes/engine'
 import type {
@@ -359,13 +360,18 @@ function recordedMaps(replay: string) {
   return maps
 }
 
-export async function cinemaSchedules() {
+async function listings() {
   const today = await appEngine().run(requestToday)
   if (today.exitCode !== 0) throw new ListingFailure('missing local date')
   const schedules = await Promise.all([
     readSchedule(mooca, today.output, moocaSchedule),
     readSchedule(guarulhos, today.output, guarulhosSchedule),
   ])
+  return { schedules, today: today.output }
+}
+
+export async function cinemaSchedules() {
+  const { schedules } = await listings()
   // Only offline replays can supply maps on page load.
   const replay = offline && process.env.E2E_CINEMA_MAPS
   if (!replay) return schedules
@@ -381,13 +387,19 @@ export async function cinemaSchedules() {
 
 // Always re-resolve from the public listings. A caller cannot supply a URL
 // or the expected details against which the page is verified.
-export async function freshSeatMap(id: string): Promise<SeatMap | null> {
+async function freshSeatMap(
+  id: string,
+  source: () => ReturnType<typeof listings>,
+  signal: AbortSignal,
+): Promise<SeatMap | null> {
   const replay = offline && process.env.E2E_CINEMA_REFRESH
   if (replay) return recordedMaps(replay).get(id) ?? null
   if (!cinemark || !/^(guarulhos|mooca):/.test(id) || id.length > 64)
     return null
   try {
-    const matches = (await cinemaSchedules())
+    const { schedules, today } = await source()
+    signal.throwIfAborted()
+    const matches = schedules
       .flatMap((s) => s.showtimes)
       .filter((s) => showtimeKey(s) === id)
     const [item] = matches
@@ -399,23 +411,32 @@ export async function freshSeatMap(id: string): Promise<SeatMap | null> {
         partner.exec(item.checkout)?.[1] !== item.id)
     )
       throw new ListingFailure('unconfirmed showtime')
-    const today = await appEngine().run(requestToday)
-    if (today.exitCode !== 0) throw new ListingFailure('date unavailable')
     const { title, day, time, room, features } = item
-    const map = await cinemark({
-      cinema: item.cinema.id,
-      id: item.cinema.id === 'guarulhos' ? item.id : undefined,
-      title,
-      day,
-      time,
-      room,
-      features,
-      today: today.output,
-    })
+    const map = await cinemark(
+      {
+        cinema: item.cinema.id,
+        id: item.cinema.id === 'guarulhos' ? item.id : undefined,
+        title,
+        day,
+        time,
+        room,
+        features,
+        today,
+      },
+      signal,
+    )
     if (!validSeatMap(map)) throw new ListingFailure('unverified map')
     return map
   } catch (error) {
     report(error)
     return null
   }
+}
+
+export async function freshSeatMaps(ids: string[]) {
+  let source: ReturnType<typeof listings> | undefined
+  const resolveListings = () => (source ??= listings())
+  return compareSeatMaps(ids, (id, signal) =>
+    freshSeatMap(id, resolveListings, signal),
+  )
 }

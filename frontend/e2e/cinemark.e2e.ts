@@ -1,21 +1,41 @@
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 
-test('check the selected Guarulhos session and verify changed seats before checkout', async ({
+test('compare filtered Guarulhos sessions and verify changed seats before checkout', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
+  await page.clock.install()
   await page.goto('/cinemas')
   await reactHydrated(page.getByRole('main'))
+  await expect(page.getByRole('searchbox')).toBeVisible()
   await page.getByRole('searchbox').fill('órbita')
   await page.getByLabel('Pessoas', { exact: true }).fill('2')
   await page.getByLabel('Fileira mínima').fill('2')
+  const language = page.getByText('Idioma, formato, sala e assento')
+  await language.click()
+  await page.getByLabel('Legendado').selectOption('required')
+  await language.click()
+  await page.evaluate(() => window.scrollTo(0, 0))
   await snap(page, info, 'check')
   const check = page.getByRole('button', { name: /Verificar assentos.*17:20/ })
   await expect(check).toBeVisible()
-  await check.click()
+  await page.getByRole('button', { name: /Comparar assentos/ }).click()
+  await expect(
+    page.getByText(/Não foi possível verificar os assentos/),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Comparar assentos/ }),
+  ).toBeDisabled()
+  await language.click()
+  await page.getByLabel('Legendado').selectOption('indifferent')
+  await language.click()
+  await expect(
+    page.getByRole('button', { name: /Verificar assentos.*13:10/ }),
+  ).toBeVisible()
   await expect(
     page.getByText(/G7, G6.*2ª fileira.*Verificado em/),
   ).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, 0))
   await snap(page, info, 'block')
   await page.getByRole('button', { name: /Comprar.*17:20/ }).click()
   await expect(page.getByText(/G1, G2/)).toBeVisible()
@@ -26,6 +46,9 @@ test('check the selected Guarulhos session and verify changed seats before check
     'href',
     'https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000102',
   )
+  await page.clock.fastForward(61_000)
+  await expect(check).toBeVisible()
+  await expect(page.getByText(/G1, G2/)).toHaveCount(0)
 })
 
 test('a different room retains manual checkout without inventing availability', async ({
@@ -57,6 +80,7 @@ test('match Mooca programming again on purchase and retain the original seller l
   await page.getByRole('searchbox').fill('órbita')
   await page.getByLabel('Pessoas', { exact: true }).fill('2')
   await page.getByLabel('Fileira mínima').fill('2')
+  await page.evaluate(() => window.scrollTo(0, 0))
   await snap(page, info, 'mooca-check')
   const check = page.getByRole('button', { name: /Verificar assentos.*13:10/ })
   await expect(check).toBeVisible()
@@ -64,6 +88,7 @@ test('match Mooca programming again on purchase and retain the original seller l
   await expect(
     page.getByText(/G7, G6.*2ª fileira.*Verificado em/),
   ).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, 0))
   await snap(page, info, 'mooca-block')
   await page.getByRole('button', { name: /Comprar.*13:10/ }).click()
   await expect(page.getByText(/G1, G2/)).toBeVisible()
