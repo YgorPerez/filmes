@@ -110,23 +110,28 @@ export type PanelFrame = { type: 'panel'; name: string } & (
 export type OpenPanel = Exclude<PanelFrame, { closed: true }>
 
 /** What an older TV cannot do, beside the lists it has. */
-export const OLDER_TV =
+const OLDER_TV =
   'Atualize o Finder na TV para ver aqui as mesmas opções do player.'
 
 /** The buttons of what plays: the panels to `ask` for or, on an older TV,
- * its `lists`. None while the next episode counts down. */
+ * its `lists`, with a `note` on what it is missing. None while the next episode counts down. */
 export function panelButtons(
   state: Playback,
   remote: ReturnType<typeof liveController>,
   accepts: readonly TvAccepts[] = [],
 ) {
-  if (state.countdown !== undefined) return { ask: [], lists: [] }
+  if (state.countdown !== undefined)
+    return { ask: [], lists: [], note: undefined }
   const ask = PANELS.filter(
     ({ name }) =>
       accepts.includes(name) &&
       (name !== 'episodes' || state.episodeId !== undefined),
   )
-  return { ask, lists: ask.length ? [] : playbackLists(state, remote) }
+  return {
+    ask,
+    lists: ask.length ? [] : playbackLists(state, remote),
+    note: accepts.includes('lists') ? undefined : OLDER_TV,
+  }
 }
 
 /** How long the TV has to answer with a panel, and what is said then. A late

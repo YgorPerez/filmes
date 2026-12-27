@@ -1,5 +1,9 @@
 import { joinedLanguage } from '../../catalog/origins.ts'
-import { entryFilms, entryNames } from '../../catalog/tmdb-choices.ts'
+import {
+  entitiesOf,
+  entryFilms,
+  entryNames,
+} from '../../catalog/tmdb-choices.ts'
 import { noGenomeSql } from '../../catalog/tag-films.ts'
 import { Effect } from 'effect'
 import {
@@ -197,7 +201,7 @@ export const languageModule: ConstraintModule<LanguageRequest> = {
 
 // Com fulano [with_person] (#649): "algo do Kubrick", "um com a Fernanda Torres". Only the film with one of the
 // people asked passes: a direção, roteiro, elenco (any billing, past the first 3 credits too), fotografia or
-// produtor edge in `arestas`. A person with none of those edges is `unknown_target`. It never relaxes when the list
+// produtor edge in `arestas`, or TMDB's credit in one of those roles (#4227). A person with neither is `unknown_target`. It never relaxes when the list
 // falls short; the Falta names the people.
 //
 // In a Session, like the Parecido (#68): the version stores the people, a refazer without `withPeople` keeps them
@@ -214,14 +218,19 @@ export interface WithPersonRequest {
   readonly session?: string | null
 }
 
-/** The edges that put a person in a film. */
-export const PERSON_PREDICATES: ReadonlyArray<string> = [
-  LINK_PREDICATE.director,
-  LINK_PREDICATE.writer,
-  LINK_PREDICATE.cast,
-  LINK_PREDICATE.cinematography,
-  LINK_PREDICATE.producer,
-]
+/** The roles that put a person in a film, as `creditos_tmdb` names them. */
+export const PERSON_ROLES = [
+  'director',
+  'writer',
+  'cast',
+  'cinematography',
+  'producer',
+] as const
+
+/** Their edges in `arestas`. */
+export const PERSON_PREDICATES: ReadonlyArray<string> = PERSON_ROLES.map(
+  (role) => LINK_PREDICATE[role],
+)
 
 const isPersonId = (id: string) =>
   /^Q\d+$/u.test(id) || id.startsWith('tmdb-person-')
@@ -233,8 +242,9 @@ const strings = (value: unknown): string[] =>
 export const withPersonLabel = (names: ReadonlyArray<string>): string =>
   `com ${listText(names)}`
 
-/** The films of the people asked, by an edge of `PERSON_PREDICATES` or, for
- * someone only TMDB has, by any of its credits (#3820). */
+/** The films of the people asked, by an edge of `PERSON_PREDICATES`, by TMDB's
+ * credit in `PERSON_ROLES` (#4227) or, for someone only TMDB has, by any of
+ * its credits (#3820). */
 const filmsWith = (
   db: Connection,
   people: ReadonlyArray<string>,
@@ -250,20 +260,37 @@ const filmsWith = (
       JSON.stringify(PERSON_PREDICATES),
       films,
     )
+    const byCredit = yield* db.all(
+      `SELECT DISTINCT c.filme_id FROM json_each(?1) p
+       CROSS JOIN itens_tmdb i ON i.item = p.value AND i.tipo = 'person'
+       CROSS JOIN creditos_tmdb c ON c.tipo = i.tipo AND c.tmdb_id = i.tmdb_id
+       WHERE c.papel IN (SELECT value FROM json_each(?2))`,
+      JSON.stringify([...(yield* entitiesOf(db, people)).values()]),
+      JSON.stringify(PERSON_ROLES),
+    )
     const credited = yield* entryFilms(db, people)
     return new Set([
-      ...rows.map((row) => text(row, 'filme_id')),
+      ...[...rows, ...byCredit].map((row) => text(row, 'filme_id')),
       ...[...credited.values()].flatMap((found) => [...found]),
     ])
   })
 
-/** SQL: the entity `e` has an edge of `PERSON_PREDICATES`. */
-export const TAKES_PERSON = `EXISTS (
-  SELECT 1 FROM arestas a WHERE a.entidade_id = e.id
-     AND a.predicado IN (${PERSON_PREDICATES.map((p) => `'${p}'`).join(', ')}))`
+const quoted = (values: ReadonlyArray<string>) =>
+  values.map((value) => `'${value}'`).join(', ')
 
-/** The label of a person the Catálogo has in an edge of
- * `PERSON_PREDICATES`, or that TMDB credits here; undefined otherwise. */
+/** SQL: the entity `e` has an edge of `PERSON_PREDICATES`, or TMDB credits it
+ * in one of `PERSON_ROLES`. */
+export const TAKES_PERSON = `(EXISTS (
+  SELECT 1 FROM arestas a WHERE a.entidade_id = e.id
+     AND a.predicado IN (${quoted(PERSON_PREDICATES)}))
+  OR EXISTS (
+  SELECT 1 FROM itens_tmdb i
+   CROSS JOIN creditos_tmdb c ON c.tipo = i.tipo AND c.tmdb_id = i.tmdb_id
+   WHERE i.item = e.id AND i.tipo = 'person'
+     AND c.papel IN (${quoted(PERSON_ROLES)})))`
+
+/** The label of a person `TAKES_PERSON` takes, or only TMDB has and credits
+ * here; undefined otherwise. */
 const personLabel = (db: Connection, id: string) =>
   Effect.gen(function* () {
     const entry = (yield* entryNames(db, [id])).get(id)
@@ -276,7 +303,7 @@ const personLabel = (db: Connection, id: string) =>
   })
 
 /** Each person's label, in the order asked; fails `unknown_target` on one
- * with no person edge in the Catálogo. */
+ * with none of the roles in the Catálogo. */
 const readNames = (db: Connection, people: ReadonlyArray<string>) =>
   Effect.forEach(people, (id) =>
     Effect.gen(function* () {

@@ -53,6 +53,8 @@ const manifestOf = (path: string) =>
 
 it("pins the dumps in the config folder's manifest", async () => {
   const { config, env } = setUp()
+  // Next to the repository's own pins, the recorded dumps are cut short.
+  writeFileSync(join(config, 'catalog-versions.json'), '{"dumps":{}}')
 
   const { code, events } = await updateWith(env, ['--config', config])
 

@@ -3,6 +3,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import {
   brCinemaDate,
+  brDigitalDate,
   RELEASE_TYPES,
   Tmdb,
   TMDB_ATTRIBUTION,
@@ -14,7 +15,7 @@ import { storedReleases } from './film-details.ts'
 
 // When a film opens (#3812): in Brazil, in cinemas and on digital, and in every other country by type of release. The
 // dates come, the first there is, from the answer the Lançamentos cached (so both say the same day), from the extras
-// `update` prefetched, or from TMDB's extras. A Série de TV has none. Never saved in a Session.
+// `update` prefetched, or from TMDB's extras; those near today are asked again (#4133). A Série de TV has none. Never saved in a Session.
 
 /** TMDB's types of release, by its number less one. */
 const TYPES = [
@@ -132,19 +133,18 @@ export const filmReleases = ({
     const tmdb = yield* Tmdb
     const releases = show
       ? []
-      : ((yield* tmdb.cachedReleases(film)) ??
-        stored ??
-        (yield* tmdb.extras(film))?.releases ??
-        [])
-    const digital = releases
-      .filter(({ country, type }) => country === 'BR' && type === 4)
-      .map(({ date }) => date)
-      .toSorted()
+      : yield* tmdb.currentReleases(
+          film,
+          (yield* tmdb.cachedReleases(film)) ??
+            stored ??
+            (yield* tmdb.extras(film))?.releases ??
+            [],
+        )
     return {
       film,
       brazil: {
         cinema: brCinemaDate(releases),
-        digital: digital[0] ?? null,
+        digital: brDigitalDate(releases),
       },
       elsewhere: elsewhereOf(releases),
       attributions: releases.length > 0 ? [TMDB_ATTRIBUTION] : [],

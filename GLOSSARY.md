@@ -142,8 +142,11 @@ _Evitar_: histórico, atividade
 **Escolha da Sessão** [session pick, `SessionPick`]:
 No lado público, o filme de uma Sessão de que a Pessoa foi Presente (o Filme escolhido, ou o Hoje é este confirmado), no dia da Sessão: só ela e o filme, nunca os outros Presentes (#1677).
 
+**Notícias** [film news, `filmNews`]:
+As manchetes do The Guardian sobre um filme, na página dele no site e no celular (#3850). Não são Evidência nem Fato: a Recomendação não as lê.
+
 **Resenhas** [public writeups, `publicWriteups`]:
-A aba de Amigos com as vezes públicas que têm Resenha, de qualquer Perfil público, não só de quem a Pessoa segue: primeiro as Populares da semana, pelas Curtidas e Comentários públicos dos últimos 7 dias, depois as mais novas. A resenha importada do Letterboxd não entra.
+A aba de Amigos com as vezes públicas que têm Resenha, de qualquer Perfil público, não só de quem a Pessoa segue: primeiro as Populares da semana, pelas Curtidas e Comentários públicos dos últimos 7 dias, depois as mais novas. A resenha importada do Letterboxd não entra. A página de um título mostra as dele (`titleWriteups`), também para quem não tem Conta.
 _Evitar_: críticas, reviews (review é o Tipo de Evidência de terceiros)
 
 **Amigos que viram** [friends watched, `friendsWatched`]:
@@ -246,7 +249,35 @@ Um grupo de Pessoas com nome que dura entre as Sessões, como "Casa da Iara" ou 
 _Evitar_: grupo, turma, família
 
 **Pareamento da TV** [TV pairing, `tvPairing`]:
-Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
+Quem está na Casa confirma em `/tv` o código que a TV mostra: um Dono membro, que escolhe a Casa, ou um navegador que entrou com a senha dela, para essa Casa (#4068). O QR abre a página com o código preenchido (#1810).
+
+**Página da TV** [TV page, `tvPage`, `web-tv`]:
+A página que o navegador da própria TV abre em `/tv` quando ninguém entrou nele, nem com a senha de uma Casa, e o endereço não traz um código. Mostra o QR do Pareamento da TV e, depois de conectada, espera um título e o toca no perfil de quem mandou (#4025), convertido pelo debrid se a TV não abre o arquivo (#4026). A TV conta como receptor e aparece em Aparelhos como "Navegador da TV <marca>" (#4024).
+_Evitar_: app da TV, site da TV
+
+**Receptor do Chromecast** [Cast receiver, `castTv`, `chromecast`]:
+A página em `/receptor` que o Chromecast abre quando alguém escolhe Transmitir no site: a Página da TV com o canal do Google Cast no lugar do Pareamento. Só existe com `FILMES_CAST_RECEIVER` (#4029).
+_Evitar_: app do Chromecast, TV pareada
+
+**Página de transmitir** [cast page, `CastPage`, `castPath`]:
+A página em `/transmitir` que o app do celular abre no Chrome quando alguém escolhe Transmitir no player: o mesmo título, no mesmo ponto, com um botão que o manda ao Chromecast. Depois ela vira o controle. Só existe com o Receptor do Chromecast (#4030).
+_Evitar_: página do Chromecast, receptor
+
+**Permissão de transmissão** [Cast grant, `cast_grants`]:
+O que o Receptor do Chromecast recebe em troca de um código de uso único: tocar um título, numa Casa, por um perfil. Acaba com a transmissão, com o login que a criou ou em 6 horas (#4029).
+_Evitar_: token do Chromecast, pareamento
+
+**Finder na sua TV** [TV guide, `tvGuide`]:
+O guia em `/na-tv` que pergunta qual é a TV e mostra o caminho que funciona nela (#4021). Com nenhuma TV aberta, é também uma linha de Opções no player [`guide`] (#4027).
+_Evitar_: tutorial da TV
+
+**Tipo de TV** [TV kind, `TvKind`]:
+Uma TV pelo caminho que o Finder tem nela: Fire OS, Vega OS, Android TV ou Google TV, Samsung ou LG de 2020 em diante, Chromecast sem Google TV, e outra (#4021).
+_Evitar_: modelo da TV, marca
+
+**Em teste** [`inTesting`; no motor, `proven_tv_kinds`]:
+O que Finder na sua TV diz de um Tipo de TV em que ninguém assistiu ainda a um título inteiro pelo caminho que o guia dá. Sai sozinho e para sempre com o primeiro (#4028).
+_Evitar_: beta, experimental
 
 **Controle remoto** [controller, `Controller`]:
 Um celular ou navegador que comanda a TV de uma Casa enquanto o Finder está aberto nela. Os dois conectam por Conectar celular e agem como o controle da própria TV: o PIN de um perfil continua a ser pedido nela (#3035, #3040). O que toca na TV para os Presentes é a exibição [viewing, `viewing`], e ela acaba quando o player fecha ou um deles sai da Casa. A TV que recebe os comandos é o receptor [target, `target`].
@@ -256,7 +287,7 @@ A TV mostra um QR com um código de um uso só, que vence em minutos. O celular 
 _Evitar_: parear o celular, Receber do celular
 
 **Controle lembrado** [remembered remote, `RememberedRemote`, `remotes`]:
-Um celular que leu o QR de Conectar celular e que a TV aceita de novo sem outra leitura, até alguém o remover em "Controles conectados", o celular ou a TV sair da Casa, ou quem leu o QR deixar de ser membro. Vale para uma Casa (#3035). Um navegador também: cada login dele no site é um controle lembrado [`isBrowserRemote`], que sair do site encerra (#3040).
+Um celular que leu o QR de Conectar celular e que a TV aceita de novo sem outra leitura, até alguém o remover em "Controles conectados", o celular ou a TV sair da Casa, ou quem leu o QR deixar de ser membro. Vale para uma Casa (#3035). Um navegador também: cada login dele no site é um controle lembrado [`isBrowserRemote`], que sair do site encerra (#3040); no que entrou com a senha da Casa, cada entrada é um, que sair da Casa encerra (#4068).
 _Evitar_: celular pareado, controle aprovado
 
 **Face do controle** [remote face, `RemoteFace`]:
@@ -266,6 +297,10 @@ _Evitar_: modo do controle, aba
 **Painel no controle** [remote panel, `RemotePanel`, `PanelFrame`]:
 Um painel do player da TV aberto no controle remoto: Voz, Legenda, Qualidade, Episódios, Detalhes ou Opções. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
 _Evitar_: lista do controle, menu remoto
+
+**Assistir na TV** [`watchOnTv`, `SendToTv`, `sending`]:
+O título vai da página dele, no celular ou no site, para uma TV com o Finder aberto, sem tocar aqui antes. A TV começa de onde o servidor sabe (#3037, #4023).
+_Evitar_: transmitir, espelhar
 
 **Ver na TV** [`handToTv`, `HandToTv`, `toTv`]:
 O título que toca neste aparelho continua numa TV, do ponto em que está. O filme para aqui enquanto a TV decide, e este player só fecha quando ela aceita [accepted, `accepted`] (#3768).
@@ -401,6 +436,10 @@ A chave de um Serviço de debrid que um Dono membro guardou para a Casa dele. A 
 **Chave do Finder** [platform key, `platformKey`; a autorização de uma Casa, `household_platform_key`]:
 A chave de um Serviço de debrid que um admin guarda em Operações e várias Casas usam. Só a usa a Casa que um admin autorizou, e só quando ela não tem Chave da Casa ou quando todas as dela foram recusadas, estão sem premium ou fora do ar (#3434). A autorização começa desligada, só vale numa Casa com Reprodução liberada e sai quando a reprodução é bloqueada (#3448).
 _Evitar_: pool, debrid compartilhado, chave do admin
+
+**Pedido da Chave do Finder** [key request, `platformKeyRequest`; no motor, `platform_key_requests`]:
+O que um Dono membro faz, com um toque, para uma Casa sem Chave da Casa usar a Chave do Finder. A Casa tem no máximo um em aberto, só com o dia. Um admin o aprova, o que libera a reprodução e a Chave do Finder de uma vez, ou o recusa; nos dois casos ele sai (#4022).
+_Evitar_: solicitação, convite
 
 **Abertura** [open, `platformOpens`; no motor, `platform_key_opens`]:
 Um link que a Chave do Finder deu a uma Casa para assistir ou para um Download. Uma reprodução conta uma vez, mesmo quando tenta vários arquivos. Operações mostra quantas cada Casa teve por dia, por 90 dias, sem título, arquivo, Pessoa nem hora (#3452). A Conferência do arquivo não é uma Abertura: tem uma conta à parte [`checks`], no mesmo lugar e pelo mesmo prazo (#3456).
@@ -901,8 +940,8 @@ _Evitar_: revisto, rever (são do Já vi, mas reveria)
 
 ## Avisos
 
-**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `failure`]]:
-Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou ou o Pôs você na Casa. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Editar perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `release`, `failure`]]:
+Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou, o Pôs você na Casa ou o Estreou. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa, e o Estreou, por Pessoa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Editar perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
 _Evitar_: notificação, alerta, push
 
 **Lembrete** [reminder, `reminder`, `reminded`]:
@@ -920,6 +959,10 @@ _Evitar_: alerta de chegada, disponível
 **Pôs você na Casa** [newcomer, `newcomer`, `newcomers`]:
 O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem pôs, em qual Casa, que os membros dela abrem o perfil inteiro e que um PIN o fecha. Leva ao PIN, em Editar perfil. Quem ainda não foi avisado fica em `newcomers:` no arquivo da Casa, com quem a pôs, e sai de lá no envio, que espera ela ter Conta e um navegador que o receba (#3671).
 _Evitar_: convite (é da Sessão), aceite
+
+**Estreou** [release, `release`, `release-notices`]:
+O Aviso de que um filme da Watchlist dela estreou nos cinemas do Brasil ou saiu em digital aqui: o título é o filme, e o texto começa pela novidade ("Estreia hoje nos cinemas. Está na sua lista"), até três dias depois se o envio perdeu o dia. Uma vez por Pessoa, filme e tipo, nunca mais, mesmo se a data muda; leva à página do filme. Só sai com a data que o TMDB deu no próprio dia. Filme que já tinha estreado quando entrou na lista, que ela viu ou tirou, ou que já teve o Chegou não dá Aviso. O que cada uma recebeu fica em `release-notices/<slug>.json` (#3834).
+_Evitar_: lançamento (é a lista Lançamentos), alerta de estreia
 
 **Inscrição de aviso** [push subscription, `pushSubscription`]:
 Um navegador de uma Pessoa que aceitou receber Avisos: o endereço do serviço de push dele, as chaves com que a mensagem é cifrada e os tipos de Aviso que ele aceita, com os que havia quando ela escolheu [`offered`]: um tipo criado depois ele também recebe. Uma Pessoa pode ter várias, uma por navegador; um navegador é de uma Pessoa só, e inscrevê-lo para outra o passa para ela. Fica no filmes-dados, em `push/<slug>.json`. Quem tem conta se inscreve em Meu gosto; um Presente sem conta, pelo Link da Sessão. Quando o serviço de push diz que o navegador saiu (404 ou 410), a Inscrição é apagada (mapa #457).

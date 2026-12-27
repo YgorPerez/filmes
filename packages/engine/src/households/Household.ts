@@ -218,6 +218,12 @@ export interface TvGrant {
   readonly remotes: ReadonlyMap<string, RemoteGrant>
 }
 
+/** The page of a TV's own browser (#4024), and no app, is told by its id: a
+ * version from before it writes the TVs again with the fields it knows and
+ * keeps the ids, so a rollback does not make it an app (#4020). */
+export const webTvId = (id: string) => 'web-' + id
+export const isWebTv = (id: string) => id.startsWith('web-')
+
 function remoteGrants(value: YamlValue | undefined) {
   const remotes = new Map<string, RemoteGrant>()
   for (const [id, item] of isMapping(value) ? value : []) {

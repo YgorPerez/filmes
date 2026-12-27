@@ -2,7 +2,7 @@
 
 Leia antes de entrar no Finder de verdade (o site, o app num emulador ou numa TV, o MCP) para testar.
 
-O Dono autoriza por um **link com código**. Mande o link na conversa; com a Conta dele aberta no site, ele só toca em Continuar. Nunca peça a ele que entre numa página, nem uma senha, e nunca abra o navegador dele.
+O Dono autoriza por um **link com código**. Mande o link na conversa; com a Conta dele aberta no site, ele só toca em Continuar. Nunca peça a ele que leia um QR, da tela ou numa imagem, nem que entre numa página, nem uma senha, e nunca abra o navegador dele.
 
 ## Site
 
@@ -14,7 +14,7 @@ O arquivo do login fica fora do repositório, no scratchpad da sessão, e é só
 
 ## App no emulador ou na TV
 
-No celular ou no emulador, em Entrar, toque em "Usar um código". Na TV, a tela de entrada já mostra o código. Mande ao Dono o link com o código que aparece e veja na tela quando o app entrou. No fim, saia da Conta e do aparelho no app.
+No celular ou no emulador, em Entrar, toque em "Usar um código". Na TV, a tela de entrada mostra um QR, e o código aparece em "Não consigo ler o QR"; o link é `https://finder.temestudo.cloud/tv?codigo=<código>`. Mande ao Dono o link com o código que aparece e veja na tela quando o app entrou. No fim, saia da Conta e do aparelho no app.
 
 ## MCP
 

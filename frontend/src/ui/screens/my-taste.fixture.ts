@@ -159,14 +159,14 @@ export const DATA: MyTasteData = {
 }
 
 /** Conta. */
-export const ACCOUNT: MyTasteData = {
+export const ACCOUNT = {
   ...BASE,
   ...NONE,
   profile: { handle: 'bruno', public: true, showHistory: true },
   push: null,
   connections: [],
   reports: { automatic: true, notice: null },
-}
+} satisfies MyTasteData
 
 // Someone with a life in the app (#2985): 67 Notas, four Vetos, seven things
 // she said, two others told of her and five people to compare with.

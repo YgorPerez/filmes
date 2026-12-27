@@ -576,12 +576,17 @@ describe('rsync transfer retries and ssh options (#1835)', () => {
 
     vps.send('/tmp/db.sqlite', '/opt/filmes/data/db/v1.sqlite.part')
     expect(calls[0]?.args).toContain('--compress-choice=zstd')
+    // The VPS has one vCPU and one disk, which the site needs first (#4080).
+    expect(calls[0]?.args).toContain('--bwlimit=8192')
+    expect(calls[0]?.args).toContain(
+      '--rsync-path=nice -n 19 ionice -c 3 rsync',
+    )
     expect(calls).toHaveLength(2)
     expect(waits).toEqual([2_000])
 
     expect(() =>
       vps.receive('/opt/filmes/data/db/v1.sqlite', '/tmp/local.sqlite'),
-    ).toThrow('rsync failed (exited with 255); the local database is as it was')
+    ).toThrow('rsync failed (exited with 255); the local file is as it was')
     expect(calls).toHaveLength(3)
     expect(waits).toEqual([2_000])
   })

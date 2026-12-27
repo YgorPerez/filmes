@@ -4,6 +4,7 @@
 // memory, with no server.
 import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
 import type { Episode, Profile, Season, ShelfData } from './client'
+import type { OutsideReviewView } from './outside-reviews'
 import { personalClient } from './personal'
 import { brazilLine } from './release-dates'
 import type { Film } from './screens'
@@ -12,7 +13,14 @@ import { FILMS } from './story-films'
 import { MANY_TITLES } from './story-other-titles'
 import { MANY_VIDEOS } from './story-other-videos'
 import { MANY_RELEASES } from './story-releases'
-import { REASONS, type ReasonLine, type TitlePage } from './title-page'
+import {
+  REASONS,
+  type ReasonLine,
+  type TitlePage,
+  type TitleWriteupView,
+} from './title-page'
+import type { NewsHeadline } from './news-headlines.ts'
+import type { WriteupsReader } from './title-writeups'
 
 const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
 
@@ -485,10 +493,160 @@ export const titleClient = (page: TitlePage) => ({
   foreignReleases: async () => MANY_RELEASES,
   otherTitles: async () => MANY_TITLES,
   otherVideos: async () => MANY_VIDEOS,
+  outsideReviews: async () => OUTSIDE,
+  titleNews: async () => NEWS,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),
   titleAction: async () => ({ notice: '', page }),
+})
+
+const outsideReview = (
+  id: number,
+  author: string,
+  text: string,
+  fields: Partial<OutsideReviewView> = {},
+): OutsideReviewView => ({
+  id,
+  author,
+  url: `https://trakt.tv/comments/${id}`,
+  language: 'en',
+  day: '2025-03-12',
+  rating: null,
+  spoiler: false,
+  start: null,
+  blocks: [{ kind: 'text', runs: [{ text }] }],
+  ...fields,
+})
+
+/** Invented reviews from Trakt (#3833): a long one with a spoiler in it, one
+ * that is all a spoiler, and one in Portuguese. */
+export const OUTSIDE = [
+  outsideReview(1, 'Sample Long', '', {
+    rating: 8,
+    start:
+      'The lighthouse is the only thing on screen for ten minutes, and it is enough…',
+    blocks: [
+      {
+        kind: 'text',
+        runs: [
+          { text: 'The ' },
+          { text: 'lighthouse', strong: true },
+          { text: ' is the only thing on screen for ten minutes, and it is ' },
+          { text: 'enough', em: true },
+          { text: '. The last act turns on one shot. ' },
+          { text: 'The keeper was never there.', spoiler: 1 },
+        ],
+      },
+      { kind: 'quote', runs: [{ text: '"Log it, and light it."' }] },
+      {
+        kind: 'text',
+        runs: [
+          { text: 'More on ' },
+          { text: 'the island’s page', href: 'https://example.org/island' },
+          { text: '.' },
+        ],
+      },
+    ],
+  }),
+  outsideReview(2, 'sample_twist', 'Nobody lives on that island at all.', {
+    spoiler: true,
+  }),
+  outsideReview(
+    3,
+    'sample_portuguese',
+    'Um filme lento, e cada minuto vale a pena.',
+    { language: 'pt', rating: 9 },
+  ),
+] as const
+
+/** Read from the right, though it starts with the film's name. */
+export const ARABIC = outsideReview(4, 'sample_arabic', '', {
+  language: 'ar',
+  blocks: [
+    {
+      kind: 'text',
+      runs: [
+        {
+          text: 'Sand Lighthouse فيلم بطيء عن رجل يحرس الضوء، ولا أحد يأتي ليراه.',
+        },
+      ],
+    },
+    { kind: 'quote', runs: [{ text: 'الضوء لا ينام.' }] },
+  ],
+})
+/** Notícias (#3850), invented: the Guardian's terms let nobody keep a real
+ * headline for a day. */
+const NEWS: readonly NewsHeadline[] = [
+  {
+    headline:
+      '‘Nobody told us the lamp was real’: the cast of The Sand Lighthouse on nine weeks alone on an island',
+    byline: 'Ada Vale and Ben Ode',
+    date: '2012-11-20',
+    url: 'https://www.theguardian.com/film/2012/invented-1',
+  },
+  {
+    headline: 'The Sand Lighthouse review – a slow burn',
+    byline: null,
+    date: '2012-10-05',
+    url: 'https://www.theguardian.com/film/2012/invented-2',
+  },
+]
+
+const writeup = (
+  name: string,
+  text: string,
+  fields: Partial<TitleWriteupView> = {},
+): TitleWriteupView => {
+  const handle = name.toLowerCase()
+  return {
+    id: `f-${handle}`,
+    target: `seen:${handle}.${FILM.id}`,
+    person: { handle, name },
+    watched: '2026-11-08',
+    rating: 8,
+    rewatched: false,
+    text,
+    spoiler: false,
+    counts: { hearts: 0, comments: 0, hearted: false },
+    ...fields,
+  }
+}
+
+/** The Finder's Resenhas of a title (#3832): a short one, a Spoiler, a long
+ * one, then the ones she asks for. */
+export const WRITTEN = [
+  writeup('Iara', 'A luz apaga na hora certa.', {
+    rating: 9,
+    rewatched: true,
+    counts: { hearts: 3, comments: 1, hearted: true },
+  }),
+  writeup('Caio', 'O faroleiro nunca existiu.', {
+    spoiler: true,
+    watched: null,
+    rating: null,
+  }),
+  writeup(
+    'Dora',
+    'Vi com o som alto e a sala escura, como pede. O começo demora, e é de propósito: a ilha só faz sentido depois que você também se cansa dela.\n\nA partir da tempestade o filme é outro. A câmera quase não se mexe, e o mar faz o resto. Saí querendo rever a primeira cena, que agora parece outra, e com vontade de discutir o final.',
+  ),
+  ...['Elis', 'Gil', 'Lia'].map((name) =>
+    writeup(name, `O que ${name} achou da ilha.`),
+  ),
+] as const
+
+/** Reads the rest of them; on the phone a tap goes to what it names. */
+export const writtenReader = (go?: WriteupsReader['go']): WriteupsReader => ({
+  account: {
+    ...account,
+    titleWriteups: async () => ({
+      total: WRITTEN.length,
+      canReact: true,
+      items: WRITTEN,
+      next: null,
+    }),
+  },
+  go,
 })
 
 /** Her account, on a device no account signed in on. */

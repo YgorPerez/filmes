@@ -8,6 +8,7 @@ import { PlaybackBar } from './ds/playback-bar'
 import { EpisodeMenuButton, EpisodeSheet, type MarkPlace } from './episode-menu'
 import { FilmPlayer, PhoneDownload } from './film-watch'
 import { ManyCards } from './many-cards'
+import { SendToTv } from './send-to-tv'
 import type { Preview } from './season-previews'
 
 // An episode as a card led by its picture (#2976, map #2937 D23), on the
@@ -132,6 +133,7 @@ export function EpisodeCard({
         close={sheet.close}
       >
         {mark?.(place(false))}
+        {play && <SendToTv title={play} leave={sheet.close} inSheet />}
         {play && <Download {...play} />}
         <div ref={setExtras} className="contents" />
       </EpisodeSheet>

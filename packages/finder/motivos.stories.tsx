@@ -10,6 +10,7 @@ import {
   REASONS_AGAINST,
   REASONS_FOR,
   titleClient,
+  writtenReader,
 } from './story-titles'
 import { REASONS, reasonSections, type ReasonLine } from './title-page'
 import { TitleSections } from './title-sections'
@@ -85,6 +86,7 @@ function Motivos({
         account={account}
         name={ANA.name}
         listen={listen}
+        reader={writtenReader(television ? undefined : press)}
         person={ANA.person}
         film={FILM.id}
         client={CLIENTS[shows]}

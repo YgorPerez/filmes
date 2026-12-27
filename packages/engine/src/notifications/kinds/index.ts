@@ -52,6 +52,8 @@ import { displayTitleSql } from '../../catalog/title.ts'
 import { authorFor } from '../../sessions/directory.ts'
 import type { FailureNews, FailureState } from '../../failures/join.ts'
 import { fixedInWords, LACK_WORDS } from '../../failures/words.ts'
+import { dayMonthText } from '../../evidence/wording.ts'
+import { releasesDue, type DueRelease } from './release.ts'
 
 // The Chegou [arrival] (#657, map #461): a film someone in a Casa wants arrived on one of the Casa's Serviços. Once
 // a day, for each Casa with Serviços, the films on its members' current Watchlists (less what each has seen, as Só
@@ -213,7 +215,9 @@ const arrival: NotificationKind = {
  * (`tell`), or the Session link with the Pessoa chosen (`sessionLink`); an
  * Aviso about a film leads to the film's page (`film`, the Chegou, #657), and
  * one about a Falha to its page in Operações (`failure`, #2927); one about
- * who put her in a Casa, to her PIN (`pin`, #3671).
+ * who put her in a Casa, to her PIN (`pin`, #3671); one about a Casa that
+ * asks for the Chave do Finder, to the requests in Operações (`keyRequests`,
+ * #4022).
  * The sender builds the URL. */
 export type NotificationTarget =
   | 'quickReaction'
@@ -222,6 +226,7 @@ export type NotificationTarget =
   | 'film'
   | 'failure'
   | 'pin'
+  | 'keyRequests'
 
 interface NotificationBase {
   readonly kind: string
@@ -236,7 +241,10 @@ interface NotificationBase {
 /** An Aviso about a Session, remembered in its file (`notified.ts`). */
 export interface SessionNotification extends NotificationBase {
   readonly session: string
-  readonly target: Exclude<NotificationTarget, 'film' | 'failure' | 'pin'>
+  readonly target: Exclude<
+    NotificationTarget,
+    'film' | 'failure' | 'pin' | 'keyRequests'
+  >
 }
 
 /** An Aviso about a film, which its kind remembered when it found it due:
@@ -262,8 +270,16 @@ interface NewcomerNotification extends NotificationBase {
   readonly target: 'pin'
 }
 
+/** An Aviso about a Casa that asks for the Chave do Finder, for an admin; the
+ * request itself waits in Operações. */
+interface KeyRequestNotification extends NotificationBase {
+  readonly session: null
+  readonly target: 'keyRequests'
+}
+
 export type Notification =
   | NewcomerNotification
+  | KeyRequestNotification
   | SessionNotification
   | FilmNotification
   | FailureNotification
@@ -579,6 +595,107 @@ const newcomer: NotificationKind = {
   due: () => dueNewcomers,
 }
 
+// The Estreou [release] (#3834): a film of her Watchlist opened in Brazil's cinemas, or came out on digital there.
+// `release.ts` decides who hears what; here are its words. After the others sent daily, so that a file it
+// cannot read holds back none of them.
+
+const RELEASE = 'release'
+
+/** The news itself; the title is the film alone, because a closed notification
+ * on a phone cuts it after some ten letters (#4287). */
+const RELEASE_WORDS = {
+  cinema: {
+    today: 'Estreia hoje nos cinemas',
+    since: (day: string) => `Nos cinemas desde ${day}`,
+  },
+  digital: {
+    today: 'Sai hoje em digital',
+    since: (day: string) => `Em digital desde ${day}`,
+  },
+} as const
+
+const releaseNotification = (
+  { person, film, title, type, date }: DueRelease,
+  today: string,
+): FilmNotification => {
+  const words = RELEASE_WORDS[type]
+  return {
+    kind: RELEASE,
+    session: null,
+    film,
+    person,
+    title,
+    body: `${date === today ? words.today : words.since(dayMonthText(date))}. Está na sua lista`,
+    target: 'film',
+    tag: `${RELEASE}:${type}:${film}`,
+  }
+}
+
+/** Whoever has a browser that takes the kind. One whose browsers cannot be
+ * read is passed over, and logged. */
+const takers = (kind: string) =>
+  Effect.gen(function* () {
+    const slugs = (yield* (yield* DataStore).list(PUSH_FOLDER))
+      .filter((path) => path.endsWith('.json'))
+      .map((path) => path.slice(PUSH_FOLDER.length + 1, -'.json'.length))
+    return yield* Effect.filter(slugs, (slug) =>
+      readFile(pushFile(slug)).pipe(
+        Effect.map((browsers) =>
+          browsers.some((browser) => takesKind(browser, kind)),
+        ),
+        Effect.catchIf(
+          ({ code }) => code === 'invalid_data',
+          ({ code }) =>
+            Effect.as(
+              Effect.logWarning(
+                `notifications: ${kind} skipped ${slug}, her browsers cannot be read: ${code}`,
+              ),
+              false,
+            ),
+        ),
+      ),
+    )
+  })
+
+const release: NotificationKind = {
+  name: RELEASE,
+  field: null,
+  due: (today) =>
+    Effect.gen(function* () {
+      const due = yield* releasesDue(takers(RELEASE), today)
+      return due.map((one) => releaseNotification(one, today))
+    }),
+}
+
+// The Pedido da Chave do Finder [key request] (#4022): each admin learns at once that a Casa asked. Only a new request
+// sends one (`requestPlatformKey`'s `fresh`), and one that reached no browser is not tried again: the request waits in
+// Operações.
+
+const KeyRequestNAME = 'keyRequest'
+
+const keyRequest: NotificationKind = {
+  name: KeyRequestNAME,
+  field: null,
+  due: () => Effect.succeed([]),
+}
+
+const keyRequestNotifications = (household: string) =>
+  Effect.gen(function* () {
+    const casa = yield* readHouseholdFile(household)
+    if (casa === null) return []
+    return (yield* readPeople)
+      .filter((person) => person.admin)
+      .map(({ slug }): Notification => ({
+        kind: KeyRequestNAME,
+        session: null,
+        person: slug,
+        title: `${casa.name} pede a Chave do Finder`,
+        body: 'Aprove ou recuse em Operações.',
+        target: 'keyRequests',
+        tag: `${KeyRequestNAME}:${household}`,
+      }))
+  })
+
 // Deliver Avisos in this order.
 
 export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
@@ -586,7 +703,9 @@ export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
   invite,
   arrival,
   newcomer,
+  release,
   failureKind,
+  keyRequest,
 ]
 
 /** The kind by name; an unknown one is `invalid_usage`. */
@@ -1012,7 +1131,7 @@ export interface Tally {
 const subject = (notification: Notification) =>
   notification.target === 'film'
     ? notification.film
-    : notification.target === 'failure' || notification.target === 'pin'
+    : notification.session === null
       ? notification.tag
       : notification.session
 
@@ -1301,3 +1420,10 @@ export const sendFailureNews = (news: FailureNews, send: NotificationSend) =>
     ),
     send,
   )
+
+/** Tells the admins that Casa `household` asked for the Chave do Finder
+ * (#4022). */
+export const sendPlatformKeyRequest = (
+  household: string,
+  send: NotificationSend,
+) => sendAtOnce('key request', keyRequestNotifications(household), send)

@@ -2,9 +2,10 @@
 // code of a TV whose QR it could not read.
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import { Choice, label, primaryLabel } from './access'
+import { Choice, label, link, primaryLabel } from './access'
 import { body } from './cinema'
 import { connectCode, type RemoteLinkState, type RemoteTv } from './remote-link'
+import { TV_GUIDE } from './tv-guide'
 import { Input } from './ui/input'
 
 /** What to do for a TV that is not in the list. Only a TV that does not know
@@ -25,12 +26,15 @@ export function TvPicker({
   expect,
   control,
   claim,
+  guide,
 }: Pick<RemoteLinkState, 'tvs' | 'lost' | 'notice'> & {
   /** The TVs it also controls with Finder closed (#3145), closed now. */
   outside?: readonly RemoteTv[]
   expect?: (tv: RemoteTv) => void
   control: (id: string) => void
   claim: (code: string) => void
+  /** Opens the guide to put Finder on a TV (#4021). */
+  guide: () => void
 }) {
   const [typed, setTyped] = useState('')
   const code = connectCode(typed)
@@ -83,6 +87,9 @@ export function TvPicker({
           <Text className={primaryLabel}>Conectar</Text>
         </Choice>
       )}
+      <Choice quiet onPress={guide}>
+        <Text className={link}>{TV_GUIDE.open}</Text>
+      </Choice>
     </View>
   )
 }

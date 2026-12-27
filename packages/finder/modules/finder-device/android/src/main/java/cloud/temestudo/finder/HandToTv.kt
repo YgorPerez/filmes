@@ -36,6 +36,14 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
     var open = false
         private set
 
+    /** The site said that no such TV is open: the player offers the guide of them (#4027). */
+    var none = false
+        private set
+
+    /** The site has a receiver for a Chromecast (#4030): the player offers Transmitir, whatever TVs are open. */
+    var casts = false
+        private set
+
     init {
         player = ::receive
         say("look")
@@ -48,8 +56,22 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
         going = true
         film.hold({ title, name ->
             if (going) say("start", JSONObject().put("title", title).put("name", name))
-        }) { stay("Não foi possível guardar o ponto agora. Tente de novo.", "not_saved") }
+        }) { unsaved() }
     }
+
+    /** The guide of the TVs, in the browser, which closes this player: first the site has the place, for her to go on from
+     * it. */
+    fun guide() = film.hold({ _, _ -> say("guide") }) { unsaved() }
+
+    /** Chrome opens at the title, to cast it from there: once it is open this player closes, as when a TV has the film, and
+     * without Chrome the film goes on here. */
+    fun cast() {
+        if (going) return
+        going = true
+        film.hold({ title, _ -> if (going) say("cast", JSONObject().put("title", title)) }) { unsaved() }
+    }
+
+    private fun unsaved() = stay("Não foi possível guardar o ponto agora. Tente de novo.", "not_saved")
 
     /** The film stays on this phone. */
     private fun stay(words: String?, reason: String?) {
@@ -97,6 +119,8 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
             "letGo" -> letGo?.invoke(true)
             "tvs" -> {
                 open = frame.getBoolean("open")
+                none = frame.optBoolean("none")
+                casts = frame.optBoolean("cast")
                 film.offered()
             }
             "wait" -> if (going) {
