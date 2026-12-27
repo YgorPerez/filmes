@@ -643,7 +643,6 @@ export const watchOrderTool = defineTool({
     destructiveHint: false,
     openWorldHint: false,
   },
-  session: true,
   description:
     'A ordem para assistir a um anime, pelo ID do IMDb. Em watchOrder, role distingue história principal (main), paralela (side) e resumo (recap). ' +
     'seen indica o que a Pessoa já viu e next marca o próximo da história principal. Inclua o link simkl de cada título que o trouxer. Sem ordem conhecida, a lista vem vazia.',
