@@ -106,10 +106,11 @@ type Device = {
   }
 }
 
-const repackagedMatroska = (type: string, { motor, capabilities }: Device) =>
-  /^video\/(?:x-)?matroska\b/.test(type) &&
-  capabilities?.repackage?.includes('mkv') === true &&
-  (capabilities?.proxy === true || motor === true)
+const browserTakesType = (type: string, { motor, capabilities }: Device) =>
+  /^video\/(?:mp4|webm)\b/.test(type) ||
+  (/^video\/(?:x-)?matroska\b/.test(type) &&
+    capabilities?.repackage?.includes('mkv') === true &&
+    (capabilities?.proxy === true || motor === true))
 
 /** Whether the device plays what the link turned out to be, where its name
  * did not say. */
@@ -123,11 +124,7 @@ function deviceTakes(
   if (/mpegurl/.test(type) || isHls(url))
     return capabilities?.linkHeaders === true && !browser && isHls(url)
   if (!browser && !motor) return true
-  return (
-    filename !== undefined ||
-    /^video\/(?:mp4|webm)\b/.test(type) ||
-    repackagedMatroska(type, device)
-  )
+  return filename !== undefined || browserTakesType(type, device)
 }
 
 type Asked = Device &
