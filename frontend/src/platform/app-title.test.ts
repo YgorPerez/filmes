@@ -12,6 +12,8 @@ import * as signing from './signing-key'
 import { expect, test, vi } from 'vite-plus/test'
 import {
   childBirthYearSet,
+  audioProfileSet,
+  DEFAULT_AUDIO_PROFILE,
   updateAnimeMap,
   filmPage,
   markEpisodes,
@@ -1105,4 +1107,64 @@ test('the Finder title lists the next anime for phone and TV', async () => {
     label: '1. Cais · Próximo',
     next: true,
   })
+})
+
+test('a TV group covers unseen episodes for every viewer, including details after a one-card reveal', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...RECORDED },
+  })
+  await fixture.ok(
+    audioProfileSet({
+      person: 'iara',
+      profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers: true },
+    }),
+  )
+  const show = 'tt9050701'
+  const read = async (season?: number, reveal?: string) =>
+    (
+      await api('episodios', deviceToken, {
+        person: 'bruno',
+        show,
+        attendees: ['bruno', 'iara'],
+        season,
+        reveal,
+      })
+    ).json()
+  const hidden = { episode: 'tt9050713', hidden: true, title: '' }
+  expect(await read()).toMatchObject({
+    episodes: expect.arrayContaining([expect.objectContaining(hidden)]),
+  })
+  expect(await read(2, 'tt9050713')).toMatchObject({
+    episodes: [
+      { episode: 'tt9050713', title: expect.stringMatching(/.+/) },
+      { hidden: true },
+    ],
+  })
+  expect(await read(2)).toMatchObject({ episodes: [hidden, { hidden: true }] })
+  expect(
+    (
+      await api('episodios', deviceToken, {
+        person: 'bruno',
+        show,
+        attendees: ['bruno', 'outsider'],
+      })
+    ).ok,
+  ).toBe(false)
+})
+
+test('every TV viewer needs a valid PIN for the list, details and reveal', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const unlocked = await complete('0456')
+  for (const extra of [{}, { season: 2 }, { season: 2, reveal: 'tt9050713' }]) {
+    const input = {
+      person: 'bruno',
+      attendees: ['bruno', 'iara'],
+      show: 'tt9050701',
+      ...extra,
+    }
+    expect((await api('episodios', partial, input)).ok).toBe(false)
+    expect((await api('episodios', unlocked, input)).ok).toBe(true)
+  }
 })

@@ -2390,6 +2390,16 @@ await test('the player offers no episode conversation with a child watching', ()
     child: { age: 7, maxRating: 'L' },
   }
   const people = [profile, child]
+  assert.equal(
+    viewingSelection(
+      [profile],
+      profile,
+      undefined,
+      [profile.person, child.person],
+      people,
+    ).noConversation,
+    true,
+  )
   assert.equal(viewingSelection(people, profile).noConversation, true)
   assert.equal(
     viewingSelection(people, profile, undefined, [profile.person])
@@ -2418,4 +2428,23 @@ await test('a covered download names the series and code alone', async () => {
     ),
     [{ id: 'tt9050713', season: 2, number: 1, title: 'Vila Serena · T2E1' }],
   )
+})
+
+await test('the current TV group accompanies the catalog, previews and one reveal', async () => {
+  const attendees = ['ana', 'teo']
+  const show = 'tt9050701'
+  const requests: unknown[] = []
+  const client = finderClient(async (_, body) => {
+    requests.push(body)
+    return { show, episodes: [] }
+  })
+  await client.seasons(attendees, show)
+  await client.seasons(attendees, show, 2)
+  await client.seasons(attendees, show, 2, 'tt9050713')
+  const group = { person: 'ana', attendees, show }
+  assert.deepEqual(requests, [
+    group,
+    { ...group, season: 2 },
+    { ...group, season: 2, reveal: 'tt9050713' },
+  ])
 })

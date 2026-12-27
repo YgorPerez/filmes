@@ -4,6 +4,7 @@
 // (`canSee`, the Bloqueio, the Oculto): what she may not see is the same 404 as what does not exist. Server only.
 
 import {
+  episodeCommentsPage,
   feedPage,
   feedRun,
   followListPage,
@@ -25,7 +26,6 @@ import {
   type FeedCard,
 } from './lists'
 import {
-  publicComments,
   BLOCK_ID,
   favoritesSet,
   listClone,
@@ -346,18 +346,13 @@ export const SOCIAL_READERS = {
     const page = Number(searchParams.get('pag') ?? 1)
     if (!isEpisodeTarget(target) || !Number.isSafeInteger(page) || page < 1)
       return invalid()
-    const result = await engine.run(
-      publicComments({
-        viewer: owner.person,
+    return answer(
+      await episodeCommentsPage(engine, owner, {
         target,
         page,
         reveal: searchParams.get('mostrar') === 'sim',
       }),
     )
-    if (result.exitCode !== 0) return refused(result)
-    return result.output.watched === undefined
-      ? missing()
-      : reply({ ...result.output, admin: owner.admin })
   },
   reacoes: readReactions,
 } satisfies Record<

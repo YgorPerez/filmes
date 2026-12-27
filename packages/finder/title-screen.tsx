@@ -19,6 +19,8 @@ import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
 import { DownloadAction } from './downloads'
+import { episodeCommentTarget } from './social-views'
+import { viewingSelection } from './handoff'
 import { ConversationButton } from './episode-comments'
 import { EPISODE_MENU } from './episode-marks'
 import { cardInfo, withProgress } from './home'
@@ -310,6 +312,7 @@ function Title({
                 film.id,
                 chooser.person,
                 screen.film?.lookupCode,
+                ...attendees,
                 page?.you?.actions.some((a) => a.kind === 'includeFiller'),
               ].join(':')}
               show={film.id}
@@ -332,44 +335,47 @@ function Title({
                   </>
                 )
               }
-              more={
-                !plays && viewers.some((p) => p.child)
-                  ? undefined
-                  : (item, { close, first }) => (
+              more={(present) => {
+                const { noConversation, chooser: reader } = viewingSelection(
+                  viewers,
+                  chooser,
+                  undefined,
+                  present,
+                  profiles,
+                )
+                if (!plays && noConversation) return undefined
+                return (item, { close, first }) => (
+                  <>
+                    {!noConversation && (
+                      <ConversationButton
+                        account={accountOf(reader, app.verifiedPerson)}
+                        viewer={reader}
+                        code={item.code}
+                        target={episodeCommentTarget(film.id, item)}
+                        television={device.television}
+                      />
+                    )}
+                    {plays && (
                       <>
-                        {!viewers.some((p) => p.child) && (
-                          <ConversationButton
-                            account={accountOf(
-                              chooser.person,
-                              app.verifiedPerson,
-                            )}
-                            viewer={chooser.person}
-                            code={item.code}
-                            target={`episode:${film.id}.${item.season}.${item.number}`}
-                            television={device.television}
-                          />
-                        )}
-                        {plays && (
-                          <>
-                            {onTv?.(item, close)}
-                            <EpisodesDownload
-                              app={app}
-                              film={film}
-                              viewers={viewers}
-                              episodes={[item]}
-                              first={first}
-                              leave={close}
-                            />
-                            {device.television ? (
-                              sendEpisode(film.id, item.season, item.episode)
-                            ) : (
-                              <SuppliedChoice inSheet />
-                            )}
-                          </>
+                        {onTv?.(item, close)}
+                        <EpisodesDownload
+                          app={app}
+                          film={film}
+                          viewers={viewers}
+                          episodes={[item]}
+                          first={first}
+                          leave={close}
+                        />
+                        {device.television ? (
+                          sendEpisode(film.id, item.season, item.episode)
+                        ) : (
+                          <SuppliedChoice inSheet />
                         )}
                       </>
-                    )
-              }
+                    )}
+                  </>
+                )
+              }}
               profiles={profiles}
               viewerProgress={page?.viewerProgress}
               chooser={chooser}

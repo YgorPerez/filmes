@@ -239,6 +239,7 @@ export function shelfPlay(
       screen.chooser,
       episode,
       device.television ? participants : undefined,
+      profiles,
     )
     return JSON.stringify({
       household,
