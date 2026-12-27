@@ -141,7 +141,7 @@ function seatBlock(
     }
   }
   if (best) return { status: 'available', block: best }
-  return { status: unresolved ? 'unverified' : 'unavailable' }
+  return { status: unresolved || map.incomplete ? 'unverified' : 'unavailable' }
 }
 
 function checkFeatures(
@@ -181,7 +181,7 @@ function check(
   const { missing, violations, preferred } = checkFeatures(item, choices, block)
   if (match.status === 'unavailable')
     violations.push('Sem bloco de assentos para o grupo')
-  if (!item.seatMap)
+  if (!item.seatMap || (!block && item.seatMap.incomplete))
     missing.push(seatRequirement(seats.partySize, seats.minimumRow))
   return { item, missing, preferred, violations, block }
 }

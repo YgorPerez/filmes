@@ -75,6 +75,7 @@ async function offlineCinemaListing(input: string) {
     <div id="info-1"><img alt="Órbita de Vidro">
       <div id="horarios-1"><b>Sala 2</b> - LEG -
        <a class='link-ingresso' href='https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000102' target='_blank'>17:20</a>
+       ${process.env.E2E_CINEMARK === '1' ? "<a class='link-ingresso' href='https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000103' target='_blank'>18:20</a>" : ''}
       </div>
     </div>`)
   throw new Error('Unexpected cinema listing')

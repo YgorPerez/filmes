@@ -407,3 +407,34 @@ export const ClosestTiedSeats: Story = {
     ).toHaveAttribute('href', 'https://example.org/2')
   },
 }
+
+export const CheckOneShowtime: Story = {
+  args: {
+    owner: 'cinema-verify-story',
+    schedules: [
+      {
+        ...other,
+        showtimes: other.showtimes.map((item) => ({
+          ...item,
+          canCheckSeats: true,
+        })),
+      },
+    ],
+    refresh: async () => exampleMap,
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      await page.findByRole('link', { name: /17:20.*Abrir venda oficial/ }),
+    ).toBeVisible()
+    await userEvent.click(
+      await page.findByRole('button', { name: /Verificar assentos.*17:20/ }),
+    )
+    await expect(
+      await page.findByText(/K8.*Verificado em.*11:35/),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /Comprar.*17:20/ }),
+    ).toBeVisible()
+  },
+}
