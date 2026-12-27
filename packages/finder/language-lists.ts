@@ -35,6 +35,24 @@ export const subtitleList = (profile: SubtitleLists): readonly string[] => [
   ...profile.subtitleFallbacks,
 ]
 
+/** What a play tells the server while only hers may start; undefined with "Só
+ * estes" off. */
+export const onlyAudio = (profile: AudioLists) =>
+  profile.onlyAudioLanguages ? audioList(profile) : undefined
+
+/** `profile` with `code` ahead of the others: what she picked for one viewing. */
+export const withAudioFirst = <P extends AudioLists>(
+  profile: P,
+  code: string,
+): P => ({
+  ...profile,
+  preferredAudioLanguage: code,
+  audioLanguages: [
+    code,
+    ...audioList(profile).filter((other) => !sameLanguage(other, code)),
+  ],
+})
+
 /** Her audio languages for one title, in order: `original` gives its place to
  * the languages the title was made in, none when nobody knows them. */
 export function audioOrder(

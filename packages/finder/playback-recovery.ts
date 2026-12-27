@@ -326,6 +326,8 @@ type Context = {
   tried?: number
   /** The title has other sources to choose by hand. */
   others?: boolean
+  /** "Só estes" is on for her audio (#3937). */
+  onlyHers?: boolean
 }
 
 const noun = (episode?: boolean) => (episode ? 'episódio' : 'título')
@@ -335,7 +337,7 @@ const sources = (n: number) => (n === 1 ? '1 fonte' : `${n} fontes`)
  * nothing named the cause), and what it offers. */
 export function resolverRecovery(
   error: string | undefined,
-  { episode, from = 0, tried = 0, others = false }: Context = {},
+  { episode, from = 0, tried = 0, others = false, onlyHers }: Context = {},
 ): Recovery {
   const kind = recoveryKind(error)
   const pick: RecoveryAction[] = others ? ['sources', 'retry'] : ['retry']
@@ -359,6 +361,12 @@ export function resolverRecovery(
       kind: 'file',
       message: `Tentamos ${sources(tried)} deste ${noun(episode)} e nenhuma abriu.`,
       actions: pick,
+    }
+  if (onlyHers)
+    return {
+      kind,
+      message: `Nenhuma fonte deste ${noun(episode)} abriu nos seus idiomas de áudio. Você escolheu “Só estes” em Reprodução.`,
+      actions: others ? ['sources', 'settings'] : ['settings', 'retry'],
     }
   return {
     kind,

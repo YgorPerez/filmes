@@ -37,6 +37,13 @@ import {
   type PlaybackResume,
 } from './handoff'
 import type { Profile } from './client'
+import {
+  acceptsAudio,
+  audioList,
+  audioOrder,
+  onlyAudio,
+  withAudioFirst,
+} from './language-lists'
 import type { playerEpisodes } from './player-options'
 import {
   sourceLabel,
@@ -233,6 +240,8 @@ type Selection = {
   lastShown?: TextTrack | null
   /** The source's one audio language, when the server knows it. */
   hint?: string | null
+  /** The audio of her last play of the title, until this one says its own. */
+  recalled?: string
   /** The title's original languages, when the server knows them (#2702). */
   original?: string[]
   /** She chose this file, or its language, by hand (#2705). */
@@ -246,8 +255,7 @@ type Picked = { audio?: string; subtitles?: string | null }
 const withAudio = (
   profile: PlaybackProfile,
   audio: string | undefined,
-): PlaybackProfile =>
-  audio ? { ...profile, preferredAudioLanguage: audio } : profile
+): PlaybackProfile => (audio ? withAudioFirst(profile, audio) : profile)
 
 /** Her subtitle whatever the audio, and the profile's after it. */
 function withSubtitles(
@@ -319,8 +327,19 @@ function playbackKey(props: FilmPlayerProps) {
       profile.subtitlesOnlyWhenAudioDiffers,
       profile.maxResolution,
       readMaxQuality(browserStorage()),
+      ...listsKey(profile),
     ])
   )
+}
+
+/** What the pair in the key leaves out of her lists (#3937): nothing for a
+ * profile from before, whose last plays stay known. */
+function listsKey(profile: PlaybackProfile) {
+  const list = audioList(profile)
+  const { onlyAudioLanguages = false, onlySubtitleLanguages = false } = profile
+  return list.length === 2 && !onlyAudioLanguages && !onlySubtitleLanguages
+    ? []
+    : [list, onlyAudioLanguages, onlySubtitleLanguages]
 }
 
 function previousPlay(
@@ -371,7 +390,10 @@ function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
   const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
-  if (spoken && language(spoken)) selection.audio = spoken
+  if (spoken && language(spoken)) {
+    selection.audio = spoken
+    selection.recalled = undefined
+  }
   const tracks = subtitleTracks(video.textTracks)
   if (!tracks.length) return
   // Native change events can arrive after the player sets the modes or
@@ -383,6 +405,16 @@ function rememberTracks(video: HTMLVideoElement, selection: Selection) {
     selection.lastShown = shown
   }
 }
+
+/** The audio she chose, or the one of her last play: that one only while it
+ * may still start by itself (#3937). */
+const wantedTrack = (
+  { audio, recalled, original }: Selection,
+  profile: PlaybackProfile,
+) =>
+  audio && recalled === audio && !acceptsAudio(profile, [audio], original)
+    ? undefined
+    : audio
 
 function playbackTracks(
   video: HTMLVideoElement,
@@ -415,14 +447,22 @@ function playbackTracks(
   function select() {
     if (audio) {
       const tracks = Array.from(audio)
+      const list = audioList(profile)
+      // Nobody knows the title's own language: the main track passes for it,
+      // unless only hers may start.
+      const guess =
+        list[0] === 'original' &&
+        !selection.original?.length &&
+        !profile.onlyAudioLanguages
+          ? tracks.find((track) => track.kind === 'main')
+          : undefined
+      const wanted = wantedTrack(selection, profile)
       const choice =
-        (selection.audio && preferred(tracks, selection.audio)) ||
-        (profile.preferredAudioLanguage === 'original'
-          ? (selection.original
-              ?.map((code) => preferred(tracks, code))
-              .find(Boolean) ?? tracks.find((track) => track.kind === 'main'))
-          : (preferred(tracks, profile.preferredAudioLanguage) ??
-            preferred(tracks, profile.fallbackAudioLanguage)))
+        (wanted && preferred(tracks, wanted)) ||
+        guess ||
+        audioOrder(list, selection.original)
+          .map((code) => preferred(tracks, code))
+          .find(Boolean)
       if (choice) for (const track of tracks) track.enabled = track === choice
     }
     subtitles()
@@ -1735,6 +1775,7 @@ function failureOf(
     from,
     tried: (answered ? error.tried : 0) + (mediaFailed ? 1 : 0),
     others: (source?.sources.length ?? 0) > 1,
+    onlyHers: props.profile.onlyAudioLanguages,
   })
   console.warn('Playback failed', code, status)
   // Files this browser could not open may still play in the app (#2577);
@@ -1901,6 +1942,19 @@ function automaticLanguage(
 }
 const speaks = (audio: readonly string[] | undefined, wanted: string) =>
   Boolean(audio?.some((tag) => language(tag) === language(wanted)))
+
+/** Whether `file` may start by itself (#3937). English that the server only
+ * guessed is no language on a title made in another one. */
+const mayStart = (
+  { profile }: FilmPlayerProps,
+  { audio, assumedAudio }: Pick<SourceDetail, 'audio' | 'assumedAudio'>,
+  original: readonly string[] = [],
+) =>
+  acceptsAudio(
+    profile,
+    assumedAudio && !speaks(original, 'en') ? [] : audio,
+    original,
+  )
 
 /** Whether the source's language is only the server's guess: English alone,
  * marked ambiguous, for a release that names none. It promises nothing. */
@@ -2697,6 +2751,11 @@ function useSource(
   function dropBeside() {
     if (beside.current) leaveBeside(beside.current)
   }
+  /** Whether `file` may play here by itself: any may once she asked for
+   * another language than hers. */
+  const accepts = (file: SourceDetail) =>
+    Boolean(avoided.current || exact.current?.foreign) ||
+    mayStart(props, file, listed.current.originalAudio)
   /** Those of `files` that may be prepared beside `first`: in the same language, and
    * not tried yet. */
   function besideFiles(
@@ -2718,7 +2777,8 @@ function useSource(
           ![failedFiles, preparing, blocked, passedOver].some((files) =>
             files.current.has(d.fileId!),
           ) &&
-          keepsLanguage(d, first, wanted)
+          keepsLanguage(d, first, wanted) &&
+          accepts(d)
         )
       })
     // Nobody reads one prepared here: what names no language waits for hers.
@@ -3520,6 +3580,7 @@ function useSource(
     if (
       kept?.fileId &&
       !blocked.current.has(kept.fileId) &&
+      mayStart(props, detailOf(kept) ?? kept, kept.originalAudio) &&
       answersQuality(kept)
     )
       return replay(kept, version, recovery)
@@ -3625,6 +3686,7 @@ function useSource(
       failedOne?: (d: SourceDetail, error: unknown) => void,
       least = 2,
     ) {
+      if (automatic) files = files.filter(accepts)
       if (files.length < least || !source || source.local || source.supplied)
         return
       const wanted = requestedAudio ?? props.profile.preferredAudioLanguage
@@ -3917,6 +3979,18 @@ function useSource(
           ? { known: files, unstated: false }
           : { known: files.slice(0, at), unstated: true }
       }
+      /** The files in none of her first language: with "Só estes", those of
+       * each other one of hers in turn. */
+      async function prepareOthers() {
+        const hers = onlyAudio(props.profile)
+        if (!hers || avoided.current)
+          return prepareAlternatives(automaticFiles())
+        for (const code of audioOrder(hers, listed.current.originalAudio)) {
+          const files = automaticFiles().filter((d) => speaks(d.audio, code))
+          const prepared = await prepareAlternatives(files, undefined, 1)
+          if (prepared) return prepared
+        }
+      }
       if (mediaFailed && automatic && exact.current) {
         // The whole of a quality fails before another one plays (#3652).
         const wanted = preferredLanguage()
@@ -3942,7 +4016,7 @@ function useSource(
         )
         const prepared =
           (await prepareAlternatives(known, undefined, 1)) ||
-          (!unstated && (await prepareAlternatives(automaticFiles())))
+          (!unstated && (await prepareOthers()))
         if (prepared) return prepared
       }
       const skip =
@@ -4815,10 +4889,17 @@ function checkOf(
   const audio = props.profile.preferredAudioLanguage
   const storage = browserStorage()
   const maxResolution = capOf(props.profile.maxResolution)
+  const acceptedAudio = requestedAudio ? undefined : onlyAudio(props.profile)
   const everyLink = readsEveryLink(storage, props.household)
   return {
     title: JSON.stringify(playScope(props)),
-    about: JSON.stringify([audio, requestedAudio, maxResolution, everyLink]),
+    about: JSON.stringify([
+      audio,
+      requestedAudio,
+      maxResolution,
+      everyLink,
+      acceptedAudio,
+    ]),
     async ask(signal) {
       if (
         everyLink ||
@@ -4830,6 +4911,7 @@ function checkOf(
       const body = {
         audio,
         requestedAudio,
+        acceptedAudio,
         maxResolution,
         context: browserContext(),
         browser: true,
@@ -5029,6 +5111,11 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         capabilities: { ...capabilities, ...ofLinks },
         expectedFile,
         requestedAudio,
+        // "Só estes": the server starts no other language by itself (#3937).
+        acceptedAudio:
+          manual || requestedAudio || exact?.foreign
+            ? undefined
+            : onlyAudio(props.profile),
         avoidAudio,
         // Said, or the server takes a phone for an old app that picked (#3359).
         pickedQuality: false,
@@ -5959,7 +6046,7 @@ export function usePlayer(
       if (!successful.current)
         selection.current =
           fileId && fileId === initialTracks.fileId
-            ? { ...initialTracks }
+            ? { ...initialTracks, recalled: initialTracks.audio }
             : // A resume that moved keeps her subtitle; its audio is already
               // the one she asks for (#3317).
               selfSufficient
@@ -6050,9 +6137,13 @@ export function usePlayer(
    * (#2764): the one on the screen, or `file`, prepared beside it. */
   const fileStart = useCallback(
     (file = fileId) => {
-      const audio = selection.current.audio ?? profile.preferredAudioLanguage
-      const languages =
-        audio === 'original' ? (original?.split(',') ?? []) : [audio]
+      const wanted = wantedTrack(selection.current, profile)
+      const languages = audioOrder(
+        wanted === undefined
+          ? (onlyAudio(profile) ?? [profile.preferredAudioLanguage])
+          : [wanted],
+        original?.split(','),
+      )
       return {
         time: position.current,
         languages,

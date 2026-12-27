@@ -1439,10 +1439,8 @@ const toldSubtitle = (group: SubtitleGroup, tell: PanelProps['tell']) =>
   })
 
 /** Her audio languages, the first wanted first, for a source's card. */
-const audioLanguages = (profile: FilmPlayerProps['profile']) => [
-  profile.preferredAudioLanguage,
-  profile.fallbackAudioLanguage,
-]
+const audioLanguages = (profile: FilmPlayerProps['profile']) =>
+  audioList(profile)
 
 /** What `detailsPanel` tells of what plays: the source, the audio track by its
  * technical name (#3185) and the subtitle as Legenda names it. Of her own file

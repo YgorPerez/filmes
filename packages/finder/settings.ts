@@ -49,6 +49,12 @@ export type PlaybackPreferences = {
   theme?: ThemePreference
   preferredAudioLanguage: string
   fallbackAudioLanguage: string
+  /** Her audio in order, `original` or a language (#3937); a profile kept by
+   * an app or a page from before has only the pair above. */
+  audioLanguages?: readonly string[]
+  /** "Só estes" of each list: no other language starts by itself. */
+  onlyAudioLanguages?: boolean
+  onlySubtitleLanguages?: boolean
   subtitleLanguage: string
   subtitleFallbacks: readonly string[]
   autoplay: boolean
