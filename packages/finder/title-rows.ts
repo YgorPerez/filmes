@@ -192,7 +192,7 @@ export function seasonPlace(
     interrupted,
     viewer,
   }: {
-    /** Of the Episódio she looked for, or the one a part starts at. */
+    /** Of the Episódio she looked for. */
     lookupCode?: string
     interrupted?: string
     viewer?: Viewer

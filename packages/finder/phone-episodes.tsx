@@ -72,9 +72,11 @@ function useRangeRead({ chosen, ranges, first, reading }: SelectorProps) {
  * they open is a sheet on the phone. On the TV it is a line under them. */
 export function SeasonSelector({
   download,
+  parts,
   ...selector
 }: SelectorProps & {
   /** Beside them, where they stand on the page. */
+  parts?: ReactNode
   download?: ReactNode
 }) {
   const {
@@ -139,7 +141,7 @@ export function SeasonSelector({
   return (
     <>
       <View className="flex-row flex-wrap items-center gap-2">
-        {(!alone || range) && (
+        {(!alone || range || parts) && (
           <View
             className="grow flex-row flex-wrap gap-2"
             onLayout={({ nativeEvent }) =>
@@ -154,6 +156,7 @@ export function SeasonSelector({
                 press={turn('season')}
               />
             )}
+            {parts}
             {range && (
               <SelectorButton
                 label={rangeLabel(range)}
@@ -390,7 +393,7 @@ export function PhoneEpisode({
   const name = (
     <View className="min-w-0 shrink grow basis-0 gap-1">
       <Text className={label}>{episodeLabel(item)}</Text>
-      <Facts {...{ item, position, next, watched }} />
+      <Facts {...{ item, position, next, watched }} absolute={row.absolute} />
       {beside && synopsis}
     </View>
   )
@@ -457,11 +460,13 @@ export function PhoneEpisode({
 
 /** "A seguir · 45min · Já visto", under the name. */
 function Facts({
+  absolute,
   item,
   position,
   next,
   watched,
 }: {
+  absolute: string | null
   item: Episode
   position?: number
   next: boolean
@@ -469,6 +474,7 @@ function Facts({
 }) {
   const status = episodeStatus(position, next)
   const facts = [
+    absolute,
     item.runtime && runtimeText(item.runtime),
     watched && watchedLabel,
   ]
