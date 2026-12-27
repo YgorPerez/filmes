@@ -16,7 +16,7 @@ import {
 } from '#/content/sessions'
 import { surpriseParam } from '#/content/session-request'
 import { readCinemaMatches } from '#/content/cinema-matches'
-import { CinemaMatches } from '#/ui/billboard'
+import { CinemaMatches } from '#/ui/cinema-matches'
 import { CardWanted } from '#/ui/household-settings'
 import { NotFound } from '#/ui/not-found'
 import { SessionAttendees } from '#/ui/session-link'
@@ -155,25 +155,29 @@ function useSurprise(
   return drawn.isError ? null : { after: [], draw: null, drawing: true }
 }
 
-function SessionRoute() {
-  const search = Route.useSearch()
-  const { page: loaded, editing, people, wanted } = Route.useLoaderData()
-  const { sessao } = Route.useParams()
-  const page = withSince(useNoted(loaded, search.nota), search.desde)
+function useCinemaMatches(page: SessionPageData, editing: boolean | undefined) {
   const owner = Route.useRouteContext().owner
+  const shelf = page && page !== 'unknown' ? page.billboard : null
   const listings = useQuery({
     queryKey: ['cinema-matches'],
     queryFn: () => readCinemaMatches(),
     enabled:
       !owner.borrowed &&
       !editing &&
-      page !== null &&
-      page !== 'unknown' &&
-      Boolean(page.billboard?.films.length) &&
-      page.billboard?.kind !== 'show',
+      Boolean(shelf?.films.length) &&
+      shelf?.kind !== 'show',
     staleTime: 60_000,
     retry: false,
   })
+  return listings.isEnabled ? (listings.data ?? {}) : {}
+}
+
+function SessionRoute() {
+  const search = Route.useSearch()
+  const { page: loaded, editing, people, wanted } = Route.useLoaderData()
+  const { sessao } = Route.useParams()
+  const page = withSince(useNoted(loaded, search.nota), search.desde)
+  const matches = useCinemaMatches(page, editing)
   const surprise = useSurprise(
     sessao,
     search.surpresa,
@@ -198,7 +202,7 @@ function SessionRoute() {
       {page && page !== 'unknown' && (
         <PhoneSwipeOver session={sessao} page={page} />
       )}
-      <CinemaMatches value={listings.isEnabled ? (listings.data ?? {}) : {}}>
+      <CinemaMatches value={matches}>
         <SessionScreen
           page={page}
           notice={search.feito}

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { CinemaMatches } from '../billboard'
+import { CinemaMatches } from '../cinema-matches'
 import { LONG_MODEL, MODEL } from '../billboard.fixture'
 import { SessionScreen } from '../sessions'
 import { saveVoting } from '../vote-sides'

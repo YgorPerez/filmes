@@ -1,3 +1,4 @@
+import { CinemaMatches } from './cinema-matches'
 import { Textarea } from './shadcn/textarea'
 import { Modal } from './ds/modal'
 import { SessionButton } from './session-button'
@@ -297,8 +298,6 @@ function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
 
 const GroupSession = createContext<BillboardModel | undefined>(undefined)
 const PlaybackFractions = createContext<Record<string, number>>({})
-export const CinemaMatches = createContext<Record<string, string>>({})
-
 const BillboardKind = createContext<TitleKind>('film')
 
 /** The kind of the Cartaz around: films unless it is a show Sessão. */

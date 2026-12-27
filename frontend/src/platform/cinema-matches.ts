@@ -1,4 +1,5 @@
 import { searchCatalog, searchKey } from '@filmes/engine'
+import type { Showtime } from '#/content/cinemas'
 import { cinemaSchedules } from './cinema-schedules'
 import { appEngine } from './engine'
 
@@ -9,26 +10,28 @@ export async function cinemaMatches() {
   const current = schedules
     .flatMap((schedule) => schedule.showtimes)
     .filter((item) => item.preSale === false)
-  const matches: Record<string, string> = {}
-  for (const [title, times] of Map.groupBy(current, (item) => item.title)) {
-    const result = await appEngine().run(
-      searchCatalog({ query: title, kinds: ['film'], limit: 2 }),
-    )
-    if (result.exitCode !== 0) {
-      console.warn('Cinema catalog search unavailable', result.exitCode)
-      continue
-    }
-    const [film, other] = result.output.films
-    if (!film?.exact || film.otherCountry || other?.exact) continue
-    const original = searchKey(film.originalTitle ?? film.title)
-    if (
-      times.some(
-        (item) =>
-          item.originalTitle && searchKey(item.originalTitle) !== original,
-      )
-    )
-      continue
-    matches[film.id] = title
+  const titles = Map.groupBy(current, (item) => item.title)
+  const matches = await Promise.all(Array.from(titles, catalogMatch))
+  return Object.fromEntries(matches.filter((match) => match !== null))
+}
+
+async function catalogMatch([title, times]: [string, Showtime[]]) {
+  const result = await appEngine().run(
+    searchCatalog({ query: title, kinds: ['film'], limit: 2 }),
+  )
+  if (result.exitCode !== 0) {
+    console.warn('Cinema catalog search unavailable', result.exitCode)
+    return null
   }
-  return matches
+  const [film, other] = result.output.films
+  if (!film?.exact || film.otherCountry || other?.exact) return null
+  const original = searchKey(film.originalTitle ?? film.title)
+  if (
+    times.some(
+      (item) =>
+        item.originalTitle && searchKey(item.originalTitle) !== original,
+    )
+  )
+    return null
+  return [film.id, title] as const
 }
