@@ -5560,19 +5560,19 @@ const castPlay =
       request,
     )
 
+/** Whether a page of this site posted it, and no device. */
+const postedHere = (request: Request, origin: string | undefined) =>
+  origin !== undefined &&
+  request.headers.get('origin') === origin &&
+  request.method === 'POST' &&
+  !request.headers.has('authorization')
+
 /** What a TV remembers of the browser that asks, once it may control one of
  * that Casa. */
 async function browserControl(request: Request) {
   const { owner, origin } = await actingIdentity(request)
   const id = owner && authFromEnvironment().browserRemote(request)
-  if (
-    !origin ||
-    request.headers.get('origin') !== origin ||
-    !id ||
-    request.method !== 'POST' ||
-    request.headers.has('authorization')
-  )
-    return response({}, 403)
+  if (!id || !postedHere(request, origin)) return response({}, 403)
   const body: unknown = await request.json().catch(() => null)
   if (
     !object(body) ||
