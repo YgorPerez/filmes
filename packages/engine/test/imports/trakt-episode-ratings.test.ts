@@ -912,6 +912,52 @@ test.each([null, 9])(
   },
 )
 
+test.each([true, false])(
+  'first combined sync orders the Finder rating against individual reads (already watched: %s)',
+  async (already) => {
+    const { engine, trakt, current, sync, history } = useEpisodeReads('one')
+    try {
+      if (already) trakt.does(person, { change: 'watched', title, at })
+      trakt.does(person, { change: 'rated', title, rating: 7, at })
+      expect(await current()).toMatchObject({ rating: 7 })
+      const input = { person, show, episodes: [episode] }
+      await ok(engine.run(markEpisodes({ ...input, rating: 5 })))
+      await ok(engine.run(reloadData))
+      if (!already) {
+        trakt.does(person, {
+          change: 'rated',
+          title,
+          rating: 9,
+          at: '2026-11-22T15:00:00Z',
+        })
+        await current()
+      }
+      const rating = already ? 5 : 9
+      await sync()
+      const sent = trakt.written.length
+      await ok(engine.run(reloadData))
+      await sync()
+      expect(
+        (await history()).find((row) => row.episode === episode),
+      ).toMatchObject({ rating })
+      expect(trakt.list(person)).toContainEqual(
+        expect.objectContaining({ change: 'rated', title, rating }),
+      )
+      expect(
+        trakt.written
+          .flatMap((batch) => batch.changes)
+          .filter((change) => change.change === 'rated')
+          .map((change) => change.rating),
+      ).toEqual(already ? [5] : [])
+      expect(trakt.written).toHaveLength(sent)
+      await ok(engine.run(unmarkEpisodes(input)))
+      expect(await current()).toMatchObject({ rating, date: null })
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
 test('a recreated Trakt score remains underneath a Finder mark across reload', async ({
   onTestFinished,
 }) => {

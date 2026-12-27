@@ -42,6 +42,8 @@ export interface WatchedEpisode {
   readonly ratingOnly?: boolean
   /** A connected service may supply the rating independently of the watch. */
   readonly ratingService?: ServiceId | 'finder' | undefined
+  /** Account score known at edit time. Unlike undo, later reads cannot replace it. */
+  readonly replacedRating?: { service: ServiceId; rating: number } | undefined
   /** If this mark assigned a rating, the value to put back on undo. */
   readonly beforeWatch?: number | null
   readonly beforeRatingService?: ServiceId | 'finder' | undefined
@@ -61,6 +63,7 @@ const LINE = new RegExp(
     ' · (?<episodeLabel>.+?) \\((?<episode>tt[0-9]+)\\)' +
     '(?<undated> · sem data)?(?<ratingOnly> · só nota)?(?: · nota (?<rating>[0-9]+(?:,[0-9]+)?))?' +
     '(?: · antes (?<beforeWatch>sem nota|[0-9]+(?:,[0-9]+)?)(?: de (?<beforeRatingService>[a-z]+))?)?' +
+    '(?: · substituiu (?<replacedRating>[0-9]+(?:,[0-9]+)?) de (?<replacedService>[a-z]+))?' +
     '(?: · nota de (?<ratingService>[a-z]+))?$',
   'u',
 )
@@ -86,6 +89,13 @@ const episodeLine = (e: WatchedEpisode): string => {
           ? 'sem nota'
           : String(e.beforeWatch).replace('.', ',')) +
         (e.beforeRatingService ? ' de ' + e.beforeRatingService : ''),
+    )
+  if (e.replacedRating)
+    fields.push(
+      'substituiu ' +
+        String(e.replacedRating.rating).replace('.', ',') +
+        ' de ' +
+        e.replacedRating.service,
     )
   if (e.rating !== null && e.ratingService)
     fields.push('nota de ' + e.ratingService)
@@ -120,6 +130,14 @@ const parseLine = (
           ? null
           : Number(g.beforeWatch.replace(',', '.')),
     }),
+    ...(g.replacedRating &&
+      g.replacedService &&
+      isServiceId(g.replacedService) && {
+        replacedRating: {
+          service: g.replacedService,
+          rating: Number(g.replacedRating.replace(',', '.')),
+        },
+      }),
     ...(g.ratingService &&
       (g.ratingService === 'finder' || isServiceId(g.ratingService)) && {
         ratingService: g.ratingService,
@@ -133,6 +151,13 @@ const parseLine = (
   })
 }
 
+export const replacedRating = (previous: WatchedEpisode | undefined) =>
+  previous?.ratingService &&
+  previous.ratingService !== 'finder' &&
+  previous.rating !== null
+    ? { service: previous.ratingService, rating: previous.rating }
+    : previous?.replacedRating
+
 export const ratingOnMark = (
   previous: WatchedEpisode | undefined,
   rating: number | null,
@@ -144,6 +169,7 @@ export const ratingOnMark = (
       }
     : {
         rating,
+        replacedRating: replacedRating(previous),
         beforeWatch: previous?.rating ?? null,
         beforeRatingService: previous?.ratingService,
       }
@@ -159,6 +185,8 @@ export const undoWatch = (line: WatchedEpisode): WatchedEpisode[] => {
     : [
         {
           ...rest,
+          replacedRating:
+            line.beforeWatch === undefined ? line.replacedRating : undefined,
           rating: beforeWatch,
           ratingService,
           undated: true,

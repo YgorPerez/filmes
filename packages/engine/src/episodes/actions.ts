@@ -12,6 +12,7 @@ import {
   readHistory,
   undoWatch,
   ratingOnMark,
+  replacedRating,
   receiptsFor,
   saveHistory,
 } from './facts.ts'
@@ -620,6 +621,7 @@ function addMarks(
       if (!changesRating(before, rating)) continue
       line = {
         ...before,
+        replacedRating: replacedRating(before),
         rating,
         ratingService:
           before.ratingService ||

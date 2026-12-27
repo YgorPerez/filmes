@@ -131,15 +131,7 @@ const local = Effect.fnUntraced(function* (
       line.source.startsWith(name + ' de '),
     )
     const id = shownEpisode(line.episode)
-    if (
-      line.beforeRatingService &&
-      line.beforeRatingService !== 'finder' &&
-      line.beforeWatch != null
-    )
-      overrides?.set('rated ' + id, {
-        service: line.beforeRatingService,
-        rating: line.beforeWatch,
-      })
+    if (line.replacedRating) overrides?.set('rated ' + id, line.replacedRating)
     const at = line.undated ? null : line.date
     if (!line.ratingOnly && (!ownOnly || !remoteWatch))
       add({ id, kind: 'episode', field: 'watched', value: 'watched', at })
