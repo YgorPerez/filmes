@@ -16,7 +16,7 @@ import { Artwork, body } from './cinema'
 import { cn } from './cn'
 import { ask } from './question'
 import { BackLink, PageTitle, ReadingRow, SectionTitle } from './page-parts'
-import { listSaveBody } from './personal'
+import { listReaction, listSaveBody } from './personal'
 import { LISTS_OPEN, PROFILE_WORDS } from './profile-words'
 import {
   Busy,
@@ -260,10 +260,11 @@ function CopyChoice({ view, nav }: { view: ListView; nav: SocialNav }) {
 
 /** One Lista opened, on the phone and the TV: its owner finds the way to
  * edit it, anyone else the films. What a client offers over it (the editor,
- * the copy, the heart) comes in `actions`. */
+ * the copy) comes in `actions`, separately from reactions. */
 export function ListPage({
   me,
   read,
+  reactions,
   actions,
   back,
   from,
@@ -271,6 +272,7 @@ export function ListPage({
   /** Who edits her own Lista here; without it the page only reads. */
   me?: string
   read: () => Promise<ListView>
+  reactions?: SocialNav
   actions?: (view: ListView, owner: boolean, reload: () => void) => ReactNode
   back: () => void
   /** The page Voltar goes to. */
@@ -278,6 +280,7 @@ export function ListPage({
 }) {
   const { value, reload, again } = useRead(read)
   const view = typeof value === 'object' ? value : undefined
+  const reaction = view && reactions && listReaction(view.list, reactions.me)
   const owner = view?.viewer === 'owner' && view.list.owner === me
   if (value === 'failed') return <NotOpened again={again} />
   return (
@@ -297,6 +300,7 @@ export function ListPage({
             <Text className={body}>{view.list.description}</Text>
           )}
           {actions?.(view, owner, reload)}
+          {reactions && reaction && <ReactLine nav={reactions} {...reaction} />}
           {!owner && <ListFilms view={view} />}
         </>
       )}
@@ -376,23 +380,14 @@ export function ListScreen({
       read={read}
       back={back}
       from={from}
-      actions={(view, owner, reload) => (
-        <>
-          {owner ? (
-            <OwnerList view={view} nav={nav} back={back} reload={reload} />
-          ) : (
-            <CopyChoice view={view} nav={nav} />
-          )}
-          {view.list.visibility === 'public' && (
-            <ReactLine
-              nav={nav}
-              target={`list:${view.list.id}`}
-              title={view.list.title}
-              own={owner}
-            />
-          )}
-        </>
-      )}
+      reactions={nav}
+      actions={(view, owner, reload) =>
+        owner ? (
+          <OwnerList view={view} nav={nav} back={back} reload={reload} />
+        ) : (
+          <CopyChoice view={view} nav={nav} />
+        )
+      }
     />
   )
 }

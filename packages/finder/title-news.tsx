@@ -11,7 +11,7 @@ import { Image } from './image'
 import { ListRow } from './page-parts'
 import { Skeleton } from './ui/skeleton'
 import { PhoneLink } from './phone-link'
-import { TITLE_NEWS, type NewsHeadline } from './news-headlines.ts'
+import { TITLE_NEWS, tvHeadlines, type NewsHeadline } from './news-headlines.ts'
 import type { Unfolded } from './use-unfolded'
 
 const quiet = 'text-body-m text-fg-2'
@@ -51,14 +51,14 @@ function Headlines({ client, person, film, television }: Asked) {
   useEffect(() => {
     let active = true
     client.titleNews(person, film).then(
-      (read) => active && setNews(read),
+      (read) => active && setNews(television ? tvHeadlines(read) : read),
       // The request reports why; closing and opening asks again.
       () => active && setNews('failed'),
     )
     return () => {
       active = false
     }
-  }, [client, person, film])
+  }, [client, person, film, television])
   if (!news)
     return (
       <View

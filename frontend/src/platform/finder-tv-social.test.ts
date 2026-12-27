@@ -2,6 +2,8 @@ import { finderClient } from '@filmes/finder/client'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   type Engine,
+  addHouseholdMember,
+  setProfilePin,
   markEpisodes,
   personRate,
   personStats,
@@ -30,6 +32,7 @@ import type {
   HistoryView,
   ListView,
   ProfileView,
+  ReactionsView,
 } from '@filmes/finder/social-views'
 
 /** The Casa's TV with Bruno's Conta: a public Lista and a private one. */
@@ -721,7 +724,7 @@ test('TV: behind her PIN are her private entries too, and a profile without a Co
 })
 
 async function pairedFriends(fixture: Fixture) {
-  const { engine, api, deviceToken, as, hidden } =
+  const { engine, api, deviceToken, as, hidden, shown } =
     await pairedWithLists(fixture)
   const seen = await engine.run(
     personSeen({
@@ -738,16 +741,6 @@ async function pairedFriends(fixture: Fixture) {
   const friends = (person: string, path: string, query = {}) =>
     api('amigos', deviceToken, { person, op: 'ler', path, query })
   expect((await friends('iara', 'feed')).status).toBe(403)
-  expect(
-    (
-      await api('amigos', deviceToken, {
-        person: 'iara',
-        op: 'agir',
-        path: 'curtir',
-        body: { target: 'diary:1', on: true },
-      })
-    ).status,
-  ).toBe(403)
   const signed = await engine.run(
     signedUp({ sub: 'iara', email: 'iara@example.org', name: 'Iara' }),
   )
@@ -755,8 +748,55 @@ async function pairedFriends(fixture: Fixture) {
     kind: 'account',
     login: { person: 'iara' },
   })
-  return { api, deviceToken, engine, hidden, friends, as }
+  return { api, deviceToken, engine, hidden, shown, friends, as }
 }
+
+test('TV reactions require an unlocked Casa account and only the author or item owner can remove a comment', async () => {
+  const { api, deviceToken, engine, shown, friends, as } =
+    await pairedFriends(useFixture())
+  const target = `list:${shown}`
+  const act = (person: string, path: string, body: object) =>
+    api('amigos', deviceToken, { person, op: 'agir', path, body })
+  const read = async () =>
+    (
+      await friends('iara', 'reacoes', { alvo: target })
+    ).json() as Promise<ReactionsView>
+  expect(
+    (await act('iara', 'comentar', { target, text: 'Boa lista!' })).status,
+  ).toBe(200)
+  const before = await read()
+  expect(before).toMatchObject({ hearts: 0, comments: [{ author: 'iara' }] })
+  const id = before.comments[0]!.id
+  const refused = async (person: string) => {
+    expect((await act(person, 'curtir', { target, on: true })).status).toBe(403)
+    expect(
+      (await act(person, 'comentar', { target, text: 'Outra' })).status,
+    ).toBe(403)
+    expect((await act(person, 'comentario-apagar', { id })).status).toBe(403)
+    expect(await read()).toEqual(before)
+  }
+  await refused('teo')
+  await engine.run(
+    signedUp({ sub: 'vera', email: 'vera@example.org', name: 'Vera' }),
+  )
+  await refused('vera')
+  expect(
+    (
+      await engine.run(
+        addHouseholdMember({ household: tvCasa, person: 'vera' }),
+        as,
+      )
+    ).exitCode,
+  ).toBe(0)
+  expect((await friends('vera', 'reacoes', { alvo: target })).status).toBe(200)
+  expect((await act('vera', 'comentario-apagar', { id })).status).toBe(404)
+  expect(await read()).toEqual(before)
+  expect(
+    (await engine.run(setProfilePin('vera', '0456'), { owner: 'vera' }))
+      .exitCode,
+  ).toBe(0)
+  await refused('vera')
+})
 
 test('the selected TV profile reacts directly and removes its own comment on another watch', async () => {
   const { api, deviceToken, friends } = await pairedFriends(useFixture())

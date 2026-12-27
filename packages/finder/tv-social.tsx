@@ -266,7 +266,9 @@ function PairedRoute({
     case 'people':
       return <FindPeopleScreen {...page} />
     case 'list':
-      return <ListPage read={readList} back={back} from={from} />
+      return (
+        <ListPage read={readList} back={back} from={from} reactions={nav} />
+      )
     default:
       return null
   }
@@ -320,7 +322,7 @@ export function PairedFriends({
         key={stack.length}
         route={route}
         nav={nav}
-        from={top ? backName(stack, 'Amigos') : 'Título'}
+        from={backName(stack, 'Amigos', initial)}
         back={top ? pop : back}
       />
     )
