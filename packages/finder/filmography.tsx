@@ -10,6 +10,7 @@ import { useRead } from './social-parts'
 import type { TitleCard } from './title-card'
 import {
   filmographyPage,
+  nameStatement,
   restorePoster,
   type CreditVisit,
   type Filmography,
@@ -26,7 +27,11 @@ export const Credits = createContext<{
 type Props = {
   visit: CreditVisit
   television: boolean
-  read: (credit: string, offset: number) => Promise<Filmography>
+  read: (
+    credit: string,
+    offset: number,
+    roleFilter?: string,
+  ) => Promise<Filmography>
   close: () => void
   turn: (next: CreditVisit) => void
   open: (card: TitleCard, visit: CreditVisit) => void
@@ -46,7 +51,10 @@ export function FilmographySheet(props: Props) {
         className={props.television ? 'max-w-4xl bg-raised' : 'bg-raised'}
       >
         <PageFrameContext value={null}>
-          <Page key={props.visit.offset} {...props} />
+          <Page
+            key={JSON.stringify([props.visit.offset, props.visit.roleFilter])}
+            {...props}
+          />
         </PageFrameContext>
       </DialogContent>
     </Dialog>
@@ -56,8 +64,12 @@ export function FilmographySheet(props: Props) {
 function Page({ visit, television, read, turn, close, open }: Props) {
   const { id } = visit
   const load = useCallback(
-    () => filmographyPage((start) => read(id, start), visit.offset),
-    [read, id, visit.offset],
+    () =>
+      filmographyPage(
+        (start) => read(id, start, visit.roleFilter),
+        visit.offset,
+      ),
+    [read, id, visit.offset, visit.roleFilter],
   )
   const { value, again } = useRead(load)
   const page = typeof value === 'string' ? undefined : value
@@ -72,7 +84,8 @@ function Page({ visit, television, read, turn, close, open }: Props) {
     if (y !== undefined) scroll.current?.scrollTo({ y, animated: false })
   }
   const returning = !television && picked
-  const photo = data?.photo ?? visit.photo
+  const photo = data?.page?.person?.photo ?? data?.photo ?? visit.photo
+  const biography = data?.page?.person?.biography?.text ?? data?.biography
   const go = (next: number) =>
     turn({ ...visit, offset: next, picked: undefined })
   return (
@@ -83,7 +96,7 @@ function Page({ visit, television, read, turn, close, open }: Props) {
         )}
         <View className="flex-1 gap-1">
           <Text accessibilityRole="header" className="text-title-m text-fg">
-            {data?.name ?? visit.name}
+            {data?.page?.name ?? data?.name ?? visit.name}
           </Text>
           {data && data.total > 0 && (
             <Text className="text-caption text-fg-2">
@@ -130,10 +143,44 @@ function Page({ visit, television, read, turn, close, open }: Props) {
         )}
         {data && (
           <>
-            {offset === 0 && data.biography && (
+            {offset === 0 && biography && (
               <ReadingRow television={television}>
-                <Text className="text-body-m text-fg">{data.biography}</Text>
+                <Text className="text-body-m text-fg">{biography}</Text>
               </ReadingRow>
+            )}
+            {offset === 0 &&
+              data.page?.viewer?.statements.map((s) => (
+                <ReadingRow key={s.date + s.text} television={television}>
+                  <Text className="text-body-m text-fg">
+                    {nameStatement(s.text)}
+                  </Text>
+                </ReadingRow>
+              ))}
+            {offset === 0 &&
+              data.weights?.map((line) => (
+                <ReadingRow key={line} television={television}>
+                  <Text className="text-body-m text-fg-2">{line}</Text>
+                </ReadingRow>
+              ))}
+            {data.filters && data.filters.length > 1 && (
+              <View className="flex-row flex-wrap gap-2">
+                {data.filters.map(({ label: role, selected, next }) => (
+                  <Choice
+                    key={role}
+                    selected={selected}
+                    onPress={() =>
+                      turn({
+                        ...visit,
+                        roleFilter: next,
+                        offset: 0,
+                        picked: undefined,
+                      })
+                    }
+                  >
+                    <Text className={label}>{role}</Text>
+                  </Choice>
+                ))}
+              </View>
             )}
             {!data.titles.length && (
               <Text className="text-body-m text-fg">
@@ -186,6 +233,11 @@ function Page({ visit, television, read, turn, close, open }: Props) {
                 </View>
               ))}
             </View>
+            {data.page?.attributions.map((a) => (
+              <Text key={a.source} className="text-caption text-fg-2">
+                {a.text}
+              </Text>
+            ))}
             {data.total > data.size && (
               <View className="flex-row items-center justify-center gap-3">
                 {offset > 0 && (

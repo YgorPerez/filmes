@@ -1445,7 +1445,10 @@ export {
 export * from './billboard/reply.ts'
 export * from './billboard/model.ts'
 export * from './billboard/billboard.ts'
-export { type ChildRating } from './recommendation/constraints/filters.ts'
+export {
+  type ChildRating,
+  PERSON_ROLES,
+} from './recommendation/constraints/filters.ts'
 export {
   type BillboardRemoved,
   type BillboardRemovedFilm,

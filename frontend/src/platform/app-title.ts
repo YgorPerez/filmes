@@ -47,6 +47,7 @@ type Asked = {
   readonly person: string
   readonly film: string
   attendees?: readonly string[]
+  roleFilter?: string
   credit?: string
   offset?: number
 }
@@ -70,6 +71,8 @@ export function askedOf(body: Record<string, unknown>): Asked | null {
     person,
     film,
     attendees,
+    roleFilter:
+      typeof body.roleFilter === 'string' ? body.roleFilter : undefined,
     credit,
     offset:
       typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0
@@ -191,7 +194,7 @@ async function appNews(
 async function appFilmography(
   engine: Engine,
   token: string,
-  { person, film, credit, attendees, offset = 0 }: Asked,
+  { person, film, credit, attendees, roleFilter, offset = 0 }: Asked,
   log: Log,
   refused: (outcome: Outcome<never>) => Response,
 ) {
@@ -202,7 +205,15 @@ async function appFilmography(
     person,
     async (allowed) => {
       if (!(await allowed([film])).includes(film)) return 'unknown'
-      return filmographyFor(engine, credit, person, offset, allowed, log)
+      return filmographyFor(
+        engine,
+        credit,
+        person,
+        offset,
+        allowed,
+        log,
+        roleFilter,
+      )
     },
     attendees,
   )

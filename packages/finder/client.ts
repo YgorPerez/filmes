@@ -1393,11 +1393,13 @@ export function finderClient(request: Request) {
       credit: string,
       offset: number,
       attendees?: readonly string[],
+      roleFilter?: string,
     ) {
       const { filmography } = (await request('titulo', {
         person,
         film,
         part: 'filmography',
+        ...(roleFilter && { roleFilter }),
         credit,
         offset,
         ...(attendees && attendees.length > 1 && { attendees }),

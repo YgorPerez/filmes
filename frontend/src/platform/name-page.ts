@@ -1,6 +1,14 @@
-import { namePage, type Engine, type NamePage } from '@filmes/engine'
-import type { Filmography } from '@filmes/finder/title-page'
-import { nameTitles } from '#/content/name-grid'
+import {
+  filmCovers,
+  PERSON_ROLES,
+  namePage,
+  type Engine,
+  type NamePage,
+} from '@filmes/engine'
+import type { Filmography, NameRead } from '@filmes/finder/title-page'
+import { nameCardFilmIds, namePreview } from '#/ui/name-preview'
+import { nameWeights, roleChoices } from '#/ui/name-words'
+import { FIRST_POSTERS, nameTitles } from '#/content/name-grid'
 import { titleCards } from './title-cards'
 import type { Allowed, Log } from './title-page'
 
@@ -23,8 +31,75 @@ export async function namePageFor(
   return null
 }
 
-/** The public credits in the web grid's order. Only the chooser's cards
- * carry personal marks, after the whole group's limit and pagination. */
+/** Retain every role of each surviving title, including its billing. */
+function rolesOf(page: NamePage, ids: ReadonlySet<string>) {
+  return page.roles.map(({ role, films }) => ({
+    role,
+    films: films.filter((f) => ids.has(f.id)),
+  }))
+}
+
+async function permitted(
+  page: NamePage,
+  allowed: Allowed,
+): Promise<NamePage | 'unknown'> {
+  const ids = nameTitles(page).map((t) => t.id)
+  const kept = new Set(await allowed(ids))
+  const roles = rolesOf(page, kept).filter((r) => r.films.length)
+  if (!roles.length) return 'unknown'
+  const visible = new Set(roles.map((r) => r.role))
+  const viewer = page.viewer
+  return {
+    ...page,
+    roles,
+    withPeople:
+      page.withPeople &&
+      (page.id.startsWith('tmdb-person-') ||
+        PERSON_ROLES.some((role) => visible.has(role))),
+    viewer: viewer && {
+      ...viewer,
+      links: viewer.links.filter((l) => visible.has(l.role)),
+    },
+  }
+}
+
+/** Build the preview and aggregate over permitted titles before windowing.
+ * The web filters locally, so it needs every row but only the first covers. */
+export async function nameReadFor(
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  log: Log,
+  window?: { allowed: Allowed; offset: number; roleFilter?: string },
+): Promise<NameRead<NamePage> | 'unknown' | null> {
+  const found = await namePageFor(engine.run, id, viewer, log)
+  if (!found || found === 'unknown') return found
+  const page = window ? await permitted(found, window.allowed) : found
+  if (page === 'unknown') return page
+  const search = { papel: window?.roleFilter }
+  const sorted = nameTitles(page, search)
+  const offset = window?.offset ?? 0
+  const ids = sorted.slice(offset, offset + FIRST_POSTERS).map((t) => t.id)
+  const films = [...new Set([...ids, ...nameCardFilmIds(page)])]
+  const read = await engine.run(filmCovers({ films }))
+  if (read.exitCode !== 0) log(read)
+  const covers = read.exitCode === 0 ? read.output : {}
+  return {
+    page: window ? { ...page, roles: rolesOf(page, new Set(ids)) } : page,
+    covers,
+    filters: roleChoices(page, search).map(({ label, on, next }) => ({
+      label,
+      selected: on,
+      next: next.papel,
+    })),
+    weights: nameWeights(page),
+    preview: namePreview(page, covers),
+    total: sorted.length,
+    size: FIRST_POSTERS,
+  }
+}
+
+/** The chooser's cards and legacy aliases accompany the common read. */
 export async function filmographyFor(
   engine: Engine,
   credit: string,
@@ -32,15 +107,16 @@ export async function filmographyFor(
   offset: number,
   allowed: Allowed,
   log: Log,
+  roleFilter?: string,
 ): Promise<Filmography | 'unknown' | null> {
-  const page = await namePageFor(engine.run, credit, null, log)
-  if (!page || page === 'unknown') return page
-  const { name, person: info } = page
-  const credits = nameTitles(page)
-  const kept = new Set(await allowed(credits.map((t) => t.id)))
-  const sorted = credits.filter((t) => kept.has(t.id))
-  const size = 12
-  const batch = sorted.slice(offset, offset + size)
+  const read = await nameReadFor(engine, credit, person, log, {
+    allowed,
+    offset,
+    roleFilter,
+  })
+  if (!read || read === 'unknown') return read
+  const { name, person: info } = read.page
+  const batch = nameTitles(read.page)
   const titles = batch.length
     ? await titleCards(
         engine,
@@ -54,11 +130,10 @@ export async function filmographyFor(
       )
     : []
   return {
+    ...read,
     name,
-    photo: info?.photo,
+    photo: info?.photo ?? undefined,
     biography: info?.biography?.text,
     titles,
-    total: sorted.length,
-    size,
   }
 }

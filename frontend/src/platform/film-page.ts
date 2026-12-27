@@ -28,7 +28,6 @@ import {
   listsWithFilm,
   type FilmPage,
   type ListsWithFilm,
-  type NamePage,
   nameBiography,
   type NameBiography,
   predictionBreakdown,
@@ -103,13 +102,8 @@ import {
   ownerAuthor,
   type Owner as ShowProgressOwner,
 } from './people'
-import { namePageFor } from './name-page'
-import { firstTitleIds, nameTitles } from '#/content/name-grid'
-import {
-  nameCardFilmIds,
-  namePreview,
-  type NamePreview,
-} from '#/ui/name-preview'
+import { namePageFor, nameReadFor } from './name-page'
+import { nameTitles } from '#/content/name-grid'
 import type {
   PairwiseAnswerCommand,
   VotesCommand,
@@ -513,34 +507,15 @@ export const appFilmLists = (id: string, viewer: string | null, page: number) =>
 // The name page (#474): what `/nome/<id>` shows, from the engine's `namePage`, with the logged-in Dono's marks on
 // each film, and the posters of the first titles of its grid (#3179).
 
-/** What the screen gets: the page, or null, the posters by film id of
- * its first titles and of its link preview's card (none where TMDB has none),
- * and that preview (#1996), from the Catálogo's part alone. */
-interface NameRead {
-  readonly page: NamePage | null
-  readonly covers: Readonly<Record<string, string | null>>
-  readonly preview: NamePreview | null
+export async function appNamePage(id: string, owner: Owner | null) {
+  const read = await nameReadFor(
+    appEngine(),
+    id,
+    owner?.person ?? null,
+    logEngineError,
+  )
+  return read ?? { page: null, covers: {}, preview: null }
 }
-
-/** The page and its first posters; `unknown` as `namePageFor`. */
-async function nameReadFor(
-  run: Engine['run'],
-  id: string,
-  viewer: string | null,
-): Promise<NameRead | 'unknown'> {
-  const page = await namePageFor(run, id, viewer, logEngineError)
-  if (page === 'unknown') return page
-  if (page === null) return { page, covers: {}, preview: null }
-  const films = [...new Set([...firstTitleIds(page), ...nameCardFilmIds(page)])]
-  const read = await run(filmCovers({ films }))
-  const covers = read.exitCode === 0 ? read.output : {}
-  return { page, covers, preview: namePreview(page, covers) }
-}
-
-/** The page for the app: the process's engine, the logged-in Dono or
- * nobody. */
-export const appNamePage = (id: string, owner: Owner | null) =>
-  nameReadFor(appEngine().run, id, owner?.person ?? null)
 
 /** The posters of titles of the name `id`, which the grid asks for as it
  * nears them (#3179). Anyone reads the page, so a title that is not the

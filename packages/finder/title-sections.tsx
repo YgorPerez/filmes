@@ -78,6 +78,7 @@ import {
   breakdownLines,
   type CastEntry,
   creditTab,
+  filmographyGroup,
   type CreditVisit,
   type FichaRow,
   type SimilarView,
@@ -242,10 +243,18 @@ export function TitleSections({
     setVisit(undefined)
   }
   const credits = useMemo(() => ({ choose: setVisit, returned }), [returned])
+  const audience = filmographyGroup(attendees)
   const readCredit = useCallback(
-    (id: string, offset: number) =>
-      client.filmography(person, film, id, offset, attendees),
-    [client, person, film, attendees],
+    (id: string, offset: number, roleFilter?: string) =>
+      client.filmography(
+        person,
+        film,
+        id,
+        offset,
+        JSON.parse(audience) as string[],
+        roleFilter,
+      ),
+    [client, person, film, audience],
   )
   const [chosen, setChosen] = useState<TitleTab | undefined>(
     initialCredit ? creditTab(initialCredit) : undefined,

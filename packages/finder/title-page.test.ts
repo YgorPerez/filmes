@@ -7,6 +7,7 @@ import {
   crewCredit,
   creditTab,
   filmographyPage,
+  filmographyGroup,
   restorePoster,
   titleTabs,
   showAction,
@@ -463,6 +464,17 @@ await test('the phone brings the picked bottom row below a long biography back i
   assert.equal(restore.poster(570), undefined)
 })
 
+await test('a filmography follows membership across renders and changes with the group', () => {
+  const group = filmographyGroup(['bruno', 'teo'])
+  assert.equal(filmographyGroup(['teo', 'bruno']), group)
+  assert.notEqual(filmographyGroup(['bruno', 'ana']), group)
+  assert.notEqual(filmographyGroup(['bruno']), group)
+  assert.notEqual(
+    filmographyGroup(['bruno', 'bruno']),
+    filmographyGroup(['bruno']),
+  )
+})
+
 await test('a filmography request partitions posters by everyone watching, including on later pages', async () => {
   const requests: unknown[] = []
   const client = finderClient(async (action, body) => {
@@ -470,6 +482,14 @@ await test('a filmography request partitions posters by everyone watching, inclu
     return { filmography: { name: 'Marina', titles: [], size: 12, total: 0 } }
   })
   await client.filmography('bruno', 'tt1', 'Q1', 12, ['teo', 'bruno'])
+  await client.filmography(
+    'bruno',
+    'tt1',
+    'Q1',
+    12,
+    ['teo', 'bruno'],
+    'roteiro',
+  )
   await client.filmography('bruno', 'tt1', 'Q1', 12)
   const solo = {
     person: 'bruno',
@@ -480,6 +500,7 @@ await test('a filmography request partitions posters by everyone watching, inclu
   }
   assert.deepEqual(requests, [
     ['titulo', { ...solo, attendees: ['teo', 'bruno'] }],
+    ['titulo', { ...solo, roleFilter: 'roteiro', attendees: ['teo', 'bruno'] }],
     ['titulo', solo],
   ])
 })

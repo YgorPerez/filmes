@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { finderClient } from '@filmes/finder/client'
 import * as engines from './engine'
-import { appSeasonPreviews } from './film-page'
+import { appNamePage, appSeasonPreviews } from './film-page'
 import { householdEpisodeChange, householdTitle } from './households'
 import * as signing from './signing-key'
 import { expect, test, vi } from 'vite-plus/test'
@@ -25,7 +25,12 @@ import {
 } from '../../../packages/engine/test/releases.ts'
 import { weightsWith } from '../../../packages/engine/test/recommendation/support.ts'
 import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
-import { pairedDevice, pairedEpisodes, protectedPair } from '../../test/finder'
+import {
+  pairedDevice,
+  pairedEpisodes,
+  protectedPair,
+  tvOwner,
+} from '../../test/finder'
 import { similarCards, similarThemeCards } from './similar-titles'
 import { foreignReleases, titlePage, titlePageOf } from './title-page'
 import type { Filmography, SimilarThemeRow } from '@filmes/finder/title-page'
@@ -991,7 +996,7 @@ test('filmographies page through distinct titles the profile may open', async ()
         VALUES (?, 'Mar', ?, ?, 'film', 'mar')`).run(
         id,
         n ? 2025 : 2026,
-        n * 1000,
+        n ? n * 1000 : 99999999,
       )
       db.prepare(`INSERT INTO classificacoes (fato_id, filme_id, propriedade, rotulo, fonte, data)
         VALUES (?, ?, 'P3216', ?, 'Wikidata', '2026-11-20')`).run(
@@ -1002,7 +1007,9 @@ test('filmographies page through distinct titles the profile may open', async ()
       db.prepare(`INSERT INTO faixas_etarias (filme_id, faixa, idade, sistema, propriedade, rotulo, convertida, fonte, data, fato_id)
         SELECT filme_id, rotulo, ?, 'ClassInd', propriedade, rotulo, 0, fonte, data, fato_id
         FROM classificacoes WHERE fato_id = ?`).run(n ? 0 : 18, id)
-      for (const role of ['diretor', 'roteiro'])
+      for (const role of n
+        ? ['diretor', 'roteiro']
+        : ['diretor', 'roteiro', 'montador'])
         db.prepare(`INSERT INTO arestas (fato_id, filme_id, predicado, entidade_id, fonte, data)
           VALUES (?, ?, ?, 'Q9000001', 'Wikidata', '2026-11-20')`).run(
           id + role,
@@ -1010,8 +1017,14 @@ test('filmographies page through distinct titles the profile may open', async ()
           role,
         )
     }
+    db.prepare(
+      "INSERT INTO creditos_tmdb VALUES (?, ?, 'person', ?, 'director', ?, 'TMDB', '2026-11-20')",
+    ).run('hidden-only', 'tt9430500', 9430500, 'Hidden name')
   }
-  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...RECORDED },
+  })
   const read = (
     person: string,
     offset = 0,
@@ -1037,6 +1050,22 @@ test('filmographies page through distinct titles the profile may open', async ()
   expect(ids[0]).toBe('tt9430500')
   expect(new Set(ids).size).toBe(ids.length)
   expect(filmography.total).toBe(19)
+  using _app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const web = await appNamePage('Q9000001', tvOwner)
+  if (web === 'unknown' || !web.page) throw new Error('Missing name page')
+  expect(filmography.page?.attributions).toContainEqual(
+    expect.objectContaining({ source: 'TMDB' }),
+  )
+  expect(filmography.preview?.card.shows.films[0]?.id).toBe('tt9430500')
+  expect(filmography.preview).toEqual(web.preview)
+  expect(filmography.covers).toEqual(web.covers)
+  expect(filmography.page).toEqual({
+    ...web.page,
+    roles: web.page.roles.map(({ role, films }) => ({
+      role,
+      films: films.filter((f) => ids.includes(f.id)),
+    })),
+  })
   expect((await read('bruno', 0, 'invalid')).status).toBe(404)
   expect(
     (
@@ -1046,6 +1075,11 @@ test('filmographies page through distinct titles the profile may open', async ()
     ).exitCode,
   ).toBe(0)
   expect((await read('teo', 0, 'Q9000001', 'tt9000401')).status).toBe(404)
+  const hidden = 'tmdb-person-9430500'
+  expect((await read('bruno', 0, hidden)).status).toBe(200)
+  const denied = await read('bruno', 0, hidden, 'tt9000104', ['bruno', 'teo'])
+  expect(denied.status).toBe(404)
+  expect(await denied.json()).not.toHaveProperty('filmography')
   const child = await read('teo')
   expect(child.status).toBe(200)
   const result = (await child.json()) as {
@@ -1057,7 +1091,40 @@ test('filmographies page through distinct titles the profile may open', async ()
   const together = (await (await group(0)).json()) as {
     filmography: Filmography
   }
+  const writers = await api('titulo', deviceToken, {
+    person: 'bruno',
+    attendees: ['teo', 'bruno'],
+    film: 'tt9000104',
+    part: 'filmography',
+    credit: 'Q9000001',
+    roleFilter: 'roteiro',
+  })
+  const filtered = (await writers.json()) as { filmography: Filmography }
+  expect(filtered.filmography.total).toBe(9)
+  expect(filtered.filmography.titles.map((t) => t.id)).toEqual(
+    together.filmography.titles.slice(0, 9).map((t) => t.id),
+  )
+  expect(filtered.filmography.preview).toEqual(together.filmography.preview)
   expect(together.filmography.total).toBe(14)
+  expect(together.filmography.page?.viewer?.person).toBe('bruno')
+  expect(result.filmography.page?.viewer?.person).toBe('teo')
+  expect(together.filmography.preview?.card.shows.role).toBe(
+    'Direção · 14 filmes',
+  )
+  expect(JSON.stringify(together)).not.toContain('tt9430500')
+  expect(together.filmography.page?.roles.map((r) => r.role)).toEqual([
+    'director',
+    'writer',
+  ])
+  expect(together.filmography.filters?.map((f) => f.label)).toEqual([
+    'Direção',
+    'Roteiro',
+  ])
+  expect(
+    together.filmography.page?.roles
+      .flatMap((r) => r.films)
+      .every((f) => together.filmography.titles.some((t) => t.id === f.id)),
+  ).toBe(true)
   expect(together.filmography.titles.map((t) => t.id)).toEqual(
     result.filmography.titles.map((t) => t.id),
   )
