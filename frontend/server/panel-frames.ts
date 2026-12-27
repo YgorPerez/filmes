@@ -110,6 +110,7 @@ const row = record<PanelRow>(
     disabled: yes,
     unsure: yes,
     opens: yes,
+    versions: count,
     spoken: words,
     mark,
     card,
@@ -120,15 +121,18 @@ const stepper = record<PanelStepper>(
   { row: count, value: short, less: short, more: short },
   { lessSpoken: words, moreSpoken: words, holds: yes },
 )
-const slider = record<PanelSlider>({
-  row: count,
-  name: words,
-  min: whole,
-  max: whole,
-  step: count,
-  value: whole,
-  said: short,
-})
+const slider = record<PanelSlider>(
+  {
+    row: count,
+    name: words,
+    min: whole,
+    max: whole,
+    step: count,
+    value: whole,
+    said: short,
+  },
+  { parts: count },
+)
 const fact = record<PanelFact>(
   { value: long },
   {

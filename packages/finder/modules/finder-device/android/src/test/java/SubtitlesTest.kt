@@ -64,7 +64,7 @@ class SubtitlesTest {
         val host = FileHost(file(300_000))
     }
 
-    private val plan = FinderPlaybackPlan("en", "en", "pt-br", true)
+    private val plan = FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = listOf("pt-br")), true)
 
     @Test fun theLookupSendsTheReleaseOfTheSourceThatPlays() {
         val release = "Estacao.Norte.The.Last.Train.Home.S01E02.DUAL.1080p.WEBRip.x265-CLARAO.mkv"

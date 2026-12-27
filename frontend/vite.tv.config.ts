@@ -65,6 +65,9 @@ export default defineConfig({
     cssCodeSplit: false,
     modulePreload: false,
     rolldownOptions: {
+      // A field of a class is set, not defined by a chain of helpers: no class
+      // of the page extends another, where the two would differ.
+      transform: { assumptions: { setPublicClassFields: true } },
       input: { 'tv-page': 'src/ui/tv-page/build.ts' },
       output: {
         // A module, as those browsers take, to have parts.

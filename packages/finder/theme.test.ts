@@ -286,6 +286,9 @@ const KOTLIN =
 const CHROME = readdirSync(new URL(KOTLIN, here)).filter((f) =>
   f.endsWith('.kt'),
 )
+/** The colours a Pessoa picks for her subtitle are data of her profile
+ * (DESIGN.md), not of the chrome (#3945). */
+const HER_COLOURS = 'SubtitleColors.kt'
 
 await test('the shared text styles and choices are the site classes', () => {
   const byHand =
@@ -348,7 +351,8 @@ await test('the playback chrome names only the fonts the APK carries', () => {
 await test('no Finder screen or playback chrome writes a colour of its own', () => {
   const literal =
     /['"]#[0-9a-fA-F]{3,8}['"]|\b0x[0-9a-fA-F]{8}\b|Color\.(WHITE|BLACK|parseColor|rgb|argb)|'(white|black)'/
-  const found = [...SCREENS, ...CHROME.map((f) => KOTLIN + f)].flatMap((file) =>
+  const chrome = CHROME.filter((f) => f !== HER_COLOURS)
+  const found = [...SCREENS, ...chrome.map((f) => KOTLIN + f)].flatMap((file) =>
     read(file)
       .split('\n')
       .flatMap((line, n) => (literal.test(line) ? [file + ':' + (n + 1)] : [])),

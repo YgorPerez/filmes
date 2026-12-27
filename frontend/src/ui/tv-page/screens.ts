@@ -1,7 +1,11 @@
 import type { ReceiverState } from '@filmes/finder/receiver'
 import { barClock } from '@filmes/finder/seek-drag'
 import type { PlaybackPreferences } from '@filmes/finder/settings'
-import { cueData, subtitleHeight } from '@filmes/finder/subtitle-appearance'
+import {
+  appearanceOf,
+  cueData,
+  subtitleHeight,
+} from '@filmes/finder/subtitle-appearance'
 import type { Casa, Code } from './site'
 import type { Episode } from './sources'
 import type { Button, Shown } from './stage'
@@ -50,10 +54,9 @@ function remotesLine({ remotes }: ReceiverState) {
   return text('p', 'Controles: ' + names.join(', '), 'quiet')
 }
 
-function button({ label, press }: Button) {
+function button({ label }: Button) {
   const made = text('button', label) as HTMLButtonElement
   made.type = 'button'
-  made.onclick = press
   return made
 }
 function buttonsOf({ buttons, row }: Shown) {
@@ -152,6 +155,11 @@ function viewOf(view: OnView, bar: boolean): Child[] {
   switch (view.at) {
     case 'loading':
       return loadingOf(view)
+    case 'ask':
+      return [
+        view.name ? heading(view.name) : undefined,
+        alert(view.asks.message),
+      ]
     case 'sound':
       return soundOf()
     case 'next':
@@ -166,15 +174,43 @@ function stageOf({ question, view, bar, failure }: Shown): [string, Child[]] {
   return ['failure', [heading('Este título não abriu'), alert(failure!)]]
 }
 
-/** The page draws the subtitles itself, by the profile's look (#2045). */
-export function dressLine(line: HTMLElement, look: PlaybackPreferences) {
+/** A part of a colour, `share` from 0 to 1, as Chromium 68 reads it: it has no
+ * `color-mix`. */
+const partOf = (colour: string, share: number) =>
+  colour +
+  Math.round(share * 255)
+    .toString(16)
+    .padStart(2, '0')
+
+/** What a line of the size of 100% takes of the picture's height, in percent
+ * (`.cues`), and how much stays free over the highest one. */
+const LINE = 6.5
+const EDGE = 3
+
+/** The page draws the subtitles itself, by the profile's look (#2045, #3944). */
+export function dressLine(line: HTMLElement, profile: PlaybackPreferences) {
+  const look = appearanceOf(profile)
   const { style, ...data } = cueData(look)
   for (const [name, value] of Object.entries(data))
     line.setAttribute(name, value)
-  const place = line.parentElement!
+  const edge = look.subtitleEdgeColor
+  const variables = {
+    '--cue-color': style['--cue-color'],
+    '--cue-line': String(style['--cue-line']),
+    '--cue-edge': edge,
+    '--cue-edge-soft': partOf(edge, 0.55),
+    '--cue-back': partOf(
+      look.subtitleBackgroundColor,
+      look.subtitleBackground / 100,
+    ),
+  }
+  for (const [name, value] of Object.entries(variables))
+    line.style.setProperty(name, value)
   line.style.fontSize = style['--cue-scale'] + 'em'
-  line.setAttribute('data-box', String(look.subtitleBackground))
-  place.style.bottom = subtitleHeight(look.subtitlePosition) + '%'
+  // No higher than three lines fit in the picture, as in the app (#3419).
+  const most = 100 - EDGE - 3 * LINE * style['--cue-scale']
+  line.parentElement!.style.bottom =
+    Math.min(subtitleHeight(look.subtitlePosition), most) + '%'
 }
 
 /** The screens, all in `root`. `site`: the address a phone opens. */
@@ -266,10 +302,21 @@ export function screens(root: HTMLElement, site: string) {
     /** What the stage has on: a question, a title or why it did not play. */
     stage(shown: Shown) {
       const [at, words] = stageOf(shown)
-      show(at, ...words, buttonsOf(shown))
+      const next = element('div', '', ...words, buttonsOf(shown))
+      // The same words stay where they are: a screen reader would say them
+      // again at each arrow.
+      if (
+        document.body.dataset['at'] !== at ||
+        root.innerHTML !== next.innerHTML
+      )
+        show(at, ...Array.from(next.childNodes))
       // The picture shows behind what is asked over it.
       document.body.classList.toggle('film', shown.view !== undefined)
-      root.querySelectorAll('button')[shown.at]?.focus()
+      const buttons = root.querySelectorAll('button')
+      shown.buttons.forEach(({ press }, index) => {
+        buttons[index]!.onclick = press
+      })
+      buttons[shown.at]?.focus()
     },
     /** Another tab has the TV; OK brings it back here. */
     taken: () =>

@@ -13,7 +13,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const ask = vi.fn<() => void>()
+const ask = vi.fn<(what: unknown) => void>()
 function Remote({ frame }: { frame?: PanelFrame }) {
   const link = useRemotePanel(ask, frame)
   return (
@@ -52,4 +52,31 @@ it('a TV that never answers ends the wait, and a late answer still shows', async
   expect(screen.getByText('Inglês')).toBeDefined()
   await later(20_000)
   expect(silent()).toBeNull()
+})
+
+it('the arrow of a language opens its versions, and a TV from before has none', () => {
+  const rows = [
+    { row: 0, label: 'Inglês', versions: 1 },
+    { row: 2, label: 'Espanhol' },
+  ]
+  const { rerender } = render(<Remote />)
+  act(() => screen.getByText('Voz').click())
+  rerender(
+    <Remote
+      frame={{
+        type: 'panel',
+        name: 'voice',
+        sample: 1,
+        title: 'Voz',
+        sections: [{ title: 'Voz', rows }],
+      }}
+    />,
+  )
+  expect(screen.queryByLabelText('Versões: Espanhol')).toBeNull()
+  act(() => screen.getByLabelText('Versões: Inglês').click())
+  expect(ask).toHaveBeenLastCalledWith(
+    expect.objectContaining({ do: 'take', sample: 1, row: 1 }),
+  )
+  act(() => screen.getByText('Inglês').click())
+  expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({ row: 0 }))
 })

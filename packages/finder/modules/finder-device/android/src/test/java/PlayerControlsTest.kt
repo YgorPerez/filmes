@@ -191,18 +191,27 @@ class PlayerControlsTest {
         val controls = controls(true)
         controls.update(0, 60000, playing = true, active = true)
         var look = SubtitleAppearance(position = "7%")
-        controls.openMenu("Opções", APPEARANCE) { listOf(appearanceRow(look, false, {}) { look = it }) }
+        var open = false
+        controls.openMenu("Opções", APPEARANCE) { listOf(appearanceRow({ look }, open, true, { open = true }) { look = it }) }
         shadowOf(Looper.getMainLooper()).idle()
-        val slider = controls.panel.allViews.filterIsInstance<SeekBar>().single()
-        assertTrue(slider.requestFocus())
+        fun slider() = controls.panel.allViews.filterIsInstance<SeekBar>().single { it.contentDescription == "Altura da legenda" }
+        assertTrue(slider().requestFocus())
         controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals("6%", look.position)
+        // Padrão's own height: the look is Padrão, and the slider stays under her hand.
+        assertEquals("bottom", look.position)
+        assertTrue(controls.button("✓  Padrão").isShown)
+        assertSame(slider(), controls.panel.findFocus())
+        // The rows drawn again take a key once they have a size.
+        shadowOf(Looper.getMainLooper()).idle()
         controls.key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals("7%", look.position)
         // At the lowest height, ← does nothing.
-        repeat(4) { controls.key(KeyEvent.KEYCODE_DPAD_LEFT) }
+        repeat(4) {
+            shadowOf(Looper.getMainLooper()).idle()
+            controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
+        }
         assertEquals("5%", look.position)
-        assertSame(slider, controls.panel.findFocus())
+        assertSame(slider(), controls.panel.findFocus())
         assertTrue(controls.button("✓  Personalizada").requestFocus())
         controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
         assertSame(controls.row(APPEARANCE), controls.panel.findFocus())

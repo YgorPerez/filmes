@@ -28,7 +28,7 @@ import {
   SUBTITLE_SIZES,
   SUBTITLE_STYLES,
   SUBTITLE_EDGES,
-  SUBTITLE_BACKGROUNDS,
+  SUBTITLE_RANGES,
   SUBTITLE_FONTS,
   SUBTITLE_POSITIONS,
   EDITABLE,
@@ -547,6 +547,11 @@ const program = z
     'program_save: o Programa do Dono, com pelo menos um Clima ou uma Restrição; program_remove: só o name',
   )
 
+const LOOK_COLOR = z.string().regex(/^#[\da-f]{6}$/iu, 'cor em #RRGGBB')
+
+const lookPercent = (field: keyof typeof SUBTITLE_RANGES) =>
+  z.number().min(SUBTITLE_RANGES[field][0]).max(SUBTITLE_RANGES[field][1])
+
 const input = z.object({
   action: z
     .enum(PersonACTIONS)
@@ -663,27 +668,42 @@ const input = z.object({
     ),
   audioProfile: z
     .object({
-      preferredAudioLanguage: z.enum(['original', ...AUDIO_LANGUAGES]),
-      fallbackAudioLanguage: z.enum(AUDIO_LANGUAGES),
+      audioLanguages: z
+        .array(z.enum(['original', ...AUDIO_LANGUAGES]))
+        .optional(),
+      onlyAudioLanguages: z.boolean().optional(),
+      preferredAudioLanguage: z
+        .enum(['original', ...AUDIO_LANGUAGES])
+        .optional(),
+      fallbackAudioLanguage: z.enum(AUDIO_LANGUAGES).optional(),
       subtitleLanguage: z.enum(AUDIO_LANGUAGES),
       subtitleFallbacks: z.array(z.enum(AUDIO_LANGUAGES)).optional(),
+      onlySubtitleLanguages: z.boolean().optional(),
       autoplay: z.boolean().optional(),
       autoSkip: z.boolean().optional(),
       maxResolution: z.literal([0, 720, 1080, 2160]).optional(),
       subtitlesOnlyWhenAudioDiffers: z.boolean(),
-      subtitleSize: z.enum(SUBTITLE_SIZES),
-      subtitleStyle: z.enum(SUBTITLE_STYLES),
+      subtitleScale: lookPercent('subtitleScale').optional(),
+      subtitleColor: LOOK_COLOR.optional(),
+      subtitleSize: z.enum(SUBTITLE_SIZES).optional(),
+      subtitleStyle: z.enum(SUBTITLE_STYLES).optional(),
       subtitleAutosync: z.boolean().optional(),
       subtitleEdge: z.enum(SUBTITLE_EDGES).optional(),
-      subtitleBackground: z
-        .union(SUBTITLE_BACKGROUNDS.map((n) => z.literal(n)))
-        .optional(),
+      subtitleEdgeWidth: lookPercent('subtitleEdgeWidth').int().optional(),
+      subtitleEdgeColor: LOOK_COLOR.optional(),
+      subtitleBackground: lookPercent('subtitleBackground').int().optional(),
+      subtitleBackgroundColor: LOOK_COLOR.optional(),
       subtitleFont: z.enum(SUBTITLE_FONTS).optional(),
-      subtitlePosition: z.enum(SUBTITLE_POSITIONS).optional(),
+      subtitlePosition: z
+        .union([
+          z.enum(SUBTITLE_POSITIONS),
+          z.templateLiteral([z.number().int().min(5).max(80), '%']),
+        ])
+        .optional(),
     })
     .optional()
     .describe(
-      'set_audio_profile: perfil completo do Finder TV; idioma de áudio preferido e alternativo, idioma das legendas, se só aparecem quando o áudio difere e a Aparência da legenda (tamanho, cor, contorno, fundo de 0 a 100%, fonte e posição; o que faltar dela fica como está). audio_profile devolve os valores atuais.',
+      'set_audio_profile: perfil completo do Finder TV; audioLanguages, os idiomas de áudio em ordem (original é um deles; mande a lista em vez de preferredAudioLanguage e fallbackAudioLanguage, que são o resumo dela para apps antigos), idioma das legendas (subtitleLanguage, depois subtitleFallbacks em ordem), "Só estes" de cada lista (onlyAudioLanguages, onlySubtitleLanguages), se as legendas só aparecem quando o áudio difere e a Aparência da legenda, em % e #RRGGBB (tamanho de 50 a 200, cor do texto, borda, espessura de 25 a 300 e cor dela, fundo de 0 a 100 e cor dele, fonte e altura de 5% a 80%; o que faltar dela fica como está; subtitleSize e subtitleStyle são os nomes de antes, só para apps antigos). audio_profile devolve os valores atuais.',
     ),
   date: z
     .string()
@@ -978,7 +998,7 @@ export const personTool = defineTool({
     'settings: Como o app escolhe da Pessoa (values, o que vale; defaults, o padrão; settings, só o que ela mudou). ' +
     'set_settings: grava Como o app escolhe inteiro; o peso de um elo ("pra ele ator não importa" é links.cast 0) vale só ' +
     'para as Evidências dela, também em grupo: 0 é Não conta, metade do padrão é Menos, 1,5 vez é Mais, 2 vezes Bem mais; ' +
-    'o Declarado sobre um ator ou diretor nomeado continua valendo. audio_profile: lê o perfil completo de reprodução do Finder TV; set_audio_profile: grava maxResolution (0 para Auto, 720, 1080 ou 2160), autoplay, autoSkip (pular aberturas e resumos), preferredAudioLanguage, fallbackAudioLanguage, subtitleLanguage, subtitleFallbacks (outros idiomas em ordem), subtitlesOnlyWhenAudioDiffers, subtitleAutosync (sincronização automática das legendas) e a Aparência da legenda (subtitleSize, subtitleStyle, subtitleEdge, subtitleBackground, subtitleFont, subtitlePosition). skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
+    'o Declarado sobre um ator ou diretor nomeado continua valendo. audio_profile: lê o perfil completo de reprodução do Finder TV; set_audio_profile: grava maxResolution (0 para Auto, 720, 1080 ou 2160), autoplay, autoSkip (pular aberturas e resumos), audioLanguages (idiomas de áudio em ordem), onlyAudioLanguages (só estes), subtitleLanguage, subtitleFallbacks (outros idiomas em ordem), onlySubtitleLanguages (só estes), subtitlesOnlyWhenAudioDiffers, subtitleAutosync (sincronização automática das legendas) e a Aparência da legenda (subtitleScale, subtitleColor, subtitleEdge, subtitleEdgeWidth, subtitleEdgeColor, subtitleBackground, subtitleBackgroundColor, subtitleFont, subtitlePosition). skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
     '(text, com o assunto em entity ou group quando houver); pulada de novo, soma e, na segunda vez, sai (dropped: true). ' +
     'questions: as perguntas abertas. remove: tira um item gravado por engano (remove.kind e remove.id, o factId que view ' +
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +

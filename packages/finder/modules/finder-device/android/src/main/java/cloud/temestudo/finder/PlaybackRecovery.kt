@@ -131,6 +131,7 @@ internal object PlaybackRecovery {
     /** What the screen says when the resolver answered [error] (null when nothing named the cause). */
     fun resolver(
         error: String?, episode: Boolean = false, from: Int = 0, tried: Int = 0, others: Boolean = false,
+        onlyHers: Boolean = false,
     ): Recovery {
         val kind = kind(error)
         val pick = if (others) listOf("sources", "retry") else listOf("retry")
@@ -140,6 +141,11 @@ internal object PlaybackRecovery {
                 Recovery(kind, "O serviço de debrid está preparando o arquivo. Tente novamente em instantes.", pick)
             kind != "none" -> Recovery(kind, "Não foi possível buscar a fonte deste ${noun(episode)}.", listOf("retry"))
             tried > 0 -> Recovery("file", "Tentamos ${sources(tried)} deste ${noun(episode)} e nenhuma abriu.", pick)
+            onlyHers -> Recovery(
+                kind,
+                "Nenhuma fonte deste ${noun(episode)} abriu nos seus idiomas de áudio. Você escolheu “Só estes” em Reprodução.",
+                if (others) listOf("sources", "settings") else listOf("settings", "retry"),
+            )
             else -> Recovery(
                 kind,
                 if (from != 0) "Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil."

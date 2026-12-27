@@ -12,14 +12,24 @@ afterEach(cleanup)
 
 type Known = NonNullable<FilmPlayerProps['details']>['originalLanguages']
 
-function open(audio: string, known?: Known, source?: Partial<Source>) {
+function open(
+  audio: string,
+  known?: Known,
+  source?: Partial<Source>,
+  lists: Partial<FilmPlayerProps['profile']> = {},
+) {
   const pickAudio = vi.fn<(audio: string) => void>()
   render(
     <OpeningPanel
       player={{
         ...storyPlayer,
         source: source && { url: '', next: 1, sources: [1], ...source },
-        viewing: { ...storyPlayer.viewing, audio, pickAudio },
+        viewing: {
+          ...storyPlayer.viewing,
+          profile: { ...storyPlayer.viewing.profile, ...lists },
+          audio,
+          pickAudio,
+        },
       }}
       wait={{
         cut: undefined,
@@ -48,18 +58,18 @@ const GERMAN = { code: 'de' }
 
 it('the page says the language: one line, before any source', () => {
   const { labels, checked } = open('original', [GERMAN])
-  expect(labels[0]).toBe('Áudio original (alemão)')
+  expect(labels[0]).toBe('Alemão (original)')
   expect(labels).not.toContain('Alemão')
-  expect(checked).toEqual(['Áudio original (alemão)'])
+  expect(checked).toEqual(['Alemão (original)'])
 })
 
 it('who asked for that language sees the one line checked', () => {
-  expect(open('de', [GERMAN]).checked).toEqual(['Áudio original (alemão)'])
+  expect(open('de', [GERMAN]).checked).toEqual(['Alemão (original)'])
 })
 
 it('the one line asks for the original, and another for itself', () => {
   const { pick, pickAudio } = open('pt-BR', [GERMAN])
-  pick('Áudio original (alemão)')
+  pick('Alemão (original)')
   expect(pickAudio).toHaveBeenLastCalledWith('original')
   pick('Inglês')
   expect(pickAudio).toHaveBeenLastCalledWith('en')
@@ -68,7 +78,7 @@ it('the one line asks for the original, and another for itself', () => {
 it('a page that does not know it takes it from the source found', () => {
   // A language with no code is not one the server looks for.
   const { labels } = open('de', [{}], { originalAudio: ['de'] })
-  expect(labels[0]).toBe('Áudio original (alemão)')
+  expect(labels[0]).toBe('Alemão (original)')
   expect(labels).not.toContain('Alemão')
 })
 
@@ -82,5 +92,13 @@ it('an episode opens with the languages of its series', () => {
   const page = playable(SHOW_PAGE)
   const player = playerOf(page, page.seasons[0]!.episodes[0]!, 'Piloto')
   const { labels } = open('de', player?.details.originalLanguages)
-  expect(labels[0]).toBe('Áudio original (português)')
+  expect(labels[0]).toBe('Português (original)')
+})
+
+it('Só estes leaves her languages and the one in use (#3938)', () => {
+  const { labels } = open('fr', [GERMAN], undefined, {
+    audioLanguages: ['original', 'en'],
+    onlyAudioLanguages: true,
+  })
+  expect(labels).toEqual(['Alemão (original)', 'Inglês', 'Francês'])
 })

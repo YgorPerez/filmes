@@ -1,0 +1,113 @@
+{
+  "audio": [
+    {
+      "name": "Só estes off accepts anything, an unknown language too",
+      "list": ["original", "en"],
+      "only": false,
+      "original": ["ko"],
+      "order": ["ko", "en"],
+      "files": { "ko": true, "hi": true, "": true }
+    },
+    {
+      "name": "a profile from before has only the pair",
+      "pair": ["pt-BR", "en"],
+      "only": false,
+      "original": [],
+      "order": ["pt-BR", "en"],
+      "files": { "hi": true }
+    },
+    {
+      "name": "a pair of the same language is one item",
+      "pair": ["en", "en"],
+      "only": false,
+      "original": [],
+      "order": ["en"],
+      "files": { "hi": true }
+    },
+    {
+      "name": "Só estes on refuses the others and the unknown",
+      "list": ["pt-BR", "en"],
+      "only": true,
+      "original": ["ja"],
+      "order": ["pt-BR", "en"],
+      "files": {
+        "pt": true,
+        "por": true,
+        "en-US": true,
+        "hi,en": true,
+        "ja": false,
+        "hi": false,
+        "": false,
+        "und": false,
+        "mul": false
+      }
+    },
+    {
+      "name": "Original stands for each language the title was made in, in its place",
+      "list": ["pt-BR", "original", "en"],
+      "only": true,
+      "original": ["ja", "en"],
+      "order": ["pt-BR", "ja", "en"],
+      "files": { "ja": true, "en": true, "ko": false }
+    },
+    {
+      "name": "Original of a title nobody knows the language of accepts nothing by itself",
+      "list": ["original"],
+      "only": true,
+      "original": [],
+      "order": [],
+      "files": { "en": false, "": false }
+    }
+  ],
+  "guessed": [
+    {
+      "name": "a title made in English",
+      "audio": ["en"],
+      "assumed": true,
+      "original": ["en-US"],
+      "spoken": ["en"]
+    },
+    {
+      "name": "English is one of the languages it was made in",
+      "audio": ["en"],
+      "assumed": true,
+      "original": ["ja", "en"],
+      "spoken": ["en"]
+    },
+    {
+      "name": "a title made in another language",
+      "audio": ["en"],
+      "assumed": true,
+      "original": ["ko"],
+      "spoken": []
+    },
+    {
+      "name": "a title nobody knows the language of",
+      "audio": ["en"],
+      "assumed": true,
+      "original": [],
+      "spoken": []
+    },
+    {
+      "name": "English its listing names is no guess",
+      "audio": ["en", "ko"],
+      "assumed": false,
+      "original": ["ko"],
+      "spoken": ["en", "ko"]
+    }
+  ],
+  "subtitles": [
+    {
+      "name": "Só estes off accepts anything",
+      "list": ["pt-BR", "es"],
+      "only": false,
+      "tracks": { "pt": true, "fr": true, "": true }
+    },
+    {
+      "name": "Só estes on refuses the others and the unknown",
+      "list": ["pt-BR", "es"],
+      "only": true,
+      "tracks": { "por": true, "es-419": true, "fr": false, "": false }
+    }
+  ]
+}

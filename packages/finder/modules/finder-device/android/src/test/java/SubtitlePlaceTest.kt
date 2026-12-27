@@ -50,7 +50,7 @@ class SubtitlePlaceTest {
             FoundSubtitles(emptyList())
     }
 
-    private val sizes = listOf("x-small", "small", "medium", "large", "x-large")
+    private val sizes = listOf(50f, 75f, 100f, 150f, 200f)
     private val positions = listOf("5%", "bottom", "higher", "38%", "80%", "top")
 
     /** The player of a title on screen, with a line of two rows, in a picture of [ratio] or the whole screen. */
@@ -100,8 +100,8 @@ class SubtitlePlaceTest {
             Rect(at[0], at[1], at[0] + view.width, at[1] + view.height)
         }
 
-        fun look(size: String, position: String) {
-            playback.appearance = SubtitleAppearance(size = size, position = position, background = 75)
+        fun look(size: Float, position: String) {
+            playback.appearance = SubtitleAppearance(scale = size, position = position, background = 75)
             controls.hide()
             controls.show()
         }
@@ -141,17 +141,17 @@ class SubtitlePlaceTest {
     fun onTheTvTheLinesOfAWideFilmClearTheBar() = clears(tv = true, ratio = 2.39f)
 
     @Test fun theLineSitsOnTheBarWhileTheControlsShowAndReturnsWhenTheyHide() = viewing {
-        look("medium", "bottom")
+        look(100f, "bottom")
         assertTrue("${ink()} on the bar at $bar", bar - ink().bottom in 0..12)
         controls.hide()
-        // Its own place: 8% of the picture above the edge.
-        assertTrue("${ink()} of $height", height - ink().bottom in 27..40)
+        // Its own place: 6% of the picture above the edge.
+        assertTrue("${ink()} of $height", height - ink().bottom in 19..32)
         controls.show()
         assertTrue("${ink()} on the bar at $bar", bar - ink().bottom in 0..12)
     }
 
     @Test fun aLineAtTheTopSitsUnderTheTopBarAndReturnsWhenItHides() = viewing {
-        look("medium", "top")
+        look(100f, "top")
         val back = controls.allViews.filterIsInstance<Button>().single { it.contentDescription == "Voltar" }
         assertTrue("${ink()} under ${back.bottom}", ink().top - back.bottom in 0..12)
         controls.hide()

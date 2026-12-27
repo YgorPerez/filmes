@@ -63,7 +63,7 @@ internal class RemotePanels(
 
     /** Another source plays: the pages about the one before give way to the first. */
     fun first() = open.values.forEach { now ->
-        if (now.name in OF_THE_SOURCE && now.pages.lastOrNull()?.title != APPEARANCE) now.pages.clear()
+        if (now.name in OF_THE_SOURCE && !changesTheLook(now.pages.lastOrNull()?.title)) now.pages.clear()
     }
 
     /** The player closes its panel, and so the ones of the phones. */
@@ -127,6 +127,8 @@ internal class RemotePanels(
             .said("opens", choice.page != null)
             .put("spoken", choice.page?.spoken ?: choice.language?.label ?: "${choice.label}, procurar uma fonte".takeIf { choice.unsure })
             .put("mark", choice.language?.mark?.let(::mark)).put("card", choice.card?.let(::card))
+            // A remote from before knows no arrow: its row still picks the language.
+            .put("versions", choice.versions?.let { page -> number(page.spoken) { now.pages += page } })
         fun rows(choices: List<PanelChoice>) = choices.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(::row)) }
         return JSONObject().put("title", section.title).put("note", section.note)
             .put("facts", section.facts.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(::fact)) })
@@ -138,6 +140,7 @@ internal class RemotePanels(
                     ruler.move(ruler.range.first + steps * ruler.step)
                 }).put("name", ruler.name).put("min", ruler.range.first).put("max", ruler.range.last).put("step", ruler.step)
                     .put("value", ruler.value).put("said", ruler.said(ruler.value))
+                    .put("parts", ruler.parts.takeIf { it > 1 })
             }).put("under", rows(section.ruler?.under?.invoke().orEmpty()))
             .put("stepper", section.stepper?.let { stepper ->
                 JSONObject().put("row", number(stepper.less + stepper.more) { frame ->

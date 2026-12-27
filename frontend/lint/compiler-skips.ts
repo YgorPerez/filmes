@@ -28,10 +28,10 @@ const SOURCES = [
 ]
 
 /** What neither side compiles: a test, a story and what only the stories use,
- * and the statistics report, which `frontend/vite.config.ts` leaves out on
- * purpose. */
+ * and the statistics report and the pages of text, which
+ * `frontend/vite.config.ts` leaves out on purpose. */
 const NOT_COMPILED =
-  /\.(?:test|stories)\.tsx?$|\.d\.ts$|^packages\/finder\/story-|^frontend\/src\/(?:platform\/storybook\/|ui\/stats\.tsx$)/
+  /\.(?:test|stories)\.tsx?$|\.d\.ts$|^packages\/finder\/story-|^frontend\/src\/(?:platform\/storybook\/|ui\/(?:stats(?:-(?:compare|group|years))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page)\.tsx$)/
 
 /** The compiler's directives, at the top of a function or of a file. */
 const TURNS_OFF = /^use no (?:memo|forget)$/

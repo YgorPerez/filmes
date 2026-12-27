@@ -106,7 +106,12 @@ test('Finder TV: only Iara enables auto-skip, disables autoplay and changes her 
   await asBruno(f, audioProfileSet({ person: 'iara', profile: iara }))
   const { profiles } = await f.ok(tvProfiles(token))
   const audio = profiles.map((p) => p.playbackProfile)
-  expect(audio).toEqual([defaults, iara, defaults])
+  // She changed the audio as an app from before the list does (#3937).
+  expect(audio).toEqual([
+    defaults,
+    { ...iara, audioLanguages: ['en'] },
+    defaults,
+  ])
   expect(audio[0]?.autoSkip).toBe(false)
 })
 

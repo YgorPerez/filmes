@@ -14,7 +14,7 @@ import {
 } from './support'
 import { openPlayerPanel } from './playback-support'
 import { GOOGLE_PORT } from './servers'
-import { subtitleTime } from './playback-steps'
+import { pickVersion, subtitleTime } from './playback-steps'
 
 const LATER = 'Atrasar a legenda 0,1 segundo'
 const ORIGINAL = 'Voltar ao tempo original'
@@ -253,8 +253,8 @@ async function playSal(page: Page) {
 async function chooseByTitle(page: Page) {
   await openPlayerPanel(page, 'Legenda')
   const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
-  const byTitle = panel.getByRole('radio', { name: /^Português 2/ })
-  await byTitle.click()
+  await pickVersion(page, 'Português', /^Português 2/)
+  const byTitle = panel.getByRole('radio', { name: /^Português/ })
   await expect(byTitle).toBeChecked()
   return { panel, byTitle }
 }
