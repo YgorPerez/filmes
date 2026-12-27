@@ -50,7 +50,7 @@ import {
   kindFields,
   singleKind,
 } from '@filmes/finder/kind-choices'
-import { titleWord } from '@filmes/engine/title-word'
+import { releaseTitleKind, titleWord } from '@filmes/engine/title-word'
 import { nounOf } from './gallery-query'
 
 // A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of a Hoje row leads. Every film the shelf
@@ -231,6 +231,7 @@ const RELEASES = {
   count: (n: number, one: string, many: string) =>
     `${n} ${n === 1 ? one : many}`,
   kinds: 'Tipo',
+  season: (n: number) => `Temporada ${n}`,
   tmdb: 'no TMDB',
   tmdbLabel: (title: string) => `${title} no TMDB`,
   noSourceTitle: 'O TMDB não respondeu',
@@ -558,11 +559,15 @@ const onlyFilms = (search: ReleasesSearch) =>
 const FILMS = { one: 'filme', many: 'filmes' }
 
 /** Where a release opens, as its cover says it: the cinema or the service;
- * a show TMDB names no service for says what it is. */
-const placeOf = (item: Release) =>
-  item.where === 'cinema'
+ * a show TMDB names no service for says what it is. A season says which it
+ * is (#4085). */
+const placeOf = (item: Release) => {
+  if (item.season !== undefined) return RELEASES.season(item.season)
+  return item.where === 'cinema'
     ? RELEASES.filters.cinema
-    : (item.where?.name ?? titleWord(item))
+    : (item.where?.name ??
+        titleWord({ ...item, kind: releaseTitleKind(item.kind) }))
+}
 
 function OutsideCard(props: ComponentProps<typeof FinderCard>) {
   return <FinderCard {...props} sizes={usePosterImage()} />
@@ -586,6 +591,7 @@ function releaseItem(
           date={date}
           place={place}
           originalTitle={item.originalTitle}
+          season={item.season}
         />
       </li>
     )
@@ -612,7 +618,7 @@ function releaseItem(
     <li key={key} className="flex flex-col">
       {card}
       <AppLink
-        href={tmdbTitleUrl(item.tmdbId, item.kind)}
+        href={tmdbTitleUrl(item.tmdbId, releaseTitleKind(item.kind))}
         aria-label={RELEASES.tmdbLabel(item.title)}
         className="inline-flex min-h-11 items-center self-start font-ui text-caption text-brand-ink underline underline-offset-4"
       >

@@ -528,6 +528,7 @@ describe('releases', () => {
         [65001, 'tt9408201'],
         [64005, 'tt9200602'],
         [65002, null],
+        [9501, 'tt9050701'],
       ],
     )
     assert.equal(out.items[0].originalTitle, 'Guardians: Final Hour')
@@ -545,6 +546,7 @@ describe('releases', () => {
       [65003, 'show'],
       [65001, 'show'],
       [65002, 'show'],
+      [9501, 'season'],
     ])
     assert.deepEqual(
       (await listed({ exclude: ['show'] })).map(([id]: [number]) => id),
@@ -553,6 +555,27 @@ describe('releases', () => {
     const { tools } = await c.client.listTools()
     const tool = tools.find(({ name }) => name === 'releases')
     assert.match(tool?.description ?? '', /Sem `kinds`, vêm filmes e séries/)
+  })
+
+  test('a season says its number, and hers come to her alone (#4085)', async () => {
+    const fixture = useFixture()
+    const listed = async (person: string) =>
+      (
+        await (await connect(fixture, person, RECORDED)).ok('releases', {})
+      ).items
+        .filter((item: { kind: string }) => item.kind === 'season')
+        .map((item: { filmId: string; season: number; title: string }) => [
+          item.filmId,
+          item.season,
+          item.title,
+        ])
+
+    const everyones = ['tt9050701', 4, 'Vila Serena']
+    assert.deepEqual(await listed('vera'), [
+      everyones,
+      ['tt9050703', 2, 'Estação Norte'],
+    ])
+    assert.deepEqual(await listed('bruno'), [everyones])
   })
 
   test('recommend accepts an added release as similar', async () => {
@@ -585,7 +608,7 @@ describe('releases', () => {
 
     assert.deepEqual(
       out.items.map((item: { tmdbId: number }) => item.tmdbId),
-      [64001, 65001, 64002, 64006, 65002, 64004, 65003, 64005],
+      [64001, 65001, 64002, 64006, 65002, 9501, 64004, 65003, 64005],
     )
   })
 

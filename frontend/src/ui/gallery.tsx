@@ -1,6 +1,6 @@
 import { kindFields, singleKind } from '@filmes/finder/kind-choices'
 import { cardLabel } from '@filmes/finder/home'
-import { titlePath } from '#/content/paths'
+import { seasonPath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import {
@@ -145,8 +145,10 @@ function NominateRows({
 // `FilmSheetHost`).
 
 /** The address of a title's page (#2713): a mixed grid holds both kinds. */
-const pathOf = (film: { id: string; kind?: 'film' | 'show' }) =>
-  titlePath(film.id, film.kind ?? 'film')
+const pathOf = (
+  film: { id: string; kind?: 'film' | 'show' },
+  season?: number,
+) => seasonPath(film.id, film.kind ?? 'film', season)
 
 /** The row's own actions in a card's sheet (#2718, #2968): the Indicação
  * (#567), or, for a visitor, the ways to Entrar. */
@@ -184,6 +186,8 @@ type GalleryPosterProps = {
   date?: string
   place?: string
   originalTitle?: string | null
+  /** The season it opens the show at (#4085). */
+  season?: number
 }
 
 export function GalleryPoster({ anchor, ...props }: GalleryPosterProps) {
@@ -196,7 +200,7 @@ export function GalleryPoster({ anchor, ...props }: GalleryPosterProps) {
       <CardMenu
         film={card}
         row="explorar"
-        href={pathOf(film)}
+        href={pathOf(film, props.season)}
         playHref={
           visitor || film.kind === 'show'
             ? undefined
@@ -215,6 +219,7 @@ function GalleryPosterLink({
   date,
   place,
   originalTitle,
+  season,
   film,
   n,
 }: Omit<GalleryPosterProps, 'anchor'>) {
@@ -224,7 +229,7 @@ function GalleryPosterLink({
   const sizes = usePosterImage()
   return (
     <AppLink
-      href={pathOf(film)}
+      href={pathOf(film, season)}
       {...link}
       data-card-title={film.title}
       aria-label={[cardLabel(card), originalTitle, date, place]
@@ -903,9 +908,12 @@ export function FilmSheetHost({
   sessions,
   sheet,
   kind,
+  season,
   children,
 }: Pick<GalleryScreenProps, 'sends' | 'sendNominate' | 'sessions' | 'sheet'> & {
   kind?: 'film' | 'show' | ((id: string) => 'film' | 'show')
+  /** The season each show opens at (#4085); none, hers. */
+  season?: (id: string) => number | undefined
   children: ReactNode
 }) {
   const actions = usePosterActions(sends, sendNominate)
@@ -939,6 +947,7 @@ export function FilmSheetHost({
             key={film}
             id={film}
             kind={typeof kind === 'function' ? kind(film) : kind}
+            season={season?.(film)}
             onClose={sheet?.onClose ?? (() => setFilm(null))}
           />
         </Suspense>

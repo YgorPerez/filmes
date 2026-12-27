@@ -42,9 +42,11 @@ const ids = (page: ReleasesPage | null) =>
   page?.items.map((item) => item.tmdbId) ?? []
 
 // Guardiões: Hora Final is the most popular; Pequenos Milagres the oldest date.
-// 65001 to 65003 are shows.
-const BY_POPULARITY = [64006, 65003, 64004, 64001, 64002, 65001, 64005, 65002]
-const BY_DATE = [64001, 65001, 64002, 64006, 65002, 64004, 65003, 64005]
+// 65001 to 65003 are shows, and 9501 is a new season (#4085).
+const BY_POPULARITY = [
+  64006, 65003, 64004, 64001, 64002, 65001, 64005, 65002, 9501,
+]
+const BY_DATE = [64001, 65001, 64002, 64006, 65002, 9501, 64004, 65003, 64005]
 
 test('a visitor reads the Lançamentos by popularity, with no taste of anyone', async () => {
   const page = await appVisitorReleases({})
@@ -89,11 +91,27 @@ test('a visitor reads the kinds she chose, each cover with its own (#4084)', asy
     64006, 64004, 64001, 64002, 64005,
   ])
   const shows = await appVisitorReleases({ tipo: 'serie' })
-  expect(ids(shows)).toEqual([65003, 65001, 65002])
+  expect(ids(shows)).toEqual([65003, 65001, 65002, 9501])
   expect(shows!.items[1]).toMatchObject({
     where: { name: 'Netflix' },
     film: { id: 'tt9408201', kind: 'show' },
   })
+})
+
+test('a season of a show she follows is on her page and no other (#4085)', async () => {
+  const NORTE = 9503
+  const hers = await appReleases('vera', {})
+  expect(hers!.items.find((item) => item.tmdbId === NORTE)).toMatchObject({
+    kind: 'season',
+    season: 2,
+    film: { id: 'tt9050703', kind: 'show' },
+  })
+  // The visitor's page is kept for ten minutes, for everyone.
+  for (const search of [{}, { tipo: 'serie' }, { ordem: 'data' }] as const) {
+    expect(ids(await appReleases('vera', search))).toContain(NORTE)
+    expect(ids(await appVisitorReleases(search))).not.toContain(NORTE)
+    expect(ids(await appReleases('bruno', search))).not.toContain(NORTE)
+  }
 })
 
 test('the app keeps a visitor’s Lançamentos by the query', async () => {

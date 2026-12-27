@@ -36,6 +36,8 @@ type FilmScreenProps = {
   /** The title page's view model (#2153). */
   view?: TitlePage | null
   done?: ShowDone
+  /** The season a show opens at (#4085); none, hers. */
+  season?: number
   /** The page's whole address, for its share button (#1175). */
   address?: string
   /** Nobody is logged in (#1175): the Catálogo's part, with the way in, and no way back into the app. */
@@ -51,6 +53,7 @@ export function FilmScreen({
   undoUntil,
   view = null,
   done,
+  season,
   address,
   visitor = false,
 }: FilmScreenProps) {
@@ -75,6 +78,7 @@ export function FilmScreen({
             refusal={refusal}
             undoUntil={undoUntil}
             done={done}
+            season={season}
             address={address}
             visitor={visitor}
             back={back}

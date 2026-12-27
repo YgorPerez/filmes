@@ -47,6 +47,8 @@ export type FilmViewProps = OwnPartProps & {
   view?: TitlePage | null
   /** What a show's last marking did (#529). */
   done?: ShowDone
+  /** The season a show opens at (#4085); none, hers. */
+  season?: number
   /** The title's heading: `h1` on the page, `h2` in the sheet. */
   heading?: 'h1' | 'h2'
   /** The way back, at the top of the page. */
@@ -99,6 +101,7 @@ export function FilmView({
   page,
   view = null,
   done,
+  season,
   heading = 'h1',
   address,
   back,
@@ -160,6 +163,7 @@ export function FilmView({
               show={show}
               page={page}
               done={done}
+              season={season}
               viewerProgress={view?.progress}
               returns={paged || isRestored(page.id)}
             />

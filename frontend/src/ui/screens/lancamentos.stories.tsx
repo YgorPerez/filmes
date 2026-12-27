@@ -37,7 +37,7 @@ const release = (i: number, item: Partial<Item>): Item => {
       title: card.title,
       poster: card.poster,
       predicted: card.predicted,
-      ...(kind === 'show' && { kind }),
+      ...(kind !== 'film' && { kind: 'show' }),
     },
     ...item,
   }
@@ -52,6 +52,14 @@ const SHOWS = [
   release(1, { kind: 'show', where: NETFLIX, date: '2026-11-15' }),
   release(4, { kind: 'show', where: null, date: '2027-01-08' }),
 ]
+
+/** A new season of a show (#4085). */
+const SEASON = release(5, {
+  kind: 'season',
+  season: 4,
+  where: NETFLIX,
+  date: '2026-11-18',
+})
 
 const page = (items: readonly Item[]): ReleasesPage => ({
   today: '2026-11-20',
@@ -87,6 +95,17 @@ export const Web: Story = {
     await expect(opened.getAllByText('Cinema')).toHaveLength(2)
     const coming = within(await heading(canvasElement, 'Chegando'))
     await expect(coming.getByText('Série')).toBeVisible()
+  },
+}
+
+/** A season's cover says which it is, and opens the show at it. */
+export const NewSeason: Story = {
+  args: { page: page([SEASON, ...SHOWS]), search: { tipo: 'serie' } },
+  play: async ({ canvasElement }) => {
+    const opened = within(await heading(canvasElement, 'Já estreou'))
+    await expect(
+      opened.getByRole('link', { name: /Temporada 4$/ }),
+    ).toHaveAttribute('href', expect.stringMatching(/\?temporada=4$/))
   },
 }
 
