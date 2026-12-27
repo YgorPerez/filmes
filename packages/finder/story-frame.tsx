@@ -8,6 +8,7 @@ import room from './story.css?inline'
 import regular from '../../frontend/src/fonts/archivo-latin-500.ttf?url'
 import strong from '../../frontend/src/fonts/archivo-latin-650.ttf?url'
 import title from '../../frontend/src/fonts/archivo-condensed-latin-800.ttf?url'
+import { closeAnnouncement, openAnnouncement } from './announce'
 import { Palette } from './palette'
 import { closeQuestion } from './question'
 import { Questions } from './questions'
@@ -49,6 +50,9 @@ function show() {
     // The app has one question for every screen: one a story leaves open
     // would open over the next and hold its focus (#3274).
     closeQuestion()
+    // So has it one announcement, which would hold the TV's focus (#4230).
+    const said = openAnnouncement()
+    if (said) closeAnnouncement(said)
   }
 }
 
