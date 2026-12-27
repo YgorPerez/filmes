@@ -1217,10 +1217,10 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
     const personTitles = yield* titlesOfPeople(filters)
     const lists = yield* (yield* Sqlite).read((db) =>
       listFilterClauses(db, filters, {
+        personTitles,
         ...(request.awardStatus && { awardStatus: request.awardStatus }),
         kind: holdsShows(filters) ? 'show' : 'film',
         studioTitles,
-        personTitles,
         studioCredits: true,
       }),
     )

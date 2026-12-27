@@ -1586,10 +1586,10 @@ export const listFilterClauses = (
   db: Connection,
   filters: ListFilters,
   {
+    personTitles = new Map(),
     awardStatus = 'won',
     kind = 'film',
     studioTitles = new Map(),
-    personTitles = new Map(),
     studioCredits = false,
   }: ClauseOptions = {},
 ): Effect.Effect<
