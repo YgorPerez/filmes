@@ -12,12 +12,20 @@ import {
   vi,
 } from 'vite-plus/test'
 import { ShowSeasons } from './film-seasons'
-import { LONG_SHOW } from './screens/title-samples.fixture'
+import { partsOver, SPLIT_COURS } from '../../../packages/finder/story-parts'
+import { ANIME_SHOW, LONG_SHOW } from './screens/title-samples.fixture'
 import { useShowControls } from './show-controls'
 
 vi.mock('#/content/season-previews', async (original) => ({
   ...(await original<object>()),
   readSeason: async () => null,
+}))
+
+vi.mock('#/content/show-parts', () => ({
+  readShowParts: async () => ({
+    show: ANIME_SHOW.id,
+    parts: partsOver(ANIME_SHOW.seasons, SPLIT_COURS),
+  }),
 }))
 
 // The choices load at the first press. On a busy machine that took longer than a query waits (#3677).
@@ -129,4 +137,26 @@ test('with no place in the show, it goes to the top of the seasons', async () =>
   render(drawn({ ...LONG_SHOW, viewer: null }))
   await press('Escolher episódio')
   expect(shown).toEqual(['temporadas'])
+})
+
+test('Partes opens on demand, returns focus when closed and opens again', async () => {
+  render(drawn(ANIME_SHOW))
+  const parts = { name: 'Partes' }
+  const button = await screen.findByRole('button', {
+    ...parts,
+    expanded: false,
+  })
+  button.focus()
+  await act(async () => button.click())
+  await act(() => vi.dynamicImportSettled())
+  const sheet = await screen.findByRole('dialog', parts)
+  expect(within(sheet).getAllByRole('listitem')).toHaveLength(5)
+  expect(sheet.contains(document.activeElement)).toBe(true)
+  await press('Fechar')
+  expect(document.activeElement).toBe(button)
+  expect(button.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => button.click())
+  expect(
+    (await screen.findByRole('dialog', parts)).contains(document.activeElement),
+  ).toBe(true)
 })
