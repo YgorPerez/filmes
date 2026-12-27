@@ -4,8 +4,9 @@ import still from '../fixture-posters/tt9000101-backdrop.svg?url'
 import face from '../fixture-posters/tt9000601.svg?url'
 import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
-import { withSimilar } from './similar.fixture'
-import { playable, SHOW_PAGE } from './title-samples.fixture'
+import { SPLIT_COURS } from '../../../../packages/finder/story-parts'
+import { withParts, withSimilar } from './similar.fixture'
+import { ANIME_SHOW, playable, SHOW_PAGE } from './title-samples.fixture'
 
 // `/serie/$id`, a Série de TV's page (#529): the film's page with its
 // seasons and her place in them.
@@ -131,6 +132,21 @@ export const OutroLancamento: StoryObj<typeof FilmScreen> = {
         name: `Outro lançamento: ${SHOW_PAGE.title} (2024)`,
       }),
     ).toHaveAttribute('href', '/serie/tt9000791')
+  },
+}
+
+/** The parts of an anime (#4189), under a button beside its Temporadas. */
+export const Partes: StoryObj<typeof FilmScreen> = {
+  args: { page: ANIME_SHOW },
+  decorators: [withParts(ANIME_SHOW, SPLIT_COURS)],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Partes' }))
+    await userEvent.click(await canvas.findByText('Temporada 2, parte 1'))
+    await expect(
+      canvas.getByRole('button', {
+        name: 'Vi esta parte, Temporada 2, parte 1',
+      }),
+    ).toBeVisible()
   },
 }
 

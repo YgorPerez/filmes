@@ -259,6 +259,7 @@ const KINDS = [
   'episodes',
   'favorites',
   'showStates',
+  'partRatings',
 ] as const
 
 const sum = (counts: RestoreReport['added']) =>

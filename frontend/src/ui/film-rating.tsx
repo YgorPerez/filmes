@@ -1,6 +1,7 @@
 import { FilmForm } from './film-form'
 import type { FilmPageViewer } from '@filmes/engine'
 import { StarScale } from './ds/star-scale'
+import { DERIVED_RATING } from '@filmes/finder/show-parts'
 import { starsLabel } from '@filmes/finder/stars'
 import { FILM_ACTIONS, declaredOf } from './film-declared'
 import { shortDate } from './dates'
@@ -40,8 +41,7 @@ export function RatingForm({
             label={
               rating
                 ? derived(rating)
-                  ? 'Nota calculada pelos episódios: ' +
-                    starsLabel(rating.value)
+                  ? `${DERIVED_RATING}: ${starsLabel(rating.value)}`
                   : FILM_ACTIONS.ratingNow(rating.value, shortDate(rating.date))
                 : FILM_ACTIONS.yourRating
             }

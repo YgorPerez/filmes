@@ -841,6 +841,7 @@ export const SHOW_PROGRESS = {
   undo: 'Desfazer',
   undoLabel: (show: string) => `Desfazer o que marquei em ${show}`,
   undone: (show: string) => `${show}: desfeito.`,
+  rated: (show: string) => `${show}: Nota da parte atualizada.`,
   refused: (show: string) =>
     `${show}: não deu para marcar. Tente de novo daqui a pouco.`,
   /** A show the notice names that left the list. */

@@ -181,6 +181,10 @@ const MY_DATA_KINDS: readonly MyDataKind[] = [
     'show-states',
     'as séries que cada Pessoa sua pausou ou largou, e desde quando.',
   ),
+  personal(
+    'part-ratings',
+    'as Notas que cada Pessoa sua deu às partes de uma série, com os episódios de cada parte.',
+  ),
   personal('favorites', 'os Favoritos de cada Pessoa sua, na ordem dela.'),
   personal(
     'push',

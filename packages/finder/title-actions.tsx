@@ -7,6 +7,7 @@ import { Pressable, ScrollView, View } from 'react-native'
 import { announceTrouble, NOT_SAVED, TRY_AGAIN, type Told } from './announce'
 import { More } from './card-menu'
 import { CARD_MENU } from './card-menu-words'
+import type { CardMarks } from './card-marks'
 import type { finderClient } from './client'
 import { editResult } from './edit-feedback'
 import type { FilmInput } from './edits'
@@ -14,6 +15,10 @@ import { MarkGlyph, type MarkIcon } from './mark-glyph'
 import type { ViewNode } from './native-refs'
 import { optimisticWrites } from './optimistic'
 import type { PersonalClient } from './personal'
+import type { Spot } from './question'
+import type { ShowState } from './show-state'
+import { sayAside, ShowStates } from './show-states'
+import { DERIVED_RATING } from './show-parts'
 import { Stars, StarScale } from './star-scale'
 import {
   actionKeys,
@@ -76,6 +81,9 @@ type Asked = {
   person: string
   film: string
   title: string
+  /** Where the app keeps her Pausado and Larguei; none for a profile that
+   * cannot mark. */
+  marks?: CardMarks
   /** Já vi today, as this Casa logs it. */
   watched?: () => Promise<unknown>
   /** Shows a page, and what the site said of it. */
@@ -95,6 +103,7 @@ export function useTitleActions({
   person,
   film,
   title,
+  marks: kept,
   watched,
   show,
   again,
@@ -234,8 +243,30 @@ export function useTitleActions({
       )
     void settle(put(page, () => client.rateTitle(person, film, rating), marks))
   }
+  // On a série alone.
+  const serie = kept &&
+    you?.showState !== undefined && {
+      id: film,
+      title,
+      state: you.showState,
+    }
+  const aside = serie && {
+    now: kept.aside(serie),
+    /** `back`: where the TV's remote goes once Desfazer is gone. */
+    put: (state: ShowState | null, back?: Spot | null) =>
+      sayAside({
+        marks: kept,
+        film: serie,
+        state,
+        before: kept.aside(serie),
+        back,
+        // Its line of the day comes with the page.
+        saved: again,
+      }),
+  }
   return {
     busy,
+    aside,
     undoMs: held?.ms,
     see,
     undo: () => {
@@ -342,11 +373,7 @@ export function TitleMarks({
   const stars = !together && (
     <StarScale
       title={
-        you.derived
-          ? 'Nota calculada pelos episódios'
-          : group
-            ? 'Nota de ' + name
-            : 'Sua nota'
+        you.derived ? DERIVED_RATING : group ? 'Nota de ' + name : 'Sua nota'
       }
       rating={you.rating}
       choose={actions.rate}
@@ -459,12 +486,17 @@ function Vetoes({
 }
 
 /** Whether the rare actions are enough for a ⋯; while the page is `reading`,
- * any at all are. */
-export function rareInMenu(rare: RareActions, you?: TitleYou, reading = false) {
+ * any at all are. `aside`: Pausado and Larguei are among them. */
+export function rareInMenu(
+  rare: RareActions,
+  you?: TitleYou,
+  reading = false,
+  aside = false,
+) {
   const hosts = rare(true, () => undefined).filter(Boolean).length
   if (reading) return hosts > 0
   const vetoes = you?.actions.filter((action) => !isWant(action)).length ?? 0
-  return inMenu(hosts + vetoes)
+  return inMenu(hosts + vetoes + (aside ? 2 : 0))
 }
 
 type RareProps = { rare: RareActions; you?: TitleYou; actions: TitleActions }
@@ -482,6 +514,9 @@ export function RareRow({ rare, you, actions }: RareProps) {
             {action}
           </View>
         ))}
+      {actions.aside && (
+        <ShowStates now={actions.aside.now} choose={actions.aside.put} />
+      )}
       <Vetoes you={you} actions={actions} menu={false} close={stay} />
     </View>
   )
@@ -542,6 +577,16 @@ export function RareMenu({
                 {title}
               </Text>
               {rare(true, close)}
+              {actions.aside && (
+                <ShowStates
+                  now={actions.aside.now}
+                  preferred={television}
+                  choose={(state) => {
+                    close()
+                    if (actions.aside) actions.aside.put(state, opener.node())
+                  }}
+                />
+              )}
               <Vetoes you={you} actions={actions} menu close={close} />
               {/* The TV has Back. */}
               {!television && (
