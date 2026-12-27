@@ -981,7 +981,7 @@ describe('update', () => {
       await failWithRecording(useCatalog(), 'title.basics.tsv', 'tcon'),
     ).toEqual({
       code: 'update_failed',
-      message: 'cabeçalho inesperado em title.basics.tsv.gz',
+      message: 'title.basics.tsv.gz: cabeçalho inesperado',
     })
   })
 

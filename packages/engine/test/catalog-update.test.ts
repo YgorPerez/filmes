@@ -323,6 +323,102 @@ describe('a source that fails (#4078)', () => {
     expect(readFileSync(weeks.manifest)).toEqual(before)
   })
 
+  /** `many` rows of a group, each with an item of its own. */
+  const rows = (many: number) =>
+    sparql(
+      Array.from({ length: many }, (_, at) => ({
+        item: item(`Q${7_919 * (at + 1)}`),
+        p: { type: 'uri', value: 'http://www.wikidata.org/prop/direct/P161' },
+        valor: { type: 'literal', value: 'x' },
+      })),
+    )
+
+  test.each([
+    ['no row', 0, 'resposta vazia'],
+    [
+      'far less than last week',
+      1,
+      expect.stringMatching(
+        /^QLever: resposta pequena demais \(\d+ de \d+ bytes\); WDQS: resposta pequena demais \(\d+ de \d+ bytes\)$/,
+      ),
+    ],
+  ])(
+    'a Wikidata group that answers %s keeps its pin',
+    async (_, many, reason) => {
+      const weeks = useWeeks()
+      await weeks.updated(1, ({ what }) =>
+        what === 'elenco' ? rows(500) : undefined,
+      )
+      const before = weeks.pins()
+
+      const { kept } = await weeks.updated(2, ({ what }) =>
+        what === 'elenco' ? rows(many) : undefined,
+      )
+
+      expect(weeks.pins()['wikidata-elenco.json.gz']).toEqual(
+        before['wikidata-elenco.json.gz'],
+      )
+      expect(kept).toEqual([
+        {
+          source: 'wikidata-elenco',
+          date: LAST_WEEK,
+          reason: many === 0 ? `QLever: ${reason}; WDQS: ${reason}` : reason,
+        },
+      ])
+    },
+  )
+
+  test('an empty answer of QLever is asked of the WDQS', async () => {
+    const weeks = useWeeks()
+    await weeks.updated(1)
+
+    const { kept } = await weeks.updated(2, ({ host, what }) =>
+      what === 'elenco' && host === 'qlever.dev' ? rows(0) : undefined,
+    )
+
+    expect(kept).toEqual([])
+    expect(weeks.pins()['wikidata-elenco-P161.json.gz']!.date).toBe(THIS_WEEK)
+  })
+
+  test.each([
+    ['no edition', 'edicoes', () => sparql([])],
+    ['no article', 'wikipedia', () => Response.json({ query: { pages: [] } })],
+  ])('competitions with %s keep the last ones', async (_, asked, answer) => {
+    const weeks = useWeeks()
+    await weeks.updated(1)
+    const before = weeks.pins()
+
+    const { kept } = await weeks.updated(2, ({ what }) =>
+      what === asked ? answer() : undefined,
+    )
+
+    expect(weeks.pins()[COMPETITIONS]).toEqual(before[COMPETITIONS])
+    expect(kept.map(({ source }) => source)).toEqual(['wikipedia-competicoes'])
+    expect(kept[0]!.reason).toContain('resposta vazia')
+  })
+
+  test('an IMDb file far smaller than the last fails the update', async () => {
+    const weeks = useWeeks()
+    await weeks.updated(1)
+    const before = readFileSync(weeks.manifest)
+
+    const outcome = await weeks.run(2, ({ what }) =>
+      what === 'title.akas.tsv.gz'
+        ? new Response(gzipSync('titleId\tordering\n'))
+        : undefined,
+    )
+
+    expect(outcome.output).toEqual({
+      error: {
+        code: 'update_failed',
+        message: expect.stringMatching(
+          /^title\.akas\.tsv\.gz: resposta pequena demais \(\d+ de \d+ bytes\)$/,
+        ),
+      },
+    })
+    expect(readFileSync(weeks.manifest)).toEqual(before)
+  })
+
   const NO_COPY = {
     error: {
       code: 'update_failed',
@@ -410,6 +506,33 @@ describe('TMDB, which only fills in (#4078)', () => {
     expect(updated.kept).toEqual([
       { source: 'tmdb-titulos-pt-br', date: LAST_WEEK, reason: 'HTTP 503' },
       { source: 'tmdb-extras', date: LAST_WEEK, reason: 'HTTP 503' },
+    ])
+  })
+
+  test('answering almost nothing, it keeps its last dumps', async () => {
+    const run = useTmdb()
+    await run.fixture.ok(update(), run.vars)
+    const before = run.pins()
+    // Last week's extras were ten times these.
+    const { dumps } = JSON.parse(readFileSync(run.manifest, 'utf8')) as {
+      dumps: Record<string, { bytes: number }>
+    }
+    dumps[EXTRAS]!.bytes *= 10
+    writeFileSync(run.manifest, JSON.stringify({ dumps }))
+
+    const updated = await run.fixture.ok(update(), {
+      ...run.vars,
+      FILMES_HOJE: THIS_WEEK,
+    })
+
+    expect(run.pins()[EXTRAS]!.sha256).toBe(before[EXTRAS]!.sha256)
+    expect(run.pins()[EXTRAS]!.date).toBe(LAST_WEEK)
+    expect(updated.kept).toEqual([
+      {
+        source: 'tmdb-extras',
+        date: LAST_WEEK,
+        reason: expect.stringContaining('resposta pequena demais'),
+      },
     ])
   })
 
