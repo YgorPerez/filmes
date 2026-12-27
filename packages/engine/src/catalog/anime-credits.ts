@@ -165,12 +165,28 @@ export const animeCredits = Effect.fnUntraced(function* (
       date,
     }))
     .filter((studio) => visible(studio.name))
-  for (const member of cast) {
+  // Resolve names in both directions before adding any TMDB aliases.
+  const named = cast.map((member) =>
+    unique(value(member.item, 'original_name'), member.name),
+  )
+  const matches = new Map<string, Set<number>>()
+  cast.forEach(({ id }, i) => {
+    const candidate = named[i]
+    if (!candidate) return
+    const ids = matches.get(candidate) ?? new Set<number>()
+    ids.add(id)
+    matches.set(candidate, ids)
+  })
+  for (const [i, member] of cast.entries()) {
     const person = tmdbLink('person', member, matched.people)
     const originalName = value(member.item, 'original_name')
-    const byName = person.id.startsWith('tmdb-person-')
-      ? unique(originalName, member.name)
-      : undefined
+    const candidate = named[i]
+    const byName =
+      person.id.startsWith('tmdb-person-') &&
+      candidate &&
+      matches.get(candidate)?.size === 1
+        ? candidate
+        : undefined
     const id = links.get(member.id) ?? byName ?? person.id
     remember({ id, name: person.name }, member.name, originalName)
     const character = value(member.item, 'character').replace(

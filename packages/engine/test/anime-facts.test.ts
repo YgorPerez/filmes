@@ -335,3 +335,34 @@ test('Wikidata coverage across the recorded map, without keyed sources', async (
     { name: 'Shōnen' },
   ])
 })
+
+test('a shared name does not merge two people with distinct TMDB numbers', async () => {
+  const fixture = useFixture()
+  const dir = recordingsCopy(fixture)
+  const vars = { ...RECORDED, FILMES_GRAVACOES: dir }
+  writeFileSync(
+    join(dir, 'anime', 'facts-' + FILM + '.json'),
+    JSON.stringify({ results: { bindings: [] } }),
+  )
+  writeFileSync(
+    join(dir, 'tmdb', 'find-' + FILM + '-pt-BR.json'),
+    JSON.stringify({ movie_results: [{ id: 79 }] }),
+  )
+  writeFileSync(
+    join(dir, 'tmdb', 'extras-79.json'),
+    JSON.stringify({
+      credits: {
+        cast: [
+          { id: 17, name: 'Sol Rin', character: 'Luz (voice)' },
+          { id: 18, name: 'Sol Rin', character: 'Lua (voice)' },
+        ],
+      },
+    }),
+  )
+  await fixture.ok(updateAnimeFacts, vars)
+  expect(
+    (await fixture.ok(animeFacts(FILM), vars))?.voices.map(
+      (person) => person.id,
+    ),
+  ).toEqual(['tmdb-person-17', 'tmdb-person-18'])
+})
