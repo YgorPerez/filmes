@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { backStep } from './back'
+import { onTv, settles } from './story-press'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { TitleCard } from './cinema'
@@ -587,3 +590,76 @@ export const PhoneWeek = calendarStory(false, 'week')
 export const TVWeek = calendarStory(true, 'week')
 export const PhoneSeason = calendarStory(false, 'season')
 export const TVSeason = calendarStory(true, 'season')
+
+function ReturningWeek({ television }: { television: boolean }) {
+  const [screen, setScreen] = useState<{
+    kind: 'shelf'
+    search: { query: string; broadcast?: string }
+    film?: { id: string }
+  }>({ kind: 'shelf', search: { query: '' } })
+  if (screen.film)
+    return (
+      <Choice
+        onPress={() => {
+          const step = backStep(screen, true)
+          if (step.step === 'show') setScreen(step.to)
+        }}
+      >
+        <Text className={label}>Voltar</Text>
+      </Choice>
+    )
+  return (
+    <ScreenFrame television={television} tab="explore" layout="wide">
+      <ReleaseCalendar
+        search={{ vista: 'semana' }}
+        broadcast={screen.search.broadcast}
+        page={{
+          view: 'week',
+          from: '2026-11-16',
+          to: '2026-11-22',
+          timeZone: 'America/Sao_Paulo',
+          items: Array.from({ length: 24 }, (_, index) => ({
+            ...broadcast,
+            number: index + 1,
+            id: 'simkl:931899:' + (index + 1),
+          })),
+        }}
+        open={(item) =>
+          setScreen({
+            ...screen,
+            film: { id: item.show },
+            search: { ...screen.search, broadcast: item.id },
+          })
+        }
+        change={press}
+        source={press}
+      />
+    </ScreenFrame>
+  )
+}
+
+function returnStory(television: boolean) {
+  return {
+    ...(television ? tv : phone),
+    render: () => <ReturningWeek television={television} />,
+    play: ({ canvas, userEvent }: Play) => {
+      const check = async () => {
+        const episode = () => canvas.getByText(/^Episódio 19 ·/)
+        await userEvent.click(episode())
+        await userEvent.click(canvas.getByText(/^Voltar$/))
+        await settles(() => {
+          const row = episode()
+          const box = row.getBoundingClientRect()
+          if (box.top < 0 || box.bottom > window.innerHeight)
+            throw new Error('The episode is out of view')
+          if (television && !document.activeElement?.contains(row))
+            throw new Error('The remote missed the episode')
+        })
+      }
+      return television ? onTv(check) : check()
+    },
+  }
+}
+
+export const PhoneCalendarBack = returnStory(false)
+export const TVCalendarBack = returnStory(true)
