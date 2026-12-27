@@ -151,6 +151,10 @@ const manifestDumps = (versions: string): Record<string, unknown> => {
   return isRecord(parsed) && isRecord(parsed['dumps']) ? parsed['dumps'] : {}
 }
 
+/** Whether the manifest pins the dump, with its file or without it. */
+export const pinsEmbeddings = (versions: string): boolean =>
+  EMBEDDINGS in manifestDumps(versions)
+
 /** The manifest's pin of the dump while its file is in the catalog: what
  * `update` keeps, since no download makes it. */
 export const keptEmbeddings = (

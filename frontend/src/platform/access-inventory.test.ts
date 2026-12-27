@@ -88,13 +88,24 @@ const WAYS = {
     'readCatalogSearch',
     // content/edits.ts
     'post',
+    // content/facet-page.ts
+    'readFacetPage',
     // content/favorites.ts
     'readFavoriteTitles',
+    // content/full-crew.ts
+    'readFullCrew',
+    // content/film-releases.ts
+    'readForeignReleases',
+    // content/other-titles.ts
+    'readOtherTitles',
+    // content/other-videos.ts
+    'readOtherVideos',
     // content/film-page.ts
     'readContentNotes',
     'readSearchCovers',
     'readTitleBundle',
     'readSimilarTitles',
+    'readSimilarThemes',
     'readFilmLists',
     'readPredictionBreakdown',
     'readNamePage',
@@ -284,6 +295,7 @@ const WAYS = {
     'readCredits',
     'readTitlePreview',
     'readNamePosters',
+    'readNameBiography',
     'readFilterItems',
     'readTagSearch',
     'readReleasesPreview',

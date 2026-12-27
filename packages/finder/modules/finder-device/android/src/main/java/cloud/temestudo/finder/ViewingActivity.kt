@@ -177,6 +177,45 @@ open class ViewingActivity : Activity() {
         failures.tell(viewers(device), failure, failedFile(data))
     }
 
+    /** This play as it is now, to be told later as [code] with what is known by then (#4057). The failure on the screen stays. */
+    private fun holdFailure(code: String, source: Source): (String, JSONObject) -> Unit {
+        val failure = described(code)
+        val file = failedFile(source.data)
+        return { name, value ->
+            val device = token?.takeUnless { revoked }
+            if (device != null) failures.tell(viewers(device), failure.put(name, value), file)
+        }
+    }
+
+    /** What the picture and the pauses of the file in play add up to (#4057). */
+    private var stutterWatch: StutterWatch? = null
+
+    private fun lookForStutters(now: Long) {
+        val watch = stutterWatch ?: return
+        val player = titleView?.player as? androidx.media3.exoplayer.ExoPlayer ?: return
+        val counts = player.videoDecoderCounters?.takeUnless { paused || player.playbackParameters.speed > 1 }
+        counts?.ensureUpdated()
+        watch.look(now, player.currentPosition, !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
+            player.isPlaying, counts?.renderedOutputBufferCount, counts?.droppedBufferCount ?: 0)
+    }
+
+    /** Whether this title already said how it is not as she asked. */
+    private var toldMissed = false
+
+    /** What plays is not in the quality or the language she asked for (#4057), once nothing better comes by itself. */
+    private fun tellMissed(source: Source, leaving: Boolean = false) {
+        if (toldMissed || source.local || watched.ms < (if (leaving) MISSED_LEFT_MS else UPGRADE_MS)) return
+        if (!leaving && (improving != null || cameFrom != null)) return
+        toldMissed = true
+        // A file she picked is as she asked.
+        if (source.manual) return
+        val wanted = language.preferred
+        // As is a track she turned to. A language the file promised and does not play is `wrong_audio`.
+        val hers = exact?.foreign == true || media?.audioPicked == true || wanted?.let(source::promises) == true
+        missedOf(source.data, exact?.height ?: ceiling, playingResolution(source.data, source.next), wanted, heard(source).takeUnless { hers })
+            .forEach { (code, missed) -> holdFailure(code, source)("missed", missed) }
+    }
+
     /** "Relatar problema" (#2931): this play as it is now, with why it failed while that is on the screen. The film
      * stops there while she writes. */
     private fun reportProblem() {
@@ -801,6 +840,7 @@ open class ViewingActivity : Activity() {
                 main.postDelayed(this, 500)
                 checkStall()
                 lookForPicture(android.os.SystemClock.elapsedRealtime())
+                lookForStutters(android.os.SystemClock.elapsedRealtime())
                 if (playingSource != null) watch?.look()
                 thumbnails.pace(networkToSpare(), android.os.SystemClock.elapsedRealtime())
             }
@@ -2428,6 +2468,9 @@ open class ViewingActivity : Activity() {
         requests.cancelResolution()
     }
 
+    /** Every step of the search takes the buttons away (#4064): what she may do while it goes on comes back with it. */
+    private fun waitActions() = if (recovering) recoveryActions() else cancelAction()
+
     private fun recoveryActions() {
         if (!recovering) return
         loadingChoice = Pair({
@@ -2535,6 +2578,7 @@ open class ViewingActivity : Activity() {
             player.prepare()
             return
         }
+        stutterWatch?.stalled()
         testLink(source)
         tellFailure("media_stalled")
         if (replay != null) return leaveReplay(titleId, dead = true)
@@ -2600,7 +2644,7 @@ open class ViewingActivity : Activity() {
         operation = "replacement"
         raceRequest = ++resolution
         loading.search(PlaybackRecovery.attemptNote(deviceTried + 2))
-        recoveryActions()
+        waitActions()
         return going.lost(TorrentUnavailable("stopped"), played)
     }
 
@@ -2796,6 +2840,7 @@ open class ViewingActivity : Activity() {
         stopReading()
         stopImproving()
         watched = WatchedVideo()
+        toldMissed = false
         pictureStays = false
         refused.clear()
         cameFrom = null
@@ -3750,7 +3795,7 @@ open class ViewingActivity : Activity() {
             if (wanted == null) attemptNote()
             else PlaybackRecovery.languageNote(wanted, before + tried, before + files)
         loading.search(note(0, files.size))
-        if (recovering) recoveryActions() else cancelAction()
+        waitActions()
         val ranked = requestedAudio ?: language.preferred
         fun speaks(d: JSONObject) = ranked != null && speaksLanguage(d.optJSONArray("audio"), ranked)
         var failures = 0
@@ -4070,7 +4115,7 @@ open class ViewingActivity : Activity() {
         val version = generation
         fun wait() {
             loading.connect(sourceNote)
-            if (recovering) recoveryActions() else cancelAction()
+            waitActions()
             if (changing != null) report()
         }
         fun late(ms: Long, act: () -> Unit) {
@@ -4234,6 +4279,7 @@ open class ViewingActivity : Activity() {
                     watched.at(current.currentPosition.toLong())
                     improve(request)
                     if (controls.prepared !== current) return
+                    tellMissed(shown)
                     remember()
                     val reached = reachedCredits()
                     if (reached && !credits) {
@@ -4509,6 +4555,7 @@ open class ViewingActivity : Activity() {
         toTv = null
         // The Casa ended the session: she did not leave.
         if (revoked) stages.drop() else stages.left()
+        prepared?.let { tellMissed(it, leaving = true) }
         race?.cancel()
         picking?.trial?.cancel()
         picking = null
@@ -4599,6 +4646,8 @@ open class ViewingActivity : Activity() {
         val view = titleView ?: return
         media?.speechSync = null
         watch = null
+        stutterWatch?.end()
+        stutterWatch = null
         titleView = null
         offlineTracks = null
         val player = view.player
@@ -4637,6 +4686,8 @@ open class ViewingActivity : Activity() {
         val watching = PlayWatch(media, playback, { language.preferred }, { source.promises(it) },
             { step, reason, said -> journey.note(step, reason, *said) }) { code, chosen -> tellFailure(code, chosen = chosen) }
         watch = watching
+        stutterWatch?.end()
+        stutterWatch = StutterWatch { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
         // Its sound alone would play, over a black screen.
         var dark = false
         val from = playback.positionMs

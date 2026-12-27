@@ -230,7 +230,7 @@ class FailureReportTest {
         assertFalse(report.has("file"))
     }
 
-    /** #4051: a first transient stall that recovers in place emits no report; a repeated stall still does. */
+    /** #4051: a first transient stall that recovers in place emits no report of its own; a repeated stall still does. */
     @Test fun aTransientStallThatRecoversInPlaceIsNotReported() {
         play()
         openedPlayback!!.sounded = true
@@ -243,7 +243,30 @@ class FailureReportTest {
         assertEquals(emptyList<String>(), codes())
         become(Player.STATE_BUFFERING)
         goOn(16)
-        assertEquals(listOf("media_stalled"), codes())
+        // The file is left: the stop it recovered from is a pause (#4057), without the one that is a stall.
+        assertEquals(listOf("media_stalled", "media_paused"), codes())
+        val stutter = reports().last().getJSONObject("stutter")
+        assertEquals(1, stutter.getInt("times"))
+        assertTrue(stutter.toString(), stutter.getInt("total") in 15_000..17_000)
+    }
+
+    /** #4057: the retry in place tells no stall, so the whole stop, retry included, is one pause. */
+    @Test fun aStallThatRecoversInPlaceIsAPause() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        become(Player.STATE_BUFFERING)
+        goOn(18)
+        become(Player.STATE_READY)
+        goOn(4)
+        assertEquals(emptyList<String>(), codes())
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        assertEquals("media_paused", codes().single { it != "missed_quality" })
+        val stutter = reports().single { it.getString("code") == "media_paused" }.getJSONObject("stutter")
+        assertEquals(1, stutter.getInt("times"))
+        assertTrue(stutter.toString(), stutter.getInt("total") in 17_000..19_000)
     }
 
     @Test fun aStallIsReportedOnceAndThePlayGoesOn() {
@@ -271,6 +294,57 @@ class FailureReportTest {
         become(Player.STATE_BUFFERING)
         goOn(40)
         assertEquals("after_jump", stall().getString("origin"))
+    }
+
+    /** #4057: the film goes on by itself, so nothing else would say it stopped. */
+    private fun aPauseThatPassesIsReportedAsSheLeaves() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        become(Player.STATE_BUFFERING)
+        goOn(4)
+        become(Player.STATE_READY)
+        goOn(4)
+        assertEquals(emptyList<String>(), codes())
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        assertEquals("media_paused", codes().single { it != "missed_quality" })
+        val report = reports().single { it.getString("code") == "media_paused" }
+        assertEquals(file, report.getJSONObject("file").getString("id"))
+        val stutter = report.getJSONObject("stutter")
+        assertEquals(1, stutter.getInt("times"))
+        assertTrue(stutter.toString(), stutter.getInt("total") in 3_000..4_500)
+    }
+
+    @Test fun aPauseThatPassesIsReportedOnThePhone() = aPauseThatPassesIsReportedAsSheLeaves()
+
+    @Test fun aPauseThatPassesIsReportedOnTheTv() {
+        television()
+        aPauseThatPassesIsReportedAsSheLeaves()
+    }
+
+    /** The only file is in 1080p, and in Portuguese. */
+    @Test fun aPlayBelowTheQualityAskedForSaysWhatWasListed() {
+        viewing = viewing.replace(""""preferredAudioLanguage"""", """"maxResolution":2160,"preferredAudioLanguage"""")
+        play()
+        openedPlayback!!.sounded = true
+        goOn(40)
+        assertEquals("missed_quality", codes().single())
+        val missed = reports().single().getJSONObject("missed")
+        assertEquals(listOf(2160, 1080, 1080), listOf("resolution", "listed", "inLanguage").map(missed::getInt))
+    }
+
+    @Test fun aPlayInAnotherLanguageSaysWhich() {
+        viewing = viewing.replace(""""preferredAudioLanguage"""", """"maxResolution":1080,"preferredAudioLanguage"""")
+        play(audio = "en")
+        openedPlayback!!.sounded = true
+        turnTo("en")
+        goOn(40)
+        assertEquals("missed_audio", codes().single())
+        val missed = reports().single().getJSONObject("missed")
+        assertEquals("en", missed.getString("heard"))
+        assertEquals(0, missed.getInt("inLanguage"))
     }
 
     /** The source stops before its first frame and is tried again: the game goes on beside the choices (#3238). */

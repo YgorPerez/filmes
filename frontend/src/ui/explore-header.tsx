@@ -61,13 +61,35 @@ export function ExploreHeader({
   return (
     <>
       <h1 className="sr-only">{EXPLORE_WORDS.title}</h1>
+      <FilterRows search={search} rate={rate} row={row} />
+    </>
+  )
+}
+
+/** The two rows alone, for a page with a title of its own (#3817). */
+export function FilterRows({
+  search,
+  rate,
+  row,
+  inSheet = false,
+}: Parameters<typeof ExploreHeader>[0] & {
+  /** Over a sheet, whose colour is another. */
+  inSheet?: boolean
+}) {
+  return (
+    <>
       {/* The box is as tall as the buttons beside it (#2942). */}
       <div className="flex min-h-11 items-center gap-2 [&_[data-slot=input]]:min-h-control">
         {search}
       </div>
       {/* The chips stick to the top, on the canvas, so the posters pass
           under them, or under the bar that is there, so Dar notas is there wherever she is in the list. */}
-      <div className="sticky top-(--page-top,0px) z-5 -mx-gutter border-b border-line bg-canvas px-gutter">
+      <div
+        className={cx(
+          'sticky top-(--page-top,0px) z-5 -mx-gutter border-b border-line px-gutter',
+          inSheet ? 'bg-raised' : 'bg-canvas',
+        )}
+      >
         <ChipRow lead={rate}>
           {EXPLORE_ROW.map((part) => (
             <Fragment key={part}>{row[part]}</Fragment>

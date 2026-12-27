@@ -9,6 +9,7 @@ import type {
   ListFilterField,
   ListFilters,
 } from '@filmes/engine'
+import { PERSON_ID } from '@filmes/finder/filter-query'
 import { kindOfFields } from '@filmes/finder/ask-words'
 import {
   DEFAULT_OFFERS,
@@ -303,6 +304,25 @@ function galleryFiltersOf(
   }
 }
 
+/** The "só" tags when a title needs every one of them (`todas-tags=sim`,
+ * #3843), which the MCP asks and an edit of its Session keeps. */
+function allTagsOf(form: Filters): string[] | undefined {
+  const tags = sideOf(sheetOf(form), 'tags', 'include') ?? []
+  return field(form, 'todas-tags') === 'sim' && tags.length > 1
+    ? tags
+    : undefined
+}
+
+/** The include side, with those tags on it. */
+function includedOf(
+  include: ListFilter | undefined,
+  form: Filters,
+): ListFilters {
+  const tags = allTagsOf(form)
+  if (tags) return { include: { ...include, tags }, allTags: true }
+  return include ? { include } : {}
+}
+
 /** The sheet's list filters that are no other Restrição: the groups of
  * `FILTER_GROUPS`, the tags and people turned away (the ones kept are
  * Só de a tag and Com fulano), and the Galeria's filters of the steps. */
@@ -316,7 +336,7 @@ function filtersOf(state: ListState, form: Filters): ListFilters | undefined {
     ...(people && { people }),
   }
   const filters = {
-    ...(lists?.include && { include: lists.include }),
+    ...includedOf(lists?.include, form),
     ...(Object.keys(exclude).length > 0 && { exclude }),
     ...galleryFiltersOf(form, state),
   }
@@ -336,7 +356,10 @@ const moodsOf = (form: Filters, moods: string[]): string[] => [
 const tagsOf = (form: Filters) => {
   const only = sideOf(sheetOf(form), 'tags', 'include')
   const tags = [...new Set([...all(form, 'tags'), ...(only ?? [])])]
-  return { tags: tags.length > 0 ? tags : undefined, onlyTags: only }
+  return {
+    tags: tags.length > 0 ? tags : undefined,
+    onlyTags: allTagsOf(form) ? undefined : only,
+  }
 }
 
 const checked = (form: Filters, name: string) =>
@@ -455,9 +478,7 @@ function similar(form: Filters) {
   return ids
 }
 
-const QID = /^Q\d+$/
-
-/** The people of the Com fulano (#650): Wikidata ids, each once; one
+/** The people of the Com fulano (#650): their ids, each once; one
  * also turned away on the sheet is not. */
 function withPeople(form: Filters) {
   const ids = all(form, 'com').flatMap((value) =>
@@ -466,7 +487,7 @@ function withPeople(form: Filters) {
       .map((id) => id.trim())
       .filter((id) => id !== ''),
   )
-  if (ids.some((id) => !QID.test(id))) throw new Refused('com')
+  if (ids.some((id) => !PERSON_ID.test(id))) throw new Refused('com')
   return sideOf(sheetOf(form), 'people', 'include')
 }
 
@@ -873,6 +894,7 @@ export function countRequestOf(form: Form): {
     ...(form.maxDuration !== undefined && { maxDuration: form.maxDuration }),
     ...(form.minRating !== undefined && { minRating: form.minRating }),
     ...(form.minVotes !== undefined && { minVotes: form.minVotes }),
+    ...(form.filters?.allTags === true && { allTags: true }),
     ...(form.filters?.topRated === true && { topRated: true }),
     ...(form.filters?.maxAgeRating !== undefined && {
       maxAgeRating: form.filters.maxAgeRating,

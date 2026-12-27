@@ -7,13 +7,18 @@ import {
   recommendSession,
   watchlistAdd,
   childBirthYearSet,
+  personVeto,
   releases,
 } from '@filmes/engine'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { NILO, useCredits } from '../../../packages/engine/test/tmdb-support.ts'
 import { makeAnime } from '../../../packages/engine/test/make-anime.ts'
-import { titledCatalog } from '../../../packages/engine/test/titled-catalog.ts'
+import {
+  crowdedCatalog,
+  titledCatalog,
+} from '../../../packages/engine/test/titled-catalog.ts'
 import { ROOT, useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   tvCasa,
@@ -27,7 +32,7 @@ import { finderClient } from '@filmes/finder/client'
 import { tvTitleSearch } from '@filmes/finder/tv-title-search'
 import type { TitleCard } from '@filmes/finder/title-card'
 import type { ExploreChrome } from '@filmes/finder/explore-chrome'
-import { galleryPage } from './people'
+import { catalogSearch, galleryPage } from './people'
 
 test('Explorar lists only the gallery, with no Sugestões, while the TV search ranks the exact show first', async () => {
   const f = useFixture()
@@ -55,6 +60,48 @@ test('Explorar lists only the gallery, with no Sugestões, while the TV search r
     await api('buscar', deviceToken, { person: 'bruno', query: filters.q })
   ).json()) as { films: { id: string }[] }
   expect(tv.films.map((film) => film.id)).toEqual(['tt9243602', 'tt9243601'])
+})
+
+test('a title of another country finds the film on the site, the phone and the TV (#3816)', async () => {
+  const { engine, explore, api, deviceToken } = await pairedDevice(useFixture())
+  const query = 'منارة الرمال'
+  const shown = [{ id: 'tt9000101', title: 'O Farol de Areia' }]
+  expect(await galleryPage(engine, 'bruno', { q: query })).toMatchObject({
+    films: shown,
+  })
+  expect(await catalogSearch(engine.run, query, 'titles')).toMatchObject({
+    found: { films: shown },
+  })
+  expect(await (await explore({ q: query })).json()).toMatchObject({
+    films: shown,
+  })
+  expect(
+    await (await api('buscar', deviceToken, { person: 'bruno', query })).json(),
+  ).toMatchObject({ films: shown })
+})
+
+test('a whole title of another country keeps a place on the site, the phone and the TV (#3816)', async () => {
+  const f = useFixture()
+  const { partial } = await crowdedCatalog(f)
+  const { engine, explore, api, deviceToken } = await pairedDevice(f)
+  const query = 'alecrim'
+  const ids = (films: readonly { id: string }[]) => films.map((t) => t.id)
+  const eight = [...partial.slice(0, 7), 'tt9000102']
+  const page = [...partial.slice(0, 23), 'tt9000102']
+
+  expect(
+    ids((await galleryPage(engine, 'bruno', { q: query }))!.films),
+  ).toEqual(page)
+  const phone = (await (await explore({ q: query })).json()) as {
+    films: { id: string }[]
+  }
+  expect(ids(phone.films)).toEqual(page)
+  const answer = await catalogSearch(engine.run, query, 'titles')
+  expect('found' in answer && ids(answer.found.films)).toEqual(eight)
+  const tv = (await (
+    await api('buscar', deviceToken, { person: 'bruno', query })
+  ).json()) as { films: { id: string }[] }
+  expect(ids(tv.films)).toEqual(eight)
 })
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
@@ -284,6 +331,29 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
   })
 })
 
+test("the names of someone only TMDB has say which is which, within a child's limit (#3820)", async () => {
+  const { fixture } = await useCredits()
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  const found = async (person: string, field: string, query: string) => {
+    const answer = await api('explorar', deviceToken, { person, field, query })
+    return ((await answer.json()) as { options: Option[] }).options
+  }
+  const born = childBirthYearSet({ person: 'iara', birthYear: 2016 })
+  expect((await engine.run(born, { owner: 'bruno' })).exitCode).toBe(0)
+
+  expect(await found('bruno', 'com', 'nilo')).toEqual([
+    { value: NILO, label: 'Nilo Faria' },
+  ])
+  const grown = await found('bruno', 'compositor', 'Bia Moura')
+  const child = await found('iara', 'compositor', 'Bia Moura')
+
+  const titled = /^Bia Moura \(.+\)$/
+  expect(grown.map(({ label }) => titled.test(label))).toEqual([true, true])
+  // Only O Farol de Areia is within her limit.
+  expect(child).toHaveLength(2)
+  expect(child.filter(({ label }) => titled.test(label))).toHaveLength(1)
+})
+
 test('Finder gives every tag in its group, only with a title under the filters (#3371)', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const tags = async (body: object) => {
@@ -503,6 +573,45 @@ test('Finder discovery ranks groups like a new Session', async () => {
       films: group.output.films.map(({ id }) => ({ id })),
     })
   }
+})
+
+test('Finder: every tag asked narrows Explorar, for one and for a group, under a Veto and a child’s limit (#3843)', async () => {
+  const { engine, explore } = await pairedDevice(useFixture())
+  const ids = async (filters: object, person?: string) =>
+    (
+      (await (await explore(filters, person)).json()) as {
+        films: { id: string }[]
+      }
+    ).films
+      .map((film) => film.id)
+      .sort()
+  const tag = 'feel-good,suspense'
+  const all = { tag, todas_tags: 'sim' }
+  const BOTH = ['tt9001101', 'tt9001103']
+
+  expect(await ids(all, 'bruno')).toEqual(BOTH)
+  const any = await ids({ tag }, 'bruno')
+  expect(any).toEqual(expect.arrayContaining(BOTH))
+  expect(any.length).toBeGreaterThan(BOTH.length)
+
+  const group = { ...all, grupo: 'iara', visto: 'todos' }
+  const together = await ids(group, 'bruno')
+  expect(together.length).toBeGreaterThan(0)
+  expect(BOTH).toEqual(expect.arrayContaining(together))
+  const veto = personVeto({
+    person: 'bruno',
+    text: 'nunca mais',
+    target: together[0]!,
+    author: { name: 'Bruno', email: 'bruno@example.org' },
+  })
+  expect((await engine.run(veto, { owner: 'bruno' })).exitCode).toBe(0)
+  expect(await ids(group, 'bruno')).toEqual(together.slice(1))
+
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const allowed = await galleryPage(engine, 'teo', { classificacao: 12 })
+  const hers = allowed!.films.map((film) => film.id)
+  expect(await ids(all, 'teo')).toEqual(BOTH.filter((id) => hers.includes(id)))
 })
 
 test('Finder discovery restricts attendees to paired profiles', async () => {

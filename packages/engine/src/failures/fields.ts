@@ -217,7 +217,7 @@ const CRASHES =
  * PlaybackRecovery.kt): what the resolver or the network answered, and what
  * the player saw. */
 const PLAYBACK =
-  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent)|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
+  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent|paused)|picture_stutter|missed_(?:quality|audio)|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
 
 /** Media3's `PlaybackException`, as the app's `mediaCode` writes it. */
 const MEDIA3 =
@@ -313,6 +313,28 @@ const report = shape({
       ranges: flag,
       cache: oneOf(['answered', 'idle', 'none', 'silent']),
     }),
+  }),
+  /** Of a film that kept stopping (`media_paused`) or whose picture did not
+   * follow it (`picture_stutter`), until she left the file or for five minutes
+   * (#4057). In milliseconds: all of it together, the longest one and what
+   * played. */
+  stutter: shape({
+    times: atMost(100_000),
+    total: atMost(DAY_MS),
+    longest: atMost(DAY_MS),
+    played: atMost(DAY_MS),
+    /** Frames on the screen, and the ones that came too late for it. */
+    shown: atMost(100_000_000),
+    dropped: atMost(100_000_000),
+  }),
+  /** Of a play that is not as she asked (`missed_quality`, `missed_audio`):
+   * the height she asked for, the highest listed, the highest listed in her
+   * language (0 for none) and the language she hears (#4057). */
+  missed: shape({
+    resolution: upTo(10_000),
+    listed: upTo(10_000),
+    inLanguage: upTo(10_000),
+    heard: language,
   }),
   /** Where the play was, in seconds. */
   position: upTo(1_000_000),
