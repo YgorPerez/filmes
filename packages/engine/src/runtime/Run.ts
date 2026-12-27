@@ -12,6 +12,7 @@ import {
   type EngineError,
 } from './EngineError.ts'
 import { openingStage } from './OpeningClock.ts'
+import { makeRankingTurns } from './RankingTurns.ts'
 
 // The account of a request and the Pessoas it may see (#516, map #458, ADR 0010): the edge passes the Conta
 // (`engine.run(op, { account })`), or the logged-in Pessoa (`owner`), whose own Conta it is. Without either (a
@@ -232,6 +233,12 @@ interface Entry {
   readonly bytes: number
 }
 
+/** A computation of `sharedRead` still running. */
+interface Running {
+  readonly done: Deferred.Deferred<unknown, 'failed'>
+  readonly joined: (() => void) | undefined
+}
+
 export class ResultCache extends Context.Service<
   ResultCache,
   {
@@ -248,12 +255,14 @@ export class ResultCache extends Context.Service<
       options?: { readonly clone?: boolean },
     ) => void
     /** The computations of `sharedRead` still running, by key. */
-    readonly running: Map<string, Deferred.Deferred<unknown, 'failed'>>
+    readonly running: Map<string, Running>
     /** The place of the Recomendação computed ahead of its open (#4542),
      * which only a preparation takes. There is one: every request shares a
      * single thread, so two would end no sooner and take more of it from an
      * open. */
     readonly preparing: Semaphore.Semaphore
+    /** How that preparation steps aside for the rankings someone waits for. */
+    readonly turns: ReturnType<typeof makeRankingTurns>
   }
 >()('@filmes/engine/runtime/ResultCache') {
   static readonly layer: Layer.Layer<ResultCache, never, Environment> =
@@ -274,6 +283,7 @@ export class ResultCache extends Context.Service<
         return ResultCache.of({
           running: new Map(),
           preparing: Semaphore.makeUnsafe(1),
+          turns: makeRankingTurns(),
           get: (key, options) => {
             const entry = entries.get(key)
             if (entry === undefined) return undefined
@@ -369,6 +379,8 @@ interface SharedOptions {
   /** Runs when the result comes from another request: `waited` for, or
    * `reused`. */
   readonly taken?: (how: 'waited' | 'reused') => Effect.Effect<void>
+  /** Called when another request starts to wait for this computation. */
+  readonly joined?: () => void
 }
 
 /** `effect`, the operation `name` on `input` for the logged-in Pessoa and
@@ -402,20 +414,20 @@ export const sharedRead = <A, E, R>(
       (restore): Effect.Effect<{ readonly value: A } | undefined, E, R> => {
         const running = cache.running.get(key)
         if (running !== undefined)
-          return openingStage('waiting', restore(Deferred.await(running))).pipe(
-            Effect.tap(() => taken('waited')),
-            Effect.match({
+          return Effect.match(
+            Effect.tap(restore(waitFor(running)), () => taken('waited')),
+            {
               onSuccess: (value) => ({
                 value: (clone ? structuredClone(value) : value) as A,
               }),
               onFailure: () => undefined,
-            }),
+            },
           )
         const kept = cache.get(key, { clone })
         if (kept !== undefined)
           return Effect.as(taken('reused'), { value: kept.value as A })
         const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
-        cache.running.set(key, deferred)
+        cache.running.set(key, { done: deferred, joined: options.joined })
         return restore(effect).pipe(
           Effect.tap((value) =>
             Effect.map(run.missedByFailure, (missed) => {
@@ -433,6 +445,16 @@ export const sharedRead = <A, E, R>(
       if (found !== undefined) return found.value
     }
   })
+
+/** Waits for a computation of another request, which is told of it. */
+const waitFor = ({ done, joined }: Running) =>
+  openingStage(
+    'waiting',
+    Effect.suspend(() => {
+      joined?.()
+      return Deferred.await(done)
+    }),
+  )
 
 /** The key of `sharedRead`: the operation, its input, the database's
  * scoped version, Hoje and (when `perViewer`) who asks. */
@@ -460,7 +482,7 @@ const settle = <A, E>(
   clone: boolean,
 ) =>
   Effect.suspend(() => {
-    if (cache.running.get(key) === deferred) cache.running.delete(key)
+    if (cache.running.get(key)?.done === deferred) cache.running.delete(key)
     return Deferred.done(
       deferred,
       Exit.isSuccess(exit)

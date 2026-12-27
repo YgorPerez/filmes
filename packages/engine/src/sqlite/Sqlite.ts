@@ -332,7 +332,8 @@ export interface WriteScopedOptions {
    * rows and puts the same ones back (#4543): SQLite then compares what it
    * wrote, and a write with no path that changed nothing invalidates nothing.
    * Only for a use that runs no DDL and writes only tables with a primary key,
-   * the ones SQLite compares. */
+   * the ones SQLite compares: `unchanged-writes.test.ts` checks that those of
+   * the Fatos have one. */
   readonly mayChangeNothing?: boolean
 }
 

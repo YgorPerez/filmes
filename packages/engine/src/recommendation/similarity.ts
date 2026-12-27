@@ -12,6 +12,7 @@ import {
 } from '../evidence/ruler.ts'
 import { readRatingScale } from '../people/facts.ts'
 import type { Weights } from '../runtime/EngineError.ts'
+import { giveTurn } from '../runtime/RankingTurns.ts'
 import {
   calibrate,
   fitCalibration,
@@ -257,7 +258,7 @@ const sharedRatings = Effect.fnUntraced(function* (
   const sums = new Map<number, UserSums>()
   const byFilm = new Map<string, FilmRaters>()
   for (const films of Arr.chunksOf(own.keys(), FILMS_PER_TURN)) {
-    yield* Effect.yieldNow
+    yield* giveTurn
     const rows = yield* db.allAlone(SHARED, JSON.stringify(films))
     for (const [film, ratings] of Map.groupBy(rows, (row) =>
       text(row, 'filme_id'),
@@ -360,11 +361,11 @@ const neighbourhoodOf = (
     if (own.size < min_shared || k <= 0)
       return { neighbors: [], comparisons: [] }
     const { sums, byFilm } = yield* sharedRatings(db, own)
-    yield* Effect.yieldNow
+    yield* giveTurn
     const everyone = ranked(sums, min_shared)
     const comparisons: RatedComparison[] = []
     for (const films of Arr.chunksOf(own, FILMS_PER_TURN)) {
-      yield* Effect.yieldNow
+      yield* giveTurn
       for (const [film, mine] of films) {
         const raters = byFilm.get(film)
         if (raters === undefined) continue
@@ -1055,7 +1056,7 @@ const zeroWithoutCommon = (
         .map(([filmId]) => filmId)
       for (const id of yield* withData(db, facts, source, missing, model))
         pairs.get(id)?.sources.set(source, 0)
-      yield* Effect.yieldNow
+      yield* giveTurn
     }
   })
 
@@ -1094,15 +1095,15 @@ export const measure = (
       ['people', people(db, facts, reference, limit, pairOf)],
     ] as const) {
       present.set(source, yield* read)
-      yield* Effect.yieldNow
+      yield* giveTurn
     }
     measured.delete(reference)
     // A film with nothing in common leaves; one whose plot is close enough
     // comes back with what it had (the cast it shares, #1414).
     const pairs = yield* withPlots(db, reference, config, limit.ids, measured)
-    yield* Effect.yieldNow
+    yield* giveTurn
     yield* zeroWithoutCommon(db, facts, model, present, pairs)
-    yield* Effect.yieldNow
+    yield* giveTurn
     yield* genres(db, facts, reference, pairs)
     return pairs
   })

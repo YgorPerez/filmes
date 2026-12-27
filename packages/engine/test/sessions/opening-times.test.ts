@@ -13,6 +13,7 @@ import {
   type Vars,
 } from '../../src/index.ts'
 import { type Fixture, ROOT, useFixture } from '../fixture.ts'
+import { heldSource } from './prepare-support.ts'
 
 // The record of each open and preparation of a new Session (#4541), as the
 // edge that listens gets it.
@@ -47,18 +48,6 @@ const listening = (
 
 const stagesOf = (record: OpeningTimes | undefined) =>
   record?.stages.map(({ stage }) => stage)
-
-/** A network whose first question waits until `answer` is called. */
-const heldNetwork = () => {
-  const asked = Promise.withResolvers<void>()
-  const held = Promise.withResolvers<void>()
-  const fetch: typeof globalThis.fetch = async () => {
-    asked.resolve()
-    await held.promise
-    return new Response(JSON.stringify({ Response: 'False', Error: 'none' }))
-  }
-  return { fetch, asked: asked.promise, answer: () => held.resolve() }
-}
 
 const OMDB = { FILMES_OMDB_CHAVE: 'omdb-key' }
 
@@ -113,7 +102,7 @@ describe('the times of opening a Session', () => {
   const openDuringPreparation = async (fixture: Fixture) => {
     const heard = listening(fixture, OMDB)
     const { engine, options } = heard
-    const network = heldNetwork()
+    const network = heldSource()
     const left = new AbortController()
     const preparing = engine.run(
       prepareSession(REQUEST).pipe(Effect.provideService(Fetch, network.fetch)),
@@ -134,7 +123,7 @@ describe('the times of opening a Session', () => {
   test('an open during the preparation waits for it, and does not say it computed the list', async () => {
     const { records, network, preparing, opening } =
       await openDuringPreparation(useFixture())
-    network.answer()
+    network.release()
     await preparing
 
     expect((await opening).exitCode).toBe(0)
@@ -158,7 +147,7 @@ describe('the times of opening a Session', () => {
       await openDuringPreparation(useFixture())
     left.abort()
     await preparing
-    network.answer()
+    network.release()
 
     expect((await opening).exitCode).toBe(0)
     expect(records).toMatchObject([
@@ -185,14 +174,14 @@ describe('the times of opening a Session', () => {
       { kind: 'prepare', list: 'none', ended: 'rate_limited' },
     ])
     expect(stagesOf(records[0])).toEqual(['request', 'sharing'])
-    network.answer()
+    network.release()
     await Promise.all([preparing, opening])
   })
 
   test('the wait for a source is apart from the work, with how many were asked', async () => {
     const { engine, records, options } = listening(useFixture(), OMDB)
-    const network = heldNetwork()
-    network.answer()
+    const network = heldSource()
+    network.release()
 
     await engine.run(
       recommendSession(REQUEST).pipe(
@@ -222,6 +211,25 @@ describe('the times of opening a Session', () => {
     const trakt = records[0]?.stages.find(({ stage }) => stage === 'trakt')
     expect(trakt?.sourceMs).toBeGreaterThan(0)
     expect(trakt?.ms).toBeGreaterThan(0)
+  })
+
+  test("the wait for a Presente's Trakt token is no work of the stage, nor a question", async () => {
+    const { engine, records, options } = listening(
+      useFixture(),
+      {},
+      {
+        clientId: 'fixture',
+        // The app asks Trakt for another one when hers expired.
+        accessToken: () =>
+          new Promise((resolve) => setImmediate(resolve, null)),
+      },
+    )
+
+    await engine.run(recommendSession(REQUEST), options)
+
+    const trakt = records[0]?.stages.find(({ stage }) => stage === 'trakt')
+    expect(trakt?.sourceMs).toBeGreaterThan(0)
+    expect(records[0]?.sourceAsks).toBe(0)
   })
 
   test('a failure leaves the code alone, and the person gets the same error', async () => {
@@ -281,7 +289,7 @@ describe('the times of opening a Session', () => {
       new Response(JSON.stringify({ Response: 'False', Error }))
     const zenobia = { ...options, owner: 'zenobia-quaresma' }
 
-    const network = heldNetwork()
+    const network = heldSource()
     const left = new AbortController()
     const preparing = engine.run(
       prepareSession(asking).pipe(Effect.provideService(Fetch, network.fetch)),

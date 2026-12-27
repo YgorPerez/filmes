@@ -1,5 +1,6 @@
-// The only network the opening scripts have (#4544): whoever loads this file, as they do and as the site's server does
-// with `--import`, gets a `fetch` that answers itself, so nothing goes out. OMDb and TMDB know little of any film, and
+// The only network `opening-times.ts` and `opening-browser.ts` have (#4544): whoever loads this file, as the first does
+// and as the site's server does with `--import`, gets a `fetch` that answers itself, so nothing goes out.
+// `opening-parity.ts` has one of its own, which gives each film another score and can stop answering. OMDb and TMDB know little of any film, and
 // Trakt says the same each time. This machine's own servers still answer.
 
 import { setTimeout as sleep } from 'node:timers/promises'

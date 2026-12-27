@@ -317,7 +317,7 @@ const openingLine = (times: OpeningTimes) => {
   const ms = (time: number) => `${Math.round(time)}ms`
   const stages = times.stages.map(
     ({ stage, ms: own, sourceMs }) =>
-      `${stage} ${ms(own)}${sourceMs > 0 ? ` (+${ms(sourceMs)} sources)` : ''}`,
+      `${stage} ${ms(own)}${sourceMs >= 0.5 ? ` (+${ms(sourceMs)} sources)` : ''}`,
   )
   return `engine: ${times.kind} ${times.list} ${times.ended} ${ms(times.totalMs)}: ${[
     ...stages,

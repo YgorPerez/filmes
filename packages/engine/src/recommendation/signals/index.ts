@@ -70,6 +70,7 @@ import {
 import { factId, pyFloat, pyInt, pythonError } from '../../compat/text.ts'
 import { SEEN_AGAINST } from '../../people/actions.ts'
 import { Environment, engineError } from '../../runtime/EngineError.ts'
+import { giveTurn } from '../../runtime/RankingTurns.ts'
 import type { Connection, Row } from '../../sqlite/Sqlite.ts'
 import {
   displayTitleSql,
@@ -1148,7 +1149,7 @@ const castFacts = Effect.fnUntraced(function* (
     ...new Set(edges.map((row) => text(row, 'candidato'))),
   ].filter((film) => !known.has(film))
   for (const films of Arr.chunksOf(missing, CANDIDATES_PER_TURN)) {
-    yield* Effect.yieldNow
+    yield* giveTurn
     for (const row of yield* db.allAlone(CAST_FACTS, JSON.stringify(films)))
       known.set(text(row, 'filme_id'), {
         genres: genresOf(row),
@@ -1456,7 +1457,7 @@ const fewLinkEvidence = Effect.fnUntraced(function* (
 ) {
   const { db } = path.round
   const predicate = LINK_PREDICATE[path.link]
-  yield* Effect.yieldNow
+  yield* giveTurn
   const edges = yield* db.all(
     EDGES_OF_FEW,
     predicate,
@@ -1464,7 +1465,7 @@ const fewLinkEvidence = Effect.fnUntraced(function* (
   )
   if (edges.length === 0) return
   const entities = new Set(edges.map((row) => text(row, 'entidade_id')))
-  yield* Effect.yieldNow
+  yield* giveTurn
   const byEntity = byEntityOf(
     path,
     yield* db.all(
@@ -1494,11 +1495,11 @@ const linkEvidence = Effect.fnUntraced(function* (
   for (const candidates of byEntityWalk
     ? [candidatesJson(path.round)]
     : turns) {
-    yield* Effect.yieldNow
+    yield* giveTurn
     const edges = yield* byEntityWalk
       ? db.allAlone(EDGES_BY_ENTITY, params[0], entities, candidates)
       : db.allAlone(EDGES, ...params, candidates)
-    yield* Effect.yieldNow
+    yield* giveTurn
     yield* addEdges(path, byEntity, edges, into)
   }
 })

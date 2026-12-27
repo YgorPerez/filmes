@@ -102,7 +102,7 @@ import {
 } from '../recommendation/recommend.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import {
-  openingList,
+  listCame,
   openingStage,
   timedOpening,
 } from '../runtime/OpeningClock.ts'
@@ -1044,17 +1044,13 @@ const rankInSession = (
     )
     const count = ask.asking.count ?? requested
     const ranking = Effect.andThen(
-      openingList('computed'),
+      listCame('computed'),
       openingStage(
         'candidates',
         rankingOf(ask, household?.slug, count, session, retry),
       ),
     )
-    const made = yield* rankOnce(
-      session,
-      request,
-      dry ? inPreparingPlace(ranking) : ranking,
-    )
+    const made = yield* rankOnce(session, request, ranking, dry)
     return {
       ...ask,
       request,
@@ -1097,23 +1093,31 @@ const inPreparingPlace = <A, E, R>(ranking: Effect.Effect<A, E, R>) =>
         )
   })
 
-/** A new Session shares its read with an identical one in flight; a redo
- * does not, nor an open from a paired TV, whose device id goes in the new
+/** `ranking`, a preparation when it is `dry` and one somebody waits for when
+ * it is not. A new Session shares its read with an identical one in flight; a
+ * redo does not, nor an open from a paired TV, whose device id goes in the new
  * file (#1810). */
 const rankOnce = <A, E, R>(
   session: string | undefined,
   request: RecommendSessionRequest,
   ranking: Effect.Effect<A, E, R>,
+  dry: boolean,
 ) =>
   Effect.gen(function* () {
+    const { turns } = yield* ResultCache
+    const preparation = dry ? turns.preparation() : undefined
+    const inTurn = preparation
+      ? inPreparingPlace(preparation.run(ranking))
+      : turns.awaited(ranking)
     return session === undefined && !(yield* OpeningTv)
       ? yield* openingStage(
           'sharing',
-          sharedRead('openSession', request, ranking, {
-            taken: openingList,
+          sharedRead('openSession', request, inTurn, {
+            taken: listCame,
+            joined: preparation?.hurry,
           }),
         )
-      : yield* ranking
+      : yield* inTurn
   })
 
 /** The warnings of reading the Presentes' Trakt before a new Session
