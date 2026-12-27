@@ -1,5 +1,9 @@
 import { STAR_SCALE } from '@filmes/finder/stars'
-import { cardInfo, type SeenMark } from '@filmes/finder/title-card'
+import {
+  cardInfo,
+  newSeasonText,
+  type SeenMark,
+} from '@filmes/finder/title-card'
 import type { HomeFilm } from './finder-home'
 import { Icon } from './icons'
 import { Poster } from './poster'
@@ -85,7 +89,7 @@ export function FinderCard({
       {caption && (
         <CardCaption
           title={film.title}
-          year={film.year}
+          year={newSeasonText(film) ?? film.year}
           menu={menu}
           heading={heading}
           facts={facts}
@@ -132,7 +136,8 @@ function CardCaption({
   menu,
 }: {
   title: string
-  year?: number | null
+  /** Or the season the card stands for. */
+  year?: number | string | null
   heading?: 'h2' | 'h3'
   release?: ReleaseCaption
   facts: ReturnType<typeof cardInfo>

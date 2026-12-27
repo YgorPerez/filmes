@@ -634,6 +634,9 @@ Uma Série de TV cuja primeira temporada estreia de 30 dias antes de Hoje a 90 d
 **Temporada nova** [new season, `NewSeason`, `newSeasons`, `followedSeasons`]:
 Uma temporada, da segunda em diante, que estreia na janela do Lançamento, de uma Série de TV do Catálogo. Vem para todos quando a série passa na regra da Estreia de série, e só para a Pessoa quando é de uma série que ela acompanha: em Progresso, terminada, Já vista ou na Watchlist. A parte dela nunca chega a um visitante nem a outra Pessoa. O número e a data são do TMDB, e o Catálogo pode ainda não ter os Episódios dela (#4085).
 
+**Estreias de séries** [opening shows, `OpeningShow`, `openingShows`]:
+A fileira do Início com as Estreias de série e as Temporadas novas de agora e dos próximos 90 dias, separada da dos filmes. As temporadas que só a Pessoa recebe vêm primeiro; o resto segue a popularidade (#4087).
+
 **Prateleira** [shelf, `Shelf`, `shelves`]:
 Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomendação com ela sozinha como Presente e sem o que ela já viu. "Para você" é a ordem da Regra; há uma por Clima (os 3 mais pedidos nas últimas Sessões dela), "Da sua lista" (a Watchlist dela) e "Aposta" (as 5 melhores Apostas). Os Vetos dela valem, Restrição de Sessão nenhuma. Calculada uma vez por dia e guardada em memória; nada é gravado.
 **Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:

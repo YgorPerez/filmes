@@ -66,7 +66,7 @@ import { pageFrame, type PageFrame } from './page-frame'
 import type { CardMarks } from './card-marks'
 import { CardMenu, DotsBeside, type Hold } from './card-menu'
 import { Stars } from './star-scale'
-import type { SeenMark } from './title-card'
+import { newSeasonText, type SeenMark } from './title-card'
 import { nearestHalf, STAR_SCALE } from './stars'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -463,7 +463,7 @@ function CardFacts({
 }) {
   const { fontScale } = useWindowDimensions()
   const { prediction, imdb } = cardInfo(film)
-  const when = release ? release.date : film.year
+  const when = release ? release.date : (newSeasonText(film) ?? film.year)
   const half = prediction !== undefined && nearestHalf(prediction) % 2 === 1
   return (
     <View

@@ -80,9 +80,16 @@ export type HomeRow<F> = {
 }
 
 /** Where a row of the server's goes: Para você first, the mood
- * Prateleiras in their order, then the lists, the Lançamentos and the
- * Aposta. Series close the home. */
-const ORDER = ['para-voce', '*', 'da-sua-lista', 'lancamentos', 'aposta']
+ * Prateleiras in their order, then the lists, the Lançamentos, the Estreias de
+ * séries (#4087) and the Aposta. Series close the home. */
+const ORDER = [
+  'para-voce',
+  '*',
+  'da-sua-lista',
+  'lancamentos',
+  'estreias',
+  'aposta',
+]
 const LAST = ['series']
 
 function rank(slug: string | undefined) {

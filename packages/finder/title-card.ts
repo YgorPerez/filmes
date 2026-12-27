@@ -28,6 +28,9 @@ export type TitleCard = {
   year?: number
   runtimeMinutes?: number
   seasonCount?: number
+  /** The season that opens now or soon, on a card that stands for it
+   * (#4087): the card says it, and opens the show there. */
+  newSeason?: number
   /** The TMDB poster; without one the card shows the title. */
   poster?: string
   /** The IMDb rating, 0 to 10. */
@@ -61,6 +64,8 @@ export type CardProgress = {
   dismissed?: boolean
   episode?: { code: string; episode?: string } | null
   seasonCount?: number | null
+  /** The season its card stands for (`TitleCard`, #4087). */
+  newSeason?: number
   runtimeMinutes?: number | null
   /** The card view model's facts (`TitleCard`, #2151). */
   predicted?: CardPrediction | null
@@ -113,6 +118,10 @@ export function cardInfo(film: CardProgress) {
 /** "7,4": one decimal with a comma, as pt-BR writes it (#2101). */
 export const decimalText = (value: number) => value.toFixed(1).replace('.', ',')
 
+/** "Temporada 4", which a new season's card says where the year goes. */
+export const newSeasonText = (film: Pick<CardProgress, 'newSeason'>) =>
+  film.newSeason === undefined ? undefined : `Temporada ${film.newSeason}`
+
 /** What a title card says to a screen reader: "Título (ano)", as the rest
  * of the app names a film, Anime for one (#3188), then her Já vi, the episode to watch and how
  * much of it she saw. */
@@ -121,7 +130,7 @@ export function cardLabel(film: CardProgress & { title: string }) {
   return [
     film.year ? `${film.title} (${film.year})` : film.title,
     film.anime && titleWord(film),
-    length,
+    newSeasonText(film) ?? length,
     film.predicted && predictedLabel(film.predicted),
     imdb,
     film.seen != null && seenStamp(film.seen),

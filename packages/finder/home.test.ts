@@ -137,6 +137,7 @@ const shelves = [
   { slug: 'aposta', title: 'Aposta', films: [film('d')] },
   { slug: 'lancamentos', title: 'Lançamentos', films: [film('e')] },
   { slug: 'da-sua-lista', title: 'Da sua lista', films: [film('f')] },
+  { slug: 'estreias', title: 'Estreias de séries', films: [film('n')] },
   { slug: 'tenso', title: 'Tenso', films: [film('g')] },
   { slug: 'pra-pensar', title: 'Pra pensar', films: [] },
 ]
@@ -152,7 +153,7 @@ void test('the first visit keeps the catalog label on both the shelf and the her
   assert.equal(homeHero(rows)?.id, 'a')
 })
 
-void test('the home follows the map: continue, Para você, moods, lists, releases, Aposta', () => {
+void test('the home follows the map: continue, Para você, moods, lists, releases, the shows that open, Aposta', () => {
   const rows = homeRows({ shelves, unfinished: [film('z')] })
   assert.deepEqual(
     rows.map((row) => row.key),
@@ -163,6 +164,7 @@ void test('the home follows the map: continue, Para você, moods, lists, release
       'tenso',
       'da-sua-lista',
       'lancamentos',
+      'estreias',
       'aposta',
       'series',
     ],

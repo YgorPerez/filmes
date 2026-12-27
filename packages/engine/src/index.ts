@@ -147,6 +147,8 @@ export * from './catalog/film-page.ts'
 export {
   RELEASES_BEFORE,
   RELEASES_AFTER,
+  type OpeningShow,
+  openingShows,
   type ReleaseSort,
   RELEASE_MIN_PREDICTED,
   RELEASE_GENRES,

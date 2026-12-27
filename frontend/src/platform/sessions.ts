@@ -87,6 +87,7 @@ import {
 } from '@filmes/engine'
 import {
   feedbackPath,
+  releasesHref,
   sessionPath,
   SESSION_DELETED,
   SESSIONS_PATH,
@@ -2154,8 +2155,15 @@ export type ShelfFilm = TitleCard & {
 
 /** One row of the home. */
 export type ShelfView = {
-  /** Hers, or a visitor's (#2063): Nos cinemas, or a genre. */
-  readonly key: ShelfKey | 'cinema' | 'genre' | 'series' | 'releases'
+  /** Hers, or a visitor's (#2063): Nos cinemas, the shows that open
+   * (#4087), or a genre. */
+  readonly key:
+    | ShelfKey
+    | 'cinema'
+    | 'genre'
+    | 'series'
+    | 'releases'
+    | 'openings'
   readonly title: string
   /** Its name in the address: `/prateleiras/<slug>`. */
   readonly slug: string
@@ -2195,6 +2203,10 @@ const heroFacts = (film: {
   ...(film.trailer && { trailer: film.trailer }),
 })
 
+/** The Lançamentos with Séries alone, where the row of the shows that open
+ * leads (#4087). */
+const SHOW_RELEASES = releasesHref({ tipo: 'serie' })
+
 /** Her shelves; none when the engine refused them (the log says why). */
 async function homeShelves(
   engine: Engine,
@@ -2205,9 +2217,21 @@ async function homeShelves(
   if (!rows) return NONE
   const hero = homeHero(clientRows({ shelves: rows }))?.id
   const { shelves } = await homeRows(engine, person, rows, (film, card) =>
-    card ? [film.id === hero ? { ...card, ...heroFacts(film) } : card] : [],
+    card
+      ? [
+          {
+            ...card,
+            ...(film.id === hero && heroFacts(film)),
+            ...('newSeason' in film && { newSeason: film.newSeason }),
+          },
+        ]
+      : [],
   )
-  return { shelves }
+  return {
+    shelves: shelves.map((row) =>
+      row.key === 'openings' ? { ...row, href: SHOW_RELEASES } : row,
+    ),
+  }
 }
 
 /** The card of each film of `films` for `person`, with her Nota prevista where the taste neighbours give one; a film
