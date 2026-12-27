@@ -352,16 +352,21 @@ async function press(site: Site, context: BrowserContext, how: Press) {
   const from = site.server.said.length
   const prepared = sent.stop() > 0
   await recommendButton(page).click()
-  const times: Record<string, number> = await timesOf(page)
-  const open = openingsSince(site, from).find(({ kind }) => kind === 'open')
-  if (open) times['of it, the engine'] = open.ms
+  const times = await timesOf(page)
+  const opens = openingsSince(site, from).filter(({ kind }) => kind === 'open')
   await leaveSession(site, page)
   // What the page asked last still runs on the server.
   await sleep(300)
   // An engine from before #4541 does not say how the list came: what the
   // page sent before the press tells the two apart.
   const unsaid = prepared ? 'a preparation sent' : 'no preparation sent'
-  return { list: open ? open.list : unsaid, times }
+  return {
+    list: opens.map(({ list }) => list).join() || unsaid,
+    times: [
+      ...Object.entries(times),
+      ...opens.map(({ ms }) => ['of it, the engine', ms] as const),
+    ],
+  }
 }
 
 /** Presses in every window and way, the versions taking turns, and gives
@@ -400,7 +405,7 @@ async function measurePresses(
     const context = await signIn(browser, site, BRUNO, size)
     const { list, times } = await press(site, context, how)
     if (round >= WARM_UP_ROUNDS)
-      for (const [time, ms] of Object.entries(times))
+      for (const [time, ms] of times)
         keep([size, how.name, site.name, list, time], ms)
   })
   return [
