@@ -40,30 +40,14 @@ export function CountryGrid<T extends CountryTile>({
       {/* `dense`: the tiles after an open one still fill its row. */}
       <ul className="grid grid-flow-row-dense grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">
         {found.map((country) => {
-          const { code, name, detail } = country
-          const shown = open === code
+          const shown = open === country.code
           return (
-            <li key={code} className="contents">
-              <button
-                type="button"
-                aria-expanded={shown}
-                aria-controls={shown ? panel : undefined}
-                onClick={() => setOpen(shown ? undefined : code)}
-                className={cx(
-                  'flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-md border p-2 pt-3 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg',
-                  shown
-                    ? 'border-brand bg-brand-tint'
-                    : 'border-line bg-raised hover:bg-sunken',
-                )}
-              >
-                <CountryFlag code={code} size="tile" />
-                <span className="max-w-full text-control-s break-words">
-                  {name}
-                </span>
-                <span className="text-caption text-fg-2 tabular-nums">
-                  {detail}
-                </span>
-              </button>
+            <li key={country.code} className="contents">
+              <Tile
+                country={country}
+                panel={shown ? panel : undefined}
+                turn={() => setOpen(shown ? undefined : country.code)}
+              />
               {shown && (
                 <div
                   id={panel}
@@ -79,3 +63,31 @@ export function CountryGrid<T extends CountryTile>({
     </div>
   )
 }
+
+const Tile = ({
+  country: { code, name, detail },
+  panel,
+  turn,
+}: {
+  country: CountryTile
+  /** What it opened, while it is open. */
+  panel: string | undefined
+  turn: () => void
+}) => (
+  <button
+    type="button"
+    aria-expanded={panel !== undefined}
+    aria-controls={panel}
+    onClick={turn}
+    className={cx(
+      'flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-md border p-2 pt-3 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg',
+      panel === undefined
+        ? 'border-line bg-raised hover:bg-sunken'
+        : 'border-brand bg-brand-tint',
+    )}
+  >
+    <CountryFlag code={code} size="tile" />
+    <span className="max-w-full text-control-s break-words">{name}</span>
+    <span className="text-caption text-fg-2 tabular-nums">{detail}</span>
+  </button>
+)

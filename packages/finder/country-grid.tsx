@@ -67,33 +67,18 @@ export function CountryGrid<T extends CountryTile>({
             return (
               <View key={row[0]!.code}>
                 <View className="flex-row">
-                  {row.map(({ code, name, detail }) => (
-                    <View key={code} style={{ width: `${100 / columns}%` }}>
-                      <Choice
-                        card
-                        expanded={open === code}
-                        accessibilityLabel={`${name}, ${detail}`}
-                        onPress={() =>
-                          setOpen(open === code ? undefined : code)
+                  {row.map((country) => (
+                    <View
+                      key={country.code}
+                      style={{ width: `${100 / columns}%` }}
+                    >
+                      <Tile
+                        country={country}
+                        open={country === shown}
+                        turn={() =>
+                          setOpen(country === shown ? undefined : country.code)
                         }
-                      >
-                        <View
-                          className={cn(
-                            'grow items-center gap-1 rounded-md border p-2 pt-3',
-                            open === code
-                              ? 'border-brand bg-brand-tint'
-                              : 'border-line bg-raised',
-                          )}
-                        >
-                          <CountryFlag code={code} size="tile" />
-                          <Text className="text-center text-control-s text-fg">
-                            {name}
-                          </Text>
-                          <Text className="text-center text-caption text-fg-2">
-                            {detail}
-                          </Text>
-                        </View>
-                      </Choice>
+                      />
                     </View>
                   ))}
                 </View>
@@ -113,3 +98,31 @@ export function CountryGrid<T extends CountryTile>({
     </>
   )
 }
+
+const Tile = ({
+  country: { code, name, detail },
+  open,
+  turn,
+}: {
+  country: CountryTile
+  open: boolean
+  turn: () => void
+}) => (
+  <Choice
+    card
+    expanded={open}
+    accessibilityLabel={`${name}, ${detail}`}
+    onPress={turn}
+  >
+    <View
+      className={cn(
+        'grow items-center gap-1 rounded-md border p-2 pt-3',
+        open ? 'border-brand bg-brand-tint' : 'border-line bg-raised',
+      )}
+    >
+      <CountryFlag code={code} size="tile" />
+      <Text className="text-center text-control-s text-fg">{name}</Text>
+      <Text className="text-center text-caption text-fg-2">{detail}</Text>
+    </View>
+  </Choice>
+)
