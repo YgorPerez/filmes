@@ -502,7 +502,11 @@ function playbackTracks(
 
 /** How a text track came: the external ones carry the server's match in
  * their id (`finder-hash-0`); the rest are the file's own. */
-function candidate(track: TextTrack): SubtitleCandidate {
+export function subtitleCandidate(track: {
+  id: string
+  language: string
+  label?: string
+}): SubtitleCandidate {
   const origin = /^finder-(hash|imdb|translated)-/.exec(track.id)?.[1]
   return {
     language: track.language,
@@ -510,7 +514,7 @@ function candidate(track: TextTrack): SubtitleCandidate {
       origin === 'hash' || origin === 'imdb' || origin === 'translated'
         ? origin
         : 'embedded',
-    forced: /forced|forçad/i.test(track.label),
+    forced: /forced|forçad/i.test(track.label ?? ''),
   }
 }
 
@@ -520,7 +524,7 @@ function automatic(
   audio: string | null | undefined,
   profile: PlaybackProfile,
 ) {
-  const index = chooseSubtitle(tracks.map(candidate), {
+  const index = chooseSubtitle(tracks.map(subtitleCandidate), {
     audio,
     subtitleLanguage: profile.subtitleLanguage,
     subtitleFallbacks: profile.subtitleFallbacks,
@@ -1033,7 +1037,6 @@ type Beside = {
   failed?: MediaTrigger
 }
 type MediaTrigger = 'silent' | 'stalled' | 'error'
-type AudioMode = 'only' | 'others'
 type AudioResult =
   | 'pending'
   | 'playable'
@@ -2355,8 +2358,7 @@ function useSource(
   /** "Assistir em outro idioma" (#2703): the files in her language stop, and
    * the best one in any other plays. */
   function watchAnotherLanguage() {
-    if (looking)
-      void play(0, false, 'error', false, undefined, undefined, looking)
+    if (looking) void play(0, false, 'error', false, undefined, looking)
   }
   function stopRecovery(choose: boolean) {
     dropBeside()
@@ -3047,20 +3049,16 @@ function useSource(
       })
     }
     forget()
-    return play(0, false, undefined, false, undefined, undefined, undefined, {
+    return play(0, false, undefined, false, undefined, undefined, {
       before,
     })
   }
   /** Voz or Fonte: the file `next`, or the one that plays, which ends the
    * change under way. */
-  async function chooseSource(
-    next: number,
-    language?: string,
-    mode?: AudioMode,
-  ) {
+  async function chooseSource(next: number, language?: string) {
     if (source && changing && !language && next === source.next)
       return cancelPick(source)
-    return play(next - 1, false, undefined, true, language, mode)
+    return play(next - 1, false, undefined, true, language)
   }
   /** Her pick, when it takes the place of a film that plays. */
   function pickOver(
@@ -3396,7 +3394,6 @@ function useSource(
     trigger: MediaTrigger = 'error',
     manual = false,
     requestedAudio?: string,
-    mode?: AudioMode,
     avoid?: string,
     /** A quality she picked, and the title's before it: takes the place of
      * the search under way. */
@@ -3434,7 +3431,7 @@ function useSource(
     began.current = performance.now()
     // A switch from one that plays is no wait for a first frame.
     if ((!source || failure) && !mediaFailed) timer.start()
-    if (mode !== 'others') setAudioResults(restrictions(source))
+    setAudioResults(restrictions(source))
     setSelectedLanguage(requestedAudio)
     setSelectedSource(manual ? from + 1 : undefined)
     if (!mediaFailed)
@@ -3473,7 +3470,7 @@ function useSource(
       unconverted.current.clear()
       proxyUnread.current.clear()
       givesAgain.current = undefined
-      onlyThis.current = manual && (!requestedAudio || mode === 'only')
+      onlyThis.current = manual && !requestedAudio
     }
     // Preparation is temporary. Keep confirmed failures across explicit retries.
     const work = new AbortController()
@@ -3494,7 +3491,7 @@ function useSource(
         )
       }, PICK_LIMIT_MS)
     const attempted = new Set<number>()
-    const automatic = !manual && !mode && !requestedAudio
+    const automatic = !manual && !requestedAudio
     /** The language an automatic play looks for first (#2578), until she
      * asks for another (#2703). */
     const preferredLanguage = () =>
@@ -3654,7 +3651,7 @@ function useSource(
             unconverted() {
               // Another file may have the language she asks for, and the film
               // in play stays for a quality.
-              const stays = manual && (!requestedAudio || mode === 'only')
+              const stays = manual && !requestedAudio
               window.clearTimeout(timeout)
               work.signal.removeEventListener('abort', cancel)
               finish(stays ? undefined : 'unconfirmed')
@@ -3823,7 +3820,6 @@ function useSource(
       const selected = details.find((d) => d.next === from + 1)
       const playing =
         source?.fileId ?? details.find((d) => d.next === source?.next)?.fileId
-      if (mode === 'others' && selected?.fileId) triedFiles.add(selected.fileId)
       let listing = source
       let refreshed = false
       function eligible(d: SourceDetail, external = false) {
@@ -3833,14 +3829,14 @@ function useSource(
           (d.resolution ?? 0) <= cap &&
           (!d.fileId ||
             ((external || !triedFiles.has(d.fileId)) &&
-              (mode === 'only' || !failedFiles.current.has(d.fileId)) &&
+              !failedFiles.current.has(d.fileId) &&
               !blocked.current.has(d.fileId) &&
               d.fileId !== playing)) &&
           d.audio?.some((tag) => language(tag) === requestedAudio)
         )
       }
       function offer() {
-        if (!source || !requestedAudio || mode === 'only') return
+        if (!source || !requestedAudio) return
         const seen = new Set<string>()
         const files = details.filter((d) => {
           const id = d.fileId
@@ -3932,7 +3928,7 @@ function useSource(
           },
         })
       }
-      if (requestedAudio && mode !== 'only')
+      if (requestedAudio)
         setEndSearch(() => () => {
           if (revision.current !== version) return
           work.abort()
@@ -4019,13 +4015,8 @@ function useSource(
           (!unstated && (await prepareOthers()))
         if (prepared) return prepared
       }
-      const skip =
-        mode === 'others' || (requestedAudio && selected && !eligible(selected))
-      let next = skip
-        ? mode === 'only'
-          ? undefined
-          : alternative()?.next
-        : from + 1
+      const skip = requestedAudio && selected && !eligible(selected)
+      let next = skip ? alternative()?.next : from + 1
       let lastAttempt = from + 1
       let exhausted: unknown = new NoSource()
       /** A file in her language failed: the next ones prepare side by side. */
@@ -4057,7 +4048,7 @@ function useSource(
             offer()
             throw exhausted
           }
-          if (!source || !requestedAudio || mode === 'only') throw exhausted
+          if (!source || !requestedAudio) throw exhausted
           refreshed = true
           setRecovering(
             'Atualizando fontes para áudio em ' + languageName(requestedAudio),
@@ -4116,7 +4107,7 @@ function useSource(
           if (result === 'restricted') restrict(listing ?? source, number, id)
           else if (requestedAudio)
             setAudioResults((results) => ({ ...results, [number]: result }))
-          if (!requestedAudio || mode === 'only') throw error
+          if (!requestedAudio) throw error
           exhausted = error
           afterFailure = true
           next = alternative()?.next
@@ -4268,7 +4259,6 @@ function useSource(
             : [notice, failed.message].filter(Boolean).join(' ')
         } else if (
           requestedAudio &&
-          mode !== 'only' &&
           fileFailure(error) &&
           (attempted.size > 1 || !(error instanceof PreviewFailure))
         )
@@ -4277,7 +4267,7 @@ function useSource(
             languageName(requestedAudio) +
             ' indisponível. ' +
             failed.message
-        if (requestedAudio && mode !== 'only' && source?.audio?.length)
+        if (requestedAudio && source?.audio?.length)
           seekBeside(source, requestedAudio)
         fail(failed, manual ? from + 1 : undefined)
       }

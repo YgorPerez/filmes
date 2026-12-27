@@ -9,7 +9,12 @@ import {
   type ReactNode,
 } from 'react'
 import { Icon } from './ds/icons'
-import { Choices, PanelFrame, type PanelGroup } from './finder-player-panel'
+import {
+  Choices,
+  PanelFrame,
+  type PanelChoice,
+  type PanelGroup,
+} from './finder-player-panel'
 import type { OpenPanel } from './player-loading'
 import { PanelBack, focusInPanel } from './player-panel-shape'
 
@@ -32,6 +37,13 @@ export type MenuRow = {
   | {
       /** Opens the group's choices, one radio each. */
       list: PanelGroup
+    }
+  | {
+      /** The choices themselves; the arrow of a language opens its versions,
+       * under its label. */
+      lines: PanelGroup
+      /** Who provided the choices shown. */
+      creditOf?: (shown: readonly PanelChoice[]) => PanelGroup['credit']
     }
   | {
       /** Opens a submenu of its own, under the row's label. */
@@ -87,12 +99,23 @@ function RowBody({
 function Row({
   row,
   icons,
+  busy,
   open,
 }: {
   row: MenuRow
   icons: boolean
-  open: () => void
+  busy: boolean
+  open: (label: string) => void
 }) {
+  if ('lines' in row)
+    return (
+      <Choices
+        group={{ ...row.lines, credit: row.creditOf?.(row.lines.choices) }}
+        disabled={busy}
+        legend={false}
+        onVersions={open}
+      />
+    )
   if ('render' in row)
     return row.render({
       className: rowClass,
@@ -102,7 +125,7 @@ function Row({
     <button
       type="button"
       data-menu-row={row.label}
-      onClick={'enter' in row ? row.enter : open}
+      onClick={'enter' in row ? row.enter : () => open(row.label)}
       className={rowClass}
     >
       <RowBody row={row} opens icons={icons} />
@@ -140,6 +163,16 @@ function movesStep(event: KeyboardEvent, target: HTMLElement) {
   return Boolean(next) || by > 0
 }
 
+/** A language's own radio, and the arrow beside it. */
+const lineOf = (label: string, dialog: HTMLDialogElement) =>
+  dialog.querySelector<HTMLElement>(`[data-line="${CSS.escape(label)}"]`)
+const arrowOf = (label: string | undefined, dialog: HTMLDialogElement) =>
+  label === undefined
+    ? undefined
+    : dialog.querySelector<HTMLElement>(
+        `[data-versions="${CSS.escape(label)}"]`,
+      )
+
 /** Up and down: the row before or after this one. Among radios they are the
  * browser's own. */
 const rowStep = ({ key }: KeyboardEvent, target: HTMLElement) =>
@@ -158,15 +191,24 @@ function menuKeys(
   const listener = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement
     if (keepsKey(event) || movesStep(event, target)) return
+    const line = target.dataset.versions
+    if (event.key === 'ArrowLeft' && line) {
+      event.preventDefault()
+      lineOf(line, dialog)?.focus()
+      return
+    }
     const leaves = event.key === 'ArrowLeft' || event.key === 'Backspace'
     if (leaves && back()) {
       event.preventDefault()
       return
     }
     const step = rowStep(event, target)
-    if (event.key === 'ArrowRight' && target.dataset.menuRow) {
+    const opener =
+      event.key === 'ArrowRight' &&
+      (target.dataset.menuRow ? target : arrowOf(target.dataset.line, dialog))
+    if (opener) {
       event.preventDefault()
-      target.click()
+      opener.click()
     } else if (step) {
       const items = [
         ...dialog.querySelectorAll<HTMLElement>(
@@ -184,6 +226,8 @@ function menuKeys(
 /** Where focus lands in a view: the chosen item, or the first of a submenu
  * with none. */
 function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
+  // A field over the menu took it as it came: the VLC's.
+  if (dialog.contains(document.activeElement?.closest('select') ?? null)) return
   const body = dialog.querySelector('[data-menu-body]')
   const target = opened
     ? (body?.querySelector<HTMLElement>('input:checked') ??
@@ -194,7 +238,7 @@ function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
 
 /** Which submenu is open, by the rows that led to it, with the menu's keys and
  * the focus each view takes. */
-function useMenuView(onView?: (view?: string) => void, last?: string) {
+function useMenuView(last?: string) {
   const up = use(PanelBack)
   const [path, setPath] = useState<string[]>([])
   const opened = path.at(-1)
@@ -202,17 +246,13 @@ function useMenuView(onView?: (view?: string) => void, last?: string) {
   // its keys and the place she had in it go to the new one.
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
   const left = useRef(last)
-  const go = (next: string[]) => {
-    setPath(next)
-    onView?.(next.at(-1))
-  }
   const open = (label: string) => {
     left.current = undefined
-    go([...path, label])
+    setPath([...path, label])
   }
   const back = () => {
     left.current = opened
-    go(path.slice(0, -1))
+    setPath(path.slice(0, -1))
   }
   const backByKey = useEffectEvent(() => {
     if (opened) back()
@@ -227,20 +267,44 @@ function useMenuView(onView?: (view?: string) => void, last?: string) {
     // The line that opened the page she left; a pick there may take it away.
     const line =
       left.current &&
-      dialog.querySelector<HTMLElement>(
+      (dialog.querySelector<HTMLElement>(
         `[data-menu-row="${CSS.escape(left.current)}"]`,
-      )
+      ) ??
+        lineOf(left.current, dialog))
     if (line) focusInPanel(dialog, line)
     else focusView(dialog, opened)
   }, [dialog, opened])
   return { path, open, setDialog, back }
 }
 
+/** The page behind the arrow of the language `label`. */
+function versionsOf(
+  rows: readonly MenuRow[],
+  label: string,
+): MenuRow | undefined {
+  for (const row of rows) {
+    const line =
+      'lines' in row && row.lines.choices.find((c) => c.label === label)
+    if (line && line.versions?.length)
+      return {
+        label,
+        list: {
+          ...row.lines,
+          label,
+          choices: line.versions,
+          credit: row.creditOf?.(line.versions),
+        },
+      }
+  }
+  return undefined
+}
+
 /** The row whose submenu is open, or none for the menu itself. */
 function openRow(rows: readonly MenuRow[], path: readonly string[]) {
   let row: MenuRow | undefined
   for (const label of path) {
-    row = rows.find((r) => r.label === label)
+    // A language first: Voz and Legenda are also the names of their lists.
+    row = versionsOf(rows, label) ?? rows.find((r) => r.label === label)
     rows = row && 'rows' in row ? row.rows : []
   }
   return row
@@ -253,8 +317,9 @@ export function PlayerMenu({
   rows,
   busy = false,
   top,
+  intro,
+  footer,
   last,
-  onView,
   onClose,
 }: {
   title: string
@@ -264,13 +329,15 @@ export function PlayerMenu({
   busy?: boolean
   /** Over the rows. */
   top?: ReactNode
+  /** Over the menu, apart from it. */
+  intro?: ReactNode
+  /** Under them, in every view. */
+  footer?: ReactNode
   /** The row she came back to. */
   last?: string
-  /** Told the submenu that opens, or none back at the menu. */
-  onView?: (view?: string) => void
   onClose: () => void
 }) {
-  const { path, open, setDialog, back } = useMenuView(onView, last)
+  const { path, open, setDialog, back } = useMenuView(last)
   const row = openRow(rows, path)
   const menu = row ? 'rows' in row && row.rows : rows
   const icons = rows.some((r) => r.icon)
@@ -282,22 +349,19 @@ export function PlayerMenu({
       onClose={onClose}
       onBack={row && back}
     >
+      {!row && intro}
       <div data-menu-body className="flex flex-col gap-1">
         {!row && top}
         {menu &&
           menu.map((r) => (
-            <Row
-              key={r.label}
-              row={r}
-              icons={icons}
-              open={() => open(r.label)}
-            />
+            <Row key={r.label} row={r} icons={icons} busy={busy} open={open} />
           ))}
         {row && 'list' in row && (
           <Choices group={row.list} disabled={busy} legend={false} />
         )}
         {row && 'page' in row && row.page}
       </div>
+      {footer}
     </PanelFrame>
   )
 }
