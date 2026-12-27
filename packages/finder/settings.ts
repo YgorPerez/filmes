@@ -53,6 +53,7 @@ export type PlaybackPreferences = {
   subtitleFallbacks: readonly string[]
   autoplay: boolean
   autoSkip: boolean
+  hideSpoilers?: boolean
   maxResolution: number
   subtitlesOnlyWhenAudioDiffers: boolean
   subtitleSize: string
@@ -125,6 +126,7 @@ export const PLAYBACK_LABELS = {
   subtitleAutosync:
     'Sincronizar automaticamente as legendas feitas para outra versão do vídeo',
   autoplay: 'Reproduzir o próximo episódio automaticamente',
+  hideSpoilers: 'Ocultar spoilers de episódios que ainda não vi',
   autoSkip: 'Pular aberturas e resumos automaticamente',
 } as const
 

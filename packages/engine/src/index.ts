@@ -1505,6 +1505,7 @@ export {
   unmarkEpisode,
   unmarkEpisodes,
   type EpisodeJson,
+  type EpisodeViewer,
   type FinishedShow,
   type MarkEpisodesInput,
   type MarkEpisodesResult,

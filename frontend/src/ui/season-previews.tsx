@@ -22,6 +22,8 @@ import { createReading } from './season-reading'
 import { SeasonSelectors } from './season-selectors'
 
 export type Preview = {
+  hidden?: boolean
+  reveal?: () => Promise<Preview | undefined>
   episode: string
   title: string
   code: string | null
@@ -281,7 +283,27 @@ export function useSeason<E extends Listed>({
         </SeasonList>
       </div>
     ),
-    preview: (episode: Preview) => details.rows.get(episode.episode) ?? episode,
+    preview: (episode: Preview) => {
+      const read = details.rows.get(episode.episode)
+      // A previous read may predate a mark or a change of profile.
+      const item = read && !!episode.hidden === !!read.hidden ? read : episode
+      if (!item.hidden || !access || !open) return item
+      const household = access === true ? undefined : access
+      return {
+        ...item,
+        reveal: async () => {
+          const result = await readSeason({
+            data: {
+              show,
+              season: open.number,
+              household,
+              reveal: item.episode,
+            },
+          })
+          return result?.episodes.find((e) => e.episode === item.episode)
+        },
+      }
+    },
     /** Keeps this season open when her place moves on. */
     stay: () => open && change(open.number, current?.jump),
     /** The stills and synopses of the season she reads came, or never will. */
