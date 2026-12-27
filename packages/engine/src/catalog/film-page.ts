@@ -82,14 +82,19 @@ import {
 import type { StatementReaction } from '../people/Person.ts'
 import { resolvePanel } from '../recommendation/programs.ts'
 import {
-  awards,
   curatedLists,
+  filmAwards,
   SIGNALS,
+  type PageAward,
+  type PageList,
 } from '../recommendation/signals/index.ts'
 import type { Round } from '../recommendation/preferences.ts'
 import { predictRatings } from '../recommendation/similarity.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { criticsLines } from '../recommendation/attributions.ts'
+import {
+  criticsScores,
+  type CriticsScore,
+} from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 import {
@@ -801,10 +806,9 @@ export interface FilmPage extends TitleKindMark {
   /** The same work under its other IMDb id (#3377): the other release on the page of the entry shown, and the entry
    * shown on the page of the other release. Null for a work the IMDb lists once. */
   readonly otherRelease: OtherReleaseLink | null
-  /** "venceu o Oscar de Melhor Filme". */
-  readonly awards: ReadonlyArray<string>
-  /** "na Criterion Collection". */
-  readonly curatedLists: ReadonlyArray<string>
+  /** Won before nominated, each prize once. */
+  readonly awards: ReadonlyArray<PageAward>
+  readonly curatedLists: ReadonlyArray<PageList>
   /** The TMDB poster at w500, or null. */
   readonly poster: string | null
   /** TMDB's synopsis, whole, in Portuguese, else in English. */
@@ -816,9 +820,8 @@ export interface FilmPage extends TitleKindMark {
   readonly otherVideos?: true
   /** The Ficha técnica, with the backdrop (#570). */
   readonly details: FilmDetails
-  /** The critics' score from OMDb: "93% no Rotten Tomatoes", "nota 81 no
-   * Metacritic"; empty without one or without the key. */
-  readonly critics: ReadonlyArray<string>
+  /** The critics' scores from OMDb; empty without one or without the key. */
+  readonly critics: ReadonlyArray<CriticsScore>
   /** TMDB's notice, when anything came from it. */
   readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
   readonly viewer: FilmPageViewer | null
@@ -1193,8 +1196,6 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     const page = yield* catalogPage(request)
     const [entry] = yield* detailsAndTmdbSheets({ films: [page.id] })
     const { details, sheet: movie } = entry!
-    const { weights } = yield* Environment
-    const critics = yield* criticsLines(page.id, weights.critics.weight)
     const { viewer } = page
     return {
       ...page,
@@ -1205,7 +1206,7 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
       details,
       ...(movie ? pageFromSheet(page, movie) : {}),
       duration: details.runtime,
-      critics: critics.map((line) => line.text),
+      critics: yield* criticsScores(page.id),
       attributions:
         page.attributions.length > 0 ? page.attributions : details.attributions,
     }
@@ -1222,13 +1223,6 @@ const numbersOf = (film: Candidate) => ({
   votes: film.votes,
   votesText: votesText(film.votes),
 })
-
-/** The lines a film signal (the awards, the curated lists) gives the
- * film, each once. */
-const linesOf = (signal: typeof awards, round: Round) =>
-  Effect.map(signal.forFilm!(round), (lines) => [
-    ...new Set(lines.map((e) => e.text)),
-  ])
 
 /** The trailer, and whether TMDB has other videos (#3838). */
 const videosPart = (film: string) =>
@@ -1291,8 +1285,8 @@ const catalogPage = (
           series: yield* series(db, film.id),
           tmdbCollection,
           otherRelease: yield* otherReleaseOf(db, film.id),
-          awards: yield* linesOf(awards, round),
-          curatedLists: yield* linesOf(curatedLists, round),
+          awards: (yield* filmAwards(round)).map(({ award }) => award),
+          curatedLists: yield* curatedLists(db, shown.id),
           poster: header.poster?.replace('/w185/', '/w500/') ?? null,
           synopsis: synopsis?.text ?? null,
           synopsisLanguage: synopsis?.language ?? null,
