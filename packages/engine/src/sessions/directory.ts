@@ -80,6 +80,7 @@ import { CRITICS_TABLE } from '../recommendation/attributions.ts'
 import { NOMINATION_SOURCE } from '../recommendation/kept.ts'
 import { HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/index.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
+import { nextOpeningStage } from '../runtime/OpeningClock.ts'
 import { AccountAccess, cachedRead, Owner, Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
@@ -470,6 +471,7 @@ export const openSession = (
   EngineServices | Run
 > =>
   Effect.gen(function* () {
+    yield* nextOpeningStage('writing')
     const { today } = yield* Run
     const owners = yield* (yield* Sqlite).read(requestOwners)
     const writer = yield* DataStore

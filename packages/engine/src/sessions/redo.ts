@@ -1188,10 +1188,7 @@ const recommendInSession = (
           )
         : reused?.versioned
           ? yield* currentRef(reused.id)
-          : yield* openingStage(
-              'writing',
-              openSession(stored, context, household?.slug, reused?.id),
-            )
+          : yield* openSession(stored, context, household?.slug, reused?.id)
     return { ...recommendation, session: ref, ...(reused && { reused: true }) }
   })
 

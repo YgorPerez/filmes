@@ -524,9 +524,9 @@ async function measure(
   ).flat()
   await inTurn(turns, async ({ round, name, version }) => {
     const sample = await CASES[name]!(version)
-    if (round < WARM_UP_ROUNDS) return
     const key = `${name}\0${version.name}`
-    samples.set(key, [...(samples.get(key) ?? []), sample])
+    if (round >= WARM_UP_ROUNDS)
+      samples.set(key, [...(samples.get(key) ?? []), sample])
   })
   return samples
 }
