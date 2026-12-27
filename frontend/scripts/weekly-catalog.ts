@@ -77,6 +77,16 @@ type Peaks = { memory: number; disk: number }
 /** Why the run stopped, in words that may be public. */
 class Stopped extends Error {}
 
+/** Does what only throws words made for the log: `vps.ts` and
+ * `catalog-store.ts` never say the host, the key or what a file holds. */
+function plainly<T>(does: () => T): T {
+  try {
+    return does()
+  } catch (error) {
+    throw new Stopped(error instanceof Error ? error.message : 'no reason')
+  }
+}
+
 // --- what is live ------------------------------------------------------------
 
 /** Prints `<image's commit> <schema> <films> <shows> <episodes>` of what is
@@ -385,7 +395,7 @@ function work(
 
   const vps = connect(target)
   const live = phase('Ask what is live', () =>
-    parseLiveProbe(vps.run(liveProbe())),
+    parseLiveProbe(plainly(() => vps.run(liveProbe()))),
   )
   report.live = live
   const pending = phase("Look at master's schema", () => {
@@ -406,17 +416,19 @@ function work(
   copyFileSync(join(repo, 'config/catalog-versions.json'), versions)
   report.before = dumpsOf(versions)
   phase('Fetch the private store', () =>
-    catalogStore({
-      argv: ['fetch'],
-      env,
-      connect: () => vps,
-      say,
-      local: {
-        catalog: at('catalog'),
-        versions,
-        cache: at('state', 'cache.sqlite'),
-      },
-    }),
+    plainly(() =>
+      catalogStore({
+        argv: ['fetch'],
+        env,
+        connect: () => vps,
+        say,
+        local: {
+          catalog: at('catalog'),
+          versions,
+          cache: at('state', 'cache.sqlite'),
+        },
+      }),
+    ),
   )
 
   const head = git('rev-parse', 'HEAD')
@@ -514,7 +526,7 @@ function work(
     return checkBuilt({
       file: at('out', 'filmes.sqlite'),
       live: live.counts,
-      ...checksConfig(join(repo, 'config')),
+      ...plainly(() => checksConfig(join(repo, 'config'))),
       vectors: vectors
         ? vectorFilms(at('catalog', vectors.sha256, 'embeddings.jsonl.gz'))
         : [],

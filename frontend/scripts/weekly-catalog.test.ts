@@ -85,6 +85,10 @@ type Asked = {
   /** What the engine's `update` and `rebuild` print and exit with. */
   update?: { status?: number | null; stdout?: string; stderr?: string }
   rebuild?: { status?: number | null; stdout?: string; stderr?: string }
+  /** The store was not seeded. */
+  noStore?: boolean
+  /** The error of the SSH. */
+  sshFails?: string
   /** The command that fails. */
   fails?: string
   env?: Record<string, string>
@@ -115,12 +119,15 @@ function dryRun(asked: Asked = {}) {
   const calls: { line: string; env: Record<string, string | undefined> }[] = []
 
   const vps: Vps = {
-    run: (script) =>
-      script.includes('docker run')
-        ? (asked.probe ?? `${liveSha} ${SCHEMA} 3 1 1\n`)
-        : Object.values(FILES)
-            .map((bytes) => `stored ${shaOf(bytes)}\n`)
-            .join(''),
+    run(script) {
+      if (asked.sshFails) throw new Error(asked.sshFails)
+      if (script.includes('docker run'))
+        return asked.probe ?? `${liveSha} ${SCHEMA} 3 1 1\n`
+      if (asked.noStore) return ''
+      return Object.values(FILES)
+        .map((bytes) => `stored ${shaOf(bytes)}\n`)
+        .join('')
+    },
     upload: () => expect.unreachable('nothing goes up'),
     send: () => expect.unreachable('nothing goes up'),
     receive(_, to) {
@@ -343,6 +350,18 @@ describe('what stops it', () => {
     [' show ', "Look at master's schema: exit 128"],
   ])('a %s that fails, by its exit code', (fails, reason) => {
     expect(stopped({ fails }).summary).toContain(reason)
+  })
+
+  it('a store nobody seeded, saying what it lacks', () => {
+    expect(stopped({ noStore: true }).summary).toContain(
+      'Fetch the private store: The store does not have embeddings.jsonl.gz, wikidata-ids.json.gz',
+    )
+  })
+
+  it('a VPS out of reach, with the reason of the SSH', () => {
+    expect(stopped({ sshFails: 'ssh timed out.' }).summary).toContain(
+      'Ask what is live: ssh timed out.',
+    )
   })
 
   it('a VPS that answers something else, without quoting it', () => {
