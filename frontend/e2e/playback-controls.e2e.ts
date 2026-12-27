@@ -951,17 +951,19 @@ test('play and the two jumps sit at the picture’s centre, upright, sideways an
       .boundingBox())!
     expect(middle.y + middle.height, name).toBeLessThanOrEqual(bar.y)
   }
-  const expectCentred = async (name: string) => {
+  const expectCentred = async (name: string, lifted = 1) => {
     await snap(page, info, 'centre-' + name, frame)
     const picture = await centre(frame)
     const play = await centre(frame.getByRole('button', { name: 'Reproduzir' }))
     expect(Math.abs(play.x - picture.x), name).toBeLessThanOrEqual(1)
-    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(1)
+    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(lifted)
     await expectClear(name)
   }
   await expectCentred('upright')
   await page.setViewportSize({ width: 360, height: 780 })
-  await expectCentred('narrow')
+  // In the page's margins (#3941) the picture is so low that play clears the
+  // bar by going up a little (#3779).
+  await expectCentred('narrow', 2)
   await page.setViewportSize({ width: 844, height: 390 })
   await expectCentred('sideways')
   // Lower, with the browser's bars: play goes up from the centre, not onto the
