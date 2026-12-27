@@ -161,6 +161,8 @@ export type CreditSource =
   | 'SubSource'
   | 'DeepL'
   | 'IntroDB'
+  | 'AniBridge'
+  | 'Fribb/anime-lists'
 
 /** A source on the credits page: its name, where it lives, and the notice
  * its terms ask for, or `null` when they ask for none. */
@@ -298,6 +300,22 @@ export const CREDITS: ReadonlyArray<Credit> = [
     url: 'https://introdb.app',
     notice:
       'Contains data from IntroDB (introdb.app), available under the ODbL.',
+  },
+  // The anime id map (#4184): MIT, and the ODbL, whose §4.3 asks for the
+  // database's name and its licence wherever what came from it is shown.
+  {
+    source: 'AniBridge',
+    url: 'https://github.com/anibridge/anibridge-mappings',
+    notice:
+      'Contém dados do anibridge-mappings, sob licença MIT ' +
+      '(https://github.com/anibridge/anibridge-mappings/blob/main/LICENSE)',
+  },
+  {
+    source: 'Fribb/anime-lists',
+    url: 'https://github.com/Fribb/anime-lists',
+    notice:
+      'Contém dados do Fribb/anime-lists, sob a Open Database License (ODbL) ' +
+      '(https://opendatacommons.org/licenses/odbl/1-0/)',
   },
 ]
 
