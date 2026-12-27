@@ -65,8 +65,64 @@ const askedOf = (url: URL, query: string): Asked => {
   return { host, what: groupOf(propertiesOf(query)) }
 }
 
-/** The network on a week. Each Wikidata group names one item of its own that
- * week, `Q<week><group>`; `answer` replaces an answer, to make one fail. */
+/** What each source answers on a week. Each Wikidata group names one item of
+ * its own that week, `Q<week><group>`. */
+function usualAnswer(week: number, what: string, query: string) {
+  if (what.endsWith('.zip'))
+    return new Response(readFileSync(join(RECORDED, what)))
+  if (what.endsWith('.gz'))
+    return new Response(
+      gzipSync(readFileSync(join(RECORDED, what.replace(/\.gz$/, '')))),
+      {
+        headers: {
+          'x-amz-meta-run-date': week === 1 ? LAST_WEEK : THIS_WEEK,
+        },
+      },
+    )
+  if (what === 'rotulos')
+    return sparql(
+      [...query.matchAll(/wd:(Q\d+)/g)].map((match) => ({
+        valor: item(match[1]!),
+      })),
+    )
+  if (what === 'edicoes')
+    return sparql([
+      {
+        festival: item('Q42369'),
+        edition: item(`Q${week}99`),
+        article: {
+          type: 'uri',
+          value: 'https://en.wikipedia.org/wiki/2019_Cannes_Film_Festival',
+        },
+      },
+    ])
+  if (what === 'wikipedia')
+    return Response.json({
+      query: {
+        pages: [
+          {
+            title: '2019 Cannes Film Festival',
+            revisions: [{ revid: week, slots: { main: { content: '' } } }],
+          },
+        ],
+      },
+    })
+  return sparql([
+    {
+      item: item(itemOf(week, what)),
+      p: {
+        type: 'uri',
+        value: `http://www.wikidata.org/prop/direct/${propertiesOf(query)[0]}`,
+      },
+      // The kind of a series, or a value no film has.
+      valor:
+        what === 'series' ? item('Q24856') : { type: 'literal', value: 'x' },
+      raiz: item('Q24856'),
+    },
+  ])
+}
+
+/** The network on a week; `answer` replaces an answer, to make one fail. */
 const network =
   (week: number, answer: (asked: Asked) => Response | undefined) =>
   (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -76,64 +132,9 @@ const network =
     )
     const query = form.get('query') ?? ''
     const asked = askedOf(url, query)
-    const { what } = asked
-    const usual = () => {
-      if (what.endsWith('.zip'))
-        return new Response(readFileSync(join(RECORDED, what)))
-      if (what.endsWith('.gz'))
-        return new Response(
-          gzipSync(readFileSync(join(RECORDED, what.replace(/\.gz$/, '')))),
-          {
-            headers: {
-              'x-amz-meta-run-date': week === 1 ? LAST_WEEK : THIS_WEEK,
-            },
-          },
-        )
-      if (what === 'rotulos')
-        return sparql(
-          [...query.matchAll(/wd:(Q\d+)/g)].map((match) => ({
-            valor: item(match[1]!),
-          })),
-        )
-      if (what === 'edicoes')
-        return sparql([
-          {
-            festival: item('Q42369'),
-            edition: item(`Q${week}99`),
-            article: {
-              type: 'uri',
-              value: 'https://en.wikipedia.org/wiki/2019_Cannes_Film_Festival',
-            },
-          },
-        ])
-      if (what === 'wikipedia')
-        return Response.json({
-          query: {
-            pages: [
-              {
-                title: '2019 Cannes Film Festival',
-                revisions: [{ revid: week, slots: { main: { content: '' } } }],
-              },
-            ],
-          },
-        })
-      return sparql([
-        {
-          item: item(itemOf(week, what)),
-          p: {
-            type: 'uri',
-            value: `http://www.wikidata.org/prop/direct/${propertiesOf(query)[0]}`,
-          },
-          // The kind of a series, or a value no film has.
-          valor:
-            what === 'series'
-              ? item('Q24856')
-              : { type: 'literal', value: 'x' },
-          raiz: item('Q24856'),
-        },
-      ])
-    }
-    return Promise.resolve(answer(asked) ?? usual())
+    return Promise.resolve(
+      answer(asked) ?? usualAnswer(week, asked.what, query),
+    )
   }
 
 const itemOf = (week: number, group: string) =>
@@ -190,6 +191,11 @@ function useWeeks() {
   return { fixture, manifest, vars, run, updated, pins, file, labelled }
 }
 
+const wiki = ({ host }: Asked) =>
+  host === 'datasets.imdbws.com' || host === 'files.grouplens.org'
+    ? undefined
+    : refused()
+
 describe('a source that fails (#4078)', () => {
   test('a Wikidata group keeps its pin, and the labels cover it', async () => {
     const weeks = useWeeks()
@@ -224,11 +230,6 @@ describe('a source that fails (#4078)', () => {
     await weeks.fixture.ok(rebuild, weeks.vars)
   })
 
-  const wiki = ({ host }: Asked) =>
-    host === 'datasets.imdbws.com' || host === 'files.grouplens.org'
-      ? undefined
-      : refused()
-
   test('Wikidata and Wikipedia out cost only their own freshness', async () => {
     const weeks = useWeeks()
     await weeks.updated(1)
@@ -244,7 +245,9 @@ describe('a source that fails (#4078)', () => {
     expect(kept).toHaveLength(12)
     expect(kept.every(({ date }) => date === LAST_WEEK)).toBe(true)
   })
+})
 
+describe('labels that fail (#4078)', () => {
   test('labels that fail take the groups back to the copies they cover', async () => {
     const weeks = useWeeks()
     await weeks.updated(1)
@@ -282,7 +285,9 @@ describe('a source that fails (#4078)', () => {
     ])
     expect(weeks.pins()['wikidata-ids.json.gz']!.date).toBe(THIS_WEEK)
   })
+})
 
+describe('Wikipedia and IMDb that fail (#4078)', () => {
   test('an error Wikipedia answers with a 200 keeps the last competitions', async () => {
     const weeks = useWeeks()
     await weeks.updated(1)
@@ -322,17 +327,19 @@ describe('a source that fails (#4078)', () => {
     })
     expect(readFileSync(weeks.manifest)).toEqual(before)
   })
+})
 
-  /** `many` rows of a group, each with an item of its own. */
-  const rows = (many: number) =>
-    sparql(
-      Array.from({ length: many }, (_, at) => ({
-        item: item(`Q${7_919 * (at + 1)}`),
-        p: { type: 'uri', value: 'http://www.wikidata.org/prop/direct/P161' },
-        valor: { type: 'literal', value: 'x' },
-      })),
-    )
+/** `many` rows of a group, each with an item of its own. */
+const rows = (many: number) =>
+  sparql(
+    Array.from({ length: many }, (_, at) => ({
+      item: item(`Q${7_919 * (at + 1)}`),
+      p: { type: 'uri', value: 'http://www.wikidata.org/prop/direct/P161' },
+      valor: { type: 'literal', value: 'x' },
+    })),
+  )
 
+describe('a Wikidata group that answers too little (#4078)', () => {
   test.each([
     ['no row', 0, 'resposta vazia'],
     [
@@ -367,7 +374,9 @@ describe('a source that fails (#4078)', () => {
       ])
     },
   )
+})
 
+describe('an answer with nothing in it (#4078)', () => {
   test('an empty answer of QLever is asked of the WDQS', async () => {
     const weeks = useWeeks()
     await weeks.updated(1)
@@ -396,7 +405,21 @@ describe('a source that fails (#4078)', () => {
     expect(kept.map(({ source }) => source)).toEqual(['wikipedia-competicoes'])
     expect(kept[0]!.reason).toContain('resposta vazia')
   })
+})
 
+const NO_COPY = {
+  error: {
+    code: 'update_failed',
+    message:
+      'wikidata-ids não foi baixado (QLever: HTTP 500; WDQS: HTTP 500), e o catálogo não tem a cópia anterior',
+  },
+}
+const noIds = ({ what, host }: Asked) =>
+  what === 'ids' || (host === 'query.wikidata.org' && what === 'atores')
+    ? refused()
+    : undefined
+
+describe('a source that fails the whole update (#4078)', () => {
   test('an IMDb file far smaller than the last fails the update', async () => {
     const weeks = useWeeks()
     await weeks.updated(1)
@@ -418,18 +441,6 @@ describe('a source that fails (#4078)', () => {
     })
     expect(readFileSync(weeks.manifest)).toEqual(before)
   })
-
-  const NO_COPY = {
-    error: {
-      code: 'update_failed',
-      message:
-        'wikidata-ids não foi baixado (QLever: HTTP 500; WDQS: HTTP 500), e o catálogo não tem a cópia anterior',
-    },
-  }
-  const noIds = ({ what, host }: Asked) =>
-    what === 'ids' || (host === 'query.wikidata.org' && what === 'atores')
-      ? refused()
-      : undefined
 
   test('a group with no earlier pin fails the update', async () => {
     const weeks = useWeeks()
@@ -458,35 +469,35 @@ describe('a source that fails (#4078)', () => {
   )
 })
 
-describe('TMDB, which only fills in (#4078)', () => {
-  const TITLES = 'tmdb-titulos-pt-br.jsonl.gz'
-  const EXTRAS = 'tmdb-extras.jsonl.gz'
+const TITLES = 'tmdb-titulos-pt-br.jsonl.gz'
+const EXTRAS = 'tmdb-extras.jsonl.gz'
 
-  /** A catalog from the recordings, TMDB's among them. */
-  function useTmdb() {
-    const weeks = useWeeks()
-    const recordings = join(weeks.fixture.root, 'recordings')
-    for (const folder of ['catalogo', 'tmdb'])
-      cpSync(join(RECORDED, '..', folder), join(recordings, folder), {
-        recursive: true,
-      })
-    const vars = {
-      ...weeks.vars,
-      FILMES_GRAVACOES: recordings,
-      FILMES_TMDB_CHAVE: 'x',
-      FILMES_HOJE: LAST_WEEK,
-    }
-    /** TMDB does not answer for this film, whose answer the cache lacks. */
-    const goOut = () => {
-      for (const film of ['tt0108052', 'tt0133093'])
-        writeFileSync(
-          join(recordings, 'tmdb', `find-${film}-pt-BR.falha.json`),
-          JSON.stringify({ motivo: 'HTTP 503' }),
-        )
-    }
-    return { ...weeks, vars, goOut }
+/** A catalog from the recordings, TMDB's among them. */
+function useTmdb() {
+  const weeks = useWeeks()
+  const recordings = join(weeks.fixture.root, 'recordings')
+  for (const folder of ['catalogo', 'tmdb'])
+    cpSync(join(RECORDED, '..', folder), join(recordings, folder), {
+      recursive: true,
+    })
+  const vars = {
+    ...weeks.vars,
+    FILMES_GRAVACOES: recordings,
+    FILMES_TMDB_CHAVE: 'x',
+    FILMES_HOJE: LAST_WEEK,
   }
+  /** TMDB does not answer for this film, whose answer the cache lacks. */
+  const goOut = () => {
+    for (const film of ['tt0108052', 'tt0133093'])
+      writeFileSync(
+        join(recordings, 'tmdb', `find-${film}-pt-BR.falha.json`),
+        JSON.stringify({ motivo: 'HTTP 503' }),
+      )
+  }
+  return { ...weeks, vars, goOut }
+}
 
+describe('TMDB, which only fills in (#4078)', () => {
   test('out, it keeps its last dumps', async () => {
     const run = useTmdb()
     await run.fixture.ok(update(), run.vars)
@@ -535,7 +546,9 @@ describe('TMDB, which only fills in (#4078)', () => {
       },
     ])
   })
+})
 
+describe('TMDB with no key (#4078)', () => {
   test('without its key, it keeps its last dumps', async () => {
     const run = useTmdb()
     await run.fixture.ok(update(), run.vars)

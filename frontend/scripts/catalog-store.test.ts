@@ -272,7 +272,9 @@ describe.skipIf(NO_BASH)('catalog:store with a file that is not right', () => {
     )
     expect(vps.calls()).toEqual([])
   })
+})
 
+describe.skipIf(NO_BASH)('catalog:store before any transfer', () => {
   it('refuses to fetch when the store lacks a pinned dump or has it corrupt, before any transfer', () => {
     const vps = aVps()
     const local = aMachine()
@@ -368,33 +370,33 @@ describe.skipIf(NO_BASH)('catalog:store send and the disk', () => {
   })
 })
 
-describe.skipIf(NO_BASH)('catalog:store send prunes', () => {
-  const ids = (content: string) => ({
-    ...DUMPS,
-    'wikidata-ids.json.gz': content,
-  })
-  const NAME = 'wikidata-ids.json.gz'
+const ids = (content: string) => ({
+  ...DUMPS,
+  'wikidata-ids.json.gz': content,
+})
+const NAME = 'wikidata-ids.json.gz'
 
-  /** A VPS that got a manifest per database of `versions`, each sent before
-   * its swap. */
-  function afterWeeks(versions: string[]) {
-    const vps = aVps({ live: 'v1' })
-    const local = aMachine()
-    const send = (version: string) => {
-      pin(local, ids(`ids of ${version}`))
-      return store(['send', '--database', version], vps, local)
-    }
-    versions.forEach((version, i) => {
-      send(version)
-      vps.swap(version, versions[i - 1])
-    })
-    const kept = () =>
-      ['v1', 'v2', 'v3', 'v4', 'v5'].filter((version) =>
-        existsSync(vps.stored(`ids of ${version}`, NAME)),
-      )
-    return { vps, local, send, kept }
+/** A VPS that got a manifest per database of `versions`, each sent before
+ * its swap. */
+function afterWeeks(versions: string[]) {
+  const vps = aVps({ live: 'v1' })
+  const local = aMachine()
+  const send = (version: string) => {
+    pin(local, ids(`ids of ${version}`))
+    return store(['send', '--database', version], vps, local)
   }
+  versions.forEach((version, i) => {
+    send(version)
+    vps.swap(version, versions[i - 1])
+  })
+  const kept = () =>
+    ['v1', 'v2', 'v3', 'v4', 'v5'].filter((version) =>
+      existsSync(vps.stored(`ids of ${version}`, NAME)),
+    )
+  return { vps, local, send, kept }
+}
 
+describe.skipIf(NO_BASH)('catalog:store send prunes', () => {
   it('what no manifest in use names, and never what the live and the previous one do', () => {
     const { vps, send, kept } = afterWeeks(['v1', 'v2'])
 
@@ -536,7 +538,9 @@ describe.skipIf(NO_BASH)("catalog:store and the sources' cache", () => {
     store(['send'], vps, local)
     expect(readdirSync(vps.paths.catalog)).toContain(caches[0])
   })
+})
 
+describe.skipIf(NO_BASH)("catalog:store fetch and the sources' cache", () => {
   it('never replaces the one a machine already has', () => {
     const vps = aVps()
     const local = aMachine()

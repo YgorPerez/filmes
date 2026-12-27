@@ -66,17 +66,29 @@ function aReadyVps() {
   return vps
 }
 
-async function publishing(asked: Asked = {}, vps = aReadyVps()) {
-  asked.prepare?.(vps)
-  const pointer = (name: string) =>
-    vps.read(join(vps.paths.folder, name))?.trim() ?? ''
-  const said: string[] = []
-  const visits: string[] = []
+/** What the workflow gives the job. */
+const ENV = {
+  VPS_HOST: 'vps.example',
+  VPS_SSH_KEY: '/keys/vps-key',
+  GH_TOKEN: 'gh-token',
+  GITHUB_REPOSITORY: 'o/r',
+  GITHUB_REF: 'refs/heads/master',
+  GITHUB_RUN_ID: '77',
+  WEEKLY_PLAN: JSON.stringify({
+    replaces: 'v2',
+    schema: SCHEMA,
+    manifest: NEW,
+  }),
+}
+
+const OK = { status: 0, stdout: '', stderr: '' }
+
+/** GitHub's `master`, by git and by gh: the commits that landed on it, each
+ * with the database `live` said then. */
+function aMaster(asked: Asked, live: () => string) {
   const commits: Record<string, string>[] = []
   let master = asked.masterManifest ?? OLD
   const puts = [...(asked.puts ?? [])]
-  let waited = 0
-  const ok = { status: 0, stdout: '', stderr: '' }
 
   const git = (line: string) => {
     if (line.includes('schema-version.ts'))
@@ -88,7 +100,7 @@ async function publishing(asked: Asked = {}, vps = aReadyVps()) {
   const put = (args: readonly string[]) => {
     const outcome = puts.shift() ?? 'ok'
     if (typeof outcome === 'number')
-      return { ...ok, status: 1, stderr: `gh: words (HTTP ${outcome})` }
+      return { ...OK, status: 1, stderr: `gh: words (HTTP ${outcome})` }
     const fields = Object.fromEntries(
       args
         .filter((_, at) => args[at - 1] === '-f')
@@ -100,56 +112,60 @@ async function publishing(asked: Asked = {}, vps = aReadyVps()) {
     expect(fields.sha).toBe(blob(master))
     master = Buffer.from(fields.content!, 'base64').toString()
     // What the site had when the manifest landed.
-    commits.push({ ...fields, live: pointer('db-live') })
-    return outcome === 'lost' ? { ...ok, status: 1, stderr: 'EOF' } : ok
+    commits.push({ ...fields, live: live() })
+    return outcome === 'lost' ? { ...OK, status: 1, stderr: 'EOF' } : OK
   }
   const run: Tool = (command, args, { env }) => {
     const line = [command, ...args].join(' ')
     expect(line).not.toContain('gh-token')
-    if (command === 'git') return { ...ok, stdout: git(line) }
+    if (command === 'git') return { ...OK, stdout: git(line) }
     expect(command).toBe('gh')
     expect(env.GH_TOKEN).toBe('gh-token')
     expect(env.VPS_SSH_KEY).toBeUndefined()
     return args.includes('PUT')
       ? put(args)
-      : { ...ok, stdout: `${blob(master)}\n` }
+      : { ...OK, stdout: `${blob(master)}\n` }
   }
+  return { commits, run }
+}
 
+/** The site from outside: the pages of the database `live` says, in `visits`. */
+function aSite(asked: Asked, live: () => string) {
+  const visits: string[] = []
+  const fetch = async (url: string) => {
+    const path = url.replace('https://finder.temestudo.cloud', '')
+    const version = live()
+    visits.push(`${version} ${path}`)
+    const answer = asked.page?.(path, version)
+    if (answer === 'slow')
+      throw new DOMException('The operation timed out.', 'TimeoutError')
+    if (answer === 'refused')
+      throw new TypeError('fetch failed', {
+        cause: Object.assign(new Error('at vps.example'), {
+          code: 'ECONNREFUSED',
+        }),
+      })
+    return answer ?? new Response(BODIES[path])
+  }
+  return { visits, fetch }
+}
+
+async function publishing(asked: Asked = {}, vps = aReadyVps()) {
+  asked.prepare?.(vps)
+  const pointer = (name: string) =>
+    vps.read(join(vps.paths.folder, name))?.trim() ?? ''
+  const { commits, run } = aMaster(asked, () => pointer('db-live'))
+  const { visits, fetch } = aSite(asked, () => pointer('db-live'))
+  const said: string[] = []
+  let waited = 0
   let summary = ''
   let reasons: readonly string[] = []
   const passed = await publishWeekly({
-    env: {
-      VPS_HOST: 'vps.example',
-      VPS_SSH_KEY: '/keys/vps-key',
-      GH_TOKEN: 'gh-token',
-      GITHUB_REPOSITORY: 'o/r',
-      GITHUB_REF: 'refs/heads/master',
-      GITHUB_RUN_ID: '77',
-      WEEKLY_PLAN: JSON.stringify({
-        replaces: 'v2',
-        schema: SCHEMA,
-        manifest: NEW,
-      }),
-      ...asked.env,
-    },
+    env: { ...ENV, ...asked.env },
     repo: '/repo',
     connect: () => asked.through?.(vps.vps) ?? vps.vps,
     run,
-    async fetch(url) {
-      const path = url.replace('https://finder.temestudo.cloud', '')
-      const live = pointer('db-live')
-      visits.push(`${live} ${path}`)
-      const answer = asked.page?.(path, live)
-      if (answer === 'slow')
-        throw new DOMException('The operation timed out.', 'TimeoutError')
-      if (answer === 'refused')
-        throw new TypeError('fetch failed', {
-          cause: Object.assign(new Error('at vps.example'), {
-            code: 'ECONNREFUSED',
-          }),
-        })
-      return answer ?? new Response(BODIES[path])
-    },
+    fetch,
     async wait(ms) {
       waited += ms
     },
@@ -227,7 +243,9 @@ describe.skipIf(NO_BASH)('the publication of the weekly update', () => {
     expect(run.databases).toEqual(['v1.sqlite', 'v2.sqlite'])
     expect(run.commits).toEqual([])
   })
+})
 
+describe.skipIf(NO_BASH)('a page of the publication that is slow', () => {
   it('goes back when a real page is slow, and keeps the database before for a later rollback', async () => {
     const run = await publishing({
       page: (path, live) =>
@@ -260,7 +278,9 @@ describe.skipIf(NO_BASH)('the publication of the weekly update', () => {
     expect(run.live).toBe(VERSION)
     expect(run.waited).toBe(30_000)
   })
+})
 
+describe.skipIf(NO_BASH)('a swap with the site or the connection down', () => {
   it.each([
     ['slow', () => 'slow' as const, '/ took more than 8 s'],
     ['broken', () => new Response('', { status: 500 }), '/ answered 500'],

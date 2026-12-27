@@ -166,23 +166,16 @@ type Run = {
   dryRun: boolean
 }
 
-/** Sends the files and, from `copy`, the sources' cache. */
-function send(
-  { vps: connection, say, local, paths, files, dryRun }: Run,
-  asked: string | undefined,
-  copy: string,
-) {
-  const at = ({ name, sha256 }: StoredFile) => join(local.catalog, sha256, name)
-  for (const file of files)
-    if (!isWhole(at(file), file.sha256))
-      throw new Error(
-        `${file.name} is not in this catalog as the manifest pins it: bring it with pnpm catalog:update, or with fetch.`,
-      )
-  const cache = copyAnswers(local.cache, copy)
-  if (!cache) say("This machine's sources' cache has nothing for the store.")
-  const all = cache ? [...files, cache] : files
+const total = (sizes: number[]) => sizes.reduce((sum, size) => sum + size, 0)
 
-  const vps = connection()
+/** Asks the VPS what it has of the files `all`, and stops when it pins others
+ * for this database or has no room; the version and what it lacks. */
+function lookBeforeSending(
+  { files, paths }: Run,
+  vps: Vps,
+  asked: string | undefined,
+  all: readonly StoredFile[],
+) {
   const answers = answersOf(
     vps.run(sendLookScript({ version: asked, files: all, paths })),
   )
@@ -196,27 +189,50 @@ function send(
   const stored = new Set(answers('stored'))
   const missing = all.filter(({ sha256 }) => !stored.has(sha256))
   const arrived = answers('part').map((part) => Number(part.split(' ')[1]))
-  const total = (sizes: number[]) => sizes.reduce((sum, size) => sum + size, 0)
   const problem = roomProblem({
     free: numberOf(answers, 'free'),
     pending: total(missing.map(({ bytes }) => bytes)) - total(arrived),
     incoming: numberOf(answers, 'incoming'),
   })
   if (problem) throw new Error(problem)
+  return { version, missing }
+}
 
-  say(
-    `${missing.length} of ${all.length} files go up, for the database ${version}.`,
-  )
+/** Sends the files the store lacks, each from where `from` says it is. */
+function sendMissing(
+  { say, paths, dryRun }: Run,
+  vps: Vps,
+  missing: readonly StoredFile[],
+  from: (file: StoredFile) => string,
+) {
   if (missing.length > 0 && !dryRun) vps.run(foldersScript(missing, paths))
   for (const file of missing) {
     say(`${file.name} goes to the store (${megabytes(file.bytes)}).`)
     if (dryRun) continue
-    vps.send(
-      file === cache ? copy : at(file),
-      `${storedPath(file, paths)}.part`,
-    )
+    vps.send(from(file), `${storedPath(file, paths)}.part`)
     vps.run(installScript(file, paths))
   }
+}
+
+/** Sends the files and, from `copy`, the sources' cache. */
+function send(run: Run, asked: string | undefined, copy: string) {
+  const { say, local, paths, files, dryRun } = run
+  const at = ({ name, sha256 }: StoredFile) => join(local.catalog, sha256, name)
+  for (const file of files)
+    if (!isWhole(at(file), file.sha256))
+      throw new Error(
+        `${file.name} is not in this catalog as the manifest pins it: bring it with pnpm catalog:update, or with fetch.`,
+      )
+  const cache = copyAnswers(local.cache, copy)
+  if (!cache) say("This machine's sources' cache has nothing for the store.")
+  const all = cache ? [...files, cache] : files
+
+  const vps = run.vps()
+  const { version, missing } = lookBeforeSending(run, vps, asked, all)
+  say(
+    `${missing.length} of ${all.length} files go up, for the database ${version}.`,
+  )
+  sendMissing(run, vps, missing, (file) => (file === cache ? copy : at(file)))
   const kept = { version, files, cache: cache ?? undefined, dryRun, paths }
   const pruned = vps.run(keepScript(kept)).trim()
   if (pruned) say(pruned)
@@ -267,10 +283,10 @@ function fetch({ vps: connection, say, local, paths, files, dryRun }: Run) {
   }
 }
 
-function parseCommand(argv: readonly string[]) {
-  let parsed
+/** The words and the options of the command line. */
+function argumentsOf(argv: readonly string[]) {
   try {
-    parsed = parseArgs({
+    return parseArgs({
       args: [...argv],
       allowPositionals: true,
       options: {
@@ -284,17 +300,23 @@ function parseCommand(argv: readonly string[]) {
     const why = error instanceof Error ? error.message : String(error)
     throw new Error(`${USAGE}\n${why}`)
   }
-  const { positionals, values } = parsed
-  const [mode, ...extra] = positionals
-  const { database, config } = values
-  if (
-    (mode !== 'send' && mode !== 'fetch') ||
-    extra.length > 0 ||
-    database === '' ||
-    (mode === 'fetch' && database !== undefined)
-  )
+}
+
+/** `send` or `fetch`, which is the only word there is. */
+function modeOf([mode, ...extra]: readonly string[]) {
+  if ((mode !== 'send' && mode !== 'fetch') || extra.length > 0)
     throw new Error(USAGE)
-  if (database !== undefined) checkVersion(database)
+  return mode
+}
+
+function parseCommand(argv: readonly string[]) {
+  const { positionals, values } = argumentsOf(argv)
+  const mode = modeOf(positionals)
+  const { database, config } = values
+  if (database !== undefined) {
+    if (database === '' || mode === 'fetch') throw new Error(USAGE)
+    checkVersion(database)
+  }
   return { mode, database, config, dryRun: values['dry-run'] ?? false }
 }
 

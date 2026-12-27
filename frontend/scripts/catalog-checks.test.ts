@@ -116,7 +116,9 @@ describe('checkBuilt', () => {
       `The database has schema 5, and the live one ${SCHEMA}: a database release is pending.`,
     ])
   })
+})
 
+describe('checkBuilt against the live counts', () => {
   it.each([
     [
       'films',
@@ -148,7 +150,9 @@ describe('checkBuilt', () => {
     })
     expect(problemsOf(file)).toEqual([])
   })
+})
 
+describe('checkBuilt with the vectors and the additions', () => {
   it('refuses a database without the vector of a film it has', () => {
     expect(problemsOf(aDatabase({ vectors: VECTORS.slice(1) }))).toEqual([
       'The database has 99 plot vectors, and the pinned dump has 100 for its films.',
@@ -175,7 +179,9 @@ describe('checkBuilt', () => {
       '1 of the 2 catalog additions are not in the database.',
     ])
   })
+})
 
+describe('what checkBuilt says', () => {
   it('says the numbers of each check, passed or not', () => {
     const { lines } = checkBuilt({
       file: aDatabase({ shows: SHOWS.slice(0, -3) }),

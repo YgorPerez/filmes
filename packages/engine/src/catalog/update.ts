@@ -1070,6 +1070,18 @@ const DOWNLOADS = [
  * competitions, the labels and the TMDB titles and extras. */
 const STEPS = DOWNLOADS.length + GROUPS.length + 3
 
+/** No network makes the plot embeddings (#1412): the pin `pnpm embeddings
+ * merge` wrote stays while its file is in the catalog. */
+const keepEmbeddings = (run: UpdateRun) =>
+  Effect.gen(function* () {
+    const embeddings = keptDump(run.versions, run.catalog, EMBEDDINGS)
+    if (embeddings !== undefined) run.dumps[EMBEDDINGS] = embeddings
+    else if (pinsEmbeddings(run.versions))
+      yield* (yield* Run).warn(
+        `${EMBEDDINGS} saiu do manifesto: o arquivo fixado não está no catálogo, e o próximo banco sai sem os vetores do enredo`,
+      )
+  })
+
 /** Every download of one run, in Python's order, then the manifest. */
 const downloadAll = (
   run: UpdateRun,
@@ -1124,14 +1136,7 @@ const downloadAll = (
       message: 'Buscando os títulos em português e os extras no TMDB',
     })
     yield* tmdbTitles(run)
-    // No network makes the plot embeddings (#1412): the pin `pnpm
-    // embeddings merge` wrote stays while its file is in the catalog.
-    const embeddings = keptDump(run.versions, run.catalog, EMBEDDINGS)
-    if (embeddings !== undefined) run.dumps[EMBEDDINGS] = embeddings
-    else if (pinsEmbeddings(run.versions))
-      yield* (yield* Run).warn(
-        `${EMBEDDINGS} saiu do manifesto: o arquivo fixado não está no catálogo, e o próximo banco sai sem os vetores do enredo`,
-      )
+    yield* keepEmbeddings(run)
     yield* attempt(async () => writeManifest(run.versions, run.dumps))
     return run
   })
