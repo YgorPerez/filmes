@@ -16,6 +16,7 @@ import {
 import { readFailed } from '@filmes/finder/failure-report'
 import { readCalendar } from '#/content/gallery'
 import { releasesHref, seasonPath, type ReleasesSearch } from '#/content/paths'
+import { calendarKey } from './my-taste-queries'
 import { plainClick } from './plain-click'
 import { weekdayDate } from './dates'
 import { AppLink, Button } from './ds/button'
@@ -99,7 +100,7 @@ export function CalendarRoute({
   const hydrated = useHydrated()
   const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone
   const query = useQuery({
-    queryKey: ['episode-calendar', owner?.person, search, timeZone],
+    queryKey: [...calendarKey(owner?.person), search, timeZone],
     queryFn: () =>
       readCalendar({ data: { search, timeZone } }).catch(readFailed),
     enabled: hydrated,

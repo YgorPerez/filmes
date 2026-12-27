@@ -407,9 +407,10 @@ test(
   { tag: '@layout' },
   async ({ page }, info) => {
     await page.goto('/lancamentos')
-    await snap(page, info, 'lista')
     const week = page.getByRole('link', { name: 'Semana', exact: true })
     await reactHydrated(week)
+    await expect(page.locator('#intro')).toBeHidden()
+    await snap(page, info, 'lista')
     await week.press('Enter')
     const show = page.getByRole('link', {
       name: /Luzes do Porto.*Episódio 2.*Horário a confirmar/,
@@ -472,4 +473,29 @@ test('the personal week lets the viewer opt into all shows', async ({
     sheet.getByRole('link', { name: 'Abrir página' }),
   ).toHaveAttribute('href', '/serie/tt9408201?temporada=1')
   await snap(page, info, 'serie')
+})
+
+test('removing a list-only show in the sheet updates Acompanho in place', async ({
+  page,
+}) => {
+  await addOwner('Mila', 'mila@example.org')
+  await loginAs(page, 'mila@example.org')
+  await page.goto('/lancamentos?vista=semana&data=2026-11-16&todas=sim')
+  const show = page.getByRole('link', { name: /Luzes do Porto.*Episódio 2/ })
+  const sheet = page.getByRole('dialog', { name: 'Série' })
+  const list = sheet.getByRole('button', { name: 'Minha lista' })
+  await show.click()
+  await list.click()
+  await expect(list).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'Acompanho', exact: true }).click()
+  await expect(page).not.toHaveURL(/todas=sim/)
+  const start = await page.evaluate(() => performance.timeOrigin)
+  await show.click()
+  await list.click()
+  await expect(list).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Nenhum episódio nesta semana.')).toBeVisible()
+  await expect(show).toHaveCount(0)
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(start)
 })
