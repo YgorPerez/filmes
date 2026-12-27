@@ -121,6 +121,12 @@ export const similarDraft = (title: {
   }
 }
 
+/** What O que assistir? starts with from the page of a person (#4518). */
+export const personDraft = (id: string, name: string): AskDraft => ({
+  filters: { [SESSION_PARAMS.people.include]: id },
+  found: [{ value: id, label: name }],
+})
+
 /** The kind the request asks. */
 export const askedKind = ({ tipo, anime }: Filters): AskedKind =>
   kindOfFields(tipo, anime)

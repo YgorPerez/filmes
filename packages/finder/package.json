@@ -5,6 +5,8 @@
   "main": "expo-router/entry",
   "exports": {
     "./words": "./words.ts",
+    "./name-page": "./name-page.ts",
+    "./name-search": "./name-search.ts",
     "./web-profile": "./web-profile.ts",
     "./pin-wait": "./pin-wait.ts",
     "./service-ids": "./service-ids.ts",

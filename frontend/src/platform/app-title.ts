@@ -83,7 +83,7 @@ export function askedOf(body: Record<string, unknown>): Asked | null {
 
 /** What `read` gives of the title through the TV's grant, or why the grant
  * failed. */
-async function granted<T>(
+export async function granted<T>(
   engine: Engine,
   token: string,
   person: string,
@@ -113,7 +113,7 @@ const pageFor = (
 
 /** What `granted` read as the app hears it; `refused` says why the grant
  * failed, as the other TV reads do. */
-function pageReply<T extends object>(
+export function pageReply<T extends object>(
   page: T | 'unknown' | null | Outcome<never>,
   refused: (outcome: Outcome<never>) => Response,
   done?: (page: T) => unknown,

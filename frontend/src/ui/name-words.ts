@@ -1,6 +1,8 @@
-import type { NamePage, NameRole } from '@filmes/engine'
-import { rolesOn, toggleRole } from '#/content/name-grid'
-import type { NameSearch } from '#/content/name-search'
+import type { NamePage, NamePerson, NameRole } from '@filmes/engine'
+import { facetCount } from '@filmes/finder/facet-page'
+import { NAME_WORDS } from '@filmes/finder/name-page'
+import { nameTitles, rolesOn, toggleRole } from '#/content/name-grid'
+import type { NameSearch } from '@filmes/finder/name-search'
 import { nameStatement } from '@filmes/finder/title-page'
 import { FILM_DETAILS } from './ficha-words'
 
@@ -12,15 +14,10 @@ const ROLES = {
 } satisfies Record<NameRole, string>
 
 export const NAME_PAGE = {
+  ...NAME_WORDS,
   roles: ROLES,
-  /** The one grid of the name's titles, each once (#3179). */
-  titles: 'Títulos',
-  count: (n: number) => (n === 1 ? '1 título' : `${n} títulos`),
   /** The roles over the grid, as filters. */
   filters: 'Papéis',
-  /** The new Sessão with the name in "Com" (#650, #930). */
-  newSession: (name: string) => `O que assistir com ${name}?`,
-  you: 'Você e este nome',
   /** Her elo weight on a role of the name, said only when it changes the
    * name's films for her: she rated a film of the name in that role
    * (#1598). One short line per elo (#1654): "Direção: conta mais · 1
@@ -46,19 +43,50 @@ export const NAME_PAGE = {
       ? `Nasceu em ${date}, em ${place}.`
       : `Nasceu em ${date ?? place}.`,
   about: 'Sobre',
-  /** The rest of the biography, in place (#3837). */
-  more: 'Ler mais',
-  less: 'Ler menos',
-  biographyFailed: 'A biografia não carregou. Tente de novo.',
   statement: nameStatement,
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
   unknown: {
-    title: 'Esse nome não está no Catálogo',
-    lead: 'Ninguém com esse endereço fez um filme do Catálogo, ou o endereço veio cortado.',
+    title: NAME_WORDS.unknown,
+    lead: NAME_WORDS.unknownLead,
     home: 'Voltar a Explorar',
   },
 } as const
+
+/** "3 de novembro de 1971", of "1971-11-03". */
+const birthday = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString('pt-BR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+
+/** When and where she was born; null when TMDB says neither. */
+export const bornLine = (person: NamePerson | null) =>
+  person && (person.birthday !== null || person.placeOfBirth !== null)
+    ? NAME_PAGE.born(
+        person.birthday === null ? null : birthday(person.birthday),
+        person.placeOfBirth,
+      )
+    : null
+
+/** How many titles she has, whatever is filtered, and how many of them the viewer has seen; null for a visitor. */
+export function nameCounts(page: NamePage) {
+  const titles = nameTitles(page)
+  return {
+    total: titles.length,
+    shows: titles.filter(({ kind }) => kind === 'show').length,
+    seen:
+      page.viewer &&
+      titles.filter(({ viewer }) => viewer?.seen || viewer?.rating != null)
+        .length,
+  }
+}
+
+/** "126 filmes, 12% vistos", for the viewer alone: the grid says how many there are. */
+export const seenShare = (page: NamePage) =>
+  page.viewer && facetCount(nameCounts(page))
 
 export const nameWeights = (page: NamePage) =>
   page.viewer?.links.flatMap(({ role, factor }) => {

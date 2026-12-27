@@ -1,6 +1,6 @@
 import type { NameFilm, NamePage, NameRole } from '@filmes/engine'
 import { ofKinds, type KindFields } from '@filmes/finder/kind-choices'
-import type { NameSearch } from './name-search'
+import type { NameSearch } from '@filmes/finder/name-search'
 
 // The name page's grid (#3179): the roles and the order its address asks for, and the titles it shows.
 
@@ -24,6 +24,9 @@ const ROLE_PARAMS = {
 } as const satisfies Record<NameRole, string>
 
 const ALL_ROLES = Object.keys(ROLE_PARAMS) as NameRole[]
+
+/** `role`, as the address says it. */
+export const roleParam = (role: NameRole) => ROLE_PARAMS[role]
 
 /** The roles of the address, in the page's order. */
 export const rolesOn = ({ papel }: NameSearch): NameRole[] => {
