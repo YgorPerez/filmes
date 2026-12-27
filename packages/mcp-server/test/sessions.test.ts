@@ -283,6 +283,31 @@ describe('episodes', () => {
     })
   })
 
+  describe('Pausado and Larguei', () => {
+    test('a show she left leaves progress and is listed, until undone', async () => {
+      const c = await connect(useFixture())
+      const show = 'tt9050701'
+      const person = (args: Record<string, unknown>) =>
+        c.ok('person', { person: 'iara', ...args })
+      const shows = async (action: string) =>
+        ((await person({ action })) as { shows: { show: string }[] }).shows.map(
+          (s) => s.show,
+        )
+      await person({ action: 'mark_episodes', show, upTo: 'tt9050711' })
+      const said = await person({
+        action: 'set_show_state',
+        show,
+        showState: 'left',
+      })
+      assert.equal(said.state, 'left')
+      assert.deepEqual(await shows('progress'), [])
+      assert.deepEqual(await shows('show_states'), [show])
+      await person({ action: 'set_show_state', show, showState: 'none' })
+      assert.deepEqual(await shows('progress'), [show])
+      assert.deepEqual(await shows('show_states'), [])
+    })
+  })
+
   describe('the Feedback of a Sessão of séries', () => {
     test('record_feedback marks the episodes up to upTo', async () => {
       const c = await connect(useFixture())

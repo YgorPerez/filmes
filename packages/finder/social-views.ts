@@ -3,6 +3,7 @@
 // read as they came by the web routes and by `/api/pessoal/*` on the phone and the TV. Plain JSON types: each host
 // draws them its own way, and the words several hosts say live in `personal.ts`.
 
+import type { ShowState } from './show-state.ts'
 import type { TitleKindName } from '@filmes/engine/title-word'
 import type { KindFields } from './kind-choices.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
@@ -264,6 +265,8 @@ export type ProfileView = {
    * before has none. */
   readonly listCovers?: Readonly<Record<string, string | null>>
   readonly favorites: readonly FavoriteView[]
+  /** The séries she paused and the ones she left (#4190); absent with none. */
+  readonly aside?: Readonly<Record<ShowState, readonly FavoriteView[]>>
   /** The Avatar she chose, only in her own view of it (#2984). */
   readonly avatar?: string
   readonly today?: string

@@ -286,6 +286,36 @@ const placed = (
     )
   })
 
+/** Where TMDB puts an Episódio. */
+export interface TmdbPlace {
+  readonly season: number
+  readonly number: number
+}
+
+/** The IMDb's season and number of each regular episode TMDB lists of `show`, by TMDB's, as `TmdbPlace` keys
+ * (`placeKey`): only the certain ones. `undefined` when TMDB gives no split. */
+export const episodesByTmdbPlace = Effect.fnUntraced(function* (show: string) {
+  const tmdb = yield* Tmdb
+  const run = yield* wholeRun(show)
+  const sizes = yield* tmdb.seasonSizes(show)
+  if (sizes === undefined) return undefined
+  const places = new Map<string, TmdbPlace>()
+  if (sameSplit(sizesOf(run), sizes)) {
+    for (const { season, number } of run)
+      places.set(placeKey({ season, number }), { season, number })
+    return places
+  }
+  for (const [season, episodes] of Map.groupBy(run, (e) => e.season)) {
+    const numbers = new Set(episodes.map(({ number }) => number))
+    const listed = yield* placed(show, run, sizes, season, numbers, 'pt-BR')
+    for (const [number, { place }] of listed)
+      places.set(placeKey(place), { season, number })
+  }
+  return places
+})
+
+export const placeKey = ({ season, number }: TmdbPlace) => `${season}:${number}`
+
 /** What TMDB says of the episodes `numbers` of a season, by number. A show it splits as the IMDb costs the request of
  * the season and no other: the split comes with the page of the show, and is asked for only when it did not and the
  * season does not fit. */
