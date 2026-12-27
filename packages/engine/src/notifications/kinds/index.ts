@@ -632,15 +632,28 @@ const releaseNotification = (
   }
 }
 
-/** Whoever has a browser that takes the kind. */
+/** Whoever has a browser that takes the kind. One whose browsers cannot be
+ * read is passed over, and logged. */
 const takers = (kind: string) =>
   Effect.gen(function* () {
     const slugs = (yield* (yield* DataStore).list(PUSH_FOLDER))
       .filter((path) => path.endsWith('.json'))
       .map((path) => path.slice(PUSH_FOLDER.length + 1, -'.json'.length))
     return yield* Effect.filter(slugs, (slug) =>
-      Effect.map(readFile(pushFile(slug)), (browsers) =>
-        browsers.some((browser) => takesKind(browser, kind)),
+      readFile(pushFile(slug)).pipe(
+        Effect.map((browsers) =>
+          browsers.some((browser) => takesKind(browser, kind)),
+        ),
+        Effect.catchIf(
+          ({ code }) => code === 'invalid_data',
+          ({ code }) =>
+            Effect.as(
+              Effect.logWarning(
+                `notifications: ${kind} skipped ${slug}, her browsers cannot be read: ${code}`,
+              ),
+              false,
+            ),
+        ),
       ),
     )
   })
@@ -650,7 +663,7 @@ const release: NotificationKind = {
   field: null,
   due: (today) =>
     Effect.gen(function* () {
-      const due = yield* releasesDue(yield* takers(RELEASE), today)
+      const due = yield* releasesDue(takers(RELEASE), today)
       return due.map((one) => releaseNotification(one, today))
     }),
 }

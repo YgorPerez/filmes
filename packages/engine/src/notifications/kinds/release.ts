@@ -2,10 +2,11 @@ import { Effect, Schema } from 'effect'
 import { displayTitleSql } from '../../catalog/title.ts'
 import { addDays } from '../../compat/days.ts'
 import { DataStore, ENGINE_AUTHOR } from '../../data/DataStore.ts'
+import { required } from '../../people/actions.ts'
+import { personFile } from '../../people/people.ts'
 import { readHouseholds } from '../../households/Household.ts'
 import { WANTED } from '../../recommendation/signals/index.ts'
 import { engineError, Environment } from '../../runtime/EngineError.ts'
-import { Run } from '../../runtime/Run.ts'
 import {
   brCinemaDate,
   brDigitalDate,
@@ -13,7 +14,7 @@ import {
   type DatedReleases,
 } from '../../sources/Tmdb.ts'
 import { text } from '../../sqlite/row.ts'
-import { Sqlite } from '../../sqlite/Sqlite.ts'
+import { Sqlite, type Connection } from '../../sqlite/Sqlite.ts'
 
 // Who hears today that a film of her Watchlist opened in Brazil (#3834): once per Pessoa, film and type of release,
 // ever. An Aviso cannot be taken back, so whatever is in doubt stays silent:
@@ -28,8 +29,9 @@ import { Sqlite } from '../../sqlite/Sqlite.ts'
 //   the day she added it, never from before that check. The first check of all counts every film from that day, so it
 //   sends nothing.
 //
-// It is all written, in one commit, before anything is sent: a run that stops halfway loses an Aviso, and never
-// repeats one.
+// It is all settled in one transaction, before anything is sent: a run that stops halfway loses an Aviso, and never
+// repeats one. TMDB may take minutes before it, so who takes the kind, what each wants and what she was told are read
+// again there, and only what it settles is sent.
 
 /** How late a run that missed days still sends, as the Lembrete. */
 const LATE_DAYS = 3
@@ -39,6 +41,11 @@ const RECHECK_DAYS = 3
 /** The films asked about in a day, at most: one TMDB request each, and one
  * more the first time, for the film's TMDB id. */
 const FILMS_A_DAY = 100
+/** After this many films in a row without an answer TMDB is down, and the
+ * rest wait for the next run. */
+const DOWN_AFTER = 3
+/** TMDB refuses the film, and not the key or the pace. */
+const REFUSED = /^HTTP 4(?!01|03|29)/
 /** How many calendar years back a film may be from and still open here. */
 const RECENT_YEARS = 2
 /** After this many days in the cinemas a film with no digital date is no
@@ -99,30 +106,30 @@ interface Wanted {
   readonly added: string
 }
 
-const wantedBy = (people: ReadonlyArray<string>, today: string) =>
-  Effect.flatMap(Sqlite, (sqlite) =>
-    sqlite.read((db) =>
-      Effect.map(
-        db.all(
-          `SELECT x.pessoa, x.data, f.id, ${displayTitleSql('f')} AS titulo
+const wantedBy = (
+  db: Connection,
+  people: ReadonlyArray<string>,
+  today: string,
+) =>
+  Effect.map(
+    db.all(
+      `SELECT x.pessoa, x.data, f.id, ${displayTitleSql('f')} AS titulo
              FROM (SELECT w.pessoa, w.filme_id, min(w.data) AS data ${WANTED}
                       AND w.pessoa IN (SELECT value FROM json_each(?1))
                     GROUP BY w.pessoa, w.filme_id) x
              JOIN filmes f ON f.id = x.filme_id
             WHERE f.kind <> 'show' AND (f.ano IS NULL OR f.ano >= ?2)
             ORDER BY x.pessoa, f.id`,
-          JSON.stringify(people),
-          Number(today.slice(0, 4)) - RECENT_YEARS,
-        ),
-        (rows) =>
-          rows.map((row): Wanted => ({
-            person: text(row, 'pessoa'),
-            film: text(row, 'id'),
-            title: text(row, 'titulo'),
-            added: text(row, 'data').slice(0, 10),
-          })),
-      ),
+      JSON.stringify(people),
+      Number(today.slice(0, 4)) - RECENT_YEARS,
     ),
+    (rows) =>
+      rows.map((row): Wanted => ({
+        person: text(row, 'pessoa'),
+        film: text(row, 'id'),
+        title: text(row, 'titulo'),
+        added: text(row, 'data').slice(0, 10),
+      })),
   )
 
 /** Brazil's days. A premiere (a festival, a session for guests) does not
@@ -224,7 +231,6 @@ const todaysDates = (
 ) =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
-    const run = yield* Run
     const known = yield* tmdb.cachedReleaseDates([
       ...new Set(wanted.map(({ film }) => film)),
     ])
@@ -233,15 +239,22 @@ const todaysDates = (
         answer?.fetchedOn === today ? [[film, datesOf(answer)] as const] : [],
       ),
     )
+    let silent = 0
     for (const film of toAsk(wanted, before, known, today)) {
       const answer = yield* tmdb.todaysReleases(film)
-      if (answer === undefined) {
-        yield* Effect.logWarning(
-          `notifications: release stopped at ${film}, TMDB did not answer: ${(yield* run.failure) ?? 'no reason'}`,
-        )
+      if (answer === null || 'releases' in answer) {
+        silent = 0
+        if (answer !== null) dates.set(film, datesOf(answer))
+        continue
+      }
+      yield* Effect.logWarning(
+        `notifications: release passed over ${film}, TMDB did not answer: ${answer.failed}`,
+      )
+      silent = REFUSED.test(answer.failed) ? 0 : silent + 1
+      if (silent === DOWN_AFTER) {
+        yield* Effect.logWarning('notifications: release stopped, TMDB is down')
         break
       }
-      if (answer !== null) dates.set(film, datesOf(answer))
     }
     return dates
   })
@@ -266,11 +279,17 @@ interface Check {
   readonly dates: ReadonlyMap<string, Readonly<Record<Type, string | null>>>
 }
 
-/** The day the film counts as on her list from, when it is new to it. */
-const sinceOf = (added: string, { today, last }: Check) => {
-  if (last === null || added > today) return today
-  return added > last ? added : last
-}
+/** The later of two days. */
+const later = (a: string, b: string) => (a > b ? a : b)
+
+/** The day the film counts as on her list from: the one kept or, new to the
+ * list, not before the last check. Put there after it, she had taken it off
+ * and it is back. */
+const sinceOf = (
+  added: string,
+  kept: string | undefined,
+  { today, last }: Check,
+) => (added > today ? today : later(added, kept ?? last ?? today))
 
 /** The types of one film that are out and not settled yet, each with whether
  * she is to hear of it. */
@@ -308,7 +327,7 @@ const settle = (
   for (const one of wanted) {
     const notice = {
       ...before[one.film],
-      since: before[one.film]?.since ?? sinceOf(one.added, check),
+      since: sinceOf(one.added, before[one.film]?.since, check),
     }
     const out = newlyOut(one, notice, arrived.has(one.film), check)
     after[one.film] = {
@@ -327,11 +346,39 @@ const settle = (
 
 const written = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`
 
-/** Settles the day for everyone, in one commit. What each was told is read
- * again inside it: another run may have told some since. */
-const settleAll = (
-  people: ReadonlyArray<string>,
-  wanted: ReadonlyArray<Wanted>,
+/** What she was told so far; null, and logged, when her file cannot be read:
+ * then nothing says what she has heard, and only she hears nothing. */
+const noticesOf = (person: string) =>
+  readJson(noticesFile(person), Notices).pipe(
+    Effect.map((notices) => notices ?? {}),
+    Effect.catchIf(
+      ({ code }) => code === 'invalid_data',
+      ({ code }) =>
+        Effect.as(
+          Effect.logWarning(
+            `notifications: release skipped ${person}, her notices cannot be read: ${code}`,
+          ),
+          null,
+        ),
+    ),
+  )
+
+/** The notices of those of `people` who still have a file of their own. */
+const readable = (people: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const notices = new Map<string, Notices>()
+    for (const person of people) {
+      if ((yield* store.read(personFile(person))) === null) continue
+      const hers = yield* noticesOf(person)
+      if (hers !== null) notices.set(person, hers)
+    }
+    return notices
+  })
+
+/** Settles the day for everyone, in one transaction, by what it reads. */
+const settleAll = <E, R>(
+  takers: Effect.Effect<ReadonlyArray<string>, E, R>,
   dates: Check['dates'],
   today: string,
 ) =>
@@ -339,14 +386,19 @@ const settleAll = (
     const store = yield* DataStore
     return yield* store.transactionFiles(
       { author: ENGINE_AUTHOR, message: `releases ${today}` },
-      () =>
+      (db) =>
         Effect.gen(function* () {
+          const notices = yield* readable(yield* takers)
+          const wanted = yield* wantedBy(
+            yield* required(db),
+            [...notices.keys()],
+            today,
+          )
           const last = (yield* readJson(LAST_CHECK, LastCheck))?.date ?? null
           const arrived = yield* arrivedFor
           const all: DueRelease[] = []
-          for (const person of people) {
+          for (const [person, before] of notices) {
             const path = noticesFile(person)
-            const before = (yield* readJson(path, Notices)) ?? {}
             const { after, due } = settle(
               before,
               wanted.filter((one) => one.person === person),
@@ -365,8 +417,12 @@ const settleAll = (
     )
   })
 
-/** The Avisos of releases due `today` to `people`, remembered as told. */
-export const releasesDue = (people: ReadonlyArray<string>, today: string) =>
+/** The Avisos of releases due `today` to the `takers` of the kind, remembered
+ * as told. */
+export const releasesDue = <E, R>(
+  takers: Effect.Effect<ReadonlyArray<string>, E, R>,
+  today: string,
+) =>
   Effect.gen(function* () {
     const { sourceKeys } = yield* Environment
     if (sourceKeys.FILMES_TMDB_CHAVE === undefined) {
@@ -375,10 +431,10 @@ export const releasesDue = (people: ReadonlyArray<string>, today: string) =>
       )
       return []
     }
-    const wanted = yield* wantedBy(people, today)
-    const before = new Map<string, Notices>()
-    for (const person of people)
-      before.set(person, (yield* readJson(noticesFile(person), Notices)) ?? {})
+    const before = yield* readable(yield* takers)
+    const wanted = yield* (yield* Sqlite).read((db) =>
+      wantedBy(db, [...before.keys()], today),
+    )
     const dates = yield* todaysDates(wanted, before, today)
-    return yield* settleAll(people, wanted, dates, today)
+    return yield* settleAll(takers, dates, today)
   })
