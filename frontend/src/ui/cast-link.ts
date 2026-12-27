@@ -11,7 +11,14 @@ import {
   type Receive,
   type Viewer,
 } from './browser-link'
-import { connectCast, type CastContext, type CastSession } from './cast-sender'
+import {
+  type CastContext,
+  castFailed,
+  type CastSession,
+  codeOf,
+  connectCast,
+  refusalOf,
+} from './cast-sender'
 import { handing } from './handing'
 
 const VOLUME_STEPS = 20
@@ -42,41 +49,57 @@ function commandOf({ nonce = '', ...message }: Sent) {
   return { ...message, generation, sample }
 }
 
-/** `ended`: the Cast session is over, by whoever ended it. */
-function castWire(
-  context: CastContext,
-  { household }: Viewer,
-  named: () => CastName | undefined,
-  receive: Receive,
-  ended: () => void,
-) {
-  let session: CastSession | undefined
-  let screen: TvScreen | undefined
-  /** Of the title it plays: what its grant ends by. */
-  let code: string | undefined
+const tvOf = (session: CastSession) => ({
+  id: session.getSessionId(),
+  name: session.getCastDevice().friendlyName,
+})
 
-  function say(message: object) {
-    session?.sendMessage(CAST_CHANNEL, message).catch((reason: unknown) => {
-      // The remote goes on with what the receiver says next, or without it.
-      const kind = typeof reason === 'string' ? reason : 'unknown'
-      console.warn('Cast: a message was not sent', kind)
-    })
+type Ears = {
+  named: () => CastName | undefined
+  receive: Receive
+  /** The Cast session is over, by whoever ended it. */
+  ended: () => void
+}
+
+class CastWire {
+  readonly #context: CastContext
+  readonly #household: string
+  readonly #ears: Ears
+  #session: CastSession | undefined
+  #screen: TvScreen | undefined
+  /** Of the title it plays: what its grant ends by. */
+  #code: string | undefined
+
+  constructor(context: CastContext, { household }: Viewer, ears: Ears) {
+    this.#context = context
+    this.#household = household
+    this.#ears = ears
+  }
+
+  #say(message: object) {
+    // The remote goes on with what the receiver says next, or without it.
+    this.#session
+      ?.sendMessage(CAST_CHANNEL, message)
+      .catch((reason: unknown) =>
+        castFailed('message', { reason: codeOf(reason) }),
+      )
   }
   /** The volume is the device's, and not the page's on it. */
-  function shows() {
-    if (!screen || !session) return
-    const level = Math.round((session.getVolume() ?? 0) * VOLUME_STEPS)
-    const muted = session.isMute() ?? false
-    receive({
-      ...screen,
+  readonly #shows = () => {
+    if (!this.#screen || !this.#session) return
+    const level = Math.round((this.#session.getVolume() ?? 0) * VOLUME_STEPS)
+    const muted = this.#session.isMute() ?? false
+    this.#ears.receive({
+      ...this.#screen,
       volume: { fixed: false, level, max: VOLUME_STEPS, muted },
     })
   }
-  function hears(...[, message]: [channel: string, message: string]) {
+  readonly #hears = (...[, message]: [channel: string, message: string]) => {
+    const { receive } = this.#ears
     const frame = JSON.parse(message) as TvFrame
     if (frame.type === 'screen') {
-      screen = frame
-      shows()
+      this.#screen = frame
+      this.#shows()
     } else if (frame.type === 'state') {
       const { sample: _seen, ...report } = frame
       receive({ ...report, nonce: nonceOf(frame) })
@@ -85,118 +108,116 @@ function castWire(
     else if (frame.type === 'idle') receive(frame)
   }
 
-  function leave() {
-    session?.removeMessageListener(CAST_CHANNEL, hears)
-    session?.removeEventListener('volumechanged', shows)
-    session = undefined
-    screen = undefined
+  #leave() {
+    this.#session?.removeMessageListener(CAST_CHANNEL, this.#hears)
+    this.#session?.removeEventListener('volumechanged', this.#shows)
+    this.#session = undefined
+    this.#screen = undefined
   }
-  const tv = (on: CastSession) => ({
-    id: on.getSessionId(),
-    name: on.getCastDevice().friendlyName,
-  })
   /** The TVs there are: the one of the session, or none. */
-  function tell() {
-    const now = context.getCurrentSession() ?? undefined
-    leave()
-    session = now
-    session?.addMessageListener(CAST_CHANNEL, hears)
-    session?.addEventListener('volumechanged', shows)
-    receive({ type: 'tvs', tvs: session ? [tv(session)] : [] })
+  #tell() {
+    this.#leave()
+    const session = this.#context.getCurrentSession() ?? undefined
+    this.#session = session
+    session?.addMessageListener(CAST_CHANNEL, this.#hears)
+    session?.addEventListener('volumechanged', this.#shows)
+    this.#ears.receive({ type: 'tvs', tvs: session ? [tvOf(session)] : [] })
   }
-  function changed({ sessionState }: { sessionState?: string }) {
+  readonly #changed = ({ sessionState }: { sessionState?: string }) => {
     if (
       sessionState === 'SESSION_STARTED' ||
       sessionState === 'SESSION_RESUMED'
     )
-      tell()
-    if (sessionState !== 'SESSION_ENDED' || !session) return
-    leave()
-    if (code !== undefined) void endGrant(code)
-    code = undefined
-    receive({ type: 'closed' })
-    ended()
-  }
-  async function endGrant(spent: string) {
-    const answer = await ask({ end: spent }, true).catch(() => null)
-    // The receiver ends it too, and it ends by itself in some hours.
-    if (!answer?.ok) console.warn('Cast: grant', answer?.status ?? 'no answer')
+      this.#tell()
+    if (sessionState !== 'SESSION_ENDED' || !this.#session) return
+    this.#leave()
+    if (this.#code !== undefined) void endGrant(this.#code)
+    this.#code = undefined
+    this.#ears.receive({ type: 'closed' })
+    this.#ears.ended()
   }
 
   /** The receiver takes the title with a code of its own, for this one alone. */
-  async function play(sent: Sent) {
+  async #play(sent: Sent) {
     const title = { ...sent }
     delete title.nonce
-    const to = session
-    const answer = await ask({ household, film: title.film }).catch(() => null)
-    if (session !== to) return
+    const to = this.#session
+    const answer = await ask({
+      household: this.#household,
+      film: title.film,
+    }).catch(() => null)
+    if (this.#session !== to) return
     if (!answer?.ok) {
-      console.warn('Cast: no code', answer?.status ?? 'no answer')
-      return receive({ type: 'title', answer: 'declined' })
+      castFailed('code', refusalOf(answer))
+      return this.#ears.receive({ type: 'title', answer: 'declined' })
     }
-    ;({ code } = (await answer.json()) as { code: string })
-    say({ ...title, type: 'title', code, named: named() })
+    const { code } = (await answer.json()) as { code: string }
+    this.#code = code
+    this.#say({ ...title, type: 'title', code, named: this.#ears.named() })
   }
-  function louder(change: unknown) {
-    if (!session) return
-    const muted = session.isMute() ?? false
-    const turned =
-      change === 'mute'
-        ? session.setMute(!muted)
-        : session.setVolume(
-            Math.min(
-              1,
-              Math.max(
-                0,
-                (session.getVolume() ?? 0) +
-                  (change === 'up' ? 1 : -1) / VOLUME_STEPS,
-              ),
-            ),
-          )
-    turned.catch(() => console.warn('Cast: the volume did not change'))
+  #control(id: unknown) {
+    if (!this.#session || id !== this.#session.getSessionId()) return
+    const tv = tvOf(this.#session)
+    this.#ears.receive({
+      type: 'connected',
+      tv: tv.id,
+      name: tv.name,
+      accepts: ['place', 'lists'],
+    } satisfies PhoneReply)
+    this.#say({ type: 'hello' })
   }
 
-  return {
-    /** She chose a device: the session may not have been told yet. */
-    connected() {
-      if (session !== (context.getCurrentSession() ?? undefined)) tell()
-    },
-    open() {
-      context.removeEventListener('sessionstatechanged', changed)
-      context.addEventListener('sessionstatechanged', changed)
-      tell()
-    },
-    /** This page follows it no more. What plays goes on. */
-    close() {
-      context.removeEventListener('sessionstatechanged', changed)
-      leave()
-    },
-    send(message: object) {
-      const sent = message as Sent
-      switch (sent.type) {
-        case 'control':
-          if (!session || sent.id !== session.getSessionId()) return
-          receive({
-            type: 'connected',
-            tv: session.getSessionId(),
-            name: session.getCastDevice().friendlyName,
-            accepts: ['place', 'lists'],
-          } satisfies PhoneReply)
-          return say({ type: 'hello' })
-        case 'release':
-          // The receiver saves the place, and closes.
-          return context.getCurrentSession()?.endSession(true)
-        case 'title':
-        case 'start':
-        case 'replace':
-          return void play(sent)
-        case 'volume':
-          return louder(sent.do)
-        default:
-          return say(sent.nonce === undefined ? sent : commandOf(sent))
-      }
-    },
+  /** She chose a device: the session may not have been told yet. */
+  connected() {
+    if (this.#session !== (this.#context.getCurrentSession() ?? undefined))
+      this.#tell()
   }
+  open() {
+    this.#context.removeEventListener('sessionstatechanged', this.#changed)
+    this.#context.addEventListener('sessionstatechanged', this.#changed)
+    this.#tell()
+  }
+  /** This page follows it no more. What plays goes on. */
+  close() {
+    this.#context.removeEventListener('sessionstatechanged', this.#changed)
+    this.#leave()
+  }
+  send(message: object) {
+    const sent = message as Sent
+    switch (sent.type) {
+      case 'control':
+        return this.#control(sent.id)
+      case 'release':
+        // The receiver saves the place, and closes.
+        return this.#context.getCurrentSession()?.endSession(true)
+      case 'title':
+      case 'start':
+      case 'replace':
+        return void this.#play(sent)
+      case 'volume':
+        return this.#session && turn(this.#session, sent.do)
+      default:
+        return this.#say(sent.nonce === undefined ? sent : commandOf(sent))
+    }
+  }
+}
+
+/** The volume of the device, a step `up` or down, or `mute` and back. */
+function turn(session: CastSession, change: unknown) {
+  const step = (change === 'up' ? 1 : -1) / VOLUME_STEPS
+  const level = Math.max(0, (session.getVolume() ?? 0) + step)
+  const turned =
+    change === 'mute'
+      ? session.setMute(!(session.isMute() ?? false))
+      : session.setVolume(Math.min(1, level))
+  turned.catch((reason: unknown) =>
+    castFailed('volume', { reason: codeOf(reason) }),
+  )
+}
+async function endGrant(spent: string) {
+  const answer = await ask({ end: spent }, true).catch(() => null)
+  // The receiver ends it too, and it ends by itself in some hours.
+  if (!answer?.ok) castFailed('grant', refusalOf(answer))
 }
 
 /** As `browserLink`, with the Chromecast of the page's Cast session as the only
@@ -207,12 +228,21 @@ export function castLink(
   named: () => CastName | undefined,
 ) {
   const over = new Set<() => void>()
-  let wire: ReturnType<typeof castWire>
+  let wire: CastWire
   const link = browserLink(viewer, (receive) => {
-    wire = castWire(context, viewer, named, receive, () => {
-      for (const hear of over) hear()
+    const made = new CastWire(context, viewer, {
+      named,
+      receive,
+      ended: () => {
+        for (const hear of over) hear()
+      },
     })
-    return wire
+    wire = made
+    return {
+      open: () => made.open(),
+      close: () => made.close(),
+      send: (message) => made.send(message),
+    }
   })
   const connection: BrowserLink = {
     ...link,
@@ -225,7 +255,7 @@ export function castLink(
     connection,
     connect: async () => {
       const there = await connectCast(context)
-      if (there === true) wire.connected()
+      if (there.is === 'connected') wire.connected()
       return there
     },
   }

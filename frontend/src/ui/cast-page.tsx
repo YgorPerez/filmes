@@ -18,11 +18,12 @@ import { useCastDevice } from './cast-device'
 import { castLink } from './cast-link'
 import type { CastContext } from './cast-sender'
 import { Button } from './ds/button'
-import { HandDialog, loadRemote } from './hand-to-tv'
+import { HandDialog } from './hand-to-tv'
 import type { Shown } from './handing'
 import { TextColumn } from './legal-page'
 import { PlaybackTerms } from './playback-terms'
 import { sending, type Sent } from './sending'
+import { loadRemote } from './use-hand-to-tv'
 
 const TvRemote = lazy(loadRemote)
 
@@ -62,8 +63,43 @@ function whatPlays({ title: name, ...page }: FilmPage, title: TvTitle) {
   }
 }
 
-/** The connection to the Chromecast while the page is open: what stands over
- * the page, and the remote once it has a title. */
+type Hears = {
+  named: () => { title: string; code?: string }
+  show: (shown?: Shown) => void
+  /** The Cast session this browser already had, while it `resumes`. */
+  found: (connection: BrowserLink) => void
+  resumes: () => boolean
+  ended: () => void
+}
+/** The connection to the Chromecast, and what sends a title by it. */
+function chromecast(viewer: Viewer, context: CastContext, hears: Hears) {
+  const through = castLink(viewer, context, hears.named)
+  const { connection } = through
+  const hand = sending(
+    viewer,
+    {
+      show: hears.show,
+      offer(open) {
+        const [there] = connection.link.state().tvs ?? []
+        if (!open || !there || !hears.resumes()) return
+        hears.found(connection)
+        connection.link.control(there.id)
+      },
+    },
+    through,
+  )
+  const ends = connection.ends?.(hears.ended)
+  return {
+    ...hand,
+    rest() {
+      ends?.()
+      hand.rest()
+    },
+  }
+}
+
+/** The connection while the page is open: what stands over the page, and the
+ * remote once it has a title. */
 function useCasting(
   viewer: Partial<Viewer>,
   context: CastContext | null | undefined,
@@ -74,7 +110,7 @@ function useCasting(
   const [shown, show] = useState<Shown>()
   const [remote, setRemote] = useState<BrowserLink>()
   const [over, setOver] = useState(false)
-  const current = useRef<ReturnType<typeof sending>>(undefined)
+  const current = useRef<ReturnType<typeof chromecast>>(undefined)
   // Opened again after it cast, the session it left is still this browser's.
   const resumes = useRef(position === undefined)
   const named = useEffectEvent(() => ({
@@ -83,50 +119,40 @@ function useCasting(
   }))
   useEffect(() => {
     if (!context || household === undefined || person === undefined) return
-    const through = castLink({ household, person }, context, () => named())
-    const hand = sending(
-      { household, person },
-      {
-        show,
-        offer(open) {
-          const { link } = through.connection
-          const [chromecast] = link.state().tvs ?? []
-          if (!open || !resumes.current || !chromecast) return
-          resumes.current = false
-          link.control(chromecast.id)
-          setRemote(through.connection)
-        },
+    const hand = chromecast({ household, person }, context, {
+      named: () => named(),
+      show,
+      resumes: () => resumes.current,
+      found(connection) {
+        resumes.current = false
+        setRemote(connection)
       },
-      through,
-    )
-    current.current = hand
-    const ends = through.connection.ends?.(() => {
-      setRemote(undefined)
-      setOver(true)
+      ended() {
+        setRemote(undefined)
+        setOver(true)
+      },
     })
+    current.current = hand
     return () => {
-      ends?.()
       current.current = undefined
       hand.rest()
     }
   }, [context, household, person])
+  /** From the tap itself: Chrome opens its choice of device in no other. */
+  function start() {
+    resumes.current = false
+    setOver(false)
+    const then = (connection: BrowserLink) => {
+      setRemote(connection)
+      accepted()
+    }
+    void current.current?.send(sent, then, position)
+  }
   return {
     shown,
     remote,
     over,
-    /** From the tap itself: Chrome opens its choice of device in no other. */
-    start() {
-      resumes.current = false
-      setOver(false)
-      void current.current?.send(
-        sent,
-        (connection) => {
-          setRemote(connection)
-          accepted()
-        },
-        position,
-      )
-    },
+    start,
     answer: (id: number) => current.current?.answer(id),
     cancel: () => current.current?.cancel(),
     close: () => setRemote(undefined),

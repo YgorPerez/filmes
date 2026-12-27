@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
 // Transmitir by Finder's receiver (#4029), over a fake Cast API: from the tap
 // to the remote, and what a lost session leaves here.
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { liveController } from '@filmes/finder/live'
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vite-plus/test'
 import { fakeCast } from '../../test/fake-cast'
 import type { BrowserLink } from './browser-link'
 import { casting } from './cast-link'
@@ -230,4 +238,39 @@ it('with no code from the site the film goes on here', async () => {
   expect(cast.last('title')).toBeUndefined()
   expect(film).toEqual({ stopped: false, gone: false })
   expect(told).toHaveLength(1)
+})
+
+it('what fails is told by its kind, with the code Google gave or the status of the site', async () => {
+  const send = vi.fn<Parameters<typeof receiveFailures>[0]['send']>()
+  const stop = receiveFailures({ leaves: async () => true, send })
+  onTestFinished(stop)
+  const told = () =>
+    send.mock.calls.map(([failure]) => [failure.code, failure.steps?.[0]])
+
+  const failing = fakeCast()
+  failing.device.refuses = 'receiver_unavailable'
+  await player(failing).hand.start()
+  const gaveUp = fakeCast()
+  gaveUp.device.refuses = 'cancel'
+  await player(gaveUp).hand.start()
+  expect(told()).toEqual([
+    ['error', { step: 'cast_connect', ago: 0, reason: 'receiver_unavailable' }],
+  ])
+
+  send.mockClear()
+  const { cast, link } = await playing()
+  const session = cast.context.getCurrentSession()!
+  session.sendMessage = () => Promise.reject('session_error')
+  session.setVolume = () => Promise.reject('timeout')
+  link.send({ type: 'cancel' })
+  link.send({ type: 'volume', do: 'up' })
+  refuses = true
+  cast.end()
+  await settle()
+  expect(told()).toEqual([
+    ['error', { step: 'cast_message', ago: 0, reason: 'session_error' }],
+    ['error', { step: 'cast_volume', ago: 0, reason: 'timeout' }],
+    ['refused_503', { step: 'cast_grant', ago: 0, status: 503 }],
+  ])
+  expect(JSON.stringify(send.mock.calls)).not.toContain('tt9000101')
 })

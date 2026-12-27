@@ -10,7 +10,7 @@ import {
   it,
   vi,
 } from 'vite-plus/test'
-import { useHandToTv } from './hand-to-tv'
+import { useHandToTv } from './use-hand-to-tv'
 import { storyPlayer as player } from './player.fixture'
 
 beforeAll(() =>

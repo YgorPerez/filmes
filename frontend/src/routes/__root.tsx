@@ -206,6 +206,16 @@ function RootFailed({ error }: { error: unknown }) {
   )
 }
 
+/** `/entrar` comes alive with no script of the app: it only signs out what
+ * waits here, and has the service worker. The server alone writes that one, so
+ * the browser's bundle leaves it out. */
+const endScripts = (staticLogin: boolean) =>
+  import.meta.env.SSR && staticLogin ? (
+    <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+  ) : (
+    <Scripts />
+  )
+
 function Document({
   owner,
   failed = false,
@@ -237,11 +247,7 @@ function Document({
         <script>{POSTER_SIZE_SCRIPT}</script>
         <script>{HIDE_ANDROID_PROMPT}</script>
         {children}
-        {staticLogin ? (
-          <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
-        ) : (
-          <Scripts />
-        )}
+        {endScripts(staticLogin)}
       </body>
     </html>
   )

@@ -15,7 +15,7 @@ import {
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { householdTechnicalPath } from '@filmes/finder/household-page'
 import { ABOUT_BACK } from './dates'
-import { Chip } from './ds/chip'
+import { Badge } from './shadcn/badge'
 import { LinkList } from './ds/link-list'
 import { FRAME } from './ds/page-title'
 import type { ScreenBack } from './ds/screen-back'
@@ -119,7 +119,7 @@ function KindPath({
       title={title}
       lead={lead}
       back={fireTv ? FIRE_TV_BACK : OTHER_TV}
-      aside={testing && <Chip>{TV_GUIDE.testing}</Chip>}
+      aside={testing && <Badge>{TV_GUIDE.testing}</Badge>}
     >
       {testing && (
         <p className="max-w-[60ch] text-body-m text-pretty">

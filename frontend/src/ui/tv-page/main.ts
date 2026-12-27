@@ -9,16 +9,13 @@ import { dressLine, screens, type Screens } from './screens'
 import { type Casa, tvSite } from './site'
 import { Stage } from './stage'
 import { tvKind } from './tv-kind'
+import { wait } from './wait'
 
 // The script of `/tv` in a TV's own browser (#4024, `platform/tv-page.ts`).
 // It is in a Casa and plays what a phone sends (#4025), or it shows the code
 // to get in one.
 
 const site = tvSite()
-const wait = (ms: number) =>
-  new Promise<void>((done) => {
-    setTimeout(done, ms)
-  })
 
 /** The picture and the subtitles, behind everything the page writes. */
 function picture() {
@@ -108,12 +105,9 @@ async function casts(
   })
 }
 
-async function run() {
-  const root = document.getElementById('tv')!
-  const show = screens(root, root.dataset['site'] ?? location.host)
-  const shown = picture()
-  if (root.dataset['cast'] !== undefined) return casts(shown, show)
-  const page = { ...shown, show, keys: followKeys(shown.video) }
+/** The page of a TV's browser, in a Casa or on its way to one. */
+async function browses(page: Page) {
+  const { show } = page
   let confirmed = false
   for (;;) {
     const casa = await casaNow(show)
@@ -131,4 +125,10 @@ async function run() {
       )) === 'confirmed'
   }
 }
-void run()
+
+const root = document.getElementById('tv')!
+const show = screens(root, root.dataset['site'] ?? location.host)
+const shown = picture()
+void (root.dataset['cast'] === undefined
+  ? browses({ ...shown, show, keys: followKeys(shown.video) })
+  : casts(shown, show))

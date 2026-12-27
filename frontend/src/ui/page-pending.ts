@@ -39,6 +39,8 @@ const numbered = (name: string, key: string) => (data: unknown) => {
   const id = read(data, key, 'id')
   return typeof id === 'number' ? `${name} ${id}` : null
 }
+const titleIn = (data: unknown) => text(read(data, 'page', 'title'))
+
 const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/': 'Início',
   '/explorar': 'Explorar',
@@ -73,8 +75,8 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/casas/': 'Casas',
   '/_owner/casas/nova': 'Nova Casa',
   '/_owner/casas/$casa/': (data) => text(read(data, 'household', 'name')),
-  '/filme/$id/': (data) => text(read(data, 'page', 'title')),
-  '/serie/$id': (data) => text(read(data, 'page', 'title')),
+  '/filme/$id/': titleIn,
+  '/serie/$id': titleIn,
   '/nome/$id': (data) => text(read(data, 'page', 'name')),
   '/_owner/meu-gosto/': 'Meu gosto',
   '/_owner/meu-gosto/notas': 'Dar notas',
@@ -87,7 +89,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/creditos': 'Créditos',
   '/na-tv': 'Finder na sua TV',
   '/_owner/transmitir': (data) => {
-    const title = text(read(data, 'page', 'title'))
+    const title = titleIn(data)
     return title && `Transmitir ${title}`
   },
   '/privacidade': 'Política de privacidade',

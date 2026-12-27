@@ -208,8 +208,6 @@ export interface TvGrant {
   readonly name?: string
   readonly shared: boolean
   readonly target: boolean
-  /** The page of a TV's own browser (#4024), and no app. */
-  readonly web?: true
   readonly hash: string
   readonly pairedOn: string
   /** The last day it opened (#3204); absent before it was recorded. */
@@ -219,6 +217,12 @@ export interface TvGrant {
   readonly installation?: string
   readonly remotes: ReadonlyMap<string, RemoteGrant>
 }
+
+/** The page of a TV's own browser (#4024), and no app, is told by its id: a
+ * version from before it writes the TVs again with the fields it knows and
+ * keeps the ids, so a rollback does not make it an app (#4020). */
+export const webTvId = (id: string) => 'web-' + id
+export const isWebTv = (id: string) => id.startsWith('web-')
 
 function remoteGrants(value: YamlValue | undefined) {
   const remotes = new Map<string, RemoteGrant>()
@@ -248,7 +252,6 @@ export function tvGrants(h: Household): Map<string, TvGrant> {
           : undefined,
         shared: isMapping(item) && item.get('shared') === true,
         target: isMapping(item) && item.get('target') === true,
-        ...(isMapping(item) && item.get('web') === true && { web: true }),
         usedOn: isMapping(item)
           ? (dateText(item.get('used_on')) ?? undefined)
           : undefined,
@@ -313,7 +316,6 @@ export function withTvGrants(
             ['hash', g.hash],
             ...(g.name ? [['name', g.name] as [string, string]] : []),
             ['target', g.target],
-            ...(g.web ? [['web', true] as [string, YamlValue]] : []),
             ['shared', g.shared],
             ['paired_on', pyDate(g.pairedOn)],
             ...(g.usedOn

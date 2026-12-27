@@ -92,7 +92,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O controle do filme abre onde o player abriria; o de um episódio, sob os botões da série, e o que tocava aqui para. "Ver aqui" traz o episódio para o cartão dele.
   - Quem ainda não aceitou os Termos de reprodução responde aqui, antes de o título sair.
   - A página segue as TVs da Casa que toca o título, e deixa de seguir enquanto ninguém a vê. A TV só lista o navegador como conectado depois do toque.
-  - A folha de um pôster no Explorar tem o mesmo botão. A página da Casa (`/perfis`) ainda não.
+  - A folha de um pôster no Explorar tem o mesmo botão. A página da Casa (`/perfis`) ainda não: #4074.
 - **Finder na sua TV.** O guia mora em `/na-tv`, aberto a qualquer um, com ou sem login. Ele pergunta qual é a TV e mostra só o caminho que funciona nela. Do spec #4020, combinado com o Dono em 2026-12-26 (#4021):
   - Fire TV com Fire OS, Android TV e Google TV instalam o aplicativo pelo Downloader. Fire TV com Vega OS, Samsung e LG de 2020 em diante abrem a página da TV, em `/tv`. O Chromecast sem Google TV recebe o título do Chrome, e o guia diz que um iPhone não transmite para ele. Para as outras TVs, o guia diz quais aparelhos aceitam o aplicativo e quais não, sem loja nem preço.
   - Numa Fire TV, a página pergunta o sistema antes de qualquer passo. Se a instalação falha, o guia dá os passos da página da TV.
@@ -151,3 +151,4 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - O player do app fecha quando o Chrome abre, para não guardar um ponto antigo por cima do que o Chromecast guarda.
     - Depois de transmitir, o ponto sai do endereço: recarregar a página retoma o controle, e transmitir de novo segue do ponto que o servidor tem.
     - No navegador que entrou pela senha da Casa, a página pede o login próprio, porque a permissão acaba com ele.
+- **O arquivo que a TV talvez toque é tentado antes de desistir.** Quando a versão convertida não vem, ou a conversão já falhou três vezes, a página da TV e o Chromecast abrem direto o arquivo que não diz bem o que é. Do agente, de 2026-12-27 (revisão do spec #4020).

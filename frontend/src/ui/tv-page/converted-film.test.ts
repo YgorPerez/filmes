@@ -4,6 +4,7 @@
 // holds.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { convertedFilm } from './converted-film'
+import type { Troubles } from './trouble'
 
 const LENGTH = 400
 /** The film a piece brings, in seconds. */
@@ -121,6 +122,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  trouble.mockClear()
 })
 
 const about = {
@@ -134,9 +136,10 @@ const about = {
     { track: 'por1', language: 'por' },
   ],
 }
+const trouble = vi.fn<Troubles>()
 const passes = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 async function started(languages: string[], at = 0) {
-  const film = convertedFilm(about, { languages })!
+  const film = convertedFilm(about, { languages, trouble })!
   const lost = vi.fn<() => void>()
   film.start(video, at * 1000, lost)
   await passes(0)
@@ -163,8 +166,12 @@ test('it starts in the first language asked that it has, by the names the site u
   expect(pieces[0]).toBe('ger1 0')
   expect(voices.names).toEqual(['Inglês', 'Alemão', 'Português'])
   expect([voices.on(), voices.language()]).toEqual([1, 'de'])
-  expect(convertedFilm(about, { languages: ['pt-BR'] })!.voices.on()).toBe(2)
-  expect(convertedFilm(about, { languages: ['ja'] })!.voices.on()).toBe(0)
+  expect(
+    convertedFilm(about, { languages: ['pt-BR'], trouble })!.voices.on(),
+  ).toBe(2)
+  expect(
+    convertedFilm(about, { languages: ['ja'], trouble })!.voices.on(),
+  ).toBe(0)
 })
 
 test('the pieces join with no gap, from the place to the end', async () => {
@@ -176,6 +183,7 @@ test('the pieces join with no gap, from the place to the end', async () => {
   expect(pieces.at(-1)).toBe('eng1 370')
   expect(ended).toBe(true)
   expect(lost).not.toHaveBeenCalled()
+  expect(trouble).not.toHaveBeenCalled()
 })
 
 test('a heavy film stays under what an old Chromecast holds, and goes on', async () => {
@@ -245,6 +253,7 @@ test('a converter that gives nothing is over in 20 seconds, and one that fails o
   const other = await started(['de'], 200)
   await passes(20_000)
   expect(other.lost).toHaveBeenCalledOnce()
+  expect(trouble.mock.lastCall).toEqual(['converted_film', { reason: 'error' }])
 })
 
 test('once stopped it asks for nothing more', async () => {
@@ -255,4 +264,22 @@ test('once stopped it asks for nothing more', async () => {
   video.dispatchEvent(new Event('seeking'))
   await passes(60_000)
   expect(pieces).toHaveLength(length)
+})
+
+test('a piece that is cut counts as trouble only when it brought nothing', async () => {
+  const cut = (brought: Uint8Array<ArrayBuffer>[]) =>
+    new Response(
+      new ReadableStream({
+        start: (to) => brought.forEach((bytes) => to.enqueue(bytes)),
+        pull: (to) => to.error(new TypeError('network')),
+      }),
+    )
+  const answers = [
+    cut([box('moov'), box('moof'), box('mdat', weight - 8), box('moof')]),
+    cut([]),
+  ]
+  vi.stubGlobal('fetch', async () => answers.shift() ?? piece(1))
+  await started(['en'])
+  await passes(5000)
+  expect(trouble.mock.calls).toEqual([['piece', { reason: 'type_error' }]])
 })

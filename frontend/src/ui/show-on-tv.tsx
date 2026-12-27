@@ -6,8 +6,8 @@ import { use, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { RemoteInPlace } from './film-watch'
 import { playEpisode } from './from-tv'
-import { TvSends } from './send-to-tv'
 import type { useShowControls } from './show-controls'
+import { TvSends } from './tv-sends'
 
 export function ShowOnTv({
   page,

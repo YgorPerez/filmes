@@ -2,7 +2,7 @@ import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { createServerFn } from '@tanstack/react-start'
 
 const readKinds = createServerFn({ method: 'GET' }).handler(async () => {
-  const { appProvenTvKinds } = await import('#/platform/tv-kinds')
+  const { appProvenTvKinds } = await import('#/platform/households')
   return appProvenTvKinds()
 })
 

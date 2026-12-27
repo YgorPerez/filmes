@@ -7,6 +7,7 @@ import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { CONVERTED_TYPE } from '../mp4-fragments'
 import { JoinedFilm } from './joined-film'
 import type { Found } from './sources'
+import type { Troubles } from './trouble'
 
 // A converted file as the page of a TV plays it (#4026), with its languages.
 // The page loads this, and what it brings, only for a file that needs it.
@@ -44,7 +45,11 @@ const plays = () =>
  * to hear, the first one it has. */
 export function convertedFilm(
   about: ConvertedFile,
-  { languages, resolution }: { languages: string[]; resolution?: number },
+  {
+    languages,
+    resolution,
+    trouble,
+  }: { languages: string[]; resolution?: number; trouble: Troubles },
 ): Found['film'] {
   const spoken = about.audio.map(({ language }) => baseOf(language))
   if (!plays() || spoken.length === 0) return undefined
@@ -77,6 +82,7 @@ export function convertedFilm(
             before = undefined
             turn(back)
           },
+          trouble,
         },
       )
     },

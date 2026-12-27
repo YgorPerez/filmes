@@ -341,6 +341,17 @@ function assignEpisodeHouseholds(
   }
 }
 
+/** Whether she has the Termos de reprodução to accept before the Casa plays. */
+async function owesTerms(
+  run: Engine['run'],
+  household: string | undefined,
+  viewer: string,
+) {
+  if (household === undefined) return false
+  const gate = await run(playbackGate(household, [viewer]), { owner: viewer })
+  return gate.exitCode === 0 && gate.output === 'terms'
+}
+
 async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   const owner = { owner: viewer }
   const [saved, houses, audio] = await Promise.all([
@@ -354,10 +365,7 @@ async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   const members = await playingHouseholds(run, households)
   // Her Casas exist, and none plays.
   const closed = households.length > 0 && members.length === 0
-  const [casa] = members
-  const gate =
-    casa && (await run(playbackGate(casa.household, [viewer]), owner))
-  const terms = gate?.exitCode === 0 && gate.output === 'terms'
+  const terms = await owesTerms(run, members[0]?.household, viewer)
   return {
     members,
     off: closed ? { playbackOff: true as const } : {},

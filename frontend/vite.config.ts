@@ -181,7 +181,7 @@ export default defineConfig({
                 // what the two read of it stays here: with the list controls, Amigos would load it.
                 {
                   name: 'you-pages',
-                  test: /\/ui\/(?:about-page|you-landing|to-watch-row|updates)\.tsx$|\/ui\/to-watch-queries\.ts$|\/content\/to-watch-link\.ts$|\/packages\/finder\/(?:release-notes|about-words|to-watch-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
+                  test: /\/ui\/(?:about-page|you-landing|to-watch-row|updates)\.tsx$|\/ui\/to-watch-queries\.ts$|\/content\/to-watch(?:-link)?\.ts$|\/packages\/finder\/(?:release-notes|about-words|to-watch-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -197,7 +197,7 @@ export default defineConfig({
                 // import screens together instead of repeating their imports.
                 {
                   name: 'account-pages',
-                  test: /\/ui\/(?:my-taste-page|link-weight-preview|connections|ratings|rating-strip)\.tsx$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
+                  test: /\/ui\/(?:my-taste-page|link-weight-preview|connections|ratings|rating-strip)\.tsx$|\/ui\/gallery-rating-draft\.ts$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -265,7 +265,7 @@ export default defineConfig({
                 {
                   // Public profile tabs reuse the same social views and imports.
                   name: 'profile-pages',
-                  test: /\/routes\/u\/\$handle\/(?:index|seguindo|seguidores|(?:diario|historico|lista)\/\$id|viu\/\$film)\.tsx\?/,
+                  test: /\/routes\/u\/\$handle\/(?:index|seguindo|seguidores|(?:diario|historico|lista)\/\$id|viu\/\$film)\.tsx\?|\/ui\/(?:watches-page|history-watch-(?:page|text)|profile-diary)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -281,12 +281,6 @@ export default defineConfig({
                   name: 'household',
                   test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status|-services)?|service-(?:site-link|status-line)|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
                   priority: 7,
-                },
-                {
-                  name: 'finder',
-                  test: /node_modules\/react-native-web\//,
-                  priority: 8,
-                  includeDependenciesRecursively: true,
                 },
                 {
                   name: 'react',
@@ -327,19 +321,36 @@ export default defineConfig({
                 },
                 // The title page, one file per part (#2974), and the player it
                 // opens: each reads the other's pieces, so a screen that loads
-                // one always loads both. Only the Temporadas read several queries at once.
+                // one always loads both. Only the Temporadas read several queries at once. What the player's own
+                // chunks read of it while a film opens (#3237) is here too: the icons, the bar's drag, the flag, the
+                // source's card and Ver aqui (#3764, #3765, #3767). Each of them loads this file anyway.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|keep-sheet|film-sections|film-marks|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|language-flags|player-pick|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|(?:send|hand|use-hand)-to-tv|show-on-tv|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:tv-sends|cast-(?:device|sender)|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|keep-sheet|film-sections|film-marks|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|language-flags|player-pick|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference|decoded-codecs|live)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole))\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/language-flag)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
                   priority: 7,
                 },
-                // What the title page and the player's own chunks both read while a film opens (#3237), with the
-                // icons, the bar's drag, the flag, the source's card and Ver aqui that the TV's remote shares with the player (#3764, #3765, #3767).
+                // The connection to the Casa's TVs and to a Chromecast (#3768, #4023, #4029), which a title's page and
+                // the remote load after what is on the screen.
                 {
-                  name: 'opening',
-                  test: /\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole))\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/language-flag)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  name: 'to-tv',
+                  test: /\/ui\/(?:browser-link|handing|sending|cast-link)\.ts$|\/content\/cast\.ts$|\/finder\/(?:hand-to-tv|watch-on-tv|remote-(?:control|link))\.ts$/,
                   minSize: 0,
-                  priority: 8,
+                  priority: 7,
+                },
+                // The two pages about a TV that a phone or a computer opens: the guide (#4027) and the one the app
+                // casts from (#4030). Off `legal-pages`, whose frame they use, since every page loads that one.
+                {
+                  name: 'tv-pages',
+                  test: /\/routes\/(?:na-tv|_owner\/transmitir)\.tsx\?|\/ui\/(?:tv-guide-page|cast-page)\.tsx$|\/finder\/cast-address\.ts$|\/content\/tv-kinds\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The words about the page of a Casa and the guide of the TVs, each read by the same few screens.
+                {
+                  name: 'household-page',
+                  test: /\/finder\/(?:household-page|tv-guide)\.ts$|\/households\/tv-kinds\.ts$|\/content\/household-share\.ts$/,
+                  minSize: 0,
+                  priority: 7,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
                 // a phone not invited yet loads.
@@ -399,7 +410,7 @@ export default defineConfig({
                 // What the player reads of a file's own tracks: it loads all of it.
                 {
                   name: 'converted-stream',
-                  test: /\/(?:converted-stream|embedded-(?:audio|file))\.ts$/,
+                  test: /\/(?:converted-stream|mp4-fragments|embedded-(?:audio|file))\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

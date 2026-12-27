@@ -33,7 +33,7 @@ afterEach(() => {
 })
 
 const opened = async () => {
-  const { useCastToTv } = await import('./hand-to-tv')
+  const { useCastToTv } = await import('./use-hand-to-tv')
   return renderHook(() =>
     useCastToTv({
       player,

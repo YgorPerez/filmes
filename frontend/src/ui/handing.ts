@@ -6,6 +6,7 @@ import type { FilmPlayerProps, usePlayer } from '@filmes/finder/web-player'
 import type { TvTitle } from '@filmes/finder/live'
 import { watchOnTv } from '@filmes/finder/watch-on-tv'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
+import type { Connected } from './cast-sender'
 
 export type HandedTo = {
   viewer: Viewer
@@ -80,11 +81,10 @@ type Around = {
   show: (shown?: Shown) => void
 }
 /** What it goes through when it is no TV of the Casa: a Chromecast (#4029).
- * `connect` runs from the tap, before the film stops: false when she gave up,
- * or the words of why it cannot go. */
+ * `connect` runs from the tap, before the film stops. */
 export type Through = {
   connection: BrowserLink
-  connect: () => Promise<true | false | string>
+  connect: () => Promise<Connected>
 }
 
 export function handing(
@@ -129,12 +129,12 @@ export function handing(
   async function start() {
     if (state.is !== 'looking') return
     state.is = 'going'
-    const there = through ? await through.connect() : true
+    const there = await through?.connect()
     if (!going()) return
-    if (there !== true) {
+    if (there && there.is !== 'connected') {
       end()
       link.leave()
-      if (there) now().tell(there)
+      if (there.is === 'failed') now().tell(there.words)
       return
     }
     show({ step: 'wait', words: 'Guardando o ponto…' })

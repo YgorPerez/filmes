@@ -1,10 +1,9 @@
 // The page of a TV's browser (#4024, ADR 0014, "The page of a TV's browser"). A browser has nowhere to keep a token
-// that a script cannot read, so the page's is in an HttpOnly cookie, and this is the only file that reads it. A request
+// that a script cannot read, so the page's is in an HttpOnly cookie (`page-cookie.ts`), and this is the only file that reads it. A request
 // has to say it is the page's and come from this site for the cookie to count; anything else, the site signed in on the
 // same computer included, goes on as if it were not there. The live socket asks through here too (`server/live.ts`).
 // Server only.
-import { reply } from './app-reply'
-import { readCookie } from './server-env'
+import { isFromPage, pageAnswer, pageCookie, refused } from './page-cookie'
 
 /** What the page says it is, in `X-Finder-Device`. */
 const WEB_TV = 'web-tv'
@@ -35,27 +34,12 @@ const LOCK = 'trancar'
 const WITHOUT_PROOF = new Set(['perfis', 'controles', 'sair'])
 
 /** The most a browser keeps a cookie; each opening of the page renews it. */
-const LIFETIME = 400 * 24 * 60 * 60
-
-const secure = (origin: string) => origin.startsWith('https://')
-const cookieName = (origin: string) =>
-  secure(origin) ? '__Host-tv' : 'local-tv'
-const setCookie = (
-  origin: string,
-  token: string,
-  seconds = LIFETIME,
-  name = cookieName(origin),
-) =>
-  `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure(origin) ? '; Secure' : ''}`
-
+const TV = pageCookie('tv', 400 * 24 * 60 * 60)
 /** What the PINs typed on the page opened, for as long as the server takes it. Its script never sees it either. */
-const PROOF_LIFETIME = 6 * 60 * 60
-const proofName = (origin: string) => cookieName(origin) + '-pin'
-const setProof = (origin: string, proofs: string[], seconds = PROOF_LIFETIME) =>
-  setCookie(origin, proofs.join('.'), seconds, proofName(origin))
+const PROOFS = pageCookie('tv-pin', 6 * 60 * 60)
 /** The last two: while one profile gives its place to another, both are open. */
 const proofsOf = (request: Request, origin: string) =>
-  (readCookie(request, proofName(origin)) ?? '')
+  (PROOFS.read(request, origin) ?? '')
     .split('.')
     .filter((proof) => /^[\w-]{56}$/.test(proof))
     .slice(-2)
@@ -65,15 +49,15 @@ async function unlocked(answered: Response, request: Request, origin: string) {
   const { unlock } = (await answered.json()) as { unlock?: string }
   const proofs = proofsOf(request, origin)
   if (unlock) proofs.push(unlock)
-  return withCookie(
-    reply({ confirmed: true }),
-    setProof(origin, proofs.slice(-2)),
+  return pageAnswer(
+    { confirmed: true },
+    PROOFS.set(origin, proofs.slice(-2).join('.')),
   )
 }
 
 /** The headers `/tv` opens with: a page that just opened has nobody's PIN. */
 export const lockedAgain = (request: Request, origin: string) =>
-  proofsOf(request, origin).length > 0 ? setProof(origin, [], 0) : undefined
+  proofsOf(request, origin).length > 0 ? PROOFS.end(origin) : undefined
 
 function withCookie(answer: Response, cookie: string) {
   answer.headers.append('set-cookie', cookie)
@@ -81,7 +65,7 @@ function withCookie(answer: Response, cookie: string) {
 }
 
 /** A request marked as the page's: `answer` gets it as any device's, with the cookie's token as its bearer, and the
- * page gets the reply with no token in it. It is always a POST, which says its origin in every browser. */
+ * page gets the reply with no token in it. */
 export async function serveWebTv(
   request: Request,
   action: string,
@@ -89,19 +73,16 @@ export async function serveWebTv(
   answer: (request: Request) => Promise<Response>,
 ): Promise<Response> {
   if (
-    !origin ||
-    request.headers.get('origin') !== origin ||
-    request.method !== 'POST' ||
+    !isFromPage(request, origin) ||
     !(PAIRING.has(action) || WITH_COOKIE.has(action) || action === LOCK)
   )
-    return reply({ error: 'forbidden' }, 403)
-  if (action === LOCK)
-    return withCookie(reply({ locked: true }), setProof(origin, [], 0))
+    return refused('forbidden')
+  if (action === LOCK) return pageAnswer({ locked: true }, PROOFS.end(origin))
   const headers = new Headers(request.headers)
   headers.delete('cookie')
-  const token = readCookie(request, cookieName(origin))
+  const token = TV.read(request, origin)
   if (!PAIRING.has(action)) {
-    if (!token) return reply({ error: 'unauthorized' }, 401)
+    if (!token) return refused('unauthorized')
     const proofs = WITHOUT_PROOF.has(action) ? [] : proofsOf(request, origin)
     headers.set('authorization', `Bearer ${[token, ...proofs].join('.')}`)
   }
@@ -121,11 +102,11 @@ export async function serveWebTv(
       deviceToken: string
       id: string
     }
-    return withCookie(reply({ id }), setCookie(origin, deviceToken))
+    return pageAnswer({ id }, TV.set(origin, deviceToken))
   }
   if (action === 'desbloquear') return unlocked(answered, request, origin)
-  if (action === 'sair') return withCookie(answered, setCookie(origin, '', 0))
-  if (reads && token) return withCookie(answered, setCookie(origin, token))
+  if (action === 'sair') return withCookie(answered, TV.end(origin))
+  if (reads && token) return withCookie(answered, TV.set(origin, token))
   return answered
 }
 

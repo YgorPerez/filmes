@@ -7,6 +7,7 @@ import type { Player } from './player'
 import { asker, askingBy, type Casa } from './site'
 import { Stage } from './stage'
 import type { Named } from './viewing'
+import { wait } from './wait'
 
 // Finder's receiver on a Chromecast (#4029): the page of a TV with the Cast
 // channel in place of the socket, no remote of its own, and the grant of each
@@ -86,101 +87,133 @@ function forDevice(casa: Casa): Casa {
   return { ...casa, profiles }
 }
 
-export function castTv({ context, player, show, dress, film, request }: Given) {
-  const ask = asker(CAST_RECEIVER, request)
-  let on: { stage: Stage; tv: Receiver } | undefined
+class CastTv {
+  readonly #given: Given
+  readonly #ask: ReturnType<typeof asker>
+  #on: { stage: Stage; tv: Receiver } | undefined
   /** What a site that comes back is told. */
-  let frame: TvFrame = { type: 'idle' }
-  let screen: TvFrame | undefined
+  #frame: TvFrame = { type: 'idle' }
+  #screen: TvFrame | undefined
   /** One title at a time, each with its own grant. */
-  let turn: Promise<void> = Promise.resolve()
-  let idle: ReturnType<typeof setTimeout> | undefined
+  #turn: Promise<void> = Promise.resolve()
+  #idle: ReturnType<typeof setTimeout> | undefined
 
-  function say(frames: TvFrame[]) {
+  constructor(given: Given) {
+    this.#given = given
+    this.#ask = asker(CAST_RECEIVER, given.request)
+  }
+
+  start() {
+    const { context, show } = this.#given
+    context.addCustomMessageListener(CAST_CHANNEL, ({ data }) =>
+      this.#heard(data),
+    )
+    // A site that came back, as after a reload, hears where it is.
+    context.addEventListener('senderconnected', () =>
+      this.#heard({ type: 'hello' }),
+    )
+    context.addEventListener('shutdown', () => void this.#leave())
+    context.start({
+      // The page has its own `<video>`, which Google's player does not touch.
+      skipPlayersLoad: true,
+      // Google counts only what its own player plays.
+      disableIdleTimeout: true,
+      customNamespaces: { [CAST_CHANNEL]: 'JSON' },
+    })
+    show.casting()
+    this.#rest(false)
+  }
+
+  #say = (frames: TvFrame[]) => {
     for (const each of frames) {
       const nothing = each.type === 'viewing' && each.attendees.length === 0
       const said: TvFrame = nothing ? { type: 'idle' } : each
       if (TOLD.indexOf(said.type) < 0) continue
-      if (said.type === 'screen') screen = said
-      else if (said.type !== 'title') frame = said
-      context.sendCustomMessage(CAST_CHANNEL, undefined, said)
+      if (said.type === 'screen') this.#screen = said
+      else if (said.type !== 'title') this.#frame = said
+      this.#given.context.sendCustomMessage(CAST_CHANNEL, undefined, said)
     }
   }
-  const refuse = () =>
-    say([
+  #refuse() {
+    this.#given.show.casting()
+    this.#rest(false)
+    this.#say([
       { type: 'title', controller: SENDER, answer: 'declined' },
       { type: 'idle' },
     ])
-
-  function rest(playing: boolean) {
-    if (playing) {
-      clearTimeout(idle)
-      idle = undefined
-    } else idle = idle ?? setTimeout(() => void over(), IDLE_MS)
   }
-  function draw() {
-    if (!on) return
-    const shown = on.stage.shown()
-    rest(shown.view !== undefined)
-    if (!on.stage.busy()) return show.casting()
-    const profile = on.stage.profile()
+
+  #rest(playing: boolean) {
+    if (playing) {
+      clearTimeout(this.#idle)
+      this.#idle = undefined
+    } else
+      this.#idle = this.#idle ?? setTimeout(() => void this.#over(), IDLE_MS)
+  }
+  #draw = () => {
+    if (!this.#on) return
+    const { stage } = this.#on
+    const { show, dress } = this.#given
+    const shown = stage.shown()
+    this.#rest(shown.view !== undefined)
+    if (!stage.busy()) return show.casting()
+    const profile = stage.profile()
     if (profile) dress(profile)
     // There is no remote for them: the site has its own.
     show.stage({ ...shown, buttons: [] })
   }
-  function hear(message: TvReply) {
-    if (!on) return
-    const { tv, stage } = on
+  #hear(message: TvReply) {
+    if (!this.#on) return
+    const { tv, stage } = this.#on
     const step = tv.receive(message)
-    say(step.say)
+    this.#say(step.say)
     if (step.act) stage.act(step.act)
-    draw()
+    this.#draw()
   }
 
   /** Ends what plays, its place kept, and the grant it had. */
-  async function leave() {
-    const ending = on
+  async #leave() {
+    const ending = this.#on
     if (!ending) return
     const kept = ending.stage.close()
-    on = undefined
-    let late: ReturnType<typeof setTimeout> | undefined
-    await Promise.race([
-      kept,
-      new Promise<void>((done) => {
-        late = setTimeout(done, LAST_PLACE_MS)
-      }),
-    ])
-    clearTimeout(late)
-    await ask('sair')
+    this.#on = undefined
+    await Promise.race([kept, wait(LAST_PLACE_MS)])
+    await this.#ask('sair')
   }
   /** Nothing plays here any more: the device takes the page away. */
-  async function over() {
-    await leave()
-    context.stop()
+  async #over() {
+    await this.#leave()
+    this.#given.context.stop()
   }
 
-  async function play({ code, named, ...title }: Sent) {
-    show.casting(true)
-    rest(true)
-    await leave()
-    const answer = await ask('receber', { body: { code } })
+  async #play({ code, named, ...title }: Sent) {
+    this.#given.show.casting(true)
+    this.#rest(true)
+    await this.#leave()
+    const answer = await this.#ask('receber', { body: { code } })
     if (answer?.status !== 200) {
       console.warn('Cast: code', answer?.status ?? 'no answer')
-      show.casting()
-      rest(false)
-      return refuse()
+      return this.#refuse()
     }
     const casa = forDevice(answer.body as Casa)
     const tv = receiver(casa.household)
-    const stage = new Stage({
+    this.#on = { stage: this.#staged(casa, tv, named), tv }
+    const remotes = [{ id: SENDER, name: '', connected: true }]
+    this.#hear({ type: 'opened', id: CAST_RECEIVER, remotes })
+    const [{ person }] = casa.profiles as [Casa['profiles'][number]]
+    this.#hear({ ...title, type: 'title', chooser: person, controller: SENDER })
+  }
+  #staged(casa: Casa, tv: Receiver, named?: Named) {
+    const { player, film } = this.#given
+    return new Stage({
       receiver: tv,
-      say,
+      say: this.#say,
       site: {
         casa: () => Promise.resolve(casa),
         // Whoever sent it opened the profile there, and no PIN is asked here.
         unlock: () => Promise.resolve(null),
         lock: () => Promise.resolve(null),
-        asking: askingBy(ask),
+        asking: askingBy(this.#ask),
       },
       player,
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),
@@ -188,35 +221,20 @@ export function castTv({ context, player, show, dress, film, request }: Given) {
       kind: CAST_RECEIVER,
       words: WORDS,
       named,
-      changed: draw,
+      changed: this.#draw,
     })
-    on = { stage, tv }
-    const remotes = [{ id: SENDER, name: '', connected: true }]
-    hear({ type: 'opened', id: CAST_RECEIVER, remotes })
-    const [{ person }] = casa.profiles as [Casa['profiles'][number]]
-    hear({ ...title, type: 'title', chooser: person, controller: SENDER })
   }
 
-  function heard(data: unknown) {
+  #heard(data: unknown) {
     const message = data as { type: string }
-    if (message.type === 'hello') return say(screen ? [screen, frame] : [frame])
+    if (message.type === 'hello')
+      return this.#say(
+        this.#screen ? [this.#screen, this.#frame] : [this.#frame],
+      )
     if (message.type === 'title') {
       const sent = message as unknown as Sent
-      turn = turn.then(() => play(sent))
-    } else if (HEARD.indexOf(message.type) >= 0) hear(message as TvReply)
+      this.#turn = this.#turn.then(() => this.#play(sent))
+    } else if (HEARD.indexOf(message.type) >= 0) this.#hear(message as TvReply)
   }
-
-  context.addCustomMessageListener(CAST_CHANNEL, ({ data }) => heard(data))
-  // A site that came back, as after a reload, hears where it is.
-  context.addEventListener('senderconnected', () => heard({ type: 'hello' }))
-  context.addEventListener('shutdown', () => void leave())
-  context.start({
-    // The page has its own `<video>`, which Google's player does not touch.
-    skipPlayersLoad: true,
-    // Google counts only what its own player plays.
-    disableIdleTimeout: true,
-    customNamespaces: { [CAST_CHANNEL]: 'JSON' },
-  })
-  show.casting()
-  rest(false)
 }
+export const castTv = (given: Given) => new CastTv(given).start()

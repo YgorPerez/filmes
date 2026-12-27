@@ -1,6 +1,6 @@
 import type { MouseEventHandler, ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { STABLE_APK } from '#/content/paths'
+import { STABLE_APK } from '#/content/stable-apk'
 import { buttonClass } from './ds/button-class'
 
 /** Whether the stable APK is there to download now: a HEAD that answers the

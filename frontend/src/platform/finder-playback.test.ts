@@ -1297,6 +1297,28 @@ test('a paired device reports how a source played into the same anonymous counts
   expect(aggregates.snapshot()[0].attempts).toBe(1)
 })
 
+test('what goes wrong on the page of a TV reaches the log by its kind alone (spec #4020)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const warned = vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  onTestFinished(() => warned.mockRestore())
+  const secret = 'https://debrid.test/key'
+  for (const [body, line] of [
+    [{ trouble: 'converter', status: 503 }, 'TV page: converter 503'],
+    [
+      { trouble: 'file_stopped', reason: 'media_stalled' },
+      'TV page: file_stopped media_stalled',
+    ],
+    [{ trouble: 'conversion', reason: secret }, 'TV page: conversion other'],
+    [{ trouble: 'conversion', status: 7 }, 'TV page: conversion other'],
+  ] as const) {
+    expect((await api('desfecho', deviceToken, body)).status).toBe(204)
+    expect(warned.mock.lastCall).toEqual([line])
+  }
+  const unknown = { trouble: secret, reason: 'media_error' }
+  expect((await api('desfecho', deviceToken, unknown)).status).toBe(400)
+  expect(JSON.stringify(warned.mock.calls)).not.toContain(secret)
+})
+
 test('a paired TV proves its kind once, and a kind that does not exist is refused (#4028)', async () => {
   const { api, deviceToken, engine } = await pairedDevice(useFixture())
   forgetPlaybackAggregates()

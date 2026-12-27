@@ -423,8 +423,6 @@ export const EXAMPLE_PATH = '/exemplo'
 
 /** The sources' credits (#292, `routes/creditos.tsx`), open to anyone. */
 export const CREDITS_PATH = '/creditos'
-/** The stable Finder for Android, served by this site. */
-export const STABLE_APK = '/android/estavel/Finder.apk'
 /** Sobre o Finder (#2945). */
 export const ABOUT_PATH = '/voce/sobre'
 
@@ -1087,3 +1085,9 @@ export function moved(path: string, search: string): never {
 
 // The audio and subtitle preferences (#1802) of the logged-in Dono or a Person she keeps.
 export const AUDIO_PROFILE_PATH = '/reproducao'
+
+/** Where the app's Transmitir leads (`@filmes/finder/cast-address`, #4030). */
+export const CAST_PAGE = '/transmitir'
+/** The guide of the TVs (`@filmes/finder/tv-guide`, #4027), for the player,
+ * which reads nothing else of it. */
+export const TV_GUIDE_PATH = '/na-tv'

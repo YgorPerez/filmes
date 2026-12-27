@@ -248,7 +248,7 @@ test('from the site: connects, plays, seeks, stops, and says when it is lost', a
   const ended = vi.fn<() => void>()
   connection.ends!(ended)
   link.follow(connection.viewer)
-  expect(await connect()).toBe(true)
+  expect(await connect()).toEqual({ is: 'connected' })
   link.control(link.state().tvs![0]!.id)
   await settle()
   expect(link.state().frame).toEqual({ type: 'idle' })
