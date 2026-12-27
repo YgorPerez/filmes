@@ -200,11 +200,12 @@ async function releasesLoad(
   alert: ReturnType<typeof adminPushAlert>,
 ) {
   const releases = releasesOf(search)
-  const preview = import.meta.env.SSR
-    ? readReleasesPreview({ data: releases }).catch(() => [])
-    : []
+  const preview =
+    import.meta.env.SSR && !releases.vista
+      ? readReleasesPreview({ data: releases }).catch(() => [])
+      : []
   const [page, arrivals, shown, meta] = await Promise.all([
-    readReleases({ data: releases }),
+    releases.vista ? null : readReleases({ data: releases }),
     owner && arrivalsTab(queryClient),
     alert,
     preview,
