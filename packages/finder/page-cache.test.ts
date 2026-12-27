@@ -877,3 +877,31 @@ void test('a new launch respects protection enabled on a different device', asyn
   assert.equal(await read(true), 'T1E2')
   assert.equal(await read(false), 'T1E2 · Inverno')
 })
+
+void test('a group never inherits one viewer’s cached details or keeps a reveal', async () => {
+  const store = memoryStore()
+  const show = 'tt9050701'
+  const id = 'tt9050713'
+  const pages = savedPages(
+    async (_, body) => ({
+      show,
+      episodes: [
+        {
+          season: 2,
+          number: 1,
+          episode: id,
+          title: body?.attendees && !body.reveal ? '' : 'Inverno',
+        },
+      ],
+    }),
+    store,
+  )
+  const client = finderClient(pages.request)
+  const read = async (viewer: string | string[], reveal?: string) =>
+    (await client.seasons(viewer, show, 2, reveal))[0].episodes[0].title
+  assert.equal(await read('ana'), 'Inverno')
+  const group = ['ana', 'bia']
+  assert.equal(await read(group), '')
+  assert.equal(await read(group, id), 'Inverno')
+  assert.equal(await read(group), '')
+})

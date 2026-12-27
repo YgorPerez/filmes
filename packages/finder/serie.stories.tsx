@@ -3,6 +3,8 @@ import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
 import type { EpisodeRange } from './episode-ranges'
+import { episodeCommentTarget } from './social-views'
+import { viewingSelection } from './handoff'
 import { ConversationButton, EpisodeComments } from './episode-comments'
 import { EPISODE_MENU, episodeMark } from './episode-marks'
 import { BackLink } from './page-parts'
@@ -111,6 +113,7 @@ const twice = titleClient({
 
 /** What a story of a series shows. */
 type Series = {
+  child?: boolean
   covered?: boolean
   show: Film
   seasons: readonly Season[]
@@ -256,6 +259,16 @@ function Episodes({
     target,
     markOf: (episode) => episodeMark(episode, { ...progress, undo }),
   })
+  const group = series.child
+    ? [ANA, { ...ANA, person: 'teo', child: { age: 8, maxRating: 'L' } }]
+    : [ANA]
+  const { noConversation } = viewingSelection(
+    [ANA],
+    ANA,
+    undefined,
+    group.map((p) => p.person),
+    group,
+  )
   const shared: Omit<ComponentProps<typeof SeasonSheet>, 'rows'> = {
     kept,
     television,
@@ -268,13 +281,15 @@ function Episodes({
     more: plays
       ? (item) => (
           <>
-            <ConversationButton
-              account={conversationAccount}
-              viewer="ana"
-              code={item.code}
-              target={`episode:${show.id}.${item.season}.${item.number}`}
-              television={television}
-            />
+            {!noConversation && (
+              <ConversationButton
+                account={conversationAccount}
+                viewer="ana"
+                code={item.code}
+                target={episodeCommentTarget(show.id, item)}
+                television={television}
+              />
+            )}
             {tvOpen && <TvAction play={press} />}
             <DownloadAction
               client={downloads}
@@ -597,7 +612,9 @@ export const TVOtherRelease = {
 
 const conversationAccount: typeof account = {
   ...account,
-  conversation: async (_, reveal) => ({
+  conversation: async (target, reveal, page) => ({
+    target,
+    page,
     watched: false,
     admin: false,
     total: 1,
@@ -605,6 +622,7 @@ const conversationAccount: typeof account = {
     comments: reveal
       ? [
           {
+            target,
             id: '2026-11-20-1',
             author: 'bia',
             name: 'Bia',
@@ -649,6 +667,7 @@ export const TVConversation = {
 
 function thread(television: boolean, count: number) {
   const comments = Array.from({ length: count }, (_, i) => ({
+    target: 'episode:tt9050701.2.4',
     id: '2026-11-20-' + i,
     author: 'ana',
     name: 'Ana',
@@ -665,7 +684,9 @@ function thread(television: boolean, count: number) {
       target="episode:tt9050701.2.4"
       account={{
         ...account,
-        conversation: async () => ({
+        conversation: async (target, _, page) => ({
+          target,
+          page,
           watched: true,
           admin: false,
           more: false,
@@ -794,5 +815,22 @@ export const PhonePausedBefore = {
   render: () => <PausedSerie television={false} state="paused" />,
   play: async ({ canvas }: Page) => {
     await canvas.findByText('Você pausou esta série', { exact: false })
+  },
+}
+
+export const TVFamilyMenu = {
+  ...tv,
+  render: () => (
+    <Serie television series={{ ...VILA, covered: true, child: true }} />
+  ),
+  play: async (page: Page) => {
+    await episodes(page)
+    await pressing(page.userEvent)('Mais sobre T2:E4')
+    await find('[role=button]', 'Baixar nesta TV')
+    if (
+      document.body.innerText.includes('Comentários') ||
+      document.body.innerText.includes('Fim de estação')
+    )
+      throw new Error('The family menu exposed comments or a protected title')
   },
 }

@@ -3,6 +3,7 @@ import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
+  episodeVisibility,
   orderedEpisodes,
   type EpisodeJson,
   sendEpisodesToTrakt,
@@ -149,8 +150,28 @@ export const householdProgress = (input: {
   DataStore | Sqlite | Run
 > =>
   Effect.gen(function* () {
-    const h = yield* visible(input.household, yield* reader)
-    return yield* (yield* Sqlite).read((db) => progressOf(db, h))
+    const person = yield* reader
+    const h = yield* visible(input.household, person)
+    return yield* (yield* Sqlite).read(
+      Effect.fnUntraced(function* (db: Connection) {
+        const result = yield* progressOf(db, h)
+        const preview = yield* episodeVisibility(
+          db,
+          h.episodes.map((e) => e.show),
+          { person: person.slug },
+        )
+        const protect = (entry: HouseholdShowProgress) => ({
+          ...entry,
+          last: preview(entry.last),
+          next: entry.next && preview(entry.next),
+        })
+        return {
+          ...result,
+          shows: result.shows.map(protect),
+          finished: result.finished.map(protect),
+        }
+      }),
+    )
   })
 
 /** The Feedback of a show Sessão moves every Casa it had all the members

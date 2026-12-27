@@ -1439,15 +1439,17 @@ export function finderClient(request: Request) {
       })) as TitleActionDone
     },
     async seasons(
-      person: string,
+      viewer: string | string[],
       show: string,
       season?: number,
       reveal?: string,
     ): Promise<Season[]> {
       const result = (await request('episodios', {
         ...(reveal && { reveal }),
-        person,
+        person: typeof viewer === 'string' ? viewer : viewer[0],
         show,
+        ...(Array.isArray(viewer) &&
+          viewer.length > 1 && { attendees: viewer }),
         ...(season !== undefined && { season }),
       })) as {
         show: string

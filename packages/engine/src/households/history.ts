@@ -2113,12 +2113,14 @@ export const tvEpisodes = Effect.fnUntraced(function* (
   show: string,
   season?: number,
   reveal?: string,
+  attendees: readonly string[] = [person],
 ) {
   const { members } = yield* paired(token)
-  if (!includesAll(members, [person])) return yield* invalid()
+  if (attendees[0] !== person || !includesAll(members, attendees))
+    return yield* invalid()
   return yield* season === undefined
-    ? showEpisodes({ show, viewer: { person } })
-    : seasonPreviews(show, season, { person, reveal })
+    ? showEpisodes({ show, viewer: { attendees } })
+    : seasonPreviews(show, season, { attendees, reveal })
 })
 
 export const seasonPreviews = Effect.fnUntraced(function* (
@@ -2160,13 +2162,14 @@ export const seasonPreviews = Effect.fnUntraced(function* (
  * Classificação allows. Fails for anyone else. */
 export const tvTitles = Effect.fnUntraced(function* (
   token: string,
-  person: string,
+  viewer: string | readonly string[],
   ids: readonly string[],
 ) {
   const { members } = yield* paired(token)
-  if (!includesAll(members, [person])) return yield* invalid()
+  const attendees = typeof viewer === 'string' ? [viewer] : viewer
+  if (!includesAll(members, attendees)) return yield* invalid()
   const kept = yield* forChildren(
-    [person],
+    attendees,
     ids.map((id) => ({ id })),
   )
   return kept.map((title) => title.id)

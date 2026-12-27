@@ -336,12 +336,15 @@ export function viewingSelection(
   chooser: Profile,
   episode?: Episode,
   attendees = viewers.map((viewer) => viewer.person),
+  profiles: readonly Profile[] = viewers,
 ) {
   const selected = playbackChooser(attendees, chooser, viewers[0])
   return {
     attendees,
     chooser: selected.person,
-    ...(viewers.some((p) => p.child && attendees.includes(p.person)) && {
+    ...([...viewers, ...profiles].some(
+      (p) => p.child && attendees.includes(p.person),
+    ) && {
       noConversation: true,
     }),
     playbackProfile: selected.playbackProfile,
@@ -410,7 +413,7 @@ export async function handoffViewing(
     ...viewingSelection(viewers, chooser),
   }
   if (target.episode === undefined) return viewing
-  const seasons = await client.seasons(viewing.chooser, target.film)
+  const seasons = await client.seasons(viewing.attendees, target.film)
   const episode = seasons
     .find((season) => season.number === target.season)
     ?.episodes.find((entry) => entry.number === target.episode)

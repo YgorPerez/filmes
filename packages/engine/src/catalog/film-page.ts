@@ -452,6 +452,7 @@ export const filmCard = (
 
 /** An episode as the page lists it. */
 export interface PageEpisode extends EpisodeJson {
+  readonly ambiguous?: true
   readonly year: number | null
   /** In minutes. */
   readonly runtime: number | null
@@ -486,11 +487,16 @@ const seasonsOf = (
     const episodes = yield* orderedEpisodes(db, id)
     const extra = new Map(
       (yield* db.all(
-        'SELECT id, ano, duracao_min FROM episodios WHERE serie_id = ?',
+        `SELECT id, ano, duracao_min, count(*) OVER (PARTITION BY temporada, numero) AS copies
+         FROM episodios WHERE serie_id = ?`,
         id,
       )).map((row) => [
         text(row, 'id'),
-        { year: numOrNull(row, 'ano'), runtime: numOrNull(row, 'duracao_min') },
+        {
+          ...(row['copies'] !== 1 && { ambiguous: true as const }),
+          year: numOrNull(row, 'ano'),
+          runtime: numOrNull(row, 'duracao_min'),
+        },
       ]),
     )
     const seasons = new Map<number, PageEpisode[]>()

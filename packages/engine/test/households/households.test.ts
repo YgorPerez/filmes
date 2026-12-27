@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   childBirthYearSet,
+  audioProfileSet,
+  DEFAULT_AUDIO_PROFILE,
   accountShelves,
   shelfPage,
   addToCollection,
@@ -222,6 +224,23 @@ describe('collection', () => {
     (await f.ok(progress({ person }))).shows.find((s) => s.show === VILA)?.next
       .code
 
+  test('the household next episode respects the active reader’s spoiler setting', async () => {
+    const f = useFixture()
+    await asBruno(
+      f,
+      markHouseholdEpisodes({ ...casa, show: VILA, upTo: 'tt9050711' }),
+    )
+    await asBruno(
+      f,
+      audioProfileSet({
+        person: 'bruno',
+        profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers: true },
+      }),
+    )
+    expect((await progressOfCasa(f)).shows[0]).toMatchObject({
+      next: { code: 'T1E2', title: '', hidden: true },
+    })
+  })
   test('a Sessão with a member missing leaves the Casa where it was', async () => {
     const f = useFixture()
     await night(f, ['dono', 'iara'], 'tt9050712')

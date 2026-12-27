@@ -27,7 +27,7 @@ import type { SessionRow } from './session-list.ts'
 import type { SessionView } from './session-view.ts'
 import type { QrPath, SitePath } from './site-pages.ts'
 import type {
-  CommentView,
+  EpisodeConversation,
   FeedItemView,
   BlockView,
   CompanyView,
@@ -119,20 +119,6 @@ export type ShowProgress = {
 }
 
 type Queues = Map<string, ReturnType<typeof editQueue>>
-
-export type EpisodeComment = CommentView & {
-  spoiler?: boolean
-  hearts?: number
-  hearted?: boolean
-}
-
-type Conversation = {
-  watched: boolean
-  admin: boolean
-  total: number
-  more: boolean
-  comments: readonly EpisodeComment[]
-}
 
 /** `queues`: of the clients of one device, which write the same kept edits. */
 export function personalClient(
@@ -496,7 +482,7 @@ export function personalClient(
       reveal: boolean,
       page: number,
     ) {
-      return shaped<Conversation>(
+      return shaped<EpisodeConversation>(
         await read('conversa', {
           alvo: target,
           mostrar: reveal && 'sim',

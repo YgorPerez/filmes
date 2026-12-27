@@ -1,4 +1,8 @@
-import type { CommentPage } from '@filmes/engine'
+import {
+  EPISODE_COMMENTS,
+  type EpisodeConversation,
+} from '@filmes/finder/social-views'
+import { FEED_ITEM } from '@filmes/finder/feed-words'
 import { useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { readFailed } from '@filmes/finder/failure-report'
@@ -30,7 +34,7 @@ export default function EpisodeComments({ target, viewer, back }: Thread) {
     },
     usePageClient(),
   )
-  if (read.isPending) return <PendingLine label="Comentários" />
+  if (read.isPending) return <PendingLine label={EPISODE_COMMENTS.title} />
   const pages = read.data?.pages
   const first = pages?.[0]
   if (
@@ -39,7 +43,7 @@ export default function EpisodeComments({ target, viewer, back }: Thread) {
     first?.watched === undefined ||
     pages.some((page) => page?.watched === undefined)
   )
-    return <p role="alert">Não foi possível abrir os comentários.</p>
+    return <p role="alert">{EPISODE_COMMENTS.failed}</p>
   const comments = pages.flatMap((page) => page?.comments ?? [])
   return (
     <Conversation
@@ -56,7 +60,7 @@ export default function EpisodeComments({ target, viewer, back }: Thread) {
             disabled={read.isFetchingNextPage}
             onClick={() => void read.fetchNextPage()}
           >
-            Mais comentários
+            {EPISODE_COMMENTS.more}
           </Button>
         ) : null
       }
@@ -73,7 +77,7 @@ export function Conversation({
   refresh,
   more,
 }: {
-  thread: CommentPage & { admin: boolean }
+  thread: EpisodeConversation
   viewer: string
   back: string
   reveal: boolean
@@ -102,14 +106,11 @@ export function Conversation({
   }
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-title-s">{REACTIONS.comments.count(total)}</p>
+      <p className="text-title-s">{FEED_ITEM.comments(total)}</p>
       {!watched && !reveal ? (
         <>
-          <p className="text-body-m text-fg-2">
-            Você ainda não viu este episódio. A conversa pode contar o que
-            acontece.
-          </p>
-          <Button onClick={open}>Mostrar mesmo assim</Button>
+          <p className="text-body-m text-fg-2">{EPISODE_COMMENTS.warning}</p>
+          <Button onClick={open}>{EPISODE_COMMENTS.reveal}</Button>
         </>
       ) : (
         <PostAnswers onAnswer={answer}>
