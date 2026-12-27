@@ -37,7 +37,7 @@ import { TitleHeader } from './title-header'
 import { filledFilm } from './title-page'
 import { TitleSections } from './title-sections'
 import { TvTitleHeader } from './tv-title-header'
-import type { EpisodesLine } from './tv-title-list'
+import { type EpisodesLine, StartOver } from './tv-title-list'
 import { TvAction } from './tv-action'
 import { type Pages } from './use-app'
 import { ViewingChoices } from './viewing-choices'
@@ -373,8 +373,8 @@ function Title({
               }
               initialAttendees={attendees}
               onTv={onTv}
-              play={(episode, attendees) =>
-                view(film.id, episode, attendees, wide)
+              play={(episode, attendees, startOver) =>
+                view(film.id, episode, attendees, wide, startOver)
               }
               getReady={(episode, attendees) =>
                 plays && (
@@ -391,11 +391,20 @@ function Title({
                 {header(
                   plays &&
                     (device.television ? (
-                      <TvPlay preferred press={() => view(film.id)}>
-                        {resume?.position
-                          ? 'Continuar de ' + clockText(resume.position)
-                          : 'Assistir nesta TV'}
-                      </TvPlay>
+                      <>
+                        <TvPlay preferred press={() => view(film.id)}>
+                          {resume?.position
+                            ? 'Continuar de ' + clockText(resume.position)
+                            : 'Assistir nesta TV'}
+                        </TvPlay>
+                        {!!resume?.position && (
+                          <StartOver
+                            press={() =>
+                              view(film.id, undefined, attendees, film, true)
+                            }
+                          />
+                        )}
+                      </>
                     ) : (
                       <PlayRow
                         tv={onTv?.()}

@@ -138,6 +138,7 @@ function RatingLine({
 
 /** The words of the list no other client has. */
 const TV_LIST = {
+  startOver: 'Começar do início',
   listed: 'Na lista',
   unlisted: 'Fora da lista',
   seen: 'Visto',
@@ -271,6 +272,11 @@ function Marks({
   )
 }
 
+/** Right under Continuar (#3965), for what she stopped in the middle. */
+export const StartOver = ({ press }: { press: () => void }) => (
+  <Line press={press}>{TV_LIST.startOver}</Line>
+)
+
 const stay = () => undefined
 
 /** How the host opens Episódios. */
@@ -293,7 +299,8 @@ export function TvTitleList({
   rare,
   trailer,
 }: {
-  /** Assistir or Continuar; none where nothing plays. */
+  /** Assistir, or Continuar with `StartOver` under it; none where nothing
+   * plays. */
   play: ReactNode
   episodes?: EpisodesLine
   sections: readonly TvSection[]

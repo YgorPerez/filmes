@@ -1,6 +1,6 @@
 // A series' episodes on its page.
 import { type ReactNode, useEffect, useState } from 'react'
-import type { EpisodesLine } from './tv-title-list'
+import { type EpisodesLine, StartOver } from './tv-title-list'
 import { Text, View } from 'react-native'
 import { PartNotOpened } from './not-opened'
 import { listRead } from './app-openings'
@@ -89,7 +89,7 @@ export function ShowEpisodes({
   more?: (episode: Episode, ...sheet: Parameters<EpisodeExtras>) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
-  play: (episode: Episode, attendees: string[]) => void
+  play: (episode: Episode, attendees: string[], startOver?: boolean) => void
   /** Assistir na TV (#3037), on the phone. */
   onTv?: (episode: Episode) => ReactNode
   getReady: (episode: Episode, attendees: string[]) => ReactNode
@@ -351,6 +351,9 @@ export function ShowEpisodes({
           >
             {primary.label}
           </TvPlay>
+          {primary.stopped && (
+            <StartOver press={() => play(primary.item, attendees, true)} />
+          )}
         </>
       )
     ) : (

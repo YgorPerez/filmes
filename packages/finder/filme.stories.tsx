@@ -51,6 +51,7 @@ import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { TvBar } from './tv-bar'
 import { TvTitleHeader } from './tv-title-header'
+import { StartOver } from './tv-title-list'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
@@ -141,6 +142,8 @@ function Filme({
   film = FILM,
   reads = client,
   plays = true,
+  stopped = false,
+  startOver = press,
   registration,
 }: {
   television: boolean
@@ -149,6 +152,9 @@ function Filme({
   reads?: ComponentProps<typeof TitleSections>['client']
   /** False in a Casa that does not play (#2610). */
   plays?: boolean
+  /** She stopped it in the middle. */
+  stopped?: boolean
+  startOver?: () => void
   /** A Casa of two or more: what stands in Já vi's place. */
   registration?: ReactNode
 }) {
@@ -201,9 +207,14 @@ function Filme({
                     list({
                       trailer,
                       play: plays && (
-                        <TvPlay preferred press={press}>
-                          Assistir nesta TV
-                        </TvPlay>
+                        <>
+                          <TvPlay preferred press={press}>
+                            {stopped
+                              ? 'Continuar de 42:10'
+                              : 'Assistir nesta TV'}
+                          </TvPlay>
+                          {stopped && <StartOver press={startOver} />}
+                        </>
                       ),
                     })
                   }
@@ -700,6 +711,31 @@ export const TVLargeText = {
     await settles(() => {
       if (line('Nunca mais').getBoundingClientRect().bottom > 540)
         throw new Error('The page does not reach its last line')
+    })
+  },
+}
+
+let startedOver = 0
+
+/** Stopped in the middle (#3965): the remote starts on Continuar, and Começar
+ * do início is the line right under it. */
+export const TVStopped = {
+  ...remote,
+  render: () => <Filme television stopped startOver={() => startedOver++} />,
+  play: async (play: TvPage) => {
+    startedOver = 0
+    await listSays([
+      'Continuar de 42:10',
+      'Começar do início',
+      ...LIST.slice(1),
+      ...RARE,
+    ])
+    vertical()
+    tvFirstScreen(play.canvasElement, FILM.synopsis!)
+    await remoteOn('Continuar de 42:10')
+    await play.userEvent.click(line('Começar do início'))
+    await settles(() => {
+      if (startedOver !== 1) throw new Error('It did not start over')
     })
   },
 }

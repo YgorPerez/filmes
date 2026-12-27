@@ -77,7 +77,7 @@ import { seasonLines, seasonPlace, seasonRows } from './title-rows'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { TvTitleHeader } from './tv-title-header'
-import type { EpisodesLine } from './tv-title-list'
+import { type EpisodesLine, StartOver } from './tv-title-list'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
@@ -328,9 +328,12 @@ function Episodes({
     line: { press: choose, preferred: !primary },
     play: television ? (
       primary && (
-        <TvPlay preferred press={press}>
-          {primary.label}
-        </TvPlay>
+        <>
+          <TvPlay preferred press={press}>
+            {primary.label}
+          </TvPlay>
+          {primary.stopped && <StartOver press={press} />}
+        </>
       )
     ) : (
       <View className="flex-row flex-wrap items-center gap-2">
@@ -595,6 +598,7 @@ export const TV = {
     await remoteOn('Continuar T2:E4')
     await listSays([
       'Continuar T2:E4',
+      'Começar do início',
       'Episódios',
       'Minha lista, Na lista',
       'Já vi, Visto',
