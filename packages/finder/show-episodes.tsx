@@ -45,6 +45,20 @@ const noticeRow = (said: ReactNode): EpisodesPart => ({
   draw: () => said,
 })
 
+async function revealEpisode(person: string, show: string, item: Episode) {
+  try {
+    const rows = await client.seasons(person, show, item.season, item.episode)
+    const opened = rows
+      .flatMap((row) => row.episodes)
+      .find((e) => e.episode === item.episode && !e.hidden)
+    if (!opened) reportFailure({ operation: 'page', code: 'missing_episode' })
+    return opened
+  } catch (error) {
+    reportFailure({ operation: 'page', error })
+    return undefined
+  }
+}
+
 export function ShowEpisodes({
   lookupCode,
   chooser,
@@ -192,20 +206,10 @@ export function ShowEpisodes({
   }, [person, show, seasonNumber])
   const [revealed, setRevealed] = useState<ReadonlyMap<string, Episode>>()
   async function reveal(item: Episode) {
-    try {
-      const rows = await client.seasons(person, show, item.season, item.episode)
-      const opened = rows
-        .flatMap((row) => row.episodes)
-        .find((e) => e.episode === item.episode)
-      if (opened && !opened.hidden) {
-        setRevealed((before) => new Map(before).set(item.episode, opened))
-        return
-      }
-      reportFailure({ operation: 'page', code: 'episode_missing' })
-    } catch (error) {
-      reportFailure({ operation: 'page', error })
-    }
-    toast('Não foi possível mostrar os detalhes. Tente novamente.')
+    const opened = await revealEpisode(person, show, item)
+    if (opened)
+      setRevealed((before) => new Map(before).set(item.episode, opened))
+    else toast('Não foi possível mostrar os detalhes. Tente novamente.')
   }
   if (seasons === undefined)
     return layout({
