@@ -30,33 +30,43 @@ export function ticketPrice({ price, fee }: Showtime) {
   )
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function readChoices(key: string): Choices {
+  const initial: Choices = {}
+  if (typeof window === 'undefined') return initial
+  try {
+    const data: unknown = JSON.parse(openStorage()?.getItem(key) ?? '{}')
+    if (!isRecord(data)) return initial
+    for (const feature of features) {
+      const option = options.find((entry) => entry.value === data[feature])
+      if (option) initial[feature] = option.value
+    }
+  } catch {
+    // Ignore obsolete preferences or blocked storage.
+  }
+  return initial
+}
+
+function saveChoices(key: string, choices: Choices) {
+  try {
+    openStorage()?.setItem(key, JSON.stringify(choices))
+  } catch {
+    // Keep this search working even if the browser blocks persistence.
+  }
+}
+
 function useChoices(owner: string) {
   const key = 'finder:cinemas:features:' + owner
   const hydrated = useHydrated()
-  const [saved, setSaved] = useState<Choices>(() => {
-    const initial: Choices = {}
-    if (typeof window === 'undefined') return initial
-    try {
-      const data = JSON.parse(openStorage()?.getItem(key) ?? '{}')
-      for (const feature of features) {
-        const option = options.find((entry) => entry.value === data?.[feature])
-        if (option) initial[feature] = option.value
-      }
-    } catch {
-      // Ignore obsolete preferences or blocked storage.
-    }
-    return initial
-  })
+  const [saved, setSaved] = useState(() => readChoices(key))
   function choose(feature: CinemaFeature, value: string) {
     const option = options.find((entry) => entry.value === value)
     if (!option) return
     const next = { ...saved, [feature]: option.value }
     setSaved(next)
-    try {
-      openStorage()?.setItem(key, JSON.stringify(next))
-    } catch {
-      // Keep this search working even if the browser blocks persistence.
-    }
+    saveChoices(key, next)
   }
   return { choices: hydrated ? saved : {}, choose }
 }
