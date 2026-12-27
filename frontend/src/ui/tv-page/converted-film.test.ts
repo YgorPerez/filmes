@@ -234,8 +234,11 @@ test('another language goes on from the same place', async () => {
 test('a language that does not come gives the one before back', async () => {
   const { voices, lost } = await started(['en'])
   gives = (url) => !url.includes('ger1')
-  voices.hear(1)
+  const applied = vi.fn<(ok: boolean) => void>()
+  voices.hear(1, applied)
+  expect(voices.on()).toBe(0)
   await passes(30_000)
+  expect(applied).toHaveBeenCalledWith(false)
   expect(voices.on()).toBe(0)
   expect(pieces.at(-1)).toMatch(/^eng1/)
   expect(until).toBeGreaterThan(0)

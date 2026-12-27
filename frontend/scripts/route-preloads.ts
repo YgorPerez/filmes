@@ -27,3 +27,12 @@ export function routePreloads(): Plugin {
     },
   }
 }
+
+// The entry and its three static imports are already loaded by the time a
+// route opens. Keep the HTML preloads, styles and route-specific JS intact.
+const initial =
+  /^assets\/(?:index|v|vendor|react|rolldown-runtime)-[\w-]{8}\.js$/
+
+export function routeDependencies(files: string[], host: 'html' | 'js') {
+  return host === 'html' ? files : files.filter((file) => !initial.test(file))
+}

@@ -1,12 +1,11 @@
 // Each case is a PR in a temporary repository: the commits it has, what its
 // last run left, and what the next one tests.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { describe, expect, it } from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import { tempFolder } from '../packages/engine/test/temp-folder.ts'
 import {
-  gitIn,
   newestRun,
   nextRecord,
   pointToCompare,
@@ -28,10 +27,7 @@ const FILES = {
   'packages/engine/src/a.ts': '1',
 }
 
-/** A repository on `master`, with a clone of it where the PR's work happens. */
-function pullRequest() {
-  const origin = tempFolder('ci-record-origin')
-  const root = tempFolder('ci-record')
+function repository(root: string) {
   const git = (...args: string[]) =>
     execFileSync('git', args, {
       cwd: root,
@@ -57,28 +53,34 @@ function pullRequest() {
     }
     git('add', '-A')
     git('commit', '-qm', 'c')
-    return git('rev-parse', 'HEAD')
   }
-  execFileSync('git', ['init', '-q', '--bare', origin])
-  // As GitHub does: a commit no branch holds can still be fetched.
-  gitIn(origin)(['config', 'uploadpack.allowAnySHA1InWant', 'true'])
-  git('init', '-q', '-b', 'master')
-  git('remote', 'add', 'origin', origin)
-  commit(FILES)
-  git('push', '-q', 'origin', 'master')
-  git('checkout', '-qb', 'pr')
+  return { git, commit }
+}
 
+// Copy a clean base for each test. The merge commits stay in that copy's
+// object store, so only a missing commit needs a fetch, always local.
+const base = tempFolder('ci-base', afterAll)
+beforeAll(() => {
+  const { git, commit } = repository(base)
+  git('init', '-q', '--template=', '-b', 'master')
+  git('remote', 'add', 'origin', '.')
+  commit(FILES)
+  git('checkout', '-qb', 'pr')
+})
+
+function pullRequest() {
+  const root = tempFolder('ci-record')
+  cpSync(base, root, { recursive: true })
+  const { git, commit } = repository(root)
   let record: CiRecord | string = 'none yet'
   /** Checks out the PR merged with its base, as a `pull_request` run. */
   const plan = (over: { into?: string } = {}): RunPlan => {
-    git('checkout', '-q', 'pr')
-    const head = git('rev-parse', 'HEAD')
-    git('checkout', '-q', '--detach', 'origin/master')
+    const head = git('rev-parse', 'pr')
+    git('checkout', '-q', '--detach', 'master')
     git('merge', '-q', '--no-ff', '-m', 'test merge', head)
-    git('push', '-q', '--force', 'origin', 'HEAD:refs/pull/1/merge')
     return planRun({
       root,
-      base: 'origin/master',
+      base: 'master',
       head,
       pull: 1,
       into: over.into ?? 'master',
@@ -91,13 +93,12 @@ function pullRequest() {
     /** A commit on the PR. */
     push(files: Record<string, string | null>) {
       git('checkout', '-q', 'pr')
-      return commit(files)
+      commit(files)
     },
     /** A commit on the base branch. */
     land(files: Record<string, string | null>) {
       git('checkout', '-q', 'master')
       commit(files)
-      git('push', '-q', 'origin', 'master')
       git('checkout', '-q', 'pr')
     },
     plan,
@@ -128,7 +129,7 @@ function pullRequest() {
       const { since } = planned.suites[suite]
       const from = since
         ? pointToCompare(root, since, planned.now.commit)
-        : 'origin/master'
+        : 'master'
       return git('diff', '--name-only', `${from}...HEAD`)
         .split('\n')
         .filter(Boolean)

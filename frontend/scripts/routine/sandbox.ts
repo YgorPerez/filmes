@@ -237,7 +237,8 @@ export function runInSandbox(sandbox: Sandbox, run: SandboxRun) {
  * may what ran. */
 export function discard(folder: string) {
   if (!existsSync(folder)) return
-  // It follows no link inside the folder.
-  execFileSync('chmod', ['-R', '-f', 'u+rwX', '--', folder])
+  // Restore POSIX permissions without following links. Windows has no chmod.
+  if (process.platform !== 'win32')
+    execFileSync('chmod', ['-R', '-f', 'u+rwX', '--', folder])
   rmSync(folder, { recursive: true, force: true })
 }

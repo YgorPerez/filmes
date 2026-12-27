@@ -11,7 +11,6 @@ export function troubles(ask: Asking) {
     why: Omit<TvTrouble, 'trouble'> = {},
   ) => {
     const said = `${trouble} ${why.status ?? why.reason ?? ''}`
-    console.warn('TV page:', said)
     if (told.has(said)) return
     told.add(said)
     void ask('desfecho', { trouble, ...why })

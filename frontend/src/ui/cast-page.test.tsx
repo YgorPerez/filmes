@@ -129,6 +129,34 @@ it('one tap casts the title from its point, and the page is then the remote', as
   await button()
 })
 
+it('keeps transport controls without Legenda for older receivers and empty lists', async () => {
+  await opened()
+  await press()
+  await accepts()
+  await screen.findByRole('button', { name: 'Sair do controle' })
+  const report = {
+    ...FILM,
+    type: 'state',
+    playing: true,
+    duration: 900_000,
+    generation: 1,
+    sample: 1,
+  }
+  await act(async () => cast.says(report))
+  await screen.findByRole('button', { name: 'Pausar' })
+  expect(screen.queryByRole('button', { name: 'Legenda' })).toBeNull()
+  await act(async () => cast.says({ ...report, sample: 2, subtitles: [] }))
+  expect(screen.queryByRole('button', { name: 'Legenda' })).toBeNull()
+  await act(async () =>
+    cast.says({ ...report, sample: 3, subtitles: [1], selectedSubtitles: 1 }),
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Legenda' }))
+  await screen.findByRole('button', { name: 'Desligada' })
+  expect(
+    screen.queryByRole('button', { name: 'Aumentar a legenda' }),
+  ).toBeNull()
+})
+
 it('an episode goes with its series and its code', async () => {
   const page = playable(SHOW_PAGE)
   const episode = page.seasons[0]!.episodes[1]!
