@@ -1,6 +1,6 @@
 import { authDatabasePath } from './auth-database-path'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { Engine } from '@filmes/engine'
+import type { Engine, OpeningTimes } from '@filmes/engine'
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { DatabasePool, connectionCache } from '@filmes/engine/sqlite-pool'
@@ -309,8 +309,24 @@ export function callerOf(stack: string | undefined): string {
   return 'engine'
 }
 
-/** `base`, each call timed into the request's scope, and a log line for a
- * call over `SLOW_ENGINE_MS`. `now` and `write` are for the tests. */
+/** The log line of one open or preparation of a new Session (#4541), slow or
+ * not, so an open that found its list ready is told from one that computed it:
+ * `engine: open computed ok 4297ms: request 12ms, candidates 900ms, signals
+ * 2100ms (+300ms sources), rest 4ms; 6 source asks`. */
+const openingLine = (times: OpeningTimes) => {
+  const ms = (time: number) => `${Math.round(time)}ms`
+  const stages = times.stages.map(
+    ({ stage, ms: own, sourceMs }) =>
+      `${stage} ${ms(own)}${sourceMs > 0 ? ` (+${ms(sourceMs)} sources)` : ''}`,
+  )
+  return `engine: ${times.kind} ${times.list} ${times.ended} ${ms(times.totalMs)}: ${[
+    ...stages,
+    `rest ${ms(times.restMs)}`,
+  ].join(', ')}; ${times.sourceAsks} source asks`
+}
+
+/** `base`, each call timed into the request's scope, and a log line for each
+ * opening of a Session and for a call over `SLOW_ENGINE_MS`. `now` and `write` are for the tests. */
 export function timedEngine(
   base: Engine,
   {
@@ -332,6 +348,7 @@ export function timedEngine(
         ...options,
         onTiming,
         onInternal: (error) => void serverFailed(error, site),
+        onOpening: (times) => write(openingLine(times)),
       })
     } finally {
       const ms = now() - start

@@ -101,6 +101,11 @@ import {
 } from '../recommendation/recommend.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import {
+  openingList,
+  openingStage,
+  timedOpening,
+} from '../runtime/OpeningClock.ts'
+import {
   AccountAccess,
   Owner,
   ResultCache,
@@ -1007,9 +1012,15 @@ const rankInSession = (
   retry?: VotingRetry,
 ) =>
   Effect.gen(function* () {
-    const { household, request } = yield* householdRequest(given)
+    const { household, request } = yield* openingStage(
+      'request',
+      householdRequest(given),
+    )
     const requested = yield* requestCount(request)
-    const { keep, session } = yield* checkSessionRequest(request)
+    const { keep, session } = yield* openingStage(
+      'request',
+      checkSessionRequest(request),
+    )
     if (dry && session !== undefined)
       return yield* engineError(
         'invalid_usage',
@@ -1018,17 +1029,20 @@ const rankInSession = (
     const { today } = yield* Run
     const synced =
       session === undefined && !dry
-        ? yield* syncedTrakt(request.attendees ?? [])
+        ? yield* openingStage('trakt', syncedTrakt(request.attendees ?? []))
         : []
-    const ask = yield* sessionRequest(
-      request,
-      session,
-      keep,
-      expectedVersion,
-      today,
+    const ask = yield* openingStage(
+      'request',
+      sessionRequest(request, session, keep, expectedVersion, today),
     )
     const count = ask.asking.count ?? requested
-    const ranking = rankingOf(ask, household?.slug, count, session, retry)
+    const ranking = Effect.andThen(
+      openingList('computed'),
+      openingStage(
+        'candidates',
+        rankingOf(ask, household?.slug, count, session, retry),
+      ),
+    )
     const { ranked, reused } = yield* rankOnce(
       session,
       request,
@@ -1087,7 +1101,12 @@ const rankOnce = <A, E, R>(
 ) =>
   Effect.gen(function* () {
     return session === undefined && !(yield* OpeningTv)
-      ? yield* sharedRead('openSession', request, ranking)
+      ? yield* openingStage(
+          'sharing',
+          sharedRead('openSession', request, ranking, {
+            taken: openingList,
+          }),
+        )
       : yield* ranking
   })
 
@@ -1173,8 +1192,13 @@ const recommendInSession = (
     return { ...recommendation, session: ref, ...(reused && { reused: true }) }
   })
 
-export const recommendSession = (request: RecommendSessionRequest) =>
-  Effect.andThen(seeAttendeeOptions, recommendInSession(request))
+export const recommendSession = (request: RecommendSessionRequest) => {
+  const recommended = Effect.andThen(
+    seeAttendeeOptions,
+    recommendInSession(request),
+  )
+  return request.session ? recommended : timedOpening('open', recommended)
+}
 
 /** The Recomendação `recommendSession` would open for `request`, computed
  * now and written nowhere (#1583): no Session file, no Convite, no Trakt
@@ -1184,11 +1208,14 @@ export const recommendSession = (request: RecommendSessionRequest) =>
  * computed at a time: another is `rate_limited` (#4542). One that joins an
  * equal request, or finds its list kept, computes nothing and passes. */
 export const prepareSession = (request: RecommendSessionRequest) =>
-  Effect.andThen(
-    seeAttendeeOptions,
-    Effect.map(rankInSession(request, undefined, true), ({ ranked }) => ({
-      films: ranked.films.length,
-    })),
+  timedOpening(
+    'prepare',
+    Effect.andThen(
+      seeAttendeeOptions,
+      Effect.map(rankInSession(request, undefined, true), ({ ranked }) => ({
+        films: ranked.films.length,
+      })),
+    ),
   )
 
 /** The number of the Session's current version. */

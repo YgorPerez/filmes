@@ -11,6 +11,7 @@ import {
   engineError,
   type EngineError,
 } from './EngineError.ts'
+import { openingStage } from './OpeningClock.ts'
 
 // The account of a request and the Pessoas it may see (#516, map #458, ADR 0010): the edge passes the Conta
 // (`engine.run(op, { account })`), or the logged-in Pessoa (`owner`), whose own Conta it is. Without either (a
@@ -365,6 +366,9 @@ interface SharedOptions {
   /** Whether to `structuredClone` shared values (default true for mutable
    * recommendations; set false for read-only payloads). */
   readonly clone?: boolean
+  /** Runs when the result comes from another request: `waited` for, or
+   * `reused`. */
+  readonly taken?: (how: 'waited' | 'reused') => Effect.Effect<void>
 }
 
 /** `effect`, the operation `name` on `input` for the logged-in Pessoa and
@@ -389,6 +393,7 @@ export const sharedRead = <A, E, R>(
     const cache = yield* ResultCache
     const run = yield* Run
     const clone = options.clone ?? true
+    const taken = options.taken ?? (() => Effect.void)
     const key = yield* sharedKey(name, input, options)
     const before = yield* run.missedByFailure
     // Looks and takes the computation in one step, or two would start it,
@@ -397,7 +402,8 @@ export const sharedRead = <A, E, R>(
       (restore): Effect.Effect<{ readonly value: A } | undefined, E, R> => {
         const running = cache.running.get(key)
         if (running !== undefined)
-          return restore(Deferred.await(running)).pipe(
+          return openingStage('waiting', restore(Deferred.await(running))).pipe(
+            Effect.tap(() => taken('waited')),
             Effect.match({
               onSuccess: (value) => ({
                 value: (clone ? structuredClone(value) : value) as A,
@@ -407,7 +413,7 @@ export const sharedRead = <A, E, R>(
           )
         const kept = cache.get(key, { clone })
         if (kept !== undefined)
-          return Effect.succeed({ value: kept.value as A })
+          return Effect.as(taken('reused'), { value: kept.value as A })
         const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
         cache.running.set(key, deferred)
         return restore(effect).pipe(
@@ -423,8 +429,8 @@ export const sharedRead = <A, E, R>(
     )
     // The one it waited for ended with nothing: the next to look computes.
     for (;;) {
-      const taken = yield* turn
-      if (taken !== undefined) return taken.value
+      const found = yield* turn
+      if (found !== undefined) return found.value
     }
   })
 
