@@ -471,7 +471,10 @@ export async function cardsById(
   ids: readonly string[],
   reader?: string,
 ): Promise<ReadonlyMap<string, PublicFilmCard>> {
-  const cards = await engine.run(filmCards(ids), reader ? { reader } : {})
+  const cards = await engine.run(
+    filmCards(ids),
+    reader ? { reader } : undefined,
+  )
   return new Map(cards.exitCode === 0 ? cards.output.map((c) => [c.id, c]) : [])
 }
 
