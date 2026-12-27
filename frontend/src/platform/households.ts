@@ -190,6 +190,7 @@ import {
   setHouseholdDefaults,
   addHouseholdMember,
   createHousehold,
+  currentEpisode,
   deleteHousehold,
   householdHistory,
   householdTvs,
@@ -7324,11 +7325,20 @@ async function downloadCodes(
   if (positive(season)) {
     const show = await engine.run(showEpisodes({ show: film }))
     if (show.exitCode !== 0) return null
-    for (const item of show.output.episodes)
+    const { episodes } = show.output
+    // The page may be from before the episode got its IMDb id (#4083).
+    const current =
+      typeof episodeId === 'string'
+        ? await engine.run(currentEpisode(episodeId))
+        : null
+    if (current && current.exitCode !== 0) return null
+    for (const item of episodes)
       if (
-        item.season === season &&
         item.code &&
-        (!episodeId || item.episode === episodeId)
+        (current
+          ? item.episode === current.output &&
+            (item.season === season || current.output !== episodeId)
+          : !episodeId && item.season === season)
       )
         codes.add(item.code)
   } else codes.add('')

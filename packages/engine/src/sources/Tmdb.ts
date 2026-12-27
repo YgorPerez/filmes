@@ -159,6 +159,9 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     sinopse-tv-<id>-pt-BR        GET /tv/<id>?language=pt-BR, when the /find
 //                                  gave no pt-BR overview for the show (#934)
 //     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
+//     episodios-tv-<id>-<season>   GET /tv/<id>?append_to_response=season/<season>,...: the Episódios of an
+//                                  added show (#4083), five seasons from that one on, for a day
+//     externos-episodio-<id>       GET .../episode/<number>/external_ids: an Episódio's IMDb id, for a day
 //     temporada-<id>-<season>-pt-BR GET /tv/<id>/season/<season>?language=pt-BR
 //     temporada-<id>-<season>-en-US the same in English, whose names place a borrowed
 //                                  episode picture (#3368) and prove the order of a show
@@ -270,6 +273,16 @@ const PREMIERES: SourceProfile = {
   withoutIt: 'nenhuma série nova entra no Catálogo',
 }
 const PREMIERE_IDS: SourceProfile = { ...PREMIERES, validityDays: 182 }
+
+/** The Episódios of an added show (#4083), and their IMDb ids: a new show
+ * gets them day by day. */
+const ADDED_EPISODES: SourceProfile = {
+  ...PREMIERES,
+  id: 'tmdb-added-episodes',
+  withoutIt: 'as séries novas ficam com os episódios que já tinham',
+}
+/** The seasons one question takes beside the show: TMDB's limit is 20. */
+const SEASONS_ASKED = 5
 
 /** The offers of a service in Brazil that put a show on its list. */
 const ANY_OFFER = 'flatrate|free|ads|rent|buy'
@@ -1179,6 +1192,44 @@ const seasonSizesOf = (
   return sizes.length === 0 ? undefined : new Map(sizes)
 }
 
+/** An Episódio as TMDB lists it for an added show, by TMDB's number. */
+export interface TmdbEpisode {
+  readonly tmdbId: number
+  readonly season: number
+  readonly number: number
+  /** Empty with none. */
+  readonly title: string
+  readonly date: string | null
+  readonly runtime: number | null
+}
+
+const positive = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && Number(value) > 0
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** The numbered episodes of a season in TMDB's answer, each place once. */
+const seasonEpisodes = (body: unknown, season: number): TmdbEpisode[] => {
+  const byNumber = new Map<number, TmdbEpisode>()
+  for (const row of list(field(body, 'episodes'))) {
+    const tmdbId = field(row, 'id')
+    const number = field(row, 'episode_number')
+    if (field(row, 'season_number') !== season) continue
+    if (!positive(tmdbId) || !positive(number) || byNumber.has(number)) continue
+    const date = jsonText(field(row, 'air_date'))
+    const runtime = field(row, 'runtime')
+    byNumber.set(number, {
+      tmdbId,
+      season,
+      number,
+      title: jsonText(field(row, 'name')).trim(),
+      date: DAY.test(date) ? date : null,
+      runtime: positive(runtime) ? runtime : null,
+    })
+  }
+  return [...byNumber.values()]
+}
+
 function listedEpisodes(body: unknown, season: number) {
   const details = new Map<number, ListedEpisode>()
   for (const row of list(field(body, 'episodes'))) {
@@ -1264,6 +1315,18 @@ export class Tmdb extends Context.Service<
     /** `tvImdbId` for the show premieres, which warn as their own. */
     readonly premiereImdbId: (
       tmdbId: number,
+    ) => Effect.Effect<string | undefined, SourceError, Run>
+    /** Every regular Episódio of a Série de TV (#4083), in pt-BR; `undefined`
+     * when TMDB is out or leaves out a season it says there is. One question
+     * brings the first five seasons. */
+    readonly showEpisodes: (
+      tmdbId: number,
+    ) => Effect.Effect<ReadonlyArray<TmdbEpisode> | undefined, SourceError, Run>
+    /** The IMDb id of an Episódio of the show `tmdbId`; `undefined` with none,
+     * no answer, or an answer about another one. */
+    readonly episodeImdbId: (
+      tmdbId: number,
+      episode: Pick<TmdbEpisode, 'tmdbId' | 'season' | 'number'>,
     ) => Effect.Effect<string | undefined, SourceError, Run>
     /** A Lançamento's Brazilian theatrical date (#1971), `YYYY-MM-DD`;
      * `null` with no answer or no BR date. */
@@ -1667,6 +1730,52 @@ export class Tmdb extends Context.Service<
               `/tv/${tmdbId}/external_ids`,
             ),
             imdbIdOf,
+          ),
+        showEpisodes: (tmdbId) =>
+          Effect.gen(function* () {
+            const askFrom = (first: number) => {
+              const seasons = Array.from(
+                { length: SEASONS_ASKED },
+                (_, n) => first + n,
+              )
+              return ask(
+                ADDED_EPISODES,
+                `episodios-tv-${tmdbId}-${first}`,
+                `/tv/${tmdbId}`,
+                {
+                  language: 'pt-BR',
+                  append_to_response: seasons
+                    .map((season) => `season/${season}`)
+                    .join(','),
+                },
+              )
+            }
+            const answer = yield* askFrom(1)
+            if (answer === undefined) return undefined
+            const sizes = seasonSizesOf(answer) ?? new Map<number, number>()
+            const parts = new Map([[1, answer.body]])
+            const episodes: TmdbEpisode[] = []
+            for (const season of sizes.keys()) {
+              const first = season - ((season - 1) % SEASONS_ASKED)
+              if (!parts.has(first))
+                parts.set(first, (yield* askFrom(first))?.body)
+              const listed = field(parts.get(first), `season/${season}`)
+              if (list(field(listed, 'episodes')).length === 0) return undefined
+              episodes.push(...seasonEpisodes(listed, season))
+            }
+            return episodes
+          }),
+        episodeImdbId: (tmdbId, { tmdbId: episode, season, number }) =>
+          Effect.map(
+            ask(
+              ADDED_EPISODES,
+              `externos-episodio-${episode}`,
+              `/tv/${tmdbId}/season/${season}/episode/${number}/external_ids`,
+            ),
+            (answer) =>
+              field(answer?.body, 'id') === episode
+                ? imdbIdOf(answer)
+                : undefined,
           ),
         releaseDateBr: (tmdbId) => {
           const id = String(tmdbId)
