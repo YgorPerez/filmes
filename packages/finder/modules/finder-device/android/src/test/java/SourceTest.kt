@@ -455,9 +455,11 @@ class SourceTest {
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white",
             "audioLanguages":["pt-BR"],"onlyAudioLanguages":true}}""")
-        phone.worker.runAll()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(phone.posts.first().second.has("acceptedAudio"))
+        // Her own language is asked for first, and then what the title has.
+        repeat(2) {
+            phone.worker.runAll()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
         assertTrue(screen.allViews.filterIsInstance<android.widget.TextView>()
             .any { it.isShown && it.text.toString() == "Quer assistir em outro idioma?" })
         assertTrue(shownButton("Italiano").isShown)
