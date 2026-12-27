@@ -1,3 +1,5 @@
+import { secondOf } from '../catalog/title.ts'
+import type { SecondTitle } from '../catalog/title.ts'
 import type { StatsKind } from './kind.ts'
 import { Effect } from 'effect'
 import {
@@ -164,7 +166,7 @@ export interface StatsAgainst {
 }
 
 /** A title behind a value. */
-export interface StatsTitle extends TitleKindMark {
+export interface StatsTitle extends TitleKindMark, SecondTitle {
   readonly id: string
   /** Null for one the Catálogo no longer has. */
   readonly title: string | null
@@ -504,6 +506,7 @@ const titleOf = (row: Row): TitleRow => {
     id: text(row, 'id'),
     ...titleKindOf(row),
     title: text(row, 'titulo'),
+    ...secondOf(row),
     year: numOrNull(row, 'ano'),
     rating: rating === null ? null : outOfTen(rating),
     imdb: numOrNull(row, 'nota_imdb'),

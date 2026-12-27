@@ -33,7 +33,8 @@ import {
 } from '../people/Person.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { waitingList } from './history.ts'
-import { searchKey, displayTitleSql } from '../catalog/title.ts'
+import { defaultNameSql } from '../catalog/title-names.ts'
+import { searchKey } from '../catalog/title.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 import {
   sessionVersions,
@@ -1099,7 +1100,7 @@ const insertOwnerFacts = (
     for (const c of comments(id, front, owners))
       yield* db.run(
         `INSERT INTO declarados (fato_id, pessoa, data, fonte, especifico, reacao, alvo, rotulo, texto, sessao)
-         VALUES (?, ?, ?, ?, 1, ?, shown_title(?), (SELECT ${displayTitleSql('filmes')} FROM filmes WHERE id = ?), ?, ?)`,
+         VALUES (?, ?, ?, ?, 1, ?, shown_title(?), (SELECT ${defaultNameSql('filmes')} FROM filmes WHERE id = ?), ?, ?)`,
         c.factId,
         c.person,
         c.date,

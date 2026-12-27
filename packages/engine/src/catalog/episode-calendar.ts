@@ -9,7 +9,7 @@ import { resolvePerson } from '../people/people.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
 import { followedShows } from './new-seasons.ts'
-import { displayTitlesOf } from './title.ts'
+import { namesOf } from './title.ts'
 import { animeSql } from './title-kind.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { cachedRead, Run } from '../runtime/Run.ts'
@@ -138,7 +138,7 @@ const forViewer = Effect.fnUntraced(function* (
         ...seen.map((row) => shown(text(row, 'serie_id'))),
       ])
       for (const mark of stopped) following.delete(shown(mark.show))
-      const titles = yield* displayTitlesOf(
+      const titles = yield* namesOf(
         db,
         rows.map((row) => row.show),
       )
@@ -160,9 +160,9 @@ const forViewer = Effect.fnUntraced(function* (
       )
       return [...unique]
         .flatMap(([id, row]) => {
-          const title = titles.get(row.show)
+          const named = titles.get(row.show)
           const followed = following.has(shown(row.show))
-          if (!title || (onlyFollowed && !followed)) return []
+          if (!named || (onlyFollowed && !followed)) return []
           if (
             row.source === 'tmdb' &&
             (!row.episode || !regular.has(row.episode))
@@ -172,7 +172,7 @@ const forViewer = Effect.fnUntraced(function* (
             {
               ...row,
               id,
-              title,
+              ...named,
               anime: row.source === 'simkl',
               followed,
               watched: watched.has(id),

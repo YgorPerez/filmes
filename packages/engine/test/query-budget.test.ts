@@ -52,6 +52,8 @@ const ANIME = (films: string) =>
 const SHOWN = (id: string) =>
   `${id} NOT IN (SELECT value FROM json_each(other_releases()))`
 
+// The names of a title (#4187) are `title-names.test.ts`'s to prove, so `…`
+// stands for them too.
 // The fixture already scans the candidate pool, gallery count/page and
 // top-rated films. Allow each exact query once, only on its own path.
 const knownScans: Record<string, string[]> = {
@@ -60,7 +62,7 @@ const knownScans: Record<string, string[]> = {
   ],
   gallery: [
     `SELECT count(*) AS n FROM filmes f WHERE f.kind = ? AND ${SHOWN('f.id')}`,
-    `SELECT f.id, COALESCE(f.titulo_br, f.titulo_original, f.titulo) AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind AS kind, ${ANIME('f')}, f.votos AS chave FROM filmes f WHERE f.kind = ? AND ${SHOWN('f.id')} ORDER BY chave DESC, f.id LIMIT ?`,
+    `SELECT f.id, … AS titulo, … AS segundo_titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind AS kind, ${ANIME('f')}, f.votos AS chave FROM filmes f WHERE f.kind = ? AND ${SHOWN('f.id')} ORDER BY chave DESC, f.id LIMIT ?`,
   ],
   personStats: [
     `SELECT id FROM filmes WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL AND ${SHOWN('id')} ORDER BY nota_imdb DESC, votos DESC, id LIMIT ?2`,
@@ -105,6 +107,10 @@ function checkScans(name: string) {
         const query = sql
           .trim()
           .replace(/\s+/g, ' ')
+          .replace(
+            /CASE title_main\(\) .*? AS titulo, .*? AS segundo_titulo/,
+            '… AS titulo, … AS segundo_titulo',
+          )
           .replace(/IN \('Q\d+'(?:, 'Q\d+')*\)/g, 'IN (…)')
         if (!allowed.delete(query)) scans.push(`${detail}: ${query}`)
       }

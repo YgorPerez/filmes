@@ -1,3 +1,5 @@
+import { type TitleNames } from '../catalog/title-names.ts'
+import { type SecondTitle, namesFor } from '../catalog/title.ts'
 import { Array as Arr, Effect, Schema } from 'effect'
 import {
   compareTuple,
@@ -63,6 +65,8 @@ const FilmRow = Schema.Struct({
   titulo: Schema.String,
   titulo_original: Schema.optional(Schema.NullOr(Schema.String)),
   titulo_br: Schema.optional(Schema.NullOr(Schema.String)),
+  titulo_en: Schema.optional(Schema.NullOr(Schema.String)),
+  titulo_romaji: Schema.optional(Schema.NullOr(Schema.String)),
   ano: Schema.NullOr(Schema.Int),
   duracao_min: Schema.NullOr(Schema.Int),
   votos: Schema.Int,
@@ -80,12 +84,12 @@ export type TitleKind = typeof FilmRow.Type.kind
 export interface Candidate {
   /** The IMDb tconst. */
   readonly id: string
-  /** The display title with no TMDB (`catalog/title.ts`). */
-  readonly title: string
-  /** The chosen Brazilian title (`titulo_br`), or null. */
+  /** Its names, for `namesFor` (`catalog/title.ts`) to say the ones the reader
+   * chose: the Candidates are kept for everyone. */
   readonly brTitle: string | null
-  /** IMDb's original title. */
   readonly originalTitle: string
+  readonly englishTitle: string | null
+  readonly romajiTitle: string | null
   readonly year: number | null
   /** A show's is its episodes' (#512): the IMDb runtime of the show, else
    * the median of its episodes'. */
@@ -192,16 +196,12 @@ const median = (values: ReadonlyArray<number>): number => {
 }
 
 const toCandidate = (row: typeof FilmRow.Type): Candidate => {
-  const names = {
-    brTitle: row.titulo_br ?? null,
-    originalTitle: row.titulo_original ?? row.titulo,
-  }
   return {
     id: row.id,
-    // `filmTitles(names).title` without the search keys of its original,
-    // which every Candidate of every round would pay for.
-    title: names.brTitle ?? names.originalTitle,
-    ...names,
+    brTitle: row.titulo_br ?? null,
+    originalTitle: row.titulo_original ?? row.titulo,
+    englishTitle: row.titulo_en ?? null,
+    romajiTitle: row.titulo_romaji ?? null,
     year: row.ano,
     runtimeMinutes: row.duracao_min,
     votes: row.votos,
@@ -870,7 +870,7 @@ export type SeedTileOrigin =
   | 'similar'
   | 'popular'
 
-export interface SeedTile {
+export interface SeedTile extends SecondTitle {
   readonly id: string
   readonly title: string
   readonly year: number | null
@@ -949,6 +949,8 @@ interface Pool {
   readonly kind: TitleKind
   readonly seen: ReadonlySet<string>
   readonly reader: FactReader
+  /** The names of a title that who asks reads. */
+  readonly names: TitleNames
 }
 
 /** Already seen, as `reader` may know. */
@@ -1025,6 +1027,7 @@ const openPool = (
       kind,
       seen,
       reader,
+      names: yield* db.titleNames,
     }
   })
 
@@ -1062,7 +1065,7 @@ const tileOf = (
   seedOf?: string,
 ): SeedTile => ({
   id: film.id,
-  title: film.title,
+  ...namesFor(film, pool.names),
   year: film.year,
   origin,
   newToThem: !pool.seen.has(film.id),

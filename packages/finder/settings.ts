@@ -132,6 +132,28 @@ export const PREFERRED_AUDIO: Options = [
   ...LANGUAGES,
 ]
 
+/** Nomes de título (#4187): the words of the choice of the names a profile
+ * reads, on the site, the phone and the TV. */
+export const TITLE_NAMES = {
+  title: 'Nomes dos títulos',
+  lead: 'Valem para filmes e séries, em todos os aparelhos deste perfil. Quando falta o nome escolhido, aparece o original. No automático, o segundo nome é o romaji em animes e o original nos demais títulos. Se o principal for original ou romaji, o segundo será o brasileiro.',
+  main: 'Nome principal',
+  second: 'Segundo nome',
+} as const
+
+export const MAIN_NAME_OPTIONS: Options = [
+  ['brazilian', 'Brasileiro'],
+  ['english', 'Inglês'],
+  ['original', 'Original'],
+  ['romaji', 'Romaji'],
+]
+
+export const SECOND_NAME_OPTIONS: Options = [
+  ['automatic', 'Automático'],
+  ...MAIN_NAME_OPTIONS,
+  ['none', 'Nenhum'],
+]
+
 export const THEME_OPTIONS: Options = [
   ['system', 'Seguir o aparelho'],
   ['light', 'Claro'],

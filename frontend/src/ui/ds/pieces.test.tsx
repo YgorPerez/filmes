@@ -165,7 +165,7 @@ describe('pieces', () => {
           badge={<span>14</span>}
           film={{
             title: 'Amélie',
-            originalTitle: 'Le Fabuleux Destin',
+            secondTitle: 'Le Fabuleux Destin',
             facts: '2001',
             imdb: 8.3,
             imdbVotes: '800 mil votos',

@@ -6,6 +6,7 @@ import {
   episodeVisibility,
   orderedEpisodes,
   type EpisodeJson,
+  defaultShowTitle,
 } from '../episodes/actions.ts'
 import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
@@ -21,7 +22,7 @@ import {
   type PersonServices,
 } from '../people/actions.ts'
 import { readPeople } from '../people/people.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { EngineError } from '../runtime/EngineError.ts'
 import { stillAiring } from '../catalog/episode-calendar.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { Run } from '../runtime/Run.ts'
@@ -36,7 +37,7 @@ import {
   type HouseholdEpisode,
 } from './Household.ts'
 import { reader, requester, visible } from './households.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import { secondOf, type SecondTitle, titlesSql } from '../catalog/title.ts'
 
 // The Progresso da Casa [household progress] (#526): where a Casa stopped in each Série de TV, kept in its own
 // document (`episodes`, `Household.ts`). Two things move it:
@@ -56,7 +57,7 @@ import { displayTitleSql } from '../catalog/title.ts'
 // episode after it; a show with none after it is finished.
 
 /** Where the Casa stopped in a show. */
-export interface HouseholdShowProgress {
+export interface HouseholdShowProgress extends SecondTitle {
   readonly show: string
   readonly title: string
   /** The furthest episode the Casa watched. */
@@ -105,12 +106,13 @@ const showProgress = (
     const last = ordered[at]
     if (entry === undefined || last === undefined) return null
     const row = yield* db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
+      `SELECT ${titlesSql('filmes')} FROM filmes WHERE id = ?`,
       show,
     )
     const found: HouseholdShowProgress = {
       show,
       title: row === undefined ? show : text(row, 'titulo'),
+      ...(row && secondOf(row)),
       last,
       next: ordered[at + 1] ?? null,
       date: entry.date,
@@ -298,7 +300,7 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
         Effect.gen(function* () {
           const db = yield* required(maybeDb)
           const h = yield* visible(input.household, dono)
-          const title = yield* showTitle(db, input.show)
+          const title = yield* defaultShowTitle(db, input.show)
           const range = yield* rangeOf(db, input.show, input.upTo)
           const line = (e: EpisodeJson): WatchedEpisode => ({
             date,
@@ -342,23 +344,6 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
         }),
     )
   })
-
-const showTitle = (db: Connection, show: string) =>
-  Effect.flatMap(
-    db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
-      show,
-    ),
-    (row) =>
-      row === undefined
-        ? Effect.fail(
-            engineError(
-              'unknown_target',
-              `'${show}' não é uma Série de TV do Catálogo`,
-            ),
-          )
-        : Effect.succeed(text(row, 'titulo')),
-  )
 
 /** Marks the episodes up to `upTo` "pela Casa": in the Casa and in each
  * member's history, then sends what is new to each member's Trakt

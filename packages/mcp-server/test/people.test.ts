@@ -86,6 +86,42 @@ describe('person', () => {
       )
     })
 
+    test('sets the names of a title she reads, and every answer says them (#4187)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+      assert.deepEqual(
+        (await person(c, { action: 'title_names', person: 'bruno' }))
+          .titleNames,
+        { main: 'brazilian', second: 'automatic' },
+      )
+      const titleNames = { main: 'english', second: 'original' }
+      const set = await person(c, {
+        action: 'set_title_names',
+        person: 'bruno',
+        titleNames,
+      })
+      assert.deepEqual([set.titleNames, set.new], [titleNames, true])
+
+      const { tools } = await c.client.listTools()
+      const said = (name: string) =>
+        tools.find((tool) => tool.name === name)?.description ?? ''
+      for (const name of [
+        'recommend',
+        'billboard',
+        'releases',
+        'search_catalog',
+      ])
+        assert.match(said(name), /secondTitle/, name)
+      assert.match(c.client.getInstructions() ?? '', /`secondTitle`/)
+      const missing = await c.error('person', {
+        action: 'set_title_names',
+        person: 'bruno',
+      })
+      assert.deepEqual(missing.error, {
+        code: 'invalid_usage',
+        message: 'person set_title_names precisa de: titleNames',
+      })
+    })
+
     test('sets an elo weight through Como o app escolhe and undoes it', async () => {
       const c = await connect(useFixture())
 

@@ -1,3 +1,5 @@
+import { secondOf } from '../catalog/title.ts'
+import type { SecondTitle } from '../catalog/title.ts'
 import { Effect, Option, Schema } from 'effect'
 import {
   comparePredicted,
@@ -77,7 +79,7 @@ type Started = Effect.Success<
   ReturnType<typeof startedTitles>
 >['started'][number]
 
-export interface ToWatchTitle extends TitleKindMark {
+export interface ToWatchTitle extends TitleKindMark, SecondTitle {
   /** The entry shown; of a started title, the release she plays. */
   readonly id: string
   readonly title: string
@@ -308,6 +310,7 @@ const titleOf = (
 ): ToWatchTitle => ({
   id,
   title: text(row, 'titulo'),
+  ...secondOf(row),
   year: numOrNull(row, 'ano'),
   imdbRating: numOrNull(row, 'nota_imdb'),
   ...titleKindOf(row),

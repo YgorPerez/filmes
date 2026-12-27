@@ -1,3 +1,4 @@
+import { secondNameSql, defaultNameSql } from '../catalog/title-names.ts'
 import { Effect } from 'effect'
 import {
   ratingScale,
@@ -46,7 +47,12 @@ import {
   type Veto,
   childAgeOn,
 } from './Person.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import {
+  shownNames,
+  type SecondTitle,
+  secondOf,
+  displayTitleSql,
+} from '../catalog/title.ts'
 import { entryNames, isTmdbEntry } from '../catalog/tmdb-choices.ts'
 import { requestToday, type Run } from '../runtime/Run.ts'
 
@@ -294,7 +300,8 @@ export const statedRating = (statement: Statement): number | null => {
 
 // --- the Catalog -------------------------------------------------------------
 
-/** The film's title or the entity's label; a target outside the Catalog is
+/** The film's title or the entity's label, to write down: by the default
+ * names, since anyone may read it later. A target outside the Catalog is
  * `unknown_target`. */
 export const targetLabel = (
   db: Connection,
@@ -308,7 +315,7 @@ export const targetLabel = (
         })
       : target.startsWith('tt')
         ? db.get(
-            `SELECT ${displayTitleSql('filmes')} AS label FROM filmes WHERE id = ?`,
+            `SELECT ${defaultNameSql('filmes')} AS label FROM filmes WHERE id = ?`,
             target,
           )
         : db.get('SELECT rotulo AS label FROM entidades WHERE id = ?', target),
@@ -353,11 +360,15 @@ const insertFrontmatter = (db: Connection, person: Person) =>
   Effect.gen(function* () {
     const slug = person.slug
     yield* db.run(
-      'INSERT INTO pessoas (slug, nome, dono) VALUES (?, ?, ?) ' +
-        'ON CONFLICT (slug) DO UPDATE SET nome = excluded.nome, dono = excluded.dono WHERE nome IS NOT excluded.nome OR dono IS NOT excluded.dono',
+      'INSERT INTO pessoas (slug, nome, dono, nomes) VALUES (?, ?, ?, ?) ' +
+        'ON CONFLICT (slug) DO UPDATE SET nome = excluded.nome, dono = excluded.dono, nomes = excluded.nomes ' +
+        'WHERE nome IS NOT excluded.nome OR dono IS NOT excluded.dono OR nomes IS NOT excluded.nomes',
       slug,
       person.name,
       person.owner ? 1 : 0,
+      person.titleNames === undefined
+        ? null
+        : JSON.stringify(person.titleNames),
     )
     for (const alias of [...new Set(person.aliases)].sort(byCodePoint))
       yield* db.run(
@@ -642,7 +653,7 @@ export interface CompatibilityRequest {
 }
 
 /** A film both rated, with each one's Nota from 1 to 10. */
-export interface CompatibilityFilm {
+export interface CompatibilityFilm extends SecondTitle {
   readonly filmId: string
   readonly title: string
   readonly year: number | null
@@ -678,7 +689,8 @@ export interface Compatibility {
  * the Catálogo lacks it). */
 const SHARED = `
 SELECT a.filme_id, a.nota AS minha, b.nota AS dela,
-  coalesce(${displayTitleSql('f')}, a.filme_id) AS titulo, f.ano
+  coalesce(${displayTitleSql('f')}, a.filme_id) AS titulo,
+  ${secondNameSql('f')} AS segundo_titulo, f.ano
 FROM notas_vigentes a
 JOIN notas_vigentes b ON b.filme_id = a.filme_id
 LEFT JOIN filmes f ON f.id = a.filme_id
@@ -703,12 +715,13 @@ export interface SharedFilm extends CompatibilityFilm {
 export const compatibilityFilm = ({
   filmId,
   title,
+  secondTitle,
   year,
   mine,
   theirs,
 }: SharedFilm): CompatibilityFilm => ({
   filmId,
-  title,
+  ...shownNames({ title, secondTitle }),
   year,
   mine,
   theirs,
@@ -752,6 +765,7 @@ export const sharedFilms = (
       return {
         filmId: text(row, 'filme_id'),
         title: text(row, 'titulo'),
+        ...secondOf(row),
         year: numOrNull(row, 'ano'),
         mine: 2 * mine,
         theirs: 2 * theirs,

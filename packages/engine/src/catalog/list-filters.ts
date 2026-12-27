@@ -10,9 +10,11 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { isShownSql } from './shown-entry.ts'
 import {
+  type SecondTitle,
   searchKey,
   rankOf,
-  displayTitleSql,
+  titlesSql,
+  secondOf,
   genreInPortuguese,
 } from './title.ts'
 import type { FilmRef } from './search.ts'
@@ -326,7 +328,7 @@ export interface SagaFilmsRequest {
   readonly person?: string
 }
 
-export interface SagaFilm {
+export interface SagaFilm extends SecondTitle {
   readonly id: string
   /** The Brazilian title, else the original. */
   readonly title: string
@@ -344,7 +346,7 @@ export interface SagaFilms {
 }
 
 const FILMS_SQL = `
-SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano,
+SELECT f.id, ${titlesSql('f')}, f.ano,
        EXISTS (SELECT 1 FROM ja_vistos v WHERE v.pessoa = ?2 AND v.filme_id = f.id) AS visto
   FROM arestas a
   JOIN filmes f ON f.id = a.filme_id
@@ -367,6 +369,7 @@ const computeSagaFilms = (
         films: rows.map((row) => ({
           id: text(row, 'id'),
           title: text(row, 'titulo'),
+          ...secondOf(row),
           year: numOrNull(row, 'ano'),
           seen: num(row, 'visto') === 1,
         })),
@@ -493,7 +496,7 @@ const knownTitle = (
     const row =
       films[0] ??
       (yield* db.get(
-        `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM arestas a
+        `SELECT f.id, ${titlesSql('f')}, f.ano FROM arestas a
          JOIN filmes f ON f.id = a.filme_id
          WHERE a.entidade_id = ? AND a.predicado = ?
          ORDER BY f.votos DESC, f.id LIMIT 1`,
@@ -505,6 +508,7 @@ const knownTitle = (
       {
         id: text(row, 'id'),
         title: text(row, 'titulo'),
+        ...secondOf(row),
         year: numOrNull(row, 'ano'),
       },
     ]

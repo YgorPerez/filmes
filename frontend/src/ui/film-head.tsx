@@ -91,7 +91,7 @@ const factsOf = (page: FilmPage) =>
 /** What the page's header shows of the film. */
 const headerFilm = (page: FilmPage, brazil?: string) => ({
   title: page.title,
-  originalTitle: page.originalTitle,
+  secondTitle: page.secondTitle ?? null,
   facts: factsOf(page),
   brazil,
   posterUrl: page.poster,

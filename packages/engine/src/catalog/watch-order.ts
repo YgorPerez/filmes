@@ -7,7 +7,7 @@ import { Sqlite } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
 import type { FilmPage } from './film-page.ts'
 import { titleKindOf, titleKindSql } from './title-kind.ts'
-import { displayTitleSql } from './title.ts'
+import { type SecondTitle, secondOf, titlesSql } from './title.ts'
 
 type Role = 'main' | 'side' | 'recap'
 interface Part {
@@ -15,7 +15,7 @@ interface Part {
   role: Role
   simkl?: string
 }
-export interface WatchStep extends Part {
+export interface WatchStep extends Part, SecondTitle {
   title: string
   kind: 'film' | 'show'
   seen: boolean
@@ -170,7 +170,7 @@ export const watchOrderOf = Effect.fnUntraced(function* (
   const viewer = page.viewer?.person ?? ''
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
-      `SELECT f.id, ${displayTitleSql('f')} AS title, ${titleKindSql('f')},
+      `SELECT f.id, ${titlesSql('f')}, ${titleKindSql('f')},
               EXISTS (SELECT 1 FROM ja_vistos v WHERE v.pessoa = ?1 AND v.filme_id = f.id)
               OR (f.kind = 'show' AND EXISTS (SELECT 1 FROM episodios WHERE serie_id = f.id AND temporada > 0)
                   AND NOT EXISTS (SELECT id FROM episodios WHERE serie_id = f.id AND temporada > 0
@@ -191,7 +191,8 @@ export const watchOrderOf = Effect.fnUntraced(function* (
       watchOrder.push({
         ...part,
         kind,
-        title: text(row, 'title'),
+        title: text(row, 'titulo'),
+        ...secondOf(row),
         seen: row.seen === 1,
         next: false,
       })

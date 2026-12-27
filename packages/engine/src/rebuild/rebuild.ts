@@ -23,6 +23,7 @@ import {
   withRebuildFile,
 } from '../sqlite/Sqlite.ts'
 import { SCHEMA_VERSION } from './schema-version.ts'
+import { loadTitleNames } from './title-names.ts'
 import {
   loadAkas,
   loadCast,
@@ -250,6 +251,10 @@ const releaseYear: Step = {
 }
 
 const mainCountry: Step = { name: '24_main_country', load: loadMainCountries }
+
+// `25_nomes` (#4187): the other names of each title. It asks the País do filme, so it comes after `24_main_country`.
+
+const titleNames: Step = { name: '25_nomes', load: loadTitleNames }
 
 // `12_subgeneros`: the Wikidata genre hierarchy (P279), so a Veto on a genre reaches its subgenres. Only for a
 // catalog of dumps.
@@ -736,6 +741,7 @@ const STEPS: ReadonlyArray<Step> = [
   titles,
   searchIndex,
   mainCountry,
+  titleNames,
   letterboxd,
   trakt,
   imdb,
