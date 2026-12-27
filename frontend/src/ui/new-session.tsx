@@ -1926,6 +1926,36 @@ function useDraftSaver(props: NewSessionFormProps) {
   }
 }
 
+/** Her touches on the form, for the two that follow them: the draft, which
+ * keeps what she changed, and the preparation, which waits longer for a form
+ * she is still changing (#4542). Putting the draft back is not her touch. */
+function useFormTouches(
+  props: NewSessionFormProps,
+  { heard, post }: RequestForm,
+) {
+  const { preparing, restoring } = props
+  const saver = useDraftSaver(props)
+  usePrepare({
+    data: heard.data,
+    read: requestInPage,
+    sending: post.busy !== null,
+    visit: preparing,
+  })
+  const touched = () => {
+    if (!restoring.current) preparing.touch()
+  }
+  return {
+    onInput: (event: FormEvent<HTMLFormElement>) => {
+      touched()
+      saver.edited(event)
+    },
+    onClickCapture: (event: MouseEvent<HTMLFormElement>) => {
+      touched()
+      saver.tapped(event)
+    },
+  }
+}
+
 /** Why the form did not go, as it says it. */
 type Refused = { code: string; text: string } | null
 
@@ -1981,16 +2011,7 @@ function NewSessionForm(props: NewSessionFormProps) {
   const { note } = props
   const { state, alert, start } = useRequestForm(props)
   const { post, heard, choice, pages } = state
-  const saver = useDraftSaver(props)
-  usePrepare({
-    data: heard.data,
-    read: requestInPage,
-    sending: post.busy !== null,
-    visit: props.preparing,
-  })
-  const touched = () => {
-    if (!props.restoring.current) props.preparing.touch()
-  }
+  const touches = useFormTouches(props, state)
   const bar = {
     night: nightAsked(props, state),
     busy: post.busy,
@@ -2021,14 +2042,7 @@ function NewSessionForm(props: NewSessionFormProps) {
         })
       }}
       onChange={heard.listen}
-      onInput={(event) => {
-        touched()
-        saver.edited(event)
-      }}
-      onClickCapture={(event) => {
-        touched()
-        saver.tapped(event)
-      }}
+      {...touches}
       onKeyDown={askEnter}
       className={ASK_FORM}
     >
