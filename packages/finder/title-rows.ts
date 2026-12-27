@@ -11,6 +11,7 @@ import {
   openAt,
   type SeasonWindow,
 } from './season-window.ts'
+import { absoluteText } from './show-parts.ts'
 import type { ShowProgressView, TitleTab } from './title-page.ts'
 import { seasonStart } from './title-page.ts'
 
@@ -49,6 +50,8 @@ export type EpisodeRow = {
   /** What its button does with her Histórico, and on how many Episódios. */
   readonly mark?: EpisodeMark
   readonly count: number
+  /** "Nº 50 na série", on an anime of more than one Temporada (#4228). */
+  readonly absolute: string | null
 }
 
 export type SeasonRow =
@@ -188,7 +191,12 @@ export function seasonPlace(
     lookupCode,
     interrupted,
     viewer,
-  }: { lookupCode?: string; interrupted?: string; viewer?: Viewer },
+  }: {
+    /** Of the Episódio she looked for. */
+    lookupCode?: string
+    interrupted?: string
+    viewer?: Viewer
+  },
 ) {
   const found = episodes.findIndex((item) => item.code === lookupCode)
   const hers =
@@ -216,6 +224,7 @@ export function seasonRows(
   {
     progress,
     next,
+    seasons = 1,
     details,
     viewer,
     watched,
@@ -229,6 +238,8 @@ export function seasonRows(
     progress: boolean
     /** The number of the season after it. */
     next?: number
+    /** How many seasons the show has. */
+    seasons?: number
     /** Each Episódio's still and synopsis, once they come. */
     details?: ReadonlyMap<string, Episode>
     viewer?: Viewer
@@ -269,6 +280,7 @@ export function seasonRows(
         position: stopped?.position,
         mark: markOf?.(episode),
         count: counts?.get(episode) ?? 0,
+        absolute: absoluteText(listed.absolute, seasons),
       }
     }),
     ...(to ? [{ kind: 'onward', key: 'onward', to } as const] : []),

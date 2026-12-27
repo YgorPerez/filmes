@@ -45,6 +45,7 @@ import {
   heroRow,
   listOf,
   SEE_ALL,
+  UPCOMING,
   behindHero,
   homeFeature,
   openingTitle,
@@ -70,7 +71,12 @@ import type { CardMarks } from './card-marks'
 import { CardMenu, DotsBeside, type Hold } from './card-menu'
 import { Stars } from './star-scale'
 import { AT_TMDB } from './release-list'
-import { newSeasonText, type CardRelease, type SeenMark } from './title-card'
+import {
+  airingText,
+  newSeasonText,
+  type CardRelease,
+  type SeenMark,
+} from './title-card'
 import { nearestHalf, STAR_SCALE } from './stars'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -459,7 +465,9 @@ export function ProgressBar({ percent }: { percent: number }) {
 function CardFacts({ film, release }: { film: Film; release?: CardRelease }) {
   const { fontScale } = useWindowDimensions()
   const { prediction, imdb } = cardInfo(film)
-  const when = release ? release.date : (newSeasonText(film) ?? film.year)
+  const when = film.airing
+    ? airingText(film.airing).when
+    : (release?.date ?? newSeasonText(film) ?? film.year)
   const half = prediction !== undefined && nearestHalf(prediction) % 2 === 1
   return (
     <View
@@ -542,6 +550,8 @@ export function TitleCard({
   onNoPicture?: () => void
 }) {
   const { percent } = cardInfo(film)
+  const airing = film.airing && airingText(film.airing)
+  const code = airing?.code ?? film.episode?.code
   /** It leaves them their room. */
   const dots = use(DotsBeside)
   return (
@@ -562,12 +572,17 @@ export function TitleCard({
           accessibilityElementsHidden
           className="absolute bottom-1.5 left-1.5 items-start gap-1"
         >
-          {film.episode && (
+          {airing?.source && (
+            <Text className="rounded-xs bg-canvas px-1.5 text-caption text-fg">
+              {airing.source}
+            </Text>
+          )}
+          {code && (
             <Text
               maxFontSizeMultiplier={1.2}
               className="overflow-hidden rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums"
             >
-              {film.episode.code}
+              {code}
             </Text>
           )}
           {film.seen != null && <SeenSeal mark={film.seen} />}
@@ -1004,7 +1019,7 @@ function ShelfTrack({
               remove && row.key === 'continuar' ? () => remove(item) : undefined
             }
             asideRow={
-              row.key === 'continuar'
+              row.key === 'continuar' || row.key === UPCOMING
                 ? {
                     back: { requestTVFocus: () => place.land() },
                     // Its card is back: the remote goes to it.

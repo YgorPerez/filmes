@@ -188,6 +188,11 @@ export function appEnv(file: string): Record<string, string> {
     // recordings too (the Imports' queue), and OMDb and Does the Dog Die (the
     // child and trigger Restrições of a new Session).
     FILMES_GRAVACOES: '../tests/fixture/gravacoes',
+    ...(file === 'home-episodes.e2e.ts' && {
+      FILMES_GRAVACOES: join(engine, 'broadcasts'),
+      FILMES_SIMKL_CLIENT_ID: 'e2e',
+      TZ: 'UTC',
+    }),
     FILMES_TMDB_CHAVE: 'e2e',
     FILMES_OMDB_CHAVE: 'e2e',
     FILMES_DDD_CHAVE: 'e2e',

@@ -1,5 +1,5 @@
 import { plural } from '@filmes/finder/words'
-import { starsLabel, predictedLabel } from '@filmes/finder/stars'
+import { ratingNow, predictedLabel } from '@filmes/finder/stars'
 import { type StatementSide, REWATCH_STATEMENT } from '#/content/person-action'
 import { type FilmNotice } from '#/content/film-search'
 import { CARD_MENU } from '@filmes/finder/card-menu-words'
@@ -20,8 +20,7 @@ export const FILM_ACTIONS = {
   yourRating: 'Sua nota',
   /** Her Nota now and its day, the scale's name over the cells that
    * change it (#923, #1087): the one line that says it. */
-  ratingNow: (value: number, date: string) =>
-    `Sua nota: ${starsLabel(value)} · ${date}`,
+  ratingNow,
   list: CARD_MENU.list,
   seen: CARD_MENU.seen,
   /** After a Nota (#1542): the sheet's name, and the field's under the
