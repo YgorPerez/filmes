@@ -1,5 +1,7 @@
 // The parts of a show, their Notas and the absolute number (#4189), over the recorded slice of the anime map.
 
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
 import {
@@ -48,7 +50,7 @@ async function titanOn(
   const parts = (who?: string) =>
     fixture.ok(showParts({ show: TITAN, person: who }), vars)
   const rate = (episodes: readonly string[], rating: number | null) =>
-    fixture.ok(ratePart({ person, show: TITAN, episodes, rating }))
+    fixture.ok(ratePart({ person, show: TITAN, episodes, rating }), vars)
   const rating = async () => {
     const page = await fixture.ok(filmPage({ id: TITAN, viewer: person }))
     return page.viewer?.rating
@@ -133,6 +135,14 @@ test('a show of one long season is one entry, and has no parts', async () => {
     show: NARUTO,
     parts: [],
   })
+  const episodes = Array.from({ length: 220 }, (_, n) =>
+    episodeId(NARUTO, 1, n + 1),
+  )
+  const done = await fixture.run(
+    ratePart({ person, show: NARUTO, episodes, rating: 8 }),
+    vars,
+  )
+  expect(done.output).toMatchObject({ error: { code: 'invalid_usage' } })
   const [season] = (await fixture.ok(filmPage({ id: NARUTO }))).seasons
   expect(season!.episodes.at(-1)).toMatchObject({ number: 220, absolute: 220 })
 })
@@ -223,6 +233,7 @@ test('neither the map nor a Nota of a part moves what she had', async () => {
   expect(await had()).toEqual(before)
   await fixture.ok(
     ratePart({ person, show: TITAN, episodes: FIRST, rating: 10 }),
+    vars,
   )
   expect(await had()).toEqual(before)
 })
@@ -250,10 +261,43 @@ test('a show she gave no Nota has the mean of its parts, by their Episódios, be
   expect(await rating()).toMatchObject({ value: 2 })
 })
 
+test('a selection that is no part cannot change the show or the saved Notas', async () => {
+  const { fixture, rate, rating, vars } = await titanOn(useFixture())
+  await rate(FIRST, 8)
+  const saved = () => fixture.docs.read(`part-ratings/${person}.json`)
+  const before = saved()
+  for (const [show, episodes] of [
+    [TITAN, [episodeId(TITAN, 3, 1), episodeId(TITAN, 3, 3)]],
+    [TITAN, [episodeId(TITAN, 3, 1), episodeId(TITAN, 3, 13)]],
+    ['tt9050701', ['tt9050711']],
+  ] as const) {
+    const done = await fixture.run(
+      ratePart({ person, show, episodes, rating: 1 }),
+      vars,
+    )
+    expect(done.output).toMatchObject({ error: { code: 'invalid_usage' } })
+  }
+  expect(await rating()).toMatchObject({ value: 8 })
+  expect(saved()).toBe(before)
+})
+
 test('a Nota follows the Episódios of its part when the map draws the parts anew', async () => {
-  const { rate, parts } = await titanOn(useFixture())
+  const { rate, parts, config } = await titanOn(useFixture())
   // The part had two Episódios less when she gave it.
+  const overrides = join(config, 'anime_ids.toml')
+  writeFileSync(
+    overrides,
+    `
+[[entries]]
+site = "mal"
+id = 38524
+title = "${TITAN}"
+ranges = [{ first = 1, last = 8, season = 3, episode = 13 }]
+`,
+  )
   await rate(THIRD_SECOND.slice(0, 8), 7)
+  writeFileSync(overrides, '')
+  expect((await parts()).parts[3]!.episodes).toEqual(THIRD_SECOND)
   const rated = async () =>
     (await parts(person)).parts.flatMap(({ label, rating }) =>
       rating ? [[label, rating.value]] : [],
@@ -267,10 +311,11 @@ test('a Nota follows the Episódios of its part when the map draws the parts ane
 })
 
 test('a Nota of a part is from 1 to 10, over Episódios of the show', async () => {
-  const { fixture } = await titanOn(useFixture())
+  const { fixture, vars } = await titanOn(useFixture())
   const refused = async (episodes: string[], rating: number) => {
     const done = await fixture.run(
       ratePart({ person, show: TITAN, episodes, rating }),
+      vars,
     )
     return done.exitCode === 0 ? null : done.output.error.code
   }
@@ -296,10 +341,26 @@ test('a show of one season in the IMDb has the parts the names of TMDB prove', a
 })
 
 test('a rebuild keeps the Nota the parts give the show', async () => {
-  const { fixture } = useAnime()
+  const { fixture, config, update, vars } = useAnime()
   const show = 'tt9050701'
+  writeFileSync(
+    join(config, 'anime_ids.toml'),
+    [1, 2]
+      .map(
+        (episode) => `
+[[entries]]
+site = "mal"
+id = ${900000 + episode}
+title = "${show}"
+ranges = [{ first = 1, last = 1, season = 1, episode = ${episode} }]
+`,
+      )
+      .join(''),
+  )
+  await update()
   await fixture.ok(
     ratePart({ person: 'bruno', show, episodes: ['tt9050711'], rating: 7 }),
+    vars,
   )
   await fixture.ok(rebuild)
   const page = await fixture.ok(filmPage({ id: show, viewer: 'bruno' }))
@@ -307,7 +368,7 @@ test('a rebuild keeps the Nota the parts give the show', async () => {
 })
 
 test('Baixar meus dados takes her Notas of parts, and restoring brings back the ones she lacks', async () => {
-  const { fixture: f } = await titanOn(useFixture())
+  const { fixture: f, vars } = await titanOn(useFixture())
   const account = async (name: string) => {
     const signed = await f.ok(
       signIn({ sub: name, email: `${name}@example.org`, name }),
@@ -326,12 +387,12 @@ test('Baixar meus dados takes her Notas of parts, and restoring brings back the 
   ] as const)
     await f.ok(
       ratePart({ person: ana.person, show: TITAN, episodes, rating }),
-      {},
+      vars,
       ana.as,
     )
   await f.ok(
     ratePart({ person: beto.person, show: TITAN, episodes: FIRST, rating: 2 }),
-    {},
+    vars,
     beto.as,
   )
   const { content } = await f.ok(exportMyData({ account: ana.id }), {}, ana.as)
