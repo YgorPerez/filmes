@@ -46,10 +46,12 @@ const offline = process.env.FILMES_GRAVACOES
   : undefined
 
 async function listing(url: string) {
-  const response = await (offline ?? fetch)(url, {
-    signal: AbortSignal.timeout(5000),
-    redirect: 'error',
-  })
+  const response = offline
+    ? await offline(url)
+    : await fetch(url, {
+        signal: AbortSignal.timeout(5000),
+        redirect: 'error',
+      })
   if (!response.ok) throw new ListingFailure('HTTP ' + response.status)
   return response.text()
 }
