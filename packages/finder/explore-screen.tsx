@@ -499,6 +499,7 @@ function Explore({
         )}
       {filters?.destaque === 'lancamentos' && !filters.grupo && (
         <ReleaseViews
+          animeCalendar={search.results?.animeCalendar}
           search={{ tipo: calendarKind(filters) }}
           change={changeView}
         />

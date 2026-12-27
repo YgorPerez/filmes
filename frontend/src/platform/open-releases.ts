@@ -1,4 +1,12 @@
+import { Effect } from 'effect'
 import {
+  calendarRequest,
+  calendarSearch,
+} from '@filmes/finder/episode-calendar'
+import {
+  Environment,
+  episodeCalendar,
+  type ReleasesRequest,
   releases,
   releaseTitleKind,
   requestToday,
@@ -33,7 +41,33 @@ import {
 /** Where a refusal of the engine goes. */
 type Log = (outcome: { readonly output: ErrorOutput }) => void
 
+// Configuration alone decides which controls exist. A failed refresh can
+// still serve the last schedule, even when the source circuit is open.
+const animeConfigured = Effect.map(
+  Environment,
+  (env) => !!env.animeClients.simkl,
+)
+
+export const releaseList = (request: ReleasesRequest) =>
+  Effect.gen(function* () {
+    const listed = yield* releases(request)
+    return { ...listed, animeCalendar: yield* animeConfigured }
+  })
+
+export const releaseCalendar = (
+  search: ReleasesSearch,
+  zone: string,
+  viewer?: string,
+) =>
+  Effect.gen(function* () {
+    const animeCalendar = yield* animeConfigured
+    const asked = calendarSearch(search, animeCalendar)
+    const page = yield* episodeCalendar(calendarRequest(asked, zone, viewer))
+    return { ...page, animeCalendar }
+  })
+
 export type ReleasesPage = {
+  readonly animeCalendar?: boolean
   /** `YYYY-MM-DD`: a release on it or before has opened. */
   readonly today: string
   readonly items: ReadonlyArray<Release & { film?: GalleryFilm }>
@@ -92,7 +126,7 @@ async function releasesPage(
   const [today, listed, services] = await Promise.all([
     engine.run(requestToday),
     engine.run(
-      releases({
+      releaseList({
         ...(viewer !== null && { viewer }),
         ...request,
         ...(genres !== undefined && { genres }),

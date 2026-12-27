@@ -10,6 +10,7 @@ import {
   airingLabel,
   calendarDays,
   calendarKind,
+  calendarSearch,
   calendarPeriod,
   nextBroadcast,
 } from '@filmes/finder/episode-calendar'
@@ -61,8 +62,10 @@ function Choice({
 export function ReleaseViews({
   search,
   today,
+  animeCalendar,
 }: {
   search: ReleasesSearch
+  animeCalendar?: boolean
   today?: string
 }) {
   const data = search.data ?? today
@@ -78,11 +81,13 @@ export function ReleaseViews({
         active={search.vista === 'semana'}
         search={{ vista: 'semana', data, tipo, todas: search.todas }}
       />
-      <Choice
-        label={CALENDAR_WORDS.season.title}
-        active={search.vista === 'temporada'}
-        search={{ vista: 'temporada', data, tipo }}
-      />
+      {animeCalendar && (
+        <Choice
+          label={CALENDAR_WORDS.season.title}
+          active={search.vista === 'temporada'}
+          search={{ vista: 'temporada', data, tipo }}
+        />
+      )}
     </nav>
   )
 }
@@ -90,41 +95,49 @@ export function ReleaseViews({
 type OpenShow = (show: string, season?: number) => void
 
 export function CalendarRoute({
-  search,
+  header,
+  search: requested,
   open,
 }: {
   search: ReleasesSearch
   open: OpenShow
+  header: (views: React.ReactElement) => React.ReactNode
 }) {
   const { owner } = useRouteContext({ from: '/explorar' })
   const hydrated = useHydrated()
   const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone
   const query = useQuery({
-    queryKey: [...calendarKey(owner?.person), search, timeZone],
+    queryKey: [...calendarKey(owner?.person), requested, timeZone],
     queryFn: () =>
-      readCalendar({ data: { search, timeZone } }).catch(readFailed),
+      readCalendar({ data: { search: requested, timeZone } }).catch(readFailed),
     enabled: hydrated,
     gcTime: 0,
     staleTime: Infinity,
     retry: false,
   })
-  if (query.isPending) return <p role="status">Carregando calendário…</p>
-  if (!query.data)
-    return (
-      <div role="alert">
-        Não foi possível carregar o calendário.{' '}
-        <Button variant="secondary" onClick={() => void query.refetch()}>
-          Tentar de novo
-        </Button>
-      </div>
-    )
+  const animeCalendar = query.data?.animeCalendar
+  const search = calendarSearch(requested, animeCalendar !== false)
   return (
-    <Calendar
-      page={query.data}
-      search={search}
-      personal={!!owner}
-      open={open}
-    />
+    <>
+      {header(<ReleaseViews search={search} animeCalendar={animeCalendar} />)}
+      {query.isPending ? (
+        <p role="status">Carregando calendário…</p>
+      ) : !query.data ? (
+        <div role="alert">
+          Não foi possível carregar o calendário.{' '}
+          <Button variant="secondary" onClick={() => void query.refetch()}>
+            Tentar de novo
+          </Button>
+        </div>
+      ) : (
+        <Calendar
+          page={query.data}
+          search={search}
+          personal={!!owner}
+          open={open}
+        />
+      )}
+    </>
   )
 }
 
@@ -259,20 +272,22 @@ export function Calendar({
               />
             </nav>
           )}
-          <nav aria-label="Tipo de série" className="flex flex-wrap gap-2">
-            {CALENDAR_WORDS.kinds.map(([label, tipo]) => (
-              <Choice
-                key={label}
-                label={label}
-                active={calendarKind(search) === tipo}
-                search={{ ...here, tipo, 'sem-tipo': undefined }}
-              />
-            ))}
-          </nav>
+          {page.animeCalendar && (
+            <nav aria-label="Tipo de série" className="flex flex-wrap gap-2">
+              {CALENDAR_WORDS.kinds.map(([label, tipo]) => (
+                <Choice
+                  key={label}
+                  label={label}
+                  active={calendarKind(search) === tipo}
+                  search={{ ...here, tipo, 'sem-tipo': undefined }}
+                />
+              ))}
+            </nav>
+          )}
         </div>
       )}
       <p className="text-body-m text-fg-2">
-        {CALENDAR_WORDS.note(page.timeZone)}
+        {CALENDAR_WORDS.note(page.timeZone, page.animeCalendar)}
       </p>
       {!items.length && <p role="status">{words.empty}</p>}
       {items.length > 0 && <Countdown key={releasesHref(here)} items={items} />}

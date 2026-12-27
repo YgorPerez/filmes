@@ -21,6 +21,20 @@ export function calendarKind(search: KindFields) {
   return anime === allows('serie') ? undefined : anime ? 'anime' : 'serie'
 }
 
+/** Old links may still ask for the Japanese quarter or exclude series. */
+export function calendarSearch(
+  search: CalendarSearch,
+  animeCalendar: boolean,
+): CalendarSearch {
+  if (animeCalendar) return search
+  return {
+    vista: 'semana',
+    data: search.data,
+    todas: search.vista === 'temporada' ? 'sim' : search.todas,
+    tipo: 'serie',
+  }
+}
+
 export function calendarRequest(
   search: CalendarSearch,
   timeZone: string,
@@ -114,8 +128,11 @@ export const CALENDAR_WORDS = {
     next: 'Próxima temporada',
     empty: 'Nenhum anime nesta temporada.',
   },
-  note: (zone: string) =>
-    `Horários no seu fuso (${zone}). Para anime, vale a exibição no Japão. A estreia no streaming no Brasil pode ser em outro horário.`,
+  note: (zone: string, animeCalendar: boolean) =>
+    `Horários no seu fuso (${zone}).` +
+    (animeCalendar
+      ? ' Para anime, vale a exibição no Japão. A estreia no streaming no Brasil pode ser em outro horário.'
+      : ''),
 } as const
 
 export function airingLabel(
@@ -138,6 +155,7 @@ export function airingLabel(
 }
 
 export type CalendarPage = {
+  animeCalendar?: boolean
   view: CalendarView
   from: string
   to: string
@@ -155,4 +173,39 @@ export type CalendarPage = {
     url: string | null
     watched: boolean
   }[]
+}
+
+/** Stay still until the native setting is known. A change while the initial
+ * read is in flight supersedes that read, including during unmount. */
+export function watchCountdown(
+  motion: {
+    isReduceMotionEnabled(): Promise<boolean>
+    addEventListener(
+      event: 'reduceMotionChanged',
+      listener: (still: boolean) => void,
+    ): { remove(): void }
+  },
+  tick: (now: number) => void,
+  failed: (error: unknown) => void,
+) {
+  let initial = true
+  let timer: ReturnType<typeof setInterval> | undefined
+  const update = () => tick(Date.now())
+  function change(still: boolean) {
+    initial = false
+    clearInterval(timer)
+    if (!still) {
+      update()
+      timer = setInterval(update, 60000)
+    }
+  }
+  const subscription = motion.addEventListener('reduceMotionChanged', change)
+  void motion.isReduceMotionEnabled().then((still) => {
+    if (initial) change(still)
+  }, failed)
+  return () => {
+    initial = false
+    subscription.remove()
+    clearInterval(timer)
+  }
 }
