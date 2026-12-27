@@ -102,7 +102,7 @@ export function TitleWriteups({
       })}
     >
       {(item) => (
-        <div className="pb-6">
+        <div className="pb-4">
           <Writeup item={item} {...hers} />
         </div>
       )}
@@ -144,7 +144,7 @@ function AllWriteups({
   useEffect(() => start(), [])
   const { list, focusNext } = useBroughtFocus(items)
   return (
-    <div className="flex flex-col gap-3 pb-6">
+    <div className="flex flex-col gap-3 pb-4">
       <ul ref={list} className="flex flex-col">
         {items.map((item) => (
           <li

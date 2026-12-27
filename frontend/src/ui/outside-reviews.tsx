@@ -82,7 +82,7 @@ function Review({
   // The button goes with its press: the focus goes on to what it opened.
   const text = useRef<HTMLDivElement>(null)
   return (
-    <div className="flex flex-col gap-3 pb-6">
+    <div className="flex flex-col gap-3 pb-4">
       {review.rating !== null && <StarRow rating={review.rating} />}
       <p className="text-caption text-fg-2">
         <span className="tabular-nums">{outsideCard(review).day}</span>
