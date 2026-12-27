@@ -230,6 +230,45 @@ class FailureReportTest {
         assertFalse(report.has("file"))
     }
 
+    /** #4051: a first transient stall that recovers in place emits no report of its own; a repeated stall still does. */
+    @Test fun aTransientStallThatRecoversInPlaceIsNotReported() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(4)
+        become(Player.STATE_BUFFERING)
+        goOn(16)
+        assertEquals(emptyList<String>(), codes())
+        become(Player.STATE_READY)
+        goOn(10)
+        assertEquals(emptyList<String>(), codes())
+        become(Player.STATE_BUFFERING)
+        goOn(16)
+        // The file is left: the stop it recovered from is a pause (#4057), without the one that is a stall.
+        assertEquals(listOf("media_stalled", "media_paused"), codes())
+        val stutter = reports().last().getJSONObject("stutter")
+        assertEquals(1, stutter.getInt("times"))
+        assertTrue(stutter.toString(), stutter.getInt("total") in 15_000..17_000)
+    }
+
+    /** #4057: the retry in place tells no stall, so the whole stop, retry included, is one pause. */
+    @Test fun aStallThatRecoversInPlaceIsAPause() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        become(Player.STATE_BUFFERING)
+        goOn(18)
+        become(Player.STATE_READY)
+        goOn(4)
+        assertEquals(emptyList<String>(), codes())
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        assertEquals("media_paused", codes().single { it != "missed_quality" })
+        val stutter = reports().single { it.getString("code") == "media_paused" }.getJSONObject("stutter")
+        assertEquals(1, stutter.getInt("times"))
+        assertTrue(stutter.toString(), stutter.getInt("total") in 17_000..19_000)
+    }
+
     @Test fun aStallIsReportedOnceAndThePlayGoesOn() {
         play()
         openedPlayback!!.sounded = true
@@ -241,9 +280,9 @@ class FailureReportTest {
         assertEquals("no_jump", stall().getString("origin"))
     }
 
-    /** What the report says of the stall among its steps. */
+    /** What the report says of the first stall among its steps. */
     private fun stall() = reports().single().getJSONArray("steps").let { steps -> List(steps.length()) { steps.getJSONObject(it) } }
-        .single { it.getString("step") == "media" }
+        .first { it.getString("step") == "media" }
 
     /** #3720: with no title, link or name, only that she had jumped. */
     @Test fun aStallAfterAJumpSaysSo() {

@@ -657,6 +657,47 @@ it('a film that stops to load and goes on is reported once she leaves it, and th
   }
 })
 
+it('a stop as long as a stall, while another file opens, is a pause: no stall is told', async () => {
+  using _ = reporting()
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  try {
+    const { player } = open()
+    await act(() => player().play(0))
+    const { video, state } = await screen(player)
+    Object.defineProperties(video, {
+      paused: { value: false },
+      buffered: { value: { length: 0 } },
+    })
+    const plays = async () => {
+      state.readyState = 4
+      for (let i = 0; i < 10; i++) {
+        state.currentTime += 0.5
+        await act(async () => void vi.advanceTimersByTime(500))
+      }
+    }
+    await plays()
+    const fetched = fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.endsWith('resolver') ? new Promise(() => {}) : fetched(url, init),
+    )
+    await act(async () => void player().chooseQuality(720))
+    await settled()
+    expect(player().pending).toBe(true)
+    state.readyState = 2
+    await act(async () => void vi.advanceTimersByTime(17_000))
+    await plays()
+    await settled()
+    expect(codes()).toEqual([])
+    cleanup()
+    await settled()
+    expect((posted as Sent[]).map(({ report }) => report)).toMatchObject([
+      { code: 'media_paused', stutter: { times: 1, total: 17_000 } },
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it.each([
   ['4K, in the language asked for', 'pt-BR', 2160, ['missed_quality']],
   ['1080p, in another language', 'de', 1080, ['missed_audio']],
