@@ -596,7 +596,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun playDownload(person: String, film: String) {
-        val current = store.libraryIfUnlocked(person)?.firstOrNull { it.id == film } ?: return finish()
+        val current = store.libraryIfUnlocked(person)?.firstOrNull { it.goesBy(film) } ?: return finish()
         val file = store.localFile(person, current.id) ?: return finish()
         loading.done()
         overlay.panel.close()
@@ -1407,7 +1407,7 @@ open class ViewingActivity : Activity() {
 
     /** The quality of the Download in play, offline or in place of a source. */
     private fun keptQuality(): Int? = (download ?: prepared?.takeIf { it.local }?.let {
-        store.libraryIfUnlocked(chooser)?.firstOrNull { it.id == playedTitle(titleId) }
+        store.libraryIfUnlocked(chooser)?.firstOrNull { it.goesBy(playedTitle(titleId)) }
     })?.quality?.takeIf { it > 0 }
 
     /** What the button says: the quality playing now or, before there is one or while it changes (#3915), what she asked for. */

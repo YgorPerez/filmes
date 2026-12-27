@@ -128,7 +128,12 @@ export type Download = Pick<Film, 'id' | 'title'> & {
   /** Where this device's player left the file, in ms: 0 once seen to the
    * end, none when it never played here (#2918). */
   position?: number
+  /** The ids an Episódio went by before (#4137), which a request of the TV
+   * may still say. */
+  former?: readonly string[]
 }
+const goesBy = (film: Download, id: string) =>
+  film.id === id || !!film.former?.includes(id)
 export function libraryGroups(films: Download[]) {
   const groups = new Map<string, { heading?: string; items: Download[] }>()
   for (const film of films) {
@@ -597,7 +602,7 @@ export function downloadReceiver(
       const waiting: Incoming[] = []
       for (const item of result.items) {
         if (!current()) return []
-        const local = library.find((f) => f.id === item.id)
+        const local = library.find((f) => goesBy(f, item.id))
         const { operation } = item
         if (item.status === 'requested')
           await ask(household, person, operation, 'received')
@@ -621,7 +626,7 @@ export function downloadReceiver(
       await ask(household, person, operation, cancel ? 'removed' : 'received')
       if (cancel) return
       const library = (await call('downloads', { person })) as Download[]
-      if (library.some((f) => f.id === id)) return
+      if (library.some((f) => goesBy(f, id))) return
       const target = show
         ? { show, episodes: [{ id, title, season, number }] }
         : { id, title }
