@@ -1,4 +1,4 @@
-// What an old Chromecast plays for a signed-in browser (#4029, ADR 0014, "The Cast receiver"). It has no login and is
+// What an old Chromecast plays for a browser that is in, by a login or by the Casa's password (#4029, #4068, ADR 0014, "The Cast receiver"). It has no login and is
 // no device of the Casa: the site asks for a code for one title, the Cast channel takes it to the receiver, and the
 // receiver trades it, once, for a grant in an HttpOnly cookie. The grant does what `WITH_GRANT` lists, for that title,
 // that Casa and whoever had the profile open, and every request asks again whether the login is in, the profile stands
@@ -14,7 +14,12 @@ import {
 } from './owners'
 import { isFromPage, pageAnswer, pageCookie, refused } from './page-cookie'
 import type { HandedProfile } from './profile-session'
-import { serverEnv, tokenHash } from './server-env'
+import {
+  type AuthDatabase,
+  openAuthDatabase,
+  serverEnv,
+  tokenHash,
+} from './server-env'
 
 /** What the receiver says it is, in `X-Finder-Device`. */
 export const isCastReceiver = (request: Pick<Request, 'headers'>) =>
@@ -40,6 +45,25 @@ const WITH_GRANT = new Set([
 const TRADE = 'receber'
 const LEAVE = 'sair'
 
+/** The grants of a login go with it, in its database. A Casa's browser is in
+ * memory (`shared-browsers.ts`), and so are its own: a restart ends both. */
+let ofCasas: AuthDatabase | undefined
+function memory() {
+  if (ofCasas) return ofCasas
+  ofCasas = openAuthDatabase(':memory:')
+  // `session_hash` is of no login there.
+  ofCasas.exec('PRAGMA foreign_keys = OFF')
+  return ofCasas
+}
+function within<A>(casa: true | undefined, task: (db: AuthDatabase) => A): A {
+  if (casa) return task(memory())
+  using db = authFromEnvironment().database()
+  return task(db)
+}
+/** The grant `read` finds, of a login or of a Casa's browser. */
+const found = (read: (db: AuthDatabase) => Row) =>
+  grantOf(within(undefined, read)) ?? grantOf(within(true, read), true)
+
 const COOKIE = pageCookie('cast', GRANT_MS / 1000)
 const secret = () => randomBytes(32).toString('base64url')
 
@@ -56,9 +80,10 @@ type Grant = HandedProfile & {
   film: string
 }
 type Row = Record<string, unknown> | undefined
-const grantOf = (row: Row): Grant | null =>
+const grantOf = (row: Row, casa?: true): Grant | null =>
   row
     ? {
+        ...(casa && { casa }),
         session: String(row.session_hash),
         account: String(row.account),
         opened: JSON.parse(String(row.profile)) as OpenedProfile,
@@ -74,7 +99,7 @@ const bodyOf = async (request: Request) => {
   return typeof body === 'object' && body !== null ? (body as Body) : null
 }
 
-/** Whose code it is: the login that asks, with the profile it has open. */
+/** Whose code it is: the browser that asks, with the profile it has open. */
 type Sender = HandedProfile & { until: number | null }
 async function senderOf(request: Request) {
   const { APP_ORIGIN: origin } = serverEnv()
@@ -88,17 +113,20 @@ async function senderOf(request: Request) {
 }
 
 /** A new code, which takes the place of the oldest of too many. */
-function issue(
-  handed: Sender,
-  {
-    household,
-    membership,
-    film,
-  }: Pick<Grant, 'household' | 'film' | 'membership'>,
-) {
+type Titled = Pick<Grant, 'household' | 'film' | 'membership'>
+function issue(handed: Sender, titled: Titled) {
   const code = secret()
+  within(handed.casa, (db) => keepCode(db, tokenHash(code), handed, titled))
+  return code
+}
+
+function keepCode(
+  db: AuthDatabase,
+  hash: string,
+  handed: Sender,
+  { household, membership, film }: Titled,
+) {
   const now = Date.now()
-  using db = authFromEnvironment().database()
   db.prepare('DELETE FROM cast_grants WHERE expires_at <= ?').run(now)
   db.prepare(
     `DELETE FROM cast_grants WHERE session_hash = ?1 AND rowid NOT IN
@@ -108,7 +136,7 @@ function issue(
     `INSERT INTO cast_grants (code_hash, session_hash, account, profile, household, membership, film, expires_at, ends_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
-    tokenHash(code),
+    hash,
     handed.session,
     handed.account,
     JSON.stringify(handed.opened),
@@ -118,16 +146,18 @@ function issue(
     now + CODE_MS,
     handed.until,
   )
-  return code
 }
 
-/** The Cast session of a code of this login ended: its grant has the time of
+/** The Cast session of a code of this browser ended: its grant has the time of
  * one last place. */
-function end(code: string, session: string) {
-  using db = authFromEnvironment().database()
-  db.prepare(
-    'UPDATE cast_grants SET expires_at = min(expires_at, ?) WHERE code_hash = ? AND session_hash = ?',
-  ).run(Date.now() + LAST_PLACE_MS, tokenHash(code), session)
+function end(code: string, { casa, session }: Sender) {
+  within(casa, (db) =>
+    db
+      .prepare(
+        'UPDATE cast_grants SET expires_at = min(expires_at, ?) WHERE code_hash = ? AND session_hash = ?',
+      )
+      .run(Date.now() + LAST_PLACE_MS, tokenHash(code), session),
+  )
 }
 
 /** `value` when it is a text in this form. */
@@ -146,16 +176,19 @@ export async function serveCastSender(
   const { owner, handed } = sender
   const body = (await bodyOf(request)) ?? {}
   if (typeof body.end === 'string') {
-    end(body.end, handed.session)
+    end(body.end, handed)
     return pageAnswer({ ended: true })
   }
   const household = formed(body.household, /^[a-z0-9-]+$/)
   const film = formed(body.film, /^tt\d{7,10}$/)
   if (!household || !film) return refused('invalid_request')
-  const found = await casas(household, owner.person)
-  if (typeof found === 'string')
-    return refused(found === 'out' ? 'forbidden' : found)
-  const { membership } = found
+  // That browser is in one Casa, whatever others her profile is in.
+  if (handed.casa && household !== handed.opened.household)
+    return refused('forbidden')
+  const plays = await casas(household, owner.person)
+  if (typeof plays === 'string')
+    return refused(plays === 'out' ? 'forbidden' : plays)
+  const { membership } = plays
   return pageAnswer({ code: issue(handed, { household, membership, film }) })
 }
 
@@ -165,19 +198,18 @@ async function standing(grant: Grant | null, casas: CastCasas) {
   const owner = grant && (await authFromEnvironment().stillHanded(grant))
   if (owner === 'unavailable') return refused('unavailable')
   if (!owner) return refused('unauthorized')
-  const found = await casas(grant.household, owner.person)
-  if (found === 'unavailable') return refused('unavailable')
-  return found === 'out' || found.membership !== grant.membership
+  const plays = await casas(grant.household, owner.person)
+  if (plays === 'unavailable') return refused('unavailable')
+  return plays === 'out' || plays.membership !== grant.membership
     ? refused('unauthorized')
-    : { owner, casa: found.casa }
+    : { owner, casa: plays.casa }
 }
 
 async function trade(code: unknown, origin: string, casas: CastCasas) {
   if (typeof code !== 'string') return refused('invalid_request')
   const token = secret()
   const now = Date.now()
-  using db = authFromEnvironment().database()
-  const grant = grantOf(
+  const grant = found((db) =>
     db
       .prepare(
         `UPDATE cast_grants SET grant_hash = ?, expires_at = min(?, coalesce(ends_at, ?))
@@ -219,22 +251,22 @@ const covers = ({ household, film, opened: { person } }: Grant, body: Body) =>
 
 /** The receiver is done with what the cookie holds. */
 function leave(token: string, origin: string) {
-  using db = authFromEnvironment().database()
-  db.prepare('DELETE FROM cast_grants WHERE grant_hash = ?').run(
-    tokenHash(token),
-  )
+  for (const casa of [undefined, true] as const)
+    within(casa, (db) =>
+      db
+        .prepare('DELETE FROM cast_grants WHERE grant_hash = ?')
+        .run(tokenHash(token)),
+    )
   return pageAnswer({ left: true }, COOKIE.end(origin))
 }
-function held(token: string) {
-  using db = authFromEnvironment().database()
-  return grantOf(
+const held = (token: string) =>
+  found((db) =>
     db
       .prepare(
         'SELECT * FROM cast_grants WHERE grant_hash = ? AND expires_at > ?',
       )
       .get(tokenHash(token), Date.now()),
   )
-}
 
 type Site = {
   casas: CastCasas

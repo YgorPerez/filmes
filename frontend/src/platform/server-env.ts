@@ -81,6 +81,8 @@ type Scope = {
   borrowed?: string
   /** Who opened it (#3677), by slug; absent on a Casa's browser (#3679). */
   openedBy?: string
+  /** On a Casa's browser, that Casa: what it plays there is of no other (#4068). */
+  openedIn?: string
   /** Why the profile in use did not let the request through. */
   refused?: string
   readonly timings: EngineTiming[]
@@ -114,14 +116,30 @@ export function setRequestAccount(account: string): void {
 
 /** The rest of the request runs in the profile of `person`, whom another
  * Conta, `openedBy`'s, opened, or nobody signed in, on a Casa's browser
- * (#3679): as her, without what takes her own sign-in. */
-export function setBorrowedProfile(person: string, openedBy?: string): void {
+ * of `openedIn` (#3679): as her, without what takes her own sign-in. */
+export function setBorrowedProfile(
+  person: string,
+  { openedBy, openedIn }: Pick<Scope, 'openedBy' | 'openedIn'>,
+): void {
   const current = scope.getStore()
   if (!current) return
   current.account = null
   current.borrowed = person
   if (openedBy === undefined) delete current.openedBy
   else current.openedBy = openedBy
+  if (openedIn === undefined) delete current.openedIn
+  else current.openedIn = openedIn
+}
+
+/** Of `households`, those a profile may play in here: on a Casa's browser that
+ * Casa alone, whatever others she is in (#4068). */
+export function playableHere<H extends { household: string }>(
+  households: readonly H[],
+): readonly H[] {
+  const { openedIn } = scope.getStore() ?? {}
+  return openedIn === undefined
+    ? households
+    : households.filter(({ household }) => household === openedIn)
 }
 
 /** `run` as the Casa's browser itself (#3679), for its own page and what plays

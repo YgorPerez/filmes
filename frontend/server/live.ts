@@ -1,5 +1,6 @@
 import { finderQrUrl } from '@filmes/finder/finder-qr'
 import { LIVE_CLOSE, type TvAccepts, type TvScreen } from '@filmes/finder/live'
+import { PAGE_PROFILE } from '@filmes/finder/web-profile'
 import { randomUUID } from 'node:crypto'
 import { defineWebSocketHandler } from 'nitro'
 import { serverFetch } from 'nitro/app'
@@ -207,7 +208,13 @@ async function browserOf(peer: Peer, household: string, person: string) {
   if (!origin || !cookie) return
   const result = await serverFetch('/api/tv/controle', {
     method: 'POST',
-    headers: { origin, cookie, 'content-type': 'application/json' },
+    headers: {
+      origin,
+      cookie,
+      'content-type': 'application/json',
+      // A socket has no page to say whose it is: the frame says it.
+      [PAGE_PROFILE]: person,
+    },
     body: JSON.stringify({ household, person }),
   })
   if (answered(result)) return ((await result.json()) as { id: string }).id

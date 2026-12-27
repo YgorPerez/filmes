@@ -144,7 +144,7 @@ export function FilmView({
             )
           }
         >
-          {show.controls && <ShowOnTv page={page} show={show} />}
+          {show.controls && <ShowOnTv film={page.id} show={show} />}
           <FilmWatch page={page} paged={paged} extras={extras} />
           {session?.top}
           <OwnActions

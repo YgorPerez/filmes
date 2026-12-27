@@ -1,6 +1,5 @@
 // A series' buttons and, once a TV has one of its episodes (#4023), the
 // remote under them: the page has one place for it, whichever episode went.
-import type { FilmPage } from '@filmes/engine'
 import type { TvTitle } from '@filmes/finder/live'
 import { use, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
@@ -10,10 +9,11 @@ import type { useShowControls } from './show-controls'
 import { TvSends } from './tv-sends'
 
 export function ShowOnTv({
-  page,
+  film: title,
   show,
 }: {
-  page: FilmPage
+  /** The series of the page. */
+  film: string
   show: Pick<ReturnType<typeof useShowControls>, 'controls' | 'play' | 'reveal'>
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -28,7 +28,7 @@ export function ShowOnTv({
   }, [remote])
   /** Ver aqui (#3767), in the card of the episode. */
   function here({ film, episodeId }: TvTitle) {
-    if (film !== page.id || !episodeId) return false
+    if (film !== title || !episodeId) return false
     setRemote?.()
     if (playEpisode(episodeId)) show.reveal(episodeId)
     else show.play(episodeId)

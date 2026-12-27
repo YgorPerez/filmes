@@ -9,6 +9,7 @@ import { signInPath } from '#/content/paths'
 import { MARK_MIDDLE, MARK_STEM, MARK_TOP } from '#/ui/ds/logo'
 import { authFromEnvironment } from './owners'
 import { serverEnv } from './server-env'
+import { openHousehold } from './shared-browsers'
 import { lockedAgain } from './web-tv'
 
 /** `parts`: what the script loads only when it needs it. */
@@ -51,7 +52,7 @@ function fileOf(pathname: string) {
 /** What makes `/tv` the page where a phone confirms a TV: the QR's address, and the ways back to it. */
 const APPROVAL = ['codigo', 'celular', 'erro']
 
-/** The TV's page and its files, or null for the app: `/tv` of someone signed in, or with a code, is the approval page. It does not
+/** The TV's page and its files, or null for the app: `/tv` of someone signed in or in a Casa, or with a code, is the approval page. It does not
  * look at the User-Agent. */
 export function tvPage(request: Request): Response | null {
   const { pathname, searchParams, origin } = new URL(request.url)
@@ -63,6 +64,7 @@ export function tvPage(request: Request): Response | null {
   if (pathname !== '/tv') return null
   if (APPROVAL.some((name) => searchParams.has(name))) return null
   if (authFromEnvironment().verifiedSession(request)) return null
+  if (openHousehold(request) !== undefined) return null
   const answer = page(site)
   const locked = lockedAgain(request, site)
   if (locked) answer.headers.append('set-cookie', locked)

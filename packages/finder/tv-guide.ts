@@ -113,7 +113,7 @@ const MENUS =
 const TV_PAGE_STEPS: readonly TvStep[] = [
   { text: 'Na TV, abra o navegador de internet e digite:', typed: TV_PAGE },
   {
-    text: 'A TV mostra um QR. Leia com o celular e confirme. Quem confirma é alguém da Casa que entra com a conta do Google.',
+    text: 'A TV mostra um QR. Leia com o celular e confirme. Qualquer pessoa da Casa confirma, com a própria conta ou com a senha da Casa.',
   },
   {
     text: 'No celular, comece um título. No player, abra Opções e escolha Ver na TV.',

@@ -10,7 +10,6 @@ vi.hoisted(() => {
 import {
   acceptPlaybackTerms,
   childBirthYearSet,
-  householdTvs,
   PLAYBACK_TERMS,
   revokeTv,
   setHouseholdDebrid,
@@ -19,75 +18,13 @@ import {
   type Fixture,
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { AS_BRUNO, CASA, ORIGIN, site } from '../../test/profile-site'
+import { AS_BRUNO, CASA, site } from '../../test/profile-site'
+import { LG, MARK, withTvs } from '../../test/tv-site'
 import { serveWebTv } from './web-tv'
 
-const LG = 'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/68.0.3440.106 Safari/537'
-const MARK = { 'x-finder-device': 'web-tv' }
 const COOKIE = 'local-tv'
 const PIN = '0482'
-type Site = Awaited<ReturnType<typeof site>>
-type Browser = ReturnType<Site['browser']>
-
-async function living(fixture: Fixture) {
-  const it = await site(fixture)
-  const [{ serveTv, serveTvAction }, { tvPage }] = await Promise.all([
-    import('./households'),
-    import('./tv-page'),
-  ])
-  /** `browser` asks `/api/tv/<action>` with these headers, its cookies among them. */
-  const ask = async (
-    browser: Browser,
-    action: string,
-    headers: Record<string, string> = MARK,
-    body: object = {},
-    method = 'POST',
-  ) => {
-    const { headers: own } = browser.request('/')
-    const sent = new Headers({ cookie: own.get('cookie')! })
-    for (const name of ['origin', 'x-forwarded-for'])
-      sent.set(name, own.get(name)!)
-    for (const [name, value] of Object.entries(headers))
-      if (value) sent.set(name, value)
-      else sent.delete(name)
-    const reply = await it.scope.withRequestScope(() =>
-      serveTv(
-        new Request(`${ORIGIN}/api/tv/${action}`, {
-          method,
-          headers: sent,
-          ...(method === 'POST' && { body: JSON.stringify(body) }),
-        }),
-        action,
-      ),
-    )
-    return browser.keep(reply)
-  }
-  const code = async (browser: Browser, agent = LG) =>
-    (await (
-      await ask(browser, 'codigo', { ...MARK, 'user-agent': agent })
-    ).json()) as { code: string; pollToken: string }
-  /** Vera confirms the code in her browser. */
-  const approve = (typed: string, browser: Browser = it.vera) =>
-    it.scope.withRequestScope(() => {
-      const http = browser.request('/')
-      return serveTvAction({
-        http,
-        headers: http.headers,
-        data: { code: typed, household: CASA },
-      } as Parameters<typeof serveTvAction>[0])
-    })
-  const collect = (browser: Browser, pollToken: string, headers = MARK) =>
-    ask(browser, 'token', { ...headers, authorization: `Bearer ${pollToken}` })
-  const pair = async (browser: Browser, agent?: string) => {
-    const { code: shown, pollToken } = await code(browser, agent)
-    await approve(shown)
-    return collect(browser, pollToken)
-  }
-  const page = (browser: Browser, path: string) =>
-    it.scope.withRequestScope(() => tvPage(browser.request(path)))
-  const devices = () => it.fixture.ok(householdTvs(CASA), {}, AS_BRUNO)
-  return { ...it, ask, code, approve, collect, pair, page, devices }
-}
+const living = async (fixture: Fixture) => withTvs(await site(fixture))
 
 test('the page pairs with a cookie its script never sees, and the TV stays in the Casa', async () => {
   const { browser, ask, code, approve, collect } = await living(useFixture())

@@ -119,7 +119,10 @@ export function provenUntil(db: AuthDatabase, session: string) {
 
 /** The profile a login has open, as what plays it elsewhere keeps it (#4029). */
 export type HandedProfile = {
-  /** The hash of the login. */
+  /** On a browser that entered with the Casa's password (#4068), where nobody
+   * signed in: `account` is then empty. */
+  readonly casa?: true
+  /** The hash of the login, or of that browser's cookie. */
   readonly session: string
   readonly account: string
   readonly opened: OpenedProfile

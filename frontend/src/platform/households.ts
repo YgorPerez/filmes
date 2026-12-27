@@ -7,6 +7,7 @@ import {
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import {
+  backTo,
   browserOf,
   type GroupFace,
   browserSessions,
@@ -16,6 +17,7 @@ import {
   openingCookie,
   openPages,
   provenHere,
+  tvBack,
   type CasaPages,
 } from './shared-browsers'
 import { downloadExchange } from './paired-download'
@@ -143,6 +145,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import type {
   TvCommand,
+  TvConfirmCommand,
   HouseholdCollectionCommand,
   HouseholdDefaultsCommand,
   HouseholdCreateCommand,
@@ -157,7 +160,7 @@ import {
   destination,
   failureOf,
 } from './form-post'
-import { readCookie, serverEnv } from './server-env'
+import { playableHere, readCookie, serverEnv, tokenHash } from './server-env'
 import { ownSignInOf } from './profile-session'
 import {
   AUDIO_LANGUAGES,
@@ -326,6 +329,7 @@ import {
   type HouseholdShareAction,
 } from '#/content/household-share'
 import { waitSeconds } from '@filmes/finder/pin-wait'
+import { OWNER_REQUIRED } from '#/content/required'
 import { searchWithin } from './child-profile'
 import {
   appEngine,
@@ -381,12 +385,16 @@ import { playerFilm } from '#/content/player-details'
 import {
   authFromEnvironment,
   confirmation,
+  currentProfile,
   finderSigningKey,
   fromCasaBrowser,
   clientIpHash,
   clientNetworkHash,
   requestLimit,
+  remoteStands,
+  tvApprover,
   type Owner,
+  type TvApprover,
 } from './owners'
 import {
   firstPageOptions,
@@ -1046,7 +1054,7 @@ interface Households {
   covers(films: readonly string[]): Promise<Covers>
   /** Its Sessions and the Satisfação over them (#492). */
   history(household: string, owner: Owner): Promise<Outcome<HouseholdHistory>>
-  list(owner: Owner): Promise<Outcome<readonly HouseholdJson[]>>
+  list(owner: Pick<Owner, 'person'>): Promise<Outcome<readonly HouseholdJson[]>>
   read(household: string, owner: Reader): Promise<Outcome<HouseholdJson>>
   debrid(
     household: string,
@@ -1456,7 +1464,7 @@ const entryOf = (
  * cannot run here (the log says why). */
 async function householdsList(
   households: Households,
-  owner: Owner,
+  owner: Pick<Owner, 'person'>,
 ): Promise<HouseholdEntry[] | null> {
   const [list, people] = await Promise.all([
     households.list(owner),
@@ -1987,44 +1995,78 @@ function poll(exchange: Exchange, token: string, web: boolean) {
   return expired()
 }
 
+/** `browser`: what a TV remembers of the browser that confirms; `client`: its
+ * network. */
+type Confirming = TvApprover & { browser?: string | null; client?: string }
+
+/** The grant of what waits, by who confirms: a Conta puts it in a Casa of its
+ * own to stay, and a browser of a Casa in that one, while its password is the
+ * one the browser entered by (#4068). */
+const pairs = (
+  household: string,
+  { target, installation, webName }: Pending,
+  { access, account, person }: TvApprover,
+  engine: Engine,
+) => {
+  const web = webName !== undefined
+  return access
+    ? engine.run(pairSignedIn(access, target, installation, undefined, web))
+    : engine.run(pairTv(household, target, installation, web), {
+        owner: person,
+        ...(account !== undefined && { account }),
+      })
+}
+
+/** Where who confirmed goes on: the Casa, in the profile that is open. The
+ * Ajustes técnicos are closed to a browser nobody signed in to, and the Casa
+ * itself to a profile that is not in it. */
+async function afterPairing(
+  household: string,
+  { access, person, account, watching = person }: TvApprover,
+  engine: Engine,
+  done: 'celular' | 'tv',
+) {
+  if (access) return householdPath(household) + '?feito=' + done
+  if (watching !== person) {
+    const casa = await engine.run(readHousehold({ household }), {
+      owner: person,
+      ...(account !== undefined && { account }),
+    })
+    if (casa.exitCode !== 0) logEngineError(casa)
+    else if (!casa.output.members.includes(watching)) return HOUSEHOLDS_PATH
+  }
+  return householdTechnicalPath(household) + '&feito=' + done
+}
+
 async function confirm(
   exchange: Exchange,
   { code, household }: { code: string; household: string },
-  owner: Owner,
+  by: Confirming,
   engine: Engine,
-  browser?: string | null,
 ) {
   prune(exchange)
   const { pending, attempts, now } = exchange
   const entry = pending.get(code)
-  if (attempts.waiting(owner.person, now()))
-    return destination('/tv?erro=limite')
+  // Everyone in the Casa may be on one profile there: a browser waits alone.
+  const guesser = by.access ? 'casa ' + by.client : by.person
+  if (attempts.waiting(guesser, now())) return destination('/tv?erro=limite')
   if (!entry || entry.confirming || entry.grant) {
-    attempts.wrong(owner.person, now())
+    attempts.wrong(guesser, now())
     return destination('/tv?erro=codigo')
   }
   // Reserve synchronously before yielding to the Casa write.
   entry.confirming = true
   try {
-    const paired = await engine.run(
-      pairTv(
-        household,
-        entry.target,
-        entry.installation,
-        entry.webName !== undefined,
-      ),
-      { owner: owner.person },
-    )
+    const paired = await pairs(household, entry, by, engine)
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
     if (entry.webName)
       await introduce(engine, paired.output.deviceToken, entry.webName, {
-        browser,
-        person: owner.person,
+        browser: by.browser,
+        person: by.person,
       })
     entry.grant = paired.output
     return destination(
-      householdTechnicalPath(household) +
-        (entry.phone ? '&feito=celular' : '&feito=tv'),
+      await afterPairing(household, by, engine, entry.phone ? 'celular' : 'tv'),
     )
   } finally {
     entry.confirming = false
@@ -2080,14 +2122,12 @@ export function tvPairing(
       webName?: string,
     ) => start(exchange, origin, client, device, installation, webName),
     poll: (token: string, web = false) => poll(exchange, token, web),
-    /** `browser`: what a TV remembers of the browser that confirms. */
     confirm: (
       code: string,
       household: string,
-      owner: Owner,
+      by: Confirming,
       engine: Engine,
-      browser?: string | null,
-    ) => confirm(exchange, { code, household }, owner, engine, browser),
+    ) => confirm(exchange, { code, household }, by, engine),
   }
 }
 
@@ -2095,18 +2135,17 @@ const pairing = tvPairing(Date.now, finderSigningKey)
 
 export const approveOwnProfile = pairing.admin.approveSelf
 
+/** Desconectar and Limpar. */
 export async function tvAction(
   request: Pick<TvCommand, 'headers' | 'data'>,
   owner: Owner | null,
   origin: string | undefined,
   engine: Engine,
-  exchange: ReturnType<typeof tvPairing>,
-  browser?: string | null,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const { code, household, device, unused } = request.data
-  if (!household || !/^[a-z0-9-]+$/.test(household))
+  const { household, device, unused } = request.data
+  if (!household || !/^[a-z0-9-]+$/.test(household) || !(unused || device))
     return destination('/tv?erro=casa')
   if (unused) {
     const cleaned = await engine.run(
@@ -2120,30 +2159,85 @@ export async function tvAction(
         (cleaned.output.disconnected ? '&feito=limpos' : ''),
     )
   }
-  if (device) {
-    const result = await engine.run(revokeTv(household, device), {
-      owner: poster.person,
-    })
-    if (result.exitCode === 0) accessChanged(household)
-    return destination(
-      result.exitCode === 0
-        ? householdTechnicalPath(household) + '&feito=desconectada'
-        : '/tv?erro=casa',
-    )
-  }
+  const result = await engine.run(revokeTv(household, device!), {
+    owner: poster.person,
+  })
+  if (result.exitCode === 0) accessChanged(household)
+  return destination(
+    result.exitCode === 0
+      ? householdTechnicalPath(household) + '&feito=desconectada'
+      : '/tv?erro=casa',
+  )
+}
+
+/** Conectar TV, by whoever is in the Casa (#4068). A browser that entered with
+ * its password names no Casa: it is in one. */
+export async function tvConfirmAction(
+  request: Pick<TvConfirmCommand, 'headers' | 'data'>,
+  by: Confirming | null,
+  origin: string | undefined,
+  engine: Engine,
+  exchange: ReturnType<typeof tvPairing>,
+): Promise<Result> {
+  const poster = authorize(request, by, origin)
+  if (isResult(poster)) return poster
+  const own = poster.access?.household
+  const { code, household = own } = request.data
+  if (
+    !household ||
+    !/^[a-z0-9-]+$/.test(household) ||
+    (own !== undefined && household !== own)
+  )
+    return destination('/tv?erro=casa')
   return exchange.confirm(
     code?.trim().toUpperCase() ?? '',
     household,
     poster,
     engine,
-    browser,
   )
 }
 
 export async function serveTvAction(request: TvCommand) {
   const { owner, origin } = await identity(request.http)
-  const browser = authFromEnvironment().browserRemote(request.http)
-  return tvAction(request, owner, origin, appEngine(), pairing, browser)
+  return tvAction(request, owner, origin, appEngine())
+}
+
+export async function serveTvConfirmAction(request: TvConfirmCommand) {
+  const { http } = request
+  const by = await tvApprover(http)
+  const confirming = by && {
+    ...by,
+    browser: authFromEnvironment().browserRemote(http),
+    client: clientNetworkHash(http),
+  }
+  const { APP_ORIGIN: origin } = serverEnv()
+  // By who is in, and not as the profile that is open.
+  const engine = appSignedEngine()
+  return tvConfirmAction(request, confirming, origin, engine, pairing)
+}
+
+/** The Casas `/tv` offers whoever may confirm there: those of the Conta that
+ * signed in, or the one this browser is in. */
+export async function appTvHouseholds(
+  request: Request,
+): Promise<HouseholdEntry[] | null> {
+  const by = await tvApprover(request)
+  if (!by) throw new Error(OWNER_REQUIRED)
+  const { access, person, account } = by
+  if (!access) {
+    const signed = appSignedEngine()
+    const engine: Engine = {
+      ...signed,
+      run: (effect, options) => signed.run(effect, { account, ...options }),
+    }
+    return householdsList(householdsFromEngine(engine), { person })
+  }
+  const casa = await appEngine().run(
+    readHousehold({ household: access.household }),
+    { owner: person },
+  )
+  // Its names are for who confirms to know the Casa: nobody else's.
+  return casa.exitCode === 0 ? [entryOf(casa.output, [])] : failed(casa)
 }
 
 async function deviceGuide(engine: Engine) {
@@ -2344,7 +2438,8 @@ const validId = (value: unknown, pattern: RegExp): value is string =>
 function playbackTarget({ household, film }: Record<string, unknown>) {
   if (!validId(household, /^[a-z0-9-]+$/) || !validId(film, /^tt[0-9]{7,10}$/))
     return null
-  return { household, film }
+  // A Casa's browser plays nothing of another (#4068).
+  return playableHere([{ household }]).length ? { household, film } : null
 }
 
 function playbackRequest(body: Record<string, unknown>) {
@@ -2473,8 +2568,9 @@ export async function addonHousehold(
 ) {
   if (!dynamicSources()) return
   // Every Casa she reads gets sources: torrents, or a debrid where it has one.
+  // A Casa's browser plays in that one alone (#4068).
   const read = await Promise.all(
-    members.map(async ({ household }) => {
+    playableHere(members).map(async ({ household }) => {
       const debrid = await run(playsThroughDebrid(household), {
         owner: viewer,
       })
@@ -5322,15 +5418,19 @@ async function remotes(engine: Engine, token: string, body: unknown) {
   )
 }
 
-/** What the TV remembers, without the browsers that signed out of the site: a
+/** What the TV remembers, without the browsers that signed out of the site or
+ * left the Casa: a
  * phone's grant leaves the Casa with it, and a login is not there. */
 async function forgetSignedOut(engine: Engine, token: string) {
   const saved = await engine.run(tvRemotes(token))
   if (saved.exitCode !== 0) return saved
   const browsers = saved.output.remotes.filter(({ id }) => isBrowserRemote(id))
   if (browsers.length === 0) return saved
-  const auth = authFromEnvironment()
-  const gone = browsers.filter(({ id }) => !auth.hasBrowserRemote(id))
+  const { household } = saved.output
+  const stands = await Promise.all(
+    browsers.map(({ id }) => remoteStands(id, household)),
+  )
+  const gone = browsers.filter((_, index) => !stands[index])
   if (gone.length === 0) return saved
   const forgotten = await Promise.all(
     gone.map(({ id }) => engine.run(forgetRemote(token, id))),
@@ -5498,6 +5598,14 @@ export async function serveTv(request: Request, action: string) {
       owner.person !== body.person
     )
       return invalid()
+    // Someone else's profile controls the TVs of the Casa it was opened in,
+    // and not of another its Pessoa is in.
+    const session = await currentProfile(request)
+    if (
+      session.state !== 'active' ||
+      (session.borrowed && session.household !== body.household)
+    )
+      return response({}, 403)
     const casa = await appEngine().run(
       readHousehold({ household: body.household }),
       { owner: owner.person },
@@ -5545,6 +5653,7 @@ type SharedSession = {
   primary?: string
   discovery?: { attendees: string[]; session: string }
   expires: number
+  hash: string
   opening: string
   playing: Map<string, string>
   groups: Map<string, StoredGroup>
@@ -5737,30 +5846,46 @@ export async function serveHouseholdLogin(request: Request, action: string) {
         (saved.exitCode === 0 ? '&feito=acesso' : '&erro=acesso'),
     )
   }
-  return signInBrowser(request, identifier, password, secure, previous)
+  return signInBrowser(request, identifier, password, {
+    secure,
+    previous,
+    back: tvBack(form?.get('voltar')),
+  })
 }
 
 async function signInBrowser(
   request: Request,
   identifier: string,
   password: string,
-  secure: boolean,
-  previous: ReturnType<typeof readCookie>,
+  {
+    secure,
+    previous,
+    back,
+  }: {
+    secure: boolean
+    previous: ReturnType<typeof readCookie>
+    /** The TV's page she came from (#4068). */
+    back: string | undefined
+  },
 ) {
   const client = clientNetworkHash(request)
-  if (entryWaits(client)) return sharedRedirect('/perfis?erro=limite')
+  const refusedFor = (why: 'limite' | 'entrada') =>
+    sharedRedirect(
+      `/perfis?erro=${why}${back ? `&voltar=${encodeURIComponent(back)}` : ''}`,
+    )
+  if (entryWaits(client)) return refusedFor('limite')
   const result = await appEngine().run(signInHousehold(identifier, password))
   // Others of hers were answered while this one was checked. No await from
   // here on, so the counts below are the ones just read.
-  if (entryWaits(client)) return sharedRedirect('/perfis?erro=limite')
+  if (entryWaits(client)) return refusedFor('limite')
   if (result.exitCode !== 0) {
     if (result.output.error.code === 'invalid_usage')
       attempts.wrong(client, Date.now())
-    return sharedRedirect('/perfis?erro=entrada')
+    return refusedFor('entrada')
   }
   entries.count(client, Date.now())
   if (previous) sessions.delete(previous)
-  return sharedRedirect('/perfis', startSession(result.output), secure)
+  return sharedRedirect('/perfis', startSession(result.output, back), secure)
 }
 
 /** Entrar na Casa (#3205): its answer, and the Casa opened in this browser by
@@ -5810,7 +5935,7 @@ async function serveShare(
   return answered
 }
 
-function startSession(access: HouseholdAccess) {
+function startSession(access: HouseholdAccess, back?: string) {
   const now = Date.now()
   for (const [id, entry] of sessions)
     if (entry.expires <= now) sessions.delete(id)
@@ -5821,7 +5946,9 @@ function startSession(access: HouseholdAccess) {
     groups: new Map(),
     playing: new Map(),
     expires: now + sharedLifetime * 1000,
+    hash: tokenHash(token),
     opening: newOpening(),
+    ...backTo(back),
   })
   return token
 }

@@ -238,7 +238,7 @@ export function screens(root: HTMLElement, site: string) {
             text('h2', 'Conectar celular'),
             text(
               'p',
-              'Leia o QR com um celular da Casa, ou digite o código em Controlar TV, nos Ajustes técnicos da Casa.',
+              'Leia o QR com um celular da Casa, ou digite o código em Controlar TV, na página da Casa.',
             ),
             codeText(state.invite.code),
           ),

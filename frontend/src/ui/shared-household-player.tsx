@@ -33,6 +33,8 @@ import { Button } from './ds/button'
 import { cx } from './ds/cx'
 import { Stars } from './ds/stars'
 import { FilmPlayer } from './film-watch'
+import { SendToTv, SendsAs } from './send-to-tv'
+import { ShowOnTv } from './show-on-tv'
 import { MoreMenu } from './film-more'
 import { usePlayNow } from './use-play-now'
 import { CLEAR } from './film-tabs'
@@ -201,7 +203,7 @@ export function CasaPlayer(
     profile: chooser.playbackProfile,
   }
   return (
-    <>
+    <SendsAs household={household} person={chooser.person} shared={selected}>
       {item.kind === 'show' ? (
         <CasaShow
           key={chooser.person + item.id}
@@ -217,7 +219,7 @@ export function CasaPlayer(
       )}
       {item.kind !== 'show' && details}
       {personal}
-    </>
+    </SendsAs>
   )
 }
 
@@ -344,13 +346,20 @@ function CasaEpisodes({
 }) {
   const item = playback.details
   const episodes = seasons.flatMap((s) => s.episodes)
+  const player = (episode: CasaEpisode) => ({
+    ...playback,
+    episode: played(episode),
+    position: 0,
+  })
   const show = useShowControls(
     episodes,
-    (episode) => ({ ...playback, episode: played(episode), position: 0 }),
+    player,
     viewerProgress && {
       ...viewerProgress,
       interrupted: item.position ? item.episode?.episode : undefined,
     },
+    undefined,
+    (episode) => <SendToTv title={player(episode)} />,
   )
   useMainEpisode(
     playback,
@@ -359,7 +368,7 @@ function CasaEpisodes({
   )
   return (
     <>
-      {show.controls}
+      <ShowOnTv film={playback.film} show={show} />
       {details}
       {item.synopsis && <p className="line-clamp-5">{item.synopsis}</p>}
       <section

@@ -91,6 +91,29 @@ export function HouseholdDevices({
   )
 }
 
+/** What whoever is in the Casa does with its TVs (#4068), where the Ajustes
+ * técnicos are closed: connecting one and controlling one. */
+export const HouseholdTvs = ({
+  household,
+  self,
+}: {
+  household: string
+  self: string
+}) => (
+  <section aria-labelledby="tvs-titulo" className="flex flex-col gap-2">
+    <h2 id="tvs-titulo" className="text-title-m">
+      TV
+    </h2>
+    <HouseholdRemote household={household} self={self} />
+    <AppLink
+      href="/tv"
+      className={cx(buttonClass({ variant: 'quiet' }), '-ml-2 self-start')}
+    >
+      Conectar uma TV
+    </AppLink>
+  </section>
+)
+
 /** Limpar: the devices it would disconnect, then the button. */
 function Clean({
   household,

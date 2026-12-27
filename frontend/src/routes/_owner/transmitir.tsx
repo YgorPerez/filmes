@@ -1,8 +1,7 @@
 import { castTitle } from '@filmes/finder/cast-address'
-import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
+import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { readTitleBundle } from '#/content/film-page'
-import { loginBack } from '#/content/paths'
 import { CastPage } from '#/ui/cast-page'
 import { pendingShape } from '#/ui/page-pending'
 
@@ -14,17 +13,7 @@ export const Route = createFileRoute('/_owner/transmitir')({
   validateSearch: (search: Record<string, unknown>) => search,
   // Not the point, which leaves the address once the title is cast.
   loaderDeps: ({ search }) => ({ ...search, ponto: undefined }),
-  loader: async ({ context: { owner }, deps, location }) => {
-    // A Casa's browser has nobody signed in, whose login a cast could end with.
-    if (owner.casa)
-      throw redirect({
-        to: '/entrar',
-        search: {
-          recusa: undefined,
-          conta: undefined,
-          voltar: loginBack(location.pathname + location.searchStr),
-        },
-      })
+  loader: async ({ context: { owner }, deps }) => {
     const title = castTitle(deps)
     if (!owner.cast || !title) throw notFound()
     const { page } = await readTitleBundle({

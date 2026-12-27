@@ -2,7 +2,10 @@
 // of each episode, only while Finder is open on a TV that remembers this
 // browser. What it needs loads after the page (`sending.ts`).
 import type { FilmPage } from '@filmes/engine'
-import { acceptPlaybackTerms } from '@filmes/finder/web-player'
+import {
+  acceptPlaybackTerms,
+  type FilmPlayerProps,
+} from '@filmes/finder/web-player'
 import {
   use,
   useCallback,
@@ -81,11 +84,36 @@ export function SendsToTv({
   page: FilmPage
   children: ReactNode
 }) {
-  const household = householdOf(page)
-  const person = page.viewer?.person
+  const { person, playbackTerms } = page.viewer ?? {}
+  return (
+    <SendsAs
+      household={householdOf(page)}
+      person={person}
+      owes={!!playbackTerms}
+    >
+      {children}
+    </SendsAs>
+  )
+}
+
+/** The same around what the Casa's own page plays (#4068), as who chooses. */
+export function SendsAs({
+  household,
+  person,
+  owes = false,
+  shared,
+  children,
+}: {
+  household: string | undefined
+  person: string | undefined
+  /** She has the Termos de reprodução to accept. */
+  owes?: boolean
+  shared?: FilmPlayerProps['shared']
+  children: ReactNode
+}) {
   const { offered, shown, current } = useSending(household, person)
   const [accepted, setAccepted] = useState(false)
-  const accepts = accepted || !page.viewer?.playbackTerms
+  const accepts = accepted || !owes
   /** What waits for her to accept the Termos de reprodução. */
   const [waiting, setWaiting] = useState<() => void>()
   const [remote, setRemote] = useState<BrowserLink>()
@@ -118,7 +146,7 @@ export function SendsToTv({
           open={waiting !== undefined}
           people={[{ person }]}
           onAccept={(version, who) =>
-            acceptPlaybackTerms({ household }, version, who)
+            acceptPlaybackTerms({ household, shared }, version, who)
           }
           onAccepted={() => {
             setAccepted(true)
