@@ -56,48 +56,46 @@ const readScore = Effect.fnUntraced(function* (
       }
 })
 
+function rangeLabel(site: OutsideSite) {
+  return site.ranges
+    .flatMap(({ season, from, to }) => {
+      if (!season || !from || !to) return []
+      return ['T' + season + ' E' + from + (from === to ? '' : '–' + to)]
+    })
+    .join(', ')
+}
+
 export const animeScoresOf = Effect.fnUntraced(
   function* (page: FilmPage, media: readonly AniListMedia[]) {
-    const scores: AnimeScore[] = []
     const { mal, simkl } = (yield* Environment).animeClients
-    if (!media.length && !mal && !simkl) return scores
+    if (!media.length && !mal && !simkl) return []
     const entries = yield* outsideEntriesOf(page.id)
-    const read = Effect.gen(function* () {
-      for (const entry of entries) {
-        for (const site of entry.sites) {
-          const score = yield* readScore(site, media)
-          if (!score || scores.some((item) => item.url === score.url)) continue
-          const part =
-            page.kind === 'show'
-              ? site.ranges
-                  .flatMap(({ season, from, to }) =>
-                    season && from && to
-                      ? [
-                          'T' +
-                            season +
-                            ' E' +
-                            from +
-                            (to !== from ? '–' + to : ''),
-                        ]
-                      : [],
-                  )
-                  .join(', ')
-              : undefined
-          if (page.kind === 'show' && !part) continue
-          scores.push(part ? { ...score, part } : score)
-        }
-      }
-    })
-    yield* read.pipe(
-      Effect.timeoutOrElse({
-        duration: '3 seconds',
-        orElse: () => Effect.logWarning('Anime scores timed out'),
-      }),
+    const scores: AnimeScore[] = []
+    // An outage at one source should not cost the title another source's scores.
+    yield* Effect.forEach(
+      ['mal', 'anilist', 'simkl'] as const,
+      (provider) =>
+        Effect.gen(function* () {
+          for (const entry of entries) {
+            const site = entry.sites.find((item) => item.site === provider)
+            if (!site) continue
+            const part = page.kind === 'show' ? rangeLabel(site) : undefined
+            if (page.kind === 'show' && !part) continue
+            const score = yield* readScore(site, media)
+            if (score && !scores.some((item) => item.url === score.url))
+              scores.push(part ? { ...score, part } : score)
+          }
+        }).pipe(
+          Effect.timeoutOrElse({
+            duration: '3 seconds',
+            orElse: () => Effect.logWarning(provider, 'timed out'),
+          }),
+        ),
+      { concurrency: 3 },
     )
+    const order = ['MyAnimeList', 'AniList', 'Simkl']
     return scores.sort(
-      (a, b) =>
-        ['MyAnimeList', 'AniList', 'Simkl'].indexOf(a.source) -
-        ['MyAnimeList', 'AniList', 'Simkl'].indexOf(b.source),
+      (a, b) => order.indexOf(a.source) - order.indexOf(b.source),
     )
   },
   Effect.catch((error) =>

@@ -1034,3 +1034,54 @@ test('Sobre names a partial score beside the series IMDb score on every client',
     more: [],
   })
 })
+
+test('the first three title links give Simkl the empty place when a preferred service is missing', async () => {
+  const { engine } = await pairedDevice(useFixture())
+  const page = await engine.run(filmPage({ id: FICHA_COMPLETA }))
+  if (page.exitCode !== 0) throw new Error('no page')
+  const mal = {
+    source: 'MyAnimeList',
+    value: 8.77,
+    scale: 10,
+    url: 'https://myanimelist.net/anime/199',
+  } as const
+  const ani = {
+    source: 'AniList',
+    value: 86,
+    scale: 100,
+    url: 'https://anilist.co/anime/199',
+  } as const
+  const simkl = {
+    source: 'Simkl',
+    value: 8.8,
+    scale: 10,
+    url: 'https://simkl.com/anime/39079/spirited-away',
+  } as const
+  const read = async (
+    animeScores: readonly (typeof mal | typeof ani | typeof simkl)[],
+  ) =>
+    (
+      await titlePageOf(
+        engine,
+        {
+          ...page.output,
+          imdbRating: 8.6,
+          imdbRatingText: '8,6',
+          anime: true,
+          animeScores,
+        },
+        { friends: false, log: () => {} },
+      )
+    ).about.animeScores
+  const all = await read([mal, ani, simkl])
+  expect(all?.visible.map((score) => score.url)).toEqual([
+    page.output.imdbUrl,
+    mal.url,
+    ani.url,
+  ])
+  expect(all?.more).toEqual([{ label: 'Simkl · 8,8/10', url: simkl.url }])
+  expect((await read([ani, simkl]))?.visible.map((score) => score.url)).toEqual(
+    [page.output.imdbUrl, ani.url, simkl.url],
+  )
+  expect(await read([])).toBeUndefined()
+})
