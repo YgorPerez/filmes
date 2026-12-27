@@ -1082,11 +1082,17 @@ _Evitar_: etiqueta, destaque
 Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece na página do título e filtra a Galeria e o pedido. Não dá bônus nem Motivo (#4017) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
 
 **Lista curada** [curated list, `curated_lists`]:
-Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece na página do título ("na Criterion Collection") e filtra a Galeria. Não dá bônus nem Motivo (#3823) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
+Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece na página do título e filtra a Galeria. Não dá bônus nem Motivo (#3823) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
 _Evitar_: seleção, coleção (para o conjunto das listas)
 
+**Selo de prêmio** [seal, `SealView`]:
+O desenho nosso de um Prêmio ou indicação ou de uma Lista curada na página do título, com a palavra ("Venceu", "Indicação", "Lista") e o nome embaixo. Quem não tem desenho próprio usa a estrela, e nenhum copia a marca de um prêmio (#4526). Não é o Selo do cartão.
+
+**Medidor da crítica** [critics' meter, `MeterView`]:
+Uma Nota da crítica desenhada na página do título: o número, uma barra e a escala, "de 0 a 100%" no Rotten Tomatoes e "de 0 a 100" no Metacritic (#4526).
+
 **Nota da crítica** [critics' score, `critics`]:
-O Tomatometer do Rotten Tomatoes e o Metascore do Metacritic, lidos da resposta do OMDb só para os filmes que chegam às primeiras posições. Aparece como linha do filme no Cartaz ("93% no Rotten Tomatoes"), soma um bônus que só reordena essas posições e não conta como Fato.
+O Tomatometer do Rotten Tomatoes e o Metascore do Metacritic, lidos da resposta do OMDb só para os filmes que chegam às primeiras posições. Aparece como Medidor na página do título e como linha do filme no Cartaz ("93% no Rotten Tomatoes"), soma um bônus que só reordena essas posições e não conta como Fato.
 
 **Nota de conteúdo** [content note, `ContentNote`; o conjunto de um filme, `contentNotes`]:
 O que o Does the Dog Die diz de um filme num dos temas de `config/content_notes.toml` ("um cachorro morre", "abuso sexual", "sustos"): sim, não ou incerto, com os votos, pela mesma regra do Gatilho. O nome do tema vem citado como o site escreve. Só informa: não é Fato, não vira Evidência e não mexe na ordem; quem tira filme por um tema é o Gatilho, Restrição da Sessão (#638).

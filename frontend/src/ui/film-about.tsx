@@ -3,6 +3,7 @@ import { SECTION_IDS } from './film-sections'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { FilmCover } from './ds/film-cover'
+import { titlePrizes, titleScores } from '@filmes/finder/prizes'
 import { TITLE_PAGE, type TitleAbout } from '@filmes/finder/title-page'
 import { type WatchOffers as WatchProviders } from '@filmes/finder/watch-offers'
 import { useId, useState } from 'react'
@@ -11,6 +12,7 @@ import {
   offerGroups,
   type OfferGroup,
 } from '@filmes/finder/watch-offers'
+import { TitlePrizes } from './film-prizes'
 import { WatchFoot } from './watch-foot'
 import { ServiceLogo } from './explore-tabs'
 import type { FilmPage, RelatedFilm } from '@filmes/engine'
@@ -180,13 +182,7 @@ export function FilmSynopsis({ page }: { page: FilmPage }) {
 
 /** The prizes and the critics. */
 export const FilmPrizes = ({ page }: { page: FilmPage }) => (
-  <>
-    <Lines
-      heading={FILM_PAGE.distinctions}
-      lines={[...page.awards, ...page.curatedLists]}
-    />
-    <Lines heading={FILM_PAGE.critics} lines={page.critics} />
-  </>
+  <TitlePrizes prizes={titlePrizes(page)} scores={titleScores(page)} />
 )
 
 /** The films it goes with. */
@@ -272,30 +268,6 @@ function RelatedFilms({
           )
         })}
       </ol>
-    </section>
-  )
-}
-
-/** Awards and curated lists, or the critics' score; nothing when the film has none. */
-function Lines({
-  heading,
-  lines,
-}: {
-  heading: string
-  lines: readonly string[]
-}) {
-  const id = useId()
-  if (lines.length === 0) return null
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="text-title-m">
-        {heading}
-      </h2>
-      <ul className="flex flex-col gap-1 text-body-m">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
     </section>
   )
 }

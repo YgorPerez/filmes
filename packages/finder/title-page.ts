@@ -6,6 +6,7 @@
 // which the app fills from the page's `header`, and plays the title its own
 // way.
 
+import type { TitlePrize, TitleScore } from './prizes.ts'
 import { ALL_TAGS_PARAM } from './filter-fields.ts'
 import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
@@ -328,9 +329,12 @@ export type TitleAbout = {
   }[]
   /** The same work under its other IMDb id (#3377). */
   readonly otherRelease?: { readonly words: string; readonly card: TitleCard }
-  /** "venceu o Oscar de Melhor Filme", "na Criterion Collection". */
+  /** Its prizes and then its lists, and the critics' scores (#4526). */
+  readonly prizes?: readonly TitlePrize[]
+  readonly scores?: readonly TitleScore[]
+  /** The same two in sentences, for an app from before #4526: "indicado à
+   * Palma de Ouro", "93% no Rotten Tomatoes". */
   readonly distinctions?: readonly string[]
-  /** "93% no Rotten Tomatoes". */
   readonly critics?: readonly string[]
 }
 
@@ -597,8 +601,6 @@ export const TITLE_PAGE = {
   spoiler: 'Tem spoiler',
   cast: 'Elenco',
   ficha: 'Ficha técnica',
-  distinctions: 'Prêmios e listas',
-  critics: 'Crítica',
   imdb: 'Abrir no IMDb',
   /** From the entry shown to the other release, or back to the original (#3377). */
   otherRelease: (other: {

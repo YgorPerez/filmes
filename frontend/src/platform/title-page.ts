@@ -33,6 +33,7 @@ import type {
   TitleYou,
 } from '@filmes/finder/title-page'
 import type { WatchOffers } from '@filmes/finder/watch-offers'
+import { titlePrizes, titleScores } from '@filmes/finder/prizes'
 import { firstNames, TITLE_PAGE } from '@filmes/finder/title-page'
 import { brazilLine } from '@filmes/finder/release-dates'
 import { titlesElsewhere } from './other-titles'
@@ -470,8 +471,12 @@ async function aboutOf(
         Array.isArray(titles) && titles.length > 0 ? (true as const) : null,
       related,
       otherRelease: await otherReleaseOf(engine, page, person, allowed),
-      distinctions: [...page.awards, ...page.curatedLists],
-      critics: page.critics,
+      prizes: titlePrizes(page),
+      scores: titleScores(page),
+      distinctions: [...page.awards, ...page.curatedLists].map(
+        ({ text }) => text,
+      ),
+      critics: page.critics.map(({ text }) => text),
       fullCrew: hasCrew(details) ? (true as const) : null,
     }),
   }

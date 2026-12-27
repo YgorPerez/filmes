@@ -31,6 +31,7 @@ import { Icon, InlineIcon, type IconName } from '../../frontend/src/ui/ds/icons'
 import { Logo } from '../../frontend/src/ui/ds/logo'
 import { flagNames, flagSvg } from './language-flags'
 import { drawableSvg, REMOTE_ICONS } from './player-drawable'
+import { sealNames, sealSvg } from './prizes'
 import { theme } from './theme'
 
 export * from 'react-native'
@@ -354,6 +355,13 @@ const DRAWN: Record<string, string> = {
     flagNames.map((flag) => [
       `asset:/flag-${flag}.png`,
       'data:image/svg+xml,' + encodeURIComponent(flagSvg(flag)),
+    ]),
+  ),
+  // The prizes' seals (#4526).
+  ...Object.fromEntries(
+    sealNames.map((seal) => [
+      `asset:/seal-${seal}.png`,
+      'data:image/svg+xml,' + encodeURIComponent(sealSvg(seal)),
     ]),
   ),
   // The TV menu's (#3263).

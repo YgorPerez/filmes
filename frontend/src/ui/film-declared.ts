@@ -87,8 +87,6 @@ export const declaredOf = (viewer: FilmPageViewer) =>
 export const FILM_PAGE = {
   series: (name: string) => `Série: ${name}`,
   tmdbCollection: (name: string) => `Da coleção ${name}`,
-  distinctions: 'Prêmios e listas',
-  critics: 'Crítica',
   you: 'Você e este título',
   /** A show's span (#529): "2015–2022", "2015–" while it runs. */
   years: (from: number, to: number | null) => `${from}–${to ?? ''}`,
