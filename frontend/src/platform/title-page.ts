@@ -346,6 +346,28 @@ async function otherReleaseOf(
   return card && { words: TITLE_PAGE.otherRelease(other), card }
 }
 
+function themesOf(themes: FilmPage['animeThemes']) {
+  const several = new Set(themes?.map((theme) => theme.part)).size > 1
+  return themes?.map(
+    ({ part, type, title, artists, episodes, video, song }) => ({
+      label: [
+        several && part,
+        type === 'OP' ? 'Abertura' : 'Encerramento',
+        episodes && 'Ep. ' + episodes,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      name:
+        title === null
+          ? 'Música oculta para evitar spoilers'
+          : title || 'Música sem título',
+      artist: artists.join(', '),
+      video,
+      song,
+    }),
+  )
+}
+
 async function aboutOf(
   engine: Engine,
   page: FilmPage,
@@ -367,6 +389,7 @@ async function aboutOf(
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
       otherVideos: page.otherVideos,
+      animeThemes: themesOf(page.animeThemes),
       ...releases,
       otherTitles:
         Array.isArray(titles) && titles.length > 0 ? (true as const) : null,
