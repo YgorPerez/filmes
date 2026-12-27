@@ -94,6 +94,7 @@ import {
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 import { compareTuple } from '../compat/text.ts'
 import type { GitError } from '../data/git.ts'
+import { syncAttendeesServices } from '../imports/service-sync.ts'
 import { syncAttendeesTrakt } from '../imports/trakt.ts'
 import {
   prepareRegenerate,
@@ -1077,14 +1078,15 @@ const rankOnce = <A, E, R>(
       : yield* ranking
   })
 
-/** The warnings of reading the Presentes' Trakt before a new Session
- * (#269), signed by the Dono logado. */
+/** The warnings of reading the Presentes' Trakt, and their other connected
+ * services (#4197), before a new Session (#269), signed by the Dono logado. */
 const syncedTrakt = (attendees: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    return yield* syncAttendeesTrakt(
-      attendees,
-      yield* authorFor((yield* Owner) ?? undefined),
-    )
+    const author = yield* authorFor((yield* Owner) ?? undefined)
+    return [
+      ...(yield* syncAttendeesTrakt(attendees, author)),
+      ...(yield* syncAttendeesServices(attendees, author)),
+    ]
   })
 
 // Only the recommendation's own warnings go into the version (#550).

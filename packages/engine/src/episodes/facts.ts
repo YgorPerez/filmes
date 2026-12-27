@@ -4,6 +4,7 @@ import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
+import { SERVICE_NAMES } from '../sources/service-ids.ts'
 import {
   meanPartRating,
   partRatingSlugs,
@@ -312,6 +313,19 @@ export const reloadEpisodes = Effect.flatMap(Sqlite, (sqlite) =>
   sqlite.write(loadEpisodes),
 )
 
+const { trakt: _kept, ...LEAVING } = SERVICE_NAMES
+const FROM_SERVICE = new RegExp(`^(?:${Object.values(LEAVING).join('|')}) de `)
+
+/** The line, now also of `source`: one a connected service brought goes when she disconnects it (#4197), so whoever says the
+ * same Episódio after it, she or an import, becomes its Fonte. */
+export const alsoFrom = (
+  line: WatchedEpisode,
+  source: string,
+): WatchedEpisode =>
+  FROM_SERVICE.test(line.source) && !FROM_SERVICE.test(source)
+    ? { ...line, source }
+    : line
+
 // Preserve the original date and source on retries. An import without a viewing date uses its import day.
 export interface ImportedEpisode extends Omit<
   WatchedEpisode,
@@ -357,6 +371,7 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
   const held = episodeLines(db.releases(), lines)
   let added = 0
   let rated = 0
+  let shared = 0
   const imported = new Map<string, number | undefined>()
   for (const { at, ...e } of episodes) {
     const i = held.at(e.episode)
@@ -367,13 +382,17 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
       if (e.rating !== null) rated += 1
       continue
     }
-    const line = lines[i]!
+    const line = alsoFrom(lines[i]!, source)
+    if (line !== lines[i]) {
+      lines[i] = line
+      shared += 1
+    }
     const mayRate = line.rating === null || line.source === source
     if (e.rating === null || line.rating === e.rating || !mayRate) continue
     lines[i] = { ...line, rating: e.rating }
     rated += 1
   }
-  if (added > 0 || rated > 0) yield* saveHistory(db, slug, lines, imported)
+  if (added + rated + shared > 0) yield* saveHistory(db, slug, lines, imported)
   else yield* syncEpisodes(db, slug)
   return { added, rated }
 })

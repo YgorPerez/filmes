@@ -89,7 +89,7 @@ const homeWith = (
   sessions: { ...NONE, ...sessions },
 })
 
-export default {
+const meta = {
   title: 'Screens/Inicio',
   component: Home,
   ...onScreen('/'),
@@ -125,6 +125,8 @@ export default {
     unfinished: [HALF_SEEN],
   },
 } satisfies Meta<typeof Home>
+
+export default meta
 
 type Story = StoryObj<typeof Home>
 
@@ -434,5 +436,42 @@ export const Told: Story = {
     await expect(
       canvas.getByRole('link', { name: '1 Sessão para contar' }),
     ).toBeVisible()
+  },
+}
+
+export const Upcoming: Story = {
+  args: {
+    shelves: {
+      shelves: [
+        ...meta.args.shelves.shelves,
+        {
+          key: 'episodes',
+          title: 'Próximos episódios',
+          slug: 'proximos-episodios',
+          total: 1,
+          films: [
+            {
+              id: 'tt9408201',
+              title: 'Luzes do Porto',
+              kind: 'show',
+              airing: {
+                date: '2026-11-23',
+                season: 1,
+                number: 2,
+                airsAt: null,
+              },
+            },
+          ],
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const row = await within(canvasElement).findByRole('region', {
+      name: 'Próximos episódios',
+    })
+    const show = within(row).getByRole('link', { name: /T1:E2, 23 nov/ })
+    await expect(show).toHaveAttribute('href', '/serie/tt9408201')
+    await expect(show).toHaveTextContent('23 nov')
   },
 }

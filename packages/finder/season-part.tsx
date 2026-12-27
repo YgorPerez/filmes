@@ -19,6 +19,7 @@ import {
 } from './season-window'
 import { seasonReading, type SeasonReading } from './season-reading'
 import {
+  wholeOf,
   settledPart,
   type EpisodeRow,
   type KeptPart,
@@ -97,6 +98,14 @@ export function useKeptSeason(
       const hers = places.start ?? -1
       open(openAt(whole, hers >= start && hers < end ? hers : start))
       if (!television) goTo(true)
+    },
+    /** Open the list at the first episode of the chosen part, even in another season or range. */
+    choosePart: (chosen: Season, episode: string) => {
+      const at = chosen.episodes.findIndex((item) => item.episode === episode)
+      if (at < 0) return
+      keep({ season: chosen.number, window: openAt(wholeOf(chosen), at) })
+      reading.read(undefined)
+      goTo(true)
     },
     /** She chose another season, whose button keeps the TV's remote. */
     choseSeason: () => {

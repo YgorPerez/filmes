@@ -28,6 +28,7 @@ import { Route as PerfisRouteImport } from './routes/perfis'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
+import { Route as SimklRouteImport } from './routes/simkl'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as VoltarRouteImport } from './routes/voltar'
@@ -239,6 +240,11 @@ const ReivindicarRoute = ReivindicarRouteImport.update({
 const SaudeRoute = SaudeRouteImport.update({
   id: '/saude',
   path: '/saude',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SimklRoute = SimklRouteImport.update({
+  id: '/simkl',
+  path: '/simkl',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermosRoute = TermosRouteImport.update({
@@ -879,6 +885,7 @@ export interface FileRoutesByFullPath {
   '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/simkl': typeof SimklRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
   '/voltar': typeof VoltarRoute
@@ -1016,6 +1023,7 @@ export interface FileRoutesByTo {
   '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/simkl': typeof SimklRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
   '/voltar': typeof VoltarRoute
@@ -1156,6 +1164,7 @@ export interface FileRoutesById {
   '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/simkl': typeof SimklRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
   '/voltar': typeof VoltarRoute
@@ -1296,6 +1305,7 @@ export interface FileRouteTypes {
     | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/simkl'
     | '/termos'
     | '/trakt'
     | '/voltar'
@@ -1433,6 +1443,7 @@ export interface FileRouteTypes {
     | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/simkl'
     | '/termos'
     | '/trakt'
     | '/voltar'
@@ -1572,6 +1583,7 @@ export interface FileRouteTypes {
     | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/simkl'
     | '/termos'
     | '/trakt'
     | '/voltar'
@@ -1712,6 +1724,7 @@ export interface RootRouteChildren {
   PrivacidadeRoute: typeof PrivacidadeRoute
   ReivindicarRoute: typeof ReivindicarRoute
   SaudeRoute: typeof SaudeRoute
+  SimklRoute: typeof SimklRoute
   TermosRoute: typeof TermosRoute
   TraktRoute: typeof TraktRoute
   VoltarRoute: typeof VoltarRoute
@@ -1907,6 +1920,13 @@ declare module '@tanstack/react-router' {
       path: '/saude'
       fullPath: '/saude'
       preLoaderRoute: typeof SaudeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/simkl': {
+      id: '/simkl'
+      path: '/simkl'
+      fullPath: '/simkl'
+      preLoaderRoute: typeof SimklRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/termos': {
@@ -2904,6 +2924,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacidadeRoute: PrivacidadeRoute,
   ReivindicarRoute: ReivindicarRoute,
   SaudeRoute: SaudeRoute,
+  SimklRoute: SimklRoute,
   TermosRoute: TermosRoute,
   TraktRoute: TraktRoute,
   VoltarRoute: VoltarRoute,

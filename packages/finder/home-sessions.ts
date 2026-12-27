@@ -4,6 +4,18 @@
 
 import { relativeDay } from './relative-day.ts'
 
+export const homeTimeZone = () =>
+  Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'
+
+export const shelfRequest = (
+  person: string,
+  attendees?: readonly string[],
+) => ({
+  person,
+  ...(attendees && { attendees }),
+  timeZone: homeTimeZone(),
+})
+
 /** Who was there, with what she gave the film once told, 1 to 10. */
 export type HomeAttendee = {
   person: string

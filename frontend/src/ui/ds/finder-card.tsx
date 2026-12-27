@@ -1,5 +1,6 @@
 import { STAR_SCALE } from '@filmes/finder/stars'
 import {
+  airingText,
   cardInfo,
   newSeasonText,
   type SeenMark,
@@ -53,6 +54,8 @@ export function FinderCard({
   seal,
 }: FinderCardProps) {
   const facts = cardInfo(film)
+  const airing = film.airing && airingText(film.airing)
+  const code = airing?.code ?? film.episode?.code
   const { percent } = facts
   return (
     <div className="@container title-card flex min-w-0 flex-col gap-1.5">
@@ -77,9 +80,9 @@ export function FinderCard({
           </span>
         )}
         <span className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
-          {film.episode && (
+          {code && (
             <span className="rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
-              {film.episode.code}
+              {code}
             </span>
           )}
           {film.seen != null && <SeenSeal mark={film.seen} />}
@@ -93,7 +96,9 @@ export function FinderCard({
           menu={menu}
           heading={heading}
           facts={facts}
-          release={release}
+          release={
+            airing ? { date: airing.when, place: airing.source } : release
+          }
         />
       )}
     </div>

@@ -851,6 +851,8 @@ const PERSON_HEADS = new Set([
   'imports',
   'episodes',
   'show-states',
+  'connected-services',
+  'unmatched',
   'part-ratings',
 ])
 /** A Casa's own document, its Coleção and the offers it last saw, which a new

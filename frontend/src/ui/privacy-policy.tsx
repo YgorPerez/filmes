@@ -58,7 +58,10 @@ function DataWeKeep() {
         declara gostar ou não, as Listas e as Sessões de que você participa.
         Quando você importa de outro serviço (Letterboxd, Trakt, IMDb, Netflix,
         TV Time, Simkl ou uma planilha), guardamos o arquivo enviado como ele
-        chegou, para refazer a importação, e o que ele trouxe.
+        chegou, para refazer a importação, e o que ele trouxe. Se você conectar
+        a sua conta do Simkl, guardamos a lista que ele nos dá: o que você viu e
+        quando, as notas, os estados e a lista para ver, com o nome e os números
+        de cada título. Título adulto não entra, nem o nome.
       </p>
       <p>
         <strong>O que você publica.</strong> O Perfil, as Resenhas, os
@@ -132,10 +135,10 @@ function InTheHousehold() {
       <p>
         Algumas coisas pedem sempre a sua própria conta Google: baixar, exportar
         ou restaurar os seus dados, excluir a conta, mudar o seu PIN, conectar o
-        Trakt, um aparelho ou outro aplicativo, entregar a alguém um perfil de
-        que você cuida e, em seu nome, criar uma Casa, pôr alguém nela e ver ou
-        trocar a senha e o link dela. O perfil de uma criança não muda a própria
-        idade. O seu e-mail não aparece para quem abriu o seu perfil.
+        Trakt, o Simkl, um aparelho ou outro aplicativo, entregar a alguém um
+        perfil de que você cuida e, em seu nome, criar uma Casa, pôr alguém nela
+        e ver ou trocar a senha e o link dela. O perfil de uma criança não muda
+        a própria idade. O seu e-mail não aparece para quem abriu o seu perfil.
       </p>
       <p>
         Um Dono da Casa pode pôr nela alguém que já tem conta. Se for você, e se
@@ -318,9 +321,9 @@ function Purposes() {
         <li>
           <strong>Com o seu consentimento</strong> (art. 7º, I): o Perfil
           público, que você escolhe ao criar a conta e pode fechar quando
-          quiser; a conexão com o Trakt; a importação do diário de outra Pessoa;
-          o ano de nascimento de uma criança; e o texto e a imagem que você
-          juntar no &quot;Relatar problema&quot;.
+          quiser; a conexão com o Trakt e com o Simkl; a importação do diário de
+          outra Pessoa; o ano de nascimento de uma criança; e o texto e a imagem
+          que você juntar no &quot;Relatar problema&quot;.
         </li>
         <li>
           <strong>Por interesse legítimo</strong> (art. 7º, IX): os registros de
@@ -416,6 +419,15 @@ function Sharing() {
           as notas que você der no Cartaz.
         </li>
         <li>
+          <strong>Simkl</strong> (fora do Brasil): se você conectar a sua conta,
+          lemos a sua lista de filmes, séries e animes. Por enquanto, o Finder
+          só lê. Quando o envio estiver disponível, com a autorização dada ao
+          conectar, o Finder vai enviar primeiro o histórico que já está aqui,
+          inclusive o que veio de outros serviços. Depois, vai enviar as
+          mudanças nos filmes e episódios vistos, nas notas, nos estados e na
+          lista para ver.
+        </li>
+        <li>
           <strong>O serviço de push do seu navegador</strong> (do Google, da
           Apple, da Mozilla ou da Microsoft, nos Estados Unidos): entrega os
           avisos, se você permitir. O aviso vai cifrado.
@@ -462,6 +474,11 @@ function Retention() {
         <li>
           <strong>A conta e o seu gosto:</strong> enquanto a conta existir.
           &quot;Excluir minha conta&quot; os apaga na hora.
+        </li>
+        <li>
+          <strong>A conexão com o Simkl:</strong> enquanto você a mantiver. Ao
+          desconectar, apagamos na hora a autorização, a lista dele e o que veio
+          só de lá.
         </li>
         <li>
           <strong>As cópias de segurança:</strong> uma cópia por noite, e a mais
@@ -581,9 +598,9 @@ function Security() {
     <>
       <p>
         Todo acesso é por HTTPS. As credenciais de outros serviços e as do Trakt
-        ficam cifradas, e dos links e tokens de acesso guardamos só um resumo.
-        Se acontecer um incidente de segurança que possa causar risco ou dano
-        relevante a você, avisamos você e a ANPD (LGPD, art. 48).
+        e do Simkl ficam cifradas, e dos links e tokens de acesso guardamos só
+        um resumo. Se acontecer um incidente de segurança que possa causar risco
+        ou dano relevante a você, avisamos você e a ANPD (LGPD, art. 48).
       </p>
     </>
   )
@@ -643,6 +660,11 @@ function Changes() {
       <p>
         <strong>Versão 11:</strong> no celular, uma resenha do Trakt em outra
         língua passou a abrir no Google Tradutor, quando você pede.
+      </p>
+      <p>
+        <strong>Versão 12:</strong> você pode conectar a sua conta do Simkl. O
+        Finder lê a lista de lá e a guarda enquanto a conexão durar. A
+        autorização inclui o envio futuro do histórico e das mudanças.
       </p>
     </>
   )

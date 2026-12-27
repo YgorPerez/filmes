@@ -168,6 +168,8 @@ export const MY_DATA_RESTORE = {
       `${count('Lista sua', 'Listas suas')(lists)}: a restauração traz só o gosto. ${lists === 1 ? 'Ela continua' : 'Elas continuam'} no ZIP.`,
     households: (n: number) =>
       `${count('arquivo das suas Casas', 'arquivos das suas Casas')(n)}: a Casa é de todos os membros, e quem está nela continua com ela.`,
+    services: (n: number) =>
+      `${count('arquivo de serviços conectados', 'arquivos de serviços conectados')(n)}. Conecte os serviços de novo para trazer as listas e os títulos que o Finder ainda não achou.`,
     devices: (n: number) =>
       `${count('aparelho ou link', 'aparelhos e links')(n)} (Avisos; o add-on do Stremio saiu): ${n === 1 ? 'vale' : 'valem'} para um navegador só; ligue de novo neste.`,
     social: (n: number) =>

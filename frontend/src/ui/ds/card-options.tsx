@@ -59,6 +59,11 @@ export function CardOptions({
         <a data-reload className={CARD_ACTION} href={href}>
           {actions.details}
         </a>
+        {film.airing?.simkl && (
+          <a className={CARD_ACTION} href={film.airing.simkl}>
+            Simkl
+          </a>
+        )}
         {own?.(close)}
       </div>
     </div>

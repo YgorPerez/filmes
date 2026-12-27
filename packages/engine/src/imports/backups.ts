@@ -32,6 +32,7 @@ import { Effect } from 'effect'
 import { SaxesParser } from 'saxes'
 import { Fetch, networkReason } from '../sources/Source.ts'
 import { posixName, requireImportTables, isTraktFile } from './trakt.ts'
+import { hasServiceList, layServiceFacts } from './service-list.ts'
 import {
   attempt,
   hasWikidata,
@@ -1153,7 +1154,7 @@ const loadPerson = (
   person: Person,
   backups: PersonBackups,
   reportRows?: readonly SimklRow[],
-): Effect.Effect<SimklReport, SqliteError> =>
+): Effect.Effect<SimklReport, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
       yield* db.run(
@@ -1165,6 +1166,8 @@ const loadPerson = (
     for (const [row, [id]] of films.found) {
       yield* insertFact(db, person.slug, source, id, row)
     }
+    // What her connected Simkl says now (#4197).
+    yield* layServiceFacts(db, person, SIMKL_KIND)
     const reported = reportRows
       ? yield* resolveSimklRows(db, {
           rows: reportRows,
@@ -1184,7 +1187,8 @@ export const loadSimkl = (
   Effect.gen(function* () {
     for (const person of yield* readPeople) {
       const backups = yield* personSimklBackups(person)
-      if (backups.rows.length > 0) yield* loadPerson(db, person, backups)
+      if (backups.rows.length > 0 || (yield* hasServiceList(person.slug)))
+        yield* loadPerson(db, person, backups)
     }
   })
 
@@ -1226,7 +1230,9 @@ export const simklFactCounts = (
     const count = (table: (typeof FACT_TABLES)[number]) =>
       Effect.map(
         db.get(
-          `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'simkl:%'`,
+          // Films only: her connected Simkl brings shows too (#4197).
+          `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'simkl:%'
+           AND filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')`,
           slug,
         ),
         (row) => Number(row?.n ?? 0),

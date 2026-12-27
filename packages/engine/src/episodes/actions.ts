@@ -5,6 +5,7 @@ import { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import type { Transport } from '../sources/Source.ts'
 import {
+  alsoFrom,
   type WatchedEpisode,
   episodeLines,
   readHistory,
@@ -45,6 +46,7 @@ import {
 } from '../catalog/title.ts'
 import { currentEpisodes } from './move.ts'
 import { sendEpisodesToTrakt } from './trakt.ts'
+import { titleKindOf, titleKindSql } from '../catalog/title-kind.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 
 // Progress follows the furthest numbered episode, excluding specials and unaired pilots.
@@ -142,6 +144,12 @@ export const episodeCatalog = Effect.fnUntraced(function* (
 
 export const orderedEpisodes = (db: Connection, show: string) =>
   Effect.map(episodeCatalog(db, [show]), (read) => read(show))
+
+/** `ordered` with the number of each one in the whole show (#4189). One the IMDb lists twice under a number counts once. */
+export function withAbsolute<T extends EpisodeJson>(ordered: readonly T[]) {
+  const absolute = absoluteEpisodeNumber()
+  return ordered.map((episode) => ({ ...episode, absolute: absolute(episode) }))
+}
 
 /** The release (#3377) her Progresso of a show is in: the one of her latest episode, and of those of the same day the one
  * she has more of. */
@@ -316,11 +324,17 @@ export const episodeHistory = (person: string) =>
     )
   })
 
+export interface NumberedEpisode extends EpisodeJson {
+  /** Only on an anime: its number in the whole show, without the specials
+   * (#4189). */
+  readonly absolute?: number
+}
+
 export interface ShowEpisodesResult extends SecondTitle {
   readonly show: string
   readonly title: string
   /** In watching order: seasons from 1, numbered (#520's marking sheet). */
-  readonly episodes: readonly EpisodeJson[]
+  readonly episodes: readonly NumberedEpisode[]
 }
 
 const covered = <T extends EpisodeJson>(item: T): T => ({
@@ -391,7 +405,14 @@ export const showEpisodes = (input: {
     sqlite.read((db) =>
       Effect.gen(function* () {
         const named = yield* showTitle(db, input.show)
-        const episodes = yield* orderedEpisodes(db, input.show)
+        const ordered = yield* orderedEpisodes(db, input.show)
+        const row = yield* db.get(
+          `SELECT ${titleKindSql('filmes')} FROM filmes WHERE id = ?`,
+          input.show,
+        )
+        const episodes: readonly NumberedEpisode[] = titleKindOf(row).anime
+          ? withAbsolute(ordered)
+          : ordered
         const visible = yield* episodeVisibility(db, [input.show], input.viewer)
         return { show: input.show, ...named, episodes: episodes.map(visible) }
       }),
@@ -589,7 +610,8 @@ function addMarks(
       history.push(line)
     } else {
       already.push(e)
-      const before = lines[at]!
+      const before = alsoFrom(lines[at]!, entry.source)
+      lines[at] = before
       if (!changesRating(before, rating)) continue
       line = { ...before, rating }
       lines[at] = line

@@ -1065,6 +1065,17 @@ Uma coisa que mudou na lista de uma Pessoa, de um Serviço conectado para o Find
 **Registro da sincronização** [sync record, `SyncRecord`; a linha, `service_syncs`]:
 O que a última sincronização de um Serviço conectado deixou de cada Pessoa: de onde a próxima leitura começa, quando deu certo e o código da falha desde então. Acaba com a conexão.
 
+**Leitura de um Serviço conectado** [service sync, `syncService`]:
+O que o Finder traz da conta de uma Pessoa num Serviço conectado além do Trakt: o que ela viu, as notas, os estados e a lista para ver, só o que mudou desde a última vez. Roda quando ela conecta, abre o Finder ou uma Sessão (no máximo a cada 15 minutos) e no "Ler agora". Uma Nota que ela deu no Finder não muda por uma leitura.
+
+**Lista de um serviço** [service list, `ServiceEntry`, `PlacedEntry`; o arquivo, `connected-services/<slug>/<serviço>.json`]:
+Os títulos que um Serviço conectado, ou um arquivo dele, trouxe de uma Pessoa e que têm lugar no Catálogo, com o que o serviço diz de cada um. Os Fatos dela saem daí a cada reconstrução. Desconectar a apaga, com os Fatos e os episódios que vieram só de lá.
+_Evitar_: Lista sozinha (é a que ela monta), espelho
+
+**Sem lugar** [unmatched, `Unmatched`; o arquivo, `unmatched/<slug>.json`]:
+Um título de um serviço, ou alguns episódios dele, que o Finder não achou com certeza no Catálogo. Fica guardado com o motivo, aparece para ela e passa por outra tentativa a cada leitura. Um título adulto não fica aí, nem o nome; um que ninguém sabe dizer se é fica só com o número de lá.
+_Evitar_: Fila de resolução (é dos filmes de um Import e espera o Dono), pendência
+
 **Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`, e o dos outros Serviços conectados, `service_grants`]:
 A autorização que uma Pessoa dá ao Finder para ler e gravar na conta dela do Trakt: ela entra em `/trakt` com o e-mail do arquivo dela, marca o consentimento e conecta pelo Trakt. O registro só existe com o consentimento e fica no banco de login da VPS (`auth.sqlite`), com os tokens cifrados, fora do repo de dados. Desconectar apaga o registro e revoga o token no Trakt; um token que o Trakt recusa também apaga o registro, e ela precisa conectar de novo. O motor recebe do app só o acesso de cada Pessoa [Trakt access, `TraktAccess`]: o token, nada sem conexão, ou "recusado" [`TRAKT_REVOKED`].
 _Evitar_: login do Trakt, integração

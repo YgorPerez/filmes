@@ -27,7 +27,7 @@ import {
   personFile,
   readPersonBySlug,
 } from '../people/people.ts'
-import { type Person, addItem, items } from '../people/Person.ts'
+import { type Person, addItem, finderSource, items } from '../people/Person.ts'
 import {
   engineError,
   type EngineError,
@@ -58,6 +58,7 @@ import {
 } from './trakt.ts'
 import { basename } from 'node:path'
 import {
+  alsoFrom,
   syncEpisodes,
   episodesFile,
   parseHistory,
@@ -249,7 +250,7 @@ export const removeImport = (
 //
 // Merge, never replace: an item she already has stays as it is. A Veto is the same by its target, an elo weight by
 // its elo, a Lista do Finder entry by its film (it comes in as hers), an import by its kind and hash, a Programa by
-// its name (folded), an episode by its tconst (the line comes as it was), a Favorito by its film while she has room
+// its name (folded), an episode by its tconst (a connected service’s line becomes hers), a Favorito by its film while she has room
 // for one (`FAVORITES_MAX`); the other items by their fato_id as her file would give it. Everything is one change
 // (`dryRun` writes nothing and gives the same counts).
 
@@ -312,6 +313,8 @@ export interface RestoreReport {
      * restored. An older package's Stremio add-on (retired in #1818)
      * counts here too. */
     readonly devices: number
+    /** Connected lists and unmatched titles need a new connection. */
+    readonly services: number
   }
 }
 
@@ -385,6 +388,7 @@ const readPackage = (bytes: Uint8Array): Effect.Effect<Package, EngineError> =>
   })
 
 const HOUSEHOLDS = new Set(['households', 'household-collections'])
+const SERVICES = new Set(['connected-services', 'unmatched'])
 const DEVICES = new Set(['push', 'stremio'])
 /** The kinds that are not the social ones of map #459. */
 const NOT_SOCIAL = new Set([
@@ -395,6 +399,7 @@ const NOT_SOCIAL = new Set([
   'episodes',
   'favorites',
   'show-states',
+  ...SERVICES,
   'part-ratings',
   'diary',
   'lists',
@@ -415,6 +420,7 @@ const ignoredOf = (pack: Package) => {
     lists: count((f) => f.kind === 'lists'),
     social: count((f) => !NOT_SOCIAL.has(f.kind)),
     households: count((f) => HOUSEHOLDS.has(f.kind)),
+    services: count((f) => SERVICES.has(f.kind)),
     devices: count((f) => DEVICES.has(f.kind)),
   }
 }
@@ -639,7 +645,7 @@ const mergedEpisodes = (merge: Merge, pack: Package) =>
     for (const line of incoming) {
       if (!tally(merge, 'episodes', !hers.has(line.episode))) continue
       hers.add(line.episode)
-      lines.push(line)
+      lines.push(alsoFrom(line, finderSource))
     }
     return merge.added.episodes > 0 ? lines : null
   })
@@ -666,7 +672,10 @@ const mergedShowStates = (
       )
       if (over) continue
       const has = marks.some((m) => same(m.show, mark.show))
-      if (tally(merge, 'showStates', !has)) marks.push(mark)
+      if (tally(merge, 'showStates', !has)) {
+        const { show, state, date, at } = mark
+        marks.push({ show, state, date, at })
+      }
     }
     return merge.added.showStates > 0 ? marks : null
   })

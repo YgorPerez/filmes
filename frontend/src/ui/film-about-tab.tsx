@@ -145,7 +145,12 @@ export function FilmAboutTab({
           {view?.about.animeThemes && (
             <AnimeThemes themes={view.about.animeThemes} />
           )}
-          <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
+          <FilmLinks
+            film={page.id}
+            kind={page.kind}
+            trailer={page.trailer}
+            services={page.viewer?.services}
+          />
           <OtherRelease page={page} />
         </div>
       </div>

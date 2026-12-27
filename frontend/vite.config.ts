@@ -211,7 +211,7 @@ export default defineConfig({
                 },
                 {
                   name: 'transfer-pages',
-                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?|\/routes\/trakt\.tsx\?/,
+                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?|\/ui\/service-page\.tsx?$|\/routes\/(?:trakt|simkl)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
