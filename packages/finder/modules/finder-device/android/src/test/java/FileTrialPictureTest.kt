@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Looper
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
@@ -134,6 +135,28 @@ class FileTrialPictureTest {
         assertNull("At the old place", said)
         film = FilmPlace(15_960, moving = true)
         assertEquals(16_001L, answer().getOrThrow().at)
+    }
+
+    /** Hide a Matroska element without changing file offsets or encoded frames. */
+    private fun withoutElement(id: String): DataSource.Factory {
+        val bytes = File(file("keyframes.mkv")).readBytes()
+        val offset = bytes.toString(Charsets.ISO_8859_1).indexOf(id)
+        require(offset >= 0)
+        bytes[offset + id.lastIndex]++
+        return DataSource.Factory { ByteArrayDataSource(bytes) }
+    }
+
+    @Test fun aFileWithoutDurationCannotReplaceTheFilmAtItsCurrentPosition() {
+        film = FilmPlace(5_000, moving = true)
+        trial("memory:///no-duration.mkv", withoutElement("\u0044\u0089"))
+        assertTrue(answer().exceptionOrNull() is FileTrial.CannotResume)
+    }
+
+    @Test fun aFileWithoutASeekIndexCannotReplaceAPausedFilm() {
+        film = FilmPlace(5_000, moving = false)
+        // Hide the first Cues ID, the one in the SeekHead.
+        trial("memory:///no-index.mkv", withoutElement("\u001c\u0053\u00bb\u006b"))
+        assertTrue(answer().exceptionOrNull() is FileTrial.CannotResume)
     }
 
     @Test fun aPausedFilmIsJoinedWhereItStands() {

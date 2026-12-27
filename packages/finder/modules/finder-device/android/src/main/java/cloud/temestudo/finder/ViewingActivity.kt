@@ -1684,6 +1684,7 @@ open class ViewingActivity : Activity() {
             if (!missing && readsDirectly(error)) source.plain()?.let { return@FileTrial tryBeside(id, it) }
             lastMedia = when {
                 missing -> "media_wrong_language" to null
+                error is FileTrial.CannotResume -> "media_cannot_resume" to null
                 error is PlaybackException -> mediaCode(error) to mediaStatus(error)
                 else -> "media_stalled" to null
             }
