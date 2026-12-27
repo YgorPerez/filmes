@@ -198,3 +198,6 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - A porcentagem fica até 1 segundo depois da última mudança, também com as teclas e onde só há o botão Mudo.
   - Os botões do meio continuam escondidos durante o arrasto: no player pequeno, o tempo ainda passa por cima do play.
   - A regra é a de `packages/finder/seek-drag.ts`, com os exemplos em `precise`, no `seek-drag-golden.json`. `drags` e `texts` ficam ali para o player do app até o #3943.
+- **Um aparelho que só aguenta Full HD começa em Full HD, no app.** "Qualidade máxima neste aparelho" começava em 4K em todo aparelho, e um Fire TV Stick de 1080p tocou um arquivo 4K a 1 quadro por segundo. Decisão do Dono de 2026-12-27 (#4094). Do agente:
+  - O começo é Full HD quando nenhum decodificador de hardware diz que lê HEVC em 4K, e 4K nos outros. O que alguém escolheu em Ajustes continua valendo, também acima disso.
+  - Um arquivo que mostra menos de 5 quadros por segundo durante 10 segundos de som é largado, com o motivo no Relatório de falha, e o próximo entra no mesmo ponto. Um Download não tem próximo e continua tocando.
