@@ -629,9 +629,17 @@ A Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como fo
 
 Desenhados à mão no mesmo traço (1,75px, pontas redondas), 24px por padrão; a aba atual preenche o ícone. Nenhum pacote de ícones.
 
-### Bandeiras: `language-flag.tsx`
+### Bandeiras dos idiomas: `language-flag.tsx`
 
 O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao lado (PT, PT-PT, EN, ES, LAT); sem bandeira própria, só o código. As bandeiras são desenhos nossos, em `packages/finder/language-flags.json`, nunca emoji, que o Windows mostra como duas letras. As cores são as da bandeira e não contam na regra das duas luzes. Um idioma que é só palpite fica apagado, com "?" (#3645).
+
+### Bandeiras dos países: `country-flag.tsx`
+
+Um país é a bandeira dele, 3 por 2, num canto de `xs` com um fio de `line`, que segura as bandeiras brancas no tema claro. São outro conjunto, o `country-flag-icons` (MIT), copiado sem mudança em `frontend/public/flags/`. As cinco desenhadas por nós continuam só para os idiomas, e uma tela não troca uma pela outra: o idioma sempre leva o código ao lado, e o país, o nome.
+
+- A bandeira é enfeite, e o leitor de tela a pula. Quem a mostra escreve o nome do país ao lado ou embaixo.
+- Um país que acabou, uma área como "Mundial" e uma bandeira que não carregou mostram o código no mesmo quadro, em fg-2 sobre sunken.
+- Três tamanhos: `row` (30 por 20) numa linha de texto, `tile` (60 por 40) numa grade e `card`, da largura de quem a segura.
 
 ## Browser surfaces
 

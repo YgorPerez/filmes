@@ -5,6 +5,9 @@
 export type OtherTitle = {
   readonly title: string
   readonly countries: readonly string[]
+  /** The code of each of `countries`, in the same order: what `CountryFlag`
+   * takes. */
+  readonly codes: readonly string[]
   /** What `lang` takes, when IMDb says it. */
   readonly language: string | null
 }

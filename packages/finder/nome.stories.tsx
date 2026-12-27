@@ -59,19 +59,21 @@ const does =
 function Nome({
   television = false,
   page = HELENA,
-  films = FULL_SHELF,
+  films: held = FULL_SHELF,
   filters: opened = {},
   read,
   ...others
 }: {
   television?: boolean
   page?: NameHeader | null
-  films?: typeof FULL_SHELF
+  /** The titles, or the ones each filter leaves. */
+  films?: typeof FULL_SHELF | ((filters: NameSearch) => typeof FULL_SHELF)
   filters?: NameSearch
   read?: Partial<NameViewProps['read']>
 } & Partial<Pick<NameViewProps, 'name' | 'picked' | 'biography'>>) {
   const { width } = useViewport()
   const [filters, setFilters] = useState(opened)
+  const films = typeof held === 'function' ? held(filters) : held
   const posters = posterGrid(width, television, 'medium')
   const first: NameAnswer = {
     page,
@@ -191,11 +193,21 @@ export const PhoneFiltered = {
 /** Filters that leave nothing keep the chips to take out. */
 export const PhoneNothingLeft = {
   ...phone,
-  render: () => <Nome filters={{ papel: 'elenco' }} films={[]} />,
+  render: () => (
+    <Nome
+      filters={{ tipo: 'serie', papel: 'elenco' }}
+      films={({ papel }) => (papel ? [] : FULL_SHELF.slice(3, 4))}
+    />
+  ),
   play: async ({ canvas, userEvent }: Play) => {
-    canvas.getByText('Nenhum título com esses filtros')
+    const nothing = 'Nenhum título com esses filtros'
+    canvas.getByText(nothing)
     await userEvent.click(canvas.getByLabelText('Elenco, ligado'))
-    asked('apply', {})
+    asked('apply', { tipo: 'serie' })
+    await canvas.findByText('1 título')
+    if (canvas.queryByText(nothing)) throw new Error('It says nothing is left')
+    await userEvent.click(canvas.getByLabelText('Elenco'))
+    await canvas.findByText(nothing)
   },
 }
 

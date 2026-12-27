@@ -179,7 +179,7 @@ export async function appOtherVideos(id: string) {
   return videos === 'unknown' ? null : videos
 }
 
-/** When film `id` opens out of Brazil (#3812), for its page on the site: also
+/** When film `id` opens in every country (#3812), for its page on the site: also
  * the Catálogo's part alone. Null when it cannot be read. */
 export async function appForeignReleases(id: string) {
   const releases = await foreignReleases(appEngine(), id, logEngineError)

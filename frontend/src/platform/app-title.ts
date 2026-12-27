@@ -268,21 +268,26 @@ async function appOtherVideos(
   return pageReply(found, refused, (videos) => ({ videos }))
 }
 
-/** `titulo` with `part: 'releases'` (#3812): when the film opens out of
- * Brazil, which the app asks for when she opens the section. */
-async function appForeignReleases(
+/** `titulo` with `part: 'dates'` (#4516): when the film opens in every
+ * country, which the app asks for when she opens the section. With `abroad`,
+ * `part: 'releases'` (#3812): an app from before then lists all it gets as
+ * other countries, so Brazil's stay out. */
+async function appReleases(
   engine: Engine,
   token: string,
   { person, film }: Asked,
   log: Log,
   refused: (outcome: Outcome<never>) => Response,
+  abroad = false,
 ) {
   const found = await granted(engine, token, person, async (allowed) =>
     (await allowed([film])).includes(film)
       ? foreignReleases(engine, film, log)
       : 'unknown',
   )
-  return pageReply(found, refused, (releases) => ({ releases }))
+  return pageReply(found, refused, (releases) => ({
+    releases: abroad ? releases.filter(({ code }) => code !== 'BR') : releases,
+  }))
 }
 
 /** `titulo` with `part: 'titles'` (#3815): its names in other countries,
@@ -326,8 +331,11 @@ export function titleRead(part: unknown) {
       return appFilmography
     case 'crew':
       return appTitleCrew
+    case 'dates':
+      return appReleases
     case 'releases':
-      return appForeignReleases
+      return (...asked: Parameters<typeof appSimilarTitles>) =>
+        appReleases(...asked, true)
     case 'titles':
       return appOtherTitles
     case 'videos':
