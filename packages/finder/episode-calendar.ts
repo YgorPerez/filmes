@@ -136,3 +136,23 @@ export function airingLabel(
     .filter(Boolean)
     .join(' · ')
 }
+
+export type CalendarPage = {
+  view: CalendarView
+  from: string
+  to: string
+  timeZone: string
+  items: {
+    id: string
+    show: string
+    title: string
+    season: number | null
+    number: number
+    date: string
+    time: string | null
+    airsAt: string | null
+    source: 'simkl' | 'tmdb'
+    url: string | null
+    watched: boolean
+  }[]
+}
