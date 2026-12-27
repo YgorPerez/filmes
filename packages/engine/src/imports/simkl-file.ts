@@ -15,6 +15,19 @@ import { matchEntries } from './service-match.ts'
 import { bringEntries, titlesOf, type Placing } from './service-sync.ts'
 import { attempt, storedImports } from './stored.ts'
 
+// In older backups without a Simkl number, IMDb and TV databases can
+// identify the entire series. Keep each anime part until it is placed.
+const ANIME_NUMBERS = [
+  'simkl',
+  'mal',
+  'anilist',
+  'anidb',
+  'kitsu',
+  'imdb',
+  'tmdb',
+  'tvdb',
+] as const
+
 function seriesOf(json: unknown, today: string) {
   const entries: ServiceEntry[] = []
   const items: unknown[] = []
@@ -35,7 +48,7 @@ function seriesOf(json: unknown, today: string) {
       }
       const changes = simklShowChanges(item, kind === 'anime')
       const [entry] = titlesOf(
-        { numbers: SIMKL_NUMBERS },
+        { numbers: kind === 'anime' ? ANIME_NUMBERS : SIMKL_NUMBERS },
         { changes, whole: true, cursor: null },
         new Map(),
         today,

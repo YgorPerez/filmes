@@ -1060,3 +1060,56 @@ test('two separately scored anime parts still contribute to the show', async () 
   })
   expect(facts().ratings).toEqual([[TITAN, 4, '2026-08-10']])
 })
+
+test.each([false, true])(
+  'anime parts sharing an IMDb number survive backup restore (connected %s)',
+  async (connected) => {
+    const { site, sync, run, ok, facts, withTitan, forget } = useSimkl()
+    await withTitan()
+    if (connected) {
+      site.put({ ...titan, rating: 8 })
+      await sync()
+    }
+    const part = (mal: string, rating: number) => ({
+      ...asBackup({ ...titan, rating }),
+      show: { ids: { imdb: TITAN, mal } },
+    })
+    const file = upload({ anime: [part('35760', 6), part('38524', 10)] })
+    const before = facts()
+    const counts = {
+      shows: connected ? 1 : 2,
+      episodes: connected ? 2 : 4,
+    }
+    expect(await ok(run(previewImport(file)))).toMatchObject(counts)
+    expect(facts()).toEqual(before)
+    expect(await ok(run(file))).toMatchObject(counts)
+    const expected = {
+      ratings: [[TITAN, connected ? 3.5 : 4, '2026-08-10']],
+      episodes: [
+        ['tt253101', '2026-08-01', 0, 'Simkl de Teo'],
+        ['tt253102', '2026-08-09', 0, 'Simkl de Teo'],
+        ['tt253113', '2026-08-01', 0, 'Simkl de Teo'],
+        ['tt253114', '2026-08-09', 0, 'Simkl de Teo'],
+      ],
+    }
+    expect(facts()).toMatchObject(expected)
+    const latest = await ok(run(upload({ anime: [part('35760', 2)] })))
+    expect(facts().ratings).not.toEqual(expected.ratings)
+    await ok(
+      run(
+        removeImport({
+          file: latest.file,
+          person: 'teo',
+          author: { name: 'Teo', email: 'teo@example.org' },
+        }),
+      ),
+    )
+    await ok(run(reloadData))
+    expect(facts()).toMatchObject(expected)
+    if (connected) await forget()
+    expect(facts()).toMatchObject({
+      ...expected,
+      ratings: [[TITAN, 4, '2026-08-10']],
+    })
+  },
+)
