@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { Effect, Logger } from 'effect'
 import { expect, test } from 'vite-plus/test'
 import {
+  createHousehold,
   deleteMyAccount,
   dueNotifications,
   Fetch,
@@ -48,6 +49,12 @@ type Dates = ReadonlyArray<readonly [type: number, date: string]>
 
 /** The film's TMDB id in these tests: its IMDb number. */
 const numberOf = (film: string) => Number(film.slice(2))
+
+const browserOf = (person: string) => ({
+  endpoint: `https://push/${person}`,
+  keys: { p256dh: 'key', auth: 'auth' },
+  device: 'Chrome no Android',
+})
 
 const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
   {
@@ -134,13 +141,7 @@ const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
     )
 
   for (const person of people)
-    await f.ok(
-      subscribePush(person, {
-        endpoint: `https://push/${person}`,
-        keys: { p256dh: 'key', auth: 'auth' },
-        device: 'Chrome no Android',
-      }),
-    )
+    await f.ok(subscribePush(person, browserOf(person)))
   return {
     f,
     asked,
@@ -635,6 +636,97 @@ test('a file that cannot be read silences its Pessoa alone, and is logged', asyn
   expect(log).toContain('release skipped vera, her browsers cannot be read')
   // What it says is for whoever mends it.
   expect(s.f.docs.read('release-notices/iara.json')).toBe('{"tt1": ')
+})
+
+/** The Casa of iara and teo, with a line no Casa may have. */
+const BROKEN = 'casa-do-bruno'
+const breakCasa = (f: Fixture, slug = BROKEN) => {
+  const path = `households/${slug}.md`
+  const before = f.docs.read(path)!
+  f.docs.write(path, before.replace(/^members: .*$/m, 'members: "iara, teo"'))
+  return () => f.docs.write(path, before)
+}
+
+test('a Casa that cannot be read is skipped and logged, and the others hear every kind (#4246)', async () => {
+  const s = await setUp(useFixture(), 'iara')
+  // Bruno's other Casa reads well; Vera, who has a Conta, is in it.
+  const as = { owner: 'bruno' }
+  await signUp(s.f, 'bruno', 'Bruno')
+  await signUp(s.f, 'vera', 'Vera')
+  const { household } = await s.f.ok(
+    createHousehold({ name: 'Praia', members: ['vera'] }),
+    {},
+    as,
+  )
+  await s.on('2026-11-01', setHouseholdServices({ household, services: [8] }), {
+    as,
+  })
+  s.opens(LINHA, [CINEMA, '2026-11-20'])
+  for (const person of ['iara', 'vera'])
+    await s.adds('2026-11-02', LINHA, person)
+  await s.adds('2026-11-02', SAL, 'vera')
+  await s.run('2026-11-02')
+  // Her browser came after that run, so nobody told her of the Casa yet.
+  await s.f.ok(subscribePush('vera', browserOf('vera')))
+  s.onNetflix.add(SAL)
+  const mend = breakCasa(s.f)
+
+  expect((await s.run('2026-11-20')).toSorted()).toEqual([
+    'vera: Bruno pôs você na Casa "Praia"',
+    'vera: Linha Cruzada: Estreia hoje nos cinemas',
+    'vera: Sal e Ferrugem chegou na Netflix',
+  ])
+  const log = s.log.filter((line) => line.includes(BROKEN))
+  expect(log).toHaveLength(3)
+  expect(log.join()).toContain('invalid_data')
+  expect(log.join()).not.toContain('iara')
+
+  // Read again, its people hear what waited, and nobody hears twice.
+  mend()
+  expect(await s.run('2026-11-21')).toEqual([
+    'iara: Linha Cruzada: Nos cinemas desde 20 nov',
+  ])
+  expect(await s.run('2026-11-22')).toEqual([])
+})
+
+test('a Chegou of a Casa that cannot be read now is not told again as a release', async () => {
+  const s = await setUp(useFixture(), 'iara')
+  await s.on(
+    '2026-11-01',
+    setHouseholdServices({ household: BROKEN, services: [8] }),
+    { as: { owner: 'bruno' } },
+  )
+  s.opens(SAL, [DIGITAL, '2026-11-20'])
+  await s.adds('2026-11-02', SAL)
+  await s.run('2026-11-02')
+  s.onNetflix.add(SAL)
+  expect(await s.run('2026-11-19')).toEqual([
+    'iara: Sal e Ferrugem chegou na Netflix',
+  ])
+
+  const mend = breakCasa(s.f)
+  expect(await s.run('2026-11-20')).toEqual([])
+  mend()
+  expect(await s.run('2026-11-21')).toEqual([])
+})
+
+test("a Casa whose record of the services' films cannot be read holds back no other", async () => {
+  const s = await started(useFixture(), 'iara', 'vera')
+  await s.on(
+    '2026-11-01',
+    setHouseholdServices({ household: BROKEN, services: [8] }),
+    { as: { owner: 'bruno' } },
+  )
+  s.opens(LINHA, [CINEMA, '2026-11-20'])
+  await s.adds('2026-11-10', LINHA, 'vera')
+  s.f.docs.write(`household-offers/${BROKEN}.json`, '{"tt1": ')
+
+  expect(await s.run('2026-11-20')).toEqual([
+    'vera: Linha Cruzada: Estreia hoje nos cinemas',
+  ])
+  const log = s.log.filter((line) => line.includes(BROKEN)).join()
+  expect(log).toContain('arrival skipped Casa')
+  expect(log).not.toContain('tt1')
 })
 
 test('a film TMDB refuses does not hold back the others', async () => {
