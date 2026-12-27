@@ -43,9 +43,10 @@ const operations = {
   },
 }
 
-/** Whether each title is an anime (#3188), looked up by its id. */
+/** Whether each title is an anime (#3188), looked up by its id. The items of
+ * the rule are `anime.test.ts`'s to prove (#4186), so `…` stands for them. */
 const ANIME = (films: string) =>
-  `(EXISTS (SELECT 1 FROM generos_imdb WHERE filme_id = ${films}.id AND genero = 'Animation') AND (EXISTS (SELECT 1 FROM idiomas_originais WHERE filme_id = ${films}.id AND idioma_id = 'Q5287') OR EXISTS (SELECT 1 FROM main_countries WHERE film_id = ${films}.id AND country_id = 'Q17'))) AS anime`
+  `(EXISTS (SELECT 1 FROM generos_imdb WHERE filme_id = ${films}.id AND genero = 'Animation') AND (EXISTS (SELECT 1 FROM idiomas_originais WHERE filme_id = ${films}.id AND idioma_id IN (…)) OR EXISTS (SELECT 1 FROM main_countries WHERE film_id = ${films}.id AND country_id IN (…)))) AS anime`
 
 /** Only the entries shown (#3377). */
 const SHOWN = (id: string) =>
@@ -101,7 +102,10 @@ function checkScans(name: string) {
         scan &&
         tables.some(([, table, alias]) => scan === table || scan === alias)
       ) {
-        const query = sql.trim().replace(/\s+/g, ' ')
+        const query = sql
+          .trim()
+          .replace(/\s+/g, ' ')
+          .replace(/IN \('Q\d+'(?:, 'Q\d+')*\)/g, 'IN (…)')
         if (!allowed.delete(query)) scans.push(`${detail}: ${query}`)
       }
     }

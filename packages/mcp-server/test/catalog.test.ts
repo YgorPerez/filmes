@@ -4,6 +4,7 @@ import { describe, test } from 'vite-plus/test'
 import { useFixture, ROOT } from '../../engine/test/fixture.ts'
 import { ORIGINAL, RELEASE, addReleases } from '../../engine/test/releases.ts'
 import { crowdedCatalog } from '../../engine/test/titled-catalog.ts'
+import { makeAnimation } from '../../engine/test/make-anime.ts'
 import { connect } from './connect.ts'
 import {
   RECORDINGS,
@@ -164,6 +165,23 @@ describe('browse catalog', () => {
       )
       assert.equal(found.shows[0].anime, true)
       assert.match(INSTRUCTIONS, /`anime: true`[^.]*Anime/)
+    })
+
+    test('a donghua and an aeni say Anime too (#4186)', async () => {
+      const fixture = useFixture()
+      makeAnimation(fixture, 'tt9050702', { language: 'Q9192' })
+      makeAnimation(fixture, 'tt9271303', { country: 'Q884' })
+      const c = await connect(fixture, 'bruno')
+
+      const page = await c.ok('browse_catalog', { kind: 'anime' })
+
+      assert.deepEqual(
+        page.films
+          .filter((f: { anime?: true }) => f.anime === true)
+          .map((f: { id: string }) => f.id)
+          .sort(),
+        ['tt9050702', 'tt9271301', 'tt9271302', 'tt9271303'],
+      )
     })
 
     test('kinds combine in `include` and `exclude`: séries without anime (#3172)', async () => {
