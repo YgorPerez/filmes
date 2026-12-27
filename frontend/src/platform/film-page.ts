@@ -60,7 +60,7 @@ import {
 } from '@filmes/engine'
 import { type SessionLinkSearch, ownVotePath } from '#/content/paths'
 import { appEngine, logEngineError, appLinkEngine } from './engine'
-import { serverEnv } from './server-env'
+import { playableHere, serverEnv } from './server-env'
 import {
   signedSession,
   linkAttendee,
@@ -363,7 +363,7 @@ async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   ])
   if (houses.exitCode !== 0 || saved.exitCode !== 0 || audio.exitCode !== 0)
     return
-  const { households } = houses.output
+  const households = playableHere(houses.output.households)
   const members = await playingHouseholds(run, households)
   // Her Casas exist, and none plays.
   const closed = households.length > 0 && members.length === 0

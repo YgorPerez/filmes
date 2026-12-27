@@ -7,7 +7,11 @@ import {
   pathSlug,
   requireOwner,
 } from './owner'
-import { setResponseHeaders } from '@tanstack/react-start/server'
+import {
+  getRequest,
+  setResponseHeader,
+  setResponseHeaders,
+} from '@tanstack/react-start/server'
 import { claimSearch, isClaimKey, sessionLinkHeaders } from './paths'
 import { reactionTarget } from './person-action'
 
@@ -130,6 +134,15 @@ export const readHouseholdsList = createServerFn({ method: 'GET' })
     const { appHouseholdsList } = await import('#/platform/households')
     return appHouseholdsList(context.owner)
   })
+
+/** The Casas `/tv` puts a TV in (`appTvHouseholds`), for whoever is in one. */
+export const readTvHouseholds = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { appTvHouseholds } = await import('#/platform/households')
+    return appTvHouseholds(getRequest())
+  },
+)
 
 /** The Casas she may ask the Chave do Finder for (`keyRequestPlaces`). */
 export const readKeyRequestPlaces = createServerFn({ method: 'GET' })

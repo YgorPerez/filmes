@@ -13,6 +13,12 @@ import {
 } from '@testing-library/react'
 import type { FilmPage } from '@filmes/engine'
 import {
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from '@tanstack/react-router'
+import type { ComponentProps, ReactNode } from 'react'
+import {
   afterEach,
   beforeAll,
   beforeEach,
@@ -22,6 +28,8 @@ import {
 } from 'vite-plus/test'
 import { FilmView } from './film-view'
 import type { TitlePage } from '@filmes/finder/title-page'
+import { FILM, SHOW_OPEN } from './screens/shared-household.fixture'
+import { CasaPlayer } from './shared-household-player'
 import { FILM_PAGE, playable, SHOW_PAGE } from './screens/title-samples.fixture'
 
 vi.mock('#/content/season-previews', async (original) => ({
@@ -92,17 +100,24 @@ const HALFWAY: TitlePage = {
 }
 
 /** The page open, with these TVs, which take a place. */
-async function opened(page: FilmPage, ...tvs: (typeof sala)[]) {
+const opened = (page: FilmPage, ...tvs: (typeof sala)[]) =>
+  drawing(
+    <FilmView
+      page={page}
+      view={page.kind === 'show' ? HALFWAY : null}
+      address="https://finder.example/x"
+    />,
+    tvs,
+  )
+
+async function drawing(page: ReactNode, tvs: (typeof sala)[]) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
+  const router = createRouter({ routeTree: createRootRoute() })
   const drawn = render(
     <QueryClientProvider client={client}>
-      <FilmView
-        page={page}
-        view={page.kind === 'show' ? HALFWAY : null}
-        address="https://finder.example/x"
-      />
+      <RouterContextProvider router={router}>{page}</RouterContextProvider>
     </QueryClientProvider>,
   )
   await waitFor(() => expect(Socket.all[0]?.heard).toHaveLength(1))
@@ -286,5 +301,48 @@ it('the remote of an episode opens on the page, once, and Fechar takes it away',
   await screen.findByRole('button', { name: 'Sair do controle' })
   await press('Fechar')
   expect(screen.queryByRole('button', { name: 'Sair do controle' })).toBeNull()
+  await screen.findByRole('button', { name: SEND })
+})
+
+type CasaItem = ComponentProps<typeof CasaPlayer>['item']
+/** A Casa's title, as `/perfis` draws it (#4068). */
+const casa = (view: typeof FILM, item: CasaItem) => (
+  <CasaPlayer
+    title={view.title}
+    household={view.household}
+    selected={view.selected!}
+    item={item}
+    ask={{ person: 'bruno', session: '', explore: undefined, film: item.id }}
+    continuar={undefined}
+  />
+)
+
+it("a film on the Casa's own page goes to the TV as who watches there", async () => {
+  const item = FILM.selected!.home.unfinished[0]! as CasaItem
+  const { heard, takes } = await drawing(casa(FILM, item), [sala])
+  expect(heard()).toEqual([
+    expect.objectContaining({
+      household: FILM.household,
+      person: FILM.selected!.viewers[0]!.person,
+    }),
+  ])
+  await press(SEND)
+  await takes()
+  expect(heard().at(-1)).toMatchObject({ type: 'title', film: item.id })
+})
+
+it("an episode on the Casa's own page has its remote there", async () => {
+  const item = SHOW_OPEN.selected!.shelves[1]!.films[0]! as CasaItem
+  const { takes, say, heard } = await drawing(casa(SHOW_OPEN, item), [sala])
+  await press(SEND)
+  await takes()
+  expect(heard().at(-1)).toMatchObject({
+    type: 'title',
+    film: item.id,
+    episodeId: expect.any(String),
+  })
+  await say({ type: 'title', answer: 'opening' })
+  await screen.findByRole('button', { name: 'Sair do controle' })
+  await press('Fechar')
   await screen.findByRole('button', { name: SEND })
 })

@@ -119,7 +119,7 @@ const readOwner = createServerFn({ method: 'GET' }).handler(async () => {
   if (session.state === 'none') return null
   const view = ownerView(session.actor)
   const { FILMES_CAST_RECEIVER: cast } = serverEnv()
-  return view && cast && session.signed ? { ...view, cast } : view
+  return view && cast ? { ...view, cast } : view
 })
 
 /** Who is logged in, in the router's TanStack Query client (#995): the
@@ -151,8 +151,7 @@ type OwnerView = {
   avatar?: string
   theme?: ThemePreference
   failureNotice?: 'new' | 'shown'
-  /** The id of Finder's Cast receiver (#4029): only on a site that has one,
-   * and for a browser somebody signed in to, whose login its grant ends with. */
+  /** The id of Finder's Cast receiver (#4029): only on a site that has one. */
   cast?: string
 }
 

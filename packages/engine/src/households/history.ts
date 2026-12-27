@@ -698,12 +698,14 @@ export const sharedHousehold = Effect.fnUntraced(function* (
 })
 
 /** Pairs the device of who proved the identifier and the password, or opened
- * `link`, the token of the Link da Casa, which must still work now. */
+ * `link`, the token of the Link da Casa, which must still work now; or a TV
+ * that a browser of the Casa confirms (#4068). It leaves with that password. */
 export const pairSignedIn = Effect.fnUntraced(function* (
   access: HouseholdAccess,
   target = false,
   installation?: string,
   link?: string,
+  web = false,
 ) {
   const today = yield* requestToday
   return yield* (yield* DataStore).transactionFiles(
@@ -714,6 +716,7 @@ export const pairSignedIn = Effect.fnUntraced(function* (
         return yield* loginDenied()
       return yield* issueDevice(h, today, {
         target,
+        web,
         shared: true,
         installation,
       })

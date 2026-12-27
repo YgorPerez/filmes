@@ -648,8 +648,7 @@ const FilmToTv = ({
   accepted,
   ...title
 }: FilmPlayerProps & { accepted: (connection: BrowserLink) => void }) =>
-  !title.episode &&
-  !title.shared && <SendToTv title={title} accepted={accepted} />
+  !title.episode && <SendToTv title={title} accepted={accepted} />
 
 export function FilmPlayer({
   fullWidth,

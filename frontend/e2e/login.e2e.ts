@@ -500,7 +500,6 @@ test(
       '/meu-gosto/dados',
       '/meu-gosto/conta',
       '/meu-gosto/excluir-conta',
-      '/tv',
       '/trakt',
       '/pessoas/iara/entregar',
     ]) {

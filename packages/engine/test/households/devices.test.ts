@@ -118,6 +118,45 @@ test('past 128 devices by the Casa’s password or link, the one unused for long
   expect(ids).toEqual(expect.arrayContaining([connected.id, used.id, last.id]))
 }, 60_000)
 
+test('a TV confirmed by a browser of the Casa leaves with the password it entered by, and only of that Casa (#4068)', async () => {
+  const f = useFixture()
+  const access = ['sala-azul', 'uma senha de teste'] as const
+  await asBruno(f, setHouseholdLogin(CASA, ...access))
+  const browser = await f.ok(signInHousehold(...access))
+  const page = await f.ok(
+    pairSignedIn(browser, true, undefined, undefined, true),
+  )
+  const mine = await asBruno(f, pairTv(CASA, true, undefined, true))
+  expect((await f.ok(isTvPage(page.deviceToken))).web).toBe(true)
+  expect(await f.ok(tvProfiles(page.deviceToken))).toMatchObject({
+    household: CASA,
+    target: true,
+  })
+
+  await asBruno(f, setHouseholdLogin(CASA, 'sala-azul', 'outra senha'))
+  await refuses(f.run(tvProfiles(page.deviceToken)))
+  await f.ok(tvProfiles(mine.deviceToken))
+  // The browser itself is out too.
+  await refuses(f.run(pairSignedIn(browser, true, undefined, undefined, true)))
+})
+
+test('a TV that pairs again in a full Casa takes its own place, and pushes no other TV out (#4068)', async () => {
+  const f = useFixture()
+  const access = ['sala-azul', 'uma senha de teste'] as const
+  await asBruno(f, setHouseholdLogin(CASA, ...access))
+  const browser = await f.ok(signInHousehold(...access))
+  const enter = (day: string, installation?: string) =>
+    f.ok(pairSignedIn(browser, true, installation), on(day))
+  const oldest = await enter('2026-11-20')
+  const again = await enter('2026-11-21', TWIN)
+  for (let i = 0; i < 126; i++) await enter('2026-11-21')
+  const last = await enter('2026-11-22', TWIN)
+  const ids = (await asBruno(f, householdTvs(CASA))).map((d) => d.id)
+  expect(ids).toHaveLength(128)
+  expect(ids).toEqual(expect.arrayContaining([oldest.id, last.id]))
+  expect(ids).not.toContain(again.id)
+}, 60_000)
+
 test("only the page of a TV's browser is one, as it was paired, and it stays one (#4026)", async () => {
   const f = useFixture()
   const page = await asBruno(f, pairTv(CASA, true, undefined, true))

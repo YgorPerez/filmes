@@ -6,7 +6,16 @@ import { type Browser, devices, type Page } from '@playwright/test'
 import { filmPage, openOptions, startFilm } from './playback-steps'
 import { keepPositionsInPage } from './playback-support'
 import { GOOGLE_PORT } from './servers'
-import { expect, loginAsBruno, notice, snap, test } from './support'
+import { setHouseholdLogin } from '@filmes/engine'
+import {
+  engineRun,
+  expect,
+  loginAsBruno,
+  notice,
+  reactHydrated,
+  snap,
+  test,
+} from './support'
 
 test.skip(
   ({ isMobile }) => Boolean(isMobile),
@@ -110,6 +119,62 @@ test("a TV's browser pairs at /tv, stays paired after a reload, and goes back to
       tv.getByRole('heading', { name: 'Conecte esta TV à sua Casa' }),
     ).toBeVisible()
     expect(refused).toEqual([])
+  } finally {
+    await living.close()
+  }
+})
+
+test("whoever has the Casa's password connects a TV and sends to it with no login (#4068)", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  const password = 'uma senha da fixture'
+  await engineRun((engine) =>
+    engine.run(setHouseholdLogin(CASA, 'sala-tv', password), {
+      owner: 'bruno',
+    }),
+  )
+  const living = await browser.newContext({ baseURL, userAgent: LG })
+  try {
+    const tv = await living.newPage()
+    await tv.goto('/tv')
+    const code = (await tv.getByLabel(/^Código /).textContent())!
+    // The QR, read by a phone nobody signed in to.
+    await page.goto('/tv?codigo=' + code)
+    await page.getByRole('link', { name: 'Entrar com uma Casa' }).click()
+    const enter = page.getByRole('button', { name: 'Entrar na Casa' })
+    await reactHydrated(enter)
+    await page.getByLabel('Identificador da Casa').fill('sala-tv')
+    await page.getByLabel('Senha da Casa').fill(password)
+    await enter.click()
+    await page.getByRole('link', { name: 'Teo' }).click()
+
+    await expect(page).toHaveURL('/tv?codigo=' + code)
+    const connect = page.getByRole('button', { name: 'Conectar TV' })
+    await reactHydrated(connect)
+    await expect(page.getByRole('combobox', { name: 'Casa' })).toHaveCount(0)
+    await snap(page, info, 'tv-casa-confirm')
+    await connect.click()
+    await expect(notice(page)).toHaveText('TV conectada.')
+    const tvs = page.getByRole('region', { name: 'TV', exact: true })
+    await expect(
+      tvs.getByRole('button', { name: 'Controlar TV' }),
+    ).toBeVisible()
+    await snap(page, info, 'tv-casa-section', tvs)
+
+    await expect(
+      tv.getByRole('heading', { name: 'Pronta para assistir' }),
+    ).toBeVisible({ timeout: 15_000 })
+    await expect(tv.getByRole('main')).toContainText('Navegador de Teo')
+    // On the title's page and on the Casa's own.
+    const send = page.getByRole('button', { name: 'Assistir na TV' })
+    await filmPage(page)
+    await expect(send).toBeVisible({ timeout: 15_000 })
+    await snap(page, info, 'tv-casa-title')
+    await page.goto('/perfis?pessoa=teo&sessao=&filme=tt9000101')
+    await expect(send).toBeVisible({ timeout: 15_000 })
+    await snap(page, info, 'tv-casa-perfis')
   } finally {
     await living.close()
   }
