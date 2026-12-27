@@ -1231,7 +1231,7 @@ export const TVNome = {
           () => document.activeElement?.getAttribute('aria-label') === words,
         )
       }
-      await visits('Direção: Helena Prates', 'Helena Prates')
+      await visits('Helena Prates, Direção, Roteiro', 'Helena Prates')
       await play.userEvent.click(
         play.canvas.getByRole('tab', { name: 'Elenco' }),
       )
@@ -1289,13 +1289,17 @@ export const TVMenuOver = {
 
 const wholeCrew = titleClient(WHOLE_CREW_PAGE)
 
-/** The ten roles of the Ficha técnica (#3813), each in its row. */
+/** The ten roles of the Ficha técnica (#3813): three as portraits (#4524),
+ * each other in its row. */
 async function tenRoles(play: Play) {
   await sections(play)
-  for (const { label: role, value } of WHOLE_CREW_PAGE.about.ficha!) {
+  for (const { label: role, value, look } of WHOLE_CREW_PAGE.about.ficha!) {
+    if (look) continue
     await play.canvas.findByText(role)
     await play.canvas.findByText(value)
   }
+  await play.canvas.findByLabelText('Helena Prates, Direção, Roteiro')
+  await play.canvas.findByLabelText('Fábio Nunes, Música')
   play.canvas.queryByText('Figurino')?.scrollIntoView({ block: 'end' })
 }
 

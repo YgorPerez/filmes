@@ -20,7 +20,9 @@ import {
   ratingCountry,
   CREW_ROLES,
   FILM_DETAILS,
+  isFaceRole,
 } from './ficha-words'
+import { FichaPictures } from './ficha-pictures'
 import type { LoadContentNotes } from './film-loaders'
 import { Chip } from './ds/chip'
 import { FoldRow } from './ds/fold-row'
@@ -334,7 +336,7 @@ const facetRow = (
 
 const crewRows = (crew: FilmCrew, page: boolean): Row[] =>
   CREW_ROLES.flatMap((role) =>
-    crew[role].length > 0
+    crew[role].length > 0 && !(page && isFaceRole(role))
       ? [
           {
             label: FILM_DETAILS.crew[role],
@@ -349,7 +351,8 @@ const crewRows = (crew: FilmCrew, page: boolean): Row[] =>
   )
 
 /** The facts of a film, the cast and tags apart. The compact form leaves
- * out what its line and the card already say. */
+ * out what its line and the card already say, and the page's what
+ * `FichaPictures` shows (#4524). */
 function rowsOf(details: Details, density: Density | 'page'): Row[] {
   const full = density !== 'compact'
   const page = density === 'page'
@@ -366,14 +369,14 @@ function rowsOf(details: Details, density: Density | 'page'): Row[] {
           },
         ]
       : []),
-    ...(full
+    ...(full && !page
       ? facetRow('country', FILM_DETAILS.countries, countries, page)
       : []),
     ...(full
       ? facetRow('language', FILM_DETAILS.languages, originalLanguages, page)
       : []),
     ...crewRows(details.crew, page),
-    ...facetRow('studio', FILM_DETAILS.studios, studios, page),
+    ...(page ? [] : facetRow('studio', FILM_DETAILS.studios, studios, page)),
     ...wordsRow(FILM_DETAILS.distributors, details.distributors),
   ]
 }
@@ -638,6 +641,7 @@ export function FilmViewDetails({
       <h2 id={heading} className="text-title-m">
         {FILM_DETAILS.heading}
       </h2>
+      <FichaPictures details={details} />
       {rows.length > 0 && (
         <dl className="grid grid-cols-[minmax(0,7.5rem)_1fr] items-baseline gap-x-4 text-body-m">
           {rows.map(({ label, content }) => (

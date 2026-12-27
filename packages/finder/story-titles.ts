@@ -3,6 +3,7 @@
 // seasons of the series, Início's shelves, and clients that answer from
 // memory, with no server.
 import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
+import face from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import type { Episode, Profile, Season, ShelfData } from './client'
 import type { OutsideReviewView } from './outside-reviews'
 import { personalClient } from './personal'
@@ -13,6 +14,7 @@ import { FILMS } from './story-films'
 import { MANY_TITLES } from './story-other-titles'
 import { MANY_VIDEOS } from './story-other-videos'
 import { MANY_RELEASES } from './story-releases'
+import { STUDIO_LOGOS } from './story-studios'
 import type { TitlePage, TitleWriteupView } from './title-page'
 import { REASONS, type ReasonLine } from './title-reasons'
 import type { NewsHeadline } from './news-headlines.ts'
@@ -163,20 +165,27 @@ export const FILM_PAGE: TitlePage = {
       {
         label: 'Direção',
         value: 'Helena Prates',
-        credits: [{ id: 'Q9000001', name: 'Helena Prates' }],
+        look: 'faces',
+        credits: [{ id: 'Q9000001', name: 'Helena Prates', photo: face }],
       },
       {
         label: 'Roteiro',
         value: 'Helena Prates, Caio Vilela, Iara Souto, Dora Lins, Beto Maia',
-        names: [
-          'Helena Prates',
-          'Caio Vilela',
-          'Iara Souto',
-          'Dora Lins',
-          'Beto Maia',
+        look: 'faces',
+        credits: [
+          { id: 'Q9000001', name: 'Helena Prates', photo: face },
+          { name: 'Caio Vilela' },
+          { name: 'Iara Souto' },
+          { id: 'Q9000014', name: 'Dora Lins' },
+          { name: 'Beto Maia' },
         ],
       },
-      { label: 'País', value: 'Brasil' },
+      {
+        label: 'País',
+        value: 'Brasil',
+        look: 'countries',
+        links: [{ name: 'Brasil', code: 'BR' }],
+      },
     ],
     cast: [
       { id: 'Q9000011', name: 'Marina Duarte', character: 'Lia' },
@@ -390,17 +399,47 @@ export const WHOLE_CREW_PAGE: TitlePage = {
   about: {
     ...FILM_PAGE.about,
     ficha: [
-      { label: 'Direção', value: 'Helena Prates' },
-      { label: 'Roteiro', value: 'Helena Prates, Caio Vilela' },
+      {
+        label: 'Direção',
+        value: 'Helena Prates',
+        look: 'faces',
+        credits: [{ id: 'Q9000001', name: 'Helena Prates', photo: face }],
+      },
+      {
+        label: 'Roteiro',
+        value: 'Helena Prates, Caio Vilela',
+        look: 'faces',
+        credits: [
+          { id: 'Q9000001', name: 'Helena Prates', photo: face },
+          { id: 'Q9000013', name: 'Caio Vilela' },
+        ],
+      },
       { label: 'Autoria original', value: 'Célia Marinho' },
       { label: 'Fotografia', value: 'Davi Rocha' },
       { label: 'Montagem', value: 'Noemi Prado' },
-      { label: 'Música', value: 'Fábio Nunes' },
+      {
+        label: 'Música',
+        value: 'Fábio Nunes',
+        look: 'faces',
+        credits: [{ id: 'Q9000015', name: 'Fábio Nunes', photo: face }],
+      },
       { label: 'Produção', value: 'Gil Porto, Marta Reis' },
       { label: 'Produção de elenco', value: 'Hugo Alencar' },
       { label: 'Direção de arte', value: 'Olga Serra' },
       { label: 'Figurino', value: 'Tito Vidal' },
-      { label: 'Estúdios', value: 'Maré Filmes, Estúdio Azul' },
+      {
+        label: 'Estúdios',
+        value: 'Maré Filmes, Estúdio Azul',
+        look: 'studios',
+        links: [
+          {
+            name: 'Maré Filmes',
+            logo: STUDIO_LOGOS.dark,
+            facet: { kind: 'studio', id: 'Q1' },
+          },
+          { name: 'Estúdio Azul' },
+        ],
+      },
     ],
   },
 }
