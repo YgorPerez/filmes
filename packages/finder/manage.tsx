@@ -48,7 +48,8 @@ import {
   primaryLabel,
 } from './access'
 import { SETTINGS } from './settings'
-import type { ProfileVisit } from './tab-pages'
+import type { Menu } from './app-screens'
+import { profileReturn, type ProfileVisit } from './tab-pages'
 import { ServiceSite } from './service-site'
 import {
   PROFILE_TITLES,
@@ -85,6 +86,7 @@ type Props = {
   inUse?: string
   /** What of her profile the page is about (#2961). */
   section?: ProfileSection
+  menu?: Menu
   /** Editar perfil also leads to Reprodução, under the same authorization. */
   both?: boolean
   /** The app's address, where the Avatars are (#1951). */
@@ -140,6 +142,7 @@ export function Manage({
   search,
   personal,
   inUse,
+  menu,
   section = 'profile',
   both = false,
   origin,
@@ -433,9 +436,7 @@ export function Manage({
             label={
               shown !== section
                 ? PROFILE_TITLES[section]
-                : section === 'profile'
-                  ? 'Você'
-                  : 'Ajustes'
+                : profileReturn(menu, section).label
             }
             preferred={checkingSession || Boolean(data)}
             onPress={back}

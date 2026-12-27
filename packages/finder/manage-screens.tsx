@@ -12,7 +12,7 @@ import { Manage } from './manage'
 import { BackLink, ListRow, PageTitle } from './page-parts'
 import { profileInUse } from './profile-in-use'
 import { PROFILE_TITLES } from './profile-sections'
-import { profileVisit } from './tab-pages'
+import { profileReturn, profileVisit } from './tab-pages'
 import { TV_GUIDE_PATH } from './tv-guide'
 import { type Pages } from './use-app'
 
@@ -25,9 +25,7 @@ export const AccountsPage = memo(function AccountsPage({
   return (
     <>
       <BackLink
-        label={
-          screen.menu && (screen.section === 'profile' ? 'Você' : 'Ajustes')
-        }
+        label={screen.menu && profileReturn(screen.menu, screen.section).label}
         preferred={!screen.profiles.length}
         onPress={back}
       />
@@ -94,6 +92,7 @@ export const AdministrationPage = memo(function AdministrationPage({
       approval={approval}
       personal={personal}
       inUse={profileInUse(screen)}
+      menu={screen.menu}
       section={screen.section}
       // The picker leads to one page of hers.
       both={!screen.menu || device.television}
