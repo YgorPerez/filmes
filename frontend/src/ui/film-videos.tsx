@@ -167,7 +167,7 @@ function VideoCard({
       </span>
       <span
         lang={language === 'en' ? 'en' : undefined}
-        className={`mt-2 ${leads ? 'line-clamp-1' : 'line-clamp-2'} text-title-s break-words`}
+        className={`mt-2 ${leads ? 'truncate' : 'line-clamp-2 break-words'} text-title-s`}
       >
         {name}
       </span>{' '}

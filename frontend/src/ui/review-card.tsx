@@ -26,7 +26,7 @@ export function ReviewCard({
     >
       {rating !== null && <StarRow rating={rating} className="-ml-0.5" />}
       {notice && (
-        <span className="line-clamp-1 text-caption text-fg-2">{notice}</span>
+        <span className="truncate text-caption text-fg-2">{notice}</span>
       )}
       {text === null ? (
         <span className="flex flex-col gap-1 text-body-m">
