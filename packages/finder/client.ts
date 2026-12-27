@@ -622,6 +622,8 @@ export function downloadReceiver(
 }
 
 export function finderClient(request: Request) {
+  /** The trailers asked for since the app opened, by profile and title. */
+  const trailers = new Map<string, Promise<string | undefined>>()
   async function tasteView(
     person: string,
     change?: { target: string; action: TasteChange },
@@ -1318,6 +1320,23 @@ export function finderClient(request: Request) {
         titles?: TitleCard[]
       }
       return titles
+    },
+    /** The trailer of the card she rests on (#4004), asked once while the app
+     * is open; none also when the server refuses it or does not answer. */
+    cardTrailer(person: string, film: string) {
+      const key = person + ' ' + film
+      const known = trailers.get(key)
+      if (known) return known
+      const body = { person, film, part: 'trailer' }
+      const asked = request('titulo', body).then(
+        (answer) =>
+          (answer as { trailer?: string | null }).trailer ?? undefined,
+        // The still stays. Why it failed is the server's to log, and a
+        // connection that is out shows in the pages she asks for.
+        () => undefined,
+      )
+      trailers.set(key, asked)
+      return asked
     },
     /** An action of the title page as her; answers with the page again. */
     async titleAction(

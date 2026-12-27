@@ -12,7 +12,7 @@ import {
 } from 'react'
 import { AccessibilityInfo, AppState, View } from 'react-native'
 import { FinderDevice, TrailerView } from './device'
-import { trailerStart } from './home'
+import { trailerAffordable, trailerStart } from './home'
 import { listeners } from './listeners'
 import type { Film } from './screens'
 import { trailerPage } from './trailer'
@@ -57,6 +57,13 @@ export function useHeroTrailer(film: Film, tv: boolean) {
   return {
     /** The film to play now. */
     film: showing ? film : undefined,
+    /** One she rests on would play, and this title came with none (#4004). */
+    wanted:
+      tv &&
+      !film.trailer &&
+      stage.front &&
+      !stage.left &&
+      trailerAffordable(affords),
     loud: played && showing && state.loud,
     /** Each time it comes into view, the sound is off again. */
     started: () => set({ film: film.id, loud: false, stopped: false }),
@@ -82,10 +89,14 @@ type HeroTrailer = ReturnType<typeof useHeroTrailer>
 
 /** What the trailer in Início's open card (`card-trailer.tsx`, #3956) says to
  * the sheets of its cards (#3421). */
-export function trailerSwitch() {
+export function trailerSwitch(
+  /** The trailer of a title that came with none (#4004). */
+  find?: (film: string) => Promise<string | undefined>,
+) {
   let now: { id: string; trailer: HeroTrailer } | undefined
   const { listen, tell } = listeners()
   return {
+    find,
     now: () => now,
     say: (id: string, trailer: HeroTrailer) => {
       now = { id, trailer }

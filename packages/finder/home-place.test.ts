@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test, type TestContext } from 'node:test'
-import { homePlace, restsOn } from './home-place.ts'
+import { homePlace, restsOn, restsUntil } from './home-place.ts'
 
 const card = (id: string, index = 0) => ({
   id,
@@ -142,4 +142,79 @@ void test('back on Início, the still moment waits for the remote to land again'
   place.onCard(card('ela'))
   wait(1500)
   assert.deepEqual([rested(), again], [0, 1])
+})
+
+/** The lookup of the trailer of `ela`, which the test answers (#4004). */
+function lookup(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const place = homePlace()
+  let asked = 0
+  let answer: (trailer?: string) => void = () => undefined
+  const answered = new Promise<string | undefined>((done) => (answer = done))
+  const found: string[] = []
+  const stop = restsUntil(place, 'ela', 1500, {
+    find: () => {
+      asked++
+      return answered
+    },
+    found: (trailer) => found.push(trailer),
+  })
+  return {
+    place,
+    stop,
+    found,
+    asked: () => asked,
+    answer: async (trailer?: string) => {
+      answer(trailer)
+      await answered
+    },
+    wait: async (ms: number) => {
+      t.mock.timers.tick(ms)
+      await Promise.resolve()
+    },
+  }
+}
+
+void test('a card she passes asks nothing, and one she rests on asks at the end of the rest (#4004)', async (t) => {
+  const { place, asked, found, answer, wait } = lookup(t)
+  place.onCard(card('ela'))
+  await wait(1499)
+  place.onCard(card('oppenheimer'))
+  await wait(10_000)
+  assert.equal(asked(), 0)
+  place.onCard(card('ela'))
+  await wait(1500)
+  assert.equal(asked(), 1)
+  assert.deepEqual(found, [])
+  await answer('trailer')
+  assert.deepEqual(found, ['trailer'])
+})
+
+void test('an answer that comes after she left the card waits for her next rest on it', async (t) => {
+  const { place, found, answer, wait } = lookup(t)
+  place.onCard(card('ela'))
+  await wait(1500)
+  place.onCard(card('oppenheimer'))
+  await answer('trailer')
+  assert.deepEqual(found, [])
+  place.onCard(card('ela'))
+  await wait(1499)
+  assert.deepEqual(found, [])
+  await wait(1)
+  assert.deepEqual(found, ['trailer'])
+})
+
+void test('no trailer, and an answer after the page went, tell nothing', async (t) => {
+  const none = lookup(t)
+  none.place.onCard(card('ela'))
+  await none.wait(1500)
+  await none.answer()
+  assert.deepEqual(none.found, [])
+  t.mock.timers.reset()
+  const gone = lookup(t)
+  gone.place.onCard(card('ela'))
+  await gone.wait(1500)
+  gone.stop()
+  await gone.answer('trailer')
+  assert.deepEqual(gone.found, [])
 })

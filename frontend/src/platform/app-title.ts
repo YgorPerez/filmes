@@ -1,5 +1,6 @@
 import {
   filmPage,
+  filmTrailer,
   personRate,
   personSeenOf,
   tvTitles,
@@ -104,6 +105,26 @@ export async function appSimilarTitles(
     similarCards(engine, film, person, { log, allowed }),
   )
   return pageReply(cards, refused, (titles) => ({ titles }))
+}
+
+/** `titulo` with `part: 'trailer'` (#4004): the title's trailer alone, or
+ * null, for the card of the TV's Início she rests on. */
+export async function appTrailer(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) => {
+    if (!(await allowed([film])).includes(film)) return 'unknown'
+    const outcome = await engine.run(filmTrailer(film))
+    if (outcome.exitCode === 0) return outcome.output
+    if (outcome.output.error.code === 'unknown_target') return 'unknown'
+    log(outcome)
+    return null
+  })
+  return pageReply(found, refused)
 }
 
 /** `titulo`: the title page as the profile sees it. */
