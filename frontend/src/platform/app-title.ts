@@ -20,7 +20,9 @@ import { fullCrewView } from './full-crew'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { titlesElsewhere } from './other-titles'
 import { videosBesides } from './other-videos'
+import { outsideReviewViews } from './outside-reviews'
 import { similarCards, similarThemeCards } from './similar-titles'
+import { newsOf } from './title-news'
 import {
   foreignReleases,
   personalShowProgress,
@@ -97,7 +99,7 @@ function pageReply<T extends object>(
 /** `titulo` with `part: 'similar'` (#2978): the titles most like it, which
  * the app asks for apart. Under `titulo`, an action every APK out there may
  * send. */
-export async function appSimilarTitles(
+async function appSimilarTitles(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -110,9 +112,39 @@ export async function appSimilarTitles(
   return pageReply(cards, refused, (titles) => ({ titles }))
 }
 
+/** `titulo` with `part: 'outside'` (#3833): the reviews from Trakt, which
+ * the app asks for when the section opens. */
+async function appOutsideReviews(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, (allowed) =>
+    outsideReviewViews(engine, film, person, { log, allowed }),
+  )
+  return pageReply(found, refused, (reviews) => ({ reviews }))
+}
+
+/** `titulo` with `part: 'news'` (#3850): the Notícias of a film, which the
+ * phone asks for once the section opens. */
+async function appNews(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, (allowed) =>
+    newsOf(engine, film, person, { log, allowed }),
+  )
+  return pageReply(found, refused, (news) => ({ news }))
+}
+
 /** `titulo` with `part: 'crew'` (#3814): everyone who worked on the title,
  * which the app asks for when she opens the list. */
-export async function appTitleCrew(
+async function appTitleCrew(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -128,7 +160,7 @@ export async function appTitleCrew(
 }
 
 /** `titulo` with `part: 'themes'` (#3842): the same titles in rows by theme. */
-export async function appSimilarThemes(
+async function appSimilarThemes(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -143,7 +175,7 @@ export async function appSimilarThemes(
 
 /** `titulo` with `part: 'videos'` (#3838): its videos besides the trailer,
  * which the app asks for when she opens the section. */
-export async function appOtherVideos(
+async function appOtherVideos(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -160,7 +192,7 @@ export async function appOtherVideos(
 
 /** `titulo` with `part: 'releases'` (#3812): when the film opens out of
  * Brazil, which the app asks for when she opens the section. */
-export async function appForeignReleases(
+async function appForeignReleases(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -177,7 +209,7 @@ export async function appForeignReleases(
 
 /** `titulo` with `part: 'titles'` (#3815): its names in other countries,
  * which the app asks for when she opens the section. */
-export async function appOtherTitles(
+async function appOtherTitles(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -193,7 +225,7 @@ export async function appOtherTitles(
 }
 
 /** `titulo`: the title page as the profile sees it. */
-export async function appTitle(
+async function appTitle(
   engine: Engine,
   token: string,
   asked: Asked,
@@ -201,6 +233,30 @@ export async function appTitle(
   refused: (outcome: Outcome<never>) => Response,
 ) {
   return pageReply(await pageFor(engine, token, asked, log), refused)
+}
+
+/** What reads a `titulo`, by the part of the page it asks for. */
+export function titleRead(part: unknown) {
+  switch (part) {
+    case 'similar':
+      return appSimilarTitles
+    case 'themes':
+      return appSimilarThemes
+    case 'crew':
+      return appTitleCrew
+    case 'releases':
+      return appForeignReleases
+    case 'titles':
+      return appOtherTitles
+    case 'videos':
+      return appOtherVideos
+    case 'outside':
+      return appOutsideReviews
+    case 'news':
+      return appNews
+    default:
+      return appTitle
+  }
 }
 
 /** Vi sem nota, from a card's menu and Dar notas (#2841). */
