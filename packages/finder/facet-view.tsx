@@ -1,7 +1,7 @@
-// The page of a studio, a country or an original language on the phone (#3818), laid out as the site's
-// (`frontend/src/ui/facet-screen.tsx`): the name, how many titles it has and how much of them she has seen, which are
-// of the whole page whatever is filtered; Compartilhar and the way to Explorar with this filter on; then Explorar's own
-// filters over the grid, which narrow only these titles. The TV has none of these pages.
+// The page of a studio, a country or an original language on the phone (#3818) and the TV (#4519), laid out as the
+// site's (`frontend/src/ui/facet-screen.tsx`): the name, how many titles it has and how much of them she has seen, which
+// are of the whole page whatever is filtered; Compartilhar, on the phone, and the way to Explorar with this filter on;
+// then Explorar's own filters over the grid, which narrow only these titles.
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -12,11 +12,11 @@ import { FACET_WORDS, facetCount, type Facet } from './facet-page'
 import type { FacetAnswer, FacetTitles } from './facet-titles'
 import { SORT_FACET } from './filter-facets'
 import { NotOpened, TitlesNotOpened } from './not-opened'
-import { BackLink, PageTitle, SectionTitle } from './page-parts'
+import { BackLink, PageTitle, ReadingRow, SectionTitle } from './page-parts'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import type { Film } from './screens'
 import { TitlesGrid } from './titles-grid'
-import { clearGallery } from './title-search'
+import { clearGallery, preferredHighlight } from './title-search'
 
 type Titles = {
   /** None while they are read. */
@@ -35,7 +35,11 @@ type Titles = {
   reorder: () => void
 }
 
+/** What she left the page by, when it was the way to Explorar. */
+export const BY_EXPLORE = 'explore'
+
 export type FacetViewProps = {
+  television: boolean
   facet: Facet
   /** Its name before the page is read. */
   name?: string
@@ -44,7 +48,13 @@ export type FacetViewProps = {
   posters: { columns: number; cardWidth: number }
   /** The chip she has just picked: the row shows it. */
   picked?: string
-  card: (film: Film) => ReactNode
+  /** What she is back from, for the TV's focus: `BY_EXPLORE`, Filtros
+   * (`filters`) or the facet of a chip. */
+  returned?: string
+  /** The title the TV is back from. */
+  opened?: string
+  /** `lands`: the TV's focus goes to it. */
+  card: (film: Film, lands: boolean) => ReactNode
   back: () => void
   share: () => void
   explore: () => void
@@ -54,23 +64,48 @@ export type FacetViewProps = {
 }
 
 export function FacetView(props: FacetViewProps) {
-  const { facet, name, filters, read, posters, back } = props
+  const { television, facet, name, filters, read, posters, back } = props
   const page = read.last?.page
-  const wayBack = <BackLink onPress={back} />
+  // The remote has a Back of its own.
+  const wayBack = !television && <BackLink onPress={back} />
   if (read.failed && page === undefined) return <NotOpened again={read.retry} />
   if (page === null)
     return (
       <>
         {wayBack}
         <PageTitle alert>{FACET_WORDS.unknown[facet.kind]}</PageTitle>
-        <Text className={body}>{FACET_WORDS.unknownLead}</Text>
+        <ReadingRow television={television} preferred>
+          <Text className={body}>{FACET_WORDS.unknownLead}</Text>
+        </ReadingRow>
       </>
     )
   const title = page?.name ?? name
   const { ordem, ...narrowing } = filters
   // From a link, the page itself says its name.
   if (title === undefined)
-    return <PageSkeleton shape="grid" poster={posters.cardWidth} />
+    return (
+      <PageSkeleton shape="grid" poster={posters.cardWidth} tv={television} />
+    )
+  const empty = page?.total === 0
+  const returned = television ? props.returned : undefined
+  // A press keeps the TV's focus on its chip, so there the row holds while the
+  // titles it asks for are read.
+  const chrome =
+    read.titles?.first.chrome ??
+    (television && !read.failed ? read.last?.chrome : undefined)
+  const highlight = preferredHighlight(
+    chrome,
+    (returned ?? props.opened) ? undefined : props.picked,
+    television,
+  )
+  const explore = (
+    <Choice
+      preferred={television && (empty || returned === BY_EXPLORE)}
+      onPress={props.explore}
+    >
+      <Text className={label}>{FACET_WORDS.explore}</Text>
+    </Choice>
+  )
   return (
     <>
       {wayBack}
@@ -78,32 +113,57 @@ export function FacetView(props: FacetViewProps) {
         <PageTitle>{title}</PageTitle>
         {page && <Text className={body}>{facetCount(page)}</Text>}
       </View>
-      <View className="flex-row flex-wrap gap-2">
-        <Choice onPress={props.share}>
-          <Text className={label}>Compartilhar</Text>
-        </Choice>
-        <Choice onPress={props.explore}>
-          <Text className={label}>{FACET_WORDS.explore}</Text>
-        </Choice>
-      </View>
-      {page?.total === 0 ? (
+      {!television && (
+        <View className="flex-row flex-wrap gap-2">
+          <Choice onPress={props.share}>
+            <Text className={label}>Compartilhar</Text>
+          </Choice>
+          {explore}
+        </View>
+      )}
+      {empty ? (
         <Empty title={FACET_WORDS.empty}>
           {FACET_WORDS.emptyHint[facet.kind]}
         </Empty>
       ) : (
         <>
           <View className="flex-row items-center gap-2">
-            <FiltersChip filters={filters} onPress={() => props.edit()} />
+            <FiltersChip
+              filters={filters}
+              preferred={returned === 'filters'}
+              onPress={() => props.edit()}
+            />
             <DisplayChip
               sort={read.last?.chrome?.sort}
-              television={false}
+              television={television}
+              preferred={returned === SORT_FACET}
               onPress={() => props.edit(SORT_FACET)}
             />
+            {television && explore}
           </View>
+          {chrome && (
+            <ExploreChips
+              chrome={chrome}
+              filters={filters}
+              facet={props.edit}
+              highlight={highlight}
+              picked={props.picked}
+              returned={returned}
+              apply={props.apply}
+              // It has no Destaque to open.
+              open={props.apply}
+              television={television}
+            />
+          )}
           {read.titles ? (
-            <Grid {...props} titles={read.titles} />
+            <Grid
+              {...props}
+              titles={read.titles}
+              lands={television && !returned && highlight === undefined}
+            />
           ) : read.failed ? (
             <TitlesNotOpened
+              preferred={television && !returned}
               again={read.retry}
               clear={
                 Object.keys(narrowing).length > 0
@@ -119,6 +179,7 @@ export function FacetView(props: FacetViewProps) {
           )}
         </>
       )}
+      {television && empty && <View className="flex-row">{explore}</View>}
     </>
   )
 }
@@ -132,37 +193,33 @@ function Empty({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** The chips and the posters under them. */
+/** The posters, and what is said over them. */
 function Grid({
   titles: { first, films, offered },
   filters,
   read,
   posters,
-  picked,
+  opened,
   card,
-  edit,
   apply,
-}: FacetViewProps & { titles: FacetTitles }) {
+  lands,
+  television,
+}: FacetViewProps & {
+  titles: FacetTitles
+  /** Nothing over them keeps the TV's focus: it goes to the title she is back
+   * from, or to the first. */
+  lands: boolean
+}) {
   const status = discoveryStatus({
     ...first,
     films,
     next: read.more ? 'more' : null,
   })
   const cleared = clearGallery({ ordem: filters.ordem })
+  // The one she opened may be gone since.
+  const landing = films.some(({ id }) => id === opened) ? opened : films[0]?.id
   return (
     <>
-      {first.chrome && (
-        <ExploreChips
-          chrome={first.chrome}
-          filters={filters}
-          facet={edit}
-          picked={picked}
-          apply={apply}
-          // It has no Destaque to open.
-          open={apply}
-          television={false}
-        />
-      )}
       {!!status.notice && <Text className={label}>{status.notice}</Text>}
       {offered && (
         <Choice onPress={read.reorder}>
@@ -172,15 +229,17 @@ function Grid({
       {films.length === 0 && (
         <>
           <Empty title={status.title}>{FACET_WORDS.filteredHint}</Empty>
-          <Choice onPress={() => apply(cleared)}>
-            <Text className={label}>Limpar filtros</Text>
-          </Choice>
+          <View className={television ? 'flex-row' : undefined}>
+            <Choice preferred={lands} onPress={() => apply(cleared)}>
+              <Text className={label}>Limpar filtros</Text>
+            </Choice>
+          </View>
         </>
       )}
       <TitlesGrid
         films={films}
         columns={posters.columns}
-        card={card}
+        card={(film) => card(film, lands && film.id === landing)}
         read={read}
       />
     </>
