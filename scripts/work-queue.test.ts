@@ -103,7 +103,11 @@ it('admits one coordinator across clones and reserves capacity until a lane is v
     first('claim'),
     second('claim', { coordinator: 'two' }),
   ])
-  expect(results.map((r) => r.status).sort()).toEqual(['claimed', 'conflict'])
+  expect(
+    results
+      .map((r) => r.status)
+      .sort((a: string, b: string) => a.localeCompare(b)),
+  ).toEqual(['claimed', 'conflict'])
   expect(await first('claim')).toMatchObject({ status: 'conflict' })
   expect(
     await second('claim', {
