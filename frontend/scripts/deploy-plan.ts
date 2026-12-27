@@ -123,7 +123,8 @@ export const ADDONS = {
  * names no addon address and no indexer, by their variable's name: the
  * public addons' addresses the app asks (an http(s) address ending in `/`),
  * the addons beside them (`FILMES_ADDONS`, a JSON array the app checks entry
- * by entry, #3601; `[]` takes them off),
+ * by entry, #3601; `[]` takes them off), the id of Finder's Cast receiver
+ * (#4029),
  * Prowlarr's starting indexers (definition names, separated by spaces), and
  * the settings of Comet's and our MediaFusion's searches (`NAME=value`
  * lines of their env files). Each one given replaces the VPS's, and each
@@ -134,6 +135,7 @@ export const ADDON_SETTINGS = {
   FILMES_BRAZUCA_URL: 'url',
   FILMES_MEDIAFUSION_PUBLIC_URL: 'url',
   FILMES_ADDONS: 'json',
+  FILMES_CAST_RECEIVER: 'cast',
   FILMES_PROWLARR_INDEXERS: 'indexers',
   FILMES_COMET_SETTINGS: 'lines',
   FILMES_MEDIAFUSION_SETTINGS: 'lines',
@@ -144,6 +146,7 @@ export type AddonSettings = Partial<Record<keyof typeof ADDON_SETTINGS, string>>
  * backslash or space beyond its separators. */
 const SETTING_LINE = String.raw`[A-Z][A-Z0-9_]*=[^\s'"\\]*`
 const SETTING_KINDS = {
+  cast: [/^[0-9A-F]{8}$/, "a Cast receiver's id"],
   json: [/^\[[^\r\n'\\]*\]$/, "a JSON array without ' or \\"],
   url: [
     /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?\/(?:[^\s'"\\?#]*\/)?$/,
@@ -418,7 +421,7 @@ const SETTING_FILES = {
 } as const
 
 /** The kinds of setting the app itself reads, in `app.env`. */
-const APP_KINDS: readonly string[] = ['url', 'json']
+const APP_KINDS: readonly string[] = ['url', 'json', 'cast']
 
 /** The settings the deploy brings: the app's own in `app.env`, the rest in
  * files only root reads, each kept when the deploy does not bring it. The

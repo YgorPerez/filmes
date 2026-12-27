@@ -328,7 +328,30 @@ export default defineConfig({
                 // source's card and Ver aqui (#3764, #3765, #3767). Each of them loads this file anyway.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|rating|reasons|releases|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|reaction-line|trailer-player|title-(?:news|writeups)|outside-reviews|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:browser-translator|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|keep-sheet|film-sections|film-marks|film-releases-query|full-crew-query|other-titles-query|other-videos-query|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:film-releases|full-crew|other-titles|other-videos|player-details|title-(?:news|writeups)|outside-reviews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:facet-page|web-player|kept-quality|language-flags|player-pick|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|news-headlines|writeup-pages|outside-reviews|review-translation|release-dates|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole))\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/language-flag)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|rating|reasons|releases|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|(?:send|hand|use-hand)-to-tv|show-on-tv|reaction-line|trailer-player|title-(?:news|writeups)|outside-reviews|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:tv-sends|cast-(?:device|sender)|browser-translator|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|keep-sheet|film-sections|film-marks|film-releases-query|full-crew-query|other-titles-query|other-videos-query|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:film-releases|full-crew|other-titles|other-videos|player-details|title-(?:news|writeups)|outside-reviews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:facet-page|web-player|kept-quality|language-flags|player-pick|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|news-headlines|writeup-pages|outside-reviews|review-translation|release-dates|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference|decoded-codecs|live)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole))\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/language-flag)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  priority: 7,
+                },
+                // The connection to the Casa's TVs and to a Chromecast (#3768, #4023, #4029), which a title's page and
+                // the remote load after what is on the screen.
+                {
+                  name: 'to-tv',
+                  test: /\/ui\/(?:browser-link|handing|sending|cast-link)\.ts$|\/content\/cast\.ts$|\/finder\/(?:hand-to-tv|watch-on-tv|remote-(?:control|link))\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The two pages about a TV that a phone or a computer opens: the guide (#4027) and the one the app
+                // casts from (#4030). Off `legal-pages`, whose frame they use, since every page loads that one.
+                {
+                  name: 'tv-pages',
+                  test: /\/routes\/(?:na-tv|_owner\/transmitir)\.tsx\?|\/ui\/(?:tv-guide-page|cast-page)\.tsx$|\/finder\/cast-address\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The words about the page of a Casa and the guide of the TVs, each read by the same few screens.
+                {
+                  name: 'household-page',
+                  test: /\/finder\/(?:household-page|tv-guide)\.ts$|\/households\/tv-kinds\.ts$|\/content\/household-share\.ts$/,
+                  minSize: 0,
                   priority: 7,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
@@ -389,7 +412,7 @@ export default defineConfig({
                 // What the player reads of a file's own tracks: it loads all of it.
                 {
                   name: 'converted-stream',
-                  test: /\/(?:converted-stream|embedded-(?:audio|file))\.ts$/,
+                  test: /\/(?:converted-stream|mp4-fragments|embedded-(?:audio|file))\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

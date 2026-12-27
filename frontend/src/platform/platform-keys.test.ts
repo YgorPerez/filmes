@@ -1,6 +1,9 @@
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   makeEngine,
+  createHousehold,
+  playbackGate,
+  requestPlatformKey,
   setHouseholdPlayback,
   type DebridService,
   type Engine,
@@ -226,6 +229,42 @@ test('the admin orders and removes the keys, and authorizes a Casa that plays', 
   expect(await authorize(true)).toEqual({
     to: '/operacoes?erro=sem-reproducao#reproducao',
   })
+})
+
+test('the admin approves or refuses a Pedido da Chave do Finder, once (#4022)', async () => {
+  const fixture = useFixture()
+  const { engine, act } = await operations(fixture)
+  const bruno = { owner: 'bruno' }
+  const asking = async (name: string) => {
+    const made = await fixture.ok(createHousehold({ name }), {}, bruno)
+    await fixture.ok(requestPlatformKey(made), {}, bruno)
+    return made.household
+  }
+  const approved = await asking('Aprovada')
+  const refused = await asking('Recusada')
+  const answer = (household: string, approve: boolean, owner = ADMIN) =>
+    act({ kind: 'answer', household, approve }, owner)
+  const casa = async (slug: string) =>
+    (await playbackHouseholdsPage(engine))?.find((c) => c.household === slug)
+
+  expect(await answer(approved, true, { admin: false })).toMatchObject({
+    status: 403,
+  })
+  expect(await casa(approved)).toMatchObject({ keyRequestedOn: '2026-11-20' })
+  expect(await answer(approved, true)).toEqual({
+    to: '/operacoes?feito=pedido-aprovado#reproducao',
+  })
+  expect(await casa(approved)).toMatchObject({
+    platformKeyOn: '2026-11-20',
+    keyRequestedOn: null,
+  })
+  expect(await answer(refused, false)).toEqual({
+    to: '/operacoes?feito=pedido-recusado#reproducao',
+  })
+  expect(await answer(refused, true)).toEqual({
+    to: '/operacoes?erro=pedido-respondido#reproducao',
+  })
+  expect(await fixture.ok(playbackGate(refused))).toBe('off')
 })
 
 test('only an admin, from this site, reads or changes the keys', async () => {

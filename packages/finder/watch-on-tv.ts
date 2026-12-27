@@ -29,6 +29,9 @@ export const AWAY = (tv = 'A TV') =>
  * gone, `changed`: it plays another by now, `no_tv`: none is open. */
 export type Said = TitleAnswer | 'away' | 'changed' | 'no_tv'
 
+/** The question of several TVs, from a title's page. */
+export const WHICH_TV = 'Assistir em qual TV?'
+
 /** Who asked for the title, and hears how it goes. */
 type Asker = {
   ask: (q: Question) => void
@@ -149,7 +152,7 @@ export function watchOnTv(
     else if (!others.length) take(only, title, name)
     else
       asker.ask({
-        title: asker.which ?? 'Assistir em qual TV?',
+        title: asker.which ?? WHICH_TV,
         answers: tvs.map((each) => ({
           text: each.name,
           onPress: () => take(each, title, name),

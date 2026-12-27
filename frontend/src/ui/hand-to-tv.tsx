@@ -1,79 +1,14 @@
-// Ver na TV (#3768), in the site's player: the row of Opções looks for the
-// open TVs while Opções is open, and the film stops here, under a question or
-// a wait, until a TV has it (`handing.ts`).
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+// What stands over the film or its page while a TV takes a title (#3768):
+// a question, a wait, or why it does not play there.
+import { lazy, Suspense } from 'react'
 import { Button } from './ds/button'
-import type { handing, Handing, Shown } from './handing'
+import type { Shown } from './handing'
 
-const loadDialog = () => import('./ds/modal-dialog')
-const ModalDialog = lazy(loadDialog)
-/** The dialog comes with the remote, not with the player: a TV is offered only
- * once both are here. */
-const loadRemote = async () => {
-  const [remote] = await Promise.all([import('./tv-remote'), loadDialog()])
-  return remote
-}
+const ModalDialog = lazy(() => import('./ds/modal-dialog'))
 
-export function useHandToTv(given: Handing) {
-  const { household, person } = given.tv?.viewer ?? {}
-  const [offered, setOffered] = useState(false)
-  const [shown, setShown] = useState<Shown>()
-  const latest = useRef(given)
-  useEffect(() => {
-    latest.current = given
-  })
-  const current = useRef<ReturnType<typeof handing>>(undefined)
-  useEffect(() => () => current.current?.rest(true), [])
-  /** While Opções is open. */
-  const look = useCallback(() => {
-    if (household === undefined || person === undefined) return
-    current.current?.rest(true)
-    const shut = new AbortController()
-    loadRemote().then(
-      (remote) => {
-        if (shut.signal.aborted) return
-        current.current = remote.handing(
-          { household, person },
-          {
-            now: () => latest.current,
-            offer: setOffered,
-            show: setShown,
-          },
-        )
-      },
-      // Offline, or a page of before a deploy: there is no TV to offer.
-      () => undefined,
-    )
-    return () => {
-      shut.abort()
-      current.current?.rest()
-    }
-  }, [household, person])
-  const start = useCallback((close: () => void) => {
-    void current.current?.start()
-    close()
-  }, [])
-  return {
-    look,
-    offered,
-    start,
-    dialog: shown && (
-      <HandDialog
-        shown={shown}
-        answer={(id) => current.current?.answer(id)}
-        cancel={() => current.current?.cancel()}
-      />
-    ),
-  }
-}
-/** What Opções has of it. */
-export type ToTv = {
-  look: () => (() => void) | undefined
-  offered: boolean
-  start: (close: () => void) => void
-}
+const ROLES = { wait: 'status', ask: undefined, refused: 'alert' } as const
 
-/** Over the picture, the film stopped under it. */
+/** Over the picture, the film stopped under it, or over a title's page. */
 export function HandDialog({
   shown,
   answer,
@@ -90,7 +25,7 @@ export function HandDialog({
         <div className="grid gap-3">
           <p
             className="font-ui text-title-m text-balance"
-            role={shown.step === 'wait' ? 'status' : undefined}
+            role={ROLES[shown.step]}
           >
             {title}
           </p>
@@ -104,7 +39,7 @@ export function HandDialog({
               </Button>
             ))}
           <Button variant="secondary" onClick={cancel}>
-            Cancelar
+            {shown.step === 'refused' ? 'Fechar' : 'Cancelar'}
           </Button>
         </div>
       </ModalDialog>

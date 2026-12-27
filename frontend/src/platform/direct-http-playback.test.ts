@@ -2058,3 +2058,40 @@ test('a link that names her language goes ahead of an unstated file of the same 
     closeFileTracks()
   }
 })
+
+test('a browser that repackages MKV through the proxy plays a nameless Matroska link (#4140)', async () => {
+  const { site } = await casa(
+    useFixture(),
+    [
+      link('pixeldrain-id', {
+        name: '2160p',
+        title: 'Filme Multi 2160p H.264',
+        hints: { notWebReady: true },
+      }),
+      link('fallback.mp4', { name: '720p' }),
+    ],
+    {
+      probe: ({ method, url }) =>
+        url.endsWith('pixeldrain-id')
+          ? new Response(method === 'HEAD' ? null : inMkv('hin', 'por'), {
+              headers: { 'content-type': 'video/x-matroska' },
+            })
+          : video(),
+    },
+  )
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    nativeContainers: ['mp4', 'webm'],
+    repackage: ['mkv'],
+    proxy: true,
+  }
+  const played = await site({ capabilities })
+  expect(played).toMatchObject({
+    status: 200,
+    url: at('pixeldrain-id'),
+    audio: ['hi', 'pt'],
+    remux: true,
+    proxy: expect.stringMatching(/^\/api\/video\//),
+  })
+})

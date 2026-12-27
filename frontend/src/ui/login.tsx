@@ -50,13 +50,21 @@ import { RowArrow } from './ds/row-arrow'
 import tmdbLogo from './tmdb-logo.svg?url'
 import type { ReactNode } from 'react'
 
-export function HouseholdLoginForm({ household }: { household?: string }) {
+/** `back`: the TV's page she came from; the server takes no other (#4068). */
+export function HouseholdLoginForm({
+  household,
+  back,
+}: {
+  household?: string
+  back?: string
+}) {
   return (
     <form
       method="post"
       action={household ? '/api/casa/salvar' : '/api/casa/entrar'}
     >
       {household && <input type="hidden" name="casa" value={household} />}
+      {back && <input type="hidden" name="voltar" value={back} />}
       <HouseholdSignIn
         setting={!!household}
         field={(name, label) => (
@@ -241,7 +249,9 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
               {googleButtonLabel(refusal)}
             </a>
             <a
-              href="/perfis"
+              href={
+                back ? `/perfis?voltar=${encodeURIComponent(back)}` : '/perfis'
+              }
               data-reload
               className={buttonClass({ variant: 'secondary' })}
             >

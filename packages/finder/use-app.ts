@@ -263,7 +263,7 @@ async function shelfOf(
 export function useApp() {
   useEditSync(account, device.television)
   const invitation = useInvitation(device.origin)
-  const householdLink = useHouseholdLink(askHouseholdLink)
+  const householdLink = useHouseholdLink(askHouseholdLink, device.television)
   const {
     screen: nextScreen,
     shelfShell: nextShell,

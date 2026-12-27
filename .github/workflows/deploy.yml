@@ -299,6 +299,10 @@ jobs:
           FILMES_BRAZUCA_URL: ${{ secrets.FILMES_BRAZUCA_URL }}
           FILMES_MEDIAFUSION_PUBLIC_URL: ${{ secrets.FILMES_MEDIAFUSION_PUBLIC_URL }}
           FILMES_ADDONS: ${{ secrets.FILMES_ADDONS }}
+          # The id of Finder's Cast receiver, from Google's console (#4029):
+          # kept and replaced the same way. Without one, Transmitir is
+          # Google's own.
+          FILMES_CAST_RECEIVER: ${{ secrets.FILMES_CAST_RECEIVER }}
           FILMES_PROWLARR_INDEXERS: ${{ secrets.FILMES_PROWLARR_INDEXERS }}
           FILMES_COMET_SETTINGS: ${{ secrets.FILMES_COMET_SETTINGS }}
           FILMES_MEDIAFUSION_SETTINGS: ${{ secrets.FILMES_MEDIAFUSION_SETTINGS }}

@@ -81,6 +81,20 @@ export function openWeb(path: string) {
     .catch(() => toast('Não foi possível abrir o navegador.'))
 }
 
+/** A page of the site in Chrome, by its name, which only it can cast from
+ * (#4030); false when this phone has no Chrome to open. */
+export async function openChrome(path: string) {
+  goesOut()
+  try {
+    await device.call('navegador', JSON.stringify({ path, chrome: true }))
+    return true
+  } catch {
+    // The native side refuses it for this alone, and the player keeps the
+    // reason in its trace (`no_chrome`).
+    return false
+  }
+}
+
 /** The native player, with the play's JSON. */
 export function openPlayer(body: string) {
   goesOut()

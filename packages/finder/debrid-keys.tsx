@@ -11,6 +11,7 @@ import {
   HOUSEHOLDS,
   SERVICE_SITES,
   statusLine,
+  type AdminPage,
   type DebridKey,
   type DebridService,
   type DeviceStatuses,
@@ -22,6 +23,7 @@ import {
   movedDebrid,
   type DebridStep,
 } from './debrid-order'
+import { shortDate } from './dates'
 import { debridSaved, platformKeyLines, SERVICE_WORDS } from './household-page'
 import { SectionTitle } from './page-parts'
 import { ServiceSite } from './service-site'
@@ -38,6 +40,8 @@ type Props = {
   statuses: Statuses
   /** The Casa may use a Chave do Finder (#3451). */
   platformKey?: boolean
+  /** Its request for one (#4022); null or absent with nothing to ask. */
+  keyRequest?: AdminPage['keyRequest']
   save: (command: Command) => void
   /** Saves after she confirms; `danger` takes something away. */
   confirmed: (
@@ -59,20 +63,28 @@ export function DebridKeys({
   keys,
   statuses,
   platformKey,
+  keyRequest,
   save,
   confirmed,
   field,
 }: Props) {
   const lent = platformKeyLines(platformKey, keys, statuses)
   const services = keys.map(({ service }) => service)
-  const [step, setStep] = useState<DebridStep>()
+  const [step, setStep] = useState<DebridStep | { did: 'ask' }>()
   const [picked, setPicked] = useState<DebridService>()
   const [key, setKey] = useState('')
   const refused = statuses.flatMap(({ service, status }) =>
     status.state === 'refused' ? [service] : [],
   )
   const service = picked ?? debridToFill(SERVICES, services, refused)
-  const standing = debridFocus(step, services)
+  const requestedOn = keyRequest?.requestedOn
+  // Asking takes its button away: the remote goes on to the form.
+  const standing =
+    step?.did === 'ask'
+      ? requestedOn
+        ? 'form'
+        : undefined
+      : debridFocus(step, services)
   function move(moved: DebridService, way: 'up' | 'down') {
     setStep({ did: way, service: moved })
     save({
@@ -95,6 +107,24 @@ export function DebridKeys({
         <Text className="text-body-m text-error">{lent.covers}</Text>
       )}
       {lent.may && <Text className={body}>{lent.may}</Text>}
+      {requestedOn && (
+        <Text className={body}>
+          {page.keyRequested(shortDate(requestedOn))}
+        </Text>
+      )}
+      {requestedOn === null && (
+        <>
+          <Text className={body}>{page.keyRequestLead}</Text>
+          <Choice
+            onPress={() => {
+              setStep({ did: 'ask' })
+              save({ action: 'debrid-pedir' })
+            }}
+          >
+            <Text className={label}>{page.keyRequest}</Text>
+          </Choice>
+        </>
+      )}
       {keys.length > 0 && <SectionTitle>{page.debridKeys}</SectionTitle>}
       {keys.length > 1 && <Text className={body}>{page.debridOrder}</Text>}
       {keys.map((saved, index) => (
