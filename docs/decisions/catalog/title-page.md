@@ -50,4 +50,4 @@ Parte de `docs/decisions/catalog.md`. Uma decisão nova deste tema entra no fim,
   - **A fileira mostra até 12 cartões** de Outros títulos. Os vídeos vão todos nela, sem "Ver tudo", e as datas das Estreias também, com "Ver tudo" para os países.
   - **Endereços novos:** `#videos`, `#estreias` e `#outros-titulos`. Os outros continuam.
   - **No site largo**, a coluna da esquerda vai até os prêmios e a crítica, e a da direita começa nos amigos que viram. A visitante não tem o "Por que": a esquerda vai até as coleções, e a direita começa na Ficha.
-  - **A TV** tem as Estreias (#4522). Os Vídeos e os Outros títulos entram pelo próprio ticket. As Resenhas do Trakt e as Notícias continuam fechadas até o #4536 e o #4537.
+  - **A TV** tem as Estreias (#4522). Os Vídeos e os Outros títulos entram pelo próprio ticket. As Notícias continuam fechadas até o #4537. As Resenhas do Finder e as do Trakt são duas fileiras, com `#resenhas` e `#resenhas-trakt` no site (#4536, `docs/decisions/social.md`).
