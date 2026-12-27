@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, DeviceEventEmitter, Platform } from 'react-native'
+import { actionFailed } from './app-failure-report'
 import type { PhonePlayback } from './client'
+import { isOnline } from './connection'
 import type { personalClient, ShowProgress } from './personal'
 import {
   episodeMark,
+  partMark,
   saveEpisodes,
   type Change,
   type MarkStep,
@@ -19,6 +22,8 @@ export function useShowProgress(
   name: string,
   account: Account | undefined,
   paired: Account,
+  /** The server has a mark, or has taken one back. */
+  saved: () => void,
 ) {
   const latest = useRef(0)
   const saving = useRef(false)
@@ -93,15 +98,21 @@ export function useShowProgress(
           await client.undoMark(show, person, request.undo)
           return null
         }
-        return client.markThrough(
-          show,
-          person,
-          request.episode,
-          request.requestId,
-        )
+        const { episode, part, requestId } = request
+        return part
+          ? client.markPart(show, person, part, requestId)
+          : client.markThrough(show, person, episode, requestId)
       },
       read,
     )
+    // With no connection there is nothing wrong to report.
+    if (result.failed && isOnline())
+      actionFailed(
+        result.failed === 'write' ? 'mark_episodes' : 'read_progress',
+        result.error,
+        [person],
+      )
+    if (result.failed !== 'write') saved()
     if (result.failed === 'write') setFailed(action)
     else {
       setUndo(result.receipt)
@@ -113,22 +124,26 @@ export function useShowProgress(
   const step: MarkStep | undefined = busy
     ? 'saving'
     : failed && (failed === 'refresh' ? 'refresh' : 'retry')
+  const marks = {
+    watched: progress?.watched ?? [],
+    undo: undo?.episode,
+    pressed,
+    step,
+  }
   return {
     progress,
     /** What an episode's button does with her Histórico, if anything. */
-    markOf: (episode: string) =>
-      progress &&
-      episodeMark(episode, {
-        watched: progress.watched,
-        undo: undo?.episode,
-        pressed,
-        step,
-      }),
+    markOf: (episode: string) => progress && episodeMark(episode, marks),
+    /** The same of a part, by its Episódios (#4228). */
+    markOfPart: (episodes: readonly string[]) =>
+      progress && partMark(episodes, marks),
     busy,
     failed,
-    change: (episode: string) =>
+    /** `part`: marks its Episódios, in the place of up to `episode`. */
+    change: (episode: string, part?: readonly string[]) =>
       submit({
         episode,
+        part,
         undo: undo?.episode === episode ? undo.token : undefined,
         requestId:
           Date.now().toString(36) + '-' + Math.random().toString(36).slice(2),

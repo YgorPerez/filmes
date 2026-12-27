@@ -377,6 +377,7 @@ import {
   appTitle,
   appTitleAction,
   appTitleCrew,
+  appTitleParts,
   askedOf,
   writeSeen,
 } from './app-title'
@@ -4688,7 +4689,9 @@ const PLAY: Readonly<Record<string, Play>> = {
                 ? appOtherTitles
                 : body.part === 'videos'
                   ? appOtherVideos
-                  : appTitle
+                  : body.part === 'parts'
+                    ? appTitleParts
+                    : appTitle
     return read(engine, token, asked, logEngineError, result)
   },
   acao: async (engine, token, body) => {

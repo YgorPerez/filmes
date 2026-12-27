@@ -45,6 +45,7 @@ import {
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
 import { episodeNameSql, labelOfEpisode } from '../catalog/episode-names.ts'
+import { titleKindOf, titleKindSql } from '../catalog/title-kind.ts'
 import { displayTitleSql, displayTitlesOf } from '../catalog/title.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 
@@ -190,6 +191,15 @@ export const episodeCatalog = Effect.fnUntraced(function* (
 
 export const orderedEpisodes = (db: Connection, show: string) =>
   Effect.map(episodeCatalog(db, [show]), (read) => read(show))
+
+/** `ordered` with the number of each one in the whole show (#4189). One the IMDb lists twice under a number counts once. */
+export function withAbsolute<T extends EpisodeJson>(ordered: readonly T[]) {
+  const codes = new Set<string | null>()
+  return ordered.map((episode) => {
+    codes.add(episode.code)
+    return { ...episode, absolute: codes.size }
+  })
+}
 
 /** The release (#3377) her Progresso of a show is in: the one of her latest episode, and of those of the same day the one
  * she has more of. */
@@ -356,11 +366,17 @@ export const episodeHistory = (person: string) =>
     )
   })
 
+export interface NumberedEpisode extends EpisodeJson {
+  /** Only on an anime: its number in the whole show, without the specials
+   * (#4189). */
+  readonly absolute?: number
+}
+
 export interface ShowEpisodesResult {
   readonly show: string
   readonly title: string
   /** In watching order: seasons from 1, numbered (#520's marking sheet). */
-  readonly episodes: readonly EpisodeJson[]
+  readonly episodes: readonly NumberedEpisode[]
 }
 
 const covered = <T extends EpisodeJson>(item: T): T => ({
@@ -426,7 +442,14 @@ export const showEpisodes = (input: {
     sqlite.read((db) =>
       Effect.gen(function* () {
         const title = yield* showTitle(db, input.show)
-        const episodes = yield* orderedEpisodes(db, input.show)
+        const ordered = yield* orderedEpisodes(db, input.show)
+        const row = yield* db.get(
+          `SELECT ${titleKindSql('filmes')} FROM filmes WHERE id = ?`,
+          input.show,
+        )
+        const episodes: readonly NumberedEpisode[] = titleKindOf(row).anime
+          ? withAbsolute(ordered)
+          : ordered
         const visible = yield* episodeVisibility(db, [input.show], input.viewer)
         return { show: input.show, title, episodes: episodes.map(visible) }
       }),

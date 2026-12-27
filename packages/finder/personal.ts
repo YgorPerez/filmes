@@ -146,6 +146,19 @@ export function personalClient(
     path: string,
     fields: Record<string, string | null | undefined | false> = {},
   ) => request('conta', { op: 'ler', path, ...query(fields) })
+  /** Marks Episódios of a show: what takes it back, or null when she had them all. */
+  const mark = async (body: {
+    show: string
+    person: string
+    upTo?: string
+    episodes?: readonly string[]
+    requestId?: string
+  }) =>
+    shaped<{ ok: boolean; undo: string | null }>(
+      await request('conta', { op: 'agir', path: 'marcar', body }),
+      'mark',
+      (v) => v.ok && (v.undo === null || typeof v.undo === 'string'),
+    ).undo
   /** Where her Favoritos are read and saved, as her own Conta (#3197). */
   const favoritos = favoriteSaves((films) =>
     request('conta', { op: 'agir', path: 'favoritos', body: { films } }),
@@ -257,15 +270,17 @@ export function personalClient(
       upTo: string,
       requestId?: string,
     ) {
-      return shaped<{ ok: boolean; undo: string | null }>(
-        await request('conta', {
-          op: 'agir',
-          path: 'marcar',
-          body: { show, person, upTo, requestId },
-        }),
-        'mark',
-        (v) => v.ok && (v.undo === null || typeof v.undo === 'string'),
-      ).undo
+      return mark({ show, person, upTo, requestId })
+    },
+    /** Vi esta parte (#4228): the Episódios of a part. */
+    async markPart(
+      this: void,
+      show: string,
+      person: string,
+      episodes: readonly string[],
+      requestId?: string,
+    ) {
+      return mark({ show, person, episodes, requestId })
     },
     async undoMark(this: void, show: string, person: string, undo: string) {
       shaped<{ ok: boolean }>(

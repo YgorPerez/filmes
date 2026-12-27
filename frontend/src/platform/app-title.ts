@@ -2,6 +2,8 @@ import {
   filmPage,
   personRate,
   personSeenOf,
+  ratePart,
+  showParts,
   tvTitles,
   type Engine,
   type Outcome,
@@ -9,7 +11,9 @@ import {
 import { SHOW_STATE_ACTIONS } from '@filmes/finder/show-state'
 import type { TitleActionDone } from '@filmes/finder/title-page'
 import {
+  PART_ACTIONS,
   parseFilmAction,
+  parseShowAction,
   UNSEE_UNDO_MS,
   type FilmAction,
 } from '#/content/person-action'
@@ -193,6 +197,27 @@ export async function appOtherTitles(
   return pageReply(found, refused, (titles) => ({ titles }))
 }
 
+/** `titulo` with `part: 'parts'` (#4228): the parts of a show with her Notas of them, which the app asks for once its
+ * page is there: the anime map may ask TMDB. */
+export async function appTitleParts(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) => {
+    if (!(await allowed([film])).includes(film)) return 'unknown'
+    const read = await engine.run(showParts({ show: film, person }), {
+      owner: person,
+    })
+    if (read.exitCode === 0) return read.output.parts
+    log(read)
+    return null
+  })
+  return pageReply(found, refused, (parts) => ({ parts }))
+}
+
 /** `titulo`: the title page as the profile sees it. */
 export async function appTitle(
   engine: Engine,
@@ -254,7 +279,8 @@ export async function appTitleAction(
   const episodes = body.acao === 'progresso' || body.acao === 'marcar'
   const seen = body.acao === SEEN_ACTION
   const unsee = UNSEE_ACTIONS.has(body.acao)
-  if (!action && !episodes && !seen && !unsee)
+  const part = partRatingOf(asked, body)
+  if (!action && !episodes && !seen && !unsee && !part)
     return reply({ error: 'invalid_request' }, 400)
   // Her grant first: the action runs only for a profile the TV may show
   // this title to.
@@ -271,6 +297,7 @@ export async function appTitleAction(
   if (seen) return seenAction(engine, token, profile, asked, log, refused)
   if (unsee)
     return unseeAction(engine, token, profile, asked, body, log, refused)
+  if (part) return partRating(engine, token, profile, part, log, refused)
   if (!action) return episodeAction(engine, token, profile, asked.film, body)
   if (action.kind === 'rate') {
     // Resolve the editable fact from this profile and title, never from a device-supplied id.
@@ -298,6 +325,49 @@ export async function appTitleAction(
     refused,
     (page): TitleActionDone => ({ notice, page }),
   )
+}
+
+/** Her Nota of a part (#4228), as the site's form says it: `rating` null takes it out. */
+function partRatingOf(
+  { person, film }: Asked,
+  { acao, episodes, rating }: Record<string, unknown>,
+) {
+  if (acao !== PART_ACTIONS.rate || !Array.isArray(episodes)) return null
+  if (rating !== null && typeof rating !== 'number') return null
+  const action = parseShowAction({
+    person,
+    show: film,
+    action: acao,
+    episodes: episodes.map(String),
+    rating: rating === null ? undefined : String(rating),
+  })
+  return action?.kind === 'ratePart' ? action : null
+}
+
+async function partRating(
+  engine: Engine,
+  token: string,
+  by: Acting,
+  { show, episodes, rating }: NonNullable<ReturnType<typeof partRatingOf>>,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const { person } = by
+  const done = await engine.run(
+    ratePart({
+      person,
+      show,
+      episodes,
+      rating,
+      source: 'página da série',
+      author: ownerAuthor(by),
+    }),
+    { owner: person },
+  )
+  if (done.exitCode === 0)
+    return appTitleParts(engine, token, { person, film: show }, log, refused)
+  log(done)
+  return reply({ error: 'refused' }, 409)
 }
 
 /** Vi sem nota: Dar notas' own write (`personRate`), a Já visto with no

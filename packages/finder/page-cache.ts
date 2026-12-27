@@ -265,7 +265,12 @@ export function savedPages(
     },
     forgetTitle(person: string, film: string) {
       viewingRevision++
-      return forget(pageKey('titulo', { person, film })!)
+      const page = { person, film }
+      return Promise.all([
+        forget(pageKey('titulo', page)!),
+        // Her Nota of a part is on the list of them (#4228).
+        forget(pageKey('titulo', { ...page, part: 'parts' })!),
+      ])
     },
     /** Para ver of `person` is read again: she played or marked something. */
     async forgetToWatch(this: void, person: string) {
