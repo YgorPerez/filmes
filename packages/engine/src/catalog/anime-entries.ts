@@ -552,6 +552,25 @@ const entriesOf = (
   return [...new Map(found.map((entry) => [entry.entry, entry])).values()]
 }
 
+/** Only unambiguous entries, without aligning episodes or calling TMDB. */
+export const animeIdsOf = Effect.fnUntraced(function* (
+  title: string,
+  site: AnimeSite,
+) {
+  const overrides = yield* readOverrides
+  const store = yield* AnimeMapStore
+  return (
+    (yield* store.read((map) =>
+      entriesOf(map, overrides, title).flatMap((entry) => {
+        const id = entry.ids[site]
+        return id !== undefined && titlesOf(overrides, entry).length === 1
+          ? [id]
+          : []
+      }),
+    )) ?? []
+  )
+})
+
 /** What TMDB says of the show, once an episode needs it. */
 const askTmdb = Effect.fnUntraced(
   function* (show: string) {
