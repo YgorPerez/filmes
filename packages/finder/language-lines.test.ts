@@ -1,8 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { subtitleLines, voiceLines } from './language-lines.ts'
-import { subtitleNote } from './subtitle-pages.ts'
+import { subtitleLines, subtitleNote, voiceLines } from './language-lines.ts'
 import type { SubtitleOrigin } from './subtitles.ts'
 
 type Line = {

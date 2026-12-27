@@ -23,6 +23,7 @@ import {
   subtitleRank,
   subtitleSections,
   type ListedTrack,
+  type SubtitleOrigin,
 } from './subtitles.ts'
 import { voiceRows, type VoiceRow, type VoiceTrack } from './voice-labels.ts'
 
@@ -256,4 +257,29 @@ export function voiceLines(voices: Voices) {
   })
   const changing = lines.find(({ search }) => search && search === opening)
   return { lines, value: changing?.value ?? playing }
+}
+
+/** What sets a subtitle apart in Legenda (#3549), as `subtitleNote` in
+ * SubtitleList.kt, in one short note: forced or image, then why it
+ * fits what plays, the surest reason first. None for one found only by the
+ * title. */
+export function subtitleNote({
+  origin,
+  forced,
+  image,
+  synced,
+  sameRelease,
+}: {
+  origin: SubtitleOrigin
+  forced?: boolean
+  image?: boolean
+  synced?: boolean
+  sameRelease?: boolean
+}) {
+  if (forced) return image ? 'forçada em imagem' : 'forçada'
+  if (image) return 'imagem'
+  if (origin === 'hash') return 'combina com este arquivo'
+  if (synced) return 'sincronizada'
+  if (sameRelease) return 'mesmo lançamento'
+  return origin === 'embedded' ? 'embutida' : undefined
 }

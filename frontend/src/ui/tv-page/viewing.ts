@@ -1,6 +1,9 @@
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvTitle } from '@filmes/finder/live'
-import type { AskedLanguage } from '@filmes/finder/ask-language'
+import type {
+  AskedLanguage,
+  OfferedLanguage,
+} from '@filmes/finder/ask-language'
 import type { PlayerReport } from '@filmes/finder/receiver'
 import { chooseSubtitle, type ExternalSubtitle } from '@filmes/finder/subtitles'
 import { type Listing, titleSources } from './converted-sources'
@@ -104,8 +107,8 @@ export class Viewing {
   #view: View = { at: 'loading', tried: 0 }
   #place: Place | undefined
   #files: Sources | undefined
-  /** The language she took in this title when it had none of hers; empty, any. */
-  #accepted: string | undefined
+  /** What she took in this title when it had none of her languages. */
+  #accepted: OfferedLanguage | undefined
   #found: Found | undefined
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   #listed: ExternalSubtitle[] = []
@@ -284,9 +287,9 @@ export class Viewing {
   #request(capabilities: object) {
     const { person, playbackProfile: tastes } = this.#given.profile
     const { preferredAudioLanguage: first, audioLanguages = [] } = tastes
-    const accepted = this.#accepted
+    const code = this.#accepted?.code
     // Any other plays: no list, and hers goes behind.
-    const only = tastes.onlyAudioLanguages && accepted !== ''
+    const any = this.#accepted !== undefined && !code
     return {
       ...this.#who,
       ...this.#named(),
@@ -296,12 +299,13 @@ export class Viewing {
       ...(this.#title.episodeId === undefined
         ? { title: true }
         : { successor: true }),
-      audio: accepted || first,
+      audio: code || first,
       fallback: tastes.fallbackAudioLanguage,
-      acceptedAudio: only
-        ? (accepted ? [accepted] : []).concat(audioLanguages)
-        : undefined,
-      avoidAudio: accepted === '' ? first : undefined,
+      acceptedAudio:
+        tastes.onlyAudioLanguages && !any
+          ? (code ? [code] : []).concat(audioLanguages)
+          : undefined,
+      avoidAudio: any ? first : undefined,
       maxResolution: tastes.maxResolution,
       pickedQuality: false,
       play: playId(),
@@ -348,8 +352,7 @@ export class Viewing {
   choose = (label: string) => {
     const view = this.#view
     if (view.at !== 'ask') return
-    for (const offered of view.asks.languages)
-      if (offered.label === label) this.#accepted = offered.code || ''
+    this.#accepted = view.asks.languages.find((each) => each.label === label)
     void this.#open()
   }
   /** The next file, waited for while the debrid prepares it; none when

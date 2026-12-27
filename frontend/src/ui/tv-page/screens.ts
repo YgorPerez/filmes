@@ -54,10 +54,9 @@ function remotesLine({ remotes }: ReceiverState) {
   return text('p', 'Controles: ' + names.join(', '), 'quiet')
 }
 
-function button({ label, press }: Button) {
+function button({ label }: Button) {
   const made = text('button', label) as HTMLButtonElement
   made.type = 'button'
-  made.onclick = press
   return made
 }
 function buttonsOf({ buttons, row }: Shown) {
@@ -159,7 +158,7 @@ function viewOf(view: OnView, bar: boolean): Child[] {
     case 'ask':
       return [
         view.name ? heading(view.name) : undefined,
-        text('p', view.asks.message),
+        alert(view.asks.message),
       ]
     case 'sound':
       return soundOf()
@@ -183,6 +182,11 @@ const partOf = (colour: string, share: number) =>
     .toString(16)
     .padStart(2, '0')
 
+/** What a line of the size of 100% takes of the picture's height, in percent
+ * (`.cues`), and how much stays free over the highest one. */
+const LINE = 6.5
+const EDGE = 3
+
 /** The page draws the subtitles itself, by the profile's look (#2045, #3944). */
 export function dressLine(line: HTMLElement, profile: PlaybackPreferences) {
   const look = appearanceOf(profile)
@@ -203,7 +207,10 @@ export function dressLine(line: HTMLElement, profile: PlaybackPreferences) {
   for (const [name, value] of Object.entries(variables))
     line.style.setProperty(name, value)
   line.style.fontSize = style['--cue-scale'] + 'em'
-  line.parentElement!.style.bottom = subtitleHeight(look.subtitlePosition) + '%'
+  // No higher than three lines fit in the picture, as in the app (#3419).
+  const most = 100 - EDGE - 3 * LINE * style['--cue-scale']
+  line.parentElement!.style.bottom =
+    Math.min(subtitleHeight(look.subtitlePosition), most) + '%'
 }
 
 /** The screens, all in `root`. `site`: the address a phone opens. */
@@ -295,10 +302,21 @@ export function screens(root: HTMLElement, site: string) {
     /** What the stage has on: a question, a title or why it did not play. */
     stage(shown: Shown) {
       const [at, words] = stageOf(shown)
-      show(at, ...words, buttonsOf(shown))
+      const next = element('div', '', ...words, buttonsOf(shown))
+      // The same words stay where they are: a screen reader would say them
+      // again at each arrow.
+      if (
+        document.body.dataset['at'] !== at ||
+        root.innerHTML !== next.innerHTML
+      )
+        show(at, ...Array.from(next.childNodes))
       // The picture shows behind what is asked over it.
       document.body.classList.toggle('film', shown.view !== undefined)
-      root.querySelectorAll('button')[shown.at]?.focus()
+      const buttons = root.querySelectorAll('button')
+      shown.buttons.forEach(({ press }, index) => {
+        buttons[index]!.onclick = press
+      })
+      buttons[shown.at]?.focus()
     },
     /** Another tab has the TV; OK brings it back here. */
     taken: () =>

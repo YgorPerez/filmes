@@ -116,6 +116,7 @@ import {
 import {
   isSearch,
   subtitleLines,
+  subtitleNote,
   voiceLines,
   type Voices,
 } from '@filmes/finder/language-lines'
@@ -184,7 +185,6 @@ import {
   type SubtitleGroup,
   type SubtitleTime,
 } from './finder-player-subtitles'
-import { subtitleNote } from '@filmes/finder/subtitle-pages'
 import { SubtitleCues, type CueRoom } from './subtitle-cue'
 import {
   appearanceOf,
@@ -762,7 +762,7 @@ function QualityMenu({
           page: (
             <SourceList
               source={source}
-              languages={audioLanguages(profile)}
+              languages={audioList(profile)}
               // Another pick takes the place of the one under way.
               disabled={waitsForSource(player)}
               picked={player.pick && player.selectedSource}
@@ -1264,7 +1264,7 @@ function panelFooter(
         episode={episode}
         playing={nowPlaying(
           source,
-          audioLanguages(profile),
+          audioList(profile),
           voice.playing,
           subtitles.showing,
           player.subtitleDelay.value,
@@ -1307,10 +1307,6 @@ const toldSubtitle = (group: SubtitleGroup, tell: PanelProps['tell']) =>
     const off = group.choices[0]?.value === choice.value
     tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
   })
-
-/** Her audio languages, the first wanted first, for a source's card. */
-const audioLanguages = (profile: FilmPlayerProps['profile']) =>
-  audioList(profile)
 
 /** What `detailsPanel` tells of what plays: the source, the audio track by its
  * technical name (#3185) and the subtitle as Legenda names it. Of her own file

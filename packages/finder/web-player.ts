@@ -1255,7 +1255,9 @@ async function post(
         data.torrents,
         typeof data.language === 'string' ? data.language : undefined,
       )
-    if (code === 'no_source') throw new NoSource(tried, status, data?.asks)
+    // With the question, every file of hers may also be blocked.
+    if (code === 'no_source' || data?.asks)
+      throw new NoSource(tried, status, data?.asks)
     throw new PlaybackProblem(code, tried, status)
   }
   if (!response.ok) {
