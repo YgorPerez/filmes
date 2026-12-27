@@ -1,7 +1,7 @@
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
-import { cachedBackdrops } from '../catalog/same-work.ts'
+import { cachedArt } from '../catalog/same-work.ts'
 import { labelOfEpisode, seasonWithNames } from '../catalog/episode-names.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
@@ -763,14 +763,18 @@ const homeReleases = releases({}).pipe(
   ),
 )
 
-/** Each card with the TMDB still the Catálogo keeps, or the one a series'
- * page brought (#3178), for the hero and the Continuar assistindo row. */
-const backdrops = Effect.fnUntraced(function* (ids: readonly string[]) {
+/** Each card with the TMDB still and the logo (#3959) the Catálogo keeps, or
+ * the ones a series' page brought (#3178). */
+const artwork = Effect.fnUntraced(function* (ids: readonly string[]) {
   const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
-  const shows = yield* cachedBackdrops(ids.filter((id) => !images.has(id)))
+  const shows = yield* cachedArt(ids.filter((id) => !images.has(id)))
   return <T extends { id: string }>(item: T) => {
-    const backdrop = images.get(item.id)?.backdrop ?? shows.get(item.id)
-    return backdrop ? { ...item, backdrop } : item
+    const { backdrop, logo } = images.get(item.id) ?? shows.get(item.id) ?? {}
+    return {
+      ...item,
+      ...(backdrop && { backdrop }),
+      ...(logo && { logo }),
+    }
   }
 })
 
@@ -1370,7 +1374,7 @@ export const accountShelves = Effect.fnUntraced(function* (person: string) {
   const viewer = yield* resolvePerson(person)
   const { sections, pages } = yield* viewerSections(viewer, [viewer.slug])
   // A home opens on the first film of a row, drawn large (#2830).
-  const illustrated = yield* backdrops(
+  const illustrated = yield* artwork(
     sections.flatMap((row) => row.films.slice(0, 1)).map((film) => film.id),
   )
   return sections.map((row) => {
@@ -1493,7 +1497,7 @@ const memberShelves = Effect.fnUntraced(function* (
   const ids = [...progress, ...sections.flatMap((row) => row.films)].map(
     (item) => item.id,
   )
-  const illustrated = yield* timedPart('finderArtwork', backdrops(ids))
+  const illustrated = yield* timedPart('finderArtwork', artwork(ids))
   return {
     person,
     unfinished: progress.map(illustrated),
@@ -1571,7 +1575,7 @@ export const tvSession = Effect.fnUntraced(function* (
   return {
     session: result.session.id,
     films: (yield* withTrailer(result.films.map(card))).map(
-      yield* backdrops(result.films.map((film) => film.id)),
+      yield* artwork(result.films.map((film) => film.id)),
     ),
     warnings: result.warnings,
   }

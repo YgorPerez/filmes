@@ -118,11 +118,27 @@ void test('each step of the remote starts the still moment over', (t) => {
   assert.equal(rested(), 0)
   place.onCard(card('ela'))
   wait(1000)
-  // Into the menu, which is not another card.
-  place.toMenu(true)
+  // The sheet closes: the remote is on the card again.
+  place.toMenu(false)
   wait(1000)
   assert.equal(rested(), 0)
   wait(500)
+  assert.equal(rested(), 1)
+})
+
+void test('in the menu no trailer starts, and the card she comes back to counts again (#3956)', (t) => {
+  const { place, rested, wait } = still(t)
+  place.onCard(card('ela'))
+  wait(1000)
+  place.toMenu(true)
+  assert.equal(place.isOn('ela'), false)
+  wait(10_000)
+  assert.equal(rested(), 0)
+  place.onCard(card('ela'))
+  assert.equal(place.isOn('ela'), true)
+  wait(1499)
+  assert.equal(rested(), 0)
+  wait(1)
   assert.equal(rested(), 1)
 })
 

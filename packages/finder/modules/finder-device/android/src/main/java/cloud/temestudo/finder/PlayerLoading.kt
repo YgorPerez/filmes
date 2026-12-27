@@ -4,6 +4,7 @@ import cloud.temestudo.finder.device.R
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
@@ -20,14 +21,16 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /**
  * What the player shows until the first frame (#1941), as the site's loading screen (#3182): the title's
- * wide image, dimmed, the title, a thin bar, one short line and Acertar o corte, idle until a press. A
+ * wide image, dimmed, the title, typed or as the film draws it (#3959), a thin bar, one short line and Acertar o corte, idle until a press. A
  * failure keeps only its message and actions.
  */
-internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayout(context) {
+internal class PlayerLoading(context: Context, client: OkHttpClient, private val loader: Executor = pictures) :
+    FrameLayout(context) {
     // Image hosts redirect; the app's client does not follow on its own.
     private val http by lazy { client.newBuilder().followRedirects(true).build() }
     private val backdrop = ImageView(context).apply {
@@ -44,6 +47,14 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         gravity = Gravity.CENTER
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
+    }
+    /** In the typed title's place, and to a screen reader the same words: never "image". */
+    private val logo = object : ImageView(context) {
+        override fun getAccessibilityClassName(): CharSequence = TextView::class.java.name
+    }.apply { visibility = GONE }
+    private val heading = FrameLayout(context).apply {
+        addView(title, LayoutParams(-2, -2, Gravity.CENTER))
+        addView(logo, LayoutParams(dp(LOGO_WIDTH), dp(LOGO_HEIGHT), Gravity.CENTER))
     }
     private val bar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 100
@@ -81,6 +92,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         addView(alternative)
     }
     private var image: String? = null
+    private var logoUrl: String? = null
 
     init {
         setBackgroundColor(token(R.color.finder_canvas))
@@ -90,7 +102,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), 0, dp(20), 0)
-            addView(title, LinearLayout.LayoutParams(-2, -2))
+            addView(heading, LinearLayout.LayoutParams(-2, -2))
             addView(bar, LinearLayout.LayoutParams(minOf(dp(384), resources.displayMetrics.widthPixels - dp(40)), dp(4))
                 .apply { topMargin = dp(16) })
             addView(step, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
@@ -243,27 +255,48 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         return touching
     }
 
-    /** The title and its backdrop, read once per address. */
-    fun describe(name: String?, backdropUrl: String?) {
+    /** The title, its backdrop and its logo, each read once per address. The typed title stands until the logo is
+     * read, in the room the logo takes, so nothing below it moves. */
+    fun describe(name: String?, backdropUrl: String?, logoUrl: String? = null) {
         title.text = name.orEmpty()
-        title.visibility = if (name.isNullOrBlank()) GONE else VISIBLE
+        heading.visibility = if (name.isNullOrBlank()) GONE else VISIBLE
+        if (logo.visibility == VISIBLE) logo.contentDescription = title.text
+        if (logoUrl != this.logoUrl) {
+            this.logoUrl = logoUrl
+            logo.visibility = GONE
+            logo.contentDescription = null
+            title.visibility = VISIBLE
+            heading.minimumHeight = if (logoUrl == null) 0 else dp(LOGO_HEIGHT)
+            if (logoUrl != null) load({ FilmLogo.read(http, logoUrl)?.bitmap }) { bitmap ->
+                if (this.logoUrl != logoUrl) return@load
+                logo.setImageBitmap(bitmap)
+                logo.contentDescription = title.text
+                logo.visibility = VISIBLE
+                title.visibility = INVISIBLE
+            }
+        }
         if (backdropUrl == image) return
         image = backdropUrl
         backdrop.setImageDrawable(null)
         backdrop.alpha = 0f
         val url = backdropUrl ?: return
+        load({
+            http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (!response.isSuccessful) null else response.body?.byteStream()?.use(BitmapFactory::decodeStream)
+            }
+        }) { bitmap ->
+            if (image != url) return@load
+            backdrop.setImageBitmap(bitmap)
+            backdrop.animate().alpha(.3f).setDuration(400).start()
+        }
+    }
+
+    /** A picture that does not come changes nothing: the words are already on the screen. */
+    private fun load(read: () -> Bitmap?, show: (Bitmap) -> Unit) {
         val main = Handler(Looper.getMainLooper())
         loader.execute {
-            val bitmap = runCatching {
-                http.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    if (!response.isSuccessful) null else response.body?.byteStream()?.use(BitmapFactory::decodeStream)
-                }
-            }.getOrNull() ?: return@execute
-            main.post {
-                if (image != url) return@post
-                backdrop.setImageBitmap(bitmap)
-                backdrop.animate().alpha(.3f).setDuration(400).start()
-            }
+            val bitmap = runCatching(read).getOrNull() ?: return@execute
+            main.post { show(bitmap) }
         }
     }
 
@@ -372,7 +405,10 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     private companion object {
         /** In [chosen]: no button of this screen says nothing. */
         const val OUTSIDE = ""
-        val loader = Executors.newSingleThreadExecutor()
+        /** The backdrop and the logo, neither behind the other. */
+        val pictures: Executor = Executors.newFixedThreadPool(2)
+        const val LOGO_WIDTH = 320
+        const val LOGO_HEIGHT = 96
         val USUAL_MS = listOf(1260L, 1000L, 2500L)
     }
 }

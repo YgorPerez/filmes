@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Animated, StyleSheet, View } from 'react-native'
 import { asset } from './asset'
+import { FilmLogo } from './film-logo'
 import { dark, large } from './home-hero'
 import { CARD_REST_MS } from './home-place'
 import { Image } from './image'
@@ -18,6 +19,14 @@ type Box = ReturnType<typeof openCard>
 
 /** The room under the title, at the picture's foot. */
 const FOOT = `linear-gradient(to top, ${dark(0.92)} 0%, ${dark(0.8)} 35%, ${dark(0.45)} 60%, ${dark(0)} 100%)`
+
+/** What keeps the title readable over a picture, or over the trailer. */
+export const FootShade = () => (
+  <View className="absolute inset-0" style={{ backgroundImage: FOOT }} />
+)
+
+/** The logo's, in the shade of `FOOT` and clear of a poster alone. */
+const LOGO_ROOM = { width: 220, height: 84 }
 
 /** Pictures that were on the page already: the card shows them at once, even
  * to one who holds the arrow (#3957). */
@@ -92,6 +101,7 @@ export function WideCard({
   still,
   passing,
   marks,
+  trailer,
   children,
 }: {
   film: Film
@@ -103,6 +113,8 @@ export function WideCard({
   passing: () => boolean
   /** The episode and her Já vi, over the title. */
   marks: ReactNode
+  /** Over the picture and under the title (#3956). */
+  trailer?: ReactNode
   /** Along the card's edges. */
   children?: ReactNode
 }) {
@@ -142,6 +154,7 @@ export function WideCard({
           fades={late && !still}
           passing={passing}
           marks={marks}
+          trailer={trailer}
           ready={ready}
         />
       </Animated.View>
@@ -156,6 +169,7 @@ function Face({
   fades = false,
   passing,
   marks,
+  trailer,
   ready,
 }: {
   film: Film
@@ -163,6 +177,7 @@ function Face({
   fades?: boolean
   passing: () => boolean
   marks?: ReactNode
+  trailer?: ReactNode
   /** Its picture came. */
   ready?: () => void
 }) {
@@ -178,9 +193,8 @@ function Face({
       style={{ backgroundColor: theme.color.sunken }}
     >
       {stopped && draw()}
-      {kind === 'wide' && (
-        <View className="absolute inset-0" style={{ backgroundImage: FOOT }} />
-      )}
+      {kind === 'wide' && <FootShade />}
+      {trailer}
       <View
         className={
           'items-start gap-1.5 pb-4 pl-4 ' +
@@ -189,15 +203,17 @@ function Face({
         }
       >
         {marks}
-        <Text
-          accessible={false}
-          role="presentation"
-          className="text-title-l"
-          style={{ color: theme.color.fg }}
-          numberOfLines={3}
-        >
-          {film.title}
-        </Text>
+        <FilmLogo url={stopped ? film.logo : null} room={LOGO_ROOM}>
+          <Text
+            accessible={false}
+            role="presentation"
+            className="text-title-l"
+            style={{ color: theme.color.fg }}
+            numberOfLines={3}
+          >
+            {film.title}
+          </Text>
+        </FilmLogo>
       </View>
     </View>
   )

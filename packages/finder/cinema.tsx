@@ -74,6 +74,7 @@ import { Hero } from './home-hero'
 import { WideCard, WideWords } from './wide-card'
 import { SLIDE_CURVE, SLIDE_MS } from './shelf-slide'
 import { useStill } from './use-still'
+import { CardTrailer } from './card-trailer'
 import { trailerSwitch, type TrailerSwitch } from './hero-trailer'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the
@@ -665,6 +666,7 @@ function ShelfCard({
   before,
   still,
   passing,
+  trailer,
   play,
   wantsFocus,
   focused,
@@ -687,6 +689,8 @@ function ShelfCard({
   before: () => Film | 'poster' | undefined
   still: boolean
   passing: () => boolean
+  /** What plays in it while it is open (#3956). */
+  trailer?: ReactNode
   /** Its OK plays it. */
   play?: string | null
   /** The TV's focus has to land on it. */
@@ -752,6 +756,7 @@ function ShelfCard({
           still={still}
           passing={passing}
           marks={<PictureMarks film={film} />}
+          trailer={trailer}
         >
           <SeenSoFar film={film} />
         </WideCard>
@@ -774,13 +779,29 @@ function ShelfCard({
 function OpenableCard({
   place,
   isOpen,
+  trailers,
   row,
   id,
   ...card
-}: Omit<ComponentProps<typeof ShelfCard>, 'open' | 'passing'> &
-  Pick<ShelfProps, 'place' | 'isOpen'> & { row: string; id: string }) {
+}: Omit<ComponentProps<typeof ShelfCard>, 'open' | 'passing' | 'trailer'> &
+  Pick<ShelfProps, 'place' | 'isOpen' | 'trailers'> & {
+    row: string
+    id: string
+  }) {
   const open = useOpen({ place, isOpen, tv: card.tv }, row, id)
-  return <ShelfCard {...card} open={open} passing={place.passing} />
+  const { film } = card
+  return (
+    <ShelfCard
+      {...card}
+      open={open}
+      passing={place.passing}
+      trailer={
+        open &&
+        trailers &&
+        film.trailer && <CardTrailer {...{ film, place, trailers }} />
+      }
+    />
+  )
 }
 
 /** A card's ring and the room in it, on both sides. */
@@ -1061,7 +1082,7 @@ function ShelfTrack({
           >
             {(hold) => (
               <OpenableCard
-                {...{ place, isOpen }}
+                {...{ place, isOpen, trailers }}
                 row={row.key}
                 id={item.id}
                 index={index}

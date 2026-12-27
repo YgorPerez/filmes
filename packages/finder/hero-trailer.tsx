@@ -1,4 +1,5 @@
-// The trailer in the TV's hero (#2971, map #2937, D6), the site's
+// The trailer on the TV (#2971, map #2937, D6), at the top of a title's page
+// and in Início's open card (`card-trailer.tsx`, #3956), the site's
 // `ds/hero-trailer.tsx`: over the picture and under the dark, muted, after a
 // still moment, and gone while the player or another app is in front. The
 // remote never lands on it: on Início, the card's sheet stops it (#3421). The
@@ -35,7 +36,7 @@ function useAffords() {
   return { lowMemory, reducedMotion }
 }
 
-/** The trailer of the title in the TV's hero, and its sound. */
+/** The trailer of a title on the TV, and its sound. */
 export function useHeroTrailer(film: Film, tv: boolean) {
   const affords = useAffords()
   const [stage, setStage] = useState(() => ({
@@ -79,8 +80,8 @@ export function useHeroTrailer(film: Film, tv: boolean) {
 
 type HeroTrailer = ReturnType<typeof useHeroTrailer>
 
-/** What Início's trailer says to the sheets of its cards (#3421). Nothing on
- * Início plays one until it is in the open card (#3956). */
+/** What the trailer in Início's open card (`card-trailer.tsx`, #3956) says to
+ * the sheets of its cards (#3421). */
 export function trailerSwitch() {
   let now: { id: string; trailer: HeroTrailer } | undefined
   const { listen, tell } = listeners()
@@ -99,7 +100,7 @@ export type TrailerSwitch = ReturnType<typeof trailerSwitch>
 const silent = () => () => undefined
 const nothing = () => undefined
 
-/** What the sheet of `film` can do with the trailer in the hero: none unless
+/** What the sheet of `film` can do with the trailer on the page: none unless
  * it is that title's and has played. */
 export function useTrailerOf(film: string, from?: TrailerSwitch) {
   const hero = useSyncExternalStore(

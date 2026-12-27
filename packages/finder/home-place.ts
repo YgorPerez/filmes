@@ -54,8 +54,9 @@ export function homePlace() {
     /** The card she just stepped from, whose place the new one takes with a
      * movement (#3957): none as the page opens, nor with the arrow held. */
     cameFrom: () => (Date.now() - since < CARD_REST_MS ? from : undefined),
-    /** The remote is on that title, or went from it to the menu or a sheet. */
-    isOn: (id: string) => landed && card?.id === id,
+    /** The remote is on that title, or went from it to a sheet: not to the menu
+     * (#3956). */
+    isOn: (id: string) => landed && !away && card?.id === id,
     /** Each step of the remote. */
     onStep: steps.listen,
     /** She went to another page: its card is no longer in focus here. */
