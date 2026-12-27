@@ -1,3 +1,6 @@
+export const episodeKindLabel = (kind?: 'filler' | 'mixed' | 'canon') =>
+  kind && { filler: 'Filler', mixed: 'Misto', canon: 'Canônico' }[kind]
+
 /** A batch counts only new history, including holes before the next episode. */
 export function episodeCounts(
   seasons: readonly {

@@ -1,4 +1,3 @@
-import { episodeKindLabel } from '@filmes/finder/player-options'
 import {
   lazy,
   Suspense,
@@ -8,7 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { EPISODE_MENU, episodeOffer } from '@filmes/finder/episode-marks'
+import {
+  EPISODE_MENU,
+  episodeOffer,
+  episodeKindLabel,
+} from '@filmes/finder/episode-marks'
 import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
 import { Sheet } from './ds/sheet'

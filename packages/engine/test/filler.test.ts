@@ -33,8 +33,12 @@ test('the absolute episode crosses seasons, skipping only filler for the profile
     read.seasons
       .flatMap((s) => s.episodes)
       .slice(-3)
-      .map((e) => e.episodeKind),
-  ).toEqual(['canon', 'filler', 'mixed'])
+      .map((e) => [e.absolute, e.episodeKind]),
+  ).toEqual([
+    [25, 'canon'],
+    [26, 'filler'],
+    [27, 'mixed'],
+  ])
   const mark = await fixture.ok(
     markEpisodes({ person, show, episodes: [episodeId(show, 1, 25)] }),
   )

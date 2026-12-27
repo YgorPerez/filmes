@@ -68,6 +68,7 @@ import { belowFilmFloor, type ClassIndRating } from './credits.ts'
 import {
   episodeVisibility,
   orderedEpisodes,
+  absoluteEpisodeNumber,
   type EpisodeJson,
 } from '../episodes/actions.ts'
 import {
@@ -488,17 +489,15 @@ const seasonsOf = (
       ]),
     )
     const seasons = new Map<number, PageEpisode[]>()
-    // One the IMDb lists twice under a number counts once.
-    const numbers = new Set<string | null>()
+    const absolute = absoluteEpisodeNumber()
     for (const episode of episodes) {
       const season = episode.season ?? 0
-      numbers.add(episode.code)
       seasons.set(season, [
         ...(seasons.get(season) ?? []),
         {
           ...episode,
           ...extra.get(episode.episode)!,
-          ...(anime && { absolute: numbers.size }),
+          ...(anime && { absolute: absolute(episode) }),
         },
       ])
     }

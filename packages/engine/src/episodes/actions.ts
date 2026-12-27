@@ -175,6 +175,18 @@ const episodeJson = (row: Row): EpisodeJson => {
   }
 }
 
+// One IMDb number listed twice counts once, both for display and for the guide.
+export function absoluteEpisodeNumber() {
+  const codes = new Set<string | null>()
+  return (episode: EpisodeJson) => codes.add(episode.code).size
+}
+
+const episodeKinds: Readonly<Record<string, EpisodeJson['episodeKind']>> = {
+  C: 'canon',
+  M: 'mixed',
+  F: 'filler',
+}
+
 /** One catalogue read per shelf. Episode zero and season zero are specials. */
 export const episodeCatalog = Effect.fnUntraced(function* (
   db: Connection,
@@ -191,18 +203,9 @@ export const episodeCatalog = Effect.fnUntraced(function* (
     const episodes = (grouped.get(show) ?? []).map(episodeJson)
     const guide = db.filler[show]
     if (!guide) return episodes
-    const codes = new Set<string | null>()
+    const absolute = absoluteEpisodeNumber()
     return episodes.map((episode): EpisodeJson => {
-      codes.add(episode.code)
-      const kind = guide[codes.size - 1]
-      const episodeKind =
-        kind === 'F'
-          ? 'filler'
-          : kind === 'M'
-            ? 'mixed'
-            : kind === 'C'
-              ? 'canon'
-              : undefined
+      const episodeKind = episodeKinds[guide.charAt(absolute(episode) - 1)]
       return episodeKind ? { ...episode, episodeKind } : episode
     })
   }

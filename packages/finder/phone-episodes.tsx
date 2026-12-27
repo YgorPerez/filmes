@@ -1,4 +1,3 @@
-import { episodeKindLabel } from './player-options'
 import { Image } from './image'
 import {
   closeRanges,
@@ -22,7 +21,7 @@ import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
-import { episodeOffer } from './episode-marks'
+import { episodeOffer, episodeKindLabel } from './episode-marks'
 import {
   EpisodeMenuButton,
   HistoryButton,
