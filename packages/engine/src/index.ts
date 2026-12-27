@@ -915,7 +915,7 @@ export {
   type ErrorReason,
   EngineError,
   engineError,
-  databasePath,
+  localPaths,
   Environment,
   SOURCE_KEY_VARIABLES,
   type ConfigName,

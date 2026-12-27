@@ -581,7 +581,7 @@ describe('rsync transfer retries and ssh options (#1835)', () => {
 
     expect(() =>
       vps.receive('/opt/filmes/data/db/v1.sqlite', '/tmp/local.sqlite'),
-    ).toThrow('rsync failed (exited with 255); the local database is as it was')
+    ).toThrow('rsync failed (exited with 255); the local file is as it was')
     expect(calls).toHaveLength(3)
     expect(waits).toEqual([2_000])
   })

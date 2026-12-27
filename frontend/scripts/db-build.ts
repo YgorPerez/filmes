@@ -89,9 +89,18 @@ const engineEnv = (env: Record<string, string | undefined>) =>
     Object.entries(env).filter(([name]) => ENGINE_ENV.includes(name)),
   )
 
-/** This machine's database path, as the engine resolves it with the config
- * folder `config`. */
-export function localDatabase({
+/** Where this machine keeps the database, the pinned dumps, their manifest
+ * and the sources' cache. */
+export type LocalPaths = {
+  database: string
+  catalog: string
+  versions: string
+  cache: string
+}
+
+/** This machine's paths, as the engine resolves them with the config folder
+ * `config`. */
+export function localPaths({
   config,
   env,
   run = spawnRunner,
@@ -99,7 +108,7 @@ export function localDatabase({
   config: string
   env: Record<string, string | undefined>
   run?: Runner
-}): string {
+}): LocalPaths {
   const result = run(
     process.execPath,
     [join(import.meta.dirname, 'db-path.ts')],
@@ -110,9 +119,15 @@ export function localDatabase({
   )
   if (result.status !== 0)
     throw new Error(
-      `the engine could not say where the database is: ${engineError(result)}`,
+      `the engine could not say where its files are: ${engineError(result)}`,
     )
-  return resolve(answerOf(result) as string)
+  const { database, catalog, versions, cache } = answerOf(result) as LocalPaths
+  return {
+    database: resolve(database),
+    catalog: resolve(catalog),
+    versions: resolve(versions),
+    cache: resolve(cache),
+  }
 }
 
 /** The engine's `rebuild` as a process. */
