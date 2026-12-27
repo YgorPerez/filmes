@@ -48,7 +48,8 @@ internal class SavedPages(private val context: Context, private val limit: Int =
             return null
         }
         val saved = JSONObject(entry.readText())
-        JSONObject().put("savedAt", saved.getString("savedAt")).put("page", saved.get("page")).toString()
+        JSONObject().put("savedAt", saved.getString("savedAt")).put("page", saved.get("page"))
+            .put("hideSpoilers", saved.opt("hideSpoilers")).toString()
     }.getOrNull()
 
     @Synchronized fun write(key: String, body: String) {
@@ -56,7 +57,8 @@ internal class SavedPages(private val context: Context, private val limit: Int =
         val saved = JSONObject(body)
         folder.mkdirs()
         val target = file(key)
-        target.writeText(JSONObject().put("key", key).put("savedAt", saved.getString("savedAt")).put("page", saved.get("page")).toString())
+        target.writeText(JSONObject().put("key", key).put("savedAt", saved.getString("savedAt")).put("page", saved.get("page"))
+            .put("hideSpoilers", saved.opt("hideSpoilers")).toString())
         // Only inspect file metadata on the hot path. Reading every title
         // and parsing all JSON documents blocked subsequent cache hits.
         val timestamp = runCatching { java.time.Instant.parse(saved.getString("savedAt")).toEpochMilli() }.getOrNull()

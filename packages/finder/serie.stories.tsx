@@ -111,6 +111,7 @@ const twice = titleClient({
 
 /** What a story of a series shows. */
 type Series = {
+  covered?: boolean
   show: Film
   seasons: readonly Season[]
   progress: ShowProgress
@@ -204,6 +205,7 @@ function Episodes({
 }) {
   const { show, seasons, resume, lookupCode } = series
   const interrupted = resume?.episode?.episode
+  const [opened, setOpened] = useState<string>()
   const [current, setCurrent] = useState<number>()
   const [undo, setUndo] = useState<string>()
   // The TV's remote goes to a card: hers, or the first there is.
@@ -234,10 +236,14 @@ function Episodes({
     // Every other one has a still, at an address of its own.
     details: new Map(
       chosen.episodes
-        .filter((item) => item.number % 2 === 0)
+        .filter((item) => series.covered || item.number % 2 === 0)
         .map((item) => [
           item.episode,
-          { ...item, still: FILM.backdrop! + '#' + item.number },
+          series.covered &&
+          item.episode !== opened &&
+          !progress.watched.includes(item.episode)
+            ? { ...item, hidden: true, title: '', synopsis: undefined }
+            : { ...item, still: FILM.backdrop! + '#' + item.number },
         ]),
     ),
     viewer: now,
@@ -333,6 +339,7 @@ function Episodes({
       draw: (row) => (
         <SeasonRowView
           {...shared}
+          reveal={(item) => setOpened(item.episode)}
           row={row}
           progress={
             <Text accessibilityLiveRegion="polite" className={label}>
@@ -678,6 +685,39 @@ export const PhoneLongConversation = {
   render: () => thread(false, 10),
 }
 export const TVLongConversation = { ...tv, render: () => thread(true, 10) }
+
+const spoilers = (television: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Serie television={television} series={{ ...VILA, covered: true }} />
+  ),
+  play: async (page: Page) => {
+    await episodes(page)
+    const reveal = await find('[role=button]', 'Mostrar detalhes de T2:E4')
+    if (
+      document.body.textContent?.includes('Fim de estação') ||
+      document.querySelector('[aria-label*="Fim de estação"]')
+    )
+      throw new Error('The covered title is visible or read aloud')
+    await page.userEvent.click(reveal)
+    await page.canvas.findByText('T2:E4 · Fim de estação')
+    await find('[role=button]', 'Mostrar detalhes de T2:E5')
+  },
+})
+
+export const PhoneSpoilers = spoilers(false)
+export const TVSpoilers = spoilers(true)
+
+export const PhoneCovered = {
+  ...phone,
+  render: () => (
+    <Serie television={false} series={{ ...VILA, covered: true }} />
+  ),
+}
+export const TVCovered = {
+  ...tv,
+  render: () => <Serie television series={{ ...VILA, covered: true }} />,
+}
 
 /** Pausado and Larguei in the page's ⋯ (#4230), the site's own order. */
 function PausedSerie({

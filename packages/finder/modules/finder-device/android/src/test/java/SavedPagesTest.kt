@@ -24,6 +24,12 @@ class SavedPagesTest {
         assertNull(reopen().read("prateleiras:{\"person\":\"bia\"}"))
     }
 
+    @Test fun anEpisodePageKeepsWhetherItCoveredSpoilers() {
+        val key = """episodios:{"person":"ana","show":"tt1"}"""
+        reopen().write(key, """{"savedAt":"2026-12-17T20:00:00Z","page":{},"hideSpoilers":true}""")
+        assertTrue(JSONObject(requireNotNull(reopen().read(key))).optBoolean("hideSpoilers"))
+    }
+
     @Test fun signingOutOfTheContaForgetsOnlyHerPages() {
         val pages = reopen()
         pages.write("perfis:{}", page("2026-12-17T20:00:00Z", "{}"))

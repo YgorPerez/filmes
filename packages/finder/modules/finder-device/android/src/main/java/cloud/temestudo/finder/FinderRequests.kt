@@ -163,6 +163,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             store.revoke(token)
             return status to result.toString()
         }
+        if (action == "playback") store.rememberSpoilers(token, result)
         if (action != "exit") proof = next as? String
         return status to result.toString()
     }
@@ -228,6 +229,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             for (i in 0 until profiles.length()) profiles.getJSONObject(i).remove("recovery")
             return status to roster.toString()
         }
+        if (action == "meu-perfil" && body != null && JSONObject(body).optString("action") == "playback")
+            store.rememberSpoilers(token, JSONObject(data))
         if (action != "desbloquear") return response
         val input = JSONObject(requireNotNull(body))
         store.unlock(token, input.getString("person"), JSONObject(data).getString("unlock"), input.getString("pin"))

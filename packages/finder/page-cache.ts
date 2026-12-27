@@ -9,7 +9,11 @@ type Request = (
 ) => Promise<unknown>
 
 /** A page as it was kept, with when it came from the server. */
-export type SavedPage = { page: unknown; savedAt: string }
+export type SavedPage = {
+  page: unknown
+  savedAt: string
+  hideSpoilers?: boolean
+}
 
 /** Where the pages stay between launches: on Android, files of the app. */
 export type PageStore = {
@@ -413,6 +417,13 @@ export function authorizedPages(
   store: PageStore,
   now: () => Date = () => new Date(),
 ) {
+  let protectedProfiles = new Set<string>()
+  const covered = (key: string) =>
+    (key.startsWith('episodios:') ||
+      key.startsWith('prateleiras:') ||
+      key.startsWith('titulo:') ||
+      toWatchKey(key)) &&
+    [...protectedProfiles].some((person) => pageOf(key, person))
   let unlocked = new Set<string>()
   // Who has a PIN, and whose is due now. Each reading of the profiles makes
   // every PIN due again, whether or not its answer comes.
@@ -436,11 +447,16 @@ export function authorizedPages(
     },
     {
       ...store,
+      write: (key, saved) =>
+        store.write(
+          key,
+          covered(key) ? { ...saved, hideSpoilers: true } : saved,
+        ),
       async read(key) {
         const version = generation
         const result = await store.read(key).catch(() => null)
         if (version !== generation) throw new Error('Profile changed')
-        return result
+        return !!result?.hideSpoilers === covered(key) ? result : null
       },
     },
     now,
@@ -449,6 +465,7 @@ export function authorizedPages(
     generation++
     account = undefined
     unlocked.clear()
+    protectedProfiles.clear()
     withPin.clear()
     locked.clear()
     return cache.clear()
@@ -504,9 +521,18 @@ export function authorizedPages(
     cache.invalidate()
     try {
       const result = (await request('perfis', body)) as {
-        profiles?: { locked?: boolean; person: string }[]
+        profiles?: {
+          locked?: boolean
+          person: string
+          playbackProfile?: { hideSpoilers?: boolean }
+        }[]
       }
       if (version !== generation) throw new Error('Profile changed')
+      protectedProfiles = new Set(
+        result.profiles
+          ?.filter((p) => p.playbackProfile?.hideSpoilers)
+          .map((p) => p.person),
+      )
       unlocked = new Set(
         result.profiles?.filter((p) => !p.locked).map((p) => p.person),
       )
@@ -572,8 +598,28 @@ export function authorizedPages(
         await cache.forgetToWatch(body.person)
         return done
       }
-      if (action === 'administrar') {
+      if (
+        action === 'administrar' ||
+        (action === 'meu-perfil' && body?.action === 'playback')
+      ) {
         const result = await request(action, body)
+        if (
+          body?.action === 'playback' &&
+          typeof body.person === 'string' &&
+          result instanceof Object &&
+          'saved' in result &&
+          result.saved &&
+          'playback' in result
+        ) {
+          const hide = !!(result.playback as { hideSpoilers?: boolean })
+            .hideSpoilers
+          if (protectedProfiles.has(body.person) !== hide) {
+            generation++
+            if (hide) protectedProfiles.add(body.person)
+            else protectedProfiles.delete(body.person)
+            await cache.forgetPerson(body.person)
+          }
+        }
         if (
           result instanceof Object &&
           'signedOut' in result &&
