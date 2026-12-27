@@ -414,7 +414,7 @@ async function keepsItsOwn(page: Page) {
           ? !pictures.length && says('Episódio ' + number)
           : pictures.length === 1 && pictures[0]!.endsWith('#' + number)
       if (!picture) throw new Error(code + "'s picture")
-      // Of one she saw, it is whole in the card.
+      // A seen episode expands in place without a menu.
       const dots = [...card.querySelectorAll('[aria-label^="Mais sobre "]')]
       const cut = number > 249 && number % 3 === 0
       if (
@@ -433,9 +433,18 @@ async function synopsis(page: Page) {
   const click = pressing(page.userEvent)
   await click(EARLIER)
   await scrollTo(249)
+  const details = 'Detalhes de T1:E249'
+  await click(details)
   await settles(() => {
-    const [seen] = inSight()
-    const text = [...whole(seen!.play).querySelectorAll<HTMLElement>('*')].find(
+    const seen = cards().find((card) => card.number === 249)
+    if (!seen) throw new Error('Lost T1:E249')
+    const card = whole(seen.play)
+    if (
+      !card.textContent.includes('Recolher detalhes') ||
+      document.querySelector('[role=dialog]')
+    )
+      throw new Error('The synopsis did not expand in the card')
+    const text = [...card.querySelectorAll<HTMLElement>('*')].find(
       (node) =>
         !node.childElementCount && node.textContent === longSynopsis(249),
     )
@@ -443,6 +452,8 @@ async function synopsis(page: Page) {
     if (text.scrollHeight > text.clientHeight)
       throw new Error('It is cut, with nowhere to read it')
   })
+  await click(details)
+  await scrollTo(252)
   await click('Mais sobre T1:E252')
   await flick()
   await settles(few)
