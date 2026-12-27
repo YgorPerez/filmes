@@ -71,7 +71,11 @@ export function FilterRows({
   search,
   rate,
   row,
-}: Parameters<typeof ExploreHeader>[0]) {
+  inSheet = false,
+}: Parameters<typeof ExploreHeader>[0] & {
+  /** Over a sheet, whose colour is another. */
+  inSheet?: boolean
+}) {
   return (
     <>
       {/* The box is as tall as the buttons beside it (#2942). */}
@@ -80,7 +84,12 @@ export function FilterRows({
       </div>
       {/* The chips stick to the top, on the canvas, so the posters pass
           under them, or under the bar that is there, so Dar notas is there wherever she is in the list. */}
-      <div className="sticky top-(--page-top,0px) z-5 -mx-gutter border-b border-line bg-canvas px-gutter in-[dialog]:bg-raised">
+      <div
+        className={cx(
+          'sticky top-(--page-top,0px) z-5 -mx-gutter border-b border-line px-gutter',
+          inSheet ? 'bg-raised' : 'bg-canvas',
+        )}
+      >
         <ChipRow lead={rate}>
           {EXPLORE_ROW.map((part) => (
             <Fragment key={part}>{row[part]}</Fragment>

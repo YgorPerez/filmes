@@ -1300,12 +1300,13 @@ export const NAME_ROLES = [
   'producer',
   'originalAuthor',
   'editor',
-  'music',
   'casting',
   'productionDesigner',
   'costumeDesigner',
   // Any other job of TMDB's crew.
   'crew',
+  // The last one (#3913).
+  'music',
 ] as const
 export type NameRole = (typeof NAME_ROLES)[number]
 
