@@ -72,7 +72,7 @@ async function live(casa: Casa, { show, keys, line, player }: Page) {
     say: link.say,
     site,
     player,
-    capabilities,
+    capabilities: () => capabilities(root.dataset['mkv']!),
     kind: tvKind(navigator.userAgent),
     changed: draw,
   })
