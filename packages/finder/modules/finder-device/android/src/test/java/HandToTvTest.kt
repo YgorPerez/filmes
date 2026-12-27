@@ -263,9 +263,12 @@ class HandToTvTest {
         val viewing = playing()
         viewing.transmit()
         idle()
-        pages("""{"step":"refused","words":"Sem o Chrome.","reason":"no_chrome"}""")
+        HandToTv.player!!(JSONObject("""{"step":"refused","words":"Sem o Chrome.","reason":"no_chrome"}"""))
         assertEquals("Sem o Chrome.", ShadowToast.getTextOfLatestToast())
         assertTrue(viewing.player().playWhenReady)
+        // Before the main looper runs: the simulated sound can take a playing film to its end, where Opções has no such row.
+        viewing.player().playWhenReady = false
+        idle()
         assertFalse(viewing.isFinishing)
         // And it can be tried again.
         viewing.transmit()
