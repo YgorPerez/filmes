@@ -27,7 +27,7 @@ function opened() {
   return it
 }
 
-test('it opens saying what it does, and asks for the code of Conectar celular', () => {
+void test('it opens saying what it does, and asks for the code of Conectar celular', () => {
   const it = tv()
   assert.deepEqual(it.hello(), {
     type: 'open',
@@ -46,7 +46,7 @@ test('it opens saying what it does, and asks for the code of Conectar celular', 
   })
 })
 
-test('a code that was spent gives place to another, and one of before does not', () => {
+void test('a code that was spent gives place to another, and one of before does not', () => {
   const it = opened()
   const spent = (code: string) =>
     it.receive({ type: 'claimed', code, name: phone.name })
@@ -58,7 +58,7 @@ test('a code that was spent gives place to another, and one of before does not',
   assert.deepEqual(it.state().remotes, [phone])
 })
 
-test('a code that ran out is changed, once, at the next beat', () => {
+void test('a code that ran out is changed, once, at the next beat', () => {
   const it = opened()
   it.pass(299_000)
   assert.deepEqual(it.beat(), [HERE])
@@ -67,7 +67,7 @@ test('a code that ran out is changed, once, at the next beat', () => {
   assert.deepEqual(it.beat(), [HERE])
 })
 
-test('a connection that answers nothing is taken as gone, and one that has nothing to answer is not', () => {
+void test('a connection that answers nothing is taken as gone, and one that has nothing to answer is not', () => {
   const it = opened()
   it.pass(250_000)
   assert.equal(it.silent(), false)
@@ -115,7 +115,7 @@ function playing(title: TvTitle = film) {
   return { ...it, over }
 }
 
-test('with nothing on, a title plays as who sent it, with no question', () => {
+void test('with nothing on, a title plays as who sent it, with no question', () => {
   const it = opened()
   const title = { ...film, position: 42_000 }
   assert.deepEqual(it.receive(sent(title)), {
@@ -132,7 +132,7 @@ test('with nothing on, a title plays as who sent it, with no question', () => {
   })
 })
 
-test('a locked profile asks for its PIN, which the phone may type', () => {
+void test('a locked profile asks for its PIN, which the phone may type', () => {
   const it = opened()
   it.receive({ type: 'remotes', remotes: [phone] })
   assert.deepEqual(it.receive({ type: 'text', value: '0482' }), { say: [] })
@@ -161,7 +161,7 @@ test('a locked profile asks for its PIN, which the phone may type', () => {
   assert.equal(it.state().question, undefined)
 })
 
-test('no to the question, or a profile that may not play, tells the phone', () => {
+void test('no to the question, or a profile that may not play, tells the phone', () => {
   const it = opened()
   it.receive(sent(film))
   it.known({ name: 'Iara', locked: true })
@@ -171,7 +171,7 @@ test('no to the question, or a profile that may not play, tells the phone', () =
   assert.equal(it.state().question, undefined)
 })
 
-test('a phone that gives up, or leaves, takes its question with it', () => {
+void test('a phone that gives up, or leaves, takes its question with it', () => {
   for (const gone of [
     { type: 'left', controller: 'aabb' },
     { type: 'remotes', remotes: [{ ...phone, connected: false }] },
@@ -188,7 +188,7 @@ test('a phone that gives up, or leaves, takes its question with it', () => {
   }
 })
 
-test('over what plays, a title only comes as a replacement', () => {
+void test('over what plays, a title only comes as a replacement', () => {
   const it = playing()
   assert.deepEqual(it.receive(sent({ film: 'tt9000102' })), {
     say: [said('busy')],
@@ -226,7 +226,7 @@ test('over what plays, a title only comes as a replacement', () => {
   })
 })
 
-test('what plays stays on when its place could not be kept', () => {
+void test('what plays stays on when its place could not be kept', () => {
   const it = playing()
   it.receive(
     it.over({
@@ -244,7 +244,7 @@ test('what plays stays on when its place could not be kept', () => {
   assert.equal(it.receive(it.over({ type: 'pause' })).act?.do, 'pause')
 })
 
-test('an older remote hears no answer to a replacement', () => {
+void test('an older remote hears no answer to a replacement', () => {
   const it = playing()
   it.receive(
     it.over({
@@ -260,7 +260,7 @@ test('an older remote hears no answer to a replacement', () => {
   )
 })
 
-test('a command counts once, on the last thing the player said, and not late', () => {
+void test('a command counts once, on the last thing the player said, and not late', () => {
   const it = playing()
   const pause = it.over({ type: 'pause' })
   assert.deepEqual(it.receive(pause), { say: [], act: { do: 'pause' } })
@@ -276,7 +276,7 @@ test('a command counts once, on the last thing the player said, and not late', (
   assert.deepEqual(it.receive(late), { say: [] })
 })
 
-test('it reports the title, and the episode it went on to as another', () => {
+void test('it reports the title, and the episode it went on to as another', () => {
   const first = {
     film: 'tt9050701',
     episodeId: 'tt9050713',
@@ -311,7 +311,7 @@ test('it reports the title, and the episode it went on to as another', () => {
   })
 })
 
-test('Cancelar on the remote gives the title up only while it loads', () => {
+void test('Cancelar on the remote gives the title up only while it loads', () => {
   const it = playing()
   const cancel = { type: 'choose', value: 'Cancelar' } as const
   it.report('loading')
@@ -320,7 +320,7 @@ test('Cancelar on the remote gives the title up only while it loads', () => {
   assert.deepEqual(it.receive(cancel), { say: [] })
 })
 
-test('the film ends with Sair do controle, or once the TV forgets the phone, and not when it only disconnects', () => {
+void test('the film ends with Sair do controle, or once the TV forgets the phone, and not when it only disconnects', () => {
   const gone = { type: 'left', controller: 'aabb' } as const
   const off = (id: string) => ({
     type: 'remotes' as const,
@@ -339,7 +339,7 @@ test('the film ends with Sair do controle, or once the TV forgets the phone, and
   assert.deepEqual(it.report(minute), [])
 })
 
-test('a connection that comes back finds what plays', () => {
+void test('a connection that comes back finds what plays', () => {
   const it = playing()
   const stale = it.over({ type: 'pause' })
   it.closed()
@@ -350,7 +350,7 @@ test('a connection that comes back finds what plays', () => {
   )
 })
 
-test('a key of the remote is the same as the one of the TV, once for each press', () => {
+void test('a key of the remote is the same as the one of the TV, once for each press', () => {
   const it = opened()
   const key = { type: 'key', key: 'ok' } as const
   assert.deepEqual(it.receive({ ...key, action: 'down' }).act, {

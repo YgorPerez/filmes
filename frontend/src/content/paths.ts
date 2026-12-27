@@ -423,6 +423,8 @@ export const EXAMPLE_PATH = '/exemplo'
 
 /** The sources' credits (#292, `routes/creditos.tsx`), open to anyone. */
 export const CREDITS_PATH = '/creditos'
+/** The stable Finder for Android, served by this site. */
+export const STABLE_APK = '/android/estavel/Finder.apk'
 /** Sobre o Finder (#2945). */
 export const ABOUT_PATH = '/voce/sobre'
 
