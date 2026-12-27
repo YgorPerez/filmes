@@ -159,14 +159,16 @@ function matchingFilms(
   mode: boolean | null,
   filters: ReturnType<typeof useShowtimeFilters>,
   proximity: ReturnType<typeof useCinemaRadius>['proximity'],
+  exact: boolean,
 ) {
   const query = fold(search)
   const items = schedules
     .flatMap((schedule) => schedule.showtimes)
     .filter((item) => mode === null || item.preSale === mode)
-    .filter(
-      (item) =>
-        matches(item.title, query) || matches(item.originalTitle, query),
+    .filter((item) =>
+      exact
+        ? item.title === search
+        : matches(item.title, query) || matches(item.originalTitle, query),
     )
     .filter(filters.matches)
     .sort(
@@ -186,17 +188,19 @@ function matches(title: string | null, query: string) {
 }
 
 export function Cinemas({
+  initialTitle,
   owner,
   schedules,
   location,
 }: {
+  initialTitle?: string
   location?: LocationProvider
   owner: string
   schedules: CinemaSchedule[]
 }) {
   const radius = useCinemaRadius(owner)
-  const [search, setSearch] = useState('')
-  const [mode, setMode] = useState<boolean | null>(null)
+  const [search, setSearch] = useState(initialTitle ?? '')
+  const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
   const filters = useShowtimeFilters(owner)
   const { results, missing, excluded, blocks } = matchingFilms(
     schedules,
@@ -204,6 +208,7 @@ export function Cinemas({
     mode,
     filters,
     radius.proximity,
+    search === initialTitle,
   )
   return (
     <Screen

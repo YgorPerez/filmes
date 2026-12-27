@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
+import { CinemaMatches } from '../billboard'
 import { LONG_MODEL, MODEL } from '../billboard.fixture'
 import { SessionScreen } from '../sessions'
 import { saveVoting } from '../vote-sides'
@@ -33,6 +34,29 @@ export default {
 
 export const Web: StoryObj<typeof SessionScreen> = {}
 
+export const InCinemas: StoryObj<typeof SessionScreen> = {
+  decorators: [
+    (Story) => (
+      <CinemaMatches value={{ tt9000104: 'As Horas Lentas' }}>
+        <Story />
+      </CinemaMatches>
+    ),
+  ],
+  play: async (story) => {
+    const found = await opened(story, 0)
+    const link = found.getByRole('link', {
+      name: 'Horários de As Horas Lentas nos cinemas (nova aba)',
+    })
+    await expect(link).toHaveAttribute(
+      'href',
+      '/cinemas?filme=As%20Horas%20Lentas',
+    )
+    await expect(link).toHaveAttribute('target', '_blank')
+    const absent = await opened(story, 1)
+    await expect(absent.queryByRole('link', { name: /Horários de/ })).toBeNull()
+  },
+}
+
 const PREDICTED = [
   { person: 'bruno', value: 8.31, text: '8,3', raters: 12, confidence: 0.84 },
   { person: 'iara', value: 7.1, text: '7,1', raters: 9, confidence: 0.6 },
@@ -48,6 +72,30 @@ const cards = MODEL.films.map((film, i) => ({
   poster: null,
   ...(i === 0 && { predictedRatings: PREDICTED }),
 }))
+
+// Neither edition has a link when the listing says only "Reprise".
+export const Remakes: StoryObj<typeof SessionScreen> = {
+  args: {
+    page: {
+      ...open,
+      billboard: {
+        ...MODEL,
+        films: cards.map((film, index) => ({
+          ...film,
+          title: 'Reprise',
+          chips: [index === 0 ? '2011' : '2004'],
+        })),
+      },
+    },
+  },
+  play: async (story) => {
+    await opened(story, 0)
+    await opened(story, 1)
+    await expect(
+      story.canvas.queryByRole('link', { name: /Horários de/ }),
+    ).toBeNull()
+  },
+}
 
 /** Fifteen films (#2957): the first on the first screen, four on one, and
  * what the Restrições took out in one line after the last. */
