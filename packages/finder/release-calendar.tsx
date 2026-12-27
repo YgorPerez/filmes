@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
+import { AccessibilityInfo, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { weekdayDate } from './dates'
 import {
@@ -7,8 +7,11 @@ import {
   CALENDAR_WORDS,
   calendarDays,
   calendarKind,
+  calendarSearch,
+  releaseViews,
   calendarPeriod,
   nextBroadcast,
+  watchCountdown,
   type CalendarPage,
   type CalendarSearch,
 } from './episode-calendar'
@@ -25,30 +28,33 @@ export function ReleaseViews({
   search,
   change,
   preferred,
-}: Navigation & { preferred?: boolean }) {
-  const { data, vista, todas } = search
-  const tipo = calendarKind(search)
+  animeCalendar,
+}: Navigation & { preferred?: boolean; animeCalendar?: boolean }) {
+  const { vista } = search
+  const { list, week, season } = releaseViews(search)
   return (
     <View className="flex-row flex-wrap gap-2">
-      <Choice compact selected={!vista} onPress={() => change({ tipo })}>
+      <Choice compact selected={!vista} onPress={() => change(list)}>
         <Text className={label}>Lista</Text>
       </Choice>
       <Choice
         compact
         selected={vista === 'semana'}
         preferred={preferred && vista === 'semana'}
-        onPress={() => change({ vista: 'semana', data, tipo, todas })}
+        onPress={() => change(week)}
       >
         <Text className={label}>{CALENDAR_WORDS.week.title}</Text>
       </Choice>
-      <Choice
-        compact
-        selected={vista === 'temporada'}
-        preferred={preferred && vista === 'temporada'}
-        onPress={() => change({ vista: 'temporada', data, tipo })}
-      >
-        <Text className={label}>{CALENDAR_WORDS.season.title}</Text>
-      </Choice>
+      {animeCalendar && (
+        <Choice
+          compact
+          selected={vista === 'temporada'}
+          preferred={preferred && vista === 'temporada'}
+          onPress={() => change(season)}
+        >
+          <Text className={label}>{CALENDAR_WORDS.season.title}</Text>
+        </Choice>
+      )}
     </View>
   )
 }
@@ -104,10 +110,13 @@ export function CalendarRead({
 
 function Countdown({ items }: Pick<CalendarPage, 'items'>) {
   const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60000)
-    return () => clearInterval(timer)
-  }, [])
+  useEffect(
+    () =>
+      watchCountdown(AccessibilityInfo, setNow, (error) =>
+        reportFailure({ operation: 'page', error }),
+      ),
+    [],
+  )
   const next = nextBroadcast(items, now)
   return (
     next && (
@@ -120,13 +129,15 @@ function Countdown({ items }: Pick<CalendarPage, 'items'>) {
 
 export function ReleaseCalendar({
   page,
-  search,
+  search: requested,
   change,
   broadcast,
   open,
   source,
 }: Actions & { page: CalendarPage }) {
   const brought = useBroughtIn()
+  const animeCalendar = page.animeCalendar !== false
+  const search = calendarSearch(requested, animeCalendar)
   const { view, from, to, items } = page
   const words = CALENDAR_WORDS[view]
   const period = calendarPeriod(view, from, to)
@@ -140,6 +151,7 @@ export function ReleaseCalendar({
     <View className="gap-group">
       <ReleaseViews
         search={search}
+        animeCalendar={animeCalendar}
         change={change}
         preferred={!items.some((item) => item.id === broadcast)}
       />
@@ -162,19 +174,21 @@ export function ReleaseCalendar({
               !!search.todas,
             )}
           </View>
-          <View className="flex-row flex-wrap gap-2">
-            {CALENDAR_WORDS.kinds.map(([text, tipo]) =>
-              choice(
-                text,
-                { ...here, tipo, 'sem-tipo': undefined },
-                calendarKind(search) === tipo,
-              ),
-            )}
-          </View>
+          {animeCalendar && (
+            <View className="flex-row flex-wrap gap-2">
+              {CALENDAR_WORDS.kinds.map(([text, tipo]) =>
+                choice(
+                  text,
+                  { ...here, tipo, 'sem-tipo': undefined },
+                  calendarKind(search) === tipo,
+                ),
+              )}
+            </View>
+          )}
         </>
       )}
       <Text className="text-body-m text-fg-2">
-        {CALENDAR_WORDS.note(page.timeZone)}
+        {CALENDAR_WORDS.note(page.timeZone, animeCalendar)}
       </Text>
       {items.length ? (
         <Countdown items={items} />

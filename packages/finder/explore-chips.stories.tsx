@@ -75,7 +75,6 @@ const OPENINGS: readonly (Film & { date: string })[] = [
     release: {
       date: '12 nov',
       place: 'Cinema',
-      originalTitle: 'The Sand Lighthouse',
     },
   },
   {
@@ -197,7 +196,7 @@ function Explore({
         lead={<RateChip name="Iara" rating={rating} onPress={press} />}
       />
       {filters.destaque === 'lancamentos' && (
-        <ReleaseViews search={filters} change={press} />
+        <ReleaseViews animeCalendar search={filters} change={press} />
       )}
       {sections ? (
         <ReleaseSections
@@ -437,6 +436,7 @@ export const TVArrivals = {
 type Play = {
   canvas: {
     getByText: (text: RegExp) => HTMLElement
+    queryByText: (text: RegExp) => HTMLElement | null
     getByLabelText: (text: string | RegExp) => HTMLElement
   }
   userEvent: { click: (element: HTMLElement) => Promise<void> }
@@ -665,3 +665,45 @@ function returnStory(television: boolean) {
 
 export const PhoneCalendarBack = returnStory(false)
 export const TVCalendarBack = returnStory(true)
+
+function withoutSimkl(television: boolean) {
+  return {
+    ...(television ? tv : phone),
+    render: () => (
+      <ScreenFrame television={television} tab="explore" layout="wide">
+        <ReleaseCalendar
+          search={{ vista: 'semana' }}
+          page={{
+            animeCalendar: false,
+            view: 'week',
+            from: '2026-11-16',
+            to: '2026-11-22',
+            timeZone: 'America/Sao_Paulo',
+            items: [
+              {
+                ...broadcast,
+                title: 'Horizonte',
+                source: 'tmdb',
+                season: 1,
+                time: null,
+                airsAt: null,
+                url: null,
+              },
+            ],
+          }}
+          open={press}
+          change={press}
+          source={press}
+        />
+      </ScreenFrame>
+    ),
+    play: ({ canvas }: Play) => {
+      canvas.getByText(/^Horizonte$/)
+      if (canvas.queryByText(/^(Temporada|Anime)$/))
+        throw new Error('Disabled calendar controls are visible')
+    },
+  }
+}
+
+export const PhoneWithoutSimkl = withoutSimkl(false)
+export const TVWithoutSimkl = withoutSimkl(true)

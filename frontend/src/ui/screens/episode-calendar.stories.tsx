@@ -20,6 +20,7 @@ const anime = {
   url: 'https://simkl.com/anime/931899/attack-on-titan',
 }
 const week = {
+  animeCalendar: true,
   view: 'week' as const,
   from: '2026-11-16',
   to: '2026-11-22',
@@ -48,7 +49,10 @@ export default {
   },
   render: (args) => (
     <>
-      <ReleaseViews search={args.search} />
+      <ReleaseViews
+        search={args.search}
+        animeCalendar={args.page.animeCalendar}
+      />
       <Calendar {...args} />
     </>
   ),
@@ -90,3 +94,30 @@ export const Season: Story = {
 }
 
 export const EmptyWeek: Story = { args: { page: { ...week, items: [] } } }
+
+export const WithoutSimkl: Story = {
+  args: {
+    page: {
+      ...week,
+      animeCalendar: false,
+      items: [
+        {
+          ...anime,
+          title: 'Horizonte',
+          source: 'tmdb',
+          anime: false,
+          season: 1,
+          time: null,
+          airsAt: null,
+          url: null,
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement)
+    await expect(screen.queryByText('Temporada')).toBeNull()
+    await expect(screen.queryByText('Anime')).toBeNull()
+    await expect(screen.getByText('Horizonte')).toBeVisible()
+  },
+}

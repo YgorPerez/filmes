@@ -11,7 +11,11 @@ import {
   refreshReleases,
   releases,
 } from '@filmes/engine'
-import { RECORDINGS } from '../../../packages/engine/test/sources/support'
+import {
+  RECORDED,
+  RECORDINGS,
+  releasesOfTheDay,
+} from '../../../packages/engine/test/sources/support'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { NILO, useCredits } from '../../../packages/engine/test/tmdb-support.ts'
@@ -888,7 +892,15 @@ test('Finder: every card says the list of hers it is on, in one read a page (#28
 })
 
 test('Finder opens the paired profile’s week and anime quarter in its time zone', async () => {
-  const { api, deviceToken } = await pairedDevice(useFixture())
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      FILMES_GRAVACOES: RECORDINGS,
+      FILMES_SIMKL_CLIENT_ID: 'fixture',
+    },
+  })
   const read = (vista: string, person = 'bruno') =>
     api('explorar', deviceToken, {
       person,
@@ -904,8 +916,40 @@ test('Finder opens the paired profile’s week and anime quarter in its time zon
     timeZone: 'Europe/Lisbon',
   })
   expect(await (await read('temporada')).json()).toMatchObject({
+    animeCalendar: true,
     view: 'season',
     from: '2026-10-01',
     to: '2026-12-31',
   })
+})
+
+test('disabled Simkl links open the requested TMDB week even with an anime filter', async () => {
+  const fixture = useFixture()
+  await fixture.ok(releasesOfTheDay(), RECORDED)
+  const { api, deviceToken, explore } = await pairedDevice({
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      FILMES_SIMKL_CLIENT_ID: 'fixture',
+      FILMES_GRAVACOES: RECORDINGS,
+      FILMES_CONNECTIONS_OFF: 'simkl',
+    },
+  })
+  const list = await explore({ destaque: 'lancamentos' })
+  expect(await list.json()).toMatchObject({ animeCalendar: false })
+  for (const vista of ['semana', 'temporada']) {
+    const response = await api('explorar', deviceToken, {
+      person: 'bruno',
+      calendar: { vista, data: '2026-11-19', tipo: 'anime', todas: 'sim' },
+      timeZone: 'Europe/Lisbon',
+    })
+    expect(await response.json()).toMatchObject({
+      animeCalendar: false,
+      view: 'week',
+      from: '2026-11-16',
+      items: expect.arrayContaining([
+        expect.objectContaining({ episode: 'tt0006500102', source: 'tmdb' }),
+      ]),
+    })
+  }
 })

@@ -148,7 +148,7 @@ import {
 import { shortDate } from '@filmes/finder/dates'
 import { placeOf, releaseSections } from '@filmes/finder/release-list'
 import { releaseTitleKind } from '@filmes/engine/title-word'
-import { calendarRequest } from '@filmes/finder/episode-calendar'
+import { releaseCalendar, releaseList } from './open-releases'
 import { releasesSearch, tmdbTitleUrl } from '#/content/paths'
 import {
   type GallerySearch,
@@ -228,7 +228,6 @@ import {
   type TestedTvKind,
   revokeTv,
   nameDevice,
-  episodeCalendar,
   tvProfiles,
   tvPosition,
   dismissPlayback,
@@ -309,7 +308,6 @@ import {
   originalLanguages,
   forChildren,
   householdArrivals,
-  releases,
   type Release,
   sessionRequestEditDraft,
   type BrowseOptions,
@@ -4745,10 +4743,9 @@ const PLAY: Readonly<Record<string, Play>> = {
         return invalid()
       const search = releasesSearch(calendar)
       if (!search.vista) return invalid()
-      const page = await engine.run(
-        episodeCalendar(calendarRequest(search, timeZone, person)),
-        { owner: person },
-      )
+      const page = await engine.run(releaseCalendar(search, timeZone, person), {
+        owner: person,
+      })
       if (page.exitCode !== 0) logEngineError(page)
       return result(page)
     }
@@ -7365,7 +7362,7 @@ async function releaseDiscovery(
   const rating = search.classificacao
   const [listed, options, arrivals] = await Promise.all([
     engine.run(
-      releases({
+      releaseList({
         viewer: person,
         kinds: shows ? kindSides(search) : { include: ['film'] },
         ...(rating !== undefined && { maxAgeRating: badgeOf(rating) }),
@@ -7382,6 +7379,7 @@ async function releaseDiscovery(
     : filmReleases(engine, person, items))
   return {
     ...page,
+    animeCalendar: listed.output.animeCalendar,
     total: page.films.length,
     warnings,
     next: null,
