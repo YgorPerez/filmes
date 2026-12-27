@@ -665,6 +665,84 @@ const dubbed = (body: Body) => ({
   })),
 })
 
+test.each([false, true])(
+  'one Spanish choice tries compatible files in listed order (reversed: %s)',
+  async (reverse) => {
+    const spanish = [2, 3].map((next) => ({ ...files[1], next, audio: ['es'] }))
+    const sourceDetails = [
+      { ...files[0], audio: ['en'] },
+      ...(reverse ? spanish.reverse() : spanish),
+    ]
+    const { cast, on, video, of } = chromecast({
+      resolver: (body) =>
+        body.from === 1 ? 451 : { ...listed(body), sourceDetails },
+    })
+    const { connection, connect } = castLink(
+      { household: 'casa-do-bruno', person: 'bruno' },
+      cast.context,
+      () => title.named,
+    )
+    const { link } = connection
+    link.follow(connection.viewer)
+    await connect()
+    link.control(link.state().tvs![0]!.id)
+    on.hears(title)
+    await settle()
+    const remote = liveController(link.send)
+    const state = link.state().frame
+    if (state?.type !== 'state') throw new Error('nothing plays')
+    remote.receive(state)
+    const voices = playbackLists(state, remote).find(
+      ({ icon }) => icon === 'voice',
+    )!.options
+    expect(voices.map(({ label }) => label)).toEqual(['Inglês', 'Espanhol'])
+    voices[1]!.run()
+    await settle()
+    expect(of('resolver').map(({ from }) => from)).toEqual(
+      reverse ? [0, 2] : [0, 1, 2],
+    )
+    expect(video.url).toBe('https://private.example/2')
+    expect(link.state().frame).toMatchObject({ source: 3, selectedAudio: 2 })
+  },
+)
+
+test('Voz skips copies of the current file and exhausted alternatives never replace it', async () => {
+  const sourceDetails = ['a', 'a', 'b', 'b', 'c'].map((id, index) => ({
+    ...files[1],
+    next: index + 1,
+    fileId: id.repeat(64),
+    audio: [index ? 'es' : 'en'],
+  }))
+  const { on, last, of, player } = chromecast({
+    resolver: (body) =>
+      body.from === 4
+        ? 451
+        : {
+            ...listed(body),
+            sourceDetails,
+            fileId: body.expectedFile,
+            audio: ['en'],
+          },
+  })
+  const open = vi.spyOn(player, 'open')
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'audio', value: 2 })
+  await settle()
+  expect(of('resolver').map(({ from }) => from)).toEqual([0, 2, 4])
+  expect(open).toHaveBeenCalledTimes(1)
+  expect(last('state')).toMatchObject({
+    source: 1,
+    selectedAudio: 1,
+    playing: true,
+    sources: [1, 2, 3, 4],
+    pick: expect.stringContaining('bloqueou'),
+  })
+  expect(of('desfecho')).toContainEqual(
+    expect.objectContaining({ reason: 'voice_unavailable' }),
+  )
+})
+
 test('Voz opens the other direct file and keeps the explicit caption while paused', async () => {
   const { on, video, last } = chromecast({ resolver: dubbed })
   on.hears(title)
@@ -776,6 +854,45 @@ test('Voz waits for the converted track and keeps manual subtitles in the same f
     subtitles: '/api/legendas/a.vtt',
   })
   expect(of('resolver')).toHaveLength(1)
+})
+
+test('Voz tries the track before resolving another copy of its language', async () => {
+  const { on, last, of } = chromecast(
+    {
+      resolver: (body) =>
+        body.manual
+          ? dubbed(body)
+          : {
+              ...dubbed(body),
+              download: 'private',
+              converts: true,
+              remux: true,
+            },
+      conversao: () => ({}),
+    },
+    fakeCast(),
+    async () => () => ({
+      start: () => undefined,
+      stop: () => undefined,
+      voices: {
+        names: ['Inglês', 'Português', 'Português'],
+        languages: ['en', 'pt', 'pt-BR'],
+        on: () => 0,
+        language: () => 'en',
+        hear: (to, applied) => {
+          expect(to).toBe(1)
+          expect(of('resolver')).toHaveLength(1)
+          applied?.(false)
+        },
+      },
+    }),
+  )
+  on.hears(title)
+  await settle()
+  expect(last('state')!.audioNames).toEqual(['Inglês', 'Português', 'Francês'])
+  on.hears({ ...last('state'), type: 'audio', value: 2 })
+  await settle()
+  expect(last('state')).toMatchObject({ source: 2, selectedAudio: 2 })
 })
 
 test('Voz respects the profile and original language on Chromium 68', async () => {
@@ -931,17 +1048,24 @@ test('a manual pick asks for the listed file even when it played earlier', async
 test.each([
   { type: 'source', value: 2 },
   { type: 'quality', value: 720 },
+  { type: 'audio', value: 2 },
 ])(
   'a late $type result never asks for conversion under the next grant',
   async ({ type, value }) => {
     const delayed = Promise.withResolvers<object>()
     const { on, of, video, last } = chromecast({
-      resolver: (body) => (body.manual ? delayed.promise : listed(body)),
+      resolver: (body) =>
+        body.manual
+          ? delayed.promise
+          : type === 'audio'
+            ? dubbed(body)
+            : listed(body),
     })
     on.hears(title)
     await settle()
     on.hears({ ...last('state'), type, value })
     await settle()
+    expect(of('resolver').at(-1)).toMatchObject({ manual: true })
     on.hears({ ...title, film: 'tt9000102', code: 'another', position: 80_000 })
     await settle()
     delayed.resolve({
