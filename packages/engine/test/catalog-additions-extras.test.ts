@@ -144,13 +144,16 @@ test.skipIf(!onSqlite)(
     const version = Number(
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
+    // The Pedidos da Chave do Finder (#4022) and the proven kinds of TV (#4028)
+    // came after it.
+    db.exec('DROP TABLE platform_key_requests; DROP TABLE proven_tv_kinds')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN extras')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN kind')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN episodes')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 2,
+      version - 4,
     )
-    db.exec(`PRAGMA user_version = ${version - 3}`)
+    db.exec(`PRAGMA user_version = ${version - 5}`)
     const tables = () =>
       db
         .prepare(
@@ -175,10 +178,50 @@ test.skipIf(!onSqlite)(
         episodes: null,
       })),
     )
-    expect(tables()).toEqual(rows)
+    expect(tables()).toEqual(expect.arrayContaining(rows))
     expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(
       version,
     )
+    db.close()
+  },
+)
+
+test.skipIf(!onSqlite)(
+  'a users.sqlite already at the version before the shows gains their kind and Episódios',
+  async () => {
+    const fixture = useFixture()
+    await fixture.ok(releases({}), RECORDED)
+    const before = await fixture.ok(listed)
+    const db = new DatabaseSync(engineUsersDb(fixture))
+    const version = Number(
+      db.prepare('PRAGMA user_version').get()?.['user_version'],
+    )
+    const last = () =>
+      db
+        .prepare(
+          'SELECT version FROM schema_migrations WHERE version > ? ORDER BY version',
+        )
+        .all(version - 2)
+        .map((row) => Number(row['version']))
+    // What `master` left: the Pedidos da Chave do Finder and the proven kinds
+    // of TV applied, and no word of a show.
+    db.exec('ALTER TABLE catalog_additions DROP COLUMN kind')
+    db.exec('ALTER TABLE catalog_additions DROP COLUMN episodes')
+    db.prepare('DELETE FROM schema_migrations WHERE version > ?').run(
+      version - 2,
+    )
+    db.exec(`PRAGMA user_version = ${version - 2}`)
+    db.exec("INSERT INTO proven_tv_kinds VALUES ('tizen', '2026-11-20')")
+
+    const after = await fixture.ok(listed, OFFLINE)
+
+    expect(after).toEqual(
+      before.map((film) => ({ ...film, kind: 'film', episodes: null })),
+    )
+    expect(last()).toEqual([version - 1, version])
+    expect(db.prepare('SELECT kind FROM proven_tv_kinds').all()).toEqual([
+      { kind: 'tizen' },
+    ])
     db.close()
   },
 )

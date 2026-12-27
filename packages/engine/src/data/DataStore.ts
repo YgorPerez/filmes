@@ -380,6 +380,22 @@ const USERS_MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE catalog_additions ADD COLUMN extras TEXT;
   `,
+  // The Pedidos da Chave do Finder (#4022): the Casas that wait for an
+  // admin's answer, and since when. Nothing of who asked.
+  `
+  CREATE TABLE platform_key_requests (
+    household TEXT PRIMARY KEY,
+    requested_on TEXT NOT NULL
+  ) STRICT;
+  `,
+  // The kinds of TV a title was watched whole on (#4028), and the first day.
+  // Nothing of the Casa, the person or the title.
+  `
+  CREATE TABLE proven_tv_kinds (
+    kind TEXT PRIMARY KEY,
+    proven_on TEXT NOT NULL
+  ) STRICT;
+  `,
   // Whether each Título acrescentado is a film or a Série de TV (#4082):
   // only films joined before it.
   `
@@ -1134,6 +1150,7 @@ const HOUSEHOLD_TABLES = [
   'household_links',
   'household_platform_key',
   'platform_key_opens',
+  'platform_key_requests',
   'household_playback',
 ]
 

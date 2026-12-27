@@ -23,6 +23,7 @@ import {
   engineError,
   Environment,
 } from '../runtime/EngineError.ts'
+import { addDays } from '../compat/days.ts'
 import { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
@@ -131,7 +132,9 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //                                  every page into one entry, cached a day, for the
 //                                  Lançamentos (#640)
 //     estreia-<id>-BR              GET /movie/<id>/release_dates, the Brazilian theatrical
-//                                  date of a popular Lançamento (#1971), cached 6 months
+//                                  date of a popular Lançamento (#1971) and the dates of a film
+//                                  about to open or just out, cached a day, a week or 6
+//                                  months by how near they are (`datesKeptFor`, #4133)
 //     ficha-<id>                   GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  for what tells two films of the same title apart,
 //                                  and the row a rebuild gives a Título acrescentado the
@@ -264,8 +267,8 @@ const RELEASES: SourceProfile = {
   withoutIt: 'a lista de Lançamentos sai vazia',
 }
 
-/** A Lançamento's Brazilian date: the extras' 6 months, and the
- * Lançamentos' warning. */
+/** A film's dates: the extras' 6 months at most (`datesKeptFor` says when
+ * less), and the Lançamentos' warning. */
 const RELEASE_DATES: SourceProfile = { ...RELEASES, validityDays: 182 }
 
 /** The shows about to open (#4082), apart from the films' lists: a failure
@@ -1098,6 +1101,48 @@ export const brCinemaDate = (
   return (dates.find((d) => d.type === 3) ?? dates[0])?.date ?? null
 }
 
+/** Days from today, either way, in which a date is kept for one day. */
+const NEAR_DAYS = 14
+/** Days after a date in which it is kept for a week: the digital release
+ * comes after the cinemas. */
+const JUST_OUT_DAYS = 90
+
+/** For how many days `releases` are good on `today` (#4133): Brazil's dates
+ * decide or, with none, every country's. One near today may still move, so
+ * it is kept for a day; one further ahead or just past, for a week. */
+export const datesKeptFor = (
+  releases: ReadonlyArray<CountryRelease>,
+  today: string,
+): number => {
+  const brazil = releases.filter(({ country }) => country === 'BR')
+  const dates = (brazil.length > 0 ? brazil : releases).map(({ date }) => date)
+  const since = (days: number) => {
+    const first = addDays(today, -days)
+    return dates.filter((date) => date >= first)
+  }
+  const lastNear = addDays(today, NEAR_DAYS)
+  if (since(NEAR_DAYS).some((date) => date <= lastNear)) return 1
+  return since(JUST_OUT_DAYS).length > 0 ? 7 : RELEASE_DATES.validityDays
+}
+
+const datesOf = (answer: CachedAnswer | undefined) =>
+  countryReleases(field(answer?.body, 'results'))
+
+/** The `estreia-<id>-BR` request, asked again when its dates are due. */
+const datesRequest = (id: string, today: string) =>
+  [
+    RELEASE_DATES,
+    `estreia-${id}-BR`,
+    `/movie/${id}/release_dates`,
+    {},
+    1,
+    (cached: CachedAnswer) =>
+      today < addDays(cached.fetchedOn, datesKeptFor(datesOf(cached), today)),
+  ] as const
+
+/** How long a page waits for newer dates than those it has. */
+const DATES_WAIT = '1 second'
+
 /** The `extras-<id>` request (#563, #1403): one page, asked again when
  * the cached answer is from before #1403. */
 const extrasRequest = (id: string) =>
@@ -1392,6 +1437,12 @@ export class Tmdb extends Context.Service<
     readonly releaseDateBr: (
       tmdbId: number,
     ) => Effect.Effect<string | null, SourceError, Run>
+    /** `known`, a film's dates, or what TMDB says now when they are near
+     * today and due (#4133). They stay with no answer, or a slow one. */
+    readonly currentReleases: (
+      tconst: string,
+      known: ReadonlyArray<CountryRelease>,
+    ) => Effect.Effect<ReadonlyArray<CountryRelease>, SourceError, Run>
     /** The dates of every country the Lançamentos read for the film, when
      * the cache has them (#3812); never asks TMDB nor creates the cache. */
     readonly cachedReleases: (
@@ -1915,15 +1966,10 @@ export class Tmdb extends Context.Service<
         releaseDateBr: (tmdbId) => {
           const id = String(tmdbId)
           if (!TMDB_ID.test(id)) return Effect.succeed(null)
-          return Effect.map(
-            ask(
-              RELEASE_DATES,
-              `estreia-${id}-BR`,
-              `/movie/${id}/release_dates`,
-            ),
-            (answer) =>
-              brCinemaDate(countryReleases(field(answer?.body, 'results'))),
-          )
+          return Effect.gen(function* () {
+            const { today } = yield* Run
+            return brCinemaDate(datesOf(yield* ask(...datesRequest(id, today))))
+          })
         },
         cachedReleases: (tconst) =>
           Effect.gen(function* () {
@@ -1934,7 +1980,27 @@ export class Tmdb extends Context.Service<
             const id = idOf(found)
             if (found?.path !== '/movie' || id === undefined) return undefined
             const answer = yield* peek(RELEASE_DATES, `estreia-${id}-BR`)
-            return answer && countryReleases(field(answer.body, 'results'))
+            return answer && datesOf(answer)
+          }),
+        currentReleases: (tconst, known) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            if (datesKeptFor(known, today) === RELEASE_DATES.validityDays)
+              return known
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/movie' || id === undefined) return known
+            const asked = yield* Effect.forkIn(
+              ask(...datesRequest(id, today)),
+              scope,
+            )
+            // A slow answer goes to the cache when it comes.
+            const answer = yield* Effect.timeoutOption(
+              Fiber.join(asked),
+              DATES_WAIT,
+            )
+            const dates = datesOf(Option.getOrUndefined(answer))
+            return dates.length > 0 ? dates : known
           }),
         releaseImdbId: imdbIdWith(ask, RELEASES),
         runtime: (tmdbId) => {

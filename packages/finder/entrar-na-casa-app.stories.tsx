@@ -30,6 +30,7 @@ const opened = (step: LinkStep, television = false, waiting = false) => ({
       waiting={waiting}
       enter={press}
       again={press}
+      guide={press}
       close={press}
     />
   ),
@@ -69,6 +70,9 @@ export const TVLeavesPicker = anyone(true)
 
 /** The device is in this one. */
 export const PhoneHere = opened({ ...casa, here: true })
+
+/** Once in, on the phone alone (#4027). */
+export const PhoneJoined = opened({ step: 'joined' })
 
 export const PhoneReading = opened({ step: 'reading' })
 export const PhoneClosed = opened({ step: 'refused', why: 'closed' })

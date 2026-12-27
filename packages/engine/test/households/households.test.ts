@@ -741,8 +741,10 @@ test('debrid: never puts the key in an error, and every key goes with the Casa w
 
 /** users.sqlite as it was while a Casa kept one key (#3447): one row per
  * Casa, and the mark of the activation in its document. The opens through the
- * Chaves do Finder (#3452, #3456), the wrong PINs (#3675) and the extras of
- * the Títulos acrescentados (#3808) came after. */
+ * Chaves do Finder (#3452, #3456), the wrong PINs (#3675), the extras of
+ * the Títulos acrescentados (#3808), the Pedidos da Chave do Finder (#4022), the
+ * proven kinds of TV (#4028), and the kind (#4082) and the Episódios (#4083)
+ * of the Títulos acrescentados came after. */
 function oneKeyPerHousehold(path: string, activated: string) {
   const db = new DatabaseSync(path)
   try {
@@ -764,6 +766,8 @@ function oneKeyPerHousehold(path: string, activated: string) {
       DROP TABLE several;
       DROP TABLE platform_key_opens;
       DROP TABLE profile_pin_attempts;
+      DROP TABLE platform_key_requests;
+      DROP TABLE proven_tv_kinds;
       ALTER TABLE catalog_additions DROP COLUMN extras;
       ALTER TABLE catalog_additions DROP COLUMN kind;
       ALTER TABLE catalog_additions DROP COLUMN episodes;
@@ -784,9 +788,9 @@ function oneKeyPerHousehold(path: string, activated: string) {
       file,
     )
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 6,
+      version - 8,
     )
-    db.exec(`PRAGMA user_version = ${version - 7}`)
+    db.exec(`PRAGMA user_version = ${version - 9}`)
   } finally {
     db.close()
   }

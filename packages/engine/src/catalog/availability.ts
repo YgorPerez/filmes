@@ -1093,7 +1093,7 @@ export const contentNotes = (
 // outside it drops out, and the answer says how many did.
 //
 // The order (#1971) is TMDB's popularity by default, the most popular first; by date or by Nota prevista on request.
-// The `RELEASES_BR_DATES` most popular ask TMDB for their Brazilian theatrical date (cached 6 months), which decides
+// The `RELEASES_BR_DATES` most popular ask TMDB for their Brazilian theatrical date (cached for less when near, `datesKeptFor`), which decides
 // the window, whether a film is in cinemas, and the date shown: the list's own date may be another country's.
 
 /** The window around `Today`, in days. */

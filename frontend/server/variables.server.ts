@@ -29,6 +29,11 @@ const webAddress = variable('an http(s) address', (value) =>
 
 const addon = variable('an http(s) address ending in /', addonAddress)
 
+/** The shape Google gives a receiver's id. */
+const castReceiver = variable("a Cast receiver's id", (value) =>
+  /^[0-9A-F]{8}$/.test(value),
+)
+
 const pushKey = variable('a P-256 private key, PKCS#8 in base64', (value) => {
   try {
     const { asymmetricKeyDetails } = createPrivateKey({
@@ -85,6 +90,10 @@ export const VARIABLES = {
   FILMES_FAILURE_REPORTS: text,
   FILMES_SOURCE_MAPS: text,
   FILMES_SOURCE_MAPS_KEY: text,
+
+  // The id Google gave Finder's Cast receiver (#4029). Without it, Transmitir
+  // is Google's, as before.
+  FILMES_CAST_RECEIVER: castReceiver,
 
   // The app: its updates' folder, the file of the key that signs them, and
   // more certificates, of which the ones that are not one are skipped.

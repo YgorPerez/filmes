@@ -1,7 +1,7 @@
 // The pages a phone sees outside the app: how a device login ended (`owners.ts`) and the QR of Conectar celular.
 // Server only.
 import { createElement } from 'react'
-import { consentPath, sessionLinkHeaders } from '#/content/paths'
+import { sessionLinkHeaders } from '#/content/paths'
 import { ConnectPhone, DeviceAnswer } from '#/ui/device-login'
 import { isTvCode } from '@filmes/finder/tv-code'
 import { drawnPage } from './drawn-page'
@@ -21,43 +21,12 @@ export function connectPhonePage(request: Request) {
   return page
 }
 
-const ANSWERS = {
-  unread: [
-    503,
-    'Não deu para entrar',
-    'Não deu para ler a sua conta agora. Tente de novo daqui a pouco.',
-  ],
-  expired: [
-    400,
-    'O código expirou',
-    'Peça um novo código ao aplicativo e tente de novo.',
-  ],
-  consent: [
-    403,
-    'Falta um passo no site',
-    'Antes de conectar, entre no site, declare que tem 18 anos ou mais e aceite os Termos. Depois peça um novo código ao aplicativo.',
-  ],
-  limited: [
-    429,
-    'Muitas contas novas',
-    'Muitas contas novas foram criadas da sua rede na última hora. Tente de novo daqui a uma hora.',
-  ],
-  claim: [
-    403,
-    'Esta Pessoa precisa ser reivindicada',
-    'Uma Pessoa do Finder já tem o e-mail desta conta do Google. Entre no site para reivindicá-la e depois conecte o aplicativo de novo.',
-  ],
-} as const
-
-/** Why the login of a device connected nothing. */
-export function deviceAnswer(why: keyof typeof ANSWERS) {
-  const [status, title, words] = ANSWERS[why]
-  const next =
-    why === 'consent'
-      ? { href: consentPath(), label: 'Abrir o site' }
-      : undefined
-  return drawnPage(title, createElement(DeviceAnswer, { title, words, next }), {
-    status,
+/** She confirmed a code that waited no more. */
+export function deviceExpired() {
+  const title = 'O código expirou'
+  const words = 'Peça um novo código ao aplicativo e tente de novo.'
+  return drawnPage(title, createElement(DeviceAnswer, { title, words }), {
+    status: 400,
   })
 }
 

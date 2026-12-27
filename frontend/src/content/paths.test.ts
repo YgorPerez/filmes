@@ -1,6 +1,9 @@
 import { PRESENT_CHILD } from '@filmes/finder/ask-fields'
+import { castPath } from '@filmes/finder/cast-address'
+import { tvGuidePath } from '@filmes/finder/tv-guide'
 import { describe, expect, it } from 'vite-plus/test'
 import {
+  CAST_PAGE,
   guestImportPostPath,
   guestJoinSearch,
   guestImportSearch,
@@ -12,6 +15,7 @@ import {
   signInPath,
   QUEUE_PATH,
   tabPath,
+  TV_GUIDE_PATH,
   releasesHref,
   releasesRequestOf,
   releasesSearch,
@@ -1643,4 +1647,9 @@ describe('profile', () => {
         expect(searchYear(value)).toBeNull()
     })
   }
+})
+
+it('the pages the app also leads to are the same ones here', () => {
+  expect(castPath({ film: 'tt9000101' })).toBe(CAST_PAGE + '?titulo=tt9000101')
+  expect(tvGuidePath()).toBe(TV_GUIDE_PATH)
 })
