@@ -351,3 +351,91 @@ it('rejects a second cancellation even when Git would report an identical push a
       .map((line) => JSON.parse(line).status),
   ).toEqual(['cancelled', 'conflict'])
 })
+
+it('refuses simultaneous ready and blocked exports in either order, even after retries', async () => {
+  const { first } = queue()
+  const ready = input.histories[0]
+  const event = ready.events[0]
+  const wait = {
+    version: 1,
+    events: [{ ...event, transition: 'wait', reason: 'quota' }],
+  }
+  const earlier = {
+    version: 1,
+    events: [{ ...wait.events[0], at: '2026-12-27T09:00:00.000Z' }],
+  }
+  for (const pair of [
+    [ready, wait],
+    [wait, ready],
+  ]) {
+    for (const histories of [pair, [earlier, ...pair]]) {
+      expect(await first('claim', { histories })).toMatchObject({
+        status: 'not-ready',
+      })
+    }
+  }
+  expect(await first('claim', { histories: [ready, ready] })).toMatchObject({
+    status: 'claimed',
+  })
+})
+
+it('pauses and resumes an assigned lane failure once without a ticket commit', async () => {
+  const { first, second } = queue()
+  const { revision } = await first('claim')
+  const issue = { ...input.issue, assignees: [{ login: input.owner }] }
+  const event = (transition: string, minute: number) => ({
+    ticket: 4373,
+    transition,
+    at: new Date(Date.UTC(2026, 11, 27, 10, minute)).toISOString(),
+    ...(transition === 'wait' ? { reason: 'machine-capacity' } : {}),
+  })
+  const histories = (...extra: object[]) => [
+    ...input.histories,
+    {
+      version: 1,
+      events: [event('lane-requested', 1), ...extra, event('wait', 3)],
+    },
+  ]
+  const pause = { issue, revision, histories: histories() }
+  const occupied = {
+    machines: [machine, { ...machine, id: 'other', lanes: [4373] }],
+  }
+  for (const change of [
+    occupied,
+    { machines: [] },
+    { coordinator: 'other' },
+    { revision: 'old' },
+    { issue: input.issue },
+    { issue: { ...issue, assignees: [{ login: 'other' }] } },
+    { histories: histories(event('lane-acquired', 2)) },
+    { histories: histories(event('start', 2)) },
+  ])
+    expect((await second('pause', { ...pause, ...change })).status).not.toBe(
+      'paused',
+    )
+  const saved = await first('pause', pause)
+  expect(saved.status).toBe('paused')
+  expect(saved.checkpoint).toBeUndefined()
+  const resume = {
+    ...pause,
+    revision: saved.revision,
+    histories: histories(event('resume', 4)),
+  }
+  for (const change of [
+    occupied,
+    { revision },
+    { coordinator: 'other' },
+    { checkpoint: 'a'.repeat(40) },
+    { histories: histories(event('lane-acquired', 2), event('resume', 4)) },
+  ])
+    expect((await second('resume', { ...resume, ...change })).status).not.toBe(
+      'resumed',
+    )
+  const results = await Promise.all([
+    first('resume', resume),
+    second('resume', resume),
+  ])
+  expect(results.filter((r) => r.status === 'resumed')).toMatchObject([
+    { branch: input.branch },
+  ])
+})

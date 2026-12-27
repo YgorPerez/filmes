@@ -88,7 +88,7 @@ function validate(request: Request, command: string) {
   return undefined
 }
 
-function latest({ histories, issue }: Request) {
+function timeline({ histories, issue }: Request) {
   const events = replayWorkEvents(
     histories.map((h) => ({
       version: 1,
@@ -97,7 +97,43 @@ function latest({ histories, issue }: Request) {
       ),
     })),
   )
-  return events.findLast((e) => e.ticket === issue.number)
+  return events.filter((e) => e.ticket === issue.number)
+}
+
+function latest(request: Request) {
+  const events = timeline(request)
+  const last = events.at(-1)
+  return events.at(-2)?.at === last?.at ? undefined : last
+}
+
+function beforeLane(request: Request, current: Claim, command: string) {
+  if (
+    current.checkpoint !== undefined ||
+    !request.machines.some((m) => m.id === current.machine) ||
+    request.machines.some((m) => m.lanes.includes(current.ticket))
+  )
+    return false
+  // Recheck the whole attempt on resume. A late export can reveal a lane
+  // acquired before the wait, even if it has since been released.
+  const resume = command === 'resume'
+  const start = resume ? current.attemptAt : current.at
+  if (!start) return false
+  const events = timeline(request).filter((e) => e.at >= start)
+  const [first, next, wait, resumed] = events
+  return (
+    events.length === (resume ? 4 : 3) &&
+    (!resume ||
+      (wait.at === current.at &&
+        resumed.transition === 'resume' &&
+        resumed.at > wait.at)) &&
+    first.at === start &&
+    next.at > first.at &&
+    (first.transition === 'ready' || first.transition === 'resume') &&
+    next.transition === 'lane-requested' &&
+    wait.at > next.at &&
+    wait.transition === 'wait' &&
+    (wait.reason === 'machine-capacity' || wait.reason === 'failure')
+  )
 }
 
 function plan(request: Request, claims: Claim[], resume = false) {
@@ -146,6 +182,7 @@ type Claim = Pick<
   machine: string
   revision: string
   claimedUnassigned?: boolean
+  attemptAt?: string
   checkpoint?: string
   state: 'active' | 'paused' | 'finished'
   at: string
@@ -283,7 +320,11 @@ function update(
       ? { status: 'finished' }
       : { status: 'conflict' }
   }
-  if (typeof checkpoint !== 'string' || !/^[a-f0-9]{40}$/.test(checkpoint))
+  if (
+    checkpoint === undefined
+      ? !beforeLane(request, current, command)
+      : typeof checkpoint !== 'string' || !/^[a-f0-9]{40}$/.test(checkpoint)
+  )
     return { status: 'stale' }
   if (command === 'pause') {
     if (current.state !== 'active' || last.transition !== 'wait')
@@ -292,6 +333,7 @@ function update(
       ...current,
       revision: randomUUID(),
       checkpoint,
+      attemptAt: checkpoint === undefined ? current.at : undefined,
       state: 'paused',
       at: last.at,
     }

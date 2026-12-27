@@ -60,8 +60,7 @@ export function replayWorkEvents(
     .flatMap((history) => history.events)
     .sort((a, b) => a.at.localeCompare(b.at))
   const seen = new Set<string>()
-  const last = new Map<number, WorkEvent>()
-  return ordered.filter((event) => {
+  const unique = ordered.filter((event) => {
     const key = JSON.stringify([
       event.ticket,
       event.at,
@@ -70,9 +69,27 @@ export function replayWorkEvents(
     ])
     if (seen.has(key)) return false
     seen.add(key)
+    return true
+  })
+  // A retry tied with another state is evidence of ambiguity, even when
+  // the same transition was already seen earlier.
+  const last = new Map<number, WorkEvent>()
+  const tied = new Set<WorkEvent>()
+  for (const event of unique) {
+    const previous = last.get(event.ticket)
+    if (previous?.at === event.at) {
+      tied.add(previous)
+      tied.add(event)
+    }
+    last.set(event.ticket, event)
+  }
+  last.clear()
+  return unique.filter((event) => {
     const previous = last.get(event.ticket)
     if (
+      !tied.has(event) &&
       previous?.transition === event.transition &&
+      !tied.has(previous) &&
       previous.reason === event.reason
     )
       return false
@@ -88,6 +105,7 @@ export function workEvents(folder: string) {
     {
       cwd: folder,
       env: envWithoutHookGit(),
+      windowsHide: true,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     },
