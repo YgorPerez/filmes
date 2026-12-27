@@ -9,6 +9,7 @@ import type { KindFields } from './kind-choices.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
 import type { FriendInviteView } from './friend-invite.ts'
 import type { SeenCounts } from './seen-words.ts'
+import { DERIVED_RATING } from './show-parts.ts'
 import { starsLabel } from './stars.ts'
 
 /** A Pessoa with her own Conta, as a social page names her. */
@@ -391,7 +392,7 @@ export function seriesLabel(item: HistorySeries) {
   return (
     item.title +
     ' · ' +
-    (item.derived ? 'Nota derivada dos episódios' : 'Nota da série') +
+    (item.derived ? DERIVED_RATING : 'Nota da série') +
     ' · ' +
     starsLabel(item.rating)
   )

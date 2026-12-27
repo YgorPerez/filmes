@@ -449,6 +449,9 @@ export interface PageEpisode extends EpisodeJson {
   readonly year: number | null
   /** In minutes. */
   readonly runtime: number | null
+  /** Only on an anime: its number in the whole show, without the specials
+   * (#4189). */
+  readonly absolute?: number
 }
 
 export interface ShowSeason {
@@ -470,6 +473,7 @@ export interface ShowPageProgress {
 const seasonsOf = (
   db: Connection,
   id: string,
+  anime: boolean,
 ): Effect.Effect<ShowSeason[], SqliteError> =>
   Effect.gen(function* () {
     const episodes = yield* orderedEpisodes(db, id)
@@ -483,11 +487,18 @@ const seasonsOf = (
       ]),
     )
     const seasons = new Map<number, PageEpisode[]>()
+    // One the IMDb lists twice under a number counts once.
+    const numbers = new Set<string | null>()
     for (const episode of episodes) {
       const season = episode.season ?? 0
+      numbers.add(episode.code)
       seasons.set(season, [
         ...(seasons.get(season) ?? []),
-        { ...episode, ...extra.get(episode.episode)! },
+        {
+          ...episode,
+          ...extra.get(episode.episode)!,
+          ...(anime && { absolute: numbers.size }),
+        },
       ])
     }
     return [...seasons].map(([number, list]) => ({ number, episodes: list }))
@@ -522,7 +533,7 @@ const showPageProgress = (
  * a film has neither. */
 const titleKindPart = (
   db: Connection,
-  film: { readonly id: string; readonly kind: 'film' | 'show' },
+  film: { readonly id: string } & TitleKindMark,
 ): Effect.Effect<
   {
     kind: 'film' | 'show'
@@ -541,7 +552,7 @@ const titleKindPart = (
         return {
           kind: 'show',
           endYear: row === undefined ? null : numOrNull(row, 'ano_fim'),
-          seasons: yield* seasonsOf(db, film.id),
+          seasons: yield* seasonsOf(db, film.id, film.anime === true),
         }
       })
 

@@ -4,6 +4,11 @@ import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
+import {
+  meanPartRating,
+  partRatingSlugs,
+  readPartRatings,
+} from './part-ratings.ts'
 import { endShowStates } from './show-states.ts'
 
 // The episode history [episode history] of a Pessoa (#513): her file `episodes/<slug>.md` on the DataStore, one
@@ -137,8 +142,9 @@ const historySlugs: Effect.Effect<readonly string[], EngineError, DataStore> =
         .map((name) => name.slice(0, -3)),
   )
 
-// One watched episode puts the show in ja_vistos. Without a show rating, take the
-// median episode rating and the latest rating's date and source (#513).
+// One watched episode puts the show in ja_vistos. Her own rating of the show wins. Without one, the show has the mean of
+// her Notas of its parts (#4189) and, without those either, the median of her episode ratings (#513), with the date and
+// the source of the latest. This is the only place that says which one it is.
 const DERIVED_RATING_MIN = 3
 
 const median = (sorted: readonly number[]): number => {
@@ -177,7 +183,37 @@ const insertWatched = Effect.fnUntraced(function* (
     )
 })
 
-/** The derived Notas of her shows with no Nota of their own. An episode she rated in two releases has the newest rating. */
+interface DerivedRating {
+  /** 1 to 10. */
+  readonly rating: number
+  readonly date: string
+  readonly source: string
+}
+
+/** What her episode ratings say of each show. An episode she rated in two releases has the newest rating. */
+const byEpisodes = (
+  { shown, shownEpisode }: OtherReleases,
+  history: readonly WatchedEpisode[],
+) => {
+  const newest = new Map<string, WatchedEpisode>()
+  for (const e of history) {
+    if (e.rating === null) continue
+    const same = newest.get(shownEpisode(e.episode))
+    if (same === undefined || e.date >= same.date)
+      newest.set(shownEpisode(e.episode), e)
+  }
+  const shows = Map.groupBy([...newest.values()], (e) => shown(e.show))
+  return new Map<string, DerivedRating>(
+    [...shows].flatMap(([show, episodes]) => {
+      if (episodes.length < DERIVED_RATING_MIN) return []
+      const { date, source } = latest(episodes)
+      const ratings = episodes.map((e) => e.rating!).sort((a, b) => a - b)
+      return [[show, { rating: median(ratings), date, source }] as const]
+    }),
+  )
+}
+
+/** The derived Notas of her shows with no Nota of their own. */
 const refreshDerived = (
   db: Connection,
   slug: string,
@@ -188,33 +224,32 @@ const refreshDerived = (
       "DELETE FROM notas WHERE pessoa = ? AND fato_id LIKE 'notas_de_episodios:%'",
       slug,
     )
-    const { shown, shownEpisode } = db.releases()
-    const newest = new Map<string, WatchedEpisode>()
-    for (const e of history) {
-      if (e.rating === null) continue
-      const same = newest.get(shownEpisode(e.episode))
-      if (same === undefined || e.date >= same.date)
-        newest.set(shownEpisode(e.episode), e)
-    }
-    const rated = [...newest.values()]
-    for (const [show, episodes] of Map.groupBy(rated, (e) => shown(e.show))) {
-      if (episodes.length < DERIVED_RATING_MIN) continue
+    const releases = db.releases()
+    const parts = Map.groupBy(yield* readPartRatings(slug), ({ show }) =>
+      releases.shown(show),
+    )
+    const derived = byEpisodes(releases, history)
+    for (const [show, ratings] of parts)
+      derived.set(show, {
+        rating: meanPartRating(releases, ratings),
+        date: ratings[0]!.date,
+        source: ratings[0]!.source,
+      })
+    for (const [show, { rating, date, source }] of derived) {
       const own = yield* db.get(
         'SELECT 1 AS found FROM notas WHERE pessoa = ? AND filme_id = ?',
         slug,
         show,
       )
       if (own !== undefined) continue
-      const last = latest(episodes)
-      const ratings = episodes.map((e) => e.rating!).sort((a, b) => a - b)
       yield* db.run(
         "INSERT INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo) VALUES (?, ?, ?, ?, ?, ?, 'nota')",
         factId('notas_de_episodios', slug, show),
         slug,
         show,
-        median(ratings) / 2,
-        last.date,
-        last.source,
+        rating / 2,
+        date,
+        source,
       )
     }
   })
@@ -270,7 +305,8 @@ export const saveHistory = Effect.fnUntraced(function* (
 
 /** Load after film ratings so a show's own rating takes precedence. */
 export const loadEpisodes = Effect.fnUntraced(function* (db: Connection) {
-  for (const slug of yield* historySlugs) yield* syncEpisodes(db, slug)
+  const slugs = new Set([...(yield* historySlugs), ...(yield* partRatingSlugs)])
+  for (const slug of slugs) yield* syncEpisodes(db, slug)
 })
 export const reloadEpisodes = Effect.flatMap(Sqlite, (sqlite) =>
   sqlite.write(loadEpisodes),
