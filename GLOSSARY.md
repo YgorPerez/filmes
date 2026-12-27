@@ -931,7 +931,7 @@ A mesma entidade em dois títulos, pela qual o caminho de conteúdo leva uma Not
 _Evitar_: aresta (é a linha do banco), relação
 
 **Selo do cartão** [card badge, `badge`]:
-O que o cartão em foco do Início da TV diz de um título além dos fatos: no máximo um, sempre com um motivo. Em grupo, para quem ele combina (`group`, "Combina com Ana e Teo"), só quem tem Evidência a favor dele; senão, um Prêmio ou indicação que o Catálogo tem (`award`). A ordem mora só em `packages/engine/src/households/card-badges.ts`. Título sem motivo não tem selo (#3960).
+O que o cartão em foco do Início da TV diz de um título além dos fatos: no máximo um, sempre com um motivo. Primeiro, os Episódios novos de uma Série de TV que alguém que assiste começou ou tem numa lista (`episodes`, "Nova temporada" ou "Próximo episódio: sex, 27 nov", #3961). Depois, em grupo, para quem ele combina (`group`, "Combina com Ana e Teo"), só quem tem Evidência a favor dele; senão, um Prêmio ou indicação que o Catálogo tem (`award`). A ordem mora só em `packages/engine/src/households/card-badges.ts`. Título sem motivo não tem selo (#3960).
 _Evitar_: etiqueta, destaque
 
 **Prêmio ou indicação** [award or nomination, `awards`]:

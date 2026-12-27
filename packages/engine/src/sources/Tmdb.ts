@@ -1,3 +1,4 @@
+import { addDays } from '../compat/days.ts'
 import { pyStrip, letterboxdSlug } from '../compat/text.ts'
 import {
   field,
@@ -159,7 +160,8 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //                                  &include_image_language=pt,null,en, for the Ficha técnica's
 //                                  cast photos, backdrop (#3178) and logo; `credits` is the cast of
 //                                  the latest season; its `seasons` say how TMDB splits the
-//                                  show (#3397)
+//                                  show (#3397); its dates are read again each day for a
+//                                  show someone follows (#3961)
 //
 // A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's P4835 does not place it, the import asks
 // the same SEARCH profile:
@@ -762,8 +764,8 @@ const staleExtrasIn = (cache: SourceCache['Service'], tconst: string) =>
     return cached !== undefined && !isCurrentExtras(cached)
   })
 
-/** The pictures of each show whose extras the cache holds (#3178). */
-const showArtIn = (
+/** The kept extras of each show among `tconsts`; never asks TMDB. */
+const showExtrasIn = (
   cache: SourceCache['Service'],
   tconsts: ReadonlyArray<string>,
 ) =>
@@ -780,16 +782,29 @@ const showArtIn = (
         : []
     })
     const extras = yield* read(shows.map((show) => show.key))
-    return new Map(
-      shows.flatMap(({ tconst, key }) => {
-        const body = extras.get(key)?.body
-        const art = { backdrop: backdropOf(body), logo: logoOf(body) }
-        return art.backdrop === null && art.logo === null
-          ? []
-          : [[tconst, art] as const]
-      }),
-    )
+    return shows.flatMap(({ tconst, key }) => {
+      const answer = extras.get(key)
+      return answer === undefined ? [] : [[tconst, answer] as const]
+    })
   })
+
+/** The pictures of each show whose extras the cache holds (#3178). */
+const showArtIn = (
+  cache: SourceCache['Service'],
+  tconsts: ReadonlyArray<string>,
+) =>
+  Effect.map(
+    showExtrasIn(cache, tconsts),
+    (kept) =>
+      new Map(
+        kept.flatMap(([tconst, { body }]) => {
+          const art = { backdrop: backdropOf(body), logo: logoOf(body) }
+          return art.backdrop === null && art.logo === null
+            ? []
+            : [[tconst, art] as const]
+        }),
+      ),
+  )
 
 export interface EpisodeDetails {
   readonly title?: string
@@ -822,6 +837,51 @@ const seasonSizesOf = (
     .toSorted(([a], [b]) => a - b)
   return sizes.length === 0 ? undefined : new Map(sizes)
 }
+
+/** An episode with the day it airs, as TMDB dates it. */
+interface AiringEpisode {
+  readonly season: number
+  readonly number: number
+  readonly day: string
+}
+
+/** The dates of a Série de TV (#3961), without the specials. */
+export interface Airings {
+  /** The day TMDB gave them. */
+  readonly fetchedOn: string
+  readonly premieres: ReadonlyArray<{
+    readonly season: number
+    readonly day: string
+  }>
+  /** The last one to air and the next, where TMDB dates them. */
+  readonly episodes: ReadonlyArray<AiringEpisode>
+}
+
+const airingsOf = ({ body, fetchedOn }: CachedAnswer): Airings => {
+  const datedRow = (row: unknown) => {
+    const season = Number(field(row, 'season_number'))
+    const day = jsonText(field(row, 'air_date'))
+    return season > 0 && DATE.test(day) ? [{ season, day }] : []
+  }
+  return {
+    fetchedOn,
+    premieres: list(field(body, 'seasons')).flatMap(datedRow),
+    episodes: [
+      field(body, 'last_episode_to_air'),
+      field(body, 'next_episode_to_air'),
+    ].flatMap((row) =>
+      datedRow(row).map((at) => ({
+        ...at,
+        number: Number(field(row, 'episode_number')),
+      })),
+    ),
+  }
+}
+
+/** How many days the dates of a show serve before they are read again: one
+ * that is over may still come back. */
+const airingDays = ({ body }: CachedAnswer) =>
+  ['Ended', 'Canceled'].includes(jsonText(field(body, 'status'))) ? 7 : 1
 
 function listedEpisodes(body: unknown, season: number) {
   const details = new Map<number, ListedEpisode>()
@@ -993,6 +1053,16 @@ export class Tmdb extends Context.Service<
     readonly cachedShowArt: (
       tconsts: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyMap<string, TitleArt>, SourceError, Run>
+    /** Reads the show's extras again when their dates are not of today
+     * (#3961). The kept ones stay when TMDB does not answer. */
+    readonly refreshAirings: (
+      tconst: string,
+    ) => Effect.Effect<void, SourceError, Run>
+    /** The dates of each Série de TV whose extras are cached; never asks
+     * TMDB nor creates the cache. */
+    readonly cachedAirings: (
+      tconsts: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, Airings>, SourceError, Run>
     /** Of `tconsts`, the ones a cached answer says TMDB does not know; never
      * asks TMDB nor creates the cache. */
     readonly cachedUnknown: (
@@ -1346,6 +1416,24 @@ export class Tmdb extends Context.Service<
             return null
           }),
         cachedShowArt: (tconsts) => showArtIn(cache, tconsts),
+        refreshAirings: (tconst) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/tv' || id === undefined) return
+            yield* ask(
+              ...showExtrasRequest(id),
+              1,
+              (kept) => today < addDays(kept.fetchedOn, airingDays(kept)),
+            )
+          }),
+        cachedAirings: (tconsts) =>
+          Effect.map(
+            showExtrasIn(cache, tconsts),
+            (kept) =>
+              new Map(kept.map(([id, answer]) => [id, airingsOf(answer)])),
+          ),
         cachedUnknown: (tconsts) =>
           Effect.gen(function* () {
             const { today } = yield* Run

@@ -78,6 +78,7 @@ import {
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
 import { cardBadges } from './card-badges.ts'
+import { newEpisodes } from './new-episodes.ts'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
 import {
   derive,
@@ -1228,7 +1229,9 @@ export const tvShelves = Effect.fnUntraced(function* (
 })
 
 /** The home with the badge of each card (#3960), for the TV alone. Kept, as
- * the rows are, while the titles and the taste of who watches are the same. */
+ * the rows are, while the titles, the taste of who watches and the new
+ * Episódios are the same: these are read each time, as they end with the day
+ * and with what she sees (#3961). */
 const withBadges = Effect.fnUntraced(function* (
   home: Effect.Success<ReturnType<typeof memberShelves>>,
   watching: readonly Person[],
@@ -1240,10 +1243,11 @@ const withBadges = Effect.fnUntraced(function* (
   const sessions = new Set<string>()
   for (const { slug } of watching)
     for (const id of yield* attendedSessions(slug)) sessions.add(id)
+  const news = yield* newEpisodes(ids, watching)
   const badges = yield* sharedRead(
     'cardBadges',
-    [ids, watching.map((m) => [m.slug, digestWithoutPlayback(m)])],
-    cardBadges(ids, watching),
+    [ids, watching.map((m) => [m.slug, digestWithoutPlayback(m)]), [...news]],
+    cardBadges(ids, watching, news),
     {
       scope: {
         catalog: true,

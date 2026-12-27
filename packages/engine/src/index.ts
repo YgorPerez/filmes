@@ -731,6 +731,7 @@ export {
   type SpeedTimes,
 } from './speed/speed.ts'
 export * from './households/history.ts'
+export { refreshFollowedShows } from './households/new-episodes.ts'
 export * from './households/to-watch.ts'
 export {
   openableInCasa,
