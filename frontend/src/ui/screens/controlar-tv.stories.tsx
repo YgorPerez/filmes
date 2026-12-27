@@ -128,6 +128,7 @@ export default {
     volume: fn(),
     write: fn(),
     submit: fn(),
+    choose: fn(),
     control: fn(),
     claim: fn(),
     watchHere: fn(),
@@ -345,13 +346,19 @@ export const Loading: Story = {
         episodeId: 'tt9050712',
         season: 1,
         episode: 2,
+        choices: ['Assistir em outro idioma', 'Cancelar'],
       },
     },
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ args, canvas, userEvent }) => {
     const player = canvas.getByRole('region', { name: 'Player da TV' })
     const loads = 'Carregando na TV da sala…'
     await expect(within(player).getByText(loads)).toBeVisible()
+    // What the TV's own loading screen offers (#3999).
+    for (const name of ['Assistir em outro idioma', 'Cancelar']) {
+      await userEvent.click(within(player).getByRole('button', { name }))
+      await expect(args.choose).toHaveBeenLastCalledWith(name)
+    }
     // A computer has the keys beside it.
     if (!matchMedia(PHONE).matches) return
     await expect(pad(canvas)).toBeNull()

@@ -178,6 +178,7 @@ export const RemotePage = memo(function RemotePage({
       volume={changeVolume}
       write={(value) => sendToTv({ type: 'text', value })}
       submit={() => sendToTv({ type: 'submit' })}
+      choose={(value) => sendToTv({ type: 'choose', value })}
       back={() => void back()}
       leave={() => tvLink.release()}
       openTitle={({ id, code }) => openTitleFrom(page, id, code)}
