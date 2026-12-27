@@ -92,7 +92,7 @@ export function groupReasons(
 export type GroupTitle = {
   reasons: string[]
   synopsis?: string
-  about: Omit<TitleAbout, 'related'>
+  about: Omit<TitleAbout, 'related' | 'sagas'>
   watch?: WatchOffers
 }
 

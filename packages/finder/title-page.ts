@@ -21,6 +21,7 @@ import {
   starsAmount,
   starsText,
 } from './stars.ts'
+import type { TitleSaga } from './sagas.ts'
 import type { TitleCard } from './title-card.ts'
 import { reasonSections, type ReasonSection } from './title-reasons.ts'
 import type { HiddenNoticeView, SocialCounts } from './social-views.ts'
@@ -331,7 +332,11 @@ export type TitleAbout = {
   /** The languages it was made in, `code` as the player asks for one. */
   readonly originalLanguages?: readonly { readonly code?: string }[]
   readonly cast?: readonly CastEntry[]
-  /** A film series or TMDB collection: "Série: …", "Da coleção …". */
+  /** The film series and the TMDB collection it is in, the shortest first
+   * (#4535). */
+  readonly sagas?: readonly TitleSaga[]
+  /** The same without the page's own film, for an app from before #4535:
+   * "Série: …", "Da coleção …". */
   readonly related?: readonly {
     readonly heading: string
     readonly films: readonly TitleCard[]

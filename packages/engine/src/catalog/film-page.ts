@@ -582,7 +582,7 @@ export interface RelatedFilm {
   readonly year: number | null
 }
 
-/** A film of a film series, in release order. */
+/** A film of a film series or of a TMDB collection, in release order. */
 export interface SeriesFilm extends RelatedFilm {
   /** The page's own film. */
   readonly current: boolean
@@ -598,7 +598,7 @@ export interface FilmSeries {
 
 interface FilmTmdbCollection {
   readonly name: string
-  readonly films: ReadonlyArray<RelatedFilm>
+  readonly films: ReadonlyArray<SeriesFilm>
 }
 
 /** A Fato of the viewer's on the film: when and from where. */
@@ -884,15 +884,19 @@ const tmdbCollectionOf = Effect.fnUntraced(function* (
        JOIN colecoes_tmdb b ON b.colecao_id = a.colecao_id
        JOIN filmes f ON f.id = b.filme_id
       WHERE a.filme_id = ? AND ${isShownSql('f.id')}
-        AND f.id <> shown_title(a.filme_id)
       ORDER BY coalesce((SELECT min(r.data) FROM estreias r WHERE r.filme_id = f.id), CAST(f.ano AS TEXT)) NULLS LAST,
                f.id`,
     id,
   )
-  const [first] = rows
-  return first === undefined
-    ? null
-    : { name: text(first, 'nome'), films: rows.map(relatedFilm) }
+  const own = db.releases().shown(id)
+  const films = rows.map((row): SeriesFilm => {
+    const film = relatedFilm(row)
+    return { ...film, current: film.id === own }
+  })
+  // Alone in it, the film goes with nothing.
+  return films.some(({ current }) => !current)
+    ? { name: text(rows[0]!, 'nome'), films }
+    : null
 })
 
 /** The film series of the film, each with its films by release date. A

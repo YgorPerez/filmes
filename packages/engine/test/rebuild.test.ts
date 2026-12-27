@@ -1324,6 +1324,7 @@ describe('update', () => {
     const page = await run.fixture.ok(filmPage({ id: MATRIX }), run.vars)
     expect(page.tmdbCollection?.films.map((film) => film.id)).toEqual([
       MISS_JERRY,
+      MATRIX,
     ])
   })
 
