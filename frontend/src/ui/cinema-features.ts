@@ -1,5 +1,7 @@
 ﻿import type { Showtime } from '#/content/cinemas'
 
+import { seatBlock, type useSeats } from './cinema-seats'
+
 export const features = [
   'Dublado',
   'Legendado',
@@ -31,16 +33,21 @@ const opposite: Partial<Record<CinemaFeature, CinemaFeature>> = {
   '3D': '2D',
 }
 
-function check(item: Showtime, choices: Choices) {
+function check(
+  item: Showtime,
+  choices: Choices,
+  seats: ReturnType<typeof useSeats>,
+) {
   const labels = new Set(item.features.map((label) => label.toUpperCase()))
   const missing: string[] = []
   const violations: string[] = []
   let preferred = 0
   for (const feature of features) {
     const choice = choices[feature]
+    if (feature === 'D-BOX') continue
     if (!choice || choice === 'indifferent') continue
     const other = opposite[feature]
-    const present = feature !== 'D-BOX' && labels.has(feature.toUpperCase())
+    const present = labels.has(feature.toUpperCase())
     if (choice === 'preferred') {
       if (present) preferred++
     } else if (present) {
@@ -48,20 +55,38 @@ function check(item: Showtime, choices: Choices) {
     } else if (other && labels.has(other.toUpperCase())) {
       if (choice === 'required') violations.push('Falta ' + feature)
     } else {
-      const prefix = feature === 'D-BOX' ? 'assento ' : ''
-      missing.push(prefix + (choice === 'excluded' ? 'sem ' : 'com ') + feature)
+      missing.push((choice === 'excluded' ? 'sem ' : 'com ') + feature)
     }
   }
-  return { item, missing, preferred, violations }
+  const choice = choices['D-BOX']
+  const block = item.seatMap
+    ? seatBlock(item.seatMap, seats.partySize, seats.minimumRow, choice)
+    : undefined
+  if (block === undefined && (choice === 'required' || choice === 'excluded'))
+    missing.push(
+      choice === 'required' ? 'assento com D-BOX' : 'assento sem D-BOX',
+    )
+  if (block?.dBox && choice === 'preferred') preferred++
+  if (block === null) violations.push('Sem bloco de assentos para o grupo')
+  return { item, missing, preferred, violations, block }
 }
 
-export function filterShowtimes(items: Showtime[], choices: Choices) {
-  const checked = items.map((item) => check(item, choices))
+export function filterShowtimes(
+  items: Showtime[],
+  choices: Choices,
+  seats: ReturnType<typeof useSeats>,
+) {
+  const checked = items.map((item) => check(item, choices, seats))
   const excluded = checked.filter((match) => match.violations.length)
   const results = checked
     .filter((match) => !match.violations.length)
-    .sort((a, b) => b.preferred - a.preferred)
+    .sort(
+      (a, b) =>
+        (a.block?.offset ?? Infinity) - (b.block?.offset ?? Infinity) ||
+        b.preferred - a.preferred,
+    )
     .map(({ item }) => item)
   const missing = new Map(checked.map(({ item, missing }) => [item, missing]))
-  return { results, missing, excluded }
+  const blocks = new Map(checked.map((match) => [match.item, match.block]))
+  return { results, missing, excluded, blocks }
 }

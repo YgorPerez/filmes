@@ -54,9 +54,11 @@ const saleLabel = (sale: boolean | null) =>
 
 function FilmTimes({
   items,
+  blocks,
   missing,
 }: {
   items: Showtime[]
+  blocks: ReturnType<typeof filterShowtimes>['blocks']
   missing: Map<Showtime, string[]>
 }) {
   const first = items[0]!
@@ -69,6 +71,7 @@ function FilmTimes({
       item.preSale,
       item.price,
       item.fee,
+      item.seatMap && item.id,
     ]),
   )
   return (
@@ -76,6 +79,7 @@ function FilmTimes({
       <h3 className="text-title-m">{first.title}</h3>
       {[...rooms].map(([key, times]) => {
         const { day, cinema, room, features, preSale } = times[0]!
+        const block = blocks.get(times[0]!)
         return (
           <div
             key={key}
@@ -88,6 +92,12 @@ function FilmTimes({
               )}
             </p>
             <p className="text-caption text-fg-2">{ticketPrice(times[0]!)}</p>
+            {block && (
+              <p className="text-body-m font-bold">
+                {block.labels.join(', ')} · {block.row}ª fileira · Verificado em{' '}
+                {block.checkedAt}
+              </p>
+            )}
             {!!missing.get(times[0]!)?.length && (
               <p className="text-caption">
                 Conferir: {missing.get(times[0]!)?.join(', ')}
@@ -163,8 +173,9 @@ function matchingFilms(
         matches(item.title, query) || matches(item.originalTitle, query),
     )
     .filter(filters.matches)
+    .filter(() => !filters.seats.invalid)
     .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
-  return filterShowtimes(items, filters.choices)
+  return filterShowtimes(items, filters.choices, filters.seats)
 }
 
 function matches(title: string | null, query: string) {
@@ -181,13 +192,17 @@ export function Cinemas({
   const [search, setSearch] = useState('')
   const [mode, setMode] = useState<boolean | null>(null)
   const filters = useShowtimeFilters(owner)
-  const { results, missing, excluded } = matchingFilms(
+  const { results, missing, excluded, blocks } = matchingFilms(
     schedules,
     search,
     mode,
     filters,
   )
-  const films = Map.groupBy(results, (item) => item.title)
+  const groups = Map.groupBy(results, (item) =>
+    blocks.get(item) && !missing.get(item)?.length
+      ? 'Assentos disponíveis'
+      : 'A conferir',
+  )
   return (
     <Screen
       title="Cinemas"
@@ -228,32 +243,55 @@ export function Cinemas({
       <Coverage schedules={schedules} />
       <Exclusions excluded={excluded} />
       {!filters.invalid &&
+        !filters.seats.invalid &&
         !schedules.every((schedule) => schedule.unavailable) &&
-        (films.size > 0 || !excluded.length) && (
-          <FilmResults films={films} missing={missing} />
-        )}
+        (groups.size > 0 || !excluded.length) &&
+        (groups.size ? (
+          [...groups].map(([heading, items]) => (
+            <FilmResults
+              heading={heading}
+              key={heading}
+              blocks={blocks}
+              films={Map.groupBy(items, (item) => item.title)}
+              missing={missing}
+            />
+          ))
+        ) : (
+          <p role="status">
+            Nenhum horário encontrado na programação consultada.
+          </p>
+        ))}
     </Screen>
   )
 }
 
 function FilmResults({
+  heading,
+  blocks,
   films,
   missing,
 }: {
+  blocks: ReturnType<typeof filterShowtimes>['blocks']
+  heading: string
   films: Map<string, Showtime[]>
   missing: Map<Showtime, string[]>
 }) {
-  return !films.size ? (
-    <p role="status">Nenhum horário encontrado na programação consultada.</p>
-  ) : (
+  return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-title-m">A conferir</h2>
-      <p className="text-body-m text-fg-2">
-        Assentos não verificados. Confira os lugares no site de venda.
-      </p>
+      <h2 className="text-title-m">{heading}</h2>
+      {heading === 'A conferir' && (
+        <p className="text-body-m text-fg-2">
+          Assentos não verificados. Confira os lugares no site de venda.
+        </p>
+      )}
       <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
         {[...films].map(([title, items]) => (
-          <FilmTimes key={title} items={items} missing={missing} />
+          <FilmTimes
+            blocks={blocks}
+            key={title}
+            items={items}
+            missing={missing}
+          />
         ))}
       </div>
     </section>

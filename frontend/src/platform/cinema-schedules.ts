@@ -288,8 +288,20 @@ async function readSchedule(
 export async function cinemaSchedules() {
   const today = await appEngine().run(requestToday)
   if (today.exitCode !== 0) throw new ListingFailure('missing local date')
-  return Promise.all([
+  const schedules = await Promise.all([
     readSchedule(mooca, today.output, moocaSchedule),
     readSchedule(guarulhos, today.output, guarulhosSchedule),
   ])
+  // Neither mall offers a verified read-only chart (#4392). Only an offline
+  // replay can supply a normalized map. Never read inventory from a listing.
+  const replay = process.env.FILMES_GRAVACOES && process.env.E2E_CINEMA_MAPS
+  if (!replay) return schedules
+  const maps: Record<string, Showtime['seatMap']> = JSON.parse(replay)
+  return schedules.map((schedule) => ({
+    ...schedule,
+    showtimes: schedule.showtimes.map((item) => ({
+      ...item,
+      seatMap: maps[item.cinema.id + ':' + item.id],
+    })),
+  }))
 }

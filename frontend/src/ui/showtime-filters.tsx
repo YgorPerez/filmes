@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { CinemaSchedule, Showtime } from '#/content/cinemas'
+import { useSeats, SeatFields } from './cinema-seats'
 import { Button } from './ds/button'
 import { useHydrated } from './post-form'
 import { openStorage } from './open-storage'
@@ -98,6 +99,7 @@ export function Exclusions({
 }
 
 export function useShowtimeFilters(owner: string) {
+  const seats = useSeats(owner)
   const { choices, choose } = useChoices(owner)
   const [days, setDays] = useState<string[]>([])
   const [from, setFrom] = useState('')
@@ -111,6 +113,7 @@ export function useShowtimeFilters(owner: string) {
     )
   }
   return {
+    seats,
     choices,
     choose,
     days,
@@ -184,6 +187,7 @@ export function ShowtimeFilters({
           onChange={(event) => filters.setUntil(event.target.value)}
         />
       </div>
+      <SeatFields seats={filters.seats} />
       <details>
         <summary className="min-h-11 cursor-pointer py-3 text-control-s text-brand-ink">
           <span>Idioma, formato, sala e assento</span>

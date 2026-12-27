@@ -160,3 +160,60 @@ export const Unavailable: Story = {
     await expect(page.queryByText(/Nenhum horário/)).not.toBeInTheDocument()
   },
 }
+
+const normalSeat = (label: string) => ({
+  label,
+  status: 'available' as const,
+  dBox: false,
+})
+export const AdjacentSeats: Story = {
+  args: {
+    owner: 'cinema-adjacent-story',
+    schedules: [
+      {
+        ...schedule,
+        showtimes: [
+          {
+            ...film,
+            seatMap: {
+              checkedAt: '20/11/2026 às 11:35',
+              screenCenter: 2,
+              screenWidth: 5,
+              rows: [
+                [normalSeat('J1'), null, normalSeat('J2')],
+                [
+                  normalSeat('K8'),
+                  normalSeat('K6'),
+                  normalSeat('K4'),
+                  null,
+                  normalSeat('K2'),
+                ],
+                [
+                  null,
+                  ...['B2', 'B3', 'B4'].map((label) => ({
+                    ...normalSeat(label),
+                    dBox: true,
+                  })),
+                ],
+              ],
+            },
+          },
+        ],
+      },
+      other,
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const party = await page.findByLabelText('Pessoas')
+    await userEvent.clear(party)
+    await userEvent.type(party, '3')
+    await expect(page.getByText(/B2, B3, B4/)).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Assentos disponíveis' }),
+    ).toBeVisible()
+    await userEvent.click(page.getByText('Idioma, formato, sala e assento'))
+    await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'excluded')
+    await expect(page.getByText(/K8, K6, K4.*11:35/)).toBeVisible()
+  },
+}

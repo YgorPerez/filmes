@@ -7,6 +7,19 @@ export type Cinema = {
   url: string
 }
 
+// Only complete maps. Rows run from the screen back, columns have a
+// common pitch and origin, nulls preserve every aisle and gap.
+export type SeatMap = {
+  checkedAt: string
+  screenCenter: number
+  screenWidth: number
+  rows: ({
+    label: string
+    status: 'available' | 'restricted' | 'occupied'
+    dBox: boolean | null
+  } | null)[][]
+}
+
 export type Showtime = {
   id: string
   cinema: Cinema
@@ -15,6 +28,7 @@ export type Showtime = {
   day: string
   time: string
   room: string
+  seatMap?: SeatMap
   features: string[]
   price: number | null
   fee?: number | null
