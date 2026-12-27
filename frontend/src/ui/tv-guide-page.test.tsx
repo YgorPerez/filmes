@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { HouseholdScreen } from './household'
 import { CONFIGURED_HOUSEHOLD } from './screens/household-samples.fixture'
-import { onScreen } from './screens/screen.fixture'
+import { onScreen, STORY_OWNER } from './screens/screen.fixture'
 import { TvGuidePage } from './tv-guide-page'
 
 afterEach(cleanup)
@@ -51,6 +51,29 @@ it('another TV shows which sticks to buy and which to avoid', async () => {
   expect(
     screen.getByRole('heading', { name: 'Não aceitam o aplicativo' }),
   ).toBeDefined()
+})
+
+it('the TV page path leads a Dono to where her Casa asks for the Chave do Finder (#4022)', async () => {
+  const casa = { household: 'casa-do-bruno', name: 'Casa do Bruno' }
+  const asks = /^Pedir a Chave do Finder para Casa do Bruno/
+  for (const address of ['vega-os', 'samsung-lg', 'fire-os', 'android-tv']) {
+    await show(
+      '/na-tv',
+      <TvGuidePage owner={STORY_OWNER} address={address} mayAsk={[casa]} />,
+    )
+    expect(linkTo(asks)).toBe('/casas/casa-do-bruno?ajustes=debrid')
+    cleanup()
+  }
+  for (const address of ['chromecast', 'outra']) {
+    await show(
+      '/na-tv',
+      <TvGuidePage owner={STORY_OWNER} address={address} mayAsk={[casa]} />,
+    )
+    expect(screen.queryByRole('link', { name: asks })).toBeNull()
+    cleanup()
+  }
+  await guide('vega-os')
+  expect(screen.queryByText(/chave de debrid/)).toBeNull()
 })
 
 it('a Casa with no device leads to the guide', async () => {

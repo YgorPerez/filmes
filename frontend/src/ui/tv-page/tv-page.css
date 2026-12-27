@@ -1,0 +1,138 @@
+/* The page of a TV's browser (#4024). Plain CSS for Chromium 68: no flex
+ * `gap`, no `inset`, no `:has`, no layers. The colours are the dark ones of
+ * `ui/ds/tokens.css`, which that browser cannot read. */
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html {
+  /* 1080 lines give 24px, and the 720 of a cheaper TV, 16px. */
+  font-size: 2.22vh;
+}
+body {
+  min-height: 100vh;
+  /* What a TV may cut off at each side. */
+  padding: 5vh 5vw;
+  display: flex;
+  flex-direction: column;
+  background: #130c10;
+  color: #f6eff2;
+  font-family: Archivo, Arial, sans-serif;
+  line-height: 1.4;
+}
+header {
+  display: flex;
+  align-items: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.logo {
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-right: 0.5rem;
+}
+.front {
+  fill: #a80f3a;
+}
+.fold {
+  fill: #d42855;
+}
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  max-width: 60rem;
+}
+main > * + *,
+.words > * + * {
+  margin-top: 1rem;
+}
+h1 {
+  font-size: 2.25rem;
+  line-height: 1.15;
+}
+h2 {
+  font-size: 1.25rem;
+}
+.panel {
+  display: flex;
+  align-items: center;
+}
+main > .panel {
+  margin-top: 2rem;
+}
+.words {
+  flex: 1;
+}
+.qr {
+  flex: none;
+  width: 14rem;
+  height: 14rem;
+  margin-right: 2.5rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+[data-at='pairing'] .qr {
+  width: 20rem;
+  height: 20rem;
+}
+.code {
+  font-size: 2.5rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.code span + span {
+  margin-left: 0.4em;
+}
+.quiet,
+footer {
+  color: #b9abb2;
+}
+a {
+  color: inherit;
+}
+button {
+  padding: 0.75rem 1.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #f6eff2;
+  color: #130c10;
+  font: inherit;
+  font-weight: 700;
+}
+a:focus,
+button:focus {
+  outline: 0.2rem solid #f0a020;
+  outline-offset: 0.2rem;
+}
+/* Only who does not have the TV in hand needs the way to the login. */
+footer {
+  display: none;
+}
+[data-at='pairing'] footer {
+  display: block;
+}
+/* A phone that typed the address by itself. */
+@media (orientation: portrait) {
+  html {
+    font-size: 16px;
+  }
+  main {
+    padding: 1.5rem 0;
+  }
+  .panel {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .words {
+    margin-top: 1.5rem;
+  }
+  [data-at='pairing'] .qr,
+  .qr {
+    width: 14rem;
+    height: 14rem;
+  }
+}

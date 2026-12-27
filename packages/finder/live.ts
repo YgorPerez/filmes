@@ -139,7 +139,8 @@ export type TvScreen = {
 /** Why the server closed a connection. `revoked`: the device lost its access,
  * and does not connect again by itself. `again`: the server could not check
  * it now. `forgotten`: the TV no longer remembers this remote. `taken`: the
- * same one took the TV on another connection. */
+ * same one took the TV on another connection, or the page of a TV's browser
+ * was opened again elsewhere (#4024). */
 export const LIVE_CLOSE = {
   revoked: 1008,
   again: 4000,
@@ -165,7 +166,14 @@ export type TvReply =
   | { type: 'opened'; id: string; remotes: RememberedRemote[] }
   /** The whole list again, when a phone came, left, was renamed or removed. */
   | { type: 'remotes'; remotes: RememberedRemote[] }
-  | { type: 'invite'; code: string; url: string; expiresIn: number }
+  /** `qrSvg`: `url` drawn, for the page of a TV's browser (#4024). */
+  | {
+      type: 'invite'
+      code: string
+      url: string
+      qrSvg?: string
+      expiresIn: number
+    }
   /** Someone spent the code: the TV shows another. A phone that comes back
    * is only in `remotes`. */
   | { type: 'claimed'; code: string; name: string }

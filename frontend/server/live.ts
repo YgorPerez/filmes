@@ -3,6 +3,7 @@ import { LIVE_CLOSE, type TvAccepts, type TvScreen } from '@filmes/finder/live'
 import { randomUUID } from 'node:crypto'
 import { defineWebSocketHandler } from 'nitro'
 import { serverFetch } from 'nitro/app'
+import { renderSVG } from 'uqr'
 import { attemptLimit } from '#/platform/attempt-limit'
 import { onAccessChange } from './access-changes'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
@@ -21,6 +22,9 @@ import {
 // Since then the TV connects with `open` while Finder is on its screen, and a
 // phone it remembers takes the control with no approval. A browser signed in
 // to the site is one more of those phones (#3040), with an id of its login.
+// The page of a TV's own browser (#4024) is a TV that says `open` too. Its
+// socket sets no header, so its cookie goes with its origin to the app, which
+// decides if they count (`platform/web-tv.ts`), and only for that `open`.
 
 type Peer = {
   id: string
@@ -48,6 +52,8 @@ type LiveTv = {
     remotes: readonly SavedRemote[]
     /** The last list the TV was told. */
     told?: string
+    /** The page of a TV's browser (#4024). */
+    page: boolean
     /** Where it said it is, for the phones that connect later. */
     screen?: TvScreen
     /** Its reads and writes run one at a time: a late read must not undo a
@@ -544,10 +550,11 @@ function validAttendees(people: unknown): people is string[] {
   )
 }
 
-/** One connection per TV: the newer one stands. */
+/** One connection per TV: the newer one stands. A page hears that it was
+ * taken: open in two tabs, each would come back over the other. */
 function replaceTv(id: string) {
   const old = [...hosts.values()].find((tv) => tv.id === id)
-  if (old) reject(old.peer)
+  if (old) reject(old.peer, old.app?.page ? LIVE_CLOSE.taken : undefined)
 }
 
 async function host(peer: Peer, household: string, attendees: unknown) {
@@ -594,12 +601,25 @@ function changeRemotes(tv: LiveTv, change: object) {
   app.work = result.catch(() => {})
   return result
 }
+/** What proves a TV that says `open`: its bearer, or what the browser sent
+ * with the handshake of its page. Nothing else on this socket reads that
+ * cookie: the site of the same computer has it too. */
+function tvAccess({
+  request: { headers },
+}: Peer): Record<string, string> | undefined {
+  const authorization = headers.get('authorization')
+  if (authorization) return { authorization }
+  const origin = headers.get('origin')
+  const cookie = headers.get('cookie')
+  if (origin && cookie) return { origin, cookie, 'x-finder-device': 'web-tv' }
+}
+const isPage = ({ request }: Peer) => !request.headers.has('authorization')
 async function savedRemotes(peer: Peer, change: object) {
-  const authorization = peer.request.headers.get('authorization')
-  if (!authorization) return
+  const access = tvAccess(peer)
+  if (!access) return
   const result = await serverFetch('/api/tv/controles', {
     method: 'POST',
-    headers: { authorization, 'content-type': 'application/json' },
+    headers: { ...access, 'content-type': 'application/json' },
     body: JSON.stringify(change),
   })
   if (answered(result)) return (await result.json()) as TvRemotes
@@ -661,6 +681,7 @@ async function openTv(peer: Peer, household: string, accepts: unknown) {
   const app: NonNullable<LiveTv['app']> = {
     name: tvName(saved),
     accepts: tvAccepts(accepts),
+    page: isPage(peer),
     remotes,
     work: Promise.resolve(),
   }
@@ -700,10 +721,13 @@ function forget(tv: LiveTv, remote: string) {
 function invite(tv: LiveTv) {
   const code = codes.issue(tv.id, tv.household)
   const origin = process.env.APP_ORIGIN ?? new URL(tv.peer.request.url).origin
+  const url = finderQrUrl({ kind: 'control', code }, origin)
   send(tv.peer, {
     type: 'invite',
     code,
-    url: finderQrUrl({ kind: 'control', code }, origin),
+    url,
+    // The app draws its own.
+    qrSvg: tv.app?.page ? renderSVG(url) : undefined,
     expiresIn: CODE_LIFETIME,
   })
 }

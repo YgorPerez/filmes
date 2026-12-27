@@ -108,6 +108,7 @@ export const HOUSEHOLD: NonNullable<
   },
   debrid: [],
   platformKey: false,
+  keyRequest: { requestedOn: null },
   deepl: null,
   openSubtitles: null,
   access: {
@@ -135,6 +136,7 @@ export const HOUSEHOLD: NonNullable<
  * TV paired. */
 export const CONFIGURED_HOUSEHOLD: typeof HOUSEHOLD = {
   ...HOUSEHOLD,
+  keyRequest: null,
   services: {
     chosen: [
       { id: 8, name: 'Netflix', logo: null },
