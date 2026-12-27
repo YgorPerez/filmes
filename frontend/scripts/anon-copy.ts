@@ -105,6 +105,7 @@ const USERS_TABLES = new Set([
   'platform_keys', // The Chaves do Finder (#3448): never copied.
   'household_platform_key',
   'platform_key_requests', // Which Casas asked for them, and when (#4022): never copied.
+  'proven_tv_kinds', // The kinds of TV that played a title whole (#4028): no one's, and never copied.
   'platform_key_opens', // What each Casa opened (#3452) and checked (#3456) through them: never copied.
   'edit_receipts', // A private retry answer never belongs in an anonymous copy.
   'profile_pins',

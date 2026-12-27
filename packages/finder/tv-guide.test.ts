@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   FIRE_TV_ANSWERS,
+  inTesting,
   TV_CHOICES,
   tvChoice,
   tvGuide,
@@ -37,6 +38,15 @@ void test('she picks from five names, and a Fire TV asks for its system first', 
     FIRE_TV_ANSWERS.map(({ choice }) => choice),
     ['fire-os', 'vega-os'],
   )
+})
+
+void test('a kind is "em teste" until it is proven, and one with no path never is', () => {
+  assert.deepEqual(
+    KINDS.filter((kind) => inTesting(kind, [])),
+    ['fire-os', 'vega-os', 'android-tv', 'samsung-lg', 'chromecast'],
+  )
+  assert.equal(inTesting('vega-os', ['vega-os']), false)
+  assert.equal(inTesting('samsung-lg', ['vega-os']), true)
 })
 
 void test('every choice has an address that leads back to it', () => {

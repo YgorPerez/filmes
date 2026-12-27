@@ -110,6 +110,11 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - São no máximo 8 arquivos por título, para não gastar a conta de debrid numa TV que não abre nenhum.
     - Os Termos de reprodução se aceitam no celular ou no site, não na TV.
     - O volume fica com o controle da TV: a página não tem como mudá-lo. Ver aqui, escolher a fonte, o áudio e a legenda pelo controle também não existem nela.
+- **Um Tipo de TV sai de "em teste" sozinho.** O guia diz "Em teste", com uma frase que explica, até uma Casa assistir a um título inteiro naquele tipo. Vale filme ou episódio, começado perto do início, que chegou a 90% sem falha do player. Trocar de fonte antes da primeira imagem não é falha. O servidor guarda só o tipo e o dia, uma vez, e nada da Casa, da pessoa nem do título. Do spec #4020, combinado com o Dono em 2026-12-26 (#4028). Do agente:
+  - Cada sinal prova o caminho que o guia dá. O aplicativo prova Fire OS e Android TV; a página da TV prova Vega OS, Samsung e LG. A página lê a marca no navegador da própria TV e manda só o tipo. Quando não dá para saber, como numa Fire TV com Fire OS, numa Samsung ou LG de antes de 2020 ou em outra marca, ela não manda nada.
+  - "Perto do início" é o primeiro minuto. Quem pula mais de um décimo do título não o assistiu inteiro; pular a abertura não atrapalha.
+  - Uma TV que fica sem som ou para de avançar também conta como falha no aplicativo.
+  - Se o guia não consegue ler o que já foi provado, todos os tipos aparecem em teste. "Outra TV" não tem caminho próprio e nunca aparece.
 - **O guia aparece ao entrar numa Casa e no player.** Emenda às entradas do guia (#4021). Do spec #4020, combinado com o Dono, de 2026-12-26 (#4027):
   - Quem entra numa Casa pelo Link da Casa, no site ou no app do celular, vê uma vez "Quer o Finder na sua TV?", com o guia ou "Agora não", que leva aonde entrar levava. O app da TV não mostra essa etapa.
   - Em Opções do player do site e do celular, "Finder na sua TV" abre o guia quando nenhuma TV está aberta. "Ver na TV" segue a regra dela (#3768), só com uma TV aberta, e as duas nunca aparecem juntas. Enquanto o site não disse quais TVs estão abertas, nenhuma aparece. A TV não tem a linha.
