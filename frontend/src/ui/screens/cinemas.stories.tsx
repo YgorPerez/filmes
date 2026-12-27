@@ -57,7 +57,14 @@ export default {
   title: 'Screens/Cinemas',
   component: Cinemas,
   ...onScreen('/cinemas'),
-  args: { owner: 'bruno', schedules: [schedule, other] },
+  args: {
+    owner: 'bruno',
+    location: {
+      locate: (_choose, failed) => failed(1),
+      search: async () => [],
+    },
+    schedules: [schedule, other],
+  },
 } satisfies Meta<typeof Cinemas>
 
 type Story = StoryObj<typeof Cinemas>
@@ -158,5 +165,72 @@ export const Unavailable: Story = {
       await page.findByText('Programação indisponível'),
     ).toBeVisible()
     await expect(page.queryByText(/Nenhum horário/)).not.toBeInTheDocument()
+  },
+}
+
+const atMooca = {
+  latitude: -23.57975,
+  longitude: -46.59441,
+  label: 'Mooca',
+}
+
+export const RadiusBoundary: Story = {
+  args: {
+    owner: 'boundary',
+    location: { locate: (choose) => choose(atMooca), search: async () => [] },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(
+      await page.findByText('Distância e cinemas favoritos'),
+    )
+    await userEvent.click(
+      page.getByRole('button', { name: 'Usar localização atual' }),
+    )
+    const radius = page.getByLabelText('Raio em km')
+    await userEvent.clear(radius)
+    await userEvent.type(radius, '0')
+    await expect(page.getByText(/Mooca Plaza · 0,0 km/)).toBeVisible()
+    await expect(
+      page.queryByRole('link', { name: /17:20/ }),
+    ).not.toBeInTheDocument()
+  },
+}
+
+export const AmbiguousAddress: Story = {
+  args: {
+    owner: 'ambiguous',
+    location: {
+      locate: (_choose, failed) => failed(1),
+      search: async () => [
+        atMooca,
+        { label: 'Guarulhos', latitude: -23.48816, longitude: -46.54954 },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(
+      await page.findByText('Distância e cinemas favoritos'),
+    )
+    await userEvent.click(
+      page.getByRole('button', { name: 'Usar localização atual' }),
+    )
+    await expect(page.getByText(/Localização negada/)).toBeVisible()
+    await userEvent.type(
+      page.getByLabelText('Endereço ou ponto de referência'),
+      'Shopping',
+    )
+    await userEvent.click(page.getByRole('button', { name: 'Buscar endereço' }))
+    await userEvent.click(
+      await page.findByRole('button', { name: 'Guarulhos' }),
+    )
+    const favorite = page.getByRole('button', { name: 'Cinemark Mooca Plaza' })
+    if (favorite.getAttribute('aria-pressed') !== 'true')
+      await userEvent.click(favorite)
+    await expect(
+      page.getByRole('heading', { name: 'Favoritos fora do raio' }),
+    ).toBeVisible()
+    await expect(page.getByText(/Mooca Plaza · 11,2 km/)).toBeVisible()
   },
 }
