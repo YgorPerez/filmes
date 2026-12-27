@@ -59,23 +59,18 @@ const monthSchedule = Effect.fnUntraced(function* (
 ) {
   const client = (yield* Environment).animeClients.simkl
   const run = yield* Run
-  if (!client || month < 2024 * 12 + 6 || month > monthOf(run.today) + 3)
-    return { rows: [], fetchedOn: '' }
+  if (!client || month < 2024 * 12 + 6 || month > monthOf(run.today) + 3) return
   const year = Math.floor(month / 12)
   const part = (month % 12) + 1
   const key = `calendar-${year}-${part}`
   const cache = yield* SourceCache
-  const kept = yield* cache.read('simkl-calendar', key, run.today)
-  const last = {
-    rows: (kept?.body ?? []) as Broadcast[],
-    fetchedOn: kept?.fetchedOn ?? '',
-  }
   if (
     cachedOnly ||
-    kept?.fetchedOn === run.today ||
-    (yield* run.isSourceDisabled('simkl'))
+    (yield* run.isSourceDisabled('simkl')) ||
+    (yield* cache.peek('simkl-calendar', key, run.today))?.fetchedOn ===
+      run.today
   )
-    return last
+    return key
   const params = new URLSearchParams({
     client_id: Redacted.value(client),
     'app-name': 'Finder',
@@ -106,26 +101,38 @@ const monthSchedule = Effect.fnUntraced(function* (
     yield* Effect.logWarning('Simkl calendar', reason)
     // An archive may fail independently. Still ask for the adjacent month.
     if (reason === 'HTTP 429') yield* run.disableSource('simkl', reason)
-    return last
+    return key
   }
   yield* cache.write('simkl-calendar', key, rows, run.today, 3650)
-  return { rows, fetchedOn: run.today }
+  return key
 })
+
+// Read all retained archives oldest first once per cache revision. Only the
+// requested months are refreshed, but a move learned anywhere supersedes a
+// stale copy even when the two weeks are opened in different requests.
+const byArchive = (entries: Iterable<readonly [string, unknown]>) => {
+  const latest = new Map<string, { key: string; row: Broadcast }>()
+  for (const [key, body] of entries)
+    for (const row of body as Broadcast[])
+      latest.set(row.id + ':' + row.number, { key, row })
+  return Map.groupBy(latest.values(), (entry) => entry.key)
+}
 
 export const broadcasts = Effect.fnUntraced(function* (
   from: string,
   to: string,
   cachedOnly = false,
 ) {
-  // A move can leave an older copy in the adjacent archive during an outage.
-  const entries = new Map<string, { row: Broadcast; fetchedOn: string }>()
+  const keys: string[] = []
   for (let month = monthOf(from); month <= monthOf(to); month++) {
-    const { rows, fetchedOn } = yield* monthSchedule(month, cachedOnly)
-    for (const row of rows) {
-      const key = row.id + ':' + row.number
-      if ((entries.get(key)?.fetchedOn ?? '') <= fetchedOn)
-        entries.set(key, { row, fetchedOn })
-    }
+    const key = yield* monthSchedule(month, cachedOnly)
+    if (key) keys.push(key)
   }
-  return [...entries.values()].map(({ row }) => row)
+  if (!keys.length) return []
+  const index = yield* (yield* SourceCache).index(
+    'simkl-calendar',
+    (yield* Run).today,
+    byArchive,
+  )
+  return keys.flatMap((key) => index.get(key)?.map(({ row }) => row) ?? [])
 })

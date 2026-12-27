@@ -32,7 +32,8 @@ import {
   Environment,
   engineError,
 } from '../runtime/EngineError.ts'
-import { cachedRead, Run, Owner, AccountAccess } from '../runtime/Run.ts'
+import { cachedWithAiring } from '../catalog/episode-calendar.ts'
+import { Run, Owner, AccountAccess } from '../runtime/Run.ts'
 import { Timing, timedPart, type EngineServices } from '../runtime/Engine.ts'
 import {
   filmSections,
@@ -245,7 +246,7 @@ export const personStats = (
   EngineError | SqliteError,
   EngineServices | Run
 > =>
-  cachedRead(
+  cachedWithAiring(
     'personStats',
     request,
     // Its progress reads the Listas of whom she follows.

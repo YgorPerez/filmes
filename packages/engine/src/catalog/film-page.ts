@@ -1,4 +1,4 @@
-import { stillAiring } from './episode-calendar.ts'
+import { cachedWithAiring, stillAiring } from './episode-calendar.ts'
 import { animeScoresOf, type AnimeScore } from './anime-scores.ts'
 import { watchOrderOf, type WatchStep } from './watch-order.ts'
 import type { SourceCache } from '../sources/SourceCache.ts'
@@ -1382,7 +1382,7 @@ const catalogPage = (
  * change (#890). Fails as `computeFilmPage`; a page that warned (no TMDB
  * key, a source down) is never kept. */
 export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
-  cachedRead(
+  cachedWithAiring(
     'filmPage',
     request,
     {

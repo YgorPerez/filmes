@@ -20,6 +20,7 @@ import {
   progress,
   seasonPreviews,
   markEpisodes,
+  makeEngine,
   episodeCalendar,
 } from '../src/index.ts'
 import { episodeId, TITAN, TITAN_SEASONS, useAnime } from './anime-shows.ts'
@@ -296,4 +297,92 @@ test('a fresh November move beats a stale December archive, including legacy tim
   expect((await week('2026-11-21')).items).toMatchObject([
     { date: '2026-11-30', time: '12:30' },
   ])
+})
+
+test.each([true, false])(
+  'a move replaces the old week across separate reads, new week first = %s',
+  async (newFirst) => {
+    const { fixture, recordings } = await scene(useAnime())
+    const month = (part: number) =>
+      writeFileSync(
+        join(recordings, 'anime', 'calendar-2026-' + part + '.json'),
+        JSON.stringify({
+          calendar: [
+            {
+              simkl_id: 931899,
+              date: '2026-' + part + '-10T15:30:00Z',
+              has_time: true,
+              episode: { episode: 1 },
+            },
+          ],
+          metadata: { 931899: { url: '/anime/931899/attack-on-titan' } },
+        }),
+      )
+    const week = async (part: number, today = '2026-11-21') =>
+      (
+        await fixture.ok(
+          episodeCalendar({ view: 'week', date: '2026-' + part + '-10' }),
+          {
+            ...RECORDED,
+            FILMES_GRAVACOES: recordings,
+            FILMES_SIMKL_CLIENT_ID: 'test',
+            FILMES_HOJE: today,
+          },
+        )
+      ).items
+    month(11)
+    const old = await week(11, '2026-11-20')
+    expect(old).toHaveLength(1)
+    recordFailure(recordings, 'anime', 'calendar-2026-11', {
+      motivo: 'HTTP 503',
+    })
+    month(12)
+    const first = await week(newFirst ? 12 : 11)
+    expect(first).toMatchObject(newFirst ? [{ date: '2026-12-10' }] : old)
+    expect(await week(12)).toMatchObject([
+      { id: old[0]!.id, date: '2026-12-10' },
+    ])
+    expect(await week(11)).toEqual([])
+    expect(await week(12)).toHaveLength(1)
+  },
+)
+
+test('a calendar refresh updates warmed completion reads on the same engine', async () => {
+  const { fixture, recordings } = await scene(useAnime(), [25, 12, 13])
+  await fixture.ok(
+    markEpisodes({
+      person: 'bruno',
+      show: TITAN,
+      episodes: [episodeId(TITAN, 3, 13)],
+    }),
+  )
+  const engine = makeEngine({
+    ...fixture.vars,
+    ...RECORDED,
+    FILMES_GRAVACOES: recordings,
+    FILMES_SIMKL_CLIENT_ID: 'test',
+  })
+  const read = async () => {
+    const page = await engine.run(filmPage({ id: TITAN, viewer: 'bruno' }))
+    const stats = await engine.run(
+      personStats({ person: 'bruno', period: 'all' }),
+    )
+    if (page.exitCode !== 0 || stats.exitCode !== 0)
+      throw new Error('completion read failed')
+    return {
+      caughtUp: !!page.output.viewer?.progress?.caughtUp,
+      finished: stats.output.shows.finished.some(
+        (show) => show.showId === TITAN,
+      ),
+    }
+  }
+  try {
+    expect(await read()).toEqual({ caughtUp: false, finished: true })
+    expect((await engine.run(episodeCalendar({ view: 'week' }))).exitCode).toBe(
+      0,
+    )
+    expect(await read()).toEqual({ caughtUp: true, finished: false })
+  } finally {
+    await engine.dispose()
+  }
 })

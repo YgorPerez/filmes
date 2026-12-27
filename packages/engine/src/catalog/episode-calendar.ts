@@ -12,7 +12,7 @@ import { followedShows } from './new-seasons.ts'
 import { displayTitlesOf } from './title.ts'
 import { animeSql } from './title-kind.ts'
 import { engineError } from '../runtime/EngineError.ts'
-import { Run } from '../runtime/Run.ts'
+import { cachedRead, Run } from '../runtime/Run.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { broadcasts } from '../sources/simkl-calendar.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
@@ -286,6 +286,18 @@ export const episodeCalendar = Effect.fnUntraced(function* ({
   )
   return { view, from, to, timeZone, items }
 })
+
+// A successful refresh changes completion even without a catalog or viewer
+// write. Preserve the normal viewer, scope and day keys on these reads.
+export const cachedWithAiring = <A, E, R>(
+  name: string,
+  input: unknown,
+  options: Parameters<typeof cachedRead>[2],
+  read: Effect.Effect<A, E, R>,
+) =>
+  Effect.flatMap(SourceCache, (cache) =>
+    cachedRead(name, [input, cache.airingRevision()], options, read),
+  )
 
 // Progress never waits for the network. Only positive evidence of another
 // broadcast overrides the usual end of the catalog's run.

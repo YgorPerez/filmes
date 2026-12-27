@@ -10,7 +10,8 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import { titleKindOf } from '../catalog/title-kind.ts'
 import type { TitleKindMark } from '../catalog/title-kind.ts'
 import { resolvePerson } from '../people/people.ts'
-import { cachedRead, Run } from '../runtime/Run.ts'
+import { cachedWithAiring } from '../catalog/episode-calendar.ts'
+import { Run } from '../runtime/Run.ts'
 import { engineError, Environment } from '../runtime/EngineError.ts'
 import { showsHistory } from '../social/history.ts'
 import { publicProfile } from '../social/profile.ts'
@@ -777,7 +778,7 @@ const counted = (
   { person, period, kind = 'all' }: StatsValuesRequest,
   reader: StatsReader,
 ) =>
-  cachedRead(
+  cachedWithAiring(
     'statsTitles',
     { person, period, kind, reader },
     { perViewer: true, scope: { people: [person], sessions: true } },
@@ -890,7 +891,7 @@ const listed = (
 ) => {
   const { person, period, kind = 'all' } = request
   const list = isRanking(of) ? of : 'progress'
-  return cachedRead(
+  return cachedWithAiring(
     'statsList',
     { person, period, kind, reader, list },
     // Her progress reads the Listas of whom she follows.

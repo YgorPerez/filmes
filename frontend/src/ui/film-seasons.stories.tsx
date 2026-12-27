@@ -360,6 +360,10 @@ export const WithoutParts: Story = {
 }
 
 export const CaughtUp: Story = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Você está em dia até T2E3.')).toBeVisible()
+    await expect(canvas.queryByText(/Você terminou a série/)).toBeNull()
+  },
   args: {
     page: {
       ...SHOW_PAGE,
