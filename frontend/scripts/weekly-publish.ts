@@ -52,6 +52,7 @@ import {
   settledPointersScript,
   vpsReason,
   weeklyVersion,
+  type WeeklyPlan,
 } from './weekly-catalog-plan.ts'
 import {
   type Env,
@@ -148,46 +149,61 @@ const blobOf = (text: string) =>
 
 const LANDING_TRIES = 5
 
+type Gh = (...args: string[]) => ReturnType<Tool>
+
+/** The name of the manifest `master` has, or null when GitHub did not say. */
+function blobOnMaster(gh: Gh, file: string) {
+  const now = gh(`${file}?ref=master`, '--jq', '.sha')
+  return now.status === 0 ? now.stdout.trim() : null
+}
+
+type Landing = Record<'manifest' | 'before' | 'message', string>
+
+/** Asks GitHub for the commit; why it was not made, or null. */
+function putManifest(
+  gh: Gh,
+  file: string,
+  { manifest, before, message }: Landing,
+) {
+  const put = gh(
+    '--method',
+    'PUT',
+    file,
+    ...['branch=master', `sha=${before}`, `message=${message}`].flatMap(
+      (field) => ['-f', field],
+    ),
+    '-f',
+    `content=${Buffer.from(manifest).toString('base64')}`,
+    '--silent',
+  )
+  if (put.status === 0) return null
+  const code = /HTTP (\d{3})/.exec(put.stderr)?.[1]
+  return code ? `GitHub answered ${code}.` : 'GitHub did not answer.'
+}
+
 /** Commits the manifest on top of `master`, whatever else landed there. The
  * API replaces the file only while it is still `before`, so nobody's manifest
  * is lost. Returns why it did not land, or null. */
 async function landManifest(
   { env, run, wait }: Publish,
-  {
-    manifest,
-    before,
-    message,
-  }: Record<'manifest' | 'before' | 'message', string>,
+  landing: Landing,
 ): Promise<string | null> {
   const file = `repos/${env.GITHUB_REPOSITORY}/contents/${MANIFEST}`
-  const gh = (...args: string[]) =>
+  const gh: Gh = (...args) =>
     run('gh', ['api', ...args], {
       env: { PATH: env.PATH, HOME: env.HOME, GH_TOKEN: env.GH_TOKEN },
     })
-  const wanted = blobOf(manifest)
-  let reason = ''
+  const wanted = blobOf(landing.manifest)
+  let reason: string | null = ''
   for (let attempt = 1; attempt <= LANDING_TRIES; attempt += 1) {
     if (attempt > 1) await wait(5_000 * attempt)
-    const now = gh(`${file}?ref=master`, '--jq', '.sha')
-    const there = now.stdout.trim()
+    const there = blobOnMaster(gh, file)
     // An earlier try may have landed without its answer coming back.
-    if (now.status === 0 && there === wanted) return null
-    if (now.status === 0 && there !== before)
+    if (there === wanted) return null
+    if (there !== null && there !== landing.before)
       return 'master pins other dumps since the build.'
-    const put = gh(
-      '--method',
-      'PUT',
-      file,
-      ...['branch=master', `sha=${before}`, `message=${message}`].flatMap(
-        (field) => ['-f', field],
-      ),
-      '-f',
-      `content=${Buffer.from(manifest).toString('base64')}`,
-      '--silent',
-    )
-    if (put.status === 0) return null
-    const code = /HTTP (\d{3})/.exec(put.stderr)?.[1]
-    reason = code ? `GitHub answered ${code}.` : 'GitHub did not answer.'
+    reason = putManifest(gh, file, landing)
+    if (reason === null) return null
   }
   return reason
 }
@@ -239,151 +255,194 @@ function fromVps<T>(does: () => T): T {
   }
 }
 
-async function publishDatabase(publish: Publish, report: Report) {
-  const { env, repo, connect, run, say, paths = vpsPaths() } = publish
-  const phase = timed(say, report.phases)
+/** A publication under way: what its steps share. */
+type Publication = {
+  publish: Publish
+  report: Report
+  phase: ReturnType<typeof timed>
+  vps: Vps
+  plan: WeeklyPlan
+  version: string
+  paths: VpsPaths
+}
+
+const follow = ({ vps, publish }: Publication, steps: Step[]) =>
+  fromVps(() => followThePlan({ steps, vps, say: publish.say }))
+
+const ask = ({ vps }: Publication, script: string): Pointers =>
+  plainly(() => parsePointers(fromVps(() => vps.run(script))))
+
+/** Checks that `master` is as the build found it; the name of the manifest it
+ * has to replace. */
+function manifestToReplace({ publish: { env, repo, run }, plan }: Publication) {
   const git = (...args: string[]) =>
     must(
       run('git', ['-C', repo, ...args], {
         env: { PATH: env.PATH, HOME: env.HOME },
       }),
     ).stdout.trim()
+  const schema = masterSchema(git)
+  if (schema !== plan.schema)
+    throw new Stopped(pendingRelease(schema, plan.schema))
+  const start = git('rev-parse', `HEAD:${MANIFEST}`)
+  const now = git('rev-parse', `FETCH_HEAD:${MANIFEST}`)
+  if (now !== start && now !== blobOf(plan.manifest))
+    throw new Stopped(
+      'master pins other dumps since the build: run the update again.',
+    )
+  return start
+}
 
+/** Cleaning up never hides why the run stopped. */
+function drop({ vps, publish: { say } }: Publication, script: string) {
+  try {
+    const said = fromVps(() => vps.run(script)).trim()
+    if (said) say(said)
+  } catch (error) {
+    say(
+      `The database that failed stays on the VPS until the next run: ${reasonOf(error)}`,
+    )
+  }
+}
+
+/** The swap; when its connection falls the VPS goes on by itself, so what
+ * it says is live decides. */
+function swap(publication: Publication) {
+  const { report, version, paths } = publication
+  const { say } = publication.publish
+  try {
+    follow(publication, databaseSwapPlan({ version, paths }))
+  } catch (error) {
+    say(`The swap did not end well: ${reasonOf(error)}`)
+    report.now =
+      'Nobody knows which database the site has: the VPS did not say.'
+    const { live } = ask(publication, settledPointersScript(paths))
+    if (live === version) {
+      say('The connection fell, and the swap ended well.')
+      return
+    }
+    report.now = `The site still has the database ${live}.`
+    drop(publication, dropUnusedScript(paths))
+    throw error
+  }
+}
+
+/** Puts the site on the database `back`; `problem` is what the page had. */
+function rollBack(publication: Publication, back: string, problem: string) {
+  const { report, version, paths } = publication
+  const { say } = publication.publish
+  say(`${problem}: going back to the database ${back}.`)
+  try {
+    follow(publication, databaseRollbackPlan({ version: back, paths }))
+  } catch (error) {
+    say(`Going back did not end well: ${reasonOf(error)}`)
+    report.now = `${problem}, and nobody knows whether the site went back to the database ${back}: look at it now.`
+    const { live } = ask(publication, settledPointersScript(paths))
+    if (live !== back) {
+      report.now = `The site has the database ${version}, and going back to ${back} failed: look at it now.`
+      throw new Stopped(`${problem}, and going back failed: ${reasonOf(error)}`)
+    }
+  }
+  report.now = `The site went back to the database ${back}.`
+}
+
+/** The way back after a page that failed, which always throws. */
+async function goBack(
+  publication: Publication,
+  found: Pointers,
+  problem: string,
+) {
+  const { publish, report, version, paths } = publication
+  const alreadyLive = found.live === version
+  if (alreadyLive && found.previous === '')
+    throw new Stopped(`${problem}, and there is no database to go back to.`)
+  rollBack(publication, alreadyLive ? found.previous : found.live, problem)
+  drop(
+    publication,
+    forgetScript({ version, before: alreadyLive ? '' : found.previous }, paths),
+  )
+  const still = await siteProblem(publish)
+  if (still) report.now += ` It is still not well: ${still}.`
+  throw new Stopped(`${problem}.`)
+}
+
+/** Puts the database live, on a site that is as the build found it. */
+async function putLive(publication: Publication, found: Pointers) {
+  const { publish, phase, plan } = publication
+  if (found.live !== plan.replaces)
+    throw new Stopped(
+      `The live database is ${found.live}, and this one was checked against ${plan.replaces}: run the update again.`,
+    )
+  await phase('Open the site before the swap', async () => {
+    const problem = await siteProblem(publish)
+    if (problem)
+      throw new Stopped(
+        `The site is not well, and nothing changed: ${problem}.`,
+      )
+  })
+  phase('Swap the database', () => swap(publication))
+}
+
+/** Opens the real pages of the new database, and goes back when one fails. */
+async function provePages(publication: Publication, found: Pointers) {
+  const { publish, phase, vps, version } = publication
+  await phase('Open real pages', async () => {
+    const problem = await siteProblem(publish)
+    if (problem) await goBack(publication, found, problem)
+  })
+  phase('Mark it as good', () => fromVps(() => vps.run(provenScript(version))))
+}
+
+/** Puts the new manifest on `master`, in the place of `before`. */
+async function pinDumps(
+  { publish, plan, version }: Publication,
+  before: string,
+) {
+  const dumps = dumpsOf(plan.manifest)
+  const problem = await landManifest(publish, {
+    manifest: plan.manifest,
+    before,
+    message: `Weekly catalog: pin the dumps of ${dumps['title.basics.tsv.gz']?.date ?? 'the week'}\n\nThe database ${version} is live with them.`,
+  })
+  if (!problem) return
+  // Its log is where the new manifest is, for a hand to commit it.
+  publish.say(
+    `The manifest that did not land: ${JSON.stringify(JSON.parse(plan.manifest))}`,
+  )
+  throw new Stopped(
+    `${problem} The new database is live and stays, and master still pins the dumps of the one before. Run the failed job again.`,
+  )
+}
+
+async function publishDatabase(publish: Publish, report: Report) {
+  const { env, connect, say, paths = vpsPaths() } = publish
+  const phase = timed(say, report.phases)
   const target = accessOf(env)
   const plan = plainly(() => planFrom(env.WEEKLY_PLAN))
   const version = plainly(() => weeklyVersion(env.GITHUB_RUN_ID))
   report.version = version
   const vps = connect(target)
-  const follow = (steps: Step[]) =>
-    fromVps(() => followThePlan({ steps, vps, say }))
-  const ask = (script: string): Pointers =>
-    plainly(() => parsePointers(fromVps(() => vps.run(script))))
+  const publication = { publish, report, phase, vps, plan, version, paths }
 
-  const before = phase("Look at master's schema and manifest", () => {
-    const schema = masterSchema(git)
-    if (schema !== plan.schema)
-      throw new Stopped(pendingRelease(schema, plan.schema))
-    const start = git('rev-parse', `HEAD:${MANIFEST}`)
-    const now = git('rev-parse', `FETCH_HEAD:${MANIFEST}`)
-    if (now !== start && now !== blobOf(plan.manifest))
-      throw new Stopped(
-        'master pins other dumps since the build: run the update again.',
-      )
-    return start
-  })
-  const found = phase('Ask which database is live', () => ask(pointersScript()))
+  const before = phase("Look at master's schema and manifest", () =>
+    manifestToReplace(publication),
+  )
+  const found = phase('Ask which database is live', () =>
+    ask(publication, pointersScript()),
+  )
   const alreadyLive = found.live === version
-  if (!alreadyLive) {
-    if (found.live !== plan.replaces)
-      throw new Stopped(
-        `The live database is ${found.live}, and this one was checked against ${plan.replaces}: run the update again.`,
-      )
-    await phase('Open the site before the swap', async () => {
-      const problem = await siteProblem(publish)
-      if (problem)
-        throw new Stopped(
-          `The site is not well, and nothing changed: ${problem}.`,
-        )
-    })
-    phase('Swap the database', swap)
-  }
+  if (!alreadyLive) await putLive(publication, found)
   report.now = `The site has the database ${version}.`
 
   // Its pages opened in an earlier try, which went on to delete the database
   // to go back to after this one: only the manifest is left.
   if (alreadyLive && found.proven === version)
     say('Its real pages opened in an earlier try.')
-  else {
-    await phase('Open real pages', async () => {
-      const problem = await siteProblem(publish)
-      if (problem) await goBack(problem)
-    })
-    phase('Mark it as good', () =>
-      fromVps(() => vps.run(provenScript(version))),
-    )
-  }
+  else await provePages(publication, found)
   phase('Delete the older databases', () =>
-    follow(databaseRetentionPlan(paths)),
+    follow(publication, databaseRetentionPlan(paths)),
   )
-  await phase('Put the manifest on master', async () => {
-    const dumps = dumpsOf(plan.manifest)
-    const problem = await landManifest(publish, {
-      manifest: plan.manifest,
-      before,
-      message: `Weekly catalog: pin the dumps of ${dumps['title.basics.tsv.gz']?.date ?? 'the week'}\n\nThe database ${version} is live with them.`,
-    })
-    if (!problem) return
-    // Its log is where the new manifest is, for a hand to commit it.
-    say(
-      `The manifest that did not land: ${JSON.stringify(JSON.parse(plan.manifest))}`,
-    )
-    throw new Stopped(
-      `${problem} The new database is live and stays, and master still pins the dumps of the one before. Run the failed job again.`,
-    )
-  })
-
-  /** The swap; when its connection falls the VPS goes on by itself, so what
-   * it says is live decides. */
-  function swap() {
-    try {
-      follow(databaseSwapPlan({ version, paths }))
-    } catch (error) {
-      say(`The swap did not end well: ${reasonOf(error)}`)
-      report.now =
-        'Nobody knows which database the site has: the VPS did not say.'
-      const { live } = ask(settledPointersScript(paths))
-      if (live === version) {
-        say('The connection fell, and the swap ended well.')
-        return
-      }
-      report.now = `The site still has the database ${live}.`
-      drop(dropUnusedScript(paths))
-      throw error
-    }
-  }
-
-  /** The way back after a page that failed, which always throws. */
-  async function goBack(problem: string) {
-    if (alreadyLive && found.previous === '')
-      throw new Stopped(`${problem}, and there is no database to go back to.`)
-    const back = alreadyLive ? found.previous : found.live
-    say(`${problem}: going back to the database ${back}.`)
-    try {
-      follow(databaseRollbackPlan({ version: back, paths }))
-    } catch (error) {
-      say(`Going back did not end well: ${reasonOf(error)}`)
-      report.now = `${problem}, and nobody knows whether the site went back to the database ${back}: look at it now.`
-      const { live } = ask(settledPointersScript(paths))
-      if (live !== back) {
-        report.now = `The site has the database ${version}, and going back to ${back} failed: look at it now.`
-        throw new Stopped(
-          `${problem}, and going back failed: ${reasonOf(error)}`,
-        )
-      }
-    }
-    report.now = `The site went back to the database ${back}.`
-    drop(
-      forgetScript(
-        { version, before: alreadyLive ? '' : found.previous },
-        paths,
-      ),
-    )
-    const still = await siteProblem(publish)
-    if (still) report.now += ` It is still not well: ${still}.`
-    throw new Stopped(`${problem}.`)
-  }
-
-  /** Cleaning up never hides why the run stopped. */
-  function drop(script: string) {
-    try {
-      const said = fromVps(() => vps.run(script)).trim()
-      if (said) say(said)
-    } catch (error) {
-      say(
-        `The database that failed stays on the VPS until the next run: ${reasonOf(error)}`,
-      )
-    }
-  }
+  await phase('Put the manifest on master', () => pinDumps(publication, before))
 }
 
 function reportOf({ now, phases }: Report, problem: string | null) {

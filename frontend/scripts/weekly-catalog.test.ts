@@ -107,16 +107,8 @@ const PUBLISH = {
   GITHUB_RUN_ID: '77',
 }
 
-/** Runs the dry run over a machine where all goes well but for `asked`. */
-function dryRun(asked: Asked = {}) {
-  const {
-    masterSchema = SCHEMA,
-    builtSchema = SCHEMA,
-    films = ['tt1', 'tt2', 'tt3'],
-    liveSha = LIVE_SHA,
-  } = asked
-  const root = tempFolder('weekly-catalog')
-  const work = join(root, 'work')
+/** This checkout, with the config the run reads. */
+function aRepo(root: string) {
   const repo = join(root, 'repo')
   mkdirSync(join(repo, 'config'), { recursive: true })
   writeFileSync(
@@ -127,14 +119,13 @@ function dryRun(asked: Asked = {}) {
     join(repo, 'config/catalog-checks.json'),
     '{"largestFall":0.01}',
   )
-  const said: string[] = []
-  const calls: { line: string; env: Record<string, string | undefined> }[] = []
+  return repo
+}
 
-  const publishes = asked.env?.['PUBLISH'] === 'true'
-  const reasons: string[] = []
-  /** What the VPS was asked to change, in order. */
-  const onVps: string[] = []
-  const vps: Vps = {
+/** A VPS that keeps the store and says in `onVps` what it was asked to change,
+ * in order. */
+function aLiveVps(asked: Asked, onVps: string[]): Vps {
+  return {
     run(script) {
       if (asked.sshFails) throw new Error(asked.sshFails)
       if (script.includes('/db/weekly-*')) onVps.push('drop')
@@ -147,7 +138,9 @@ function dryRun(asked: Asked = {}) {
           .map((bytes) => `stored ${shaOf(bytes)}\n`)
           .join('')}`
       if (script.includes('docker run'))
-        return asked.probe ?? `${liveSha} v9 ${SCHEMA} 3 1 1\n`
+        return (
+          asked.probe ?? `${asked.liveSha ?? LIVE_SHA} v9 ${SCHEMA} 3 1 1\n`
+        )
       if (asked.noStore) return ''
       return Object.values(FILES)
         .map((bytes) => `stored ${shaOf(bytes)}\n`)
@@ -155,7 +148,7 @@ function dryRun(asked: Asked = {}) {
     },
     upload: () => expect.unreachable('nothing goes up'),
     send(_, to) {
-      expect(publishes).toBe(true)
+      expect(asked.env?.['PUBLISH']).toBe('true')
       onVps.push(`send ${to}`)
       if (asked.uploadFails) throw new Error('rsync failed (exited with 12)')
     },
@@ -164,34 +157,45 @@ function dryRun(asked: Asked = {}) {
       writeFileSync(to, FILES[name as keyof typeof FILES])
     },
   }
+}
 
-  const ok = { status: 0, stdout: '', stderr: '' }
-  const update = () => {
-    const versions = join(work, 'state/catalog-versions.json')
-    const { dumps } = JSON.parse(readFileSync(versions, 'utf8')) as {
-      dumps: typeof DUMPS
-    }
-    dumps['title.basics.tsv.gz'].date = '2027-01-01'
-    writeFileSync(versions, JSON.stringify({ dumps }))
-    const kept = [
-      {
-        source: 'wikidata-ids',
-        date: '2026-12-26',
-        reason: 'QLever: HTTP 429',
-      },
-    ]
-    const warnings = ['a warning with words of the network']
-    return {
-      ...ok,
-      stdout: JSON.stringify({ kept, warnings }),
-      ...asked.update,
-    }
+const OK = { status: 0, stdout: '', stderr: '' }
+
+/** What the engine's `update` leaves and answers: one source kept its copy. */
+function updateIn(work: string, asked: Asked) {
+  const versions = join(work, 'state/catalog-versions.json')
+  const { dumps } = JSON.parse(readFileSync(versions, 'utf8')) as {
+    dumps: typeof DUMPS
   }
-  const rebuild = () => {
-    buildFile(join(work, 'out/filmes.sqlite'), builtSchema, films)
-    return { ...ok, stdout: '{"database":"x","tables":{}}', ...asked.rebuild }
+  dumps['title.basics.tsv.gz'].date = '2027-01-01'
+  writeFileSync(versions, JSON.stringify({ dumps }))
+  const kept = [
+    {
+      source: 'wikidata-ids',
+      date: '2026-12-26',
+      reason: 'QLever: HTTP 429',
+    },
+  ]
+  const warnings = ['a warning with words of the network']
+  return {
+    ...OK,
+    stdout: JSON.stringify({ kept, warnings }),
+    ...asked.update,
   }
-  const run: Tool = (command, args, { env }) => {
+}
+
+/** What the engine's `rebuild` leaves and answers. */
+function rebuildIn(work: string, asked: Asked) {
+  const { builtSchema = SCHEMA, films = ['tt1', 'tt2', 'tt3'] } = asked
+  buildFile(join(work, 'out/filmes.sqlite'), builtSchema, films)
+  return { ...OK, stdout: '{"database":"x","tables":{}}', ...asked.rebuild }
+}
+
+type Call = { line: string; env: Record<string, string | undefined> }
+
+/** Git and Docker, which keep in `calls` what they were asked. */
+function theTools(work: string, asked: Asked, calls: Call[]): Tool {
+  return (command, args, { env }) => {
     const line = [command, ...args].join(' ')
     calls.push({ line, env })
     if (asked.fails && line.includes(asked.fails))
@@ -200,27 +204,38 @@ function dryRun(asked: Asked = {}) {
         stdout: '',
         stderr: `fatal: ${SECRETS.FILMES_DATA_REMOTE} people/someone.md`,
       }
-    if (line.includes('rev-parse')) return { ...ok, stdout: `${HEAD}\n` }
+    if (line.includes('rev-parse')) return { ...OK, stdout: `${HEAD}\n` }
     if (line.includes(' show '))
       return {
-        ...ok,
-        stdout: `export const SCHEMA_VERSION = ${masterSchema}\n`,
+        ...OK,
+        stdout: `export const SCHEMA_VERSION = ${asked.masterSchema ?? SCHEMA}\n`,
       }
     if (line.includes('catalog-additions.ts'))
-      return { ...ok, stdout: asked.additions ?? '{"added":["tt3"]}\n' }
-    if (line.includes('catalog-update.ts')) return update()
-    if (line.includes('db-rebuild.ts')) return rebuild()
-    return ok
+      return { ...OK, stdout: asked.additions ?? '{"added":["tt3"]}\n' }
+    if (line.includes('catalog-update.ts')) return updateIn(work, asked)
+    if (line.includes('db-rebuild.ts')) return rebuildIn(work, asked)
+    return OK
   }
+}
+
+/** Runs the dry run over a machine where all goes well but for `asked`. */
+function dryRun(asked: Asked = {}) {
+  const root = tempFolder('weekly-catalog')
+  const work = join(root, 'work')
+  const said: string[] = []
+  const calls: Call[] = []
+  const reasons: string[] = []
+  const onVps: string[] = []
+  const vps = aLiveVps(asked, onVps)
 
   let summary = ''
   const plans: object[] = []
   const passed = runWeekly({
     env: { ...SECRETS, GITHUB_TOKEN: 'github-token', ...asked.env },
-    repo,
+    repo: aRepo(root),
     folder: work,
     connect: () => vps,
-    run,
+    run: theTools(work, asked, calls),
     say: (line) => said.push(line),
     summarize: (text) => {
       summary = text
@@ -281,7 +296,9 @@ describe('the dry run', () => {
     expect(installs(LIVE_SHA)).toHaveLength(2)
     expect(installs(HEAD)).toHaveLength(1)
   })
+})
 
+describe('what the dry run keeps to itself', () => {
   it('keeps every secret, warning and private name out of the log and the summary', () => {
     const { all } = dryRun()
     for (const secret of [
@@ -432,7 +449,9 @@ describe('what stops it', () => {
       'Build the database: exit 1, ENOSPC',
     )
   })
+})
 
+describe('a command that stops it', () => {
   it.each([
     [
       'title.basics.tsv.gz: HTTP 503',
@@ -482,7 +501,9 @@ describe('what stops it', () => {
   ])('a %s that fails, by its exit code', (fails, reason) => {
     expect(stopped({ fails }).summary).toContain(reason)
   })
+})
 
+describe('what stops it on the way in', () => {
   it('a store nobody seeded, saying what it lacks', () => {
     expect(stopped({ noStore: true }).summary).toContain(
       'Fetch the private store: The store does not have embeddings.jsonl.gz, wikidata-ids.json.gz',
@@ -587,21 +608,20 @@ type Workflow = {
   >
 }
 
-describe('the workflow', () => {
-  const folder = resolve(ROOT, '.github/workflows')
-  const read = (name: string) =>
-    parse(readFileSync(join(folder, name), 'utf8'), { merge: true })
-  const own = read('weekly-catalog.yml')
+const folder = resolve(ROOT, '.github/workflows')
+const read = (name: string) =>
+  parse(readFileSync(join(folder, name), 'utf8'), { merge: true })
+const own = read('weekly-catalog.yml')
+const TRIES = ['publish', 'publish-2', 'publish-3']
+const TURNS = ['turn', 'turn-2', 'turn-3']
 
+describe('the workflow', () => {
   it('starts by hand or on a schedule, and no other workflow calls it', () => {
     expect(Object.keys(own.on).sort()).toEqual([
       'schedule',
       'workflow_dispatch',
     ])
   })
-
-  const TRIES = ['publish', 'publish-2', 'publish-3']
-  const TURNS = ['turn', 'turn-2', 'turn-3']
 
   it("publishes in the deploy's turn, without cancelling who waits for it, and builds out of it", () => {
     for (const name of TRIES)
@@ -642,7 +662,9 @@ describe('the workflow', () => {
       ['build', 'issue', ...TRIES, ...TURNS].sort(),
     )
   })
+})
 
+describe('what the workflow may do', () => {
   it('lets only the publication write to the repository', () => {
     for (const name of TRIES)
       expect(own.jobs[name]!.permissions).toEqual({ contents: 'write' })

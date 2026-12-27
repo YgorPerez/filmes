@@ -373,83 +373,88 @@ function addedOf({ added }: Record<string, unknown>): string[] {
   return added as string[]
 }
 
-/** Does the run's work, writing in `report` as it learns; the problems of the
- * built database. */
-function buildAndCheck(
-  {
-    env,
-    repo,
-    folder,
-    connect,
-    run,
-    say,
-    handOver,
-    paths: onVps = vpsPaths(),
-  }: Weekly,
-  report: Report,
-) {
-  const at = (...names: string[]) => join(folder, ...names)
-  // What a program needs of the machine, and nothing of ours.
-  const plain: Env = { PATH: env.PATH, HOME: env.HOME }
-  const phase = timed(say, report.phases)
-  const git = (...args: string[]) =>
-    must(run('git', ['-C', repo, ...args], { env: plain })).stdout.trim()
-  const box = (asked: Box) => {
-    const secrets = Object.fromEntries(
-      (asked.secrets ?? []).map((name) => [name, env[name]]),
-    )
-    return run('docker', boxArgs(asked), { env: { ...plain, ...secrets } })
-  }
+/** A run under way: what its steps share. */
+type Job = Weekly & {
+  report: Report
+  phase: ReturnType<typeof timed>
+  vps: Vps
+  onVps: VpsPaths
+  /** The manifest the update writes, a copy of this checkout's. */
+  versions: string
+}
 
-  const { target, data } = accessOf(env)
-  for (const name of ['catalog', 'state', 'out'])
-    mkdirSync(at(name), { recursive: true })
+const inFolder = ({ folder }: Weekly, ...names: string[]) =>
+  join(folder, ...names)
 
-  const vps = connect(target)
+/** What a program needs of the machine, and nothing of ours. */
+const plainEnv = ({ PATH, HOME }: Env): Env => ({ PATH, HOME })
+
+const git = ({ env, repo, run }: Weekly, ...args: string[]) =>
+  must(run('git', ['-C', repo, ...args], { env: plainEnv(env) })).stdout.trim()
+
+/** Runs a container, with the secrets it names. */
+function runBox({ env, run }: Weekly, asked: Box) {
+  const secrets = Object.fromEntries(
+    (asked.secrets ?? []).map((name) => [name, env[name]]),
+  )
+  return run('docker', boxArgs(asked), {
+    env: { ...plainEnv(env), ...secrets },
+  })
+}
+
+/** Runs `pnpm catalog:store` on this run's folder. */
+const storeOf = (job: Job, ...argv: string[]) =>
+  catalogStore({
+    argv,
+    env: job.env,
+    connect: () => job.vps,
+    say: job.say,
+    local: {
+      catalog: inFolder(job, 'catalog'),
+      versions: job.versions,
+      cache: inFolder(job, 'state', 'cache.sqlite'),
+    },
+    paths: job.onVps,
+  })
+
+/** What is live; it stops when `master` waits for a release. */
+function lookAtLive(job: Job) {
+  const { phase, vps, onVps } = job
   const live = phase('Ask what is live', () =>
     parseLiveProbe(plainly(() => vps.run(liveProbe(onVps)))),
   )
-  report.live = live
+  job.report.live = live
   const pending = phase("Look at master's schema", () => {
-    const master = masterSchema(git)
+    const master = masterSchema((...args) => git(job, ...args))
     return master === live.counts.schema ? null : master
   })
   if (pending !== null)
     throw new Stopped(pendingRelease(pending, live.counts.schema))
+  return live
+}
 
-  const versions = at('state', 'catalog-versions.json')
-  copyFileSync(join(repo, 'config/catalog-versions.json'), versions)
-  report.before = dumpsOf(readFileSync(versions, 'utf8'))
-  const store = (...argv: string[]) =>
-    catalogStore({
-      argv,
-      env,
-      connect: () => vps,
-      say,
-      local: {
-        catalog: at('catalog'),
-        versions,
-        cache: at('state', 'cache.sqlite'),
-      },
-      paths: onVps,
-    })
-  phase('Fetch the private store', () => plainly(() => store('fetch')))
+/** The checkout that updates, which is this one's commit, and the one that
+ * builds, which is the live image's. */
+type Trees = { update: string; build: string }
 
-  const head = git('rev-parse', 'HEAD')
-  const trees = phase('Check out the code', () => {
+/** Checks the two out, each with the engine installed. */
+function prepareTrees(job: Job, live: Live): Trees {
+  const head = git(job, 'rev-parse', 'HEAD')
+  const trees = job.phase('Check out the code', () => {
     const treeOf = (sha: string) => {
-      const tree = at(`code-${sha}`)
-      if (sha !== head) git('fetch', '--quiet', '--depth', '1', 'origin', sha)
-      git('worktree', 'add', '--quiet', '--detach', tree, sha)
+      const tree = inFolder(job, `code-${sha}`)
+      if (sha !== head)
+        git(job, 'fetch', '--quiet', '--depth', '1', 'origin', sha)
+      git(job, 'worktree', 'add', '--quiet', '--detach', tree, sha)
       return tree
     }
     const update = treeOf(head)
     return { update, build: live.sha === head ? update : treeOf(live.sha) }
   })
-  phase('Install the engine', () => {
+  job.phase('Install the engine', () => {
     for (const tree of new Set([trees.update, trees.build]))
       must(
-        box({
+        runBox(job, {
           folders: [[tree, '/repo', 'writes']],
           variables: { COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', CI: 'true' },
           network: 'bridge',
@@ -457,22 +462,27 @@ function buildAndCheck(
         }),
       )
   })
+  return trees
+}
 
-  const state = [at('state'), '/state', 'writes'] as const
-  const paths = {
-    FILMES_CATALOGO: '/catalog',
-    FILMES_VERSOES: '/state/catalog-versions.json',
-    FILMES_CACHE: '/state/cache.sqlite',
-  }
-  const pinned = report.before
-  report.kept = phase('Update the dumps', () => {
-    const updated = box({
+/** Where the engine finds the catalog and the state, in a container. */
+const CATALOG_PATHS = {
+  FILMES_CATALOGO: '/catalog',
+  FILMES_VERSOES: '/state/catalog-versions.json',
+  FILMES_CACHE: '/state/cache.sqlite',
+}
+
+/** Updates the dumps, and reports what came; what the manifest pins now. */
+function updateDumps(job: Job, trees: Trees, pinned: Dumps) {
+  const { report, say } = job
+  report.kept = job.phase('Update the dumps', () => {
+    const updated = runBox(job, {
       folders: [
         [trees.update, '/repo'],
-        [at('catalog'), '/catalog', 'writes'],
-        state,
+        [inFolder(job, 'catalog'), '/catalog', 'writes'],
+        [inFolder(job, 'state'), '/state', 'writes'],
       ],
-      variables: paths,
+      variables: CATALOG_PATHS,
       secrets: ['FILMES_TMDB_CHAVE'],
       network: 'bridge',
       command: ['node', 'frontend/scripts/catalog-update.ts'],
@@ -484,12 +494,21 @@ function buildAndCheck(
   if (report.kept.length === 0) say('Every source came.')
   for (const { source, date, reason } of report.kept)
     say(`${source} kept its copy of ${date}: ${reason}.`)
-  const dumps = dumpsOf(readFileSync(versions, 'utf8'))
+  const dumps = dumpsOf(readFileSync(job.versions, 'utf8'))
   report.after = dumps
+  return dumps
+}
 
-  phase('Fetch filmes-dados', () =>
+/** Fetches filmes-dados and reads the ids of its catalog additions. */
+function fetchData(
+  job: Job,
+  trees: Trees,
+  { remote, key }: ReturnType<typeof accessOf>['data'],
+) {
+  const data = inFolder(job, 'data')
+  job.phase('Fetch filmes-dados', () =>
     must(
-      run(
+      job.run(
         'git',
         [
           'clone',
@@ -498,26 +517,26 @@ function buildAndCheck(
           '1',
           '-c',
           'core.autocrlf=false',
-          data.remote,
-          at('data'),
+          remote,
+          data,
         ],
         {
           env: {
-            ...plain,
-            GIT_SSH_COMMAND: `ssh -F /dev/null -i ${keyFile(data.key)} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null`,
+            ...plainEnv(job.env),
+            GIT_SSH_COMMAND: `ssh -F /dev/null -i ${keyFile(key)} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null`,
           },
         },
       ),
     ),
   )
-  const added = phase('Read the catalog additions', () =>
+  return job.phase('Read the catalog additions', () =>
     addedOf(
       answerOf(
         must(
-          box({
+          runBox(job, {
             folders: [
               [trees.update, '/repo'],
-              [at('data'), '/data'],
+              [data, '/data'],
             ],
             variables: { FILMES_CONFIG: '/repo/config', FILMES_DADOS: '/data' },
             network: 'none',
@@ -527,18 +546,22 @@ function buildAndCheck(
       ),
     ),
   )
-  phase('Build the database', () =>
+}
+
+/** Builds the database at the live image's commit; its file. */
+function buildDatabase(job: Job, trees: Trees) {
+  job.phase('Build the database', () =>
     must(
-      box({
+      runBox(job, {
         folders: [
           [trees.build, '/repo'],
-          [at('catalog'), '/catalog'],
-          state,
-          [at('data'), '/data'],
-          [at('out'), '/out', 'writes'],
+          [inFolder(job, 'catalog'), '/catalog'],
+          [inFolder(job, 'state'), '/state', 'writes'],
+          [inFolder(job, 'data'), '/data'],
+          [inFolder(job, 'out'), '/out', 'writes'],
         ],
         variables: {
-          ...paths,
+          ...CATALOG_PATHS,
           FILMES_CONFIG: '/repo/config',
           FILMES_DADOS: '/data',
           FILMES_BANCO: '/out/filmes.sqlite',
@@ -548,39 +571,82 @@ function buildAndCheck(
       }),
     ),
   )
+  return inFolder(job, 'out', 'filmes.sqlite')
+}
 
-  const file = at('out', 'filmes.sqlite')
-  const { problems, counts, lines } = phase('Check the database', () => {
+/** Checks the built database against the live one; its problems. */
+function checkAgainstLive(
+  job: Job,
+  {
+    file,
+    live,
+    dumps,
+    added,
+  }: { file: string; live: Live; dumps: Dumps; added: string[] },
+) {
+  const { problems, counts, lines } = job.phase('Check the database', () => {
     const vectors = dumps['embeddings.jsonl.gz']
     return checkBuilt({
       file,
       live: live.counts,
-      ...plainly(() => checksConfig(join(repo, 'config'))),
+      ...plainly(() => checksConfig(join(job.repo, 'config'))),
       vectors: vectors
-        ? vectorFilms(at('catalog', vectors.sha256, 'embeddings.jsonl.gz'))
+        ? vectorFilms(
+            inFolder(job, 'catalog', vectors.sha256, 'embeddings.jsonl.gz'),
+          )
         : [],
       added,
     })
   })
-  report.counts = counts
-  for (const line of lines) say(`Check, ${line}.`)
-  if (problems.length > 0 || !publishes(env)) return problems
+  job.report.counts = counts
+  for (const line of lines) job.say(`Check, ${line}.`)
+  return problems
+}
 
-  const version = plainly(() => weeklyVersion(env.GITHUB_RUN_ID))
+/** Puts the database on the VPS and leaves the plan for the next job. */
+function handOverDatabase(job: Job, file: string, live: Live) {
+  const { vps, say, phase, onVps } = job
+  const version = plainly(() => weeklyVersion(job.env.GITHUB_RUN_ID))
   stage({
     vps,
     say,
     phase,
     version,
     file,
-    sendFiles: () => store('send', '--database', version),
+    sendFiles: () => storeOf(job, 'send', '--database', version),
     paths: onVps,
   })
-  handOver({
+  job.handOver({
     replaces: live.database,
     schema: live.counts.schema,
-    manifest: readFileSync(versions, 'utf8'),
+    manifest: readFileSync(job.versions, 'utf8'),
   })
+}
+
+/** Does the run's work, writing in `report` as it learns; the problems of the
+ * built database. */
+function buildAndCheck(weekly: Weekly, report: Report) {
+  const { env, repo, connect, say, paths: onVps = vpsPaths() } = weekly
+  const phase = timed(say, report.phases)
+  const { target, data } = accessOf(env)
+  for (const name of ['catalog', 'state', 'out'])
+    mkdirSync(inFolder(weekly, name), { recursive: true })
+  const versions = inFolder(weekly, 'state', 'catalog-versions.json')
+  const vps = connect(target)
+  const job: Job = { ...weekly, report, phase, vps, onVps, versions }
+
+  const live = lookAtLive(job)
+  copyFileSync(join(repo, 'config/catalog-versions.json'), versions)
+  const pinned = dumpsOf(readFileSync(versions, 'utf8'))
+  report.before = pinned
+  phase('Fetch the private store', () => plainly(() => storeOf(job, 'fetch')))
+
+  const trees = prepareTrees(job, live)
+  const dumps = updateDumps(job, trees, pinned)
+  const added = fetchData(job, trees, data)
+  const file = buildDatabase(job, trees)
+  const problems = checkAgainstLive(job, { file, live, dumps, added })
+  if (problems.length === 0 && publishes(env)) handOverDatabase(job, file, live)
   return problems
 }
 

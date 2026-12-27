@@ -137,19 +137,19 @@ describe('headOf', () => {
   })
 })
 
-describe('the engine’s own processes', () => {
-  const KEYS = {
-    VPS_HOST: 'vps',
-    VPS_SSH_KEY: 'a key',
-    CLOUDFLARE_API_TOKEN: 'a token',
-    FILMES_SOURCE_MAPS_KEY: 'a key',
-    FILMES_DATA_KEY: 'a key',
-    FILMES_TMDB_CHAVE: 'a key',
-    GH_TOKEN: 'a token',
-    // One that nobody thought of.
-    SOMETHING_NEW: 'a key',
-  }
+const KEYS = {
+  VPS_HOST: 'vps',
+  VPS_SSH_KEY: 'a key',
+  CLOUDFLARE_API_TOKEN: 'a token',
+  FILMES_SOURCE_MAPS_KEY: 'a key',
+  FILMES_DATA_KEY: 'a key',
+  FILMES_TMDB_CHAVE: 'a key',
+  GH_TOKEN: 'a token',
+  // One that nobody thought of.
+  SOMETHING_NEW: 'a key',
+}
 
+describe('the engine’s own processes', () => {
   it('get what they read and none of the caller’s keys', () => {
     const given: Record<string, string | undefined>[] = []
     const paths = {
