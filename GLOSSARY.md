@@ -231,6 +231,12 @@ O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa l
 
 ## Sessão
 
+**Cinema** [cinema, `Cinema`]:
+O local de exibição, com uma ou mais salas. Em Cinemas, a Programação [cinema schedule, `CinemaSchedule`] reúne os horários publicados pelo próprio shopping, inclusive os filmes fora do Catálogo (#4393).
+
+**Sessão de cinema** [showtime, `Showtime`]:
+Uma exibição de um filme em uma sala de um Cinema, com data e hora locais. Pode estar em pré-venda [`preSale`]. Não é a Sessão de Recomendação. Um horário publicado não confirma assentos disponíveis (#4393).
+
 **Sessão** [session, `Session`]:
 Um encontro para ver um filme. Nasce no pedido do Dono, guarda os Presentes, o contexto, a Recomendação e o Filme escolhido, e fecha quando o Feedback é registrado. Sessão sem Feedback fica aberta.
 _Evitar_: pedido, noite, rolê

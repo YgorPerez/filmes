@@ -1,0 +1,59 @@
+// Replay the two public mall listings in the built app without reaching a provider.
+const originalFetch = globalThis.fetch
+globalThis.fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : String(input))
+  if (url.hostname === 'moocaplaza.com.br') {
+    const film = (titulo: string, id: string, day = '2026-11-20') => ({
+      titulo,
+      emPreVenda: day === '2026-12-01',
+      salas: [
+        {
+          nome: 'Sala 4',
+          sessoes: [
+            {
+              id,
+              sessaoAtiva: true,
+              preco: 39.9,
+              tipos: [{ nome: 'Dublado', apelido: 'DUB' }],
+              horario: { dataHora: day + 'T13:10:00-03:00' },
+              urlCompra:
+                'https://checkout.ingresso.com/?sessionId=' +
+                id +
+                '&partnership=home',
+            },
+          ],
+        },
+      ],
+    })
+    return Response.json({
+      Sucesso: true,
+      httpcode: 200,
+      response: JSON.stringify([
+        {
+          data: '2026-11-20',
+          filmes: [film('Órbita de Vidro', '101'), film('Outro filme', '103')],
+        },
+        {
+          data: '2026-12-01',
+          filmes: [film('Contos de Inverno', '104', '2026-12-01')],
+        },
+      ]),
+    })
+  }
+  if (
+    url.hostname === 'www.internacionalshopping.com' &&
+    url.searchParams.get('dia_pesquisa') === '21/11'
+  )
+    return new Response('')
+  if (url.hostname === 'www.internacionalshopping.com')
+    return new Response(`
+    <div onclick="f_buscafilme('20/11', '1');"></div>
+    <div onclick="f_buscafilme('21/11', '2');"></div>
+    <div id="info-1"><img alt="Órbita de Vidro">
+      <div id="horarios-1"><b>Sala 2</b> - LEG -
+       <a class='link-ingresso' href='https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000102' target='_blank'>17:20</a>
+      </div>
+    </div>`)
+  return originalFetch(input, init)
+}
+export {}

@@ -1,0 +1,279 @@
+import { requestToday } from '@filmes/engine'
+import type { Cinema, CinemaSchedule, Showtime } from '#/content/cinemas'
+import { visitorCache } from './open-page'
+import { appEngine } from './engine'
+
+// Both malls publish showtimes without a ticketing API account (#4392).
+const mooca: Cinema = {
+  id: 'mooca',
+  name: 'Cinemark Mooca Plaza',
+  url: 'https://moocaplaza.com.br/lazer/cinema/',
+}
+const guarulhos: Cinema = {
+  id: 'guarulhos',
+  name: 'Cinemark Internacional Shopping',
+  url: 'https://www.internacionalshopping.com/lazer/Default.asp',
+}
+
+class ListingFailure extends Error {}
+
+function report(error: unknown) {
+  console.warn(
+    'Cinema schedule unavailable',
+    error instanceof ListingFailure
+      ? error.message
+      : error instanceof Error
+        ? error.name
+        : 'unknown',
+  )
+}
+
+async function listing(url: string) {
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(5000),
+    redirect: 'error',
+  })
+  if (!response.ok) throw new ListingFailure('HTTP ' + response.status)
+  return response.text()
+}
+
+function validDay(day: string) {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+    Number.isFinite(Date.parse(day)) &&
+    new Date(day).toISOString().startsWith(day)
+  )
+}
+
+function ingressoCheckout(id: string, value: unknown) {
+  if (typeof value !== 'string') return null
+  const url = URL.parse(value)
+  if (
+    !url ||
+    url.origin !== 'https://checkout.ingresso.com' ||
+    url.pathname !== '/' ||
+    url.username ||
+    url.password ||
+    url.searchParams.getAll('sessionId').length !== 1 ||
+    url.searchParams.get('sessionId') !== id
+  )
+    return null
+  return value
+}
+
+type MoocaFilm = {
+  titulo: string
+  tituloOriginal?: string
+  emPreVenda: boolean
+  salas: {
+    nome: string
+    sessoes: {
+      id: string
+      sessaoAtiva: boolean
+      preco: number
+      tipos: { nome: string; apelido: string }[]
+      horario: { dataHora: string }
+      urlCompra: string
+    }[]
+  }[]
+}
+
+function moocaFilm(film: MoocaFilm, day: string): Showtime[] {
+  const title = film.titulo.trim()
+  if (!title || typeof film.emPreVenda !== 'boolean')
+    throw new ListingFailure('invalid film')
+  return film.salas.flatMap((room) =>
+    room.sessoes.flatMap((session) => {
+      if (session.sessaoAtiva === false) return []
+      const {
+        id,
+        horario: { dataHora: start },
+      } = session
+      if (
+        session.sessaoAtiva !== true ||
+        !/^\d+$/.test(id) ||
+        !room.nome.trim() ||
+        !start.startsWith(day) ||
+        !/T(?:[01]\d|2[0-3]):[0-5]\d:\d\d-03:00$/.test(start) ||
+        !Number.isFinite(Date.parse(start))
+      )
+        throw new ListingFailure('invalid showtime')
+      return [
+        {
+          id,
+          cinema: mooca,
+          title,
+          originalTitle: film.tituloOriginal?.trim() || null,
+          day,
+          time: start.slice(11, 16),
+          room: room.nome,
+          price:
+            Number.isFinite(session.preco) && session.preco > 0
+              ? session.preco
+              : null,
+          features: session.tipos.map((type) =>
+            type.nome === 'Normal' ? type.apelido : type.nome,
+          ),
+          checkout: ingressoCheckout(id, session.urlCompra),
+          preSale: film.emPreVenda,
+        },
+      ]
+    }),
+  )
+}
+
+async function moocaSchedule(today: string): Promise<CinemaSchedule> {
+  const body = JSON.parse(
+    await listing(
+      'https://moocaplaza.com.br/aliansce/shopping/rest/cinema/filmes.json',
+    ),
+  )
+  if (body.Sucesso !== true || body.httpcode !== 200)
+    throw new ListingFailure('schedule unavailable')
+  const rows: { data: string; filmes: MoocaFilm[] }[] = JSON.parse(
+    body.response,
+  )
+  const films = new Map<string, MoocaFilm[]>()
+  for (const { data, filmes } of rows) {
+    if (!validDay(data)) throw new ListingFailure('invalid day')
+    if (data >= today) films.set(data, filmes)
+  }
+  if (!films.size) throw new ListingFailure('missing days')
+  return collectDays(mooca, [...films.keys()], async (day) =>
+    films.get(day)!.flatMap((film) => moocaFilm(film, day)),
+  )
+}
+
+// Day/month only. Anchor the mall's date picker to the upcoming quarter
+// including the turn of the year, never to the browser's timezone.
+function calendar(html: string, today: string) {
+  const days = new Map<string, string>()
+  for (const [, date] of html.matchAll(/f_buscafilme\('(\d\d\/\d\d)',/g)) {
+    const year = Number(today.slice(0, 4))
+    for (const y of [year, year + 1]) {
+      const day = y + '-' + date!.slice(3) + '-' + date!.slice(0, 2)
+      if (
+        validDay(day) &&
+        day >= today &&
+        Date.parse(day) - Date.parse(today) < 90 * 86400000
+      )
+        days.set(day, date!)
+    }
+  }
+  return days
+}
+
+const partner =
+  /^https:\/\/www\.cinemark\.com\.br\/partner\/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i
+function guarulhosDay(html: string, day: string) {
+  const showtimes: Showtime[] = []
+  for (const card of html.split(/<div id="info-\d+"/).slice(1)) {
+    const title = /alt="([^"]+)"/.exec(card)?.[1]?.trim()
+    const listings = /<div id="horarios-\d+"[^>]*>([\s\S]*?)<\/div>/.exec(
+      card,
+    )?.[1]
+    if (!title || !listings) continue
+    for (const row of listings.split(/<br\s*\/?>/)) {
+      const room = /<b>(Sala \d+)<\/b>/.exec(row)?.[1]
+      if (!room) continue
+      const features = row.includes(' - DUB -')
+        ? ['Dublado']
+        : row.includes(' - LEG -')
+          ? ['Legendado']
+          : []
+      for (const [, url, time] of row.matchAll(
+        /<a class='link-ingresso' href='([^']+)'[^>]*>((?:[01]\d|2[0-3]):[0-5]\d)<\/a>/g,
+      )) {
+        const id = partner.exec(url!)?.[1]
+        if (!id) throw new ListingFailure('invalid checkout')
+        showtimes.push({
+          id,
+          cinema: guarulhos,
+          title,
+          originalTitle: null,
+          day,
+          time: time!,
+          room,
+          features,
+          price: null,
+          checkout: url!,
+          preSale: null,
+        })
+      }
+    }
+  }
+  if (
+    !showtimes.length ||
+    showtimes.length !== html.split('link-ingresso').length - 1
+  )
+    throw new ListingFailure('incomplete schedule')
+  return showtimes
+}
+
+async function guarulhosSchedule(today: string): Promise<CinemaSchedule> {
+  const html = await listing(guarulhos.url)
+  const calendarDays = calendar(html, today)
+  if (!calendarDays.size || calendarDays.size > 14)
+    throw new ListingFailure('invalid calendar')
+  return collectDays(guarulhos, [...calendarDays.keys()], async (day) => {
+    const fragment = await listing(
+      new URL(
+        'buscarfilme.asp?dia_pesquisa=' + calendarDays.get(day),
+        guarulhos.url,
+      ).href,
+    )
+    return guarulhosDay(fragment, day)
+  })
+}
+
+function empty(cinema: Cinema): CinemaSchedule {
+  return { cinema, days: [], failedDays: [], unavailable: true, showtimes: [] }
+}
+
+async function collectDays(
+  cinema: Cinema,
+  days: string[],
+  read: (day: string) => Promise<Showtime[]>,
+) {
+  const schedule = empty(cinema)
+  const results = await Promise.allSettled(days.map(read))
+  results.forEach((result, index) => {
+    if (result.status === 'rejected') {
+      report(result.reason)
+      schedule.failedDays.push(days[index]!)
+    } else {
+      schedule.days.push(days[index]!)
+      schedule.showtimes.push(...result.value)
+    }
+  })
+  schedule.unavailable = schedule.days.length === 0
+  return schedule
+}
+
+// Only anonymous listings are shared. No search, profile or seat data.
+const schedules = visitorCache<CinemaSchedule>({ ttl: 5 * 60_000, max: 2 })
+async function readSchedule(
+  cinema: Cinema,
+  today: string,
+  read: (day: string) => Promise<CinemaSchedule>,
+) {
+  try {
+    return await schedules.read(cinema.id + today, async (spoil) => {
+      const schedule = await read(today)
+      if (schedule.unavailable) spoil()
+      return schedule
+    })
+  } catch (error) {
+    report(error)
+    return empty(cinema)
+  }
+}
+
+export async function cinemaSchedules() {
+  const today = await appEngine().run(requestToday)
+  if (today.exitCode !== 0) throw new ListingFailure('missing local date')
+  return Promise.all([
+    readSchedule(mooca, today.output, moocaSchedule),
+    readSchedule(guarulhos, today.output, guarulhosSchedule),
+  ])
+}
