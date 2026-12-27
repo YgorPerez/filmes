@@ -1,5 +1,10 @@
 import { requestToday } from '@filmes/engine'
-import type { Cinema, CinemaSchedule, Showtime } from '#/content/cinemas'
+import type {
+  Cinema,
+  CinemaSchedule,
+  SeatMap,
+  Showtime,
+} from '#/content/cinemas'
 import { visitorCache } from './open-page'
 import { object } from './is-object'
 import { appEngine } from './engine'
@@ -285,11 +290,69 @@ async function readSchedule(
   }
 }
 
+function validSeat(value: unknown) {
+  if (value === null) return true
+  return (
+    object(value) &&
+    typeof value.label === 'string' &&
+    value.label.trim().length > 0 &&
+    (value.status === 'available' ||
+      value.status === 'occupied' ||
+      value.status === 'restricted') &&
+    (value.dBox === null || typeof value.dBox === 'boolean')
+  )
+}
+
+function validSeatMap(value: unknown): value is SeatMap {
+  return (
+    object(value) &&
+    typeof value.checkedAt === 'string' &&
+    value.checkedAt.trim().length > 0 &&
+    typeof value.screenWidth === 'number' &&
+    Number.isFinite(value.screenWidth) &&
+    value.screenWidth > 0 &&
+    typeof value.screenCenter === 'number' &&
+    Number.isFinite(value.screenCenter) &&
+    Array.isArray(value.rows) &&
+    value.rows.length > 0 &&
+    value.rows.every(
+      (row: unknown) => Array.isArray(row) && row.every(validSeat),
+    )
+  )
+}
+
+function recordedMaps(replay: string) {
+  const maps = new Map<string, SeatMap>()
+  try {
+    const data: unknown = JSON.parse(replay)
+    if (!object(data)) throw new ListingFailure('invalid seat maps')
+    for (const [id, map] of Object.entries(data)) {
+      if (validSeatMap(map)) maps.set(id, map)
+      else report(new ListingFailure('invalid seat map'))
+    }
+  } catch (error) {
+    report(error)
+  }
+  return maps
+}
+
 export async function cinemaSchedules() {
   const today = await appEngine().run(requestToday)
   if (today.exitCode !== 0) throw new ListingFailure('missing local date')
-  return Promise.all([
+  const schedules = await Promise.all([
     readSchedule(mooca, today.output, moocaSchedule),
     readSchedule(guarulhos, today.output, guarulhosSchedule),
   ])
+  // Neither mall offers a verified read-only chart (#4392). Only an offline
+  // replay can supply a normalized map. Never read inventory from a listing.
+  const replay = process.env.FILMES_GRAVACOES && process.env.E2E_CINEMA_MAPS
+  if (!replay) return schedules
+  const maps = recordedMaps(replay)
+  return schedules.map((schedule) => ({
+    ...schedule,
+    showtimes: schedule.showtimes.map((item) => ({
+      ...item,
+      seatMap: maps.get(item.cinema.id + ':' + item.id),
+    })),
+  }))
 }

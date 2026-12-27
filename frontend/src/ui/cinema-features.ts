@@ -1,5 +1,6 @@
 ﻿import type { Showtime } from '#/content/cinemas'
 
+import { seatBlock, type useSeats } from './cinema-seats'
 export const features = [
   'Dublado',
   'Legendado',
@@ -36,7 +37,6 @@ const opposite: Partial<Record<CinemaFeature, CinemaFeature>> = {
 }
 
 function presence(labels: Set<string>, feature: CinemaFeature) {
-  if (feature === 'D-BOX') return null
   if (labels.has(feature.toUpperCase())) return true
   const other = opposite[feature]
   return other && labels.has(other.toUpperCase()) ? false : null
@@ -47,7 +47,19 @@ function missingCheck(feature: CinemaFeature, excluded: boolean) {
   return prefix + (excluded ? 'sem ' : 'com ') + feature
 }
 
-function check(item: Showtime, choices: Choices) {
+function check(
+  item: Showtime,
+  choices: Choices,
+  seats: ReturnType<typeof useSeats>,
+) {
+  const block = item.seatMap
+    ? seatBlock(
+        item.seatMap,
+        seats.partySize,
+        seats.minimumRow,
+        choices['D-BOX'],
+      )
+    : undefined
   const labels = new Set(item.features.map((label) => label.toUpperCase()))
   const missing: string[] = []
   const violations: string[] = []
@@ -55,25 +67,38 @@ function check(item: Showtime, choices: Choices) {
   for (const feature of features) {
     const choice = choices[feature]
     if (!choice || choice === 'indifferent') continue
-    const present = presence(labels, feature)
+    const present =
+      feature === 'D-BOX' ? (block?.dBox ?? null) : presence(labels, feature)
     if (choice === 'preferred') preferred += Number(present)
     else if (present === null)
       missing.push(missingCheck(feature, choice === 'excluded'))
     else if (present !== (choice === 'required'))
       violations.push((present ? 'Tem ' : 'Falta ') + feature)
   }
-  return { item, missing, preferred, violations }
+  if (block === null) violations.push('Sem bloco de assentos para o grupo')
+  return { item, missing, preferred, violations, block }
 }
 
-export function filterShowtimes(items: Showtime[], choices: Choices) {
-  const checked = items.map((item) => check(item, choices))
+export function filterShowtimes(
+  items: Showtime[],
+  choices: Choices,
+  seats: ReturnType<typeof useSeats>,
+) {
+  const checked = items.map((item) => check(item, choices, seats))
   const excluded = checked.filter((match) => match.violations.length)
   const results = checked
     .filter((match) => !match.violations.length)
-    .sort((a, b) => b.preferred - a.preferred)
+    .sort(
+      (a, b) =>
+        Number(!!(b.block && !b.missing.length)) -
+          Number(!!(a.block && !a.missing.length)) ||
+        (a.block?.offset ?? Infinity) - (b.block?.offset ?? Infinity) ||
+        b.preferred - a.preferred,
+    )
     .map(({ item }) => item)
   const missing = new Map(checked.map(({ item, missing }) => [item, missing]))
-  return { results, missing, excluded }
+  const blocks = new Map(checked.map((match) => [match.item, match.block]))
+  return { results, missing, excluded, blocks }
 }
 
 export const dateLabel = (day: string) => day.split('-').reverse().join('/')

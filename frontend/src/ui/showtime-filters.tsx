@@ -1,3 +1,4 @@
+import { SeatFields } from './cinema-seats'
 import type { CinemaSchedule } from '#/content/cinemas'
 import { Button } from './ds/button'
 import { TextField, Select } from './ds/field'
@@ -134,6 +135,7 @@ export function ShowtimeFilters({
           onChange={(event) => filters.setUntil(event.target.value)}
         />
       </div>
+      <SeatFields seats={filters.seats} />
       <FeaturePicker filters={filters} />
       {filters.invalid && (
         <p role="alert" className="text-caption text-error">

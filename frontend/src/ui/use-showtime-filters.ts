@@ -1,3 +1,4 @@
+import { useSeats } from './cinema-seats'
 import { useState } from 'react'
 import type { Showtime } from '#/content/cinemas'
 import { useHydrated } from './post-form'
@@ -51,6 +52,7 @@ function useChoices(owner: string) {
 }
 
 export function useShowtimeFilters(owner: string) {
+  const seats = useSeats(owner)
   const { choices, choose } = useChoices(owner)
   const [days, setDays] = useState(() => new Set<string>())
   const [from, setFrom] = useState('')
@@ -62,6 +64,7 @@ export function useShowtimeFilters(owner: string) {
     )
   }
   return {
+    seats,
     choices,
     choose,
     days,

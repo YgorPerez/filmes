@@ -1,3 +1,4 @@
+import { BlockDetails } from './cinema-seats'
 import { useState } from 'react'
 import type { CinemaSchedule, Showtime } from '#/content/cinemas'
 import { CinemaRadius, useCinemaRadius } from './cinema-radius'
@@ -51,10 +52,12 @@ const saleLabel = (sale: boolean | null) =>
 
 function FilmTimes({
   items,
+  blocks,
   label,
   missing,
 }: {
   items: Showtime[]
+  blocks: ReturnType<typeof filterShowtimes>['blocks']
   label: ReturnType<typeof useCinemaRadius>['label']
   missing: Map<Showtime, string[]>
 }) {
@@ -68,6 +71,7 @@ function FilmTimes({
       item.preSale,
       item.price,
       item.fee,
+      item.seatMap && item.id,
     ]),
   )
   return (
@@ -75,6 +79,7 @@ function FilmTimes({
       <h3 className="text-title-m">{first.title}</h3>
       {[...rooms].map(([key, times]) => {
         const { day, cinema, room, features, preSale } = times[0]!
+        const block = blocks.get(times[0]!)
         return (
           <div
             key={key}
@@ -87,6 +92,7 @@ function FilmTimes({
               )}
             </p>
             <p className="text-caption text-fg-2">{ticketPrice(times[0]!)}</p>
+            {block && <BlockDetails block={block} />}
             {!!missing.get(times[0]!)?.length && (
               <p className="text-caption">
                 Conferir: {missing.get(times[0]!)?.join(', ')}
@@ -152,6 +158,7 @@ function matchingFilms(
   search: string,
   mode: boolean | null,
   filters: ReturnType<typeof useShowtimeFilters>,
+  proximity: ReturnType<typeof useCinemaRadius>['proximity'],
   exact: boolean,
 ) {
   const query = fold(search)
@@ -164,8 +171,16 @@ function matchingFilms(
         : matches(item.title, query) || matches(item.originalTitle, query),
     )
     .filter(filters.matches)
-    .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
-  return filterShowtimes(items, filters.choices)
+    .sort(
+      (a, b) =>
+        proximity(a.cinema) - proximity(b.cinema) ||
+        (a.day + a.time).localeCompare(b.day + b.time),
+    )
+  return filterShowtimes(
+    filters.seats.invalid ? [] : items,
+    filters.choices,
+    filters.seats,
+  )
 }
 
 function matches(title: string | null, query: string) {
@@ -187,11 +202,12 @@ export function Cinemas({
   const [search, setSearch] = useState(initialTitle ?? '')
   const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
   const filters = useShowtimeFilters(owner)
-  const { results, missing, excluded } = matchingFilms(
+  const { results, missing, excluded, blocks } = matchingFilms(
     schedules,
     search,
     mode,
     filters,
+    radius.proximity,
     search === initialTitle,
   )
   return (
@@ -216,24 +232,35 @@ export function Cinemas({
       <Coverage schedules={schedules} />
       <Exclusions excluded={excluded} />
       {!filters.invalid &&
+        !filters.seats.invalid &&
         !schedules.every((schedule) => schedule.unavailable) &&
         (results.length > 0 || !excluded.length) && (
-          <FilmResults items={results} radius={radius} missing={missing} />
+          <FilmResults
+            blocks={blocks}
+            items={results}
+            radius={radius}
+            missing={missing}
+          />
         )}
     </Screen>
   )
 }
 
 function FilmResults({
+  blocks,
   missing,
   items,
   radius,
 }: {
   items: Showtime[]
+  blocks: ReturnType<typeof filterShowtimes>['blocks']
   missing: Map<Showtime, string[]>
   radius: ReturnType<typeof useCinemaRadius>
 }) {
-  const groups = radius.groups(items)
+  const groups = radius.groups(
+    items,
+    (item) => !!blocks.get(item) && !missing.get(item)?.length,
+  )
   const { label } = radius
   return groups.every((group) => !group.films.size) ? (
     <p role="status">Nenhum horário encontrado na programação consultada.</p>
@@ -243,12 +270,18 @@ function FilmResults({
         films.size > 0 && (
           <section key={heading} className="flex flex-col gap-3">
             <h2 className="text-title-m">{heading}</h2>
-            <p className="text-body-m text-fg-2">
-              Assentos não verificados. Confira os lugares no site de venda.
-            </p>
+            {[...films.values()].some((times) =>
+              times.some((item) => !blocks.get(item)),
+            ) && (
+              <p className="text-body-m text-fg-2">
+                Assentos não verificados nos horários sem indicação de lugares.
+                Confira no site de venda.
+              </p>
+            )}
             <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
               {[...films].map(([title, items]) => (
                 <FilmTimes
+                  blocks={blocks}
                   missing={missing}
                   label={label}
                   key={title}

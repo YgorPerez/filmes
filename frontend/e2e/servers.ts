@@ -216,6 +216,8 @@ export function preload(file: string): string[] {
 }
 
 function additionalSources(file: string) {
+  if (file === 'cinema-seats.e2e.ts')
+    return ['--import', './e2e/cinema-seats.ts']
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']
   return [

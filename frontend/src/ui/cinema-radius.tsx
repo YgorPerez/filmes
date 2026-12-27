@@ -55,16 +55,25 @@ export function useCinemaRadius(owner: string) {
   const [km, setKm] = useState('10')
   const limit = Number(km)
   const invalid = !km || !Number.isFinite(limit) || limit < 0
-  function groups(items: Showtime[]) {
+  function proximity(cinema: Cinema) {
+    return origin ? distance(origin, points[cinema.id]) : 0
+  }
+  function groups(items: Showtime[], verified: (item: Showtime) => boolean) {
+    const confirmed: Showtime[] = []
     const nearby: Showtime[] = []
     const outside: Showtime[] = []
     for (const item of items) {
       const id = item.cinema.id
-      if (!origin || invalid || distance(origin, points[id]) <= limit)
-        nearby.push(item)
-      else if (favorites.has(id)) outside.push(item)
+      if (!invalid && proximity(item.cinema) > limit) {
+        if (favorites.has(id)) outside.push(item)
+      } else if (verified(item)) confirmed.push(item)
+      else nearby.push(item)
     }
     return [
+      {
+        title: 'Assentos disponíveis',
+        films: Map.groupBy(confirmed, (item) => item.title),
+      },
       { title: 'A conferir', films: Map.groupBy(nearby, (item) => item.title) },
       {
         title: 'Favoritos fora do raio',
@@ -77,7 +86,7 @@ export function useCinemaRadius(owner: string) {
     return (
       cinema.name +
       ' · ' +
-      distance(origin, points[cinema.id]).toFixed(1).replace('.', ',') +
+      proximity(cinema).toFixed(1).replace('.', ',') +
       ' km'
     )
   }
@@ -89,6 +98,7 @@ export function useCinemaRadius(owner: string) {
     invalid,
     origin,
     setOrigin,
+    proximity,
     groups,
     label,
   }
