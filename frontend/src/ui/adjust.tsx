@@ -830,8 +830,13 @@ function TileButton({
       {picked && (
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-md"
-          style={{ outline: '4px solid var(--color-fg)', outlineOffset: 2 }}
+          className="pointer-events-none absolute"
+          style={{
+            inset: -2,
+            border: '2px solid var(--color-raised)',
+            borderRadius: 'calc(var(--radius-md) + 2px)',
+            outline: '4px solid var(--color-fg)',
+          }}
         />
       )}
       {picked && (
