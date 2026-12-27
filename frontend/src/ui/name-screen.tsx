@@ -21,10 +21,17 @@ import type { SeenMark } from '@filmes/finder/title-card'
 import { CHOICE_PATH } from '#/content/choice-form'
 import { kindsHeld } from '@filmes/engine/title-word'
 import { NONE_OF_KINDS } from '@filmes/finder/kind-choices'
-import type { NameSearch } from '#/content/name-search'
+import { ORDERED_FROM } from '@filmes/finder/name-page'
+import type { NameSearch } from '@filmes/finder/name-search'
 import { inOrder, nameHref, nameTitles, withKinds } from '#/content/name-grid'
 import { EmptyState } from './ds/notice'
-import { NAME_PAGE, nameWeights, roleChoices } from './name-words'
+import {
+  bornLine,
+  NAME_PAGE,
+  nameWeights,
+  roleChoices,
+  seenShare,
+} from './name-words'
 import { useTitleBack } from './title-back'
 import { PageHeader } from './ds/page-header'
 import { AppLink, Button } from './ds/button'
@@ -143,7 +150,7 @@ function NameHead({
         lead={roles.length > 1 ? roles.join(' · ') : undefined}
         back={back}
       />
-      <PersonPart name={page.name} person={page.person}>
+      <PersonPart name={page.name} person={page.person} share={seenShare(page)}>
         {page.person?.biography && (
           <Biography
             key={page.id}
@@ -164,15 +171,6 @@ function NameHead({
     </>
   )
 }
-
-/** "3 de novembro de 1971", of "1971-11-03". */
-const birthday = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString('pt-BR', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
 
 type BiographyLines = NonNullable<NamePerson['biography']>
 
@@ -285,21 +283,17 @@ function BiographyToggle({
 function PersonPart({
   name,
   person,
+  share,
   children,
 }: {
   name: string
   person: NamePerson | null
+  /** How much of her work the viewer has seen (#4518). */
+  share: string | null
   /** The biography. */
   children: ReactNode
 }) {
-  const born =
-    person !== null &&
-    (person.birthday !== null || person.placeOfBirth !== null)
-      ? NAME_PAGE.born(
-          person.birthday === null ? null : birthday(person.birthday),
-          person.placeOfBirth,
-        )
-      : null
+  const born = bornLine(person)
   const face = 'size-24 shrink-0 rounded-full border border-line'
   return (
     <section aria-label={NAME_PAGE.about} className="flex items-start gap-4">
@@ -321,8 +315,9 @@ function PersonPart({
           {initialsOf(name)}
         </span>
       )}
-      {(born !== null || children) && (
+      {(born !== null || share !== null || children) && (
         <div className="flex min-w-0 flex-col gap-1">
+          {share !== null && <p className="text-body-m text-fg">{share}</p>}
           {born !== null && <p className="text-body-m text-fg">{born}</p>}
           {children}
         </div>
@@ -386,9 +381,6 @@ const orderChoices = (search: NameSearch): ExploreChoice<NameSearch>[] =>
     on: order === (search.ordem ?? 'ano'),
     next: inOrder(search, order),
   }))
-
-/** From how many titles on the grid has an order. */
-const ORDERED_FROM = 7
 
 /** The titles in one grid, under how many they are, their order and the
  * filters. */

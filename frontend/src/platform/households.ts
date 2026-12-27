@@ -345,6 +345,7 @@ import {
 import { waitSeconds } from '@filmes/finder/pin-wait'
 import { OWNER_REQUIRED } from '#/content/required'
 import { facetDiscovery, facetTags } from './app-facet'
+import { nameRead } from './app-name'
 import { withinChild } from './child-profile'
 import { childSearch } from './child-search'
 import {
@@ -4677,6 +4678,8 @@ const PLAY: Readonly<Record<string, Play>> = {
   // The title page (#2153): the view model the web's `/filme` reads.
   gosto: (engine, token, body) => appTaste(engine, token, body, result),
   titulo: async (engine, token, body) => {
+    const read = nameRead(body.part)
+    if (read) return read(engine, token, body, logEngineError, result)
     const asked = askedOf(body)
     if (!asked) return invalid()
     return titleRead(body.part)(engine, token, asked, logEngineError, result)

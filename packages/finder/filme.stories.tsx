@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import type { CreditVisit } from './title-page'
-import type { Film } from './screens'
 import { AccessibilityInfo, Linking, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
@@ -8,6 +7,7 @@ import { receiveFailures } from './failure-report'
 import type { Filters } from './discovery'
 import { EPISODE_MENU } from './episode-marks'
 import { BackLink } from './page-parts'
+import { PageSeen } from './page-seen'
 import { PlayLabel } from './play-action'
 import { PlayRow } from './play-row'
 import { PREVIEW } from './preview-words'
@@ -16,7 +16,7 @@ import { fingerOn } from './story-finger'
 import { readable, titleOnScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { TRY_AGAIN } from './announce'
-import { find, pinnedLogo, settles } from './story-press'
+import { find, onTv, pinnedLogo, settles } from './story-press'
 import { ScreenFrame } from './story-screen'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { useStorySimilar } from './story-similar'
@@ -103,8 +103,9 @@ function Filme({
   tvOpen = false,
   film = FILM,
   reads = client,
-  initialCredit,
+  returned,
   open = press,
+  openName = press,
   similar: similarOf = {},
   reader = writtenReader(press),
 }: {
@@ -112,8 +113,9 @@ function Filme({
   tvOpen?: boolean
   film?: typeof FILM
   reads?: typeof client
-  initialCredit?: CreditVisit
-  open?: (card: Film, visit?: CreditVisit) => void
+  returned?: CreditVisit
+  open?: () => void
+  openName?: (visit: CreditVisit) => void
   similar?: { filters?: Filters; failed?: boolean }
   reader?: WriteupsReader
 }) {
@@ -147,7 +149,8 @@ function Filme({
         client={reads}
         television={television}
         open={open}
-        initialCredit={initialCredit}
+        openName={openName}
+        returned={returned}
         askSimilar={press}
         similarList={similarList}
         explore={press}
@@ -1059,107 +1062,63 @@ export const TVElenco = {
   },
 }
 
-function FilmographyTrip({ television }: { television: boolean }) {
-  const [place, setPlace] = useState<{ credit?: CreditVisit; card?: Film }>({})
-  if (place.card)
-    return (
-      <Choice onPress={() => setPlace({ credit: place.credit })}>
-        <Text>Voltar de {place.card.title}</Text>
-      </Choice>
-    )
+/** The title and the page of a name over it (#4518). The phone keeps the
+ * title mounted under it, and the TV mounts it again. */
+function NameTrip({ television }: { television: boolean }) {
+  const [visit, setVisit] = useState<CreditVisit>()
+  const [returned, setReturned] = useState<CreditVisit>()
+  const back = () => {
+    setReturned(visit)
+    setVisit(undefined)
+  }
   return (
-    <Filme
-      television={television}
-      open={(card, credit) => setPlace({ card, credit })}
-      initialCredit={place.credit}
-    />
+    <>
+      {visit && (
+        <Choice onPress={back}>
+          <Text>Voltar de {visit.name}</Text>
+        </Choice>
+      )}
+      {(!television || !visit) && (
+        <PageSeen value={!visit}>
+          <View className={visit ? 'hidden' : 'flex-1'}>
+            <Filme
+              television={television}
+              openName={setVisit}
+              returned={television ? returned : undefined}
+            />
+          </View>
+        </PageSeen>
+      )}
+    </>
   )
 }
 
-async function openFilmography(play: Play, remote: boolean) {
-  await sections(play)
-  const director = await play.canvas.findByLabelText('Direção: Helena Prates')
-  await play.userEvent.click(director)
-  await until(
-    'the director',
-    () =>
-      !!document
-        .querySelector('[role="dialog"]')
-        ?.textContent.includes('Helena Prates'),
-  )
-  const back = Array.from(
-    document.querySelectorAll<HTMLElement>('[role="dialog"] [role="button"]'),
-  ).find((el) => el.textContent === 'Voltar')!
-  await play.userEvent.click(back)
-  await until(
-    'the title again',
-    () => !document.querySelector('[role="dialog"]'),
-  )
-  await play.userEvent.click(play.canvas.getByRole('tab', { name: 'Elenco' }))
-  const face = await play.canvas.findByLabelText('Marina Duarte, Lia')
-  if (remote) {
-    face.focus()
-    await play.userEvent.keyboard('{Enter}')
-  } else await play.userEvent.click(face)
-  const panel = () => document.querySelector('[role="dialog"]')
-  await until(
-    'the selected actor and her films',
-    () =>
-      !!panel()?.textContent.includes('Atriz de cinema e televisão.') &&
-      !!panel()?.textContent.includes('A Volta do Mar'),
-  )
-  const card = button('A Volta do Mar, 2011')
-  if (remote) {
-    card.focus()
-    await play.userEvent.keyboard('{Enter}')
-  } else {
-    card.scrollIntoView({ block: 'center' })
-    await play.userEvent.click(card)
-  }
-  await play.userEvent.click(
-    await play.canvas.findByText('Voltar de A Volta do Mar'),
-  )
-  await until(
-    'the same filmography',
-    () => !!panel()?.textContent.includes('A Volta do Mar'),
-  )
-  if (!remote) {
-    await until('the selected poster in view', () => {
-      const bounds = panel()!.getBoundingClientRect()
-      const poster = button('A Volta do Mar, 2011').getBoundingClientRect()
-      return poster.top >= bounds.top && poster.bottom <= bounds.bottom
-    })
-  }
-  await play.userEvent.click(button('Próximos'))
-  await until(
-    'the last page',
-    () => !!panel()?.textContent.includes('13–13 de 13'),
-  )
-  await play.userEvent.click(button('Anteriores'))
-  await until(
-    'the first page',
-    () => !!panel()?.textContent.includes('1–12 de 13'),
-  )
-  const close = Array.from(
-    panel()!.querySelectorAll<HTMLElement>('[role="button"]'),
-  ).find((el) => el.textContent === 'Voltar')
-  if (!close) throw new Error('No way back to the cast')
-  await play.userEvent.click(close)
-  await until(
-    'back on the cast',
-    () => !panel() && !!play.canvas.queryByText('Marina Duarte'),
-  )
-}
-
-export const TVFilmografia = {
+/** OK on a name of the Ficha técnica and on a face of Elenco opens its page,
+ * and Back lands on the same name. */
+export const TVNome = {
   ...tv,
-  render: () => <FilmographyTrip television />,
-  play: (play: Play) => openFilmography(play, true),
-}
-export const PhoneFilmografia = {
-  ...phone,
-  render: () => <FilmographyTrip television={false} />,
-  play: (play: Play) => openFilmography(play, false),
+  render: () => <NameTrip television />,
+  play: (play: Play) =>
+    onTv(async () => {
+      await sections(play)
+      const visits = async (words: string, name: string) => {
+        const piece = await play.canvas.findByLabelText(words)
+        piece.focus()
+        await play.userEvent.keyboard('{Enter}')
+        await play.userEvent.click(
+          await play.canvas.findByText('Voltar de ' + name),
+        )
+        await until(
+          'the focus on ' + name,
+          () => document.activeElement?.getAttribute('aria-label') === words,
+        )
+      }
+      await visits('Direção: Helena Prates', 'Helena Prates')
+      await play.userEvent.click(
+        play.canvas.getByRole('tab', { name: 'Elenco' }),
+      )
+      await visits('Marina Duarte, Lia', 'Marina Duarte')
+    }),
 }
 
 /** The remote opens Parecidos. */
@@ -1230,38 +1189,47 @@ export const PhoneFicha = {
 
 const WHOLE_CREW = 'Ver toda a equipe'
 
-/** A linked name opens her filmography. Back returns to the crew first. */
+/** A linked name opens its page, and Back finds the crew where she left it. */
 export const PhoneEquipe = {
   ...phone,
-  render: () => <Filme television={false} />,
+  render: () => <NameTrip television={false} />,
   play: async (play: Play) => {
     await sections(play)
     const opener = button(WHOLE_CREW)
     opener.focus()
     await play.userEvent.click(opener)
-    const sheet = () => document.querySelector('[role="dialog"]')
-    const says = (words: string) => sheet()?.textContent.includes(words)
-    await until(
-      'the crew is listed',
-      () => !!says('Direção, Roteiro, Produção'),
-    )
+    const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]')
+    const says = (words: string) => !!sheet()?.textContent.includes(words)
+    await until('the crew is listed', () => says('Direção, Roteiro, Produção'))
     // Caio Quadros has no photo.
     if (!says('CQ')) throw new Error('No initials')
     if (says('Zuleica Maia')) throw new Error('It draws the whole list')
+    const helena = () => button('Helena Prates, Direção, Roteiro, Produção')
+    /** The list, once it has more rows than the sheet shows. */
+    const list = () => {
+      let node: HTMLElement | null = helena()
+      while (node && !(node.scrollHeight > node.clientHeight + 60))
+        node = node.parentElement
+      return node?.contains(sheet()) ? null : node
+    }
+    await until('a list to scroll', () => !!list())
+    let heard = false
+    list()!.addEventListener('scroll', () => (heard = true), { once: true })
+    list()!.scrollTop = 60
+    await until('she scrolled', () => heard)
+    await new Promise(requestAnimationFrame)
+    helena().click()
+    await until('her page alone', () => !sheet())
     await play.userEvent.click(
-      button('Helena Prates, Direção, Roteiro, Produção'),
+      await play.canvas.findByText('Voltar de Helena Prates'),
     )
-    await until('her native filmography', () => !!says('1–12 de 13'))
-    const back = Array.from(
-      sheet()!.querySelectorAll<HTMLElement>('[role="button"]'),
-    ).find((el) => el.textContent === 'Voltar')
-    if (!back) throw new Error('No way back to the crew')
-    await play.userEvent.click(back)
-    await until('back to the crew', () => !!says('Direção, Roteiro, Produção'))
+    await until('back to the crew', () => says('Direção, Roteiro, Produção'))
+    await until(
+      'the crew where it was',
+      () => Math.round(list()?.scrollTop ?? 0) === 60,
+    )
     await play.userEvent.click(button('Fechar'))
-    await until('the focus is back', () => document.activeElement === opener)
-    await play.userEvent.click(opener)
-    await until('it opens again', () => !!says('Helena Prates'))
+    await until('it closes', () => !sheet())
   },
 }
 

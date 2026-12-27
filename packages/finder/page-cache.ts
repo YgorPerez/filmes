@@ -335,7 +335,7 @@ export function savedPages(
       // when the same chooser opened this page a moment ago.
       const groupCredits =
         action === 'titulo' &&
-        body?.part === 'filmography' &&
+        (body?.part === 'name' || body?.part === 'biography') &&
         Array.isArray(body.attendees)
       if (fresh || groupCredits) {
         const revision = revisionOf(key)
