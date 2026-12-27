@@ -99,6 +99,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Nada saiu: medido no emulador, tirar a passagem da imagem não deixou os quadros mais leves (PERF.md).
 - **O trailer do Início da TV toca dentro do cartão em foco.** Depois de 1,5 segundo com o controle parado no cartão, o trailer toca sem som no lugar da imagem, com o título legível por cima. Ele para em outro cartão, no menu e quando o player abre. "Parar trailer" e "Ver trailer" continuam na folha do cartão, e quem pede menos movimento fica com a imagem. Decisão do Dono de 2026-12-26 (#3956, spec #3954). Muda o #3481 só no menu, onde o tempo não conta mais. O celular, o site e a página do título não mudam. Do agente:
   - De volta do menu, o tempo conta de novo desde o começo.
+  - Ele também para quando o controle vai para o que não é cartão, como o botão "Voltar para a Sessão" (#3963).
   - Na página que ela deixou, que ainda se dissolve sobre a nova, o trailer some na hora.
   - Todo cartão tem o trailer do título dele, não só o primeiro do Para você e o primeiro da lista de um grupo, que já chegam com um. O app o pede ao fim do 1,5 segundo parado, então um cartão por onde ela só passa não pede nada, e o trailer começa assim que a resposta chega (#4004).
   - O app pede uma vez por título e por perfil enquanto está aberto, porque o PIN e o limite de idade são de cada um. Sem trailer, com uma falha ou com uma recusa, fica a imagem, sem aviso, até o app abrir de novo. Uma resposta que chega depois que ela saiu do cartão espera ela parar nele outra vez.
