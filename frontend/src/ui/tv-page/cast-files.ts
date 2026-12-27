@@ -1,4 +1,4 @@
-import type { SourceDetail } from '@filmes/finder/source-details'
+import { sourceSummary, type SourceDetail } from '@filmes/finder/source-details'
 import type { Found } from './sources'
 
 // What an old Chromecast plays (#4029): H.264 up to High 4.1 at 1080p, with AAC
@@ -14,6 +14,32 @@ export const CAST_CAPABILITIES = {
   extension: false,
 }
 export const CAST_HEIGHT = 1080
+
+/** Only numbered choices go over Cast. Release names and file IDs stay here. */
+export function castSources(file: Found, cap: number) {
+  const source = file.detail.next
+  const choices = (file.listed ?? []).filter((detail) => {
+    if (detail.next === source) return true
+    if (detail.unplayable || (detail.resolution ?? 0) > cap) return false
+    // Only resolution and release metadata are available before resolution.
+    // The picked file's container is checked again before opening.
+    const converts = { ...file.converts, packed: false }
+    return (
+      castPlays({ converts }, detail) !== 'convert' ||
+      (!converts.never && !!converts.download)
+    )
+  })
+  return {
+    choices,
+    report: {
+      source,
+      sources: choices.map(({ next }) => next),
+      sourceNames: choices.map(({ next, resolution }) =>
+        sourceSummary({ next, resolution }),
+      ),
+    },
+  }
+}
 
 /** Ten bits a colour, and more frames than level 4.1 has at 1080p. */
 const PICTURE =

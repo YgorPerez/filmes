@@ -42,6 +42,7 @@ const HEARD: readonly string[] = [
   'seek',
   'next',
   'cancel',
+  'source',
   'audio',
   'subtitles',
   'key',
@@ -225,6 +226,7 @@ class CastTv {
   }
   #staged(casa: Casa, tv: Receiver, named?: Named) {
     const { player, film } = this.#given
+    const ask = askingBy(this.#ask)
     return new Stage({
       receiver: tv,
       say: this.#say,
@@ -233,7 +235,10 @@ class CastTv {
         // Whoever sent it opened the profile there, and no PIN is asked here.
         unlock: () => Promise.resolve(null),
         lock: () => Promise.resolve(null),
-        asking: askingBy(this.#ask),
+        // A late result from the previous title must never make a follow-up
+        // request with the new grant's cookie.
+        asking: (action, body) =>
+          this.#on?.tv === tv ? ask(action, body) : Promise.resolve(null),
       },
       player,
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),

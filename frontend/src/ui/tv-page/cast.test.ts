@@ -32,10 +32,14 @@ const tastes = {
   subtitleAutosync: false,
 }
 type Body = Record<string, unknown>
-type Answers = Record<string, (body: Body) => object | number>
+type Answers = Record<string, (body: Body) => object | number | Promise<object>>
 
 /** A Chromecast with Finder on it, and the site it asks. */
-function chromecast(more: Answers = {}, cast = fakeCast()) {
+function chromecast(
+  more: Answers = {},
+  cast = fakeCast(),
+  film?: Parameters<typeof castTv>[0]['film'],
+) {
   const asked: [string, Body][] = []
   let revision = 1
   const answers: Answers = {
@@ -84,7 +88,7 @@ function chromecast(more: Answers = {}, cast = fakeCast()) {
     const action = String(url as string).replace('/api/tv/', '')
     const said = JSON.parse(body as string) as Body
     asked.push([action, said])
-    const answer = answers[action]?.(said) ?? 403
+    const answer = (await answers[action]?.(said)) ?? 403
     return typeof answer === 'number'
       ? Response.json({ error: 'unauthorized' }, { status: answer })
       : Response.json(answer)
@@ -118,6 +122,7 @@ function chromecast(more: Answers = {}, cast = fakeCast()) {
   const { context, on } = fakeReceiver(cast)
   castTv({
     context,
+    film,
     player,
     show: {
       casting: (opening) => void shows.push(opening ? 'opening' : 'waiting'),
@@ -146,6 +151,173 @@ const title = {
   position: 60_000,
   named: { title: 'O Farol' },
 }
+
+const files = [
+  { next: 1, resolution: 1080, codec: 'H.264', release: 'Private.AAC' },
+  { next: 2, resolution: 720, codec: 'H.264', release: 'Private.AAC' },
+  { next: 3, resolution: 1080, codec: 'HEVC' },
+  { next: 4, unplayable: true },
+]
+const listed = ({ from }: Body) => ({
+  url: 'https://private.example/' + String(from),
+  next: Number(from) + 1,
+  sourceDetails: files,
+  converts: false,
+})
+
+test('the sender switches a paused film using only the compatible file numbers', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
+  const { cast, video, of, on } = chromecast({ resolver: listed })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => ({ title: 'O Farol' }),
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  link.send({ type: 'title', film: title.film, position: title.position })
+  await settle()
+  const remote = liveController(link.send)
+  const state = () => {
+    const { frame } = link.state()
+    if (frame?.type !== 'state') throw new Error('nothing plays')
+    remote.receive(frame)
+    return frame
+  }
+  expect(state()).toMatchObject({
+    sources: [1, 2],
+    source: 1,
+    sourceNames: ['Fonte 1 · 1080p', 'Fonte 2 · 720p'],
+  })
+  remote.command(state(), 'pause')
+  await vi.advanceTimersByTimeAsync(2500)
+  video.position = 178_000
+  remote.command(state(), 'source', 2)
+  expect(state()).toMatchObject({ source: 1, pick: 'Mudando para a Fonte 2…' })
+  await settle()
+  expect(of('resolver').at(-1)).toMatchObject({
+    manual: true,
+    from: 1,
+    film: title.film,
+  })
+  expect(video).toMatchObject({
+    url: 'https://private.example/1',
+    playing: false,
+    position: 178_000,
+  })
+  on.hears({ type: 'hello' })
+  expect(state()).toMatchObject({ source: 2, playing: false })
+  expect(JSON.stringify(on.said)).not.toMatch(/private|https:|one-time/i)
+})
+
+test('a failed switch from a converted file restores its picture and position', async () => {
+  const { on, video, player, last } = chromecast(
+    {
+      resolver: (body) => ({
+        ...listed(body),
+        converts: true,
+        download: 'private',
+        sourceDetails: [{ ...files[0], codec: 'HEVC' }, files[1]],
+      }),
+      conversao: () => ({}),
+    },
+    fakeCast(),
+    async () => () => ({
+      start: () => undefined,
+      stop: () => undefined,
+      voices: {
+        names: [],
+        language: () => 'en',
+        on: () => 0,
+        hear: () => undefined,
+      },
+    }),
+  )
+  const open = vi.spyOn(player, 'open')
+  on.hears(title)
+  await settle()
+  video.position = 230_000
+  open.mockImplementationOnce(async () => {
+    player.close()
+    return 'media_decoder'
+  })
+  const frame = last('state')!
+  on.hears({ ...frame, type: 'source', value: 2 })
+  await settle()
+  expect(open.mock.calls[2]?.[2]).toBeDefined()
+  expect(video).toMatchObject({
+    playing: true,
+    position: 230_000,
+    url: 'https://private.example/0',
+  })
+  expect(last('state')).toMatchObject({
+    source: 1,
+    pick: 'A Fonte 2 não abriu. Continua na Fonte 1.',
+  })
+})
+
+test('a source command from a previous grant cannot change the new film', async () => {
+  const { on, of, last } = chromecast({ resolver: listed })
+  on.hears(title)
+  await settle()
+  const first = last('state')!
+  on.hears({ ...title, film: 'tt9000102', code: 'another' })
+  await settle()
+  on.hears({ ...first, type: 'source', value: 2 })
+  await settle()
+  expect(of('resolver')).toHaveLength(2)
+  expect(last('state')).toMatchObject({ film: 'tt9000102', source: 1 })
+})
+
+test('a manual pick asks for the listed file even when it played earlier', async () => {
+  const ids = ['a'.repeat(64), 'b'.repeat(64)]
+  const { on, last, of } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      fileId: body.failedFiles && ids[Number(body.from)],
+      sourceDetails: files
+        .slice(0, 2)
+        .map((file, index) => ({ ...file, fileId: ids[index] })),
+    }),
+  })
+  on.hears(title)
+  await settle()
+  for (const value of [2, 1]) {
+    on.hears({ ...last('state'), type: 'source', value })
+    await settle()
+    expect(of('resolver').at(-1)).toMatchObject({
+      expectedFile: ids[value - 1],
+      failedFiles: [],
+    })
+    expect(last('state')).toMatchObject({ source: value, playing: true })
+  }
+  expect(JSON.stringify(on.said)).not.toContain(ids[0]!)
+})
+
+test('a late result never asks for conversion under the next grant', async () => {
+  const delayed = Promise.withResolvers<object>()
+  const { on, of, video, last } = chromecast({
+    resolver: (body) => (body.manual ? delayed.promise : listed(body)),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  on.hears({ ...title, film: 'tt9000102', code: 'another', position: 80_000 })
+  await settle()
+  delayed.resolve({
+    ...listed({ from: 1 }),
+    download: 'private',
+    converts: true,
+    sourceDetails: [{ next: 2, codec: 'HEVC' }],
+  })
+  await settle()
+  expect(of('conversao')).toEqual([])
+  expect(video).toMatchObject({ playing: true, position: 80_000 })
+  expect(last('state')).toMatchObject({ film: 'tt9000102', source: 1 })
+})
 
 test('it starts with its own video and channel, and none of Google\u2019s player', () => {
   const { on, shows } = chromecast()
@@ -235,15 +407,21 @@ test('a late subtitle command cannot change the next grant, even at the same sam
   expect(video.subtitles).toBe('/api/legendas/a.vtt')
 })
 
-test.each([0, 2])(
-  'subtitle choice %i follows a replacement file with a reordered list',
-  async (value) => {
+test.each([
+  { value: 0, manual: false },
+  { value: 2, manual: false },
+  { value: 0, manual: true },
+  { value: 2, manual: true },
+])(
+  'subtitle choice $value follows a replacement file with a reordered list (manual $manual)',
+  async ({ value, manual }) => {
     const tracks = [
       { id: 'a', url: 'a.vtt', language: 'pt-BR', match: 'hash' },
       { id: 'b', url: 'b.vtt', language: 'en', match: 'imdb' },
     ]
     const { on, last, video, player } = chromecast({
       resolver: ({ from }) => ({
+        sourceDetails: files.slice(0, 2),
         url: from === 0 ? 'first' : 'second',
         next: Number(from) + 1,
       }),
@@ -254,7 +432,8 @@ test.each([0, 2])(
     const { generation, sample } = last('state')!
     on.hears({ type: 'subtitles', generation, sample, value })
     tracks.reverse()
-    player.heard({ failed: 'media_error' })
+    if (manual) on.hears({ ...last('state'), type: 'source', value: 2 })
+    else player.heard({ failed: 'media_error' })
     await settle()
     expect(video.url).toBe('second')
     expect(video.subtitles).toBe(value ? 'b.vtt' : '')
