@@ -311,7 +311,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await googleLogin(page, 'bruno@example.org')
     await tv.clock.install()
     let preparing = 0
-    // The first 720p file changes the voice. Only the third keeps English.
+    // The first 48p file changes the voice. Only the third keeps English.
     await tv.route('**/api/tv/resolver', async (route) => {
       const request = route.request().postDataJSON() as { from: number }
       const { from } = request
@@ -338,23 +338,27 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
           audio: [from === 1 ? 'de' : 'en'],
           selfSufficient: false,
           fileId: String(from + 1).repeat(64),
-          url: file.url + '#source-' + (from + 1),
+          url:
+            new URL(from === 0 ? '/fixture-96.webm' : '/fixture.webm', file.url)
+              .href +
+            '#source-' +
+            (from + 1),
           next: from + 1,
           sources: [1, 2, 3, 4, 5],
-          sourceDetails: [1080, 720, 720, 720, 720].map(
-            (resolution, index) => ({
-              next: index + 1,
-              resolution,
-              fileId: String(index + 1).repeat(64),
-              audio: [index === 1 ? 'de' : 'en'],
-              codec: 'H.264',
-              release: 'Film.AAC',
-            }),
-          ),
+          sourceDetails: [96, 48, 48, 48, 48].map((resolution, index) => ({
+            next: index + 1,
+            resolution,
+            fileId: String(index + 1).repeat(64),
+            audio: [index === 1 ? 'de' : 'en'],
+            codec: 'H.264',
+            release: 'Film.AAC',
+          })),
         },
       })
     })
     await expect(page).toHaveURL(address)
+    // On first login googleLogin records playback consent after the redirect.
+    await page.reload()
 
     const cast = page.getByRole('button', { name: 'Transmitir' })
     await expect(cast).toBeEnabled()
@@ -396,11 +400,11 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
         .toBeCloseTo(10.1)
     }
     const source = page.getByRole('button', { name: 'Fonte', exact: true })
-    const second = page.getByRole('button', { name: 'Fonte 2 · 720p' })
+    const second = page.getByRole('button', { name: 'Fonte 2 · 48p' })
     await source.press('Enter')
     await expect(second).toHaveAttribute('aria-pressed', 'false')
     await snapSizes(page, info, 'cast-sources')
-    const restricted = page.getByRole('button', { name: 'Fonte 4 · 720p' })
+    const restricted = page.getByRole('button', { name: 'Fonte 4 · 48p' })
     await restricted.press('Enter')
     for (const screen of [page, tv])
       await expect(screen.getByText(/bloqueou o arquivo/)).toBeVisible()
@@ -408,7 +412,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await snap(tv, info, 'cast-receiver-blocked')
     await source.press('Enter')
     await expect(restricted).toHaveCount(0)
-    await page.getByRole('button', { name: 'Fonte 5 · 720p' }).press('Enter')
+    await page.getByRole('button', { name: 'Fonte 5 · 48p' }).press('Enter')
     for (const screen of [page, tv])
       await expect(
         screen.getByText(/Esta fonte não está disponível/),
@@ -440,7 +444,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await page.setViewportSize({ width: 390, height: 844 })
     await source.tap()
     await expect(second).toHaveAttribute('aria-pressed', 'true')
-    await page.getByRole('button', { name: 'Fonte 1 · 1080p' }).tap()
+    await page.getByRole('button', { name: 'Fonte 1 · 96p' }).tap()
     await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
     await preview()
     const voice = page.getByRole('button', { name: 'Voz', exact: true })
@@ -471,25 +475,23 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     const quality = page.getByRole('button', { name: 'Qualidade', exact: true })
     await quality.tap()
     await expect(
-      page.getByRole('button', { name: '720p', exact: true }),
+      page.getByRole('button', { name: '48p', exact: true }),
     ).toBeVisible()
     await snapSizes(page, info, 'cast-quality')
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole('button', { name: '720p', exact: true }).tap()
+    await page.getByRole('button', { name: '48p', exact: true }).tap()
     await expect(video).toHaveAttribute('src', /#source-3$/)
-    await expect(page.getByText(/^Tocando em \d+p\.$/)).toBeVisible()
-    const height = await video.evaluate((v: HTMLVideoElement) => v.videoHeight)
-    await expect(page.getByText('Tocando em ' + height + 'p.')).toBeVisible()
+    await expect(video).toHaveJSProperty('videoHeight', 48)
+    await expect(page.getByText('Tocando em 48p.')).toBeVisible()
     await page.setViewportSize({ width: 1280, height: 800 })
     await quality.press('Enter')
     await expect(
-      page.getByRole('button', { name: height + 'p', exact: true }),
+      page.getByRole('button', { name: '48p', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true')
-    await page
-      .getByRole('button', { name: '1080p', exact: true })
-      .press('Enter')
+    await page.getByRole('button', { name: '96p', exact: true }).press('Enter')
     await expect(video).toHaveAttribute('src', /#source-1$/)
     await expect(tv.getByText('Pausado')).toBeVisible()
+    await expect(video).toHaveJSProperty('videoHeight', 96)
     // From now on the server knows the point.
     await expect(page).toHaveURL('/transmitir?titulo=tt9000101')
 
