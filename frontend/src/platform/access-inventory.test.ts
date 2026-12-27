@@ -213,6 +213,7 @@ const WAYS = {
     'readPosterMark',
     // content/reactions.ts
     'reactionsMutation',
+    'readEpisodeComments',
     // content/season-previews.ts
     'readRemoteTitle',
     'readSeason',
