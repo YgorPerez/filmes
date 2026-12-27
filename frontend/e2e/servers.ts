@@ -17,7 +17,10 @@ import {
 import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
-import { addThemes } from '../../packages/engine/test/make-anime.ts'
+import {
+  addThemes,
+  addWatchOrder,
+} from '../../packages/engine/test/make-anime.ts'
 import { addReleases } from '../../packages/engine/test/releases.ts'
 
 /** The e2e files this run serves, in a stable order: each one's place gives
@@ -93,6 +96,7 @@ export const FIXTURE = '.fixture'
 const PREPARE = new Map([
   ['one-entry', addReleases],
   ['anime-themes', addThemes],
+  ['watch-order', addWatchOrder],
 ])
 
 /** The fixture's copy for one file in `folder`, once: the server or a
