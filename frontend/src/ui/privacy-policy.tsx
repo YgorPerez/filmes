@@ -667,7 +667,9 @@ function Changes() {
       <p>
         <strong>Versão 12:</strong> você pode conectar a sua conta do Simkl. O
         Finder lê a lista de lá e a guarda enquanto a conexão durar. A
-        autorização inclui o envio futuro do histórico e das mudanças.
+        autorização inclui o envio futuro do histórico e das mudanças. Ao
+        importar uma lista do MyAnimeList ou do Kitsu, o Finder guarda os
+        códigos e as marcações dos animes e descarta o arquivo original.
       </p>
     </>
   )
