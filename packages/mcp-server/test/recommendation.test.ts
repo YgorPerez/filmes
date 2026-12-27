@@ -305,7 +305,8 @@ describe('tip', () => {
 
     assert.equal(first.person, 'bruno')
     assert.match(first.film.id, /^tt\d+$/)
-    assert.ok(Array.isArray(first.film.lines))
+    assert.ok(Array.isArray(first.film.reasons))
+    assert.equal(typeof first.film.leftOut, 'number')
     assert.deepEqual(again, first)
     assert.notEqual(other.film.id, first.film.id)
     assert.equal(other.left, first.left - 1)
@@ -349,8 +350,9 @@ describe('shelves', () => {
     assert.deepEqual(Object.keys(first).sort(), [
       'filmLines',
       'id',
-      'lines',
+      'leftOut',
       'predicted',
+      'reasons',
       'title',
       'year',
     ])

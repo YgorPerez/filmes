@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
-import { useFixture } from '../../engine/test/fixture.ts'
+import { doc, useFixture, type Fixture } from '../../engine/test/fixture.ts'
 import { loveHelena } from '../../engine/test/recommendation/support.ts'
 import { connect } from './connect.ts'
 import { RECORDINGS } from '../../engine/test/sources/support.ts'
-import { childBirthYearSet } from '@filmes/engine'
+import { childBirthYearSet, signIn } from '@filmes/engine'
 
 describe('billboard', () => {
   describe('billboard', () => {
@@ -80,6 +80,190 @@ describe('billboard', () => {
       const output = await error('answer_billboard', { session, text: 'oi' })
 
       assert.equal(output.error.code, 'invalid_usage')
+    })
+  })
+
+  describe('the reasons with their numbers (#3827)', () => {
+    type Reasons = {
+      person: string
+      reasons: { text: string; against?: true }[]
+      leftOut: number
+    }
+    type Film = {
+      id: string
+      position: number
+      title: string
+      reasons?: Reasons[]
+      lines?: { text: string; people: string[]; source?: string }[]
+      filmLines?: { text: string; source?: string }[]
+      coverage: { withoutFact: string[] }
+    }
+    const NAMES: Record<string, string> = { bruno: 'Você', iara: 'Iara' }
+
+    const night = async (fixture: Fixture) => {
+      await loveHelena(fixture)
+      const bruno = await connect(fixture, 'bruno')
+      const out = await bruno.ok('recommend', {
+        attendees: ['bruno', 'iara'],
+        count: 5,
+      })
+      return { bruno, out, session: out.session.id as string }
+    }
+
+    /** The answer the instructions ask for, every reason quoted. */
+    const answerOf = (films: Film[], names = NAMES) =>
+      films
+        .map(({ position, title, reasons = [], filmLines = [] }) =>
+          [
+            `### ${position}. ${title}`,
+            '',
+            ...reasons.flatMap(({ person, reasons: hers }) =>
+              hers.map(
+                ({ text, against }) =>
+                  `- **${names[person]}:** ${text}${against ? ' *(pesa contra)*' : ''}`,
+              ),
+            ),
+            ...filmLines.map(
+              ({ text, source }) =>
+                `- **Filme:** ${text}${source ? ` (${source})` : ''}`,
+            ),
+            '',
+            '---',
+          ].join('\n'),
+        )
+        .join('\n\n')
+
+    test('each tool gives at most three a side, with how many are left out, and no Força', async () => {
+      const { bruno, out, session } = await night(useFixture())
+      const { billboard } = await bruno.ok('billboard', { session })
+      const redone = await bruno.ok('edit_attendees', {
+        session,
+        attendees: ['bruno', 'iara'],
+      })
+      const tip = await bruno.ok('tip', {})
+      const { shelves } = await bruno.ok('shelves', {})
+
+      const films: Film[] = [...out.films, ...billboard.films, ...redone.films]
+      const all = [
+        ...films.flatMap((film) => film.reasons ?? []),
+        tip.film as Reasons,
+        ...shelves.flatMap((shelf: { films: Reasons[] }) => shelf.films),
+      ]
+      assert.ok(all.some(({ reasons }) => reasons.length > 0))
+      for (const { reasons, leftOut } of all) {
+        const against = reasons.filter(
+          (r: { against?: true }) => r.against,
+        ).length
+        assert.ok(against <= 3 && reasons.length - against <= 3)
+        assert.ok(leftOut >= 0)
+      }
+      for (const given of [films, tip, shelves])
+        assert.doesNotMatch(JSON.stringify(given), /"strength"/u)
+    })
+
+    test('past three a side, a Presente’s reasons are counted, not given', async () => {
+      const fixture = useFixture()
+      const { bruno, session } = await night(fixture)
+      const file = doc('sessions', `${session}.md`)
+      const [first] = /^ {5}- Motivo: .*$/mu.exec(fixture.docs.read(file))!
+      const five = [1, 2, 3, 4, 5].map((n) =>
+        first.replace('- Motivo: ', `- Motivo: ${n}x `),
+      )
+      fixture.docs.write(
+        file,
+        fixture.docs.read(file).replace(first, five.join('\n')),
+      )
+
+      const { billboard } = await bruno.ok('billboard', { session })
+
+      const cut = (billboard.films as Film[])
+        .flatMap((film) => film.reasons ?? [])
+        .find(({ reasons }) => reasons.some(({ text }) => text.includes('1x ')))
+      assert.equal(cut?.reasons.filter(({ against }) => !against).length, 3)
+      assert.ok(cut.leftOut >= 2)
+    })
+
+    test('a Conta that may not see the Session gets no reason from it', async () => {
+      const fixture = useFixture()
+      const { session } = await night(fixture)
+      const ana = await fixture.ok(
+        signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+      )
+      assert.ok(ana.kind === 'account')
+      const as = await connect(
+        fixture,
+        ana.login.person,
+        {},
+        { account: ana.account },
+      )
+
+      for (const [tool, input] of [
+        ['billboard', { session }],
+        ['verify_answer', { session, text: 'oi' }],
+        ['edit_attendees', { session, attendees: ['dono'] }],
+      ] as const)
+        assert.equal(
+          (await as.error(tool, input)).error.code,
+          'unknown_session',
+        )
+      for (const tool of ['tip', 'shelves'])
+        assert.equal(
+          (await as.error(tool, { person: 'bruno' })).error.code,
+          'unknown_person',
+        )
+    })
+
+    test('verify_answer takes every reason as the tools give it, and none under another name or with another number', async () => {
+      const { bruno, out, session } = await night(useFixture())
+      const { billboard } = await bruno.ok('billboard', { session })
+      const verify = (text: string) =>
+        bruno.ok('verify_answer', { session, text })
+
+      for (const films of [out.films, billboard.films] as Film[][]) {
+        const text = answerOf(films)
+        assert.match(text, /\*\*Você:\*\* Você deu/u)
+        assert.match(text, /\*\*Iara:\*\*/u)
+        assert.deepEqual(await verify(text), { valid: true, invalidLines: [] })
+      }
+      const swapped = answerOf(out.films, { bruno: 'Iara', iara: 'Você' })
+      assert.equal((await verify(swapped)).valid, false)
+      const changed = answerOf(out.films).replace(
+        /(Você deu (?:nota a )?)(\d+)/u,
+        (_whole, lead: string, n: string) => `${lead}${Number(n) + 1}`,
+      )
+      assert.equal((await verify(changed)).invalidLines.length, 1)
+    })
+
+    test('a Session saved before them gives its lines, and an answer from them is valid', async () => {
+      const fixture = useFixture()
+      const { bruno, session } = await night(fixture)
+      const file = doc('sessions', `${session}.md`)
+      fixture.docs.write(
+        file,
+        fixture.docs
+          .read(file)
+          .split('\n')
+          .filter((line) => !line.startsWith('     - Motivo: '))
+          .join('\n'),
+      )
+      const { billboard } = await bruno.ok('billboard', { session })
+      const films = billboard.films as Film[]
+      assert.ok(films.every(({ reasons }) => reasons === undefined))
+      const quoted = films.flatMap(({ position, title, lines = [] }) => [
+        `### ${position}. ${title}`,
+        '',
+        ...lines.map(
+          ({ text, people, source }) =>
+            `- **${people.map((slug) => NAMES[slug]).join(' e ')}:** ${text}${source ? ` (${source})` : ''}`,
+        ),
+        '',
+        '---',
+      ])
+      assert.ok(quoted.some((line) => line.startsWith('- **')))
+      assert.deepEqual(
+        await bruno.ok('verify_answer', { session, text: quoted.join('\n') }),
+        { valid: true, invalidLines: [] },
+      )
     })
   })
 
