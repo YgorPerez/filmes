@@ -113,6 +113,14 @@ const props: FilmPlayerProps = {
   profile: { ...film.profile, maxResolution: 2160 },
 }
 
+/** The quality of the title's next play. */
+const kept = () => {
+  const { household, person, film } = props
+  const owner = JSON.stringify([household, person, film])
+  const height = localStorage.getItem('finder:quality:' + owner)
+  return height ? Number(height) : undefined
+}
+
 /** An element whose file is open, at `time`. */
 function element(time = 0, paused = true) {
   const video = document.createElement('video')
@@ -211,8 +219,33 @@ it('tries every file of the quality, and leaves the film alone when none opens',
     changing: false,
     notice: '1080p não abriu. Continua em 720p.',
   })
-  // Her choice stays, for the next time.
+  // The panel ticks what plays, and what failed is not the title's choice.
+  expect(player().pickedQuality).toBeUndefined()
+  expect(kept()).toBeUndefined()
+})
+
+it('after two picks in a row, the one that fails gives back the quality of before the first', async () => {
+  const { player, quality, opens } = await playing()
+  await quality(1080)
+  await opens()
+  expect(kept()).toBe(1080)
+  refused = new Set([id('d')])
+  await quality(720)
+  await quality(2160)
   expect(player().pickedQuality).toBe(1080)
+  expect(kept()).toBe(1080)
+})
+
+it('a quality left for the source that plays is not kept', async () => {
+  const { player, quality, source } = await playing()
+  await quality(1080)
+  await source(1)
+  expect(player().pickedQuality).toBeUndefined()
+  expect(kept()).toBeUndefined()
+  await quality(1080)
+  await quality(720)
+  expect(player().pickedQuality).toBe(720)
+  expect(kept()).toBe(720)
 })
 
 it('plays a lower quality that is still above the one in play, and says so in one line', async () => {
@@ -225,6 +258,9 @@ it('plays a lower quality that is still above the one in play, and says so in on
     fileId: id('b'),
     otherQuality: 'Nenhuma fonte em 4K abriu. Tocando em 1080p.',
   })
+  // What failed is not the title's choice (#3916).
+  expect(player().pickedQuality).toBe(1080)
+  expect(kept()).toBe(1080)
 })
 
 it('the last pick is the one that plays, and the answer to the first changes nothing', async () => {
@@ -327,7 +363,9 @@ it('goes on to another file when the one in play dies and the pick fails', async
   await act(async () => void player().play(1, true))
   refused = new Set([id('b'), id('c')])
   await act(async () => resolve())
-  expect(file()).toBe('e')
+  // The title's quality is Automática again: its next file.
+  expect(player().pickedQuality).toBeUndefined()
+  expect(file()).toBe('d')
 })
 
 it('a file ready while a TV decides waits for the answer (#3768)', async () => {

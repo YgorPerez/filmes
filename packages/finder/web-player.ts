@@ -101,8 +101,10 @@ import {
   qualityNotice,
 } from './quality-list'
 import {
+  choiceAfter,
   pickTold,
   takesOver,
+  type PickStage,
   type PickTold,
   type PlayerPick,
 } from './player-pick'
@@ -2298,14 +2300,16 @@ function useSource(
       ...nativeOffer(props, source && intended(source)),
     })
   }
-  /** She keeps what plays: the file on its way changes nothing. */
-  function cancelPick(playing: Source) {
+  /** She keeps what plays: the file on its way changes nothing, nor the
+   * quality, unless she picked the one that plays. */
+  function cancelPick(playing: Source, picksPlaying = false) {
     controller.current?.abort()
     revision.current++
     engine.activate(playing.url)
     setSelectedSource(undefined)
     setPending(false)
     setRecovering('')
+    if (changing && !picksPlaying) endChoice('cancelled', changing.before)
     keepsFilm('cancelled')
   }
   /** The pick ended with the film as it was. */
@@ -2884,6 +2888,27 @@ function useSource(
     keepQuality(browserStorage(), props, height)
     askFor(height ? { height, anyAudio: true, foreign } : undefined)
   }
+  /** The quality of the title now. */
+  const choice = (): QualityChoice => ({
+    exact: exact.current,
+    kept: keptQuality(browserStorage(), props),
+  })
+  /** The title's quality once a pick ended in `stage`, with a file of the
+   * height `opened`: one that did not open is not kept (#3916). */
+  function endChoice(stage: PickStage, before: QualityChoice, opened?: number) {
+    const asked = choice()
+    const left = choiceAfter(
+      stage,
+      asked,
+      before,
+      opened === asked.exact?.height || opened === undefined
+        ? asked
+        : { exact: { height: opened }, kept: opened },
+    )
+    if (left === asked) return
+    keepQuality(browserStorage(), props, left.kept)
+    askFor(left.exact)
+  }
   /** The one kept from another play, up to what Ajustes allows now. */
   function recallQuality() {
     const height = keptQuality(browserStorage(), props)
@@ -2905,7 +2930,7 @@ function useSource(
     if (changing)
       return height
         ? heightOf(playing) === height
-        : !changing.before && !playing.manual
+        : !changing.before.exact && !playing.manual
     const wanted = foreign
       ? undefined
       : automaticLanguage(props, listed.current)
@@ -2921,10 +2946,10 @@ function useSource(
   /** Qualidade, in the player: the best source of `height` from the same
    * point; without one, Automática. */
   async function chooseQuality(height?: number, foreign?: boolean) {
-    const before = changing ? changing.before : exact.current?.height
+    const before = changing?.before ?? choice()
     pickExact(height, foreign)
     if (source && playsQuality(source, height, foreign)) {
-      if (changing) cancelPick(source)
+      if (changing) cancelPick(source, true)
       // It plays already: only its list takes the new order.
       return restOfList({ ...source, more: true }, revision.current, {
         ...besideRecovery(new AbortController().signal),
@@ -3224,9 +3249,9 @@ function useSource(
     requestedAudio?: string,
     mode?: AudioMode,
     avoid?: string,
-    /** A quality she picked, and the one she had picked before it: takes the
-     * place of the search under way. */
-    newQuality?: { before?: number },
+    /** A quality she picked, and the title's before it: takes the place of
+     * the search under way. */
+    newQuality?: { before: QualityChoice },
   ) {
     if (mediaFailed && changing) {
       if (!stopped.current) mediaFailure(trigger)
@@ -3277,14 +3302,8 @@ function useSource(
     const pick =
       filmInPlay &&
       pickOver(filmInPlay, from + 1, { manual, language: requestedAudio })
-    setPicked(
-      pick && {
-        pick,
-        told: pickTold(pick, 'asked'),
-        before: (newQuality ?? changing ?? { before: exact.current?.height })
-          .before,
-      },
-    )
+    const before = (newQuality ?? changing)?.before ?? choice()
+    setPicked(pick && { pick, told: pickTold(pick, 'asked'), before })
     /** What the loading screen says of the search: nothing covers a film that
      * goes on. Voz has a line of its own for it. */
     const showStep = (step: () => string) => {
@@ -4043,6 +4062,7 @@ function useSource(
               : 'Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
           if (every) Object.assign(failed, allBlocked(files.length))
         }
+        if (pick) endChoice('failed', before)
         if (pick && !failed.terms && !failed.refused) {
           keepsFilm('failed')
           if (!manual) {
@@ -4101,6 +4121,7 @@ function useSource(
       show(chosen, false, requestedAudio)
     } else await resume(chosen, version)
     if (version !== revision.current) return
+    if (pick?.kind === 'quality') endChoice('changed', before, heightOf(chosen))
     // Until the new source shows: the wait it ends is still on (#3237).
     setRecovering('')
     setPending(false)
@@ -4419,9 +4440,13 @@ const serverAway = (error: unknown) =>
   error instanceof PlaybackProblem &&
   ['network', 'server'].includes(recoveryKind(error.code))
 
+/** The quality of a title: the one its play asks for, and the one `kept` for
+ * the next, which Ajustes may not allow now. */
+type QualityChoice = { exact?: ExactQuality; kept?: number }
+
 /** A pick that needs another file, what the player says of it now, and the
- * quality she had picked `before` it. */
-type PickNow = { pick: PlayerPick; told: PickTold; before?: number }
+ * title's quality `before` it. */
+type PickNow = { pick: PlayerPick; told: PickTold; before: QualityChoice }
 
 /** The file did not open, and there is no more to say of it. */
 const saysNoMore = (error: unknown) =>

@@ -86,3 +86,12 @@ internal fun takesOver(asked: Int?, opened: Int?, playing: Int?): Boolean {
     fun down(height: Int?) = if ((height ?: 0) > asked) Int.MAX_VALUE else asked - (height ?: 0)
     return down(opened) < down(playing)
 }
+
+/** The quality kept for the title once a pick is at [stage]: the one she [asked] for, until a lower one [opened] in its
+ * place, or nothing of it opened or she left it, which gives back the one [before] (#3916). A tap on the quality that
+ * plays asks for that one. */
+internal fun <T> choiceAfter(stage: PickStage, asked: T, before: T, opened: T = asked): T = when (stage) {
+    PickStage.ASKED -> asked
+    PickStage.CHANGED -> opened
+    PickStage.FAILED, PickStage.CANCELLED -> before
+}
