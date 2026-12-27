@@ -880,6 +880,13 @@ const asBackup = (item: SimklItem) => ({
   ],
 })
 
+const removeBackup = (file: string) =>
+  removeImport({
+    file,
+    person: 'teo',
+    author: { name: 'Teo', email: 'teo@example.org' },
+  })
+
 const upload = (json: unknown) =>
   importSimkl({
     person: 'teo',
@@ -953,15 +960,7 @@ test('shows alone identify a Simkl backup and adult entries stay out of the kept
     expect(fixture.docs.read(path)).not.toMatch(
       /shameful|tt9000301|Titan Season/i,
     )
-  await ok(
-    run(
-      removeImport({
-        file: result.file,
-        person: 'teo',
-        author: { name: 'Teo', email: 'teo@example.org' },
-      }),
-    ),
-  )
+  await ok(run(removeBackup(result.file)))
   expect(facts().episodes).toEqual([])
 })
 
@@ -983,15 +982,7 @@ test('removing the latest backup restores the earlier score and waiting episodes
   )
   expect((await summary()).waiting).toHaveLength(0)
   expect(facts().ratings).not.toEqual(before.ratings)
-  await ok(
-    run(
-      removeImport({
-        file: latest.file,
-        person: 'teo',
-        author: { name: 'Teo', email: 'teo@example.org' },
-      }),
-    ),
-  )
+  await ok(run(removeBackup(latest.file)))
   expect(facts()).toEqual(before)
   expect((await summary()).waiting).toHaveLength(1)
 })
@@ -1095,15 +1086,7 @@ test.each([false, true])(
     expect(facts()).toMatchObject(expected)
     const latest = await ok(run(upload({ anime: [part('35760', 2)] })))
     expect(facts().ratings).not.toEqual(expected.ratings)
-    await ok(
-      run(
-        removeImport({
-          file: latest.file,
-          person: 'teo',
-          author: { name: 'Teo', email: 'teo@example.org' },
-        }),
-      ),
-    )
+    await ok(run(removeBackup(latest.file)))
     await ok(run(reloadData))
     expect(facts()).toMatchObject(expected)
     if (connected) await forget()
@@ -1140,15 +1123,7 @@ test.each(['completed', 'hold'] as const)(
         ? [{ show: HARBOR, state: 'paused', date: '2026-11-05' }]
         : [],
     )
-    await ok(
-      run(
-        removeImport({
-          file: latest.file,
-          person: 'teo',
-          author: { name: 'Teo', email: 'teo@example.org' },
-        }),
-      ),
-    )
+    await ok(run(removeBackup(latest.file)))
     await ok(run(reloadData))
     expect(await states()).toEqual(original)
   },
@@ -1172,15 +1147,76 @@ test.each(['left', null] as const)(
       ),
     )
     expect(await states()).toEqual(local)
-    await ok(
-      run(
-        removeImport({
-          file: latest.file,
-          person: 'teo',
-          author: { name: 'Teo', email: 'teo@example.org' },
-        }),
-      ),
-    )
+    await ok(run(removeBackup(latest.file)))
     expect(await states()).toEqual(local)
   },
 )
+
+test('a file pause keeps its day alongside a connected completed part', async () => {
+  const { site, sync, run, ok, withTitan } = useSimkl()
+  await withTitan()
+  site.put(titan)
+  await sync()
+  const part = {
+    ...titan,
+    simkl: 694485,
+    ids: { mal: '35760' },
+    watchedAt: '2026-10-02T21:00:00Z',
+  }
+  const states = async () =>
+    (await ok(run(showStates({ person: 'teo' })))).shows
+  await ok(run(upload({ anime: [asBackup({ ...part, status: 'hold' })] })))
+  expect(await states()).toMatchObject([
+    { show: TITAN, state: 'paused', date: '2026-10-02' },
+  ])
+  const latest = await ok(
+    run(
+      upload({
+        anime: [asBackup({ ...part, watchedAt: '2026-11-05T21:00:00Z' })],
+      }),
+    ),
+  )
+  expect(await states()).toEqual([])
+  await ok(run(removeBackup(latest.file)))
+  expect(await states()).toMatchObject([
+    { show: TITAN, state: 'paused', date: '2026-10-02' },
+  ])
+})
+
+test('reimporting an older backup cannot displace the newer episodes', async () => {
+  const { run, ok, facts } = useSimkl()
+  const first = upload({
+    shows: [asBackup({ ...harbor, episodes: harbor.episodes!.slice(0, 1) })],
+  })
+  await ok(run(first))
+  const original = facts()
+  const latest = await ok(run(upload({ shows: [asBackup(harbor)] })))
+  const both = facts()
+  expect(both.episodes).toHaveLength(2)
+  expect(await ok(run(previewImport(first)))).toMatchObject({ newFile: false })
+  expect(await ok(run(first))).toMatchObject({ newFile: false, episodes: 0 })
+  await ok(run(reloadData))
+  expect(facts()).toEqual(both)
+  await ok(run(removeBackup(latest.file)))
+  expect(facts()).toEqual(original)
+})
+
+test('restoring an undated score uses the day its backup was imported', async () => {
+  const { fixture, ok, facts } = useSimkl()
+  const october = makeEngine({ ...fixture.vars, FILMES_HOJE: '2026-10-08' })
+  const undated = {
+    ...asBackup({ ...harbor, rating: 8, episodes: [] }),
+    last_watched_at: null,
+  }
+  try {
+    await ok(october.run(upload({ shows: [undated] })))
+  } finally {
+    await october.dispose()
+  }
+  expect(facts().ratings).toEqual([[HARBOR, 4, '2026-10-08']])
+  const november = makeEngine(fixture.vars)
+  engines.push(november)
+  const other = await ok(november.run(upload({ shows: [asBackup(lost)] })))
+  await ok(november.run(removeBackup(other.file)))
+  expect(facts().ratings).toEqual([[HARBOR, 4, '2026-10-08']])
+})

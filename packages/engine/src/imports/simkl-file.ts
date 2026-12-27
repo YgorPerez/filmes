@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { isIsoDate } from '../compat/text.ts'
 import type { Author } from '../data/DataStore.ts'
 import type { Person } from '../people/Person.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
@@ -120,14 +121,17 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
   author: Author,
 ) {
   const { today } = yield* Run
-  const backups = yield* storedImports(person, 'simkl', (path, content) =>
-    attempt(() => {
-      const { entries, items, ignored } = seriesOf(
-        readSimklBackup(path, content).json,
-        today,
-      )
-      return entries.filter((_, i) => !ignored.has(items[i]))
-    }),
+  const backups = yield* storedImports(
+    person,
+    'simkl',
+    (path, content, importedOn) =>
+      attempt(() => {
+        const { entries, items, ignored } = seriesOf(
+          readSimklBackup(path, content).json,
+          isIsoDate(importedOn) ? importedOn : today,
+        )
+        return entries.filter((_, i) => !ignored.has(items[i]))
+      }),
   )
   const latest = new Map(backups.flat().map((entry) => [entry.key, entry]))
   return yield* placeSeries([...latest.values()], author)

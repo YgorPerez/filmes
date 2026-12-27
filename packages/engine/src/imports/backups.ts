@@ -1390,7 +1390,17 @@ export const saveSimkl = (
             rows,
           )
           yield* joinTitles(db, yield* titlesToJoin(yield* simklTconsts(saved)))
-          const series = yield* bring(db, saved)
+          // Replaying an older duplicate would replace newer series and
+          // watches even though the order of stored files did not change.
+          const series = kept.new
+            ? yield* bring(db, saved)
+            : {
+                shows: 0,
+                episodes: 0,
+                outside: 0,
+                unresolvedEpisodes: 0,
+                adult: 0,
+              }
           const backups = yield* personSimklBackups(saved)
           const report = yield* loadPerson(
             db,

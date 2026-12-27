@@ -319,8 +319,7 @@ const applyStates = Effect.fnUntraced(function* (
     const then = showStanding(was.get(title) ?? [])
     const entries = is.get(title) ?? []
     const standing = showStanding(entries)
-    const backup =
-      service === 'simkl' && entries.every((entry) => entry.via === 'file')
+    const backup = service === 'simkl' && standing?.via === 'file'
     const unchanged = then?.state === standing?.state
     if (unchanged && (!backup || then?.at === standing?.at)) continue
     const mark = next.find((one) => same(one.show, title))

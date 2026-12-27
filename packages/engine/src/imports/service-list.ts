@@ -227,6 +227,7 @@ export const showStanding = (
 ): {
   readonly state: ShowState | 'planned'
   readonly at: string | null
+  readonly via?: Via
 } | null => {
   const about = regular(entries).filter(({ state }) => state !== undefined)
   const begun = about.filter(({ state }) => state !== 'planned')
@@ -241,7 +242,7 @@ export const showStanding = (
   const at = latest(begun.map(({ stateAt }) => stateAt))
   const last = begun.find(({ stateAt = null }) => stateAt === at) ?? begun[0]!
   return last.state === 'paused' || last.state === 'left'
-    ? { state: last.state, at }
+    ? { state: last.state, at, via: last.via }
     : null
 }
 

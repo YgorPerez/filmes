@@ -55,7 +55,11 @@ const recordsOf = (person: Person, kind: string): YamlMapping[] =>
 export const storedImports = <A>(
   person: Person,
   kind: string,
-  read: (path: string, content: Buffer) => Effect.Effect<A, EngineError>,
+  read: (
+    path: string,
+    content: Buffer,
+    importedOn: string,
+  ) => Effect.Effect<A, EngineError>,
 ): Effect.Effect<A[], EngineError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
@@ -72,6 +76,7 @@ export const storedImports = <A>(
         yield* read(
           yield* store.locate(file),
           Buffer.from(content.buffer, content.byteOffset, content.byteLength),
+          pyStrValue(record.get('date') ?? null),
         ),
       )
     }
