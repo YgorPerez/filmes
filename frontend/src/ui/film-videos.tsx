@@ -5,6 +5,7 @@ import {
   titleVideos,
   type PageVideo,
   videoLabel,
+  videosAtOnce,
   videoType,
 } from '@filmes/finder/other-videos'
 import { VideoStills } from '@filmes/finder/video-stills'
@@ -18,7 +19,8 @@ import { PreviewCard, PreviewSection } from './preview-section'
 import { PlayingVideo } from './trailer-player'
 
 // "Vídeos" (#3838, #4520), on the title's page: a rail of its videos by their stills, the trailer first and largest.
-// One plays at a time, inside its card, by the trailer's own player. YouTube is asked for the stills once the section is
+// The trailer's card comes with the page, and stays if the list of the others fails. One plays at a time, inside its
+// card, by the trailer's own player. YouTube is asked for the stills once the section is
 // near the screen, and for the player only when she taps a card.
 
 /** 356px, so that the player in it can be watched, or the whole column where it is narrower. The words under the picture
@@ -56,7 +58,7 @@ export function FilmVideos({
   return (
     <PreviewSection
       id={SECTION_IDS.videos}
-      words={OTHER_VIDEOS}
+      {...videosAtOnce({ title, trailer })}
       query={query}
       card={CARD}
     >

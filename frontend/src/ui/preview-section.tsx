@@ -10,6 +10,8 @@ import {
   type ReactNode,
   useContext,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
 } from 'react'
 import { Button } from './ds/button'
@@ -17,7 +19,7 @@ import { cx } from './ds/cx'
 import { useInSight } from './ds/near-end'
 import { Sheet } from './ds/sheet'
 import { Skeleton } from './ds/skeleton'
-import { ReadBody } from './film-fold-read'
+import { ReadBody, takeFocus } from './film-fold-read'
 import { usePageClient } from './page-client'
 import {
   Carousel,
@@ -54,6 +56,7 @@ export function PreviewSection<
   id,
   words,
   query,
+  known,
   card = TEXT_CARD,
   start,
   rail,
@@ -68,6 +71,9 @@ export function PreviewSection<
   /** With `initialData` alone nothing is asked for; `enabled: false` holds the ask,
    * for a list that a crawler must not spend. */
   query: UseQueryOptions<T, Error, T, K>
+  /** How the list starts, when the page has that already: those cards are
+   * there at once, and stay if the read fails. */
+  known?: T
   /** The plain card's, unless it says another. */
   card?: CardSize
   /** The card the rail opens at, and which rail it is: another one in its
@@ -98,7 +104,14 @@ export function PreviewSection<
   )
   const { data } = read
   if (data?.length === 0) return null
-  if (read.isError && words.failed === undefined) return null
+  const first = known?.length ? known : undefined
+  if (read.isError && !first && words.failed === undefined) return null
+  const cards = (list: T, rest?: ReactNode) => (
+    <CarouselContent key={rail} variant="shelf" aria-labelledby={heading}>
+      {children(list)}
+      {rest}
+    </CarouselContent>
+  )
   return (
     <section
       ref={place}
@@ -137,21 +150,37 @@ export function PreviewSection<
           <Size value={card}>
             <div className="grid grid-cols-[minmax(0,1fr)] *:col-start-1 *:row-start-1">
               <span aria-hidden className={card.height} />
-              <ReadBody
-                failed={words.failed ?? ''}
-                read={read}
-                waiting={<Waiting asked={near} />}
-              >
-                {(list) => (
-                  <CarouselContent
-                    key={rail}
-                    variant="shelf"
-                    aria-labelledby={heading}
-                  >
-                    {children(list)}
-                  </CarouselContent>
-                )}
-              </ReadBody>
+              {first ? (
+                <Started came={!!data}>
+                  {(handleAgain) =>
+                    cards(
+                      data ?? first,
+                      !data && (
+                        <PreviewCard>
+                          <ReadBody
+                            onAgain={handleAgain}
+                            failed={words.failed ?? ''}
+                            read={read}
+                            waiting={
+                              <Skeleton shape="md" className="size-full" />
+                            }
+                          >
+                            {() => null}
+                          </ReadBody>
+                        </PreviewCard>
+                      ),
+                    )
+                  }
+                </Started>
+              ) : (
+                <ReadBody
+                  failed={words.failed ?? ''}
+                  read={read}
+                  waiting={<Waiting asked={near} />}
+                >
+                  {(list) => cards(list)}
+                </ReadBody>
+              )}
             </div>
           </Size>
         </div>
@@ -168,6 +197,27 @@ export function PreviewSection<
         </Sheet>
       )}
     </section>
+  )
+}
+
+/** A rail whose first cards came with the page. The rest takes the focus that
+ * "Tentar de novo" had. */
+function Started({
+  came,
+  children,
+}: {
+  came: boolean
+  children: (handleAgain: () => void) => ReactNode
+}) {
+  const place = useRef<HTMLDivElement>(null)
+  const [asked, setAsked] = useState(false)
+  useLayoutEffect(() => {
+    if (came && asked) takeFocus(place.current)
+  }, [came, asked])
+  return (
+    <div ref={place} tabIndex={-1} className="outline-none">
+      {children(() => setAsked(true))}
+    </div>
   )
 }
 

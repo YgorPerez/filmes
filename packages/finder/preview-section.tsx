@@ -116,6 +116,8 @@ function useList<T extends readonly unknown[]>(
   return {
     list: asks ? (now?.list ?? (reads.get(name)?.list as T | undefined)) : read,
     failed: now?.try === attempt && !now.list,
+    /** It failed, and may be on its way again. */
+    hasFailed: !!now && !now.list,
     again: () => retry((n) => n + 1),
   }
 }
@@ -124,6 +126,7 @@ export function PreviewSection<T extends readonly unknown[]>({
   name,
   words,
   read,
+  known,
   card,
   television,
   start = 0,
@@ -138,6 +141,9 @@ export function PreviewSection<T extends readonly unknown[]>({
   words: PreviewWords
   /** What asks for the list, or the list, when the page has it already. */
   read: T | (() => Promise<T>)
+  /** How the list starts, when the page has that already: those cards are
+   * there at once, and stay if the read fails. */
+  known?: T
   card: CardSize
   television: boolean
   /** The card the rail opens at, all of one width, and which rail it is:
@@ -156,7 +162,7 @@ export function PreviewSection<T extends readonly unknown[]>({
   // Off a page that says where it is (a sheet), it is near.
   const [near, setNear] = useState(use(PageFrameContext) === null)
   const place = useNearEnd(near ? undefined : () => setNear(true))
-  const { list, failed, again } = useList(
+  const { list, failed, hasFailed, again } = useList(
     rail ? `${name} ${rail}` : name,
     read,
     near,
@@ -166,7 +172,25 @@ export function PreviewSection<T extends readonly unknown[]>({
   // Under the page a card of the sheet opened, the sheet waits closed.
   const seen = use(PageSeen)
   if (list?.length === 0) return null
-  if (failed && words.failed === undefined) return null
+  const first = known?.length ? known : undefined
+  const cards = list ?? first
+  if (failed && !first && words.failed === undefined) return null
+  const retry = () => {
+    setRemote(true)
+    again()
+  }
+  const failure = (
+    <View className="items-start gap-2">
+      {failed ? (
+        <PartNotOpened again={again}>{words.failed}</PartNotOpened>
+      ) : (
+        <Text className="text-body-m text-fg-2">{PREVIEW.loading}</Text>
+      )}
+      <Choice preferred={remote} onPress={retry}>
+        <Text className={label}>{PREVIEW.again}</Text>
+      </Choice>
+    </View>
+  )
   return (
     <View {...place} className="gap-3">
       <TVFocusGuideView
@@ -192,30 +216,31 @@ export function PreviewSection<T extends readonly unknown[]>({
       </TVFocusGuideView>
       {above?.(list)}
       <View style={{ minHeight: card.height }}>
-        {list ? (
+        {cards ? (
           <Rail
             key={rail}
             card={card}
             television={television}
             start={start}
             near={near}
-            lands={remote}
+            // What was read takes the remote from "Tentar de novo".
+            lands={
+              remote && list
+                ? Math.min(first?.length ?? start, list.length - 1)
+                : undefined
+            }
+            rest={
+              list ? undefined : hasFailed ? (
+                failure
+              ) : (
+                <Skeleton className="grow" />
+              )
+            }
           >
-            {children(list)}
+            {children(cards)}
           </Rail>
         ) : failed ? (
-          <View className="items-start gap-2">
-            <PartNotOpened again={again}>{words.failed}</PartNotOpened>
-            <Choice
-              preferred={remote}
-              onPress={() => {
-                setRemote(true)
-                again()
-              }}
-            >
-              <Text className={label}>{PREVIEW.again}</Text>
-            </Choice>
-          </View>
+          failure
         ) : (
           <View onFocus={() => setRemote(true)} onBlur={() => setRemote(false)}>
             <Waiting
@@ -310,6 +335,7 @@ function Rail({
   start,
   near,
   lands,
+  rest,
   children,
 }: {
   card: CardSize
@@ -317,7 +343,10 @@ function Rail({
   start: number
   /** The section is near the screen: before that, no card is drawn. */
   near: boolean
-  lands: boolean
+  /** The card that takes the remote as it comes. */
+  lands: number | undefined
+  /** In place of the cards that did not come yet. */
+  rest?: ReactNode
   children: readonly ReactNode[]
 }) {
   const step = card.width + GAP
@@ -368,7 +397,7 @@ function Rail({
             value={{
               size: card,
               television,
-              lands: lands && at === start,
+              lands: at === lands,
               drawn: near && at >= drawn.from && at <= drawn.to,
               spot: at === start ? spot : undefined,
               testID: `preview-card-${at}`,
@@ -377,6 +406,11 @@ function Rail({
             {each}
           </Card>
         ))}
+        {rest && (
+          <View className="p-[3px]" style={card}>
+            {rest}
+          </View>
+        )}
       </ScrollView>
     </TVFocusGuideView>
   )

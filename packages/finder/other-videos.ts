@@ -28,6 +28,8 @@ export type OtherVideo = {
 export const OTHER_VIDEOS = {
   title: 'Vídeos',
   failed: 'Não deu para carregar os vídeos.',
+  /** With the trailer there, which comes with the page. */
+  othersFailed: 'Não deu para carregar os outros vídeos.',
   close: 'Fechar o vídeo',
   /** On the TV's player (#4521). */
   opening: 'Abrindo o vídeo',
@@ -67,6 +69,22 @@ export function titleVideos({
     },
     ...others.filter(({ link }) => link !== trailer),
   ]
+}
+
+/** The section before its list is read: the card of the trailer, which the
+ * page has already, and what a failure of the others says. */
+export function videosAtOnce(page: {
+  title: string
+  trailer: string | null | undefined
+}) {
+  const { failed, othersFailed } = OTHER_VIDEOS
+  return {
+    known: titleVideos({ ...page, others: [] }),
+    words: {
+      title: OTHER_VIDEOS.title,
+      failed: page.trailer ? othersFailed : failed,
+    },
+  }
 }
 
 /** What a screen reader hears of a card, and of its player. */

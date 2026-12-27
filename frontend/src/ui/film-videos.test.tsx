@@ -72,6 +72,29 @@ test('a list she has read before asks YouTube for nothing until the section is n
   expect(stills()).toHaveLength(7)
 })
 
+test('the trailer is there before the others are read, and stays when they fail', async () => {
+  read.mockRejectedValueOnce(new Error('no answer'))
+  render(<FilmVideos page={pageOf('tt9000110')} />)
+  const trailer = await row(/^O Farol de Areia Trailer$/)
+  // Her address goes to YouTube only near the section.
+  expect(document.body.innerHTML).not.toMatch(/ytimg/)
+  await sight(true)
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Não deu para carregar os outros vídeos.',
+  )
+  expect(await row(/^O Farol de Areia Trailer$/)).toBe(trailer)
+  fireEvent.click(trailer)
+  const player = frame()
+  expect(player?.src).toContain('mainTrail01')
+
+  fireEvent.click(await row(/Tentar de novo/))
+  await row(/Teaser/)
+  // It goes on playing as the others come.
+  expect(frame()).toBe(player)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getAllByRole('listitem')).toHaveLength(7)
+})
+
 test('a title with only its trailer has the section, and asks for no list', async () => {
   const { otherVideos: _others, ...page } = pageOf('tt9000107')
   render(<FilmVideos page={page} />)

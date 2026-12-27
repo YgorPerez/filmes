@@ -1,16 +1,17 @@
 // "Vídeos" on the phone (#3838, #4520) and the TV (#4521), as the site's: a rail
 // of the title's videos by their stills, the trailer first and largest. Each
 // opens in YouTube on the phone, and over the whole TV in a player of ours. The
-// list, and with it the stills, is asked for once the section is near.
+// trailer comes with the page; the other videos, and all the stills, are asked
+// for once the section is near.
 import { use, useState } from 'react'
 import { Linking, Text, useWindowDimensions, View } from 'react-native'
 import { reportFailure } from './failure-report'
 import { Image } from './image'
 import {
   NO_STILL_WIDTH,
-  OTHER_VIDEOS,
   titleVideos,
   videoLabel,
+  videosAtOnce,
   videoType,
   type OtherVideo,
   type PageVideo,
@@ -43,17 +44,22 @@ export function TitleVideos({
 }) {
   const { trailerWidth, ...card } = useVideoCard()
   const [playing, play] = useState<PageVideo>()
+  const { known, words } = videosAtOnce({ title, trailer })
   return (
     <>
       <PreviewSection
         name={`videos ${film}`}
-        words={OTHER_VIDEOS}
-        read={async () =>
-          titleVideos({
-            title,
-            trailer,
-            others: otherVideos ? await client.otherVideos(person, film) : [],
-          })
+        words={words}
+        known={known}
+        read={
+          otherVideos
+            ? async () =>
+                titleVideos({
+                  title,
+                  trailer,
+                  others: await client.otherVideos(person, film),
+                })
+            : known
         }
         card={card}
         television={television}
