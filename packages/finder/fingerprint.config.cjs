@@ -61,6 +61,7 @@ module.exports = {
     file(DRAWING),
     file('player-drawable.ts'),
     file('../../frontend/public/brand/finder.svg'),
+    dir('../../frontend/public/flags'),
     {
       type: 'contents',
       id: 'finderIcons',

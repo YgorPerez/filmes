@@ -4,6 +4,7 @@ import { engineError } from '../runtime/EngineError.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { text, textOrNull } from '../sqlite/row.ts'
 import { usualLanguage } from './aka-language.ts'
+import { countryOf } from './country.ts'
 import { titleCard } from './same-work.ts'
 import { filmTitles, titleColumnsSql } from './title.ts'
 
@@ -20,6 +21,9 @@ export interface OtherTitle {
   /** The countries' names in Portuguese, in alphabetical order; empty when
    * IMDb names none. */
   readonly countries: ReadonlyArray<string>
+  /** The code of each of `countries`, in the same order, as `countryOf`
+   * gives it (`DE`, `XWW`). */
+  readonly codes: ReadonlyArray<string>
   /** The language as `lang` takes it, when IMDb says one that holds in
    * every country of the title; else null. */
   readonly language: string | null
@@ -30,40 +34,6 @@ export interface OtherTitles {
   /** By their first country's name; the ones with no country last. */
   readonly titles: ReadonlyArray<OtherTitle>
 }
-
-const regions = new Intl.DisplayNames('pt-BR', {
-  type: 'region',
-  fallback: 'none',
-})
-
-/** IMDb's regions that are not today's ISO countries, and the two whose
- * name has a comma. */
-const REGIONS: Readonly<Record<string, string>> = {
-  BUMM: 'Birmânia',
-  CSHH: 'Tchecoslováquia',
-  CSXX: 'Sérvia e Montenegro',
-  DDDE: 'Alemanha Oriental',
-  HK: 'Hong Kong',
-  MO: 'Macau',
-  SUHH: 'União Soviética',
-  VDVN: 'Vietnã do Norte',
-  XAS: 'Ásia',
-  XAU: 'Australásia',
-  XEU: 'Europa',
-  XKO: 'Coreia',
-  XKV: 'Kosovo',
-  XNA: 'América do Norte',
-  XSA: 'América do Sul',
-  XWG: 'Alemanha Ocidental',
-  XWW: 'Mundial',
-  XYU: 'Iugoslávia',
-  YUCS: 'Iugoslávia',
-  ZRCD: 'Zaire',
-}
-
-/** The country of an IMDb code; undefined for a code nobody explains. */
-const countryOf = (code: string) =>
-  REGIONS[code] ?? (/^[A-Z]{2}$/.test(code) ? regions.of(code) : undefined)
 
 /** What two spellings of one title share: case, Latin accents and
  * punctuation aside. `searchKey` also drops the marks that are vowels in
@@ -90,13 +60,17 @@ const languageOf = (rows: ReadonlyArray<AkaRow>) => {
 /** One title's rows, as most countries write it; of a tie, the one with
  * accents and small letters (the rows come from Z to A). */
 const joined = (rows: ReadonlyArray<AkaRow>): OtherTitle => {
+  const names = new Map(
+    rows
+      .flatMap((row) => row.codes.map(countryOf))
+      .filter((country) => country !== undefined)
+      .map(({ code, name }) => [code, name]),
+  )
+  const countries = [...names].toSorted(([, a], [, b]) => byName(a, b))
   return {
     title: rows.toSorted((a, b) => b.codes.length - a.codes.length)[0]!.title,
-    countries: [
-      ...new Set(
-        rows.flatMap((row) => row.codes.map(countryOf)).filter((c) => !!c),
-      ),
-    ].toSorted((a, b) => byName(a!, b!)) as string[],
+    countries: countries.map(([, name]) => name),
+    codes: countries.map(([code]) => code),
     language: languageOf(rows),
   }
 }
