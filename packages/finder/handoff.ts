@@ -489,6 +489,7 @@ export function playbackDetails({
   runtimeMinutes,
   imdbRating,
   backdrop,
+  logo,
 }: Film) {
   return {
     id,
@@ -499,5 +500,6 @@ export function playbackDetails({
     runtimeMinutes,
     imdbRating,
     backdrop,
+    logo,
   }
 }

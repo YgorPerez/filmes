@@ -90,6 +90,7 @@ const DETAILS: FilmDetails = {
   ageRatingSource: 'Wikidata',
   tags: [{ tag: 'lighthouse', label: 'farol' }],
   backdrop: farolBackdrop,
+  logo: null,
   attributions: [],
 }
 
