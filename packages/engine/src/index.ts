@@ -1479,6 +1479,24 @@ export {
 export * from './stats/compare.ts'
 export { nameEpisodes, nameWatchedShows } from './catalog/episode-names.ts'
 export {
+  ANIME_SITES,
+  updateAnimeMap,
+  type AnimeMapState,
+  type AnimeSite,
+} from './catalog/anime-map.ts'
+export {
+  outsideEntriesOf,
+  outsideOfEpisode,
+  resolveOutsideEntries,
+  type AnimeEpisode,
+  type AnimeUnresolved,
+  type OutsideEntry,
+  type OutsideEpisode,
+  type OutsideRange,
+  type OutsideSite,
+  type ResolvedOutside,
+} from './catalog/anime-entries.ts'
+export {
   correctEpisode,
   episodeHistory,
   markEpisodes,
@@ -1498,6 +1516,20 @@ export {
   type UnmarkEpisodesInput,
   type UnmarkEpisodesResult,
 } from './episodes/actions.ts'
+export { SHOW_STATES, type ShowState } from './episodes/show-states.ts'
+export {
+  setShowState,
+  showStates,
+  type SetShowStateInput,
+  type SetShowStateResult,
+  type ShowStatesResult,
+  type StatedShow,
+} from './episodes/show-state-actions.ts'
+export {
+  profileShowStates,
+  type ProfileShowStates,
+  type ProfileStatedShow,
+} from './social/profile-show-states.ts'
 export {
   canSee,
   isPublic,

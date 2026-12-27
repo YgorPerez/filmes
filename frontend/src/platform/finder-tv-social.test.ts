@@ -8,6 +8,7 @@ import {
   statsValues,
   listCreate,
   personSeen,
+  setShowState,
   avatarSet,
   childBirthYearSet,
   setProfilePublic,
@@ -99,8 +100,10 @@ test('the selected TV viewer creates privately, shares ordered notes and withdra
 })
 
 test('TV: asked for the preview, her Perfil and Listas come as her followers see them (#2155)', async () => {
-  const { api, deviceToken, shown, hidden } =
+  const { api, deviceToken, engine, shown, hidden } =
     await pairedWithLists(useFixture())
+  const show = 'tt9050701'
+  await engine.run(setShowState({ person: 'bruno', show, state: 'left' }))
   const reply = await api('perfil', deviceToken, { person: 'bruno' })
   expect(reply.status).toBe(200)
   const { profile, history } = (await reply.json()) as {
@@ -109,6 +112,10 @@ test('TV: asked for the preview, her Perfil and Listas come as her followers see
   }
   expect(profile.profile).toMatchObject({ handle: 'bruno', name: 'Bruno' })
   expect(profile.lists.map((list) => list.title)).toEqual(['Faróis'])
+  expect(profile.aside).toMatchObject({
+    paused: [],
+    left: [{ film: show, title: 'Vila Serena', kind: 'show' }],
+  })
   expect(Array.isArray(history.items)).toBe(true)
 
   const list = await api('lista', deviceToken, { person: 'bruno', id: shown })

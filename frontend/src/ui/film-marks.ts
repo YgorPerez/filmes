@@ -29,10 +29,15 @@ export const ownVetoes = (viewer: FilmPageViewer | null) =>
   viewer?.vetoes.filter((veto) => veto.onFilm) ?? []
 
 /** Whether the page's rare actions are enough for a ⋯: Compartilhar,
- * Nunca mais (or one Tirar o Veto each), and what a film that plays adds, her
+ * Nunca mais (or one Tirar o Veto each), Pausado and Larguei on a série, and what a film that plays adds, her
  * own media and the download. Those two are never written out, so a sheet has
  * the ⋯ for them too (#3186). */
 export const hasMenu = ({ kind, viewer }: FilmPage, address?: string) =>
   (kind === 'film' && !!viewer?.playbackPosition) ||
   (address !== undefined &&
-    inMenu(1 + (viewer ? Math.max(1, ownVetoes(viewer).length) : 0)))
+    inMenu(
+      1 +
+        (viewer
+          ? Math.max(1, ownVetoes(viewer).length) + (kind === 'show' ? 2 : 0)
+          : 0),
+    ))

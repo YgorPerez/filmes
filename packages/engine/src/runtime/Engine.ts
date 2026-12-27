@@ -8,6 +8,7 @@ import {
   Layer,
   ManagedRuntime,
 } from 'effect'
+import { AnimeMapStore } from '../catalog/anime-map.ts'
 import { PredictionJobs, PredictionStore } from '../catalog/predicted.ts'
 import { DataStore, sqliteDataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/yaml.ts'
@@ -88,6 +89,7 @@ export type EngineServices =
   | ShelfCache
   | ResultCache
   | PredictionStore
+  | AnimeMapStore
 
 /** The on-demand sources, sharing one cache connection and one transport
  * (the network, or `FILMES_GRAVACOES`). */
@@ -151,6 +153,7 @@ export const engineLayer = (
         ShelfCache.layer,
         ResultCache.layer,
         PredictionStore.layer,
+        AnimeMapStore.layer,
         restartStoreLayer,
       ),
     ),

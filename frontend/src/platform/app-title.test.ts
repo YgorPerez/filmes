@@ -1,4 +1,5 @@
 import { finderClient } from '@filmes/finder/client'
+import { shortDate } from '@filmes/finder/dates'
 import * as engines from './engine'
 import { appSeasonPreviews } from './film-page'
 import { householdEpisodeChange, householdTitle } from './households'
@@ -300,6 +301,34 @@ test('Quero ver and Nunca mais from the app, and back, answer with the page agai
   expect(refused.status).toBe(400)
 })
 
+test('Pausado and Larguei from the app, and back; a film has neither', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const act = (acao: string, film = 'tt9050701') =>
+    api('acao', deviceToken, { person: 'bruno', film, acao })
+  const done = async (acao: string) => {
+    const { notice, page } = (await (await act(acao)).json()) as TitleActionDone
+    return [notice.split(':')[0], page.you?.showState, page.you?.facts]
+  }
+  const today = shortDate('2026-11-20')
+  expect(await done('pausar')).toEqual([
+    'Pausada',
+    'paused',
+    [`Você pausou esta série · ${today}`],
+  ])
+  expect(await done('largar')).toEqual([
+    'Anotado',
+    'left',
+    [`Você largou esta série · ${today}`],
+  ])
+  expect(await done('retomar')).toEqual(['Desfeito', null, undefined])
+  expect((await act('pausar', FICHA_COMPLETA)).status).toBe(409)
+  const page = await api('titulo', deviceToken, {
+    person: 'bruno',
+    film: FICHA_COMPLETA,
+  })
+  expect(((await page.json()) as TitlePage).you).not.toHaveProperty('showState')
+})
+
 test('Dar notas reopens consecutive titles for the active profile only', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const client = finderClient(async (action, body) => {
@@ -447,6 +476,10 @@ test('Bruno sees the same Estação Norte title and actions on Casa web, persona
     expect(rated?.you?.rating).toBe(rating)
     expect(rated).toEqual(await paired())
   }
+  const paused = await householdTitle(selection, film, 'pausar')
+  expect(paused?.you?.showState).toBe('paused')
+  const back = await householdTitle(selection, film, 'retomar')
+  expect(back?.you?.showState).toBeNull()
   const changed = await householdTitle(selection, film, 'veto')
   expect(changed?.you?.actions).toContainEqual(
     expect.objectContaining({ kind: 'unveto' }),

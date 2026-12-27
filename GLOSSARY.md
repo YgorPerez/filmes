@@ -113,7 +113,7 @@ O texto que a Pessoa escreve sobre o filme numa vez do Diário (o Já vi ou a No
 _Evitar_: review (é o Tipo de Evidência de terceiros), crítica, comentário
 
 **Spoiler** [spoiler, `spoiler`]:
-A marca de que uma Resenha conta o que acontece no filme. Quem lê vê a Resenha escondida até pedir para abrir.
+A marca de que uma Resenha ou um Comentário público de Episódio conta o que acontece. O texto fica escondido até quem lê pedir para abrir.
 
 **Lista** [film list, `FilmList`]:
 Uma coleção de filmes que a Pessoa monta e nomeia, numerada ou não, com uma nota de texto por filme, pública ou só dela. Copiar a Lista de outra Pessoa cria uma cópia privada que lembra de onde veio. Não é Evidência.
@@ -155,11 +155,11 @@ O coração que uma Pessoa dá a uma vez do Diário, a um filme do Já viu ou a 
 _Evitar_: like, gostei (são Reações)
 
 **Comentário público** [public comment, `PublicComment`]:
-O que uma Pessoa escreve embaixo de uma vez do Diário, de um filme do Já viu ou de uma Lista pública, que o Perfil mostra a quem pode vê-la. A autora do item também responde ali.
+O que uma Pessoa escreve embaixo de uma vez do Diário, de um filme do Já viu, de uma Lista pública ou de um Episódio, que o Perfil mostra a quem pode vê-la. A autora do item também responde ali.
 _Evitar_: comentário (é o que um Presente diz no Feedback), resposta
 
 **Alvo** [target, `target`]:
-Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma vez do Diário que foi uma entrada do antigo Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil), `seen:ana.tt0000001` (um filme do Já viu dela). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
+Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma vez do Diário que foi uma entrada do antigo Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil), `seen:ana.tt0000001` (um filme do Já viu dela), `episode:tt9050701.1.2` (um Episódio por série, temporada e número, ou `episode:tt9050712` quando falta temporada ou número). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
 _Evitar_: objeto, referência
 
 **Denúncia** [flag, `flag`]:
@@ -341,8 +341,8 @@ _Evitar_: Posição de reprodução, que é o ponto salvo na Casa
 **Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:
 Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
 
-**Para ver** [to watch, `toWatch`; situação [situation: começado `started`, minha lista `list`]]:
-O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que Continuar assistindo mostra, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
+**Para ver** [to watch, `toWatch`; situação [situation: começado `started`, minha lista `list`, pausada `paused`, larguei `left`]]:
+O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que Continuar assistindo mostra, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. As pausadas e as que ela largou têm cada uma a sua situação, e só aparecem ali (#4190). O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
 _Evitar_: biblioteca (o nome de antes, #3539), pendentes, salvos
 
 **Download** [download, `Download`]:
@@ -646,6 +646,10 @@ _Evitar_: página, bloco; Faixa sozinha (é a do arquivo de vídeo)
 **Episódio visto** [watched episode, `WatchedEpisode`; tabela `episodios_vistos`]:
 Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
 
+**Pausado** [paused, `paused`] e **Larguei** [left, `left`; os dois são o estado da série [show state, `ShowState`]; desde quando, a marca dele [`ShowStateMark`]]:
+O que uma Pessoa diz de uma Série de TV que parou de ver: Pausado, para voltar um dia, ou Larguei, porque não quer mais. Uma série tem um só. Os dois a tiram de Continuar assistindo, sem apagar onde ela parou nem os Episódios vistos. A que ela largou também não lhe é recomendada, nem num grupo com ela; a pausada pode ser. Ver outro Episódio depois disso acaba com qualquer um deles. Para ver e o Perfil listam as duas (#4190).
+_Evitar_: abandonado, dropado, `dropped` (é a Saída), Remover de Continuar assistindo, que esquece onde ela parou
+
 **Progresso** [progress, `ShowProgress`]:
 Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).
 
@@ -712,6 +716,10 @@ O Título que o Finder mostra de uma obra a que o IMDb deu dois IDs: o original,
 **Outro lançamento** [other release, `otherRelease`, `OtherReleases`]:
 O outro ID da mesma obra no IMDb, como o Dragon Ball Z americano de 1996. Tem página e Episódios próprios e não aparece em lista nenhuma. O par vem de `config/other_releases.toml` ou da regra de mesma obra (#3368). Um Episódio dele só conta na Entrada mostrada com par certo.
 _Evitar_: duplicata, cópia
+
+**Entrada de fora** [outside entry, `OutsideEntry`]:
+Um anime como o AniList, o MyAnimeList, o AniDB, o Kitsu ou o Simkl o divide: uma temporada, meia temporada, um filme ou um OVA, com os números de episódio de lá. O mapa de anime [anime map, `AnimeMapStore`] diz de qual Título ela é e qual Episódio é cada número. Ele junta todo dia o AniBridge e o Fribb, e `config/anime_ids.toml` vale mais que os dois. O que não é certo não resolve, e a resposta diz por quê (#4184).
+_Evitar_: entrada (sozinha; há a Entrada mostrada e a Entrada pessoal)
 
 **Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
 O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
