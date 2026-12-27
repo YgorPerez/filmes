@@ -107,10 +107,11 @@ test('replay flags cannot supply seats for a public listing with the same id', a
   vi.stubEnv('E2E_CINEMA_MAPS', charts)
   vi.stubEnv('E2E_CINEMA_REFRESH', charts)
   try {
-    const { cinemaSchedules, freshSeatMap } = await import('./cinema-schedules')
+    const { cinemaSchedules, freshSeatMaps } =
+      await import('./cinema-schedules')
     const [mooca] = await cinemaSchedules()
     expect.soft(mooca.showtimes[0].seatMap).toBeUndefined()
-    expect(await freshSeatMap('mooca:12')).toBeNull()
+    expect(await freshSeatMaps(['mooca:12'])).toEqual([null])
   } finally {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()

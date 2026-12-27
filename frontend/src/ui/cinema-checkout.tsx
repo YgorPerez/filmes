@@ -6,6 +6,7 @@ import { Button, AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 
 export type Inventory = {
+  pending: boolean
   criteria: string
   check: (id: string) => Promise<void>
 }
@@ -80,7 +81,11 @@ export default function CinemaCheckout({
       ) : accepted ? (
         <Handoff item={item} block={block} />
       ) : (
-        <Button variant="secondary" disabled={pending} onClick={check}>
+        <Button
+          variant="secondary"
+          disabled={inventory.pending}
+          onClick={check}
+        >
           {pending ? 'Verificando assentos' : 'Comprar'} · {item.time}
         </Button>
       )}
