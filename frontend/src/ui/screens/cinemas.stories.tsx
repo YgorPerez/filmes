@@ -292,7 +292,9 @@ export const AdjacentSeats: Story = {
     ).toBeVisible()
     await userEvent.click(page.getByText('Idioma, formato, sala e assento'))
     await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'excluded')
-    await expect(page.getByText(/K8, K6, K4.*11:35/)).toBeVisible()
+    await expect(page.getByText(/K8, K6, K4.*sem D-BOX.*11:35/)).toBeVisible()
+    await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'required')
+    await expect(page.getByText(/B2, B3, B4.*com D-BOX/)).toBeVisible()
   },
 }
 
@@ -303,6 +305,37 @@ const exampleMap = {
   rows: [[normalSeat('K8')]],
 }
 const mapped = [{ ...schedule, showtimes: [{ ...film, seatMap: exampleMap }] }]
+
+export const UnnumberedDBox: Story = {
+  args: {
+    owner: 'cinema-unnumbered-story',
+    schedules: [
+      {
+        ...schedule,
+        showtimes: [
+          {
+            ...film,
+            features: ['D-BOX'],
+            seatMap: { ...exampleMap, incomplete: true, dBoxCheck: 'number' },
+          },
+        ],
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(
+      await page.findByText('Idioma, formato, sala e assento'),
+    )
+    await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'required')
+    await expect(page.getByText('A conferir')).toBeVisible()
+    await expect(
+      page.getByText(/números dos assentos D-BOX não exibidos/),
+    ).toBeVisible()
+    await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'excluded')
+    await expect(page.getByText(/K8.*sem D-BOX/)).toBeVisible()
+  },
+}
 
 export const ChangedSeats: Story = {
   args: {

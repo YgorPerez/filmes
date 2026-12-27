@@ -32,7 +32,7 @@ function snapshot() {
   }
   const icon = (node: Element) => {
     const icons = node.querySelectorAll('svg')
-    if (!icons.length) return ''
+    if (!icons.length) return { symbol: '', fill: '' }
     if (icons.length !== 1 || !visible(icons[0]!))
       throw new Error('ambiguous symbol')
     const svg = icons[0]!
@@ -40,7 +40,8 @@ function snapshot() {
       svg.children,
       (child) => getComputedStyle(child).fill,
     )
-    return svg.outerHTML + fills.join(',')
+    const fill = fills.length === 1 ? fills[0]! : ''
+    return { symbol: svg.outerHTML + fills.join(','), fill }
   }
   const film = one('h2', /^filme$/i)
   const where = one('h2', /^cinema, dia e horário$/i)
@@ -53,9 +54,9 @@ function snapshot() {
   const grid = screen.previousElementSibling!
   const readCell = (cell: Element) => {
     if (!visible(cell)) throw new Error('hidden cell')
-    const p = cell.querySelector('p')
-    const number = p && visible(p) ? p.innerText.trim() : ''
-    return { ...box(cell), icon: icon(cell), number }
+    const labels = [...cell.querySelectorAll('p')].filter(visible)
+    const number = labels.length === 1 ? labels[0]!.innerText.trim() : ''
+    return { ...box(cell), icon: icon(cell).symbol, number }
   }
   const rows = Array.from(grid.children).flatMap((row) => {
     const cells = Array.from(row.children)
@@ -70,7 +71,26 @@ function snapshot() {
   const taken = icon(
     one('p', /^(unavailable|indisponível|ocupado)$/i).parentElement!,
   )
-  return { summary, screen: box(screen), rows, free, taken }
+  const seatType = () => {
+    const types = [...document.querySelectorAll('p')].filter(
+      (p) => visible(p) && /^D-BOX$/i.test(p.innerText.trim()),
+    )
+    if (types.length !== 1) return
+    const legend = types[0]!.parentElement!.parentElement!
+    const icons = legend.querySelectorAll('svg')
+    if (icons.length === 1 && visible(icons[0]!)) return icon(legend)
+  }
+  const type = seatType()
+  return {
+    summary,
+    screen: box(screen),
+    rows,
+    free: free.symbol,
+    taken: taken.symbol,
+    dBox: type?.symbol,
+    dBoxAvailable:
+      !!free.fill && free.fill !== taken.fill && type?.fill === free.fill,
+  }
 }
 
 const checkedAt = new Intl.DateTimeFormat('pt-BR', {
@@ -93,6 +113,8 @@ function verifyLegend(before: View, after: View) {
     !free ||
     !taken ||
     free === taken ||
+    free === before.dBox ||
+    free === after.dBox ||
     free !== after.free ||
     taken !== after.taken
   )
@@ -126,6 +148,29 @@ function verifyPosition(cell: Cell, numbered: Cell, x: number, y: number) {
     throw new Error('geometry')
 }
 
+function availableDBox(before: View, after: View) {
+  // The type symbol must also carry the availability legend's single fill.
+  const { dBox } = before
+  return dBox &&
+    dBox === after.dBox &&
+    before.dBoxAvailable &&
+    after.dBoxAvailable
+    ? dBox
+    : undefined
+}
+
+function readPlace(
+  cell: Cell,
+  numbered: Cell,
+  free: string,
+  dBoxIcon?: string,
+) {
+  const dBox = cell.icon === dBoxIcon
+  if (!dBox && cell.icon !== free) return null
+  if (numbered.icon || !/^[1-9]\d{0,2}$/.test(numbered.number)) return null
+  return { dBox, status: 'available' as const }
+}
+
 function normalize(before: View, after: View): SeatMap {
   verifyLegend(before, after)
   const count = before.rows.length
@@ -133,7 +178,9 @@ function normalize(before: View, after: View): SeatMap {
     throw new Error('legend')
   const { start, pitch, columns } = grid(before, after)
   const { free, taken, rows, screen } = before
+  const dBoxIcon = availableDBox(before, after)
   let incomplete = false
+  let dBoxCheck: SeatMap['dBoxCheck']
   const labels = new Set<string>()
   const names = new Set<string>()
   const physical = rows.map(({ name, cells }, r) => {
@@ -152,16 +199,15 @@ function normalize(before: View, after: View): SeatMap {
     return cells.map((cell, c) => {
       const numbered = other.cells[c]!
       verifyPosition(cell, numbered, start + c * pitch, y)
-      if (
-        cell.icon === free &&
-        !numbered.icon &&
-        /^[1-9]\d{0,2}$/.test(numbered.number)
-      ) {
+      const place = readPlace(cell, numbered, free, dBoxIcon)
+      if (place) {
         const label = name + numbered.number
         if (labels.has(label)) throw new Error('duplicate')
         labels.add(label)
-        return { label, status: 'available' as const, dBox: false }
+        return { label, ...place }
       }
+      if (cell.icon === before.dBox)
+        dBoxCheck = dBoxIcon ? 'number' : 'availability'
       if (uncertain(cell, numbered, taken)) incomplete = true
       return null
     })
@@ -172,6 +218,7 @@ function normalize(before: View, after: View): SeatMap {
     screenWidth: screen.width / pitch,
     rows: physical.reverse(),
     incomplete,
+    dBoxCheck: incomplete && !before.dBox ? 'type' : dBoxCheck,
   }
 }
 

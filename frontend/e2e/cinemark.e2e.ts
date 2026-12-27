@@ -37,6 +37,16 @@ test('compare filtered Guarulhos sessions and verify changed seats before checko
   ).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 0))
   await snap(page, info, 'block')
+  const dBox = page.getByLabel('D-BOX', { exact: true })
+  await language.click()
+  await dBox.selectOption('required')
+  await language.click()
+  await snap(page, info, 'dbox')
+  await expect(page.getByText(/H4, H7.*com D-BOX/)).toBeVisible()
+  await language.click()
+  await dBox.selectOption('excluded')
+  await expect(page.getByText(/G7, G6.*sem D-BOX/)).toBeVisible()
+  await language.click()
   await page.getByRole('button', { name: /Comprar.*17:20/ }).click()
   await expect(page.getByText(/G1, G2/)).toBeVisible()
   await page.getByRole('button', { name: 'Aceitar novos assentos' }).click()
@@ -46,6 +56,19 @@ test('compare filtered Guarulhos sessions and verify changed seats before checko
     'href',
     'https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000102',
   )
+  await language.click()
+  await dBox.selectOption('required')
+  await language.click()
+  await snap(page, info, 'dbox-missing')
+  await expect(
+    page.getByText(/números dos assentos D-BOX não exibidos/),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Comprar.*17:20/ }),
+  ).toHaveCount(0)
+  await language.click()
+  await dBox.selectOption('excluded')
+  await expect(page.getByText(/G1, G2.*sem D-BOX/)).toBeVisible()
   await page.clock.fastForward(61_000)
   await expect(check).toBeVisible()
   await expect(page.getByText(/G1, G2/)).toHaveCount(0)

@@ -336,6 +336,10 @@ function validSeatMap(value: unknown): value is SeatMap {
     object(value) &&
     typeof value.checkedAt === 'string' &&
     value.checkedAt.trim().length > 0 &&
+    (value.dBoxCheck === undefined ||
+      value.dBoxCheck === 'number' ||
+      value.dBoxCheck === 'availability' ||
+      value.dBoxCheck === 'type') &&
     validScreen(value) &&
     Array.isArray(value.rows) &&
     value.rows.length > 0 &&

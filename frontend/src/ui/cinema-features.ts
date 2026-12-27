@@ -169,6 +169,12 @@ function checkFeatures(
   return { missing, violations, preferred }
 }
 
+const dBoxReasons = {
+  number: 'números dos assentos D-BOX não exibidos',
+  availability: 'disponibilidade dos assentos D-BOX não confirmada',
+  type: 'símbolo de D-BOX não confirmado na legenda',
+}
+
 function check(
   item: Showtime,
   choices: Choices,
@@ -182,6 +188,9 @@ function check(
   )
   const { block } = match
   const { missing, violations, preferred } = checkFeatures(item, choices, block)
+  const reason = item.seatMap?.dBoxCheck
+  if (!block && reason && choices['D-BOX'] === 'required')
+    missing.push(dBoxReasons[reason])
   if (match.status === 'unavailable')
     violations.push('Sem bloco de assentos para o grupo')
   if (!item.seatMap || (!block && item.seatMap.incomplete))
