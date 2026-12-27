@@ -1,5 +1,6 @@
 import { Cause, Context, Effect, Exit } from 'effect'
 import { EngineError, type ErrorCode } from './EngineError.ts'
+import { awaitingAnswer } from './RankingTurns.ts'
 
 // How long each stage of opening a new Session took, or of preparing its Recomendação (#4541, spec #4540). The edge
 // passes `onOpening` to `engine.run(op, { onOpening })` and gets one record per open or preparation; without it, nothing
@@ -34,11 +35,11 @@ type OpeningStage =
 
 /** How the list came: computed here, waited for from the request that was
  * computing it, or found ready; `none` when it did not get that far. */
-type OpeningList = 'computed' | 'waited' | 'reused' | 'none'
+type ListOrigin = 'computed' | 'waited' | 'reused' | 'none'
 
 export interface OpeningTimes {
   readonly kind: 'open' | 'prepare'
-  readonly list: OpeningList
+  readonly list: ListOrigin
   /** `ok`, `interrupted`, or the code of the error it failed with. */
   readonly ended: 'ok' | 'interrupted' | ErrorCode
   readonly totalMs: number
@@ -64,7 +65,7 @@ const startClock = () => {
   let current: OpeningStage | undefined
   let pending = 0
   let sourceAsks = 0
-  let list: OpeningList = 'none'
+  let list: ListOrigin = 'none'
 
   /** Gives the time since the last change to what was going on. */
   const settle = () => {
@@ -86,16 +87,16 @@ const startClock = () => {
         spent.set(stage, { ms: 0, sourceMs: 0 })
       return before
     },
-    asked: () => {
+    asked: (questions: number) => {
       settle()
       pending += 1
-      sourceAsks += 1
+      sourceAsks += questions
     },
     answered: () => {
       settle()
       pending -= 1
     },
-    listIs: (how: OpeningList) => {
+    listCame: (how: ListOrigin) => {
       list = how
     },
     end: (
@@ -180,20 +181,34 @@ export const nextOpeningStage = (stage: OpeningStage) =>
   })
 
 /** The open's list comes this way. */
-export const openingList = (how: OpeningList) =>
+export const listCame = (how: ListOrigin) =>
   Effect.map(OpeningClock, (clock) => {
-    clock?.listIs(how)
+    clock?.listCame(how)
   })
+
+/** `wait` for a source, its time kept apart from the stage's own work, with
+ * how many `questions` it counts for. */
+const waitingForSource = <A, E, R>(
+  wait: Effect.Effect<A, E, R>,
+  questions: number,
+): Effect.Effect<A, E, R> =>
+  Effect.flatMap(OpeningClock, (clock) =>
+    clock === null
+      ? wait
+      : Effect.suspend(() => {
+          clock.asked(questions)
+          return Effect.ensuring(wait, Effect.sync(clock.answered))
+        }),
+  )
 
 /** `question` to a source, its time kept apart from the stage's own work. */
 export const askingSource = <A, E, R>(
   question: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  Effect.flatMap(OpeningClock, (clock) =>
-    clock === null
-      ? question
-      : Effect.suspend(() => {
-          clock.asked()
-          return Effect.ensuring(question, Effect.sync(clock.answered))
-        }),
-  )
+): Effect.Effect<A, E, R> => awaitingAnswer(waitingForSource(question, 1))
+
+/** The app's `token` for a source, waited for as the source is: one that
+ * expired is asked for again there. It is no question of the count, since
+ * most need none. */
+export const awaitingToken = <A, E, R>(
+  token: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> => waitingForSource(token, 0)
