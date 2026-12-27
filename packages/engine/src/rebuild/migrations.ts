@@ -119,6 +119,12 @@ CREATE TABLE siglas_de_titulos (
         loadTitleNames(db),
       ),
   },
+  {
+    // Only a rebuild from title.basics can recover omitted adult flags (#4185).
+    from: 129249131,
+    to: 224498604,
+    sql: 'CREATE INDEX adultos_por_filme ON adultos(filme_id)',
+  },
 ]
 
 export interface DatabaseSchemaStatus {

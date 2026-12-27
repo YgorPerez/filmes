@@ -19,6 +19,8 @@ import {
   copyAndMigrateDatabase,
   findMigrationPath,
   inspectDatabaseSchema,
+  importImdb,
+  previewImport,
   rebuild,
   SCHEMA_MIGRATIONS,
   SCHEMA_VERSION,
@@ -37,6 +39,10 @@ import {
   ENGINE_AUTHOR,
 } from '../src/index.ts'
 import { ROOT, useFixture, type Fixture, suiteFixture } from './fixture.ts'
+import {
+  RECORDED as recordedSources,
+  recordingsCopy,
+} from './sources/support.ts'
 import { createHash } from 'node:crypto'
 import { crc32, deflateRawSync, gzipSync, gunzipSync } from 'node:zlib'
 
@@ -746,6 +752,14 @@ describe('catalog dumps', () => {
     ).toEqual([['Action'], ['Sci-Fi']])
   })
 
+  const BEFORE_IMPORT = [
+    ['tt9418512', 'movie', 1, 'Drama', 9, null, null, null],
+    ['tt9418513', 'tvSeries', 1, 'Drama', 9, null, null, null],
+    ['tt9418514', 'video', 1, 'Drama', 9, null, null, null],
+    ['tt9418515', 'movie', 0, 'Drama', 9, null, null, null],
+    ['tt9418516', 'tvSeries', 0, 'Drama', 9, null, null, null],
+  ] as const
+
   // The types an OVA, an ONA or a special has (#4185), with what Wikidata says
   // of each: [tconst, type, isAdult, genres, votes, language, country, director].
   const FORMATS = [
@@ -770,6 +784,7 @@ describe('catalog dumps', () => {
     ['tt9418509', 'tvMovie', 0, 'Drama', 7, null, null, null],
     ['tt9418510', 'tvSeries', 0, 'Comedy', 9, null, null, null],
     ['tt9418511', 'video', 1, 'Animation', 9, null, null, null],
+    ...BEFORE_IMPORT,
   ] as const
 
   /** The recorded dumps with the `FORMATS`. */
@@ -862,6 +877,63 @@ describe('catalog dumps', () => {
       return rebuilt(pinned)
     }
 
+    test('the IMDb adult flag blocks preview and import below the vote floor even when TMDB disagrees', async () => {
+      const pinned = usePinnedDumps(formatDumps)
+      const query = await rebuilt(pinned)
+      const recordings = recordingsCopy(pinned.fixture)
+      const vars = {
+        ...pinned.vars,
+        ...recordedSources,
+        FILMES_GRAVACOES: recordings,
+      }
+      for (const [id, type] of BEFORE_IMPORT) {
+        const title = { id: Number(id.slice(2)), adult: false }
+        const result =
+          type === 'tvSeries'
+            ? {
+                movie_results: [],
+                tv_results: [
+                  { ...title, name: id, first_air_date: '1999-01-01' },
+                ],
+              }
+            : {
+                movie_results: [
+                  { ...title, title: id, release_date: '1999-01-01' },
+                ],
+              }
+        writeFileSync(
+          join(recordings, 'tmdb', `find-${id}-pt-BR.json`),
+          JSON.stringify(result),
+        )
+        writeFileSync(join(recordings, 'tmdb', `extras-${title.id}.json`), '{}')
+      }
+      const ratings = importImdb({
+        person: 'bruno',
+        original: 'ratings.csv',
+        content: new TextEncoder().encode(
+          'Const,Your Rating,Date Rated,Title,Title Type\n' +
+            BEFORE_IMPORT.map(
+              ([id, type]) => `${id},8,2025-03-08,${id},${type}\n`,
+            ).join(''),
+        ),
+        author: { name: 'Bruno', email: 'bruno@example.org' },
+      })
+      const refused = ['tt9418512', 'tt9418513', 'tt9418514']
+      const joined = () =>
+        query(
+          "SELECT id, kind FROM filmes WHERE id BETWEEN 'tt9418512' AND 'tt9418516' ORDER BY id",
+        )
+      const preview = await pinned.fixture.ok(previewImport(ratings), vars)
+      expect(preview.outsideCatalog.map((row) => row.film)).toEqual(refused)
+      expect(await joined()).toEqual([])
+      const report = await pinned.fixture.ok(ratings, vars)
+      expect(report.outsideCatalog.map((row) => row.film)).toEqual(refused)
+      expect(await joined()).toEqual([
+        ['tt9418515', 'film'],
+        ['tt9418516', 'show'],
+      ])
+    })
+
     test('only an anime comes in, and whatever an import brought', async () => {
       const pinned = usePinnedDumps(formatDumps)
       const query = await rebuiltFormats(pinned)
@@ -885,6 +957,9 @@ describe('catalog dumps', () => {
       ).toEqual([
         ['tt9418505', 'IMDb'],
         ['tt9418511', 'IMDb'],
+        ['tt9418512', 'IMDb'],
+        ['tt9418513', 'IMDb'],
+        ['tt9418514', 'IMDb'],
       ])
       expect(
         await query("SELECT id FROM episodios WHERE serie_id = 'tt9418510'"),
