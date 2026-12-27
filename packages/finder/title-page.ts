@@ -125,7 +125,22 @@ export type CastEntry = {
   readonly character?: string
 }
 
-/** The Catálogo's part, the same for anyone who looks. Empty facts are left
+export type AnimeTheme = {
+  readonly label: string
+  readonly name: string
+  readonly artist: string
+  readonly video: string | null
+  readonly song: string | null
+}
+
+export function themeLinks({ video, song }: AnimeTheme) {
+  return [
+    ...(song ? [{ label: 'Ouvir', url: song }] : []),
+    ...(video ? [{ label: 'AnimeThemes', url: video }] : []),
+  ]
+}
+
+/** The Catálogo's part, with spoilers filtered for this viewer. Empty facts are left
  * out, so the page stays light. */
 export type TitleAbout = {
   /** "Livre", "14 anos", or another country's "12 (Alemanha)". */
@@ -138,6 +153,7 @@ export type TitleAbout = {
   /** It has videos besides the trailer (#3838), which the page reads when she
    * opens their section. */
   readonly otherVideos?: true
+  readonly animeThemes?: readonly AnimeTheme[]
   /** When it opens in Brazil (#3812): "No Brasil: 1 ago 2019 nos cinemas". */
   readonly brazil?: string
   /** TMDB has its dates in other countries, which the page reads when she
@@ -348,6 +364,7 @@ export function breakdownLines(
 
 /** The words of the title page on the phone and the TV. */
 export const TITLE_PAGE = {
+  animeThemes: 'Aberturas e encerramentos',
   rating: (rating: string) => `Classificação: ${rating}`,
   why: 'Por que',
   noReasons: 'Ainda não há motivos para mostrar.',

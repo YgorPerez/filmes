@@ -1,4 +1,5 @@
 import { animeOn, NARUTO } from '../../../packages/engine/test/anime-shows.ts'
+import { addThemes } from '../../../packages/engine/test/make-anime.ts'
 import { finderClient } from '@filmes/finder/client'
 import { shortDate } from '@filmes/finder/dates'
 import * as engines from './engine'
@@ -8,6 +9,7 @@ import * as signing from './signing-key'
 import { expect, test, vi } from 'vite-plus/test'
 import {
   childBirthYearSet,
+  updateAnimeMap,
   filmPage,
   markEpisodes,
   personState,
@@ -1010,4 +1012,26 @@ test('paired phone and TV can toggle filler on their profile and only on a class
       ?.actions,
   ).toContainEqual({ kind: 'skipFiller' })
   expect((await act('pular-fillers', 'tt9050701')).status).toBe(409)
+})
+
+test('the Finder title offers external music only for songs with a service link', async () => {
+  const fixture = useFixture()
+  addThemes(fixture)
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...RECORDED },
+  })
+  await engine.run(updateAnimeMap)
+  const response = await api('titulo', deviceToken, {
+    person: 'bruno',
+    film: 'tt9050701',
+  })
+  const page = (await response.json()) as TitlePage
+  expect(page.about.animeThemes?.[0]).toMatchObject({
+    label: 'Abertura · Ep. 1-12',
+    name: 'DREAM SOLISTER',
+    artist: 'TRUE',
+    song: 'https://open.spotify.com/track/59Swm876fBPn9qGsRByJNV',
+  })
+  expect(page.about.animeThemes?.[1]?.song).toBeNull()
 })
