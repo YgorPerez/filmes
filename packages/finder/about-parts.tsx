@@ -12,6 +12,7 @@ import { shortDate } from './dates'
 import { ListRow, ReadingRow, RowGroup, SectionTitle } from './page-parts'
 import { RELEASE_NOTES } from './release-notes'
 import { PreferenceSwitch } from './settings-screens'
+import { TV_GUIDE } from './tv-guide'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 
@@ -140,6 +141,15 @@ export function News() {
         })}
       </RowGroup>
     </View>
+  )
+}
+
+/** The way to the guide that puts Finder on a TV (#4021), on the phone. */
+export function TvGuideRow({ open }: { open: () => void }) {
+  return (
+    <RowGroup>
+      <ListRow title={TV_GUIDE.title} detail={TV_GUIDE.open} onPress={open} />
+    </RowGroup>
   )
 }
 

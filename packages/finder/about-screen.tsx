@@ -13,6 +13,7 @@ import {
   Legal,
   News,
   TestVersions,
+  TvGuideRow,
   UpdateNotice,
   VersionCard,
 } from './about-parts'
@@ -28,6 +29,7 @@ import {
 import { Brand } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
 import { YouMenuPage } from './settings-screens'
+import { TV_GUIDE_PATH } from './tv-guide'
 import { type Pages } from './use-app'
 
 function useApply() {
@@ -113,6 +115,9 @@ export const AboutPage = memo(function AboutPage({
       <View className="mt-4 gap-section">
         <Version logo={phone && <Brand />} />
         <News />
+        {!device.television && (
+          <TvGuideRow open={() => openWeb(TV_GUIDE_PATH)} />
+        )}
         <Legal
           origin={device.origin}
           open={device.television ? undefined : openWeb}

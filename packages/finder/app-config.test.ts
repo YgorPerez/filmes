@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
+import { castPath } from './cast-address.ts'
 import { readHandoff } from './handoff.ts'
 import { HOUSEHOLD_LINK_PATH, LINK_HOST, SIGN_IN_RETURN } from './app-links.ts'
 import { readInvitation } from './invitation.ts'
@@ -351,6 +352,12 @@ await test('the QRs the app opens are verified links, and the ones the site conf
     '/participar/votar?sessao=noite&chave=' + 'a'.repeat(43),
   ])
     assert.ok(!verified(site + path), path)
+})
+
+await test("the page that casts is not the app's, or Android could hand Chrome's page back to it (#4030)", () => {
+  const link = `https://finder.temestudo.cloud${castPath({ film: 'tt9000101', position: 0 })}`
+  assert.ok(!verified(link))
+  assert.equal(linkPlace(link), null)
 })
 
 await test('the Link da Casa opens the app by its verified link and by the button of its page (#3206)', () => {

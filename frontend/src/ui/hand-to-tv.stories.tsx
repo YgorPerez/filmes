@@ -48,6 +48,23 @@ export const WhichTv: Story = {
   },
 }
 
+/** On a title's page (#4023), where nothing plays under it. */
+export const Refused: Story = {
+  args: {
+    shown: {
+      step: 'refused',
+      words: 'Na TV, escolha quem vai assistir e tente de novo.',
+    },
+  },
+  play: async ({ args }) => {
+    const refused = await dialog(
+      'Na TV, escolha quem vai assistir e tente de novo.',
+    )
+    await userEvent.click(refused.getByRole('button', { name: 'Fechar' }))
+    await expect(args.cancel).toHaveBeenCalledOnce()
+  },
+}
+
 export const Replaces: Story = {
   args: {
     shown: {

@@ -144,9 +144,14 @@ test.skipIf(!onSqlite)(
     const version = Number(
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
+    // The Pedidos da Chave do Finder (#4022) and the proven kinds of TV (#4028)
+    // came after it.
+    db.exec('DROP TABLE platform_key_requests; DROP TABLE proven_tv_kinds')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN extras')
-    db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(version)
-    db.exec(`PRAGMA user_version = ${version - 1}`)
+    db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
+      version - 2,
+    )
+    db.exec(`PRAGMA user_version = ${version - 3}`)
     const tables = () =>
       db
         .prepare(
@@ -164,7 +169,7 @@ test.skipIf(!onSqlite)(
     const after = await fixture.ok(listed, OFFLINE)
 
     expect(after).toEqual(before.map((film) => ({ ...film, extras: null })))
-    expect(tables()).toEqual(rows)
+    expect(tables()).toEqual(expect.arrayContaining(rows))
     expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(
       version,
     )

@@ -131,6 +131,22 @@ open class ViewingActivity : Activity() {
         val device = token ?: return
         runCatching { worker.execute { runCatching { requests.save("desfecho", device, outcome) } } }
     }
+    /** Whether this title was watched whole, which proves the kind of TV it is on (#4028). */
+    private var whole = WholePlay()
+    /** Only the kind goes: nothing of the title, who watches or the Casa. */
+    private fun tellKind() {
+        val kind = tvKind() ?: return
+        val device = token ?: return
+        val journey = trace
+        runCatching {
+            worker.execute {
+                // The next title watched whole tells it again.
+                runCatching { requests.save("desfecho", device, JSONObject().put("finished", kind)) }
+                    .onSuccess { if (!it) journey.note("tv_kind", "refused") }
+                    .onFailure { journey.note("tv_kind", it.kind()) }
+            }
+        }
+    }
     /** Relatórios de falha (#2930): what went wrong in this viewing. */
     private val failures by lazy { PlayFailures(this, torrentWorker) { requests.failures } }
     /** Media3's own code of the last failure of a file, for a play that ends without a film. */
@@ -1838,10 +1854,12 @@ open class ViewingActivity : Activity() {
             phone.float()
         }) else null
         val settings = if (online) playbackSettings() else null
+        val tvs = toTv?.takeIf { sentTitle() != null }
         return optionRows(speedPanel(), float, settings,
             host?.let { tv -> { connectPhone(tv) } }, host?.let { tv -> remoteRow(remotes, tv::forget) },
             picture = titleView?.let { picture().section(it, overlay.panel.isOpen) }, download = playerDownload?.row(), report = ::reportProblem,
-            tv = toTv?.takeIf { it.open && sentTitle() != null }?.let { it::start })
+            tv = tvs?.takeIf { it.open }?.let { it::start }, guide = tvs?.takeIf { it.none }?.let { it::guide },
+            cast = tvs?.takeIf { it.casts }?.let { it::cast })
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */
@@ -2571,6 +2589,7 @@ open class ViewingActivity : Activity() {
         val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived)
         val spared = !stuck && stallWatch.spares(now, arrived, others)
+        if (stuck) whole.failed()
         if (controls.prepared != null && cameFrom == null) {
             val before = stops.ms
             stops.look(now, player.currentPosition, waiting)
@@ -2580,7 +2599,10 @@ open class ViewingActivity : Activity() {
             if (!spared && moveBack(source, now, stuck)) return
         }
         val stutters = !stuck && !spared && race?.ready == true && stopMoves < Stops.MOVES && stops.lately() >= Stops.TOO_MUCH_MS
-        if (stutters) stopMoves++
+        if (stutters) {
+            stopMoves++
+            whole.failed()
+        }
         val stopped = stuck || stutters
         if (!stopped) {
             if (waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS) race?.takeIf { it.playing }?.let {
@@ -2888,6 +2910,7 @@ open class ViewingActivity : Activity() {
         stopReading()
         stopImproving()
         watched = WatchedVideo()
+        whole = WholePlay()
         toldMissed = false
         pictureStays = false
         refused.clear()
@@ -4331,6 +4354,7 @@ open class ViewingActivity : Activity() {
                     }
                     if (current.duration > 0) playedShare = current.currentPosition.toDouble() / current.duration
                     watched.at(current.currentPosition.toLong())
+                    if (whole.proves(current.currentPosition.toLong(), current.duration.toLong(), watched.ms)) tellKind()
                     improve(request)
                     if (controls.prepared !== current) return
                     tellMissed(shown)
@@ -4738,7 +4762,10 @@ open class ViewingActivity : Activity() {
                 { alignSpeech(device, it) }, { refreshPanels() })
         val journey = trace
         val watching = PlayWatch(media, playback, { language.preferred }, { source.promises(it) },
-            { step, reason, said -> journey.note(step, reason, *said) }) { code, chosen -> tellFailure(code, chosen = chosen) }
+            { step, reason, said -> journey.note(step, reason, *said) }) { code, chosen ->
+            if (code == "media_silent") whole.failed()
+            tellFailure(code, chosen = chosen)
+        }
         watch = watching
         stutterWatch?.end()
         stutterWatch = StutterWatch { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
@@ -4747,6 +4774,7 @@ open class ViewingActivity : Activity() {
         val from = playback.positionMs
         fun broken(error: PlaybackException) {
             broke = error
+            whole.failed()
             remember()
             // The next file goes on from where this one opened: nothing of it was seen.
             if (dark && media.currentPosition - from in 0..UNSEEN_MS) playback.restore(from.toInt())
@@ -4766,6 +4794,7 @@ open class ViewingActivity : Activity() {
                 if (ended || titleView !== view) return
                 picture.shown = true
                 outcomes.rendered()
+                whole.shown(media.currentPosition)
                 stages.rendered()
                 replay?.open()
                 rendered()
