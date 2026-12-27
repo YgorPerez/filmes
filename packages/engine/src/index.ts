@@ -88,6 +88,8 @@ export {
   titleWord,
   type KindSides,
   type TitleKindFields,
+  type ReleaseKind,
+  releaseTitleKind,
 } from './catalog/title-word.ts'
 export type { TitleKindMark } from './catalog/title-kind.ts'
 export { oneNamed } from './catalog/tmdb-choices.ts'
@@ -150,7 +152,6 @@ export {
   RELEASE_GENRES,
   type ReleasesRequest,
   type Release,
-  type ReleaseKind,
   type Releases,
   releases,
   type ContentNotesRequest,
@@ -1469,7 +1470,7 @@ export {
 } from './stats/lists.ts'
 export * from './stats/compare.ts'
 export { refreshAddedEpisodes } from './catalog/added-episodes.ts'
-export { currentEpisode } from './episodes/move.ts'
+export { currentEpisode, formerEpisodes } from './episodes/move.ts'
 export { nameEpisodes, nameWatchedShows } from './catalog/episode-names.ts'
 export {
   correctEpisode,

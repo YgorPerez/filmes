@@ -66,11 +66,17 @@ import { resolvePerson } from '../people/people.ts'
 import { catalogFilms, type Candidate } from '../recommendation/candidates.ts'
 import { timedPart, type EngineServices } from '../runtime/Engine.ts'
 import { FILTER_KINDS, passesServices, withAliases } from './list-filters.ts'
-import { keepsKind, type KindSides } from './title-word.ts'
+import {
+  keepsKind,
+  type KindSides,
+  type ReleaseKind,
+  releaseTitleKind,
+} from './title-word.ts'
 import { searchKey } from './title.ts'
 import { allowedTitles } from '../households/child-limit.ts'
 import { CLASSIND_BADGES, type ClassIndRating } from './credits.ts'
 import { joinCatalog, type TitleToAdd } from './additions.ts'
+import { followedSeasons, type NewSeason, newSeasons } from './new-seasons.ts'
 import {
   isListedAnime,
   type ShowPremiere,
@@ -1077,6 +1083,9 @@ export const contentNotes = (
 //
 // The show premieres are Lançamentos too (#4084), each release with its `kind`. The window is read once a day
 // (`foundReleases`), whatever is asked of it: the kinds, the filters, the order and the viewer cut that one list.
+// The new seasons of the shows that matter to everyone are in it (#4085). Those of the shows she follows are read
+// apart, for her alone (`followedSeasons`), and join her answer in `computeReleases`: never the window, which a
+// visitor and every other Pessoa read.
 //
 // The filters (#1543) combine with AND: Gênero (TMDB's genres of each release, any of them), Onde assistir (in
 // cinemas now, or offered in Brazil by one of the services by subscription, free or with ads), Na minha lista, Já
@@ -1161,18 +1170,18 @@ export interface ReleasesRequest {
   readonly maxAgeRating?: ClassIndRating
 }
 
-/** What a Lançamento is: a film, or a show whose first season opens
- * (`ShowPremiere`). */
-export type ReleaseKind = 'film' | 'show'
-
 /** One Lançamento. */
 export interface Release {
   /** TMDB numbers films and shows apart: it names a release only with its
-   * `kind`. */
+   * `kind`. A season's is its show's. */
   readonly tmdbId: number
-  /** The tconst, when the Catálogo has the title. */
+  /** The tconst, when the Catálogo has the title; a season's is its show's,
+   * which it always has. */
   readonly filmId: string | null
   readonly kind: ReleaseKind
+  /** Which season opens, 2 and up; only on a season, whose title is its
+   * show's. */
+  readonly season?: number
   /** Only on an anime, which is a film or a show too. */
   readonly anime?: true
   /** Where it opens: the cinemas for a film; for a show, the first service
@@ -1219,7 +1228,7 @@ const checkDate = (name: string, value: string | undefined) =>
     : engineError('invalid_usage', `${name} é uma data AAAA-MM-DD: ${value}`)
 
 /** `Today`'s window, for films and shows alike. */
-const releaseWindow = (today: string) => ({
+export const releaseWindow = (today: string) => ({
   from: addDays(today, -RELEASES_BEFORE),
   to: addDays(today, RELEASES_AFTER),
 })
@@ -1237,6 +1246,7 @@ const windowOf = (request: ReleasesRequest, today: string) => {
 /** A release as the lists give it, before what the viewer's data says. */
 interface Listed {
   readonly kind: ReleaseKind
+  readonly season?: number
   readonly anime: boolean
   readonly tmdbId: number
   readonly title: string
@@ -1297,6 +1307,12 @@ const listedShow = (show: ShowPremiere): Listed => ({
   date: show.date,
   poster: show.poster,
   genres: show.genres,
+})
+
+const listedSeason = (season: NewSeason): Listed => ({
+  ...listedShow(season),
+  kind: 'season',
+  season: season.season,
 })
 
 /** By popularity, the most popular first; then by date and TMDB id. */
@@ -1412,6 +1428,7 @@ const readWindow = Effect.gen(function* () {
   const tconsts = yield* releaseTconsts(films)
   yield* joinCatalog(toAdd(films, tconsts))
   const shows = yield* showPremieres(window)
+  const seasons = yield* newSeasons(window)
   const listed = [
     ...films.map((film) => ({
       ...film,
@@ -1423,14 +1440,22 @@ const readWindow = Effect.gen(function* () {
       tconst: show.tconst ?? undefined,
       offers: show.offers,
     })),
+    ...seasons.map((season) => ({
+      ...listedSeason(season),
+      tconst: season.tconst ?? undefined,
+      offers: season.offers,
+    })),
   ]
   const titleOf = yield* releasesInCatalog(
     listed.flatMap(({ tconst }) => tconst ?? []),
   )
-  // TMDB may have one work as a film and as a show: the film stays.
+  // TMDB may have one work as a film and as a show: the film stays. A show
+  // that premieres is there once, without a later season (#4085).
   const taken = new Set<string>()
   const found = listed.flatMap(({ tconst, ...release }): FoundRelease[] => {
     const inCatalog = titleOf(tconst)
+    // A season opens its show's page: with none, there is nothing to open.
+    if (release.kind === 'season' && inCatalog?.kind !== 'show') return []
     if (inCatalog !== undefined) {
       if (taken.has(inCatalog.id)) return []
       taken.add(inCatalog.id)
@@ -1460,6 +1485,55 @@ const foundReleases = Effect.gen(function* () {
     yield* (yield* Run).disableSource('tmdb-releases', window.failure)
   return window
 })
+
+/** Whether a season could pass the kinds and the places asked for. */
+const takesSeasons = ({ kinds = {}, where = [] }: ReleasesRequest) => {
+  const { include = [], exclude = [] } = kinds
+  return (
+    !exclude.includes('show') &&
+    (include.length === 0 || include.some((kind) => kind !== 'film')) &&
+    (where.length === 0 || where.some((place) => place !== 'cinema'))
+  )
+}
+
+/** The new seasons of the shows `viewer` follows (#4085), kept for her alone
+ * and never beside the window, which everyone reads. */
+const foundForHer = (viewer: string) =>
+  cachedRead(
+    'followed-seasons',
+    viewer,
+    { perViewer: true, scope: { catalog: true, people: [viewer] } },
+    Effect.gen(function* () {
+      const seasons = yield* followedSeasons(
+        viewer,
+        releaseWindow((yield* Run).today),
+      )
+      if (seasons.length === 0) return []
+      const titleOf = yield* releasesInCatalog(
+        seasons.flatMap(({ tconst }) => tconst ?? []),
+      )
+      return seasons.flatMap((season): FoundRelease[] => {
+        const inCatalog = titleOf(season.tconst ?? undefined)
+        return inCatalog === undefined
+          ? []
+          : [{ ...listedSeason(season), inCatalog, offers: season.offers }]
+      })
+    }),
+  )
+
+/** The window, with her own seasons for a viewer: a show it already has is
+ * there once. */
+const releasesFor = (request: ReleasesRequest, viewer: string | undefined) =>
+  Effect.gen(function* () {
+    const { found, warnings } = yield* foundReleases
+    if (viewer === undefined || !takesSeasons(request))
+      return { found, warnings }
+    const there = new Set(found.map(({ inCatalog }) => inCatalog?.id))
+    const hers = (yield* foundForHer(viewer)).filter(
+      ({ inCatalog }) => !there.has(inCatalog?.id),
+    )
+    return { found: [...found, ...hers], warnings }
+  })
 
 /** By the safe score of the Nota prevista (#1702), the highest first;
  * a film with none last. */
@@ -1610,7 +1684,8 @@ const releaseOf = (
     ...listed,
     ...((anime || inCatalog?.anime) && { anime: true }),
     // The page and the sheet it opens go by the Catálogo's.
-    kind: inCatalog?.kind ?? listed.kind,
+    kind:
+      listed.kind === 'season' ? 'season' : (inCatalog?.kind ?? listed.kind),
     filmId: inCatalog?.id ?? null,
     predicted: prediction?.value ?? null,
     confidence: prediction?.confidence ?? null,
@@ -1655,7 +1730,7 @@ const computeReleases = (
 ): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
     const run = yield* Run
-    const { found, warnings } = yield* foundReleases
+    const { found, warnings } = yield* releasesFor(request, viewer)
     const listed = found
       .filter(within(windowOf(request, run.today)))
       .sort(
@@ -1673,7 +1748,12 @@ const computeReleases = (
         item: releaseOf(release, predicted),
         offers: release.offers,
       }))
-      .filter(({ item }) => keepsKind(item, request.kinds ?? {}))
+      .filter(({ item }) =>
+        keepsKind(
+          { ...item, kind: releaseTitleKind(item.kind) },
+          request.kinds ?? {},
+        ),
+      )
     const genres = [
       ...new Set(ofKinds.flatMap(({ item }) => item.genres)),
     ].sort((a, b) => a.localeCompare(b, 'pt'))

@@ -1,4 +1,10 @@
-import { appendFileSync, cpSync, mkdirSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { Effect } from 'effect'
@@ -7,6 +13,7 @@ import {
   currentEpisode,
   DataStore,
   episodeHistory,
+  filmPage,
   makeEngine,
   markEpisodes,
   markHouseholdEpisodes,
@@ -459,4 +466,91 @@ describe('TMDB out', () => {
     const luzes = (await fixture.ok(kept)).find((e) => e.tconst === LUZES)
     expect(luzes?.episodes?.map((e) => e.tmdbId)).toEqual([6500101, 6500102])
   })
+})
+
+test('its new season is a Lançamento, and opens with the Episódios of TMDB (#4085)', async () => {
+  const fixture = useFixture()
+  await fixture.ok(releases({}), RECORDED)
+  const recordings = recordingsCopy(fixture)
+  const edit = (
+    key: string,
+    change: (answer: Record<string, unknown>) => Record<string, unknown>,
+  ) => {
+    const path = join(recordings, `tmdb/${key}.json`)
+    writeFileSync(
+      path,
+      JSON.stringify(
+        change(
+          JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>,
+        ),
+      ),
+    )
+  }
+  const opens = '2027-06-10'
+  const show = {
+    id: 65001,
+    name: 'Luzes do Porto',
+    original_name: 'Harbour Lights',
+    first_air_date: '2026-11-15',
+    popularity: 9,
+    genre_ids: [18],
+  }
+  edit('temporadas-novas-populares', (page) => ({ ...page, results: [show] }))
+  edit('temporadas-novas-servicos-BR', (page) => ({ ...page, results: [] }))
+  writeFileSync(
+    join(recordings, 'tmdb/temporadas-tv-65001.json'),
+    JSON.stringify({
+      ...show,
+      seasons: [{ season_number: 2, air_date: opens, episode_count: 1 }],
+      external_ids: { imdb_id: LUZES },
+    }),
+  )
+  const later = {
+    ...RECORDED,
+    FILMES_GRAVACOES: recordings,
+    FILMES_CACHE: `${fixture.root}/later-cache.sqlite`,
+    // The day of the week TMDB is asked about it.
+    FILMES_HOJE: '2027-06-02',
+  }
+  const seasonsOf = async () =>
+    (
+      await fixture.ok(filmPage({ id: LUZES, viewer: 'bruno' }), later)
+    ).seasons.map(({ number, episodes }) => [
+      number,
+      episodes.map((e) => e.episode),
+    ])
+  const seasonListed = async () =>
+    (await fixture.ok(releases({}), later)).items.find(
+      (item) => item.filmId === LUZES,
+    )
+  // TMDB has the season and none of its Episódios: the page has none to say.
+  expect(await seasonListed()).toMatchObject({ kind: 'season', season: 2 })
+  expect(await seasonsOf()).toEqual([[1, [FIRST, SECOND]]])
+
+  edit('episodios-tv-65001-1', (answer) => ({
+    ...answer,
+    seasons: [
+      { season_number: 1, episode_count: 2 },
+      { season_number: 2, episode_count: 1 },
+    ],
+    'season/2': {
+      episodes: [
+        {
+          id: 6500201,
+          season_number: 2,
+          episode_number: 1,
+          name: 'A Volta',
+          air_date: opens,
+          runtime: 50,
+        },
+      ],
+    },
+  }))
+  await fixture.ok(refreshAddedEpisodes(), later)
+
+  expect(await seasonListed()).toMatchObject({ kind: 'season', season: 2 })
+  expect(await seasonsOf()).toEqual([
+    [1, [FIRST, SECOND]],
+    [2, ['tt0006500201']],
+  ])
 })

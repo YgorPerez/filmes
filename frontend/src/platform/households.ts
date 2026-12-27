@@ -190,6 +190,7 @@ import {
   setHouseholdDefaults,
   addHouseholdMember,
   createHousehold,
+  formerEpisodes,
   currentEpisode,
   deleteHousehold,
   householdHistory,
@@ -7386,7 +7387,16 @@ async function sendDownload(
     options,
   )
   if (titles.exitCode !== 0 || !titles.output.length) return invalid()
-  return downloadExchange(scope, body, titles.output)
+  const former = await engine.run(formerEpisodes(film))
+  if (former.exitCode !== 0) return invalid()
+  return downloadExchange(
+    scope,
+    body,
+    titles.output.map((title) => ({
+      ...title,
+      former: title.item && former.output.get(title.item.episode),
+    })),
+  )
 }
 
 /** With the addons there is no list of titles to look in: the one asked

@@ -3,7 +3,8 @@
 // Deserto Branco coming, Ventania outside the Catálogo, and Guardiões: Hora
 // Final, the most popular, in cinemas by its Brazilian date (#1971); and the
 // shows (#4084): Luzes do Porto, out on Netflix, A Casa do Penhasco, coming on
-// no service, and Feira Livre, outside the Catálogo.
+// no service, and Feira Livre, outside the Catálogo; and the fourth season of
+// Vila Serena, coming (#4085), and of Estação Norte the second, for Vera alone.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import {
@@ -209,7 +210,7 @@ test(
     await shows.click()
     await expect(page).toHaveURL(/destaque=lancamentos&tipo=serie$/)
     await expect(opened.getByRole('listitem')).toHaveCount(1)
-    await expect(coming.getByRole('listitem')).toHaveCount(2)
+    await expect(coming.getByRole('listitem')).toHaveCount(3)
     await snap(page, info, 'lancamentos-series')
     // Another tap takes the shows out: films alone are in the cinemas.
     await shows.click()
@@ -229,6 +230,51 @@ test(
     await expect(sheet.getByText('Luzes do Porto').first()).toBeVisible()
     await sheet.getByRole('link', { name: 'Abrir página' }).click()
     await expect(page).toHaveURL(/\/serie\/tt9408201$/)
+  },
+)
+
+// A new season (#4085) is its show's cover, with the season's number.
+test(
+  'a new season opens its show at that season, in the sheet and on the page',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/lancamentos?tipo=serie')
+    await expect(
+      page.getByRole('link', { name: /^Estação Norte/ }),
+    ).toHaveCount(0)
+    const cover = page
+      .getByRole('region', { name: 'Chegando' })
+      .getByRole('link', { name: /^Vila Serena/ })
+    await expect(cover).toHaveAccessibleName(/3 dez, Temporada 4$/)
+    await expect(cover).toHaveAttribute('href', '/serie/tt9050701?temporada=4')
+    await reactHydrated(cover)
+    await cover.scrollIntoViewIfNeeded()
+    await snap(page, info, 'lancamentos-temporada')
+    await cover.click()
+    const sheet = page.getByRole('dialog', { name: 'Série' })
+    const season = (n: number) => ({
+      name: `Escolher temporada. Temporada ${n}`,
+    })
+    await expect(sheet.getByRole('button', season(4))).toBeVisible()
+    // The Catálogo has no Episódio of it yet.
+    await expect(
+      sheet.getByText('Ainda não temos os episódios da Temporada 4.'),
+    ).toBeVisible()
+    await sheet.getByRole('button', season(4)).scrollIntoViewIfNeeded()
+    await snap(page, info, 'temporada-folha')
+    await sheet.getByRole('link', { name: 'Abrir página' }).click()
+    await expect(page).toHaveURL(/\/serie\/tt9050701\?temporada=4$/)
+    await expect(page.getByRole('button', season(4))).toBeVisible()
+
+    // One it has shows its Episódios, also to a visitor.
+    await page.context().clearCookies()
+    await page.goto('/serie/tt9050701?temporada=2')
+    await expect(page.getByRole('button', season(2))).toBeVisible()
+    await expect(
+      page.getByRole('list', { name: 'Temporada 2' }).getByRole('listitem'),
+    ).toHaveCount(2)
+    await snap(page, info, 'temporada-pagina')
   },
 )
 

@@ -428,11 +428,12 @@ export const releasesTool = defineTool({
     openWorldHint: true,
   },
   description:
-    `Os Lançamentos no Brasil: os filmes que estão nos cinemas ou estreiam logo e as séries cuja primeira temporada acabou de estrear ou estreia logo, do TMDB, de ${RELEASES_BEFORE} dias antes ` +
+    `Os Lançamentos no Brasil: os filmes que estão nos cinemas ou estreiam logo e as séries cuja primeira temporada, ou uma temporada nova, acabou de estrear ou estreia logo, do TMDB, de ${RELEASES_BEFORE} dias antes ` +
     `de hoje a ${RELEASES_AFTER} dias depois. Sem \`kinds\`, vêm filmes e séries juntos; para só filmes, use \`kinds: {include: ["film"]}\`. ` +
+    'As temporadas novas são as das séries mais procuradas e as das que a Pessoa de `viewer` acompanha, já terminou ou tem na watchlist; estas só ela recebe. ' +
     'Quando o TMDB informa o ID do IMDb, o título entra no Catálogo e o ' +
     '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId (o número do TMDB, que só vale junto com o `kind`), filmId, ' +
-    'kind (film ou show), anime (true só no anime), where (cinema para um filme; para uma série, o serviço {id, name, logo} que a tem no Brasil, ou null quando o TMDB não diz), ' +
+    'kind (film, show ou season, uma temporada nova, que entra com as séries em `kinds`), season (o número da temporada, só com kind season; o título, o tmdbId e o filmId são os da série), anime (true só no anime), where (cinema para um filme; para uma série, o serviço {id, name, logo} que a tem no Brasil, ou null quando o TMDB não diz), ' +
     'title, originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 filmes mais populares, ' +
     'senão a da lista; a de uma série é a do TMDB, que não a tem por país), poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
     'títulos do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +

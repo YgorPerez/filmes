@@ -1,5 +1,6 @@
 import {
   releases,
+  releaseTitleKind,
   requestToday,
   RELEASE_GENRES,
   type ClassIndRating,
@@ -61,7 +62,14 @@ async function releaseCovers(
     item.filmId
       ? {
           ...item,
-          film: markedCover({ ...item, id: item.filmId }, marks?.[item.filmId]),
+          film: markedCover(
+            {
+              ...item,
+              id: item.filmId,
+              kind: releaseTitleKind(item.kind),
+            },
+            marks?.[item.filmId],
+          ),
         }
       : item,
   )

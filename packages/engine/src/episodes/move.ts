@@ -217,3 +217,20 @@ export const currentEpisode = (id: string) =>
       Effect.map(currentEpisodes(db, [id]), (current) => current(id)),
     ),
   )
+
+/** The ids each Episódio of `show` went by before, for what a request outside
+ * the engine kept under one of them. */
+export const formerEpisodes = (show: string) =>
+  Effect.map(
+    Effect.flatMap(DataStore, (store) => store.keptAdditions),
+    (listed): ReadonlyMap<string, ReadonlyArray<string>> => {
+      const entry = listed.find((e) => e.tconst === show)
+      const moves = [...movesOf(entry?.episodes ?? [])]
+      return new Map(
+        [...Map.groupBy(moves, ([, now]) => now)].map(([now, pairs]) => [
+          now,
+          pairs.map(([old]) => old),
+        ]),
+      )
+    },
+  )

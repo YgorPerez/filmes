@@ -174,6 +174,9 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //                                  `aggregate_credits` the crew of them all; its `seasons` say
 //                                  how TMDB splits the show (#3397); the Ficha asks again an
 //                                  entry cached before #3813, with no `aggregate_credits`
+//     temporadas-tv-<id>           GET /tv/<id>?language=pt-BR&append_to_response=external_ids, a
+//                                  week, for the new seasons of the Lançamentos (#4085)
+//     temporadas-novas-*           GET /discover/tv by `air_date`, the shows that may have one
 //
 // A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's P4835 does not place it, the import asks
 // the same SEARCH profile:
@@ -283,6 +286,14 @@ const ADDED_EPISODES: SourceProfile = {
 }
 /** The seasons one question takes beside the show: TMDB's limit is 20. */
 const SEASONS_ASKED = 5
+
+/** The seasons of a show (#4085), asked for once a week whoever follows it. */
+const SHOW_SEASONS: SourceProfile = {
+  ...PREMIERES,
+  id: 'tmdb-seasons',
+  validityDays: 7,
+  withoutIt: 'nenhuma temporada nova entra nos Lançamentos',
+}
 
 /** The offers of a service in Brazil that put a show on its list. */
 const ANY_OFFER = 'flatrate|free|ads|rent|buy'
@@ -1117,6 +1128,15 @@ const showExtrasRequest = (id: string) =>
     },
   ] as const
 
+const showSeasonsKey = (tmdbId: number) => `temporadas-tv-${tmdbId}`
+const offersKey = (tmdbId: number) => `provedores-tv-${tmdbId}-BR`
+
+/** The TMDB id of the show a /find answered; undefined for a film or none. */
+const showIdOf = (answer: CachedAnswer | undefined) => {
+  const found = foundOf(answer)
+  return found?.path === '/tv' ? Number(idOf(found)) || undefined : undefined
+}
+
 /** How long a page waits for a show's extras (#3178). */
 const SHOW_EXTRAS_WAIT = '1 second'
 
@@ -1321,6 +1341,31 @@ export class Tmdb extends Context.Service<
       window: { readonly from: string; readonly to: string },
       which: 'on-service' | { readonly popular: number },
     ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    /** The Séries de TV with an episode airing from `from` to `to` (#4085),
+     * as `showPremieres` gives the ones that open. */
+    readonly airingShows: (
+      window: { readonly from: string; readonly to: string },
+      which: 'on-service' | { readonly popular: number },
+    ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    /** TMDB's sheet of a show with its `seasons` and its IMDb id (#4085), in
+     * pt-BR, kept a week; `undefined` with no answer. */
+    readonly showSeasons: (
+      tmdbId: number,
+    ) => Effect.Effect<unknown, SourceError, Run>
+    /** `showSeasons` of a show by its tconst; `null` when TMDB has no such
+     * show, `undefined` with no answer. */
+    readonly showSeasonsOf: (
+      tconst: string,
+    ) => Effect.Effect<unknown, SourceError, Run>
+    /** What `showSeasonsOf` would say of each show without asking TMDB; one
+     * it would ask about is not in the map. */
+    readonly cachedShowSeasons: (
+      tconsts: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, unknown>, SourceError, Run>
+    /** The TMDB ids whose `premiereWatchProviders` the cache holds. */
+    readonly cachedOffers: (
+      tmdbIds: ReadonlyArray<number>,
+    ) => Effect.Effect<ReadonlySet<number>, SourceError, Run>
     /** `tvImdbId` for the show premieres, which warn as their own. */
     readonly premiereImdbId: (
       tmdbId: number,
@@ -1673,6 +1718,51 @@ export class Tmdb extends Context.Service<
         )
       }
 
+      /** Shows of `/discover/tv` with `date` in a window, the most popular
+       * first: those on a service in Brazil, or the first of all. */
+      const discoverShows =
+        (key: string, date: 'first_air_date' | 'air_date') =>
+        (
+          { from, to }: { readonly from: string; readonly to: string },
+          which: 'on-service' | { readonly popular: number },
+        ) =>
+          Effect.map(
+            ask(
+              PREMIERES,
+              which === 'on-service'
+                ? `${key}-servicos-BR`
+                : `${key}-populares`,
+              '/discover/tv',
+              {
+                [`${date}.gte`]: from,
+                [`${date}.lte`]: to,
+                sort_by: 'popularity.desc',
+                include_adult: 'false',
+                language: 'pt-BR',
+                ...(which === 'on-service' && {
+                  watch_region: 'BR',
+                  with_watch_monetization_types: ANY_OFFER,
+                }),
+              },
+              which === 'on-service'
+                ? RELEASE_PAGES
+                : Math.ceil(which.popular / PAGE_SIZE),
+            ),
+            (answer) =>
+              which === 'on-service'
+                ? results(answer)
+                : results(answer)?.slice(0, which.popular),
+          )
+
+      const showSeasons = (tmdbId: number) =>
+        Effect.map(
+          ask(SHOW_SEASONS, showSeasonsKey(tmdbId), `/tv/${tmdbId}`, {
+            language: 'pt-BR',
+            append_to_response: 'external_ids',
+          }),
+          (answer) => answer?.body,
+        )
+
       return Tmdb.of({
         movies: search('filme', '/search/movie', 'primary_release_year'),
         series: search('serie', '/search/tv', 'first_air_date_year'),
@@ -1708,34 +1798,56 @@ export class Tmdb extends Context.Service<
             ),
             results,
           ),
-        showPremieres: ({ from, to }, which) =>
-          Effect.map(
-            ask(
-              PREMIERES,
-              which === 'on-service'
-                ? 'estreias-tv-servicos-BR'
-                : 'estreias-tv-populares',
-              '/discover/tv',
-              {
-                'first_air_date.gte': from,
-                'first_air_date.lte': to,
-                sort_by: 'popularity.desc',
-                include_adult: 'false',
-                language: 'pt-BR',
-                ...(which === 'on-service' && {
-                  watch_region: 'BR',
-                  with_watch_monetization_types: ANY_OFFER,
-                }),
-              },
-              which === 'on-service'
-                ? RELEASE_PAGES
-                : Math.ceil(which.popular / PAGE_SIZE),
-            ),
-            (answer) =>
-              which === 'on-service'
-                ? results(answer)
-                : results(answer)?.slice(0, which.popular),
-          ),
+        showPremieres: discoverShows('estreias-tv', 'first_air_date'),
+        airingShows: discoverShows('temporadas-novas', 'air_date'),
+        showSeasons,
+        showSeasonsOf: (tconst) =>
+          Effect.gen(function* () {
+            const answer = yield* find(tconst)
+            const show = showIdOf(answer)
+            if (show !== undefined) return yield* showSeasons(show)
+            return answer === undefined ? undefined : null
+          }),
+        cachedShowSeasons: (tconsts) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            const keyOf = (tconst: string) => `find-${tconst}-pt-BR`
+            const finds = yield* cache.readMany(
+              POSTERS.folder,
+              tconsts.map(keyOf),
+              today,
+            )
+            const known = tconsts.flatMap((tconst) => {
+              const answer = finds.get(keyOf(tconst))
+              return answer === undefined
+                ? []
+                : [[tconst, showIdOf(answer)] as const]
+            })
+            const sheets = yield* cache.readMany(
+              SHOW_SEASONS.folder,
+              known.flatMap(([, id]) =>
+                id === undefined ? [] : [showSeasonsKey(id)],
+              ),
+              today,
+            )
+            return new Map(
+              known.flatMap(([tconst, id]): Array<[string, unknown]> => {
+                if (id === undefined) return [[tconst, null]]
+                const sheet = sheets.get(showSeasonsKey(id))
+                return sheet === undefined ? [] : [[tconst, sheet.body]]
+              }),
+            )
+          }),
+        cachedOffers: (tmdbIds) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            const kept = yield* cache.readMany(
+              PREMIERE_PROVIDERS.folder,
+              tmdbIds.map(offersKey),
+              today,
+            )
+            return new Set(tmdbIds.filter((id) => kept.has(offersKey(id))))
+          }),
         premiereImdbId: (tmdbId) =>
           Effect.map(
             ask(
@@ -1795,7 +1907,7 @@ export class Tmdb extends Context.Service<
           Effect.map(
             ask(
               PREMIERE_PROVIDERS,
-              `provedores-tv-${tmdbId}-BR`,
+              offersKey(tmdbId),
               `/tv/${tmdbId}/watch/providers`,
             ),
             offersIn,
