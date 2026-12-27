@@ -5,10 +5,12 @@ import {
   setHouseholdPlayback,
   signIn,
 } from '@filmes/engine'
+import { appFilmPage } from './film-page'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { asAdmin, signUp } from '../../../packages/engine/test/data/accounts.ts'
 import {
   direct,
+  householdRequests,
   pairedDevice,
   personalPlayback,
   playback,
@@ -48,6 +50,10 @@ test('her own browser: the resolver refuses until her Conta accepts, then the sa
   const refused = await resolve()
   expect(refused.status).toBe(403)
   expect(await refused.json()).toEqual({ error: 'playback_terms' })
+  householdRequests(fixture, '127.0.0.1')
+  // Her title's page asks before it sends the film to a TV (#4023).
+  const page = await appFilmPage('tt9000102', owner)
+  expect(page).toMatchObject({ viewer: { playbackTerms: true } })
 
   const old = await post(
     'termos-reproducao',
@@ -79,6 +85,8 @@ test('her own browser: the resolver refuses until her Conta accepts, then the sa
     on: '2026-11-20',
   })
   expect(await (await resolve()).json()).toMatchObject({ url: direct.url })
+  const after = await appFilmPage('tt9000102', owner)
+  expect(after).not.toHaveProperty('viewer.playbackTerms')
 })
 
 test('a paired device: perfis lists who has to accept, the resolver refuses, and the profile accepts there', async () => {

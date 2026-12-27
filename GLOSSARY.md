@@ -272,6 +272,10 @@ _Evitar_: modo do controle, aba
 Um painel do player da TV aberto no controle remoto: Voz, Legenda, Qualidade, Episódios, Detalhes ou Opções. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
 _Evitar_: lista do controle, menu remoto
 
+**Assistir na TV** [`watchOnTv`, `SendToTv`, `sending`]:
+O título vai da página dele, no celular ou no site, para uma TV com o Finder aberto, sem tocar aqui antes. A TV começa de onde o servidor sabe (#3037, #4023).
+_Evitar_: transmitir, espelhar
+
 **Ver na TV** [`handToTv`, `HandToTv`, `toTv`]:
 O título que toca neste aparelho continua numa TV, do ponto em que está. O filme para aqui enquanto a TV decide, e este player só fecha quando ela aceita [accepted, `accepted`] (#3768).
 _Evitar_: transmitir, espelhar
@@ -406,6 +410,10 @@ A chave de um Serviço de debrid que um Dono membro guardou para a Casa dele. A 
 **Chave do Finder** [platform key, `platformKey`; a autorização de uma Casa, `household_platform_key`]:
 A chave de um Serviço de debrid que um admin guarda em Operações e várias Casas usam. Só a usa a Casa que um admin autorizou, e só quando ela não tem Chave da Casa ou quando todas as dela foram recusadas, estão sem premium ou fora do ar (#3434). A autorização começa desligada, só vale numa Casa com Reprodução liberada e sai quando a reprodução é bloqueada (#3448).
 _Evitar_: pool, debrid compartilhado, chave do admin
+
+**Pedido da Chave do Finder** [key request, `platformKeyRequest`; no motor, `platform_key_requests`]:
+O que um Dono membro faz, com um toque, para uma Casa sem Chave da Casa usar a Chave do Finder. A Casa tem no máximo um em aberto, só com o dia. Um admin o aprova, o que libera a reprodução e a Chave do Finder de uma vez, ou o recusa; nos dois casos ele sai (#4022).
+_Evitar_: solicitação, convite
 
 **Abertura** [open, `platformOpens`; no motor, `platform_key_opens`]:
 Um link que a Chave do Finder deu a uma Casa para assistir ou para um Download. Uma reprodução conta uma vez, mesmo quando tenta vários arquivos. Operações mostra quantas cada Casa teve por dia, por 90 dias, sem título, arquivo, Pessoa nem hora (#3452). A Conferência do arquivo não é uma Abertura: tem uma conta à parte [`checks`], no mesmo lugar e pelo mesmo prazo (#3456).

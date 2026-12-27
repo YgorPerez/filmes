@@ -133,6 +133,7 @@ const WAYS = {
     'readHouseholdStats',
     'readDefaultsChoices',
     'readHouseholdsList',
+    'readKeyRequestPlaces',
     'readHouseholdPage',
     'readHouseholdServiceStatus',
     'readReactions',

@@ -1,5 +1,9 @@
 import { installationOf } from './server-env'
-import { accessChanged, newcomerAdded } from '../../server/access-changes'
+import {
+  accessChanged,
+  keyRequested,
+  newcomerAdded,
+} from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import {
@@ -209,6 +213,9 @@ import {
   playbackCredential,
   playsThroughDebrid,
   householdPlatformKey,
+  platformKeyRequest,
+  requestPlatformKey,
+  type PlatformKeyRequest,
   playCredential,
   acceptPlaybackTerms,
   setFailureReportChoice,
@@ -994,6 +1001,8 @@ export type HouseholdPage = HouseholdHome & {
   debrid: readonly HouseholdDebridStatus[]
   /** Whether it may use a Chave do Finder (#3451). */
   platformKey: boolean
+  /** Its request for the Chave do Finder (#4022); null with nothing to ask. */
+  keyRequest: PlatformKeyRequest | null
   /** When its DeepL key was saved (#1944), or null. */
   deepl: HouseholdDeeplStatus | null
   /** The OpenSubtitles account linked (#1956); null without one. */
@@ -1034,6 +1043,11 @@ interface Households {
   ): Promise<Outcome<readonly HouseholdDebridStatus[]>>
   /** Whether it may use a Chave do Finder that plays (#3451). */
   platformKey(household: string, owner: Reader): Promise<Outcome<boolean>>
+  /** Its request for one (#4022); null with nothing to ask. */
+  keyRequest(
+    household: string,
+    owner: Reader,
+  ): Promise<Outcome<PlatformKeyRequest | null>>
   /** When its DeepL key was saved; null without one or when the engine
    * cannot say (the log says why). */
   deepl(household: string, owner: Reader): Promise<HouseholdDeeplStatus | null>
@@ -1083,6 +1097,7 @@ type KeyAction = Extract<
       | 'debrid'
       | 'debrid-order'
       | 'debrid-remove'
+      | 'debrid-request'
       | 'deepl'
       | 'deepl-remove'
       | 'opensubtitles'
@@ -1097,6 +1112,7 @@ const KEY_ACTIONS: ReadonlySet<string> = new Set<KeyAction['kind']>([
   'debrid',
   'debrid-order',
   'debrid-remove',
+  'debrid-request',
   'deepl',
   'deepl-remove',
   'opensubtitles',
@@ -1141,6 +1157,14 @@ function memberAction(
   }
 }
 
+/** Asks an admin for the Chave do Finder (#4022), and tells them only of a new
+ * request. */
+async function keyRequestAction(engine: Engine, household: string, as: As) {
+  const done = await engine.run(requestPlatformKey({ household }), as)
+  if (done.exitCode === 0 && done.output.fresh) keyRequested(household)
+  return done
+}
+
 /** The Casa's Serviços and keys: the debrid ones (#2134, #3447), DeepL's (#1944,
  * #2133) and the OpenSubtitles login (#1956). */
 function keyAction(
@@ -1160,6 +1184,8 @@ function keyAction(
       orderHouseholdDebrid({ household, services: action.services }),
       as,
     )
+  if (action.kind === 'debrid-request')
+    return keyRequestAction(engine, household, as)
   const run = (effect: Parameters<Engine['run']>[0]) => () =>
     engine.run(effect, as)
   const [service, steps] = serviceChange(household, action, run)
@@ -1169,7 +1195,10 @@ function keyAction(
 /** Which service a key action changes, and how. */
 function serviceChange(
   household: string,
-  action: Exclude<KeyAction, { kind: 'services' | 'debrid-order' }>,
+  action: Exclude<
+    KeyAction,
+    { kind: 'services' | 'debrid-order' | 'debrid-request' }
+  >,
   run: (effect: Parameters<Engine['run']>[0]) => KeyChange['write'],
 ): [Service, KeyChange] {
   switch (action.kind) {
@@ -1331,6 +1360,8 @@ export function householdsFromEngine(
       engine.run(readHouseholdDebrid({ household }), { owner: owner.person }),
     platformKey: (household, owner) =>
       engine.run(householdPlatformKey({ household }), { owner: owner.person }),
+    keyRequest: (household, owner) =>
+      engine.run(platformKeyRequest({ household }), { owner: owner.person }),
     deepl: async (household, owner) => {
       const read = await engine.run(readHouseholdDeepl({ household }), {
         owner: owner.person,
@@ -1527,9 +1558,10 @@ async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [read, platformKey, pickable, history] = await Promise.all([
+  const [read, platformKey, keyRequest, pickable, history] = await Promise.all([
     readHome(household, households, owner),
     households.platformKey(household, owner),
+    households.keyRequest(household, owner),
     households.pickable(owner),
     households.history(household, owner),
   ])
@@ -1541,6 +1573,7 @@ async function householdPage(
     ...home,
     ...technical,
     platformKey: valueOrCode('platform key', platformKey) ?? false,
+    keyRequest: valueOrCode('key request', keyRequest) ?? null,
     createdBy: presenteName(
       h.createdBy,
       new Map(people.map((p) => [p.person, p.name])),
@@ -1653,6 +1686,7 @@ const REFUSALS: Partial<Record<ErrorReason, HouseholdRefusal>> = {
   debrid_unavailable: 'debrid-fora',
   deepl_refused: 'deepl-recusado',
   deepl_unavailable: 'deepl-fora',
+  key_not_needed: 'chave-dispensada',
 }
 
 function refusalOf(outcome: { output: ErrorOutput }): HouseholdRefusal {
@@ -1705,6 +1739,7 @@ const NOTICES: Record<
   debrid: 'debrid',
   'debrid-order': 'debrid-ordem',
   'debrid-remove': 'debrid-removido',
+  'debrid-request': 'debrid-pedido',
   deepl: 'deepl',
   'deepl-remove': 'deepl-removido',
   opensubtitles: 'opensubtitles',
@@ -1760,6 +1795,27 @@ const appHouseholds = () => householdsFromEngine(appEngine())
 
 export const appHouseholdsList = (owner: Owner) =>
   householdsList(appHouseholds(), owner)
+
+/** The Casas she may ask the Chave do Finder for (#4022), for the guide's
+ * link; one that does not open is left out, and the log says why. */
+export async function keyRequestPlaces(
+  households: Pick<Households, 'list' | 'keyRequest'>,
+  owner: Owner,
+): Promise<{ household: string; name: string }[]> {
+  const list = await households.list(owner)
+  if (list.exitCode !== 0) return failed(list) ?? []
+  const asked = await Promise.all(
+    list.output.map(async ({ household, name }) => {
+      const read = await households.keyRequest(household, owner)
+      const request = valueOrCode('key request', read)
+      return request?.requestedOn === null ? [{ household, name }] : []
+    }),
+  )
+  return asked.flat()
+}
+
+export const appKeyRequestPlaces = (owner: Owner) =>
+  keyRequestPlaces(appHouseholds(), owner)
 
 export const appNewHouseholdPage = (owner: Owner) =>
   newHouseholdPage(appHouseholds(), owner)

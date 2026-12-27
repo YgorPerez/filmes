@@ -1051,7 +1051,7 @@ class TermsRequired extends Error {
 /** She accepts the Termos de reprodução of `version` (#2611), for
  * `person`: her own profile, or one of the Casa browser's. */
 export async function acceptPlaybackTerms(
-  { household, shared }: FilmPlayerProps,
+  { household, shared }: Pick<FilmPlayerProps, 'household' | 'shared'>,
   version: number,
   person: string,
 ) {

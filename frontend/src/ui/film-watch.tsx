@@ -3,7 +3,8 @@ import { useWait } from './player-loading'
 import { WholePlayer } from './whole-player'
 import type { FinderPlayerProps } from './finder-player'
 import type { BrowserLink } from './browser-link'
-import { comingTo } from './from-tv'
+import { comingTo, takesEpisode } from './from-tv'
+import { SendToTv } from './send-to-tv'
 import {
   lazy,
   Suspense,
@@ -545,7 +546,7 @@ const TvRemote = lazy(() => import('./tv-remote'))
 
 /** The remote of the TV the film went on on (#3768), where the player was. A
  * small player was at the top of the screen, and its place may be off it. */
-const RemoteInPlace = ({
+export const RemoteInPlace = ({
   below,
   ...props
 }: ComponentProps<typeof TvRemote> & {
@@ -579,6 +580,12 @@ function useOnTv(
   const handed = useMemo(
     () => ({ viewer: { household, person }, accepted: setOnTv }),
     [household, person, setOnTv],
+  )
+  const comes = useEffectEvent(comeAndPlay)
+  const waits = props.idle ? undefined : props.episode?.episodeId
+  useEffect(
+    () => (waits ? takesEpisode(waits, () => comes()) : undefined),
+    [waits],
   )
   /** Ver aqui (#3767): this title, or another episode of the page's show. */
   function here({ film, episodeId }: TvTitle) {
@@ -694,6 +701,10 @@ export function FilmPlayer({
           household={props.household}
           episode={episode}
           anime={props.details?.anime}
+          tv={
+            !props.episode &&
+            !props.shared && <SendToTv title={props} accepted={onTv[1]} />
+          }
           {...removal}
         />
       )}
@@ -849,6 +860,8 @@ type PlayRowProps = {
   /** Only on an anime film, which play names (#3189). */
   anime?: boolean
   start: number
+  /** Assistir na TV (#4023), on a film's page. */
+  tv?: ReactNode
   /** Remover de Continuar assistindo, true once it did (#2030). */
   onRemove?: () => Promise<boolean>
 }
@@ -859,6 +872,7 @@ function PlayRow({
   episode,
   anime,
   start,
+  tv,
   onRemove,
   play,
 }: PlayRowProps & { play: () => void }) {
@@ -879,6 +893,7 @@ function PlayRow({
               : `Assistir ${titleWord({ anime }).toLowerCase()}`}
         </Button>
       </div>
+      {tv}
       {onRemove && (
         <RemoveFromContinue
           resumes={start > 0}

@@ -19,6 +19,8 @@ import { useTitleTabs } from './title-tabs'
 import { SkeletonText } from './ds/skeleton'
 import { cx } from './ds/cx'
 import { FilmMore, TitleTop } from './film-more'
+import { SendToTv, SendsToTv } from './send-to-tv'
+import { ShowOnTv } from './show-on-tv'
 import { hasMenu } from './film-marks'
 
 // A film's (or a Série de TV's) whole page (#990), one component for `/filme/<id>`, `/serie/<id>` and the Galeria's
@@ -92,6 +94,10 @@ function usePageShowControls(
       interrupted: playback?.interrupted,
     },
     open,
+    (episode) => {
+      const player = playerOf(page, episode, episode.title)
+      return player && <SendToTv title={player} />
+    },
   )
 }
 
@@ -118,63 +124,69 @@ export function FilmView({
   const column = paged ? PAGE : undefined
   const more = paged && hasMenu(page, address)
   return (
-    <article className="flex flex-col gap-section font-ui text-fg">
-      <FilmHead
-        page={page}
-        heading={heading}
-        column={column}
-        top={
-          (back || more) && (
-            <TitleTop back={back}>
-              {more && (
-                <FilmMore page={page} address={address} mediaSlot={mediaSlot} />
-              )}
-            </TitleTop>
-          )
-        }
-      >
-        {show.controls}
-        <FilmWatch page={page} paged={paged} extras={extras} />
-        {session?.top}
-        <OwnActions
-          key={page.id}
-          {...own}
-          address={address}
-          mediaSlot={mediaSlot}
+    <SendsToTv page={page}>
+      <article className="flex flex-col gap-section font-ui text-fg">
+        <FilmHead
           page={page}
-        />
-      </FilmHead>
-      <div className={cx('[&:not(:has(>*>*))]:hidden', column)}>
-        <OwnPart page={page} notice={own.notice} />
-      </div>
-      <div>
-        <FilmTabs {...parts} column={column} linked={paged} />
-        <div className={column} data-paged={paged || undefined}>
-          <FilmTabPanel
-            {...parts}
-            name="episodes"
-            style={paged ? UNDER_TABS : UNDER_SHEET_TABS}
-          >
-            <ShowSeasons
-              show={show}
-              page={page}
-              done={done}
-              viewerProgress={view?.progress}
-              returns={paged || isRestored(page.id)}
-            />
-          </FilmTabPanel>
-          <FilmTabPanel {...parts} name="about">
-            <FilmAboutTab page={page} view={view} people={session?.people} />
-          </FilmTabPanel>
-          <FilmTabPanel {...parts} name="cast">
-            <PageCast cast={page.details.cast} />
-          </FilmTabPanel>
-          <FilmTabPanel {...parts} name="similar">
-            <SimilarTitles page={page} {...similar} />
-          </FilmTabPanel>
+          heading={heading}
+          column={column}
+          top={
+            (back || more) && (
+              <TitleTop back={back}>
+                {more && (
+                  <FilmMore
+                    page={page}
+                    address={address}
+                    mediaSlot={mediaSlot}
+                  />
+                )}
+              </TitleTop>
+            )
+          }
+        >
+          {show.controls && <ShowOnTv page={page} show={show} />}
+          <FilmWatch page={page} paged={paged} extras={extras} />
+          {session?.top}
+          <OwnActions
+            key={page.id}
+            {...own}
+            address={address}
+            mediaSlot={mediaSlot}
+            page={page}
+          />
+        </FilmHead>
+        <div className={cx('[&:not(:has(>*>*))]:hidden', column)}>
+          <OwnPart page={page} notice={own.notice} />
         </div>
-      </div>
-    </article>
+        <div>
+          <FilmTabs {...parts} column={column} linked={paged} />
+          <div className={column} data-paged={paged || undefined}>
+            <FilmTabPanel
+              {...parts}
+              name="episodes"
+              style={paged ? UNDER_TABS : UNDER_SHEET_TABS}
+            >
+              <ShowSeasons
+                show={show}
+                page={page}
+                done={done}
+                viewerProgress={view?.progress}
+                returns={paged || isRestored(page.id)}
+              />
+            </FilmTabPanel>
+            <FilmTabPanel {...parts} name="about">
+              <FilmAboutTab page={page} view={view} people={session?.people} />
+            </FilmTabPanel>
+            <FilmTabPanel {...parts} name="cast">
+              <PageCast cast={page.details.cast} />
+            </FilmTabPanel>
+            <FilmTabPanel {...parts} name="similar">
+              <SimilarTitles page={page} {...similar} />
+            </FilmTabPanel>
+          </div>
+        </div>
+      </article>
+    </SendsToTv>
   )
 }
 

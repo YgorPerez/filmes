@@ -37,6 +37,11 @@ export const TV_GUIDE = {
   steps: 'Passo a passo',
   work: 'Funcionam',
   avoid: 'Não aceitam o aplicativo',
+  /** Beside the TV page's steps, for a Dono whose Casa may ask for the Chave
+   * do Finder (#4022). */
+  keyLead:
+    'A página da TV toca por uma chave de debrid, e a sua Casa ainda não tem uma.',
+  keyRequest: (casa: string) => `Pedir a Chave do Finder para ${casa}`,
 } as const
 
 type Row = { choice: TvChoice; label: string; hint: string }

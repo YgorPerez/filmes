@@ -94,12 +94,13 @@ export function handToTv(
   })
 
   return {
-    /** `title` has the place. */
-    start(title: TvTitle, name: string) {
+    /** `title` has the place, when it plays here. `which`: the question of
+     * several TVs. */
+    start(title: TvTitle, name: string, which = 'Ver em qual TV?') {
       const mine: NonNullable<typeof going> = { title, answers: [] }
       going = mine
       mine.drop = play(title, name, {
-        which: 'Ver em qual TV?',
+        which,
         ask({ title, text, answers }) {
           if (going !== mine) return
           mine.answers = answers.map(({ onPress }) => onPress)

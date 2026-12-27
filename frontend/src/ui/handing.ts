@@ -17,6 +17,8 @@ type Answer = { id: number; text: string }
 export type Shown =
   | { step: 'wait'; words: string }
   | { step: 'ask'; title: string; text?: string; answers: Answer[] }
+  /** On a title's page (#4023): why the TV does not play it. */
+  | { step: 'refused'; words: string }
 export type Handing = {
   player: Pick<ReturnType<typeof usePlayer>, 'toTv'>
   film: string
@@ -29,20 +31,29 @@ export type Handing = {
 
 const none = () => undefined
 
-/** The film and its place, as a TV takes them, and its name. */
-function titleOf({ film, episode, details }: Handing, position: number) {
+/** The film and its place, as a TV takes them, and its name. Without the
+ * place, the TV starts where the server knows. */
+export function titleOf(
+  { film, episode, details }: Pick<Handing, 'film' | 'episode' | 'details'>,
+  position?: number,
+) {
   const { code, ...target } = episode ?? {}
   const name = [details?.title ?? 'O título', code].filter(Boolean)
-  return [{ film, ...target, position } as TvTitle, name.join(' · ')] as const
+  const place = position !== undefined && { position }
+  return [{ film, ...target, ...place } as TvTitle, name.join(' · ')] as const
 }
 
-/** What stands over the film, a wait only for its time. */
-function overFilm(show: (shown?: Shown) => void) {
+/** What stands over the film or its page, a wait only for its time. */
+export function overFilm(show: (shown?: Shown) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined
   return {
     clear() {
       clearTimeout(timer)
       show()
+    },
+    refused(words: string) {
+      clearTimeout(timer)
+      show({ step: 'refused', words })
     },
     show(step: Extract<HandStep, { step: 'wait' | 'ask' }>, late: () => void) {
       clearTimeout(timer)

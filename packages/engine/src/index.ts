@@ -675,6 +675,13 @@ export {
   removePlatformKey,
 } from './households/platform-keys.ts'
 export {
+  type PlatformKeyRequest,
+  platformKeyRequest,
+  requestPlatformKey,
+  approvePlatformKeyRequest,
+  refusePlatformKeyRequest,
+} from './households/platform-key-requests.ts'
+export {
   type HouseholdDeeplStatus,
   readHouseholdDeepl,
   setHouseholdDeepl,
@@ -783,6 +790,7 @@ export {
   sendSessionInvites,
   sendFailureNews,
   sendNewcomers,
+  sendPlatformKeyRequest,
   type PushKeys,
   type NewPushSubscription,
   type PushSubscription,
