@@ -220,7 +220,7 @@ test('the site signed in on the same browser is as if the cookie were not there'
       await vera.inUse(),
       (await vera.asks(owners.currentOwner))?.person,
       // The approval page, and not the TV's.
-      await page(vera, '/tv'),
+      page(vera, '/tv'),
     ]
   }
   const without = await answers()
