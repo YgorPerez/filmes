@@ -4,6 +4,7 @@ import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
+import { endShowStates } from './show-states.ts'
 
 // The episode history [episode history] of a Pessoa (#513): her file `episodes/<slug>.md` on the DataStore, one
 // line per watched Episódio under `## Episódios vistos`, in Portuguese like the Pessoa's body:
@@ -229,6 +230,44 @@ export const syncEpisodes = Effect.fnUntraced(function* (
   yield* refreshDerived(db, slug, history)
 })
 
+/** The instant of each watch an import brought, by its episode; `undefined` where the source gives only a day. */
+type ImportedAt = ReadonlyMap<string, number | undefined>
+
+/** Whether her new line says she watched after the mark of `on` and `at`. One she gives in the app is later than a mark of
+ * that day or before; an import may bring it only now, so there the instant decides or, with none, a later day. */
+const watchedAfter = (
+  line: WatchedEpisode,
+  { date: on, at }: { readonly date: string; readonly at: number },
+  imported: ImportedAt | undefined,
+) => {
+  if (!imported) return line.date >= on
+  const watched = imported.get(line.episode)
+  if (watched !== undefined) return watched > at
+  return !line.undated && line.date > on
+}
+
+/** Keeps her history after a change and syncs her rows. Every new watch comes through here, a mark, the player's, a
+ * Sessão's or an import's (`imported`), so it is here that one ends a Pausado or a Larguei (#4190). */
+export const saveHistory = Effect.fnUntraced(function* (
+  db: Connection,
+  slug: string,
+  lines: readonly WatchedEpisode[],
+  imported?: ImportedAt,
+) {
+  const had = new Set((yield* readHistory(slug)).map((e) => e.episode))
+  const added = lines.filter((e) => !had.has(e.episode))
+  yield* writeHistory(slug, lines)
+  if (added.length > 0) {
+    const { same } = db.releases()
+    yield* endShowStates(slug, (mark) =>
+      added.some(
+        (e) => same(e.show, mark.show) && watchedAfter(e, mark, imported),
+      ),
+    )
+  }
+  yield* syncEpisodes(db, slug)
+})
+
 /** Load after film ratings so a show's own rating takes precedence. */
 export const loadEpisodes = Effect.fnUntraced(function* (db: Connection) {
   for (const slug of yield* historySlugs) yield* syncEpisodes(db, slug)
@@ -243,6 +282,8 @@ export interface ImportedEpisode extends Omit<
   'source' | 'undated'
 > {
   readonly undated?: boolean
+  /** The instant she watched it, when the source says it. */
+  readonly at?: number
 }
 
 /** Finds her line of an episode: the one with its id, else the newest under another id of the work (#3377). `add` puts a
@@ -280,10 +321,12 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
   const held = episodeLines(db.releases(), lines)
   let added = 0
   let rated = 0
-  for (const e of episodes) {
+  const imported = new Map<string, number | undefined>()
+  for (const { at, ...e } of episodes) {
     const i = held.at(e.episode)
     if (i === undefined) {
       held.add({ ...e, source, undated: e.undated ?? false })
+      imported.set(e.episode, at)
       added += 1
       if (e.rating !== null) rated += 1
       continue
@@ -294,7 +337,7 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
     lines[i] = { ...line, rating: e.rating }
     rated += 1
   }
-  if (added > 0 || rated > 0) yield* writeHistory(slug, lines)
-  yield* syncEpisodes(db, slug)
+  if (added > 0 || rated > 0) yield* saveHistory(db, slug, lines, imported)
+  else yield* syncEpisodes(db, slug)
   return { added, rated }
 })

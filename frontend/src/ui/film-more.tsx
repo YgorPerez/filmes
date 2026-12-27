@@ -1,5 +1,6 @@
 import type { FilmPage } from '@filmes/engine'
 import { TITLE_PAGE } from '@filmes/finder/title-page'
+import { showStateChoices } from '@filmes/finder/show-state'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { filmActionPath } from '#/content/person-action'
 import { Button } from './ds/button'
@@ -26,12 +27,15 @@ function RareForm({
   values,
   icon,
   variant,
+  pressed,
   children,
 }: {
   page: FilmPage
   values: Record<string, string>
   icon: IconName
-  variant: Look
+  variant: Look | 'choice'
+  /** Only on a toggle. */
+  pressed?: boolean
   children: string
 }) {
   return (
@@ -41,7 +45,13 @@ function RareForm({
       className="flex max-w-full flex-col"
     >
       {(busy) => (
-        <Button type="submit" disabled={busy} variant={variant} icon={icon}>
+        <Button
+          type="submit"
+          aria-pressed={pressed}
+          disabled={busy}
+          variant={variant}
+          icon={icon}
+        >
           {children}
         </Button>
       )}
@@ -49,7 +59,27 @@ function RareForm({
   )
 }
 
-/** Compartilhar, and Nunca mais or Tirar o Veto. A sheet has no address to share, and there the Veto comes with a low Nota. */
+const STATE_ICON = { paused: 'pause', left: 'close' } as const
+
+/** Pausado and Larguei of a série (#4190), pressed while it is so. */
+function ShowStates({ page, variant }: { page: FilmPage; variant: Look }) {
+  if (page.kind !== 'show' || !page.viewer) return null
+  const now = page.viewer.showState?.state ?? null
+  return showStateChoices(now).map(({ state, label, on, action }) => (
+    <RareForm
+      key={state}
+      page={page}
+      values={{ acao: action }}
+      icon={on ? 'check' : STATE_ICON[state]}
+      variant={variant === 'menu' ? variant : 'choice'}
+      pressed={on}
+    >
+      {label}
+    </RareForm>
+  ))
+}
+
+/** Compartilhar, Pausado and Larguei on a série, and Nunca mais or Tirar o Veto. A sheet has no address to share, and there the Veto comes with a low Nota. */
 export function RareActions({
   page,
   address,
@@ -72,6 +102,7 @@ export function RareActions({
           variant={variant}
         />
       )}
+      <ShowStates page={page} variant={variant} />
       {vetoes.map((veto) => (
         <RareForm
           key={veto.id}

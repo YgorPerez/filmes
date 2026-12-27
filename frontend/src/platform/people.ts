@@ -23,6 +23,7 @@ import {
   childBirthYearSet,
   watchlistAdd,
   watchlistRemove,
+  setShowState,
   personRename,
   grantAccess,
   peopleCounts,
@@ -1460,6 +1461,11 @@ function changeFile(
       return map(
         run(watchlistRemove({ ...by, film: action.film })),
         (): PersonNotice => 'removido',
+      )
+    case 'showState':
+      return map(
+        run(setShowState({ ...by, show: action.show, state: action.state })),
+        (r) => newOrSame(r.changed),
       )
   }
 }
