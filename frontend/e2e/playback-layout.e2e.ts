@@ -117,6 +117,8 @@ test('on an upright phone the player takes the place of the picture and scrolls 
   test.skip(!isMobile, 'The phone’s layout')
   await loginAsBruno(page)
   await keepPositionsInPage(page)
+  // Low enough to scroll the picture away with an earlier episode folded too.
+  await page.setViewportSize({ width: 390, height: 620 })
   await page.goto('/serie/tt9050703')
   const card = page.locator('[id="tt9050732"]')
   const start = card.getByRole('button', { name: /^Reproduzir T1E2\b/ })
@@ -168,6 +170,17 @@ test('on an upright phone the player takes the place of the picture and scrolls 
     await expect.poll(() => onTheWhole(page)).toBe(false)
   })
 
+  // It goes under the app's bar at the foot, its buttons with it.
+  const under = await close.evaluate((button) => {
+    const middle = () => {
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return [x + width / 2, y + height / 2] as const
+    }
+    scrollBy(0, middle()[1] - (innerHeight - 30))
+    return document.elementFromPoint(...middle())?.closest('nav') !== null
+  })
+  expect(under).toBe(true)
+
   // Scrolled past, it leaves with the page and goes on.
   await page.evaluate(() => scrollTo(0, 0))
   await expect(video).not.toBeInViewport()
@@ -179,6 +192,7 @@ test('on an upright phone the player takes the place of the picture and scrolls 
 
   // Paused, the turned phone has it in the page, in view.
   await video.scrollIntoViewIfNeeded()
+  await expect(video).toBeInViewport({ ratio: 1 })
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   await expectBackInPlace(page, video, () => turnAndBack(page, false))
 

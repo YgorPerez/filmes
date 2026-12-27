@@ -60,7 +60,8 @@ export function WholePlayer({
   useEffect(() => keepPagePlace(root.current!), [])
   useEffect(() => watchTurns(root.current!, () => now(), tell), [])
   return (
-    <div ref={root} data-whole className="w-full">
+    // Its layers stay in it: the app's bars go over its buttons.
+    <div ref={root} data-whole className="isolate w-full">
       {children}
       {refused && <Pill hidden={covered} gone={() => tell(false)} />}
     </div>
