@@ -287,6 +287,10 @@ export interface Round {
   readonly today: string
   /** Left after the Vetos and the Restrições, in id order. */
   readonly candidates: ReadonlyMap<string, Candidate>
+  /** The Candidates are the few titles of a screen (#3963): a signal starts
+   * from their rows instead of walking what the entities have in the whole
+   * Catálogo, for the same Evidence. */
+  readonly few?: boolean
   readonly attendees: ReadonlyArray<string>
   /** The Climas asked for, in the order asked. */
   readonly moods: ReadonlyArray<Mood>

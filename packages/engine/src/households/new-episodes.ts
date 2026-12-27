@@ -24,14 +24,15 @@ const TRUSTED_DAYS = 7
 type Viewer = Pick<Person, 'slug' | 'playbackPositions'>
 
 /** The Séries de TV each Pessoa has started or has in a list, by the entry
- * shown. */
+ * shown. The `CROSS JOIN` starts from what they have: SQLite would read
+ * every title of the Catálogo instead (#3963). */
 const FOLLOWED = `
   SELECT m.pessoa, m.filme_id FROM (
     SELECT pessoa, filme_id FROM ja_vistos
     UNION SELECT pessoa, filme_id FROM watchlist
     UNION SELECT l.owner, shown_title(i.film)
       FROM film_list_items i JOIN film_lists l ON l.id = i.list
-  ) m JOIN filmes f ON f.id = m.filme_id AND f.kind = 'show'`
+  ) m CROSS JOIN filmes f ON f.id = m.filme_id AND f.kind = 'show'`
 
 /** Whether she is somewhere in the title, the player's or her own way. */
 const playing = (
