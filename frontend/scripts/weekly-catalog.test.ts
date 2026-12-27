@@ -122,29 +122,33 @@ function aRepo(root: string) {
   return repo
 }
 
+/** What a script changes on the VPS, of what the tests look at. */
+const changesOf = (script: string) => [
+  ...(script.includes('/db/weekly-*') ? ['drop'] : []),
+  ...(script.includes('manifests/weekly-77') && script.includes('.new')
+    ? ['store manifest']
+    : []),
+]
+
+/** The lines of a store that has every private file. */
+const STORED = Object.values(FILES)
+  .map((bytes) => `stored ${shaOf(bytes)}\n`)
+  .join('')
+
 /** A VPS that keeps the store and says in `onVps` what it was asked to change,
  * in order. */
 function aLiveVps(asked: Asked, onVps: string[]): Vps {
   return {
     run(script) {
       if (asked.sshFails) throw new Error(asked.sshFails)
-      if (script.includes('/db/weekly-*')) onVps.push('drop')
-      if (script.includes('manifests/weekly-77') && script.includes('.new'))
-        onVps.push('store manifest')
+      onVps.push(...changesOf(script))
       if (script.includes('echo "incoming $BIGGER"'))
-        return `database weekly-77\nincoming 1\nfree ${1024 ** 4}\n${Object.values(
-          FILES,
-        )
-          .map((bytes) => `stored ${shaOf(bytes)}\n`)
-          .join('')}`
+        return `database weekly-77\nincoming 1\nfree ${1024 ** 4}\n${STORED}`
       if (script.includes('docker run'))
         return (
           asked.probe ?? `${asked.liveSha ?? LIVE_SHA} v9 ${SCHEMA} 3 1 1\n`
         )
-      if (asked.noStore) return ''
-      return Object.values(FILES)
-        .map((bytes) => `stored ${shaOf(bytes)}\n`)
-        .join('')
+      return asked.noStore ? '' : STORED
     },
     upload: () => expect.unreachable('nothing goes up'),
     send(_, to) {
@@ -191,6 +195,15 @@ function rebuildIn(work: string, asked: Asked) {
   return { ...OK, stdout: '{"database":"x","tables":{}}', ...asked.rebuild }
 }
 
+/** What Docker answers, by the script of the engine it runs. */
+function theEngine(line: string, work: string, asked: Asked) {
+  if (line.includes('catalog-additions.ts'))
+    return { ...OK, stdout: asked.additions ?? '{"added":["tt3"]}\n' }
+  if (line.includes('catalog-update.ts')) return updateIn(work, asked)
+  if (line.includes('db-rebuild.ts')) return rebuildIn(work, asked)
+  return OK
+}
+
 type Call = { line: string; env: Record<string, string | undefined> }
 
 /** Git and Docker, which keep in `calls` what they were asked. */
@@ -210,11 +223,7 @@ function theTools(work: string, asked: Asked, calls: Call[]): Tool {
         ...OK,
         stdout: `export const SCHEMA_VERSION = ${asked.masterSchema ?? SCHEMA}\n`,
       }
-    if (line.includes('catalog-additions.ts'))
-      return { ...OK, stdout: asked.additions ?? '{"added":["tt3"]}\n' }
-    if (line.includes('catalog-update.ts')) return updateIn(work, asked)
-    if (line.includes('db-rebuild.ts')) return rebuildIn(work, asked)
-    return OK
+    return theEngine(line, work, asked)
   }
 }
 
