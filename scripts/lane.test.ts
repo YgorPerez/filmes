@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import { expect, it } from 'vite-plus/test'
 import { tempFolder } from '../packages/engine/test/temp-folder.ts'
 import { envWithoutHookGit } from './git-env.ts'
+import { workEvents } from './work-events.ts'
 import { lanes, roomProblems, type Machine } from './lane.ts'
 
 const ROOMY: Machine = { memory: 20, disk: 200, cpu: 0.1 }
@@ -35,7 +36,7 @@ function clone(limit = 2, machine = ROOMY) {
     machine: () => machine,
     install: (lane) => installs.push(basename(lane)),
   })
-  return { ...all, installs }
+  return { ...all, installs, main }
 }
 
 it('a released lane is taken again without another install, and the limit holds', async () => {
@@ -76,4 +77,41 @@ it('a new lane needs room, and the refusal says what is short', async () => {
     /1\.5 GB of memory free.*95% of the CPU/,
   )
   expect(roomProblems(ROOMY)).toEqual([])
+})
+
+it('shares requests, capacity waits and acquisitions across lanes without branch details', async () => {
+  const { take, main } = clone(1)
+  const lane = await take('ticket/12-private')
+  await expect(take('ticket/13-private')).rejects.toThrow(/all 1 lanes/)
+  const history = workEvents(lane).export()
+  expect(history).toEqual(workEvents(main).export())
+  expect(history.events).toEqual([
+    { ticket: 12, transition: 'lane-requested', at: expect.any(String) },
+    { ticket: 12, transition: 'lane-acquired', at: expect.any(String) },
+    { ticket: 13, transition: 'lane-requested', at: expect.any(String) },
+    {
+      ticket: 13,
+      transition: 'wait',
+      reason: 'machine-capacity',
+      at: expect.any(String),
+    },
+  ])
+})
+
+it('keeps lane access when the local journal is unavailable and reports only the failure type', async () => {
+  const { main } = clone()
+  mkdirSync(join(main, '.git', 'work-events-v1.sqlite'))
+  const messages: string[] = []
+  const { take } = lanes(main, {
+    machine: () => ROOMY,
+    install: () => {},
+    log: (message) => {
+      if (message.startsWith('Work event')) messages.push(message)
+    },
+  })
+  expect(basename(await take('ticket/12-private'))).toBe('lane-1')
+  expect(messages).toEqual([
+    'Work event storage failed (14)',
+    'Work event storage failed (14)',
+  ])
 })

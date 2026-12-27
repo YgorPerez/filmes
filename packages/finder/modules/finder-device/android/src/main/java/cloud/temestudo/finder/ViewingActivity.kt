@@ -1878,8 +1878,8 @@ open class ViewingActivity : Activity() {
         return optionRows(speedPanel(), float, settings,
             host?.let { tv -> { connectPhone(tv) } }, host?.let { tv -> remoteRow(remotes, tv::forget) },
             picture = titleView?.let { picture().section(it, overlay.panel.isOpen) }, download = playerDownload?.row(), report = ::reportProblem,
-            tv = tvs?.takeIf { it.open }?.let { it::start }, guide = tvs?.takeIf { it.none }?.let { it::guide },
-            cast = tvs?.takeIf { it.casts }?.let { it::cast })
+            tv = tvs?.takeIf { it.open || it.casts }?.let { it::choose },
+            guide = tvs?.takeIf { it.none && !it.casts }?.let { it::guide })
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */

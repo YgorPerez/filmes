@@ -1,6 +1,9 @@
+import { LANGUAGES } from '@filmes/finder/settings'
+import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
+import { type Troubles, troubles } from './trouble'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
@@ -18,13 +21,24 @@ export type Episode = {
   /** One between the two has no file. */
   missing?: object
 }
+const NAMES = new Map(
+  LANGUAGES.map(([code, name]) => [
+    languageBase(code),
+    name.replace(/ \(.*/, ''),
+  ]),
+)
+export const voiceName = (code: string) =>
+  NAMES.get(code) ??
+  (/^[a-z]{2,3}$/.test(code) ? languageName(code) : 'Idioma não informado')
+
 /** The languages a film has, for whoever wants another one. */
 export type Voices = {
   names: string[]
+  languages?: string[]
   /** The one on now, from 0; `hear` changes it. */
   on: () => number
   language: () => string
-  hear: (at: number) => void
+  hear: (at: number, applied?: (ok: boolean) => void) => void
 }
 /** What the debrid's converter goes by (#4026). */
 export type Convertible = {
@@ -40,6 +54,7 @@ export type Convertible = {
   original: string[]
 }
 export type Found = {
+  listed?: SourceDetail[]
   url: string
   /** Played in place of `url`. */
   film?: Film & { voices: Voices }
@@ -64,7 +79,11 @@ export type NoSource = {
   /** With "Só estes": whether another language may play (#3940). */
   asks?: AskedLanguage
 }
-export type Sources = { next: () => Promise<Found | NoSource> }
+export type Sources = {
+  trouble: Troubles
+  next: () => Promise<Found | NoSource>
+  pick: (detail: SourceDetail, language?: string) => Promise<Found | undefined>
+}
 /** `end`: no other of them is wanted, and why there is none. */
 export type Files = Sources & { end: () => Promise<NoSource> }
 
@@ -85,6 +104,13 @@ type Resolved = {
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
   nextEpisode?: Episode
+}
+function matches(
+  file: Resolved | undefined,
+  next: number,
+  id?: string,
+): file is Resolved {
+  return !!file?.url && file.next === next && (!id || file.fileId === id)
 }
 type Refused = { error?: string; debrid?: string; asks?: AskedLanguage }
 
@@ -119,7 +145,8 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
     },
-    detail,
+    detail: { ...detail, next },
+    listed: sourceDetails,
     ...heard(said, detail, wanted, only),
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',
@@ -133,11 +160,33 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   return { error: debrid ?? error ?? httpFailure(answer.status), asks }
 }
 
+function picked(
+  trouble: Troubles,
+  answer: Answer,
+  next: number,
+  fileId?: string,
+) {
+  const said = answer?.body as Resolved | undefined
+  if (answer?.status !== 200) {
+    trouble(
+      'source',
+      answer ? { status: answer.status } : { reason: 'no_answer' },
+    )
+    return undefined
+  }
+  if (!matches(said, next, fileId)) {
+    trouble('source', { reason: 'source_changed' })
+    return undefined
+  }
+  return said
+}
+
 /** `body`: the title, who watches and what this TV plays. */
 export function fileSources(
   ask: Asking,
   { audio, ...body }: { audio: string } & Record<string, unknown>,
 ): Files {
+  const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
   let opened: string[] = []
   let from = 0
@@ -159,6 +208,20 @@ export function fileSources(
   }
   return {
     end,
+    trouble,
+    async pick({ next, fileId }) {
+      // A manual choice may go back to a file we opened. An empty list
+      // asks the resolver for the file ID without excluding earlier picks.
+      const answer = await resolve({
+        manual: true,
+        from: next - 1,
+        expectedFile: fileId,
+        failedFiles: [],
+      })
+      const said = picked(trouble, answer, next, fileId)
+      if (!said) return undefined
+      return fileOf(said, audio, only)
+    },
     async next() {
       if (tried >= MOST) return end()
       const answer = await resolve()
