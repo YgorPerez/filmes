@@ -10,6 +10,8 @@ type FilmSection =
   | 'synopsis'
   | 'why'
   | 'videos'
+  | 'writeups'
+  | 'outside'
   | 'details'
   | 'releases'
   | 'titles'
@@ -19,6 +21,8 @@ export const SECTION_IDS: Record<FilmSection, string> = {
   watch: 'onde-assistir',
   synopsis: 'sinopse',
   videos: 'videos',
+  writeups: 'resenhas',
+  outside: 'resenhas-trakt',
   details: 'ficha',
   releases: 'estreias',
   titles: 'outros-titulos',

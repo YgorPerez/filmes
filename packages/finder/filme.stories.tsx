@@ -232,8 +232,8 @@ const WRITTEN_PAGE = {
 const written = titleClient(WRITTEN_PAGE)
 const writeups = async (play: Play) => {
   await sections(play)
-  const heading = await play.canvas.findByText('Resenhas')
-  await play.canvas.findByText('Ver todas as 6')
+  const heading = await play.canvas.findByText('Resenhas do Finder')
+  await play.canvas.findByLabelText('Ver tudo: Resenhas do Finder')
   heading.scrollIntoView()
 }
 
@@ -245,7 +245,7 @@ const follows = (before: Node, after: Node) =>
 const news = async (play: Play) => {
   await sections(play)
   const order = await Promise.all(
-    ['Resenhas', 'Resenhas do Trakt', 'Notícias'].map((title) =>
+    ['Resenhas do Finder', 'Resenhas do Trakt', 'Notícias'].map((title) =>
       play.canvas.findByText(title),
     ),
   )
@@ -389,7 +389,7 @@ export const PhoneElenco = {
     await play.userEvent.click(play.canvas.getByRole('tab', { name: 'Elenco' }))
     await play.canvas.findByText('Marina Duarte')
     await settles(atTop)
-    if (play.canvas.queryByText('Resenhas'))
+    if (play.canvas.queryByText('Resenhas do Finder'))
       throw new Error('Nobody wrote of it')
     if (play.canvas.queryByText('Onde assistir')?.offsetParent)
       throw new Error('Sobre still shows under Elenco')
@@ -702,7 +702,7 @@ export const PhoneOutrosTitulos = {
 const ORDER = [
   'Onde assistir',
   'Vídeos',
-  'Resenhas',
+  'Resenhas do Finder',
   'Resenhas do Trakt',
   'Notícias',
   'Ficha técnica',
