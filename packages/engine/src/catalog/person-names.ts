@@ -3,7 +3,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 import { searchCatalog, SEARCH_MIN_LENGTH } from './search.ts'
 import { searchKey } from './title.ts'
-import { oneNamed } from './tmdb-choices.ts'
+import { isTmdbEntry, oneNamed } from './tmdb-choices.ts'
 import { tmdbNumberOf } from './tmdb-credits.ts'
 
 // A person of the Catálogo by name, for Com fulano (#649): the one whose whole name it is (#447), or the search's
@@ -51,10 +51,15 @@ export const personIds = (
       const name = item.trim()
       if (QID.test(name) || tmdbNumberOf('person', name) !== undefined)
         return name
-      const { people } = yield* searchCatalog({
-        query: name,
-        kinds: ['person'],
-      })
+      const asked = { query: name, kinds: ['person'] } as const
+      // The Catálogo's are asked apart: those only TMDB has, with more titles,
+      // would take every place of one search.
+      const known = yield* searchCatalog({ ...asked, onlyCatalog: true })
+      const all = yield* searchCatalog(asked)
+      const people = [
+        ...known.people,
+        ...all.people.filter(({ id }) => isTmdbEntry(id)),
+      ]
       const person = oneNamed(people)
       if (person === null)
         return yield* engineError(

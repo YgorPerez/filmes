@@ -29,7 +29,10 @@ const MODEL_ONLY = 'tt9384211'
 const YARD = 'tt9384220'
 const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
 
-const withThemes = async (fixture: Fixture): Promise<Fixture> => {
+const withThemes = async (
+  fixture: Fixture,
+  more: (catalog: string) => void = () => {},
+): Promise<Fixture> => {
   const catalog = join(fixture.root, 'catalog')
   cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
   const extra = join(ROOT, 'tests/fixture/theme_rows')
@@ -41,11 +44,12 @@ const withThemes = async (fixture: Fixture): Promise<Fixture> => {
       existsSync(target) ? csv.slice(csv.indexOf('\n') + 1) : csv,
     )
   }
+  more(catalog)
   await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
   return fixture
 }
 
-const themed = suiteFixture(withThemes)
+const themed = suiteFixture((fixture) => withThemes(fixture))
 
 const rowsOf = async (fixture: Fixture, film: string, viewer?: string) =>
   (await fixture.ok(similarThemes({ film, viewer }))).map(
@@ -145,6 +149,43 @@ test('a painful subject makes no row, alone or with another, and Explorar still 
   )
   expect(films.map(({ id }) => id)).toEqual(
     expect.arrayContaining([YARD, 'tt9384221', 'tt9384230']),
+  )
+})
+
+test('what only TMDB’s keywords say of a title makes rows together too', async () => {
+  // A film, and 16 like it, with no genome and no tag of MovieLens: four
+  // have the three keywords, and each two of them four more.
+  const [prison, music, friendship] = ['prison', 'music', 'friendship']
+  const said = [
+    [prison, music, friendship],
+    [prison, music],
+    [prison, friendship],
+    [music, friendship],
+  ].flatMap((keywords, group) =>
+    Array.from({ length: group === 0 ? 5 : 4 }, () => keywords),
+  )
+  const ids = said.map((_, n) => `tt938${4300 + n}`)
+  const fixture = await withThemes(useFixture(), (catalog) => {
+    appendFileSync(
+      join(catalog, 'filmes.csv'),
+      ids.map((id, n) => `${id},Muro ${n},2010,95,9000,7.5,film,\n`).join(''),
+    )
+    writeFileSync(
+      join(catalog, 'palavras_chave_tmdb.csv'),
+      `filme_id,palavra_id,palavra,fonte,data\n${said
+        .flatMap((keywords, n) =>
+          keywords.map(
+            (word) => `${ids[n]},${word!.length},${word},TMDB,2026-11-20\n`,
+          ),
+        )
+        .join('')}`,
+    )
+  })
+
+  const rows = await rowsOf(fixture, ids[0]!)
+
+  expect(rows.map(([label]) => label)).toContainEqual(
+    expect.stringMatching(/, .*, /),
   )
 })
 

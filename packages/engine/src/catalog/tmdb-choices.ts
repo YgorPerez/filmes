@@ -224,9 +224,24 @@ export const oneNamed = <
 /** The trigram index finds nothing in a shorter name. */
 const TRIGRAM = 3
 
-/** The entries of `kind` with no match whose name has `query`, the best
- * first; with a `role`, those with a credit in it. An entry's id finds it
- * alone, matched or not, as itself. */
+/** SQL: whether the entity `i.item` of an entry comes by itself for the name
+ * ?1 where the search looks: among the people (`rotulos_busca`), or among
+ * those with the edge of the `role`. A match alone does not say so: a composer
+ * may be there only as an actor, or under a name of another spelling. */
+const comesByItself = (role: string | undefined, long: boolean) =>
+  role === undefined
+    ? `EXISTS (SELECT 1 FROM rotulos_busca r
+         WHERE r.entidade_id = i.item AND r.tipo = 'person'
+           AND instr(r.chave, ?1) ${long ? '> 0' : '= 1'})`
+    : `EXISTS (SELECT 1 FROM entidades e JOIN arestas a ON a.entidade_id = e.id
+         WHERE e.id = i.item AND a.predicado = '${PREDICATE_OF[role]}'
+           AND ${isShownSql('a.filme_id')}
+           AND instr(search_key(e.rotulo), ?1) > 0)`
+
+/** The entries of `kind` whose name has `query`, the best first; with a
+ * `role`, those with a credit in it. One whose entity the same search gives is
+ * left out, and any other keeps TMDB's id, matched or not: read through the
+ * match, that id has the titles of both. An entry's id finds it alone. */
 export const searchEntries = (
   db: Connection,
   kind: TmdbKind,
@@ -248,6 +263,8 @@ export const searchEntries = (
     const long = key.length >= TRIGRAM
     const rows = yield* db.all(
       `SELECT n.tmdb_id, n.nome, n.filmes,
+         (SELECT min(i.item) FROM itens_tmdb i
+           WHERE i.tipo = n.tipo AND i.tmdb_id = n.tmdb_id) AS item,
          CASE WHEN n.chave = ?1 THEN 0 WHEN instr(n.chave, ?1) = 1 THEN 1
            WHEN instr(' ' || n.chave, ' ' || ?1) > 0 THEN 2 ELSE 3 END AS posicao
        FROM nomes_tmdb n
@@ -259,7 +276,8 @@ export const searchEntries = (
          AND (?4 IS NULL OR EXISTS (SELECT 1 FROM creditos_tmdb c
            WHERE c.tipo = n.tipo AND c.tmdb_id = n.tmdb_id AND c.papel = ?4))
          AND NOT EXISTS (SELECT 1 FROM itens_tmdb i
-           WHERE i.tipo = n.tipo AND i.tmdb_id = n.tmdb_id)
+           WHERE i.tipo = n.tipo AND i.tmdb_id = n.tmdb_id
+             AND ${comesByItself(role, long)})
        ORDER BY posicao, n.filmes DESC, n.tmdb_id LIMIT ?3`,
       key,
       kind,
@@ -267,7 +285,12 @@ export const searchEntries = (
       role ?? null,
       long ? `"${key}"` : key,
     )
-    return rows.map((row): EntryMatch => ({
+    // Two of TMDB's numbers may be one entity: the better one is enough.
+    const items = rows.map((row) => row['item'])
+    const once = rows.filter(
+      (_, at) => items[at] === null || items.indexOf(items[at]!) === at,
+    )
+    return once.map((row): EntryMatch => ({
       id: `tmdb-${kind}-${num(row, 'tmdb_id')}`,
       label: text(row, 'nome'),
       rank: num(row, 'posicao'),
@@ -290,7 +313,9 @@ export const entryKnownFor = (db: Connection, id: string) =>
   })
 
 /** Puts the names of TMDB's credits where `searchEntries` looks: every
- * one's, or those on `film`. */
+ * one's, or those on `film`. One film's is a statement of its own: "every one,
+ * or these" in one makes SQLite read every credit there is, a second in which
+ * the server answers nobody. */
 export const indexEntryNames = (db: Connection, film: string | null = null) =>
   db.run(
     `INSERT INTO nomes_tmdb (tipo, tmdb_id, nome, chave, filmes)
@@ -298,10 +323,14 @@ export const indexEntryNames = (db: Connection, film: string | null = null) =>
        SELECT c.tipo, c.tmdb_id, c.nome, max(c.data),
               count(DISTINCT c.filme_id) AS filmes
          FROM creditos_tmdb c
-        WHERE ?1 IS NULL OR (c.tipo, c.tmdb_id) IN (
-          SELECT tipo, tmdb_id FROM creditos_tmdb WHERE filme_id = ?1)
+        ${
+          film === null
+            ? ''
+            : `WHERE (c.tipo, c.tmdb_id) IN (
+                 SELECT tipo, tmdb_id FROM creditos_tmdb WHERE filme_id = ?)`
+        }
         GROUP BY c.tipo, c.tmdb_id)
      WHERE true
      ON CONFLICT (tipo, tmdb_id) DO UPDATE SET filmes = excluded.filmes`,
-    film,
+    ...(film === null ? [] : [film]),
   )

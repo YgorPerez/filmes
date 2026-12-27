@@ -1599,9 +1599,15 @@ interface StatedLink {
   readonly portuguese: boolean
 }
 
-/** The roles of #3811 come last: a director who also edits is still named
- * as the director. */
-const LATER_ROLES = ['montador', 'figurinista', 'diretor_de_arte']
+/** The roles of #3811 and the two only TMDB has come last: a director who also
+ * edits, or cast the film, is still named as the director. */
+const LATER_ROLES = [
+  'montador',
+  'figurinista',
+  'diretor_de_arte',
+  'autoria_original',
+  'producao_de_elenco',
+]
 
 /** The links of a row of `statedLinks`: its own edge, or those of the entry
  * it speaks of. */
