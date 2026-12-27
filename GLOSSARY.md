@@ -650,7 +650,17 @@ Até 100 Episódios seguidos de uma Temporada com mais de 100, contados pelo nú
 _Evitar_: página, bloco; Faixa sozinha (é a do arquivo de vídeo)
 
 **Episódio visto** [watched episode, `WatchedEpisode`; tabela `episodios_vistos`]:
-Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
+Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV nem Nota da parte, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
+
+**Parte** [show part, `ShowPart`, `showParts`]:
+Um trecho de uma Série de TV que os sites de anime (AniList, MyAnimeList…) contam como uma obra só, como a segunda metade de uma Temporada: um nome sobre os Episódios que ela já tem, que não muda o que está guardado. Só existe quando o mapa de IDs a liga com certeza aos Episódios e a série tem duas ou mais. O nome vem da temporada do TMDB; sem ele, a parte se chama pelo lugar dela ("Temporada 3, parte 2") (#4189).
+_Evitar_: cour, arco, temporada (é a do IMDb)
+
+**Nota da parte** [part rating, `PartRating`, `ratePart`]:
+O que uma Pessoa achou de uma Parte, de 1 a 10. Guarda os Episódios que a Parte tinha, e por isso sobrevive a uma mudança do mapa. Não é a Nota da Série de TV, que continua a que ela deu; sem essa, a média das Notas das partes, com o peso dos Episódios de cada uma, é a Nota derivada da série, antes da mediana dos Episódios (#4189).
+
+**Número absoluto** [absolute number, `absolute`]:
+O lugar de um Episódio na série inteira, contado do primeiro, sem os especiais: o primeiro da segunda Temporada de uma série com 25 na primeira é o 26. Só um Anime o diz, e a tela só o mostra numa série de mais de uma Temporada (#4189).
 
 **Pausado** [paused, `paused`] e **Larguei** [left, `left`; os dois são o estado da série [show state, `ShowState`]; desde quando, a marca dele [`ShowStateMark`]]:
 O que uma Pessoa diz de uma Série de TV que parou de ver: Pausado, para voltar um dia, ou Larguei, porque não quer mais. Uma série tem um só. Os dois a tiram de Continuar assistindo, sem apagar onde ela parou nem os Episódios vistos. A que ela largou também não lhe é recomendada, nem num grupo com ela; a pausada pode ser. Ver outro Episódio depois disso acaba com qualquer um deles. Para ver e o Perfil listam as duas (#4190).

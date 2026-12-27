@@ -462,20 +462,54 @@ export type ShowMarking =
   | { kind: 'mark'; show: string; upTo: string; now: boolean }
   | { kind: 'undo'; show: string; episodes: string[] }
 
-/** A marking of a Pessoa's list. */
-export type ShowAction = ShowMarking & { person: string }
+/** What the title page asks of a Parte (#4189), by its Episódios: to mark them all, or to give it a Nota (null takes it
+ * out). */
+type PartAction =
+  | { kind: 'markPart'; show: string; episodes: string[] }
+  | {
+      kind: 'ratePart'
+      show: string
+      episodes: string[]
+      rating: number | null
+    }
+
+/** A marking of a Pessoa's list, or of a part of a show. */
+export type ShowAction = (ShowMarking | PartAction) & { person: string }
+
+/** What `acao` says of a Parte. */
+export const PART_ACTIONS = { mark: 'parte', rate: 'nota-da-parte' } as const
+
+/** The episodes the form names, or null with none or one it cannot name. */
+function episodesOf(form: ShowActionInput) {
+  const episodes = [
+    ...new Set(form.episodes.map((value) => value.trim()).filter(Boolean)),
+  ]
+  return episodes.length > 0 && episodes.every((e) => EPISODE.test(e))
+    ? episodes
+    : null
+}
+
+/** What the form asks of a part, or null when it is of none. */
+function parsePartAction(form: ShowActionInput): PartAction | null {
+  const show = form.show?.trim()
+  const episodes = episodesOf(form)
+  if (!show || !EPISODE.test(show) || !episodes) return null
+  const action = form.action?.trim()
+  if (action === PART_ACTIONS.mark) return { kind: 'markPart', show, episodes }
+  if (action !== PART_ACTIONS.rate) return null
+  const rating = form.rating?.trim()
+  if (!rating) return { kind: 'ratePart', show, episodes, rating: null }
+  if (!FILM_ACTION_RATING.test(rating)) return null
+  return { kind: 'ratePart', show, episodes, rating: Number(rating) }
+}
 
 /** The form's marking, or null when a field is missing or wrong. */
 export function parseShowMarking(form: ShowActionInput): ShowMarking | null {
   const show = form.show?.trim() || undefined
   if (!show || !EPISODE.test(show)) return null
   if (form.action?.trim() === 'desfazer') {
-    const episodes = [
-      ...new Set(form.episodes.map((value) => value.trim()).filter(Boolean)),
-    ]
-    return episodes.length > 0 && episodes.every((e) => EPISODE.test(e))
-      ? { kind: 'undo', show, episodes }
-      : null
+    const episodes = episodesOf(form)
+    return episodes && { kind: 'undo', show, episodes }
   }
   const upTo = form.upTo?.trim() || undefined
   return upTo && EPISODE.test(upTo)
@@ -491,7 +525,7 @@ export function parseShowMarking(form: ShowActionInput): ShowMarking | null {
 /** The form's action on her list, or null when a field is missing or wrong. */
 export function parseShowAction(form: ShowActionInput): ShowAction | null {
   const person = form.person?.trim() || undefined
-  const marking = parseShowMarking(form)
+  const marking = parsePartAction(form) ?? parseShowMarking(form)
   return person && marking ? { ...marking, person } : null
 }
 
@@ -515,6 +549,8 @@ export type ShowDone =
   | { kind: 'marked'; show: string; episodes: string[]; receipt?: string }
   | { kind: 'undone'; show: string }
   | { kind: 'refused'; show: string }
+  /** Her Nota of a part was given or taken out. */
+  | { kind: 'rated'; show: string }
 
 /** The query a marking comes back with: `serie`, `resultado` and, for a
  * marking, the episodes it marked (`marcados`), which its undo takes out. */
@@ -523,6 +559,7 @@ export function showDoneQuery(done: ShowDone): Record<string, string> {
     marked: 'marcado',
     undone: 'desfeito',
     refused: 'recusado',
+    rated: 'avaliado',
   } as const
   return {
     serie: done.show,

@@ -396,6 +396,7 @@ export const showActionInput = input(
     upTo: 'ate',
     person: 'pessoa',
     show: 'serie',
+    rating: 'nota',
     back: 'voltar',
   },
   { episodes: 'episodio' },
