@@ -3,6 +3,7 @@ import { animeIdsOf } from '../catalog/anime-entries.ts'
 import { keywordLabeller, tagLabels } from '../catalog/title.ts'
 import { Run } from '../runtime/Run.ts'
 import { Fetch, SourceFailure, Transport } from './Source.ts'
+import { serviceNames } from './service-ids.ts'
 import { SourceCache } from './SourceCache.ts'
 
 // One public entry on demand (#4215). The API forbids mass collection:
@@ -47,20 +48,14 @@ const intervalMs = 2100
 const failure = (reason: string) =>
   new SourceFailure({ reason, transient: false })
 
-class RateLimited extends SourceFailure {
-  readonly seconds: number
-  constructor(seconds: number) {
-    super({ reason: 'HTTP 429', transient: false })
-    this.seconds = seconds
-  }
-}
-
 const httpFailure = (response: Response) => {
   if (response.status !== 429) return failure(`HTTP ${response.status}`)
   const seconds = Number(response.headers.get('Retry-After'))
-  return new RateLimited(
-    Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 60,
-  )
+  return new SourceFailure({
+    reason: 'HTTP 429',
+    transient: false,
+    retryAfter: Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 60,
+  })
 }
 
 const ask = Effect.fnUntraced(function* ({ id, fetch }: Job) {
@@ -127,11 +122,7 @@ export class AniList extends Context.Service<
     Layer.effect(
       AniList,
       Effect.gen(function* () {
-        if (
-          off
-            ?.split(',')
-            .some((name) => name.trim().toLowerCase() === 'anilist')
-        )
+        if (serviceNames(off).includes('anilist'))
           return AniList.of({ enabled: false, enqueue: () => Effect.void })
         const jobs = yield* Queue.dropping<Job>(30)
         const pending = new Set<number>()
@@ -146,8 +137,8 @@ export class AniList extends Context.Service<
                   'AniList',
                   error._tag === 'SourceFailure' ? error.reason : error._tag,
                 ),
-                error instanceof RateLimited
-                  ? Math.max(intervalMs, error.seconds * 1000)
+                error._tag === 'SourceFailure' && error.retryAfter !== undefined
+                  ? Math.max(intervalMs, error.retryAfter * 1000)
                   : intervalMs,
               ),
             ),
