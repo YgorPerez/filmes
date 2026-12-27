@@ -25,8 +25,14 @@ export function homePlace() {
   /** When she got to it, and whether she had just got to the one before. */
   let since = -Infinity
   let passing = false
+  let stopping: ReturnType<typeof setTimeout> | undefined
   let from: HomeCard | undefined
   const steps = heard()
+  const stops = heard()
+  const stop = () => {
+    clearTimeout(stopping)
+    passing = false
+  }
   let y = 0
   const across = new Map<string, number>()
   const tall = new Map<string, number>()
@@ -47,7 +53,15 @@ export function homePlace() {
     onCard(next: HomeCard) {
       if (card?.id !== next.id || card.row !== next.row) {
         const now = Date.now()
-        passing = now - since < CARD_REST_MS
+        const held = now - since < CARD_REST_MS
+        stop()
+        if (held) {
+          passing = true
+          stopping = setTimeout(() => {
+            passing = false
+            stops.tell()
+          }, CARD_REST_MS)
+        }
         since = now
         from = landed && !passing ? card : undefined
       }
@@ -57,7 +71,8 @@ export function homePlace() {
       landed = true
       steps.tell()
     },
-    /** She holds the arrow, on her way past the card she is on. */
+    /** She holds the arrow, on her way past the card she is on, until she has
+     * stopped on it. */
     passing: () => passing,
     /** The card she just stepped from, whose place the new one takes with a
      * movement (#3957): none as the page opens, nor with the arrow held. */
@@ -69,10 +84,16 @@ export function homePlace() {
     landed: () => landed,
     /** Each step of the remote. */
     onStep: steps.listen,
+    /** Each step, and the stop after the arrow was held, which is no new rest:
+     * that one began as she got to the card. */
+    onStepOrStop(this: void, listener: () => void) {
+      const ends = [steps.listen(listener), stops.listen(listener)]
+      return () => ends.forEach((end) => end())
+    },
     /** She went to another page: its card is no longer in focus here. */
     left() {
       landed = false
-      passing = false
+      stop()
       from = undefined
     },
     down: () => y,
@@ -95,7 +116,7 @@ export function homePlace() {
       away = false
       aside = false
       landed = false
-      passing = false
+      stop()
       from = undefined
       y = 0
       across.clear()

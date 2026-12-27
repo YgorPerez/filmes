@@ -294,8 +294,9 @@ export const TVWaitsForProfile = {
   },
 }
 
-/** With the arrow held, each card opens with its words at once, and only the
- * one she stops on asks for its wide picture (#3955). */
+/** With the arrow held no card opens, and the row still goes along with the
+ * remote; the one she stops on opens, with its picture and its words
+ * (#3963). */
 export const TVPassing = {
   ...tv,
   render: () => <Shell home={unseen} />,
@@ -305,6 +306,7 @@ export const TVPassing = {
         canvasElement.querySelector('[data-testid="wide-card"]')?.textContent ??
           '',
       )?.[0]
+    const row = canvasElement.querySelector('[data-testid="shelf-row"]')!
     const pictured = () =>
       !!canvasElement.querySelector('[data-testid="wide-picture"]')
     const card = (n: number) =>
@@ -316,11 +318,12 @@ export const TVPassing = {
       [3, 'Título C'],
       [4, 'Título D'],
     ] as const) {
+      const was = row.scrollLeft
       card(n).focus()
       // Drawn already, and no frame later: a slow one is as long as a rest.
       await Promise.resolve()
-      if (title() !== name) throw new Error(`${title()} for ${name}`)
-      if (pictured()) throw new Error('A picture for ' + name)
+      if (title()) throw new Error(`${title()} is open on the way to ${name}`)
+      if (row.scrollLeft <= was) throw new Error('The row stays at ' + name)
     }
     await until('picture of Título D', pictured)
     if (title() !== 'Título D') throw new Error('Then ' + title())
