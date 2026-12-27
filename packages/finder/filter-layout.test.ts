@@ -20,7 +20,7 @@ import {
 } from './filter-layout.ts'
 
 // Filtros as the Owner chose it (#3176, D23 of #3166): the lines open on the
-// first screen and the five rows of Mais filtros, once for every client.
+// first screen and the rows of Mais filtros, once for every client.
 
 const OPTIONS: ExploreOptions = {
   genres: [
@@ -71,18 +71,56 @@ await test('Filtros opens on seven lines in one order, then five rows', () => {
   )
 })
 
+const ALL_GROUPS = discoveryGroups(
+  {
+    ...OPTIONS,
+    animeSources: [{ id: 'manga', label: 'Mangá' }],
+    demographics: [{ id: 'seinen', label: 'Seinen' }],
+    animeTags: [{ id: 'coming of age', label: 'amadurecimento' }],
+  },
+  [],
+)
+
+await test('the anime page groups source, demographic and tags and disappears without choices', () => {
+  const page = (groups: readonly Group[]) =>
+    filterPage(EXPLORE_FILTERS, groups, 'obra', {})
+  assert.equal(page(GROUPS), undefined)
+  assert.deepEqual(
+    page(ALL_GROUPS)?.groups.map((g) => g.key),
+    ['obra', 'publico', 'tag-anime'],
+  )
+  const tagsOnly = discoveryGroups(
+    {
+      ...OPTIONS,
+      animeTags: [{ id: 'coming of age', label: 'amadurecimento' }],
+    },
+    [],
+  )
+  assert.deepEqual(
+    page(tagsOnly)?.groups.map((g) => g.key),
+    ['tag-anime'],
+  )
+  assert.ok(
+    filterRows(EXPLORE_FILTERS, tagsOnly, {}).some((row) => row.key === 'obra'),
+  )
+})
+
 await test('every filter of Explorar is on a line, on a page or the order', () => {
   const on = { servico: '8' }
   const placed = [
-    ...filterLines(EXPLORE_FILTERS, GROUPS, on).map((line) => line.group.key),
+    ...filterLines(EXPLORE_FILTERS, ALL_GROUPS, on).map(
+      (line) => line.group.key,
+    ),
     ...['servico', ...EXPLORE_FILTERS.rows.map((row) => row.key)].flatMap(
       (key) =>
-        filterPage(EXPLORE_FILTERS, GROUPS, key, on)!.groups.map((g) => g.key),
+        filterPage(EXPLORE_FILTERS, ALL_GROUPS, key, on)!.groups.map(
+          (g) => g.key,
+        ),
     ),
     'ordem',
   ]
   assert.deepEqual(
-    GROUPS.map((group) => group.key).filter((key) => !placed.includes(key)),
+    ALL_GROUPS.map((group) => group.key).filter((key) => !placed.includes(key)),
     [],
   )
 })
