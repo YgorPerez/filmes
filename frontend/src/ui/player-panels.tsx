@@ -23,10 +23,12 @@ import {
   qualityGroup,
   qualityLabel,
   qualityNow,
+  saidLabel,
   subtitlesLabel,
   usePanel,
   voiceLabel,
   type PanelKind,
+  type Said,
 } from './player-choices'
 import { DetailsBody, type About } from './player-details'
 import type { Wait } from './player-loading'
@@ -46,13 +48,25 @@ const ICONS: Record<Exclude<PanelKind, 'quality'>, ReactNode> = {
   speed: <SpeedIcon />,
 }
 
-/** Qualidade says in the bar which one plays now, in its icon's place. */
+/** The small mark on a button whose pick is still opening (#3914). The app's
+ * is the same arc (`ChangingMark`). */
+const ChangingMark = () => (
+  <span
+    aria-hidden="true"
+    data-changing
+    className="absolute top-0 right-0 size-3 rounded-full border-2 border-fg motion-safe:animate-spin"
+    style={{ borderRightColor: 'transparent' }}
+  />
+)
+
+/** Qualidade says in the bar which one plays now, in its icon's place, or the
+ * one she asked for while it changes. */
 export function QualityButton({
   now,
+  changing,
   open,
   className = '',
-}: {
-  now: string
+}: ReturnType<typeof qualityNow> & {
   open: (kind: PanelKind) => void
   className?: string
 }) {
@@ -60,13 +74,14 @@ export function QualityButton({
     <button
       type="button"
       aria-haspopup="dialog"
-      aria-label={qualityLabel + ': ' + now}
+      aria-label={saidLabel(qualityLabel, { now, changing })}
       data-hint={qualityLabel}
       data-opens="quality"
       onClick={() => open('quality')}
-      className={control + ' text-caption font-semibold' + className}
+      className={control + ' relative text-caption font-semibold' + className}
     >
       {now}
+      {changing && <ChangingMark />}
     </button>
   )
 }
@@ -75,7 +90,9 @@ export function QualityButton({
 export function PanelButton({
   kind,
   open,
-}: {
+  now,
+  changing,
+}: Said & {
   kind: keyof typeof ICONS
   open: (kind: PanelKind) => void
 }) {
@@ -84,14 +101,15 @@ export function PanelButton({
     <button
       type="button"
       aria-haspopup="dialog"
-      aria-label={label}
+      aria-label={saidLabel(label, { now, changing })}
       // The top of the frame has no room for the hint over it.
       data-hint={kind === 'details' ? undefined : label}
       data-opens={kind}
       onClick={() => open(kind)}
-      className={control}
+      className={control + ' relative'}
     >
       {ICONS[kind]}
+      {changing && <ChangingMark />}
     </button>
   )
 }
@@ -165,7 +183,7 @@ function OpeningChoices({
     <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
       {chooses && (
         <>
-          <QualityButton now={qualityNow(player, player.source)} open={open} />
+          <QualityButton {...qualityNow(player, player.source)} open={open} />
           <PanelButton kind="voice" open={open} />
           <PanelButton kind="subtitles" open={open} />
         </>
@@ -297,7 +315,7 @@ export function OpeningPanel({ player, wait, ...about }: Opening) {
     return (
       <ChoicesMenu
         wait={wait}
-        quality={qualityNow(player, source)}
+        quality={qualityNow(player, source).now}
         voice={groups.voice()}
         subtitles={groups.subtitles()}
       />

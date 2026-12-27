@@ -35,8 +35,8 @@ export default function TvRemote({
   useEffect(start, [start])
   const state = useSyncExternalStore(link.subscribe, link.state, link.state)
   const playback = usePlaybackRemote(link.send, state.frame)
-  const { playing } = remoteNow(state.screen, state.frame)
-  const title = useRemoteTitle(playing, readTitle)
+  const { playing, loading } = remoteNow(state.screen, state.frame)
+  const title = useRemoteTitle(playing ?? loading, readTitle)
   function watchHere(title: TvTitle) {
     const { film, episodeId } = title
     bring(mine, title)
@@ -59,6 +59,7 @@ export default function TvRemote({
       volume={(change) => link.send({ type: 'volume', do: change })}
       write={(value) => link.send({ type: 'text', value })}
       submit={() => link.send({ type: 'submit' })}
+      choose={(value) => link.send({ type: 'choose', value })}
       control={link.control}
       claim={link.claim}
       leave={() => link.release()}

@@ -1189,8 +1189,10 @@ test.describe('automatic language', () => {
     await expect
       .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
       .toBe(true)
+    // The full screen holds the place under the picture too (#3779), where the
+    // notice still is for a moment: it is measured once in the frame.
     await expect(
-      page.locator(':fullscreen').getByRole('link', { name: 'Abrir no app' }),
+      video.locator('..').getByRole('link', { name: 'Abrir no app' }),
     ).toBeVisible()
     await clearOfControls(page, notice)
     await snap(page, info, 'language-fullscreen')

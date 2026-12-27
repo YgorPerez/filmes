@@ -33,7 +33,17 @@ function Page(props: Partial<Parameters<typeof ConnectPhoneView>[0]>) {
   )
 }
 
-export const First = { ...tv, render: () => <Page /> }
+/** The QR has nothing to press, so the TV's focus never stops on it. */
+export const First = {
+  ...tv,
+  render: () => <Page />,
+  play: () => {
+    const qr = '[aria-label="QR para conectar o celular"]'
+    const picture = document.querySelector<HTMLElement>(qr)
+    if (!picture) throw new Error('No QR')
+    if (picture.tabIndex >= 0) throw new Error('The QR takes the focus')
+  },
+}
 
 export const Remembered = { ...tv, render: () => <Page remotes={REMOTES} /> }
 

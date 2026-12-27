@@ -13,6 +13,7 @@ import {
   skipStep,
   titlePage,
   volumeNote,
+  whereItPlays,
 } from './remote-control.ts'
 import { remoteLink } from './remote-link.ts'
 
@@ -240,6 +241,34 @@ void test('the remote opens on the player while the TV plays, and on the keys wh
   assert.equal(says(app, { type: 'idle' }), 'keys')
   assert.equal(says(player, playing), 'player')
   assert.equal(says({ ...player, field }, playing), 'keys')
+})
+
+void test('the remote stays on the player while the TV loads a title, and hears which', () => {
+  const player = { type: 'screen' as const, at: 'player' as const }
+  const title = { film: 'tt9050701', episodeId: 'tt9050712' }
+  const loading = { ...title, season: 1, episode: 2 }
+  // Changing the source, and opened by a phone's title.
+  for (const type of ['idle', 'ready'] as const) {
+    const frame = { type, nonce: 'a', loading }
+    const now = remoteNow(player, frame)
+    assert.deepEqual(now.loading, loading)
+    assert.equal(now.idle, false)
+    assert.equal(shownFace(FIRST_FACES, now), 'player')
+    // The keys, if she chose them, and a field all the same.
+    assert.equal(shownFace(chooseFace(FIRST_FACES, now), now), 'keys')
+    const field = { secret: true, numeric: true, label: 'PIN de Ana' }
+    const asked = remoteNow({ ...player, field }, frame)
+    assert.equal(shownFace(FIRST_FACES, asked), 'keys')
+  }
+  // The last report outlives the player it came from.
+  const closed = remoteNow({ ...player, at: 'app' }, { type: 'idle', loading })
+  assert.equal(closed.loading, undefined)
+  assert.equal(shownFace(FIRST_FACES, closed), 'keys')
+})
+
+void test('the remote says where the title plays, and that the TV loads it', () => {
+  assert.equal(whereItPlays('TV da sala'), 'Tocando na TV da sala')
+  assert.equal(whereItPlays('TV da sala', true), 'Carregando na TV da sala…')
 })
 
 void test('each step of the player has the icon of the player, and the countdown keeps its two', () => {

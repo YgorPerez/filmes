@@ -122,6 +122,15 @@ class SourceWarmupTest {
         assertEquals(0, fake.starts)
     }
 
+    /** #3844: the server reads it first, and the play starts there. */
+    @Test fun oneThatNamesNoLanguageInTheLeadNeedsNoTorrentEither() {
+        list = answer(file('a', 1, "", torrent = false), file('b', 2, "de"))
+        warmup.prepare(viewing())
+        run()
+        assertTrue(created().isEmpty())
+        assertEquals(0, fake.starts)
+    }
+
     private fun change(toWifi: Boolean) {
         wifi = toWifi
         warmup.networkChanged()

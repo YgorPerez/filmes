@@ -19,8 +19,9 @@ import type { REMOTE_ICONS } from './player-drawable'
 import { RemoteBar } from './remote-bar'
 import {
   episodeOf,
-  playingOn,
   skipStep,
+  whereItPlays,
+  type OnTv,
   type RemoteTitle,
 } from './remote-control'
 import { RemotePanel } from './remote-panel'
@@ -210,6 +211,37 @@ export function Countdown({
   )
 }
 
+/** The buttons of the TV's loading screen (#3999), in its words; over the
+ * keys the velvet is OK's. */
+export function LoadingChoices({
+  choices = [],
+  choose,
+  overKeys = false,
+}: {
+  choices?: readonly string[]
+  choose: (words: string) => void
+  overKeys?: boolean
+}) {
+  if (!choices.length) return null
+  return (
+    <View className="w-full max-w-md gap-3 self-center">
+      {choices.map((words, at) => (
+        <Button
+          key={words}
+          variant={
+            at === 0 && choices.length > 1 && !overKeys
+              ? 'primary'
+              : 'secondary'
+          }
+          onPress={() => choose(words)}
+        >
+          <Text>{words}</Text>
+        </Button>
+      ))}
+    </View>
+  )
+}
+
 type List = ReturnType<typeof panelButtons>['lists'][number]
 
 const PANEL_ICONS = {
@@ -342,13 +374,16 @@ function Choices({ list, close }: { list: List; close: () => void }) {
   )
 }
 
-/** The title, the episode and where it plays. */
+/** The title, the episode and where it plays, or loads. */
 export function PlayingWords({
   tv,
   playing,
   title,
+  loading,
   beside = false,
-}: Pick<RemotePlayerProps, 'tv' | 'playing' | 'title'> & {
+}: Pick<RemotePlayerProps, 'tv' | 'title'> & {
+  playing: OnTv
+  loading?: boolean
   /** In the bar of a phone lying down: a line each. */
   beside?: boolean
 }) {
@@ -363,12 +398,14 @@ export function PlayingWords({
         </Text>
       )}
       {!beside && episode && <Text numberOfLines={2}>{episode}</Text>}
+      {/* A pick is said in the place of where it plays, which moves nothing. */}
       <Text
         variant={beside ? 'small' : 'default'}
-        className={beside ? 'text-fg' : 'text-fg-2'}
-        numberOfLines={lines}
+        className={beside || playing.pick ? 'text-fg' : 'text-fg-2'}
+        numberOfLines={playing.pick ? 3 : lines}
+        accessibilityLiveRegion="polite"
       >
-        {playingOn(tv)}
+        {playing.pick ?? whereItPlays(tv, loading)}
       </Text>
     </View>
   )

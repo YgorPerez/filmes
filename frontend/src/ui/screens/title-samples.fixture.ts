@@ -358,6 +358,15 @@ export const NAME_PAGE: NamePage = {
   attributions: [],
 }
 
+/** Joana Brito's page (#3913): a composer with no other role. */
+export const COMPOSER_PAGE: NamePage = {
+  ...NAME_PAGE,
+  id: 'Q9055805',
+  name: 'Joana Brito',
+  roles: NAME_PAGE.roles.map(({ films }) => ({ role: 'music', films })),
+  person: null,
+}
+
 /** Helena with a long career (#3179): she directed the even years and wrote
  * every fourth one, 60 titles in all. The odd years, she acted in. */
 export const LONG_NAME_PAGE: NamePage = {
