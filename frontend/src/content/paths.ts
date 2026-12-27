@@ -1,9 +1,5 @@
-import {
-  anyKind,
-  kindFields,
-  type KindFields,
-  kindSides,
-} from '@filmes/finder/kind-choices'
+import type { CalendarSearch } from '@filmes/finder/episode-calendar'
+import { anyKind, kindFields, kindSides } from '@filmes/finder/kind-choices'
 import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import { within } from './form-fields'
 import { IMPORT_REFUSALS, type ImportRefusal } from './gallery-search'
@@ -818,7 +814,7 @@ export const GRID_PAGE = 24
 export const RELEASE_MINIMUMS = [6, 7, 8] as const
 export type ReleaseMinimum = (typeof RELEASE_MINIMUMS)[number]
 
-export type ReleasesSearch = KindFields & {
+export type ReleasesSearch = CalendarSearch & {
   readonly ordem?: 'data' | 'nota'
   readonly genero?: string
   readonly onde?: string
@@ -828,6 +824,9 @@ export type ReleasesSearch = KindFields & {
 }
 
 const KEYS = [
+  'vista',
+  'data',
+  'todas',
   'tipo',
   'sem-tipo',
   'ordem',
@@ -861,6 +860,21 @@ const joined = (values: readonly string[]) =>
 export function releasesSearch(
   search: Record<string, unknown>,
 ): ReleasesSearch {
+  const { vista, data } = search
+  if (vista === 'semana' || vista === 'temporada') {
+    const valid =
+      typeof data === 'string' &&
+      /^[12]\d{3}-\d{2}-\d{2}$/.test(data) &&
+      Number.isFinite(Date.parse(data)) &&
+      new Date(data).toISOString().startsWith(data)
+    return {
+      vista,
+      ...(valid && { data }),
+      ...(vista === 'semana' &&
+        search.todas === 'sim' && { todas: 'sim' as const }),
+      ...kindFields(search),
+    }
+  }
   const minimum = Number(search.prevista)
   const read: Record<string, unknown> = {
     ...kindFields(search),
@@ -917,6 +931,9 @@ export const ARRIVALS_HREF = `${EXPLORE_PATH}?destaque=chegou`
 // assistir's services) are dropped, so the read is the same for every visitor.
 
 const VISITOR_RELEASE_KEYS: ReadonlySet<string> = new Set([
+  'vista',
+  'data',
+  'todas',
   'tipo',
   'sem-tipo',
   'genero',
@@ -937,7 +954,7 @@ export const visitorReleasesSearch = ({
   onde,
   ...others
 }: ReleasesSearch): ReleasesSearch => ({
-  ...kindFields(others),
+  ...(others.vista ? releasesSearch(others) : kindFields(others)),
   ...(genero !== undefined && { genero }),
   ...(ordem === 'data' && { ordem }),
   ...(listOf(onde).includes('cinema') && { onde: 'cinema' }),

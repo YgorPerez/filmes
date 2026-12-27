@@ -1653,3 +1653,19 @@ it('the pages the app also leads to are the same ones here', () => {
   expect(castPath({ film: 'tt9000101' })).toBe(CAST_PAGE + '?titulo=tt9000101')
   expect(tvGuidePath()).toBe(TV_GUIDE_PATH)
 })
+
+it('keeps calendar links public and discards impossible dates and list-only filters', () => {
+  const week = releasesSearch({
+    vista: 'semana',
+    data: '2026-11-16',
+    tipo: 'serie',
+    todas: 'sim',
+    lista: 'sim',
+  })
+  expect(releasesHref(visitorReleasesSearch(week))).toBe(
+    '/explorar?destaque=lancamentos&vista=semana&data=2026-11-16&todas=sim&tipo=serie',
+  )
+  expect(
+    releasesSearch({ vista: 'temporada', data: '2026-02-30', todas: 'sim' }),
+  ).toEqual({ vista: 'temporada' })
+})
