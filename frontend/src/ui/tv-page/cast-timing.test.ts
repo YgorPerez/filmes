@@ -36,10 +36,7 @@ function silentConverter() {
   })
 }
 
-async function baseline(silent = false) {
-  if (silent) silentConverter()
-  const cast = fakeCast()
-  const { context, on } = fakeReceiver(cast)
+function controlledVideo() {
   const video = document.createElement('video')
   let paused = true
   let position = 0
@@ -81,8 +78,14 @@ async function baseline(silent = false) {
     await wait(10)
     video.dispatchEvent(new Event('playing'))
   }
+  const frame = (mediaTime: number) =>
+    present?.(performance.now(), { mediaTime } as VideoFrameCallbackMetadata)
+  return { video, frame }
+}
+
+function receiverRequests(silent: boolean): typeof fetch {
   let copies = 0
-  const request: typeof fetch = async (url) => {
+  return async (url) => {
     switch (url) {
       case '/api/tv/receber':
         return Response.json({
@@ -130,20 +133,9 @@ async function baseline(silent = false) {
         return Response.json({ subtitles: [] })
     }
   }
-  const timing = receiverTiming(
-    video,
-    document.createElement('span'),
-    request,
-    () => performance.now() + 50_000,
-  )
-  castTv({
-    context,
-    film: async () => convertedFilm,
-    player: timing.player,
-    request: timing.request,
-    show: { casting: () => undefined, stage: () => undefined },
-    dress: () => undefined,
-  })
+}
+
+async function connectSender(cast: ReturnType<typeof fakeCast>) {
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (url === '/api/tv/transmissao') return Response.json({ code: 'private' })
     return new Promise<Response>((_, reject) => {
@@ -175,8 +167,29 @@ async function baseline(silent = false) {
   link.control(link.state().tvs![0]!.id)
   link.send({ type: 'title', film: 'tt9000101' })
   await advance(0)
-  const frame = (mediaTime: number) =>
-    present?.(performance.now(), { mediaTime } as VideoFrameCallbackMetadata)
+  return { connectionMs, link }
+}
+
+async function baseline(silent = false) {
+  if (silent) silentConverter()
+  const cast = fakeCast()
+  const { context, on } = fakeReceiver(cast)
+  const { video, frame } = controlledVideo()
+  const timing = receiverTiming(
+    video,
+    document.createElement('span'),
+    receiverRequests(silent),
+    () => performance.now() + 50_000,
+  )
+  castTv({
+    context,
+    film: async () => convertedFilm,
+    player: timing.player,
+    request: timing.request,
+    show: { casting: () => undefined, stage: () => undefined },
+    dress: () => undefined,
+  })
+  const { connectionMs, link } = await connectSender(cast)
   return { connectionMs, timing, video, frame, on, link, cast }
 }
 
