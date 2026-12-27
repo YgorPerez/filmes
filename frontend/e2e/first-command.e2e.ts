@@ -3,15 +3,17 @@
 // The timings opt in with E2E_COMMAND_SAMPLES.
 
 import { appendFileSync } from 'node:fs'
-import { setTimeout as sleep } from 'node:timers/promises'
-import type {
-  BrowserContext,
-  BrowserContextOptions,
-  CDPSession,
-  Locator,
-  Page,
-} from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { readTrace } from '../scripts/command-timing'
+import {
+  CATEGORIES,
+  contextOptions,
+  placeOf,
+  press,
+  readiness,
+  slowDown,
+  type Input,
+} from './command-launch'
 import { addProbe, timed, want, type Wanted } from './command-probe'
 import { compressedSite } from './compressed-site'
 import { expect, loginAsBruno, reactHydrated, tab, test } from './support'
@@ -124,11 +126,6 @@ const out = process.env.E2E_COMMAND_OUT ?? 'test-results/first-command.jsonl'
 const ask = process.env.E2E_COMMAND_ASK === 'menu' ? 'menu' : 'tab'
 const traced = process.env.E2E_COMMAND_TRACE === '1'
 
-/** Lighthouse's own profiles of a computer and of a slow phone. */
-const PROFILES = {
-  desktop: { latency: 40, kbps: 10_240, cpu: 1 },
-  mobile: { latency: 150, kbps: 1638.4, cpu: 4 },
-}
 /** The commands of a launch, in order. */
 const TABS = [
   ['/explorar', 'Explorar'],
@@ -136,91 +133,6 @@ const TABS = [
   ['/amigos', 'Amigos'],
   ['/', 'Início'],
 ] as const
-/** Between the press and its release. */
-const HOLD_MS = 50
-const CATEGORIES = [
-  'toplevel',
-  'devtools.timeline',
-  'disabled-by-default-devtools.timeline',
-  'disabled-by-default-devtools.timeline.frame',
-  'blink.user_timing',
-]
-
-const contextOptions = ({
-  viewport,
-  isMobile,
-  hasTouch,
-  userAgent,
-  deviceScaleFactor,
-}: BrowserContextOptions): BrowserContextOptions => ({
-  viewport,
-  isMobile,
-  hasTouch,
-  userAgent,
-  deviceScaleFactor,
-})
-
-type Input = 'pointer' | 'keyboard' | 'touch'
-
-/** Where to press; asked again when the page redraws it meanwhile. */
-async function placeOf(target: Locator) {
-  for (let tries = 0; tries < 20; tries++) {
-    const box = await target.boundingBox()
-    if (box) return box
-  }
-  throw new Error('nothing to press')
-}
-
-async function press(page: Page, cdp: CDPSession, target: Locator, by: Input) {
-  if (by === 'keyboard') {
-    await target.focus()
-    await page.keyboard.down('Enter')
-    await sleep(HOLD_MS)
-    return page.keyboard.up('Enter')
-  }
-  const box = await placeOf(target)
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-  if (by === 'touch') {
-    const touch = (type: 'touchStart' | 'touchEnd', touchPoints: object[]) =>
-      cdp.send('Input.dispatchTouchEvent', { type, touchPoints } as never)
-    await touch('touchStart', [{ x, y }])
-    await sleep(HOLD_MS)
-    return touch('touchEnd', [])
-  }
-  await page.mouse.move(x, y)
-  await page.mouse.down()
-  await sleep(HOLD_MS)
-  return page.mouse.up()
-}
-
-/** When the page could be used and when everything in its window was there,
- * from the start of its load. */
-const readiness = (page: Page) =>
-  page.evaluate(async () => {
-    const frame = () =>
-      new Promise<void>((done) => requestAnimationFrame(() => done()))
-    const root = document.documentElement
-    const tabs = document.querySelector('nav a[data-tab]')
-    let usable = 0
-    for (;;) {
-      const alive = Object.keys(tabs ?? {}).some((key) =>
-        key.startsWith('__reactProps$'),
-      )
-      if (!usable && alive && !root.hasAttribute('data-intro'))
-        usable = performance.now()
-      const whole =
-        !document.querySelector('[aria-busy=true], [data-hero-skeleton]') &&
-        [...document.images].every(
-          (image) =>
-            image.complete || image.getBoundingClientRect().top > innerHeight,
-        )
-      if (usable && whole) break
-      await frame()
-    }
-    const [paint] = performance.getEntriesByName('first-contentful-paint')
-    return { paint: paint?.startTime, usable, whole: performance.now() }
-  })
-
 test(
   'the time of the first command',
   { tag: '@layout' },
@@ -228,7 +140,6 @@ test(
     test.skip(!samples, 'Set E2E_COMMAND_SAMPLES to time the first command')
     test.setTimeout(samples * 120_000)
     const phone = info.project.name === 'mobile'
-    const profile = phone ? PROFILES.mobile : PROFILES.desktop
     await loginAsBruno(login)
     const storageState = await login.context().storageState()
     using site = await compressedSite(baseURL!)
@@ -286,14 +197,7 @@ test(
     ) {
       const page = await context.newPage()
       const cdp = await context.newCDPSession(page)
-      await cdp.send('Network.enable')
-      await cdp.send('Network.emulateNetworkConditions', {
-        offline: false,
-        latency: profile.latency,
-        downloadThroughput: (profile.kbps * 1024) / 8,
-        uploadThroughput: (profile.kbps * 1024) / 8,
-      })
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: profile.cpu })
+      await slowDown(cdp, phone)
       await addProbe(page)
       if (traced)
         await browser.startTracing(page, {
