@@ -489,6 +489,39 @@ async function other(page: Page) {
 const phonePage = { ...phone, render: () => <Serie television={false} /> }
 const tvPage = { ...tv, render: () => <Serie television /> }
 
+const calendarPage = (television: boolean, all: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Serie
+      television={television}
+      series={{
+        ...VILA,
+        resume: undefined,
+        progress: { ...SHOW_PROGRESS, next: 'T1:E1', watched: [] },
+        seasons: [
+          {
+            number: 1,
+            episodes: SEASONS[0]!.episodes.slice(0, 3).map((item) => ({
+              ...item,
+              today: '2026-11-20',
+              airDate: !all && item.number === 2 ? '2026-11-20' : '2026-11-21',
+            })),
+          },
+        ],
+      }}
+    />
+  ),
+  play: async ({ canvas }: Page) => {
+    const divider = await canvas.findByText('Ainda não estrearam')
+    divider.scrollIntoView({ block: 'center' })
+  },
+})
+
+export const PhoneMixedCalendar = calendarPage(false, false)
+export const PhoneUpcoming = calendarPage(false, true)
+export const TVMixedCalendar = calendarPage(true, false)
+export const TVUpcoming = calendarPage(true, true)
+
 export const Phone = { ...phonePage, play: episodes }
 /** A season that is a Lançamento before the Catálogo has its Episódios
  * (#4085, #4086). */

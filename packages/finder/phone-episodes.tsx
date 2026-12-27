@@ -20,6 +20,9 @@ import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
 import {
   episodeAirDate,
+  UPCOMING_HEADING,
+  UPCOMING_WARNING,
+  upcomingEpisode,
   episodePlayLabel,
   episodeStatus,
   watchedLabel,
@@ -396,6 +399,9 @@ export function PhoneEpisode({
         {[item.code, item.title].filter(Boolean).join(' · ')}
       </Text>
       <Facts {...{ item, position, next, watched }} />
+      {upcomingEpisode(item) && (
+        <Text className="text-body-m text-brand-ink">{UPCOMING_WARNING}</Text>
+      )}
       {beside && synopsis}
     </View>
   )
@@ -418,6 +424,13 @@ export function PhoneEpisode({
   )
   return (
     <View className="gap-1">
+      {row.upcomingHeading && (
+        <View className="mb-2 border-t border-line pt-3">
+          <Text accessibilityRole="header" className={label}>
+            {UPCOMING_HEADING}
+          </Text>
+        </View>
+      )}
       <View className="flex-row items-start gap-2">
         {/* The ring's room is given back, so the picture keeps the margin. */}
         <View className="m-[-6px] shrink grow basis-0">

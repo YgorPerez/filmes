@@ -2,6 +2,9 @@ import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import { EPISODE_MENU, episodeOffer } from '@filmes/finder/episode-marks'
 import {
   episodeAirDate,
+  UPCOMING_HEADING,
+  UPCOMING_WARNING,
+  upcomingEpisode,
   episodePlayLabel,
   watchedLabel,
 } from '@filmes/finder/play-labels'
@@ -102,45 +105,55 @@ export function EpisodeCard({
       hidden={away === item.episode}
       tabIndex={-1}
       // A player's menus go over the card's edge, and a skipped card cuts them.
-      className={cx(CARD, BESIDE, many && !player && SKIPPED)}
+      className={cx(CARD, many && !player && SKIPPED)}
       style={whole ? WHOLE : undefined}
     >
-      <Scene
-        {...{ item, settled, art, fraction, play, extras, outcome }}
-        held={player}
-        onSupplied={() => {
-          play?.select()
-          sheet.close()
-        }}
-      />
-      <CardText
-        name={name}
-        status={status}
-        facts={[episodeAirDate(item), facts].filter(Boolean).join(' · ')}
-        seen={seen}
-        outcome={setOutcome}
-      >
-        {offer === 'menu' && (
-          <EpisodeMenuButton
-            label={`${EPISODE_MENU.more(item.code)} de ${show}`}
-            open={sheet.open}
-            show={sheet.show}
-          />
+      {item.upcomingHeading && (
+        <h3 className="mb-group border-t border-line pt-group text-title-s">
+          {UPCOMING_HEADING}
+        </h3>
+      )}
+      <div className={BESIDE}>
+        <Scene
+          {...{ item, settled, art, fraction, play, extras, outcome }}
+          held={player}
+          onSupplied={() => {
+            play?.select()
+            sheet.close()
+          }}
+        />
+        <CardText
+          name={name}
+          status={status}
+          facts={[episodeAirDate(item), facts].filter(Boolean).join(' · ')}
+          seen={seen}
+          outcome={setOutcome}
+        >
+          {offer === 'menu' && (
+            <EpisodeMenuButton
+              label={`${EPISODE_MENU.more(item.code)} de ${show}`}
+              open={sheet.open}
+              show={sheet.show}
+            />
+          )}
+          {offer === 'mark' && mark?.(place(true))}
+        </CardText>
+        {upcomingEpisode(item) && (
+          <p className="text-body-m text-brand-ink">{UPCOMING_WARNING}</p>
         )}
-        {offer === 'mark' && mark?.(place(true))}
-      </CardText>
-      <Synopsis item={item} measure={measure} opens={offer === 'synopsis'} />
-      <EpisodeSheet
-        name={name}
-        synopsis={item.synopsis}
-        open={sheet.open}
-        close={sheet.close}
-      >
-        {mark?.(place(false))}
-        {play && <SendToTv title={play} leave={sheet.close} inSheet />}
-        {play && <Download {...play} />}
-        <div ref={setExtras} className="contents" />
-      </EpisodeSheet>
+        <Synopsis item={item} measure={measure} opens={offer === 'synopsis'} />
+        <EpisodeSheet
+          name={name}
+          synopsis={item.synopsis}
+          open={sheet.open}
+          close={sheet.close}
+        >
+          {mark?.(place(false))}
+          {play && <SendToTv title={play} leave={sheet.close} inSheet />}
+          {play && <Download {...play} />}
+          <div ref={setExtras} className="contents" />
+        </EpisodeSheet>
+      </div>
     </li>
   )
 }
@@ -288,6 +301,8 @@ function Picture({
           aria-label={episodePlayLabel({
             code: item.code ?? '',
             title: item.title,
+            today: item.today,
+            airDate: item.airDate,
           })}
           className="group absolute inset-0 flex cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fg"
           onClick={play}

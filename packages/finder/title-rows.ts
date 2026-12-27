@@ -2,6 +2,7 @@
 // scroll: what each row says, and never what is drawn. What a row keeps while
 // she looks at it is the page's (`kept-cards.ts`), since a list takes one
 // row's views for another.
+import { upcomingStart } from './play-labels.ts'
 import type { Episode, Season } from './client'
 import { type EpisodeRange, episodeRanges, rangeAt } from './episode-ranges.ts'
 import type { EpisodeMark } from './episode-marks.ts'
@@ -35,6 +36,7 @@ export type EpisodeRow = {
   readonly key: string
   /** What the card shows, with the details that come after the season. */
   readonly item: Episode
+  readonly upcomingHeading?: boolean
   /** As the season lists it: what plays, and what is downloaded. */
   readonly listed: Episode
   /** Right under the season's controls. */
@@ -168,6 +170,7 @@ export function settledPart(
     part,
     whole,
     window,
+    all: season?.episodes ?? [],
     episodes: season?.episodes.slice(first, end) ?? [],
     /** The ones over the first card, and whether they are all there. */
     earlier: {
@@ -209,10 +212,14 @@ export function seasonPlace(
 /** The rows of Episódios with what is open of a season. */
 export function seasonRows(
   {
+    all,
     episodes,
     earlier,
     after,
-  }: Pick<ReturnType<typeof settledPart>, 'episodes' | 'earlier' | 'after'>,
+  }: Pick<
+    ReturnType<typeof settledPart>,
+    'all' | 'episodes' | 'earlier' | 'after'
+  >,
   {
     progress,
     next,
@@ -243,6 +250,7 @@ export function seasonRows(
     empty?: number
   },
 ): readonly SeasonRow[] {
+  const heading = upcomingStart(all, details)
   const to = after ? { range: after } : next !== undefined && { season: next }
   return [
     ...(progress ? [{ kind: 'progress', key: 'progress' } as const] : []),
@@ -259,6 +267,7 @@ export function seasonRows(
       return {
         kind: 'episode',
         key: episode,
+        ...(heading === episode && { upcomingHeading: true }),
         item: details?.get(episode) ?? listed,
         listed,
         first: at === 0,
