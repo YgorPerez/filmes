@@ -1213,7 +1213,7 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
     }),
   ).toBeChecked()
   await pickVersion(page, 'Português', /^Português 2/)
-  const second = list.getByRole('radio', { name: 'Português', exact: true })
+  const second = list.getByRole('radio', { name: 'Português, sincronizada' })
   await expect(second).toBeChecked()
   await expect(second).toBeFocused()
   // The credit OpenSubtitles.com asks of a free key (map #2650).
