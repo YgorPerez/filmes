@@ -42,6 +42,8 @@ export interface WatchedEpisode {
   readonly ratingOnly?: boolean
   /** A connected service may supply the rating independently of the watch. */
   readonly ratingService?: ServiceId | 'finder' | undefined
+  /** The day a Finder edit changed the score, independent of the watch date. */
+  readonly ratedOn?: string | undefined
   /** Account score known at edit time, until the account changes it. */
   readonly replacedRating?: { service: ServiceId; rating: number } | undefined
   /** If this mark assigned a rating, the value to put back on undo. */
@@ -63,6 +65,7 @@ const LINE = new RegExp(
     ' · (?<episodeLabel>.+?) \\((?<episode>tt[0-9]+)\\)' +
     '(?<undated> · sem data)?(?<ratingOnly> · só nota)?(?: · nota (?<rating>[0-9]+(?:,[0-9]+)?))?' +
     '(?: · antes (?<beforeWatch>sem nota|[0-9]+(?:,[0-9]+)?)(?: de (?<beforeRatingService>[a-z]+))?)?' +
+    '(?: · avaliado em (?<ratedOn>[0-9]{4}-[0-9]{2}-[0-9]{2}))?' +
     '(?: · substituiu (?<replacedRating>[0-9]+(?:,[0-9]+)?) de (?<replacedService>[a-z]+))?' +
     '(?: · nota de (?<ratingService>[a-z]+))?$',
   'u',
@@ -90,6 +93,7 @@ const episodeLine = (e: WatchedEpisode): string => {
           : String(e.beforeWatch).replace('.', ',')) +
         (e.beforeRatingService ? ' de ' + e.beforeRatingService : ''),
     )
+  if (e.rating !== null && e.ratedOn) fields.push('avaliado em ' + e.ratedOn)
   if (e.replacedRating)
     fields.push(
       'substituiu ' +
@@ -130,6 +134,7 @@ const parseLine = (
           ? null
           : Number(g.beforeWatch.replace(',', '.')),
     }),
+    ...(g.ratedOn && isIsoDate(g.ratedOn) && { ratedOn: g.ratedOn }),
     ...(g.replacedRating &&
       g.replacedService &&
       isServiceId(g.replacedService) && {
@@ -187,6 +192,7 @@ export const undoWatch = (line: WatchedEpisode): WatchedEpisode[] => {
           ...rest,
           replacedRating:
             line.beforeWatch === undefined ? line.replacedRating : undefined,
+          ratedOn: line.beforeWatch === undefined ? line.ratedOn : undefined,
           rating: beforeWatch,
           ratingService,
           undated: true,

@@ -144,7 +144,11 @@ const local = Effect.fnUntraced(function* (
         kind: 'episode',
         field: 'rated',
         value: Math.round(line.rating),
-        at: ratedAt(line.source, line.episode, remoteWatch ? null : at),
+        at: ratedAt(
+          line.source,
+          line.episode,
+          line.ratedOn ?? (remoteWatch ? null : at),
+        ),
       })
   }
   for (const mark of yield* readShowStates(person.slug))
@@ -725,13 +729,30 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           const saved = overrides.get(place)
           const latestScore = snapshots.get(service)?.get(place)
           if (
-            !ledger.has(place) &&
-            saved?.service === service &&
-            saved.rating === item.value &&
-            (latestScore?.value !== item.value || latestScore.at === item.at) &&
-            ownBefore.has(place)
+            saved?.service !== service ||
+            saved.rating !== item.value ||
+            !ownBefore.has(place)
+          )
+            return
+          const row = ledger.get(place)
+          if (
+            !row &&
+            (latestScore?.value !== item.value || latestScore.at === item.at)
           )
             known.set(place, saved)
+          // Removing the old account score does not remove a Finder edit
+          // that has never been sent to this account.
+          if (
+            !latestScore &&
+            row &&
+            row.observed[service] === item.value &&
+            row.observed.finder !== ownBefore.get(place)?.value &&
+            row.awaiting?.[service] === undefined
+          )
+            ledger.set(place, {
+              ...row,
+              observed: { ...row.observed, [service]: null },
+            })
         })
       compare(ledger, 'finder', new Map(before), now)
       for (const [place, { service, rating }] of known) {

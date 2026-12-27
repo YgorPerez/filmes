@@ -607,6 +607,7 @@ function addMarks(
       line = {
         ...entry,
         ...ratingOnMark(at === undefined ? undefined : lines[at], rating),
+        ...(rating !== null && at !== undefined && { ratedOn: entry.date }),
         episode: e.episode,
         episodeLabel: labelOfEpisode(e),
       }
@@ -621,6 +622,7 @@ function addMarks(
       if (!changesRating(before, rating)) continue
       line = {
         ...before,
+        ratedOn: entry.date,
         replacedRating: replacedRating(before),
         rating,
         ratingService:

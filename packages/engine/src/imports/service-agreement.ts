@@ -204,8 +204,13 @@ export function compare(
     else if (origin === 'finder' && (old || duringRead)) {
       if (!Number.isFinite(recorded) || change.field === 'watched')
         instant = now
-      else if (change.at?.length === 10)
-        instant = duringRead ? now : Math.max(instant, old?.instant ?? 0)
+      else if (change.at?.length === 10) {
+        // An invalidated account observation cannot date a Finder edit.
+        // Its replacement competes on its own timestamp below.
+        const baseline =
+          old && old.observed[old.origin] !== undefined ? old.instant : 0
+        instant = duringRead ? now : Math.max(instant, baseline)
+      }
     }
     const wins =
       !old ||

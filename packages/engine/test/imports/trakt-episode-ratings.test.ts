@@ -959,13 +959,17 @@ test.each([true, false])(
 )
 
 test.each([
-  ['removed', false],
-  ['changed', true],
-  ['rerated', false],
-  ['combined', true],
+  ['removed', false, false],
+  ['changed', true, false],
+  ['rerated', false, false],
+  ['combined', true, false],
+  ['removed', false, true],
+  ['changed', true, true],
+  ['rerated', false, true],
+  ['combined', true, true],
 ] as const)(
-  'first combined sync recognizes a new Trakt rating with the original value (%s)',
-  async (step, watched) => {
+  'combined sync recognizes a new Trakt rating with the original value (%s, watched %s, established %s)',
+  async (step, watched, established) => {
     const { engine, trakt, current, sync, history } = useEpisodeReads('one')
     try {
       const later = '2026-11-22T15:00:00Z'
@@ -977,6 +981,7 @@ test.each([
         at: step === 'changed' ? later : at,
       })
       await current()
+      if (established) await sync()
       await ok(
         engine.run(
           markEpisodes({ person, show, episodes: [episode], rating: 5 }),
@@ -1015,6 +1020,30 @@ test.each([
   },
 )
 
+test.each([false, true])(
+  'individual reads keep an unchanged score until deletion (established %s)',
+  async (established) => {
+    const { engine, trakt, current, sync, history } = useEpisodeReads('one')
+    try {
+      trakt.does(person, { change: 'rated', title, rating: 7, at })
+      await current()
+      if (established) await sync()
+      expect(await current()).toMatchObject({ rating: 7 })
+      trakt.does(person, { change: 'unrated', title })
+      expect(await current()).toBeUndefined()
+      await sync()
+      await ok(engine.run(reloadData))
+      await sync()
+      expect(
+        (await history()).find((row) => row.episode === episode),
+      ).toBeUndefined()
+      expect(trakt.written).toEqual([])
+    } finally {
+      await engine.dispose()
+    }
+  },
+)
+
 test('a recreated Trakt score remains underneath a Finder mark across reload', async ({
   onTestFinished,
 }) => {
@@ -1047,6 +1076,7 @@ test.each([
       await current()
       const input = { person, show, episodes: [episode] }
       await ok(engine.run(markEpisodes({ ...input, rating: 5 })))
+      if (mode === 'one') await current()
       await sync()
       expect(trakt.list(person)).toEqual(
         expect.arrayContaining([
@@ -1054,6 +1084,7 @@ test.each([
           expect.objectContaining({ change: 'rated', title, rating: 5 }),
         ]),
       )
+      await current()
       await sync()
       await ok(engine.run(reloadData))
       if (rating !== 7) {

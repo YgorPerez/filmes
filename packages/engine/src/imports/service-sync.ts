@@ -46,7 +46,7 @@ import {
 import type { Tmdb } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
-import { agreements, forgetAgreement } from './service-agreement.ts'
+import { agreements, forgetAgreement, keep } from './service-agreement.ts'
 import { reloadPersonSimkl } from './backups.ts'
 import {
   byTitle,
@@ -343,6 +343,7 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
   had: ReadonlyMap<string, ListedWatch>,
   has: ReadonlyMap<string, ListedWatch>,
   today: string,
+  via: Via,
 ) {
   const changed = new Map(
     [...had].filter(([id, previous]) => {
@@ -455,6 +456,36 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
       },
     ]
   })
+  // Individual reads can see an edit and its reversal between two
+  // combined runs. Reconsider a returning score even if its value is
+  // identical to the last agreement. A predicted write is just an echo.
+  if (via === 'account' && ledger.size) {
+    let dirty = false
+    for (const key of [...changed.keys(), ...added]) {
+      const previous = changed.get(key)
+      const watch = has.get(key)
+      if (
+        previous?.rating === watch?.rating &&
+        previous?.ratedAt === watch?.ratedAt
+      )
+        continue
+      const place = 'rated ' + db.releases().shownEpisode(key)
+      const row = ledger.get(place)
+      if (!row) continue
+      const awaiting = { ...row.awaiting }
+      const observed = { ...row.observed }
+      if (awaiting[service] !== undefined) delete awaiting[service]
+      else if (
+        watch?.rating !== undefined &&
+        observed[service] === watch.rating
+      )
+        delete observed[service]
+      else continue
+      ledger.set(place, { ...row, observed, awaiting })
+      dirty = true
+    }
+    if (dirty) yield* keep(person.slug, ledger)
+  }
   if (
     lines.some((line, i) => line !== history[i]) ||
     lines.length < history.length
@@ -597,7 +628,7 @@ export const bringEntries = Effect.fnUntraced(function* (
 
   const had = episodesOf(before)
   const has = episodesOf(list)
-  yield* reconcileEpisodes(db, person, service, had, has, today)
+  yield* reconcileEpisodes(db, person, service, had, has, today, via)
   // Only what is new: one she took out of the Finder stays out.
   const fresh = new Map([...has].filter(([id]) => !had.has(id)))
   const merged = yield* mergeImportedEpisodes(
