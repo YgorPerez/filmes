@@ -1,3 +1,10 @@
+import {
+  TITLE_PAGE,
+  themeLinks,
+  type AnimeTheme,
+} from '@filmes/finder/title-page'
+import { AppLink } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import type { FilmPage } from '@filmes/engine'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { ReactNode } from 'react'
@@ -67,10 +74,55 @@ export function FilmAboutTab({
           {view?.about.foreignReleases && <FilmReleases film={page.id} />}
           {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
           {page.otherVideos && <FilmVideos film={page.id} />}
+          {view?.about.animeThemes && (
+            <AnimeThemes themes={view.about.animeThemes} />
+          )}
           <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
           <OtherRelease page={page} />
         </div>
       </div>
     </div>
+  )
+}
+
+function AnimeThemes({ themes }: { themes: readonly AnimeTheme[] }) {
+  return (
+    <section
+      aria-label={TITLE_PAGE.animeThemes}
+      className="flex flex-col gap-2"
+    >
+      <h2 className="text-title-m">{TITLE_PAGE.animeThemes}</h2>
+      <ul className="divide-y divide-line">
+        {themes.map((theme) => (
+          <li
+            key={theme.video ?? theme.label}
+            className="flex flex-col gap-1 py-3"
+          >
+            <span className="text-caption text-fg-2">{theme.label}</span>
+            <span className="text-body-l break-words">{theme.name}</span>
+            {theme.artist && (
+              <span className="text-body-m text-fg-2">{theme.artist}</span>
+            )}
+            <div className="-mx-2 flex flex-wrap gap-2">
+              {themeLinks(theme).map(({ label, url }) => (
+                <AppLink
+                  key={url}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonClass({ variant: 'quiet' })}
+                >
+                  {label}
+                  <span className="sr-only">
+                    {' '}
+                    · {theme.name} (abre em outra aba)
+                  </span>
+                </AppLink>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

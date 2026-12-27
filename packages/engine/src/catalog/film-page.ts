@@ -1,5 +1,6 @@
 import type { SourceCache } from '../sources/SourceCache.ts'
 import { voiceIndex, animeFacts, type AnimeFacts } from './anime-facts.ts'
+import { animeThemesOf, type AnimeTheme } from './anime-themes.ts'
 import { stateOf, type StatedShow } from '../episodes/show-state-actions.ts'
 import { readShowStates } from '../episodes/show-states.ts'
 import {
@@ -830,6 +831,7 @@ export interface FilmPage extends TitleKindMark {
   readonly trailer: string | null
   /** It has videos besides the trailer (#3838), which `otherVideos` gives. */
   readonly otherVideos?: true
+  readonly animeThemes?: readonly AnimeTheme[]
   /** The Ficha técnica, with the backdrop (#570). */
   readonly details: FilmDetails
   /** The critics' score from OMDb: "93% no Rotten Tomatoes", "nota 81 no
@@ -1186,10 +1188,12 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     const page = yield* catalogPage(request)
     const [entry] = yield* detailsAndTmdbSheets({ films: [page.id] })
     const { details, sheet: movie } = entry!
-    const { weights } = yield* Environment
+    const { weights, animeThemes } = yield* Environment
     const critics = yield* criticsLines(page.id, weights.critics.weight)
+    const themes = page.anime && animeThemes ? yield* animeThemesOf(page) : {}
     return {
       ...page,
+      ...themes,
       details,
       ...(movie ? pageFromSheet(page, movie) : {}),
       duration: details.runtime,
