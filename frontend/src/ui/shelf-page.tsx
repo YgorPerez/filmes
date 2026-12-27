@@ -44,14 +44,15 @@ import {
 } from './explore-header'
 import { useVisitorSignIn } from './visitor-sign-in'
 import type { Group } from '@filmes/finder/discovery'
+import { GALLERY_KINDS, KIND_WORDS } from '@filmes/finder/kind-choices'
 import {
-  GALLERY_KINDS,
-  KIND_WORDS,
-  kindFields,
-  singleKind,
-} from '@filmes/finder/kind-choices'
-import { releaseTitleKind, titleWord } from '@filmes/engine/title-word'
-import { nounOf } from './gallery-query'
+  AT_TMDB,
+  CINEMA,
+  placeOf,
+  releaseSections,
+  type ReleaseSection,
+} from '@filmes/finder/release-list'
+import { releaseTitleKind } from '@filmes/engine/title-word'
 
 // A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of a Hoje row leads. Every film the shelf
 // keeps (up to 100), in her taste order (the Recomendação's), as a grid of posters that grows as it scrolls, as the
@@ -186,17 +187,6 @@ const RELEASES = {
   search: 'Buscar pelo título em português ou original',
   placeholder: 'Buscar lançamentos',
   noMatch: 'Nenhum lançamento encontrado. Tente outro título.',
-  sections: {
-    /** With films alone, all of them are in cinemas (#4084). */
-    cinema: 'Nos cinemas',
-    now: 'Já estreou',
-    coming: 'Chegando',
-  },
-  empty: {
-    cinema: 'Nada nos cinemas agora.',
-    now: 'Nada estreou nas últimas semanas.',
-    coming: 'Nada estreando nos próximos meses.',
-  },
   /** Ordenar's choices (#1543). */
   sort: {
     popularidade: 'Popularidade',
@@ -207,7 +197,7 @@ const RELEASES = {
   filters: {
     genre: 'Gênero',
     where: 'Onde assistir',
-    cinema: 'Cinema',
+    cinema: CINEMA,
     justWatch: 'dados: JustWatch',
     predicted: 'Nota prevista',
     any: 'Tanto faz',
@@ -228,12 +218,7 @@ const RELEASES = {
   filteredEmpty: 'Nenhum lançamento com esses filtros',
   filteredEmptyHint: 'Tire um filtro ou troque os outros.',
   clearFilters: 'Tirar os filtros',
-  count: (n: number, one: string, many: string) =>
-    `${n} ${n === 1 ? one : many}`,
   kinds: 'Tipo',
-  season: (n: number) => `Temporada ${n}`,
-  tmdb: 'no TMDB',
-  tmdbLabel: (title: string) => `${title} no TMDB`,
   noSourceTitle: 'O TMDB não respondeu',
   noSource:
     'Os lançamentos vêm do TMDB, que não respondeu agora. Tente de novo daqui a pouco.',
@@ -550,25 +535,6 @@ function ReleasesDisplay({
 // sections, the filter row of #1543, with the order in Ordenar beside the search (#2942); a line says how many films outside the
 // Catálogo a filter about her left out.
 
-type Section = keyof typeof RELEASES.sections
-
-/** Whether every release of the query is in the cinemas' lists. */
-const onlyFilms = (search: ReleasesSearch) =>
-  singleKind(search) === 'filme' || search.onde === 'cinema'
-
-const FILMS = { one: 'filme', many: 'filmes' }
-
-/** Where a release opens, as its cover says it: the cinema or the service;
- * a show TMDB names no service for says what it is. A season says which it
- * is (#4085). */
-const placeOf = (item: Release) => {
-  if (item.season !== undefined) return RELEASES.season(item.season)
-  return item.where === 'cinema'
-    ? RELEASES.filters.cinema
-    : (item.where?.name ??
-        titleWord({ ...item, kind: releaseTitleKind(item.kind) }))
-}
-
 function OutsideCard(props: ComponentProps<typeof FinderCard>) {
   return <FinderCard {...props} sizes={usePosterImage()} />
 }
@@ -619,46 +585,39 @@ function releaseItem(
       {card}
       <AppLink
         href={tmdbTitleUrl(item.tmdbId, releaseTitleKind(item.kind))}
-        aria-label={RELEASES.tmdbLabel(item.title)}
+        aria-label={AT_TMDB.label(item.title)}
         className="inline-flex min-h-11 items-center self-start font-ui text-caption text-brand-ink underline underline-offset-4"
       >
-        {RELEASES.tmdb}
+        {AT_TMDB.link}
       </AppLink>
     </li>
   )
 }
 
-function ReleaseSection({
-  section,
-  items,
+function ReleaseSectionList({
+  section: { key, title, count, empty, items },
   year,
-  noun,
 }: {
-  section: Section
-  /** What the kinds on are called. */
-  noun: { one: string; many: string }
-  items: ReleasesPage['items']
+  section: ReleaseSection<ReleasesPage['items'][number]>
   year: number
 }) {
-  const id = `lancamentos-${section}`
+  const id = `lancamentos-${key}`
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 font-ui">
       <div className="flex items-baseline gap-2">
         <h2 id={id} className="text-title-m text-fg">
-          {RELEASES.sections[section]}
+          {title}
         </h2>
-        {items.length > 0 && (
-          <span className="text-caption text-fg-2 tabular-nums">
-            {RELEASES.count(items.length, noun.one, noun.many)}
-          </span>
+        {count && (
+          <span className="text-caption text-fg-2 tabular-nums">{count}</span>
         )}
       </div>
       {items.length === 0 ? (
-        <p className="text-body-m text-fg-2">{RELEASES.empty[section]}</p>
+        <p className="text-body-m text-fg-2">{empty}</p>
       ) : (
         <ul className="poster-grid relative">
           {items.map((item, i) =>
-            releaseItem(item, year, i + 1, section !== 'coming' && i < 3),
+            releaseItem(item, year, i + 1, key !== 'coming' && i < 3),
           )}
         </ul>
       )}
@@ -700,30 +659,11 @@ function ReleaseResults({
       </p>
     )
   const year = Number(page.today.slice(0, 4))
-  const now = matches.filter((item) => item.date <= page.today)
-  const coming = matches.filter((item) => item.date > page.today)
-  const films = onlyFilms(search)
-  const noun = films ? FILMS : (nounOf(kindFields(search)) ?? FILMS)
-  return (
-    <>
-      {(!key || now.length > 0) && (
-        <ReleaseSection
-          section={films ? 'cinema' : 'now'}
-          items={now}
-          year={year}
-          noun={noun}
-        />
-      )}
-      {(!key || coming.length > 0) && (
-        <ReleaseSection
-          section="coming"
-          items={coming}
-          year={year}
-          noun={noun}
-        />
-      )}
-    </>
-  )
+  return releaseSections(matches, page.today, search)
+    .filter((section) => !key || section.items.length > 0)
+    .map((section) => (
+      <ReleaseSectionList key={section.key} section={section} year={year} />
+    ))
 }
 
 function ReleasesBody({

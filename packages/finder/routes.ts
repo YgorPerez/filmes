@@ -177,7 +177,8 @@ export type Place =
     }
   /** Explorar, with the filters of the link (#2868). */
   | { page: 'explore'; filters?: Record<string, string> }
-  | { page: 'title'; id: string; show: boolean }
+  /** `season`: the one a show's page opens on (#4085). */
+  | { page: 'title'; id: string; show: boolean; season?: number }
   /** The page of a studio, a country or a language (#3818), with the filters
    * of the link. */
   | { page: 'facet'; facet: Facet; filters?: Record<string, string> }
@@ -280,9 +281,16 @@ export function linkPlace(link: string): Place | null {
     const prefix = '/' + first + '/' + second
     // The lists a title is in live only on the site.
     if (sub === 'listas') return { page: 'site', path: prefix + '/listas' }
-    return sub === undefined
-      ? { page: 'title', id: second, show: first === 'serie' }
-      : null
+    if (sub !== undefined) return null
+    const show = first === 'serie'
+    const season =
+      show && /(?:^|&)temporada=([1-9]\d{0,3})(?:&|$)/.exec(parts.query)
+    return {
+      page: 'title',
+      id: second,
+      show,
+      ...(season && { season: Number(season[1]) }),
+    }
   }
   const kind = Object.hasOwn(FACETS, first) && FACETS[first]
   if (kind)

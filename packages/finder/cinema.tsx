@@ -36,12 +36,15 @@ import type { Film } from './screens'
 import type { HomeSessions } from './home-sessions'
 import { AskFilm, LastSession } from './last-session'
 import type { ShelfData } from './client'
+import type { Filters } from './discovery'
 import {
   cardActions,
   cardInfo,
   cardLabel,
   homeLink,
   heroRow,
+  listOf,
+  SEE_ALL,
   behindHero,
   homeFeature,
   openingTitle,
@@ -66,7 +69,8 @@ import { pageFrame, type PageFrame } from './page-frame'
 import type { CardMarks } from './card-marks'
 import { CardMenu, DotsBeside, type Hold } from './card-menu'
 import { Stars } from './star-scale'
-import { newSeasonText, type SeenMark } from './title-card'
+import { AT_TMDB } from './release-list'
+import { newSeasonText, type CardRelease, type SeenMark } from './title-card'
 import { nearestHalf, STAR_SCALE } from './stars'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -444,23 +448,13 @@ export function ProgressBar({ percent }: { percent: number }) {
   )
 }
 
-/** A Lançamento's caption (#1971): its date where the year goes and the
- * original title under the title. */
-type ReleaseCaption = { date: string; originalTitle?: string | null }
-
 /** The second line of a card's caption, as the web's FinderCard sets it
  * (#2771, #2940): the year and one score, the Nota prevista in amber stars or,
  * with none, the IMDb rating. The line is there with nothing to say, so a
  * shelf keeps one height, and what does not fit it drops off whole, "pra
  * você" first; a large font
  * gives the score a line of its own, under the year (#3202). */
-function CardFacts({
-  film,
-  release,
-}: {
-  film: Film
-  release?: ReleaseCaption
-}) {
+function CardFacts({ film, release }: { film: Film; release?: CardRelease }) {
   const { fontScale } = useWindowDimensions()
   const { prediction, imdb } = cardInfo(film)
   const when = release ? release.date : (newSeasonText(film) ?? film.year)
@@ -526,6 +520,7 @@ export function TitleCard({
   caption = true,
   lettering = caption,
   release,
+  outside,
   seal,
   onNoPicture,
 }: {
@@ -534,7 +529,11 @@ export function TitleCard({
   /** The title on a cover with no picture: the caption's, or its own where
    * the posters stand alone (#2942). */
   lettering?: boolean
-  release?: ReleaseCaption
+  /** A Lançamento's opening (#1971, #4086): its date where the year goes,
+   * then where it opens and the original title. */
+  release?: CardRelease
+  /** It opens at TMDB, and says so. */
+  outside?: boolean
   /** Over the poster's upper corner: the one thing the card must not
    * lose (Escolha do app, Novo). */
   seal?: string
@@ -581,9 +580,19 @@ export function TitleCard({
             {film.title}
           </Text>
           <CardFacts film={film} release={release} />
+          {!!release && (
+            <Text numberOfLines={1} className="text-caption text-fg-2">
+              {release.place}
+            </Text>
+          )}
           {!!release?.originalTitle && (
             <Text numberOfLines={1} className="text-caption text-fg-2">
               {release.originalTitle}
+            </Text>
+          )}
+          {outside && (
+            <Text className="text-caption text-brand-ink underline">
+              {AT_TMDB.link}
             </Text>
           )}
         </View>
@@ -649,6 +658,8 @@ type ShelfProps = {
   /** Remover de Continuar assistindo, from the sheet of its cards. */
   remove?: (item: Film) => void
   trailers?: TrailerSwitch
+  /** Opens Explorar on the whole list of a row (`listOf`). */
+  seeAll?: (filters: Filters) => void
 }
 
 type TrackProps = ShelfProps & {
@@ -658,6 +669,8 @@ type TrackProps = ShelfProps & {
   /** The card the TV's focus lands on as Início opens, and as new rows move
    * the one she is on (#3422). */
   focusFilm?: Film
+  /** It lands on Ver todos instead, after that card. */
+  focusAll?: boolean
   /** Another each time the focus has to land. */
   aim: number
   /** Up from its cards stays on them: over them there is only the hero, and
@@ -732,6 +745,51 @@ function ShelfCard({
   )
 }
 
+/** The TV's way to the whole list of a row (#4086), after its last card: over
+ * the row, it would stand between one row and the next. */
+function SeeAllCard({
+  title,
+  testID,
+  width,
+  wantsFocus,
+  focus,
+  press,
+}: {
+  title: string
+  testID: string
+  width: number
+  wantsFocus: boolean
+  focus: (node: ViewNode) => void
+  press: () => void
+}) {
+  const [node, bring] = useLanding(wantsFocus, undefined, 0)
+  return (
+    <Pressable
+      testID={testID}
+      ref={node}
+      accessibilityRole="button"
+      accessibilityLabel={`${SEE_ALL.text}: ${title}`}
+      focusable
+      hasTVPreferredFocus={startsFocus(true, wantsFocus)}
+      onFocus={(event) => {
+        remoteOn(node.current)
+        bring()
+        focus(event.currentTarget as ViewNode)
+      }}
+      onPress={press}
+      className={cn(
+        'self-start rounded-[11px] p-[3px] active:opacity-74',
+        RING,
+      )}
+      style={{ width }}
+    >
+      <View className="aspect-2/3 items-center justify-center rounded-md bg-raised p-3">
+        <Text className="text-center text-title-m text-fg">{SEE_ALL.text}</Text>
+      </View>
+    </Pressable>
+  )
+}
+
 /** A shelf of Início. Far from what she sees it keeps its place on the page,
  * with no cards (#3416). */
 function Shelf({
@@ -743,6 +801,7 @@ function Shelf({
   near: boolean
 }) {
   const { place, page, tv, focusFilm } = track
+  const list = listOf(row.key)
   const { height: view, width } = useViewport()
   // The height it keeps without its cards; none with them.
   const [away, setAway] = useState(() =>
@@ -781,8 +840,23 @@ function Shelf({
         frame={(content) => content}
         heading={(heading, actions) => (
           <>
-            <View className={tv ? 'px-1.5' : 'px-gutter'}>
+            <View
+              className={
+                tv
+                  ? 'px-1.5'
+                  : 'flex-row flex-wrap items-center justify-between px-gutter'
+              }
+            >
               <SectionTitle>{heading}</SectionTitle>
+              {!tv && list && track.seeAll && (
+                <Button
+                  variant="quiet"
+                  accessibilityLabel={`${SEE_ALL.text}: ${row.title}`}
+                  onPress={() => track.seeAll?.(list)}
+                >
+                  <Words>{SEE_ALL.text}</Words>
+                </Button>
+              )}
             </View>
             {actions}
           </>
@@ -815,6 +889,7 @@ function ShelfTrack({
   number,
   films,
   focusFilm,
+  focusAll,
   aim,
   highest,
   place,
@@ -825,6 +900,7 @@ function ShelfTrack({
   resume,
   remove,
   trailers,
+  seeAll,
   bring,
 }: TrackProps & {
   /** Brings the whole shelf onto the page. */
@@ -859,6 +935,13 @@ function ShelfTrack({
         held: focusIndex,
       }),
     )
+  const onAll = () =>
+    place.onCard({
+      id: SEE_ALL.id,
+      row: row.key,
+      number,
+      index: films.length,
+    })
   const look = () => {
     const offset = place.along(row.key)
     setLast((was) => cardsNear({ ...size, offset }, was))
@@ -871,6 +954,8 @@ function ShelfTrack({
   useEffect(() => {
     if (aim) landAgain()
   }, [aim])
+  const list = tv && seeAll ? listOf(row.key) : undefined
+  const end = cards.to === films.length
   const line = (
     <ScrollView
       horizontal
@@ -886,7 +971,8 @@ function ShelfTrack({
       contentContainerStyle={{
         // A card's ring and room take 6 of the phone's 16.
         paddingLeft: margin + cards.from * step,
-        paddingRight: margin + (films.length - cards.to) * step,
+        paddingRight:
+          margin + (films.length - cards.to + (list && !end ? 1 : 0)) * step,
       }}
       // Nor is it the shelf's room under the cards.
       className={tv ? undefined : '-mb-2.5'}
@@ -922,7 +1008,7 @@ function ShelfTrack({
                 film={film}
                 testID={'poster/' + number + '/' + item.id}
                 play={plays ? actions.play : undefined}
-                wantsFocus={index === focusIndex}
+                wantsFocus={index === focusIndex && !(list && focusAll)}
                 // As the page opens, Android may stop on another card before
                 // this one. Later, any card she is on will do.
                 focused={() => {
@@ -941,6 +1027,24 @@ function ShelfTrack({
           </CardMenu>
         )
       })}
+      {list && end && (
+        <SeeAllCard
+          title={row.title}
+          testID={'poster/' + number + '/' + SEE_ALL.id}
+          width={card}
+          wantsFocus={!!focusAll && focusIndex >= 0}
+          focus={(node) => {
+            meetAim(aim)
+            page.rest(node)
+            bring()
+            onAll()
+          }}
+          press={() => {
+            onAll()
+            seeAll?.(list)
+          }}
+        />
+      )}
     </ScrollView>
   )
   // Right on the last card stays there: it went to a card of another shelf that
@@ -972,7 +1076,8 @@ export function Catalog({
   toTell,
   frame,
   notice,
-}: {
+  seeAll,
+}: Pick<ShelfProps, 'seeAll'> & {
   /** Where she was on it, which the app keeps while she is elsewhere. */
   place: HomePlace
   /** What stands above the phone's rows: the Notas to settle. */
@@ -1067,6 +1172,7 @@ export function Catalog({
     resume: watch,
     remove,
     trailers,
+    seeAll,
   }
   const invited = useRef<ViewNode>(null)
   const invitation = dismissInvitation && (
@@ -1189,6 +1295,9 @@ export function Catalog({
                     : row.films
                 }
                 focusFilm={focusOn?.row === row.key ? focusOn.film : undefined}
+                focusAll={
+                  lastCard?.id === SEE_ALL.id && lastCard.row === row.key
+                }
                 aim={aim}
                 highest={!number && !active}
               />

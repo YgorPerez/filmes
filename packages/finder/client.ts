@@ -25,6 +25,7 @@ import type {
 import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
+import { exploreBody } from './release-list.ts'
 import type { ReadTags, TagMenu } from './tag-menu'
 import { clockText } from './live.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
@@ -127,7 +128,12 @@ export type Download = Pick<Film, 'id' | 'title'> & {
   /** Where this device's player left the file, in ms: 0 once seen to the
    * end, none when it never played here (#2918). */
   position?: number
+  /** The ids an Episódio went by before (#4137), which a request of the TV
+   * may still say. */
+  former?: readonly string[]
 }
+const goesBy = (film: Download, id: string) =>
+  film.id === id || !!film.former?.includes(id)
 export function libraryGroups(films: Download[]) {
   const groups = new Map<string, { heading?: string; items: Download[] }>()
   for (const film of films) {
@@ -164,7 +170,8 @@ export type DownloadEvent =
   /** One title's step; none in `progress` once it is ready. */
   | (Download & { person: string })
 
-/** What the pages read of a download; the phone sends more. */
+/** What the pages read of a download; the phone sends more. `former`, a new
+ * array each time, changes only with the id. */
 const DOWNLOAD_FIELDS = Object.keys({
   id: true,
   title: true,
@@ -174,7 +181,10 @@ const DOWNLOAD_FIELDS = Object.keys({
   number: true,
   progress: true,
   position: true,
-} satisfies Record<keyof Download, true>) as (keyof Download)[]
+} satisfies Record<
+  Exclude<keyof Download, 'former'>,
+  true
+>) as (keyof Download)[]
 
 const sameDownload = (a: Download, b: Download) =>
   DOWNLOAD_FIELDS.every((field) => a[field] === b[field])
@@ -596,7 +606,7 @@ export function downloadReceiver(
       const waiting: Incoming[] = []
       for (const item of result.items) {
         if (!current()) return []
-        const local = library.find((f) => f.id === item.id)
+        const local = library.find((f) => goesBy(f, item.id))
         const { operation } = item
         if (item.status === 'requested')
           await ask(household, person, operation, 'received')
@@ -620,7 +630,7 @@ export function downloadReceiver(
       await ask(household, person, operation, cancel ? 'removed' : 'received')
       if (cancel) return
       const library = (await call('downloads', { person })) as Download[]
-      if (library.some((f) => f.id === id)) return
+      if (library.some((f) => goesBy(f, id))) return
       const target = show
         ? { show, episodes: [{ id, title, season, number }] }
         : { id, title }
@@ -1119,7 +1129,10 @@ export function finderClient(request: Request) {
       return page
     },
     async explore(person: string, filters: Filters) {
-      const page = (await request('explorar', { person, filters })) as Discovery
+      const page = (await request(
+        'explorar',
+        exploreBody(person, filters),
+      )) as Discovery
       if (!Array.isArray(page.films) || !Array.isArray(page.groups))
         throw new Error('Invalid discovery response')
       return page

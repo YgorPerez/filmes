@@ -1,6 +1,7 @@
 // The app on this device: the native module, the clients that read the
 // server through it and the pages kept on it.
 import * as Updates from 'expo-updates'
+import { Linking } from 'react-native'
 import { bundleName, watchErrors } from './app-errors'
 import version from './app-version.json'
 import { limited } from './app-reads'
@@ -13,6 +14,7 @@ import { keptSessions } from './kept-sessions'
 import { launchMemory } from './launch-shell'
 import { devicePageStore, authorizedPages } from './page-cache'
 import { openedProfile, personalClient, type PersonalClient } from './personal'
+import { AT_TMDB } from './release-list'
 import { type SitePath } from './site-pages'
 import { toast } from './toast'
 import { goesOut } from './update-restart'
@@ -79,6 +81,13 @@ export function openWeb(path: string) {
   device
     .call('navegador', JSON.stringify({ path }))
     .catch(() => toast('Não foi possível abrir o navegador.'))
+}
+
+/** TMDB's page of a title out of the Catálogo (#4086). The TV has no browser. */
+export function openAtTmdb(url: string) {
+  if (device.television) return toast(AT_TMDB.none)
+  goesOut()
+  Linking.openURL(url).catch(() => toast('Não foi possível abrir o navegador.'))
 }
 
 /** The native player, with the play's JSON. */

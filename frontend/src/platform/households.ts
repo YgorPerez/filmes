@@ -131,7 +131,16 @@ import { namedOptions } from '@filmes/finder/option-names'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import { groupAnime, groupKind, singleKind } from '@filmes/finder/kind-choices'
+import {
+  groupAnime,
+  groupKind,
+  kindSides,
+  singleKind,
+} from '@filmes/finder/kind-choices'
+import { shortDate } from '@filmes/finder/dates'
+import { placeOf, releaseSections } from '@filmes/finder/release-list'
+import { releaseTitleKind } from '@filmes/engine/title-word'
+import { tmdbTitleUrl } from '#/content/paths'
 import {
   type GallerySearch,
   badgeOf,
@@ -279,6 +288,7 @@ import {
   forChildren,
   householdArrivals,
   releases,
+  type Release,
   sessionRequestEditDraft,
   type BrowseOptions,
   type Mood,
@@ -4290,10 +4300,16 @@ async function pairedEpisodes(
   const { household } = profiles.output
   const grant = await engine.run(playbackCredential(household, [person], token))
   const available = episodeAvailability()
+  // Without them the answer still stands: only a download kept under an
+  // Episódio's old id waits for the next read. `run` logs why it failed.
+  const moved = await engine.run(formerEpisodes(show))
+  const former = moved.exitCode === 0 ? moved.output : undefined
   return response({
     ...catalog.output,
     episodes: catalog.output.episodes.map((item) => ({
       ...item,
+      // The phone's downloads move from these ids to this one (#4137).
+      ...(former?.has(item.episode) && { former: former.get(item.episode) }),
       playable:
         grant.exitCode === 0 &&
         !!item.season &&
@@ -5836,7 +5852,9 @@ async function exploreView<
   const picker = { ...casa, selected: null }
   const filters = browserFilters(ask.explore, group)
   if (!filters) return picker
-  const page = await discovery(engine, ask.person, filters, casa, group)
+  const page = await discovery(engine, ask.person, filters, casa, {
+    stored: group,
+  })
   if (page === false) return picker
   if (page && 'locked' in page) return { ...picker, locked: page.locked }
   const ids = discoveryAttendees(group, ask.person, filters.grupo)
@@ -6704,7 +6722,7 @@ async function discovery(
     household: string
     profiles: readonly { person: string; name: string; locked?: boolean }[]
   },
-  stored?: StoredGroup,
+  { stored, shows = false }: { stored?: StoredGroup; shows?: boolean } = {},
 ) {
   const others = casa.profiles.filter((p) => p.person !== person)
   const group = discoveryGroup(filters.grupo, others)
@@ -6718,7 +6736,7 @@ async function discovery(
     discoverySearch(filters),
   )
   const listed = group.length === 0 && destaqueDiscovery(filters.destaque)
-  if (listed) return listed(engine, person, { filters, search, others })
+  if (listed) return listed(engine, person, { filters, search, others, shows })
   const results = await discoveryResults(engine, person, filters, search, {
     group,
     household: casa.household,
@@ -6751,6 +6769,8 @@ type DestaqueAsk = {
   filters: Record<string, unknown>
   search: GallerySearch
   others: readonly { person: string; name: string }[]
+  /** The app has the shows of the Lançamentos (#4086). */
+  shows: boolean
 }
 
 /** The list of a Destaque of its own, when the filters name one. */
@@ -6759,21 +6779,105 @@ function destaqueDiscovery(destaque: unknown) {
   return destaque === 'chegou' ? arrivalDiscovery : null
 }
 
-/** Lançamentos as Explorar's Destaque on the phone and the TV (#2716):
- * the films of the web's release list (an installed app has no shows there
- * until it asks for them, #4086), those in the Catálogo as her cards, only what her
- * age allows (#1957), under the Destaque's chip row. */
+/** The cards of the Lançamentos: each with its opening, a season's opening
+ * the show there, and one out of the Catálogo with TMDB's address. */
+async function releaseCards(
+  engine: Engine,
+  person: string,
+  items: readonly Release[],
+  today: string,
+) {
+  const ids = items.flatMap((item) => item.filmId ?? [])
+  const cards = await withTitleCards(
+    engine,
+    person,
+    ids.map((id) => ({ id })),
+  )
+  const cardOf = new Map(cards.map((card) => [card.id, card]))
+  const year = Number(today.slice(0, 4))
+  return items.map((item) => {
+    const card = item.filmId === null ? undefined : cardOf.get(item.filmId)
+    const kind = releaseTitleKind(item.kind)
+    return {
+      ...(card
+        ? { ...card, title: card.title ?? item.title }
+        : {
+            id: `tmdb-${kind}-${item.tmdbId}`,
+            title: item.title,
+            ...(kind === 'show' && { kind }),
+            ...(item.anime && { anime: item.anime }),
+            ...(item.poster !== null && { poster: item.poster }),
+            outside: tmdbTitleUrl(item.tmdbId, kind),
+          }),
+      ...(item.season !== undefined && { newSeason: item.season }),
+      release: {
+        date: shortDate(item.date, year),
+        place: placeOf(item),
+        ...(item.originalTitle !== null && {
+          originalTitle: item.originalTitle,
+        }),
+      },
+    }
+  })
+}
+
+/** The Lançamentos in the web's two sections (#4086), and all their titles in
+ * that order. */
+async function sectionedReleases(
+  engine: Engine,
+  person: string,
+  items: readonly Release[],
+  search: GallerySearch,
+) {
+  const asked = await engine.run(requestToday)
+  // Today never fails: it only reads `FILMES_HOJE` or the clock.
+  const today = asked.exitCode === 0 ? asked.output : ''
+  const sections = releaseSections(items, today, search)
+  return {
+    films: await releaseCards(
+      engine,
+      person,
+      sections.flatMap((section) => section.items),
+      today,
+    ),
+    sections: sections.map(({ items: held, ...section }) => ({
+      ...section,
+      films: held.length,
+    })),
+  }
+}
+
+/** The films in the Catálogo alone, which is all an app from before #4086
+ * can show. */
+async function filmReleases(
+  engine: Engine,
+  person: string,
+  items: readonly Release[],
+) {
+  const ids = items.flatMap((item) => item.filmId ?? [])
+  const cards = await withTitleCards(
+    engine,
+    person,
+    ids.map((id) => ({ id })),
+  )
+  return { films: groupTitles(cards, undefined) }
+}
+
+/** Lançamentos as Explorar's Destaque on the phone and the TV (#2716): the
+ * web's release list with her kinds (#4086), or its films alone for an app
+ * that does not ask for the `shows`; only what her age allows (#1957), under
+ * the Destaque's chip row. */
 async function releaseDiscovery(
   engine: Engine,
   person: string,
-  { search, others }: DestaqueAsk,
+  { search, others, shows }: DestaqueAsk,
 ) {
   const rating = search.classificacao
   const [listed, options, arrivals] = await Promise.all([
     engine.run(
       releases({
         viewer: person,
-        kinds: { include: ['film'] },
+        kinds: shows ? kindSides(search) : { include: ['film'] },
         ...(rating !== undefined && { maxAgeRating: badgeOf(rating) }),
       }),
       { owner: person },
@@ -6782,22 +6886,20 @@ async function releaseDiscovery(
     withServices(engine, person),
   ])
   if (listed.exitCode !== 0 || !options) return null
-  const ids = listed.output.items.flatMap((item) => item.filmId ?? [])
-  const cards = await withTitleCards(
-    engine,
-    person,
-    ids.map((id) => ({ id })),
-  )
-  const films = groupTitles(cards, undefined)
+  const { items, warnings } = listed.output
+  const page = await (shows
+    ? sectionedReleases(engine, person, items, search)
+    : filmReleases(engine, person, items))
   return {
-    films,
-    total: films.length,
-    warnings: listed.output.warnings,
+    ...page,
+    total: page.films.length,
+    warnings,
     next: null,
     groups: discoveryGroups(options, others),
     chrome: exploreChrome(search, options, {
       highlight: 'lancamentos',
       arrivals,
+      kinds: shows,
     }),
   }
 }
@@ -6995,7 +7097,9 @@ async function discover(
   return discoveryResponse(
     await (within
       ? facetDiscovery(engine, person, within, filters, logEngineError)
-      : discovery(engine, person, filters, shown)),
+      : discovery(engine, person, filters, shown, {
+          shows: asked.shows === true,
+        })),
   )
 }
 

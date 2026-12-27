@@ -14,6 +14,15 @@ export type SeenMark = number | 'seen'
 /** Her Nota prevista for a title, 1 to 10, and how sure it is, 0 to 1. */
 export type CardPrediction = { value: number; confidence: number }
 
+/** What a Lançamento's card says of its opening (#4086). */
+export type CardRelease = {
+  /** "25 dez", where the year goes. */
+  date: string
+  /** The cinema, the service or the season. */
+  place: string
+  originalTitle?: string
+}
+
 /** One poster of a title, as she sees it. A fact the title lacks is left
  * out rather than sent empty, so the cards of a page stay light. */
 export type TitleCard = {
@@ -48,6 +57,8 @@ export type TitleCard = {
   predicted?: CardPrediction
   /** How much of it she played, strictly between 0 and 1. */
   progress?: number
+  /** Only in the Lançamentos of the app. */
+  release?: CardRelease
 }
 
 /** Her Já vi in words: "Já vi", or "Já vi · 4,5 de 5 estrelas" with her
@@ -77,6 +88,8 @@ export type CardProgress = {
   progress?: number
   year?: number | null
   anime?: boolean
+  /** The opening its card stands for (`TitleCard`, #4086). */
+  release?: CardRelease
 }
 
 /** 104 is "1h44", 120 is "2h", 45 is "45min": as the Cartaz and the film
@@ -130,12 +143,16 @@ export function cardLabel(film: CardProgress & { title: string }) {
   return [
     film.year ? `${film.title} (${film.year})` : film.title,
     film.anime && titleWord(film),
-    newSeasonText(film) ?? length,
+    // A Lançamento says its season where it says the place, at the end.
+    (!film.release && newSeasonText(film)) || length,
     film.predicted && predictedLabel(film.predicted),
     imdb,
     film.seen != null && seenStamp(film.seen),
     film.episode?.code,
     percent > 0 && 'visto ' + Math.round(percent) + '%',
+    film.release?.originalTitle,
+    film.release?.date,
+    film.release?.place,
   ]
     .filter(Boolean)
     .join(', ')
