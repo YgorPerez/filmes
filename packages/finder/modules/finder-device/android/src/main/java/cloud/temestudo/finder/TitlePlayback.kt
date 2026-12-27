@@ -77,6 +77,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal var sample = false
     /** Where the text renderers' cues go, to place them again after a change. */
     internal var cues: PlacedCues? = null
+    internal var overlay: StyledOverlay? = null
+    internal var subtitleFailure: (String) -> Unit = {}
 
     /** The level of the title's own sound (#3556), kept across sources. */
     internal var volume = TitleVolume()
@@ -365,7 +367,8 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
     private fun send() {
         val current = playback()
         val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
-        val placed = current?.placement()?.place(cues) ?: cues
+        val visible = current?.overlay?.visible(cues) ?: cues
+        val placed = current?.placement()?.place(visible) ?: visible
         output.onCues(CueGroup(placed, last.presentationTimeUs))
     }
 
@@ -412,13 +415,19 @@ fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = 
     val ahead = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
         film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) }) }
     playback?.ahead = ahead
+    val styled = playback?.let { StyledFile() }
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
         .setLoadControl(VideoAhead(context, ahead))
-        .apply { if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)) }
+        .apply {
+            if (styled != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+                ahead ?: androidx.media3.datasource.DefaultDataSource.Factory(context), styled.factory()))
+            else if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead))
+        }
         .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context))) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     player = media
+    if (styled != null) StyledOverlay(this, media, playback, styled).attach()
     playback?.volume?.attach(media)
     playback?.loading = true
     media.addListener(object : Player.Listener {
