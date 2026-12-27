@@ -55,6 +55,8 @@ export type View = { name?: string } & Now
 /** The title as its sender names it, and which episode. */
 export type Named = { title: string; code?: string }
 
+type VoicePick = { name: string; language: string }
+
 type Given = {
   ask: Asking
   household: string
@@ -141,7 +143,6 @@ export class Viewing {
   private _choice: Pick<ExternalSubtitle, 'language' | 'id'> | null | undefined
   private _spoken: string | undefined
   private _ended = false
-  private _closed = false
   /** Past the end already saved, so that it is not said each time. */
   private _crossed = false
   private readonly _proof: Proof
@@ -489,14 +490,11 @@ export class Viewing {
   }
 
   private _heard(event: PlayerEvent) {
-    if (this._opening && typeof event === 'object') this._failure = event.failed
-    if (
-      this._closed ||
-      this._opening ||
-      !this._found ||
-      this._view.at === 'loading'
-    )
+    if (this._opening) {
+      if (typeof event === 'object') this._failure = event.failed
       return
+    }
+    if (!this._found || this._view.at === 'loading') return
     if (event === 'changed') {
       // The other language may not have come, and the one before is back.
       if (this._spoken !== this._language()) this._subtitle()
@@ -628,8 +626,12 @@ export class Viewing {
     return turn === this._turn && this._view.at === 'playing'
   }
 
-  private _wantedVoice(keep: boolean, language?: string) {
-    return keep && language && namesLanguage(language)
+  private _wantedVoice(
+    language: string | undefined,
+    quality?: number,
+    voice?: VoicePick,
+  ) {
+    return (voice || quality) && language && namesLanguage(language)
       ? languageBase(language)
       : undefined
   }
@@ -679,28 +681,18 @@ export class Viewing {
   private async _switchFile(
     choices: SourceDetail[],
     quality?: number,
-    voice?: { name: string; language: string },
+    voice?: VoicePick,
   ) {
-    const previous = this._found
     const first = choices[0]
-    if (!first || !previous || this._pending || this._view.at !== 'playing')
-      return
-    const label = quality
-      ? 'qualidade ' + resolutionLabel(quality)
-      : 'Fonte ' + first.next
-    this._pending = true
-    this._pick = 'Mudando para ' + (voice ? voice.name : 'a ' + label) + '…'
-    this._given.changed()
-    const why = voice
-      ? 'Não foi possível mudar para ' + voice.name + '.'
-      : 'A ' + label + ' não abriu.'
-    const failed = why + ' Continua na Fonte ' + previous.detail.next + '.'
+    if (!first || this._pending || this._view.at !== 'playing') return
+    const previous = this._found!
+    const failed = this._announceSwitch(first, quality, voice)
     const mine = this._turn
     const language = voice ? voice.language : this._language()
-    const wanted = this._wantedVoice(Boolean(voice || quality), language)
+    const wanted = this._wantedVoice(language, quality, voice)
     const next = await this._resolvePick(choices, language, wanted, quality)
     if (!this._current(mine)) return
-    if (!next || next === 'voice_unavailable') {
+    if (typeof next !== 'object') {
       this._pending = false
       this._pick =
         quality && next
@@ -711,6 +703,24 @@ export class Viewing {
       return this._given.changed()
     }
     return this._openChoice(previous, next, failed, quality)
+  }
+
+  /** Show the pending choice and prepare the message if it fails. */
+  private _announceSwitch(
+    first: SourceDetail,
+    quality?: number,
+    voice?: VoicePick,
+  ) {
+    const label = quality
+      ? 'qualidade ' + resolutionLabel(quality)
+      : 'Fonte ' + first.next
+    this._pending = true
+    this._pick = 'Mudando para ' + (voice ? voice.name : 'a ' + label) + '…'
+    this._given.changed()
+    const why = voice
+      ? 'Não foi possível mudar para ' + voice.name + '.'
+      : 'A ' + label + ' não abriu.'
+    return why + ' Continua na Fonte ' + this._found!.detail.next + '.'
   }
 
   private _height(file: Found) {
@@ -767,7 +777,10 @@ export class Viewing {
         this._failure ||= 'media_error'
     }
     if (turn !== this._turn) return false
-    const reason = this._failure
+    return this._reportSwitch(file, asked, this._failure)
+  }
+
+  private _reportSwitch(file: Found, asked: number, reason?: string) {
     this._tell(file, asked, reason)
     if (reason) this._files!.trouble('source', { reason })
     return !reason
@@ -865,17 +878,16 @@ export class Viewing {
   }
   /** Ends it, and resolves once nothing of it is left to say. */
   async close() {
-    this._closed = true
     this._turn += 1
     this._stopCount()
     clearInterval(this._clock)
     const { player } = this._given
+    player.heard = () => undefined
     player.pause()
     // Read before the file is taken out.
     const last = { ...this.now(), completed: this._completed() }
     const ends = this._found !== undefined && last.completed
     const kept = this.save()
-    player.heard = () => undefined
     player.close()
     this._found = undefined
     if (await kept) return
