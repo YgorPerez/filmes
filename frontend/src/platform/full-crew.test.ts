@@ -57,6 +57,7 @@ function withCrew(fixture: Fixture) {
         credit(1, 'Irene Faria', 'Writing', 'Screenplay'),
         credit(1, 'Irene Faria', 'Production', 'Executive Producer'),
         credit(2, 'Lara Dias', 'Crew', 'Pigeon Wrangler'),
+        credit(2, 'Lara Dias', 'Crew', 'Stunts'),
       ],
     },
   })
@@ -87,7 +88,12 @@ const CREW = [
         // Only TMDB knows her (#3819).
         id: 'tmdb-person-2',
         name: 'Lara Dias',
-        jobs: 'Pigeon Wrangler',
+        jobs: 'Pigeon Wrangler, Dublê',
+        // For the screen reader, which would read it as Portuguese (#3808).
+        jobParts: [
+          { text: 'Pigeon Wrangler', language: 'en' },
+          { text: 'Dublê' },
+        ],
       },
     ],
   },

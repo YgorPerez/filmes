@@ -14,6 +14,7 @@ import type {
   NamePageViewer,
   NameFilm,
 } from '@filmes/engine'
+import { readFailed } from '@filmes/finder/failure-report'
 import { SORT_LABELS } from '@filmes/finder/filter-options'
 import type { ExploreChoice } from '@filmes/finder/explore-chrome'
 import type { SeenMark } from '@filmes/finder/title-card'
@@ -191,11 +192,13 @@ function useWholeBiography(
   const [open, setOpen] = useState(false)
   const { data, isError, isFetching, refetch } = useQuery({
     queryKey: ['name-biography', id],
-    queryFn: async () => {
-      const read = await load()
-      if (read === null) throw new Error('The biography was not read')
-      return read
-    },
+    queryFn: () =>
+      load()
+        .then((read) => {
+          if (read === null) throw new Error('The biography was not read')
+          return read
+        })
+        .catch(readFailed),
     enabled: open && lines.more,
     staleTime: Infinity,
     retry: false,

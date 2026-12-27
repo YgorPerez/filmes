@@ -52,12 +52,14 @@ type Waiting = {
 }
 
 /** `asked`, whether to read them yet: the Parecidos of a title (#3841) wait for
- * her to come to them. */
+ * her to come to them. `before`, the answer the screen had when she left it for
+ * its filters: what it says of the whole page still holds. */
 export function useFacetTitles(
   facet: Within,
   person: string,
   filters: Filters,
   asked = true,
+  before?: FacetAnswer,
 ) {
   const { kind, id } = facet
   const read = JSON.stringify({ person, filters, within: { kind, id } })
@@ -104,6 +106,8 @@ export function useFacetTitles(
     const leave = listRead(answer)
     return () => {
       active = false
+      // What she asked for in this list says nothing of the next one.
+      setWaiting(undefined)
       leave()
     }
   }, [ask, read, attempt, asked, page])
@@ -135,21 +139,26 @@ export function useFacetTitles(
   const next = titles?.next
   const more = () => {
     if (!next) return
-    setWaiting({ read, attempt, what: 'more', failed: false })
+    const asking: Waiting = { read, attempt, what: 'more', failed: false }
+    /** Only while she still waits for these: the answer may come after she
+     * left for another list. */
+    const settle = (then?: Waiting) =>
+      setWaiting((now) => (now === asking ? then : now))
+    setWaiting(asking)
     void ask({ cursor: next }).then(
       (answer) => {
         change((titles) =>
           titles.next === next ? extended(titles, answer) : titles,
         )
-        setWaiting(undefined)
+        settle()
       },
-      () => setWaiting({ read, attempt, what: 'more', failed: true }),
+      () => settle({ ...asking, failed: true }),
     )
   }
   return {
     titles,
     /** The last answer, of other filters too: its header holds for them. */
-    last: shown?.titles.first,
+    last: shown?.titles.first ?? before,
     failed: !titles && now?.what === 'page' && now.failed,
     more: next ? more : undefined,
     reading: now?.what === 'more' && !now.failed,

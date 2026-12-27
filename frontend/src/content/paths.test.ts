@@ -223,6 +223,23 @@ describe('paths', () => {
       expect(loginBack(other)).toBeUndefined()
   })
 
+  it('takes a studio, a country or a language back with its filters (#3808)', () => {
+    for (const page of [
+      '/estudio/tmdb-company-601?genero=Drama',
+      '/pais/Q155?visto=nao&ordem=votos',
+      '/idioma/Q5146?genero=Drama%2CComedy',
+    ])
+      expect(loginBack(page)).toBe(page)
+    for (const other of [
+      '/pais/Q155?',
+      '/pais/Q155?a=b#x',
+      '/pais/Q155?a=<b>',
+      '/pais/Q155/x?a=b',
+      '//evil.example/pais/Q155?a=b',
+    ])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
   it('takes Hoje back, bare (#2063)', () => {
     expect(loginBack('/')).toBe('/')
     for (const other of ['/?a=b', '/#membros', '//', '/ '])

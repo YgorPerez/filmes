@@ -1,4 +1,5 @@
 import type { CrewDepartment } from '@filmes/engine'
+import type { CrewJob, CrewPerson } from '@filmes/finder/full-crew'
 import { FILM_DETAILS } from '#/ui/ficha-words'
 
 // TMDB's jobs and departments in Portuguese (#3814). On the server, so that no screen loads the table. A job that is not
@@ -273,6 +274,21 @@ const JOBS: Readonly<Record<string, string>> = {
   'Post Production Assistant': 'Assistência de pós-produção',
 }
 
-/** A person's jobs in words, each once: "Direção, Roteiro". */
-export const jobWords = (jobs: readonly string[]) =>
-  [...new Set(jobs.map((job) => JOBS[job] ?? job))].join(', ')
+/** A person's jobs in words, each once: "Direção, Roteiro". With one that has
+ * no word here, which of them are in English too. */
+export function jobWords(
+  jobs: readonly string[],
+): Pick<CrewPerson, 'jobs' | 'jobParts'> {
+  const parts = new Map<string, CrewJob>()
+  for (const job of jobs) {
+    const word = JOBS[job]
+    const text = word ?? job
+    if (!parts.has(text))
+      parts.set(text, { text, ...(word === undefined && { language: 'en' }) })
+  }
+  const jobParts = [...parts.values()]
+  return {
+    jobs: [...parts.keys()].join(', '),
+    ...(jobParts.some(({ language }) => language) && { jobParts }),
+  }
+}

@@ -245,6 +245,48 @@ export const PhoneNotOpened = {
   ),
 }
 
+/** A filter whose titles did not come (#3808): the page stays, and she asks
+ * again, changes the filters or takes them out. */
+export const PhoneFilterNotOpened = {
+  ...phone,
+  render: () => (
+    <Pais
+      filters={{ genero: 'Drama', ordem: 'ano' }}
+      read={{ titles: undefined, failed: true, retry: does('retry') }}
+    />
+  ),
+  play: async ({ canvas, userEvent }: Play) => {
+    canvas.getByText('Brasil')
+    canvas.getByText('126 filmes, 12% vistos')
+    if (canvas.queryByText('Ir para o início'))
+      throw new Error('The failure of a filter took the page')
+    await userEvent.click(canvas.getByLabelText('Filtros, 1 ligados'))
+    asked('edit')
+    await userEvent.click(canvas.getByText('Tentar de novo'))
+    asked('retry')
+    await userEvent.click(canvas.getByText('Limpar filtros'))
+    asked('apply', { ordem: 'ano' })
+    await userEvent.click(canvas.getByLabelText('Voltar'))
+    asked('back')
+  },
+}
+
+/** The same with only another order: there is no filter to take out. */
+export const PhoneOrderNotOpened = {
+  ...phone,
+  render: () => (
+    <Pais
+      filters={{}}
+      read={{ titles: undefined, failed: true, retry: does('retry') }}
+    />
+  ),
+  play: async ({ canvas, userEvent }: Play) => {
+    if (canvas.queryByText('Limpar filtros')) throw new Error('No filter is on')
+    await userEvent.click(canvas.getByText('Tentar de novo'))
+    asked('retry')
+  },
+}
+
 export const PhoneUnknown = {
   ...phone,
   render: () => <Pais page={null} films={[]} />,
