@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { describe, expect, test } from 'vite-plus/test'
+import { expect, test } from 'vite-plus/test'
 import {
   recommend,
   recommendSession,
@@ -85,122 +85,116 @@ const besideAnOpen = async (fixture: Fixture, options: RunOptions = BRUNO) => {
   return { engine, ...opens, open, source, preparing }
 }
 
-describe('a preparation beside the open of another request', () => {
-  test('lets it go first, and goes on after it', async () => {
-    const { rankings, open, source, preparing } =
-      await besideAnOpen(useFixture())
+test('a preparation beside another request’s open lets it go first, and goes on after it', async () => {
+  const { rankings, open, source, preparing } = await besideAnOpen(useFixture())
 
-    await rankings()
+  await rankings()
 
-    expect(source.questions()).toBe(0)
-    open.release()
-    valueOf(await open.opened)
-    expect(codeOf(await preparing)).toBe('ok')
-    expect(source.questions()).toBeGreaterThan(0)
+  expect(source.questions()).toBe(0)
+  open.release()
+  valueOf(await open.opened)
+  expect(codeOf(await preparing)).toBe('ok')
+  expect(source.questions()).toBeGreaterThan(0)
+})
+
+test('a preparation beside another request’s open goes on as soon as an open waits for it', async () => {
+  const { engine, rankings, open, source, preparing } =
+    await besideAnOpen(useFixture())
+  await rankings()
+  expect(source.questions()).toBe(0)
+
+  const lists: string[] = []
+  const opened = await engine.open(REQUEST, {
+    ...BRUNO,
+    onOpening: ({ list }) => void lists.push(list),
   })
 
-  test('goes on as soon as an open waits for it', async () => {
-    const { engine, rankings, open, source, preparing } =
-      await besideAnOpen(useFixture())
-    await rankings()
-    expect(source.questions()).toBe(0)
+  // The other one still computes.
+  valueOf(await preparing)
+  expect(lists).toEqual(['waited'])
+  open.release()
+  valueOf(await open.opened)
+  expect(valueOf(opened).films).toEqual((await unprepared(useFixture())).films)
+})
 
-    const lists: string[] = []
-    const opened = await engine.open(REQUEST, {
-      ...BRUNO,
-      onOpening: ({ list }) => void lists.push(list),
-    })
+test('a preparation beside another request’s open goes on as soon as the same request is prepared again', async () => {
+  const { engine, rankings, open, preparing } = await besideAnOpen(useFixture())
+  await rankings()
 
-    // The other one still computes.
-    valueOf(await preparing)
-    expect(lists).toEqual(['waited'])
-    open.release()
-    valueOf(await open.opened)
-    expect(valueOf(opened).films).toEqual(
-      (await unprepared(useFixture())).films,
-    )
+  expect(codeOf(await engine.prepare())).toBe('ok')
+
+  valueOf(await preparing)
+  open.release()
+  valueOf(await open.opened)
+})
+
+test('a preparation beside another request’s open goes on while the open only waits for a source', async () => {
+  const engine = engineOf(useFixture())
+  const source = heldSource()
+  const opened = engine.open(OTHER, BRUNO, source.fetch)
+  await source.asked
+
+  expect(codeOf(await engine.prepare())).toBe('ok')
+
+  source.release()
+  valueOf(await opened)
+})
+
+test('a preparation beside another request’s open goes on when the open is given up', async () => {
+  const engine = engineOf(useFixture())
+  const page = new AbortController()
+  const open = await opensOf(engine).busy(undefined, {
+    ...BRUNO,
+    signal: page.signal,
   })
+  const preparing = engine.prepare()
 
-  test('goes on as soon as the same request is prepared again', async () => {
-    const { engine, rankings, open, preparing } =
-      await besideAnOpen(useFixture())
-    await rankings()
+  page.abort()
 
-    expect(codeOf(await engine.prepare())).toBe('ok')
+  expect(codeOf(await open.opened)).toBe('internal')
+  valueOf(await preparing)
+})
 
-    valueOf(await preparing)
-    open.release()
-    valueOf(await open.opened)
+test('a preparation beside another request’s open goes on when the open is refused', async () => {
+  const engine = engineOf(useFixture())
+  const open = await opensOf(engine).busy({
+    attendees: ['teo'],
+    similar: ['tt0000001'],
   })
+  const preparing = engine.prepare()
 
-  test('goes on while the open only waits for a source', async () => {
-    const engine = engineOf(useFixture())
-    const source = heldSource()
-    const opened = engine.open(OTHER, BRUNO, source.fetch)
-    await source.asked
+  open.release()
 
-    expect(codeOf(await engine.prepare())).toBe('ok')
+  expect(codeOf(await open.opened)).toBe('invalid_usage')
+  valueOf(await preparing)
+})
 
-    source.release()
-    valueOf(await opened)
-  })
-
-  test('goes on when the open is given up', async () => {
-    const engine = engineOf(useFixture())
-    const page = new AbortController()
-    const open = await opensOf(engine).busy(undefined, {
+test('a preparation beside another request’s open stops, and leaves its place, when its page goes away', async () => {
+  const page = new AbortController()
+  const { engine, rankings, open, preparing } = await besideAnOpen(
+    useFixture(),
+    {
       ...BRUNO,
       signal: page.signal,
-    })
-    const preparing = engine.prepare()
+    },
+  )
+  await rankings()
 
-    page.abort()
+  page.abort()
 
-    expect(codeOf(await open.opened)).toBe('internal')
-    valueOf(await preparing)
-  })
+  expect(codeOf(await preparing)).toBe('internal')
+  open.release()
+  valueOf(await open.opened)
+  valueOf(await engine.prepare(OTHER))
+})
 
-  test('goes on when the open is refused', async () => {
-    const engine = engineOf(useFixture())
-    const open = await opensOf(engine).busy({
-      attendees: ['teo'],
-      similar: ['tt0000001'],
-    })
-    const preparing = engine.prepare()
+test('a preparation beside another request’s open is not held for good by opens that keep coming', async () => {
+  const { whole, open, preparing } = await besideAnOpen(useFixture())
 
-    open.release()
+  for (let i = 0; i < 6; i += 1) await whole()
 
-    expect(codeOf(await open.opened)).toBe('invalid_usage')
-    valueOf(await preparing)
-  })
-
-  test('stops, and leaves its place, when its page goes away', async () => {
-    const page = new AbortController()
-    const { engine, rankings, open, preparing } = await besideAnOpen(
-      useFixture(),
-      {
-        ...BRUNO,
-        signal: page.signal,
-      },
-    )
-    await rankings()
-
-    page.abort()
-
-    expect(codeOf(await preparing)).toBe('internal')
-    open.release()
-    valueOf(await open.opened)
-    valueOf(await engine.prepare(OTHER))
-  })
-
-  test('is not held for good by opens that keep coming', async () => {
-    const { whole, open, preparing } = await besideAnOpen(useFixture())
-
-    for (let i = 0; i < 6; i += 1) await whole()
-
-    // The first one still computes.
-    expect(codeOf(await preparing)).toBe('ok')
-    open.release()
-    valueOf(await open.opened)
-  })
+  // The first one still computes.
+  expect(codeOf(await preparing)).toBe('ok')
+  open.release()
+  valueOf(await open.opened)
 })

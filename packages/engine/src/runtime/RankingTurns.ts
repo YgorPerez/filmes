@@ -31,7 +31,7 @@ const SteppingAside = Context.Reference<Effect.Effect<void> | null>(
 )
 
 /** One preparation, before it starts. */
-export interface Preparation {
+interface Preparation {
   /** Its ranking, stepping aside for the awaited ones. */
   readonly run: <A, E, R>(
     ranking: Effect.Effect<A, E, R>,
