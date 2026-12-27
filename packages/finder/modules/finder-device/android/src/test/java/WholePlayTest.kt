@@ -99,7 +99,7 @@ class WholePlayTest {
     @Test fun anEpisodeProvesAndroidTvToo() {
         androidTv()
         viewing = """{"film":"tt9050701","household":"home","attendees":["bruno"],"chooser":"bruno",
-            "episode":{"episode":"tt9050713","season":2,"number":1,"code":"T2E1"}}"""
+            "episode":{"episode":"tt9050713","season":2,"number":1,"code":"T2E1","title":"O Farol"}}"""
         play()
         until(56)
         assertEquals(listOf("""{"finished":"android-tv"}"""), kinds())

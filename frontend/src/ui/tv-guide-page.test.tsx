@@ -83,7 +83,9 @@ it('a kind nobody watched a title whole on is "em teste" (#4028)', async () => {
       <TvGuidePage owner={null} address={address} proven={proven} />,
     )
     const said = screen.queryByText('Em teste') !== null
-    expect(screen.queryByText(/^Ninguém assistiu ainda/) !== null).toBe(said)
+    expect(screen.queryByText(/quer dizer que ninguém assistiu/) !== null).toBe(
+      said,
+    )
     cleanup()
     return said
   }

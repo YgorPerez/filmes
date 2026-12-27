@@ -163,7 +163,7 @@ function KindPath({
 }
 
 /** The guide at one choice; the question, with none. */
-export function TvGuideView({
+function TvGuideView({
   choice,
   back,
   mayAsk = [],

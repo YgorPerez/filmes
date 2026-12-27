@@ -38,7 +38,7 @@ export const TV_GUIDE = {
   /** On a kind no title was watched whole on (#4028). */
   testing: 'Em teste',
   testingLead:
-    'Ninguém assistiu ainda a um título inteiro neste tipo de TV. Pode ser que algo não funcione.',
+    '“Em teste” quer dizer que ninguém assistiu ainda a um título inteiro neste tipo de TV. Pode ser que algo não funcione.',
   keyRequest: (casa: string) => `Pedir a Chave do Finder para ${casa}`,
 } as const
 
