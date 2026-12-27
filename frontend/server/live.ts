@@ -83,13 +83,16 @@ type LiveRemote = {
   /** The last list of TVs it was told. */
   told?: readonly { id: string; name: string }[]
 }
+type Report = { state: Frame; at: number }
 type Controller = {
   peer: Peer
   tv: LiveTv
   person: string
   approved: boolean
   active: number
-  nonce?: string
+  /** One for each report it was told, with what the report said. Each is good
+   * once, and the first command the TV gets spends those of everyone. */
+  nonces: Map<unknown, Report>
   /** The phone's or the browser's id, on a TV that remembers it. */
   remote?: string
 }
@@ -231,6 +234,10 @@ async function remoteId(peer: Peer, household: string, person: string) {
   return grant.profiles.some((p) => p.person === person) ? grant.id : undefined
 }
 
+/** A report, or a command on it, is dropped once older than this. */
+const REPORT_MS = 10_000
+const recent = (at: number) => Date.now() - at < REPORT_MS
+
 async function current(c: Controller) {
   if (c.remote !== undefined) return remembered(c)
   if (
@@ -248,9 +255,12 @@ async function current(c: Controller) {
 const watches = ({ tv, person }: Controller) =>
   tv.app?.accepts?.includes('here') && { mine: tv.attendees.includes(person) }
 function report(c: Controller) {
-  if (!c.approved || !c.tv.state || Date.now() - c.tv.reported > 10_000) return
-  c.nonce = randomUUID()
-  send(c.peer, { ...c.tv.state, ...watches(c), nonce: c.nonce })
+  const { state, reported: at } = c.tv
+  if (!c.approved || !state || !recent(at)) return
+  for (const [old, told] of c.nonces) if (!recent(told.at)) c.nonces.delete(old)
+  const nonce = randomUUID()
+  c.nonces.set(nonce, { state, at })
+  send(c.peer, { ...state, ...watches(c), nonce })
 }
 
 async function decide(tv: LiveTv, m: Frame) {
@@ -385,9 +395,6 @@ async function publish(tv: LiveTv, m: Frame) {
     if (!tv.state) return reject(tv.peer)
     tv.reported = Date.now()
   }
-  const { controllers } = tv
-  // Spend the previous sample before yielding for the fresh membership checks.
-  for (const c of controllers.values()) c.nonce = undefined
   await tellControllers(tv, show)
 }
 /** Says something to each controller of the TV that still may hear it. */
@@ -453,19 +460,30 @@ function instruction(m: Frame, state: Frame) {
   return playbackCommand(m, state)
 }
 
-async function deliver(c: Controller, m: Frame, basis: Frame) {
+/** What a report is of. While it is the same, a command on one report is good
+ * on the next: the TV says another every 2.5 s and on each change, and one that
+ * crosses a press must not undo it (#4138). */
+const SAME = ['type', 'generation', 'film', 'episodeId', 'countdown'] as const
+const goesOn = (seen: Frame, state: Frame) =>
+  SAME.every((field) => seen[field] === state[field])
+
+async function deliver(c: Controller, m: Frame, seen: Report) {
   const { tv } = c
   if (!(await active(tv))) return reject(tv.peer)
   if (!(await current(c))) return
-  if (!fresh(tv, basis)) return
-  apply(c, m, basis)
+  // None once another command spent the report.
+  const { state } = tv
+  if (!state || !recent(tv.reported) || !recent(seen.at)) return
+  if (goesOn(seen.state, state)) apply(c, m, seen.state, state)
 }
-function apply(c: Controller, m: Frame, basis: Frame) {
+/** Does what `m` asks on what was `seen`, over the last thing the TV said. */
+function apply(c: Controller, m: Frame, seen: Frame, basis: Frame) {
   const { peer, tv } = c
-  const action = instruction(m, basis)
+  const action = instruction(m, seen)
   if (!action) return c.remote === undefined ? reject(peer) : undefined
   c.active = Date.now()
   tv.state = undefined
+  for (const each of tv.controllers.values()) each.nonces.clear()
   send(tv.peer, {
     ...action,
     ...(m.type === 'start' || m.type === 'replace'
@@ -538,16 +556,12 @@ const answers = new Map<unknown, (tv: LiveTv, m: Frame) => unknown>([
   ['here', (tv, m) => answerTo(tv, m.controller, { type: 'here' })],
 ])
 
-const matches = (c: Controller, m: Frame) =>
-  Boolean(c.nonce) && c.nonce === m.nonce
-const fresh = (tv: LiveTv, basis: Frame) =>
-  tv.state === basis && Date.now() - tv.reported < 10000
 function command(c: Controller, m: Frame) {
   if (!c.approved) return reject(c.peer)
-  if (!matches(c, m)) return
-  c.nonce = undefined
-  const { state } = c.tv
-  if (state) return deliver(c, m, state)
+  const seen = c.nonces.get(m.nonce)
+  if (!seen) return
+  c.nonces.delete(m.nonce)
+  return deliver(c, m, seen)
 }
 
 function validAttendees(people: unknown): people is string[] {
@@ -584,7 +598,14 @@ async function host(peer: Peer, household: string, attendees: unknown) {
 async function ask(peer: Peer, tv: LiveTv, person: string) {
   if (!(await active(tv))) return reject(peer)
   if (tv.controllers.size >= 12) return reject(peer)
-  const controller = { peer, tv, person, approved: false, active: Date.now() }
+  const controller = {
+    peer,
+    tv,
+    person,
+    approved: false,
+    active: Date.now(),
+    nonces: new Map(),
+  }
   tv.controllers.set(peer.id, controller)
   controls.set(peer.id, controller)
   send(peer, { type: 'waiting', controller: peer.id })
@@ -656,7 +677,7 @@ function endViewing(tv: LiveTv) {
   tv.state = undefined
   tv.loading = undefined
   for (const c of tv.controllers.values()) {
-    c.nonce = undefined
+    c.nonces.clear()
     send(c.peer, { type: 'idle' })
   }
 }
@@ -845,7 +866,15 @@ function attach(remote: LiveRemote, tv: LiveTv) {
   for (const c of tv.controllers.values())
     if (c.remote === id && c.peer !== peer) reject(c.peer, LIVE_CLOSE.taken)
   leaveController(peer)
-  const c = { peer, tv, person, approved: true, active: Date.now(), remote: id }
+  const c = {
+    peer,
+    tv,
+    person,
+    approved: true,
+    active: Date.now(),
+    nonces: new Map(),
+    remote: id,
+  }
   tv.controllers.set(peer.id, c)
   controls.set(peer.id, c)
   const { name, accepts } = tv.app ?? {}
