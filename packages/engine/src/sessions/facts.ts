@@ -51,9 +51,8 @@ import {
   type EpisodesDue,
 } from '../episodes/actions.ts'
 import {
-  syncEpisodes,
   readHistory,
-  writeHistory,
+  saveHistory,
   type WatchedEpisode,
 } from '../episodes/facts.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -886,8 +885,7 @@ export const writeNightEpisodes = (
           added.push(line)
         }
       if (lines.length === old.length && added.length === 0) continue
-      yield* writeHistory(person, lines)
-      yield* syncEpisodes(db, person)
+      yield* saveHistory(db, person, lines)
       const had = new Map(old.map((line) => [shownEpisode(line.episode), line]))
       due.set(person, {
         history: added.filter((line) => !had.has(shownEpisode(line.episode))),
