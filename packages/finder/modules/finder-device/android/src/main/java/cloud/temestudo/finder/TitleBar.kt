@@ -13,7 +13,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * The player's seek bar (#3763). A finger moves only the thumb, by the rule of [SeekDrag], and the title goes there once,
+ * The player's seek bar (#3763, #3943). A finger moves only the thumb, by the rule of [SeekDrag], and the title goes there once,
  * when she lets go. The keys and the screen reader stay the SeekBar's own.
  */
 @SuppressLint("ViewConstructor") // Made only in code, never from a layout.
@@ -36,7 +36,7 @@ internal class TitleBar(
             field = value
             invalidate()
         }
-    private val markPaint = Paint().apply { color = token(R.color.finder_fg) }
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = token(R.color.finder_fg) }
 
     private val track get() = (width - paddingLeft - paddingRight).coerceAtLeast(1)
     private fun x(at: Int) = paddingLeft + track * (at / max.coerceAtLeast(1).toFloat())
@@ -44,7 +44,8 @@ internal class TitleBar(
     private fun onTrack(x: Float) = x.coerceIn(paddingLeft.toFloat(), (paddingLeft + track).toFloat())
     private fun at(x: Float) = (max * ((onTrack(x) - paddingLeft).toDouble() / track)).roundToInt()
     /** In dp, as the rule wants it. */
-    private fun fromMark(x: Float, from: Int) = (onTrack(x) - x(from)) / resources.displayMetrics.density
+    private fun fromMark(x: Float, from: Int) = (onTrack(x) - x(from)) / density
+    private val density get() = resources.displayMetrics.density
 
     @SuppressLint("ClickableViewAccessibility") // The screen reader moves it by its own actions.
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -60,7 +61,7 @@ internal class TitleBar(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> press?.let {
                 if (event.getPointerId(event.actionIndex) != it.finger) return true
                 val to = follow(it, event)
-                end(if (it.drag.held) null else to)
+                end(to.takeUnless { to -> it.drag.dragging && to == it.from })
             }
             MotionEvent.ACTION_CANCEL -> drop()
         }
@@ -72,9 +73,16 @@ internal class TitleBar(
         val index = event.findPointerIndex(press.finger)
         if (index < 0) return progress
         val x = event.getX(index)
-        val moved = hypot(x - press.x, event.getY(index) - press.y) / resources.displayMetrics.density
-        press.drag = press.drag.to(fromMark(x, press.from), moved)
-        val to = if (press.drag.held) press.from else at(x)
+        val up = (press.y - event.getY(index)) / density
+        val moved = hypot((x - press.x) / density, up)
+        val second = track * 1000f / max.coerceAtLeast(1) / density
+        press.drag = press.drag.to(fromMark(x, press.from), moved, SeekDrag.Rise(up, (x - x(press.from)) / density, second))
+        val slow = press.drag.slow
+        val to = when {
+            press.drag.held -> press.from
+            slow != null -> (press.from + slow.seconds * 1000).coerceIn(0, max)
+            else -> at(x)
+        }
         if (press.drag.back) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         if (press.drag.dragging) {
             progress = to
@@ -101,11 +109,18 @@ internal class TitleBar(
     }
 
     override fun onDraw(canvas: Canvas) {
-        // Under the thumb, which covers it while it holds.
-        mark?.let {
-            val x = x(it)
-            canvas.drawRect(x - dp(3) / 2f, height / 2f - dp(8), x + dp(3) / 2f, height / 2f + dp(8), markPaint)
-        }
         super.onDraw(canvas)
+        val mark = mark ?: return
+        canvas.drawCircle(x(mark), height / 2f, dp(MARK_DP) / 2f, markPaint)
+        // Again, over the dot, which it covers while it holds.
+        val thumb = thumb ?: return
+        canvas.save()
+        canvas.translate((paddingLeft - thumbOffset).toFloat(), paddingTop.toFloat())
+        thumb.draw(canvas)
+        canvas.restore()
+    }
+
+    private companion object {
+        const val MARK_DP = 6
     }
 }
