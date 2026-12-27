@@ -146,7 +146,7 @@ async function offerSubtitles(tv: Page) {
   await tv.route('**/api/legendas/a.vtt', (route) =>
     route.fulfill({
       contentType: 'text/vtt',
-      body: 'WEBVTT\n\n00:00.000 --> 00:59.000\nO farol apagou.\n',
+      body: 'WEBVTT\n\n00:10.000 --> 00:59.000\nO farol apagou.\n',
     }),
   )
   await tv.route('**/api/legendas/b.vtt', (route) =>
@@ -199,7 +199,6 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
     await expect.poll(async () => (await now()).paused).toBe(true)
     await expect(tv.getByText('Pausado')).toBeVisible()
     await snapSizes(page, info, 'cast-remote')
-    await snap(tv, info, 'cast-receiver-paused')
     const paused = await now()
     const captions = page.getByRole('button', { name: 'Legenda', exact: true })
     const sheet = page.getByRole('dialog', { name: 'Legenda' })
@@ -208,6 +207,37 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
     await captions.press('Enter')
     await expect(portuguese).toHaveAttribute('aria-pressed', 'true')
     await snap(page, info, 'cast-subtitles-1280', sheet)
+    const cue = tv.locator('.cues span')
+    const size = () =>
+      cue.evaluate((line) => parseFloat(getComputedStyle(line).fontSize))
+    const start = () =>
+      video.evaluate(
+        (v: HTMLVideoElement) => v.textTracks[0]!.cues![0]!.startTime,
+      )
+    const original = await size()
+    await sheet
+      .getByRole('button', { name: 'Aumentar a legenda' })
+      .press('Enter')
+    await expect.poll(size).toBeGreaterThan(original)
+    await snap(tv, info, 'cast-receiver-paused')
+    await sheet
+      .getByRole('button', { name: /Atrasar a legenda/ })
+      .press('Enter')
+    await expect.poll(start).toBeCloseTo(10.1)
+    await expect(sheet.getByText('+0,1 s')).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 844 })
+    const earlier = sheet.getByRole('button', { name: /Adiantar a legenda/ })
+    await earlier.tap()
+    await expect(sheet.getByText('0,0 s')).toBeVisible()
+    await earlier.tap()
+    await expect(sheet.getByText('−0,1 s')).toBeVisible()
+    await expect.poll(start).toBeCloseTo(9.9)
+    await snap(page, info, 'cast-adjustments-390', sheet)
+    await sheet.getByRole('button', { name: 'Restaurar padrão' }).tap()
+    await expect.poll(size).toBe(original)
+    await expect(sheet.getByText('0,0 s')).toBeVisible()
+    await expect.poll(start).toBe(10)
+    expect(await now()).toEqual(paused)
     await off.press('Enter')
     await expect(tv.locator('.cues span')).toBeEmpty()
     await page.setViewportSize({ width: 390, height: 844 })

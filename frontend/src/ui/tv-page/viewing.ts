@@ -1,3 +1,5 @@
+import { appearanceOf, LOOK_CONTROLS } from '@filmes/finder/subtitle-appearance'
+import { steppedDelay } from '@filmes/finder/subtitle-delay'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvTitle } from '@filmes/finder/live'
 import type {
@@ -118,6 +120,8 @@ export class Viewing {
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   #listed: ExternalSubtitle[] = []
   readonly #casting: boolean
+  subtitleScale?: number
+  #delay = 0
   #selectedSubtitles = 0
   #subtitleFailed = false
   /** Undefined follows the profile, null is explicitly off. */
@@ -260,6 +264,8 @@ export class Viewing {
       this.#subtitleFailed = !ok
       if (ok) {
         this.#selectedSubtitles = value
+        if (value && this.#delay)
+          this.#given.player.delaySubtitles?.(this.#delay)
         if (explicit)
           this.#choice = track
             ? { id: track.id, language: track.language }
@@ -276,12 +282,51 @@ export class Viewing {
     }
     this.#given.changed()
   }
+  #settings() {
+    return {
+      scale:
+        this.subtitleScale ??
+        appearanceOf(this.#given.profile.playbackProfile).subtitleScale,
+      delay: this.#delay,
+    }
+  }
+  adjustSubtitle(
+    type: 'subtitleScale' | 'subtitleDelay' | 'subtitleReset',
+    by?: number,
+  ) {
+    if (
+      !this.#casting ||
+      this.#view.at !== 'playing' ||
+      !this.#selectedSubtitles
+    )
+      return
+    if (type === 'subtitleReset') {
+      this.subtitleScale = undefined
+      this.#delay = 0
+    } else if (by === 1 || by === -1) {
+      if (type === 'subtitleDelay') this.#delay = steppedDelay(this.#delay, by)
+      else {
+        const size = LOOK_CONTROLS.find(
+          (control) => control.field === 'subtitleScale',
+        )
+        if (size?.kind === 'range')
+          this.subtitleScale = Math.max(
+            size.min,
+            Math.min(size.max, this.#settings().scale + by * size.step),
+          )
+      }
+    }
+    if (type !== 'subtitleScale')
+      this.#given.player.delaySubtitles?.(this.#delay)
+    this.#given.changed()
+  }
   #subtitleOptions() {
     if (!this.#casting || !this.#listed.length) return {}
     return {
       subtitles: this.#listed.map((_, index) => index + 1),
       subtitleNames: this.#listed.map(({ language }) => languageName(language)),
       selectedSubtitles: this.#selectedSubtitles,
+      ...(this.#selectedSubtitles && { subtitleSettings: this.#settings() }),
       ...(this.#subtitleFailed && {
         pick: 'Não foi possível carregar a legenda.',
       }),
@@ -498,6 +543,8 @@ export class Viewing {
     if (this.#called) this.#called = { title: this.#called.title, code }
     this.#accepted = undefined
     this.#choice = undefined
+    this.subtitleScale = undefined
+    this.#delay = 0
     this.#view = { at: 'loading', tried: 0 }
     this.#given.advanced(this.#title)
     return this.#open()

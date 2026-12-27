@@ -24,6 +24,7 @@ const settle = () => vi.advanceTimersByTimeAsync(0)
 const tastes = {
   preferredAudioLanguage: 'original',
   fallbackAudioLanguage: 'en',
+  subtitleScale: 125,
   subtitleLanguage: 'pt-BR',
   subtitleFallbacks: [],
   autoplay: true,
@@ -224,13 +225,49 @@ test('the sender turns captions off and restores them while paused, even after r
   expect(JSON.stringify(link.state().frame)).not.toContain('.vtt')
 })
 
+test('Cast bounds the preview, reports it on reconnect and restores the profile size', async () => {
+  const { on, last, video, of } = chromecast()
+  on.hears(title)
+  await settle()
+  function adjust(type: string, value?: number) {
+    const { generation, sample } = last('state')!
+    on.hears({ type, generation, sample, value })
+  }
+  const settings = () => last('state')!.subtitleSettings
+  expect(settings()).toEqual({ scale: 125, delay: 0 })
+  for (const by of [1, -1]) {
+    for (let i = 0; i < 201; i++) {
+      adjust('subtitleScale', by)
+      adjust('subtitleDelay', by)
+    }
+    on.event('senderconnected')
+    expect(settings()).toEqual(
+      by === 1 ? { scale: 200, delay: 10000 } : { scale: 50, delay: -10000 },
+    )
+  }
+  adjust('subtitleReset')
+  expect(settings()).toEqual({ scale: 125, delay: 0 })
+  expect(video).toMatchObject({ playing: true, position: 60000 })
+  expect(of('resolver')).toHaveLength(1)
+})
+
 test('a late subtitle command cannot change the next grant, even at the same sample', async () => {
   const { on, last, video } = chromecast()
   on.hears(title)
   await settle()
   const { generation, sample } = last('state')!
+  on.hears({ type: 'subtitleScale', generation, sample, value: 1 })
+  expect(last('state')!.subtitleSettings).toMatchObject({ scale: 127.5 })
+  const stale = last('state')!
   on.hears({ ...title, film: 'tt9000102', code: 'two' })
   await settle()
+  on.hears({
+    type: 'subtitleDelay',
+    generation,
+    sample: stale.sample,
+    value: 1,
+  })
+  expect(last('state')!.subtitleSettings).toEqual({ scale: 125, delay: 0 })
   on.hears({ type: 'subtitles', generation, sample, value: 0 })
   expect(video.subtitles).toBe('/api/legendas/a.vtt')
 })

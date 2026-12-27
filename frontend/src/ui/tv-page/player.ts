@@ -2,6 +2,8 @@
 // The viewing knows only this interface, so that the Cast receiver can bring
 // its own (#4029).
 
+import { applyDelay } from '@filmes/finder/subtitle-delay'
+
 /** In ms. */
 export type Playing = {
   playing: boolean
@@ -27,6 +29,7 @@ export type Player = {
   now: () => Playing
   /** None takes the ones on away. */
   subtitles: (url?: string, applied?: (ok: boolean) => void) => void
+  delaySubtitles?: (ms: number) => void
   /** Whoever plays now hears it. */
   heard: (event: PlayerEvent) => void
   close: () => void
@@ -162,6 +165,9 @@ export class VideoPlayer implements Player {
       duration: ms(this.#video.duration),
       buffering: seeking || (!paused && readyState < 3),
     }
+  }
+  delaySubtitles(delay: number) {
+    applyDelay(this.#video.textTracks, delay)
   }
   subtitles(url?: string, applied?: (ok: boolean) => void) {
     this.#pending?.remove()

@@ -18,6 +18,7 @@ export type Playback = {
   pick?: string
   selectedAudio?: number
   selectedSubtitles?: number
+  subtitleSettings?: { scale: number; delay: number }
   hasNext?: boolean
   countdown?: boolean
   generation?: number
@@ -180,9 +181,12 @@ export type TvReport =
 /** What a remote asks of the player, on the report it saw. It is spent with
  * the first one. */
 export type TvCommand = { generation: number; sample: number } & (
-  | { type: 'play' | 'pause' | 'next' | 'cancel' }
+  | { type: 'play' | 'pause' | 'next' | 'cancel' | 'subtitleReset' }
   | { type: 'seek'; position: number }
-  | { type: 'source' | 'audio' | 'subtitles'; value: number }
+  | {
+      type: 'source' | 'audio' | 'subtitles' | 'subtitleScale' | 'subtitleDelay'
+      value: number
+    }
   /** A title in the place of what plays, or on a player with nothing on. */
   | ({
       type: 'start' | 'replace'
@@ -289,6 +293,9 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
         | 'source'
         | 'audio'
         | 'subtitles'
+        | 'subtitleScale'
+        | 'subtitleDelay'
+        | 'subtitleReset'
         | 'cancel'
         | 'next',
       position?: number,

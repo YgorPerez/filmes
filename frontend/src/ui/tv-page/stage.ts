@@ -237,6 +237,11 @@ export class Stage implements Taker {
         return this.#session?.seek(action.position)
       case 'audio':
         return this.#session?.hear(action.value)
+      case 'subtitleScale':
+      case 'subtitleDelay':
+        return this.#session?.adjustSubtitle(action.do, action.value)
+      case 'subtitleReset':
+        return this.#session?.adjustSubtitle(action.do)
       case 'subtitles':
         return this.#session?.subtitles(action.value)
       case 'choose':
@@ -359,7 +364,15 @@ export class Stage implements Taker {
   /** Whether something is on. */
   busy = () => this.#panel().name !== ''
   /** Whoever watches, for the look of the subtitles. */
-  profile = () => this.#profile
+  profile = () => {
+    const profile = this.#profile
+    const subtitleScale = this.#session?.subtitleScale
+    if (!profile || subtitleScale === undefined) return profile
+    return {
+      ...profile,
+      playbackProfile: { ...profile.playbackProfile, subtitleScale },
+    }
+  }
   /** The page may be going away. */
   keep = () => void this.#session?.save()
   /** Resolves once the place of what played is kept. */

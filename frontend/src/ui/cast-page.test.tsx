@@ -147,6 +147,14 @@ it('keeps transport controls without Legenda for older receivers and empty lists
   expect(screen.queryByRole('button', { name: 'Legenda' })).toBeNull()
   await act(async () => cast.says({ ...report, sample: 2, subtitles: [] }))
   expect(screen.queryByRole('button', { name: 'Legenda' })).toBeNull()
+  await act(async () =>
+    cast.says({ ...report, sample: 3, subtitles: [1], selectedSubtitles: 1 }),
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Legenda' }))
+  await screen.findByRole('button', { name: 'Desligada' })
+  expect(
+    screen.queryByRole('button', { name: 'Aumentar a legenda' }),
+  ).toBeNull()
 })
 
 it('an episode goes with its series and its code', async () => {

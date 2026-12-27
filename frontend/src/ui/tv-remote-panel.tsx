@@ -106,15 +106,14 @@ const Rows = ({ rows = [], take }: { rows?: PanelRow[]; take: Take }) =>
     </div>
   ))
 
-function Stepper({
-  stepper: { row, value, less, more, lessSpoken, moreSpoken, holds },
-  take,
+export function RemoteStepper({
+  stepper: { value, less, more, lessSpoken, moreSpoken, holds },
+  step,
 }: {
-  stepper: PanelStepper
-  take: Take
+  stepper: Omit<PanelStepper, 'row'>
+  step: (by: number) => void
 }) {
   const hold = usePanelHold()
-  const step = (by: number) => take(row, { by })
   const button = (by: 1 | -1, sign: string, spoken?: string) => (
     <Button
       variant="secondary"
@@ -128,7 +127,9 @@ function Stepper({
       })}
       className="min-w-14 touch-none [-webkit-touch-callout:none]"
     >
-      <span className="text-title-m">{sign}</span>
+      <span className={sign.length === 1 ? 'text-title-m' : undefined}>
+        {sign}
+      </span>
     </Button>
   )
   return (
@@ -258,7 +259,12 @@ function Section({
       )}
       {slider && <Slider slider={slider} take={take} />}
       <Rows rows={under} take={take} />
-      {stepper && <Stepper stepper={stepper} take={take} />}
+      {stepper && (
+        <RemoteStepper
+          stepper={stepper}
+          step={(by) => take(stepper.row, { by })}
+        />
+      )}
     </section>
   )
 }
