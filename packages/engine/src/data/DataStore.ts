@@ -212,7 +212,7 @@ const USERS_MIGRATIONS: readonly string[] = [
     FOREIGN KEY(person, account) REFERENCES person_access(person, account) ON DELETE CASCADE
   ) STRICT;
   `,
-  // The Filmes acrescentados (#2459, ADR 0018): the Lançamentos that joined
+  // The Títulos acrescentados (#2459, ADR 0018): the Lançamentos that joined
   // the Catálogo when the list was read. A film never leaves it.
   `
   CREATE TABLE catalog_additions (
@@ -221,7 +221,7 @@ const USERS_MIGRATIONS: readonly string[] = [
     added_on TEXT NOT NULL
   ) STRICT;
   `,
-  // The minimal row each Filme acrescentado joined with (ADR 0018), so a
+  // The minimal row each Título acrescentado joined with (ADR 0018), so a
   // rebuild or a swapped-in database gives it back with no network.
   `
   ALTER TABLE catalog_additions ADD COLUMN title TEXT NOT NULL DEFAULT '';
@@ -372,11 +372,16 @@ const USERS_MIGRATIONS: readonly string[] = [
     own_waits_until INTEGER NOT NULL
   ) STRICT;
   `,
-  // What TMDB's extras say of each Filme acrescentado (#3808), as JSON: its
+  // What TMDB's extras say of each Título acrescentado (#3808), as JSON: its
   // credits and its Brazilian certification, for a rebuild with no TMDB key.
   // NULL for a film added before it, until the engine asks TMDB.
   `
   ALTER TABLE catalog_additions ADD COLUMN extras TEXT;
+  `,
+  // Whether each Título acrescentado is a film or a Série de TV (#4082):
+  // only films joined before it.
+  `
+  ALTER TABLE catalog_additions ADD COLUMN kind TEXT NOT NULL DEFAULT 'film';
   `,
 ]
 
@@ -385,6 +390,7 @@ const additionOfRow = (
   row: Record<string, SQLOutputValue>,
 ): CatalogAddition => ({
   tconst: String(row['tconst']),
+  kind: row['kind'] === 'show' ? 'show' : 'film',
   tmdbId: Number(row['tmdb_id']),
   addedOn: String(row['added_on']),
   title: String(row['title']),
@@ -809,7 +815,7 @@ export interface DataStoreShape {
   readonly locate: (path: string) => Effect.Effect<string, EngineError>
   /** Fails with `missing_data` when filmes-dados is not there. */
   readonly ready: Effect.Effect<void, EngineError>
-  /** The Filmes acrescentados (ADR 0018), in tconst order. */
+  /** The Títulos acrescentados (ADR 0018), in tconst order. */
   readonly catalogAdditions: Effect.Effect<
     ReadonlyArray<CatalogAddition>,
     EngineError
@@ -820,7 +826,7 @@ export interface DataStoreShape {
     ReadonlyArray<KeptAddition>,
     EngineError
   >
-  /** Puts the films on the list of the Filmes acrescentados; a tconst
+  /** Puts the films on the list of the Títulos acrescentados; a tconst
    * already there keeps its entry, and takes the extras if it has none. Inside a `transaction`, so it commits
    * with the Catálogo rows the use writes. */
   readonly addToCatalog: (
@@ -1363,7 +1369,7 @@ const makeSqliteStore = Effect.gen(function* () {
     catalogAdditions: reading((db) =>
       db
         .prepare(
-          `SELECT tconst, tmdb_id, added_on, title, original_title, year, poster
+          `SELECT tconst, kind, tmdb_id, added_on, title, original_title, year, poster
            FROM catalog_additions ORDER BY tconst`,
         )
         .all()
@@ -1387,8 +1393,8 @@ const makeSqliteStore = Effect.gen(function* () {
       changing(CATALOG_ADDITIONS_PATH, 'add', (db) => {
         const insert = db.prepare(
           `INSERT INTO catalog_additions
-             (tconst, tmdb_id, added_on, title, original_title, year, poster, extras)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             (tconst, kind, tmdb_id, added_on, title, original_title, year, poster, extras)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (tconst) DO UPDATE SET extras = excluded.extras
            WHERE catalog_additions.extras IS NULL AND excluded.extras IS NOT NULL`,
         )
@@ -1397,6 +1403,7 @@ const makeSqliteStore = Effect.gen(function* () {
           added += Number(
             insert.run(
               a.tconst,
+              a.kind,
               a.tmdbId,
               a.addedOn,
               a.title,

@@ -108,7 +108,7 @@ const USERS_TABLES = new Set([
   'edit_receipts', // A private retry answer never belongs in an anonymous copy.
   'profile_pins',
   'profile_pin_attempts', // The wrong PINs of a profile (#3675): never copied.
-  'catalog_additions', // The Filmes acrescentados: films, no one (ADR 0018).
+  'catalog_additions', // The Títulos acrescentados: films, no one (ADR 0018).
   'schema_migrations',
 ])
 
@@ -271,7 +271,7 @@ async function copy({
         row['account'] as never,
         row['role'] as never,
       )
-    // The list of the Filmes acrescentados names no one: it comes as it is,
+    // The list of the Títulos acrescentados names no one: it comes as it is,
     // every column the source has.
     for (const row of additions) {
       const columns = Object.keys(row)

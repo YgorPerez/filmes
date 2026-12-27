@@ -68,7 +68,8 @@ import { passesServices, withAliases } from './list-filters.ts'
 import { searchKey } from './title.ts'
 import { allowedTitles } from '../households/child-limit.ts'
 import { CLASSIND_BADGES, type ClassIndRating } from './credits.ts'
-import { type FilmToAdd, joinCatalog } from './additions.ts'
+import { joinCatalog, type TitleToAdd } from './additions.ts'
+import { showPremieres } from './show-premieres.ts'
 import {
   posterUrl,
   Tmdb,
@@ -1185,10 +1186,15 @@ const checkDate = (name: string, value: string | undefined) =>
     ? Effect.void
     : engineError('invalid_usage', `${name} é uma data AAAA-MM-DD: ${value}`)
 
+/** `Today`'s window, for films and shows alike. */
+const releaseWindow = (today: string) => ({
+  from: addDays(today, -RELEASES_BEFORE),
+  to: addDays(today, RELEASES_AFTER),
+})
+
 /** The window: `Today`'s, narrowed by the request. */
 const windowOf = (request: ReleasesRequest, today: string) => {
-  const from = addDays(today, -RELEASES_BEFORE)
-  const to = addDays(today, RELEASES_AFTER)
+  const { from, to } = releaseWindow(today)
   return {
     from:
       request.from !== undefined && request.from > from ? request.from : from,
@@ -1303,12 +1309,12 @@ const releaseTconsts = (films: ReadonlyArray<Listed>) =>
     return out
   })
 
-/** Each listed film with a tconst as a Filme acrescentado to be, when the
+/** Each listed film with a tconst as a Título acrescentado to be, when the
  * Catálogo lacks it (#2459). */
 const toAdd = (
   films: ReadonlyArray<Listed>,
   tconsts: ReadonlyMap<number, string>,
-): FilmToAdd[] =>
+): TitleToAdd[] =>
   films.flatMap((film) => {
     const tconst = tconsts.get(film.tmdbId)
     return tconst === undefined
@@ -1316,6 +1322,7 @@ const toAdd = (
       : [
           {
             tconst,
+            kind: 'film',
             tmdbId: film.tmdbId,
             title: film.title,
             originalTitle: film.originalTitle ?? film.title,
@@ -1477,6 +1484,7 @@ const computeReleases = (
     const films = yield* listedIn(windowOf(request, run.today), request.sort)
     const tconsts = yield* releaseTconsts(films)
     yield* joinCatalog(toAdd(films, tconsts))
+    yield* showPremieres(releaseWindow(run.today))
     // Her stored set when it is fresh (#1703), else computed here.
     const stored =
       viewer === undefined ? undefined : yield* freshPredictions(viewer)
