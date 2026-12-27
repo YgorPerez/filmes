@@ -120,9 +120,15 @@ export const asRequestAccount = (base: Engine): Engine => ({
 
 /** `base` for the Link da Sessão and the guest's link, whose HMAC names
  * the Session and the Presente: it acts for the Session's Dono, whatever
- * Conta the browser is logged in as. */
+ * Conta the browser is logged in as. A paired device's calls come here too: in
+ * the profile it has open (`borrowed`, #3676), the call is hers alone, and the
+ * engine refuses one that also names a Conta. */
 export const asSessionLink = (base: Engine): Engine => ({
-  run: (effect, options) => base.run(effect, { ...options, account: null }),
+  run: (effect, options) =>
+    base.run(
+      effect,
+      options?.borrowed === undefined ? { ...options, account: null } : options,
+    ),
   dispose: base.dispose,
 })
 
