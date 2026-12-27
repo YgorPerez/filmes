@@ -23,8 +23,8 @@ import { indexEntryNames } from './tmdb-choices.ts'
 import { writeTmdbCredits } from './tmdb-credits.ts'
 
 // The Títulos acrescentados (#2459, ADR 0018): a Lançamento, or a show premiere (#4082), with a tconst that the
-// Catálogo lacks joins it when the releases list is read, under the dumps' vote floor. One transaction writes its row into the served database,
-// through the engine's one write connection, and puts it on the durable list of the DataStore with the minimal row
+// Catálogo lacks joins it when the releases list is read, under the dumps' vote floor. One transaction writes its row
+// into the served database, through the engine's one write connection, and puts it on the durable list of the DataStore with the minimal row
 // it joined with, so a rebuild keeps it and a deploy's swap loses none. The row is the minimal one: the titles TMDB's
 // list gave, the year of its Brazilian date, no votes (so it is a Candidato only once a rebuild gives it the
 // `[catalog]` votes); TMDB's details come when its page opens. It is searchable at once. Its BR

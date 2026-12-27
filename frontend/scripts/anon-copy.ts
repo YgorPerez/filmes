@@ -108,7 +108,7 @@ const USERS_TABLES = new Set([
   'edit_receipts', // A private retry answer never belongs in an anonymous copy.
   'profile_pins',
   'profile_pin_attempts', // The wrong PINs of a profile (#3675): never copied.
-  'catalog_additions', // The Títulos acrescentados: films, no one (ADR 0018).
+  'catalog_additions', // The Títulos acrescentados: titles, no one (ADR 0018).
   'schema_migrations',
 ])
 
