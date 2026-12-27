@@ -303,7 +303,7 @@ Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: 
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, cada Episódio, pelo ID do IMDb, guarda a sua (#3993); Continuar assistindo mostra a do último que ela viu, e a revisão vale para a série inteira.
 
 **Marca da barra** [mark, `mark`]:
-O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece na barra até ela soltar ou, na TV, enquanto as setas andam: um ponto pequeno no site (#3942) e um traço no app. Um arrasto que termina nela não pula (#3762).
+O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece na barra até ela soltar ou, na TV, enquanto as setas andam: um ponto pequeno, no site (#3942) e no app (#3943). Um arrasto que termina nela não pula (#3762).
 _Evitar_: Posição de reprodução, que é o ponto salvo na Casa
 
 **Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:

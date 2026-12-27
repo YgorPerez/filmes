@@ -1,8 +1,8 @@
 // The rule of a drag on a player's bar (#3762, #3942): when the thumb holds at
 // the mark, the place she was at when the drag began, and when it goes second
-// by second. The site's bars and the app's remote follow it, held to `precise`
-// in seek-drag-golden.json; the app's own player still follows `drags` there,
-// until #3943. Its distances are on the screen, in CSS pixels or dp.
+// by second. The site's bars and the app's remote follow it, and the app's own
+// player has it in SeekDrag.kt (#3943); both are held to seek-drag-golden.json.
+// Its distances are on the screen, in CSS pixels or dp.
 
 /** A finger that moved less than this since the press is a click. */
 const CLICK = 4
@@ -95,14 +95,4 @@ export function barClock(milliseconds: number) {
   const start =
     minutes < 60 ? minutes : `${Math.floor(minutes / 60)}:${two(minutes)}`
   return `${start}:${two(seconds)}`
-}
-
-/** "15:23 (−0:14)": where she goes and how far that is from the mark, as the
- * two clocks read. Only the time when they read the same. */
-export function seekText(to: number, from: number) {
-  const second = (milliseconds: number) => Math.floor(milliseconds / 1000)
-  const difference = second(to) - second(from)
-  if (!difference) return barClock(to)
-  const sign = difference < 0 ? '−' : '+'
-  return `${barClock(to)} (${sign}${barClock(Math.abs(difference) * 1000)})`
 }
