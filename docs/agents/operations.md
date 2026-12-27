@@ -43,6 +43,23 @@ No fim, o `send` apaga o que não está no manifesto do banco no ar, do anterior
 
 Até a segunda publicação depois disso, o banco anterior não tem manifesto, e o `send` não apaga dump nenhum.
 
+## Ensaio da atualização semanal (#4079)
+
+`.github/workflows/weekly-catalog.yml` traz os dumps privados da VPS, atualiza os dumps, monta o banco no commit da imagem no ar, confere e escreve o resumo da execução. Ele não publica nada. Antes do primeiro, semeie a pasta (acima) com o manifesto do ramo de onde o ensaio vai sair.
+
+- Com o arquivo no `master`: `gh workflow run weekly-catalog.yml`.
+- De um ramo, antes disso: `gh workflow run nightly.yml --ref <ramo> -f branch=weekly-catalog`. O GitHub só inicia à mão um workflow que o `master` tem, e a Nightly tem um job que chama este. Nada mais dela roda.
+
+O resumo dá as contagens antes e depois, a data de cada fonte, as que ficaram na última cópia, o tempo de cada etapa e o pico de memória e de disco. Uma execução parada fica vermelha e diz ali o motivo:
+
+- o schema do `master` ou do banco montado não é o do banco no ar: há uma publicação de banco pendente;
+- a integridade ou as chaves estrangeiras falham;
+- os filmes, as séries ou os Episódios caíram mais que `largestFall`, de `config/catalog-checks.json` (0,005 é 0,5%);
+- os vetores de enredo não são os do dump fixado, ou mais que essa parte deles perdeu o filme;
+- falta um Filme acrescentado.
+
+O log é público. O motor e a instalação dele rodam em contêineres que não veem a chave da VPS, e do que eles dizem só sai o código do erro, porque a mensagem pode citar o filmes-dados. Para ver a mensagem, repita a etapa no PC. A conexão com a VPS é o SSH direto: o túnel tem um peer só, e a montagem seguraria os deploys.
+
 ## Votação compartilhada (#2232)
 
 Com `FILMES_USERS_DB` definido, rode `pnpm data:voting` na raiz ou `node .output/ops/data-store.mjs voting` na imagem. O DataStore lê as Sessões e imprime um JSON agregado. A janela inclui Hoje (`through`, horário de São Paulo) e os 29 dias anteriores, pela data de início. É uma fotografia do estado atual. Sessões excluídas ou anteriores à instrumentação ficam de fora.

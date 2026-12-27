@@ -30,7 +30,18 @@ permissions:
   contents: read
 
 jobs:
+  # The dry run of the weekly catalog (#4079) from a branch whose
+  # `weekly-catalog.yml` is not on `master` yet, where GitHub starts only
+  # workflows that `master` has:
+  #   gh workflow run nightly.yml --ref <branch> -f branch=weekly-catalog
+  # Nothing else runs then. It goes when `weekly-catalog.yml` is on `master`.
+  weekly-catalog:
+    if: github.event_name == 'workflow_dispatch' && inputs.branch == 'weekly-catalog'
+    uses: ./.github/workflows/weekly-catalog.yml
+    secrets: inherit
+
   branches:
+    if: inputs.branch != 'weekly-catalog'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
