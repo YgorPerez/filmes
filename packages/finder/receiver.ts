@@ -1,4 +1,5 @@
 import type {
+  Playback,
   RememberedRemote,
   RemoteKey,
   TitleAnswer,
@@ -55,6 +56,8 @@ export type Action =
   | { do: 'quality'; value: number }
   | { do: 'source'; value: number }
   | { do: 'audio'; value: number }
+  | { do: 'subtitleScale' | 'subtitleDelay'; value: number }
+  | { do: 'subtitleReset' }
   | { do: 'subtitles'; value: number }
   /** One of the `choices` it reports. */
   | { do: 'choose'; value: string }
@@ -87,6 +90,7 @@ export type PlayerReport =
       subtitles?: number[]
       subtitleNames?: string[]
       selectedSubtitles?: number
+      subtitleSettings?: Playback['subtitleSettings']
       pick?: string
     }
 
@@ -192,6 +196,7 @@ export function receiver(
       case 'play':
       case 'pause':
       case 'next':
+      case 'subtitleReset':
       case 'cancel':
         return act({ do: frame.type })
       case 'seek':
@@ -199,6 +204,8 @@ export function receiver(
       case 'quality':
       case 'source':
       case 'audio':
+      case 'subtitleScale':
+      case 'subtitleDelay':
       case 'subtitles':
         return act({ do: frame.type, value: frame.value })
       case 'replace':

@@ -106,15 +106,14 @@ const Rows = ({ rows = [], take }: { rows?: PanelRow[]; take: Take }) =>
     </div>
   ))
 
-function Stepper({
-  stepper: { row, value, less, more, lessSpoken, moreSpoken, holds },
-  take,
+export function RemoteStepper({
+  stepper: { value, less, more, lessSpoken, moreSpoken, holds },
+  step,
 }: {
-  stepper: PanelStepper
-  take: Take
+  stepper: Omit<PanelStepper, 'row'>
+  step: (by: number) => void
 }) {
   const hold = usePanelHold()
-  const step = (by: number) => take(row, { by })
   const button = (by: 1 | -1, sign: string, spoken?: string) => (
     <Button
       variant="secondary"
@@ -128,7 +127,9 @@ function Stepper({
       })}
       className="min-w-14 touch-none [-webkit-touch-callout:none]"
     >
-      <span className="text-title-m">{sign}</span>
+      <span className={sign.length === 1 ? 'text-title-m' : undefined}>
+        {sign}
+      </span>
     </Button>
   )
   return (
@@ -207,17 +208,7 @@ function Fact({ fact }: { fact: PanelFact }) {
 }
 
 function Section({
-  section: {
-    title,
-    note,
-    facts = [],
-    card,
-    rows,
-    credit,
-    slider,
-    under,
-    stepper,
-  },
+  section,
   named,
   take,
 }: {
@@ -226,6 +217,7 @@ function Section({
   named: boolean
   take: Take
 }) {
+  const { title, note, facts = [], card, credit, slider, stepper } = section
   return (
     <section aria-label={title} className="flex flex-col gap-1">
       {named && <h3 className="mt-2 px-2 text-title-s">{title}</h3>}
@@ -245,7 +237,7 @@ function Section({
           <SourceCardFace card={card} />
         </div>
       )}
-      <Rows rows={rows} take={take} />
+      <Rows rows={section.rows} take={take} />
       {credit && (
         <a
           href={credit.url}
@@ -257,8 +249,13 @@ function Section({
         </a>
       )}
       {slider && <Slider slider={slider} take={take} />}
-      <Rows rows={under} take={take} />
-      {stepper && <Stepper stepper={stepper} take={take} />}
+      <Rows rows={section.under} take={take} />
+      {stepper && (
+        <RemoteStepper
+          stepper={stepper}
+          step={(by) => take(stepper.row, { by })}
+        />
+      )}
     </section>
   )
 }

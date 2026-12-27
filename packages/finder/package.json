@@ -145,6 +145,7 @@
     "./picture-conversion": "./picture-conversion.ts",
     "./settings": "./settings.ts",
     "./subtitle-appearance": "./subtitle-appearance.ts",
+    "./subtitle-delay": "./subtitle-delay.ts",
     "./avatars": "./avatars.ts",
     "./personal": "./personal.ts",
     "./feed-words": "./feed-words.ts",

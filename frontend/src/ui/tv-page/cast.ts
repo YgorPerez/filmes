@@ -46,6 +46,9 @@ const HEARD: readonly string[] = [
   'source',
   'audio',
   'subtitles',
+  'subtitleScale',
+  'subtitleDelay',
+  'subtitleReset',
   'key',
   'choose',
 ]
