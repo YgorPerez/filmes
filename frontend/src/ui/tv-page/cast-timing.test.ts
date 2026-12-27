@@ -36,7 +36,7 @@ function silentConverter() {
   })
 }
 
-function controlledVideo() {
+function controlledVideo(canplay = 60) {
   const video = document.createElement('video')
   let paused = true
   let position = 0
@@ -71,7 +71,7 @@ function controlledVideo() {
       setTimeout(() => video.dispatchEvent(new Event(type)), ms)
     fire('loadedmetadata', 30)
     fire('seeked', 50)
-    fire('canplay', 60)
+    fire('canplay', canplay)
   }
   video.play = async () => {
     paused = false
@@ -84,19 +84,39 @@ function controlledVideo() {
 }
 
 function listedCopies(alternative: string) {
+  const audio = (next: number) =>
+    alternative === 'direct'
+      ? undefined
+      : [next === 2 && alternative === 'foreign' ? 'fr' : 'en']
   return [1, 2].map((next) => ({
     next,
     resolution: next === 2 && alternative === 'lower' ? 720 : 1080,
     ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
     fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
     codec: 'H.264',
-    audio:
-      alternative === 'direct'
-        ? undefined
-        : [next === 2 && alternative === 'foreign' ? 'fr' : 'en'],
+    audio: audio(next),
     camera: (next === 2 && alternative === 'camera') || undefined,
     release: 'Private.AAC',
   }))
+}
+
+function grant() {
+  return Response.json({
+    household: 'home',
+    playback: true,
+    profiles: [
+      {
+        person: 'bruno',
+        playbackProfile: {
+          preferredAudioLanguage: 'original',
+          fallbackAudioLanguage: 'en',
+          maxResolution: 1080,
+          subtitleLanguage: 'pt-BR',
+          subtitleFallbacks: [],
+        },
+      },
+    ],
+  })
 }
 
 function receiverRequests(
@@ -104,32 +124,40 @@ function receiverRequests(
   alternative: string,
   resolving: AbortSignal[],
   writes: unknown[],
+  troubles: unknown[],
 ): typeof fetch {
   let copies = 0
+  async function resolve(signal: AbortSignal) {
+    resolving.push(signal)
+    await wait(200)
+    copies++
+    if (copies === 2 && alternative === 'network') throw new TypeError()
+    if (copies > 2) return new Response(null, { status: 404 })
+    return Response.json({
+      url: 'https://private.example/direct.mp4',
+      next: copies,
+      ...(silent && copies === 1 && { download: 'private', remux: true }),
+      sourceDetails: listedCopies(alternative),
+    })
+  }
+  function position(body: RequestInit['body']) {
+    if (typeof body !== 'string') throw new Error('Expected a JSON request')
+    if (body.includes('"position"')) writes.push(body)
+    return Response.json({ position: 60_000, revisions: [1] })
+  }
   return async (url, options) => {
     switch (url) {
+      case '/api/tv/desfecho': {
+        const report = JSON.parse(options?.body as string) as {
+          trouble?: string
+        }
+        if (report.trouble) troubles.push(report)
+        return Response.json({})
+      }
       case '/api/tv/receber':
-        return Response.json({
-          household: 'home',
-          playback: true,
-          profiles: [
-            {
-              person: 'bruno',
-              playbackProfile: {
-                preferredAudioLanguage: 'original',
-                fallbackAudioLanguage: 'en',
-                maxResolution: 1080,
-                subtitleLanguage: 'pt-BR',
-                subtitleFallbacks: [],
-              },
-            },
-          ],
-        })
+        return grant()
       case '/api/tv/posicao':
-        if (typeof options?.body !== 'string')
-          throw new Error('Expected a JSON request')
-        if (options.body.includes('"position"')) writes.push(options.body)
-        return Response.json({ position: 60_000, revisions: [1] })
+        return position(options?.body)
       case '/api/tv/conversao':
         await wait(50)
         return Response.json({
@@ -139,16 +167,7 @@ function receiverRequests(
           audio: [{ track: 'eng1', language: 'eng' }],
         })
       case '/api/tv/resolver':
-        resolving.push(options!.signal!)
-        await wait(200)
-        copies++
-        if (copies > 2) return new Response(null, { status: 404 })
-        return Response.json({
-          url: 'https://private.example/direct.mp4',
-          next: copies,
-          ...(silent && copies === 1 && { download: 'private', remux: true }),
-          sourceDetails: listedCopies(alternative),
-        })
+        return resolve(options!.signal!)
       default:
         return Response.json({ subtitles: [] })
     }
@@ -194,40 +213,53 @@ async function connectSender(
   return { connectionMs, link }
 }
 
+function installProbe(alternative: string, probes: HTMLMediaElement[]) {
+  silentConverter()
+  vi.spyOn(HTMLMediaElement.prototype, 'src', 'set').mockImplementation(
+    function (this: HTMLMediaElement, value: string) {
+      this.setAttribute('src', value)
+    },
+  )
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    if (!this.getAttribute('src')) return
+    probes.push(this)
+    if (alternative === 'stalled') return
+    if (alternative === 'failed') {
+      this.dispatchEvent(new Event('error'))
+      return
+    }
+    if (alternative === 'clamped')
+      Object.defineProperty(this, 'currentTime', {
+        get: () => 2,
+        set: () => {
+          /* This device ignores the requested seek. */
+        },
+      })
+    Object.defineProperty(this, 'duration', { value: 900 })
+    Object.defineProperty(this, 'videoWidth', { value: 1280 })
+    setTimeout(() => this.dispatchEvent(new Event('loadedmetadata')), 30)
+    setTimeout(() => this.dispatchEvent(new Event('canplay')), 60)
+  })
+}
+
 async function baseline(silent = false, alternative = 'direct') {
   const resolving: AbortSignal[] = []
   const probes: HTMLMediaElement[] = []
   const pieces: AbortSignal[] = []
   const writes: unknown[] = []
-  if (silent) {
-    silentConverter()
-    vi.spyOn(HTMLMediaElement.prototype, 'src', 'set').mockImplementation(
-      function (this: HTMLMediaElement, value: string) {
-        this.setAttribute('src', value)
-      },
-    )
-    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (
-      this: HTMLMediaElement,
-    ) {
-      if (!this.getAttribute('src')) return
-      probes.push(this)
-      if (alternative === 'stalled') return
-      if (alternative === 'failed') {
-        this.dispatchEvent(new Event('error'))
-        return
-      }
-      Object.defineProperty(this, 'videoWidth', { value: 1280 })
-      setTimeout(() => this.dispatchEvent(new Event('loadedmetadata')), 30)
-      setTimeout(() => this.dispatchEvent(new Event('canplay')), 60)
-    })
-  }
+  const troubles: unknown[] = []
+  if (silent) installProbe(alternative, probes)
   const cast = fakeCast()
   const { context, on } = fakeReceiver(cast)
-  const { video, frame } = controlledVideo()
+  const { video, frame } = controlledVideo(
+    alternative === 'stalled' ? 6000 : 60,
+  )
   const timing = receiverTiming(
     video,
     document.createElement('span'),
-    receiverRequests(silent, alternative, resolving, writes),
+    receiverRequests(silent, alternative, resolving, writes, troubles),
     () => performance.now() + 50_000,
   )
   castTv({
@@ -241,6 +273,7 @@ async function baseline(silent = false, alternative = 'direct') {
   const { connectionMs, link } = await connectSender(cast, pieces)
   return {
     resolving,
+    troubles,
     probes,
     pieces,
     writes,
@@ -403,14 +436,16 @@ test.each(['stalled', 'failed'])(
 )
 
 test('a stalled probe releases its connection while the converter keeps trying', async () => {
-  const { timing, probes, pieces } = await baseline(true, 'stalled')
+  const { timing, probes, pieces, link } = await baseline(true, 'stalled')
   await advance(8000)
   expect(probes[0]?.hasAttribute('src')).toBe(false)
   expect(pieces[0]?.aborted).toBe(false)
-  await advance(14_000)
+  await advance(19_000)
   expect(timing.copies).toMatchObject([
     { converted: true, failedAfter: 20_000 },
+    { converted: false, playing: 26_260 },
   ])
+  expect(link.state().frame).toMatchObject({ playing: true, position: 60_000 })
 })
 
 test('an automatic retry never starts a camera recording after a silent conversion', async () => {
@@ -448,4 +483,28 @@ test('without presentation callbacks or an audio witness onset remains unknown',
   expect(timing.copies).toMatchObject([
     { playing: 270, motion: null, audio: null },
   ])
+})
+
+test('a clamped probe and a foreground reset cannot replace saved progress', async () => {
+  const { timing, writes, video } = await baseline(true, 'clamped')
+  await advance(3000)
+  expect(timing.copies).toMatchObject([{ converted: true }])
+  video.dispatchEvent(new Event('loadedmetadata'))
+  video.currentTime = 0
+  video.dispatchEvent(new Event('canplay'))
+  await advance(300)
+  expect(timing.copies).toMatchObject([
+    { failedAfter: 2750 },
+    { converted: false, playing: 3070 },
+  ])
+  expect(writes).toEqual([])
+})
+
+test('a failed speculative request is reported once when conversion wins', async () => {
+  const { video, troubles } = await baseline(true, 'network')
+  await advance(3000)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  video.dispatchEvent(new Event('canplay'))
+  await advance(100)
+  expect(troubles).toEqual([{ trouble: 'source', reason: 'no_answer' }])
 })

@@ -19,5 +19,5 @@ export function troubles(ask: Asking) {
 export type Troubles = ReturnType<typeof troubles>
 
 /** A failed request reports only its status or the absence of a reply. */
-export const failureOf = (answer: Answer) =>
+export const requestFailure = (answer: Answer) =>
   answer ? { status: answer.status } : { reason: 'no_answer' as const }

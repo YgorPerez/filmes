@@ -3,7 +3,7 @@ import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
-import { failureOf, type Troubles, troubles } from './trouble'
+import { requestFailure, type Troubles, troubles } from './trouble'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
@@ -75,14 +75,16 @@ export type NoSource = {
   /** With "Só estes": whether another language may play (#3940). */
   asks?: AskedLanguage
 }
+export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
   trouble: Troubles
   beside?: (first: Found, cancel: AbortController) => Promise<Found | undefined>
   next: (cancel?: AbortController) => Promise<Found | NoSource>
   pick: (
     detail: SourceDetail,
-    language?: string,
-  ) => Promise<Found | string | undefined>
+    language: string | undefined,
+    cancel: AbortController,
+  ) => Promise<PickResult>
 }
 /** `end`: no other of them is wanted, and why there is none. */
 export type Files = Sources & { end: () => Promise<NoSource> }
@@ -160,7 +162,7 @@ function picked(
   fileId?: string,
 ) {
   if (!answer || answer.status !== 200) {
-    trouble('source', failureOf(answer))
+    trouble('source', requestFailure(answer))
     return refusalOf(answer).error
   }
   const said = answer.body as Resolved
@@ -174,6 +176,10 @@ function picked(
     return
   }
   return said
+}
+
+function manualPick(next: number, expectedFile?: string) {
+  return { manual: true, from: next - 1, expectedFile, failedFiles: [] }
 }
 
 /** `body`: the title, who watches and what this TV plays. */
@@ -208,15 +214,11 @@ export function fileSources(
   return {
     end,
     trouble,
-    async pick({ next, fileId }) {
+    async pick({ next, fileId }, _, cancel) {
       // A manual choice may go back to a file we opened. An empty list
       // asks the resolver for the file ID without excluding earlier picks.
-      const answer = await resolve({
-        manual: true,
-        from: next - 1,
-        expectedFile: fileId,
-        failedFiles: [],
-      })
+      const answer = await resolve(manualPick(next, fileId), cancel)
+      if (cancel.signal.aborted) return
       const said = picked(trouble, answer, next, fileId)
       if (typeof said !== 'object') return said
       return fileOf(said, audio, only)
@@ -225,7 +227,10 @@ export function fileSources(
       if (tried >= MOST) return end()
       const answer = await resolve(undefined, cancel)
       if (cancel?.signal.aborted) return { error: 'cancelled', tried }
-      if (answer?.status !== 200) return { ...refusalOf(answer), tried }
+      if (answer?.status !== 200) {
+        if (cancel) trouble('source', requestFailure(answer))
+        return { ...refusalOf(answer), tried }
+      }
       const said = answer.body as Resolved
       opened = opened.concat(said.fileId || [])
       from = said.next

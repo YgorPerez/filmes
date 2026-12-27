@@ -393,11 +393,22 @@ test.each(['reject', 'error', 'pause'])(
     const video = document.createElement('video')
     Object.defineProperties(video, {
       videoWidth: { value: 1280 },
+      duration: { value: 900 },
+      src: {
+        get: () => video.getAttribute('src'),
+        set: (url: string) => {
+          video.setAttribute('src', url)
+        },
+      },
+      currentTime: { value: 0, writable: true },
       paused: { value: false, configurable: true },
     })
     video.pause = () =>
       void Object.defineProperty(video, 'paused', { value: true })
-    video.load = () => video.dispatchEvent(new Event('canplay'))
+    video.load = () => {
+      video.dispatchEvent(new Event('loadedmetadata'))
+      video.dispatchEvent(new Event('canplay'))
+    }
     video.play = async () => undefined
     const media = new VideoPlayer(video, document.createElement('span'))
     const { on, last, of } = chromecast(
@@ -794,7 +805,7 @@ test('a voice missing from the resolved file leaves the current one playing', as
   )
 })
 
-test('Voz waits for the converted track and keeps manual subtitles in the same file', async () => {
+function convertedTrack() {
   let selected = 0
   let finish: (ok: boolean) => void
   const { on, video, last, of } = chromecast(
@@ -825,6 +836,11 @@ test('Voz waits for the converted track and keeps manual subtitles in the same f
       },
     }),
   )
+  return { on, video, last, of, finish: (ok: boolean) => finish(ok) }
+}
+
+test('Voz waits for the converted track and keeps manual subtitles in the same file', async () => {
+  const { on, video, last, of, finish } = convertedTrack()
   on.hears(title)
   await settle()
   video.playing = false
@@ -836,14 +852,14 @@ test('Voz waits for the converted track and keeps manual subtitles in the same f
     pick: 'Mudando para Português…',
   })
   const pending = last('state')!
-  finish!(true)
+  finish(true)
   on.hears({ ...pending, type: 'subtitles', value: 0 })
   expect(last('state')).toMatchObject({
     selectedAudio: 2,
     selectedSubtitles: 1,
   })
   on.hears({ ...last('state'), type: 'audio', value: 1 })
-  finish!(false)
+  finish(false)
   expect(last('state')).toMatchObject({
     selectedAudio: 2,
     pick: 'Não foi possível mudar para Inglês. Continua na voz anterior.',
@@ -857,6 +873,7 @@ test('Voz waits for the converted track and keeps manual subtitles in the same f
 })
 
 test('Voz tries the track before resolving another copy of its language', async () => {
+  const tried: number[] = []
   const { on, last, of } = chromecast(
     {
       resolver: (body) =>
@@ -880,7 +897,7 @@ test('Voz tries the track before resolving another copy of its language', async 
         on: () => 0,
         language: () => 'en',
         hear: (to, applied) => {
-          expect(to).toBe(1)
+          tried.push(to)
           expect(of('resolver')).toHaveLength(1)
           applied?.(false)
         },
@@ -892,6 +909,7 @@ test('Voz tries the track before resolving another copy of its language', async 
   expect(last('state')!.audioNames).toEqual(['Inglês', 'Português', 'Francês'])
   on.hears({ ...last('state'), type: 'audio', value: 2 })
   await settle()
+  expect(tried).toEqual([1, 2])
   expect(last('state')).toMatchObject({ source: 2, selectedAudio: 2 })
 })
 
@@ -1479,7 +1497,12 @@ test('cancel discards an in-flight recheck even when another pick is waiting', a
   expect(last('state')).toMatchObject({ source: 1, pick: 'Troca cancelada.' })
   on.hears({ ...last('state'), type: 'source', value: 2 })
   await settle()
-  delayed.resolve(listed({ from: 1 }))
+  delayed.resolve({
+    ...listed({ from: 1 }),
+    download: 'private',
+    converts: true,
+    remux: true,
+  })
   await vi.advanceTimersByTimeAsync(180_000)
   expect(video.url).toBe('https://private.example/0')
   expect(last('state')).toMatchObject({
@@ -1489,5 +1512,25 @@ test('cancel discards an in-flight recheck even when another pick is waiting', a
   expect(last('state')).not.toHaveProperty('waiting')
   // Two cancelled requests, then one immediate request and five rechecks in a minute.
   expect(checks).toBe(8)
+  expect(of('conversao')).toHaveLength(0)
   expect(of('desfecho')).toContainEqual({ trouble: 'source', status: 409 })
+})
+
+test('seeking during replacement play keeps the last requested position', async () => {
+  const { on, last, player, video } = chromecast({ resolver: listed })
+  on.hears(title)
+  await settle()
+  const playing = Promise.withResolvers<void>()
+  const play = player.play
+  player.play = async () => {
+    await playing.promise
+    return play()
+  }
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  on.hears({ ...last('state'), type: 'seek', position: 135_000 })
+  playing.resolve()
+  await settle()
+  expect(video.position).toBe(135_000)
+  expect(last('state')).toMatchObject({ source: 2, position: 135_000 })
 })
