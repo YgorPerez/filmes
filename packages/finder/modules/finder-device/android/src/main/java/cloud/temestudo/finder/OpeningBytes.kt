@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.TransferListener
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -33,6 +34,8 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
         private set
     private val lock = Object()
     private var file: File? = null
+    /** The host has no such file, so no read of it is asked for (#3916). */
+    private var gone: Int? = null
     private val head = Part()
     private val edge = Part()
     /** Most of the end: asked for once the size is known, so the hash does not wait for it. */
@@ -92,6 +95,7 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
     private fun fill(part: Part, start: Long, count: Long, response: Response) {
         LinkSource.say("opening, ${response.code}${if (response.priorResponse != null) " after a redirect" else ""},",
             start, response.receivedResponseAtMillis - response.sentRequestAtMillis)
+        if (response.code == 404 || response.code == 410) synchronized(lock) { gone = response.code }
         val (from, to, size) = RANGE.matchEntire(response.header("Content-Range").orEmpty())
             ?.destructured?.toList()?.map { it.toLong() } ?: return
         if (response.code != 206 || from != start || to >= size) return
@@ -168,6 +172,9 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
             this.spec = spec
             position = spec.position
             val size = file()?.size
+            if (size == null) synchronized(lock) { gone }?.let {
+                throw InvalidResponseCodeException(it, null, null, emptyMap(), spec, ByteArray(0))
+            }
             reading = size == null || position >= size
             if (reading) return upstream.open(spec)
             val left = size!! - position
