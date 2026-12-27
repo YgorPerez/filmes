@@ -134,6 +134,7 @@ import {
   onWifi,
   outcomeAttempt,
   playTimer,
+  slowStartMs,
   type OutcomeAttempt,
   type PlayEnd,
   watchConnection,
@@ -2092,7 +2093,12 @@ function useSource(
   /** This play as it is now, `code` being what went wrong. */
   function described(
     code: string,
-    said: { status?: number; audio?: string; subtitle?: string } = {},
+    said: {
+      status?: number
+      audio?: string
+      subtitle?: string
+      took?: number
+    } = {},
     chosen?: number,
   ) {
     const { film, episode } = props
@@ -2135,7 +2141,12 @@ function useSource(
    * the link's test: the play goes on. */
   function tell(
     code: string,
-    said: { status?: number; audio?: string; subtitle?: string } = {},
+    said: {
+      status?: number
+      audio?: string
+      subtitle?: string
+      took?: number
+    } = {},
     chosen?: number,
   ) {
     if (source?.supplied) return
@@ -2217,8 +2228,11 @@ function useSource(
   const [timer] = useState(playTimer)
   function endPlay(stage: PlayEnd) {
     const play = timer.end(stage)
+    if (!play) return
+    const took = slowStartMs(stage, play.stages)
+    if (took !== undefined) tell('slow_start', { took })
     const context = browserContext()
-    if (!play || !context) return
+    if (!context) return
     const report = { client: 'site', context, ...play }
     void post(props, 'desfecho', report).catch(() => undefined)
   }
