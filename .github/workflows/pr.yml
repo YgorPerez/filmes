@@ -594,11 +594,13 @@ jobs:
       - name: CI scripts
         run: test -f .github/scripts/run-tests.ts || git checkout origin/master -- .github/scripts
 
+      # `--ran` only on a PR: the nightly runs the script of an older branch,
+      # which may not know it.
       - name: Story tests
         run: |
           node .github/scripts/run-tests.ts vitest --folder frontend \
             --name stories --base "$TEST_BASE" --out settled/stories.json \
-            --ran ran/stories.json \
+            ${{ needs.plan.outputs.mode == 'affected' && '--ran ran/stories.json' || '' }} \
             -- --config=vitest.stories.config.ts --project=${{ matrix.project }}
 
       - name: Upload the settled tests

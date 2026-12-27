@@ -86,6 +86,11 @@ const RUNS_STORIES = [
   /^frontend\/lint\/stories\.ts$/,
 ]
 
+/** Whether no test reads a file. Markdown under config/ or a test folder is data
+ * the tests read, not text. */
+export const isText = (file: string) =>
+  TEXT_ONLY.test(file) && !CONFIG.test(file) && !TEST_DATA.test(file)
+
 /** The plan for a run, from the files the diff changed, with paths from the
  * repo root. */
 export function planForDiff(files: readonly string[]): Plan {
@@ -106,9 +111,7 @@ export function planForDiff(files: readonly string[]): Plan {
         stories: true,
         skip,
       }
-    // Markdown under config/ or a test folder is data the tests read, not text.
-    if (TEXT_ONLY.test(file) && !CONFIG.test(file) && !TEST_DATA.test(file))
-      continue
+    if (isText(file)) continue
     read.push(file)
     if (ENGINE_FIXTURE.test(file)) {
       vitest.add('packages/engine')

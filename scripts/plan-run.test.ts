@@ -189,7 +189,7 @@ describe('a push to a PR that already ran', () => {
     pr.run(pr.plan(), { failed: { frontend: [SITE] } })
     pr.push({ [SITE]: null, 'README.md': 'text' })
     const next = pr.plan()
-    expect(next.suites.frontend.since?.failed).toEqual([])
+    expect(next.suites.frontend.since?.again).toEqual([])
     expect(pr.changed(next, 'frontend')).toEqual(['README.md', SITE])
   })
 
@@ -248,6 +248,63 @@ describe('a push to a PR that already ran', () => {
     pr.run(plan)
     pr.push({ [SITE]: '2' })
     expect(running(pr.plan())).toEqual(['frontend'])
+  })
+})
+
+describe('what the plan by path does not see', () => {
+  const PAGE = 'frontend/src/ui/page.tsx'
+
+  it('the stories of the PR run again when the push changes what they may import', () => {
+    const pr = pullRequest()
+    pr.push({ [PAGE]: "import '../platform/base'" })
+    pr.run(pr.plan())
+    pr.push({ [SITE]: 'a test' })
+    expect(pr.plan().suites.stories.runs).toBe(false)
+    pr.push({ 'frontend/src/platform/base.ts': '2' })
+    expect(pr.plan().asked.stories).toBe(4)
+  })
+
+  it('a folder runs for a test of its own that imports what the push changed', () => {
+    const pr = pullRequest()
+    pr.push({
+      'scripts/a.test.ts': "import '../frontend/src/platform/base.ts'",
+    })
+    pr.run(pr.plan())
+    pr.push({ 'frontend/src/platform/base.ts': '2' })
+    expect(pr.plan().suites['.'].runs).toBe(true)
+  })
+
+  it('a test of the PR runs again when a file outside the imports changes', () => {
+    const NGINX = 'frontend/nginx/nginx.test.ts'
+    const pr = pullRequest()
+    pr.push({ [NGINX]: 'reads it', 'frontend/nginx/filmes.conf': '1' })
+    pr.run(pr.plan())
+    pr.push({ 'frontend/nginx/filmes.conf': '2' })
+    expect(pr.changed(pr.plan(), 'frontend')).toEqual([
+      'frontend/nginx/filmes.conf',
+      NGINX,
+    ])
+  })
+
+  it('a root test of the PR, which may read the whole repository, runs for any code', () => {
+    const pr = pullRequest()
+    pr.push({ 'scripts/shape.test.ts': 'scans' })
+    pr.run(pr.plan())
+    pr.push({ 'README.md': 'text' })
+    expect(running(pr.plan())).toEqual([])
+    pr.push({ 'frontend/src/platform/base.ts': '2' })
+    expect(pr.plan().suites['.'].since?.again).toEqual([
+      'scripts/shape.test.ts',
+    ])
+  })
+
+  it('a failed file with an accent in its name runs again', () => {
+    const accent = 'frontend/src/ui/ação.test.ts'
+    const pr = pullRequest()
+    pr.push({ [accent]: '1' })
+    pr.run(pr.plan(), { failed: { frontend: [accent] } })
+    pr.push({ 'README.md': 'text' })
+    expect(pr.plan().suites.frontend.since?.again).toEqual([accent])
   })
 })
 
@@ -331,15 +388,13 @@ describe('the record', () => {
     expect(pr.run(plan).stories).toBeUndefined()
   })
 
-  it('keeps a slow engine test that failed in the plan', () => {
+  it('keeps in the plan the slow engine tests the PR asked for before', () => {
     const slow = 'packages/engine/test/rebuild-real.test.ts'
     const pr = pullRequest()
     pr.push({ [slow]: '1' })
     pr.run(pr.plan(), { failed: { 'packages/engine': [slow] } })
     pr.push({ [SITE]: '1' })
-    const { skip } = pr.plan()
-    expect(skip).not.toContain(slow)
-    expect(skip).toHaveLength(2)
+    expect(pr.plan().skip).toEqual([])
   })
 
   it('comes from the newest run of the same branch here, never from a fork', () => {

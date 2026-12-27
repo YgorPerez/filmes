@@ -60,7 +60,7 @@ function resolver(root: string, files: ReadonlySet<string>) {
   }
 }
 
-/** The test files of the site and of the engine that a change to `changed`
+/** The test files that a change to `changed`
  * reaches. `files` is every file of the repository. */
 export function reachedTests(
   root: string,
@@ -71,7 +71,11 @@ export function reachedTests(
   const resolve = resolver(root, all)
   const importers = new Map<string, string[]>()
   for (const file of files) {
-    if (!SOURCE.test(file) || !/^(frontend|packages)\//.test(file)) continue
+    if (
+      !SOURCE.test(file) ||
+      !/^(frontend|packages|scripts|\.github\/scripts)\//.test(file)
+    )
+      continue
     for (const [, specifier] of readFileSync(join(root, file), 'utf8').matchAll(
       SPECIFIER,
     )) {

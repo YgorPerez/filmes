@@ -97,7 +97,8 @@ type Git = (
 export const gitIn =
   (root: string): Git =>
   (args, env = {}) =>
-    spawnSync('git', args, {
+    // A name with an accent comes as it is, and not quoted.
+    spawnSync('git', ['-c', 'core.quotePath=false', ...args], {
       cwd: root,
       encoding: 'utf8',
       env: { ...process.env, ...env },
@@ -141,17 +142,21 @@ export const changedSince = (git: Git, commit: string): string[] =>
     .split('\n')
     .filter(Boolean)
 
+/** What a suite is compared with: a commit an earlier run tested, and the test
+ * files that run whatever changed since. */
+export type Compared = { commit: string; again: string[] }
+
 /** What Vitest's `--changed` compares with, for a suite that starts from an
  * earlier run.
  *
  * `--changed <commit>` lists `<commit>...HEAD`: what HEAD has since the two
  * parted. Two test merges of a PR parted at its base, so that would be the
  * whole PR again. This makes HEAD a commit of the same tree that descends from
- * the one compared with, which is the tree tested before without the files that
- * failed there. So they come out as new, and run. The files on disk stay. */
+ * the one compared with, which is the tree tested before without the files to
+ * run again. So they come out as new, and run. The files on disk stay. */
 export function pointToCompare(
   root: string,
-  { commit, failed }: Pick<Tested, 'commit' | 'failed'>,
+  { commit, again }: Compared,
   head: string,
 ): string {
   const git = gitIn(root)
@@ -171,8 +176,8 @@ export function pointToCompare(
     GIT_INDEX_FILE: `${run(['rev-parse', '--absolute-git-dir'])}/ci-compare-index`,
   }
   run(['read-tree', commit], index)
-  if (failed.length > 0)
-    run(['update-index', '--force-remove', '--', ...failed], index)
+  if (again.length > 0)
+    run(['update-index', '--force-remove', '--', ...again], index)
   const before = run([
     'commit-tree',
     run(['write-tree'], index),

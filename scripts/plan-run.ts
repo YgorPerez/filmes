@@ -10,7 +10,7 @@
 // decided and why goes to the run's summary.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { planForDiff } from './affected.ts'
+import { isText, planForDiff } from './affected.ts'
 import {
   changedSince,
   gitIn,
@@ -18,6 +18,7 @@ import {
   SUITES,
   untrusted,
   type CiRecord,
+  type Compared,
   type Suite,
   type Tested,
 } from './ci-record.ts'
@@ -31,7 +32,7 @@ export type SuitePlan = {
   /** Why all of it runs, or `null` when only what is affected does. */
   full: string | null
   /** What an earlier run of the PR tested, or `null` to compare the whole PR. */
-  since: Pick<Tested, 'commit' | 'failed'> | null
+  since: Compared | null
   /** What it is compared with, in words. */
   why: string
 }
@@ -46,6 +47,18 @@ export type RunPlan = {
   asked: Partial<Record<Suite, number>>
   skip: readonly string[]
 }
+
+const TEST = /\.test\.tsx?$/
+/** What Vitest's import graph follows. */
+const IN_GRAPH = /\.([cm]?[jt]sx?|css)$/
+/** What a story may import, besides what makes `planForDiff` run them. */
+const UNDER_STORIES = /^(frontend\/src|packages\/(finder|engine\/src))\//
+
+/** Whether a test file is of a suite: the root's are those of no folder. */
+const isOf = (suite: Suite, file: string) =>
+  suite === '.'
+    ? !/^(frontend|packages\/(engine|mcp-server|finder))\//.test(file)
+    : file.startsWith(`${suite}/`)
 
 const short = (commit: string) => commit.slice(0, 9)
 
@@ -92,6 +105,7 @@ export function planRun({
     ask('diff', '--name-only', '--no-renames', `${base}...HEAD`),
   )
   const files = lines(ask('ls-files'))
+  const wholePlan = planForDiff(whole)
 
   const older: CiRecord['suites'] = {}
   const checked = new Map<string, string | null>()
@@ -108,37 +122,53 @@ export function planRun({
     if (since) older[suite] = since
     const changed = since ? changedSince(git, since.commit) : whole
     const plan = planForDiff(changed)
-    // A failed file that is gone has nothing to run.
-    const again = since ? since.failed.filter((f) => files.includes(f)) : []
+    // A file that is gone has nothing to run.
+    const failed = since ? since.failed.filter((f) => files.includes(f)) : []
+    const code = changed.filter((file) => !isText(file))
+    // A test may read a file the graph does not follow, and the root scripts'
+    // tests read the whole repository. So the tests the PR itself changed run
+    // again when such a file changes.
+    const unseen =
+      since && code.some((file) => suite === '.' || !IN_GRAPH.test(file))
+        ? whole.filter(
+            (file) =>
+              TEST.test(file) && files.includes(file) && isOf(suite, file),
+          )
+        : []
+    const again = [...new Set([...failed, ...unseen])]
+    // The plan picks by path. What the push changed may reach a suite through
+    // the imports instead: the PR's stories run for anything under them, and a
+    // folder for a test of its own.
+    const reached = plan.full === null ? reachedTests(root, files, changed) : []
     const runs =
-      (suite === 'stories' ? plan.stories : plan.vitest.includes(suite)) ||
-      again.length > 0
+      again.length > 0 ||
+      (suite === 'stories'
+        ? plan.stories ||
+          (wholePlan.stories &&
+            code.some((f) => UNDER_STORIES.test(f) && !TEST.test(f)))
+        : plan.vitest.includes(suite) || reached.some((f) => isOf(suite, f)))
     return {
       suite,
       changed,
-      again,
-      skip: plan.skip.filter((file) => !again.includes(file)),
+      reached: [...new Set([...reached, ...again])],
+      // Left out only when neither the push nor the PR asks for it.
+      skip: plan.skip.filter(
+        (file) => wholePlan.skip.includes(file) && !again.includes(file),
+      ),
       plan: {
         runs,
         full: plan.full,
-        since: since && { commit: since.commit, failed: again },
+        since: since && { commit: since.commit, again },
         why: since
-          ? `what this PR's run on ${short(since.head)} tested (${short(since.commit)})${again.length > 0 ? `, and ${again.map((f) => `\`${f}\``).join(', ')} failed there` : ''}`
+          ? `what this PR's run on ${short(since.head)} tested (${short(since.commit)})${failed.length > 0 ? `, and ${failed.map((f) => `\`${f}\``).join(', ')} failed there` : ''}`
           : `the base branch, the whole PR: ${problem}`,
       } satisfies SuitePlan,
     }
   })
   const of = (suite: Suite) => decided.find((one) => one.suite === suite)!
   const parts = (suite: 'frontend' | 'packages/engine') => {
-    const { changed, again, plan } = of(suite)
-    return partsFor(suite, {
-      full: plan.full,
-      changed,
-      reached:
-        plan.full === null
-          ? [...new Set([...reachedTests(root, files, changed), ...again])]
-          : [],
-    })
+    const { changed, reached, plan } = of(suite)
+    return partsFor(suite, { full: plan.full, changed, reached })
   }
   const asked: RunPlan['asked'] = {}
   for (const { suite, plan } of decided) {
