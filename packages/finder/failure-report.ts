@@ -53,7 +53,8 @@ export type Failure = {
   /** Why it failed: `no_source`, `media_error_4`, `media_stalled`;
    * or what went wrong with no error: `converter_failed` (Real-Debrid's gave
    * no film, and she is asked what to do), `media_silent`, `seek_elsewhere`,
-   * `wrong_audio`, `wrong_subtitle` (#2926); or `reported`, when she said
+   * `wrong_audio`, `wrong_subtitle` (#2926), `media_paused`,
+   * `picture_stutter`, `missed_quality`, `missed_audio` (#4057); or `reported`, when she said
    * so and nothing had failed (#2928). */
   code: string
   status?: number
@@ -70,6 +71,32 @@ export type Failure = {
   /** `off` for no subtitle. */
   subtitle?: string
   steps?: FailureStep[]
+  stutter?: Stutter
+  missed?: Missed
+}
+
+/** How much a film stopped, or its picture did not follow it (#4057). In
+ * milliseconds, but `times` and the frames. */
+export type Stutter = {
+  times: number
+  total: number
+  longest: number
+  played: number
+  /** Frames on the screen, and the ones that came too late for it. */
+  shown?: number
+  dropped?: number
+}
+
+/** How a play is not as she asked (#4057). */
+export type Missed = {
+  /** The height she asked for. */
+  resolution?: number
+  /** The highest listed, and the highest listed in her language: 0 for
+   * none. */
+  listed?: number
+  inLanguage?: number
+  /** The language she hears. */
+  heard?: string
 }
 
 /** What failed outside a play (#2929): an error on a page, or an action the

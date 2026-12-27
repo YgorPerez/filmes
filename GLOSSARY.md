@@ -187,6 +187,13 @@ O que quebrou para quem usava o Finder, com um código do próprio cliente (`no_
 **Tela lenta** [slow screen, `slow`]:
 O código da Falha de uma tela ou lista que não ficou pronta em 3 segundos, contados de quando a pessoa a pediu. A operação é `page`, e o relatório leva a rota, com o nome dos parâmetros, e quanto demorou [`took`]. Sai um por abertura [opening], quando a tela abre ou a pessoa desiste dela. O tempo com a página escondida ou sem conexão não conta. A mesma rota no mesmo cliente é uma Falha só. Reprodução, Download, import e gravar uma mudança nunca a geram (#3167).
 
+**Travada** [stutter, `Stutter`]:
+O filme que não corre liso, mesmo quando o player se recupera sozinho. São duas Falhas: a pausa para carregar [`media_paused`], em que o filme para e depois segue, e a imagem que trava [`picture_stutter`], em que ele segue e os quadros se perdem ou congelam. A abertura e um pulo não contam. O relatório diz quantas vezes, quanto tempo e quantos quadros (#4057). A parada em que o player age continua sendo `media_stalled`.
+_Evitar_: lag, engasgo
+
+**Fora do pedido** [missed preference, `Missed`]:
+A reprodução que não ficou como a pessoa pediu: abaixo da qualidade [`missed_quality`] ou em outro idioma [`missed_audio`]. O relatório diz o que ela pediu, a maior qualidade encontrada e a maior no idioma dela (#4057). Um arquivo que ela mesma escolheu nunca é. Se o arquivo prometia o idioma e não tocou nele, é `wrong_audio`.
+
 **Estado da falha** [failure state, `FailureState`]:
 Em que pé a Falha está: Nova [`new`], Em análise [`investigating`], Corrigida numa versão [`fixed`], Não deu para repetir [`not_repeated`], Ignorada [`ignored`] ou Voltou [`returned`], que é a corrigida que falhou de novo numa versão posterior à da correção (#2927). O que faltou para repetir, ou a decisão do Dono que ela espera, fica junto [`lacking`, `FailureLack`] (#2933).
 

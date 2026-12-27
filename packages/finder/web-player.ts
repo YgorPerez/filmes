@@ -9,9 +9,12 @@ import {
   errorCode,
   reportFailure,
   reportsLeave,
+  type Failure as PlayFailure,
   type FailureFile,
   type FailureStep,
 } from './failure-report'
+import { missedOf, missedWatch } from './missed-preference.ts'
+import { watchStutter } from './stutter-watch.ts'
 import { NOT_HERE } from './from-tv'
 import { testLink } from './link-test'
 import { STREAM_CHANGES, watchPlay } from './play-watch'
@@ -2051,6 +2054,22 @@ function useSource(
   }
   /** What this play already reported of each file. */
   const told = useRef(new Set<string>())
+  function isFirst(code: string, file?: string) {
+    const once = `${code} ${file}`
+    if (told.current.has(once)) return false
+    told.current.add(once)
+    return true
+  }
+  /** This play as it is now, to be told later as `code`, with what is known
+   * by then (#4057). */
+  function hold(code: string) {
+    const failure = source?.supplied ? undefined : described(code)
+    const who = watchers()
+    return (said: Pick<PlayFailure, 'stutter' | 'missed'>) => {
+      if (failure && isFirst(code, failure.file?.id))
+        reportFailure({ ...failure, ...said }, who)
+    }
+  }
   /** Reports `code`, once for each file of a play. Only the report waits for
    * the link's test: the play goes on. */
   function tell(
@@ -2062,9 +2081,7 @@ function useSource(
     const failure = described(code, said, chosen)
     const { file } = failure
     const id = file?.id ?? (chosen === undefined ? source?.url : undefined)
-    const once = `${code} ${id}`
-    if (told.current.has(once)) return
-    told.current.add(once)
+    if (!isFirst(code, id)) return
     const test = id && tested.current.get(id)
     if (!test) return reportFailure(failure, watchers())
     void test.link.then((link) =>
@@ -4447,6 +4464,7 @@ function useSource(
     reached: timer.mark,
     awaitingTap: () => endPlay('awaitingTap'),
     tell,
+    hold,
     wantedAudio,
     recovering,
     stopRecovery,
@@ -5691,6 +5709,7 @@ export function usePlayer(
     receiving,
     languageInApp,
     tell,
+    hold,
     wantedAudio,
     reached,
     converting,
@@ -5715,7 +5734,12 @@ export function usePlayer(
   // Once the source plays (its metadata in), the server's subtitles for it;
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
-  const recover = useEffectEvent(stalledVideo)
+  const stutters = useRef<ReturnType<typeof watchStutter>>(undefined)
+  const recover = useEffectEvent((video: HTMLVideoElement) => {
+    // While another file opens, nothing is told as `media_stalled`: the stop counts.
+    if (!controls.pending) stutters.current?.stalled()
+    stalledVideo(video)
+  })
   const speed = useEffectEvent(receiving)
   useEffect(() => {
     if (video)
@@ -5725,6 +5749,16 @@ export function usePlayer(
         () => recover(video),
       )
   }, [video])
+  const holds = useEffectEvent(hold)
+  useEffect(() => {
+    if (!video || !fileId) return
+    const watch = watchStutter(video, (code) => {
+      const tells = holds(code)
+      return (stutter) => tells({ stutter })
+    })
+    stutters.current = watch
+    return watch.end
+  }, [video, fileId])
   const ready = useEffectEvent(pictured)
   useEffect(() => {
     if (!video) return
@@ -5854,6 +5888,47 @@ export function usePlayer(
     rememberPosition(video)
     save(video)
   }
+  /** What plays that is not as she asked (#4057), and how to tell it. A file
+   * she picked herself is as she asked. */
+  function judgeAsked() {
+    const playing = controls.source
+    if (!playing?.fileId || playing.supplied || playing.manual) return () => {}
+    const known = heard.current.get(playing.fileId)
+    const audio =
+      controls.selectedLanguage ?? selection.current.audio ?? wantedAudio()
+    // A language the file promised and does not play is `wrong_audio`.
+    const promised =
+      audio && speaks(playing.audio, audio) && !guessedAudio(playing)
+    const said = guessedAudio(playing) ? undefined : playing.audio?.[0]
+    const { audioTracks } = (current.current ?? {}) as { audioTracks?: Tracks }
+    const spoken = known?.language ?? (spokenLanguage(audioTracks) || said)
+    const tells = missedOf(
+      {
+        height: controls.pickedQuality ?? controls.ceiling,
+        audio,
+      },
+      {
+        height: heightOf(playing),
+        audio: promised || known?.hers || spoken === 'und' ? undefined : spoken,
+      },
+      playing.sourceDetails ?? [],
+    ).map(({ code, missed }) => {
+      const tellHeld = hold(code)
+      return () => tellHeld({ missed })
+    })
+    return () => tells.forEach((tellMissed) => tellMissed())
+  }
+  const judge = useEffectEvent(judgeAsked)
+  const asking = useRef<ReturnType<typeof missedWatch>>(undefined)
+  useEffect(() => {
+    const title = missedWatch(() => judge())
+    asking.current = title
+    window.addEventListener('pagehide', title.end)
+    return () => {
+      window.removeEventListener('pagehide', title.end)
+      title.end()
+    }
+  }, [])
   const silenced = useRef<Source>(undefined)
   const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
@@ -5873,6 +5948,7 @@ export function usePlayer(
       tell('media_silent')
     }
     checkTracks(video, playing)
+    if (playing.fileId) asking.current?.look(playing.fileId, video.currentTime)
   }
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
