@@ -24,6 +24,7 @@ export type Player = {
   play: () => Promise<boolean>
   pause: () => void
   seek: (position: number) => void
+  height?: () => number
   now: () => Playing
   /** None takes the ones on away. */
   subtitles: (url?: string, applied?: (ok: boolean) => void) => void
@@ -153,6 +154,9 @@ export class VideoPlayer implements Player {
   }
   seek(position: number) {
     this._video.currentTime = position / 1000
+  }
+  height() {
+    return this._video.videoHeight
   }
   now() {
     const { paused, ended, seeking, readyState } = this._video

@@ -212,6 +212,156 @@ test('the sender switches a paused film using only the compatible file numbers',
   expect(JSON.stringify(on.said)).not.toMatch(/private|https:|one-time/i)
 })
 
+test('Cast offers each playable quality once and confirms the decoded picture', async () => {
+  const { cast, on, last, video, player } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      sourceDetails: [
+        ...files,
+        { ...files[1], next: 5 },
+        { ...files[0], next: 6, resolution: 2160 },
+      ],
+    }),
+  })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => title.named,
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  player.height = () => (video.url.endsWith('/1') ? 576 : 1080)
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'pause' })
+  await vi.advanceTimersByTimeAsync(2500)
+  video.position = 125_000
+  const remote = liveController(link.send)
+  const state = link.state().frame
+  if (state?.type !== 'state') throw new Error('nothing plays')
+  remote.receive(state)
+  const panel = playbackLists(state, remote).find(
+    ({ icon }) => icon === 'quality',
+  )
+  expect(
+    panel?.options.map(({ label, selected }) => [label, selected]),
+  ).toEqual([
+    ['1080p', true],
+    ['720p', false],
+  ])
+  panel!.options[1]!.run()
+  await settle()
+  expect(video).toMatchObject({
+    playing: false,
+    position: 125_000,
+    url: 'https://private.example/1',
+  })
+  on.hears({ type: 'hello' })
+  expect(last('state')).toMatchObject({
+    quality: 576,
+    pick: 'Tocando em 576p.',
+  })
+})
+
+test('Cast keeps the voice when choosing between files and explains an incompatible quality', async () => {
+  const { on, last, video, of } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      sourceDetails: [
+        { ...files[0], audio: ['pt-BR'] },
+        { ...files[1], audio: ['en'] },
+        { ...files[1], next: 5 },
+        { ...files[1], next: 3, audio: ['pt'] },
+        { ...files[1], next: 4, resolution: 480, audio: ['de'] },
+      ],
+    }),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'quality', value: 720 })
+  await settle()
+  expect(video.url).toBe('https://private.example/2')
+  expect(of('resolver')).toHaveLength(2)
+  on.hears({ ...last('state'), type: 'quality', value: 480 })
+  await settle()
+  expect(last('state')).toMatchObject({
+    quality: 720,
+    pick: 'Não dá para manter a voz atual em 480p.',
+  })
+  expect(video.url).toBe('https://private.example/2')
+})
+
+test('a quality pick rejects a replacement above the device limit', async () => {
+  const { on, last, video } = chromecast(
+    {
+      resolver: (body) => ({
+        ...listed(body),
+        converts: true,
+        download: 'converted',
+        sourceDetails: body.manual
+          ? [files[0], { ...files[1], resolution: 2160 }]
+          : files,
+      }),
+      conversao: () => ({}),
+    },
+    fakeCast(),
+    async () => () => ({
+      start: () => undefined,
+      stop: () => undefined,
+      voices: {
+        names: [],
+        on: () => 0,
+        language: () => 'en',
+        hear: () => undefined,
+      },
+    }),
+  )
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'quality', value: 720 })
+  await settle()
+  expect(video.url).toBe('https://private.example/0')
+  expect(last('state')).toMatchObject({ quality: 1080 })
+})
+
+test('a single quality is current and neither it nor a height beyond the limit reopens the film', async () => {
+  const { on, last, of } = chromecast()
+  on.hears(title)
+  await settle()
+  expect(last('state')).toMatchObject({ qualities: [1080], quality: 1080 })
+  for (const value of [1080, 2160]) {
+    on.hears({ type: 'hello' })
+    on.hears({ ...last('state'), type: 'quality', value })
+    await settle()
+  }
+  expect(of('resolver')).toHaveLength(1)
+})
+
+test('a failed quality change restores the paused picture and the selected subtitle', async () => {
+  const { on, last, player, video } = chromecast({ resolver: listed })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'subtitles', value: 0 })
+  video.playing = false
+  video.position = 147_000
+  vi.spyOn(player, 'open').mockResolvedValueOnce('media_decoder')
+  on.hears({ type: 'hello' })
+  on.hears({ ...last('state'), type: 'quality', value: 720 })
+  await settle()
+  expect(last('state')).toMatchObject({
+    quality: 1080,
+    selectedSubtitles: 0,
+    pick: 'A qualidade 720p não abriu. Continua na Fonte 1.',
+  })
+  expect(video).toMatchObject({
+    playing: false,
+    position: 147_000,
+    subtitles: '',
+  })
+})
+
 const dubbed = (body: Body) => ({
   ...listed(body),
   sourceDetails: files.map((file, index) => ({
@@ -477,28 +627,34 @@ test('a manual pick asks for the listed file even when it played earlier', async
   expect(JSON.stringify(on.said)).not.toContain(ids[0]!)
 })
 
-test('a late result never asks for conversion under the next grant', async () => {
-  const delayed = Promise.withResolvers<object>()
-  const { on, of, video, last } = chromecast({
-    resolver: (body) => (body.manual ? delayed.promise : listed(body)),
-  })
-  on.hears(title)
-  await settle()
-  on.hears({ ...last('state'), type: 'source', value: 2 })
-  await settle()
-  on.hears({ ...title, film: 'tt9000102', code: 'another', position: 80_000 })
-  await settle()
-  delayed.resolve({
-    ...listed({ from: 1 }),
-    download: 'private',
-    converts: true,
-    sourceDetails: [{ next: 2, codec: 'HEVC' }],
-  })
-  await settle()
-  expect(of('conversao')).toEqual([])
-  expect(video).toMatchObject({ playing: true, position: 80_000 })
-  expect(last('state')).toMatchObject({ film: 'tt9000102', source: 1 })
-})
+test.each([
+  { type: 'source', value: 2 },
+  { type: 'quality', value: 720 },
+])(
+  'a late $type result never asks for conversion under the next grant',
+  async ({ type, value }) => {
+    const delayed = Promise.withResolvers<object>()
+    const { on, of, video, last } = chromecast({
+      resolver: (body) => (body.manual ? delayed.promise : listed(body)),
+    })
+    on.hears(title)
+    await settle()
+    on.hears({ ...last('state'), type, value })
+    await settle()
+    on.hears({ ...title, film: 'tt9000102', code: 'another', position: 80_000 })
+    await settle()
+    delayed.resolve({
+      ...listed({ from: 1 }),
+      download: 'private',
+      converts: true,
+      sourceDetails: [{ next: 2, codec: 'HEVC' }],
+    })
+    await settle()
+    expect(of('conversao')).toEqual([])
+    expect(video).toMatchObject({ playing: true, position: 80_000 })
+    expect(last('state')).toMatchObject({ film: 'tt9000102', source: 1 })
+  },
+)
 
 test('it starts with its own video and channel, and none of Google\u2019s player', () => {
   const { on, shows } = chromecast()
@@ -589,6 +745,7 @@ test('a late subtitle command cannot change the next grant, even at the same sam
 })
 
 test.each([
+  { value: 2, manual: 'quality' },
   { value: 0, manual: false },
   { value: 2, manual: false },
   { value: 0, manual: true },
@@ -613,7 +770,9 @@ test.each([
     const { generation, sample } = last('state')!
     on.hears({ type: 'subtitles', generation, sample, value })
     tracks.reverse()
-    if (manual) on.hears({ ...last('state'), type: 'source', value: 2 })
+    if (manual === 'quality')
+      on.hears({ ...last('state'), type: 'quality', value: 720 })
+    else if (manual) on.hears({ ...last('state'), type: 'source', value: 2 })
     else player.heard({ failed: 'media_error' })
     await settle()
     expect(video.url).toBe('second')

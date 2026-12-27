@@ -7,6 +7,8 @@ export { clockText }
 export type Playback = {
   audio?: number[]
   subtitles?: number[]
+  qualities?: number[]
+  quality?: number
   sources?: number[]
   /** Beside `audio`, `subtitles` and `sources`, one name for each (#3036). */
   audioNames?: string[]
@@ -182,7 +184,7 @@ export type TvReport =
 export type TvCommand = { generation: number; sample: number } & (
   | { type: 'play' | 'pause' | 'next' | 'cancel' }
   | { type: 'seek'; position: number }
-  | { type: 'source' | 'audio' | 'subtitles'; value: number }
+  | { type: 'quality' | 'source' | 'audio' | 'subtitles'; value: number }
   /** A title in the place of what plays, or on a player with nothing on. */
   | ({
       type: 'start' | 'replace'
@@ -286,6 +288,7 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
         | 'play'
         | 'pause'
         | 'seek'
+        | 'quality'
         | 'source'
         | 'audio'
         | 'subtitles'
