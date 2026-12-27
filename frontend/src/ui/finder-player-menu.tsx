@@ -328,6 +328,8 @@ function openRow(rows: readonly MenuRow[], path: readonly string[]) {
   for (const label of path) {
     // A language first: Voz and Legenda are also the names of their lists.
     row = versionsOf(rows, label) ?? rows.find((r) => r.label === label)
+    // A chooser can become a direct action when only one TV remains.
+    if (row && 'render' in row) return undefined
     rows = row && 'rows' in row ? row.rows : []
   }
   return row

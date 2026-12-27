@@ -175,10 +175,20 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
       v.currentTime = 20
     })
     const options = await openOptions(page)
-    const cast = options.getByRole('button', { name: 'Transmitir' })
-    await expect(cast).toHaveCount(1)
+    const choose = options.getByRole('button', { name: 'Ver na TV' })
+    await expect(choose).toBeVisible()
+    await expect(
+      options.getByRole('button', { name: 'Transmitir' }),
+    ).toHaveCount(0)
     await snap(page, info, 'cast-options')
-    await cast.click()
+    await choose.press('Enter')
+    const cast = page.getByRole('button', { name: 'Chromecast pelo Chrome' })
+    await expect(cast).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Finder na sua TV' }),
+    ).toBeVisible()
+    await snap(page, info, 'cast-choices')
+    await cast.tap()
     expect(await namespace).toBe('urn:x-cast:cloud.temestudo.finder')
 
     const video = tv.locator('video')
