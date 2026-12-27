@@ -778,7 +778,10 @@ function profileList(
       membership: membershipOf(h, member.slug),
       ...faceOf(member, today),
       // Her audio and subtitle choices (#1811); the TV picks the tracks.
-      playbackProfile: member.audioProfile ?? DEFAULT_AUDIO_PROFILE,
+      playbackProfile:
+        locked.has(member.slug) && member.audioProfile?.animeVoices
+          ? { ...member.audioProfile, animeVoices: undefined }
+          : (member.audioProfile ?? DEFAULT_AUDIO_PROFILE),
     })),
   }
 }

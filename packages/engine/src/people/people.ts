@@ -579,6 +579,8 @@ const decodeSettings = (
 /** Each `audio_profile:` key and its field in the profile. */
 const AUDIO_PROFILE_KEYS = [
   ['theme', 'theme'],
+  ['anime_audio', 'animeAudio'],
+  ['anime_voices', 'animeVoices'],
   ['preferred_audio_language', 'preferredAudioLanguage'],
   ['fallback_audio_language', 'fallbackAudioLanguage'],
   ['subtitle_language', 'subtitleLanguage'],
@@ -600,7 +602,8 @@ const profileOverrides = (profile: PlaybackProfile) =>
   AUDIO_PROFILE_KEYS.filter(
     ([, key]) =>
       profile[key] !== DEFAULT_AUDIO_PROFILE[key] &&
-      !(key === 'theme' && profile.theme === 'system'),
+      !(key === 'theme' && profile.theme === 'system') &&
+      !(key === 'animeAudio' && profile.animeAudio === 'default'),
   )
 
 const decodeAudioProfile = (
@@ -629,7 +632,9 @@ const encodeAudioProfile = (
   for (const [key, field] of profileOverrides(profile)) {
     const value = profile[field]
     if (value === undefined) continue
-    values.set(key, typeof value === 'number' ? pyInt(value) : value)
+    if (typeof value === 'object' && !Array.isArray(value))
+      values.set(key, new Map(Object.entries(value)))
+    else values.set(key, typeof value === 'number' ? pyInt(value) : value)
   }
   if (values.size) front.set('audio_profile', values)
 }

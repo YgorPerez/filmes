@@ -261,6 +261,7 @@ function withSubtitles(
   others.delete(code)
   return {
     ...profile,
+    animeAudio: undefined,
     subtitleLanguage: code,
     subtitleFallbacks: [...others],
     subtitlesOnlyWhenAudioDiffers: false,
@@ -472,6 +473,7 @@ function candidate(track: TextTrack): SubtitleCandidate {
         ? origin
         : 'embedded',
     forced: /forced|forçad/i.test(track.label),
+    label: track.label,
   }
 }
 
@@ -486,6 +488,7 @@ function automatic(
     subtitleLanguage: profile.subtitleLanguage,
     subtitleFallbacks: profile.subtitleFallbacks,
     onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
+    animeAudio: profile.animeAudio,
   })
   return index === null ? undefined : tracks[index]
 }
@@ -766,7 +769,12 @@ export function audioHint(source?: Source) {
 
 /** The external subtitle the web player shows itself: an ASS/SSA file renders
  * through JASSUB with its styles, which no browser `<track>` keeps. */
-export type StyledSubtitle = { url: string; language: string; label?: string }
+export type StyledSubtitle = {
+  url: string
+  language: string
+  label?: string
+  forced?: boolean
+}
 
 /** Which ASS subtitle starts showing: the profile's language, unless the
  * profile shows subtitles only when the audio is in another language and it
@@ -779,6 +787,26 @@ export function styledDefault(
 ) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
+  if (profile.animeAudio) {
+    const active = showing(subtitleTracks(video.textTracks))
+    const candidates: SubtitleCandidate[] = tracks.map(
+      ({ language, label, forced }) => ({
+        language,
+        label,
+        forced,
+        origin: 'embedded',
+      }),
+    )
+    if (active) candidates.push(candidate(active))
+    const index = chooseSubtitle(candidates, {
+      audio: spokenLanguage(audio, hint),
+      subtitleLanguage: profile.subtitleLanguage,
+      subtitleFallbacks: profile.subtitleFallbacks,
+      onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
+      animeAudio: profile.animeAudio,
+    })
+    return index === null ? undefined : tracks[index]
+  }
   if (hideSubtitles(audio, profile, hint)) return undefined
   if (subtitleTracks(video.textTracks).some((t) => t.mode === 'showing'))
     return undefined
@@ -1134,6 +1162,7 @@ async function post(
     | 'legendas'
     | 'impressao'
     | 'aparencia'
+    | 'audio-anime'
     | 'continuar'
     | 'conferir'
     | 'conversao'
@@ -5561,12 +5590,55 @@ export function useAudioMarkers(
   return source?.markers ?? detected
 }
 
+/** A manual voice is an exception for this chooser and show, across episodes. */
+function animePlayback({
+  profile,
+  details,
+  episode,
+  person,
+  film,
+}: FilmPlayerProps) {
+  const mode = details?.anime ? profile.animeAudio : undefined
+  if (mode !== 'dubbed' && mode !== 'subtitled') return {}
+  const shared = episode && profile.animeVoices?.[film]
+  const key =
+    episode && 'finder:anime:' + JSON.stringify([person, film, shared])
+  const audio =
+    shared ?? (mode === 'dubbed' ? profile.subtitleLanguage : 'original')
+  try {
+    const voice = key && browserStorage()?.getItem(key)
+    return { audio: voice || audio, key }
+  } catch {
+    // Browser storage may be disabled. The profile still applies.
+    return { audio, key }
+  }
+}
+
 export function usePlayer(
-  given: FilmPlayerProps,
+  input: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
   /** Reads the speech in the browser when no Motor does (#2641). */
   readSpeech?: SpeechReader,
 ) {
+  const [anime] = useState(() => animePlayback(input))
+  const base = useMemo(() => {
+    if (anime.audio) return withAudio(input.profile, anime.audio)
+    return input.profile.animeAudio
+      ? { ...input.profile, animeAudio: undefined }
+      : input.profile
+  }, [input.profile, anime.audio])
+  const given = { ...input, profile: base }
+  function keepVoice(language?: string) {
+    if (!anime.key || !language || language === 'und') return
+    void post(given, 'audio-anime', { person: given.person, language }).catch(
+      (error: unknown) => note({ step: 'track', reason: kindOf(error) }),
+    )
+    try {
+      browserStorage()?.setItem(anime.key, language)
+    } catch {
+      // Playback can continue without storage.
+    }
+  }
   const [picked, pick] = useState<Picked>({})
   const heardProfile = useMemo(
     () => withAudio(given.profile, picked.audio),
@@ -6088,7 +6160,10 @@ export function usePlayer(
       ...(reader === 'proxy' && { format: reader }),
     })
     if (failed) tell('wrong_audio', { audio: language })
-    else heard.current.set(fileId, { language, hers: true })
+    else {
+      keepVoice(language)
+      heard.current.set(fileId, { language, hers: true })
+    }
   }
   /** Only the converter keeps her language from playing here (#3004). */
   const converterOut = Boolean(
@@ -6104,6 +6179,7 @@ export function usePlayer(
   }
   /** Another voice while the title opens (#3466): searched for at once. */
   function pickAudio(audio: string) {
+    keepVoice(audio)
     pickedTracks.current = {
       ...pickedTracks.current,
       // The original is the title's to say.
@@ -6127,6 +6203,10 @@ export function usePlayer(
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   return {
     ...shared,
+    chooseSource: (...args: Parameters<typeof shared.chooseSource>) => {
+      keepVoice(args[1])
+      return shared.chooseSource(...args)
+    },
     recovered: (picture = true) => {
       if (shared.recovered(picture) === false) return
       playback.started()

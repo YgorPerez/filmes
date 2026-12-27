@@ -204,6 +204,7 @@ export const audioProfileInput = input(
   {
     person: 'pessoa',
     theme: 'tema',
+    animeAudio: 'audio-animes',
     preferredAudioLanguage: 'audio-preferido',
     fallbackAudioLanguage: 'audio-alternativo',
     subtitleLanguage: 'legenda-idioma',
