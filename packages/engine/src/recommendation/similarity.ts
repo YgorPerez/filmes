@@ -1,4 +1,5 @@
 import { hasGenomeSql, noGenomeSql } from '../catalog/tag-films.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { Array as Arr, Effect } from 'effect'
@@ -86,12 +87,17 @@ interface TastePrediction {
   readonly residual: number
 }
 
-/** Her Notas, without a pairwise answer's: it says only which of two
- * films she liked more, not where it sits on her scale. */
-const OWN_RATINGS = `
-SELECT filme_id, nota, data FROM notas_vigentes
-WHERE pessoa = ? AND tipo = 'nota' AND NOT par_a_par ORDER BY filme_id
-`
+/** Every Nota that counts of hers, with its film's title (null with none in
+ * the Catálogo): the taste neighbours and the neighbourhood's seeds are of the
+ * same Notas, which one Recomendação then reads once (#4543). */
+export const ownRatings = (db: Connection, person: string) =>
+  db.all(
+    `SELECT n.filme_id, n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo,
+            ${displayTitleSql('f')} AS titulo, f.ano
+       FROM notas_vigentes n LEFT JOIN filmes f ON f.id = n.filme_id
+      WHERE n.pessoa = ? ORDER BY n.filme_id`,
+    person,
+  )
 
 /** The percentiles of every sample user who rated one of these films. */
 const SHARED = `
@@ -295,17 +301,25 @@ const tasteNeighbourhood = (
 ): Effect.Effect<Neighbourhood, SqliteError> =>
   Effect.gen(function* () {
     const own = new Map<string, OwnRating>(
-      (yield* db.all(OWN_RATINGS, person)).map((row) => {
-        const rating = num(row, 'nota')
-        return [
-          text(row, 'filme_id'),
-          {
-            rating,
-            percentile: ratingPercentile(scale, rating),
-            decay: ratingDecay(text(row, 'data'), today, weights.rating_decay),
-          },
-        ]
-      }),
+      (yield* ownRatings(db, person))
+        // A pairwise answer's says only which of two films she liked more, not
+        // where it sits on her scale.
+        .filter(
+          (row) =>
+            text(row, 'nota_tipo') === 'nota' && num(row, 'par_a_par') === 0,
+        )
+        .map((row) => {
+          const rating = num(row, 'nota')
+          const date = text(row, 'nota_data')
+          return [
+            text(row, 'filme_id'),
+            {
+              rating,
+              percentile: ratingPercentile(scale, rating),
+              decay: ratingDecay(date, today, weights.rating_decay),
+            },
+          ]
+        }),
     )
     const { k, min_shared } = weights.taste_neighbors
     const key = JSON.stringify([person, k, min_shared, [...own]])
@@ -417,7 +431,7 @@ export const personPredictionError = (
       weights.rating_decay,
       weights.rating_percentile,
       weights.prediction_calibration,
-      yield* db.all(OWN_RATINGS, person),
+      yield* ownRatings(db, person),
     ])
     if (errors.has(key)) return errors.get(key)!
     const { comparisons } = yield* tasteNeighbourhood(

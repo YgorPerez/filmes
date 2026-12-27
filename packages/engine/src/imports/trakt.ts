@@ -1243,7 +1243,12 @@ const readTrakt = (
     )
     const writer = yield* DataStore
     return yield* writer.transaction(
-      { author: input.author, message: `sync trakt ${person.slug}: ${user}` },
+      {
+        author: input.author,
+        message: `sync trakt ${person.slug}: ${user}`,
+        // Most reads bring nothing new, and load the same Fatos again.
+        mayChangeNothing: true,
+      },
       (db) => storeTraktSnapshot(db, person, user, content, showsFailed),
     )
   })
