@@ -100,3 +100,16 @@ test('a day missing at one cinema leaves its other showtimes available', async (
   await expect(page.getByRole('link', { name: /17:20/ })).toBeVisible()
   await expect(page.getByText(/Nenhum horário/)).toHaveCount(0)
 })
+
+test('a malformed Mooca showtime invalidates only its day', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/cinemas')
+  await expect(page.getByText('Identificador inválido')).toHaveCount(0)
+  await expect(
+    page.getByText(/Mooca Plaza · Sem resposta em 22\/11\/2026/),
+  ).toBeVisible()
+  await expect(page.getByText('Outro filme')).toBeVisible()
+  await expect(page.getByRole('link', { name: /17:20/ })).toBeVisible()
+})

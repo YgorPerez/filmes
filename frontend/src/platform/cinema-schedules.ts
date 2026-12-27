@@ -1,6 +1,7 @@
 import { requestToday } from '@filmes/engine'
 import type { Cinema, CinemaSchedule, Showtime } from '#/content/cinemas'
 import { visitorCache } from './open-page'
+import { object } from './is-object'
 import { appEngine } from './engine'
 
 // Both malls publish showtimes without a ticketing API account (#4392).
@@ -61,38 +62,34 @@ function ingressoCheckout(id: string, value: unknown) {
   return value
 }
 
-type MoocaFilm = {
-  titulo: string
-  tituloOriginal?: string
-  emPreVenda: boolean
-  salas: {
-    nome: string
-    sessoes: {
-      id: string
-      sessaoAtiva: boolean
-      preco: number
-      tipos: { nome: string; apelido: string }[]
-      horario: { dataHora: string }
-      urlCompra: string
-    }[]
-  }[]
+function records(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value) || !value.every(object))
+    throw new ListingFailure('invalid schedule entries')
+  return value
 }
 
-function moocaFilm(film: MoocaFilm, day: string): Showtime[] {
-  const title = film.titulo.trim()
-  if (!title || typeof film.emPreVenda !== 'boolean')
-    throw new ListingFailure('invalid film')
-  return film.salas.flatMap((room) =>
-    room.sessoes.flatMap((session) => {
+function label(value: unknown) {
+  if (typeof value !== 'string' || !value.trim())
+    throw new ListingFailure('invalid label')
+  return value.trim()
+}
+
+function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
+  const title = label(film.titulo)
+  const originalTitle = film.tituloOriginal ? label(film.tituloOriginal) : null
+  const preSale = film.emPreVenda
+  if (typeof preSale !== 'boolean') throw new ListingFailure('invalid film')
+  return records(film.salas).flatMap((room) => {
+    const name = label(room.nome)
+    return records(room.sessoes).flatMap((session) => {
       if (session.sessaoAtiva === false) return []
-      const {
-        id,
-        horario: { dataHora: start },
-      } = session
+      const { id, horario, preco } = session
+      const start = object(horario) ? horario.dataHora : null
       if (
         session.sessaoAtiva !== true ||
+        typeof id !== 'string' ||
         !/^\d+$/.test(id) ||
-        !room.nome.trim() ||
+        typeof start !== 'string' ||
         !start.startsWith(day) ||
         !/T(?:[01]\d|2[0-3]):[0-5]\d:\d\d-03:00$/.test(start) ||
         !Number.isFinite(Date.parse(start))
@@ -103,23 +100,23 @@ function moocaFilm(film: MoocaFilm, day: string): Showtime[] {
           id,
           cinema: mooca,
           title,
-          originalTitle: film.tituloOriginal?.trim() || null,
+          originalTitle,
           day,
           time: start.slice(11, 16),
-          room: room.nome,
+          room: name,
           price:
-            Number.isFinite(session.preco) && session.preco > 0
-              ? session.preco
+            typeof preco === 'number' && Number.isFinite(preco) && preco > 0
+              ? preco
               : null,
-          features: session.tipos.map((type) =>
-            type.nome === 'Normal' ? type.apelido : type.nome,
+          features: records(session.tipos).map((type) =>
+            label(type.nome === 'Normal' ? type.apelido : type.nome),
           ),
           checkout: ingressoCheckout(id, session.urlCompra),
-          preSale: film.emPreVenda,
+          preSale,
         },
       ]
-    }),
-  )
+    })
+  })
 }
 
 async function moocaSchedule(today: string): Promise<CinemaSchedule> {
@@ -128,19 +125,22 @@ async function moocaSchedule(today: string): Promise<CinemaSchedule> {
       'https://moocaplaza.com.br/aliansce/shopping/rest/cinema/filmes.json',
     ),
   )
-  if (body.Sucesso !== true || body.httpcode !== 200)
-    throw new ListingFailure('schedule unavailable')
-  const rows: { data: string; filmes: MoocaFilm[] }[] = JSON.parse(
-    body.response,
+  if (
+    !object(body) ||
+    body.Sucesso !== true ||
+    body.httpcode !== 200 ||
+    typeof body.response !== 'string'
   )
-  const films = new Map<string, MoocaFilm[]>()
-  for (const { data, filmes } of rows) {
-    if (!validDay(data)) throw new ListingFailure('invalid day')
+    throw new ListingFailure('schedule unavailable')
+  const films = new Map<string, unknown>()
+  for (const { data, filmes } of records(JSON.parse(body.response))) {
+    if (typeof data !== 'string' || !validDay(data))
+      throw new ListingFailure('invalid day')
     if (data >= today) films.set(data, filmes)
   }
   if (!films.size) throw new ListingFailure('missing days')
   return collectDays(mooca, [...films.keys()], async (day) =>
-    films.get(day)!.flatMap((film) => moocaFilm(film, day)),
+    records(films.get(day)).flatMap((film) => moocaFilm(film, day)),
   )
 }
 

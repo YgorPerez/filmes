@@ -3,7 +3,7 @@ const originalFetch = globalThis.fetch
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input))
   if (url.hostname === 'moocaplaza.com.br') {
-    const film = (titulo: string, id: string, day = '2026-11-20') => ({
+    const film = (titulo: string, id: string | number, day = '2026-11-20') => ({
       titulo,
       emPreVenda: day === '2026-12-01',
       salas: [
@@ -32,6 +32,10 @@ globalThis.fetch = async (input, init) => {
         {
           data: '2026-11-20',
           filmes: [film('Órbita de Vidro', '101'), film('Outro filme', '103')],
+        },
+        {
+          data: '2026-11-22',
+          filmes: [film('Identificador inválido', 105, '2026-11-22')],
         },
         {
           data: '2026-12-01',
