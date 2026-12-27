@@ -2,6 +2,8 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { PartNotOpened } from './not-opened'
+import { toast } from './toast'
+import { reportFailure } from './failure-report'
 import { listRead } from './app-openings'
 import { Choice, label, PinPrompt, primaryLabel } from './access'
 import { device, network, pages, client, liveAccount } from './app-device'
@@ -188,6 +190,23 @@ export function ShowEpisodes({
       controller.abort()
     }
   }, [person, show, seasonNumber])
+  const [revealed, setRevealed] = useState<ReadonlyMap<string, Episode>>()
+  async function reveal(item: Episode) {
+    try {
+      const rows = await client.seasons(person, show, item.season, item.episode)
+      const opened = rows
+        .flatMap((row) => row.episodes)
+        .find((e) => e.episode === item.episode)
+      if (opened && !opened.hidden) {
+        setRevealed((before) => new Map(before).set(item.episode, opened))
+        return
+      }
+      reportFailure({ operation: 'page', code: 'episode_missing' })
+    } catch (error) {
+      reportFailure({ operation: 'page', error })
+    }
+    toast('Não foi possível mostrar os detalhes. Tente novamente.')
+  }
   if (seasons === undefined)
     return layout({
       play: <Skeleton className="h-11 min-w-48" />,
@@ -249,7 +268,7 @@ export function ShowEpisodes({
   const rows = seasonRows(kept, {
     progress: !!said,
     next: seasons[seasons.indexOf(chosen) + 1]?.number,
-    details,
+    details: revealed ? new Map([...(details ?? []), ...revealed]) : details,
     viewer,
     watched: new Set((progress ?? viewer)?.watched),
     resume: resume && {
@@ -398,6 +417,7 @@ export function ShowEpisodes({
       draw: (row) => (
         <SeasonRowView
           row={row}
+          reveal={reveal}
           kept={kept}
           history={historyOf}
           more={more}
