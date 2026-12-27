@@ -77,6 +77,7 @@ import {
   type ToldReaction,
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
+import { cardBadges } from './card-badges.ts'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
 import {
   derive,
@@ -1219,7 +1220,50 @@ export const tvShelves = Effect.fnUntraced(function* (
   attendees?: ReadonlyArray<string>,
 ) {
   const { h, members } = yield* paired(token)
-  return yield* memberShelves(h, members, person, available, attendees)
+  const home = yield* memberShelves(h, members, person, available, attendees)
+  const watching = members.filter((m) =>
+    (attendees ?? [person]).includes(m.slug),
+  )
+  return yield* timedPart('finderBadges', withBadges(home, watching))
+})
+
+/** The home with the badge of each card (#3960), for the TV alone. Kept, as
+ * the rows are, while the titles and the taste of who watches are the same. */
+const withBadges = Effect.fnUntraced(function* (
+  home: Effect.Success<ReturnType<typeof memberShelves>>,
+  watching: readonly Person[],
+) {
+  const { unfinished, shelves } = home
+  const ids = [...unfinished, ...shelves.flatMap((row) => row.films)].map(
+    (film) => film.id,
+  )
+  const sessions = new Set<string>()
+  for (const { slug } of watching)
+    for (const id of yield* attendedSessions(slug)) sessions.add(id)
+  const badges = yield* sharedRead(
+    'cardBadges',
+    [ids, watching.map((m) => [m.slug, digestWithoutPlayback(m)])],
+    cardBadges(ids, watching),
+    {
+      scope: {
+        catalog: true,
+        sessions: [...sessions],
+        outsideDocument: watching.map((m) => m.slug),
+        households: false,
+      },
+      perViewer: false,
+      clone: false,
+    },
+  )
+  const badged = <T extends { id: string }>(film: T) => {
+    const badge = badges.get(film.id)
+    return badge ? { ...film, badge } : film
+  }
+  return {
+    ...home,
+    unfinished: unfinished.map(badged),
+    shelves: shelves.map((row) => ({ ...row, films: row.films.map(badged) })),
+  }
 })
 
 export const sharedShelves = Effect.fnUntraced(function* (

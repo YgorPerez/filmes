@@ -724,7 +724,9 @@ function ShelfCard({
       onLongPress={hold.onLongPress}
       ref={node}
       accessibilityRole="button"
-      accessibilityLabel={cardLabel(film)}
+      accessibilityLabel={[cardLabel(film), tv && film.badge?.text]
+        .filter(Boolean)
+        .join(', ')}
       accessibilityHint={
         [play, hold.accessibilityHint].filter(Boolean).join('. ') || undefined
       }

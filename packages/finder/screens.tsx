@@ -18,6 +18,9 @@ export type Film = import('./home').CardProgress & {
   genres?: readonly string[]
   /** The YouTube trailer of the title the home opens on (#1953). */
   trailer?: string | null
+  /** The one thing the TV's open card says of it (#3960), by the engine's rule:
+   * who in the group it suits, in amber, or an award. */
+  badge?: { kind: 'group' | 'award'; text: string }
 }
 
 export function Shelf<T extends Film>({
