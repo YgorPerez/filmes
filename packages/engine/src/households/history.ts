@@ -2147,6 +2147,28 @@ export const tvEpisodes = Effect.fnUntraced(function* (
     : seasonPreviews(show, season)
 })
 
+const seasonFacts = Effect.fnUntraced(function* (show: string, season: number) {
+  const rows = yield* (yield* Sqlite).read((db) =>
+    db.all(
+      `SELECT e.id, e.ano, e.duracao_min, i.nota_imdb FROM episodios e
+       LEFT JOIN episodios_imdb i ON i.episodio_id = e.id
+       WHERE e.serie_id = ? AND e.temporada = ?`,
+      show,
+      season,
+    ),
+  )
+  return new Map(
+    rows.map((row) => [
+      text(row, 'id'),
+      {
+        imdbRating: numOrNull(row, 'nota_imdb'),
+        year: numOrNull(row, 'ano'),
+        runtime: numOrNull(row, 'duracao_min'),
+      },
+    ]),
+  )
+})
+
 export const seasonPreviews = Effect.fnUntraced(function* (
   show: string,
   season: number,
@@ -2156,38 +2178,32 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   const today = yield* requestToday
-  const rows = yield* (yield* Sqlite).read((db) =>
-    db.all(
-      'SELECT id, ano, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
-      show,
-      season,
-    ),
-  )
+  const facts = yield* seasonFacts(show, season)
   const dates = yield* episodeDates(show, [season])
-  const facts = new Map(
-    rows.map((row) => [
-      text(row, 'id'),
-      { year: numOrNull(row, 'ano'), runtime: numOrNull(row, 'duracao_min') },
-    ]),
-  )
+  const calendar = (id: string, date?: string, year?: number) => {
+    const airDate = date ?? dates.get(id)
+    return {
+      today,
+      ...(airDate && { airDate }),
+      year: facts.get(id)?.year ?? year ?? null,
+    }
+  }
+  const preview = (item: EpisodeJson) => {
+    const detail = item.number === null ? undefined : details?.get(item.number)
+    const known = facts.get(item.episode)
+    return {
+      ...detail,
+      ...item,
+      ...calendar(item.episode, detail?.airDate, detail?.year),
+      imdbRating: known?.imdbRating ?? null,
+      runtime: known?.runtime ?? null,
+    }
+  }
   return {
     ...catalog,
     /** Something of it did not come, and may at another try. */
     ...(failure && { sourceFailed: true }),
-    episodes: episodes.map((item) => {
-      const detail =
-        item.number === null ? undefined : details?.get(item.number)
-      const known = facts.get(item.episode)
-      const airDate = detail?.airDate ?? dates.get(item.episode)
-      return {
-        ...detail,
-        ...item,
-        today,
-        ...(airDate && { airDate }),
-        year: known?.year ?? detail?.year ?? null,
-        runtime: known?.runtime ?? null,
-      }
-    }),
+    episodes: episodes.map(preview),
   }
 })
 

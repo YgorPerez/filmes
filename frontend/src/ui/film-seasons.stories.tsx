@@ -33,6 +33,9 @@ function calendarPage(all: boolean): FilmPage {
         number: 1,
         episodes: page.seasons[0]!.episodes.map((item) => ({
           ...item,
+          directors: ['Ana'],
+          imdbRating: 8.2,
+          synopsis: 'Um encontro na vila muda os planos da família.',
           today: '2026-11-20',
           airDate: !all && item.number === 2 ? '2026-11-20' : '2026-11-21',
         })),

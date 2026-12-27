@@ -231,7 +231,14 @@ function Episodes({
         .filter((item) => item.number % 2 === 0)
         .map((item) => [
           item.episode,
-          { ...item, still: FILM.backdrop! + '#' + item.number },
+          {
+            ...item,
+            still: FILM.backdrop! + '#' + item.number,
+            airDate: item.airDate ?? '2026-11-19',
+            today: '2026-11-20',
+            directors: ['Ana'],
+            imdbRating: 8.2,
+          },
         ]),
     ),
     viewer: now,
@@ -503,6 +510,8 @@ const calendarPage = (television: boolean, all: boolean) => ({
             number: 1,
             episodes: SEASONS[0]!.episodes.slice(0, 3).map((item) => ({
               ...item,
+              directors: ['Ana'],
+              imdbRating: 8.2,
               today: '2026-11-20',
               airDate: !all && item.number === 2 ? '2026-11-20' : '2026-11-21',
             })),
@@ -511,9 +520,22 @@ const calendarPage = (television: boolean, all: boolean) => ({
       }}
     />
   ),
-  play: async ({ canvas }: Page) => {
-    const divider = await canvas.findByText('Ainda não estrearam')
-    divider.scrollIntoView({ block: 'center' })
+  play: async ({ canvas, userEvent }: Page) => {
+    await canvas.findByText('Ainda não estrearam')
+    const code = all ? 'T1:E1' : 'T1:E3'
+    const button = await find('[role=button]', 'Detalhes de ' + code)
+    await userEvent.click(button)
+    await canvas.findByText('Direção · Ana')
+    const play = document.querySelector(
+      '[aria-label^="Reproduzir ' + code + '"]',
+    )
+    if (
+      !play
+        ?.getAttribute('aria-label')
+        ?.includes('Pode ainda não estar disponível')
+    )
+      throw new Error('No warning on the upcoming play action')
+    await userEvent.click(button)
   },
 })
 
@@ -522,6 +544,24 @@ export const PhoneUpcoming = calendarPage(false, true)
 export const TVMixedCalendar = calendarPage(true, false)
 export const TVUpcoming = calendarPage(true, true)
 
+async function expandEpisode(page: Page) {
+  await episodes(page)
+  const button = await find('[role=button]', 'Detalhes de T2:E4')
+  if (!(button instanceof HTMLElement)) throw new Error('No details button')
+  button.focus()
+  await page.userEvent.click(button)
+  const credit = await page.canvas.findByText('Direção · Ana')
+  await page.canvas.findByText('Estreou em 19 nov · 32min · IMDb 8,2', {
+    exact: false,
+  })
+  if (button !== document.activeElement) throw new Error('Details lost focus')
+  await page.userEvent.click(button)
+  if (credit.isConnected || button !== document.activeElement)
+    throw new Error('Details stayed open')
+}
+
+export const PhoneDetails = { ...phonePage, play: expandEpisode }
+export const TVDetails = { ...tvPage, play: expandEpisode }
 export const Phone = { ...phonePage, play: episodes }
 /** A season that is a Lançamento before the Catálogo has its Episódios
  * (#4085, #4086). */
