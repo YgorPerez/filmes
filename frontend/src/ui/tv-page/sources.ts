@@ -3,7 +3,7 @@ import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
-import { type Troubles, troubles } from './trouble'
+import { failureOf, type Troubles, troubles } from './trouble'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
@@ -160,10 +160,7 @@ function picked(
   fileId?: string,
 ) {
   if (!answer || answer.status !== 200) {
-    trouble(
-      'source',
-      answer ? { status: answer.status } : { reason: 'no_answer' },
-    )
+    trouble('source', failureOf(answer))
     return refusalOf(answer).error
   }
   const said = answer.body as Resolved

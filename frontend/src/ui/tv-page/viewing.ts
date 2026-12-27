@@ -1,3 +1,4 @@
+import { failureOf } from './trouble'
 import { PICK_LIMIT_MS, PICK_FILE_LIMIT_MS } from '@filmes/finder/player-pick'
 import {
   CONVERSION_MS,
@@ -270,10 +271,7 @@ export class Viewing {
     })
     if (mine !== this._turn) return
     if (answer?.status !== 200)
-      return this._files!.trouble(
-        'subtitle',
-        answer ? { status: answer.status } : { reason: 'no_answer' },
-      )
+      return this._files!.trouble('subtitle', failureOf(answer))
     const { subtitles } = answer.body as { subtitles: ExternalSubtitle[] }
     this._listed = this._casting
       ? subtitles.filter(({ language }) => acceptsSubtitle(tastes, language))
