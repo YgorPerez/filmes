@@ -2525,6 +2525,7 @@ open class ViewingActivity : Activity() {
         // its torrent or emitting a failure report; unrecovered or repeated stalls report below (#4051).
         if (replay == null && race?.ready != true && stalls == 0) {
             stalls++
+            stallWatch = StallWatch()
             loading.connect("Sem progresso. Tentando a mesma fonte novamente.")
             recoveryActions()
             tell("Sem progresso. Tentando a mesma fonte novamente.")
