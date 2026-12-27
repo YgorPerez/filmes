@@ -8,6 +8,7 @@ import { body } from './cinema'
 import { Details, type Report as ZipReport } from './account-zip'
 import {
   animeRefusal,
+  ScoreScale,
   Mapping,
   Summary,
   type Report as ImportReport,
@@ -36,6 +37,7 @@ const messages: Record<string, string> = {
   listening: 'Aguardando a TV. Escolha este celular na TV e atualize aqui.',
   select: 'Escolha o arquivo no aparelho indicado. Até 20 MB.',
   reading: 'Conferindo o arquivo…',
+  scale: 'Escolha a escala das notas na TV.',
   map: 'Confira as colunas na TV.',
   preview: 'Confira a prévia na TV. Nada foi salvo.',
   applying: 'Salvando na Conta…',
@@ -82,7 +84,7 @@ export function FileTransfer({ person, television, picker }: Props) {
     stage &&
     (['listening', 'reading', 'applying', 'saving'].includes(stage) ||
       (!moving && ['select', 'save'].includes(stage)) ||
-      (!television && ['preview', 'map', 'confirm'].includes(stage)))
+      (!television && ['preview', 'scale', 'map', 'confirm'].includes(stage)))
   useEffect(() => {
     if (!view || !waiting || busy || error) return
     let active = true
@@ -255,6 +257,13 @@ export function FileTransfer({ person, television, picker }: Props) {
                 () =>
                   void run('Aguardando destino e salvando…', () => save(view)),
               )}
+            {stage === 'scale' && television && (
+              <ScoreScale
+                preview={(scale) =>
+                  void run('Conferindo…', () => send('scale', { scale }))
+                }
+              />
+            )}
             {stage === 'map' && view?.columns && (
               <Mapping
                 columns={view.columns}
@@ -281,7 +290,9 @@ export function FileTransfer({ person, television, picker }: Props) {
               )}
             {stage !== 'idle' && !terminal && retry}
             {stage &&
-              ['select', 'save', 'map', 'preview', 'confirm'].includes(stage) &&
+              ['select', 'save', 'scale', 'map', 'preview', 'confirm'].includes(
+                stage,
+              ) &&
               command('Cancelar transferência', 'cancel')}
             {(terminal || stage === 'listening') &&
               button(

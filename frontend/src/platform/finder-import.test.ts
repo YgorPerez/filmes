@@ -63,3 +63,29 @@ test('a paired profile previews only counts for a Kitsu list, then confirms', as
   expect(broken.status).toBe(400)
   expect(await broken.json()).toEqual({ error: 'anime_xml' })
 })
+
+test('the app gets a scale question for AniList and only counts after answering', async () => {
+  const { api, partial } = await protectedPair(useFixture())
+  const item = {
+    person: 'bruno',
+    original: 'private.json',
+    content: Buffer.from(
+      JSON.stringify({
+        lists: [{ series_type: 0, series_id: 912378, status: 2, score: 4 }],
+        activity: ['private'],
+      }),
+    ).toString('base64'),
+  }
+  const ask = await api('importar', partial, { ...item, action: 'preview' })
+  expect(await ask.json()).toEqual({ needsScale: true })
+  for (const action of ['preview', 'apply']) {
+    const response = await api('importar', partial, {
+      ...item,
+      action,
+      scale: '5',
+    })
+    const result = await response.json()
+    expect(result).toMatchObject({ source: 'anilist', outside: 1 })
+    expect(JSON.stringify(result)).not.toContain('private')
+  }
+})

@@ -1,6 +1,7 @@
 import { button as action } from './file-button'
 import { useEffect, useState } from 'react'
 import { Platform, Text, View } from 'react-native'
+import { scoreScales } from './transfer'
 import { FinderDevice } from './device'
 import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
@@ -10,6 +11,7 @@ import { SearchField } from './search-field'
 type FileInput = {
   original: string
   selection: string
+  scale?: string
   mapping?: Record<string, string>
 }
 type Item = { id: string; name: string; year: number | null }
@@ -38,6 +40,7 @@ export type Report = {
 }
 type Step =
   | { kind: 'start' }
+  | { kind: 'scale'; file: FileInput }
   | { kind: 'map'; file: FileInput; columns: string[] }
   | { kind: 'preview'; file: FileInput; report: Report }
   | { kind: 'done'; report: Report }
@@ -51,6 +54,7 @@ const sources: Record<string, string> = {
   simkl: 'Simkl',
   myanimelist: 'MyAnimeList',
   kitsu: 'Kitsu',
+  anilist: 'AniList',
   tvtime: 'TV Time',
   netflix: 'Netflix',
   csv: 'CSV',
@@ -120,6 +124,7 @@ export function Mapping({
 }
 
 const reasons: Readonly<Record<string, string>> = {
+  anime_json: 'O JSON não é uma lista válida do AniList.',
   anime_xml: 'O XML não é uma lista válida do MyAnimeList ou do Kitsu.',
   anime_gzip: 'O arquivo gzip está danificado.',
   anime_large:
@@ -132,6 +137,19 @@ export const animeRefusal = (code: unknown) =>
   typeof code === 'string' && Object.hasOwn(reasons, code)
     ? reasons[code]
     : undefined
+
+export function ScoreScale({ preview }: { preview: (scale: string) => void }) {
+  return (
+    <>
+      <Text className={label}>
+        Qual era a escala das suas notas no AniList?
+      </Text>
+      {scoreScales.map((scale) =>
+        action(scale + ' pontos', () => preview(scale)),
+      )}
+    </>
+  )
+}
 
 export function Summary({ report: r }: { report: Report }) {
   if (r.manga !== undefined)
@@ -149,8 +167,9 @@ export function Summary({ report: r }: { report: Report }) {
           Mangás ignorados: {r.manga} · Títulos adultos ignorados: {r.adult}
         </Text>
         <Text className={body}>
-          Suas Notas do Finder ficam como estão. O Kitsu só exporta títulos com
-          código do MyAnimeList.
+          Suas Notas do Finder ficam como estão.
+          {r.source === 'kitsu' &&
+            ' O Kitsu só exporta títulos com código do MyAnimeList.'}
         </Text>
       </>
     )
@@ -263,6 +282,11 @@ export function ImportScreen({
     const report = (await send({ ...file, action: 'preview' })) as
       | Report
       | { columns: string[] }
+      | { needsScale: true }
+    if ('needsScale' in report) {
+      set({ kind: 'scale', file })
+      return
+    }
     set(
       'columns' in report
         ? { kind: 'map', file, columns: report.columns }
@@ -326,9 +350,9 @@ export function ImportScreen({
       {step.kind === 'start' && (
         <>
           <Text className={body}>
-            Letterboxd, Trakt, IMDb, Simkl, TV Time, Netflix, MyAnimeList e
-            Kitsu (XML ou XML.gz) ou outro CSV. Até 20 MB. Você confere a prévia
-            antes de salvar.
+            Letterboxd, Trakt, IMDb, Simkl, TV Time, Netflix, AniList (JSON),
+            MyAnimeList e Kitsu (XML ou XML.gz) ou outro CSV. Até 20 MB. Você
+            confere a prévia antes de salvar.
           </Text>
           {/* A TV has no file picker (#2884): there the site takes the file. */}
           {television
@@ -337,6 +361,13 @@ export function ImportScreen({
           {action('Resolver títulos pendentes', queue)}
           {!television && action('Importar pelo site', web)}
         </>
+      )}
+      {step.kind === 'scale' && (
+        <ScoreScale
+          preview={(scale) =>
+            void run('Conferindo…', () => preview({ ...step.file, scale }))
+          }
+        />
       )}
       {step.kind === 'map' && (
         <Mapping

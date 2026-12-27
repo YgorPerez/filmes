@@ -13,6 +13,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executor
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Worker-confined. Preview and apply use the very same bytes, even across an OAuth retry. */
@@ -21,8 +22,38 @@ internal class ImportFile {
 
     fun select(name: String, bytes: ByteArray): String {
         val key = UUID.randomUUID().toString()
-        selected = key to bytes
-        return JSONObject().put("original", name).put("selection", key).toString()
+        val marks = aniListMarks(bytes)
+        selected = key to (marks ?: bytes)
+        return JSONObject().put("original", if (marks == null) name else "lista.json").put("selection", key).toString()
+    }
+
+    // The native picker owns the bytes. Strip the GDPR download here,
+    // before either preview or a transfer to the TV can send it.
+    private fun aniListMarks(bytes: ByteArray): ByteArray? {
+        if (bytes.firstOrNull()?.toInt() !in listOf(123, 239, 32, 9, 10, 13)) return null
+        val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
+        if (!text.startsWith("{")) return null
+        val data = JSONObject(text)
+        if (!data.has("lists")) return null
+        val rows = data.getJSONArray("lists")
+        require(rows.length() <= 20000)
+        val lists = JSONArray()
+        val fields = listOf("series_id", "series_type", "status", "progress", "repeat", "score", "started_on", "finished_on")
+        val numeric = Regex("""\d+(?:\.\d+)?""")
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val marks = JSONObject()
+            for (field in fields) {
+                if (row.isNull(field)) continue
+                val value = row.get(field)
+                require(value is Number || field == "score" && value is String && numeric.matches(value))
+                marks.put(field, value)
+            }
+            lists.put(marks)
+        }
+        val scale = data.optJSONObject("user")?.opt("score_type") as? Number
+        return JSONObject().put("user", JSONObject().put("score_type", scale))
+            .put("lists", lists).toString().toByteArray()
     }
 
     fun clear() { selected = null }

@@ -6,7 +6,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import type { Engine, Author } from '@filmes/engine'
 import { finderImport } from '#/platform/finder-import'
-import { MAX_UPLOAD_BYTES } from '#/content/import-form'
+import { animeNumbers, MAX_UPLOAD_BYTES } from '#/content/import-form'
 import { accountZip, personCsv } from './account-zip'
 
 type Grant = {
@@ -37,6 +37,7 @@ type Job = {
   stage: TransferStage
   original?: string
   refusal?: string
+  scale?: string
   mapping?: unknown
   report?: unknown
   token?: string
@@ -154,6 +155,7 @@ async function inspectFile(job: Job, grant: Grant, apply: boolean) {
         action: apply ? 'apply' : 'preview',
         content,
         original: job.original,
+        scale: job.scale,
         ...(job.mapping ? { mapping: job.mapping } : {}),
       })
 }
@@ -172,6 +174,10 @@ async function readFile(job: Job, grant: Grant, apply: boolean) {
     return finish(job, 'failed')
   }
   const result = (await response.json()) as Body
+  if (result.needsScale) {
+    job.stage = 'scale'
+    return
+  }
   if (result.columns) {
     job.columns = result.columns
     job.stage = 'map'
@@ -216,25 +222,29 @@ async function uploadFile(job: Job, grant: Grant, body: Body) {
     return false
   while (uploads.size >= 10) {
     const oldest = uploads.keys().next().value
-    if (!oldest || (oldest.stage !== 'map' && oldest.stage !== 'preview'))
+    if (!oldest || !['map', 'scale', 'preview'].includes(oldest.stage))
       return false
     finish(oldest, 'failed')
   }
-  uploads.set(job, body.content)
+  const clean =
+    job.kind === 'import' ? animeNumbers(body.content.toString('utf8')) : null
+  uploads.set(job, clean === null ? body.content : Buffer.from(clean))
   // An abandoned selection must not retain a private upload indefinitely.
   setTimeout(() => uploads.delete(job), 300_000).unref()
   // The XML export's filename includes a username or account number.
   job.original =
-    job.kind === 'import' &&
-    (/\.(xml|gz)$/i.test(body.original) ||
-      body.content
-        .subarray(0, 256)
-        .toString('utf8')
-        .trimStart()
-        .startsWith('<') ||
-      body.content[0] === 31)
-      ? 'lista.xml'
-      : body.original
+    clean !== null
+      ? 'lista.json'
+      : job.kind === 'import' &&
+          (/\.(xml|gz)$/i.test(body.original) ||
+            body.content
+              .subarray(0, 256)
+              .toString('utf8')
+              .trimStart()
+              .startsWith('<') ||
+            body.content[0] === 31)
+        ? 'lista.xml'
+        : body.original
   await readFile(job, grant, false)
 
   return {}
@@ -256,7 +266,15 @@ async function onPhone(job: Job, grant: Grant, body: Body) {
   }
 }
 async function onTv(job: Job, grant: Grant, body: Body) {
-  if (job.stage === 'map' && body.step === 'map') {
+  if (
+    job.stage === 'scale' &&
+    body.step === 'scale' &&
+    typeof body.scale === 'string' &&
+    ['3', '5', '10', '100'].includes(body.scale)
+  ) {
+    job.scale = body.scale
+    await readFile(job, grant, false)
+  } else if (job.stage === 'map' && body.step === 'map') {
     job.mapping = body.mapping
     await readFile(job, grant, false)
   } else if (body.step === 'confirm' && job.stage === 'preview') {
@@ -269,7 +287,7 @@ async function onTv(job: Job, grant: Grant, body: Body) {
 async function advance(job: Job, endpoint: Endpoint, grant: Grant, body: Body) {
   if (
     body.step === 'cancel' &&
-    ['select', 'map', 'preview', 'confirm', 'save'].includes(job.stage)
+    ['select', 'scale', 'map', 'preview', 'confirm', 'save'].includes(job.stage)
   ) {
     finish(job, 'cancelled')
     return {}

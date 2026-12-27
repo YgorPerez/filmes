@@ -176,6 +176,8 @@ async function handleFile(engine: Engine, owner: Owner, body: RequestBody) {
   if (!file) return invalid()
   const head = file.content.subarray(0, 256)
   if (
+    (head.toString('utf8').trimStart().startsWith('{') &&
+      !exportSource(file.content)) ||
     (head[0] === 31 && head[1] === 139) ||
     head.toString('utf8').trimStart().startsWith('<') ||
     /\.xml(?:\.gz)?$/i.test(file.original)
@@ -186,7 +188,14 @@ async function handleFile(engine: Engine, owner: Owner, body: RequestBody) {
       { name: owner.name, email: owner.email },
       file.content,
       body.action === 'preview',
+      'scale' in body ? body.scale : undefined,
     )
+    if (
+      'error' in result &&
+      result.error === 'anime_scale' &&
+      body.action === 'preview'
+    )
+      return reply({ needsScale: true })
     return 'error' in result
       ? reply({ error: result.error }, 400)
       : reply(result)

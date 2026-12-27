@@ -48,3 +48,69 @@ test.each([
     ).toBe(false)
   },
 )
+
+test.each(['private.json', 'private.xml'])(
+  'only list fields leave the browser and the chosen scale accompanies confirmation (%s)',
+  async (name) => {
+    const report = {
+      source: 'anilist',
+      matched: 1,
+      adult: 0,
+      manga: 0,
+      episodes: 1,
+      outside: 0,
+      rewatches: 0,
+      rewatching: 0,
+    } as const
+    const send = vi
+      .spyOn(imports, 'animeListMutation')
+      .mockResolvedValueOnce({
+        error: 'anime_scale',
+        message: 'Qual era a escala das suas notas no AniList?',
+      })
+      .mockResolvedValue(report)
+    await showScreen(
+      '/meu-gosto/importar',
+      <PersonImportsScreen slug="bruno" page={IMPORTS} opened="imdb" />,
+    )
+    const data = {
+      user: { display_name: 'private' },
+      lists: [
+        {
+          series_type: 0,
+          series_id: 13,
+          status: 2,
+          score: 4,
+          notes: 'private',
+        },
+      ],
+      messages: ['private'],
+      activity: ['private'],
+      favourites: ['private'],
+    }
+    await userEvent.upload(
+      await screen.findByLabelText('Lista de anime'),
+      new File([JSON.stringify(data)], name, { type: 'application/json' }),
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Ver prévia da lista' }),
+    )
+    await userEvent.click(
+      await screen.findByRole('button', { name: '5 pontos' }),
+    )
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Confirmar importação' }),
+    )
+    await screen.findByText('Lista importada')
+    expect(send.mock.calls.map(([input]) => input.data.get('escala'))).toEqual([
+      null,
+      '5',
+      '5',
+    ])
+    for (const [input] of send.mock.calls) {
+      const uploaded = input.data.get('arquivo') as File
+      expect(uploaded.name).not.toContain('private')
+      expect(await uploaded.text()).not.toContain('private')
+    }
+  },
+)

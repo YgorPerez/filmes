@@ -30,6 +30,19 @@ const REPORT: Report = {
 }
 
 async function send(input: Record<string, unknown>) {
+  if (input.original === 'lista.json') {
+    if (!input.scale) return { needsScale: true }
+    return {
+      source: 'anilist',
+      matched: 3,
+      episodes: 8,
+      rewatches: 1,
+      rewatching: 0,
+      manga: 2,
+      adult: 0,
+      outside: 1,
+    }
+  }
   if (input.action === 'queue') return { queue: QUEUE }
   if (input.action === 'search')
     return {
@@ -83,6 +96,16 @@ export const Phone = {
 export const TV = { ...tv, render: () => <Importar television /> }
 
 export const PhonePrevia = { ...Phone, play: pickFile }
+
+export const PhoneAniList = {
+  ...Phone,
+  async play({ canvas, userEvent }: Play) {
+    FinderDevice.pickImport = async () =>
+      JSON.stringify({ original: 'lista.json', selection: 'arquivo-2' })
+    await userEvent.click(canvas.getByText('Escolher arquivo'))
+    await canvas.findByText('5 pontos')
+  },
+}
 
 export const PhoneTitulo = { ...Phone, play: resolveTitle }
 

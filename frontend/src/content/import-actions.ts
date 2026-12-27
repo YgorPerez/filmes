@@ -1,3 +1,4 @@
+import { animeNumbers, MAX_UPLOAD_BYTES } from './import-form'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { input, type Command, submit, segment, upload } from './form-fields'
@@ -112,10 +113,35 @@ const importActionMutation = createServerFn({ method: 'POST' })
       parameter(data.fields.get('_person')),
     )
   })
-export const importActionSubmit = submit(importActionMutation, (form, url) => {
-  form.set('_person', segment(url, 2))
-  return upload(form, url)
-})
+// A GDPR download picked under another service must not upload the account.
+function protectLists<R>(
+  post: (
+    address: string,
+    form: FormData,
+    options?: { signal?: AbortSignal; fetch?: typeof fetch },
+  ) => Promise<R>,
+) {
+  return async (
+    address: string,
+    form: FormData,
+    options?: { signal?: AbortSignal; fetch?: typeof fetch },
+  ) => {
+    const file = form.get('arquivo')
+    if (
+      file &&
+      typeof file !== 'string' &&
+      (file.size > MAX_UPLOAD_BYTES || animeNumbers(await file.text()) !== null)
+    )
+      form.delete('arquivo')
+    return post(address, form, options)
+  }
+}
+export const importActionSubmit = protectLists(
+  submit(importActionMutation, (form, url) => {
+    form.set('_person', segment(url, 2))
+    return upload(form, url)
+  }),
+)
 
 const restoreMutation = createServerFn({ method: 'POST' })
   .validator(multipart)
@@ -131,4 +157,6 @@ const guestImportMutation = createServerFn({ method: 'POST' })
     const { serveGuestImport } = await import('#/platform/imports')
     return serveGuestImport(context(data.fields, data.search))
   })
-export const guestImportSubmit = submit(guestImportMutation, upload)
+export const guestImportSubmit = protectLists(
+  submit(guestImportMutation, upload),
+)

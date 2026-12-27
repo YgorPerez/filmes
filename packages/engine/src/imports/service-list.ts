@@ -400,7 +400,7 @@ const insertFact = (
 
 /** These services have no separate backup rows. A change from planned to
  * completed, or taking back a rating, can leave no replacement Fato. */
-export const ANIME_LISTS = ['myanimelist', 'kitsu'] as const
+export const ANIME_LISTS = ['myanimelist', 'kitsu', 'anilist'] as const
 export const reloadListFacts = Effect.fnUntraced(function* (
   db: Connection,
   person: Person,

@@ -27,6 +27,8 @@ const large =
 const broken = 'O XML não é uma lista válida do MyAnimeList ou do Kitsu.'
 class Refused extends Error {
   readonly reason:
+    | 'anime_scale'
+    | 'anime_json'
     | 'anime_xml'
     | 'anime_gzip'
     | 'anime_large'
@@ -116,10 +118,36 @@ function entry(
   const rating = count(fields.get('my_score'), 10)
   const rewatches = count(fields.get('my_times_watched'))
   const rewatching = count(fields.get('my_rewatching'), 1) === 1
+  return fileEntry(
+    'mal',
+    id,
+    since,
+    state,
+    progress,
+    started,
+    finished,
+    rating,
+    rewatches,
+    rewatching,
+  )
+}
+
+function fileEntry(
+  site: 'mal' | 'anilist',
+  id: number,
+  since: string,
+  state: NonNullable<ServiceEntry['state']>,
+  progress: number,
+  started: string | undefined,
+  finished: string | undefined,
+  rating: number,
+  rewatches: number,
+  rewatching: boolean,
+): ServiceEntry {
   const stateAt = finished ?? started
   return {
-    key: 'mal:' + id,
-    ids: { mal: String(id) },
+    key: site + ':' + id,
+    ids: { [site]: String(id) },
     via: 'file',
     anime: true,
     kind: 'show',
@@ -144,8 +172,135 @@ function entry(
   }
 }
 
-function parse(content: Uint8Array, today: string) {
+// AniList's GDPR download, not a GraphQL response. Field names and status
+// codes follow whoswhip/anilyzer src/lib/types/gdpr/{list,enums}.ts.
+const invalidJson = 'O JSON não é uma lista válida do AniList.'
+const aniStates = [
+  'watching',
+  'planned',
+  'completed',
+  'left',
+  'paused',
+  'watching',
+] as const
+function aniDate(value: unknown) {
+  if (value == null || value === 0) return undefined
+  if (typeof value !== 'number' || !Number.isInteger(value)) return refuse()
+  const digits = String(value).padStart(8, '0')
+  return date(
+    digits.slice(0, 4) + '-' + digits.slice(4, 6) + '-' + digits.slice(6),
+  )
+}
+
+function scoreOf(value: unknown) {
+  if (value == null) return 0
+  const score =
+    typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value)
+      ? Number(value)
+      : value
+  if (
+    typeof score !== 'number' ||
+    !Number.isFinite(score) ||
+    score < 0 ||
+    score > 100
+  )
+    return refuse()
+  return score
+}
+
+function aniScale(
+  rows: Record<string, unknown>[],
+  type: number | undefined,
+  choice: unknown,
+) {
+  // Older downloads omit the setting. Only a score above ten
+  // disambiguates the scale without asking.
+  const declared =
+    type !== undefined && Number.isInteger(type)
+      ? [100, 10, 10, 5, 3][type]
+      : undefined
+  let highest = 0
+  for (const row of rows) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return refuse()
+    if (row.series_type === 0) highest = Math.max(highest, scoreOf(row.score))
+  }
+  const selected =
+    typeof choice === 'string' && ['3', '5', '10', '100'].includes(choice)
+      ? Number(choice)
+      : undefined
+  const scale = declared ?? (highest > 10 ? 100 : selected)
+  if (highest && !scale)
+    refuse('Qual era a escala das suas notas no AniList?', 'anime_scale')
+  return scale
+}
+
+function aniCount(value: unknown) {
+  if (value == null) return 0
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+    ? value
+    : refuse()
+}
+
+function parseAniList(text: string, today: string, choice: unknown) {
+  const data = JSON.parse(text) as {
+    user?: { score_type?: number }
+    lists?: Record<string, unknown>[]
+  }
+  const rows = data?.lists
+  if (!Array.isArray(rows)) return refuse()
+  if (rows.length > 20000) refuse(large)
+  if (!rows.length) refuse('A lista está vazia.', 'anime_empty')
+  const scale = aniScale(rows, data.user?.score_type, choice)
+  let manga = 0,
+    room = 100000
+  const entries = new Map<string, ServiceEntry>()
+  for (const row of rows) {
+    if (row.series_type === 1) {
+      manga++
+      continue
+    }
+    const id = aniCount(row.series_id)
+    if (row.series_type !== 0 || !id || id > 2147483647) return refuse()
+    const state =
+      typeof row.status === 'number' ? aniStates[row.status] : undefined
+    if (!state) return refuse()
+    const progress = aniCount(row.progress)
+    const repeats = aniCount(row.repeat)
+    if (progress > room || repeats > 100000) refuse(large)
+    room -= progress
+    const score = scoreOf(row.score)
+    if (score > (scale ?? 100)) return refuse()
+    const rating =
+      score && scale ? Math.max(1, Math.round((score * 10) / scale)) : 0
+    const item = fileEntry(
+      'anilist',
+      id,
+      today,
+      state,
+      progress,
+      aniDate(row.started_on),
+      aniDate(row.finished_on),
+      rating,
+      repeats,
+      row.status === 5,
+    )
+    if (entries.has(item.key)) refuse()
+    entries.set(item.key, item)
+  }
+  return { service: 'anilist' as const, entries: [...entries.values()], manga }
+}
+
+function parse(content: Uint8Array, today: string, choice: unknown) {
   const xml = new TextDecoder('utf-8', { fatal: true }).decode(unpack(content))
+  if (xml.trimStart().startsWith('{')) {
+    if (content[0] === 31) refuse(invalidJson, 'anime_json')
+    try {
+      return parseAniList(xml, today, choice)
+    } catch (error) {
+      if (error instanceof Refused && error.reason !== 'anime_xml') throw error
+      return refuse(invalidJson, 'anime_json')
+    }
+  }
   if (/<!DOCTYPE|<!ENTITY/i.test(xml))
     refuse(
       'O XML contém declarações de entidades ou de tipo de documento, que não são permitidas.',
@@ -273,11 +428,12 @@ const historyOf = Effect.fnUntraced(function* (slug: string, service: string) {
 export const importAnimeFile = Effect.fnUntraced(function* (input: {
   person: string
   content: Uint8Array
+  scale?: unknown
   author?: Author
 }) {
   const { today } = yield* Run
   const parsed = yield* Effect.try({
-    try: () => parse(input.content, today),
+    try: () => parse(input.content, today, input.scale),
     catch: (error) =>
       engineError(
         'invalid_file',

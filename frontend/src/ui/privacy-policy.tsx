@@ -58,12 +58,13 @@ function DataWeKeep() {
         declara gostar ou não, as Listas e as Sessões de que você participa.
         Quando você importa de outro serviço (Letterboxd, Trakt, IMDb, Netflix,
         TV Time, Simkl ou uma planilha), guardamos o arquivo enviado como ele
-        chegou, para refazer a importação, e o que ele trouxe. Do MyAnimeList e
-        do Kitsu, guardamos só os códigos dos animes e o que você marcou
-        (episódios, notas, datas, estado e reprises). O arquivo, os comentários,
-        os mangás e os títulos identificados como adultos são descartados. Se
-        você conectar a sua conta do Simkl, guardamos a lista que ele nos dá: o
-        que você viu e quando, as notas, os estados e a lista para ver, com o
+        chegou, para refazer a importação, e o que ele trouxe. Do AniList, do
+        MyAnimeList e do Kitsu, guardamos só os códigos dos animes e o que você
+        marcou (episódios, notas, datas, estado e reprises). O arquivo, os
+        comentários, os mangás e os títulos identificados como adultos são
+        descartados. Favoritos, atividades e mensagens do AniList ficam de fora.
+        Se você conectar a sua conta do Simkl, guardamos a lista que ele nos dá:
+        o que você viu e quando, as notas, os estados e a lista para ver, com o
         nome e os números de cada título. Título adulto não entra, nem o nome.
       </p>
       <p>
@@ -668,8 +669,9 @@ function Changes() {
         <strong>Versão 12:</strong> você pode conectar a sua conta do Simkl. O
         Finder lê a lista de lá e a guarda enquanto a conexão durar. A
         autorização inclui o envio futuro do histórico e das mudanças. Ao
-        importar uma lista do MyAnimeList ou do Kitsu, o Finder guarda os
-        códigos e as marcações dos animes e descarta o arquivo original.
+        importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder
+        guarda os códigos e as marcações dos animes e descarta o arquivo
+        original.
       </p>
     </>
   )

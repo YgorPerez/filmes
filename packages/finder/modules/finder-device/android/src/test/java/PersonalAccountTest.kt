@@ -56,6 +56,16 @@ class PersonalAccountTest {
         "/oauth/token" to mutableListOf(400 to """{"error":"authorization_pending"}""", 200 to tokens(1)),
     ))
 
+    @Test fun onlyAniListMarksLeaveThePhone() {
+        val file = ImportFile()
+        val data = """{"user":{"score_type":3,"name":"private"},"lists":[{"series_type":0,"series_id":123,"notes":"private","score":4}],"messages":["private"]}"""
+        val metadata = JSONObject(file.select("private.json", data.toByteArray()))
+        val body = Buffer().also(requireNotNull(file.upload(metadata))::writeTo).readUtf8()
+        assertFalse(body.contains("private"))
+        assertTrue(body.contains("score_type"))
+        assertTrue(body.contains("series_id"))
+    }
+
     @Test fun fullSizeExportStaysBelowGatewayLimitAndUsesPersonalBearer() {
         val site = site()
         val file = ImportFile()

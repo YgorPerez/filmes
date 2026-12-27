@@ -178,3 +178,29 @@ test('anime lists from a phone show only counts or a safe refusal on the TV', as
   expect(status).toMatchObject({ stage: 'preview', report: { manga: 1 } })
   expect(JSON.stringify(status)).not.toContain('private')
 })
+
+test('a TV asks for the missing AniList scale before previewing and applying the same file', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const { operation } = await begin('import')
+  await mobile.act(
+    'upload',
+    { operation, original: 'private.json' },
+    new Blob([
+      JSON.stringify({
+        lists: [{ series_type: 0, series_id: 912378, status: 2, score: 4 }],
+        messages: ['private'],
+      }),
+    ]),
+  )
+  const status = await tv.act('status')
+  expect(status).toMatchObject({ stage: 'scale' })
+  expect(JSON.stringify(status)).not.toContain('private')
+  expect(await tv.act('scale', { operation, scale: '5' })).toMatchObject({
+    stage: 'preview',
+    report: { source: 'anilist', outside: 1 },
+  })
+  expect(await tv.act('confirm', { operation })).toMatchObject({
+    stage: 'done',
+    report: { source: 'anilist' },
+  })
+})

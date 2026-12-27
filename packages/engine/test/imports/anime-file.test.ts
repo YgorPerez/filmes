@@ -270,3 +270,113 @@ test('an incomplete date never invents a day but the known components must be va
     ])
   }
 })
+test('AniList uses the series id, file scale and dates, with no duplicate episodes on reimport', async () => {
+  const { add, update, fixture, vars } = useAnime()
+  add(TITAN, TITAN_SEASONS)
+  await update()
+  const content = Buffer.from(
+    JSON.stringify({
+      user: { score_type: 3 },
+      lists: [
+        {
+          series_type: 0,
+          series_id: 104578,
+          id: 789,
+          status: 2,
+          score: 4,
+          progress: 2,
+          repeat: 2,
+          started_on: 20250101,
+          finished_on: 20250203,
+          notes: 'sensitive-anilist-marker',
+        },
+        { series_type: 1, series_id: 104578 },
+      ],
+      favourites: ['sensitive-anilist-marker'],
+      activity: ['sensitive-anilist-marker'],
+      messages: ['sensitive-anilist-marker'],
+    }),
+  )
+  const load = importAnimeFile({ person, content })
+  const report = {
+    service: 'anilist',
+    matched: 1,
+    episodes: 2,
+    rewatches: 2,
+    manga: 1,
+  }
+  expect(await fixture.ok(previewImport(load), vars)).toMatchObject(report)
+  expect(await fixture.ok(load, vars)).toMatchObject(report)
+  expect(await fixture.ok(load, vars)).toMatchObject({ episodes: 0 })
+  for (const path of fixture.docs.list(''))
+    expect(fixture.docs.read(path)).not.toContain('sensitive-anilist-marker')
+  await fixture.ok(reloadData, vars)
+  expect(
+    await fixture.ok(personRatingOf({ person, film: TITAN }), vars),
+  ).toMatchObject({ rating: 8, date: '2025-02-03' })
+  const { imports } = await fixture.ok(personImports(person), vars)
+  expect(imports).toMatchObject([{ kind: 'anilist' }])
+  await fixture.ok(
+    removeImport({
+      person,
+      file: imports[0]!.file,
+      author: { name: 'Teo', email: '' },
+    }),
+    vars,
+  )
+  expect((await fixture.ok(personImports(person), vars)).imports).toEqual([])
+  expect(await fixture.ok(episodeHistory(person), vars)).toEqual([])
+})
+
+test('ambiguous AniList scores require a scale before preview or import', async () => {
+  const { fixture, vars } = useAnime()
+  const row = {
+    series_type: 0,
+    series_id: 104578,
+    status: 5,
+    progress: 1,
+    score: '4.0',
+  }
+  const load = (rows: unknown[], scale?: string) =>
+    importAnimeFile({
+      person,
+      content: Buffer.from(JSON.stringify({ lists: rows })),
+      scale,
+    })
+  for (const action of [load([row]), previewImport(load([row]))]) {
+    expect(await fixture.run(action, vars)).toMatchObject({
+      output: { error: { reason: 'anime_scale' } },
+    })
+  }
+  for (const rows of [
+    [null],
+    [[]],
+    [row, row],
+    [{ ...row, score: 6 }],
+    [{ ...row, progress: -1 }],
+    [{ ...row, finished_on: 20250230 }],
+    [{ ...row, status: 6 }],
+  ]) {
+    expect(await fixture.run(load(rows, '5'), vars)).toMatchObject({
+      output: { error: { reason: 'anime_json' } },
+    })
+  }
+  for (const rows of [
+    Array(20001).fill(null),
+    [{ ...row, progress: 100001 }],
+  ]) {
+    expect(await fixture.run(load(rows, '5'), vars)).toMatchObject({
+      output: { error: { reason: 'anime_large' } },
+    })
+  }
+  const zipped = gzipSync(JSON.stringify({ lists: [row] }))
+  expect(
+    await fixture.run(importAnimeFile({ person, content: zipped }), vars),
+  ).toMatchObject({ output: { error: { reason: 'anime_json' } } })
+  expect(await fixture.ok(load([row], '5'), vars)).toMatchObject({
+    service: 'anilist',
+  })
+  expect(await fixture.ok(load([{ ...row, score: 82 }]), vars)).toMatchObject({
+    service: 'anilist',
+  })
+})
