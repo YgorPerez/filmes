@@ -669,11 +669,9 @@ export const updateAnimeMap: Effect.Effect<
   const map = joinMap(mappings, rows)
   yield* Effect.yieldNow
   if (!map.entries.some(({ titles }) => titles.length > 0))
-    return yield* Effect.fail(
-      engineError(
-        'source_unavailable',
-        'mapa de anime: mappings e anime-lists sem vínculo com o IMDb',
-      ),
+    return yield* engineError(
+      'source_unavailable',
+      'mapa de anime: mappings e anime-lists sem vínculo com o IMDb',
     )
   yield* store.write(map, today)
   return { fetchedOn: today, entries: map.entries.length, updated: true }
