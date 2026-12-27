@@ -119,6 +119,7 @@
     "./full-crew": "./full-crew.ts",
     "./release-dates": "./release-dates.ts",
     "./release-list": "./release-list.ts",
+    "./episode-calendar": "./episode-calendar.ts",
     "./other-titles": "./other-titles.ts",
     "./other-videos": "./other-videos.ts",
     "./navigation": "./navigation.ts",

@@ -401,3 +401,64 @@ test('a visitor reads an added film without signing in', async ({ page }) => {
     page.getByRole('link', { name: 'Entrar', exact: true }).first(),
   ).toBeVisible()
 })
+
+test(
+  'the public week and anime season keep their dates and kinds',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await page.goto('/lancamentos')
+    await snap(page, info, 'lista')
+    const week = page.getByRole('link', { name: 'Semana', exact: true })
+    await reactHydrated(week)
+    await week.press('Enter')
+    const show = page.getByRole('link', {
+      name: /Luzes do Porto.*Episódio 2.*Horário a confirmar/,
+    })
+    await expect(show).toHaveAttribute('href', '/serie/tt9408201?temporada=1')
+    await expect(page.getByText('Acompanho')).toHaveCount(0)
+    await snap(page, info, 'semana')
+    const calendar = page.getByRole('region', {
+      name: 'Calendário de episódios',
+    })
+    await calendar.getByRole('link', { name: 'Anime', exact: true }).click()
+    await expect(page.getByText('Nenhum episódio nesta semana.')).toBeVisible()
+    await page.getByRole('link', { name: 'Próxima semana' }).click()
+    await expect(page).toHaveURL(/vista=semana&data=2026-11-23&tipo=anime/)
+    await page.reload()
+    await expect(
+      calendar.getByRole('link', { name: 'Anime', exact: true }),
+    ).toHaveAttribute('aria-current', 'page')
+    await page.getByRole('link', { name: 'Temporada', exact: true }).click()
+    await expect(page.getByText('Nenhum anime nesta temporada.')).toBeVisible()
+    await page.getByRole('link', { name: 'Próxima temporada' }).click()
+    await expect(page).toHaveURL(/vista=temporada&data=2027-01-01&tipo=anime/)
+    await expect(
+      page.getByRole('heading', { name: 'Inverno de 2027' }),
+    ).toBeVisible()
+    await expect(
+      page
+        .locator('body')
+        .evaluate((el) => el.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+    await snap(page, info, 'temporada')
+  },
+)
+
+test('the personal week lets the viewer opt into all shows', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/lancamentos?vista=semana&data=2026-11-16')
+  const scope = page.getByRole('navigation', { name: 'Acompanhamento' })
+  await expect(scope.getByRole('link', { name: 'Acompanho' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await snap(page, info, 'acompanhando')
+  await scope.getByRole('link', { name: 'Todas' }).press('Enter')
+  await expect(page).toHaveURL(/todas=sim/)
+  await expect(scope.getByRole('link', { name: 'Todas' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+})
