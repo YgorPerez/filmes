@@ -262,7 +262,7 @@ test('what came after a browser is found by its data, whoever has it', () => {
   ).toEqual([])
 })
 
-test('the build is one script Chromium 68 reads, the parts of a converted film and of a Chromecast, and one plain CSS file', async () => {
+test('Chromium 68 can load the Cast receiver in the entry script and fetch conversion only on demand', async () => {
   vi.useRealTimers()
   const folder = tempFolder('tv-page-')
   await build({
@@ -275,16 +275,19 @@ test('the build is one script Chromium 68 reads, the parts of a converted film a
   const { script, style, parts } = JSON.parse(
     readFileSync(join(folder, 'server/tv-page.json'), 'utf8'),
   ) as { script: string; style: string; parts: string[] }
-  expect(parts).toHaveLength(2)
+  expect(parts).toHaveLength(1)
   expect(readdirSync(assets).map((file) => '/assets/' + file)).toEqual(
     expect.arrayContaining([script, style, ...parts]),
   )
-  expect(readdirSync(assets)).toHaveLength(4)
+  expect(readdirSync(assets)).toHaveLength(3)
   const code = (file: string) =>
     readFileSync(join(folder, 'public', file), 'utf8')
   expect(code(script)).not.toContain('MediaSource')
-  // The Cast receiver's (#4029), which a TV's browser never loads.
-  expect(code(script)).not.toContain('urn:x-cast')
+  // No extra request before the receiver starts. Only the receiver HTML
+  // loads Google's framework (web-tv.test.ts).
+  expect(code(script)).toContain('urn:x-cast')
+  expect(code(script)).not.toContain('www.gstatic.com')
+  expect(code(parts[0]!)).toContain('MediaSource')
   for (const file of [script, ...parts]) {
     // ES2019 is all of Chromium 68's syntax: `?.` and `??` came with 80. It
     // has `import()` too, which ES2020 brought.
