@@ -591,7 +591,6 @@ export const TITLE_PAGE = {
   showSpoiler: 'Mostrar spoiler',
   cast: 'Elenco',
   ficha: 'Ficha técnica',
-  trailer: 'Ver o trailer',
   imdb: 'Abrir no IMDb',
   /** From the entry shown to the other release, or back to the original (#3377). */
   otherRelease: (other: {

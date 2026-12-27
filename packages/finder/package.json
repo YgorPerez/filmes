@@ -125,6 +125,7 @@
     "./release-list": "./release-list.ts",
     "./other-titles": "./other-titles.ts",
     "./other-videos": "./other-videos.ts",
+    "./video-stills": "./video-stills.ts",
     "./navigation": "./navigation.ts",
     "./home-link": "./home-link.ts",
     "./title-facts": "./title-facts.ts",
