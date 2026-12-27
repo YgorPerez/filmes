@@ -1,5 +1,7 @@
 import { Effect, Schema } from 'effect'
 import {
+  LAB,
+  ratingPercentile,
   makeEvidence,
   watchlistStrength,
   householdListStrength,
@@ -469,6 +471,7 @@ const neighborEvidence = (
   seed: Strength,
   line: (base: number, both: number) => string,
   decay = 1,
+  p = 0.5,
 ) => {
   const base = num(row, 'base')
   const both = num(row, 'ambos')
@@ -482,6 +485,15 @@ const neighborEvidence = (
     seed,
   )
   if (strength === null) return []
+  LAB.sink?.({
+    kind: 'neighbor',
+    film: text(row, 'candidato'),
+    strength,
+    p,
+    decay,
+    lift: both / base / (num(row, 'altas') / rated!),
+    base,
+  })
   return [
     makeEvidence({
       person,
@@ -536,6 +548,7 @@ const neighborSeed = (round: Round, person: string, row: Row) => {
   const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
   return {
     strength,
+    p: ratingPercentile(scaleOf(round, person), rating),
     film,
     opening: `${seedText(kind, rating, film)}${ownScaleText(kind, rating, [strength, direction])}`,
     belowCut: belowNeighborhoodCut(kind, rating),
@@ -564,6 +577,7 @@ const neighbors: Signal = {
           (base, both) =>
             `${seed.opening}; ${neighborhoodText(base, both, seed.belowCut)}`,
           seed.decay,
+          seed.p,
         )
       })
     }),
@@ -597,6 +611,7 @@ const tasteNeighbors: Signal = {
         if (Math.abs(tilt) < neutral_band) continue
         const strength = tasteNeighborsStrength(p.raters, p.spread, p.overlap)
         if (strength === null) continue
+        LAB.sink?.({ kind: 'taste', film: filmId, strength, tilt, ...p })
         out.push(
           makeEvidence({
             person,
@@ -636,6 +651,12 @@ SELECT r.fato_id, r.recomendado_id AS candidato, r.fonte, r.data,
 const evidence = (round: Round, person: string, row: Row) => {
   const seed = neighborSeed(round, person, row)
   if (seed === null) return []
+  LAB.sink?.({
+    kind: 'tmdb',
+    film: text(row, 'candidato'),
+    strength: tmdbRecommendationStrength(),
+    decay: seed.decay,
+  })
   return [
     makeEvidence({
       person,
@@ -1172,6 +1193,7 @@ interface SeedFacts {
   /** The line up to the link: "deu 9 de 10 a X". */
   readonly start: string
   readonly high: boolean
+  readonly p: number
 }
 
 /** A seed linked to an entity or a collection. */
@@ -1215,6 +1237,7 @@ const seedReader = (round: Round, scale: RatingScale): ReadSeed => {
         seedText(kind, rating, film) +
         ownScaleText(kind, rating, [strength, direction]),
       high: isHigh(scale, s),
+      p: ratingPercentile(scale, rating),
     }
   }
   const read = new Map<string, SeedFacts>()
@@ -1263,6 +1286,7 @@ interface Edge {
   readonly linked: ReadonlyArray<LinkedSeed>
   readonly genres: ReadonlyArray<string>
   readonly adjust: (strength: Strength) => Strength
+  readonly supporting: boolean
   /** The elo, the link and the entity id (#1535). */
   readonly link: string
 }
@@ -1292,6 +1316,20 @@ const seedEvidence = (
         sharesGenre(genres, edge.genres),
       ),
     )
+    LAB.sink?.({
+      kind: 'seed',
+      link: edge.link,
+      film: candidate,
+      tmdb: edge.link.includes(':tmdb:'),
+      supporting: edge.supporting,
+      shares: sharesGenre(genres, edge.genres),
+      strength,
+      fact: facts.factId,
+      p: facts.p,
+      decay,
+      direction,
+      high: 0,
+    })
     // The same Nota can reach the Candidate through more than one
     // node: the strongest link counts.
     const key = `${candidate}\0${facts.factId}`
@@ -1331,6 +1369,20 @@ const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
   const nodeStrength = pathStrength(high.length, link)
   if (!nodeStrength) return
   const shares = high.some((s) => sharesGenre(s.genres, edge.genres))
+  LAB.sink?.({
+    kind: 'node',
+    link: edge.link,
+    film: candidate,
+    tmdb: edge.link.includes(':tmdb:'),
+    supporting: edge.supporting,
+    shares,
+    strength: edge.adjust(genreStrength(nodeStrength, link, shares)),
+    fact: '',
+    p: 0,
+    decay: 1,
+    direction: 1,
+    high: high.length,
+  })
   into.out.push(
     makeEvidence({
       person,
@@ -1416,6 +1468,7 @@ const addEdge = (
       linked,
       genres: genresOf(row),
       adjust: (strength) => castStrength(strength, principal),
+      supporting: principal === false,
       link: `${path.link}:${entityId}`,
     },
     into,
@@ -1447,6 +1500,7 @@ const collectionEvidence = Effect.fnUntraced(function* (
         linked,
         genres: [],
         adjust: (strength) => strength,
+        supporting: false,
         // One count per TMDB collection, apart from the Wikidata series
         // (#1535).
         link: `${path.link}:tmdb:${String(row['colecao_id'])}`,

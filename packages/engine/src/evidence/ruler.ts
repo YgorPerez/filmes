@@ -53,6 +53,51 @@ export const STATED_YEARS = 2
 export const SEEN_STRENGTH: Strength = 'strong'
 export const MIN_NEIGHBOR_BASE = 30
 
+/** What the lab of #3828 reads of each reason as the signals make it. */
+export type LabReason =
+  | {
+      readonly kind: 'seed' | 'node'
+      readonly link: string
+      readonly film: string
+      readonly tmdb: boolean
+      readonly supporting: boolean
+      readonly shares: boolean
+      readonly strength: Strength
+      readonly fact: string
+      readonly p: number
+      readonly decay: number
+      readonly direction: number
+      readonly high: number
+    }
+  | {
+      readonly kind: 'neighbor'
+      readonly film: string
+      readonly strength: Strength
+      readonly p: number
+      readonly decay: number
+      readonly lift: number
+      readonly base: number
+    }
+  | {
+      readonly kind: 'taste'
+      readonly film: string
+      readonly strength: Strength
+      readonly tilt: number
+      readonly freshness: number
+      readonly raters: number
+      readonly spread: number
+      readonly overlap: number
+    }
+  | {
+      readonly kind: 'tmdb'
+      readonly film: string
+      readonly strength: Strength
+      readonly decay: number
+    }
+export const LAB: { sink: ((reason: LabReason) => void) | null } = {
+  sink: null,
+}
+
 /** One level down; weak stays weak. */
 export const weaken = (strength: Strength): Strength =>
   STRENGTHS[Math.max(0, STRENGTHS.indexOf(strength) - 1)] ?? strength

@@ -1364,6 +1364,7 @@ export {
   type AdminJob,
   type AdminJobs,
 } from './evaluation/admin-jobs.ts'
+export { dumpReasons } from './evaluation/measured-weights.ts'
 export * from './evaluation/new-signals.ts'
 export * from './evaluation/replay-sessions.ts'
 export {
