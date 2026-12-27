@@ -390,3 +390,17 @@ void test('a device the Casa took out leaves its pages, but not the way in nor i
   for (const kind of ['login', 'pair', 'downloads'])
     assert.equal(leavesWithCasa(kind), false)
 })
+
+void test('Back from a show keeps the exact broadcast and selected calendar period', () => {
+  const search = {
+    query: '',
+    filters: { destaque: 'lancamentos' },
+    calendar: { vista: 'semana', data: '2026-11-16', todas: 'sim' },
+    broadcast: 'simkl:931899:2',
+  }
+  const film = { id: 'tt2560140', kind: 'show' }
+  assert.deepEqual(backStep({ ...home, search, film }, true), {
+    step: 'show',
+    to: { ...home, search, film: undefined },
+  })
+})

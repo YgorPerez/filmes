@@ -886,3 +886,26 @@ test('Finder: every card says the list of hers it is on, in one read a page (#28
   }
   expect(mine(iara.films)).toEqual([undefined])
 })
+
+test('Finder opens the paired profile’s week and anime quarter in its time zone', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const read = (vista: string, person = 'bruno') =>
+    api('explorar', deviceToken, {
+      person,
+      calendar: { vista, data: '2026-11-20' },
+      timeZone: 'Europe/Lisbon',
+    })
+  expect((await read('semana', 'vera')).status).toBe(400)
+  expect((await read('invalid')).status).toBe(400)
+  expect(await (await read('semana')).json()).toMatchObject({
+    view: 'week',
+    from: '2026-11-16',
+    to: '2026-11-22',
+    timeZone: 'Europe/Lisbon',
+  })
+  expect(await (await read('temporada')).json()).toMatchObject({
+    view: 'season',
+    from: '2026-10-01',
+    to: '2026-12-31',
+  })
+})

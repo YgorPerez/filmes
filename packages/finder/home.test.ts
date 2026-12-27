@@ -1111,3 +1111,37 @@ void test('a listed show needs no progress to leave Upcoming and return on undo 
     assert.deepEqual(ids(shelf), ['a', 'b'])
   }
 })
+
+void test('a late Lista settles behind Semana or Temporada without moving the selected broadcast', () => {
+  const input = { query: '', filters: { destaque: 'lancamentos' } }
+  const list = { ...input, films: [{ id: 'tt1', title: 'Mar' }] }
+  for (const vista of ['semana', 'temporada'] as const) {
+    const read = searchRequest({ person: 'bruno' }, input)
+    const calendar = { vista, data: '2026-11-16' }
+    const broadcast = 'simkl:931899:2'
+    const opened = {
+      ...read.pending,
+      search: { ...read.pending.search, calendar, broadcast },
+    }
+    assert.deepEqual(read.finish(opened, list).search, {
+      ...list,
+      calendar,
+      broadcast,
+    })
+    const failed = { ...input, status: 'failed' as const }
+    assert.deepEqual(read.finish(opened, failed).search, {
+      ...failed,
+      calendar,
+      broadcast,
+    })
+    // Returning to Lista before the answer must not reopen the calendar.
+    const returned = {
+      ...opened,
+      search: { ...opened.search, calendar: undefined, broadcast: undefined },
+    }
+    assert.deepEqual(read.finish(returned, list).search, list)
+    const child = searchRequest({ person: 'teo' }, input).pending
+    const switched = { ...child, search: { ...child.search, calendar } }
+    assert.equal(read.finish(switched, list), switched)
+  }
+})

@@ -1,3 +1,4 @@
+import type { CalendarSearch } from './episode-calendar'
 import type { ReactNode } from 'react'
 
 import type { tvTitleSearch } from './tv-title-search'
@@ -14,6 +15,8 @@ import {
 import type { Film } from './screens'
 
 export type Search = {
+  calendar?: CalendarSearch
+  broadcast?: string
   /** The name on the voice actor’s page while it lists that person’s titles. */
   actor?: string
   rating?: { person: string; film?: Film }

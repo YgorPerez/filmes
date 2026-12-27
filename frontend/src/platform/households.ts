@@ -148,7 +148,8 @@ import {
 import { shortDate } from '@filmes/finder/dates'
 import { placeOf, releaseSections } from '@filmes/finder/release-list'
 import { releaseTitleKind } from '@filmes/engine/title-word'
-import { tmdbTitleUrl } from '#/content/paths'
+import { calendarRequest } from '@filmes/finder/episode-calendar'
+import { releasesSearch, tmdbTitleUrl } from '#/content/paths'
 import {
   type GallerySearch,
   badgeOf,
@@ -227,6 +228,7 @@ import {
   type TestedTvKind,
   revokeTv,
   nameDevice,
+  episodeCalendar,
   tvProfiles,
   tvPosition,
   dismissPlayback,
@@ -4731,6 +4733,23 @@ const PLAY: Readonly<Record<string, Play>> = {
     const profile = access.output.profiles.find((p) => p.person === person)
     if (!profile) return invalid()
     if (profile.locked) return forbidden()
+    if (asked.calendar !== undefined) {
+      const { calendar, timeZone } = asked
+      if (
+        !object(calendar) ||
+        typeof timeZone !== 'string' ||
+        timeZone.length > 100
+      )
+        return invalid()
+      const search = releasesSearch(calendar)
+      if (!search.vista) return invalid()
+      const page = await engine.run(
+        episodeCalendar(calendarRequest(search, timeZone, person)),
+        { owner: person },
+      )
+      if (page.exitCode !== 0) logEngineError(page)
+      return result(page)
+    }
     return discover(engine, access.output, { ...asked, person })
   },
   // The title page (#2153): the view model the web's `/filme` reads.

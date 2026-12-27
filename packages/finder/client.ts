@@ -1,3 +1,4 @@
+import type { CalendarPage, CalendarSearch } from './episode-calendar'
 import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
 import { shelfRequest, shownSessions } from './home-sessions.ts'
@@ -1135,6 +1136,17 @@ export function finderClient(request: Request) {
       })) as ListView
       if (!Array.isArray(page?.list?.items))
         throw new Error('Invalid list response')
+      return page
+    },
+    async calendar(person: string, calendar: CalendarSearch) {
+      const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone
+      const page = (await request('explorar', {
+        person,
+        calendar,
+        timeZone,
+      })) as CalendarPage
+      if (!Array.isArray(page?.items))
+        throw new Error('Invalid calendar response')
       return page
     },
     async explore(person: string, filters: Filters) {
