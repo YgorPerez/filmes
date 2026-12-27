@@ -60,7 +60,7 @@ export function WholePlayer({
   useEffect(() => keepPagePlace(root.current!), [])
   useEffect(() => watchTurns(root.current!, () => now(), tell), [])
   return (
-    <div ref={root} data-whole>
+    <div ref={root} data-whole className="w-full">
       {children}
       {refused && <Pill hidden={covered} gone={() => tell(false)} />}
     </div>

@@ -146,6 +146,18 @@ test('on an upright phone the player takes the place of the picture and scrolls 
   await expect(back).toHaveCount(0)
   await snap(page, info, 'episode-in-place')
 
+  // The last picture of the page is clear of a panel too, and back after it.
+  await expectBackInPlace(page, video, async () => {
+    await openPlayerPanel(page, 'Voz')
+    const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
+    await expect(panel).toBeVisible()
+    const film = (await video.boundingBox())!
+    expect(film.y).toBeGreaterThanOrEqual(0)
+    expect((await panel.boundingBox())!.y).toBeCloseTo(film.y + film.height, -1)
+    await panel.getByRole('button', { name: 'Fechar' }).click()
+    await expect(panel).toHaveCount(0)
+  })
+
   // Whole and back, by the turn of the phone and by the button.
   await expectBackInPlace(page, video, () => turnAndBack(page, true))
   await expectBackInPlace(page, video, async () => {

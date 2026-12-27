@@ -110,16 +110,33 @@ function holdWindow(
   return () => resized.disconnect()
 }
 
+/** Brings the picture to the top of what scrolls around it, which gets the room
+ * for it at its foot: the last one of a page is clear of the sheet too (#3941).
+ * Gives what puts her back, unless she scrolled since. */
+function raise(frame: HTMLElement) {
+  const sheet = frame.closest<HTMLElement>('[data-sheet-body]')
+  const scroller = sheet ?? document.documentElement
+  const { style } = sheet ?? document.body
+  const before = scroller.scrollTop
+  style.paddingBottom = '100vh'
+  frame.scrollIntoView({ block: 'start', behavior: 'instant' })
+  const raised = scroller.scrollTop
+  return () => {
+    const stayed = scroller.scrollTop === raised
+    style.paddingBottom = ''
+    if (stayed) scroller.scrollTo({ top: before, behavior: 'instant' })
+  }
+}
+
 /** The sheet's top: the picture's foot, brought into the upper half of the
  * screen as the sheet opens, and followed as the page scrolls; never lower
- * than 60% of the screen, so a short page still leaves the sheet room. */
+ * than 60% of the screen, which leaves the sheet room. */
 function holdSheet(dialog: HTMLElement, frame: HTMLElement) {
   const { style } = dialog
   // A title's sheet holds it, not the screen.
   const around = dialog.parentElement?.closest('dialog')
   const { top, bottom } = frame.getBoundingClientRect()
-  if (top < 0 || bottom > innerHeight / 2)
-    frame.scrollIntoView({ block: 'start' })
+  const lower = top < 0 || bottom > innerHeight / 2 ? raise(frame) : undefined
   const place = () => {
     const foot = Math.max(frame.getBoundingClientRect().bottom, 0)
     const from = around?.getBoundingClientRect().top ?? 0
@@ -133,6 +150,7 @@ function holdSheet(dialog: HTMLElement, frame: HTMLElement) {
   return () => {
     removeEventListener('scroll', place, scrolls)
     removeEventListener('resize', place)
+    lower?.()
   }
 }
 
