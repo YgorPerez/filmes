@@ -1,3 +1,4 @@
+import type { DiscoveryIndex } from './anime-discovery.ts'
 import { num, text, numOrNull, LINK_PREDICATE } from '../sqlite/row.ts'
 import { originNames, readOrigins } from './origins.ts'
 import {
@@ -1051,6 +1052,9 @@ export type ReleaseYear = (typeof RELEASE_YEARS)[number]
 
 /** The values of each list filter. */
 export interface ListFilter {
+  readonly animeTags?: readonly string[]
+  readonly animeSources?: readonly string[]
+  readonly demographics?: readonly string[]
   readonly kinds?: ReadonlyArray<FilterKind>
   /** IMDb genres as `generos_imdb` names them ("Drama"). */
   readonly genres?: ReadonlyArray<string>
@@ -1379,6 +1383,7 @@ interface ClauseOptions {
   readonly kind?: TitleKind
   /** The titles TMDB lists now for each studio only it has (#3820). */
   readonly studioTitles?: ReadonlyMap<string, ReadonlyArray<string>>
+  readonly discovery?: DiscoveryIndex | null
   /** The titles on the page of each person (#4134). Explorar's; a Sessão "com
    * fulano" has its own read. */
   readonly personTitles?: ReadonlyMap<string, ReadonlyArray<string>>
@@ -1403,6 +1408,7 @@ const fieldClause = (
     awardStatus,
     kind,
     studioTitles,
+    discovery,
     personTitles,
     studioCredits,
   }: Required<ClauseOptions>,
@@ -1419,6 +1425,14 @@ const fieldClause = (
         const sql = any.length > 1 ? `(${any.join(' OR ')})` : any.join('')
         return { sql, params: kinds }
       }
+      case 'animeTags':
+      case 'animeSources':
+      case 'demographics':
+        return filmsClause(
+          values.flatMap((value) => [
+            ...(discovery?.[field].get(String(value))?.titles ?? []),
+          ]),
+        )
       case 'genres':
         return listClause(
           (m) =>
@@ -1586,6 +1600,7 @@ export const listFilterClauses = (
   db: Connection,
   filters: ListFilters,
   {
+    discovery = null,
     personTitles = new Map(),
     awardStatus = 'won',
     kind = 'film',
@@ -1607,6 +1622,7 @@ export const listFilterClauses = (
       awardStatus,
       kind,
       studioTitles,
+      discovery,
       personTitles,
       studioCredits,
     }

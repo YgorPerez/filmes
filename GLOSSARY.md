@@ -640,7 +640,7 @@ Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que
 _Evitar_: animação japonesa (no código)
 
 **Ficha do anime** [anime facts, `AnimeFacts`]:
-Os Fatos que dizem de qual obra veio o Anime [source work, `sourceWorks`], para qual público [demographic, `demographics`], de qual estúdio [studio, `studios`] e quem dá voz a cada personagem [voice, `voices`] (#4214).
+Os Fatos que dizem de qual obra veio o Anime [source work, `sourceWorks`], a autoria [`authors`], o tipo de obra [`animeSources`], as tags de anime [`animeTags`], para qual público [demographic, `demographics`], de qual estúdio [studio, `studios`] e quem dá voz a cada personagem [voice, `voices`] (#4214).
 
 **Episódio** [episode, `Episode`]:
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).

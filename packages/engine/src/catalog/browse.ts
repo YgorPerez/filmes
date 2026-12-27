@@ -1,3 +1,8 @@
+import {
+  discoveryIndex,
+  discoveryOptions,
+  usesDiscovery,
+} from './anime-discovery.ts'
 import { Effect } from 'effect'
 import type { Link } from '../evidence/ruler.ts'
 import {
@@ -340,6 +345,9 @@ export interface BrowseOption {
 }
 
 export interface BrowseOptions extends ShelfOptions {
+  readonly animeTags?: readonly BrowseOption[]
+  readonly animeSources?: readonly BrowseOption[]
+  readonly demographics?: readonly BrowseOption[]
   readonly genres: ReadonlyArray<BrowseOption>
   readonly countries: ReadonlyArray<OriginOption>
   readonly languages: ReadonlyArray<OriginOption>
@@ -1212,8 +1220,13 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
     const filters = listFiltersOf(request)
     const studioTitles = yield* titlesOfStudios(filters)
     const personTitles = yield* titlesOfPeople(filters)
+    const discovery =
+      usesDiscovery(filters.include) || usesDiscovery(filters.exclude)
+        ? yield* discoveryIndex
+        : null
     const lists = yield* (yield* Sqlite).read((db) =>
       listFilterClauses(db, filters, {
+        discovery,
         personTitles,
         ...(request.awardStatus && { awardStatus: request.awardStatus }),
         kind: holdsShows(filters) ? 'show' : 'film',
@@ -1496,6 +1509,8 @@ const browseRead = <A, R>(
       ? (yield* resolvePerson(request.person ?? 'dono')).slug
       : null
     const read = compute(page, person)
+    if (usesDiscovery(request.include) || usesDiscovery(request.exclude))
+      return yield* read
     // The prediction store has its own generation key (#1703).
     if (name === 'browseCatalog' && page.sort === 'predicted')
       return yield* read
@@ -1520,12 +1535,16 @@ export const browseCount = (request: BrowseCountRequest) =>
   )
 
 /** The Galeria's filter values, from the cache of results (#890). */
-export const browseOptions = cachedRead(
+const baseOptions = cachedRead(
   'browseOptions',
   null,
   { perViewer: false },
   computeBrowseOptions,
 )
+
+export const browseOptions = Effect.gen(function* () {
+  return { ...(yield* baseOptions), ...discoveryOptions(yield* discoveryIndex) }
+})
 
 export interface BrowseTagsRequest extends BrowseCountRequest {
   /** Only this group (`BrowseTagGroup.id`). */
@@ -1635,7 +1654,7 @@ export const browseTags = ({
       null,
       (db, passes) =>
         Effect.gen(function* () {
-          const { genres, awards, curatedLists } = yield* browseOptions
+          const { genres, awards, curatedLists } = yield* baseOptions
           return yield* groupedTags(
             db,
             passes,

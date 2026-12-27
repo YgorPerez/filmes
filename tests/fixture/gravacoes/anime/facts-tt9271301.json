@@ -1,0 +1,57 @@
+{
+  "results": {
+    "bindings": [
+      {
+        "title": {
+          "value": "tt9271301"
+        },
+        "role": {
+          "value": "work"
+        },
+        "item": {
+          "value": "http://www.wikidata.org/entity/Q204"
+        },
+        "name": {
+          "value": "Luz"
+        },
+        "kind": {
+          "value": "manga"
+        },
+        "author": {
+          "value": "Aya Mori"
+        }
+      },
+      {
+        "title": {
+          "value": "tt9271301"
+        },
+        "role": {
+          "value": "audience"
+        },
+        "item": {
+          "value": "http://www.wikidata.org/entity/Q205"
+        },
+        "name": {
+          "value": "seinen manga"
+        }
+      },
+      {
+        "title": {
+          "value": "tt9271301"
+        },
+        "role": {
+          "value": "voice"
+        },
+        "item": {
+          "value": "http://www.wikidata.org/entity/Q9900701"
+        },
+        "name": {
+          "value": "Yuki Mar"
+        },
+        "character": {
+          "value": "Lua"
+        }
+      }
+    ]
+  }
+}
