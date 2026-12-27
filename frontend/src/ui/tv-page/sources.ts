@@ -3,7 +3,7 @@ import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
-import { troubles } from './trouble'
+import { type Troubles, troubles } from './trouble'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
@@ -80,11 +80,12 @@ export type NoSource = {
   asks?: AskedLanguage
 }
 export type Sources = {
+  trouble: Troubles
   next: () => Promise<Found | NoSource>
-  pick?: (detail: SourceDetail, language?: string) => Promise<Found | undefined>
+  pick: (detail: SourceDetail, language?: string) => Promise<Found | undefined>
 }
 /** `end`: no other of them is wanted, and why there is none. */
-export type Files = Required<Sources> & { end: () => Promise<NoSource> }
+export type Files = Sources & { end: () => Promise<NoSource> }
 
 /** So that a TV that opens nothing says so, and spends no more of the
  * debrid's account. */
@@ -159,17 +160,22 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   return { error: debrid ?? error ?? httpFailure(answer.status), asks }
 }
 
-function picked(ask: Asking, answer: Answer, next: number, fileId?: string) {
+function picked(
+  trouble: Troubles,
+  answer: Answer,
+  next: number,
+  fileId?: string,
+) {
   const said = answer?.body as Resolved | undefined
   if (answer?.status !== 200) {
-    troubles(ask)(
+    trouble(
       'source',
       answer ? { status: answer.status } : { reason: 'no_answer' },
     )
     return undefined
   }
   if (!matches(said, next, fileId)) {
-    troubles(ask)('source', { reason: 'source_changed' })
+    trouble('source', { reason: 'source_changed' })
     return undefined
   }
   return said
@@ -180,6 +186,7 @@ export function fileSources(
   ask: Asking,
   { audio, ...body }: { audio: string } & Record<string, unknown>,
 ): Files {
+  const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
   let opened: string[] = []
   let from = 0
@@ -201,6 +208,7 @@ export function fileSources(
   }
   return {
     end,
+    trouble,
     async pick({ next, fileId }) {
       // A manual choice may go back to a file we opened. An empty list
       // asks the resolver for the file ID without excluding earlier picks.
@@ -210,7 +218,7 @@ export function fileSources(
         expectedFile: fileId,
         failedFiles: [],
       })
-      const said = picked(ask, answer, next, fileId)
+      const said = picked(trouble, answer, next, fileId)
       if (!said) return undefined
       return fileOf(said, audio, only)
     },

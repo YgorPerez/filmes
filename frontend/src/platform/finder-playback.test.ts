@@ -1390,6 +1390,10 @@ test('what goes wrong on the page of a TV reaches the log by its kind alone (spe
   for (const [body, line] of [
     [{ trouble: 'converter', status: 503 }, 'TV page: converter 503'],
     [
+      { trouble: 'subtitle', reason: 'media_error' },
+      'TV page: subtitle media_error',
+    ],
+    [
       { trouble: 'file_stopped', reason: 'media_stalled' },
       'TV page: file_stopped media_stalled',
     ],

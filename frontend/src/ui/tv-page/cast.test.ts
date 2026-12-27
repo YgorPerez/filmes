@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
 import { castTv } from './cast'
-import type { Player } from './player'
+import { type Player, VideoPlayer } from './player'
 import type { Shown } from './stage'
 
 beforeEach(() => {
@@ -40,6 +40,7 @@ function chromecast(
   more: Answers = {},
   cast = fakeCast(),
   film?: Parameters<typeof castTv>[0]['film'],
+  media?: Player,
 ) {
   const asked: [string, Body][] = []
   let revision = 1
@@ -103,6 +104,7 @@ function chromecast(
   }
   const player: Player = {
     heard: () => undefined,
+    height: () => 0,
     async open(url, at) {
       Object.assign(video, { url, position: at, playing: false, delay: 0 })
       return undefined
@@ -131,7 +133,7 @@ function chromecast(
   castTv({
     context,
     film,
-    player,
+    player: media ?? player,
     show: {
       casting: (opening) => void shows.push(opening ? 'opening' : 'waiting'),
       stage: (shown) => void shows.push(shown),
@@ -347,6 +349,101 @@ test('a single quality is current and neither it nor a height beyond the limit r
   expect(of('resolver')).toHaveLength(1)
 })
 
+test('a command sent while switching cannot select a renumbered subtitle', async () => {
+  const { on, last, video } = chromecast({ resolver: listed })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  const stale = last('state')!
+  await settle()
+  expect(last('state')).toMatchObject({ source: 2, selectedSubtitles: 1 })
+  on.hears({ ...stale, type: 'subtitles', value: 0 })
+  expect(video.subtitles).toBe('/api/legendas/a.vtt')
+  on.hears({ ...last('state'), type: 'subtitles', value: 0 })
+  expect(video.subtitles).toBe('')
+})
+
+test.each(['reject', 'error', 'pause'])(
+  'switching files handles %s after canplay',
+  async (event) => {
+    const video = document.createElement('video')
+    Object.defineProperties(video, {
+      videoWidth: { value: 1280 },
+      paused: { value: false, configurable: true },
+    })
+    video.pause = () =>
+      void Object.defineProperty(video, 'paused', { value: true })
+    video.load = () => video.dispatchEvent(new Event('canplay'))
+    video.play = async () => undefined
+    const media = new VideoPlayer(video, document.createElement('span'))
+    const { on, last, of } = chromecast(
+      { resolver: listed, legendas: () => ({ subtitles: [] }) },
+      fakeCast(),
+      undefined,
+      media,
+    )
+    on.hears(title)
+    await settle()
+    vi.spyOn(video, 'play').mockImplementationOnce(async () => {
+      if (event === 'error') return void video.dispatchEvent(new Event('error'))
+      if (event === 'pause') on.hears({ ...last('state'), type: 'pause' })
+      throw new DOMException(
+        '',
+        event === 'pause' ? 'AbortError' : 'NotSupportedError',
+      )
+    })
+    on.hears({ ...last('state'), type: 'source', value: 2 })
+    await settle()
+    const paused = event === 'pause'
+    expect(video.src).toBe('https://private.example/' + (paused ? 1 : 0))
+    expect(last('state')).toMatchObject(
+      paused
+        ? { source: 2, playing: false }
+        : {
+            source: 1,
+            playing: true,
+            pick: 'A Fonte 2 não abriu. Continua na Fonte 1.',
+          },
+    )
+    expect(of('desfecho').filter((body) => body.trouble)).toEqual(
+      paused ? [] : [{ trouble: 'source', reason: 'media_error' }],
+    )
+  },
+)
+
+test('Cast reports a failed subtitle once and keeps the previous track', async () => {
+  const { on, last, of, player } = chromecast()
+  on.hears(title)
+  await settle()
+  player.subtitles = (_, applied) => applied(false)
+  for (let attempt = 0; attempt < 2; attempt++)
+    on.hears({ ...last('state'), type: 'subtitles', value: 1 })
+  expect(last('state')).toMatchObject({
+    selectedSubtitles: 1,
+    pick: 'Não foi possível carregar a legenda.',
+  })
+  expect(of('desfecho').filter((body) => body.trouble)).toEqual([
+    { trouble: 'subtitle', reason: 'media_error' },
+  ])
+})
+
+test('a title tells each source refusal once, even after repeated picks', async () => {
+  let status = 502
+  const { on, last, of } = chromecast({
+    resolver: (body) => (body.manual ? status : listed(body)),
+  })
+  on.hears(title)
+  await settle()
+  for (status of [502, 502, 503, 503]) {
+    on.hears({ ...last('state'), type: 'source', value: 2 })
+    await settle()
+  }
+  expect(of('desfecho').filter((body) => body.trouble)).toEqual([
+    { trouble: 'source', status: 502 },
+    { trouble: 'source', status: 503 },
+  ])
+})
+
 test('a failed quality change restores the paused picture and the selected subtitle', async () => {
   const { on, last, player, video } = chromecast({ resolver: listed })
   on.hears(title)
@@ -470,7 +567,9 @@ test('Voz waits for the converted track and keeps manual subtitles in the same f
     audioNames: ['Inglês', 'Português', 'Francês'],
     pick: 'Mudando para Português…',
   })
+  const pending = last('state')!
   finish!(true)
+  on.hears({ ...pending, type: 'subtitles', value: 0 })
   expect(last('state')).toMatchObject({
     selectedAudio: 2,
     selectedSubtitles: 1,
