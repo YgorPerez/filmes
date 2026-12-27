@@ -145,8 +145,9 @@ export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
   },
 }
 
-/** Its other videos (#3838): nothing of YouTube is asked for until she taps
- * one, which a story never does. */
+/** Its videos (#3838, #4520), without a trailer, which the header would play:
+ * `film-videos.stories.tsx` has one. No player until she taps a card, which a
+ * story never does. */
 export const Videos: StoryObj<typeof FilmScreen> = {
   args: { page: { ...FILM_PAGE, otherVideos: true } },
   decorators: [withVideos(FILM_PAGE.id)],

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import type { CreditVisit } from './title-page'
 import { AccessibilityInfo, Linking, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
@@ -43,7 +42,7 @@ import { TvAction } from './tv-action'
 import { TvBar } from './tv-bar'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
-import { TITLE_PAGE } from './title-page'
+import { TITLE_PAGE, type CreditVisit, type TitlePage } from './title-page'
 import { ViewingChoices } from './viewing-choices'
 
 // The title page of a film on the phone and the TV (#2723, path
@@ -597,15 +596,80 @@ export const PhoneEstreias = {
 }
 
 const VIDEOS = 'Vídeos'
+/** The TV's header would play it. */
+const withTrailer = (about: TitlePage['about']) =>
+  titleClient({
+    ...FILM_PAGE,
+    about: {
+      ...about,
+      trailer: 'https://www.youtube.com/watch?v=storyTrailer',
+    },
+  }) as typeof client
+const TEASER = 'O Farol de Areia | Teaser'
+/** Its still does not load. */
+const FAILED = 'Marina Duarte apresenta a ilha'
 
-/** Vídeos (#3838): each with its type. */
+/** Vídeos (#3838, #4520): each by its still, the trailer first and largest.
+ * Without a still the card has its name and its type. */
 export const PhoneVideos = {
   ...phone,
-  render: () => <Filme television={false} />,
+  render: () => (
+    <Filme television={false} reads={withTrailer(FILM_PAGE.about)} />
+  ),
   play: async (play: Play) => {
     await section(play, VIDEOS)
-    await play.canvas.findByText('O Farol de Areia | Teaser')
-    await play.canvas.findByText('Teaser')
+    const trailer = await find('[role=button]', FILM.title + ', Trailer')
+    const teaser = await find('[role=button]', TEASER + ', Teaser')
+    const failed = await find('[role=button]', FAILED + ', Especial')
+    if (!follows(trailer, teaser)) throw new Error('The trailer is not first')
+    if (trailer.clientWidth <= teaser.clientWidth)
+      throw new Error('The trailer is not the largest')
+    await settles(() => {
+      for (const card of [trailer, teaser])
+        if (!card.querySelector('img')) throw new Error('No still')
+      if (failed.querySelector('img')) throw new Error('A broken still')
+    })
+    for (const words of [FAILED, 'Especial'])
+      if (!failed.textContent.includes(words)) throw new Error('No ' + words)
+    if (play.canvas.queryByText('Ver o trailer'))
+      throw new Error('The trailer is still at the foot of the page')
+  },
+}
+
+/** A title whose only video is the trailer. */
+export const PhoneSoTrailer = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      reads={{
+        ...withTrailer(undated),
+        otherVideos: () => Promise.reject(new Error('Asked for a list')),
+      }}
+    />
+  ),
+  play: async (play: Play) => {
+    await section(play, VIDEOS)
+    await find('[role=button]', FILM.title + ', Trailer')
+  },
+}
+
+/** The largest font keeps the words in the cards. */
+export const PhoneVideosFonteGrande = {
+  ...phone,
+  decorators: [framedLargeText],
+  render: () => (
+    <Filme television={false} reads={withTrailer(FILM_PAGE.about)} />
+  ),
+  play: async (play: Play) => {
+    await section(play, VIDEOS)
+    for (const name of [FILM.title + ', Trailer', TEASER + ', Teaser']) {
+      const card = await find('[role=button]', name)
+      const { bottom } = card.getBoundingClientRect()
+      for (const words of card.querySelectorAll('[dir=auto]'))
+        if (words.getBoundingClientRect().bottom > bottom + 1)
+          throw new Error(words.textContent + ' leaves its card')
+    }
   },
 }
 
@@ -631,7 +695,7 @@ export const PhoneVideoNaoAbre = {
   play: async (play: Play) => {
     await section(play, VIDEOS)
     await play.userEvent.click(
-      await play.canvas.findByText('O Farol de Areia | Teaser'),
+      (await find('[role=button]', TEASER + ', Teaser')) as HTMLElement,
     )
     await until('it says why', () => refused.length === 1)
   },
@@ -717,10 +781,11 @@ const {
   foreignReleases: _others,
   otherTitles: _names,
   otherVideos: _videos,
+  trailer: _trailer,
   ...undated
 } = FILM_PAGE.about
 
-/** TMDB has no date of it, nor other videos (#3838), nor IMDb
+/** TMDB has no date of it, nor a video (#3838), nor IMDb
  * another name (#3815). */
 export const PhoneNoDates = {
   ...phone,
@@ -933,7 +998,7 @@ export const TV = {
     await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
     await play.canvas.findByText(FOREIGN)
     await play.canvas.findByText(NAMES)
-    // The trailer alone (#3838).
+    // Not yet: #4521.
     if (play.canvas.queryByText(VIDEOS))
       throw new Error('The TV lists the videos')
     // It fits: Sobre does not say it again.

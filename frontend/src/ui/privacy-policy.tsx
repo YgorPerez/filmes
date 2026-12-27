@@ -16,7 +16,7 @@ import {
 // (`docs/agents/operations.md`), users.sqlite's tables (`DataStore.ts`, `server-env.ts`), the cookies (`owners.ts`,
 // `households.ts`), the push subscription (`push.ts`), the sign-up IP sweep (`owners.ts`, in auth.sqlite, which no
 // backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
-// filmes), the trailer's frame (`trailer-player.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
+// filmes), the videos' stills (`film-videos.tsx`, #4520), the trailer's frame (`trailer-player.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
 // #2971), the photos of the Notícias (`title-news.tsx`, #4537), the Relatórios de falha (`packages/engine/src/failures/`, spec #2923, whose site, app and button the text
 // covers whole) and the pages' speed (`page-speed.ts`, `packages/engine/src/speed/`, #3484), and who opens a profile
 // (`profile-session.ts`, `shared-browsers.ts`, `finder-personal.ts`, `pin-limit.ts`, ADR 0021, #3681). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
@@ -340,7 +340,8 @@ function Purposes() {
 }
 
 /** Who sees the IP without working for us: the torrent's peers and STUN,
- * the trailer's frame (#2531) and the Guardian's photos (#4537). */
+ * YouTube's frame and stills (#2531, #4520), and the Guardian's photos
+ * (#4537). */
 function OutsideServices() {
   return (
     <>
@@ -361,14 +362,17 @@ function OutsideServices() {
           Unidos).
         </li>
         <li>
-          <strong>O trailer.</strong> O player é do YouTube (Google, Estados
-          Unidos), pelo endereço youtube-nocookie.com. Num computador e na TV, o
-          Início carrega e toca sozinho, sem som, o trailer do filme em
+          <strong>O trailer e os vídeos.</strong> O player é do YouTube (Google,
+          Estados Unidos), pelo endereço youtube-nocookie.com. Num computador e
+          na TV, o Início carrega e toca sozinho, sem som, o trailer do filme em
           destaque, depois de alguns segundos. Num celular, com pouca memória ou
           com o aparelho pedindo menos movimento ou economia de dados, ele não
-          carrega sozinho. Na página de um filme, ele só carrega quando você
-          toca em &quot;Ver o trailer&quot;, e cada um dos outros vídeos, quando
-          você toca nele.
+          carrega sozinho. Na página de um filme ou de uma série, a seção
+          &quot;Vídeos&quot; mostra a imagem de cada vídeo, que vem direto do
+          YouTube (i.ytimg.com): quando você chega perto da seção, ele recebe o
+          seu IP e quais imagens foram pedidas, mesmo que você não toque em
+          nada. Os vídeos dessa seção e o trailer de um filme numa Sessão só
+          carregam quando você toca neles.
         </li>
       </List>
       <p>
@@ -651,9 +655,10 @@ function Changes() {
         língua passou a abrir no Google Tradutor, quando você pede.
       </p>
       <p>
-        <strong>Versão 12:</strong> na página de um filme, as fotos da seção
-        &quot;Notícias&quot; vêm direto do The Guardian, que recebe o seu IP
-        quando você chega perto dela.
+        <strong>Versão 12:</strong> na página de um filme ou de uma série, as
+        imagens da seção &quot;Vídeos&quot; vêm direto do YouTube, e as fotos da
+        seção &quot;Notícias&quot;, do The Guardian. Cada um recebe o seu IP
+        quando você chega perto da seção dele.
       </p>
     </>
   )
