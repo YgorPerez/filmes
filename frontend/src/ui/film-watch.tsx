@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
 import { pacedSave } from './paced-save'
@@ -313,7 +314,7 @@ export function AfterFilm(props: FilmPlayerProps) {
   if (status === 'saved') return <p role="status">Resposta gravada.</p>
   return (
     <section className="grid gap-2">
-      <p>{details?.title}</p>
+      <p>{details && titleLine(details)}</p>
       {responseSession ? (
         <a
           className={buttonClass({ variant: 'secondary' })}

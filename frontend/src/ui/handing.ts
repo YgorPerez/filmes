@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 // Ver na TV (#3768), in the site's player: one connection to the Casa's TVs,
 // from Opções opening to the end of what came of it. It loads with the
 // remote (`tv-remote.tsx`), which goes on with the connection.
@@ -39,7 +40,7 @@ export function titleOf(
   position?: number,
 ) {
   const { code, ...target } = episode ?? {}
-  const name = [details?.title ?? 'O título', code].filter(Boolean)
+  const name = [details ? titleLine(details) : 'O título', code].filter(Boolean)
   const place = position !== undefined && { position }
   return [{ film, ...target, ...place } as TvTitle, name.join(' · ')] as const
 }

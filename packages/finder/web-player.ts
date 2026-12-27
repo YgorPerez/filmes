@@ -932,6 +932,7 @@ export type FilmPlayerProps = {
     /** Only on an anime, which Assistir and the picture name (#3189). */
     anime?: boolean
     title: string
+    secondTitle?: string
     year?: number | null
     poster?: string | null
     /** The wide image the player's loading screen dims (#1972). */

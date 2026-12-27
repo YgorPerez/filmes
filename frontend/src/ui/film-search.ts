@@ -163,10 +163,10 @@ export function useLiveSearch(
 export type SearchItem = {
   key: string
   href: string
-  /** The Brazilian title first; or the name. */
+  /** The chosen main name; or the name. */
   title: string
   year: number | null
-  /** The original title when it differs from `title`. */
+  /** The second name when it differs from `title`. */
   original: string | null
   /** The directors and the votes; or the roles. */
   meta: string
@@ -174,19 +174,9 @@ export type SearchItem = {
   film?: true
 }
 
-const fold = (text: string) =>
-  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-
-/** The title a found film shows, the Brazilian one first, and its
- * original when it differs: the same in every film field (#479). The
- * engine's search gives the Catálogo title, not the display one, yet. */
-export function foundTitle(film: FoundTitle): {
-  title: string
-  original: string | null
-} {
-  const title = film.brTitle ?? film.title
-  const original = film.originalTitle ?? film.title
-  return { title, original: fold(original) === fold(title) ? null : original }
+// Search keeps the raw catalog fields for matching. Only the engine knows the reader's choice.
+export function foundTitle(film: FoundTitle) {
+  return { title: film.mainTitle, original: film.secondTitle ?? null }
 }
 
 /** "Lia Couto · 12 mil votos", after "Anime" or "Série" on one (#3188), a

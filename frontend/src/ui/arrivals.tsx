@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { useNavigate, useRouteContext } from '@tanstack/react-router'
 import { keepRate } from '#/content/explore-search'
 import { useArrivalsPages } from './social-queries'
@@ -269,7 +270,7 @@ function RowTitle({ item }: { item: ArrivalCard }) {
         {...link}
         className="text-fg underline-offset-3 hover:underline"
       >
-        {item.title}
+        {titleLine(item)}
         {said !== null && (
           <span className="sr-only">{`, ${seenStamp(said)}`}</span>
         )}

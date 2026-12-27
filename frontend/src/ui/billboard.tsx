@@ -79,7 +79,7 @@ import { Stars } from './ds/stars'
 import { NEVER_AGAIN, sessionSourceText } from './account-labels'
 import { AgeRating, FilmDetails } from './film-details'
 import { ratingOrigin } from './ficha-words'
-import { FilmTitle } from './ds/film-cover'
+import { FilmTitle, SecondName } from './ds/film-cover'
 import { createPortal } from 'react-dom'
 import { PAGE_TITLE } from './ds/page-title'
 import {
@@ -1050,6 +1050,7 @@ function ChosenFilm({
         <FilmTitle
           as="p"
           title={chosen.title}
+          original={chosen.secondTitle}
           year={chosen.year}
           titleClassName="text-title-m"
         />
@@ -1458,10 +1459,11 @@ function RowTitle({
         aria-expanded={open}
         aria-controls={`${id}-motivos`}
         onClick={toggle}
-        className="line-clamp-2 cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink"
+        className="cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink"
       >
         <span className="text-fg-2 tabular-nums">{film.position} </span>
         {film.title}
+        <SecondName film={film} />
       </button>
     </Title>
   )
@@ -1650,7 +1652,10 @@ function GroupExplanation({ film }: { film: BillboardFilm }) {
           >
             Voltar ao Cartaz
           </Button>
-          <h2 className="text-title-l">{film.title}</h2>
+          <h2 className="text-title-l">
+            {film.title}
+            <SecondName film={film} />
+          </h2>
           <h3 className="text-title-m">{groupWhy}</h3>
           {groupReasons(film, session).map((line) => (
             <p className="text-body-m" key={line}>
@@ -1717,6 +1722,7 @@ function RemovedFilm({
     <li className="flex items-center justify-between gap-2.5 px-2.5 py-1.5">
       <span className="min-w-0 text-body-m wrap-anywhere">
         {film.title}
+        <SecondName film={film} />
         {film.tag !== null && (
           <span className="block text-caption text-fg-2">{film.tag}</span>
         )}
@@ -1894,7 +1900,11 @@ export function Dropped({
         {dropped.map((d) => (
           <li key={d.id}>
             {BILLBOARD.dropped}{' '}
-            <span className="text-body-m text-fg">{d.title}</span> ({d.reason})
+            <span className="text-body-m text-fg">
+              {d.title}
+              <SecondName film={d} />
+            </span>{' '}
+            ({d.reason})
           </li>
         ))}
       </ul>

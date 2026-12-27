@@ -1493,6 +1493,9 @@ const titled =
   <T extends { film: string; title: string }>(watch: T): T => ({
     ...watch,
     title: cards.get(watch.film)?.title ?? watch.title,
+    ...(cards.has(watch.film) && {
+      secondTitle: cards.get(watch.film)?.secondTitle,
+    }),
   })
 
 /** The same, with the poster. */
@@ -1881,6 +1884,7 @@ export async function writeupsPage(
           id: entry.id,
           film: entry.film,
           title: card?.title ?? entry.title,
+          secondTitle: card?.secondTitle,
           originalTitle: null,
           year: entry.year,
           kind: entry.kind,
@@ -2369,9 +2373,15 @@ async function householdShowsOf(
     shelf.covers([...shows, ...finished].map((s) => s.show)),
     Promise.all(shows.map((s) => shelf.episodes(s.show))),
   ])
-  const entry = (s: { show: string; title: string; last: EpisodeJson }) => ({
+  const entry = (s: {
+    show: string
+    title: string
+    secondTitle?: string
+    last: EpisodeJson
+  }) => ({
     show: s.show,
     title: s.title,
+    secondTitle: s.secondTitle,
     cover: covers[s.show] ?? null,
     last: s.last,
   })

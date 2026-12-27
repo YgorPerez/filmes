@@ -1203,6 +1203,7 @@ export const servePairwiseDecision = async (
 export type ShowEntry = {
   show: string
   title: string
+  secondTitle?: string
   /** The TMDB poster; null for none (the row shows the title). */
   cover: string | null
   last: EpisodeJson
@@ -1262,9 +1263,15 @@ async function showsOf(
     shelf.covers([...shows, ...finished].map((s) => s.show)),
     Promise.all(shows.map((s) => shelf.episodes(s.show, person))),
   ])
-  const entry = (s: { show: string; title: string; last: EpisodeJson }) => ({
+  const entry = (s: {
+    show: string
+    title: string
+    secondTitle?: string
+    last: EpisodeJson
+  }) => ({
     show: s.show,
     title: s.title,
+    secondTitle: s.secondTitle,
     cover: covers[s.show] ?? null,
     last: s.last,
   })

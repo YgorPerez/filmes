@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { CARD_MENU } from '@filmes/finder/card-menu-words'
 import { Button } from './button'
@@ -135,7 +136,7 @@ export function CardMenu({
       <OptionsSheet
         open={open}
         onClose={close}
-        title={film.title}
+        title={titleLine(film)}
         action={<Undo marks={menu.marks} close={close} />}
       >
         <Options {...menu} close={close} />

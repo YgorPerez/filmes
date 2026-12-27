@@ -536,7 +536,7 @@ function ReleasesDisplay({
 // grid of posters in the engine's order: TMDB's popularity, the most popular first (#1971; before, the oldest date
 // first, and a film opening today was the last of 132 posters). `?ordem=data` is the dates' order (#931) and
 // `?ordem=nota` the Nota prevista's. Each card says its date where the year goes, the Brazilian one for the most
-// popular, where it opens, and the original title when it differs, and the search matches either title.
+// popular, where it opens, and the chosen second name, and the search matches either title.
 // A title the Catálogo has opens its film sheet (#2458) and carries the Dono's Nota prevista in the aisle light; one it does not is a
 // card with no link and TMDB's credit under it. Redrawn on the design system's poster cards in #992. Over the
 // sections, the filter row of #1543, with the order in Ordenar beside the search (#2942); a line says how many films outside the
@@ -563,7 +563,6 @@ function releaseItem(
           n={n}
           date={date}
           place={place}
-          originalTitle={item.originalTitle}
           season={item.season}
         />
       </li>
@@ -575,15 +574,14 @@ function releaseItem(
         film={{
           id: String(item.tmdbId),
           title: item.title,
+          secondTitle: item.secondTitle,
           poster: item.poster,
         }}
         priority={first}
-        release={{ date, place, originalTitle: item.originalTitle }}
+        release={{ date, place }}
       />
       <span className="sr-only">
-        {[item.title, item.originalTitle, date, place]
-          .filter(Boolean)
-          .join(', ')}
+        {[item.title, item.secondTitle, date, place].filter(Boolean).join(', ')}
       </span>
     </>
   )
@@ -642,6 +640,7 @@ const titleKey = (text: string) =>
 function matchesTitle(item: Release, key: string) {
   return (
     titleKey(item.title).includes(key) ||
+    titleKey(item.secondTitle ?? '').includes(key) ||
     titleKey(item.originalTitle ?? '').includes(key)
   )
 }
@@ -855,6 +854,7 @@ export function ProfileFilm({ item }: { item: Film }) {
           heading="h1"
           film={{
             title: item.title,
+            secondTitle: item.secondTitle,
             // The phone's and the TV's line (#2101).
             facts: [titleFacts(item), item.genres?.join(', ')]
               .filter(Boolean)

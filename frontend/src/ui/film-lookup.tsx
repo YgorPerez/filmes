@@ -1,16 +1,16 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { titleWord } from '@filmes/engine/title-word'
 import type { FoundTitle } from '#/platform/people'
 import { SessionButton } from './session-button'
 import { Button as SagaPickerButton, BusyLabel } from './ds/button'
 import { controlValues } from './control-values'
-import type { EntityMatch, FilmRef } from '@filmes/engine'
+import type { EntityMatch } from '@filmes/engine'
 import { useEffect, useRef, useState } from 'react'
 import { searchFieldOf } from '#/content/person-form'
 import {
   CATALOG_SEARCH,
   filmItem,
   filmOptions,
-  foundTitle,
   entityLinks,
   nameItem,
   searchCatalog,
@@ -46,12 +46,12 @@ import { TextField } from './ds/field'
 // The film lookups of the Dono screens (#128, #273, #274): the Catálogo search card, a form's target and "Parecido
 // com". Apart from `person-parts`, so a page with only a section and a field does not load the search (#898).
 
-const filmText = (film: FilmRef) =>
-  film.year === null ? film.title : `${film.title} (${film.year})`
-
-/** A found film as its results say it: the Brazilian title first (#479). */
-const foundText = (film: FoundTitle) =>
-  filmText({ ...film, title: foundTitle(film).title })
+/** A picked title keeps the names its search result showed. */
+const foundText = ({ mainTitle, secondTitle, year }: FoundTitle) =>
+  titleLine({
+    title: year === null ? mainTitle : `${mainTitle} (${year})`,
+    secondTitle,
+  })
 
 /** "Usar": the button that takes the film in place. */
 export function PickFilm({

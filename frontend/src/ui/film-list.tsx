@@ -103,6 +103,7 @@ import { QUEUE } from './import-status'
 import {
   PosterCover,
   BlankCover,
+  SecondName,
   FilmTitle as QueueFilmTitle,
 } from './ds/film-cover'
 import { Alert, Submit, ActionTextField } from './person-parts'
@@ -141,6 +142,7 @@ const itemsOf = (list: FilmListJson): EditorItem[] =>
   list.items.map((i) => ({
     film: i.film,
     title: i.title,
+    secondTitle: i.secondTitle,
     year: i.year,
     note: i.note ?? '',
   }))
@@ -686,7 +688,10 @@ function Row({
           {ranked && (
             <span className="text-fg-2 tabular-nums">{index + 1}º</span>
           )}
-          <span className="min-w-0 break-words">{name}</span>
+          <span className="min-w-0 break-words">
+            {name}
+            <SecondName film={item} />
+          </span>
         </h3>
       </div>
       {!folded && (
@@ -758,8 +763,12 @@ function Row({
 //
 // `ListShelf` is a Pessoa's Listas in short, a link each: all of hers at `/listas`. The Perfil lists hers with `ProfileLists` (`profile.tsx`).
 
-const filmYear = (item: { title: string; year: number | null }) =>
-  item.year === null ? item.title : `${item.title} (${item.year})`
+const filmYear = (item: FilmListJson['items'][number]) => (
+  <>
+    {item.year === null ? item.title : `${item.title} (${item.year})`}
+    <SecondName film={item} />
+  </>
+)
 
 export function FilmListScreen({
   fractions = {},

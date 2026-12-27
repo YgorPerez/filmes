@@ -78,6 +78,7 @@ export const seenStamp = (mark: SeenMark) =>
  * length of what she played, in ms, and whether she took it out of
  * Continuar assistindo. A series carries the episode to watch. */
 export type CardProgress = {
+  secondTitle?: string
   position?: number
   lengthMs?: number
   dismissed?: boolean
@@ -152,6 +153,7 @@ export function cardLabel(film: CardProgress & { title: string }) {
   const { percent, length, imdb } = cardInfo(film)
   return [
     film.year ? `${film.title} (${film.year})` : film.title,
+    film.secondTitle,
     film.anime && titleWord(film),
     // A Lançamento says its season where it says the place, at the end.
     (!film.release && newSeasonText(film)) || length,
@@ -160,7 +162,7 @@ export function cardLabel(film: CardProgress & { title: string }) {
     film.seen != null && seenStamp(film.seen),
     film.episode?.code,
     percent > 0 && 'visto ' + Math.round(percent) + '%',
-    film.release?.originalTitle,
+    !film.secondTitle && film.release?.originalTitle,
     film.release?.date,
     film.release?.place,
   ]
@@ -169,3 +171,10 @@ export function cardLabel(film: CardProgress & { title: string }) {
 }
 
 export const imdbText = (rating: number) => 'IMDb ' + decimalText(rating)
+
+/** Both names where the player or a sheet has one line for the title. */
+export const titleLine = ({
+  title,
+  secondTitle,
+}: Pick<TitleCard, 'title' | 'secondTitle'>) =>
+  secondTitle ? title + ' · ' + secondTitle : title
