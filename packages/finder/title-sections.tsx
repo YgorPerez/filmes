@@ -6,6 +6,8 @@
 // header (title-header.tsx). On the TV each row is focusable in D-pad order:
 // the actions, the tabs, then what the open one holds.
 
+import { reportFailure } from './failure-report'
+import { toast } from './toast'
 import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
@@ -47,6 +49,8 @@ import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
 import {
   TITLE_PAGE,
+  themeLinks,
+  type AnimeTheme,
   titleTabs,
   firstNames,
   moreNames,
@@ -462,6 +466,12 @@ function AboutPart({
               turn={() => unfolded.turn('videos')}
             />
           )}
+          {page.about.animeThemes && (
+            <AnimeThemes
+              themes={page.about.animeThemes}
+              television={television}
+            />
+          )}
           {!television && <Links page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
@@ -501,6 +511,47 @@ function Related({
 
 /** The trailer and the IMDb, as the web's foot of the page; a phone opens
  * them in its browser, and a TV has none. */
+function AnimeThemes({
+  themes,
+  television,
+}: {
+  themes: readonly AnimeTheme[]
+  television: boolean
+}) {
+  return (
+    <Section title={TITLE_PAGE.animeThemes}>
+      {themes.map((theme) => (
+        <View key={theme.video ?? theme.label} className="gap-1">
+          <ReadingRow television={television} className="gap-1">
+            <Text className={small}>{theme.label}</Text>
+            <Text className={text}>{theme.name}</Text>
+            {!!theme.artist && <Text className={quiet}>{theme.artist}</Text>}
+          </ReadingRow>
+          {!television && (
+            <View className="flex-row flex-wrap gap-3">
+              {themeLinks(theme).map(({ label: words, url }) => (
+                <Choice
+                  key={url}
+                  quiet
+                  accessibilityLabel={words + ' · ' + theme.name}
+                  onPress={() =>
+                    void Linking.openURL(url).catch((error: unknown) => {
+                      toast('Não foi possível abrir o link.')
+                      reportFailure({ operation: 'action', error })
+                    })
+                  }
+                >
+                  <Text className={link}>{words}</Text>
+                </Choice>
+              ))}
+            </View>
+          )}
+        </View>
+      ))}
+    </Section>
+  )
+}
+
 function Links({ page }: { page: Pick<TitlePage, 'about'> }) {
   const { trailer, imdbUrl } = page.about
   const links = [

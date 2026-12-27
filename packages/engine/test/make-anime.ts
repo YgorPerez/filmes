@@ -1,3 +1,5 @@
+import { appendFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 /** The fixture's own anime are under the votes a Candidato needs, so a test
@@ -33,4 +35,19 @@ export function makeAnimation(
     )
     db.prepare('INSERT INTO main_countries VALUES (?, ?)').run(id, from.country)
   }
+}
+
+/** Give Vila Serena Hibike! Euphonium's recorded themes. Episodes 8 and 13 carry spoilers. */
+export function addThemes(fixture: { database: string; config: string }) {
+  makeAnime(fixture, 'tt9050701')
+  appendFileSync(
+    join(fixture.config, 'anime_ids.toml'),
+    `
+[[entries]]
+site = "mal"
+id = 27989
+title = "tt9050701"
+ranges = [{ first = 8, last = 8, season = 2, episode = 1 }, { first = 13, last = 13, season = 3, episode = 1 }]
+`,
+  )
 }
