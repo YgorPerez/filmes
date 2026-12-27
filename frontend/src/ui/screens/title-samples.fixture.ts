@@ -243,10 +243,10 @@ const PROFILE = {
   autoSkip: false,
   maxResolution: 0,
   subtitlesOnlyWhenAudioDiffers: true,
-  subtitleSize: 'medium',
-  subtitleStyle: 'yellow',
   subtitleAutosync: true,
   ...(PADRAO as SubtitleAppearance),
+  subtitleSize: 'medium',
+  subtitleStyle: 'yellow',
 } as const
 
 /** `page` where Bruno's Casa plays it: the film, or every episode. */

@@ -21,10 +21,10 @@ export const PLAYBACK_PROFILE: PlaybackProfile = {
   autoSkip: false,
   maxResolution: 1080,
   subtitlesOnlyWhenAudioDiffers: true,
-  subtitleSize: 'medium',
-  subtitleStyle: 'yellow',
   subtitleAutosync: true,
   ...(PADRAO as SubtitleAppearance),
+  subtitleSize: 'medium',
+  subtitleStyle: 'yellow',
 }
 
 const profile = (person: string, name: string, color: number) => ({
