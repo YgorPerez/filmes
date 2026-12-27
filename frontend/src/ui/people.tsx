@@ -109,6 +109,7 @@ import type {
   SourceFilms,
 } from '@filmes/engine'
 import { FoldRow } from './ds/fold-row'
+import { SIMKL_ENTRY, SimklEntry } from './service-page'
 import { LinkList, LinkRow } from './ds/link-list'
 import {
   Rated,
@@ -2930,6 +2931,8 @@ function SeenFields({ s }: { s: SeenItem }) {
 export type PersonImportsView = PersonImports & {
   own: boolean
   traktLink?: Omit<TraktLinkView, 'user'>
+  /** Her Simkl (#4197), when she may connect it. */
+  simklLink?: { connected: boolean }
   /** Her Listas, on her own page: each one's Letterboxd CSV, on Levar
    * daqui (#1301, #1421). */
   lists?: readonly ExportList[]
@@ -3231,6 +3234,11 @@ function Sources({
             inFold
           />
         </FoldRow>
+        {page.simklLink && (
+          <FoldRow name="fonte" summary={SIMKL_ENTRY.title}>
+            <SimklEntry connected={page.simklLink.connected} />
+          </FoldRow>
+        )}
         <FoldRow name="fonte" summary={sources.other} open={open === 'outro'}>
           <OtherSites
             slug={slug}

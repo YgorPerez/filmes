@@ -32,6 +32,7 @@ import { receiveServerFailures, serverFailed } from '#/platform/server-failures'
 import { previewForBot } from '#/platform/preview-bot'
 import { profileRefusal } from '#/platform/profile-session'
 import { handleTraktRequest } from '#/platform/imports'
+import { handleSimklRequest } from '#/platform/service-pages'
 import { openPageResponse } from '#/platform/open-page'
 import { tvPage } from '#/platform/tv-page'
 
@@ -92,6 +93,7 @@ async function ownRoute(request: Request): Promise<Response | null> {
   for (const route of [
     (r: Request) => handleAuthRequest(r, finishAsked),
     handleTraktRequest,
+    handleSimklRequest,
     (r: Request) =>
       handleMcpRequest(r, {
         tellAdmins: (news) => void tellAdmins(news),

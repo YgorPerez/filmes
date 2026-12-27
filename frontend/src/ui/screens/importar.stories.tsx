@@ -15,3 +15,8 @@ export default {
 } satisfies Meta<typeof PersonImportsScreen>
 
 export const Web: StoryObj<typeof PersonImportsScreen> = {}
+
+/** While she may connect her Simkl (#4197), it has a row of its own. */
+export const WithSimkl: StoryObj<typeof PersonImportsScreen> = {
+  args: { page: { ...IMPORTS, simklLink: { connected: false } } },
+}

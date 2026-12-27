@@ -42,6 +42,15 @@ export const readTraktPage = createServerFn({ method: 'GET' }).handler(
   },
 )
 
+/** What `/simkl` shows. */
+export const readSimklPage = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const { simklPage } = await import('#/platform/service-pages')
+    setResponseHeader('Cache-Control', 'private, no-store')
+    return simklPage(getRequest())
+  },
+)
+
 export const queueActionInput = input({
   action: 'acao',
   file: 'arquivo',

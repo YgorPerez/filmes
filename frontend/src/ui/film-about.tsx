@@ -34,15 +34,18 @@ export function OtherRelease({
   )
 }
 
-/** The film elsewhere: its trailer, the IMDb and, for a film, Letterboxd. */
+/** The film elsewhere: its trailer, the IMDb, for a film, Letterboxd, and each connected service that brought it. */
 export function FilmLinks({
   film,
   kind = 'film',
   trailer = null,
+  services = [],
 }: {
   film: string
   kind?: Kind
   trailer?: string | null
+  /** Its page on the services that brought it to her: "Simkl" (#4197). */
+  services?: readonly { readonly name: string; readonly page: string }[]
 }) {
   const id = encodeURIComponent(film)
   const links = [
@@ -56,6 +59,7 @@ export function FilmLinks({
           ] as const,
         ]
       : []),
+    ...services.map(({ name, page }) => [name, page] as const),
   ]
   return (
     <ul

@@ -73,6 +73,7 @@ import { signedSessionLink, resolveSessionLink } from './session-link'
 import type { LinkSagaCommand } from '#/content/form-fields'
 import type { SagaCard, SagaChoice } from '#/content/gallery-search'
 import { setResponseHeader } from '@tanstack/react-start/server'
+import { Simkl, simklOptions } from './simkl'
 import { Trakt, traktOptions } from './trakt'
 import { randomUUID } from 'node:crypto'
 
@@ -750,17 +751,21 @@ export async function runAccountDeletion(
   }
 
   // The Conta is gone, so her logins go whatever else fails. `disconnect`
-  // takes the Trakt tokens out of auth.sqlite before its first wait, ahead of
+  // takes each service's tokens out of auth.sqlite before its first wait, ahead of
   // `eraseAccount`, which would drop them unrevoked.
   const trakt = traktOptions(serverEnv())
   const revoked = trakt && new Trakt(trakt).disconnect(poster)
-  const traktDone = Promise.resolve(revoked).catch(logLeftover)
+  const simkl = simklOptions(serverEnv())
+  const leaving = Promise.all([
+    revoked,
+    simkl && new Simkl(simkl).disconnect(poster),
+  ]).catch(logLeftover)
   const cookie = authFromEnvironment().eraseAccount({
     account,
     email: poster.email,
     people: outcome.output.people,
   })
-  await traktDone
+  await leaving
   forgetGoneHouseholds(outcome.output.households)
   return { answer: destination(`/entrar?${ACCOUNT_DELETED}`), cookie }
 }

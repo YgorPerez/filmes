@@ -240,6 +240,10 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
   GOOGLE_CLIENT_ID: optional(env.GOOGLE_CLIENT_ID),
   GOOGLE_CLIENT_SECRET: optional(env.GOOGLE_CLIENT_SECRET),
   FILMES_TRAKT_CLIENT_ID: optional(env.FILMES_TRAKT_CLIENT_ID),
+  /** The Finder's app at Simkl, "Server apps & services" (#4197). Without
+   * both, Simkl is not offered. */
+  FILMES_SIMKL_CLIENT_ID: optional(env.FILMES_SIMKL_CLIENT_ID),
+  FILMES_SIMKL_CLIENT_SECRET: optional(env.FILMES_SIMKL_CLIENT_SECRET),
   /** The connected services the Dono turned off (#4193), by name: `simkl,kitsu`. */
   FILMES_CONNECTIONS_OFF: optional(env.FILMES_CONNECTIONS_OFF),
   /** A base64-encoded 32-byte AES key, kept in the VPS app environment. It
@@ -563,6 +567,11 @@ export const AUTH_MIGRATIONS: readonly string[] = [
     DELETE FROM service_syncs WHERE service = OLD.service AND person = OLD.person; END;
   CREATE TRIGGER service_grant_again AFTER UPDATE OF identity_hash ON service_grants BEGIN
     DELETE FROM service_syncs WHERE service = OLD.service AND person = OLD.person; END;`,
+  // When the last sync started, whatever came of it, until when the service
+  // asked to wait, and until when the one running now has it (#4197).
+  `ALTER TABLE service_syncs ADD COLUMN tried_at INTEGER;
+  ALTER TABLE service_syncs ADD COLUMN wait_until INTEGER;
+  ALTER TABLE service_syncs ADD COLUMN running_until INTEGER NOT NULL DEFAULT 0;`,
 ]
 
 /** When a login ends, in SQL. A bare `web_sessions.expires_at` is 0 while the

@@ -27,6 +27,7 @@ import {
   serverEnv,
   timedEngine,
 } from './server-env'
+import { simklServices } from './simkl'
 import { traktConnection } from './trakt'
 
 export { logEngineError, normalizeEmail }
@@ -56,6 +57,7 @@ let engine: Engine | undefined
 const processEngine = (): Engine =>
   (engine ??= makeEngine(engineVars(process.env), {
     trakt: traktConnection(process.env, () => peopleDirectory(appEngine())),
+    services: simklServices(process.env, () => peopleDirectory(appEngine())),
     // A Pessoa's stored Notas previstas (#1703) are computed in the admin
     // worker, and the page that asked goes on with what it has.
     predictions: (person) => {

@@ -67,7 +67,12 @@ export function FilmAboutTab({
           {view?.about.foreignReleases && <FilmReleases film={page.id} />}
           {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
           {page.otherVideos && <FilmVideos film={page.id} />}
-          <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
+          <FilmLinks
+            film={page.id}
+            kind={page.kind}
+            trailer={page.trailer}
+            services={page.viewer?.services}
+          />
           <OtherRelease page={page} />
         </div>
       </div>

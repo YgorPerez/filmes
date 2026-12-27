@@ -830,25 +830,6 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
   } satisfies ServiceSummary
 })
 
-/** The page of a Título on the services that brought it to her. */
-export const servicePages = Effect.fnUntraced(function* (
-  db: Connection,
-  slug: string,
-  title: string,
-) {
-  const { same } = db.releases()
-  const pages: { service: ServiceId; name: string; page: string }[] = []
-  for (const { id, name, page } of yield* LiveServices) {
-    if (page === undefined) continue
-    const entry = (yield* readServiceList(slug, id)).find(
-      (one) => one.via === 'account' && same(one.title, title),
-    )
-    const address = entry && page(entry)
-    if (address) pages.push({ service: id, name, page: address })
-  }
-  return pages
-})
-
 /** Takes out what came only from her connection to the service: its list, the Fatos made of it, the Episódios with it as their
  * Fonte and the Pausados it set. What a file, another service or she also has stays. The app drops the access before it
  * calls this, so a sync under way brings nothing after. */

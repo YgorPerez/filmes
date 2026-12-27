@@ -4,6 +4,7 @@ import { DataStore } from '../data/DataStore.ts'
 import type { ShowState } from '../episodes/show-states.ts'
 import type { Person } from '../people/Person.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { LiveServices } from '../sources/connected-service.ts'
 import { SERVICE_IDS, SERVICE_NAMES } from '../sources/service-ids.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { inCatalog } from './stored.ts'
@@ -354,3 +355,28 @@ const insertFact = (
     watchedOn,
   )
 }
+
+/** A Título's page on a connected service, which its rules ask for beside what came from it. */
+export interface ServicePage {
+  readonly name: string
+  readonly page: string
+}
+
+/** The pages of a Título on the services that brought it to her. */
+export const servicePages = Effect.fnUntraced(function* (
+  db: Connection,
+  slug: string,
+  title: string,
+): Effect.fn.Return<readonly ServicePage[], EngineError, DataStore> {
+  const { same } = db.releases()
+  const pages: ServicePage[] = []
+  for (const { id, name, page } of yield* LiveServices) {
+    if (page === undefined) continue
+    const entry = (yield* readServiceList(slug, id)).find((one) =>
+      same(one.title, title),
+    )
+    const address = entry && page(entry)
+    if (address) pages.push({ name, page: address })
+  }
+  return pages
+})
