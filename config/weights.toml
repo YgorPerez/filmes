@@ -4,7 +4,8 @@
 # e os cortes de percentil com que a régua lê uma Nota.
 
 [strength.multiplier]
-# A Força multiplica a contribuição de cada Evidência. Palpite soma 0.
+# A Força multiplica a contribuição de cada Evidência, menos a dos Motivos do gosto,
+# que pesam por `[measured]`. Palpite soma 0.
 strong = 1.0
 moderate = 0.6
 weak = 0.3
@@ -43,6 +44,43 @@ floor = 0.25
 # mostrou ganho.
 series = 1.0
 cast = 0.5
+
+[measured]
+# Quanto pesa cada Motivo do gosto (#3828, ADR 0023): os números foram ajustados
+# em 600 pessoas do MovieLens e conferidos em outras 2.000, e leem os números do
+# próprio Motivo, nunca a Força. Não mexa à mão: a ADR diz como ajustar de novo.
+# O que a Pessoa diz (Declarado, Relato, listas) e o que vem do TMDB seguem com o
+# peso posto à mão, vezes o multiplicador da Força.
+# `rating_worth`: quanto vale uma Nota pelo percentil dela na Escala da Pessoa,
+# numa reta entre os pontos [percentil, valor]. Até 0,4 ela não vale nada: não
+# puxa contra nem a favor.
+rating_worth = [[0.4, 0.0], [0.7, 0.5], [0.9, 0.63], [1.0, 1.0]]
+# O grupo de Notas altas num Elo pesa n / (n + `group_half`) do `group` do Elo.
+group_half = 1.5
+
+# Partes do peso do Elo em `[path.weight]`: `rating` para uma Nota, `group` para
+# o grupo das Notas altas.
+[measured.series]
+rating = 0.7
+group = 0.85
+
+# `supporting` multiplica o ator fora dos 3 primeiros créditos, e `other_genre`,
+# o filme sem gênero em comum.
+[measured.cast]
+rating = 0.51
+group = 0.6
+supporting = 0.425
+other_genre = 0.5
+
+# A vizinhança pesa inteira a partir deste lift, e nada com lift 1.
+[measured.neighbors]
+lift_full = 1.2125
+
+# Os vizinhos de gosto pesam n / (n + `raters_half`), menos quanto mais discordam:
+# nada com desvio `spread_zero`.
+[measured.taste_neighbors]
+raters_half = 4.29
+spread_zero = 1.2
 
 [utility]
 # Utilidade individual de 0 a 1: u = 1 / (1 + exp(-k * soma das contribuições)).

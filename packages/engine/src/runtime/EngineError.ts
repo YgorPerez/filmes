@@ -305,6 +305,27 @@ const Weights = Schema.Struct({
     /** By content predicate (`series`, `cast`), in file order. A predicate outside it is not a path (#3823). */
     weight: Schema.Record(Schema.String, Weight),
   }),
+  /** What a reason about her taste weighs (#3828), fitted on MovieLens users
+   * and read by `evidence/measured.ts`. */
+  measured: Schema.Struct({
+    /** (percentile, worth), by rising percentile. */
+    rating_worth: Schema.Array(Schema.Tuple([Weight, Weight])),
+    group_half: Schema.Finite.check(Schema.isGreaterThan(0)),
+    series: Schema.Struct({ rating: Weight, group: Weight }),
+    cast: Schema.Struct({
+      rating: Weight,
+      group: Weight,
+      supporting: Weight,
+      other_genre: Weight,
+    }),
+    neighbors: Schema.Struct({
+      lift_full: Schema.Finite.check(Schema.isGreaterThan(1)),
+    }),
+    taste_neighbors: Schema.Struct({
+      raters_half: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+      spread_zero: Schema.Finite.check(Schema.isGreaterThan(0)),
+    }),
+  }),
   /** The cut points of the Nota ruler (#172): a Nota at or above a cut's
    * percentile gets that level, read on the Pessoa's scale (her own Notas
    * from `min_ratings` on, the MovieLens population's below). */

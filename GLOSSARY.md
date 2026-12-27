@@ -978,7 +978,7 @@ O uso de um Fato como Motivo. É ela que tem Força: o mesmo Fato pode ser forte
 _Evitar_: prova
 
 **Força** [strength, `strength`: `strong`, `moderate`, `weak`, `guess`]:
-Quanto uma Evidência sustenta o seu Motivo: forte, moderada ou fraca. Um Motivo sem Fato sai com Força palpite (`guess`), como o Palpite.
+Quanto uma Evidência sustenta o seu Motivo: forte, moderada ou fraca. Um Motivo sem Fato sai com Força palpite (`guess`), como o Palpite. Nos Motivos do gosto ela só dá nome à linha: o que eles pesam na ordem vem de `[measured]` (#3828).
 _Evitar_: peso, confiança
 
 **Tipo** [kind, `kind`: `metadata`, `rating`, `stated`, `report`, `review`, `guess`]:

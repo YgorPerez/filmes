@@ -359,7 +359,7 @@ describe('shelves', () => {
     assert.ok(
       out.shelves.some(
         (s: { key: string; mood?: string }) =>
-          s.key === 'mood' && s.mood === 'leve',
+          s.key === 'mood' && s.mood === 'tenso',
       ),
     )
   })

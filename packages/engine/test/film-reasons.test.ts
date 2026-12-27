@@ -8,6 +8,7 @@ import {
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
 import { linkedFilms } from './recommendation/support.ts'
+import { titledCatalog } from './titled-catalog.ts'
 
 // Why she will like a title, and why she may not, with her own numbers (#3825).
 
@@ -47,15 +48,36 @@ describe('a link she has two Notas or more on', () => {
     })
   })
 
-  test('is a reason against when she rated them low', async () => {
+  // A low Nota weighs nothing in the series and the cast (#3828).
+  test('says nothing when she rated them low', async () => {
     const fixture = useFixture()
     const vars = await linkedFilms(fixture, 'serie', NOVA, [TITLE, ...DISLIKED])
+
+    const { lines, reasons } = await viewerOf(fixture, { vars })
+
+    expect(reasons).toEqual([])
+    expect(lines).toEqual([])
+  })
+
+  test('is a reason against when she rated a collection of the TMDB low', async () => {
+    const fixture = useFixture()
+    const vars = await titledCatalog(fixture, {
+      files: {
+        'colecoes_tmdb.csv': [
+          'filme_id,colecao_id,nome,fonte,data',
+          ...[TITLE, ...DISLIKED].map(
+            (film) => `${film},9055700,Nina Sol,TMDB,2026-11-20`,
+          ),
+          '',
+        ].join('\n'),
+      },
+    })
 
     const { reasons } = await viewerOf(fixture, { vars })
 
     expect(reasons).toMatchObject([
       {
-        text: 'Você deu nota a 2 filmes da série Nina Sol: média 3,0, 4,5 abaixo da sua média.',
+        text: 'Você deu nota a 2 filmes da coleção Nina Sol: média 3,0, 4,5 abaixo da sua média.',
         against: true,
         rated: { count: 2, mean: 3, difference: -4.5 },
       },

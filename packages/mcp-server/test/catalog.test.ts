@@ -348,7 +348,7 @@ describe('film details', () => {
       await loveHelena(fixture)
       const c = await connect(fixture, 'bruno')
 
-      const output = await c.ok('recommend', { attendees: ['dono'], count: 15 })
+      const output = await c.ok('recommend', { attendees: ['dono'], count: 30 })
       const { billboard } = await c.ok('billboard', {
         session: output.session.id,
       })

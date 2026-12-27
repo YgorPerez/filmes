@@ -947,13 +947,15 @@ describe('episodes', () => {
     // A Declarado of love on a title reads as a seen one.
     expect(evidence('Vila Serena')).toEqual([['já viu', 'stated']])
     // An actress of a film he rated high is in O Vale Calado.
-    expect(titles(out)[0]).toBe('O Vale Calado')
+    const utility = (title: string) =>
+      out.films.find((f) => f.title === title)?.utility['bruno']
+    expect(utility('O Vale Calado')).toBeGreaterThan(utility('Vila Serena')!)
     expect(evidence('O Vale Calado')).toEqual([
+      ['deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo', 'rating'],
       [
         'com Rita Lobo no elenco, como 1 filme a que deu nota alta: Ponte Aérea (2016)',
         'metadata',
       ],
-      ['deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo', 'rating'],
     ])
   })
 

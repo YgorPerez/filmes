@@ -181,9 +181,9 @@ test('with many Notas, other requests get a turn while the taste sample is read,
     ['tt9001904', { value: 8.4, confidence: 0.43 }],
     ['tt9004901', { value: 7.25, confidence: 0.43 }],
     ['tt9004804', { value: 6.86, confidence: 0.29 }],
-    ['tt9003501', { value: 1.5, confidence: 0.43 }],
     ['tt9005502', { value: 4.18, confidence: 0.29 }],
     ['tt9005501', { value: 3.8, confidence: 0.43 }],
+    ['tt9003501', { value: 1.5, confidence: 0.43 }],
     ['tt9004803', { value: 2.65, confidence: 0.43 }],
   ])
 })

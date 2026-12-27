@@ -577,7 +577,7 @@ describe('discovery', () => {
 
       expect(
         out.shelves.filter((s) => s.key === 'mood').map((s) => s.mood),
-      ).toEqual(expect.arrayContaining(['leve']))
+      ).toEqual(expect.arrayContaining(['tenso']))
       for (const s of out.shelves.filter((s) => s.key === 'mood'))
         expect(['leve', 'tenso', 'pra pensar']).toContain(s.mood)
     })
@@ -697,13 +697,16 @@ describe('discovery', () => {
 
   describe('the Dica, its Motivo’s title (#1348)', () => {
     test('says "gosta de" only through a link that lets it, else the link alone', async () => {
-      const draws = brunoTips()
+      const shows = await useFixture().ok(
+        drawAll({ person: 'bruno', kind: 'show' }),
+      )
+      const draws = [...brunoTips(), ...shows]
       const titles = new Map(draws.map((d) => [d.reason?.name, d.reasonTitle]))
 
       // The cast is a link capped below strong.
       expect(titles.get('Rita Lobo')).toBe('Com Rita Lobo, de Ponte Aérea')
-      expect(titles.get('Fronteira (2008)')).toBe(
-        'Porque você gostou de Fronteira (2008)',
+      expect(titles.get('Maré Baixa (2015)')).toBe(
+        'Porque você gostou de Maré Baixa (2015)',
       )
     })
   })
@@ -1232,8 +1235,9 @@ describe('neighbors', () => {
         'MovieLens ml-32m',
         '2023-10-13',
       ])
-      // Strong, ×0.8156 for the 5 of 2025-06-01 (a half-life of 5 years).
-      expect(e?.contribution).toBe(0.8156)
+      // The lift is over `lift_full`: what the Nota is worth on his scale,
+      // ×0.8156 for the 5 of 2025-06-01 (a half-life of 5 years).
+      expect(e?.contribution).toBe(0.7553)
       const ids = await fixture.ok(
         consult("SELECT fato_id FROM vizinhos WHERE vizinho_id = 'tt9001001'"),
       )

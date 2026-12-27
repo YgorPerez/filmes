@@ -1398,9 +1398,9 @@ describe('local', () => {
 
   describe('ranking and coverage', () => {
     test.each<[Partial<RecommendRequest>, number, string]>([
-      [{ since: 2016 }, 54, 'tt9001001'],
+      [{ since: 2016 }, 54, 'tt9001107'],
       [{ until: 2018 }, 59, 'tt9001107'],
-      [{ since: 2015, until: 2016 }, 17, 'tt9001006'],
+      [{ since: 2015, until: 2016 }, 17, 'tt9001108'],
     ])('%j', async (request, size, first) => {
       await expectRanking(size, first, useFixture(), {
         attendees: ['dono'],

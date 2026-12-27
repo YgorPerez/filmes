@@ -25,11 +25,19 @@ import {
   isHighRating,
   linkStrength,
   pathStrength,
+  ratingPercentile,
   sharesGenre,
   type RatingScale,
   type RatedLink,
   statedStrength,
 } from '../../evidence/ruler.ts'
+import {
+  castFactor,
+  groupShare,
+  liftShare,
+  ratingWorth,
+  tasteShare,
+} from '../../evidence/measured.ts'
 import {
   type PluralWording,
   ratingText,
@@ -458,11 +466,43 @@ const imdbRating: Signal = {
 // content path and has the stated seed strength. A rating against is not a seed: liking Y when you liked X says
 // nothing about someone who did not like X.
 
+/** The `base` of an Evidence: `weight` as the Força multiplies it, or times
+ * its `measured` share. One that weighs nothing is still a Fact on the
+ * film, and says nothing for it or against it: it does not show. */
+const weighed = (
+  weight: number,
+  measured: number | null,
+): Pick<Evidence, 'base' | 'measured' | 'shown'> =>
+  measured === null
+    ? { base: weight, measured: false, shown: true }
+    : {
+        base: weight * measured,
+        measured: true,
+        shown: weight * measured !== 0,
+      }
+
+/** What a seed's Nota is worth by its percentile; null for what she said or
+ * the Dono told, and for a pairwise answer, which is no Nota she gave: they
+ * keep their hand-set weight. */
+const seedWorth = (
+  round: Round,
+  scale: RatingScale,
+  kind: SeedKind,
+  row: Row,
+): number | null =>
+  kind !== 'rating' || num(row, 'par_a_par') === 1
+    ? null
+    : ratingWorth(
+        round.weights.measured,
+        ratingPercentile(scale, num(row, 'nota')),
+      )
+
 /** The review Evidence of a `vizinhos` row (`candidato`, `fato_id`, `base`,
  * `ambos`, `fonte`, `data`, and the Candidate's `avaliacoes` and `altas`
  * from `altas_movielens`) for a seed of strength `seed`, or none when its
  * base and lift say too little (#519). `line` writes it from the base and
- * the share; `decay` scales the weight. The Escolha de grupo's seeds
+ * the share; `decay` scales the weight, and `worth` is what the seed's Nota
+ * is worth, null when the seed is no Nota of hers. The Escolha de grupo's seeds
  * (`group-pick.ts`) go through it too. */
 const neighborEvidence = (
   round: Round,
@@ -471,6 +511,7 @@ const neighborEvidence = (
   seed: Strength,
   line: (base: number, both: number) => string,
   decay = 1,
+  worth: number | null = null,
 ) => {
   const base = num(row, 'base')
   const both = num(row, 'ambos')
@@ -483,7 +524,9 @@ const neighborEvidence = (
     { strong: lift_strong, moderate: lift_moderate, weak: lift_weak },
     seed,
   )
-  if (strength === null) return []
+  if (strength === null || rated === null) return []
+  const weight = round.weights.neighbors.weight * decay
+  const lift = both / base / (num(row, 'altas') / rated)
   return [
     makeEvidence({
       person,
@@ -494,7 +537,10 @@ const neighborEvidence = (
       strength,
       kind: 'review',
       factId: text(row, 'fato_id'),
-      base: round.weights.neighbors.weight * decay,
+      ...weighed(
+        weight,
+        worth === null ? null : worth * liftShare(round.weights.measured, lift),
+      ),
     }),
   ]
 }
@@ -538,6 +584,7 @@ const neighborSeed = (round: Round, person: string, row: Row) => {
   const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
   return {
     strength,
+    worth: seedWorth(round, scaleOf(round, person), kind, row),
     film,
     opening: `${seedText(kind, rating, film)}${ownScaleText(kind, rating, [strength, direction])}`,
     belowCut: belowNeighborhoodCut(kind, rating),
@@ -566,6 +613,7 @@ const neighbors: Signal = {
           (base, both) =>
             `${seed.opening}; ${neighborhoodText(base, both, seed.belowCut)}`,
           seed.decay,
+          seed.worth,
         )
       })
     }),
@@ -609,7 +657,10 @@ const tasteNeighbors: Signal = {
             strength,
             kind: 'review',
             factId: factId(TASTE_NEIGHBORS_TABLE, person, filmId),
-            base: weight * 2 * tilt * p.freshness,
+            ...weighed(
+              weight * 2 * tilt * p.freshness,
+              tasteShare(round.weights.measured, p.raters, p.spread),
+            ),
           }),
         )
       }
@@ -1162,6 +1213,8 @@ interface SeedFacts {
   readonly direction: number
   /** The Decaimento, to multiply by the direction and the link's weight. */
   readonly decay: number
+  /** What the Nota is worth (`seedWorth`). */
+  readonly worth: number | null
   /** "X (2010)". */
   readonly title: string
   /** The line up to the link: "deu 9 de 10 a X". */
@@ -1206,6 +1259,7 @@ const seedReader = (round: Round, scale: RatingScale): ReadSeed => {
       strength,
       direction,
       decay: seedDecay(kind, date, today, weights.rating_decay),
+      worth: seedWorth(round, scale, kind, s),
       title: film,
       start:
         seedText(kind, rating, film) +
@@ -1251,6 +1305,9 @@ interface LinkPath {
   readonly wording: (typeof WORDING)[ContentLink]
   /** How a reason names the link (#3825). */
   readonly reason: RatedLink['link']
+  /** The link's measured weights, as parts of `weight`; null for the TMDB's
+   * collections, which nothing is fitted on. */
+  readonly measured: { readonly rating: number; readonly group: number } | null
 }
 
 /** One edge of a Candidate to an entity, with the seeds linked to it. */
@@ -1260,7 +1317,8 @@ interface Edge {
   readonly entity: string
   readonly linked: ReadonlyArray<LinkedSeed>
   readonly genres: ReadonlyArray<string>
-  readonly adjust: (strength: Strength) => Strength
+  /** An actor outside the first credits. */
+  readonly supporting: boolean
   /** The elo, the link and the entity id (#1535). */
   readonly link: string
 }
@@ -1299,6 +1357,22 @@ interface EvidenceOutput {
   readonly seeds: Map<string, Evidence>
 }
 
+/** The Força of a line through the edge, up to what the link allows. */
+const edgeStrength = (
+  { link }: LinkPath,
+  { supporting }: Edge,
+  strength: Strength,
+  shares: boolean,
+): Strength => castStrength(genreStrength(strength, link, shares), !supporting)
+
+/** The part of a link's measured weight that the edge keeps. */
+const edgeFactor = (
+  { link, round }: LinkPath,
+  { supporting }: Edge,
+  shares: boolean,
+): number =>
+  link === 'cast' ? castFactor(round.weights.measured, supporting, shares) : 1
+
 /** The Evidence of each seed on the edge into `seeds`. */
 const seedEvidence = (
   path: LinkPath,
@@ -1312,21 +1386,27 @@ const seedEvidence = (
   const end = `, ${fill(path.wording.seed, edge.entity)}`
   for (const { facts, genres } of linked) {
     const { kind, direction, decay } = facts
-    const base = weight * direction * decay
-    const strength = edge.adjust(
-      genreStrength(
-        linkStrength(facts.strength, link),
-        link,
-        sharesGenre(genres, edge.genres),
-      ),
+    const shares = sharesGenre(genres, edge.genres)
+    const strength = edgeStrength(
+      path,
+      edge,
+      linkStrength(facts.strength, link),
+      shares,
     )
+    const weighs =
+      path.measured === null || facts.worth === null
+        ? weighed(weight * direction * decay, null)
+        : weighed(
+            weight * decay,
+            path.measured.rating * edgeFactor(path, edge, shares) * facts.worth,
+          )
     // The same Nota can reach the Candidate through more than one
     // node: the strongest link counts.
     const key = `${candidate}\0${facts.factId}`
     const before = seeds.get(key)
     if (
       before !== undefined &&
-      Math.abs(contribution({ base, kind, strength }, weights)) <=
+      Math.abs(contribution({ ...weighs, kind, strength }, weights)) <=
         Math.abs(contribution(before, weights))
     )
       continue
@@ -1343,7 +1423,7 @@ const seedEvidence = (
         factId: facts.factId,
         link: edge.link,
         rated,
-        base,
+        ...weighs,
       }),
     )
   }
@@ -1368,12 +1448,19 @@ const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
       text: `${fill(path.wording.node, edge.entity)}, ${highRatings(high.map((s) => s.row))}`,
       source: text(edge.row, 'fonte'),
       date: text(edge.row, 'data'),
-      strength: edge.adjust(genreStrength(nodeStrength, link, shares)),
+      strength: edgeStrength(path, edge, nodeStrength, shares),
       kind: 'metadata',
       factId: text(edge.row, 'fato_id'),
       link: edge.link,
       rated,
-      base: weight,
+      ...weighed(
+        weight,
+        path.measured === null
+          ? null
+          : path.measured.group *
+              edgeFactor(path, edge, shares) *
+              groupShare(path.round.weights.measured, high.length),
+      ),
     }),
   )
 }
@@ -1446,7 +1533,7 @@ const addEdge = (
       entity: text(first.row, 'entidade'),
       linked,
       genres: genresOf(row),
-      adjust: (strength) => castStrength(strength, principal),
+      supporting: principal === false,
       link: `${path.link}:${entityId}`,
     },
     into,
@@ -1477,7 +1564,7 @@ const collectionEvidence = Effect.fnUntraced(function* (
         entity: text(row, 'entidade'),
         linked,
         genres: [],
-        adjust: (strength) => strength,
+        supporting: false,
         // One count per TMDB collection, apart from the Wikidata series
         // (#1535).
         link: `${path.link}:tmdb:${String(row['colecao_id'])}`,
@@ -1513,6 +1600,7 @@ const contentPaths = Effect.fnUntraced(function* (
       weight,
       wording: WORDING[link],
       reason: link,
+      measured: weights.measured[link],
     }
     paths.push(path)
   }
@@ -1541,6 +1629,7 @@ const walkContent = Effect.fnUntraced(function* (
           ...path,
           wording: TMDB_COLLECTION_WORDING,
           reason: 'tmdbCollection',
+          measured: null,
         },
         into('tmdb_collection'),
       )

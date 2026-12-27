@@ -321,11 +321,15 @@ feedback:
   // `min_votes` lowered.
   const SHORT = 'tt9052801'
 
-  const fitWeights = (fixture: Fixture) =>
+  const fitWeights = (
+    fixture: Fixture,
+    ...more: ReadonlyArray<readonly [string, string]>
+  ) =>
     betWeights(
       fixture,
       ['min_shared = 5', 'min_shared = 3'],
       ['min_votes = 1000', 'min_votes = 900'],
+      ...more,
     )
 
   const rosa = (fixture: Fixture, vars: Vars, more: object = {}) =>
@@ -338,9 +342,11 @@ feedback:
   describe('what the bet may be (#999)', () => {
     test('the best draw is the bet, a short film too', async () => {
       const fixture = useFixture()
+      // The Regra fills three places, and none with the short film.
+      const vars = fitWeights(fixture, ['position = 5', 'position = 4'])
 
-      expect(bets(await rosa(fixture, fitWeights(fixture)))).toEqual([
-        [5, SHORT],
+      expect(bets(await rosa(fixture, vars, { count: 4 }))).toEqual([
+        [4, SHORT],
       ])
     })
   })

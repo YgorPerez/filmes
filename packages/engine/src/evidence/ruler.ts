@@ -563,8 +563,8 @@ export interface RatedLink {
 // Evidência [Evidence]: the use of a Fato as a Motivo, with a Força and a Tipo (`evidencia/__init__.py`).
 //
 // The strength comes only from the ruler (`ruler.ts`). The recommendation signals make Evidence with a `base` (a
-// signed weight: positive for the film, negative against); its contribution to the order is `base` times the
-// strength's multiplier in `weights.toml`.
+// signed weight: positive for the film, negative against). A `measured` one weighs its `base` (#3828, ADR 0023); any
+// other contributes to the order its `base` times the strength's multiplier in `weights.toml`.
 
 export interface Evidence {
   /** `null`: a film line (duration, rating...), about no Presente. */
@@ -578,6 +578,9 @@ export interface Evidence {
   readonly kind: Kind
   readonly factId: string | null
   readonly base: number
+  /** `base` is the whole contribution, from the reason's own numbers
+   * (`measured.ts`): the Força only labels the line. */
+  readonly measured: boolean
   /** A Já visto [seen]: outside the diminishing return, always counts whole;
    * its signal gives it a base of 0 (#996). */
   readonly seen: boolean
@@ -595,13 +598,20 @@ export interface Evidence {
   readonly rated: RatedLink | null
 }
 
-type Defaulted = 'seen' | 'countsAsFact' | 'shown' | 'link' | 'rated'
+type Defaulted =
+  | 'measured'
+  | 'seen'
+  | 'countsAsFact'
+  | 'shown'
+  | 'link'
+  | 'rated'
 
-/** An Evidence; `seen` is false, `countsAsFact` and `shown` true, `link`
+/** An Evidence; `measured` and `seen` are false, `countsAsFact` and `shown` true, `link`
  * and `rated` null unless given. */
 export const makeEvidence = (
   fields: Omit<Evidence, Defaulted> & Partial<Pick<Evidence, Defaulted>>,
 ): Evidence => ({
+  measured: false,
   seen: false,
   countsAsFact: true,
   shown: true,
@@ -610,16 +620,18 @@ export const makeEvidence = (
   ...fields,
 })
 
-/** What an Evidence adds to the order: `base` times the multiplier of its
- * strength, or of `guess` for a guess. */
+/** What an Evidence adds to the order: its `base` when measured, else
+ * `base` times the multiplier of its strength, or of `guess` for a guess. */
 export const contribution = (
-  evidence: Pick<Evidence, 'base' | 'kind' | 'strength'>,
+  evidence: Pick<Evidence, 'base' | 'kind' | 'strength' | 'measured'>,
   weights: Pick<Weights, 'strength'>,
 ): number =>
-  evidence.base *
-  weights.strength.multiplier[
-    evidence.kind === 'guess' ? 'guess' : evidence.strength
-  ]
+  evidence.measured
+    ? evidence.base
+    : evidence.base *
+      weights.strength.multiplier[
+        evidence.kind === 'guess' ? 'guess' : evidence.strength
+      ]
 
 /** An Evidence as the result prints it. */
 export interface EvidenceJson {

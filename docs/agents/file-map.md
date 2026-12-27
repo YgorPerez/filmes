@@ -8,7 +8,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/sqlite/              o serviço Sqlite (leitura, escrita com BEGIN IMMEDIATE) e as funções SQL
   src/rebuild/             `rebuild`: schema/NN_area.sql, steps/<domínio>.ts (listados em steps/index.ts) e schema/compact/ (antes da carga do Catálogo real e depois das etapas com CSV)
   src/recommendation/      Candidatos, utilidade, ordem; signals/<domínio>.ts, constraints/<domínio>.ts, panel/<domínio>.ts
-  src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
+  src/evidence/            Evidência, régua de Força (ruler.ts), pesos medidos (measured.ts), redação (wording.ts)
   src/compat/              formatação, datas e valores tipados que preservam o fato_id e a ordem
   src/notifications/       Avisos: kinds/<tipo>.ts (o que vence hoje), listados em kinds/index.ts, e quem já recebeu (notified.ts)
   src/speed/               a Velocidade das páginas: os quatro fatos que o site manda e as contagens de 30 dias, em banco próprio (ADR 0010)
