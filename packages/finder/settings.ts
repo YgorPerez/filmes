@@ -64,6 +64,25 @@ export type PlaybackPreferences = {
   subtitleAutosync: boolean
 } & KeptAppearance
 
+type OldAudio = 'preferredAudioLanguage' | 'fallbackAudioLanguage'
+
+/** What the app sends when she changes `profile`: all of it but the names an
+ * app from before reads. The server draws them from the fields of today, and
+ * one read before an earlier save of hers would undo it (#3936). With no list,
+ * an older server's profile, the pair is all it has of her audio. */
+export function playbackToSave({
+  subtitleSize: _size,
+  subtitleStyle: _style,
+  preferredAudioLanguage,
+  fallbackAudioLanguage,
+  ...profile
+}: PlaybackPreferences): Omit<PlaybackPreferences, OldAudio> &
+  Partial<Pick<PlaybackPreferences, OldAudio>> {
+  return profile.audioLanguages
+    ? profile
+    : { ...profile, preferredAudioLanguage, fallbackAudioLanguage }
+}
+
 /** Editar perfil on the site (#2961): her Avatar, her PIN and the theme, or
  * those of a Pessoa she keeps. Here, and not in the site's `paths.ts`,
  * which every page loads. */
@@ -126,11 +145,6 @@ export const PLAYBACK_LABELS = {
   autoplay: 'Reproduzir o próximo episódio automaticamente',
   autoSkip: 'Pular aberturas e resumos automaticamente',
 } as const
-
-/** Each choice of Perfil: the field, its title and its options. */
-export const PLAYBACK_CHOICES = [
-  ['theme', PLAYBACK_LABELS.theme, THEME_OPTIONS],
-] as const
 
 export const PLAYBACK_SWITCHES = [
   ['onlyAudioLanguages', PLAYBACK_LABELS.onlyAudioLanguages],

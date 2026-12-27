@@ -38,6 +38,14 @@ class LanguageListsTest {
         }
     }
 
+    @Test fun guessedEnglishIsALanguageOnlyOnATitleMadeInIt() {
+        for (example in examples("guessed")) {
+            val original = example.getJSONArray("original").strings()
+            assertEquals(example.getString("name"), example.getJSONArray("spoken").strings(),
+                spokenAudio(example.getJSONArray("audio").strings(), example.getBoolean("assumed"), original))
+        }
+    }
+
     @Test fun herSubtitlesFollowTheListAsOnTheWebsite() {
         for (example in examples("subtitles")) {
             val list = example.getJSONArray("list").strings()

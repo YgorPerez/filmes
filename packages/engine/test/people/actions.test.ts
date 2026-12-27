@@ -1783,6 +1783,28 @@ describe('taste', () => {
       })
     })
 
+    test('two changes in a row, the second made before the first was answered: the last list holds whole (#3936)', async () => {
+      const fixture = useFixture()
+      const {
+        preferredAudioLanguage: _preferred,
+        fallbackAudioLanguage: _fallback,
+        ...hers
+      } = DEFAULT_AUDIO_PROFILE
+      for (const audioLanguages of [
+        ['original', 'en', 'pt-BR'],
+        ['original', 'pt-BR', 'en'],
+        ['pt-BR', 'original', 'en'],
+      ])
+        await fixture.ok(
+          audioProfileSet({ person, profile: { ...hers, audioLanguages } }),
+        )
+      expect(await read(fixture)).toMatchObject({
+        audioLanguages: ['pt-BR', 'original', 'en'],
+        preferredAudioLanguage: 'pt-BR',
+        fallbackAudioLanguage: 'en',
+      })
+    })
+
     test.each([
       { audioLanguages: [] },
       { audioLanguages: ['en', 'en'] },

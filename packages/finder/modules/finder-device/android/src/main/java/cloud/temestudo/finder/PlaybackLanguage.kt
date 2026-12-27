@@ -10,9 +10,12 @@ import org.json.JSONObject
  * the one the resolver ranks first. A Perfil that asks for the original asks for the title's own
  * language from the moment an answer says which it is ([learn], #2702).
  * A language she [picked] in the player (#2636) takes the profile's place in that order. One she [accepted] when
- * none of hers was found (#3940) goes ahead of hers, and "Só estes" still leaves out all the others.
+ * none of hers was found (#3940) goes ahead of hers, and "Só estes" still leaves out all the others. So does one she
+ * picked in an [earlier] title of this viewing (#3936), after what she accepted in this one.
  */
-internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null, private val accepted: String? = null) {
+internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, private val accepted: String? = null,
+                                private val earlier: Boolean = false) {
+    val picked: String? = picked.takeUnless { earlier && accepted != null }
     /** The profile's audio language, sent on every resolve so the resolver ranks by it. */
     val profile: String? = profile?.optString("preferredAudioLanguage")?.takeIf { it.isNotBlank() }
     /** What the play was opened for, `original` too: Voz marks that language in a file that says two (#3939). */
@@ -23,22 +26,21 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
     private var original: String? = null
 
     private val lists = LanguageLists.of(profile).let { hers ->
-        if (accepted == null) hers else hers.copy(audio = listOf(accepted) + hers.audio)
+        hers.copy(audio = (listOfNotNull(accepted, picked.takeIf { earlier }) + hers.audio).distinctBy(::language))
     }
     /** The title's original languages, once an answer said them. */
     var originals: List<String> = emptyList()
         private set
-    /** Whether only her languages may start by themselves (#3937): "Só estes" is on, and she asked for no other in this play. */
-    val onlyHers get() = lists.onlyAudio && picked == null && !any
+    /** Whether only her languages may start by themselves (#3937): "Só estes" is on, and she asked for no other in this title. */
+    val onlyHers get() = lists.onlyAudio && (picked == null || earlier) && !any
     /** Her languages for this title, in order. */
     val order get() = lists.audioOrder(originals)
 
-    /** Whether [file] may start by itself. English that is only a guess is none on a title made in another language. */
+    /** Whether [file] may start by itself. */
     fun accepts(file: JSONObject): Boolean {
         if (!onlyHers) return true
         val known = file.optJSONArray("originalAudio")?.strings() ?: originals
-        val guess = file.optBoolean("assumedAudio") && known.none { language(it) == language("en") }
-        return lists.acceptsAudio(if (guess) emptyList() else file.optJSONArray("audio").strings(), known)
+        return lists.acceptsAudio(spokenAudio(file.optJSONArray("audio").strings(), file.optBoolean("assumedAudio"), known), known)
     }
 
     /** With "Só estes", those of [files] in the first of her languages that has any; else all. */

@@ -157,6 +157,11 @@ const ordered = (television: boolean) => {
         'no way up from the top',
         !canvasElement.querySelector('[aria-label^="Subir Português"]'),
       )
+      // One save may still run while the next one waits (#3936).
+      expect(
+        'no pair of an older app beside the list',
+        saves.every((saved) => !('preferredAudioLanguage' in saved)),
+      )
       await press('Só estes: nenhum outro áudio')
       const on = canvasElement.querySelectorAll(
         '[aria-label^="Só estes"] [aria-checked=true]',

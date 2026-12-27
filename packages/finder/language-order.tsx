@@ -41,7 +41,9 @@ export function LanguageOrder({
   }
   return (
     <View className="gap-2">
-      <Text className={label}>{title}</Text>
+      <Text accessibilityRole="header" className={label}>
+        {title}
+      </Text>
       {list.map((language, index) => {
         const name = optionLabel(options, language)
         const button = (words: string, on: Did, press: () => void) => (

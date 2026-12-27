@@ -351,7 +351,9 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     }
 
     /** A message without a bar: a failure, with its [detail] line, or the TV waiting for a title. */
-    fun message(text: String, detail: String? = null) {
+    fun message(text: String, detail: String? = null) = say(text, detail, asks = false)
+
+    private fun say(text: String, detail: String?, asks: Boolean) {
         visibility = VISIBLE
         val was = loading
         game.end()
@@ -359,6 +361,8 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         phase = -1
         settle()
         dropQuestion()
+        // TalkBack reads the question, and not only the button that takes the focus (#3936).
+        if (asks) step.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         step.minLines = 1
         bar.visibility = GONE
         step.text = text
@@ -369,7 +373,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
 
     /** [text] asks her to choose one of [options], each with what it does, or [other], which the caller answers. */
     fun ask(text: String, options: List<Pair<String, () -> Unit>>, other: String?) {
-        message(text)
+        say(text, null, asks = true)
         action.visibility = GONE
         alternative.text = other.orEmpty()
         alternative.visibility = if (other == null) GONE else VISIBLE
@@ -387,6 +391,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     private fun dropQuestion() {
         answers.removeAllViews()
         question.visibility = GONE
+        step.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_NONE
     }
 
     /** It waits for her to choose a language. */

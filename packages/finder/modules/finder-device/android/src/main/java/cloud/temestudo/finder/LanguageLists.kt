@@ -5,6 +5,11 @@ import org.json.JSONObject
 /** The item of her audio list that stands for the languages a title was made in. */
 internal const val ORIGINAL = "original"
 
+/** The languages a file is taken to speak, of the [audio] it says. English that the server only [assumed] is none on a
+ * title made in another language. */
+internal fun spokenAudio(audio: List<String>, assumed: Boolean, original: List<String>): List<String> =
+    if (assumed && original.none { language(it) == language("en") }) emptyList() else audio
+
 /**
  * Her two language lists (#3937): which audio and which subtitles start by themselves, and in what order. "Só estes"
  * ([onlyAudio], [onlySubtitles]) leaves no other language to start. The website has the same rule

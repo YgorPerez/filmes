@@ -1,5 +1,5 @@
 {
-  "about": "The Aparência da legenda (#3944): the rule every player follows, read by the tests of the engine, the site and the app. `saved` is what a look kept before the sliders reads as, `before` what an app from before reads of a look of today, `written` what a write from that app leaves, and `drawn` what a player paints.",
+  "about": "The Aparência da legenda (#3944): the rule every player follows, read by the tests of the engine, the site and the app. `controls` are the choices of Personalizar in order, with the ready colours, and `hides` the ones that change nothing a look draws. `saved` is what a look kept before the sliders reads as, `before` what an app from before reads of a look of today, `written` what a write from that app leaves, and `drawn` what a player paints.",
   "standard": {
     "subtitleScale": 100,
     "subtitleColor": "#FFB52E",
@@ -17,6 +17,87 @@
     "subtitleBackground": { "min": 0, "max": 100, "step": 1 },
     "subtitleEdgeWidth": { "min": 25, "max": 300, "step": 5 }
   },
+  "controls": [
+    { "field": "subtitleScale", "label": "Tamanho" },
+    { "field": "subtitlePosition", "label": "Altura da legenda" },
+    {
+      "field": "subtitleFont",
+      "label": "Fonte",
+      "colours": false,
+      "options": [
+        ["sans", "Sem serifa"],
+        ["serif", "Com serifa"],
+        ["mono", "Monoespaçada"]
+      ]
+    },
+    {
+      "field": "subtitleColor",
+      "label": "Cor do texto",
+      "colours": true,
+      "options": [
+        ["#FFB52E", "Laranja"],
+        ["#FFFFFF", "Branca"],
+        ["#FFEB3B", "Amarela"],
+        ["#4DD0E1", "Ciano"],
+        ["#8BC34A", "Verde"]
+      ]
+    },
+    {
+      "field": "subtitleEdge",
+      "label": "Borda",
+      "colours": false,
+      "options": [
+        ["outline", "Contorno"],
+        ["shadow", "Sombra"],
+        ["raised", "Relevo"],
+        ["none", "Nenhuma"]
+      ]
+    },
+    { "field": "subtitleEdgeWidth", "label": "Espessura do contorno" },
+    {
+      "field": "subtitleEdgeColor",
+      "label": "Cor da borda",
+      "colours": true,
+      "options": [
+        ["#000000", "Preta"],
+        ["#424242", "Cinza"],
+        ["#0D2B52", "Azul-escura"],
+        ["#FFFFFF", "Branca"]
+      ]
+    },
+    { "field": "subtitleBackground", "label": "Opacidade do fundo" },
+    {
+      "field": "subtitleBackgroundColor",
+      "label": "Cor do fundo",
+      "colours": true,
+      "options": [
+        ["#000000", "Preta"],
+        ["#424242", "Cinza"],
+        ["#0D2B52", "Azul-escura"],
+        ["#FFFFFF", "Branca"]
+      ]
+    }
+  ],
+  "hides": [
+    { "look": {}, "fields": ["subtitleBackgroundColor"] },
+    { "look": { "subtitleBackground": 1 }, "fields": [] },
+    {
+      "look": { "subtitleEdge": "shadow", "subtitleBackground": 50 },
+      "fields": ["subtitleEdgeWidth"]
+    },
+    {
+      "look": { "subtitleEdge": "raised" },
+      "fields": ["subtitleEdgeWidth", "subtitleBackgroundColor"]
+    },
+    {
+      "look": { "subtitleEdge": "none" },
+      "fields": [
+        "subtitleEdgeWidth",
+        "subtitleEdgeColor",
+        "subtitleBackgroundColor"
+      ]
+    }
+  ],
   "presets": [
     { "label": "Padrão", "look": {} },
     { "label": "Branca", "look": { "subtitleColor": "#FFFFFF" } },

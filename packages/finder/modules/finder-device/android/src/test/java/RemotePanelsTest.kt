@@ -28,7 +28,7 @@ class RemotePanelsTest {
     private val media = object : ForwardingPlayer(exo) {
         override fun getCurrentTracks() = tracks
     }
-    private val playback = TitlePlayback(FinderPlaybackPlan("en", "en", "pt-br", false, subtitleFallbacks = listOf("es")))
+    private val playback = TitlePlayback(FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = listOf("pt-br", "es")), false))
     private var look = SubtitleAppearance()
     private var customizing = false
     private var version = 1

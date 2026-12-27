@@ -30,6 +30,13 @@ const golden = JSON.parse(
 ) as {
   standard: SubtitleAppearance
   ranges: Record<string, { min: number; max: number; step: number }>
+  controls: {
+    field: string
+    label: string
+    colours?: boolean
+    options?: [string, string][]
+  }[]
+  hides: { look: Look; fields: string[] }[]
   presets: { label: string; look: Look }[]
   heights: { position: string; percent: number }[]
   saved: { kept: KeptAppearance; look: Look }[]
@@ -103,18 +110,25 @@ void test('Altura is the one name of the height, whatever a look of before calle
   assert.ok(!LOOK_CONTROLS.some(({ label }) => label === 'Posição'))
 })
 
-void test('only what the look draws can be changed: no width without an outline, no colour for no box', () => {
-  const labels = (change: Look) =>
-    lookControls(look(change)).map((c) => c.label)
-  const outlined = labels({})
-  assert.ok(outlined.includes('Espessura do contorno'))
-  assert.ok(!outlined.includes('Cor do fundo'))
-  assert.ok(labels({ subtitleBackground: 1 }).includes('Cor do fundo'))
-  assert.ok(
-    !labels({ subtitleEdge: 'shadow' }).includes('Espessura do contorno'),
+void test('Personalizar has the controls and the ready colours of the table, and only those the look draws', () => {
+  assert.deepEqual(
+    LOOK_CONTROLS.map((control) => ({
+      field: control.field,
+      label: control.label,
+      ...(control.kind !== 'range' && {
+        colours: control.kind === 'colour',
+        options: control.options,
+      }),
+    })),
+    golden.controls,
   )
-  assert.ok(labels({ subtitleEdge: 'shadow' }).includes('Cor da borda'))
-  assert.ok(!labels({ subtitleEdge: 'none' }).includes('Cor da borda'))
+  const fields = golden.controls.map(({ field }) => field)
+  for (const { look: chosen, fields: hidden } of golden.hides)
+    assert.deepEqual(
+      lookControls(look(chosen)).map(({ field }) => field),
+      fields.filter((field) => !hidden.includes(field)),
+      JSON.stringify(chosen),
+    )
 })
 
 const fileStyle = {

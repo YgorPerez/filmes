@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   DEFAULT_MAX_QUALITY,
-  PLAYBACK_CHOICES,
+  PREFERRED_AUDIO,
+  THEME_OPTIONS,
   optionLabel,
+  playbackToSave,
   readMaxQuality,
   saveMaxQuality,
 } from './settings.ts'
@@ -48,9 +50,31 @@ void test('a storage that refuses reads as the default and saves nothing', () =>
 })
 
 void test('each playback picker shows the selected value and preserves unknown values', () => {
-  for (const [, , options] of PLAYBACK_CHOICES) {
+  for (const options of [THEME_OPTIONS, PREFERRED_AUDIO]) {
     for (const [value, title] of options)
       assert.equal(optionLabel(options, value), title)
     assert.equal(optionLabel(options, 'unknown'), 'unknown')
   }
+})
+
+void test('a save leaves out the names an app from before reads, unless they are all there is', () => {
+  const today = {
+    audioLanguages: ['original', 'pt-BR', 'en'],
+    subtitleLanguage: 'pt-BR',
+    subtitleFallbacks: [],
+    autoplay: true,
+    autoSkip: false,
+    maxResolution: 0,
+    subtitlesOnlyWhenAudioDiffers: true,
+    subtitleAutosync: true,
+    subtitleScale: 100,
+  }
+  const pair = {
+    preferredAudioLanguage: 'original',
+    fallbackAudioLanguage: 'pt-BR',
+  }
+  const read = { ...today, ...pair, subtitleSize: 'medium' }
+  assert.deepEqual(playbackToSave(read), today)
+  const { audioLanguages: _list, ...older } = today
+  assert.deepEqual(playbackToSave({ ...older, ...pair }), { ...older, ...pair })
 })

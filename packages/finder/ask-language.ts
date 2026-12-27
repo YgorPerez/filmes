@@ -3,7 +3,12 @@
 // answer (`accepted-audio.ts`): the site, the app and the page of a TV show it.
 
 import { voiceLanguage } from './language-lines.ts'
-import { audioOrder, languageBase, namesLanguage } from './language-lists.ts'
+import {
+  audioOrder,
+  languageBase,
+  namesLanguage,
+  spokenAudio,
+} from './language-lists.ts'
 import {
   inSentence,
   noun,
@@ -42,10 +47,7 @@ function offered(
 ): OfferedLanguage[] {
   const made = basesOf(original)
   const hers = basesOf(audioOrder(list, original))
-  // A guess is no language on a title made in another one.
-  const spoken = files.map(({ audio = [], assumedAudio }) =>
-    basesOf(audio).filter((code) => !assumedAudio || made.includes(code)),
-  )
+  const spoken = files.map((file) => basesOf(spokenAudio(file, original) ?? []))
   const found = new Set(spoken.flat().filter((code) => !hers.includes(code)))
   const codes = new Set([...made.filter((code) => found.has(code)), ...found])
   return [
