@@ -274,24 +274,32 @@ export const filmsClause = (films: ReadonlyArray<string>): Clause => ({
   params: [JSON.stringify(films)],
 })
 
-/** The titles of the Catálogo studios `items`: those of `edges`, and those
- * TMDB credits any of them on. */
+/** The titles of the Catálogo's `items`: those of `edges`, and those TMDB
+ * credits any of them on, in one of `roles`. */
 export const orCredited = (
   db: Connection,
+  kind: TmdbKind,
   items: ReadonlyArray<string>,
   edges: Clause,
+  roles: ReadonlyArray<string>,
 ) =>
   Effect.map(
-    Effect.forEach(items, (item) => tmdbNumbersOf(db, 'company', item)),
+    Effect.forEach(items, (item) => tmdbNumbersOf(db, kind, item)),
     (numbers): Clause => {
       const tmdbIds = numbers.flat()
       return tmdbIds.length === 0
         ? edges
         : {
             sql: `(${edges.sql} OR f.id IN (
-                     SELECT filme_id FROM creditos_tmdb WHERE tipo = 'company'
-                        AND tmdb_id IN (SELECT value FROM json_each(?))))`,
-            params: [...edges.params, JSON.stringify(tmdbIds)],
+                     SELECT filme_id FROM creditos_tmdb WHERE tipo = ?
+                        AND tmdb_id IN (SELECT value FROM json_each(?))
+                        AND papel IN (SELECT value FROM json_each(?))))`,
+            params: [
+              ...edges.params,
+              kind,
+              JSON.stringify(tmdbIds),
+              JSON.stringify(roles),
+            ],
           }
     },
   )
