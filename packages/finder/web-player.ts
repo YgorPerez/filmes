@@ -2195,6 +2195,9 @@ function useSource(
   /** Files in her language that did not play by themselves in this play, nor
    * through the server's converter. */
   const unconverted = useRef(new Set<string>())
+  /** Files whose server video proxy fallback was refused (e.g. 409) or
+   * unreadable after a converter failure (#4050). */
+  const proxyUnread = useRef(new Set<string>())
   /** Asks the converter again for the last film it did not give (#3391). */
   const givesAgain = useRef<() => Promise<boolean>>(undefined)
   /** She chose the file that plays, not only its language. */
@@ -2876,6 +2879,7 @@ function useSource(
       failedFiles.current.delete(id)
       unplayableHere.current.delete(id)
     }
+    proxyUnread.current.clear()
     links.current = []
     setSource(undefined)
     setAgain(true)
@@ -3048,13 +3052,64 @@ function useSource(
       (await opens(checkedFile(check))) || opens((await checkNow(check)).fileId)
     )
   }
+  /** When both the converter and the server video proxy fail (e.g. HTTP 409
+   * or unreadable), advance automatically to the next eligible candidate
+   * before reporting `converter_failed` (#4050). */
+  async function advanceAfterProxyFailure(
+    shown: Source,
+    wanted: string,
+    signal: AbortSignal,
+  ) {
+    if (shown.manual || shown.supplied) return false
+    if (shown.fileId) {
+      failedFiles.current.add(shown.fileId)
+      unconverted.current.add(shown.fileId)
+    }
+    if (shown.linkId && !links.current.includes(shown.linkId))
+      links.current.push(shown.linkId)
+    const found = await engine
+      .resolve(shown.next, maxResolution, {
+        ...besideRecovery(signal),
+        manual: undefined,
+        links: links.current,
+        failedFiles: [...failedFiles.current, ...preparing.current],
+        blocked: blocked.current,
+        requestedAudio: selectedLanguage,
+        remaining: shown.remaining,
+      })
+      .catch((error: unknown) => {
+        trace.note({
+          step: 'recovery',
+          reason: 'proxy_advance_failed',
+          origin: error instanceof PlaybackProblem ? error.code : kindOf(error),
+        })
+        return undefined
+      })
+    if (
+      signal.aborted ||
+      !found ||
+      found.fileId === shown.fileId ||
+      !keepsQuality(found, shown) ||
+      (!found.selfSufficient && !speaks(found.audio, wanted))
+    )
+      return false
+    takeOver(found)
+    return true
+  }
   /** Asks her before another language than `wanted` plays, once no file that
    * plays by itself is found. */
-  async function askFirst(wanted: string, picked = false) {
+  async function askFirst(
+    wanted: string,
+    picked = false,
+    proxyFailed?: Source,
+  ) {
     const next = await asking.ask({
       language: language(wanted),
       picked,
-      find: playAlone,
+      find: async (signal) =>
+        (proxyFailed
+          ? await advanceAfterProxyFailure(proxyFailed, wanted, signal)
+          : false) || playAlone(signal),
       waits: () => {
         timer.drop()
         // The play has no film of hers to show: why goes in its steps.
@@ -3106,7 +3161,15 @@ function useSource(
       return undefined
     }
     const picked = onlyThis.current || isPicked(file)
-    return askFirst(wanted, picked)
+    const proxyFailed =
+      !preview &&
+      !picked &&
+      file &&
+      source?.fileId === file &&
+      proxyUnread.current.has(file)
+        ? source
+        : undefined
+    return askFirst(wanted, picked, proxyFailed)
   }
   /** Gives the kept link its whole time to show the film, from now on. */
   const restartReplay = useRef<() => void>(undefined)
@@ -3331,6 +3394,7 @@ function useSource(
       preferredRefreshed.current = false
       avoided.current = avoid
       unconverted.current.clear()
+      proxyUnread.current.clear()
       givesAgain.current = undefined
       onlyThis.current = manual && (!requestedAudio || mode === 'only')
     }
@@ -4312,6 +4376,10 @@ function useSource(
     /** How to ask the converter again for what it did not give (#3391). */
     converterFailed: (gives: () => Promise<boolean>) => {
       givesAgain.current = gives
+    },
+    /** Records that the server video proxy refused or could not read `file` (#4050). */
+    proxyUnread: (file: string) => {
+      proxyUnread.current.add(file)
     },
     vlc: vlc && {
       ...vlc,
@@ -5631,6 +5699,7 @@ export function usePlayer(
     besideOver,
     another,
     converterFailed,
+    proxyUnread,
     askedFirst,
     ...shared
   } = controls
@@ -5895,6 +5964,7 @@ export function usePlayer(
     besideOver,
     another,
     converterFailed,
+    proxyUnread,
   }
   const waits = useRef(told)
   useEffect(() => {
@@ -5924,7 +5994,16 @@ export function usePlayer(
         another: (own?: string) => waits.current.another(file, own, languages),
         unconverted: (gives: () => Promise<boolean>) =>
           waits.current.converterFailed(gives),
-        note,
+        note: (step: Omit<FailureStep, 'ago'>) => {
+          if (
+            file &&
+            step.step === 'link' &&
+            step.reason === 'unread' &&
+            step.format === 'proxy'
+          )
+            waits.current.proxyUnread(file)
+          note(step)
+        },
       }
     },
     [position, profile, original, fileId, note],

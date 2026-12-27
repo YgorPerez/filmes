@@ -230,6 +230,22 @@ class FailureReportTest {
         assertFalse(report.has("file"))
     }
 
+    /** #4051: a first transient stall that recovers in place emits no report; a repeated stall still does. */
+    @Test fun aTransientStallThatRecoversInPlaceIsNotReported() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(4)
+        become(Player.STATE_BUFFERING)
+        goOn(16)
+        assertEquals(emptyList<String>(), codes())
+        become(Player.STATE_READY)
+        goOn(10)
+        assertEquals(emptyList<String>(), codes())
+        become(Player.STATE_BUFFERING)
+        goOn(16)
+        assertEquals(listOf("media_stalled"), codes())
+    }
+
     @Test fun aStallIsReportedOnceAndThePlayGoesOn() {
         play()
         openedPlayback!!.sounded = true
@@ -241,9 +257,9 @@ class FailureReportTest {
         assertEquals("no_jump", stall().getString("origin"))
     }
 
-    /** What the report says of the stall among its steps. */
+    /** What the report says of the first stall among its steps. */
     private fun stall() = reports().single().getJSONArray("steps").let { steps -> List(steps.length()) { steps.getJSONObject(it) } }
-        .single { it.getString("step") == "media" }
+        .first { it.getString("step") == "media" }
 
     /** #3720: with no title, link or name, only that she had jumped. */
     @Test fun aStallAfterAJumpSaysSo() {
