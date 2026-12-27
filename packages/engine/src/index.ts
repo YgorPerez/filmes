@@ -88,6 +88,8 @@ export {
   titleWord,
   type KindSides,
   type TitleKindFields,
+  type ReleaseKind,
+  releaseTitleKind,
 } from './catalog/title-word.ts'
 export type { TitleKindMark } from './catalog/title-kind.ts'
 export { oneNamed } from './catalog/tmdb-choices.ts'
@@ -150,7 +152,6 @@ export {
   RELEASE_GENRES,
   type ReleasesRequest,
   type Release,
-  type ReleaseKind,
   type Releases,
   releases,
   type ContentNotesRequest,

@@ -561,6 +561,12 @@ export const householdYearInReviewPath = (household: string, year: number) =>
 /** A title's page (#472, #529): a film's under `/filme`, a Série de TV's under `/serie`. */
 export const titlePath = (id: string, kind: 'film' | 'show') =>
   `/${kind === 'show' ? 'serie' : 'filme'}/${slug(id)}`
+/** The same page, a show's open at `season` (#4085) when there is one. */
+export const seasonPath = (
+  id: string,
+  kind: 'film' | 'show',
+  season: number | undefined,
+) => titlePath(id, kind) + (season === undefined ? '' : `?temporada=${season}`)
 /** Every public Lista a title is in (#1174); with a page after the first. */
 export const titleListsPath = (id: string, kind: 'film' | 'show', page = 1) =>
   `${titlePath(id, kind)}/listas${page > 1 ? `?pagina=${page}` : ''}`

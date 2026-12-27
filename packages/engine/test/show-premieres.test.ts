@@ -295,7 +295,7 @@ describe('an added show stays a show', () => {
   )
 })
 
-test('TMDB is asked for the first seasons of the window, by popularity, on any service in Brazil or on none', async () => {
+test('TMDB is asked for the first seasons of the window, then for the shows airing in it, by popularity, on any service in Brazil or on none', async () => {
   const fixture = useFixture()
   const asked: URL[] = []
   const network: typeof globalThis.fetch = (input) => {
@@ -312,21 +312,23 @@ test('TMDB is asked for the first seasons of the window, by popularity, on any s
     FILMES_TMDB_CHAVE: 'k',
   })
 
-  const window = {
-    'first_air_date.gte': '2026-10-21',
-    'first_air_date.lte': '2027-02-18',
+  const airing = (date: string) => ({
+    [`${date}.gte`]: '2026-10-21',
+    [`${date}.lte`]: '2027-02-18',
     sort_by: 'popularity.desc',
     include_adult: 'false',
     language: 'pt-BR',
     api_key: 'k',
+  })
+  const onService = {
+    watch_region: 'BR',
+    with_watch_monetization_types: 'flatrate|free|ads|rent|buy',
   }
   expect(asked.map((url) => Object.fromEntries(url.searchParams))).toEqual([
-    {
-      ...window,
-      watch_region: 'BR',
-      with_watch_monetization_types: 'flatrate|free|ads|rent|buy',
-    },
-    window,
+    { ...airing('first_air_date'), ...onService },
+    airing('first_air_date'),
+    { ...airing('air_date'), ...onService },
+    airing('air_date'),
   ])
 })
 
@@ -349,7 +351,10 @@ describe('TMDB out for the shows', () => {
 
     const listed = await other.ok(releases({}), vars)
 
-    expect(listed.items).toEqual(whole.items)
+    // The new seasons are other questions, which TMDB answered.
+    expect(listed.items.filter((item) => item.kind !== 'season')).toEqual(
+      whole.items,
+    )
     expect(listed.warnings).toEqual([])
     expect(log.mock.calls.flat().join('\n')).toContain('HTTP 503')
     expect(await addedShows(other, vars)).toEqual([])

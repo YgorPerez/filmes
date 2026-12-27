@@ -40,6 +40,9 @@ const SHOW_SEASONS = {
   /** A show whose episodes the Catálogo lacks (#1042): no place to say. */
   noEpisodes:
     'Ainda não temos os episódios desta série, então não dá para marcar o que você viu.',
+  /** A new season whose episodes the Catálogo lacks yet (#4085). */
+  emptySeason: (number: number) =>
+    `Ainda não temos os episódios da Temporada ${number}.`,
   finished: (code: string | null) =>
     code ? `Você terminou a série em ${code}.` : 'Você terminou a série.',
   /** The button's name for a screen reader: up to which episode of which
@@ -361,24 +364,39 @@ type ShowSeasonsProps = {
   page: FilmPage
   done?: ShowDone
   viewerProgress?: { name: string; watched: readonly string[] }
+  /** The season the page was opened at (#4085); none, hers. */
+  season?: number
   /** False in a sheet opened anew: not one that Back opened again. */
   returns?: boolean
 }
+
+/** The show's seasons with the one she was sent to (#4085), empty while the
+ * Catálogo has no episode of it: a season is a Lançamento before that. */
+const withSeason = (seasons: FilmPage['seasons'], season?: number) =>
+  season === undefined ||
+  seasons.length === 0 ||
+  seasons.some(({ number }) => number === season)
+    ? seasons
+    : [...seasons, { number: season, episodes: [] }].toSorted(
+        (a, b) => a.number - b.number,
+      )
 
 function usePageSeason(
   page: ShowSeasonsProps['page'],
   show: ShowSeasonsProps['show'],
   resume: ReturnType<typeof useLinkedEpisode>,
   returns: boolean,
+  season: number | undefined,
 ) {
   useMainEpisode(page, show, resume)
   return useSeason({
     show: page.id,
-    seasons: page.seasons,
+    seasons: withSeason(page.seasons, season),
     access: !!page.viewer,
     place: {
       selection: show.selection[0],
       resume,
+      season,
       interrupted: page.viewer?.episodePlayback?.interrupted,
       next: page.viewer?.progress?.next?.code,
       recalls: show.recalls,
@@ -411,12 +429,13 @@ export function ShowSeasons({
   viewerProgress,
   page,
   done,
+  season,
   returns = true,
 }: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useLinkedEpisode(page)
-  const browse = usePageSeason(page, show, resume, returns)
+  const browse = usePageSeason(page, show, resume, returns, season)
   const marking = episodeMarking(page, watched, done, browse.stay)
   const nextTitle = progress?.next && browse.preview(progress.next).title
   return (
@@ -444,6 +463,11 @@ export function ShowSeasons({
         <Where progress={progress} nextTitle={nextTitle} apart={browse.long}>
           {browse.selector}
         </Where>
+      )}
+      {browse.seasons[0]?.episodes.length === 0 && (
+        <p className="text-body-m text-fg-2">
+          {SHOW_SEASONS.emptySeason(browse.seasons[0].number)}
+        </p>
       )}
       <FinderEpisodePicker
         selection={show.selection}

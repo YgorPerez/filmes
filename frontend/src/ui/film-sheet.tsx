@@ -13,7 +13,7 @@ import { Sheet } from './ds/sheet'
 import { FILM_PAGE, type Kind } from './film-declared'
 import type { ReactNode } from 'react'
 import { AppLink } from './ds/button'
-import { titlePath } from '#/content/paths'
+import { seasonPath } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { keepOnOpen, nameClicks } from './keep-sheet'
 import type { KeptSheet } from './kept-sheet'
@@ -98,6 +98,7 @@ function usePlayingPage(id: string, close: () => void) {
 function FilmViewSheet({
   id,
   kind = 'film',
+  season,
   open,
   onClose,
   state,
@@ -105,6 +106,7 @@ function FilmViewSheet({
 }: {
   id: string
   kind?: 'film' | 'show'
+  season?: number
   open: boolean
   onClose: () => void
   state: FilmSheetState
@@ -120,8 +122,9 @@ function FilmViewSheet({
       open={open}
       onClose={onClose}
       kept={() => ({ film: id })}
+      season={season}
     >
-      <SheetContent state={state} after={after} />
+      <SheetContent state={state} after={after} season={season} />
     </TitleSheet>
   )
 }
@@ -136,6 +139,7 @@ export function TitleSheet({
   dark,
   vote = false,
   kept,
+  season,
   className,
   children,
 }: {
@@ -149,6 +153,8 @@ export function TitleSheet({
   vote?: boolean
   /** What Back from a name, or from the film's page, opens again (#1534). */
   kept: () => KeptSheet
+  /** The season its page opens at (#4085). */
+  season?: number
   className?: string
   children: ReactNode
 }) {
@@ -163,7 +169,7 @@ export function TitleSheet({
       action={
         !playback.expanded && (
           <AppLink
-            href={titlePath(id, title.kind)}
+            href={seasonPath(id, title.kind, season)}
             onClick={(event) => {
               if (!playback.open(event) && vote) keepOnOpen(kept)(event)
             }}
@@ -185,9 +191,11 @@ export function TitleSheet({
 function SheetContent({
   state,
   after,
+  season,
 }: {
   state: FilmSheetState
   after: After
+  season?: number
 }) {
   // Over an open page a visitor reads (#2061): Entrar where her part would be.
   const visitor = useVisitorSignIn() !== null
@@ -201,6 +209,7 @@ function SheetContent({
       view={state.data.view}
       heading="h2"
       visitor={visitor}
+      season={season}
       {...after}
     />
   )
@@ -253,10 +262,13 @@ export function useFilmAnswer(id: string) {
 export function GalleryFilmSheet({
   id,
   kind,
+  season,
   onClose,
 }: {
   id: string
   kind?: 'film' | 'show'
+  /** The season a show opens at (#4085); none, hers. */
+  season?: number
   onClose: () => void
 }) {
   const query = useQuery(filmViewQuery(id))
@@ -271,6 +283,7 @@ export function GalleryFilmSheet({
       <FilmViewSheet
         id={id}
         kind={kind}
+        season={season}
         open
         onClose={onClose}
         state={state}

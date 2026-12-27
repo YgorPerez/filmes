@@ -73,7 +73,7 @@ export const isListedAnime = (entry: unknown): boolean =>
   (field(entry, 'original_language') === 'ja' ||
     list(field(entry, 'origin_country')).includes('JP'))
 
-interface Window {
+export interface Window {
   readonly from: string
   readonly to: string
 }
@@ -81,20 +81,17 @@ interface Window {
 /** A show as TMDB's lists give it. */
 type ListedShow = Omit<ShowPremiere, 'tconst' | 'offers'>
 
-const premiereOf = (
+/** A show of TMDB's as a Lançamento says it, but for the day it opens. */
+export const showFields = (
   show: unknown,
-  { from, to }: Window,
-): ListedShow | undefined => {
+): Omit<ListedShow, 'date'> | undefined => {
   const id = field(show, 'id')
   const title = jsonText(field(show, 'name'))
-  const date = jsonText(field(show, 'first_air_date'))
-  if (!Number.isSafeInteger(id) || title === '' || date < from || date > to)
-    return undefined
+  if (!Number.isSafeInteger(id) || title === '') return undefined
   return {
     tmdbId: Number(id),
     title,
     originalTitle: jsonText(field(show, 'original_name')) || title,
-    date,
     popularity: Number(field(show, 'popularity')) || 0,
     poster: posterUrl(field(show, 'poster_path')),
     genres: [
@@ -106,6 +103,17 @@ const premiereOf = (
     ],
     anime: isListedAnime(show),
   }
+}
+
+const premiereOf = (
+  show: unknown,
+  { from, to }: Window,
+): ListedShow | undefined => {
+  const date = jsonText(field(show, 'first_air_date'))
+  const fields = showFields(show)
+  return fields === undefined || date < from || date > to
+    ? undefined
+    : { ...fields, date }
 }
 
 /** The shows of both lists, each once, the most popular first, and whether a
@@ -167,36 +175,47 @@ const readPremieres = (window: Window) =>
               ],
       ),
     )
-    return { premieres, failure: yield* (yield* Run).failure }
+    return premieres
+  })
+
+/** What `read` gives, in a `Run` of its own: TMDB failing on it neither warns
+ * nor stops the films. Then what was read comes, the reason goes to the log,
+ * and the caller's result is not kept (`cachedRead`): the next read asks
+ * again. `source` names it in the caller's `Run`. */
+export const readApart = <A, E, R>(
+  source: string,
+  what: string,
+  read: Effect.Effect<ReadonlyArray<A>, E, R | Run>,
+): Effect.Effect<ReadonlyArray<A>, never, Exclude<R, Run> | Today | Run> =>
+  Effect.gen(function* () {
+    const { found, failure } = yield* Effect.gen(function* () {
+      const found = yield* read
+      return { found, failure: yield* (yield* Run).failure }
+    }).pipe(
+      // Its own: a layer is otherwise built once and shared with the caller.
+      Effect.provide(Run.layer, { local: true }),
+      Effect.catch((error) =>
+        Effect.as(
+          Effect.logWarning(`Lançamentos: ${what} were not read`, error),
+          { found: [], failure: 'internal' },
+        ),
+      ),
+    )
+    if (failure !== undefined) {
+      yield* Effect.logWarning(
+        `Lançamentos: TMDB did not answer about ${what} (${failure})`,
+      )
+      yield* (yield* Run).disableSource(source, failure)
+    }
+    return found
   })
 
 /** The show premieres of `window`, the most popular first, those with a
- * tconst already in the Catálogo. When TMDB does not answer, what was read
- * comes, and the caller's result is not kept (`cachedRead`): the next read
- * asks again. */
+ * tconst already in the Catálogo. */
 export const showPremieres = (
   window: Window,
 ): Effect.Effect<
   ReadonlyArray<ShowPremiere>,
   never,
   Sqlite | DataStore | Tmdb | Environment | Today | Run
-> =>
-  Effect.gen(function* () {
-    const { premieres, failure } = yield* readPremieres(window).pipe(
-      // Its own: a layer is otherwise built once and shared with the caller.
-      Effect.provide(Run.layer, { local: true }),
-      Effect.catch((error) =>
-        Effect.as(
-          Effect.logWarning('Lançamentos: the shows were not read', error),
-          { premieres: [], failure: 'internal' },
-        ),
-      ),
-    )
-    if (failure !== undefined) {
-      yield* Effect.logWarning(
-        `Lançamentos: TMDB did not answer about the shows (${failure})`,
-      )
-      yield* (yield* Run).disableSource('tmdb-premieres', failure)
-    }
-    return premieres
-  })
+> => readApart('tmdb-premieres', 'the shows', readPremieres(window))

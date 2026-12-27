@@ -67,6 +67,8 @@ describe('the Lançamentos have films and shows', () => {
       [65001, 'show', 'Netflix', '2026-11-15'],
       [64005, 'film', 'cinema', '2027-02-18'],
       [65002, 'show', null, '2026-11-30'],
+      // The new season of Vila Serena (`releases-seasons.test.ts`).
+      [9501, 'season', 'Globoplay', '2026-12-03'],
     ])
     expect(items.find((item) => item.tmdbId === 65001)).toMatchObject({
       filmId: LUZES,
@@ -78,7 +80,7 @@ describe('the Lançamentos have films and shows', () => {
 
   test('by date, both kinds together', async () => {
     expect(ids(await read(useFixture(), { sort: 'date' }))).toEqual([
-      64001, 65001, 64002, 64006, 65002, 64004, 65003, 64005,
+      64001, 65001, 64002, 64006, 65002, 9501, 64004, 65003, 64005,
     ])
   })
 
@@ -87,7 +89,7 @@ describe('the Lançamentos have films and shows', () => {
       from: '2026-11-19',
       to: '2026-12-10',
     })
-    expect(ids(narrowed)).toEqual([64006, 64004, 64002, 65002])
+    expect(ids(narrowed)).toEqual([64006, 64004, 64002, 65002, 9501])
   })
 })
 
@@ -98,7 +100,7 @@ describe('the kinds', () => {
       ids(await read(fixture, { kinds }))
 
     const films = [64006, 64004, 64001, 64002, 64005]
-    const shows = [65003, 65001, 65002]
+    const shows = [65003, 65001, 65002, 9501]
     expect(await kept({ include: ['film'] })).toEqual(films)
     expect(await kept({ exclude: ['show'] })).toEqual(films)
     expect(await kept({ include: ['show'] })).toEqual(shows)
@@ -124,7 +126,7 @@ describe('the kinds', () => {
           vars,
         ),
       ),
-    ).toEqual([65001, 65002])
+    ).toEqual([65001, 65002, 9501])
   })
 
   test('an unknown kind is the engine refusal', async () => {
@@ -259,12 +261,14 @@ describe('a read asks TMDB once', () => {
     try {
       const [first] = await Promise.all([run({}), run({ sort: 'date' })])
       expect(first.items).toHaveLength(4)
-      // Two film lists, two show lists; the film's date and id; each show's
+      // Two film lists, two show lists and two of new seasons; the film's date and id; each show's
       // id and offers.
       expect(asked.toSorted()).toEqual(
         [
           '/3/movie/now_playing',
           '/3/movie/upcoming',
+          '/3/discover/tv',
+          '/3/discover/tv',
           '/3/discover/tv',
           '/3/discover/tv',
           '/3/movie/71001/release_dates',
@@ -304,11 +308,11 @@ describe('a read asks TMDB once', () => {
     }
     try {
       expect(await Promise.all([count({}), count({ sort: 'date' })])).toEqual([
-        5, 5,
+        6, 6,
       ])
       // TMDB answers again.
       unlinkSync(join(recordings, 'tmdb/estreias-tv-servicos-BR.falha.json'))
-      expect([await count({}), await count({ sort: 'date' })]).toEqual([8, 8])
+      expect([await count({}), await count({ sort: 'date' })]).toEqual([9, 9])
     } finally {
       await engine.dispose()
     }
