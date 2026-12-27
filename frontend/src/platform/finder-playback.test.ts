@@ -6,6 +6,7 @@ import { downloadReceiver, type Download } from '@filmes/finder/client'
 import {
   audioProfile,
   audioProfileSet,
+  updateAnimeMap,
   DEFAULT_AUDIO_PROFILE,
   childBirthYearSet,
   orderHouseholdDebrid,
@@ -16,7 +17,8 @@ import {
   tvPosition,
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { readFileSync } from 'node:fs'
+import { refreshAniSkip } from '../../server/aniskip'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { PUBLIC_TRACKERS } from '../../server/live-seeds'
 import { forgetAddonAnswers } from '../../server/sources'
 import { playbackFile, preferLastFile } from '../../server/playback-file'
@@ -39,6 +41,7 @@ import {
   tvCasa,
   tvOwner,
   householdRequests,
+  withRecordings,
   pairedDevice,
   playback,
   direct,
@@ -708,6 +711,46 @@ test('Finder casting offers the phone only safe episodes and skips another Casa 
     ],
     audioFile: 'link:/film.mp4',
   })
+})
+
+test('the paired resolver maps one episode to MAL and sends its AniSkip alternatives beside IntroDB', async () => {
+  const fixture = withRecordings(useFixture())
+  appendFileSync(
+    join(fixture.config, 'anime_ids.toml'),
+    '\n[[entries]]\nsite="mal"\nid=40938\ntitle="tt9050703"\nranges=[{first=4,last=5,season=1,episode=1}]\n',
+  )
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  const film = 'tt9050703'
+  sources({ ...direct, film, season: 1, episode: 2 })
+  expect((await engine.run(updateAnimeMap)).exitCode).toBe(0)
+  await refreshAniSkip()
+  const ask = async () =>
+    (
+      await api('resolver', deviceToken, {
+        household: tvCasa,
+        attendees: ['bruno'],
+        film,
+        season: 1,
+        episode: 2,
+        successor: true,
+      })
+    ).json()
+  expect(await ask()).toMatchObject({
+    markers: {
+      intro: { source: 'introdb' },
+      aniSkip: [
+        {
+          kind: 'intro',
+          source: 'aniskip',
+          start: 67.75,
+          end: 158.25,
+          duration: 1420.146,
+        },
+      ],
+    },
+  })
+  vi.stubEnv('FILMES_ANISKIP', 'off')
+  expect(await ask()).not.toHaveProperty('markers.aniSkip')
 })
 
 test('the resolver sends an episode its IntroDB markers, and none to an episode nobody timed', async () => {
