@@ -44,6 +44,7 @@ const HEARD: readonly string[] = [
   'cancel',
   'source',
   'audio',
+  'subtitles',
   'key',
   'choose',
 ]
@@ -94,9 +95,10 @@ class CastTv {
   #on: { stage: Stage; tv: Receiver } | undefined
   /** What it plays, or played last. */
   #title: TvTitle | undefined
-  #generation = 0
   /** What a site that comes back is told. */
   #frame: TvFrame = { type: 'idle' }
+  // A new grant creates another receiver on the same channel.
+  #generation = 0
   #screen: TvFrame | undefined
   /** One title at a time, each with its own grant. */
   #turn: Promise<void> = Promise.resolve()
@@ -211,8 +213,6 @@ class CastTv {
       return this.#refuse()
     }
     const casa = forDevice(answer.body as Casa)
-    // A fresh grant gets its own receiver. A delayed command still carries
-    // the previous receiver's generation, even when the sample repeats.
     const tv = receiver(casa.household, Date.now, this.#generation)
     this.#on = { stage: this.#staged(casa, tv, named), tv }
     const remotes = [{ id: SENDER, name: '', connected: true }]

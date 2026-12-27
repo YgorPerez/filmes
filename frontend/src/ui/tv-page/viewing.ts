@@ -5,7 +5,12 @@ import type {
   OfferedLanguage,
 } from '@filmes/finder/ask-language'
 import type { PlayerReport } from '@filmes/finder/receiver'
-import { chooseSubtitle, type ExternalSubtitle } from '@filmes/finder/subtitles'
+import {
+  chooseSubtitle,
+  languageName,
+  type ExternalSubtitle,
+} from '@filmes/finder/subtitles'
+import { acceptsSubtitle } from '@filmes/finder/language-lists'
 import { castSources } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
@@ -116,6 +121,11 @@ export class Viewing {
   #opening: Playing | undefined
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   #listed: ExternalSubtitle[] = []
+  readonly #casting: boolean
+  #selectedSubtitles = 0
+  #subtitleFailed = false
+  /** Undefined follows the profile, null is explicitly off. */
+  #choice: Pick<ExternalSubtitle, 'language' | 'id'> | null | undefined
   #spoken: string | undefined
   #ended = false
   #closed = false
@@ -134,6 +144,7 @@ export class Viewing {
 
   constructor(given: Given) {
     this.#given = given
+    this.#casting = given.kind === 'chromecast'
     this.#title = given.title
     this.#called = given.named
     this.#proof = new Proof(given.ask, given.kind)
@@ -212,13 +223,27 @@ export class Viewing {
     if (mine !== this.#turn) return
     if (answer?.status !== 200)
       return console.warn('TV page: subtitles', answer?.status ?? 'no answer')
-    this.#listed = (answer.body as { subtitles: ExternalSubtitle[] }).subtitles
+    const { subtitles } = answer.body as { subtitles: ExternalSubtitle[] }
+    this.#listed = this.#casting
+      ? subtitles.filter(({ language }) => acceptsSubtitle(tastes, language))
+      : subtitles
     this.#subtitle()
   }
   #language = () => this.#found?.film?.voices.language() ?? this.#found?.audio
   /** The one for the language it is heard in now. */
   #subtitle() {
     this.#spoken = this.#language()
+    const choice = this.#choice
+    if (choice === null) return this.#applySubtitle(0)
+    if (choice) {
+      const matches = (track: ExternalSubtitle) =>
+        track.language === choice.language
+      const exact = this.#listed.findIndex(
+        (track) => matches(track) && track.id === choice.id,
+      )
+      const compatible = exact < 0 ? this.#listed.findIndex(matches) : exact
+      if (compatible >= 0) return this.#applySubtitle(compatible + 1)
+    }
     const tastes = this.#given.profile.playbackProfile
     const at = chooseSubtitle(
       this.#listed.map(({ language, match }) => ({ language, origin: match })),
@@ -229,9 +254,42 @@ export class Viewing {
         onlyWhenAudioDiffers: tastes.subtitlesOnlyWhenAudioDiffers,
       },
     )
-    this.#given.player.subtitles(
-      at === null ? undefined : this.#listed[at]!.url,
-    )
+    this.#applySubtitle(at === null ? 0 : at + 1)
+  }
+  #applySubtitle(value: number, explicit = false) {
+    const track = this.#listed[value - 1]
+    const mine = this.#turn
+    this.#given.player.subtitles(track?.url, (ok) => {
+      if (mine !== this.#turn || !this.#casting) return
+      this.#subtitleFailed = !ok
+      if (ok) {
+        this.#selectedSubtitles = value
+        if (explicit)
+          this.#choice = track
+            ? { id: track.id, language: track.language }
+            : null
+      }
+      this.#given.changed()
+    })
+  }
+  subtitles(value: number) {
+    if (!this.#casting || this.#view.at !== 'playing' || !this.#listed.length)
+      return
+    if (Number.isInteger(value) && value >= 0 && value <= this.#listed.length) {
+      return this.#applySubtitle(value, true)
+    }
+    this.#given.changed()
+  }
+  #subtitleOptions() {
+    if (!this.#casting || !this.#listed.length) return {}
+    return {
+      subtitles: this.#listed.map((_, index) => index + 1),
+      subtitleNames: this.#listed.map(({ language }) => languageName(language)),
+      selectedSubtitles: this.#selectedSubtitles,
+      ...(this.#subtitleFailed && {
+        pick: 'Não foi possível carregar a legenda.',
+      }),
+    }
   }
   /** How the file opened, for the server's anonymous counts. */
   #tell({ provider }: Found, asked: number, reason?: string) {
@@ -347,6 +405,8 @@ export class Viewing {
       if (reason === undefined) {
         this.#found = next
         this.#listed = []
+        this.#selectedSubtitles = 0
+        this.#subtitleFailed = false
         this.#spoken = this.#language()
         void this.#subtitles(next, mine)
         return this.#begin()
@@ -450,6 +510,7 @@ export class Viewing {
     }
     if (this.#called) this.#called = { title: this.#called.title, code }
     this.#accepted = undefined
+    this.#choice = undefined
     this.#view = { at: 'loading', tried: 0 }
     this.#given.advanced(this.#title)
     return this.#open()
@@ -494,7 +555,7 @@ export class Viewing {
     this.#given.changed()
   }
   #options() {
-    if (this.#given.kind !== 'chromecast' || !this.#found) return
+    if (!this.#casting || !this.#found) return
     return castSources(
       this.#found,
       this.#given.profile.playbackProfile.maxResolution,
@@ -552,6 +613,8 @@ export class Viewing {
     this.#found = file
     this.#pick = opened ? `Tocando na Fonte ${file.detail.next}.` : failed
     this.#listed = []
+    this.#selectedSubtitles = 0
+    this.#subtitleFailed = false
     this.#spoken = this.#language()
     void this.#subtitles(file, turn)
     this.#show({ at: 'playing', camera: file.detail.camera })
@@ -623,6 +686,7 @@ export class Viewing {
       ...this.#voices(),
       ...this.#options()?.report,
       ...(this.#pick && { pick: this.#pick }),
+      ...this.#subtitleOptions(),
       ...(view.at === 'next' && { countdown: view.seconds !== undefined }),
     }
   }

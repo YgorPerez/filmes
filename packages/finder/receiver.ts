@@ -54,6 +54,7 @@ export type Action =
   /** Another of the `audio` the player reports. */
   | { do: 'source'; value: number }
   | { do: 'audio'; value: number }
+  | { do: 'subtitles'; value: number }
   /** One of the `choices` it reports. */
   | { do: 'choose'; value: string }
   | { do: 'key'; key: RemoteKey }
@@ -80,6 +81,9 @@ export type PlayerReport =
       sources?: number[]
       sourceNames?: string[]
       source?: number
+      subtitles?: number[]
+      subtitleNames?: string[]
+      selectedSubtitles?: number
       pick?: string
     }
 
@@ -111,7 +115,7 @@ const act = (action: Action): Step => ({ say: [], act: action })
 export function receiver(
   household: string,
   now: () => number = Date.now,
-  initialGeneration = 0,
+  previousGeneration = 0,
 ) {
   let state: ReceiverState = { open: false, remotes: [] }
   /** When the code on the screen stops working. */
@@ -122,7 +126,7 @@ export function receiver(
   let offer: Offer | undefined
   /** The buttons it shows with no picture; none once it plays. */
   let choices: string[] = []
-  let generation = initialGeneration
+  let generation = previousGeneration
   let sample = 0
   /** When it said each report that a command may still answer. The first one
    * spends them all. A report that crosses a command leaves it good (#4138). */
@@ -193,6 +197,8 @@ export function receiver(
         return act({ do: 'source', value: frame.value })
       case 'audio':
         return act({ do: 'audio', value: frame.value })
+      case 'subtitles':
+        return act({ do: 'subtitles', value: frame.value })
       case 'replace':
         return take({
           title: titleOf(frame),

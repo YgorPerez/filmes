@@ -2,7 +2,7 @@
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
 import { liveController } from '@filmes/finder/live'
-import { remoteNow } from '@filmes/finder/remote-control'
+import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
@@ -112,7 +112,10 @@ function chromecast(
       duration: video.url ? 900_000 : 0,
       buffering: false,
     }),
-    subtitles: (url = '') => void (video.subtitles = url),
+    subtitles: (url = '', applied) => {
+      video.subtitles = url
+      applied?.(true)
+    },
     close: () => Object.assign(video, { url: '', playing: false, position: 0 }),
   }
   const shows: (Shown | 'waiting' | 'opening')[] = []
@@ -350,6 +353,93 @@ test('a code plays the title from the place sent, with its subtitle, as whoever 
   // The name came with it: the grant does not open the Casa's lists.
   expect(of('transmitir')).toEqual([])
 })
+
+test('the sender turns captions off and restores them while paused, even after reconnecting', async () => {
+  const { cast, video, on, of } = chromecast()
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => title.named,
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  on.hears(title)
+  await settle()
+  const remote = liveController(link.send)
+  const options = () => {
+    const { frame } = link.state()
+    if (frame?.type !== 'state') throw new Error('nothing plays')
+    remote.receive(frame)
+    return playbackLists(frame, remote).find(
+      (list) => list.icon === 'subtitles',
+    )?.options
+  }
+  expect(options()).toMatchObject([
+    { label: 'Desligada', selected: false },
+    { label: 'Português (Brasil)', selected: true },
+  ])
+  options()![0]!.run()
+  expect(video).toMatchObject({ subtitles: '', playing: true })
+  video.playing = false
+  on.event('senderconnected')
+  expect(options()![0]!.selected).toBe(true)
+  options()![1]!.run()
+  expect(video).toMatchObject({
+    subtitles: '/api/legendas/a.vtt',
+    playing: false,
+    position: 60_000,
+  })
+  expect(options()![1]!.selected).toBe(true)
+  expect(of('resolver')).toHaveLength(1)
+  expect(JSON.stringify(link.state().frame)).not.toContain('.vtt')
+})
+
+test('a late subtitle command cannot change the next grant, even at the same sample', async () => {
+  const { on, last, video } = chromecast()
+  on.hears(title)
+  await settle()
+  const { generation, sample } = last('state')!
+  on.hears({ ...title, film: 'tt9000102', code: 'two' })
+  await settle()
+  on.hears({ type: 'subtitles', generation, sample, value: 0 })
+  expect(video.subtitles).toBe('/api/legendas/a.vtt')
+})
+
+test.each([
+  { value: 0, manual: false },
+  { value: 2, manual: false },
+  { value: 0, manual: true },
+  { value: 2, manual: true },
+])(
+  'subtitle choice $value follows a replacement file with a reordered list (manual $manual)',
+  async ({ value, manual }) => {
+    const tracks = [
+      { id: 'a', url: 'a.vtt', language: 'pt-BR', match: 'hash' },
+      { id: 'b', url: 'b.vtt', language: 'en', match: 'imdb' },
+    ]
+    const { on, last, video, player } = chromecast({
+      resolver: ({ from }) => ({
+        sourceDetails: files.slice(0, 2),
+        url: from === 0 ? 'first' : 'second',
+        next: Number(from) + 1,
+      }),
+      legendas: () => ({ subtitles: tracks }),
+    })
+    on.hears(title)
+    await settle()
+    const { generation, sample } = last('state')!
+    on.hears({ type: 'subtitles', generation, sample, value })
+    tracks.reverse()
+    if (manual) on.hears({ ...last('state'), type: 'source', value: 2 })
+    else player.heard({ failed: 'media_error' })
+    await settle()
+    expect(video.url).toBe('second')
+    expect(video.subtitles).toBe(value ? 'b.vtt' : '')
+    expect(last('state')).toMatchObject({ selectedSubtitles: value ? 1 : 0 })
+  },
+)
 
 test('the next title takes a grant of its own, once the place of this one is kept', async () => {
   const { on, asked, video } = chromecast()
