@@ -1,3 +1,4 @@
+import { defaultNameSql } from '../catalog/title-names.ts'
 import { Effect } from 'effect'
 import {
   pyFloat,
@@ -76,7 +77,12 @@ import {
   sendEpisodesToTrakt,
   type EpisodesDue,
 } from '../episodes/actions.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import {
+  type SecondTitle,
+  titlesSql,
+  secondOf,
+  displayTitleSql,
+} from '../catalog/title.ts'
 
 // The Feedback (`sessao/feedback.py`, `comandos/feedback.py`): writes in the Session's file the chosen film and how
 // each Presente reacted, and closes the Session.
@@ -119,7 +125,7 @@ export interface FeedbackRequest {
   readonly upTo?: string
 }
 
-export interface ChosenFilm {
+export interface ChosenFilm extends SecondTitle {
   readonly id: string
   readonly title: string | null
   readonly year: number | null
@@ -293,7 +299,7 @@ const addComments = (
     }
   })
 
-interface Film {
+interface Film extends SecondTitle {
   readonly id: string
   readonly title: string | null
   readonly year: number | null
@@ -326,6 +332,7 @@ const WITH_YEAR = new RegExp(
 const filmRow = (row: Row): Film => ({
   id: text(row, 'id'),
   title: textOrNull(row, 'titulo'),
+  ...secondOf(row),
   year: numOrNull(row, 'ano'),
 })
 
@@ -355,7 +362,7 @@ const filmById = (
 ): Effect.Effect<Film, SqliteError> =>
   Effect.gen(function* () {
     const row = yield* db.get(
-      `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
+      `SELECT id, ${titlesSql('filmes')}, ano FROM filmes WHERE id = ?`,
       wanted,
     )
     if (row !== undefined) return filmRow(row)
@@ -383,8 +390,9 @@ const findFilm = (
     const title = matched ? String(matched[1]) : wanted
     const year = matched ? digitsValue(String(matched[2])) : null
     let candidates = (yield* db.all(
-      `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes
-       WHERE (dobrar(filmes.titulo) = ?1 OR dobrar(${displayTitleSql('filmes')}) = ?1)
+      `SELECT id, ${titlesSql('filmes')}, ano FROM filmes
+       WHERE ?1 IN (dobrar(filmes.titulo), dobrar(${displayTitleSql('filmes')}),
+                    dobrar(${defaultNameSql('filmes')}))
          AND (?2 IS NULL OR ano = ?2) AND ${isShownSql('id')}
        ORDER BY votos DESC, id`,
       casefold(title),

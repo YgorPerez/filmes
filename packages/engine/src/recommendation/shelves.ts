@@ -1,3 +1,4 @@
+import { type TitleNames, NameReader } from '../catalog/title-names.ts'
 import { withMarkdown } from '../data/DataStore.ts'
 import {
   type StoredSet,
@@ -13,7 +14,12 @@ import { type HomeKey, RestartStore } from '../runtime/RestartStore.ts'
 import { Run } from '../runtime/Run.ts'
 import { searchKey } from '../catalog/title.ts'
 import { listSessions, type SessionSummary } from '../sessions/directory.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  readerTitleNames,
+  Sqlite,
+  type Connection,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
 import { resolveMoods } from './preferences.ts'
 import { shelfRanker, type RecommendedFilm, rank } from './ranking.ts'
 import { recommend } from './recommend.ts'
@@ -299,6 +305,8 @@ export interface HomeJobRequest {
   readonly shelves: boolean
   /** The Séries para você, up to the age rating of the group's limit. */
   readonly shows: { readonly maxRating?: ClassIndRating } | null
+  /** The names of a title whoever sees the home reads (#4187). */
+  readonly titleNames: TitleNames
 }
 
 /** The shelves of a Pessoa and what they were computed on. */
@@ -355,13 +363,19 @@ const basedShelves = (request: ShelvesRequest): ShelvesEffect<BasedShelves> =>
       const { sessions } = yield* listSessions
       const sessionFilms = todaySessionFilms(slug, sessions, today)
       // Read from the same documents as the shelves, so the two agree.
-      const basis = JSON.stringify([settings, adjustments, sessionFilms])
+      const names = yield* readerTitleNames
+      const basis = JSON.stringify([settings, adjustments, sessionFilms, names])
       const cache = yield* ShelfCache
       const cached = cache.get(slug, today, basis)
       if (cached !== undefined) return { shelves: cached, basis }
       const jobs = yield* HomeJobs
       if (jobs !== null) {
-        const asked = { person: slug, shelves: true, shows: null }
+        const asked = {
+          person: slug,
+          shelves: true,
+          shows: null,
+          titleNames: names,
+        }
         const { shelves } = yield* askJob(jobs, asked)
         if (shelves !== null) return shelves
       }
@@ -424,6 +438,7 @@ const askShows = (
       person,
       shelves: (yield* ShelfCache).of(person, today) === undefined,
       shows: maxRating === undefined ? {} : { maxRating },
+      titleNames: yield* readerTitleNames,
     })
     return { shows: shows ?? [], lasting: !sourceFailed && !stalePredictions }
   })
@@ -471,7 +486,7 @@ export const homeJob = (
       sourceFailed: (yield* (yield* Run).failedSources) > 0,
       stalePredictions: stalePredictions(),
     }
-  })
+  }).pipe(Effect.provideService(NameReader, request.titleNames))
 
 /** Each cached day's first pages, made once: the same shelves twice. */
 const firstPages = new WeakMap<FullShelves, Shelves>()

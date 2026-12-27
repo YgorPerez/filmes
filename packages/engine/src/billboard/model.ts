@@ -1,3 +1,4 @@
+import type { SecondTitle } from '../catalog/title.ts'
 import type { LinkDetail } from '../evidence/link-group.ts'
 import type { Strength } from '../evidence/ruler.ts'
 import type { ChildRating } from '../recommendation/constraints/filters.ts'
@@ -95,6 +96,7 @@ export type BillboardDropped = {
   readonly position: number
   readonly id: string
   readonly title: string
+  readonly secondTitle?: string
   readonly reason: string
 } & DropCause
 
@@ -155,7 +157,7 @@ export interface BillboardReaction {
 
 /** The chosen film of a Session with Feedback when no card shows it: it
  * was outside the Recomendação, or left out of the films shown. */
-export interface BillboardChosen {
+export interface BillboardChosen extends SecondTitle {
   readonly id: string
   readonly title: string
   readonly year: number | null
@@ -165,7 +167,7 @@ export interface BillboardChosen {
   readonly details: FilmDetails
 }
 
-export interface BillboardFilm {
+export interface BillboardFilm extends SecondTitle {
   /** On the screen, from 1. */
   readonly position: number
   readonly id: string
@@ -262,7 +264,7 @@ export interface BillboardNotes {
 
 /** Hoje é este (#398): tonight's film of an open Session, the one a Dono
  * confirmed or the suggestion, the first film of the group order. */
-export interface BillboardTonight {
+export interface BillboardTonight extends SecondTitle {
   readonly film: string
   /** The Portuguese title when the film has a card, else the screen's. */
   readonly title: string

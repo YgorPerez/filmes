@@ -431,7 +431,7 @@ export const releasesTool = defineTool({
     `Os Lançamentos no Brasil: o que está nos cinemas e o que estreia logo, do TMDB, de ${RELEASES_BEFORE} dias antes ` +
     `de hoje a ${RELEASES_AFTER} dias depois. Quando o TMDB informa o ID do IMDb, o filme entra no Catálogo e o ` +
     '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId, filmId, ' +
-    'title, originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 mais populares, ' +
+    'title e secondTitle (os nomes que quem pede escolheu; secondTitle ausente quando é igual), originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 mais populares, ' +
     'senão a da lista), kind, poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
     'filmes do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +
     'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Filme sem `filmId` vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
@@ -516,9 +516,10 @@ export const searchCatalogTool = defineTool({
   session: true,
   description:
     'Busca no Catálogo pelo nome, sem ligar para acento nem maiúscula, e devolve os IDs que as outras ferramentas ' +
-    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original ou o de outro país. ' +
-    '`films` ({id tt..., title, brTitle, originalTitle, year, votes, rating, directors, exact}), `shows`, as Séries de TV ' +
-    '({id tt..., title, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
+    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original (que num título japonês é o romaji), ' +
+    'o nome em inglês ou o de outro país; um anime, também pela sigla do nome, como SNK. ' +
+    '`films` ({id tt..., title (o do IMDb), mainTitle e secondTitle (os nomes que quem pede escolheu; secondTitle ausente quando é igual), brTitle, originalTitle, year, votes, rating, directors, exact}), `shows`, as Séries de TV ' +
+    '({id tt..., title, mainTitle, secondTitle, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
     'os dois com `anime: true` só num anime, `people` (diretor, roteirista, ator), ' +
     '`genres` e `series`, as séries de filmes ({id Q..., label, links, filmCount, knownFor: os dois filmes mais votados, exact}). ' +
     'O filme ou a série que só o título de outro país achou vem depois dos outros, com `otherCountry: true`; ' +

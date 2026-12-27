@@ -58,6 +58,7 @@ export const LongTitle: Story = {
       title:
         'O Farol de Areia e a Longa Noite em que Ninguém na Vila Viu a Luz Apagar',
       originalTitle: 'The Sand Lighthouse',
+      secondTitle: 'The Sand Lighthouse',
     },
   },
 }

@@ -65,7 +65,7 @@ export const FilmHeaderOriginalTitle: FilmHeaderStory = {
     ...filmHeaderMeta.args,
     film: {
       title: 'O Fabuloso Destino de Amélie Poulain',
-      originalTitle: 'Le Fabuleux Destin d’Amélie Poulain',
+      secondTitle: 'Le Fabuleux Destin d’Amélie Poulain',
       facts: '2001 · 2h 02 · Comédia, Romance',
       imdb: 8.3,
       predicted: null,
@@ -91,7 +91,7 @@ export const FilmHeaderLoading: FilmHeaderStory = {
  * title on the room's own tone. */
 const WITH_BACKDROP = {
   title: 'O Farol de Areia',
-  originalTitle: 'The Sand Lighthouse',
+  secondTitle: 'The Sand Lighthouse',
   facts: '2012 · 1h 52 · Drama',
   posterUrl: poster,
   backdropUrl: backdrop,

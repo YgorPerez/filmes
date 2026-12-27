@@ -6,6 +6,9 @@ CREATE TABLE pessoas (
     dono INTEGER NOT NULL DEFAULT 0
 );
 
+-- Os nomes de título que ela escolheu ler (#4187), como {"main", "second"}; nulo sem escolha.
+ALTER TABLE pessoas ADD COLUMN nomes TEXT;
+
 CREATE TABLE apelidos (
     pessoa  TEXT NOT NULL REFERENCES pessoas(slug),
     apelido TEXT NOT NULL,

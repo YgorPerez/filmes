@@ -201,6 +201,8 @@ export type TitleYou = {
 export type TitleHeaderFacts = {
   readonly poster?: string
   readonly originalTitle?: string
+  /** The second name of the profile that opened it (#4187). */
+  readonly secondTitle?: string
   readonly seasons?: number
   readonly runtimeMinutes?: number
   readonly imdbRating?: number

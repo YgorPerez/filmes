@@ -175,7 +175,7 @@ export const recommendTool = defineTool({
     'Cada filme em `films` traz `utility` (por Presente, 0 a 1, ou null quando não há Fato) e `evidence` agrupada por Presente ' +
     '(person, text, source, date, strength, kind, factId, contribution); quem não tem Fato sobre o filme recebe a linha "sem fato". ' +
     'Fora das Evidências, cada filme traz `imdbUrl`, `genres` (do IMDb, em português), `poster` (pôster do TMDB em w185), ' +
-    '`title` (o título brasileiro; sem ele, o do TMDB em pt-BR; sem os dois, o original), `originalTitle` (o original quando difere de `title`, senão null), ' +
+    '`title` (o nome principal que quem pede escolheu; sem escolha, o título brasileiro, senão o do TMDB em pt-BR, senão o original), `secondTitle` (o segundo nome dela; ausente quando é igual a `title`), `originalTitle` (o original quando difere de `title`, senão null), ' +
     '`synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `watchProviders` (onde assistir no Brasil, dados da JustWatch: `flatrate`, `free`, `ads`, `rent`, `buy`, `link` e `checkedOn`, o dia em que as ofertas foram conferidas; ausente quando o TMDB não conhece o filme ou está sem chave; ao citar, diga "dados: JustWatch"), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
     '`coverage` ({withFact, attendees, withoutFact: slugs}), `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela) ' +
     'e `cast` (os 3 primeiros do elenco; o resto da Ficha técnica vem de `film_details`). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +

@@ -1,3 +1,4 @@
+import { type TitleNames } from '../catalog/title-names.ts'
 import {
   titleKindOf,
   titleKindSql,
@@ -10,7 +11,11 @@ import {
   type TitleKindName,
 } from '../catalog/title-word.ts'
 import { Effect } from 'effect'
-import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
+import {
+  type SecondTitle,
+  titleColumnsSql,
+  titlesOfRow,
+} from '../catalog/title.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import {
@@ -81,7 +86,7 @@ export interface HistorySource {
 }
 
 /** Uma vez no Histórico [history item]. */
-export interface HistoryItem extends TitleKindMark {
+export interface HistoryItem extends TitleKindMark, SecondTitle {
   /** The `fato_id` of the Fato that leads it: stable across rebuilds, and what an edit of an app watch names. */
   readonly id: string
   readonly film: string
@@ -304,6 +309,7 @@ interface Review {
 }
 
 const build = (
+  names: TitleNames,
   person: string,
   facts: readonly Fact[],
   rewatched: boolean,
@@ -319,7 +325,7 @@ const build = (
     ...(lead.row['titulo_original'] === null ||
     lead.row['titulo_original'] === undefined
       ? { title: lead.film, originalTitle: null }
-      : titlesOfRow(lead.row)),
+      : titlesOfRow(lead.row, names)),
     year: typeof year === 'number' ? year : null,
     ...titleKindOf(lead.row),
     day: lead.day,
@@ -365,6 +371,7 @@ const reviewOf = (
 
 /** Every watch of her Fatos, newest first. */
 const watchesOf = (
+  names: TitleNames,
   person: string,
   facts: readonly Fact[],
   reviews: readonly Review[],
@@ -374,6 +381,7 @@ const watchesOf = (
       const watches = watchesOfFilm(film)
       return watches.map((watch, i) =>
         build(
+          names,
           person,
           watch,
           i > 0,
@@ -500,10 +508,11 @@ const readSeen = (
         `nenhum Perfil se chama '${person}'`,
       )
     const showHistory = self ? true : yield* showsHistory(person)
-    const { rows, reviews } = yield* (yield* Sqlite).read((db) =>
+    const { rows, reviews, names } = yield* (yield* Sqlite).read((db) =>
       Effect.all({
         rows: db.all(FACTS_SQL, person),
         reviews: db.all(REVIEWS_SQL, person),
+        names: db.titleNames,
       }),
     )
     const facts = rows
@@ -516,7 +525,7 @@ const readSeen = (
       self,
       sees,
       open: showHistory,
-      built: watchesOf(person, facts, reviews.map(reviewOfRow)).filter(
+      built: watchesOf(names, person, facts, reviews.map(reviewOfRow)).filter(
         ({ item }) => sees(item.visibility, item.target),
       ),
     }

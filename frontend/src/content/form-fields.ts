@@ -223,6 +223,14 @@ export const audioProfileInput = input(
 )
 export type AudioProfileInput = ReturnType<typeof audioProfileInput.read>
 
+/** The names of a title she reads (#4187). */
+export const titleNamesInput = input({
+  person: 'pessoa',
+  main: 'nome-principal',
+  second: 'segundo-nome',
+})
+export type TitleNamesInput = ReturnType<typeof titleNamesInput.read>
+
 /** Her Avatar under Perfil (#1951): a gallery id, or empty for her initial. */
 export const avatarInput = input({ person: 'pessoa', avatar: 'avatar' })
 export type AvatarInput = ReturnType<typeof avatarInput.read>

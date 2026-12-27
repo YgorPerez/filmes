@@ -188,6 +188,7 @@ const WAYS = {
     'choiceSettingsMutation',
     'audioProfileMutation',
     'avatarMutation',
+    'titleNamesMutation',
     'programsMutation',
     'rateMutation',
     'ownerSagaMutation',

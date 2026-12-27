@@ -1,3 +1,4 @@
+import { withNames, shownNames } from '../catalog/title.ts'
 import { animeOf } from '../catalog/title-kind.ts'
 import { presenteName } from '../sessions/history.ts'
 import {
@@ -983,7 +984,9 @@ const yoursNominated = (
  * `sections`. */
 const tonightCard = (
   tonight: Tonight | null,
-  cards: ReadonlyArray<Pick<BillboardFilm, 'id' | 'title' | 'watchProviders'>>,
+  cards: ReadonlyArray<
+    Pick<BillboardFilm, 'id' | 'title' | 'secondTitle' | 'watchProviders'>
+  >,
   sections: ReadonlyArray<BillboardSection>,
 ): BillboardTonight | null => {
   if (tonight === null) return null
@@ -991,7 +994,7 @@ const tonightCard = (
   const card = cards.find((c) => c.id === tonight.film)
   return {
     film: tonight.film,
-    title: card?.title ?? tonight.title,
+    ...shownNames(card ?? tonight),
     reason:
       section === undefined || section.kind === 'other' ? null : section.title,
     confirmed: tonight.confirmed,
@@ -1143,7 +1146,7 @@ const filmCard = (
     const card: Card = {
       position: film.position,
       id: film.id,
-      title: header.title,
+      ...shownNames(header),
       originalTitle: header.originalTitle,
       ...animeOf(header),
       new: pyTruthy(recorded?.get('new') ?? false),
@@ -1213,7 +1216,7 @@ const chosenWithoutCard = (
     const header = yield* filmHeader(db, row)
     return {
       id: feedback.chosen,
-      title: header.title,
+      ...shownNames(header),
       year: row.year,
       reactions: reactionsOf(
         predictionsOf(listed.get(feedback.chosen), attendees),
@@ -1394,8 +1397,11 @@ export const billboardModel = (
             ? null
             : yield* chosenWithoutCard(db, feedback, listed, attendees)
         // Tonight's Motivo names only whoever looks, as her sheets do.
+        const evening = tonightOf(front)
         const tonight = tonightCard(
-          tonightOf(front),
+          evening && cards.every((card) => card.id !== evening.film)
+            ? (yield* withNames(db, [evening], ({ film }) => film))[0]!
+            : evening,
           cards,
           withReasons
             ? sectionsOf(
@@ -1407,6 +1413,13 @@ export const billboardModel = (
               )
             : [],
         )
+        const details = requestDetails(
+          front,
+          people,
+          owner,
+          weights.catalog.min_imdb_rating,
+          shortfall,
+        )
         return {
           session: id,
           version: Number(
@@ -1414,13 +1427,8 @@ export const billboardModel = (
           ),
           title: `Recomendação de ${pyStrValue(front.get('date') ?? null)}`,
           attendees: people,
-          ...requestDetails(
-            front,
-            people,
-            owner,
-            weights.catalog.min_imdb_rating,
-            shortfall,
-          ),
+          ...details,
+          dropped: yield* withNames(db, details.dropped, (film) => film.id),
           ...(removed.length > 0 && { removed }),
           films: cards,
           sections: withReasons

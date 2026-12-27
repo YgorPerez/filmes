@@ -68,6 +68,7 @@ import {
   audioProfile,
   audioProfileSet,
   avatarSet,
+  titleNamesSet,
   type PlaybackProfileJson,
   previewLinkWeight,
   type ChoiceSettingsJson,
@@ -120,7 +121,11 @@ import {
   REWATCH_TEXT,
 } from '@filmes/engine'
 import { audioProfilePathOf, myProfilePathOf } from '@filmes/finder/settings'
-import { type AudioProfileInput, type AvatarInput } from '#/content/form-fields'
+import {
+  type AudioProfileInput,
+  type AvatarInput,
+  type TitleNamesInput,
+} from '#/content/form-fields'
 import { avatarOf } from '@filmes/finder/avatars'
 import type {
   PersonActionInput,
@@ -2251,6 +2256,28 @@ export const serveAvatarChoice = async (request: {
     { owner: poster.person },
   )
   return settingsAnswer(path, 'avatar', saved)
+}
+
+/** Chooses the names of a title she reads, or a Pessoa she keeps (#4187). */
+export const serveTitleNames = async (request: {
+  http: Request
+  headers: Headers
+  data: TitleNamesInput
+}) => {
+  const { owner, origin } = await actingIdentity(request.http)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const { person: target, ...titleNames } = request.data
+  const person = target || poster.person
+  const saved = await appEngine().run(
+    titleNamesSet({ author: ownerAuthor(poster), person, titleNames }),
+    { owner: poster.person },
+  )
+  return settingsAnswer(
+    myProfilePathOf(person === poster.person ? undefined : person),
+    'salvo',
+    saved,
+  )
 }
 
 // Só o que temos on the forms (#500): the services a Session asks for, as Nova Sessão, the edit form and the Casa's

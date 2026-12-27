@@ -65,7 +65,7 @@ import { resolvePerson } from '../people/people.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import { timedPart, type EngineServices } from '../runtime/Engine.ts'
 import { passesServices, withAliases } from './list-filters.ts'
-import { searchKey } from './title.ts'
+import { namesFor, type SecondTitle, searchKey } from './title.ts'
 import { allowedTitles } from '../households/child-limit.ts'
 import { CLASSIND_BADGES, type ClassIndRating } from './credits.ts'
 import { type FilmToAdd, joinCatalog } from './additions.ts'
@@ -1140,7 +1140,7 @@ export interface ReleasesRequest {
 
 /** One Lançamento. `kind` is `cinema` for TMDB's lists; `digital` comes
  * with the BR digital release date of #563's extras. */
-export interface Release {
+export interface Release extends SecondTitle {
   readonly tmdbId: number
   /** The tconst, when the Catálogo has the film. */
   readonly filmId: string | null
@@ -1488,11 +1488,23 @@ const computeReleases = (
             ? new Map()
             : (stored?.films ??
               (yield* predictedFor(db, viewer, [...catalog.values()])))
+        const names = yield* db.titleNames
         const all = films.map((film): Release => {
-          const filmId = catalog.get(film.tmdbId)?.id ?? null
+          const known = catalog.get(film.tmdbId)
+          const filmId = known?.id ?? null
           const prediction = filmId === null ? undefined : predicted.get(filmId)
           return {
             ...film,
+            // TMDB's Brazilian title is the newest there is.
+            ...namesFor(
+              {
+                ...(known ?? {
+                  originalTitle: film.originalTitle ?? film.title,
+                }),
+                brTitle: film.title,
+              },
+              names,
+            ),
             filmId,
             kind: 'cinema',
             predicted: prediction?.value ?? null,

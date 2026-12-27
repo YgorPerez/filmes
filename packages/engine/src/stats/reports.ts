@@ -81,7 +81,7 @@ import {
 } from '../sessions/facts.ts'
 import { text, num } from '../sqlite/row.ts'
 import { satisfactionHistory } from '../recommendation/header.ts'
-import { displayTitlesOf } from '../catalog/title.ts'
+import { type SecondTitle, namesOf } from '../catalog/title.ts'
 import { readHousehold } from '../households/households.ts'
 import {
   contextLabels,
@@ -600,7 +600,7 @@ export interface ChosenReaction {
   readonly reaction: ReportLevel | null
 }
 
-export interface GroupChosenFilm {
+export interface GroupChosenFilm extends SecondTitle {
   readonly session: string
   readonly date: string
   readonly film: string
@@ -613,7 +613,7 @@ export interface GroupChosenFilm {
   readonly constraints: ReadonlyArray<string>
 }
 
-export interface GroupSwap {
+export interface GroupSwap extends SecondTitle {
   readonly film: string
   readonly title: string | null
   /** In how many Sessions it was Trocado. */
@@ -794,14 +794,14 @@ export const groupStats = (request: GroupStatsRequest) =>
     // keeps the Catálogo's title, so the Catálogo's display title wins and
     // the stored one stays for a film it no longer has.
     const titles = yield* (yield* Sqlite).read((db) =>
-      displayTitlesOf(db, [
+      namesOf(db, [
         ...stored.map((c) => c.film),
         ...swapped.map((s) => s.film),
       ]),
     )
     const chosen = stored.map((c) => ({
       ...c,
-      title: titles.get(c.film) ?? c.title,
+      ...(titles.get(c.film) ?? { title: c.title }),
     }))
     return {
       people,
@@ -812,7 +812,7 @@ export const groupStats = (request: GroupStatsRequest) =>
       pickedBy: tally(chosen.flatMap((c) => c.pickedBy)),
       mostSwapped: swapped.map((s) => ({
         ...s,
-        title: titles.get(s.film) ?? s.title,
+        ...(titles.get(s.film) ?? { title: s.title }),
       })),
       moods: tally(sessions.flatMap((s) => askedIn(s.front, 'moods'))),
       constraints: tally(

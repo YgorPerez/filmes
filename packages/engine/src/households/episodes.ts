@@ -1,3 +1,4 @@
+import { defaultNameSql } from '../catalog/title-names.ts'
 import { labelOfEpisode } from '../catalog/episode-names.ts'
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
@@ -34,7 +35,7 @@ import {
   type HouseholdEpisode,
 } from './Household.ts'
 import { reader, requester, visible } from './households.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import { secondOf, type SecondTitle, titlesSql } from '../catalog/title.ts'
 
 // The Progresso da Casa [household progress] (#526): where a Casa stopped in each Série de TV, kept in its own
 // document (`episodes`, `Household.ts`). Two things move it:
@@ -54,7 +55,7 @@ import { displayTitleSql } from '../catalog/title.ts'
 // episode after it; a show with none after it is finished.
 
 /** Where the Casa stopped in a show. */
-export interface HouseholdShowProgress {
+export interface HouseholdShowProgress extends SecondTitle {
   readonly show: string
   readonly title: string
   /** The furthest episode the Casa watched. */
@@ -103,12 +104,13 @@ const showProgress = (
     const last = ordered[at]
     if (entry === undefined || last === undefined) return null
     const row = yield* db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
+      `SELECT ${titlesSql('filmes')} FROM filmes WHERE id = ?`,
       show,
     )
     const found: HouseholdShowProgress = {
       show,
       title: row === undefined ? show : text(row, 'titulo'),
+      ...(row && secondOf(row)),
       last,
       next: ordered[at + 1] ?? null,
       date: entry.date,
@@ -315,10 +317,11 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
     )
   })
 
+/** The show's title, to write down. */
 const showTitle = (db: Connection, show: string) =>
   Effect.flatMap(
     db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
+      `SELECT ${defaultNameSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
       show,
     ),
     (row) =>

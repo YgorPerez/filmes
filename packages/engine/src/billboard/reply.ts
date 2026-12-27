@@ -1,3 +1,5 @@
+import { withNames } from '../catalog/title.ts'
+import type { SecondTitle } from '../catalog/title.ts'
 import { Effect } from 'effect'
 import {
   compareTuple,
@@ -357,7 +359,7 @@ export interface BillboardReplyRequest {
 }
 
 /** A Já visto the reply recorded, or found already recorded. */
-export interface ReplySeen {
+export interface ReplySeen extends SecondTitle {
   readonly person: string
   readonly film: string
   readonly title: string
@@ -371,7 +373,7 @@ export interface ReplySeen {
 
 /** A Já vi, mas reveria the reply recorded, or found already recorded
  * (#401). */
-interface ReplyRewatch {
+interface ReplyRewatch extends SecondTitle {
   readonly person: string
   readonly film: string
   readonly title: string
@@ -380,7 +382,7 @@ interface ReplyRewatch {
 }
 
 /** A film's stars or comment, as the reply came. */
-export interface FilmNote {
+export interface FilmNote extends SecondTitle {
   readonly position: number
   readonly id: string
   readonly title: string | null
@@ -400,7 +402,7 @@ export interface BillboardReply {
    * Clima changed, since it redoes the whole list. */
   readonly keep: ReadonlyArray<string>
   /** What left the current screen, and why (`seen` or `swapped`). */
-  readonly dropped: ReadonlyArray<ShownFilm & DropCause>
+  readonly dropped: ReadonlyArray<ShownFilm & DropCause & SecondTitle>
   readonly addition: string | null
   /** The Climas to redo with, when the Dono changed them; null when not. */
   readonly moods: ReadonlyArray<string> | null
@@ -1206,6 +1208,28 @@ export const answerBillboard = (
     return yield* writer.transactionFiles(
       { author, message: `answer billboard ${id}` },
       (db) =>
-        recordReply({ db, id, read, chosen, moved, today, owner, seenComment }),
+        Effect.gen(function* () {
+          const reply = yield* recordReply({
+            db,
+            id,
+            read,
+            chosen,
+            moved,
+            today,
+            owner,
+            seenComment,
+          })
+          if (db === null) return reply
+          const byFilm = ({ film }: { readonly film: string }) => film
+          const byId = (note: { readonly id: string }) => note.id
+          return {
+            ...reply,
+            dropped: yield* withNames(db, reply.dropped, byId),
+            comments: yield* withNames(db, reply.comments, byId),
+            stars: yield* withNames(db, reply.stars, byId),
+            seen: yield* withNames(db, reply.seen, byFilm),
+            rewatch: yield* withNames(db, reply.rewatch, byFilm),
+          }
+        }),
     )
   })

@@ -584,6 +584,8 @@ const mergePreferences = Effect.fnUntraced(function* (
   merge.person = {
     ...rest,
     ...(!isEmpty(settings) && { settings }),
+    ...(hers.titleNames === undefined &&
+      from.titleNames && { titleNames: from.titleNames }),
     vetoes: [...hers.vetoes, ...vetoes],
     adjustments: [],
     watchlist: [...hers.watchlist, ...watchlist],

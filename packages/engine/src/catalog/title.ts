@@ -1,7 +1,22 @@
 import { Effect, Schema } from 'effect'
 import { text, textOrNull } from '../sqlite/row.ts'
-import type { Connection, SqliteError, Row } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  type SqliteError,
+  type Row,
+  Sqlite,
+} from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
+import { isAnimeSql } from './title-kind.ts'
+import {
+  type KnownNames,
+  mainNameSql,
+  originalBeside,
+  pairOf,
+  secondBeside,
+  secondNameSql,
+  type TitleNames,
+} from './title-names.ts'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -115,92 +130,194 @@ export const rankOf = (key: string, query: string): number | null =>
           ? 3
           : null
 
-// The title a film shows (#470, map #451): the Brazilian one first, the original as the secondary line. Every
-// output that names a film takes it from here, so the rule lives in one place.
-
-/** A film's titles in the Catálogo: the chosen Brazilian one
- * (`titulo_br`) and IMDb's original. */
-interface CatalogTitles {
-  readonly brTitle: string | null
-  readonly originalTitle: string
-}
+// The names a film shows (#470, #4187): the main one and the second one its reader chose, by the rule of
+// `title-names.ts`. Every output that names a film takes them from here, so the rule lives in one place.
 
 /** What a screen shows. */
-interface FilmTitles {
-  /** The Brazilian title, else TMDB's pt-BR one, else the original. */
+export interface FilmTitles extends SecondTitle {
+  /** The main name. */
   readonly title: string
   /** The original title when its search key differs from `title`'s. */
   readonly originalTitle: string | null
 }
 
-/** The display rule: `titulo_br`, else the pt-BR title TMDB gave where the
- * screen already asked it, else the original. */
+/** The second name of a title, beside any `title` an answer gives. */
+export interface SecondTitle {
+  /** The second name the reader chose; absent when she wants none or it is the
+   * main one. */
+  readonly secondTitle?: string
+}
+
+/** The names of a title for who chose `names`: TMDB's pt-BR title, where the
+ * screen already asked it, stands for a Brazilian one it lacks. */
 export const filmTitles = (
-  names: CatalogTitles,
+  known: KnownNames,
+  names: TitleNames,
   tmdbTitle: string | null = null,
 ): FilmTitles => {
-  const title = names.brTitle ?? (tmdbTitle || names.originalTitle)
+  const { main, second } = pairOf(known, names, tmdbTitle)
   return {
-    title,
-    originalTitle:
-      searchKey(names.originalTitle) === searchKey(title)
-        ? null
-        : names.originalTitle,
+    title: main,
+    originalTitle: originalBeside(main, known.originalTitle),
+    ...secondBeside(main, second),
   }
 }
 
-/** The display title of `filmes` under `alias`, in SQL, with no TMDB. */
-export const displayTitleSql = (alias: string): string =>
-  `COALESCE(${alias}.titulo_br, ${alias}.titulo_original, ${alias}.titulo)`
+/** A title's names alone. */
+export type Named = Pick<FilmTitles, 'title' | 'secondTitle'>
 
-/** The columns `titlesOfRow` reads, of `filmes` under `alias`. */
+/** `title` and `secondTitle` alone, of what has more. */
+export const shownNames = <T extends string | null>({
+  title,
+  secondTitle,
+}: {
+  readonly title: T
+  readonly secondTitle?: string | undefined
+}): { readonly title: T; readonly secondTitle?: string } => ({
+  title,
+  ...(secondTitle !== undefined && { secondTitle }),
+})
+
+/** The two names of a title for who chose `names`, with no TMDB. */
+export const namesFor = (known: KnownNames, names: TitleNames): Named => {
+  const { main, second } = pairOf(known, names)
+  return { title: main, ...secondBeside(main, second) }
+}
+
+/** The main name of `filmes` under `alias`, in SQL, with no TMDB: to match, to
+ * sort or to say it alone. An answer that names a title takes `titlesSql`. */
+export const displayTitleSql = mainNameSql
+
+/** The columns `titulo` (or `main`) and `segundo_titulo` of `filmes` under `alias`, for
+ * `secondOf`. */
+export const titlesSql = (alias: string, main = 'titulo'): string =>
+  `${mainNameSql(alias)} AS ${main}, ${secondNameSql(alias)} AS segundo_titulo`
+
+/** The second name of a row that selected `titlesSql`. `main` is its column
+ * with the main name. */
+export const secondOf = (
+  row: Readonly<Record<string, unknown>>,
+  main = 'titulo',
+): SecondTitle => {
+  const [title, second] = [row[main], row['segundo_titulo']]
+  return typeof title === 'string' && typeof second === 'string'
+    ? secondBeside(title, second)
+    : {}
+}
+
+/** The columns `namesOfRow` reads, of `filmes` under `alias`. */
 export const titleColumnsSql = (alias: string): string =>
-  `${alias}.titulo_br, COALESCE(${alias}.titulo_original, ${alias}.titulo) AS titulo_original`
+  `${alias}.titulo_br, COALESCE(${alias}.titulo_original, ${alias}.titulo) AS titulo_original,
+   ${alias}.titulo_en, ${alias}.titulo_romaji,
+   CASE WHEN ${alias}.titulo_romaji IS NULL THEN 0 ELSE ${isAnimeSql(alias)} END AS romaji_primeiro`
 
-/** The titles of a row that selected `titleColumnsSql`. */
-export const titlesOfRow = (row: Row): FilmTitles =>
-  filmTitles({
-    brTitle: textOrNull(row, 'titulo_br'),
-    originalTitle:
-      textOrNull(row, 'titulo_original') ?? textOrNull(row, 'titulo') ?? '',
-  })
+/** The names of a row that selected `titleColumnsSql`. */
+export const namesOfRow = (row: Row): KnownNames => ({
+  brTitle: textOrNull(row, 'titulo_br'),
+  originalTitle:
+    textOrNull(row, 'titulo_original') ?? textOrNull(row, 'titulo') ?? '',
+  englishTitle: textOrNull(row, 'titulo_en'),
+  romajiTitle: textOrNull(row, 'titulo_romaji'),
+  anime: row['romaji_primeiro'] === 1,
+})
 
-/** The display title of each film of `ids` the Catálogo has: a label a
- * file stored (an import's primaryTitle, a Declarado written before #470)
- * shows the rule's title instead. */
-export const displayTitlesOf = (
+/** The titles of a row that selected `titleColumnsSql`, for who chose
+ * `names`. */
+export const titlesOfRow = (row: Row, names: TitleNames): FilmTitles =>
+  filmTitles(namesOfRow(row), names)
+
+/** The names of each film of `ids` the Catálogo has: a label a file stored (an
+ * import's primaryTitle, a Declarado written before #470) shows the rule's
+ * instead. */
+export const namesOf = (
   db: Connection,
   ids: readonly string[],
-): Effect.Effect<ReadonlyMap<string, string>, SqliteError> =>
+): Effect.Effect<ReadonlyMap<string, Named>, SqliteError> =>
   ids.length === 0
     ? Effect.succeed(new Map())
     : Effect.map(
         db.all(
-          `SELECT f.id, ${displayTitleSql('f')} AS titulo FROM filmes f
+          `SELECT f.id, ${titlesSql('f')} FROM filmes f
             WHERE f.id IN (SELECT value FROM json_each(?))`,
           JSON.stringify([...new Set(ids)]),
         ),
         (rows) =>
-          new Map(rows.map((row) => [text(row, 'id'), text(row, 'titulo')])),
+          new Map(
+            rows.map((row) => [
+              text(row, 'id'),
+              { title: text(row, 'titulo'), ...secondOf(row) },
+            ]),
+          ),
       )
 
-/** The Brazilian title (`titulo_br`) of each film of `ids` that has one. */
-export const brTitlesOf = (
+/** An answer's film with a title someone wrote down before: in a Sessão's file,
+ * in an import. */
+interface WrittenTitle {
+  readonly title: string | null
+  readonly originalTitle?: string | null
+}
+
+/** `items` with the names of their films as the reader chose them. What an
+ * item had stands for TMDB's pt-BR title, which is where a written one the
+ * Catálogo lacks came from, and stays for a film out of the Catálogo. */
+export const withNames = <T extends WrittenTitle>(
+  db: Connection,
+  items: readonly T[],
+  filmOf: (item: T) => string | null,
+): Effect.Effect<ReadonlyArray<T & SecondTitle>, SqliteError> =>
+  Effect.gen(function* () {
+    const ids = new Set(items.flatMap((item) => filmOf(item) ?? []))
+    if (ids.size === 0) return items
+    const names = yield* db.titleNames
+    const rows = yield* db.all(
+      `SELECT f.id, ${titleColumnsSql('f')} FROM filmes f
+        WHERE f.id IN (SELECT value FROM json_each(?))`,
+      JSON.stringify([...ids]),
+    )
+    const known = new Map(
+      rows.map((row) => [text(row, 'id'), namesOfRow(row)] as const),
+    )
+    return items.map((item) => {
+      const film = known.get(filmOf(item) ?? '')
+      if (film === undefined) return item
+      const { originalTitle, ...named } = filmTitles(film, names, item.title)
+      return {
+        ...item,
+        ...named,
+        ...(item.originalTitle !== undefined && { originalTitle }),
+      }
+    })
+  })
+
+/** `withNames` for what has no connection at hand. With no database there is
+ * no name to say, and each title stays as it was written. */
+export const inReaderNames = <T extends WrittenTitle>(
+  items: readonly T[],
+  filmOf: (item: T) => string | null,
+): Effect.Effect<
+  ReadonlyArray<T & SecondTitle>,
+  EngineError | SqliteError,
+  Sqlite
+> =>
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) => withNames(db, items, filmOf)),
+  ).pipe(
+    Effect.catchIf(
+      (error) =>
+        error._tag === 'EngineError' && error.code === 'missing_database',
+      () => Effect.succeed(items),
+    ),
+  )
+
+/** The main name of each film of `ids` the Catálogo has. */
+export const displayTitlesOf = (
   db: Connection,
   ids: readonly string[],
 ): Effect.Effect<ReadonlyMap<string, string>, SqliteError> =>
-  ids.length === 0
-    ? Effect.succeed(new Map())
-    : Effect.map(
-        db.all(
-          `SELECT f.id, f.titulo_br FROM filmes f
-            WHERE f.titulo_br IS NOT NULL
-              AND f.id IN (SELECT value FROM json_each(?))`,
-          JSON.stringify([...new Set(ids)]),
-        ),
-        (rows) =>
-          new Map(rows.map((row) => [text(row, 'id'), text(row, 'titulo_br')])),
-      )
+  Effect.map(
+    namesOf(db, ids),
+    (named) => new Map([...named].map(([id, { title }]) => [id, title])),
+  )
 
 // `config/tag_labels.toml` (#560): the pt-BR label of each Tag Genome tag a screen may show, keyed by the tag as
 // the genome has it (lower case, English; ADR 0002), or `hidden = true` for a tag that says nothing about the film

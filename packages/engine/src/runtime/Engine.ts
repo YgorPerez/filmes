@@ -9,6 +9,7 @@ import {
   ManagedRuntime,
 } from 'effect'
 import { AnimeMapStore } from '../catalog/anime-map.ts'
+import { NameReader } from '../catalog/title-names.ts'
 import { PredictionJobs, PredictionStore } from '../catalog/predicted.ts'
 import { DataStore, sqliteDataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/yaml.ts'
@@ -216,6 +217,9 @@ export interface RunOptions {
   /** With `borrowed`: the slug of who opened it (#3677). The settings of a
    * Casa she is not in stay closed, and of every Casa without it. */
   readonly openedBy?: string
+  /** Whose choice of names a title is said by (#4187), when it is not who
+   * asks: the profile a device of the Casa has open. */
+  readonly reader?: string
   /** Hears how long each named part of the call took (`timedPart`, #1085),
    * for the app's `Server-Timing`. */
   readonly onTiming?: (name: string, ms: number) => void
@@ -266,6 +270,7 @@ export const makeEngine = (
               Owner,
               runOptions.borrowed ?? runOptions.owner ?? null,
             ),
+            Effect.provideService(NameReader, runOptions.reader ?? null),
             Effect.provideService(Timing, runOptions.onTiming ?? null),
             Effect.provideService(AccountAccess, access),
             Effect.provideService(TraktAccess, options.trakt ?? null),

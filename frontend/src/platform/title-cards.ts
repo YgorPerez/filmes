@@ -79,6 +79,7 @@ type Known = {
   readonly kind: 'film' | 'show'
   readonly anime?: true
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
   readonly imdbRating: number | null
 }
@@ -133,6 +134,7 @@ export async function titleCards(
         runtimeMinutes: tileOf.get(id)?.runtimeMinutes,
         seasonCount: tileOf.get(id)?.seasonCount,
         originalTitle: originalTitle === tile.title ? null : originalTitle,
+        secondTitle: tile.secondTitle,
         poster: tileOf.get(id)?.poster,
         imdbRating: tile.imdbRating,
         seen: marks[id],
