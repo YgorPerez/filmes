@@ -695,10 +695,6 @@ test('a "Dual" debrid file does not stop the wait for slower addons when a langu
 })
 
 test('recursive all-addon discovery reuses the parent deadline instead of doubling the search budget (#4049)', async () => {
-  const limits = vi.spyOn(AbortSignal, 'timeout')
-  onTestFinished(() => {
-    limits.mockRestore()
-  })
   const [quick, slow] = [held('quick'), held('slow')]
   const heldSignals: AbortSignal[] = []
   const client: DebridClient = {
@@ -734,5 +730,25 @@ test('recursive all-addon discovery reuses the parent deadline instead of doubli
   // Recursive expansion ran a second held() check, reusing the exact same deadline.
   expect(heldSignals).toHaveLength(2)
   expect(heldSignals[1]).toBe(heldSignals[0])
-  expect(limits.mock.calls.filter(([ms]) => ms === 15_000)).toHaveLength(1)
+
+  // Aborting the caller's deadline also aborts the recursive all-addon discovery.
+  forgetAddonAnswers()
+  const [fast2, slow2] = [held('quick'), held('slow')]
+  const parent = new AbortController()
+  heldSignals.length = 0
+  fast2.answer(stream('a'))
+  const aborted = resolveAddon(
+    film,
+    client,
+    { ...pt, signal: parent.signal },
+    allow,
+    [fast2.addon, slow2.addon],
+  )
+  expect(await waits(aborted)).toBe(true)
+  expect(heldSignals).toHaveLength(2)
+  expect(heldSignals[1]!.aborted).toBe(false)
+  parent.abort()
+  expect(heldSignals[1]!.aborted).toBe(true)
+  slow2.answer(stream('b'))
+  await aborted.catch(() => undefined)
 })

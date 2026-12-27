@@ -18,6 +18,7 @@ import {
   notReady,
   patiently,
   refusedFile,
+  rejectedAdd,
   type DebridClient,
   type DebridSource,
   type ReadyFile,
@@ -31,13 +32,6 @@ const REFUSAL_MS = 6 * 3600000
  * not add, by account and hash, or one file, by its index too. Asking again
  * gets the same answer and spends the rate limit (#2697, #4049). */
 const refusals = new Map<string, { expires: number; error: DebridFailure }>()
-
-/** A magnet or source the service itself refused to add (`add/rejected`), as
- * unavailable, oversized or invalid (#4049). */
-const rejectedAdd = (error: unknown): error is DebridFailure =>
-  error instanceof DebridFailure &&
-  error.kind === 'file_not_found' &&
-  error.diagnostic === 'add/rejected'
 
 function rememberRefusal(ref: string, error: unknown) {
   if (!refusedFile(error) && !rejectedAdd(error)) return

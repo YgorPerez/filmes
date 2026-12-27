@@ -251,6 +251,28 @@ class TorrentPlaybackTest {
         controller.pause().stop().destroy()
     }
 
+    /** #4048: a first stall on the last remaining torrent still retries in place before terminating playback. */
+    @Test fun aStallOnTheLastTorrentRetriesInPlaceBeforeTerminating() {
+        fake.create = 504
+        phone.answer(torrent('a', 1).put("fileId", "file1").put("sources", JSONArray("[1,2]")).put("remaining", 1))
+        idle()
+        fake.create = 200
+        phone.answer(torrent('b', 2).put("fileId", "file2").put("sources", JSONArray("[1,2]")).put("remaining", 0))
+        playing('b')
+        video.view!!.player!!.settle()
+        val url = video.view!!.player!!.url
+        fake.stats = """{"peers":12,"downloadSpeed":0,"unique":30}"""
+        PlayerEvents.at = 5_000L
+        PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+        after(16)
+        assertFalse("last torrent closed on first in-place stall retry", 'b' in removed())
+        assertEquals(url, video.view!!.player!!.url)
+        // A second stall without recovering terminates playback.
+        after(16)
+        assertNull(video.view?.player)
+        controller.pause().stop().destroy()
+    }
+
     @Test fun aTorrentThatOpensButSendsNoVideoLosesToOneThatDoes() {
         fake.silent = "ab"
         answerSix()

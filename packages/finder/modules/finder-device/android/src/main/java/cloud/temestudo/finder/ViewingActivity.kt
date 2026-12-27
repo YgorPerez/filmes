@@ -1432,7 +1432,7 @@ open class ViewingActivity : Activity() {
             endTrial(it)
         }
         // It is her choice now, and no longer on trial (#3251).
-        moved = null
+        endMove()
         val playing = PickedFile(keptQuality() ?: playingHeight(), heard(film), active.takeIf { it > 0 && !film.local })
         val now = Picking(PlayerPick(kind, asked, playing), if (under == null) before else under.before,
             if (under == null) store.lastFile(chooser, playedTitle(titleId)) else under.last, onPhone = fromPhone)
@@ -1676,7 +1676,7 @@ open class ViewingActivity : Activity() {
         toldQuality = null
         toldLanguage = null
         // It is her choice now, and no longer on trial (#3251).
-        moved = null
+        endMove()
         if (stays) {
             cancelPick(picked = true)
             return keepPlaying(requireNotNull(film))
@@ -2231,6 +2231,8 @@ open class ViewingActivity : Activity() {
     private var pictureStays = false
     /** What is looked for or checked for it now; its cancel closes what it opened. */
     private var improving: RaceCancel? = null
+    /** A candidate opened via [raceBeside] waiting to reach [UPGRADE_TORRENT_THROUGHPUT] before taking over. */
+    private var improvingFound: Pair<JSONObject, VideoCache.Phone?>? = null
     /** Files that did not serve for it. */
     private val refused = mutableSetOf<String>()
     /** The source the better one took over from, until that shows its first frame: it plays again if it does not. */
@@ -2247,9 +2249,16 @@ open class ViewingActivity : Activity() {
     private fun playingHeight() = prepared?.let { playingResolution(it.data, it.next) }
 
     private fun stopImproving() {
+        improvingFound = null
         val work = improving ?: return
         improving = null
         work.cancel()
+    }
+
+    private fun endMove() {
+        val old = moved ?: return
+        moved = null
+        if (race?.playing != true) old.from.torrent?.let(::closeTorrent)
     }
 
     /** The language she hears: the track's own, else what the source says it has. */
@@ -2279,7 +2288,13 @@ open class ViewingActivity : Activity() {
         val source = prepared ?: return
         val better = if (request == resolution) betterThan(source) else emptyList()
         if (better.isEmpty()) return stopImproving()
-        if (improving != null || !plentyAhead() || titleView?.player?.playbackState == Player.STATE_BUFFERING) return
+        if (!plentyAhead() || titleView?.player?.playbackState == Player.STATE_BUFFERING) return
+        improvingFound?.let { waiting ->
+            val work = improving
+            if (work == null || work.cancelled) improvingFound = null
+            else return checkUpgradeThroughput(source, waiting, request, work)
+        }
+        if (improving != null) return
         val files = better.map { it.getString("fileId") }
         val beside = race?.beside().orEmpty().filter { it.first.getString("fileId") in files }
         val ready = beside.filter { it.second != null }.minByOrNull { files.indexOf(it.first.getString("fileId")) }?.second
@@ -2294,6 +2309,7 @@ open class ViewingActivity : Activity() {
                 improving = null
                 return@raceBeside
             }
+            improvingFound = found
             checkUpgradeThroughput(source, found, request, work)
         }
     }
@@ -2304,6 +2320,7 @@ open class ViewingActivity : Activity() {
     ) {
         val hash = found.first.optJSONObject("torrent")?.optString("infoHash")?.takeIf { it.isNotBlank() }
         if (hash == null) {
+            improvingFound = null
             moveTo(from, found, request)
             return
         }
@@ -2319,11 +2336,8 @@ open class ViewingActivity : Activity() {
                     return@post
                 }
                 if (fast) {
+                    improvingFound = null
                     if (!moveTo(from, found, request) && work != null) closeTorrents(found)
-                } else if (work != null) {
-                    refused += found.first.optString("fileId")
-                    closeTorrents(found)
-                    improving = null
                 }
             }
         }
@@ -2346,14 +2360,13 @@ open class ViewingActivity : Activity() {
         return true
     }
 
-    /** The better source shows its picture: the one it took over from waits beside it, or closes. */
+    /** The better source shows its picture: the one it took over from waits beside it during the trial window. */
     private fun improved(source: Source) {
         val from = cameFrom ?: return
         cameFrom = null
         val file = source.data.optString("fileId")
         val waits = race?.swap { it.getString("fileId") == file } == true
-        // A torrent that does not wait closes below; a relayed link can always be opened again.
-        moved = Move(from, file, android.os.SystemClock.elapsedRealtime()).takeIf { waits || !from.data.has("torrent") }
+        moved = Move(from, file, android.os.SystemClock.elapsedRealtime())
         if (waits) return
         race?.cancel()
         race = null
@@ -2386,7 +2399,7 @@ open class ViewingActivity : Activity() {
     /** The better source stops in its first minute: the network does not carry it, and the one before comes back. */
     private fun moveBack(source: Source, now: Long, stopped: Boolean): Boolean {
         val move = moved ?: return false
-        if (move.file != source.data.optString("fileId") || now - move.at > UPGRADE_TRIAL_MS) moved = null
+        if (move.file != source.data.optString("fileId") || now - move.at > UPGRADE_TRIAL_MS) endMove()
         else if (stopped || stops.lately() >= UPGRADE_STOPPED_MS) {
             moved = null
             remember()
@@ -2507,9 +2520,10 @@ open class ViewingActivity : Activity() {
         // One she chose gives way as well, to any other file of the list (#3607).
         val last = if (source.manual) othersThan(source, null).isEmpty()
             else remaining <= 0 && deviceTried > 0 && requestedAudio == null && race?.playing != true
+        trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
         // When no backup source is ready yet, retry the active source in place once without closing
         // its torrent or emitting a failure report; unrecovered or repeated stalls report below (#4051).
-        if (replay == null && race?.ready != true && !last && stalls == 0) {
+        if (replay == null && race?.ready != true && stalls == 0) {
             stalls++
             loading.connect("Sem progresso. Tentando a mesma fonte novamente.")
             recoveryActions()
@@ -2520,7 +2534,6 @@ open class ViewingActivity : Activity() {
             player.prepare()
             return
         }
-        trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
         testLink(source)
         tellFailure("media_stalled")
         if (replay != null) return leaveReplay(titleId, dead = true)
@@ -2785,7 +2798,7 @@ open class ViewingActivity : Activity() {
         pictureStays = false
         refused.clear()
         cameFrom = null
-        moved = null
+        endMove()
         stopMoves = 0
         startedAt = 0
         checkpoint?.let { previous ->
@@ -3645,10 +3658,11 @@ open class ViewingActivity : Activity() {
         torrentWorker.execute { synchronized(staying) { staying.forEach(engine::close); staying.clear() } }
     }
 
-    /** Closes every torrent this viewing holds except [keep], the one on screen. */
+    /** Closes every torrent this viewing holds except [keep] and any source waiting for an early-upgrade revert. */
     private fun releaseTorrents(keep: String?) {
         val engine = torrentEngine ?: return
-        val closing = heldTorrents.filter { it != keep && it != loadingTorrent }
+        val kept = setOfNotNull(keep, loadingTorrent, cameFrom?.torrent, moved?.from?.torrent)
+        val closing = heldTorrents.filter { it !in kept }
         if (closing.isEmpty()) return
         heldTorrents.removeAll(closing.toSet())
         val waits = playedWell?.takeIf { onWifi() }
@@ -4784,6 +4798,8 @@ open class ViewingActivity : Activity() {
         controls.prepared = null
         worker.shutdown()
         if (::stage.isInitialized) releaseTitle()
+        cameFrom = null
+        moved = null
         releaseTorrents(keep = null)
         leaveEngine()
         super.onDestroy()

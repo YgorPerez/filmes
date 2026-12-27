@@ -258,9 +258,24 @@ const soon = (check: () => void) =>
 /** Media Source as far as a play needs it to ask for film. */
 function mediaSource() {
   stopClock()
+  let bufferedEnd = 0
   class Buffer extends EventTarget {
     updating = false
-    buffered = { length: 0 }
+    timestampOffset = 0
+    buffered = {
+      get length() {
+        return bufferedEnd > 0 ? 1 : 0
+      },
+      start: () => 0,
+      end: () => bufferedEnd,
+    }
+    appendBuffer() {
+      bufferedEnd = 20
+      queueMicrotask(() => this.dispatchEvent(new Event('updateend')))
+    }
+    remove() {
+      queueMicrotask(() => this.dispatchEvent(new Event('updateend')))
+    }
   }
   class Media extends EventTarget {
     static isTypeSupported = (type: string) => !type.includes('ec-3')
@@ -428,14 +443,12 @@ function mp4Box(name: string, payload = 0) {
   return bytes
 }
 
-function hangingFetch(signals: AbortSignal[]) {
+function hangingFetch() {
   vi.stubGlobal(
     'fetch',
     (_url: string, init?: RequestInit) =>
       new Promise<Response>((_, reject) => {
-        const signal = init?.signal
-        if (signal) signals.push(signal)
-        signal?.addEventListener(
+        init?.signal?.addEventListener(
           'abort',
           () => reject(new DOMException('Aborted', 'AbortError')),
           { once: true },
@@ -446,8 +459,7 @@ function hangingFetch(signals: AbortSignal[]) {
 
 test('the converter gets 15 seconds for the first fragment before timing out as silent', async () => {
   mediaSource()
-  const signals: AbortSignal[] = []
-  hangingFetch(signals)
+  hangingFetch()
   const file = await openTracks(LINK, { converted: converter() })
   const lost = vi.fn<Lost>()
   await startsGerman(file!, lost)
@@ -461,39 +473,7 @@ test('the converter gets 15 seconds for the first fragment before timing out as 
 })
 
 test('mid-stream converter silence timeout remains 10 seconds once film has started', async () => {
-  stopClock()
-  let bufferedEnd = 0
-  class Buffer extends EventTarget {
-    updating = false
-    timestampOffset = 0
-    buffered = {
-      get length() {
-        return bufferedEnd > 0 ? 1 : 0
-      },
-      start: () => 0,
-      end: () => bufferedEnd,
-    }
-    appendBuffer() {
-      bufferedEnd = 20
-      queueMicrotask(() => this.dispatchEvent(new Event('updateend')))
-    }
-    remove() {
-      queueMicrotask(() => this.dispatchEvent(new Event('updateend')))
-    }
-  }
-  class Media extends EventTarget {
-    static isTypeSupported = (type: string) => !type.includes('ec-3')
-    readyState = 'open'
-    duration = 0
-    addSourceBuffer = () => new Buffer()
-  }
-  vi.stubGlobal('MediaSource', Media)
-  vi.spyOn(URL, 'createObjectURL').mockImplementation((media) => {
-    queueMicrotask(() =>
-      (media as unknown as Media).dispatchEvent(new Event('sourceopen')),
-    )
-    return 'blob:film'
-  })
+  mediaSource()
 
   const firstPiece = new Uint8Array([
     ...mp4Box('ftyp'),
