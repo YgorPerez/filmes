@@ -6,7 +6,7 @@ import {
   type ReleasesSearch,
 } from '#/content/paths'
 import { listed } from '#/ui/dates'
-import { singleKind } from '@filmes/finder/kind-choices'
+import { listKind } from '@filmes/finder/release-list'
 import { mosaicPreview, type MosaicPreview } from './mosaic-card'
 import type { ReleasesPage } from './open-releases'
 
@@ -51,7 +51,7 @@ const TITLE_WORDS: typeof FILM_WORDS = {
 }
 
 const wordsOf = (search: ReleasesSearch) => {
-  const kind = search.onde === 'cinema' ? 'filme' : singleKind(search)
+  const kind = listKind(search)
   if (kind === 'filme') return FILM_WORDS
   return kind === 'serie' ? SHOW_WORDS : TITLE_WORDS
 }

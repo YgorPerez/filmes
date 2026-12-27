@@ -4537,9 +4537,11 @@ async function pairedEpisodes(
   const grant = await engine.run(playbackCredential(household, [person], token))
   const available = episodeAvailability()
   // Without them the answer still stands: only a download kept under an
-  // Episódio's old id waits for the next read. `run` logs why it failed.
-  const moved = await engine.run(formerEpisodes(show))
-  const former = moved.exitCode === 0 ? moved.output : undefined
+  // Episódio's old id waits for the next read.
+  const former = valueOrCode(
+    'former episodes',
+    await engine.run(formerEpisodes(show)),
+  )
   return response({
     ...catalog.output,
     episodes: catalog.output.episodes.map((item) => ({
@@ -7110,6 +7112,18 @@ function destaqueDiscovery(destaque: unknown) {
   return destaque === 'chegou' ? arrivalDiscovery : null
 }
 
+/** The title cards of the releases the Catálogo has. */
+const releaseTitleCards = (
+  engine: Engine,
+  person: string,
+  items: readonly Release[],
+) =>
+  withTitleCards(
+    engine,
+    person,
+    items.flatMap(({ filmId }) => (filmId === null ? [] : [{ id: filmId }])),
+  )
+
 /** The cards of the Lançamentos: each with its opening, a season's opening
  * the show there, and one out of the Catálogo with TMDB's address. */
 async function releaseCards(
@@ -7118,12 +7132,7 @@ async function releaseCards(
   items: readonly Release[],
   today: string,
 ) {
-  const ids = items.flatMap((item) => item.filmId ?? [])
-  const cards = await withTitleCards(
-    engine,
-    person,
-    ids.map((id) => ({ id })),
-  )
+  const cards = await releaseTitleCards(engine, person, items)
   const cardOf = new Map(cards.map((card) => [card.id, card]))
   const year = Number(today.slice(0, 4))
   return items.map((item) => {
@@ -7185,12 +7194,7 @@ async function filmReleases(
   person: string,
   items: readonly Release[],
 ) {
-  const ids = items.flatMap((item) => item.filmId ?? [])
-  const cards = await withTitleCards(
-    engine,
-    person,
-    ids.map((id) => ({ id })),
-  )
+  const cards = await releaseTitleCards(engine, person, items)
   return { films: groupTitles(cards, undefined) }
 }
 
@@ -7767,15 +7771,18 @@ async function downloadCodes(
     // The page may be from before the episode got its IMDb id (#4083).
     const current =
       typeof episodeId === 'string'
-        ? await engine.run(currentEpisode(episodeId))
-        : null
-    if (current && current.exitCode !== 0) return null
+        ? valueOrCode(
+            'current episode',
+            await engine.run(currentEpisode(episodeId)),
+          )
+        : undefined
+    if (current === null) return null
     for (const item of episodes)
       if (
         item.code &&
         (current
-          ? item.episode === current.output &&
-            (item.season === season || current.output !== episodeId)
+          ? item.episode === current &&
+            (item.season === season || current !== episodeId)
           : !episodeId && item.season === season)
       )
         codes.add(item.code)
@@ -7822,14 +7829,17 @@ async function sendDownload(
     options,
   )
   if (titles.exitCode !== 0 || !titles.output.length) return invalid()
-  const former = await engine.run(formerEpisodes(film))
-  if (former.exitCode !== 0) return invalid()
+  const former = valueOrCode(
+    'former episodes',
+    await engine.run(formerEpisodes(film)),
+  )
+  if (former === null) return invalid()
   return downloadExchange(
     scope,
     body,
     titles.output.map((title) => ({
       ...title,
-      former: title.item && former.output.get(title.item.episode),
+      former: title.item && former.get(title.item.episode),
     })),
   )
 }

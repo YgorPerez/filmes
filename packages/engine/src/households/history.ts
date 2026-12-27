@@ -56,7 +56,12 @@ import {
 } from '../recommendation/shelves.ts'
 import { openingShows, releases } from '../catalog/availability.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
-import { dayThere, engineError, Environment } from '../runtime/EngineError.ts'
+import {
+  dayThere,
+  type EngineError,
+  engineError,
+  Environment,
+} from '../runtime/EngineError.ts'
 import {
   AccountAccess,
   ownSignIn,
@@ -784,6 +789,16 @@ function profileList(
   }
 }
 
+/** A row of the home its read failed for: empty, with the error's code in the
+ * log. */
+const noRow =
+  <A = never>(row: string) =>
+  ({ code }: EngineError) =>
+    Effect.as(
+      Effect.logWarning(`Início: the row ${row} is empty (${code})`),
+      [] as A[],
+    )
+
 /** The home's Lançamentos (#1953): the films, the ones the Catálogo has, so each
  * opens and plays like any other card. A source that fails leaves the row
  * empty, never the home. */
@@ -808,9 +823,7 @@ const homeReleases = releases({ kinds: { include: ['film'] } }).pipe(
     ),
   ),
   // A broken database is not a failing source: it still fails the home.
-  Effect.catchTag('EngineError', () =>
-    Effect.succeed<ReturnType<typeof card>[]>([]),
-  ),
+  Effect.catchTag('EngineError', noRow<ReturnType<typeof card>>('lancamentos')),
 )
 
 /** How many the home's row of shows has. */
@@ -838,7 +851,7 @@ const homeOpenings = (person: string) =>
         ...(show.season !== undefined && { newSeason: show.season }),
       })),
     ),
-    Effect.catchTag('EngineError', () => Effect.succeed([])),
+    Effect.catchTag('EngineError', noRow('estreias')),
   )
 
 /** Each card with the TMDB still the Catálogo keeps, or the one a series'
