@@ -13,6 +13,7 @@ import {
   showEpisodes,
   type EpisodeJson,
 } from '../episodes/actions.ts'
+import { currentEpisodes } from '../episodes/move.ts'
 import { mergeImportedEpisodes } from '../episodes/facts.ts'
 import * as crypto from 'node:crypto'
 import { Clock, Effect } from 'effect'
@@ -1814,8 +1815,14 @@ const positionTarget = Effect.fnUntraced(function* (
     return yield* invalid()
   if (!target) return
   const list = unambiguousEpisodes(yield* orderedEpisodes(db, film))
-  const item = list.find((e) => e.episode === target.episode)
-  if (!item || item.number !== target.number || item.season !== target.season)
+  const now = (yield* currentEpisodes(db, [target.episode]))(target.episode)
+  const item = list.find((e) => e.episode === now)
+  // One that got its IMDb id (#4083) may have another number at IMDb.
+  const moved = now !== target.episode
+  if (
+    !item ||
+    (!moved && (item.number !== target.number || item.season !== target.season))
+  )
     return yield* invalid()
   return item
 })
@@ -1924,17 +1931,18 @@ export const tvPosition = Effect.fnUntraced(function* (
 ) {
   const session = typeof selection === 'string' ? selection : selection?.session
   const target = typeof selection === 'object' ? selection : undefined
-  const { episode, completed } = target ?? {}
+  const { completed } = target ?? {}
   const ids = typeof access === 'string' ? null : access
   const browser = ids && 'browser' in ids ? ids.browser : undefined
   const scoped = (id?: string) =>
-    id && digest(JSON.stringify([browser, session, film, episode, id]))
+    id && digest(JSON.stringify([browser, session, film, target?.episode, id]))
   const previous = scoped(ids?.previous)
   const checkpoint = scoped(ids?.checkpoint)
   const reading = position === undefined && !completed
   const run = Effect.fnUntraced(function* (db: Connection) {
     const { h, members } = yield* playbackGroup(access, attendees, session)
     const item = yield* positionTarget(db, film, target)
+    const episode = item?.episode
     const viewers = attendees.map((id) => members.find((p) => p.slug === id)!)
     const saved = viewers.map((p) => positionOf(p, film))
     const revisions = saved.map((p) => p?.revision ?? 0)
@@ -2049,7 +2057,8 @@ export const tvWatchedEpisode = Effect.fnUntraced(function* (
       const { members } = yield* paired(token)
       if (!includesAll(members, attendees)) return yield* invalid()
       const list = yield* orderedEpisodes(db, show)
-      const item = list.find((e) => e.episode === episode)
+      const now = (yield* currentEpisodes(db, [episode]))(episode)
+      const item = list.find((e) => e.episode === now)
       if (!item) return yield* invalid()
       yield* recordEpisode(db, attendees, show, item)
       return { show, episode }
@@ -2278,11 +2287,11 @@ const manualConflict = Effect.fnUntraced(function* (
 
 export const tvSync = Effect.fnUntraced(function* (
   token: string,
-  event: PlaybackEvent,
+  sent: PlaybackEvent,
 ) {
-  const { id, person, film, completed, day } = event
-  const revision = event.membership ?? ''
-  if (!validDay(day, yield* requestToday) || !validEvent(event))
+  const { id, person, film, completed, day } = sent
+  const revision = sent.membership ?? ''
+  if (!validDay(day, yield* requestToday) || !validEvent(sent))
     return yield* invalid()
   return yield* (yield* DataStore).transaction(
     { author: ENGINE_AUTHOR, message: 'sync playback' },
@@ -2292,9 +2301,13 @@ export const tvSync = Effect.fnUntraced(function* (
       const viewer = members.find((p) => p.slug === person)!
       const events = viewer.playbackEvents ?? []
       if (events.includes(id)) return { saved: true }
-      const conflict = yield* manualConflict(db.releases(), viewer, event)
+      const conflict = yield* manualConflict(db.releases(), viewer, sent)
       if (conflict !== undefined) return { saved: false, conflict }
-      const item = yield* positionTarget(db, film, event.target)
+      const item = yield* positionTarget(db, film, sent.target)
+      const event =
+        item && sent.target
+          ? { ...sent, target: { ...sent.target, episode: item.episode } }
+          : sent
       const at = viewingTime(event, yield* Clock.currentTimeMillis)
       const next = reconcile(viewer, event, h.slug, at)
       const playbackEvents = [...events, id]

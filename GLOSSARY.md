@@ -601,7 +601,11 @@ Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que
 _Evitar_: animação japonesa (no código)
 
 **Episódio** [episode, `Episode`]:
-Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
+Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507). O de uma série que é Título acrescentado vem do TMDB enquanto o IMDb não o tem no Catálogo (#4083).
+
+**ID provisório** [provisional id, `isProvisional`]:
+O ID de um Episódio do TMDB que ainda não tem o do IMDb: `tt0` e o número dele no TMDB com nove dígitos. Não muda num `rebuild`, e nenhum ID do IMDb é igual a ele. Quando o do IMDb chega, as marcas, as Notas e o lugar em que ela parou passam para ele, e o provisório ainda serve para quem o tinha aberto (ADR 0018, #4083). Nunca vai para o Trakt.
+_Evitar_: ID falso, ID temporário
 
 **Faixa de episódios** [episode range, `EpisodeRange`, `episodeRange`]:
 Até 100 Episódios seguidos de uma Temporada com mais de 100, contados pelo número deles: 1–100, 101–200… É como se anda numa Temporada longa, que abre na faixa do próximo Episódio; a de 100 ou menos não tem faixas. A regra é uma só, `packages/finder/episode-ranges.ts`, para o site, o celular e a TV (#3474).

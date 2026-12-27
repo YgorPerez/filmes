@@ -20,6 +20,8 @@ type Title = {
     code: string | null
     title: string
   }
+  /** The ids the Episódio had before its IMDb one (#4083). */
+  former?: readonly string[]
 }
 const reply = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -127,8 +129,11 @@ function send(
       !phones.some((d) => d.id === destination))
   )
     return refused()
-  const items = titles.map(({ film, title, item }) => {
+  const items = titles.map(({ film, title, item, former = [] }) => {
     const id = item?.episode ?? film
+    // A phone keeps the id it was sent, in the file too: the request goes on
+    // under it.
+    const ids = JSON.stringify([id, ...former])
     const payload = {
       id,
       title: item
@@ -137,7 +142,17 @@ function send(
       ...(item && { show: film, season: item.season, number: item.number }),
     }
     if (typeof destination === 'string') {
-      const args = [household, destination, person, id]
+      const sent = db
+        .prepare(
+          'SELECT title FROM requests WHERE household=? AND device=? AND person=? AND title IN (SELECT value FROM json_each(?))',
+        )
+        .get(household, destination, person, ids)
+      const args = [
+        household,
+        destination,
+        person,
+        sent ? String(sent.title) : id,
+      ]
       db.prepare(
         "INSERT OR IGNORE INTO requests VALUES(?,?,?,?,?,?,'requested')",
       ).run(...args, randomUUID(), JSON.stringify(payload))
@@ -151,9 +166,9 @@ function send(
     }
     const reports = db
       .prepare(
-        "SELECT device,status,CASE WHEN status='removed' THEN operation END AS retry FROM requests WHERE household=? AND person=? AND title=?",
+        "SELECT device,status,CASE WHEN status='removed' THEN operation END AS retry FROM requests WHERE household=? AND person=? AND title IN (SELECT value FROM json_each(?))",
       )
-      .all(household, person, id)
+      .all(household, person, ids)
     return {
       ...payload,
       reports: reports

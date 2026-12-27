@@ -82,7 +82,8 @@ function unmigrate(path: string) {
     // password and link (#3205), the Chaves do Finder (#3448), its
     // several debrid keys (#3447) and the opens through the Chaves do
     // Finder (#3452) with the checks (#3456), the wrong PINs (#3675), and the
-    // extras of the Títulos acrescentados (#3808).
+    // extras of the Títulos acrescentados (#3808), their kind (#4082) and
+    // Episódios (#4083).
     db.exec(
       'ALTER TABLE accounts DROP COLUMN adult_on; ALTER TABLE accounts DROP COLUMN terms_version; ALTER TABLE accounts DROP COLUMN terms_on; ALTER TABLE accounts DROP COLUMN visibility_on; ALTER TABLE accounts DROP COLUMN playback_terms_version; ALTER TABLE accounts DROP COLUMN playback_terms_on; ALTER TABLE accounts DROP COLUMN failure_notice_shown_on; ALTER TABLE accounts DROP COLUMN failure_notice_closed_on; ALTER TABLE accounts DROP COLUMN failure_reports_off_on',
     )
@@ -90,9 +91,9 @@ function unmigrate(path: string) {
       'DROP TABLE profile_pin_attempts; DROP TABLE catalog_additions; DROP TABLE edit_receipts; DROP TABLE household_access; DROP TABLE platform_keys; DROP TABLE platform_key_opens; DROP TABLE household_platform_key; DROP TABLE household_playback; DROP TABLE household_passwords; DROP TABLE household_links',
     )
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 16,
+      version - 17,
     )
-    db.exec(`PRAGMA user_version = ${version - 17}`)
+    db.exec(`PRAGMA user_version = ${version - 18}`)
     const change = db
       .prepare(
         "SELECT at FROM changes WHERE message = 'casa set login casa-do-bruno' ORDER BY id DESC",

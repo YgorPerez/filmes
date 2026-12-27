@@ -34,6 +34,7 @@ import {
   documentPath,
 } from './git.ts'
 import {
+  type AddedEpisode,
   type AddedExtras,
   type AdditionToKeep,
   type CatalogAddition,
@@ -43,6 +44,7 @@ import {
   mergedAdditions,
   parseAdditions,
   sortedAdditions,
+  withEpisodes,
   withoutExtras,
 } from './catalog-additions.ts'
 
@@ -383,9 +385,14 @@ const USERS_MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE catalog_additions ADD COLUMN kind TEXT NOT NULL DEFAULT 'film';
   `,
+  // The Episódios TMDB gives an added show (#4083), as JSON. NULL for a film,
+  // and for a show until TMDB lists them.
+  `
+  ALTER TABLE catalog_additions ADD COLUMN episodes TEXT;
+  `,
 ]
 
-/** A row of `catalog_additions`, without its extras. */
+/** A row of `catalog_additions`, without its extras and Episódios. */
 const additionOfRow = (
   row: Record<string, SQLOutputValue>,
 ): CatalogAddition => ({
@@ -832,6 +839,11 @@ export interface DataStoreShape {
   readonly addToCatalog: (
     additions: ReadonlyArray<AdditionToKeep>,
   ) => Effect.Effect<void, EngineError>
+  /** Replaces the Episódios of the added shows, by tconst (#4083); a show off
+   * the list is left out. Inside a `transaction`, as `addToCatalog`. */
+  readonly keepEpisodes: (
+    episodes: ReadonlyMap<string, ReadonlyArray<AddedEpisode>>,
+  ) => Effect.Effect<void, EngineError>
   /** Runs `use` under the write lock, then commits what it changed in
    * filmes-dados, and queues the push. */
   readonly transaction: <A, E, R>(
@@ -922,6 +934,14 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
               yield* documents.write(
                 CATALOG_ADDITIONS_PATH,
                 formatAdditions(merged),
+              )
+              yield* trackGitPath(CATALOG_ADDITIONS_PATH)
+            }),
+          keepEpisodes: (episodes) =>
+            Effect.gen(function* () {
+              yield* documents.write(
+                CATALOG_ADDITIONS_PATH,
+                formatAdditions(withEpisodes(yield* keptAdditions, episodes)),
               )
               yield* trackGitPath(CATALOG_ADDITIONS_PATH)
             }),
@@ -1385,6 +1405,10 @@ const makeSqliteStore = Effect.gen(function* () {
             row['extras'] === null
               ? null
               : (JSON.parse(String(row['extras'])) as AddedExtras),
+          episodes:
+            row['episodes'] === null
+              ? null
+              : (JSON.parse(String(row['episodes'])) as AddedEpisode[]),
         })),
     ),
     // The list's path names the change in `changes` and in the cache scopes
@@ -1393,8 +1417,8 @@ const makeSqliteStore = Effect.gen(function* () {
       changing(CATALOG_ADDITIONS_PATH, 'add', (db) => {
         const insert = db.prepare(
           `INSERT INTO catalog_additions
-             (tconst, kind, tmdb_id, added_on, title, original_title, year, poster, extras)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             (tconst, kind, tmdb_id, added_on, title, original_title, year, poster, extras, episodes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (tconst) DO UPDATE SET extras = excluded.extras
            WHERE catalog_additions.extras IS NULL AND excluded.extras IS NOT NULL`,
         )
@@ -1411,9 +1435,20 @@ const makeSqliteStore = Effect.gen(function* () {
               a.year,
               a.poster,
               a.extras ? JSON.stringify(a.extras) : null,
+              a.episodes ? JSON.stringify(a.episodes) : null,
             ).changes,
           )
         return added > 0
+      }),
+    keepEpisodes: (episodes) =>
+      changing(CATALOG_ADDITIONS_PATH, 'episodes', (db) => {
+        const update = db.prepare(
+          'UPDATE catalog_additions SET episodes = ? WHERE tconst = ?',
+        )
+        let changed = 0
+        for (const [show, listed] of episodes)
+          changed += Number(update.run(JSON.stringify(listed), show).changes)
+        return changed > 0
       }),
     markdown: (folders) =>
       reading((db) => {

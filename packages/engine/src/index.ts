@@ -1471,6 +1471,8 @@ export {
   type StatsRankingId,
 } from './stats/lists.ts'
 export * from './stats/compare.ts'
+export { refreshAddedEpisodes } from './catalog/added-episodes.ts'
+export { currentEpisode, formerEpisodes } from './episodes/move.ts'
 export { nameEpisodes, nameWatchedShows } from './catalog/episode-names.ts'
 export {
   correctEpisode,

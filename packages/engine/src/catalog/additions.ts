@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import {
+  type AddedEpisode,
   type AddedExtras,
   CATALOG_ADDITIONS_PATH,
   type CatalogAddition,
@@ -17,6 +18,8 @@ import {
   Tmdb,
   type TmdbMovie,
 } from '../sources/Tmdb.ts'
+import { afterAnswer } from '../episodes/added.ts'
+import { serveEpisodes } from './added-episodes.ts'
 import { CLASSIND_PROPERTIES, insertAgeRating } from './credits.ts'
 import { TMDB_PT_BR_TITLE, tmdbCertification } from './film-details.ts'
 import { indexEntryNames } from './tmdb-choices.ts'
@@ -81,6 +84,32 @@ const extrasOfAll = (titles: ReadonlyArray<TitleIds>) =>
         Effect.map(
           extrasOf(title),
           (extras) => [title.tconst, toKeep(extras)] as const,
+        ),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    ),
+    (pairs) => new Map(pairs),
+  )
+
+/** TMDB's Episódios of the shows that join (#4083); null with no answer: the
+ * daily read asks again. */
+const episodesOfAll = (titles: ReadonlyArray<TitleIds>) =>
+  Effect.map(
+    Effect.forEach(
+      titles.filter(({ kind }) => kind === 'show'),
+      ({ tconst, tmdbId }) =>
+        Effect.flatMap(Tmdb, (tmdb) => tmdb.showEpisodes(tmdbId)).pipe(
+          Effect.catch((error) =>
+            Effect.as(
+              Effect.logWarning(`TMDB: no episodes for ${tconst}`, error),
+              undefined,
+            ),
+          ),
+          Effect.map(
+            (answer): readonly [string, ReadonlyArray<AddedEpisode> | null] => [
+              tconst,
+              answer === undefined ? null : afterAnswer([], answer),
+            ],
+          ),
         ),
       { concurrency: ON_DEMAND_CONCURRENCY },
     ),
@@ -372,6 +401,7 @@ export const joinCatalog = (
     const missing = yield* (yield* Sqlite).read((db) => missingFrom(db, fresh))
     if (missing.length === 0) return
     const extras = yield* extrasOfAll(missing)
+    const episodes = yield* episodesOfAll(missing)
     const { today } = yield* Run
     yield* store
       .transaction(
@@ -385,8 +415,14 @@ export const joinCatalog = (
             for (const film of yield* missingFrom(db, missing)) {
               const kept = extras.get(film.tconst) ?? null
               if (yield* serveAddedTitle(db, film, kept, today))
-                added.push({ ...film, addedOn: today, extras: kept })
+                added.push({
+                  ...film,
+                  addedOn: today,
+                  extras: kept,
+                  episodes: episodes.get(film.tconst) ?? null,
+                })
             }
+            yield* serveEpisodes(db, added)
             yield* store.addToCatalog(added)
           }),
       )
@@ -473,4 +509,5 @@ export const keepAddedTitles = (
         extras.get(addition.tconst) ?? addition.extras,
         addition.addedOn,
       )
+    yield* serveEpisodes(db, additions)
   })

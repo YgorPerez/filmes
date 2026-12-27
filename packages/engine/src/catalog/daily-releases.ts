@@ -2,12 +2,13 @@ import { Clock, Effect, Layer } from 'effect'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
 import { Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
+import { refreshAddedEpisodes } from './added-episodes.ts'
 import { releases, releaseWindow } from './availability.ts'
 import { refreshFollowedSeasons } from './new-seasons.ts'
 
 // The daily read of the Lançamentos (#4082): a title joins the Catálogo when the list is read, so the app reads it
-// once a day by itself, whether or not someone opens it. It then asks about the new seasons of the shows people follow
-// (#4085), so that their pages find the answers kept.
+// once a day by itself, whether or not someone opens it. It then asks for the added shows' Episódios and their IMDb ids
+// (#4083), and about the new seasons of the shows people follow (#4085), so that their pages find the answers kept.
 
 /** The hour of the read, in São Paulo: before the nightly backup, which then
  * has what joined. */
@@ -30,12 +31,17 @@ const readReleases = Effect.gen(function* () {
   ),
 )
 
+const readAll = Effect.gen(function* () {
+  const listed = yield* readReleases
+  return (yield* refreshAddedEpisodes()) && listed
+})
+
 const schedule = Effect.gen(function* () {
   let read = true
   while (true) {
     const now = yield* Clock.currentTimeMillis
     yield* sleepWithoutHolding(read ? delayToHour(now, READ_HOUR) : RETRY_MS)
-    read = yield* readReleases
+    read = yield* readAll
   }
 })
 

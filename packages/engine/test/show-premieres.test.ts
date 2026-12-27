@@ -283,8 +283,11 @@ describe('an added show stays a show', () => {
       )
       db.exec(`DELETE FROM catalog_additions WHERE kind = 'show'`)
       db.exec('ALTER TABLE catalog_additions DROP COLUMN kind')
-      db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(version)
-      db.exec(`PRAGMA user_version = ${version - 1}`)
+      db.exec('ALTER TABLE catalog_additions DROP COLUMN episodes')
+      db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
+        version - 1,
+      )
+      db.exec(`PRAGMA user_version = ${version - 2}`)
       db.close()
 
       const list = await fixture.ok(kept)

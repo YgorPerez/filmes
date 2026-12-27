@@ -766,6 +766,7 @@ function oneKeyPerHousehold(path: string, activated: string) {
       DROP TABLE profile_pin_attempts;
       ALTER TABLE catalog_additions DROP COLUMN extras;
       ALTER TABLE catalog_additions DROP COLUMN kind;
+      ALTER TABLE catalog_additions DROP COLUMN episodes;
     `)
     const file = `households/${activated}.md`
     const mark = db
@@ -783,9 +784,9 @@ function oneKeyPerHousehold(path: string, activated: string) {
       file,
     )
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 5,
+      version - 6,
     )
-    db.exec(`PRAGMA user_version = ${version - 6}`)
+    db.exec(`PRAGMA user_version = ${version - 7}`)
   } finally {
     db.close()
   }
