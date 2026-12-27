@@ -1,4 +1,5 @@
 import { Effect, Schema } from 'effect'
+import { ANIME_SITES } from '../catalog/anime-map.ts'
 import { factId, pyFloat } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
 import type { ShowState } from '../episodes/show-states.ts'
@@ -176,22 +177,32 @@ const latest = (instants: readonly (string | null | undefined)[]) =>
     .toSorted((a, b) => Date.parse(a) - Date.parse(b))
     .at(-1) ?? null
 
-/** A regular show is one title even when an older file lacks the service
- * ID. An anime can have several separately rated entries on that title. */
-export const entryIdentity = (
-  db: Connection,
-  entry: Pick<PlacedEntry, 'as' | 'title' | 'anime' | 'key'>,
-) =>
-  entry.as === 'show' && !entry.anime
-    ? 'show:' + db.releases().shown(entry.title)
-    : entry.key
+/** Index the numbers of a part together. A backup can lack Simkl's
+ * number, and the IMDb number alone covers several anime parts. */
+export const entryIdentity = (db: Connection) => {
+  const parts = new Map<string, string>()
+  return (entry: PlacedEntry) => {
+    if (entry.as !== 'show') return entry.key
+    const title = db.releases().shown(entry.title)
+    if (!entry.anime) return 'show:' + title
+    const numbers = ANIME_SITES.flatMap((site) => {
+      const id = entry.ids[site]
+      return id === undefined ? [] : [title + ':' + site + ':' + id]
+    })
+    const known = numbers.find((number) => parts.has(number))
+    const key = known === undefined ? entry.key : parts.get(known)!
+    for (const number of numbers) parts.set(number, key)
+    return key
+  }
+}
 
 /** The entries of each Título, the shown entry of its work (#3377). An entry the connection and a file both brought is the
  * connection's. */
 export const byTitle = (db: Connection, entries: readonly PlacedEntry[]) => {
+  const identity = entryIdentity(db)
   const once = new Map<string, PlacedEntry>()
   for (const entry of entries) {
-    const key = entryIdentity(db, entry)
+    const key = identity(entry)
     if (entry.via === 'account' || once.get(key)?.via !== 'account')
       once.set(key, entry)
   }

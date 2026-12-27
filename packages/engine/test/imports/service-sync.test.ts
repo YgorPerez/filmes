@@ -1018,6 +1018,31 @@ test('an IMDb-only backup keeps its score for after disconnecting', async () => 
   expect(facts().episodes).toEqual(connected.episodes)
 })
 
+test('a MAL-only backup of the same anime part waits for disconnect', async () => {
+  const { site, sync, run, ok, facts, withTitan, forget } = useSimkl()
+  await withTitan()
+  site.put(titan)
+  await sync()
+  const connected = facts()
+  const file = upload({
+    anime: [
+      {
+        ...asBackup({ ...titan, rating: 4, ratedAt: '2026-07-01T12:00:00Z' }),
+        show: { ids: { mal: '38524' } },
+      },
+    ],
+  })
+  for (const operation of [previewImport(file), file]) {
+    expect(await ok(run(operation))).toMatchObject({ shows: 0, episodes: 0 })
+    expect(facts()).toEqual(connected)
+  }
+  await ok(run(reloadData))
+  expect(facts()).toEqual(connected)
+  await forget()
+  expect(facts().ratings).toEqual([[TITAN, 2, '2026-07-01']])
+  expect(facts().episodes).toEqual(connected.episodes)
+})
+
 test('two separately scored anime parts still contribute to the show', async () => {
   const { site, sync, run, ok, facts, withTitan } = useSimkl()
   await withTitan()

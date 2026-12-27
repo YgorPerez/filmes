@@ -123,7 +123,8 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
 function bringSeries(placing: readonly Placing[], omitted: number) {
   return Effect.fnUntraced(function* (db: Connection, person: Person) {
     const list = yield* readServiceList(person.slug, 'simkl')
-    const known = new Set(list.map((entry) => entryIdentity(db, entry)))
+    const identity = entryIdentity(db)
+    const known = new Set(list.map(identity))
     let shows = 0
     let outside = 0
     let adult = omitted
@@ -133,7 +134,7 @@ function bringSeries(placing: readonly Placing[], omitted: number) {
       else {
         if (!match.placed) outside++
         else {
-          const key = entryIdentity(db, { ...entry, ...match.placed })
+          const key = identity({ ...entry, ...match.placed })
           if (!known.has(key)) shows++
           known.add(key)
         }
