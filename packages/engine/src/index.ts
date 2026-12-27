@@ -681,6 +681,8 @@ export {
   approvePlatformKeyRequest,
   refusePlatformKeyRequest,
 } from './households/platform-key-requests.ts'
+export { type TestedTvKind } from './households/tv-kinds.ts'
+export { provenTvKinds, proveTvKind } from './households/proven-tv-kinds.ts'
 export {
   type HouseholdDeeplStatus,
   readHouseholdDeepl,

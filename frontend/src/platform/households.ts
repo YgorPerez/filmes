@@ -331,6 +331,7 @@ import {
 import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
+import { proofOf } from './tv-kinds'
 import { isWebTv, serveWebTv, webTvName } from './web-tv'
 import { triedPin } from './pin-tries'
 import { sessionResponse } from './session-response'
@@ -5331,7 +5332,12 @@ const DEVICE_ANSWERS = new Map<
     async (request, engine, __, token) => {
       const paired = await engine.run(tvProfiles(token))
       if (paired.exitCode !== 0) return result(paired)
-      return outcomeAnswer(await request.json().catch(() => null))
+      const body: unknown = await request.json().catch(() => null)
+      const proof = await proofOf(engine, body)
+      if (!proof) return outcomeAnswer(body)
+      return proof.exitCode === 0
+        ? new Response(null, { status: 204 })
+        : result(proof)
     },
   ],
 ])

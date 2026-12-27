@@ -1,3 +1,4 @@
+import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvFrame, TvTitle } from '@filmes/finder/live'
 import { pinRefusal } from '@filmes/finder/pin-wait'
 import type { Action, Question, Receiver, Step } from '@filmes/finder/receiver'
@@ -34,6 +35,9 @@ type Given = {
   site: Pick<TvSite, 'casa' | 'unlock' | 'lock' | 'asking'>
   player: Player
   capabilities: () => Promise<object>
+  /** What a title watched whole here proves (#4028); none when the TV does not
+   * say what it is. */
+  kind?: TestedTvKind
   sources?: (ask: Asking, body: { audio: string }) => Sources
   changed: () => void
 }

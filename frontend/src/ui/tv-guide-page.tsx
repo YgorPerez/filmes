@@ -1,6 +1,7 @@
 import {
   FIRE_TV,
   FIRE_TV_ANSWERS,
+  inTesting,
   TV_CHOICES,
   TV_GUIDE,
   TV_GUIDE_PATH,
@@ -11,8 +12,10 @@ import {
   type TvKind,
   type TvStep,
 } from '@filmes/finder/tv-guide'
+import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { householdTechnicalPath } from '@filmes/finder/household-page'
 import { ABOUT_BACK } from './dates'
+import { Chip } from './ds/chip'
 import { LinkList } from './ds/link-list'
 import { FRAME } from './ds/page-title'
 import type { ScreenBack } from './ds/screen-back'
@@ -102,19 +105,27 @@ const ON_TV_PAGE: ReadonlySet<TvKind> = new Set<TvKind>([
 function KindPath({
   kind,
   mayAsk,
+  proven,
 }: {
   kind: TvKind
   mayAsk: readonly Asking[]
+  proven: readonly TestedTvKind[]
 }) {
   const { title, lead, steps, notes, fallback, sticks } = tvGuide(kind)
   const fireTv = kind === 'fire-os' || kind === 'vega-os'
-  // "Em teste" (#4028) goes beside this title, by `kind`.
+  const testing = inTesting(kind, proven)
   return (
     <TextColumn
       title={title}
       lead={lead}
       back={fireTv ? FIRE_TV_BACK : OTHER_TV}
+      aside={testing && <Chip>{TV_GUIDE.testing}</Chip>}
     >
+      {testing && (
+        <p className="max-w-[60ch] text-body-m text-pretty">
+          {TV_GUIDE.testingLead}
+        </p>
+      )}
       {steps.length > 0 && (
         <section aria-label={TV_GUIDE.steps}>
           <Steps steps={steps} />
@@ -156,8 +167,11 @@ export function TvGuideView({
   choice,
   back,
   mayAsk = [],
+  proven = [],
 }: {
   choice?: TvChoice
+  /** The kinds a title was watched whole on (#4028). */
+  proven?: readonly TestedTvKind[]
   mayAsk?: readonly Asking[]
   /** Where the first question goes back to. */
   back?: ScreenBack
@@ -174,7 +188,7 @@ export function TvGuideView({
         <LinkList items={rows(FIRE_TV_ANSWERS)} />
       </TextColumn>
     )
-  return <KindPath kind={choice} mayAsk={mayAsk} />
+  return <KindPath kind={choice} mayAsk={mayAsk} proven={proven} />
 }
 
 /** The page: a Dono's in the app shell, anyone else's under the bar with the
@@ -183,9 +197,11 @@ export function TvGuidePage({
   owner,
   address,
   mayAsk,
+  proven,
 }: {
   owner: ShellOwner | null | undefined
   address?: string
+  proven?: readonly TestedTvKind[]
   /** The Casas she may ask the Chave do Finder for; none signed out. */
   mayAsk?: readonly Asking[]
 }) {
@@ -193,12 +209,17 @@ export function TvGuidePage({
   if (!owner)
     return (
       <OutsideShell column={FRAME}>
-        <TvGuideView choice={choice} />
+        <TvGuideView choice={choice} proven={proven} />
       </OutsideShell>
     )
   return (
     <AppShell owner={owner} path={TV_GUIDE_PATH} alert={null}>
-      <TvGuideView choice={choice} back={ABOUT_BACK} mayAsk={mayAsk} />
+      <TvGuideView
+        choice={choice}
+        back={ABOUT_BACK}
+        mayAsk={mayAsk}
+        proven={proven}
+      />
     </AppShell>
   )
 }

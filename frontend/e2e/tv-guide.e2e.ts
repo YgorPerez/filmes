@@ -13,6 +13,8 @@ test('a visitor reads how to put Finder on a Fire TV', async ({ page }) => {
     page.getByRole('heading', { name: 'Fire TV com Fire OS' }),
   ).toBeVisible()
   await expect(page.getByText('finder.temestudo.cloud/apk')).toBeVisible()
+  // No title was watched whole on one in the fixture (#4028).
+  await expect(page.getByText('Em teste', { exact: true })).toBeVisible()
   await page.goBack()
   await expect(
     page.getByRole('heading', { name: 'Qual é o sistema da sua Fire TV?' }),
