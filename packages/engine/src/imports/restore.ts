@@ -379,6 +379,7 @@ const NOT_SOCIAL = new Set([
   'favorites',
   'diary',
   'lists',
+  'release-notices',
   ...HOUSEHOLDS,
   ...DEVICES,
 ])

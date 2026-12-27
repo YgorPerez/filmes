@@ -1035,6 +1035,88 @@ export const brCinemaDate = (
   return (dates.find((d) => d.type === 3) ?? dates[0])?.date ?? null
 }
 
+/** Brazil's first digital date (type 4); `null` without one. */
+export const brDigitalDate = (
+  releases: ReadonlyArray<CountryRelease>,
+): string | null =>
+  releases
+    .filter(({ country, type }) => country === 'BR' && type === 4)
+    .map(({ date }) => date)
+    .toSorted()[0] ?? null
+
+/** A film's dates and the day TMDB gave them. */
+export interface DatedReleases {
+  readonly releases: ReadonlyArray<CountryRelease>
+  /** `YYYY-MM-DD`. */
+  readonly fetchedOn: string
+}
+
+const datedReleases = (answer: CachedAnswer): DatedReleases => ({
+  releases: countryReleases(field(answer.body, 'results')),
+  fetchedOn: answer.fetchedOn,
+})
+
+/** The TMDB id a film's /find gave; `null` when TMDB has no such film. */
+const movieIdOf = (answer: CachedAnswer): string | null => {
+  const found = foundOf(answer)
+  const id = idOf(found)
+  return found?.path === '/movie' && id !== undefined ? String(id) : null
+}
+
+/** `cachedReleaseDates`, in two reads of the cache. */
+const cachedReleaseDatesIn =
+  (cache: SourceCache['Service']) => (tconsts: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const { today } = yield* Run
+      const read = (keys: ReadonlyArray<string>) =>
+        cache.readMany(SEARCH.folder, keys, today)
+      const findKey = (tconst: string) => `find-${tconst}-pt-BR`
+      const found = yield* read(tconsts.map(findKey))
+      const ids = new Map(
+        tconsts.flatMap((tconst) => {
+          const answer = found.get(findKey(tconst))
+          return answer === undefined ? [] : [[tconst, movieIdOf(answer)]]
+        }),
+      )
+      const dates = yield* read(
+        [...ids.values()].flatMap((id) => (id ? [`estreia-${id}-BR`] : [])),
+      )
+      const out = new Map<string, DatedReleases | null>()
+      for (const [tconst, id] of ids) {
+        const answer = id === null ? null : dates.get(`estreia-${id}-BR`)
+        if (answer !== undefined)
+          out.set(tconst, answer && datedReleases(answer))
+      }
+      return out
+    })
+
+/** `todaysReleases`: a cached answer of another day is asked again. */
+const todaysReleasesWith =
+  (
+    ask: ReturnType<typeof askWith>,
+    find: (
+      tconst: string,
+    ) => Effect.Effect<CachedAnswer | undefined, SourceError, Run>,
+  ) =>
+  (tconst: string) =>
+    Effect.gen(function* () {
+      const { today } = yield* Run
+      const found = yield* find(tconst)
+      if (found === undefined) return undefined
+      const id = movieIdOf(found)
+      if (id === null) return null
+      const answer = yield* ask(
+        RELEASE_DATES,
+        `estreia-${id}-BR`,
+        `/movie/${id}/release_dates`,
+        {},
+        1,
+        ({ fetchedOn }) => fetchedOn === today,
+      )
+      // TMDB did not answer: `ask` gives the old one back.
+      return answer?.fetchedOn === today ? datedReleases(answer) : undefined
+    })
+
 /** The `extras-<id>` request (#563, #1403): one page, asked again when
  * the cached answer is from before #1403. */
 const extrasRequest = (id: string) =>
@@ -1238,6 +1320,22 @@ export class Tmdb extends Context.Service<
       SourceError,
       Run
     >
+    /** What the cache has of the films' dates, for the Estreou (#3834): null
+     * for a film TMDB does not have, absent for one to ask about. Never asks
+     * TMDB nor creates the cache. */
+    readonly cachedReleaseDates: (
+      tconsts: ReadonlyArray<string>,
+    ) => Effect.Effect<
+      ReadonlyMap<string, DatedReleases | null>,
+      SourceError,
+      Run
+    >
+    /** The film's dates as TMDB gives them today, whatever the cache's
+     * validity; null when TMDB does not have the film, `undefined` when it
+     * did not answer today. */
+    readonly todaysReleases: (
+      tconst: string,
+    ) => Effect.Effect<DatedReleases | null | undefined, SourceError, Run>
     /** `imdbId` for the Lançamentos, which warn as their own. */
     readonly releaseImdbId: (
       tmdbId: string | number,
@@ -1580,6 +1678,8 @@ export class Tmdb extends Context.Service<
             const answer = yield* peek(RELEASE_DATES, `estreia-${id}-BR`)
             return answer && countryReleases(field(answer.body, 'results'))
           }),
+        cachedReleaseDates: cachedReleaseDatesIn(cache),
+        todaysReleases: todaysReleasesWith(ask, find),
         releaseImdbId: imdbIdWith(ask, RELEASES),
         runtime: (tmdbId) => {
           const id = String(tmdbId)

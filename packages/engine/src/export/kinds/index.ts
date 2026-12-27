@@ -182,6 +182,10 @@ const MY_DATA_KINDS: readonly MyDataKind[] = [
     'push',
     'os aparelhos que recebem os Avisos de cada Pessoa sua, com os tipos que cada um aceita.',
   ),
+  personal(
+    'release-notices',
+    'os filmes recentes da lista de cada Pessoa sua, desde quando estão lá e o dia em que o Aviso da estreia saiu.',
+  ),
   sessions,
   ...HOUSEHOLD_KINDS,
   ...SOCIAL_KINDS,

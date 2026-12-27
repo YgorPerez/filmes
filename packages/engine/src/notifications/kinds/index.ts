@@ -52,6 +52,8 @@ import { displayTitleSql } from '../../catalog/title.ts'
 import { authorFor } from '../../sessions/directory.ts'
 import type { FailureNews, FailureState } from '../../failures/join.ts'
 import { fixedInWords, LACK_WORDS } from '../../failures/words.ts'
+import { dayMonthText } from '../../evidence/wording.ts'
+import { releasesDue, type DueRelease } from './release.ts'
 
 // The Chegou [arrival] (#657, map #461): a film someone in a Casa wants arrived on one of the Casa's Serviços. Once
 // a day, for each Casa with Serviços, the films on its members' current Watchlists (less what each has seen, as Só
@@ -593,6 +595,66 @@ const newcomer: NotificationKind = {
   due: () => dueNewcomers,
 }
 
+// The Estreou [release] (#3834): a film of her Watchlist opened in Brazil's cinemas, or came out on digital there.
+// `release.ts` decides who hears what; here are its words. After the others sent daily, so that a file it
+// cannot read holds back none of them.
+
+const RELEASE = 'release'
+
+const RELEASE_WORDS = {
+  cinema: {
+    today: 'estreia hoje nos cinemas',
+    since: (day: string) => `Nos cinemas desde ${day}. Está na sua lista`,
+    late: 'estreou nos cinemas',
+  },
+  digital: {
+    today: 'sai hoje em digital',
+    since: (day: string) => `Em digital desde ${day}. Está na sua lista`,
+    late: 'saiu em digital',
+  },
+} as const
+
+const releaseNotification = (
+  { person, film, title, type, date }: DueRelease,
+  today: string,
+): FilmNotification => {
+  const words = RELEASE_WORDS[type]
+  return {
+    kind: RELEASE,
+    session: null,
+    film,
+    person,
+    title: `${title} ${date === today ? words.today : words.late}`,
+    body:
+      date === today ? 'Está na sua lista' : words.since(dayMonthText(date)),
+    target: 'film',
+    tag: `${RELEASE}:${type}:${film}`,
+  }
+}
+
+/** Whoever has a browser that takes the kind. */
+const takers = (kind: string) =>
+  Effect.gen(function* () {
+    const slugs = (yield* (yield* DataStore).list(PUSH_FOLDER))
+      .filter((path) => path.endsWith('.json'))
+      .map((path) => path.slice(PUSH_FOLDER.length + 1, -'.json'.length))
+    return yield* Effect.filter(slugs, (slug) =>
+      Effect.map(readFile(pushFile(slug)), (browsers) =>
+        browsers.some((browser) => takesKind(browser, kind)),
+      ),
+    )
+  })
+
+const release: NotificationKind = {
+  name: RELEASE,
+  field: null,
+  due: (today) =>
+    Effect.gen(function* () {
+      const due = yield* releasesDue(yield* takers(RELEASE), today)
+      return due.map((one) => releaseNotification(one, today))
+    }),
+}
+
 // The Pedido da Chave do Finder [key request] (#4022): each admin learns at once that a Casa asked. Only a new request
 // sends one (`requestPlatformKey`'s `fresh`), and one that reached no browser is not tried again: the request waits in
 // Operações.
@@ -629,6 +691,7 @@ export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
   invite,
   arrival,
   newcomer,
+  release,
   failureKind,
   keyRequest,
 ]
