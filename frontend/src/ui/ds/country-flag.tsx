@@ -1,5 +1,6 @@
 import { countryMark } from '@filmes/finder/country-flags'
 import { useState } from 'react'
+import { cx } from './cx'
 
 // A country as its flag (#4516), from the set in `public/flags/`, or as its code when it has none. Each flag is a file of
 // its own, loaded as it comes near the screen, so a page downloads only the ones it shows. The app's is
@@ -22,7 +23,17 @@ const SIZES = {
     mark: 'aspect-3/2 w-full',
     text: 'text-display',
   },
+  /** The ground of a card that writes over its lower part and cuts it: the
+   * code stands in the upper corner. */
+  cover: {
+    box: 'size-full',
+    mark: 'size-full items-start justify-end p-2',
+    text: 'text-title-l',
+  },
 } as const
+
+const frame = (size: keyof typeof SIZES) =>
+  size === 'cover' ? '' : 'rounded-xs border border-line'
 
 /** Decoration, hidden from a screen reader: whoever shows it also writes the
  * country's name. */
@@ -49,13 +60,18 @@ export function CountryFlag({
         ref={(img) => {
           if (img?.complete && !img.naturalWidth) setFailed(mark.flag)
         }}
-        className={`shrink-0 rounded-xs border border-line object-cover ${box}`}
+        className={cx('shrink-0 object-cover', frame(size), box)}
       />
     )
   return (
     <span
       aria-hidden
-      className={`inline-flex shrink-0 items-center justify-center rounded-xs border border-line bg-sunken tracking-normal text-fg-2 ${codeBox} ${text}`}
+      className={cx(
+        'inline-flex shrink-0 items-center justify-center bg-sunken tracking-normal text-fg-2',
+        frame(size),
+        codeBox,
+        text,
+      )}
     >
       {mark.code}
     </span>
