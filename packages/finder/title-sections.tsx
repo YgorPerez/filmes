@@ -42,6 +42,7 @@ import {
   type SimilarClient,
 } from './title-similar'
 import type { Film } from './screens'
+import type { ReasonSide } from './session-view'
 import type { SimilarList } from './similar-all'
 import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
@@ -51,7 +52,6 @@ import {
   reasonsOn,
   splitReasons,
   type ReasonLine,
-  type ReasonSection,
   titleTabs,
   firstNames,
   moreNames,
@@ -633,35 +633,75 @@ function Reason({
   )
 }
 
-/** One side of her reasons: the three that count most, and the rest under the
- * button that opens them, which keeps its place and the remote's focus. */
-function Reasons({
-  section: { title, lines },
+/** The three reasons that count most, and the rest under the button that
+ * opens them, which keeps its place and the remote's focus. */
+function ReasonLines({
+  id,
+  who,
+  lines,
   television,
   unfolded,
 }: {
-  section: ReasonSection
+  /** What the button folds, by name. */
+  id: string
+  /** Whose they are, where several Presentes have theirs. */
+  who?: string
+  lines: readonly ReasonLine[]
   television: boolean
   unfolded: Unfolded
 }) {
   const { shown, rest } = splitReasons(lines)
-  const open = unfolded.has(title)
+  const open = unfolded.has(id)
+  const more = REASONS.more(rest.length)
   return (
-    <Section title={title}>
+    <>
       {shown.map((line) => (
         <Reason key={line.text} line={line} television={television} />
       ))}
       {rest.length > 0 && (
-        <Choice quiet expanded={open} onPress={() => unfolded.turn(title)}>
-          <Text className={label}>{REASONS.more(rest.length)}</Text>
+        <Choice
+          quiet
+          expanded={open}
+          accessibilityLabel={who ? `${who}: ${more}` : more}
+          onPress={() => unfolded.turn(id)}
+        >
+          <Text className={label}>{more}</Text>
         </Choice>
       )}
       {open &&
         rest.map((line) => (
           <Reason key={line.text} line={line} television={television} />
         ))}
-    </Section>
+    </>
   )
+}
+
+/** Each Presente's reasons for a title of the Cartaz, under her name, then
+ * the ones against it (#3826). */
+export function GroupReasons({
+  sides,
+  television,
+}: {
+  sides: readonly ReasonSide[]
+  television: boolean
+}) {
+  const unfolded = useUnfolded()
+  return sides.map(({ title, people }) => (
+    <Section key={title} title={title}>
+      {people.map(({ name, lines }) => (
+        <View key={name ?? title} className="gap-2">
+          {name && <Text className={cn(text, 'font-strong')}>{name}</Text>}
+          <ReasonLines
+            id={`${title}:${name ?? ''}`}
+            who={name}
+            lines={lines}
+            television={television}
+            unfolded={unfolded}
+          />
+        </View>
+      ))}
+    </Section>
+  ))
 }
 
 /** Her reasons for the title and against it, then how her Nota prevista came
@@ -677,13 +717,15 @@ function Why({
 }) {
   return (
     <>
-      {reasonsOn(you).map((section) => (
-        <Reasons
-          key={section.title}
-          section={section}
-          television={television}
-          unfolded={unfolded}
-        />
+      {reasonsOn(you).map(({ title, lines }) => (
+        <Section key={title} title={title}>
+          <ReasonLines
+            id={title}
+            lines={lines}
+            television={television}
+            unfolded={unfolded}
+          />
+        </Section>
       ))}
       {you.breakdown && (
         <Section title={TITLE_PAGE.predicted}>

@@ -10,6 +10,10 @@ import { OPEN_SESSION, TOLD_SESSION } from './session-samples.fixture'
 // Cartaz the component tests read (`billboard.fixture.ts`), its posters left
 // out so the story asks no network for them.
 
+type PlayContext = Parameters<
+  NonNullable<StoryObj<typeof SessionScreen>['play']>
+>[0]
+
 export default {
   title: 'Screens/Sessao',
   component: SessionScreen,
@@ -131,12 +135,10 @@ export const Opened: StoryObj<typeof SessionScreen> = {
     await expect(title).toHaveAttribute('aria-expanded', 'false')
     await expect(row.queryByRole('button', { name: 'Trocar' })).toBeNull()
     await userEvent.click(title)
-    const why = row.getByRole('list', { name: 'Por que cada um vai gostar' })
-    await expect(why).toContainElement(
-      within(why).getByRole('img', { name: 'Força forte' }),
-    )
-    await expect(why).toHaveTextContent('MovieLens')
-    await expect(why).toHaveTextContent('Iara: sem fato sobre este filme')
+    const why = row.getByRole('region', { name: 'Por que cada um vai gostar' })
+    await expect(why).toHaveTextContent(/Você.*62% fizeram o mesmo com este/u)
+    await expect(why).toHaveTextContent('Fonte: MovieLens')
+    await expect(row.getByText('Iara: sem fato sobre este filme')).toBeVisible()
     await userEvent.click(row.getByRole('button', { name: 'Trocar' }))
     await expect(row.getByRole('button', { name: 'Já vi' })).toBeVisible()
     await userEvent.click(title)
@@ -145,6 +147,124 @@ export const Opened: StoryObj<typeof SessionScreen> = {
     const removed = canvas.getByText('34 tirados pelos limites')
     await userEvent.click(removed)
     await expect(canvas.getByText('22 tirados por nada triste')).toBeVisible()
+  },
+}
+
+/** The film `at`, open: its row and what the screen reader calls each side. */
+async function opened({ canvas, userEvent }: PlayContext, at: number) {
+  const row = canvas.getAllByRole('article')[at]!
+  await userEvent.click(within(row).getAllByRole('button')[0]!)
+  // The Força is gone, and its key with it (#3826).
+  await expect(canvas.queryByRole('img', { name: /^Força/u })).toBeNull()
+  await expect(document.body).not.toHaveTextContent('O que querem dizer')
+  return within(row)
+}
+
+/** More than three reasons: three under her name, the rest one tap away, the
+ * one against it apart, and Iara's under hers (#3826). */
+export const ManyReasons: StoryObj<typeof SessionScreen> = {
+  args: Long.args,
+  play: async (story) => {
+    const row = await opened(story, 0)
+    const why = within(
+      row.getByRole('region', { name: 'Por que cada um vai gostar' }),
+    )
+    const hers = why.getByRole('list', { name: /Você$/u })
+    await expect(hers.children).toHaveLength(3)
+    const last = why.getByText(/31 filmes do gênero Mistério/u)
+    await expect(last).not.toBeVisible()
+    await story.userEvent.click(why.getByText('Mais 1 motivo'))
+    await expect(last).toBeVisible()
+    await expect(why.getByRole('list', { name: /Iara$/u })).toHaveTextContent(
+      'Deu nota a 3 filmes de Helena Prado: média 9,0',
+    )
+    await expect(
+      row.getByRole('region', { name: 'Por que alguém pode não gostar' }),
+    ).toHaveTextContent('0,9 abaixo da sua média')
+  },
+}
+
+/** Three reasons need no fold. */
+export const ThreeReasons: StoryObj<typeof SessionScreen> = {
+  args: Long.args,
+  play: async (story) => {
+    const row = await opened(story, 3)
+    await expect(
+      row.getByRole('list', { name: /Você$/u }).children,
+    ).toHaveLength(3)
+    await expect(row.queryByText(/^Mais \d motivo/u)).toBeNull()
+  },
+}
+
+/** Only a reason against the film: the row says it, and that it is one. */
+export const OnlyAgainst: StoryObj<typeof SessionScreen> = {
+  args: Long.args,
+  play: async (story) => {
+    await expect(story.canvas.getAllByRole('article')[2]!).toHaveTextContent(
+      '0,9 abaixo da sua média. pesa contra',
+    )
+    const row = await opened(story, 2)
+    await expect(
+      row.queryByRole('region', { name: 'Por que cada um vai gostar' }),
+    ).toBeNull()
+    await expect(
+      row.getByRole('region', { name: 'Por que alguém pode não gostar' }),
+    ).toBeVisible()
+  },
+}
+
+/** No reason at all: the app says it does not know. */
+export const NoReasons: StoryObj<typeof SessionScreen> = {
+  args: Long.args,
+  play: async (story) => {
+    const row = await opened(story, 4)
+    await expect(
+      row.getByText('Você e Iara: sem fato sobre este filme'),
+    ).toBeVisible()
+  },
+}
+
+/** A Sessão saved before the numbers shows the reasons it recorded, as they
+ * were, without the dots (#3826). */
+export const SavedBefore: StoryObj<typeof SessionScreen> = {
+  args: {
+    page: {
+      ...open,
+      billboard: {
+        ...LONG_MODEL,
+        films: LONG_MODEL.films.map((film) => ({
+          ...film,
+          reasons: undefined,
+        })),
+      },
+    },
+  },
+  play: async (story) => {
+    await expect(story.canvas.getAllByRole('article')[1]!).toHaveTextContent(
+      'Você: deu 4,5 estrelas a Pequenos Milagres (2014)',
+    )
+    const row = await opened(story, 1)
+    const why = row.getByRole('list', { name: 'Por que cada um vai gostar' })
+    await expect(why).toHaveTextContent('MovieLens')
+    await expect(why).toHaveTextContent('Iara: sem fato sobre este filme')
+  },
+}
+
+/** The film's details: each Presente's own reasons under her tab. */
+export const Details: StoryObj<typeof SessionScreen> = {
+  args: { page: { ...open, billboard: { ...MODEL, films: cards } } },
+  play: async (story) => {
+    const row = await opened(story, 0)
+    await story.userEvent.click(
+      row.getByRole('button', { name: 'Ver detalhes' }),
+    )
+    const page = within(document.body)
+    await story.userEvent.click(await page.findByRole('tab', { name: 'Iara' }))
+    const panel = page.getByRole('tabpanel', { name: 'Iara' })
+    await expect(
+      within(panel).getByRole('region', { name: 'Por que vai gostar' }),
+    ).toHaveTextContent('1,5 acima da própria média')
+    await expect(panel).not.toHaveTextContent('sua média')
   },
 }
 

@@ -166,6 +166,7 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
     expect(card).not.toHaveProperty('lines')
     // The room's row says what anyone may read: no one's taste (#2957).
     expect(card).not.toHaveProperty('why')
+    expect(card).not.toHaveProperty('reasons')
     expect(Object.keys(card.reason ?? { text: '' })).toEqual(['text'])
     expect(card.groupTitle?.reasons.join(' · ')).toContain(
       card.reason?.text ?? '',

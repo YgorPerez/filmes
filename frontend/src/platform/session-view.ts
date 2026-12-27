@@ -11,9 +11,13 @@ import type {
 import type { CardPrediction } from '@filmes/finder/title-card'
 import {
   groupReasons,
+  joinNames,
   publicReason,
+  reasonSides,
+  rowReason,
   sharedLines,
   strongestLine,
+  withoutFactLine,
 } from '@filmes/finder/session-view'
 import { evidenceInStars } from '@filmes/engine/star-wording'
 import { sessionSourceText } from '#/ui/account-labels'
@@ -86,16 +90,44 @@ function predictionOf(
   return mine && { value: mine.value, confidence: mine.confidence ?? 0 }
 }
 
-type Reasons = Pick<SessionCard, 'reason' | 'why'>
+type Reasons = Pick<SessionCard, 'reason' | 'reasons' | 'why'>
 
 const publicReasons = (film: BillboardFilm): Reasons => {
   const text = publicReason(film)
   return text ? { reason: { text } } : {}
 }
 
+/** The film's reasons with their numbers (#3826), if its Sessão has them. */
+function numberedReasons(
+  film: BillboardFilm,
+  billboard: Billboard,
+  named: (slugs: readonly string[]) => string[],
+): Pick<SessionCard, 'reasons'> {
+  if (!film.reasons) return {}
+  const { attendees, open } = billboard
+  const row = rowReason(film.reasons, attendees)
+  const seen = named(film.seen)
+  return {
+    reasons: {
+      ...(row && { row }),
+      sides: reasonSides(film.reasons, attendees, sessionSourceText, open),
+      notes: [
+        ...(seen.length > 0
+          ? [`${joinNames(seen)} ${seen.length === 1 ? 'já viu' : 'já viram'}`]
+          : []),
+        ...(film.withoutFact.length > 0
+          ? [withoutFactLine(named(film.withoutFact), billboard)]
+          : []),
+      ],
+    },
+  }
+}
+
 /** Each film's reasons for a Presente on her own phone: the Evidência of
- * each one, as the site's Cartaz has it, and the strongest for the row. */
-function evidenceOf({ films, attendees }: Billboard) {
+ * each one, as the site's Cartaz has it, and the strongest for the row. An
+ * installed app reads `reason` and `why` alone. */
+function evidenceOf(billboard: Billboard) {
+  const { films, attendees } = billboard
   const labels = new Map(attendees.map((p) => [p.slug, p.label]))
   const named = (slugs: readonly string[]) =>
     slugs.map((slug) => labels.get(slug) ?? slug)
@@ -110,6 +142,7 @@ function evidenceOf({ films, attendees }: Billboard) {
   return (film: BillboardFilm): Reasons => {
     const strongest = strongestLine(film.lines, shared)
     return {
+      ...numberedReasons(film, billboard, named),
       ...(strongest && { reason: lineOf(strongest) }),
       why: {
         lines: film.lines.map(lineOf),

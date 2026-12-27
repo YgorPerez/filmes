@@ -40,9 +40,16 @@ function cardFacts(film: Film): string[] {
 const ownPrediction = (film: Film, viewer: string | null) =>
   film.sheet?.predictedRatings.find((p) => p.person === viewer)?.value ?? null
 
-/** Her first reason to like the film (#939): the strongest line of her
- * own Evidence that does not weigh against it. */
+/** Her first reason to like the film (#939): the one of hers that counts
+ * most and is not against it; in a Sessão from before the reasons with
+ * their numbers (#3826), her strongest line. */
 function ownReason(film: Film): string | null {
+  const reasons = film.sheet?.reasons
+  if (reasons)
+    return (
+      reasons.flatMap((theirs) => theirs.reasons).find((r) => !r.against)
+        ?.text ?? null
+    )
   const line = film.sheet?.lines.find(({ against }) => !against)
   return line ? evidenceInStars(line.text) : null
 }
