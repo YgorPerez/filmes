@@ -7,6 +7,7 @@
 //   node packages/finder/tv-latency-run.ts record <folder> [--no-video]
 //   node packages/finder/tv-latency-run.ts analyze <folder>
 //   node packages/finder/tv-latency-run.ts report <folder>...
+//   node packages/finder/tv-latency-run.ts trace <folder>
 //
 // Before `record`, open the app on the profile picker with the profile
 // focused. The folder keeps the video, which shows private titles: keep it
@@ -43,6 +44,7 @@ import {
   type Moment,
   type Trial,
 } from './tv-latency.ts'
+import { tracePlan } from './tv-trace.ts'
 
 const serial = option('--serial') ?? '192.168.31.30:5555'
 const app = option('--package') ?? 'cloud.temestudo.finder.debug'
@@ -123,7 +125,7 @@ public class TvKeys {
       } else if (p[0].equals("up")) key(KeyEvent.ACTION_UP, Integer.parseInt(rest), 0);
       else if (p[0].equals("clock")) {
         long wall = System.currentTimeMillis();
-        System.out.println("clock " + wall + " " + System.nanoTime() + " " + TimeZone.getDefault().getOffset(wall));
+        System.out.println("clock " + wall + " " + System.nanoTime() + " " + TimeZone.getDefault().getOffset(wall) + " " + SystemClock.elapsedRealtimeNanos());
       } else if (p[0].equals("mark")) System.out.println("mark " + rest + " " + System.nanoTime());
       else if (p[0].equals("exec")) {
         System.out.println("exec-begin " + System.nanoTime());
@@ -240,6 +242,35 @@ async function record(folder: string, video: boolean) {
     adb('pull', VIDEO, join(folder, 'screen.mp4'))
     adb('shell', `rm -f ${VIDEO}`)
   }
+}
+
+/** One launch under a system trace (#4409): the keys of `tracePlan`, with the
+ * scheduler, the frames, the input and the app's own sections, into
+ * `trace.txt`. The trace's clock is the boot one; the presser's `clock` lines
+ * give it next to the monotonic one. */
+function trace(folder: string) {
+  mkdirSync(folder, { recursive: true })
+  buildPresser()
+  const plan = join(folder, 'plan.txt')
+  writeFileSync(plan, tracePlan())
+  adb('push', plan, `${DEVICE}/tvplan.txt`)
+  writeFileSync(
+    join(folder, 'setup.json'),
+    JSON.stringify({ ...setup(), video: false, trace: true }, null, 2),
+  )
+  const categories = 'sched freq idle gfx view input am wm dalvik'
+  adb('shell', `atrace --async_start -c -b 12288 -a ${app} ${categories}`)
+  try {
+    const log = adb(
+      'shell',
+      `CLASSPATH=${DEVICE}/tvkeys.dex app_process /system/bin TvKeys ${DEVICE}/tvplan.txt`,
+    )
+    writeFileSync(join(folder, 'run.txt'), log)
+  } finally {
+    adb('shell', `atrace --async_stop -o ${DEVICE}/tv.trace`)
+  }
+  adb('pull', `${DEVICE}/tv.trace`, join(folder, 'trace.txt'))
+  adb('shell', `rm -f ${DEVICE}/tv.trace`)
 }
 
 /** The video's frames, each as raw gray bytes of one crop. */
@@ -683,6 +714,7 @@ const folders = rest.filter(
 )
 if (command === 'record')
   await record(resolve(folders[0] ?? ''), !rest.includes('--no-video'))
+else if (command === 'trace') trace(resolve(folders[0] ?? ''))
 else if (command === 'analyze')
   console.log(
     JSON.stringify(
