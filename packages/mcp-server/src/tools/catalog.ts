@@ -104,7 +104,7 @@ export const browseCatalogTool = defineTool({
     'Navega pelo Catálogo inteiro por critério, como a Galeria do app: "terror dos anos 80 que eu não vi", "drama ' +
     'francês com nota 8". Todo filtro é opcional e eles se somam (E); a nota mínima 7 da Recomendação não vale aqui. ' +
     'Uma página é só de filmes; com `kind: "show"`, só de Séries de TV; com `kind: "all"`, de todo título; com `kind: "anime"`, ' +
-    'das animações japonesas, filmes e séries. Para juntar ou tirar tipos ("séries sem anime"), use `kinds` em `include` e ' +
+    'das animações japonesas, chinesas e coreanas, filmes e séries. Para juntar ou tirar tipos ("séries sem anime"), use `kinds` em `include` e ' +
     '`exclude`, sem `kind`. ' +
     'Gênero, país e idioma vão pelo nome em português ("Terror", "França", "francês") ou pelo ID (o gênero do IMDb, ' +
     '"Horror"; o Q... do Wikidata); um nome que o Catálogo não tem é erro invalid_usage, com a lista dos que há. ' +
@@ -128,7 +128,7 @@ export const browseCatalogTool = defineTool({
       .enum(['film', 'show', 'all', 'anime'])
       .optional()
       .describe(
-        'film (o padrão): filmes; show: Séries de TV ("uma série"); all: filmes e séries juntos; anime: animação japonesa, filmes e séries',
+        'film (o padrão): filmes; show: Séries de TV ("uma série"); all: filmes e séries juntos; anime: animação japonesa, chinesa ou coreana, filmes e séries',
       ),
     genres: z
       .array(name)

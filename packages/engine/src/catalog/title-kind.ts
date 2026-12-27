@@ -1,6 +1,7 @@
-// What kind of Título a row of `filmes` is, and whether it is an Anime [anime] (#2713, #3188): an IMDb Animation in
-// Japanese, or whose País do filme is Japan. This is the one definition. A filter over the whole Catálogo asks it with
-// `ANIME_SQL`, which reads each set once; a read of a few titles asks it title by title, with `titleKindSql`.
+// What kind of Título a row of `filmes` is, and whether it is an Anime [anime] (#2713, #3188, #4186): an IMDb Animation
+// in Japanese, Chinese or Korean, or whose País do filme is Japan, China, Taiwan, Hong Kong or South Korea. This is the
+// one definition. A filter over the whole Catálogo asks it with `ANIME_SQL`, which reads each set once; a read of a few
+// titles asks it title by title, with `titleKindSql`.
 
 /** The kind of a Título, as every read that names one says it. */
 export interface TitleKindMark {
@@ -10,17 +11,45 @@ export interface TitleKindMark {
   readonly anime?: true
 }
 
-/** Japanese and Japan, by their Wikidata items. */
-const JAPANESE = 'Q5287'
-const JAPAN = 'Q17'
+// By their Wikidata items, each with the variants `config/origins.toml` joins to it; `anime.test.ts` fails when that
+// file joins one that is missing here.
+
+const LANGUAGES = [
+  // Japanese and Korean
+  ['Q5287', 'Q9176'],
+  // Mandarin, and Chinese that does not say which
+  ['Q9192', 'Q727694', 'Q7850', 'Q24841726', 'Q262828', 'Q1048980'],
+  ['Q2278732', 'Q2609239', 'Q1064504', 'Q3048775', 'Q107100968'],
+  ['Q2681098', 'Q3285432', 'Q11124731', 'Q13414913', 'Q178528'],
+  // Cantonese
+  ['Q9186', 'Q7033959', 'Q5894342'],
+  // Hokkien, Hakka and Wu
+  ['Q36778', 'Q36495', 'Q1624231', 'Q3846528', 'Q11120689'],
+  ['Q33375', 'Q2391532', 'Q17038519'],
+  ['Q34290', 'Q36718'],
+].flat()
+
+const COUNTRIES = [
+  // Japan
+  ['Q17', 'Q188712'],
+  // China
+  ['Q148', 'Q13426199', 'Q19188', 'Q29520'],
+  // Taiwan and South Korea
+  ['Q865', 'Q884'],
+  // Hong Kong
+  ['Q8646', 'Q1054923'],
+].flat()
+
+const among = (ids: ReadonlyArray<string>) =>
+  `IN (${ids.map((id) => `'${id}'`).join(', ')})`
 
 /** The definition, over a test of whether `table` has a row of the title. */
 const animeRule = (
   has: (table: string, title: string, test: string) => string,
 ): string =>
   `(${has('generos_imdb', 'filme_id', "genero = 'Animation'")}
-  AND (${has('idiomas_originais', 'filme_id', `idioma_id = '${JAPANESE}'`)}
-    OR ${has('main_countries', 'film_id', `country_id = '${JAPAN}'`)}))`
+  AND (${has('idiomas_originais', 'filme_id', `idioma_id ${among(LANGUAGES)}`)}
+    OR ${has('main_countries', 'film_id', `country_id ${among(COUNTRIES)}`)}))`
 
 /** Whether the title of `filmes f` is an anime, for a filter. */
 export const ANIME_SQL = animeRule(
