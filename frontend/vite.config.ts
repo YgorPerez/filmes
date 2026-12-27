@@ -73,9 +73,7 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
       for (const asset of Object.values(bundle)) {
         if (
           asset.type !== 'asset' ||
-          !/^assets\/jassub-worker-(?:modern-)?[\w-]{8}\.js$/.test(
-            asset.fileName,
-          )
+          !/^assets\/jassub-worker-(?:modern-)?[\w-]+\.js$/.test(asset.fileName)
         )
           continue
         asset.source = minifySync(
