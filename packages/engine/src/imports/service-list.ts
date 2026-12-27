@@ -83,7 +83,7 @@ const Waiting = Schema.Struct({
 export type Unmatched = typeof Waiting.Type
 
 const FOLDER = 'connected-services'
-export const serviceListFile = (slug: string, service: string) =>
+const serviceListFile = (slug: string, service: string) =>
   `${FOLDER}/${slug}/${service}.json`
 
 const UNMATCHED_FOLDER = 'unmatched'
@@ -166,7 +166,7 @@ export const dayOf = (at: string | null | undefined) =>
       : new Date(at).toISOString().slice(0, 10)
 
 /** The latest of the instants; null with none. */
-export const latest = (instants: readonly (string | null | undefined)[]) =>
+const latest = (instants: readonly (string | null | undefined)[]) =>
   instants
     .filter((at) => at !== null && at !== undefined)
     .toSorted((a, b) => Date.parse(a) - Date.parse(b))

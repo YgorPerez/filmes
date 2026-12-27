@@ -12,7 +12,8 @@ import {
   SIMKL_READ,
 } from '#/content/connected-services'
 import { appEngine, logEngineError } from './engine'
-import { authFromEnvironment } from './owners'
+import type { ServiceVisitor } from './connected-service'
+import { authFromEnvironment, type Owner } from './owners'
 import { peopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
 import { Simkl, simklOptions } from './simkl'
@@ -34,7 +35,11 @@ const summaryOf = async (person: string) => {
   return null
 }
 
-async function browserSimkl(request: Request) {
+async function browserSimkl(request: Request): Promise<{
+  simkl: Simkl
+  origin: string
+  identity: (Owner & ServiceVisitor) | null
+} | null> {
   const options = simklOptions(serverEnv())
   if (!options) return null
   const auth = authFromEnvironment()
@@ -55,7 +60,8 @@ export async function simklPage(request: Request) {
   const browser = await browserSimkl(request)
   // Off, or without its keys, there is no such page.
   if (!browser) return { status: 'off' } as const
-  const { simkl, identity } = browser
+  const { identity } = browser
+  const simkl: Simkl = browser.simkl
   if (!identity) return { status: 'login' } as const
   const summary = await summaryOf(identity.person)
   if (summary?.child) return { status: 'child' } as const

@@ -289,7 +289,10 @@ function Waiting({ titles }: { titles: readonly WaitingTitle[] }) {
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={waiting.there(shown)}
-                      className={buttonClass({ variant: 'quiet' })}
+                      className={buttonClass({
+                        variant: 'quiet',
+                        className: '-mx-2',
+                      })}
                     >
                       {waiting.link}
                     </a>
@@ -305,8 +308,7 @@ function Waiting({ titles }: { titles: readonly WaitingTitle[] }) {
   )
 }
 
-export const SIMKL_ENTRY = {
-  title: 'Simkl',
+const ENTRY = {
   connect:
     'Conecte a sua conta para trazer o que você viu, as notas e a lista para ver, de filmes, séries e animes.',
   connected:
@@ -320,7 +322,7 @@ export function SimklEntry({ connected }: { connected: boolean }) {
   return (
     <div className="flex flex-col gap-2.5">
       <p className="text-body-m text-fg-2">
-        {connected ? SIMKL_ENTRY.connected : SIMKL_ENTRY.connect}
+        {connected ? ENTRY.connected : ENTRY.connect}
       </p>
       <AppLink
         href={SIMKL_PATH}
@@ -329,7 +331,7 @@ export function SimklEntry({ connected }: { connected: boolean }) {
           className: 'self-start',
         })}
       >
-        {connected ? SIMKL_ENTRY.manage : SIMKL_ENTRY.open}
+        {connected ? ENTRY.manage : ENTRY.open}
         <RowArrow />
       </AppLink>
     </div>

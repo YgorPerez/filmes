@@ -78,7 +78,7 @@ import { requireImportTables } from './trakt.ts'
 // It runs when she connects, opens the Finder or a Sessão, or asks; never by a timer, which Simkl's rules forbid.
 
 /** Not sooner than this after the last one, unless she asks. */
-export const SYNC_EVERY_MS = 15 * 60_000
+const SYNC_EVERY_MS = 15 * 60_000
 /** How long one may take before another may start. */
 const LEASE_MS = 6 * 60_000
 
@@ -420,7 +420,7 @@ export interface ServiceBrought {
 
 /** Puts titles of the service into her data, and takes `gone` out. It runs inside the caller's transaction, and it is the way
  * in for a file of the site too (`via: 'file'`). */
-export const bringEntries = Effect.fnUntraced(function* (
+const bringEntries = Effect.fnUntraced(function* (
   db: Connection,
   person: Person,
   service: ServiceId,

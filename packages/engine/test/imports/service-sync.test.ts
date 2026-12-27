@@ -96,7 +96,7 @@ afterEach(async () => {
 
 const useSimkl = (...people: string[]) => {
   const fixture = useFixture()
-  const site = new SimklSite().install()
+  const site: SimklSite = new SimklSite().install()
   const logins = new SimklLogins(
     site,
     ...(people.length > 0 ? people : ['teo']),

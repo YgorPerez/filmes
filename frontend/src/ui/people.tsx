@@ -109,7 +109,7 @@ import type {
   SourceFilms,
 } from '@filmes/engine'
 import { FoldRow } from './ds/fold-row'
-import { SIMKL_ENTRY, SimklEntry } from './service-page'
+import { SimklEntry } from './service-page'
 import { LinkList, LinkRow } from './ds/link-list'
 import {
   Rated,
@@ -3235,7 +3235,7 @@ function Sources({
           />
         </FoldRow>
         {page.simklLink && (
-          <FoldRow name="fonte" summary={SIMKL_ENTRY.title}>
+          <FoldRow name="fonte" summary={sources.simkl}>
             <SimklEntry connected={page.simklLink.connected} />
           </FoldRow>
         )}
