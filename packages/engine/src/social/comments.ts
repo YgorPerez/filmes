@@ -806,7 +806,7 @@ const save = <E, R>(
 
 export interface CommentInput extends WrittenBy {
   readonly spoiler?: boolean
-  /** A social target or `episode:<show>.<season>.<number>` (`episode:<id>` when unnumbered). */
+  /** A social target or `episode:<show>.<season>.<number>` (`episode:<id>` when unnumbered or ambiguous). */
   readonly target: string
   readonly text: string
 }
@@ -830,9 +830,11 @@ const episodeWatched = Effect.fnUntraced(function* (
     /^episode:(tt[0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u.exec(target) ?? []
   const id = /^episode:(tt[0-9]+)$/u.exec(target)?.[1]
   if (!show && !id) return yield* notFound(target)
+  const duplicate = `EXISTS(SELECT 1 FROM episodios other WHERE other.serie_id = e.serie_id
+    AND other.temporada = e.temporada AND other.numero = e.numero AND other.id <> e.id)`
   const where = id
-    ? 'e.id = ? AND (e.temporada IS NULL OR e.numero IS NULL)'
-    : 'e.serie_id = ? AND e.temporada = ? AND e.numero = ?'
+    ? `e.id = ? AND (e.temporada IS NULL OR e.numero IS NULL OR ${duplicate})`
+    : `e.serie_id = ? AND e.temporada = ? AND e.numero = ? AND NOT ${duplicate}`
   const row = yield* (yield* Sqlite).read((db) =>
     db.get(
       `SELECT EXISTS(SELECT 1 FROM episodios_vistos v
@@ -959,7 +961,7 @@ export const commentRemove = (
 export interface CommentsInput {
   /** Open an unwatched episode without marking it watched. */
   readonly reveal?: boolean
-  /** A social target or `episode:<show>.<season>.<number>` (`episode:<id>` when unnumbered). */
+  /** A social target or `episode:<show>.<season>.<number>` (`episode:<id>` when unnumbered or ambiguous). */
   readonly target: string
   readonly viewer: Viewer
   /** From 1. */
