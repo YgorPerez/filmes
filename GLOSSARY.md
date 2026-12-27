@@ -234,6 +234,9 @@ O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa l
 **Cinema** [cinema, `Cinema`]:
 O local de exibição, com uma ou mais salas. Em Cinemas, a Programação [cinema schedule, `CinemaSchedule`] reúne os horários publicados pelo próprio shopping, inclusive os filmes fora do Catálogo (#4393).
 
+**Característica de cinema** [cinema feature, `CinemaFeature`]:
+Um atributo do idioma, formato, sala ou assento. O Dono pode exigir [`required`], preferir [`preferred`], deixar indiferente [`indifferent`] ou excluir [`excluded`]. D-BOX é do assento, mesmo quando anunciado para a sala (#4395).
+
 **Sessão de cinema** [showtime, `Showtime`]:
 Uma exibição de um filme em uma sala de um Cinema, com data e hora locais. Pode estar em pré-venda [`preSale`]. Não é a Sessão de Recomendação. Um horário publicado não confirma assentos disponíveis (#4393).
 
