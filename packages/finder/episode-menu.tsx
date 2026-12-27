@@ -8,6 +8,7 @@ import { More } from './card-menu'
 import type { Episode } from './client'
 import {
   EPISODE_MENU,
+  episodeLabel,
   MARK_SHORT,
   MARK_WORDS,
   type EpisodeMark,
@@ -126,7 +127,7 @@ export function EpisodeSheet({
             contentContainerClassName="gap-3 p-4"
           >
             <Text accessibilityRole="header" className="text-title-m text-fg">
-              {[item.code, item.title].filter(Boolean).join(' · ')}
+              {episodeLabel(item)}
             </Text>
             {item.synopsis && (
               <Text className="text-body-m text-fg">{item.synopsis}</Text>

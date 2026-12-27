@@ -1,9 +1,9 @@
 import { Effect } from 'effect'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
-import { searchCatalog, SEARCH_MIN_LENGTH } from './search.ts'
+import { searchStored, searchCatalog, SEARCH_MIN_LENGTH } from './search.ts'
 import { searchKey } from './title.ts'
-import { isTmdbEntry, oneNamed } from './tmdb-choices.ts'
+import { oneNamed } from './tmdb-choices.ts'
 import { tmdbNumberOf } from './tmdb-credits.ts'
 
 // A person of the Catálogo by name, for Com fulano (#649): the one whose whole name it is (#447), or the search's
@@ -29,11 +29,11 @@ export const personNamed = (
     if (searchKey(name).length < SEARCH_MIN_LENGTH) return null
     // Two are enough to tell one from several: the exact ones come first.
     const asked = { query: name, kinds: ['person'], limit: 2 } as const
-    let { people } = yield* searchCatalog({ ...asked, onlyCatalog: true })
+    let { people } = yield* searchStored({ ...asked, onlyCatalog: true })
     // Someone only TMDB has answers to her whole name, and when the Catálogo
     // has none of it (#3820): a phrase never becomes one by a piece of it.
     if (people.length === 0)
-      people = (yield* searchCatalog(asked)).people.filter((one) => one.exact)
+      people = (yield* searchStored(asked)).people.filter((one) => one.exact)
     const [first, second] = people
     if (first === undefined) return null
     return second === undefined || (first.exact && !second.exact)
@@ -43,9 +43,7 @@ export const personNamed = (
 
 /** Each name or id as an id, in order. A name of no person is
  * `unknown_target`; one of several is `invalid_usage`, naming them. */
-export const personIds = (
-  items: ReadonlyArray<string>,
-): Effect.Effect<string[], EngineError | SqliteError, Sqlite> =>
+export const personIds = (items: ReadonlyArray<string>) =>
   Effect.forEach(items, (item) =>
     Effect.gen(function* () {
       const name = item.trim()
@@ -58,7 +56,9 @@ export const personIds = (
       const all = yield* searchCatalog(asked)
       const people = [
         ...known.people,
-        ...all.people.filter(({ id }) => isTmdbEntry(id)),
+        ...all.people.filter(
+          ({ id }) => !known.people.some((person) => person.id === id),
+        ),
       ]
       const person = oneNamed(people)
       if (person === null)

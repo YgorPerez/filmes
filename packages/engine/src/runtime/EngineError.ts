@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
+import { serviceNames } from '../sources/service-ids.ts'
 import { DatabasePool } from '../sqlite/pool.ts'
 
 // The error a person can see: a code from a closed list and a PT-BR message. It replaces the Python
@@ -306,8 +307,7 @@ const Weights = Schema.Struct({
     floor: Weight,
   }),
   path: Schema.Struct({
-    /** By content predicate (`director`, `writer`, `series`, `cast`,
-     * `genre`, `cinematography`, `producer`, `creator`), in file order. A predicate outside it is not a path. */
+    /** By content predicate (`series`, `cast`), in file order. A predicate outside it is not a path (#3823). */
     weight: Schema.Record(Schema.String, Weight),
   }),
   /** The cut points of the Nota ruler (#172): a Nota at or above a cut's
@@ -330,6 +330,9 @@ const Weights = Schema.Struct({
     same_link_weight: Weight,
   }),
   catalog: Schema.Struct({ min_votes: Count, min_imdb_rating: Weight }),
+  /** The show premieres that join the Catálogo with no service in Brazil
+   * (#4082): the first `popular` of the window. */
+  show_premieres: Schema.Struct({ popular: Count }),
   recommendation: Schema.Struct({ size: Count }),
   satisfaction: Schema.Struct({ factor: Weight, window: Count }),
   neighbors: Schema.Struct({
@@ -439,12 +442,6 @@ const Weights = Schema.Struct({
     min_removal: Weight,
   }),
   imdb_rating: Schema.Struct({ weight: Weight }),
-  awards: Schema.Struct({
-    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
-  }),
-  curated_lists: Schema.Struct({
-    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
-  }),
   critics: Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
@@ -481,6 +478,7 @@ const Weights = Schema.Struct({
     genome_tags_considered: Count,
     movielens_tags: Count,
     order_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    country_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
     plot_embedding_min_cosine: Weight.check(
       Schema.isBetween({ minimum: 0, maximum: 1 }),
     ),
@@ -540,8 +538,9 @@ export type SeedRankingWeights = Pick<
 //     FILMES_CACHE       the on-demand sources' cache         [paths] cache
 //     FILMES_GRAVACOES   recorded source answers, not the net [paths] recordings
 //     FILMES_AVALIACOES  `avaliar`'s reports                  [paths] evaluations
-//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE  the on-demand
-//                        sources' API keys (environment only, never local.toml)
+//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE
+//     FILMES_GUARDIAN_CHAVE  the on-demand sources' API keys (environment
+//                        only, never local.toml)
 //     FILMES_DEBRID_CHAVE the encryption key for Casa debrid credentials
 //     FILMES_DATA_REMOTE   where `DataStore` pushes filmes-dados (a git URL)
 //     FILMES_DATA_KEY      the deploy key's file for that push (a path; the
@@ -618,6 +617,7 @@ export const SOURCE_KEY_VARIABLES = [
   'FILMES_DDD_CHAVE',
   'FILMES_TMDB_CHAVE',
   'FILMES_ANNICT_CHAVE',
+  'FILMES_GUARDIAN_CHAVE',
 ] as const
 
 export type SourceKeyVariable = (typeof SOURCE_KEY_VARIABLES)[number]
@@ -646,6 +646,7 @@ export type ConfigName =
   | 'origins'
   | 'other_releases'
   | 'anime_ids'
+  | 'anime_filler'
   | 'saga_labels'
 
 const LocalToml = Schema.Struct({
@@ -733,6 +734,12 @@ export interface EnvironmentShape {
   /** `weights.toml`, decoded. */
   readonly weights: Weights
   /** The on-demand sources' API keys that are set. */
+  /** FILMES_ANIMETHEMES=off skips even cached songs on title pages. */
+  readonly animeThemes: boolean
+  readonly animeClients: {
+    mal: Redacted.Redacted<string> | undefined
+    simkl: Redacted.Redacted<string> | undefined
+  }
   readonly sourceKeys: Readonly<
     Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>>
   >
@@ -948,12 +955,22 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   const dataKey = get('FILMES_DATA_KEY')
   const usersPool = new DatabasePool()
   yield* Effect.addFinalizer(() => Effect.sync(() => usersPool.close()))
+  const off = serviceNames(get('FILMES_CONNECTIONS_OFF'))
+  const client = (service: string, variable: string) => {
+    const id = get(variable)
+    return id && !off.includes(service) ? Redacted.make(id) : undefined
+  }
   return Environment.of({
+    animeClients: {
+      mal: client('myanimelist', 'FILMES_MAL_CLIENT_ID'),
+      simkl: client('simkl', 'FILMES_SIMKL_CLIENT_ID'),
+    },
     usersPool,
     config,
     paths,
     weights,
     sourceKeys: readSourceKeys(get),
+    animeThemes: get('FILMES_ANIMETHEMES') !== 'off',
     debridKey:
       get('FILMES_DEBRID_CHAVE') === undefined
         ? undefined
@@ -966,13 +983,18 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   })
 })
 
-/** Where the derived SQLite lives on this machine (`FILMES_BANCO`, or
- * `[paths] database` in local.toml), for `pnpm db:pull`. */
-export const databasePath: Effect.Effect<string, EngineError, Environment> =
-  Effect.gen(function* () {
-    const environment = yield* Environment
-    return yield* environment.path('database')
+/** Where this machine keeps the derived SQLite, the pinned dumps, their
+ * manifest and the sources' cache, for `pnpm db:pull` and `pnpm
+ * catalog:store`. */
+export const localPaths = Effect.gen(function* () {
+  const { path } = yield* Environment
+  return yield* Effect.all({
+    database: path('database'),
+    catalog: path('catalog'),
+    versions: path('versions'),
+    cache: path('cache'),
   })
+})
 
 // Today's date, the engine's clock. `FILMES_HOJE` pins it (tests); otherwise it is the date in America/Sao_Paulo,
 // from Effect's `Clock`, so a `TestClock` moves it. Python's `date.today()` was the host's local date, which was BRT

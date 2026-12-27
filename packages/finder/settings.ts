@@ -1,5 +1,5 @@
 import type { ThemePreference } from './viewer-theme'
-import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
+import type { KeptAppearance } from './subtitle-appearance.ts'
 import { EDIT_PROFILE } from './you-words.ts'
 
 /** Shared scopes for the web, phone and TV. */
@@ -51,6 +51,12 @@ export type PlaybackPreferences = {
   animeVoices?: Readonly<Record<string, string>>
   preferredAudioLanguage: string
   fallbackAudioLanguage: string
+  /** Her audio in order, `original` or a language (#3937); a profile kept by
+   * an app or a page from before has only the pair above. */
+  audioLanguages?: readonly string[]
+  /** "Só estes" of each list: no other language starts by itself. */
+  onlyAudioLanguages?: boolean
+  onlySubtitleLanguages?: boolean
   subtitleLanguage: string
   subtitleFallbacks: readonly string[]
   autoplay: boolean
@@ -58,13 +64,26 @@ export type PlaybackPreferences = {
   hideSpoilers?: boolean
   maxResolution: number
   subtitlesOnlyWhenAudioDiffers: boolean
-  subtitleSize: string
-  subtitleStyle: string
   subtitleAutosync: boolean
-  subtitleEdge: string
-  subtitleBackground: number
-  subtitleFont: string
-  subtitlePosition: string
+} & KeptAppearance
+
+type OldAudio = 'preferredAudioLanguage' | 'fallbackAudioLanguage'
+
+/** What the app sends when she changes `profile`: all of it but the names an
+ * app from before reads. The server draws them from the fields of today, and
+ * one read before an earlier save of hers would undo it (#3936). With no list,
+ * an older server's profile, the pair is all it has of her audio. */
+export function playbackToSave({
+  subtitleSize: _size,
+  subtitleStyle: _style,
+  preferredAudioLanguage,
+  fallbackAudioLanguage,
+  ...profile
+}: PlaybackPreferences): Omit<PlaybackPreferences, OldAudio> &
+  Partial<Pick<PlaybackPreferences, OldAudio>> {
+  return profile.audioLanguages
+    ? profile
+    : { ...profile, preferredAudioLanguage, fallbackAudioLanguage }
 }
 
 /** Editar perfil on the site (#2961): her Avatar, her PIN and the theme, or
@@ -113,10 +132,6 @@ export const PREFERRED_AUDIO: Options = [
   ...LANGUAGES,
 ]
 
-export const SUBTITLE_SIZES: Options = SIZE_OPTIONS
-
-export const SUBTITLE_STYLES: Options = COLOR_OPTIONS
-
 /** Nomes de título (#4187): the words of the choice of the names a profile
  * reads, on the site, the phone and the TV. */
 export const TITLE_NAMES = {
@@ -149,9 +164,12 @@ export const THEME_OPTIONS: Options = [
 export const PLAYBACK_LABELS = {
   theme: 'Tema no celular e na web',
   animeAudio: 'Áudio de animes',
-  preferredAudioLanguage: 'Idioma de áudio preferido',
-  fallbackAudioLanguage: 'Idioma de áudio alternativo',
-  subtitleLanguage: 'Idioma das legendas',
+  audioLanguages: 'Idiomas do áudio, em ordem',
+  addAudioLanguage: 'Adicionar idioma de áudio',
+  onlyAudioLanguages: 'Só estes: nenhum outro áudio começa sozinho',
+  subtitleLanguages: 'Idiomas das legendas, em ordem',
+  addSubtitleLanguage: 'Adicionar idioma de legenda',
+  onlySubtitleLanguages: 'Só estes: nenhuma outra legenda começa sozinha',
   subtitlesOnlyWhenAudioDiffers:
     'Só mostrar legendas quando o áudio não estiver no meu idioma',
   subtitleAutosync:
@@ -161,28 +179,19 @@ export const PLAYBACK_LABELS = {
   autoSkip: 'Pular aberturas e resumos automaticamente',
 } as const
 
-/** Each choice of Perfil: the field, its title and its options. */
-export const PLAYBACK_CHOICES = [
-  ['theme', PLAYBACK_LABELS.theme, THEME_OPTIONS],
-  [
-    'preferredAudioLanguage',
-    PLAYBACK_LABELS.preferredAudioLanguage,
-    PREFERRED_AUDIO,
-  ],
-  ['animeAudio', PLAYBACK_LABELS.animeAudio, ANIME_AUDIO],
-  ['fallbackAudioLanguage', PLAYBACK_LABELS.fallbackAudioLanguage, LANGUAGES],
-  ['subtitleLanguage', PLAYBACK_LABELS.subtitleLanguage, LANGUAGES],
-  ['subtitleSize', 'Tamanho da legenda', SUBTITLE_SIZES],
-  ['subtitleStyle', 'Cor da legenda', SUBTITLE_STYLES],
-] as const
-
 export const PLAYBACK_SWITCHES = [
+  ['onlyAudioLanguages', PLAYBACK_LABELS.onlyAudioLanguages],
+  ['onlySubtitleLanguages', PLAYBACK_LABELS.onlySubtitleLanguages],
   ['autoplay', PLAYBACK_LABELS.autoplay],
   [
     'subtitlesOnlyWhenAudioDiffers',
     PLAYBACK_LABELS.subtitlesOnlyWhenAudioDiffers,
   ],
 ] as const
+
+/** Her languages in order, as one line. */
+export const languagesLine = (list: readonly string[]) =>
+  list.map((code) => optionLabel(PREFERRED_AUDIO, code)).join(', ')
 
 /** The label of a value, or the value itself when it is not listed. */
 export const optionLabel = (options: Options, value: string) =>

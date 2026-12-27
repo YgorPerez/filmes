@@ -15,6 +15,7 @@ import {
   rowWords,
   SILENT_TV,
   sectionKey,
+  versionsWords,
   type OpenPanel,
   type PanelFact,
   type PanelRow,
@@ -49,8 +50,8 @@ function RowName({ label, mark, card }: PanelRow) {
 }
 
 function Row({ row, take }: { row: PanelRow; take: Take }) {
-  const { selected = false, opens, unsure, disabled, note } = row
-  return (
+  const { selected = false, opens, versions, unsure, disabled, note } = row
+  const line = (
     <button
       type="button"
       aria-pressed={opens ? undefined : selected}
@@ -77,6 +78,20 @@ function Row({ row, take }: { row: PanelRow; take: Take }) {
       </span>
       {opens && <Icon name="chevronRight" size={20} />}
     </button>
+  )
+  if (versions === undefined) return line
+  return (
+    <div className="flex items-center">
+      <div className="min-w-0 grow">{line}</div>
+      <button
+        type="button"
+        aria-label={versionsWords(row)}
+        onClick={() => take(versions)}
+        className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg"
+      >
+        <Icon name="chevronRight" size={20} />
+      </button>
+    </div>
   )
 }
 

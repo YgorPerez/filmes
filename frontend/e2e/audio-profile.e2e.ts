@@ -74,15 +74,43 @@ async function chooseTitleNames(page: Page, info: TestInfo) {
   await snap(page, info, 'title-names-page')
 }
 
+const audio = (page: Page) => page.getByRole('region', { name: 'Áudio' })
+const audioItems = (page: Page) => audio(page).getByRole('listitem')
+const addAudio = (page: Page) =>
+  page.getByRole('combobox', { name: 'Adicionar idioma de áudio' })
+const onlyThese = (page: Page) =>
+  audio(page).getByRole('checkbox', { name: /^Só estes/ })
+const AUDIO = [/^1\. Japonês/, /^2\. Inglês/]
+
+/** Japanese, then English, and no other (#3937): put in order from the
+ * keyboard alone. */
+async function chooseAudio(page: Page) {
+  await expect(onlyThese(page)).not.toBeChecked()
+  await addAudio(page).selectOption('ja')
+  const press = async (name: string) => {
+    await audio(page).getByRole('button', { name }).focus()
+    await page.keyboard.press('Enter')
+  }
+  await press('Remover Áudio original')
+  await press('Subir Japonês')
+  // "Subir" is gone at the top; the keyboard stays on the row.
+  await expect(
+    page.getByRole('button', { name: 'Remover Japonês' }),
+  ).toBeFocused()
+  await expect(audioItems(page)).toHaveText(AUDIO)
+  await onlyThese(page).focus()
+  await page.keyboard.press('Space')
+}
+
 async function setLanguages(page: Page) {
-  await page
-    .getByRole('combobox', { name: 'Adicionar idioma' })
-    .selectOption('es')
-  await page
-    .getByRole('combobox', { name: 'Adicionar idioma' })
-    .selectOption('en')
-  await page.getByRole('button', { name: 'Subir Espanhol' }).click()
-  await page.getByRole('button', { name: 'Subir Inglês' }).click()
+  const add = page.getByRole('combobox', {
+    name: 'Adicionar idioma de legenda',
+  })
+  await add.selectOption('es')
+  await add.selectOption('en')
+  const list = page.getByRole('region', { name: 'Legendas' })
+  await list.getByRole('button', { name: 'Subir Espanhol' }).click()
+  await list.getByRole('button', { name: 'Subir Inglês' }).click()
 }
 
 test('Bruno saves his Finder TV audio and subtitle preferences', async ({
@@ -103,15 +131,16 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await chooseLanguages(page)
   await chooseAppearance(page, info)
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
-  await expect(
-    page.getByRole('combobox', { name: 'Idioma de áudio preferido' }),
-  ).toHaveValue('ja')
+  await expect(audioItems(page)).toHaveText(AUDIO)
   await snap(page, info, 'audio-profile')
 
   const profile: PlaybackProfile = {
+    audioLanguages: ['ja', 'en'],
+    onlyAudioLanguages: true,
+    onlySubtitleLanguages: false,
     animeAudio: 'dubbed',
     preferredAudioLanguage: 'ja',
-    fallbackAudioLanguage: 'pt-BR',
+    fallbackAudioLanguage: 'en',
     subtitleLanguage: 'es',
     subtitleFallbacks: ['en', 'pt-BR'],
     autoplay: false,
@@ -119,6 +148,11 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     maxResolution: 1080,
     subtitlesOnlyWhenAudioDiffers: false,
     subtitleSize: 'large',
+    subtitleScale: 125,
+    subtitleColor: '#FFEB3B',
+    subtitleEdgeWidth: 100,
+    subtitleEdgeColor: '#000000',
+    subtitleBackgroundColor: '#000000',
     subtitleStyle: 'yellow',
     subtitleAutosync: false,
     subtitleEdge: 'shadow',
@@ -140,9 +174,8 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     const second = await other.newPage()
     await loginAsBruno(second)
     await second.goto('/reproducao')
-    await expect(second.getByLabel('Idioma de áudio preferido')).toHaveValue(
-      'ja',
-    )
+    await expect(audioItems(second)).toHaveText(AUDIO)
+    await expect(onlyThese(second)).toBeChecked()
     await expect(second.getByLabel('Áudio de animes')).toHaveValue('dubbed')
     await expect(second.getByText('1. Espanhol')).toBeVisible()
     await expect(browserQuality(second)).toHaveValue('2160')
@@ -161,11 +194,9 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await loginAs(page, 'lara-settings@example.org')
   await page.goto('/reproducao')
   await expect(browserQuality(page)).toHaveValue('480')
-  await expect(page.getByLabel('Idioma de áudio preferido')).not.toHaveValue(
-    'ja',
-  )
+  await expect(audioItems(page).first()).not.toContainText('Japonês')
   await page.context().setOffline(true)
-  await page.getByLabel('Idioma de áudio preferido').selectOption('it')
+  await addAudio(page).selectOption('it')
   const again = page.getByRole('button', { name: 'Tentar novamente' })
   await expect(again).toBeVisible()
   await snap(page, info, 'settings-retry')
@@ -173,7 +204,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await again.click()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.reload()
-  await expect(page.getByLabel('Idioma de áudio preferido')).toHaveValue('it')
+  await expect(audioItems(page).last()).toContainText('Italiano')
 })
 
 async function chooseLanguages(page: Page) {
@@ -182,12 +213,7 @@ async function chooseLanguages(page: Page) {
   })
   await expect(skip).not.toBeChecked()
   await skip.check()
-  await page
-    .getByRole('combobox', { name: 'Idioma de áudio preferido' })
-    .selectOption('ja')
-  await page
-    .getByRole('combobox', { name: 'Idioma de áudio alternativo' })
-    .selectOption('pt-BR')
+  await chooseAudio(page)
   await page.getByLabel('Áudio de animes').selectOption('dubbed')
   await setLanguages(page)
   await page
@@ -249,21 +275,19 @@ async function chooseAppearance(page: Page, info: TestInfo) {
 }
 
 /** In the sheet (#3369): "Voltar ao Padrão" undoes the choices before it,
- * and the arrows of the keyboard choose as a tap does. */
+ * and the arrows of the keyboard move a slider as a drag does. */
 async function checkCustomize(sheet: Locator, info: TestInfo) {
   const line = sheet.locator('[data-cue]')
   await sheet.getByRole('radio', { name: 'Verde' }).check()
   await expect(line).toHaveCSS('color', 'rgb(139, 195, 74)')
   await sheet.getByRole('button', { name: 'Voltar ao Padrão' }).click()
-  await expect(line).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(line).toHaveCSS('color', 'rgb(255, 181, 46)')
   await sheet.getByRole('radio', { name: 'Amarela' }).check()
   await sheet.getByRole('radio', { name: 'Sombra' }).check()
-  await sheet.getByRole('radio', { name: 'Média' }).focus()
-  await sheet.page().keyboard.press('ArrowRight')
-  await expect(
-    sheet.getByRole('radio', { name: 'Grande', exact: true }),
-  ).toBeChecked()
-  await sheet.getByRole('radio', { name: '50%' }).check()
+  const size = sheet.getByRole('slider', { name: 'Tamanho' })
+  for (let step = 0; step < 10; step++) await size.press('ArrowRight')
+  await expect(size).toHaveAttribute('aria-valuetext', '125%')
+  await sheet.getByRole('slider', { name: 'Opacidade do fundo' }).fill('50')
   const page = sheet.page()
   await snap(page, info, 'subtitle-customize', sheet)
   const desktop = page.viewportSize()!

@@ -25,7 +25,7 @@ import { HOME, SHELVES, isFirstVisit } from './home-setup'
 
 import { Icon as DsIcon } from './ds/icons'
 
-import { filmPath, titlePath } from '#/content/paths'
+import { filmPath, seasonPath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
 import { CardMenu } from './ds/card-menu'
 import {
@@ -249,7 +249,7 @@ export function Shelves({
   )
   const rows = visitor ? staggerOpenings(populated) : orderedShelves(populated)
   return (
-    <div className="flex flex-col gap-section font-ui text-fg">
+    <div className="grid grid-cols-1 gap-section font-ui text-fg min-[1100px]:grid-cols-2">
       {rows.map((shelf, n) => {
         const row = {
           shelf,
@@ -257,10 +257,18 @@ export function Shelves({
           first: n === 0 && !visitor,
         }
         const key = `${shelf.key}-${shelf.title}`
-        return rowOf ? (
-          <GrowingRow key={key} {...row} rowOf={rowOf} />
-        ) : (
-          <Row key={key} {...row} />
+        // One with an address of its own is no Prateleira to read more of.
+        return (
+          <div
+            key={key}
+            className={shelf.total > 3 ? 'col-span-full min-w-0' : 'min-w-0'}
+          >
+            {rowOf && !shelf.href ? (
+              <GrowingRow {...row} rowOf={rowOf} />
+            ) : (
+              <Row {...row} />
+            )}
+          </div>
         )
       })}
     </div>
@@ -319,7 +327,7 @@ function Row({
       deferDrag
       title={shelf.title}
       aside={
-        shelf.total > shelf.films.length && (
+        (shelf.key === 'openings' || shelf.total > shelf.films.length) && (
           <AppLink
             href={shelf.href ?? shelfPath(shelf.slug)}
             aria-label={SHELVES.seeAllLabel(shelf.title)}
@@ -410,7 +418,7 @@ export function FilmCard({
   const visitor = useVisitorSignIn()
   const Anchor = inApp ? AppLink : 'a'
   const isShow = film.kind === 'show'
-  const href = titlePath(film.id, isShow ? 'show' : 'film')
+  const href = seasonPath(film.id, isShow ? 'show' : 'film', film.newSeason)
   const card = {
     ...(marks?.film(film) ?? film),
     progress: useContext(PlaybackFractions)[film.id] ?? film.progress,

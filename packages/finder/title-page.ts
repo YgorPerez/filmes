@@ -12,6 +12,7 @@ import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
+import { shortDate } from './dates.ts'
 import { FEED_ITEM } from './feed-words.ts'
 import {
   meanStars,
@@ -20,7 +21,10 @@ import {
   starsAmount,
   starsText,
 } from './stars.ts'
+import type { OutsideReviewView, ReviewStep } from './outside-reviews.ts'
 import type { TitleCard } from './title-card.ts'
+import { reasonSections, type ReasonSection } from './title-reasons.ts'
+import type { HiddenNoticeView, SocialCounts } from './social-views.ts'
 
 /** Someone with a Perfil, as the social sections name her. */
 export type TitlePerson = { readonly handle: string; readonly name: string }
@@ -42,6 +46,38 @@ export type FriendsWatchedView = {
   }[]
   /** Their Notas' average, with 2 or more. */
   readonly average: number | null
+}
+
+/** A public Resenha of the title (#3832), written in the Finder. */
+export type TitleWriteupView = {
+  /** The watch's id and target: what its page and a Curtida name. */
+  readonly id: string
+  readonly target: string
+  readonly person: TitlePerson
+  /** The day she watched it; `null` for "não lembro". */
+  readonly watched: string | null
+  /** From 1 to 10. */
+  readonly rating: number | null
+  readonly rewatched: boolean
+  readonly text: string
+  readonly spoiler: boolean
+  readonly counts: SocialCounts
+  /** Only its author and the admins see an Oculto one. */
+  readonly hidden?: HiddenNoticeView
+}
+
+/** The Resenhas of the title the reader may see. */
+export type TitleWriteupsView = {
+  /** All of them, on every page. */
+  readonly total: number
+  readonly items: readonly TitleWriteupView[]
+  /** Whether she gives Curtidas and comments: only with a Conta. */
+  readonly canReact: boolean
+}
+
+/** A page of them, once she asks for more than the first few. */
+export type TitleWriteupsPage = TitleWriteupsView & {
+  readonly next: string | null
 }
 
 /** The public Listas with the title and who has it among the Favoritos. */
@@ -99,8 +135,6 @@ export type PredictionBreakdownView = {
 /** One line of "Por que", already in words. */
 export type WhyLine = {
   readonly text: string
-  /** The Força: `forte`, `moderada`, `fraca`. */
-  readonly strength: string
   /** It weighs against the title. */
   readonly against?: true
   /** Where it comes from, in words. */
@@ -125,7 +159,28 @@ export type CastEntry = {
   readonly character?: string
 }
 
-/** The Catálogo's part, the same for anyone who looks. Empty facts are left
+type ScoreLink = { readonly label: string; readonly url: string }
+export type AnimeScores = {
+  readonly visible: readonly ScoreLink[]
+  readonly more: readonly ScoreLink[]
+}
+
+export type AnimeTheme = {
+  readonly label: string
+  readonly name: string
+  readonly artist: string
+  readonly video: string | null
+  readonly song: string | null
+}
+
+export function themeLinks({ video, song }: AnimeTheme) {
+  return [
+    ...(song ? [{ label: 'Ouvir', url: song }] : []),
+    ...(video ? [{ label: 'AnimeThemes', url: video }] : []),
+  ]
+}
+
+/** The Catálogo's part, with spoilers filtered for this viewer. Empty facts are left
  * out, so the page stays light. */
 export type TitleAbout = {
   /** "Livre", "14 anos", or another country's "12 (Alemanha)". */
@@ -138,6 +193,14 @@ export type TitleAbout = {
   /** It has videos besides the trailer (#3838), which the page reads when she
    * opens their section. */
   readonly otherVideos?: true
+  readonly animeScores?: AnimeScores
+  readonly watchOrder?: readonly {
+    card: TitleCard
+    label: string
+    next: boolean
+    simkl?: string
+  }[]
+  readonly animeThemes?: readonly AnimeTheme[]
   /** When it opens in Brazil (#3812): "No Brasil: 1 ago 2019 nos cinemas". */
   readonly brazil?: string
   /** TMDB has its dates in other countries, which the page reads when she
@@ -146,6 +209,13 @@ export type TitleAbout = {
   /** It has other names in other countries (#3815), which the page reads
    * when she opens their section. */
   readonly otherTitles?: true
+  readonly sourceWorks?: readonly string[]
+  readonly voices?: readonly { id: string; name: string; character: string }[]
+  readonly animeTags?: readonly {
+    tag: string
+    label: string
+    spoiler: boolean
+  }[]
   readonly ficha?: readonly FichaRow[]
   /** Someone is on the Ficha's crew: she may open the whole of it (#3814). */
   readonly fullCrew?: true
@@ -167,7 +237,9 @@ export type TitleAbout = {
 
 /** What she may do on the title from the page. */
 export type TitleAction =
-  | { readonly kind: 'want' | 'unwant' | 'veto' }
+  | {
+      readonly kind: 'want' | 'unwant' | 'veto' | 'skipFiller' | 'includeFiller'
+    }
   | { readonly kind: 'unveto'; readonly id: string; readonly text: string }
 
 /** Her part of the page: none for a visitor. */
@@ -189,6 +261,9 @@ export type TitleYou = {
   /** "Por que pode ser para você", or "O que o Finder sabe". */
   readonly whyTitle: string
   readonly why: readonly WhyLine[]
+  /** What the page shows in the place of `why`, which stays for an app from
+   * before #3825. Empty without a reason. */
+  readonly reasons?: readonly ReasonSection[]
   /** Her Nota, 1 to 10. */
   readonly derived?: boolean
   readonly rating?: number
@@ -246,6 +321,12 @@ export type TitlePage = {
   readonly watch?: WatchOffers
   readonly social?: TitleSocial
   readonly friends?: FriendsWatchedView
+  /** The first few of the Finder's Resenhas; absent with none. */
+  readonly writeups?: TitleWriteupsView
+  /** The page has the reviews from Trakt, closed (#3833). */
+  readonly outside?: boolean
+  /** The page has Notícias (#3850), read once she opens it. */
+  readonly news?: true
   readonly you?: TitleYou
 }
 
@@ -346,18 +427,93 @@ export function breakdownLines(
   ]
 }
 
+/** Her sections on a title page; on one an older server built or this device
+ * kept, its old lines, each on its side. */
+export const reasonsOn = (you: TitleYou): readonly ReasonSection[] =>
+  you.reasons ??
+  reasonSections(
+    you.why.map(({ text, source, against = false }) => ({
+      text,
+      against,
+      ...(source && { source }),
+    })),
+    you.watched ?? false,
+  )
+
 /** The words of the title page on the phone and the TV. */
 export const TITLE_PAGE = {
+  animeScores: 'Notas do público',
+  moreScores: 'Mais notas',
+  fewerScores: 'Menos notas',
+  watchOrder: 'Ordem para assistir',
+  animeThemes: 'Aberturas e encerramentos',
   rating: (rating: string) => `Classificação: ${rating}`,
-  why: 'Por que',
-  noReasons: 'Ainda não há motivos para mostrar.',
+  predicted: 'Nota prevista',
   friends: 'Amigos que viram',
   friendsAverage: (average: number) =>
     `Média dos amigos: ${meanStarsLabel(average)}`,
   friendSaw: FEED_ITEM.watched,
+  /** What was written of the title in the Finder (#3832). */
+  writeups: {
+    title: 'Resenhas',
+    all: (total: number) => `Ver todas as ${total.toLocaleString('pt-BR')}`,
+    /** After the author's name: when she watched it. */
+    when: ({
+      watched,
+      rewatched,
+    }: Pick<TitleWriteupView, 'watched' | 'rewatched'>) => {
+      const verb = rewatched ? 'reviu' : 'viu'
+      return watched === null
+        ? `${verb} · ${FEED_ITEM.forgot}`
+        : `${verb} em ${shortDate(watched)}`
+    },
+    /** What a screen reader hears of `open` and `whole`. */
+    of: (words: string, name: string) => `${words} de ${name}`,
+    open: 'Abrir a Resenha',
+    /** On one longer than its start. */
+    whole: 'Ler a Resenha inteira',
+    /** What the app's page of its comments is about. */
+    by: (name: string) => `Resenha de ${name}`,
+    profile: (name: string) => `Ver o Perfil de ${name}`,
+  },
+  /** The reviews from Trakt (#3833), which it calls comments. */
+  outside: {
+    title: 'Resenhas do Trakt',
+    /** After the author's name: her rating, if she gave one, and the day. */
+    when: ({ rating, day }: Pick<OutsideReviewView, 'rating' | 'day'>) =>
+      [rating !== null && starsAmount(rating), shortDate(day)]
+        .filter(Boolean)
+        .join(' · '),
+    step: {
+      spoiler: 'Mostrar spoiler',
+      more: 'Ler mais',
+      inline: 'Mostrar spoilers do texto',
+    } satisfies Record<ReviewStep, string>,
+    open: 'Abrir no Trakt',
+    translation: {
+      make: 'Traduzir',
+      making: 'Preparando a tradução…',
+      made: 'Tradução automática',
+      original: 'Mostrar original',
+      again: 'Mostrar tradução',
+      failed: 'A tradução não funcionou.',
+      /** On the phone, where the text goes to that app. */
+      elsewhere: 'Traduzir no Google Tradutor',
+      notOpened: 'Não foi possível abrir o Google Tradutor.',
+    },
+    /** What a screen reader hears of a button of one review. */
+    of: (words: string, author: string) => `${words}: ${author}`,
+    loading: 'Carregando…',
+    none: 'Ninguém escreveu sobre este título no Trakt.',
+    failed: 'As resenhas do Trakt não abriram.',
+  },
   spoiler: 'Tem spoiler',
   cast: 'Elenco',
   ficha: 'Ficha técnica',
+  demographic: 'Público',
+  voices: 'Vozes',
+  animeTags: 'Tags do AniList',
+  spoilerTags: 'Tags com spoilers',
   distinctions: 'Prêmios e listas',
   critics: 'Crítica',
   trailer: 'Ver o trailer',
@@ -375,6 +531,8 @@ export const TITLE_PAGE = {
   favorites: (total: number) =>
     `Nos Favoritos de ${plural(total, 'pessoa', 'pessoas')}`,
   actions: {
+    skipFiller: 'Pular fillers',
+    includeFiller: 'Incluir fillers',
     want: 'Quero ver',
     unwant: 'Tirar da minha lista',
     veto: 'Nunca mais',
@@ -471,6 +629,8 @@ export function actionKeys(actions: readonly TitleAction[]) {
   let vetoed = false
   return actions.map((action) => {
     if (action.kind === 'want' || action.kind === 'unwant') return 'want'
+    if (action.kind === 'skipFiller' || action.kind === 'includeFiller')
+      return 'filler'
     const first = !vetoed
     vetoed = true
     return !first && action.kind === 'unveto' ? 'veto ' + action.id : 'veto'
@@ -489,7 +649,9 @@ export const caughtUpLabel = 'Você está em dia'
 
 /** Only episodes the host can play, in catalog order. A gap in history
  * after the last numbered episode is not proof of completion. */
-export function showAction<T extends { episode: string; code: string | null }>(
+export function showAction<
+  T extends { episode: string; code: string | null; skipFiller?: boolean },
+>(
   available: readonly T[],
   viewerProgress?: ShowProgressView,
   interrupted = viewerProgress?.interrupted,
@@ -501,6 +663,7 @@ export function showAction<T extends { episode: string; code: string | null }>(
     (next
       ? available.find(
           (e) =>
+            !e.skipFiller &&
             e.code &&
             e.code.localeCompare(next, 'pt-BR', { numeric: true }) >= 0,
         )
@@ -514,9 +677,27 @@ export function showAction<T extends { episode: string; code: string | null }>(
       !item &&
       !interrupted &&
       available.length > 0 &&
-      available.every((e) => watched.has(e.episode)),
+      available.every((e) => e.skipFiller || watched.has(e.episode)),
   }
 }
+
+/** The seasons with the one she was sent to (#4085), empty while the Catálogo
+ * has no episode of it: a season is a Lançamento before that. */
+export const withSeason = <E>(
+  seasons: readonly { number: number; episodes: readonly E[] }[],
+  season?: number,
+) =>
+  season === undefined ||
+  seasons.length === 0 ||
+  seasons.some(({ number }) => number === season)
+    ? seasons
+    : [...seasons, { number: season, episodes: [] }].sort(
+        (a, b) => a.number - b.number,
+      )
+
+/** What stands in the place of its episodes. */
+export const emptySeason = (number: number) =>
+  `Ainda não temos os episódios da Temporada ${number}.`
 
 export function seasonFor<
   T extends {

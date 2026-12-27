@@ -2,18 +2,7 @@ import { defaultNameSql } from '../catalog/title-names.ts'
 import { targetLabel } from '../people/facts.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
-import { unknownToTrakt } from '../sessions/history.ts'
-import {
-  ACCESS_REVOKED,
-  type ServiceChange,
-} from '../sources/connected-service.ts'
-import { traktService } from '../sources/trakt-service.ts'
-import {
-  guardTraktSend,
-  TraktAccess,
-  traktRevokedWarning,
-  type Transport,
-} from '../sources/Source.ts'
+import type { Transport } from '../sources/Source.ts'
 import {
   type WatchedEpisode,
   episodeLines,
@@ -53,90 +42,16 @@ import {
   secondOf,
   namesOf,
 } from '../catalog/title.ts'
+import { currentEpisodes } from './move.ts'
+import { sendEpisodesToTrakt } from './trakt.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
-
-// The Envio ao Trakt of episodes (#533): after a marking's commit, the episodes it added go to the history of the
-// Pessoa's Trakt, and the episode ratings it gave or changed to its ratings, when she connected and consented. The
-// failure rules are the Feedback's: a failure warns and the marking stays, an episode Trakt does not know is left
-// out with a warning, a refused grant asks her to reconnect. Nothing is taken back.
-
-const FAILED = 'Os episódios foram marcados. O envio ao Trakt falhou.'
-
-/** What a marking has to send: the episodes it added, and the ones whose
- * rating it gave or changed. */
-export interface EpisodesDue {
-  readonly history: readonly WatchedEpisode[]
-  readonly ratings: readonly WatchedEpisode[]
-}
-
-// An episode marked "sem data" was not watched on the day it was marked: Trakt places it on the episode's release
-// instead.
-const dayOf = (e: WatchedEpisode) => (e.undated ? null : e.date)
-
-const titleOf = (e: WatchedEpisode) => ({
-  kind: 'episode' as const,
-  ids: { imdb: e.episode },
-})
-
-/** The due episodes as a connected service takes them (#4193). */
-const changesOf = ({ history, ratings }: EpisodesDue): ServiceChange[] => [
-  ...history.map((e) => ({
-    change: 'watched' as const,
-    title: titleOf(e),
-    at: dayOf(e),
-  })),
-  ...ratings.flatMap((e) =>
-    e.rating === null
-      ? []
-      : [
-          {
-            change: 'rated' as const,
-            title: titleOf(e),
-            rating: e.rating,
-            at: dayOf(e),
-          },
-        ],
-  ),
-]
-
-const label = (e: WatchedEpisode) => `${e.showLabel} ${e.episodeLabel}`
-
-/** Sends what the marking added to her Trakt; returns its warnings. */
-export const sendEpisodesToTrakt = (
-  person: { readonly slug: string; readonly name: string },
-  due: EpisodesDue,
-) =>
-  Effect.gen(function* () {
-    const connection = yield* TraktAccess
-    if (!connection) return [] as ReadonlyArray<string>
-    return yield* guardTraktSend(FAILED, (warnings) =>
-      Effect.gen(function* () {
-        const out = yield* traktService(connection).write(
-          person.slug,
-          changesOf(due),
-        )
-        if (out === null) return warnings
-        if (out === ACCESS_REVOKED) {
-          warnings.push(traktRevokedWarning(person.name))
-          return warnings
-        }
-        const all = [...due.history, ...due.ratings]
-        const missing = new Set(
-          out.leftOut.map(({ title }) => title.ids.imdb ?? ''),
-        )
-        for (const episode of missing) {
-          const e = all.find((x) => x.episode === episode)
-          warnings.push(unknownToTrakt(e === undefined ? episode : label(e)))
-        }
-        return warnings
-      }),
-    )
-  })
 
 // Progress follows the furthest numbered episode, excluding specials and unaired pilots.
 
 /** An Episódio of the Catalog. */
 export interface EpisodeJson {
+  readonly episodeKind?: 'canon' | 'filler' | 'mixed'
+  readonly skipFiller?: true
   readonly hidden?: true
   readonly episode: string
   readonly season: number | null
@@ -180,6 +95,26 @@ const episodeJson = (row: Row): EpisodeJson => {
   }
 }
 
+// One IMDb number listed twice counts once, both for display and for the guide.
+export function absoluteEpisodeNumber() {
+  const codes = new Set<string | null>()
+  return (episode: EpisodeJson) => codes.add(episode.code).size
+}
+
+/** New playback may pass a filler. Explicitly opening or resuming it never does. */
+export const followsEpisode = (
+  episode: EpisodeJson,
+  index: number,
+  after: number,
+  skipFiller: boolean | undefined,
+) => index > after && !(skipFiller && episode.episodeKind === 'filler')
+
+const episodeKinds: Readonly<Record<string, EpisodeJson['episodeKind']>> = {
+  C: 'canon',
+  M: 'mixed',
+  F: 'filler',
+}
+
 /** One catalogue read per shelf. Episode zero and season zero are specials. */
 export const episodeCatalog = Effect.fnUntraced(function* (
   db: Connection,
@@ -192,7 +127,16 @@ export const episodeCatalog = Effect.fnUntraced(function* (
     JSON.stringify(shows),
   )
   const grouped = Map.groupBy(rows, (row) => text(row, 'serie_id'))
-  return (show: string) => (grouped.get(show) ?? []).map(episodeJson)
+  return (show: string) => {
+    const episodes = (grouped.get(show) ?? []).map(episodeJson)
+    const guide = db.filler[show]
+    if (!guide) return episodes
+    const absolute = absoluteEpisodeNumber()
+    return episodes.map((episode): EpisodeJson => {
+      const episodeKind = episodeKinds[guide.charAt(absolute(episode) - 1)]
+      return episodeKind ? { ...episode, episodeKind } : episode
+    })
+  }
 })
 
 export const orderedEpisodes = (db: Connection, show: string) =>
@@ -214,6 +158,7 @@ const progressIn = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
   hideSpoilers?: boolean,
+  skipFiller?: readonly string[],
   within?: string,
 ) {
   const { episodeIds, shown, shownEpisode } = db.releases()
@@ -256,7 +201,9 @@ const progressIn = Effect.fnUntraced(function* (
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
     if (at < 0) continue
     const last = episodes[at],
-      next = episodes[at + 1]
+      next = episodes.find((e, i) =>
+        followsEpisode(e, i, at, skipFiller?.includes(show)),
+      )
     const named = titles.get(show)
     if (named === undefined) continue
     const base = { show, ...named, last, watched: count, date }
@@ -280,6 +227,7 @@ export const progress = (input: {
           db,
           person.slug,
           person.audioProfile?.hideSpoilers,
+          person.audioProfile?.skipFiller,
         )
         return {
           person: person.slug,
@@ -396,8 +344,10 @@ export const episodeVisibility = Effect.fnUntraced(function* (
       ? [viewer.person]
       : viewer.attendees
   const histories: Set<string>[] = []
+  let skip = shows.length === 1 && people.length > 0
   for (const slug of new Set(people)) {
     const person = yield* readPersonBySlug(slug)
+    skip = skip && !!person.audioProfile?.skipFiller?.includes(shows[0]!)
     if (!person.audioProfile?.hideSpoilers) continue
     const marks = yield* db.all(
       `SELECT episodio_id FROM episodios_vistos WHERE pessoa = ?
@@ -413,11 +363,14 @@ export const episodeVisibility = Effect.fnUntraced(function* (
       ),
     )
   }
-  return <T extends EpisodeJson>(item: T): T =>
-    item.episode === viewer?.reveal ||
-    histories.every((seen) => seen.has(item.episode))
+  return <T extends EpisodeJson>(item: T): T => {
+    if (skip && item.episodeKind === 'filler')
+      item = { ...item, skipFiller: true }
+    return item.episode === viewer?.reveal ||
+      histories.every((seen) => seen.has(item.episode))
       ? item
       : covered(item)
+  }
 })
 
 /** The episodes of a Série de TV, the ones a Pessoa marks one after the
@@ -516,11 +469,15 @@ const allEpisodes = (db: Connection, show: string) =>
   )
 
 /** The episodes the input names, in watching order for `upTo`. */
-const chosen = (db: Connection, input: MarkEpisodesInput) =>
+const chosen = (db: Connection, input: MarkEpisodesInput, skipFiller = false) =>
   Effect.gen(function* () {
-    const known = yield* allEpisodes(db, input.show)
+    const all = yield* allEpisodes(db, input.show)
+    const current = yield* currentEpisodes(
+      db,
+      input.episodes ?? [input.upTo ?? ''],
+    )
     const find = (id: string) => {
-      const found = known.get(id)
+      const found = all.get(current(id))
       return found === undefined
         ? Effect.fail(
             invalidUsage(`${pyReprStr(id)} não é um episódio de ${input.show}`),
@@ -532,12 +489,21 @@ const chosen = (db: Connection, input: MarkEpisodesInput) =>
     if (input.episodes !== undefined) {
       if (input.episodes.length === 0)
         return yield* invalidUsage('episodes não pode ser vazio')
-      return yield* Effect.forEach([...new Set(input.episodes)], find)
+      return yield* Effect.forEach(
+        [...new Set(input.episodes.map(current))],
+        find,
+      )
     }
     const end = yield* find(input.upTo!)
     const ordered = yield* orderedEpisodes(db, input.show)
     const at = ordered.findIndex((e) => e.episode === end.episode)
-    return at === -1 ? [end] : ordered.slice(0, at + 1)
+    return at === -1
+      ? [end]
+      : ordered
+          .slice(0, at + 1)
+          .filter(
+            (e, i) => i === at || !skipFiller || e.episodeKind !== 'filler',
+          )
   })
 
 const ratingOf = (rating: number | undefined, count: number) => {
@@ -654,7 +620,11 @@ const writeMarking = (input: MarkEpisodesInput) =>
       const person = yield* resolvePerson(input.person)
       yield* showTitle(db, input.show)
       const showLabel = yield* targetLabel(db, input.show)
-      const episodes = yield* chosen(db, input)
+      const episodes = yield* chosen(
+        db,
+        input,
+        person.audioProfile?.skipFiller?.includes(input.show),
+      )
       const rating = yield* ratingOf(input.rating, episodes.length)
       const source = yield* sourceOf(input.source ?? 'conversa com o Dono')
       const date = yield* dateOf(input.date)
@@ -683,6 +653,7 @@ const writeMarking = (input: MarkEpisodesInput) =>
         db,
         person.slug,
         person.audioProfile?.hideSpoilers,
+        person.audioProfile?.skipFiller,
         show,
       )
       const progress = shows.find((s) => s.show === show) ?? null
@@ -763,13 +734,15 @@ function revokeAdditions(
 
 const unmarkIn = (
   by: WrittenBy & { readonly person: string; readonly receipt?: string },
-  episodes: readonly string[],
+  asked: readonly string[],
   what: string,
   personal = false,
 ) =>
   writePerson(by, `episódios ${by.person}: ${what}`, (maybeDb) =>
     Effect.gen(function* () {
       const db = yield* required(maybeDb)
+      const current = yield* currentEpisodes(db, asked)
+      const episodes = [...new Set(asked.map(current))]
       const person = yield* resolvePerson(by.person)
       const history = yield* readHistory(person.slug)
       const book = yield* receiptsFor(person.slug)

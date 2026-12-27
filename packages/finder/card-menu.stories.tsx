@@ -9,7 +9,9 @@ import { HOLD_OK } from './hold-hint'
 import { FILMS, FULL_SHELF } from './story-films'
 import { holdOk } from './story-press'
 import { framed, phone, tv } from './story-rooms'
-import { ANA, FILM_PAGE, titleClient } from './story-titles'
+import { showStateNotice } from './show-state'
+import { stateSite } from './story-show-state'
+import { ANA, FILM_PAGE, SHOW, titleClient } from './story-titles'
 import type { TitlePage } from './title-page'
 
 // A title card and its sheet (#2968): the ⋯ beside the title (#2940) and a
@@ -356,4 +358,63 @@ export const TVGrid = {
   render: () => <Grid width={144} onTv />,
   play: ({ canvasElement }: { canvasElement: HTMLElement }) =>
     cardsWithoutDots(canvasElement, '[data-testid="card"]'),
+}
+
+const serie = { ...SHOW, position: undefined, episode: undefined }
+
+/** A série's card, away from Continuar assistindo. */
+function Serie({ onTv }: { onTv: boolean }) {
+  const [site] = useState(() => stateSite())
+  const marks = useCardMarks(site.client, ANA)
+  return (
+    <View className="p-4" style={{ width: onTv ? 212 : 176 }}>
+      <CardMenu
+        film={serie}
+        marks={marks}
+        row="series"
+        tv={onTv}
+        select={press}
+        resume={press}
+      >
+        {(hold) => (
+          <Choice
+            card
+            testID="card"
+            accessibilityLabel={serie.title}
+            onPress={press}
+            {...hold}
+          >
+            <TitleCard film={serie} />
+          </Choice>
+        )}
+      </CardMenu>
+    </View>
+  )
+}
+
+/** Pausado and Larguei (#4230) answer in the open sheet: one takes the
+ * other's place, and pressed again it is neither. */
+const putsAside = async ({ canvasElement, userEvent }: Play) => {
+  const click = async (words: string) => userEvent.click(await button(words))
+  await holdOk(canvasElement.querySelector('[data-testid="card"]')!)
+  await click('Larguei')
+  await says(showStateNotice('left'))
+  await click('✓ Larguei')
+  await says(showStateNotice(null))
+  await click('Pausado')
+  await button('✓ Pausado')
+  await button('Larguei')
+  await says(showStateNotice('paused'))
+}
+
+export const PhonePaused = {
+  ...phone,
+  render: () => <Serie onTv={false} />,
+  play: putsAside,
+}
+
+export const TVPaused = {
+  ...tv,
+  render: () => <Serie onTv />,
+  play: putsAside,
 }

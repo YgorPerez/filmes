@@ -1,7 +1,7 @@
 // Como o app escolhe (#1000): from Meu gosto, Bruno opens the screen, asks
-// for more votes on films and weighs the direction double; the screen comes
+// for more votes on films and weighs the cast double; the screen comes
 // back saying so with his values picked, and "Voltar ao padrão" takes them
-// back. The direction's new step opens the preview of his top 10 first.
+// back. The cast's new step opens the preview of his top 10 first.
 
 import { expect, loginAsBruno, snap, test } from './support'
 
@@ -21,7 +21,7 @@ test('Bruno changes how the app chooses, then goes back to the default', async (
   await films
     .getByRole('combobox', { name: /Votos mínimos/ })
     .selectOption('25000')
-  await page.getByRole('combobox', { name: /Direção/ }).selectOption('2')
+  await page.getByRole('combobox', { name: /Elenco/ }).selectOption('1')
   // An elo's step opens the preview of his top 10 (#1300); its Salvar
   // posts the whole form.
   await page
@@ -41,5 +41,7 @@ test('Bruno changes how the app chooses, then goes back to the default', async (
   await page.getByRole('button', { name: 'Voltar ao padrão' }).click()
   await expect(page.getByText('Tudo voltou ao padrão.')).toBeVisible()
   await expect(page.getByText('Tudo no padrão.')).toBeVisible()
-  await expect(page.getByRole('combobox', { name: /Direção/ })).toHaveValue('1')
+  await expect(page.getByRole('combobox', { name: /Elenco/ })).toHaveValue(
+    '0.5',
+  )
 })

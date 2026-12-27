@@ -55,7 +55,7 @@ import {
 import { doc, useFixture, type Fixture, ROOT } from '../fixture.ts'
 import { type Effect, Random } from 'effect'
 import { zipOf } from '../imports/zip.ts'
-import { weightsWith } from '../recommendation/support.ts'
+import { linkedFilms, weightsWith } from '../recommendation/support.ts'
 
 describe('group pick', () => {
   // Group pick
@@ -1409,6 +1409,14 @@ describe('votes', () => {
   describe('decidePairwise', () => {
     test('a Nota from an answer stays weak in favour, whatever its percentile', async () => {
       const fixture = useFixture()
+      // One actress in the two films Teo's answers chose, in two he rates
+      // high, and in As Horas Lentas.
+      const vars = await linkedFilms(
+        fixture,
+        'elenco',
+        ['Q9382301', 'Vera Lins'],
+        ['tt9000101', 'tt9000601', 'tt9000402', 'tt9000403', 'tt9000104'],
+      )
       const session = await answered(fixture)
       // Six low Notas: on her own scale (minimum 5), a 3,5 is her top 20%,
       // moderate in favour; an answer only says which of two she liked more.
@@ -1427,7 +1435,7 @@ describe('votes', () => {
       )
       await decideTeo(fixture, session)
       // From her file: the Nota keeps its mark, whatever the Fonte says.
-      await fixture.ok(rebuild)
+      await fixture.ok(rebuild, vars)
 
       const source = `perguntas par a par ${session}`
       const { films } = await fixture.ok(

@@ -5,7 +5,15 @@
 
 import { markEpisodes } from '@filmes/engine'
 import { ORIGINAL, PARTS, RELEASE } from '../../packages/engine/test/releases'
-import { addOwner, engineRun, expect, loginAs, snap, test } from './support'
+import {
+  addOwner,
+  engineRun,
+  expect,
+  loginAs,
+  section,
+  snap,
+  test,
+} from './support'
 
 test('a work listed twice is one entry, and each page links to the other', async ({
   page,
@@ -48,7 +56,11 @@ test('a work listed twice is one entry, and each page links to the other', async
   await snap(page, info, 'one-entry-release')
 
   await page.goto('/')
-  await expect(page.getByRole('link', { name: /Vila Serena/u })).toHaveCount(1)
+  // Her progress has one entry. A new season can also be on the premieres shelf.
+  const watching = section(page, 'Continuar assistindo')
+  await expect(
+    watching.getByRole('link', { name: /Vila Serena/u }),
+  ).toHaveCount(1)
   await snap(page, info, 'one-entry-home')
 
   // Picked by the other release's id, it has the name of the one shown.

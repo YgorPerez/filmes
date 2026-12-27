@@ -1,4 +1,4 @@
-import { resolverRecovery } from '@filmes/finder/playback-recovery'
+import { recoveryMessage } from '@filmes/finder/playback-recovery'
 import type { NoSource } from './sources'
 
 // Why a title does not play on this TV, and what to do about it (#4025).
@@ -11,8 +11,6 @@ const WORDS: Words = {
     'Para assistir neste navegador, a Casa precisa de um serviço de debrid. No celular, abra a Casa, entre em Serviço de debrid e toque em “Pedir a Chave do Finder”.',
   playback_terms:
     'Falta aceitar os Termos de reprodução. No celular, abra um título, toque em Assistir e aceite os termos. Depois, mande de novo.',
-  playback_off:
-    'A reprodução não está liberada nesta Casa. Peça a quem cuida do Finder para liberar.',
   no_conversion:
     'Esta TV não abriu nenhum arquivo deste título, e o serviço de debrid da Casa não converte vídeos. Só o Real-Debrid converte. Tente no celular ou no computador.',
   conversion:
@@ -30,7 +28,7 @@ export function whyNot(
 ): string {
   const said = words[error] ?? WORDS[error]
   if (said) return said
-  const { message } = resolverRecovery(error, { episode, tried })
+  const message = recoveryMessage(error, { episode, tried })
   return tried > 0 && error === 'no_source'
     ? message.replace(/\.$/, ' nesta TV. Tente no celular ou no computador.')
     : message

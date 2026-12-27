@@ -1,7 +1,8 @@
 import {
   releases,
+  releaseTitleKind,
   requestToday,
-  TMDB_GENRES,
+  RELEASE_GENRES,
   type ClassIndRating,
   type Engine,
   type ErrorOutput,
@@ -23,7 +24,7 @@ import {
 } from './people'
 
 // The Lançamentos page (#641): the engine's `releases` (#640) for the logged-in Dono, her Nota prevista on the
-// Catálogo's films, and Today, so the page splits what is in cinemas from what is coming. With the filters of the
+// Catálogo's titles, and Today, so the page splits what has opened from what is coming. With the filters of the
 // address (#1543), and the services Onde assistir offers: the Galeria's row (her Casa's, or the most common of
 // Brazil). Server only.
 //
@@ -33,7 +34,7 @@ import {
 type Log = (outcome: { readonly output: ErrorOutput }) => void
 
 export type ReleasesPage = {
-  /** `YYYY-MM-DD`: a release on it or before is in cinemas. */
+  /** `YYYY-MM-DD`: a release on it or before has opened. */
   readonly today: string
   readonly items: ReadonlyArray<Release & { film?: GalleryFilm }>
   readonly warnings: ReadonlyArray<string>
@@ -46,7 +47,7 @@ export type ReleasesPage = {
   readonly services: ReadonlyArray<GalleryService>
 }
 
-const KNOWN_GENRES = new Set(Object.values(TMDB_GENRES))
+const KNOWN_GENRES = new Set(RELEASE_GENRES)
 
 /** Shape the covers once, keeping each film stable across grid interactions. */
 async function releaseCovers(
@@ -61,7 +62,14 @@ async function releaseCovers(
     item.filmId
       ? {
           ...item,
-          film: markedCover({ ...item, id: item.filmId }, marks?.[item.filmId]),
+          film: markedCover(
+            {
+              ...item,
+              id: item.filmId,
+              kind: releaseTitleKind(item.kind),
+            },
+            marks?.[item.filmId],
+          ),
         }
       : item,
   )

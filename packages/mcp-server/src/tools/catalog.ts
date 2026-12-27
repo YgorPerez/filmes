@@ -13,15 +13,14 @@ import {
   type BrowseOptions,
   type BrowseRequest,
   contentNotes,
-  filmDetails,
+  filmDetailsWithFacts,
+  watchOrder,
   searchCatalog,
-  type Attribution,
-  type FilmDetails,
   releases,
   RELEASE_MIN_PREDICTED,
   RELEASES_AFTER,
   RELEASES_BEFORE,
-  TMDB_GENRES,
+  RELEASE_GENRES,
   sagaFilms,
   SEARCH_KINDS,
   SEARCH_LIMIT,
@@ -53,6 +52,25 @@ interface Named {
 /** One side of the Galeria's filters: the kinds too, which a Recomendação
  * takes as its own `kind`, and the year shortcuts. */
 const browseFilterInput = listFilterInput.extend({
+  animeSources: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe(
+      'tipo da obra original do anime (manga, novel, light novel, video game)',
+    ),
+  demographics: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe('público do anime (seinen, shonen, shojo, josei, kodomo)'),
+  animeTags: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe(
+      'tags pelo campo tag de film_details, entre os animes consultados no AniList',
+    ),
   kinds: z
     .array(z.enum(FILTER_KINDS))
     .min(1)
@@ -321,52 +339,6 @@ export const contentNotesTool = defineTool({
 
 const FILMS_MAX = 10
 
-/** The ClassInd badge in words: "Livre", "14 anos". */
-const ageRatingText = (rating: FilmDetails['ageRating']) =>
-  rating === null ? null : rating === 'L' ? 'Livre' : `${rating} anos`
-
-const names = (list: ReadonlyArray<{ readonly name: string }>) =>
-  list.map((e) => e.name).join(', ')
-
-/** "Brasil, 2002 · 2h10 · 16 anos · Direção: ... · Elenco: ...", each
- * part only when the Ficha has it. */
-const summary = (
-  details: Omit<FilmDetails, 'attributions'>,
-  year: number | null,
-): string => {
-  const origin = [names(details.countries), year === null ? '' : `${year}`]
-    .filter(Boolean)
-    .join(', ')
-  const { director } = details.crew
-  return [
-    origin,
-    details.runtime,
-    ageRatingText(details.ageRating),
-    director.length > 0 && `Direção: ${names(director)}`,
-    details.cast.length > 0 && `Elenco: ${names(details.cast.slice(0, 3))}`,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
-/** Each source's notice once, from every Ficha that used it. */
-const attributionsOf = (fichas: ReadonlyArray<FilmDetails>) => {
-  const bySource = new Map<string, Attribution>()
-  for (const ficha of fichas)
-    for (const notice of ficha.attributions) bySource.set(notice.source, notice)
-  return [...bySource.values()]
-}
-
-/** The Catálogo's title and year of a film the Ficha already found. */
-const titleOf = (film: string) =>
-  Effect.map(
-    searchCatalog({ query: film, kinds: ['film'], limit: 1 }),
-    ({ films: [found] }) => ({
-      title: found?.title ?? null,
-      year: found?.year ?? null,
-    }),
-  )
-
 export const filmDetailsTool = defineTool({
   name: 'film_details',
   annotations: {
@@ -384,33 +356,23 @@ export const filmDetailsTool = defineTool({
     'cada pessoa, estúdio e lugar vem como {id Q..., name}; quem só o TMDB conhece vem com o ID dele (`tmdb-person-7`, `tmdb-company-7`), ' +
     'que `recommend`, `browse_catalog` e `people` aceitam como um Q..., e um lugar que só ele dá vem com `id` null. `text` resume a Ficha numa linha ' +
     '("Brasil, 2002 · 2h10 · 16 anos · Direção: Fernando Meirelles · Elenco: ..."), que você pode citar como está. ' +
+    'Em animes, animeFacts traz a obra e autores, o público, os estúdios e as vozes com os personagens. Filtre por voz com o id em people de browse_catalog. animeTags omite spoilers por padrão. ' +
     'O que o Catálogo não sabe fica de fora: nunca diga "desconhecido". ' +
     'Use quando o Dono perguntar do elenco, do país, do idioma ou da classificação de um filme; a Recomendação (`recommend`) ' +
     'e o Cartaz (`billboard`) já trazem a classificação e os 3 primeiros do elenco. Um ID fora do Catálogo responde `unknown_target`. ' +
     'As `attributions` ficam fora da resposta.',
   input: z.object({
+    spoilers: z
+      .boolean()
+      .optional()
+      .describe('Incluir tags com spoilers apenas se a pessoa pedir'),
     films: z
       .array(imdbId)
       .min(1)
       .max(FILMS_MAX)
       .describe('IDs do IMDb (tt...), de 1 a 10'),
   }),
-  run: ({ films }) =>
-    Effect.gen(function* () {
-      const fichas = yield* filmDetails({ films })
-      const withText = yield* Effect.forEach(fichas, (ficha) =>
-        Effect.map(titleOf(ficha.id), ({ title, year }) => {
-          const { attributions: _, ...details } = ficha
-          return {
-            ...details,
-            title,
-            year,
-            text: summary(details, year),
-          }
-        }),
-      )
-      return { films: withText, attributions: attributionsOf(fichas) }
-    }),
+  run: ({ films, spoilers }) => filmDetailsWithFacts(films, spoilers),
 })
 
 const day = (description: string) =>
@@ -428,19 +390,32 @@ export const releasesTool = defineTool({
     openWorldHint: true,
   },
   description:
-    `Os Lançamentos no Brasil: o que está nos cinemas e o que estreia logo, do TMDB, de ${RELEASES_BEFORE} dias antes ` +
-    `de hoje a ${RELEASES_AFTER} dias depois. Quando o TMDB informa o ID do IMDb, o filme entra no Catálogo e o ` +
-    '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId, filmId, ' +
-    'title e secondTitle (os nomes que quem pede escolheu; secondTitle ausente quando é igual), originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 mais populares, ' +
-    'senão a da lista), kind, poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
-    'filmes do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +
-    'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Filme sem `filmId` vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
-    'com o aviso em `warnings`. Os filtros se somam; com onWatchlist, seen ou minPredicted, os filmes sem `filmId` ' +
+    `Os Lançamentos no Brasil: os filmes que estão nos cinemas ou estreiam logo e as séries cuja primeira temporada, ou uma temporada nova, acabou de estrear ou estreia logo, do TMDB, de ${RELEASES_BEFORE} dias antes ` +
+    `de hoje a ${RELEASES_AFTER} dias depois. Sem \`kinds\`, vêm filmes e séries juntos; para só filmes, use \`kinds: {include: ["film"]}\`. ` +
+    'As temporadas novas são as das séries mais procuradas e as das que a Pessoa de `viewer` acompanha, já terminou ou tem na watchlist; estas só ela recebe. ' +
+    'Quando o TMDB informa o ID do IMDb, o título entra no Catálogo e o ' +
+    '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId (o número do TMDB, que só vale junto com o `kind`), filmId, ' +
+    'kind (film, show ou season, uma temporada nova, que entra com as séries em `kinds`), season (o número da temporada, só com kind season; o título, o tmdbId e o filmId são os da série), anime (true só no anime), where (cinema para um filme; para uma série, o serviço {id, name, logo} que a tem no Brasil, ou null quando o TMDB não diz), ' +
+    'title, secondTitle (quando houver), originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 filmes mais populares, ' +
+    'senão a da lista; a de uma série é a do TMDB, que não a tem por país), poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
+    'títulos do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +
+    'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Título sem `filmId` vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
+    'com o aviso em `warnings`. Os filtros se somam; com onWatchlist, seen ou minPredicted, os títulos sem `filmId` ' +
     'saem e `outside` diz quantos. `genres` da resposta são os gêneros da janela, para o filtro.',
   input: z.object({
     viewer: personName(
       'de quem é a Nota prevista; sem isto, de quem está logado',
     ).optional(),
+    kinds: z
+      .object({
+        include: z.array(z.enum(FILTER_KINDS)).optional(),
+        exclude: z.array(z.enum(FILTER_KINDS)).optional(),
+      })
+      .optional()
+      .describe(
+        'os tipos: film, show e anime (que também é filme ou série). Vêm os de qualquer tipo em include (sem ele, todos), menos os de exclude: ' +
+          'séries sem anime é {include: ["show"], exclude: ["anime"]}',
+      ),
     from: day('a partir desta data, dentro da janela'),
     to: day('até esta data, dentro da janela'),
     sort: z
@@ -451,19 +426,19 @@ export const releasesTool = defineTool({
           'predicted, a maior nota segura (a Nota prevista descontada a dúvida) primeiro',
       ),
     genres: z
-      .array(z.enum(Object.values(TMDB_GENRES) as [string, ...string[]]))
+      .array(z.enum(RELEASE_GENRES as [string, ...string[]]))
       .optional()
-      .describe('gêneros do TMDB: o filme de qualquer um deles'),
+      .describe('gêneros do TMDB: o título de qualquer um deles'),
     where: z
       .array(z.union([z.literal('cinema'), z.number().int().positive()]))
       .optional()
       .describe(
-        'onde assistir: cinema (já estreou) ou o id de um serviço do TMDB que o tem por assinatura ou grátis; qualquer um',
+        'onde assistir: cinema (o filme que já estreou) ou o id de um serviço do TMDB que o tem por assinatura ou grátis; qualquer um',
       ),
     onWatchlist: z
       .boolean()
       .optional()
-      .describe('true: só os filmes da Watchlist dela que ela não viu'),
+      .describe('true: só os títulos da Watchlist dela que ela não viu'),
     seen: z
       .enum(['seen', 'unseen'])
       .optional()
@@ -612,7 +587,8 @@ export const searchTagsTool = defineTool({
     'as do MovieLens com usuários bastantes, as palavras-chave do TMDB, os gêneros do Wikidata e os do IMDb, cada nome uma vez. Sem ligar para acento ' +
     'nem maiúscula, acha pelo nome em inglês ou pelo rótulo em português, quando há um ("inimigos" acha "enemies to lovers"). ' +
     'Devolve `tags` ({name, label, sources}): o nome inteiro vem antes, depois o começo do nome, depois o começo de uma palavra. ' +
-    'Passe o `name` (ou o `label`) a `recommend`.',
+    'Também encontra tags exclusivas do AniList. Quando filter for animeTags, passe name em include.animeTags ou exclude.animeTags de browse_catalog (kind anime). ' +
+    'Só passe a recommend o name ou label de uma tag sem filter.',
   input: z.object({
     query: z
       .string()
@@ -633,4 +609,18 @@ export const searchTagsTool = defineTool({
   }),
   run: ({ query, limit }) =>
     searchTags({ query, ...(limit === undefined ? {} : { limit }) }),
+})
+
+export const watchOrderTool = defineTool({
+  name: 'watch_order',
+  annotations: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
+  description:
+    'A ordem para assistir a um anime, pelo ID do IMDb. Em watchOrder, role distingue história principal (main), paralela (side) e resumo (recap). ' +
+    'seen indica o que a Pessoa já viu e next marca o próximo da história principal. Inclua o link simkl de cada título que o trouxer. Sem ordem conhecida, a lista vem vazia.',
+  input: z.object({ id: imdbId }),
+  run: ({ id }) => asRequestOwner(watchOrder(id)),
 })

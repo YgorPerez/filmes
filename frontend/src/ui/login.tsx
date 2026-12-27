@@ -670,7 +670,7 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   Metacritic: 'O Metascore, pelo OMDb, na linha do filme.',
   'Does the Dog Die': 'Os avisos de conteúdo ("um cachorro morre").',
   Trakt:
-    'O histórico, as notas e a lista para ver que cada Pessoa importa. Quem conecta a conta recebe lá o que viu e a nota que deu.',
+    'O histórico, as notas e a lista para ver que cada Pessoa importa. Quem conecta a conta recebe lá o que viu e a nota que deu. E as resenhas de fora, na página do título.',
   Letterboxd:
     'O histórico, as notas e a lista para ver do export que cada Pessoa baixa.',
   Simkl:
@@ -685,12 +685,17 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
     'Legendas para o título que toca, quando as outras fontes não têm.',
   DeepL:
     'A tradução da legenda em inglês, com a chave da Casa, quando nenhuma fonte tem legenda no idioma do perfil.',
+  AniSkip:
+    'Onde começam e terminam as aberturas e os encerramentos dos animes.',
   IntroDB:
     'Onde começam o resumo, a abertura e os créditos de cada episódio, para os botões de pular.',
+  SkipTheFiller: 'Quais episódios de anime são canônicos, mistos ou fillers.',
   AniBridge:
     'Qual episódio do Finder é cada episódio de um anime no AniList, no MyAnimeList e no AniDB.',
   'Fribb/anime-lists':
     'Qual título do Finder é cada anime no Kitsu e no Simkl, e nos outros sites quando o AniBridge não diz.',
+  'The Guardian':
+    'As manchetes sobre um filme, em Notícias, na página dele. Ficam em inglês, como vieram.',
 }
 
 // `/creditos` (#292): every source Finder reads, linked, with what it gives (`CREDIT_USES`) and the notice its terms

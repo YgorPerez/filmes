@@ -265,7 +265,7 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
   const changes = users.prepare('SELECT count(*) AS n FROM changes').get()
   const additions = users
     .prepare(
-      'SELECT tconst, tmdb_id, added_on, title, original_title, year FROM catalog_additions',
+      "SELECT tconst, tmdb_id, added_on, title, original_title, year FROM catalog_additions WHERE kind = 'film'",
     )
     .all()
   users.close()

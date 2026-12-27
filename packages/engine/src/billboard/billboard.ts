@@ -36,6 +36,7 @@ import {
   type YamlValue,
   formatRating,
 } from '../data/yaml.ts'
+import { reasonOrigin, toHer, toOthers } from '../evidence/reasons.ts'
 import type { Strength } from '../evidence/ruler.ts'
 import {
   listText,
@@ -110,6 +111,7 @@ import {
   shownFilms,
   writeSession,
   type BodyEvidence,
+  type BodyReason,
   type FilmInBody,
   asksRequest,
   storedNominations,
@@ -132,6 +134,7 @@ import { tonightOf, type Tonight } from '../sessions/votes.ts'
 import { personColors } from '../people/colors.ts'
 import type {
   BillboardPerson,
+  BillboardReasons,
   BillboardRequest,
   BillboardDropped,
   BillboardEarlier,
@@ -685,6 +688,65 @@ const filmLink = (
   return links.find((l) => l === 'stated') ?? links[0] ?? null
 }
 
+/** A line with its Força, which picks and orders the lines and stays in the
+ * engine (#3829). */
+type RuledLine = BillboardLine & { readonly strength: Strength }
+
+const lineKey = (line: RuledLine) =>
+  JSON.stringify([line.people, line.strength, line.against, line.text])
+
+/** The lines every film of a list of two or more has (#272): between two as
+ * strong, a row shows the one that is its own. */
+const sharedLines = (films: ReadonlyArray<Card>): ReadonlySet<string> => {
+  const [first, ...rest] = films.map(({ lines }) => new Set(lines.map(lineKey)))
+  if (first === undefined || rest.length === 0) return new Set()
+  return new Set([...first].filter((key) => rest.every((l) => l.has(key))))
+}
+
+/** The place of the line a row shows (#2957). */
+const rowLineOf = (
+  lines: ReadonlyArray<RuledLine>,
+  shared: ReadonlySet<string>,
+): number => {
+  const rank = (line: RuledLine) =>
+    (line.against ? 10 : 0) +
+    STRENGTH_ORDER[line.strength] * 2 +
+    (shared.has(lineKey(line)) ? 1 : 0)
+  const ranks = lines.map(rank)
+  return ranks.indexOf(Math.min(...ranks))
+}
+
+const ungraded = (ruled: RuledLine): BillboardLine => {
+  const { strength: _, ...line } = ruled
+  return line
+}
+
+/** The cards as they leave the engine: each with its row's line, and no
+ * Força but for an installed app. */
+const shownCards = (
+  cards: ReadonlyArray<Card>,
+  sections: ReadonlyArray<BillboardSection>,
+  installedApp: boolean,
+): ReadonlyArray<ShownCard> => {
+  const inList = sharedLines(cards)
+  const inSection = new Map(
+    sections.flatMap(({ films }) => {
+      const shared = sharedLines(cards.filter(({ id }) => films.includes(id)))
+      return films.map((id) => [id, shared] as const)
+    }),
+  )
+  return cards.map(({ lines, ...card }) => ({
+    ...card,
+    lines: installedApp ? lines : lines.map(ungraded),
+    ...(lines.length > 0 && {
+      rowLine: {
+        section: rowLineOf(lines, inSection.get(card.id) ?? new Set()),
+        list: rowLineOf(lines, inList),
+      },
+    }),
+  }))
+}
+
 /** The strongest Evidence of each Presente with a Fato, the ones with the
  * same sharing a line, the strongest lines first (`_linhas`). Under a
  * section, her line is the strongest that passes through its Motivo when
@@ -696,7 +758,7 @@ const linesOf = (
   relaying: Relaying,
   reason: FilmReason | null = null,
   words?: ReadonlyMap<string, string>,
-): BillboardLine[] => {
+): RuledLine[] => {
   const groups = new Map<
     string,
     {
@@ -765,6 +827,76 @@ const linesOf = (
       }),
     }))
 }
+
+const readsAs = (line: BodyEvidence, motivo: FilmReason): boolean => {
+  const read = readLine(line.text)
+  return read !== null && sameReason(read, motivo)
+}
+
+/** Each Presente's reasons on the film, each made from her own block of the
+ * body alone (#3826). */
+const reasonsFor = (
+  reasons: NonNullable<FilmInBody['reasons']>,
+  {
+    owner,
+    relaying,
+    motivo,
+    words,
+  }: {
+    /** Whoever looks, whom the sentence speaks to. */
+    readonly owner: string | null
+    readonly relaying: Relaying
+    readonly motivo: FilmReason | null
+    readonly words?: ReadonlyMap<string, string>
+  },
+): BillboardReasons[] =>
+  Object.entries(reasons).flatMap(([person, hers]) => {
+    if (hers.length === 0) return []
+    const say = (text: string) =>
+      (person === owner ? toHer : toOthers)(saidInWords(text, words))
+    const first = ({ against, evidence }: BodyReason) =>
+      motivo !== null &&
+      !against &&
+      evidence.some((line) => readsAs(line, motivo))
+    return [
+      {
+        person,
+        reasons: [...hers]
+          .sort((a, b) => Number(first(b)) - Number(first(a)))
+          .map(({ text, against, weight, evidence }) => ({
+            text: say(text),
+            against,
+            weight,
+            ...reasonOrigin(
+              evidence.map((line) => ({
+                text: line.text,
+                source: line.source && relaying(person, line.source),
+              })),
+              say,
+            ),
+          })),
+      },
+    ]
+  })
+
+/** The film with only the Evidência behind the reasons for it, which is all
+ * a section's title may speak of (#3826); as it is in a Session from before
+ * the reasons. */
+const behindReasons = (film: FilmInBody): FilmInBody =>
+  film.reasons === undefined
+    ? film
+    : {
+        ...film,
+        evidence: Object.fromEntries(
+          Object.entries(film.reasons).map(([person, reasons]) => [
+            person,
+            reasons
+              .filter((reason) => !reason.against)
+              .flatMap((reason) => reason.evidence)
+              .filter((line) => !line.against),
+          ]),
+        ),
+      }
 
 const REASON_KINDS: ReadonlyArray<ReasonKind> = ['entity', 'film', 'taste']
 
@@ -1039,22 +1171,30 @@ const onlyShown = (
     }))
   })
 
-/** The film with only `people`'s Evidence. */
+/** The film with only `people`'s Evidence and reasons. */
 const visibleTo = (
   film: FilmInBody,
   people: ReadonlyArray<string>,
-): FilmInBody => ({
-  ...film,
-  evidence: Object.fromEntries(
-    Object.entries(film.evidence).filter(([person]) => people.includes(person)),
-  ),
-})
+): FilmInBody => {
+  const theirs = <A>(by: Readonly<Record<string, A>>) =>
+    Object.fromEntries(
+      Object.entries(by).filter(([person]) => people.includes(person)),
+    )
+  return {
+    ...film,
+    evidence: theirs(film.evidence),
+    ...(film.reasons !== undefined && { reasons: theirs(film.reasons) }),
+  }
+}
 
 /** A card before its Ficha técnica, which is read after the cards. */
-type Card = Omit<BillboardFilm, 'details'>
+type ShownCard = Omit<BillboardFilm, 'details'>
+type Card = Omit<ShownCard, 'lines' | 'rowLine'> & {
+  readonly lines: ReadonlyArray<RuledLine>
+}
 type ChosenBlock = Omit<BillboardChosen, 'details'>
 type ModelWithoutDetails = Omit<Billboard, 'films' | 'chosen'> & {
-  readonly films: ReadonlyArray<Card>
+  readonly films: ReadonlyArray<ShownCard>
   readonly chosen?: ChosenBlock
 }
 
@@ -1113,6 +1253,8 @@ const filmCard = (
     readonly attendees: ReadonlyArray<string>
     /** The Feedback's chosen film and reactions, when it has them. */
     readonly feedback: Told | null
+    /** Whoever looks. */
+    readonly owner: string | null
     /** A relayed Fonte with who relayed it (#277, #1219). */
     readonly relaying: Relaying
     /** The version's Falta, which marks the films it relaxed in (#1229). */
@@ -1135,6 +1277,7 @@ const filmCard = (
     const synopsis = yield* tmdb.synopsis(film.id)
     const watchProviders = yield* tmdb.watchProviders(film.id)
     const recorded = listed.get(film.id)
+    const motivo = storedReason(recorded?.get('reason'))
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
@@ -1182,12 +1325,15 @@ const filmCard = (
       ...outsideRequest(input.shortfall, row.year, film),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
-      lines: linesOf(
-        film,
-        input.relaying,
-        storedReason(recorded?.get('reason')),
-        input.words,
-      ),
+      ...(film.reasons !== undefined && {
+        reasons: reasonsFor(film.reasons, {
+          owner: input.owner,
+          relaying: input.relaying,
+          motivo,
+          words: input.words,
+        }),
+      }),
+      lines: linesOf(film, input.relaying, motivo, input.words),
       withoutFact,
       seen,
       coverage: coverageText(
@@ -1384,6 +1530,7 @@ export const billboardModel = (
             listed,
             attendees: visible,
             feedback,
+            owner,
             relaying,
             shortfall,
             words: words.get(film.id),
@@ -1402,6 +1549,10 @@ export const billboardModel = (
           feedback === null || cards.some((c) => c.id === feedback.chosen)
             ? null
             : yield* chosenWithoutCard(db, feedback, listed, attendees)
+        const behind = films.map(behindReasons)
+        const sections = withReasons
+          ? sectionsOf(cards, reasons, people, behind, words)
+          : []
         // Tonight's Motivo names only whoever looks, as her sheets do.
         const evening = tonightOf(front)
         const tonight = tonightCard(
@@ -1414,7 +1565,7 @@ export const billboardModel = (
                 cards,
                 reasons,
                 people.filter((p) => visible.includes(p.slug)),
-                films,
+                behind,
                 words,
               )
             : [],
@@ -1436,10 +1587,8 @@ export const billboardModel = (
           ...details,
           dropped: yield* withNames(db, details.dropped, (film) => film.id),
           ...(removed.length > 0 && { removed }),
-          films: cards,
-          sections: withReasons
-            ? sectionsOf(cards, reasons, people, films, words)
-            : [],
+          films: shownCards(cards, sections, input.installedApp ?? false),
+          sections,
           moods: texts(get(front.get('context'), 'moods')),
           moodChoices: (yield* readMoods).map((m) => m.name),
           panel: storedPanel(front.get('context')),

@@ -16,6 +16,8 @@ export type Film = import('./home').CardProgress & {
   genres?: readonly string[]
   /** The YouTube trailer of the title the home opens on (#1953). */
   trailer?: string | null
+  /** TMDB's address of a Lançamento the Catálogo has no page of (#4086). */
+  outside?: string
 }
 
 export function Shelf<T extends Film>({

@@ -3,6 +3,8 @@
 // app's `show-episodes.tsx` and the stories give the same pieces their data.
 import { useRef, useState, type ReactNode } from 'react'
 import { Platform, View } from 'react-native'
+import { label } from './access'
+import { emptySeason } from './title-page'
 import type { Episode, Season } from './client'
 import { type EpisodeRange, rangeName } from './episode-ranges'
 import { EpisodeSheet, type EpisodeHistory } from './episode-menu'
@@ -171,6 +173,7 @@ const onwardWords = (to: Onward) =>
 /** A row of Episódios, whichever it is. */
 export function SeasonRowView({
   row,
+  reveal,
   kept,
   progress,
   controls,
@@ -184,6 +187,7 @@ export function SeasonRowView({
   television,
 }: SeasonProps & {
   row: SeasonRow
+  reveal?: (item: Episode) => void
   /** The line that says how her history goes. */
   progress: ReactNode
   /** The season's button, with what stands beside it. */
@@ -215,6 +219,7 @@ export function SeasonRowView({
         <PhoneEpisode
           row={row}
           cards={kept.cards}
+          reveal={reveal && (() => reveal(row.listed))}
           preferred={row.key === landing}
           landed={landed}
           seriesImage={seriesImage}
@@ -237,7 +242,9 @@ export function SeasonRowView({
         </View>
       )
     case 'notice':
-      return null
+      return row.empty === undefined ? null : (
+        <Text className={label}>{emptySeason(row.empty)}</Text>
+      )
   }
 }
 

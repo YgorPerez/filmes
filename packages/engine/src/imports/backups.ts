@@ -46,6 +46,7 @@ import {
   type ResolvedBy,
   storedImports,
   storeImport,
+  listedDays,
   withLatestWatchlist,
   tasteChange,
   tasteSnapshot,
@@ -951,8 +952,8 @@ const readSimklBackup = (name: string, content: Uint8Array): SimklRow[] => {
 // film of the Catálogo is reported, not queued.
 //
 // Fatos have a `simkl:...` fato_id and Fonte "Simkl de <name>". A film the backup gives no day keeps the day of the
-// import record. Every change reloads the Pessoa's Simkl Fatos from all her stored backups; the watchlist is the
-// latest backup's.
+// import record or, on the watchlist, of the first of the backups in a row that have it (`listedDays`).
+// Every change reloads the Pessoa's Simkl Fatos from all her stored backups; the watchlist is the latest backup's.
 
 /** The kind of a Pessoa's `imports:` records this module reads. */
 const SIMKL_KIND = 'simkl'
@@ -997,11 +998,26 @@ const personSimklBackups = (
     const backups = yield* storedImports(person, SIMKL_KIND, (path, content) =>
       attempt(() => readSimklBackup(basename(path), content)),
     )
+    const days = records.map((record) => pyStrValue(record.get('date') ?? null))
+    const listed = listedDays(
+      backups.map((rows, index) => ({
+        day: days[index] ?? '',
+        entries: new Map(
+          rows
+            .filter(({ kind }) => kind === 'watchlist')
+            .map(({ film, date }) => [JSON.stringify(film), date]),
+        ),
+      })),
+    )
     const dated = backups.map((rows, index) => {
-      const record = records[index]
-      const day = pyStrValue(record?.get('date') ?? null)
+      const day = days[index] ?? ''
+      const dayOf = ({ kind, film }: SimklRow) =>
+        (kind === 'watchlist' ? listed.get(JSON.stringify(film)) : null) ?? day
       return {
-        rows: rows.map((row): DatedRow => ({ ...row, date: row.date ?? day })),
+        rows: rows.map((row): DatedRow => ({
+          ...row,
+          date: row.date ?? dayOf(row),
+        })),
         // Each backup holds her whole watchlist of its day.
         hasWatchlist: true,
       }

@@ -24,13 +24,20 @@ _Evitar_: Meu perfil, o nome dela até o #3671
 A página de Ajustes onde a Pessoa ajusta seu Perfil de reprodução. Com a opção de pular automaticamente [`autoSkip`] ligada, o player pula o resumo e a abertura pelos Marcadores do episódio.
 
 **Perfil de reprodução** [playback profile, `PlaybackProfile`]:
-As preferências de uma Pessoa no Finder para o áudio original ou um idioma preferido e outro alternativo, o áudio de animes [`animeAudio`] (dublado ou legendado) e as exceções por série [`animeVoices`], as legendas (idioma principal e alternativas em ordem [`subtitleFallbacks`], regra de exibição e Aparência da legenda), a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+As preferências de uma Pessoa no Finder para o áudio que aceita, em ordem (original ou um idioma [`audioLanguages`]), o áudio de animes [`animeAudio`] (dublado ou legendado) e as exceções por série [`animeVoices`], as legendas (idiomas em ordem [`subtitleLanguage`, `subtitleFallbacks`], regra de exibição e Aparência da legenda), o "Só estes" de cada uma das duas listas [`onlyAudioLanguages`, `onlySubtitleLanguages`], com o qual nenhum outro idioma começa sozinho, a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+
+**Linha do idioma** [language line, `LanguageLine`; cada versão [`LanguageVersion`]]:
+A linha de um idioma em Legenda ou em Voz, no player e no controle remoto. O toque nela liga a melhor versão do idioma, ou mantém a que já toca. Uma versão é uma faixa ou uma legenda daquele idioma; com duas ou mais, elas ficam atrás da seta da linha. A ordem e o que "Só estes" esconde estão em `packages/finder/language-lines.ts` (#3938, #3939).
+
+**Pergunta do idioma** [asked language, `AskedLanguage`; cada idioma oferecido [`OfferedLanguage`]]:
+O que o player pergunta quando "Só estes" está ligado e nada do título toca nos idiomas de áudio da Pessoa: a frase, que diz o que foi procurado, e um botão para cada outro idioma que o título tem. Um oferecido sem código aceita qualquer idioma. O servidor a escreve, e a resposta vale só para aquele título (#3940).
 
 **Continuar no app** [handoff, `HandoffPlace`]:
 O lugar de um filme ou Episódio que o navegador deixa para o player do Finder no Android: o áudio escolhido, a posição, a pausa e a legenda, desligada inclusive. O servidor o guarda por 30 minutos, preso à Casa e ao perfil, e o app o toma uma vez só, depois de conferir de novo o acesso. O link que abre o app leva só o código dele, nunca o link do vídeo nem uma credencial (#2571).
 
 **Aparência da legenda** [subtitle appearance, `SubtitleAppearance`]:
-Como a legenda aparece para uma Pessoa, parte do Perfil de reprodução: tamanho em cinco passos, cor do texto, borda (contorno, sombra, relevo ou nenhuma), fundo de 0 a 100%, fonte e posição. Os prontos são Padrão (branca, média, contorno escuro com sombra suave e sem fundo), Grande e legível, Amarelo clássico e Com fundo; o resto é Personalizada. Vale na web, no celular e na TV, e se muda no player, em Legenda ou em Opções, ou em Reprodução (#2045, #3550).
+Como a legenda aparece para uma Pessoa, parte do Perfil de reprodução: tamanho [`subtitleScale`], altura [`subtitlePosition`], fonte, cor do texto [`subtitleColor`], borda (contorno, sombra, relevo ou nenhuma) com a espessura e a cor dela [`subtitleEdgeWidth`, `subtitleEdgeColor`] e fundo com a opacidade e a cor dele [`subtitleBackground`, `subtitleBackgroundColor`]. As medidas são porcentagens e as cores, `#RRGGBB`. Os prontos são Padrão (amarelo-alaranjada `#FFB52E`, com contorno preto e sem fundo), Branca, Grande e legível, Amarelo clássico e Com fundo; o resto é Personalizada. Vale na web, no celular e na TV, e se muda no player, em Legenda ou em Opções, ou em Reprodução (#2045, #3550, #3944). `subtitleSize` e `subtitleStyle` são os nomes que só os apps de antes leem.
+_Evitar_: posição da legenda
 
 **Volume do filme** [title volume, `TitleVolume`]:
 O nível do som do próprio título no player do celular e da TV, de 0% a 200%, guardado no aparelho para o perfil e o título; uma Série de TV tem um só. Não é o volume do aparelho, que o controle e os botões do lado mudam (#3556).
@@ -142,8 +149,11 @@ _Evitar_: histórico, atividade
 **Escolha da Sessão** [session pick, `SessionPick`]:
 No lado público, o filme de uma Sessão de que a Pessoa foi Presente (o Filme escolhido, ou o Hoje é este confirmado), no dia da Sessão: só ela e o filme, nunca os outros Presentes (#1677).
 
+**Notícias** [film news, `filmNews`]:
+As manchetes do The Guardian sobre um filme, na página dele no site e no celular (#3850). Não são Evidência nem Fato: a Recomendação não as lê.
+
 **Resenhas** [public writeups, `publicWriteups`]:
-A aba de Amigos com as vezes públicas que têm Resenha, de qualquer Perfil público, não só de quem a Pessoa segue: primeiro as Populares da semana, pelas Curtidas e Comentários públicos dos últimos 7 dias, depois as mais novas. A resenha importada do Letterboxd não entra.
+A aba de Amigos com as vezes públicas que têm Resenha, de qualquer Perfil público, não só de quem a Pessoa segue: primeiro as Populares da semana, pelas Curtidas e Comentários públicos dos últimos 7 dias, depois as mais novas. A resenha importada do Letterboxd não entra. A página de um título mostra as dele (`titleWriteups`), também para quem não tem Conta.
 _Evitar_: críticas, reviews (review é o Tipo de Evidência de terceiros)
 
 **Amigos que viram** [friends watched, `friendsWatched`]:
@@ -335,7 +345,7 @@ Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: 
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, cada Episódio, pelo ID do IMDb, guarda a sua (#3993); Continuar assistindo mostra a do último que ela viu, e a revisão vale para a série inteira.
 
 **Marca da barra** [mark, `mark`]:
-O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece como um traço na barra até ela soltar ou, na TV, enquanto as setas andam. Um arrasto que termina perto dela não pula (#3762).
+O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece na barra até ela soltar ou, na TV, enquanto as setas andam: um ponto pequeno, no site (#3942) e no app (#3943). Um arrasto que termina nela não pula (#3762).
 _Evitar_: Posição de reprodução, que é o ponto salvo na Casa
 
 **Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:
@@ -396,7 +406,7 @@ Um arquivo que toca sozinho no site, no idioma pedido, sem o Conversor, o Motor 
 O servidor abre arquivos de Faixas ainda desconhecidas, na ordem das fontes, até achar um Arquivo autossuficiente, com no máximo 5 arquivos e 20 segundos. Usa todas as Chaves da Casa, ou a Chave do Finder quando é ela que atende a Casa; pelo TorBox, só arquivos em cache (#3456), NZBs também (#3604). Depois remove de cada conta só o que ela mesma acrescentou (#3316). O site a pede com a página do título aberta e, durante um episódio, para o próximo (#3318).
 
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
-Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
+Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Um encerramento [ending, `ending`] antes de outra cena oferece "Pular encerramento" até o fim do trecho. Valem por trecho, nesta ordem: Capítulo do arquivo [chapter, `chapter`], AniSkip [`aniskip`], IntroDB [`introdb`] e Impressão do áudio [`fingerprint`]. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
 
 **Impressão do áudio** [audio fingerprint, `Fingerprint`]:
 O áudio de um arquivo de episódio reduzido a um número de 32 bits a cada oitavo de segundo, mais ou menos (uns 80 KB em 45 minutos). Quem lê é o aparelho que toca: o Motor do filmes no PC, pelo ffmpeg, e o app Android, do som que sai. Só a impressão vai ao servidor, que compara as da temporada: o trecho repetido no começo de dois episódios é a abertura, o repetido no fim são os créditos, e o começo que cita o meio de um episódio anterior é o resumo. Valem por arquivo, para todas as Casas, e outra versão do mesmo episódio recebe os marcadores alinhando as duas impressões. Nada vai ao IntroDB (#1947).
@@ -469,7 +479,7 @@ O nome antigo do peso de um Elo para uma Pessoa (nada, pouco, normal ou muito), 
 _Evitar_: o Ajuste como coisa à parte de Como o app escolhe
 
 **Como o app escolhe** [choice settings, `ChoiceSettings`; parte [part: `film`, `show`, `links`, `bonuses`]]:
-Os números do `config/weights.toml` que cada Pessoa muda para ela mesma (#1000): a nota e os votos mínimos do IMDb para um filme ou uma Série de TV virar Candidato, o peso de cada Elo e os bônus do filme (nota do IMDb, prêmios, Listas curadas, crítica, Época do grupo). O arquivo dela guarda só o que difere do padrão (`settings:`). Numa Sessão em grupo vale o mínimo mais alto entre os Presentes e a média dos bônus; o peso de cada Elo é de cada uma e vale só nas Evidências dela (#1300). "Pro Lopo ator não importa" é o peso do elenco dele em "Não conta". O que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
+Os números do `config/weights.toml` que cada Pessoa muda para ela mesma (#1000): a nota e os votos mínimos do IMDb para um filme ou uma Série de TV virar Candidato, o peso de cada Elo e os bônus do filme (nota do IMDb, crítica, Época do grupo). O arquivo dela guarda só o que difere do padrão (`settings:`). Numa Sessão em grupo vale o mínimo mais alto entre os Presentes e a média dos bônus; o peso de cada Elo é de cada uma e vale só nas Evidências dela (#1300). "Pro Lopo ator não importa" é o peso do elenco dele em "Não conta". O que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
 _Evitar_: preferências, configurações, peso da Pessoa
 
 **Pergunta aberta** [open question, `OpenQuestion`]:
@@ -632,15 +642,25 @@ _Evitar_: obra, item
 Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um filme. Não é a série de filmes da Série na ordem (`series`, do Wikidata). Telefilme, especial, curta de TV e vídeo (`tvMovie`, `tvSpecial`, `tvShort`, `video`) só entram quando são Anime, e aí são filmes, como um OVA (#4185).
 _Evitar_: seriado (no código), programa
 
+**Música de anime** [anime theme, `AnimeTheme`]:
+A abertura ou o encerramento que o AnimeThemes associa a uma parte do anime, com a música, quem canta, os números dos episódios daquela parte e links externos quando disponíveis (#4219).
+
 **Anime** [anime, `FilterKind` `anime`, `titleWord`]:
-Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês, chinês ou coreano, ou do Japão, da China, de Taiwan, de Hong Kong ou da Coreia do Sul (o País do filme): o donghua e o aeni também são Anime (#4186). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190). O Diário, as Listas e a página do nome se cortam pelos três tipos com `KindSides`: os incluídos somados, menos os excluídos (#3189).
+Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês, chinês ou coreano, ou do Japão, da China, de Taiwan, de Hong Kong ou da Coreia do Sul (o País do filme): o donghua e o aeni também são Anime (#4186). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Num Lançamento, que o IMDb e o Wikidata podem ainda não descrever, vale também o que a lista do TMDB diz: animação em japonês ou do Japão (`isListedAnime`, #4084). Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190). O Diário, as Listas e a página do nome se cortam pelos três tipos com `KindSides`: os incluídos somados, menos os excluídos (#3189).
 _Evitar_: animação japonesa (no código)
 
+**Ordem para assistir** [watch order, `watchOrder`]:
+A sequência de Títulos de uma história de anime. Distingue a história principal [main], as histórias paralelas [side] e os resumos [recap]. Destaca o primeiro da história principal que a Pessoa ainda não viu.
+
 **Ficha do anime** [anime facts, `AnimeFacts`]:
-Os Fatos que dizem de qual obra veio o Anime [source work, `sourceWorks`], para qual público [demographic, `demographics`], de qual estúdio [studio, `studios`] e quem dá voz a cada personagem [voice, `voices`] (#4214).
+Os Fatos que dizem de qual obra veio o Anime [source work, `sourceWorks`], a autoria [`authors`], o tipo de obra [`animeSources`], as tags de anime [`animeTags`], para qual público [demographic, `demographics`], de qual estúdio [studio, `studios`] e quem dá voz a cada personagem [voice, `voices`] (#4214).
 
 **Episódio** [episode, `Episode`]:
-Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
+Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507). O de uma série que é Título acrescentado vem do TMDB enquanto o IMDb não o tem no Catálogo (#4083).
+
+**ID provisório** [provisional id, `isProvisional`]:
+O ID de um Episódio do TMDB que ainda não tem o do IMDb: `tt0` e o número dele no TMDB com nove dígitos. Não muda num `rebuild`, e nenhum ID do IMDb é igual a ele. Quando o do IMDb chega, as marcas, as Notas e o lugar em que ela parou passam para ele, e o provisório ainda serve para quem o tinha aberto (ADR 0018, #4083). Nunca vai para o Trakt.
+_Evitar_: ID falso, ID temporário
 
 **Faixa de episódios** [episode range, `EpisodeRange`, `episodeRange`]:
 Até 100 Episódios seguidos de uma Temporada com mais de 100, contados pelo número deles: 1–100, 101–200… É como se anda numa Temporada longa, que abre na faixa do próximo Episódio; a de 100 ou menos não tem faixas. A regra é uma só, `packages/finder/episode-ranges.ts`, para o site, o celular e a TV (#3474).
@@ -656,6 +676,9 @@ _Evitar_: cour, arco, temporada (é a do IMDb)
 **Nota da parte** [part rating, `PartRating`, `ratePart`]:
 O que uma Pessoa achou de uma Parte, de 1 a 10. Guarda os Episódios que a Parte tinha, e por isso sobrevive a uma mudança do mapa. Não é a Nota da Série de TV, que continua a que ela deu; sem essa, a média das Notas das partes, com o peso dos Episódios de cada uma, é a Nota derivada da série, antes da mediana dos Episódios (#4189).
 
+**Filler** [filler, `filler`]:
+Um Episódio de Anime fora da história principal. A classificação [`episodeKind`] distingue Filler, Misto [`mixed`, com trechos da história principal] e Canônico [`canon`]. Pular fillers [`skipFiller`] vale por Pessoa e Série de TV (#4206).
+
 **Número absoluto** [absolute number, `absolute`]:
 O lugar de um Episódio na série inteira, contado do primeiro, sem os especiais: o primeiro da segunda Temporada de uma série com 25 na primeira é o 26. Só um Anime o diz, e a tela só o mostra numa série de mais de uma Temporada (#4189).
 
@@ -667,7 +690,7 @@ _Evitar_: abandonado, dropado, `dropped` (é a Saída), Remover de Continuar ass
 Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).
 
 **Lançamento** [release, `Release`, `releases`]:
-Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias. O que tem ID do IMDb no TMDB está sempre no Catálogo: o que faltava entra como Filme acrescentado quando a lista é lida (#2459). Só o que o TMDB não liga ao IMDb fica fora, e aí vem só com o título, o cartaz e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
+Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias, ou uma Estreia de série (#4084) ou uma Temporada nova (#4085) da mesma janela. Diz o tipo (`kind`, `film`, `show` ou `season`; `anime: true` no Anime), a temporada (`season`, só na Temporada nova) e onde estreia (`where`): o cinema ou, na série, o serviço que a tem no Brasil, quando o TMDB diz. O que tem ID do IMDb no TMDB está sempre no Catálogo: o que faltava entra como Título acrescentado quando a lista é lida (#2459). Só o que o TMDB não liga ao IMDb fica fora, e aí vem só com o título, o cartaz, os gêneros e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
 
 **Estreias** [film releases, `FilmReleases`, `filmReleases`]:
 Os dias em que um filme estreia: no Brasil, nos cinemas e em digital, e em cada outro país, por tipo (pré-estreia, limitada, cinema, digital, física, TV), com a classificação daquele país. As datas são do TMDB, e a do Brasil nos cinemas é a mesma do Lançamento. Uma Série de TV não tem (#3812).
@@ -678,8 +701,17 @@ Os títulos de um filme ou de uma Série de TV nos outros países, do `title.aka
 **Vídeos** [other videos, `OtherVideos`, `otherVideos`]:
 Os vídeos oficiais de um filme ou de uma Série de TV no TMDB, além do trailer da página: outros trailers, teasers, cenas, bastidores. Cada um tem o nome, o tipo e o idioma, português ou inglês (#3838).
 
-**Filme acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
-Um Lançamento com ID do IMDb que entrou no Catálogo quando a lista foi lida, ou um filme ou uma Série de TV que um import trouxe (#4185), abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Fica para sempre na lista dos Filmes acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um filme como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`.
+**Título acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
+Um Lançamento ou uma Estreia de série com ID do IMDb que entrou no Catálogo quando a lista foi lida, ou um título que um import trouxe (#4185), abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Diz se é filme ou Série de TV (`kind`); uma entrada antiga, sem o tipo, é um filme. Fica para sempre na lista dos Títulos acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um título como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`. Antes se chamava Filme acrescentado.
+
+**Estreia de série** [show premiere, `ShowPremiere`, `showPremieres`]:
+Uma Série de TV cuja primeira temporada estreia de 30 dias antes de Hoje a 90 depois, a janela do Lançamento, e que tem um serviço no Brasil no TMDB ou está entre as `[show_premieres] popular` mais populares da janela. A data é a do TMDB, que não a tem por país. A que tem ID do IMDb está sempre no Catálogo, como Título acrescentado (#4082).
+
+**Temporada nova** [new season, `NewSeason`, `newSeasons`, `followedSeasons`]:
+Uma temporada, da segunda em diante, que estreia na janela do Lançamento, de uma Série de TV do Catálogo. Vem para todos quando a série passa na regra da Estreia de série, e só para a Pessoa quando é de uma série que ela acompanha: em Progresso, terminada, Já vista ou na Watchlist. A parte dela nunca chega a um visitante nem a outra Pessoa. O número e a data são do TMDB, e o Catálogo pode ainda não ter os Episódios dela (#4085).
+
+**Estreias de séries** [opening shows, `OpeningShow`, `openingShows`]:
+A fileira do Início com as Estreias de série e as Temporadas novas de agora e dos próximos 90 dias, separada da dos filmes. As temporadas que só a Pessoa recebe vêm primeiro; o resto segue a popularidade (#4087).
 
 **Prateleira** [shelf, `Shelf`, `shelves`]:
 Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomendação com ela sozinha como Presente e sem o que ela já viu. "Para você" é a ordem da Regra; há uma por Clima (os 3 mais pedidos nas últimas Sessões dela), "Da sua lista" (a Watchlist dela) e "Aposta" (as 5 melhores Apostas). Os Vetos dela valem, Restrição de Sessão nenhuma. Calculada uma vez por dia e guardada em memória; nada é gravado.
@@ -807,8 +839,12 @@ _Evitar_: exploração, coringa, surpresa
 Os acertos e fracassos das Apostas de cada Pessoa, lidos das Sessões em que esteve Presente. Um Filme escolhido com reação à altura da mediana dela ou um Já vi com Nota alta conta como acerto. Trocar explícito e Já vi com Nota contra contam como fracasso. A Sessão guarda as marcações da Aposta em `bet_marks` (`seen` ou `swapped`) e marca com `cautious_bet` a Aposta que exigiu Nota prevista maior. Um histórico bom reduz o mínimo da Nota prevista até o piso `min_predicted_floor`. O Decaimento da Nota dá menos peso às respostas antigas. Nas Estatísticas do grupo, a taxa de acerto [hit rate, `rate`] é acertos sobre acertos e fracassos, contados sem o Decaimento.
 
 **Parecença** [similarity, `similarity`]:
-O quanto um filme se parece com um filme de referência, de 0 a 1, pelos pesos de `[similar.weight]`. Conta o genoma, as tags e os vizinhos do MovieLens, as palavras-chave e recomendações do TMDB, o Vetor do enredo, o gênero e o diretor ou atores em comum. Mede-se a partir da referência, então não é simétrica. É o que o `--parecido` usa para filtrar.
+O quanto um filme se parece com um filme de referência, de 0 a 1, pelos pesos de `[similar.weight]`. Conta o genoma, as tags e os vizinhos do MovieLens, as palavras-chave e recomendações do TMDB, o Vetor do enredo, o gênero e o diretor ou atores em comum. Mede-se a partir da referência, então não é simétrica. É o que o `--parecido` usa para filtrar. Na ordem, soma-se a ela o País em comum.
 _Evitar_: semelhança, distância
+
+**País em comum** [shared country, `SharedCountry`]:
+O quanto um filme e a referência dividem os países do Wikidata (P495), de 0 a 1: quanto mais raro o país, mais vale. Só muda a ordem dos Parecidos (`[similar] country_weight`): não faz parte da Parecença, não traz filme nenhum e não é Elo. A linha do Parecido o diz: "mesmo país: Japão" (#3824).
+_Evitar_: nacionalidade, origem
 
 **Diversidade** [diversity, `diversity`]:
 O quanto uma lista tem filmes diferentes entre si. O `evaluate` a mede pela Parecença média no top 5. A ordem não a busca: o MMR (#177) e a régua Parecidos entre si ↔ Variados saíram em 2026-12-07 (#998).
@@ -970,8 +1006,8 @@ _Evitar_: revisto, rever (são do Já vi, mas reveria)
 
 ## Avisos
 
-**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `failure`]]:
-Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou ou o Pôs você na Casa. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Editar perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `release`, `failure`]]:
+Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou, o Pôs você na Casa ou o Estreou. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa, e o Estreou, por Pessoa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Editar perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
 _Evitar_: notificação, alerta, push
 
 **Lembrete** [reminder, `reminder`, `reminded`]:
@@ -989,6 +1025,10 @@ _Evitar_: alerta de chegada, disponível
 **Pôs você na Casa** [newcomer, `newcomer`, `newcomers`]:
 O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem pôs, em qual Casa, que os membros dela abrem o perfil inteiro e que um PIN o fecha. Leva ao PIN, em Editar perfil. Quem ainda não foi avisado fica em `newcomers:` no arquivo da Casa, com quem a pôs, e sai de lá no envio, que espera ela ter Conta e um navegador que o receba (#3671).
 _Evitar_: convite (é da Sessão), aceite
+
+**Estreou** [release, `release`, `release-notices`]:
+O Aviso de que um filme da Watchlist dela estreou nos cinemas do Brasil ou saiu em digital aqui: o título é o filme, e o texto começa pela novidade ("Estreia hoje nos cinemas. Está na sua lista"), até três dias depois se o envio perdeu o dia. Uma vez por Pessoa, filme e tipo, nunca mais, mesmo se a data muda; leva à página do filme. Só sai com a data que o TMDB deu no próprio dia. Filme que já tinha estreado quando entrou na lista, que ela viu ou tirou, ou que já teve o Chegou não dá Aviso. O que cada uma recebeu fica em `release-notices/<slug>.json` (#3834).
+_Evitar_: lançamento (é a lista Lançamentos), alerta de estreia
 
 **Inscrição de aviso** [push subscription, `pushSubscription`]:
 Um navegador de uma Pessoa que aceitou receber Avisos: o endereço do serviço de push dele, as chaves com que a mensagem é cifrada e os tipos de Aviso que ele aceita, com os que havia quando ela escolheu [`offered`]: um tipo criado depois ele também recebe. Uma Pessoa pode ter várias, uma por navegador; um navegador é de uma Pessoa só, e inscrevê-lo para outra o passa para ela. Fica no filmes-dados, em `push/<slug>.json`. Quem tem conta se inscreve em Meu gosto; um Presente sem conta, pelo Link da Sessão. Quando o serviço de push diz que o navegador saiu (404 ou 410), a Inscrição é apagada (mapa #457).
@@ -1049,15 +1089,15 @@ _Evitar_: quiz, duelo, questionário
 "Qual destes grupos tem mais a sua cara?", feita pelo Link da Sessão, antes das Perguntas par a par, ao Presente que tem menos Notas que o mínimo da Escala. Os grupos ficam em `config/film_groups.toml`: cada um com um nome, 3 filmes e 3 rótulos, feitos uma vez do Tag Genome e revistos à mão. Ele escolhe de 1 a 3 grupos ou nenhum, uma vez por Sessão. A escolha espera na Sessão, com as respostas par a par, até o Dono gravar ou descartar. Gravada, cada grupo vira uma Escolha de grupo no arquivo da Pessoa (`## Escolhas de grupo`), e os 3 filmes dele viram sementes fracas da vizinhança do MovieLens. Não é Nota nem Já visto, e fica fora da Escala, da Calibração e dos Vizinhos de gosto. Os rótulos só mostram o grupo (#405, #415).
 
 **Motivo** [reason, `Reason`]:
-Uma razão para um filme estar na Recomendação.
+Uma razão para um filme estar na Recomendação. Na página do título, junta as Evidências de um Elo numa frase com os números dela: quantos títulos ligados por ele têm Nota dela, a média [`rated`] e a distância da média de todas as Notas dela (#3825). Pode ser contra o título [`against`]. No Cartaz, cada Motivo é de um Presente só (#3826).
 _Evitar_: justificativa, explicação
 
 **Evidência** [evidence, `Evidence`]:
-O uso de um Fato como Motivo. É ela que tem Força: o mesmo Fato pode ser forte para um Motivo e fraco para outro.
+O uso de um Fato como Motivo. No motor, ela tem Força: o mesmo Fato pode ser forte para um Motivo e fraco para outro.
 _Evitar_: prova
 
 **Força** [strength, `strength`: `strong`, `moderate`, `weak`, `guess`]:
-Quanto uma Evidência sustenta o seu Motivo: forte, moderada ou fraca. Um Motivo sem Fato sai com Força palpite (`guess`), como o Palpite.
+Quanto uma Evidência sustenta o seu Motivo na ordem do motor: forte, moderada ou fraca; sem Fato, palpite (`guess`), como o Palpite. Fica dentro do motor: nenhuma tela, ferramenta ou resposta a mostra, e quem lê vê os números do Motivo (#3829). O arquivo da Sessão a guarda em cada Evidência, para o motor reler.
 _Evitar_: peso, confiança
 
 **Tipo** [kind, `kind`: `metadata`, `rating`, `stated`, `report`, `review`, `guess`]:
@@ -1067,16 +1107,19 @@ _Evitar_: categoria
 **Metadado** [metadata, `metadata`]:
 Um Fato sobre o filme em si, vindo de uma base pública: elenco, diretor, gênero, duração, classificação.
 
-**Elo** [link, `Link`: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`]:
-A mesma entidade em dois títulos, pela qual o caminho de conteúdo leva uma Nota de um ao outro: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata), produtor (P162) e o criador de uma Série de TV (P170, #509). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). Cada Elo tem um peso em `[path.weight]` e um teto de Força na régua. Música, estúdio e país estão no Catálogo, mas não são Elos (#283). As Evidências de uma Pessoa pela mesma entidade e o mesmo Elo são uma conta só na utilidade e uma linha só na tela (#1535).
+**Elo** [link, `Link`: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`; `ContentLink`: `cast`, `series`]:
+A mesma entidade em dois títulos: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata), produtor (P162) e o criador de uma Série de TV (P170, #509). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). O caminho de conteúdo só leva uma Nota de um título ao outro por elenco e série, cada um com um peso em `[path.weight]` e um teto de Força na régua; os outros saíram dele por não terem ganho medido (#3823) e seguem na Ficha técnica, na página do nome e nos Motivos das Sessões gravadas. Música, estúdio e país estão no Catálogo, mas não são Elos (#283). As Evidências de uma Pessoa pela mesma entidade e o mesmo Elo são uma conta só na utilidade e uma linha só na tela (#1535).
 _Evitar_: aresta (é a linha do banco), relação
 
 **Prêmio ou indicação** [award or nomination, `awards`]:
-Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece como linha do filme no Cartaz. A Regra soma o bônus uma vez por filme, e a distinção não conta como Fato da Recomendação.
+Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece na página do título e filtra a Galeria e o pedido. Não dá bônus nem Motivo (#4017) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
 
 **Lista curada** [curated list, `curated_lists`]:
-Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece como linha do filme no Cartaz ("na Criterion Collection"). A Regra soma o bônus uma vez por filme, à parte do bônus dos Prêmios, e a lista não conta como Fato.
+Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece na página do título ("na Criterion Collection") e filtra a Galeria. Não dá bônus nem Motivo (#3823) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
 _Evitar_: seleção, coleção (para o conjunto das listas)
+
+**Nota externa de anime** [anime score, `AnimeScore`]:
+A média pública do MyAnimeList, AniList ou Simkl para um Anime ou uma parte dele. Não é Nota da Pessoa nem Evidência (#4216).
 
 **Nota da crítica** [critics' score, `critics`]:
 O Tomatometer do Rotten Tomatoes e o Metascore do Metacritic, lidos da resposta do OMDb só para os filmes que chegam às primeiras posições. Aparece como linha do filme no Cartaz ("93% no Rotten Tomatoes"), soma um bônus que só reordena essas posições e não conta como Fato.

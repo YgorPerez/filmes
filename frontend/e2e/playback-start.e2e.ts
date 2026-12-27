@@ -13,6 +13,7 @@ import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { personView } from '@filmes/engine'
 import {
+  brunoLovesHelena,
   engineRun,
   expect,
   loginAsBruno,
@@ -261,6 +262,7 @@ test.describe('navigation during playback', () => {
 test('a search link opens the ficha and a failed source advances to the next authorized clip', async ({
   page,
 }) => {
+  await brunoLovesHelena()
   await loginAsBruno(page)
   await page.goto('/explorar?q=farol')
   const film = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
@@ -461,7 +463,7 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   const audio = await audioGroup(page)
   await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
   await snap(page, info, 'audio-sources', video.locator('..'))
-  await audio.getByRole('radio', { name: /^Português$/ }).click()
+  await audio.getByRole('radio', { name: 'Português (original)' }).click()
   // Both sources are paused at 56 s. Wait for the new one before adding its tracks.
   await choosePlaying(page)
   await expect
@@ -476,7 +478,7 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
   const switched = await audioGroup(page)
   await expect(
-    switched.getByRole('radio', { name: /^Português/ }),
+    switched.getByRole('radio', { name: 'Português (original)' }),
   ).toBeChecked()
   await expect(switched.getByRole('radio', { name: /^Inglês$/ })).toBeVisible()
 })
@@ -505,7 +507,7 @@ async function pauseScreen(
   ).toBeVisible()
   // Her strongest Evidência, in the ficha's words (#2052).
   await expect(
-    watching.getByText(/^dirigido por Helena Prado, como \d+ filmes/),
+    watching.getByText(/^disse .adoro Helena Prado.; dirigido por/),
   ).toBeVisible()
   await expect(watching.getByRole('img', { name: /livre/i })).toBeVisible()
   const cover = (await watching.boundingBox())!
@@ -583,7 +585,6 @@ test('Space starts the game of the loading screen, and it goes on when the sourc
 /** The small player has one for them all (#3654). */
 const openingButtons = async (page: Page) =>
   [
-    /^Voltar$/,
     /^Fechar o player$/,
     /^Tela cheia$/,
     ...((await playerChoices(page).isVisible())
@@ -710,6 +711,7 @@ test('the player says the real step while loading, fades its controls after 5 s 
   page,
 }, info) => {
   await page.clock.install()
+  await brunoLovesHelena()
   await loginAsBruno(page)
   await page.goto('/filme/tt9000101')
   const start = page.getByRole('button', {

@@ -7,6 +7,7 @@ import type { ShelfData } from './client.ts'
 import type { HomeCard } from './home-place.ts'
 import type { Film } from './screens.tsx'
 import { heroAction } from './title-facts.ts'
+import type { ShowState } from './show-state.ts'
 import { cardInfo, type CardProgress } from './title-card.ts'
 export { cardInfo, cardLabel, type CardProgress } from './title-card.ts'
 
@@ -80,9 +81,16 @@ export type HomeRow<F> = {
 }
 
 /** Where a row of the server's goes: Para você first, the mood
- * Prateleiras in their order, then the lists, the Lançamentos and the
- * Aposta. Series close the home. */
-const ORDER = ['para-voce', '*', 'da-sua-lista', 'lancamentos', 'aposta']
+ * Prateleiras in their order, then the lists, the Lançamentos, the Estreias de
+ * séries (#4087) and the Aposta. Series close the home. */
+const ORDER = [
+  'para-voce',
+  '*',
+  'da-sua-lista',
+  'lancamentos',
+  'estreias',
+  'aposta',
+]
 const LAST = ['series']
 
 function rank(slug: string | undefined) {
@@ -96,6 +104,14 @@ export function orderedShelves<S extends { slug?: string }>(
 ) {
   return [...shelves].sort((a, b) => rank(a.slug) - rank(b.slug))
 }
+
+/** What opens the whole list of a row: on the TV, a card after the last. */
+export const SEE_ALL = { id: 'ver-todos', text: 'Ver todos' }
+
+/** The list a row is the start of, as Explorar's filters: the Estreias de
+ * séries are the Lançamentos with the shows alone, as on the site (#4087). */
+export const listOf = (key: string): Record<string, string> | undefined =>
+  key === 'estreias' ? { destaque: 'lancamentos', tipo: 'serie' } : undefined
 
 export const START_TASTE = {
   title: 'Para começar',
@@ -121,6 +137,20 @@ export const withoutContinue = <
       : point,
   ),
 })
+
+/** The shelves once she said `film` is Pausado or Larguei (#4230), or took it
+ * off: where she stopped stays, and only Continuar assistindo leaves it out. */
+export function withShowState<
+  S extends { unfinished?: readonly { id: string }[] },
+>(shelf: S, film: string, state: ShowState | null): S {
+  if (!shelf.unfinished?.some(({ id }) => id === film)) return shelf
+  return {
+    ...shelf,
+    unfinished: shelf.unfinished.map((point) =>
+      point.id === film ? { ...point, state } : point,
+    ),
+  }
+}
 
 export function withProgress<F extends { id: string }>(
   film: F,
@@ -192,6 +222,9 @@ export function shelfRows(shelf: ShelfData, chooser: string): HomeRow<Film>[] {
   const unfinished = (shelf.unfinished ?? []).map((f) => ({
     ...films.find((item) => item.id === f.id),
     ...f,
+    // The other rows may be older than this one (#3422): she may have gone
+    // back to it since.
+    state: f.state,
   }))
   if (shelf.home)
     return homeRows({
@@ -297,7 +330,11 @@ export function shownCard<F extends { id: string }>(
   shown?: { id: string; row: string },
 ) {
   const row = rows.find(({ key }) => key === shown?.row)
-  const film = row?.films.find(({ id }) => id === shown?.id)
+  // On Ver todos, the card before it.
+  const film =
+    shown?.id === SEE_ALL.id
+      ? row?.films.at(-1)
+      : row?.films.find(({ id }) => id === shown?.id)
   return row && film && { film, row: row.key }
 }
 
@@ -330,7 +367,11 @@ export function cardMoved<F extends { id: string }>(
 ) {
   const spot = (rows: readonly HomeRow<F>[]) => {
     const number = rows.findIndex(({ key }) => key === row)
-    const index = rows[number]?.films.findIndex((film) => film.id === id) ?? -1
+    const films = rows[number]?.films
+    const index =
+      (id === SEE_ALL.id
+        ? films?.length
+        : films?.findIndex((film) => film.id === id)) ?? -1
     return index < 0 ? undefined : number + '/' + index
   }
   const now = spot(after)

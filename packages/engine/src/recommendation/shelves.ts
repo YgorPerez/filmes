@@ -483,7 +483,7 @@ export const homeJob = (
     return {
       shelves: based,
       shows: ranked,
-      sourceFailed: (yield* (yield* Run).failedSources) > 0,
+      sourceFailed: (yield* (yield* Run).missedByFailure) > 0,
       stalePredictions: stalePredictions(),
     }
   }).pipe(Effect.provideService(NameReader, request.titleNames))

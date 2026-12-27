@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Filters } from './discovery.ts'
 import {
+  downloadReceiver,
   finderClient,
   chooseViewer,
   type Profile,
@@ -786,6 +787,8 @@ await test('the app restores the held place for the confirmed profile, once', as
     playbackProfile: {
       ...profile.playbackProfile,
       preferredAudioLanguage: 'de',
+      // What she was hearing leads the list she had (#3937).
+      audioLanguages: ['de', 'pt-BR', 'en'],
     },
     resume: { position: 754000, paused: true, subtitlesOff: true },
   })
@@ -919,6 +922,37 @@ await test('what the TV plays opens here at its place, for this profile alone (#
     resume: { position: 754_000, paused: false },
     fromTv: played,
   })
+})
+
+await test('Ver aqui restores the anime identity when the chooser has an anime preference', async () => {
+  const film = 'tt9000102'
+  const viewer = {
+    ...profile,
+    playbackProfile: {
+      ...profile.playbackProfile,
+      animeAudio: 'subtitled' as const,
+    },
+  }
+  const viewing = await viewingFromTv(
+    { film, position: 10 },
+    'casa',
+    viewer,
+    finderClient(async (action) => {
+      assert.equal(action, 'titulo')
+      return { id: film, anime: true }
+    }),
+  )
+  assert.equal(viewing?.details?.anime, true)
+  assert.deepEqual(viewing?.resume, { position: 10, paused: false })
+  const offline = await viewingFromTv(
+    { film, position: 10 },
+    'casa',
+    viewer,
+    finderClient(async () => {
+      throw new Error('offline')
+    }),
+  )
+  assert.equal(offline?.resume.position, 10)
 })
 
 await test('only a unique catalog episode for the selected profile reaches the player', async () => {
@@ -1313,6 +1347,31 @@ await test('a viewer can open the series shelf and choose a season by its catalo
   assert.deepEqual(await client.seasons('iara', show.id), [
     { number: 2, episodes: [episode] },
   ])
+})
+
+await test('offline next passes only opted-in fillers, retaining their manual entries', async () => {
+  const show = 'tt0409591'
+  const episodes = [
+    { episode: 'a', season: 1, number: 1, code: 'T1E1' },
+    {
+      episode: 'b',
+      season: 1,
+      number: 2,
+      code: 'T1E2',
+      episodeKind: 'filler',
+      skipFiller: true,
+    },
+    { episode: 'c', season: 2, number: 1, code: 'T2E1', episodeKind: 'mixed' },
+  ]
+  const client = finderClient(async () => ({ show, episodes }))
+  const [first] = await client.seasons('iara', show)
+  assert.deepEqual(
+    first.episodes.map((e) => [e.episode, e.successorCode]),
+    [
+      ['a', 'T2E1'],
+      ['b', 'T2E1'],
+    ],
+  )
 })
 
 await test('only unambiguous episode numbers can reach the resolver', async () => {
@@ -2356,4 +2415,93 @@ await test('the phone or TV asks to reveal one episode for this profile only', a
   })
   const [season] = await client.seasons('iara', show, 2, reveal)
   assert.equal(season.episodes[0].title, 'Inverno')
+})
+
+await test('the player offers no episode conversation with a child watching', () => {
+  const child = {
+    ...profile,
+    person: 'child',
+    child: { age: 7, maxRating: 'L' },
+  }
+  const people = [profile, child]
+  assert.equal(
+    viewingSelection(
+      [profile],
+      profile,
+      undefined,
+      [profile.person, child.person],
+      people,
+    ).noConversation,
+    true,
+  )
+  assert.equal(viewingSelection(people, profile).noConversation, true)
+  assert.equal(
+    viewingSelection(people, profile, undefined, [profile.person])
+      .noConversation,
+    undefined,
+  )
+})
+
+await test('a covered download names the series and code alone', async () => {
+  const client = finderClient(async (_, body) => body?.episodes)
+  assert.deepEqual(
+    await client.downloadEpisodes(
+      [{ person: 'ana', name: 'Ana' }],
+      { id: 'tt9050701', title: 'Vila Serena', household: 'casa' },
+      [
+        {
+          episode: 'tt9050713',
+          season: 2,
+          number: 1,
+          code: 'T2E1',
+          title: '',
+          hidden: true,
+        },
+      ],
+      720,
+    ),
+    [{ id: 'tt9050713', season: 2, number: 1, title: 'Vila Serena · T2E1' }],
+  )
+})
+
+await test('the current TV group accompanies the catalog, previews and one reveal', async () => {
+  const attendees = ['ana', 'teo']
+  const show = 'tt9050701'
+  const requests: unknown[] = []
+  const client = finderClient(async (_, body) => {
+    requests.push(body)
+    return { show, episodes: [] }
+  })
+  await client.seasons(attendees, show)
+  await client.seasons(attendees, show, 2)
+  await client.seasons(attendees, show, 2, 'tt9050713')
+  const group = { person: 'ana', attendees, show }
+  assert.deepEqual(requests, [
+    group,
+    { ...group, season: 2 },
+    { ...group, season: 2, reveal: 'tt9050713' },
+  ])
+})
+
+await test('a request of the TV under an Episódio’s old id finds the file by it (#4137)', async () => {
+  const said: unknown[] = []
+  const receiver = downloadReceiver((action, body) => {
+    if (action === 'downloads')
+      return Promise.resolve([
+        { id: 'tt9408211', title: '', quality: 0, former: ['tt0006500101'] },
+      ])
+    if (action !== 'baixar') throw new Error('It asks for ' + action)
+    if (body.status) said.push(body.status)
+    return Promise.resolve({
+      items: [
+        { id: 'tt0006500101', title: '', operation: 'a', status: 'received' },
+      ],
+    })
+  })
+  assert.deepEqual(await receiver.read('casa', 'ana'), [])
+  assert.deepEqual(said, ['ready'])
+  const [item] = [
+    { id: 'tt0006500101', title: '', operation: 'a', status: 'received' },
+  ] as const
+  await receiver.accept('casa', { person: 'ana', name: 'Ana' }, item)
 })

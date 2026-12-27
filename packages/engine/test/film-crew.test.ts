@@ -131,7 +131,7 @@ test('a role and the studios Wikidata has stay as they are', async () => {
   expect(details!.attributions).toEqual([TMDB_ATTRIBUTION])
 })
 
-test('a Filme acrescentado has its crew and studios, not only the director', async () => {
+test('a Título acrescentado has its crew and studios, not only the director', async () => {
   const fixture = useFixture()
   const vars = answering(
     fixture,

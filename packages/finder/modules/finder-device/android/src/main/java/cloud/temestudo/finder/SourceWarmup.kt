@@ -101,7 +101,7 @@ internal class SourceWarmup(
         val first = store.lastFile(chooser, episode ?: title)?.takeIf { !exact || it.picked }?.file
             ?: episode?.takeUnless { exact }?.let { fileOfShow(list, store.showTorrent(chooser, title)) }
         fun candidates(wanted: String?) = raceCandidates(list, null, emptySet(), store.quality().maxResolution, wanted, first, unread = true)
-        val ranked = candidates(language.requested).ifEmpty { candidates(null) }
+        val ranked = candidates(language.requested).ifEmpty { language.nextOf(candidates(null)) }.filter(language::accepts)
         return ranked.takeWhile { it.has("torrent") }.map { it.getJSONObject("torrent") }
             .distinctBy { it.getString("infoHash").lowercase() }.take(CONNECTED)
     }

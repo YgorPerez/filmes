@@ -14,6 +14,8 @@ import {
 import type { Film } from './screens'
 
 export type Search = {
+  /** The name on the voice actor’s page while it lists that person’s titles. */
+  actor?: string
   rating?: { person: string; film?: Film }
   memory?: CatalogMemory
   live?: ReturnType<typeof tvTitleSearch>
@@ -184,7 +186,7 @@ export function switchKind(
 
 /** The query of a chip of Explorar's row, `key` its own. A kind comes with
  * the filters of the kinds it leaves on, also out of a Destaque of its own
- * (#2868), whose query names no kind; a shelf and a filter apply as they
+ * (#2868), one that keeps no kind of its own; a shelf and a filter apply as they
  * are. */
 export function chipVisit(
   current: Filters,
@@ -192,6 +194,8 @@ export function chipVisit(
   kept: { memory?: CatalogMemory; left?: Filters },
   key?: string,
 ): Filters {
+  // The kinds inside the Lançamentos cut its own list (#4086).
+  if (next.destaque) return next
   const kind = current.destaque
     ? key === undefined || GALLERY_KINDS.some((each) => each === key)
     : kindSlot(current) !== kindSlot(next)
@@ -231,6 +235,9 @@ export function galleryVisit(
           }
         : search?.back
   return {
+    ...(origin?.actor &&
+      filters.com &&
+      filters.com === previous?.com && { actor: origin.actor }),
     ...(origin?.rating && { rating: { person: origin.rating.person } }),
     query: text ?? filters.q ?? '',
     filters,

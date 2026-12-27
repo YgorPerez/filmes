@@ -161,6 +161,14 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         addView(previewFrame, LinearLayout.LayoutParams(dp(if (television) 224 else 160), dp(if (television) 126 else 90)))
         addView(previewTime, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
     }
+    /** The phone's volume in percent, from each change of it until a second later (#3943). [level] says it to TalkBack. */
+    private val percent = clockText().apply {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = GONE
+    }
+    private val hidePercent = Runnable(::restPercent)
+    /** The volume shown last, and its level. */
+    private var told: Pair<TitleVolume, Int>? = null
     /** The centre row steps aside while the preview shows, which would cover it on a TV. */
     private val hidePreview = Runnable {
         preview.visibility = GONE
@@ -363,6 +371,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bottom.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         chrome.addView(bottom, LayoutParams(-1, -2, Gravity.BOTTOM))
         chrome.addView(preview, LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+        chrome.addView(percent, LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
         addView(jump, LayoutParams(dp(96), dp(96), Gravity.CENTER))
         addView(pickNotice, LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         addView(panel, LayoutParams(-1, -1))
@@ -456,6 +465,24 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         level.show(now)
         for (view in listOf(mute, level)) view.alpha = if (now.undecoded) .4f else 1f
         if (!now.undecoded) volumeNote.visibility = GONE
+        val moved = told?.let { (volume, level) -> volume === now && level != now.level } == true
+        told = now to now.level
+        if (moved && level.isShown) showPercent(now.level)
+    }
+
+    /** Over the seek bar, where her finger on the level does not cover it. */
+    private fun showPercent(now: Int) {
+        percent.text = "$now%"
+        percent.visibility = VISIBLE
+        overBar(percent, level, level.progress)
+        removeCallbacks(hidePercent)
+        postDelayed(hidePercent, PERCENT_MS)
+    }
+
+    /** It stays while her finger is on the level. */
+    private fun restPercent() {
+        if (level.isPressed) postDelayed(hidePercent, PERCENT_MS)
+        else percent.visibility = GONE
     }
 
     private fun explainVolume() {
@@ -834,33 +861,31 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 
     /**
      * Shows the frame and the time at [at] over that point of the bar; with keys, until they stop. With [from], where
-     * the title was, the mark there and the difference too.
+     * the title was, the mark there too.
      */
     private fun preview(at: Int, from: Int? = null) {
         bar.mark = from
         val frame = thumbnail(at.toLong())
         previewFrame.setImageBitmap(frame)
         previewFrame.visibility = if (frame != null) VISIBLE else GONE
-        previewTime.text = if (from == null) barClock(at) else seekText(at, from)
+        previewTime.text = barClock(at)
         preview.visibility = VISIBLE
         transport.alpha = 0f
         onPreview(true)
         removeCallbacks(hidePreview)
         if (!bar.touching) postDelayed(hidePreview, 1200)
-        preview.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-        var x = bar.left
-        var y = bar.top
-        var parent = bar.parent as? View
-        while (parent != null && parent !== chrome) {
-            x += parent.left
-            y += parent.top
-            parent = parent.parent as? View
-        }
-        val track = bar.width - bar.paddingLeft - bar.paddingRight
-        val point = x + bar.paddingLeft + (track.toLong() * at / bar.max.coerceAtLeast(1)).toInt()
-        val last = (chrome.width - camera.right - preview.measuredWidth).coerceAtLeast(camera.left)
-        preview.translationX = (point - preview.measuredWidth / 2).coerceIn(camera.left, last).toFloat()
-        preview.translationY = (y - preview.measuredHeight - dp(4)).toFloat()
+        overBar(preview, bar, at)
+    }
+
+    /** Puts [view] over the seek bar, above the point [at] of [slider]. */
+    private fun overBar(view: View, slider: SeekBar, at: Int) {
+        view.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        fun place(of: View) = Rect(0, 0, of.width, of.height).also { chrome.offsetDescendantRectToMyCoords(of, it) }
+        val track = slider.width - slider.paddingLeft - slider.paddingRight
+        val point = place(slider).left + slider.paddingLeft + (track.toLong() * at / slider.max.coerceAtLeast(1)).toInt()
+        val last = (chrome.width - camera.right - view.measuredWidth).coerceAtLeast(camera.left)
+        view.translationX = (point - view.measuredWidth / 2).coerceIn(camera.left, last).toFloat()
+        view.translationY = (place(bar).top - view.measuredHeight - dp(4)).toFloat()
     }
 
     fun hide(idle: Boolean = false) {
@@ -870,6 +895,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         val was = shown
         chrome.visibility = INVISIBLE
         volumeNote.visibility = GONE
+        percent.visibility = GONE
         endFade()
         rested = idle
         removeCallbacks(rest)
@@ -932,6 +958,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     override fun onDetachedFromWindow() {
         removeCallbacks(hideLater)
         removeCallbacks(hidePreview)
+        removeCallbacks(hidePercent)
         removeCallbacks(rest)
         removeCallbacks(hideJump)
         taps.drop()
@@ -948,6 +975,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         /** How tall the film's room is at least on an upright phone: play in its middle clears the bars. */
         private const val CONTROLS_DP = 288
         private const val FADE_MS = 200L
+        private const val PERCENT_MS = 1000L
         /** How near the end counts as the end: the last frame may stop a moment short. */
         private const val END_MS = 500
         /** How long after the last arrow the title goes to its point: presses closer than this are one jump. */

@@ -7,6 +7,7 @@ import {
   authorizedPages as authorized,
   offlineNote,
   pageOf,
+  pageKey,
   savedPages as cache,
   type PageStore,
   type SavedPage,
@@ -180,6 +181,10 @@ void test('Explore is kept while writes and a next history page go through', asy
     reveal: 'tt4',
   })
   await pages.request('titulo', { person: 'ana', film: 'tt3' })
+  // Not the Guardian's headlines (#3850): nobody may keep them for a day.
+  await pages.request('titulo', { person: 'ana', film: 'tt3', part: 'news' })
+  // Nor the reviews from Trakt (#3833).
+  await pages.request('titulo', { person: 'ana', film: 'tt3', part: 'outside' })
   assert.deepEqual(
     [...store.pages.keys()],
     [
@@ -825,4 +830,94 @@ void test('a Para ver asked for before a change does not come back after it (#36
   finish('old')
   await before
   assert.equal(await pages.request('para-ver', { person }), 'new')
+})
+
+void test('saving spoiler protection replaces even fresh episodes and Continue watching', async () => {
+  for (const action of ['meu-perfil', 'administrar']) {
+    let hidden = false
+    const pages = authorizedPages(async (read) => {
+      if (read === 'perfis') return { profiles: [{ person: 'ana' }] }
+      if (read === action) {
+        hidden = true
+        return { person: 'ana', saved: true, playback: { hideSpoilers: true } }
+      }
+      return hidden ? 'T1E2' : 'T1E2 · Inverno'
+    }, memoryStore())
+    await pages.request('perfis')
+    const season = () =>
+      pages.request('episodios', {
+        person: 'ana',
+        show: 'tt9000701',
+        season: 1,
+      })
+    const home = () => pages.request('prateleiras', { attendees: ['ana'] })
+    assert.equal(await season(), 'T1E2 · Inverno')
+    assert.equal(await home(), 'T1E2 · Inverno')
+    await pages.request(action, {
+      person: 'ana',
+      action: 'playback',
+      profile: { hideSpoilers: true },
+    })
+    assert.equal(await season(), 'T1E2')
+    assert.equal(await home(), 'T1E2')
+  }
+})
+
+void test('a new launch respects protection enabled on a different device', async () => {
+  const store = memoryStore()
+  const read = async (hideSpoilers: boolean) => {
+    const pages = authorizedPages(
+      async (action) =>
+        action === 'perfis'
+          ? { profiles: [{ person: 'ana', playbackProfile: { hideSpoilers } }] }
+          : hideSpoilers
+            ? 'T1E2'
+            : 'T1E2 · Inverno',
+      store,
+    )
+    await pages.request('perfis')
+    return pages.request('episodios', { person: 'ana', show: 'tt9000701' })
+  }
+  assert.equal(await read(false), 'T1E2 · Inverno')
+  assert.equal(await read(true), 'T1E2')
+  assert.equal(await read(false), 'T1E2 · Inverno')
+})
+
+void test('a group never inherits one viewer’s cached details or keeps a reveal', async () => {
+  const store = memoryStore()
+  const show = 'tt9050701'
+  const id = 'tt9050713'
+  const pages = savedPages(
+    async (_, body) => ({
+      show,
+      episodes: [
+        {
+          season: 2,
+          number: 1,
+          episode: id,
+          title: body?.attendees && !body.reveal ? '' : 'Inverno',
+        },
+      ],
+    }),
+    store,
+  )
+  const client = finderClient(pages.request)
+  const read = async (viewer: string | string[], reveal?: string) =>
+    (await client.seasons(viewer, show, 2, reveal))[0].episodes[0].title
+  assert.equal(await read('ana'), 'Inverno')
+  const group = ['ana', 'bia']
+  assert.equal(await read(group), '')
+  assert.equal(await read(group, id), 'Inverno')
+  assert.equal(await read(group), '')
+})
+
+await test('shared title pages always recheck current spoiler preferences', () => {
+  assert.equal(
+    pageKey('titulo', {
+      person: 'ana',
+      film: 'tt3',
+      attendees: ['ana', 'teo'],
+    }),
+    undefined,
+  )
 })

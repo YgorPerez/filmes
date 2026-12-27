@@ -7,6 +7,7 @@ import {
   type Evidence,
   awardStrength,
   curatedListStrength,
+  type ContentLink,
   imdbRatingStrength,
   neighborStrength,
   seedStrength,
@@ -26,7 +27,7 @@ import {
   pathStrength,
   sharesGenre,
   type RatingScale,
-  type Link,
+  type RatedLink,
   statedStrength,
 } from '../../evidence/ruler.ts'
 import {
@@ -254,14 +255,13 @@ export const AwardsToml = Schema.Record(
   Schema.Struct({ win: Schema.String, nomination: Schema.String }),
 )
 
-export const AWARDS_TABLE = 'awards'
+// The prizes (#281): one line per prize of `config/awards.toml` the film won or was nominated for. Not a Fato. Only the
+// title's page reads it: the Owner took it out of the Recomendação (#4017).
 
 export const awards: Signal = {
   module: 'premios',
-  acclaim: true,
   forFilm: (round) =>
     Effect.gen(function* () {
-      const weights = round.weights.awards
       if (round.candidates.size === 0) return []
 
       const labels = yield* (yield* Environment).readConfig(
@@ -286,8 +286,7 @@ export const awards: Signal = {
         const label = labels[awardId]
         if (label === undefined) continue
 
-        // A win comes before a nomination for the same award. The first
-        // line carries the whole bonus, regardless of how many awards match.
+        // A win comes before a nomination for the same award.
         const seen = byFilm.get(filmId) ?? new Set<string>()
         if (seen.has(awardId)) continue
         lines.push(
@@ -299,8 +298,8 @@ export const awards: Signal = {
             date: String(row['data']),
             strength: awardStrength(),
             kind: 'metadata',
-            factId: factId(AWARDS_TABLE, String(row['fato_id'])),
-            base: seen.size === 0 ? weights.weight : 0,
+            factId: factId('awards', String(row['fato_id'])),
+            base: 0,
             countsAsFact: false,
           }),
         )
@@ -313,7 +312,8 @@ export const awards: Signal = {
 
 // The curated lists (#411): a film in the Criterion Collection (edge `colecao`, from Wikidata) or in the main
 // competition of a festival (edge `competicao`, from the English Wikipedia) gets one line per list of
-// `config/curated_lists.toml`, as the awards (#281). Not a Fato.
+// `config/curated_lists.toml`, as the awards (#281). Not a Fato. Only the title's page reads it: it left the
+// Recomendação with no measured gain (#3823).
 
 export const CuratedListsToml = Schema.Record(
   Schema.String,
@@ -323,14 +323,10 @@ export const CuratedListsToml = Schema.Record(
   }),
 )
 
-export const CURATED_LISTS_TABLE = 'curated_lists'
-
 export const curatedLists: Signal = {
   module: 'listas_curadas',
-  acclaim: true,
   forFilm: (round) =>
     Effect.gen(function* () {
-      const weights = round.weights.curated_lists
       if (round.candidates.size === 0) return []
 
       const lists = yield* (yield* Environment).readConfig(
@@ -377,7 +373,6 @@ export const curatedLists: Signal = {
           prizes.has(`${filmId} ${list.top_prize}`)
         )
           continue
-        // The first line carries the whole bonus, however many lists match.
         lines.push(
           makeEvidence({
             person: null,
@@ -387,8 +382,8 @@ export const curatedLists: Signal = {
             date: String(row['data']),
             strength: curatedListStrength(),
             kind: 'metadata',
-            factId: factId(CURATED_LISTS_TABLE, String(row['fato_id'])),
-            base: seen.size === 0 ? weights.weight : 0,
+            factId: factId('curated_lists', String(row['fato_id'])),
+            base: 0,
             countsAsFact: false,
           }),
         )
@@ -1002,8 +997,8 @@ const panel: Signal = {
 
 // The one-hop content path: a Pessoa's Nota → entity → Candidate (`recomendacao/sinais/conteudo.py`).
 //
-// For each Candidate linked to an entity (director, writer, actor, series, genre, cinematographer, producer, a
-// show's creator) of a title the Pessoa rated, two kinds of Evidence come out:
+// For each Candidate linked to an entity (an actor, a series) of a title the Pessoa rated, two kinds of Evidence
+// come out. The other links left with no measured gain (#3823):
 //
 // - one per seed rating, with the strength of the rating ruler (its
 //   percentile on the Pessoa's scale) and the weight of its Decaimento (by
@@ -1015,11 +1010,8 @@ const panel: Signal = {
 //   A Nota is high by its percentile (`isHighRating`), a stated rating
 //   when it is "ama" (5).
 //
-// A genre only gives the second, at most weak: a genre joins thousands of films, and one Evidence per rating in it
-// would add dozens of Motivos that say little about the Candidate.
-//
 // Both stay under the link's ceiling (the ruler's `LINK_CEILING`). On the cast, the strength also depends on the
-// actor's credit on the Candidate: outside the first 3 IMDb actor credits it is weak at most. On a person link, a
+// actor's credit on the Candidate: outside the first 3 IMDb actor credits it is weak at most. On the cast, a
 // Candidate with no IMDb genre in common with the seed (with any of the high seeds, for the node) is weak at most
 // (`genreStrength`, #535).
 //
@@ -1028,24 +1020,15 @@ const panel: Signal = {
 // other weight only scales the contribution, never the Força. A Declarado about the entity itself does not go
 // through here (`stated.ts`) and takes no elo weight.
 
-/** How each link reads. `seed` null: the link makes no seed Evidence. */
+/** How each link reads. */
 const WORDING: Readonly<
-  Record<Link, { readonly seed: string | null; readonly node: string }>
+  Record<ContentLink, { readonly seed: string; readonly node: string }>
 > = {
-  director: { seed: 'também de {}', node: 'dirigido por {}' },
-  writer: { seed: 'também escrito por {}', node: 'escrito por {}' },
   cast: { seed: 'também com {}', node: 'com {} no elenco' },
   series: { seed: 'também da série {}', node: 'da série {}' },
-  genre: { seed: null, node: 'do gênero {}' },
-  cinematography: {
-    seed: 'também com fotografia de {}',
-    node: 'com fotografia de {}',
-  },
-  producer: { seed: 'também produzido por {}', node: 'produzido por {}' },
-  creator: { seed: 'também criada por {}', node: 'criada por {}' },
 }
 
-const isLink = (name: string): name is Link => name in WORDING
+const isLink = (name: string): name is ContentLink => name in WORDING
 
 /** How many films the node's line names; above it, "entre eles". */
 const LIST_MAX = 3
@@ -1065,7 +1048,6 @@ const SEED_COLUMNS = `n.filme_id,
 /** The Pessoa's Notas on films linked to each entity of the predicate. */
 const SEEDS = `
 SELECT s.entidade_id, e.rotulo AS entidade,
-       ${portugueseLabelSql('e')} AS entidade_pt,
        ${SEED_COLUMNS}, ${GENRES('n.filme_id')}
 FROM notas_vigentes n
 JOIN arestas s   ON s.filme_id = n.filme_id AND s.predicado = ?1
@@ -1113,8 +1095,7 @@ SELECT c.filme_id AS candidato, c.entidade_id, c.fato_id, c.fonte, c.data,
 FROM arestas c`
 
 /** `EDGE_COLUMNS` walking the Candidates' edges (`arestas_por_filme`) and
- * testing the entity (the `+`): for many entities, or a genre, whose few
- * entities have most of the Catálogo. */
+ * testing the entity (the `+`): for many entities. */
 const EDGES = `${EDGE_COLUMNS}
 WHERE c.predicado = ?1 AND +c.entidade_id IN (
     SELECT s.entidade_id FROM notas_vigentes n
@@ -1181,6 +1162,8 @@ interface SeedFacts {
   readonly direction: number
   /** The Decaimento, to multiply by the direction and the link's weight. */
   readonly decay: number
+  /** "X (2010)". */
+  readonly title: string
   /** The line up to the link: "deu 9 de 10 a X". */
   readonly start: string
   readonly high: boolean
@@ -1223,6 +1206,7 @@ const seedReader = (round: Round, scale: RatingScale): ReadSeed => {
       strength,
       direction,
       decay: seedDecay(kind, date, today, weights.rating_decay),
+      title: film,
       start:
         seedText(kind, rating, film) +
         ownScaleText(kind, rating, [strength, direction]),
@@ -1262,13 +1246,11 @@ interface LinkPath {
   readonly round: Round
   readonly person: string
   readonly readSeed: ReadSeed
-  readonly link: Link
+  readonly link: ContentLink
   readonly weight: number
-  readonly wording: (typeof WORDING)[Link]
-  /** The entity's label as the line says it: a genre in Portuguese, or
-   * null when it has no Portuguese words and the line is left out (#1034,
-   * #1058). */
-  readonly entityLabel: GenreLabel
+  readonly wording: (typeof WORDING)[ContentLink]
+  /** How a reason names the link (#3825). */
+  readonly reason: RatedLink['link']
 }
 
 /** One edge of a Candidate to an entity, with the seeds linked to it. */
@@ -1276,13 +1258,44 @@ interface Edge {
   readonly row: Row
   readonly candidate: string
   readonly entity: string
-  /** Whether `entity` is a Portuguese label. */
-  readonly portuguese: boolean
   readonly linked: ReadonlyArray<LinkedSeed>
   readonly genres: ReadonlyArray<string>
   readonly adjust: (strength: Strength) => Strength
   /** The elo, the link and the entity id (#1535). */
   readonly link: string
+}
+
+const isOwnRating = ({ facts, row }: LinkedSeed): boolean =>
+  facts.kind === 'rating' && num(row, 'par_a_par') !== 1
+
+/** Her Notas on the titles of the edge's entity (#3825), out of the seeds
+ * already read: no "ama" nor pairwise answer, which are no Nota she gave. */
+const ratedLink = (path: LinkPath, edge: Edge): RatedLink | null => {
+  const films = new Set<string>()
+  const kinds = new Set<string>()
+  let sum = 0
+  let only: string | null = null
+  for (const seed of edge.linked) {
+    if (!isOwnRating(seed)) continue
+    const { row, film, facts } = seed
+    if (films.has(film)) continue
+    films.add(film)
+    kinds.add(text(row, 'kind'))
+    sum += num(row, 'nota')
+    only = films.size === 1 ? facts.title : null
+  }
+  const count = films.size
+  if (count === 0) return null
+  const mean = sum / count
+  return {
+    link: path.reason,
+    name: edge.entity,
+    titles: kinds.size > 1 ? 'both' : kinds.has('show') ? 'show' : 'film',
+    count,
+    mean,
+    difference: mean - (scaleOf(path.round, path.person).ownMean ?? mean),
+    only,
+  }
 }
 
 interface EvidenceOutput {
@@ -1294,13 +1307,13 @@ interface EvidenceOutput {
 const seedEvidence = (
   path: LinkPath,
   edge: Edge,
-  seedTemplate: string,
+  rated: RatedLink | null,
   seeds: EvidenceOutput['seeds'],
 ) => {
   const { link, person, weight } = path
   const { weights } = path.round
   const { candidate, linked } = edge
-  const end = `, ${fill(seedTemplate, edge.entity)}`
+  const end = `, ${fill(path.wording.seed, edge.entity)}`
   for (const { facts, genres } of linked) {
     const { kind, direction, decay } = facts
     const base = weight * direction * decay
@@ -1333,6 +1346,7 @@ const seedEvidence = (
         kind,
         factId: facts.factId,
         link: edge.link,
+        rated,
         base,
       }),
     )
@@ -1344,27 +1358,25 @@ const seedEvidence = (
 const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
   const { link, person, weight } = path
   const { candidate, linked } = edge
-  const seedTemplate = path.wording.seed
-  if (seedTemplate !== null) seedEvidence(path, edge, seedTemplate, into.seeds)
+  const rated = ratedLink(path, edge)
+  seedEvidence(path, edge, rated, into.seeds)
 
   const high = linked.filter((s) => s.facts.high)
   const nodeStrength = pathStrength(high.length, link)
   if (!nodeStrength) return
   const shares = high.some((s) => sharesGenre(s.genres, edge.genres))
-  const label = path.entityLabel(edge.entity, edge.portuguese)
   into.out.push(
     makeEvidence({
       person,
       filmId: candidate,
-      text: `${fill(path.wording.node, label ?? edge.entity)}, ${highRatings(high.map((s) => s.row))}`,
-      // A genre with no Portuguese words still counts, with no line.
-      shown: label !== null,
+      text: `${fill(path.wording.node, edge.entity)}, ${highRatings(high.map((s) => s.row))}`,
       source: text(edge.row, 'fonte'),
       date: text(edge.row, 'data'),
       strength: edge.adjust(genreStrength(nodeStrength, link, shares)),
       kind: 'metadata',
       factId: text(edge.row, 'fato_id'),
       link: edge.link,
+      rated,
       base: weight,
     }),
   )
@@ -1399,7 +1411,7 @@ const linkEvidence = Effect.fnUntraced(function* (
   )
 
   // Walking the entities costs the same for any number of Candidates.
-  const byEntityWalk = path.link !== 'genre' && byEntity.size <= BY_ENTITY_MAX
+  const byEntityWalk = byEntity.size <= BY_ENTITY_MAX
   const entities = JSON.stringify([...byEntity.keys()])
   for (const candidates of byEntityWalk
     ? [candidatesJson(path.round)]
@@ -1436,7 +1448,6 @@ const addEdge = (
       row,
       candidate,
       entity: text(first.row, 'entidade'),
-      portuguese: num(first.row, 'entidade_pt') === 1,
       linked,
       genres: genresOf(row),
       adjust: (strength) => castStrength(strength, principal),
@@ -1468,7 +1479,6 @@ const collectionEvidence = Effect.fnUntraced(function* (
         row,
         candidate,
         entity: text(row, 'entidade'),
-        portuguese: true,
         linked,
         genres: [],
         adjust: (strength) => strength,
@@ -1506,36 +1516,88 @@ const contentPaths = Effect.fnUntraced(function* (
       link,
       weight,
       wording: WORDING[link],
-      entityLabel:
-        link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
+      reason: link,
     }
     paths.push(path)
   }
   return paths
 })
 
+/** What `evaluate` takes out of the content path one at a time: each link,
+ * and TMDB's collections apart from the Wikidata series. */
+type ContentPart = ContentLink | 'tmdb_collection'
+
+/** Walks the Pessoa's links in order, each part's Evidence into what `into`
+ * gives for it. */
+const walkContent = Effect.fnUntraced(function* (
+  round: Round,
+  person: string,
+  into: (part: ContentPart) => EvidenceOutput,
+) {
+  // One link at a time, not in one batch: read together, the edges of
+  // every link hold the event loop for seconds (#2632).
+  const turns = candidateTurns(round)
+  for (const path of yield* contentPaths(round, person)) {
+    yield* linkEvidence(path, turns, into(path.link))
+    if (path.link === 'series')
+      yield* collectionEvidence(
+        {
+          ...path,
+          wording: TMDB_COLLECTION_WORDING,
+          reason: 'tmdbCollection',
+        },
+        into('tmdb_collection'),
+      )
+  }
+})
+
+const emptyOutput = (): EvidenceOutput => ({ out: [], seeds: new Map() })
+
 const content: Signal = {
   module: 'conteudo',
   forPerson: (round, person) =>
     Effect.gen(function* () {
-      const out: Evidence[] = []
-      const seeds = new Map<string, Evidence>()
-      // One link at a time, not in one batch: read together, the edges of
-      // every link hold the event loop for seconds (#2632).
-      const turns = candidateTurns(round)
-      for (const path of yield* contentPaths(round, person)) {
-        yield* linkEvidence(path, turns, { out, seeds })
-        if (path.link === 'series')
-          yield* collectionEvidence(
-            {
-              ...path,
-              wording: TMDB_COLLECTION_WORDING,
-            },
-            { out, seeds },
-          )
-      }
-      return [...out, ...seeds.values()]
+      const all = emptyOutput()
+      yield* walkContent(round, person, () => all)
+      return [...all.out, ...all.seeds.values()]
     }),
+}
+
+/** The content Evidence apart by part (#3822). A Nota that reaches a
+ * Candidate through two parts is in both: `strongestSeeds` keeps the one the
+ * signal would. */
+export const contentByPart = (round: Round, person: string) =>
+  Effect.gen(function* () {
+    const parts = new Map<ContentPart, EvidenceOutput>()
+    yield* walkContent(round, person, (part) => {
+      const output = parts.get(part) ?? emptyOutput()
+      parts.set(part, output)
+      return output
+    })
+    return [...parts].map(([part, { out, seeds }]) => ({
+      part,
+      nodes: out,
+      seeds: [...seeds.values()],
+    }))
+  })
+
+/** One film's seed Evidence from several parts, each Nota once, by its
+ * strongest link, as `seedEvidence` keeps it. */
+export const strongestSeeds = (
+  seeds: ReadonlyArray<Evidence>,
+  weights: Round['weights'],
+): ReadonlyArray<Evidence> => {
+  const kept = new Map<string | null, Evidence>()
+  for (const seed of seeds) {
+    const before = kept.get(seed.factId)
+    if (
+      before === undefined ||
+      Math.abs(contribution(seed, weights)) >
+        Math.abs(contribution(before, weights))
+    )
+      kept.set(seed.factId, seed)
+  }
+  return [...kept.values()]
 }
 
 // Declarados and Relatos about an entity: "adoro os filmes da Sofia Rangel" (`recomendacao/sinais/declarados.py`).
@@ -1727,9 +1789,7 @@ export const SIGNALS: ReadonlyArray<Signal> = [
   stated,
   group,
   seen,
-  curatedLists,
   imdbRating,
-  awards,
   neighbors,
   tasteNeighbors,
   watchlist,
@@ -1741,3 +1801,23 @@ export const SIGNALS: ReadonlyArray<Signal> = [
   panel,
   tmdbRecommendations,
 ]
+
+/** Each signal's name in the `evaluate` report (#3822); the content path has
+ * one per part instead. */
+export const SIGNAL_NAMES: ReadonlyMap<Signal, string> = new Map([
+  [mood, 'moods'],
+  [stated, 'stated'],
+  [group, 'group'],
+  [seen, 'seen'],
+  [imdbRating, 'imdb_rating'],
+  [neighbors, 'neighbors'],
+  [tasteNeighbors, 'taste_neighbors'],
+  [watchlist, 'watchlist'],
+  [groupPick, 'group_pick'],
+  [householdList, 'household_list'],
+  [recentSwaps, 'recent_swaps'],
+  [groupEra, 'era'],
+  [tag, 'tags'],
+  [panel, 'panel'],
+  [tmdbRecommendations, 'tmdb_recommendations'],
+])

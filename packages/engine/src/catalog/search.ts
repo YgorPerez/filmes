@@ -1,3 +1,4 @@
+import { voiceIndex } from './anime-facts.ts'
 import { Effect } from 'effect'
 import {
   num,
@@ -34,6 +35,7 @@ import {
   searchKey,
   titlesSql,
   secondOf,
+  rankOf,
 } from './title.ts'
 import {
   byRank,
@@ -671,7 +673,14 @@ const entryMatch = (db: Connection, { id, label, rank, films }: EntryMatch) =>
 
 /** The people a query finds: the Catálogo's and those only TMDB has, in one
  * order. */
-const searchPeople = (db: Connection, query: string, limit: number) =>
+type Voices = Effect.Success<typeof voiceIndex>
+
+const searchPeople = (
+  db: Connection,
+  query: string,
+  limit: number,
+  voices: Voices,
+) =>
   Effect.gen(function* () {
     const rows = yield* entityRows(db, query, 'person', limit)
     const entries = yield* searchEntries(db, 'person', query, limit)
@@ -685,9 +694,35 @@ const searchPeople = (db: Connection, query: string, limit: number) =>
       })),
       ...entries,
     ]
+    const seen = new Set(found.map((one) => one.id))
+    const key = searchKey(query)
+    const added = new Map<string, string[]>()
+    for (const [id, actor] of voices) {
+      if (seen.has(id)) continue
+      const rank = id === query ? 0 : rankOf(searchKey(actor.name), key)
+      if (rank === null) continue
+      found.push({ id, label: actor.name, rank, films: actor.titles.length })
+      added.set(id, actor.titles)
+    }
     // The Catálogo's alone keep their order.
-    if (entries.length > 0) found.sort(byRank)
+    if (entries.length > 0 || added.size > 0) found.sort(byRank)
     return yield* Effect.forEach(found.slice(0, limit), (one) => {
+      const titles = added.get(one.id)
+      if (titles)
+        return Effect.map(
+          db.all(
+            `SELECT f.id, ${titlesSql('f')}, f.ano FROM filmes f WHERE f.id IN (SELECT value FROM json_each(?)) AND ${isShownSql('f.id')} ORDER BY f.votos DESC,f.id LIMIT 2`,
+            JSON.stringify(titles),
+          ),
+          (known): EntityMatch => ({
+            id: one.id,
+            label: one.label,
+            links: ['cast'],
+            filmCount: one.films,
+            knownFor: known.map(filmRef),
+            exact: one.rank === 0,
+          }),
+        )
       const row = rowOf.get(one.id)
       return row === undefined
         ? entryMatch(db, one)
@@ -839,8 +874,9 @@ export const searchTitles = (request: {
 
 /** Searches the Catálogo for `query` (a name, "Título (ano)", a tt… or a
  * Q…). Fails `invalid_usage` on a query too short or a limit out of range. */
-export const searchCatalog = (
+export const searchStored = (
   request: CatalogSearchRequest,
+  voices: Voices = new Map(),
 ): Effect.Effect<CatalogSearch, EngineError | SqliteError, Sqlite> =>
   Effect.gen(function* () {
     const { query, limit } = yield* checked(request)
@@ -868,7 +904,7 @@ export const searchCatalog = (
             : [],
           people:
             kinds.has('person') && request.onlyCatalog !== true
-              ? yield* searchPeople(db, query, limit)
+              ? yield* searchPeople(db, query, limit, voices)
               : yield* entities('person'),
           genres: yield* entities('genre'),
           series: yield* entities('series'),
@@ -876,3 +912,12 @@ export const searchCatalog = (
       }),
     )
   })
+
+export const searchCatalog = Effect.fnUntraced(function* (
+  request: CatalogSearchRequest,
+) {
+  const people =
+    !request.onlyCatalog &&
+    (!request.kinds?.length || request.kinds.includes('person'))
+  return yield* searchStored(request, people ? yield* voiceIndex : undefined)
+})

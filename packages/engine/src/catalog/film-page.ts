@@ -1,4 +1,9 @@
 import { type TitleNames } from './title-names.ts'
+import { animeScoresOf, type AnimeScore } from './anime-scores.ts'
+import { watchOrderOf, type WatchStep } from './watch-order.ts'
+import type { SourceCache } from '../sources/SourceCache.ts'
+import { voiceIndex, animeFacts, type AnimeFacts } from './anime-facts.ts'
+import { animeThemesOf, type AnimeTheme } from './anime-themes.ts'
 import { stateOf, type StatedShow } from '../episodes/show-state-actions.ts'
 import { readShowStates } from '../episodes/show-states.ts'
 import {
@@ -8,7 +13,11 @@ import {
   type TitleKindMark,
 } from './title-kind.ts'
 import type { PlaybackProfile } from '../people/audio-profile.ts'
-import { aniListOf, type AniListMedia } from '../sources/AniList.ts'
+import {
+  aniListOf,
+  type AniListTag,
+  type AniListMedia,
+} from '../sources/AniList.ts'
 import { Effect } from 'effect'
 import {
   type EngineError,
@@ -16,8 +25,8 @@ import {
   engineError,
   type Weights,
 } from '../runtime/EngineError.ts'
-import { Run, cachedRead } from '../runtime/Run.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { Owner, Run, cachedRead } from '../runtime/Run.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import {
   Tmdb,
   TMDB_ATTRIBUTION,
@@ -44,7 +53,7 @@ import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
 import { cardsWithPosters, titleCard } from './same-work.ts'
-import { titleSpan, type TitleSpan } from './search.ts'
+import { searchCatalog, titleSpan, type TitleSpan } from './search.ts'
 import {
   namesFor,
   shownNames,
@@ -64,16 +73,19 @@ import {
   filmDetails,
   type FilmDetails,
 } from './film-details.ts'
-import { belowFilmFloor, type ClassIndRating } from './credits.ts'
+import { belowVoteFloor, type ClassIndRating } from './credits.ts'
 import {
   episodeVisibility,
   orderedEpisodes,
+  followsEpisode,
+  absoluteEpisodeNumber,
   type EpisodeJson,
 } from '../episodes/actions.ts'
 import {
   type Evidence,
   contribution,
   type RatingScale,
+  STRENGTHS,
   type Strength,
 } from '../evidence/ruler.ts'
 import { compareTuple, pyRound } from '../compat/text.ts'
@@ -94,9 +106,13 @@ import {
 import type { Round } from '../recommendation/preferences.ts'
 import { predictRatings } from '../recommendation/similarity.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { criticsLines } from '../recommendation/attributions.ts'
+import {
+  criticsLines,
+  type Attribution,
+} from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
+import { reasonsOf, type Reason } from '../evidence/reasons.ts'
 import { DataStore } from '../data/DataStore.ts'
 import {
   catalogTitles,
@@ -381,7 +397,7 @@ const catalogCard = (db: Connection, film: string) =>
     )
     return {
       id: text(row, 'id'),
-      belowFloor: belowFilmFloor(text(row, 'kind'), num(row, 'votos')),
+      belowFloor: belowVoteFloor(num(row, 'votos')),
       names: namesOfRow(row),
       chosen: yield* db.titleNames,
       year: numOrNull(row, 'ano'),
@@ -402,7 +418,7 @@ const cardFromSheet = (
 const hasCardData = (card: Card) =>
   card.poster !== null || card.titlePt !== null || card.overview !== null
 
-/** TMDB's poster of the card; a Filme acrescentado TMDB does not find keeps
+/** TMDB's poster of the card; a Título acrescentado TMDB does not find keeps
  * the poster it joined with. */
 const cardPoster = (card: Card, film: string, belowFloor: boolean) =>
   card.poster !== null || !belowFloor
@@ -446,6 +462,7 @@ export const filmCard = (
 
 /** An episode as the page lists it. */
 export interface PageEpisode extends EpisodeJson {
+  readonly ambiguous?: true
   readonly year: number | null
   /** In minutes. */
   readonly runtime: number | null
@@ -462,6 +479,7 @@ export interface ShowSeason {
 /** The viewer's place in a show. */
 export interface ShowPageProgress {
   /** The episodes she watched, in watching order. */
+  readonly skipFiller?: boolean
   readonly watched: ReadonlyArray<string>
   /** "T1E2": the furthest she watched; null before the first. */
   readonly last: string | null
@@ -479,25 +497,28 @@ const seasonsOf = (
     const episodes = yield* orderedEpisodes(db, id)
     const extra = new Map(
       (yield* db.all(
-        'SELECT id, ano, duracao_min FROM episodios WHERE serie_id = ?',
+        `SELECT id, ano, duracao_min, count(*) OVER (PARTITION BY temporada, numero) AS copies
+         FROM episodios WHERE serie_id = ?`,
         id,
       )).map((row) => [
         text(row, 'id'),
-        { year: numOrNull(row, 'ano'), runtime: numOrNull(row, 'duracao_min') },
+        {
+          ...(row['copies'] !== 1 && { ambiguous: true as const }),
+          year: numOrNull(row, 'ano'),
+          runtime: numOrNull(row, 'duracao_min'),
+        },
       ]),
     )
     const seasons = new Map<number, PageEpisode[]>()
-    // One the IMDb lists twice under a number counts once.
-    const numbers = new Set<string | null>()
+    const absolute = absoluteEpisodeNumber()
     for (const episode of episodes) {
       const season = episode.season ?? 0
-      numbers.add(episode.code)
       seasons.set(season, [
         ...(seasons.get(season) ?? []),
         {
           ...episode,
           ...extra.get(episode.episode)!,
-          ...(anime && { absolute: numbers.size }),
+          ...(anime && { absolute: absolute(episode) }),
         },
       ])
     }
@@ -505,11 +526,7 @@ const seasonsOf = (
   })
 
 /** Where `person` is in show `id`. */
-const showPageProgress = (
-  db: Connection,
-  person: string,
-  id: string,
-): Effect.Effect<ShowPageProgress, SqliteError> =>
+const showPageProgress = (db: Connection, person: string, id: string) =>
   Effect.gen(function* () {
     const seen = new Set(
       (yield* db.all(
@@ -520,12 +537,19 @@ const showPageProgress = (
     )
     const episodes = yield* orderedEpisodes(db, id)
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
+    const skipFiller = episodes.some((e) => e.episodeKind)
+      ? !!(yield* readPersonBySlug(person)).audioProfile?.skipFiller?.includes(
+          id,
+        )
+      : undefined
     return {
       watched: episodes
         .filter((e) => seen.has(e.episode))
         .map((e) => e.episode),
       last: episodes[at]?.code ?? null,
-      next: episodes[at + 1] ?? null,
+      ...(skipFiller !== undefined && { skipFiller }),
+      next:
+        episodes.find((e, i) => followsEpisode(e, i, at, skipFiller)) ?? null,
     }
   })
 
@@ -569,6 +593,7 @@ const titleKindPart = (
 // for this one film, through the same cache as a Recomendação's top 50.
 
 export interface FilmPageRequest {
+  readonly attendees?: readonly string[]
   /** The film's Catálogo id (tt...). */
   readonly id: string
   /** The logged-in Pessoa's slug; without it, the page has no `viewer`. */
@@ -639,7 +664,6 @@ const statementOf = (row: Row) => {
 
 /** One line of "Por que": an Evidence of the viewer's on the film. */
 export interface FilmPageLine {
-  readonly strength: Strength
   readonly text: string
   readonly source: string | null
   /** It weighs against the film, as a Já visto does. */
@@ -763,6 +787,12 @@ export interface FilmPageViewer {
   /** Her Evidence on the film, the strongest first, without her Já visto
    * (#930); empty: "sem fato". */
   readonly lines: ReadonlyArray<FilmPageLine>
+  /** Of `lines`, the one the player shows (#2052): the first that says most
+   * for the title; null when none is for it. */
+  readonly topLine: string | null
+  /** The same Evidence as she reads it (#3825): her own numbers, for the
+   * title and against it, the one that counts most first. */
+  readonly reasons: ReadonlyArray<Reason>
   /** Her place in a Série de TV (#529); null on a film. */
   readonly progress: ShowPageProgress | null
   /** Her Pausado or Larguei of a Série de TV, and since when (#4190); null
@@ -778,7 +808,9 @@ export interface OtherReleaseLink extends RelatedFilm {
 
 /** A film or a Série de TV (#529): the page serves both. */
 export interface FilmPage extends TitleKindMark, SecondTitle {
+  readonly animeFacts?: AnimeFacts
   /** Per outside entry. A season's score is never the show's. */
+  readonly animeScores?: readonly AnimeScore[]
   readonly aniList?: ReadonlyArray<AniListMedia>
   readonly id: string
   /** The year a show ended; null for a film or a show still running. */
@@ -827,6 +859,8 @@ export interface FilmPage extends TitleKindMark, SecondTitle {
   readonly trailer: string | null
   /** It has videos besides the trailer (#3838), which `otherVideos` gives. */
   readonly otherVideos?: true
+  readonly watchOrder?: readonly WatchStep[]
+  readonly animeThemes?: readonly AnimeTheme[]
   /** The Ficha técnica, with the backdrop (#570). */
   readonly details: FilmDetails
   /** The critics' score from OMDb: "93% no Rotten Tomatoes", "nota 81 no
@@ -1064,6 +1098,7 @@ const viewerOf = (
     for (const signal of SIGNALS)
       if (signal.forPerson)
         evidence.push(...(yield* signal.forPerson(round, person)))
+    const onFilm = evidence.filter((e) => e.filmId === id)
     const prediction = (yield* predictRatings(round, person)).get(id)
     const ten = rating === undefined ? null : num(rating, 'nota') * 2
     const kind = round.candidates.get(id)?.kind
@@ -1071,6 +1106,21 @@ const viewerOf = (
       kind === 'show'
         ? stateOf(db.releases(), yield* readShowStates(person), id)
         : undefined
+    // Her Já visto is in her facts above the lines (#930): as a line, it
+    // opened the list as what weighs most against the film.
+    const ruled = mergeGenres(
+      groupByLink(
+        onFilm
+          .filter((e) => e.shown && !e.seen)
+          .sort(strongestFirst(round.weights))
+          .map((e) => ({
+            strength: e.strength,
+            text: e.text,
+            source: e.source,
+            against: contribution(e, round.weights) < 0,
+          })),
+      ),
+    )
     return {
       person,
       showState: mark ? { state: mark.state, date: mark.date } : null,
@@ -1109,23 +1159,29 @@ const viewerOf = (
                 round.weights.prediction_confidence,
               ).confidence,
             },
-      // Her Já visto is in her facts above the lines (#930): as a line, it
-      // opened the list as what weighs most against the film.
-      lines: mergeGenres(
-        groupByLink(
-          evidence
-            .filter((e) => e.shown && !e.seen && e.filmId === id)
-            .sort(strongestFirst(round.weights))
-            .map((e) => ({
-              strength: e.strength,
-              text: e.text,
-              source: e.source,
-              against: contribution(e, round.weights) < 0,
-            })),
-        ),
-      ),
+      lines: ruled.map(ungraded),
+      topLine: topLineOf(ruled),
+      reasons: reasonsOf(onFilm, round.weights),
     }
   })
+
+/** A line with its Força, which orders the lines and stays in the engine
+ * (#3829). */
+type RuledLine = FilmPageLine & { readonly strength: Strength }
+
+const ungraded = (ruled: RuledLine): FilmPageLine => {
+  const { strength: _, ...line } = ruled
+  return line
+}
+
+const topLineOf = (lines: ReadonlyArray<RuledLine>): string | null => {
+  const [top] = lines
+    .filter((line) => !line.against)
+    .sort(
+      (a, b) => STRENGTHS.indexOf(b.strength) - STRENGTHS.indexOf(a.strength),
+    )
+  return top?.text ?? null
+}
 
 /** A genre's metadado agregado: "do gênero drama, como 12 filmes a que deu
  * nota alta: A (2001), B (2003) e C (2010)". */
@@ -1145,8 +1201,8 @@ const PLURAL: Readonly<Record<string, string>> = {
  * the director and the writing. Only the page merges them: the Evidence a
  * Session records stays one per genre. */
 const mergeGenres = (
-  lines: ReadonlyArray<FilmPageLine>,
-): ReadonlyArray<FilmPageLine> => {
+  lines: ReadonlyArray<RuledLine>,
+): ReadonlyArray<RuledLine> => {
   const genres = lines.flatMap((line) => {
     const match = line.against ? null : GENRE_LINE.exec(line.text)
     return match
@@ -1155,7 +1211,7 @@ const mergeGenres = (
   })
   const [strongest] = genres
   if (strongest === undefined || genres.length < 2) return lines
-  const merged: FilmPageLine = {
+  const merged: RuledLine = {
     ...strongest.line,
     text: `dos gêneros ${listText(genres.map((g) => g.label))}, como ${PLURAL[strongest.noun] ?? strongest.noun} a que deu nota alta: ${strongest.films}`,
   }
@@ -1184,10 +1240,16 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     const page = yield* catalogPage(request)
     const [entry] = yield* detailsAndTmdbSheets({ films: [page.id] })
     const { details, sheet: movie } = entry!
-    const { weights } = yield* Environment
+    const { weights, animeThemes } = yield* Environment
     const critics = yield* criticsLines(page.id, weights.critics.weight)
+    const themes =
+      page.anime && animeThemes
+        ? yield* animeThemesOf(page, request.attendees)
+        : {}
     return {
       ...page,
+      ...themes,
+      ...(page.anime ? yield* watchOrderOf(page) : {}),
       details,
       ...(movie ? pageFromSheet(page, movie) : {}),
       duration: details.runtime,
@@ -1264,7 +1326,11 @@ const catalogPage = (
             : yield* viewerOf(db, round, request.viewer, film.id)
         const visible =
           film.kind === 'show' && viewer
-            ? yield* episodeVisibility(db, [film.id], viewer)
+            ? yield* episodeVisibility(
+                db,
+                [film.id],
+                request.attendees ? { attendees: request.attendees } : viewer,
+              )
             : undefined
         return {
           id: film.id,
@@ -1316,18 +1382,137 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
   cachedRead(
     'filmPage',
     request,
-    { perViewer: true, scope: { viewer: true, social: true, sessions: true } },
+    {
+      perViewer: true,
+      scope: {
+        viewer: true,
+        social: true,
+        sessions: true,
+        people: request.attendees,
+      },
+    },
     computeFilmPage(request),
   ).pipe(
     // The queue may have filled since this page went into the results cache.
     Effect.filterOrElse(
       (page) => !page.anime,
       (page) =>
-        Effect.map(aniListOf(page.id), (aniList) =>
-          aniList.length ? { ...page, aniList } : page,
-        ),
+        Effect.gen(function* () {
+          const facts = yield* animeFacts(page.id)
+          const aniList = yield* aniListOf(page.id)
+          const scores = yield* animeScoresOf(page, aniList)
+          return {
+            ...page,
+            ...(facts && { animeFacts: facts }),
+            ...(aniList.length && { aniList }),
+            ...(scores.length ? { animeScores: scores } : {}),
+          }
+        }),
     ),
   )
+
+export const watchOrder = Effect.fnUntraced(function* (id: string) {
+  const viewer = yield* Owner
+  const page = yield* filmPage({ id, viewer: viewer ?? undefined })
+  return { watchOrder: page.watchOrder ?? [] }
+})
+
+/** A warning from any part covers the whole tag, even after a reveal. */
+export function animeTagsOf(entries: readonly AniListMedia[]) {
+  const tags = new Map<string, AniListTag>()
+  for (const entry of entries) {
+    for (const tag of entry.tags) {
+      const previous = tags.get(tag.tag)
+      tags.set(
+        tag.tag,
+        previous
+          ? {
+              ...tag,
+              rank: Math.max(tag.rank, previous.rank),
+              spoiler: previous.spoiler || tag.spoiler,
+            }
+          : tag,
+      )
+    }
+  }
+  return [...tags.values()]
+}
+
+/** The ClassInd badge in words: "Livre", "14 anos". */
+const ageRatingText = (rating: FilmDetails['ageRating']) =>
+  rating === null ? null : rating === 'L' ? 'Livre' : `${rating} anos`
+
+const names = (list: ReadonlyArray<{ readonly name: string }>) =>
+  list.map((e) => e.name).join(', ')
+
+/** "Brasil, 2002 · 2h10 · 16 anos · Direção: ... · Elenco: ...", each
+ * part only when the Ficha has it. */
+const summary = (
+  details: Omit<FilmDetails, 'attributions'>,
+  year: number | null,
+): string => {
+  const origin = [names(details.countries), year === null ? '' : `${year}`]
+    .filter(Boolean)
+    .join(', ')
+  const { director } = details.crew
+  return [
+    origin,
+    details.runtime,
+    ageRatingText(details.ageRating),
+    director.length > 0 && `Direção: ${names(director)}`,
+    details.cast.length > 0 && `Elenco: ${names(details.cast.slice(0, 3))}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** Each source's notice once, from every Ficha that used it. */
+const attributionsOf = (fichas: ReadonlyArray<FilmDetails>) => {
+  const bySource = new Map<string, Attribution>()
+  for (const ficha of fichas)
+    for (const notice of ficha.attributions) bySource.set(notice.source, notice)
+  return [...bySource.values()]
+}
+
+/** The Catálogo's title and year of a film the Ficha already found. */
+const titleOf = (film: string) =>
+  Effect.map(
+    searchCatalog({ query: film, kinds: ['film'], limit: 1 }),
+    ({ films: [found] }) => ({
+      title: found?.title ?? null,
+      year: found?.year ?? null,
+    }),
+  )
+
+export const filmDetailsWithFacts = Effect.fnUntraced(function* (
+  films: readonly string[],
+  spoilers = false,
+) {
+  const fichas = yield* filmDetails({ films })
+  const withText = yield* Effect.forEach(fichas, (ficha) =>
+    Effect.gen(function* () {
+      const { title, year } = yield* titleOf(ficha.id)
+      const facts = yield* animeFacts(ficha.id)
+      const tags = facts ? animeTagsOf(yield* aniListOf(ficha.id)) : []
+      const { attributions: _, ...details } = ficha
+      const hidden = new Set(
+        tags.filter((t) => t.spoiler && !spoilers).map((t) => t.tag),
+      )
+      return {
+        ...details,
+        title,
+        year,
+        ...(facts && { animeFacts: facts }),
+        ...(tags.length && {
+          tags: details.tags.filter((t) => !hidden.has(t.tag)),
+          animeTags: tags.filter((t) => !hidden.has(t.tag)),
+        }),
+        text: summary(details, year),
+      }
+    }),
+  )
+  return { films: withText, attributions: attributionsOf(fichas) }
+})
 
 // The name page (#474): the films in the Catálogo of anyone a title's page names, one list per role, newest first.
 // Wikidata's roles and TMDB's credits together (#3819, ADR 0022): someone only TMDB knows has her page too, by TMDB's
@@ -1699,7 +1884,7 @@ const nameOnTmdb = (id: string, tmdbId: number, credited: string | undefined) =>
 
 /** Whom `id` stands for, and TMDB's entry of her, null when TMDB does not
  * know her or is out. Fails `unknown_target` on an id neither has. */
-const nameOf = (id: string) =>
+const nameOf = (id: string, voice?: string) =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb
@@ -1723,19 +1908,28 @@ const nameOf = (id: string) =>
       const { id: wikidata, imdb } = known
       return { known, entry: yield* tmdb.person({ imdb, wikidata }) }
     }
+    if (tmdbId === undefined && voice)
+      return {
+        known: { id, name: voice, imdb: null, tmdbIds: [], withPeople: false },
+        entry: null,
+      }
     if (tmdbId === undefined) return yield* outOfCatalog(id)
-    return yield* nameOnTmdb(id, tmdbId, credited)
+    return yield* nameOnTmdb(id, tmdbId, credited ?? voice)
   })
 
 /** `nameOf` with what her titles are read by: TMDB's numbers of her and the
  * films its entry lists. */
 const nameAndFilms = (asked: string) =>
   Effect.gen(function* () {
-    const { known, entry } = yield* nameOf(asked)
+    const actor = (yield* voiceIndex).get(asked)
+    const { known, entry } = yield* nameOf(asked, actor?.name)
     return {
       known,
       entry,
-      listed: yield* creditedFilms(entry),
+      listed: [
+        ...(yield* creditedFilms(entry)),
+        ...(actor?.titles ?? []).map((film) => ['cast', film] as const),
+      ],
       tmdbIds: [...known.tmdbIds, ...(entry ? [entry.tmdbId] : [])],
     }
   })
@@ -1761,7 +1955,7 @@ export const nameBiography = ({
 }: Pick<NamePageRequest, 'id'>): Effect.Effect<
   NameBiography | null,
   EngineError | SqliteError,
-  Sqlite | Environment | DataStore | Tmdb | Run
+  Sqlite | Environment | DataStore | Tmdb | Run | SourceCache
 > =>
   Effect.gen(function* () {
     const found = yield* nameAndFilms(id)
@@ -1813,7 +2007,7 @@ const computeNamePage = ({
 }: NamePageRequest): Effect.Effect<
   NamePage,
   EngineError | SqliteError,
-  Sqlite | Environment | DataStore | Tmdb | Run
+  Sqlite | Environment | DataStore | Tmdb | Run | SourceCache
 > =>
   Effect.gen(function* () {
     const factors =

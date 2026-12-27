@@ -100,11 +100,17 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
     ],
   }),
   viteReact(),
-  // The statistics report mostly renders a fixed snapshot. Its generated
-  // memo caches cost more client code than the few interactive controls warrant.
+  // The statistics report mostly renders a fixed snapshot, and the pages of
+  // text (the legal ones, in a file every page loads, the libraries' notices
+  // and the guide of the TVs) never draw again. Their generated memo caches
+  // cost more client code than the few interactive controls warrant.
+  // Title reasons are a static list too. The browser opens the native details.
   babel({
     presets: [reactCompilerPreset()],
-    exclude: [/[/\\]node_modules[/\\]/, /[/\\]ui[/\\]stats\.tsx$/],
+    exclude: [
+      /[/\\]node_modules[/\\]/,
+      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons)\.tsx$/,
+    ],
   }),
 ]
 
@@ -168,7 +174,7 @@ export default defineConfig({
                 // ones (#3841) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/ui\/(?:facet-(?:load|route|screen)|similar-list)\.tsx?$|\/finder\/similar-list\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
+                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list)\.tsx?$|\/finder\/(?:release-list|similar-list)\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -229,7 +235,7 @@ export default defineConfig({
                 {
                   // Reprodução and Editar perfil (#2961) save through one form.
                   name: 'playback-settings',
-                  test: /\/(?:routes\/_owner\/(?:reproducao|voce_\.perfil)\.tsx\?|ui\/(?:audio-profile-page|my-profile-page|preferences-form|settings-head|subtitle-languages|subtitle-appearance-fields|ds\/avatar-gallery)\.tsx$|finder\/avatars\.ts$)/,
+                  test: /\/(?:routes\/_owner\/(?:reproducao|voce_\.perfil)\.tsx\?|ui\/(?:audio-profile-page|my-profile-page|preferences-form|settings-head|language-list|subtitle-appearance-fields|ds\/avatar-gallery)\.tsx$|finder\/avatars\.ts$)/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -299,10 +305,11 @@ export default defineConfig({
                 // These small server function references, the mark that follows one on a poster
                 // and what was typed before a page was ready: most screens read them, each a few lines.
                 // So are the head of a sheet and how it closes, which a screen with the rating strip reads before
-                // any sheet opens: one file of them all, since the entry names each file once for each page.
+                // any sheet opens. Keep the title header and reasons here too. The Cartaz and title page read both,
+                // and each extra file adds a reference to the entry for every route that uses it.
                 {
                   name: 'reads',
-                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|ds\/(?:typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
+                  test: /\/(?:evidence\/star-wording|content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both ask her face before a page opens (#3678).
@@ -321,14 +328,17 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // Keep episode-marks with show-parts in shared. Its PART_MARK reads MARK_WORDS
+                // at load time. A shared -> viewing -> profiles -> shared cycle breaks sign-in.
                 // The title page, one file per part (#2974), and the player it
                 // opens: each reads the other's pieces, so a screen that loads
                 // one always loads both. Only the Temporadas read several queries at once. What the player's own
                 // chunks read of it while a film opens (#3237) is here too: the icons, the bar's drag, the flag, the
-                // source's card and Ver aqui (#3764, #3765, #3767). Each of them loads this file anyway.
+                // source's card and Ver aqui (#3764, #3765, #3767). Each of them loads this file anyway, and so does
+                // Reprodução, which reads the lists of languages and the paced save (#3937, #3944).
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|rating|reasons|releases|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|(?:send|hand|use-hand)-to-tv|show-on-tv|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:tv-sends|cast-(?:device|sender)|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|keep-sheet|film-sections|film-marks|film-releases-query|full-crew-query|other-titles-query|other-videos-query|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:film-releases|full-crew|other-titles|other-videos|player-details|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:facet-page|web-player|kept-quality|language-flags|player-pick|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|release-dates|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference|decoded-codecs|live)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole))\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/language-flag)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|rating|reasons|releases|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|(?:send|hand|use-hand)-to-tv|show-on-tv|reaction-line|trailer-player|title-(?:news|writeups)|outside-reviews|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:tv-sends|cast-(?:device|sender)|browser-translator|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|keep-sheet|film-sections|film-marks|film-releases-query|full-crew-query|other-titles-query|other-videos-query|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:film-releases|full-crew|other-titles|other-videos|player-details|title-(?:news|writeups)|outside-reviews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:facet-page|web-player|kept-quality|language-flags|player-pick|quality-list|source-details|episode-ranges|play-labels|local-service|subtitles|season-window|title-page|news-headlines|writeup-pages|outside-reviews|review-translation|release-dates|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-(?:lists|search)|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference|decoded-codecs|live)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole)|page-place|paced-save)\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/language-flag)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
                   priority: 7,
                 },
                 // The connection to the Casa's TVs and to a Chromecast (#3768, #4023, #4029), which a title's page and

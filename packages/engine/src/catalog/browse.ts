@@ -1,3 +1,8 @@
+import {
+  discoveryIndex,
+  discoveryOptions,
+  usesDiscovery,
+} from './anime-discovery.ts'
 import { Effect } from 'effect'
 import type { Link } from '../evidence/ruler.ts'
 import {
@@ -41,7 +46,7 @@ import {
   type TagMatch,
 } from '../recommendation/preferences.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { nameTitles } from './film-page.ts'
 import { similarList } from '../recommendation/similar-titles.ts'
 import { titleKindOf, titleKindSql, type TitleKindMark } from './title-kind.ts'
@@ -346,6 +351,9 @@ export interface BrowseOption {
 }
 
 export interface BrowseOptions extends ShelfOptions {
+  readonly animeTags?: readonly BrowseOption[]
+  readonly animeSources?: readonly BrowseOption[]
+  readonly demographics?: readonly BrowseOption[]
   readonly genres: ReadonlyArray<BrowseOption>
   readonly countries: ReadonlyArray<OriginOption>
   readonly languages: ReadonlyArray<OriginOption>
@@ -1213,17 +1221,26 @@ const titlesOfPeople = ({ include, exclude }: ListFilters) =>
   })
 
 /** The WHERE of the request's filters, with its parameters, and the
- * services part, which no WHERE can hold. */
-const whereOf = (request: BrowseRequest, person: string | null) =>
+ * services part, which no WHERE can hold. The count of a Sessão (`candidates`)
+ * reads the people as the Sessão does (#4227), not by their pages. */
+const whereOf = (request: BrowseCountRequest, person: string | null) =>
   Effect.gen(function* () {
     const filters = listFiltersOf(request)
     const studioTitles = yield* titlesOfStudios(filters)
-    const personTitles = yield* titlesOfPeople(filters)
+    const forSession = request.candidates === true
+    const personTitles = forSession
+      ? new Map<string, string[]>()
+      : yield* titlesOfPeople(filters)
+    const discovery =
+      usesDiscovery(filters.include) || usesDiscovery(filters.exclude)
+        ? yield* discoveryIndex
+        : null
     const lists = yield* (yield* Sqlite).read((db) =>
       listFilterClauses(db, filters, {
+        discovery,
         personTitles,
         ...(request.awardStatus && { awardStatus: request.awardStatus }),
-        kind: holdsShows(filters) ? 'show' : 'film',
+        kind: !forSession && holdsShows(filters) ? 'show' : 'film',
         studioTitles,
       }),
     )
@@ -1503,6 +1520,8 @@ const browseRead = <A, R>(
       ? (yield* resolvePerson(request.person ?? 'dono')).slug
       : null
     const read = compute(page, person)
+    if (usesDiscovery(request.include) || usesDiscovery(request.exclude))
+      return yield* read
     // The prediction store has its own generation key (#1703).
     if (name === 'browseCatalog' && page.sort === 'predicted')
       return yield* read
@@ -1527,12 +1546,16 @@ export const browseCount = (request: BrowseCountRequest) =>
   )
 
 /** The Galeria's filter values, from the cache of results (#890). */
-export const browseOptions = cachedRead(
+const baseOptions = cachedRead(
   'browseOptions',
   null,
   { perViewer: false },
   computeBrowseOptions,
 )
+
+export const browseOptions = Effect.gen(function* () {
+  return { ...(yield* baseOptions), ...discoveryOptions(yield* discoveryIndex) }
+})
 
 export interface BrowseTagsRequest extends BrowseCountRequest {
   /** Only this group (`BrowseTagGroup.id`). */
@@ -1642,7 +1665,7 @@ export const browseTags = ({
       null,
       (db, passes) =>
         Effect.gen(function* () {
-          const { genres, awards, curatedLists } = yield* browseOptions
+          const { genres, awards, curatedLists } = yield* baseOptions
           return yield* groupedTags(
             db,
             passes,

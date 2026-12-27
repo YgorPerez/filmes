@@ -90,6 +90,16 @@ export const EXPLORE_FILTERS: FilterLayout = {
       search: 'Buscar pessoa, saga ou estúdio',
     },
     {
+      key: field('animeSources'),
+      title: 'Origem e tags de anime',
+      filters: [
+        field('animeSources'),
+        field('demographics'),
+        field('animeTags'),
+      ],
+      search: 'Buscar obra, público ou tag',
+    },
+    {
       key: field('tags'),
       title: 'Tags',
       filters: [ALL_TAGS_PARAM, field('tags')],
@@ -105,7 +115,14 @@ export const EXPLORE_FILTERS: FilterLayout = {
 
 /** Lançamentos: only its own filters, in the same order. */
 export const RELEASE_FILTERS: FilterLayout = {
-  lines: ['visto', 'genero', 'prevista', 'onde', WATCHLIST_PARAM.include],
+  lines: [
+    KIND_PARAM.include,
+    'visto',
+    'genero',
+    'prevista',
+    'onde',
+    WATCHLIST_PARAM.include,
+  ],
   rows: [],
 }
 

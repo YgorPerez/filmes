@@ -283,3 +283,16 @@ test('a piece that is cut counts as trouble only when it brought nothing', async
   await passes(5000)
   expect(trouble.mock.calls).toEqual([['piece', { reason: 'type_error' }]])
 })
+
+test('a converter that says nothing is told apart from one that refuses (#4173)', async () => {
+  vi.stubGlobal(
+    'fetch',
+    (_: string, { signal }: RequestInit) =>
+      new Promise((_done, fails) => {
+        signal!.addEventListener('abort', () => fails(signal!.reason as Error))
+      }),
+  )
+  await started(['en'])
+  await passes(20_000)
+  expect(trouble.mock.calls[0]).toEqual(['piece', { reason: 'no_answer' }])
+})

@@ -73,15 +73,11 @@ import {
   type UsedSettings,
 } from '../recommendation/choice-settings.ts'
 import type { Panel } from '../recommendation/programs.ts'
-import { filmReason } from '../recommendation/reason.ts'
+import { filmReason, linesBehind } from '../recommendation/reason.ts'
 import type { RecommendRequest } from '../recommendation/recommend.ts'
 import { CRITICS_TABLE } from '../recommendation/attributions.ts'
 import { NOMINATION_SOURCE } from '../recommendation/kept.ts'
-import {
-  AWARDS_TABLE,
-  CURATED_LISTS_TABLE,
-  HOUSEHOLD_LIST_TABLE,
-} from '../recommendation/signals/index.ts'
+import { HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/index.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { AccountAccess, cachedRead, Owner, Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -301,12 +297,6 @@ export const storedKind = (context: YamlValue | undefined): TitleKind =>
 function storedFilmLines(
   f: Omit<SessionRecommendation, 'session'>['films'][number],
 ) {
-  const awards = f.filmLines
-    .filter((line) => line.factId?.startsWith(`${AWARDS_TABLE}:`))
-    .map((line) => line.text)
-  const curatedLists = f.filmLines
-    .filter((line) => line.factId?.startsWith(`${CURATED_LISTS_TABLE}:`))
-    .map((line) => line.text)
   const critics = f.filmLines
     .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
     .map((line) => line.text)
@@ -323,8 +313,6 @@ function storedFilmLines(
     (line) => line.person === null && line.text === IN_COLLECTION,
   )
   return {
-    ...(awards.length > 0 && { awards }),
-    ...(curatedLists.length > 0 && { curated_lists: curatedLists }),
     ...(critics.length > 0 && { critics }),
     ...(nomination !== undefined && { nomination }),
     ...(householdList !== undefined && {
@@ -386,7 +374,7 @@ export const recommendationFields = (
             // Each Presente's utility, for Puxou a escolha (#612) when no
             // Ordem put the chosen film first. Unknown ones stay out.
             ...knownUtility(f.utility),
-            reason: filmReason(f.evidence),
+            reason: filmReason(linesBehind(f)),
           }
         }),
       ),

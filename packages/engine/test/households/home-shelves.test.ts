@@ -177,8 +177,8 @@ test('with many Notas, other requests get a turn while the taste sample is read,
   )
   // What one read of the whole sample gave.
   expect(predicted).toEqual([
-    ['tt9001904', { value: 8.4, confidence: 0.43 }],
     ['tt9004801', { value: 9.55, confidence: 0.43 }],
+    ['tt9001904', { value: 8.4, confidence: 0.43 }],
     ['tt9004901', { value: 7.25, confidence: 0.43 }],
     ['tt9004804', { value: 6.86, confidence: 0.29 }],
     ['tt9003501', { value: 1.5, confidence: 0.43 }],

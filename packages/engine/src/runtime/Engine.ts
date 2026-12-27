@@ -15,9 +15,15 @@ import { PredictionJobs, PredictionStore } from '../catalog/predicted.ts'
 import { DataStore, sqliteDataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/yaml.ts'
 import { nightlyLayer } from '../data/transfer.ts'
+import { dailyReleasesLayer } from '../catalog/daily-releases.ts'
 import { reportExpiryLayer } from '../failures/store.ts'
 import { speedExpiryLayer } from '../speed/speed.ts'
-import { keepMissingExtras, restoreAddedFilms } from '../catalog/additions.ts'
+import {
+  lacksEpisodes,
+  refreshAddedEpisodes,
+  settleOrLog,
+} from '../catalog/added-episodes.ts'
+import { keepMissingExtras, restoreAddedTitles } from '../catalog/additions.ts'
 import {
   HomeJobs,
   type HomeJobRequest,
@@ -33,10 +39,12 @@ import {
 } from '../sources/Source.ts'
 import { LiveServices, type LiveService } from '../sources/connected-service.ts'
 import { traktService } from '../sources/trakt-service.ts'
+import { Guardian, guardianExpiryLayer } from '../sources/Guardian.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { accessFor } from '../people/people.ts'
+import { BackgroundReads } from './BackgroundReads.ts'
 import { AccountAccess, Owner, ResultCache, Run } from './Run.ts'
 import {
   EngineError,
@@ -88,10 +96,12 @@ export type EngineServices =
   | SourceCache
   | Omdb
   | DoesTheDogDie
+  | Guardian
   | Tmdb
   | Transport
   | ShelfCache
   | ResultCache
+  | BackgroundReads
   | PredictionStore
   | AnimeMapStore
   | AniList
@@ -101,6 +111,7 @@ export type EngineServices =
 const sourcesLayer = Layer.mergeAll(
   Omdb.layer,
   DoesTheDogDie.layer,
+  Guardian.layer,
   Tmdb.layer,
 ).pipe(
   Layer.provideMerge(Transport.layer),
@@ -119,16 +130,33 @@ const dataStoreLayer = limitWrites.pipe(
   ),
 )
 
-/** When the engine starts, the films on the list of the Filmes acrescentados
+/** When the engine starts, the films on the list of the Títulos acrescentados
  * that the served database lacks go back in (ADR 0018): a deploy swaps in a
  * snapshot taken before its last minutes of additions. With `ask`, what TMDB
  * says of those that joined before the list kept it (#3808) is asked for in
- * the background: nobody waits for TMDB when the engine starts. */
+ * the background: nobody waits for TMDB when the engine starts. Before any
+ * request, the marks on an Episódio that a rebuild gave an IMDb id move to it
+ * (#4083). */
 const restoreLayer = (ask: boolean) =>
   Layer.effectDiscard(
-    restoreAddedFilms.pipe(
+    restoreAddedTitles.pipe(
       Effect.tap((listed) =>
-        ask ? Effect.forkScoped(keepMissingExtras(listed)) : Effect.void,
+        ask
+          ? Effect.andThen(
+              settleOrLog(),
+              Effect.forkScoped(
+                Effect.all(
+                  [
+                    keepMissingExtras(listed),
+                    listed.some(lacksEpisodes)
+                      ? refreshAddedEpisodes({ missing: true })
+                      : Effect.void,
+                  ],
+                  { discard: true },
+                ),
+              ),
+            )
+          : Effect.void,
       ),
       Effect.provide(Run.layer),
     ),
@@ -137,20 +165,34 @@ const restoreLayer = (ask: boolean) =>
 /** The process-wide services, from the environment variables. The store
  * shares the one `Sqlite` (and so its write lock). With the sqlite store
  * and a backup folder, the nightly backup runs for as long as the engine
- * (`nightly.ts`), and so does the deletion of expired failure reports and
- * page speeds and what the older Filmes acrescentados lack, unless `nightly` is false (the admin worker's engine, which lives beside
+ * (`nightly.ts`), and so do the daily read of the Lançamentos, the deletion of expired failure reports and
+ * page speeds and what the older Títulos acrescentados lack, unless `nightly` is false (the admin worker's engine, which lives beside
  * the app's). */
 export const engineLayer = (
   vars: Vars,
-  { nightly = true }: { readonly nightly?: boolean } = {},
+  {
+    nightly = true,
+    trakt = null,
+  }: {
+    readonly nightly?: boolean
+    /** For what the engine sends by itself (#4083). */
+    readonly trakt?: TraktConnection | null
+  } = {},
 ): Layer.Layer<EngineServices, EngineError> =>
   Layer.mergeAll(
     nightly
-      ? Layer.mergeAll(nightlyLayer, reportExpiryLayer, speedExpiryLayer)
+      ? Layer.mergeAll(
+          nightlyLayer,
+          dailyReleasesLayer,
+          reportExpiryLayer,
+          speedExpiryLayer,
+          guardianExpiryLayer,
+        )
       : Layer.empty,
     restoreLayer(nightly),
   ).pipe(
     Layer.provideMerge(AniList.layer(vars['FILMES_CONNECTIONS_OFF'])),
+    Layer.provide(Layer.succeed(TraktAccess, trakt)),
     Layer.provideMerge(
       Layer.mergeAll(
         Today.layer,
@@ -158,6 +200,7 @@ export const engineLayer = (
         sourcesLayer,
         ShelfCache.layer,
         ResultCache.layer,
+        BackgroundReads.layer,
         PredictionStore.layer,
         AnimeMapStore.layer,
         restartStoreLayer,
@@ -270,7 +313,10 @@ export const makeEngine = (
     ...(options.services ?? []),
   ]
   const runtime = ManagedRuntime.make(
-    engineLayer(vars, { nightly: options.nightly ?? true }),
+    engineLayer(vars, {
+      nightly: options.nightly ?? true,
+      trakt: options.trakt ?? null,
+    }),
   )
   return {
     run: async (effect, runOptions = {}) => {

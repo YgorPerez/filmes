@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
+import { PADRAO } from '@filmes/finder/subtitle-appearance'
 import { PlaybackSettings } from '../audio-profile-page'
 import { onScreen } from './screen.fixture'
 import { PLAYBACK_PROFILE } from './shared-household.fixture'
@@ -18,6 +19,36 @@ export default {
 } satisfies Meta<typeof PlaybackSettings>
 
 export const Web: StoryObj<typeof PlaybackSettings> = {}
+
+/** Her audio in order, and "Só estes" on for it alone (#3937). */
+export const OnlyThese: StoryObj<typeof PlaybackSettings> = {
+  parameters: { axe: true },
+  args: {
+    profile: {
+      person: 'bruno',
+      name: 'Bruno',
+      profile: {
+        ...PLAYBACK_PROFILE,
+        audioLanguages: ['pt-BR', 'original', 'en'],
+        onlyAudioLanguages: true,
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const panel = (name: string) =>
+      within(within(canvasElement).getByRole('region', { name }))
+    const audio = panel('Áudio')
+    await expect(
+      audio
+        .getAllByRole('listitem')
+        .map((item) => item.firstChild?.textContent),
+    ).toEqual(['1. Português (Brasil)', '2. Áudio original', '3. Inglês'])
+    await expect(audio.getByRole('checkbox')).toBeChecked()
+    await expect(
+      panel('Legendas').getByRole('checkbox', { name: /^Só estes/ }),
+    ).not.toBeChecked()
+  },
+}
 
 const preview = (inside: HTMLElement) =>
   within(inside).getByRole('img', { name: /^Prévia da legenda/ })
@@ -44,20 +75,34 @@ export const Customize: StoryObj<typeof PlaybackSettings> = {
     const picture = preview(dialog)
     await waitFor(() => expect(picture).toBeVisible())
     const medium = cueSize(picture)
-    const choose = (name: string) =>
-      userEvent.click(sheet.getByRole('radio', { name }))
-    await choose('Muito pequena')
+    const slide = (name: string, value: string) =>
+      fireEvent.change(sheet.getByRole('slider', { name }), {
+        target: { value },
+      })
+    const cue = picture.querySelector('[data-cue]')!
+    await slide('Tamanho', '75')
     // Told apart at a glance: a quarter smaller, and still readable.
     await expect(cueSize(picture)).toBeCloseTo(medium * 0.75, 0)
-    await choose('Muito grande')
-    await expect(cueSize(picture)).toBeGreaterThanOrEqual(27)
-    await choose('Amarela')
-    await expect(picture.querySelector('[data-cue]')).toHaveAttribute(
-      'data-color',
-      'yellow',
+    await slide('Tamanho', '200')
+    await slide('Altura da legenda', '80')
+    // The largest line at the greatest height stays in the preview.
+    await expect(cue.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      picture.getBoundingClientRect().top,
     )
+    const ink = () => getComputedStyle(cue).getPropertyValue('--cue-color')
+    const cyan = sheet.getByRole<HTMLInputElement>('radio', { name: 'Ciano' })
+    await userEvent.click(cyan)
+    await expect(ink()).toBe(cyan.value)
+    await fireEvent.input(sheet.getByLabelText('Cor do texto, Outra cor'), {
+      // The outline's own black.
+      target: { value: PADRAO.subtitleEdgeColor },
+    })
+    await expect(ink()).toBe(PADRAO.subtitleEdgeColor)
+    await expect(
+      sheet.getByText('Esta legenda pode sumir em cenas escuras.'),
+    ).toBeVisible()
     const before = picture.getBoundingClientRect().top
-    const last = sheet.getByRole('radio', { name: 'No alto' })
+    const last = sheet.getByRole('slider', { name: 'Opacidade do fundo' })
     last.scrollIntoView({ block: 'end' })
     await expect(picture.getBoundingClientRect().top).toBe(before)
     await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(

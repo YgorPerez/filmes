@@ -231,13 +231,28 @@ const readManyFrom =
       )
     })
 
+type Indexer<A> = (entries: Iterable<readonly [string, unknown]>) => A
+function* freshEntries(db: DatabaseSync, source: string, today: string) {
+  const query = db.prepare(
+    'SELECT chave, corpo FROM respostas WHERE fonte = ? AND expira_em > ?',
+  )
+  for (const row of query.iterate(source, today)) {
+    yield [
+      String(row['chave']),
+      JSON.parse(String(row['corpo'])) as unknown,
+    ] as const
+  }
+}
+
 export class SourceCache extends Context.Service<
   SourceCache,
   {
-    /** Names from fresh AniList responses, without asking the source. */
-    readonly aniListNames: (
+    /** Compact catalogue indexes, invalidated when the source changes. */
+    readonly index: <A>(
+      source: string,
       today: string,
-    ) => Effect.Effect<ReadonlyArray<string>, CacheError>
+      build: Indexer<A>,
+    ) => Effect.Effect<A, CacheError>
     /** The answer of `source` for `key` that is still valid `today`. */
     readonly read: (
       source: string,
@@ -312,25 +327,23 @@ export class SourceCache extends Context.Service<
 
         // A search runs on every keystroke. Rebuild this small vocabulary
         // only after another answer or at midnight.
-        let names: { day: string; values: string[] } | undefined
+        const indexes = new Map<
+          string,
+          { day: string; build: Indexer<unknown>; index: unknown }
+        >()
         let cleaned: string | undefined
         return SourceCache.of({
-          aniListNames: (today) =>
+          index: <A>(source: string, today: string, build: Indexer<A>) =>
             Effect.flatMap(openExisting, (opened) =>
               Effect.try({
                 try: () => {
-                  if (!opened) return []
-                  if (names?.day === today) return names.values
-                  const rows = opened
-                    .prepare(
-                      `SELECT DISTINCT json_extract(t.value, '$.name') AS name
-                 FROM respostas r, json_each(r.corpo, '$.tags') t
-                 WHERE r.fonte = 'anilist' AND r.expira_em > ?`,
-                    )
-                    .all(today)
-                  const values = rows.map((row) => String(row['name']))
-                  names = { day: today, values }
-                  return values
+                  if (!opened) return build([])
+                  const cached = indexes.get(source)
+                  if (cached?.day === today && cached.build === build)
+                    return cached.index as A
+                  const index = build(freshEntries(opened, source, today))
+                  indexes.set(source, { day: today, build, index })
+                  return index
                 },
                 catch: fail,
               }),
@@ -342,8 +355,8 @@ export class SourceCache extends Context.Service<
             Effect.flatMap(open, (opened) =>
               Effect.try({
                 try: () => {
+                  indexes.delete(source)
                   if (source === 'anilist') {
-                    names = undefined
                     if (cleaned !== today) {
                       opened
                         .prepare(

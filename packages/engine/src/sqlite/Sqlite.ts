@@ -52,7 +52,7 @@ import { CATALOG_FOLDER } from '../data/catalog-additions.ts'
 // #890), a write does not drop it. Only a value that reads nothing but the Catálogo and the config goes here; the
 // config does not change while the process runs.
 //
-// The one write to the Catálogo's tables in a file's life is a Filme acrescentado (#2459, ADR 0018): a transaction
+// The one write to the Catálogo's tables in a file's life is a Título acrescentado (#2459, ADR 0018): a transaction
 // whose paths include the list's (`catalog/...`) starts a new generation of the memo, and a value computed in an
 // older one is never read again. Only the app's engine adds one.
 //
@@ -323,6 +323,8 @@ export interface Connection {
   /** A value computed from the Catálogo alone, kept for as long as the
    * database file is the same (`catalog-memo.ts`, #888). */
   readonly memo: Memo
+  /** Classifications by show and absolute episode, empty when disabled. */
+  readonly filler: Readonly<Record<string, string>>
   /** The works the IMDb lists twice and the entry each is shown as (#3377). */
   readonly releases: () => OtherReleases
   /** The names of a title that who asks reads (#4187). */
@@ -493,6 +495,7 @@ const makeConnection = (
   reader: Reader,
   choices: ReadChoices,
   memo: Memo = noMemo,
+  filler: Connection['filler'] = {},
 ): Connection => {
   const statements = new Map<string, StatementSync>()
   const prepare = (sql: string): StatementSync => {
@@ -532,6 +535,7 @@ const makeConnection = (
     exec: (sql) => attempt(() => db.exec(sql)),
     prepareTyped: (sql) => prepareTyped(db, sql),
     memo,
+    filler,
     releases: () => releases(db),
   }
 }
@@ -796,8 +800,14 @@ interface Pooled {
   readonly file: string
 }
 
-/** A connection just opened, with what reads its pairs and who reads it. */
+const FillerToml = Schema.Struct({
+  enabled: Schema.Boolean,
+  shows: Schema.Record(Schema.String, Schema.String),
+})
+
+/** A connection just opened, with what reads its pairs. */
 interface Opened {
+  readonly filler: Connection['filler']
   readonly db: DatabaseSync
   readonly releases: ReadReleases
   readonly reader: Reader
@@ -850,6 +860,7 @@ const HOUSEHOLD_HEADS = new Set([
   'household-collections',
   'household-offers',
   'notifications',
+  'release-notices',
 ])
 const SOCIAL_HEADS = new Set([
   'diary',
@@ -1174,6 +1185,10 @@ export class Sqlite extends Context.Service<
         const { authorizer, temporary, ...rest } = options
         return Effect.gen(function* () {
           const releases = yield* releasesOf
+          const guide = yield* environment.readConfig(
+            'anime_filler',
+            FillerToml,
+          )
           const reader = newReader()
           const db = yield* openFile(path, readOnly, releases, reader, rest)
           return yield* Effect.gen(function* () {
@@ -1187,13 +1202,18 @@ export class Sqlite extends Context.Service<
             yield* attempt(() => choicesOf(db))
             choicesStamp = changeStampOf(path)
             if (authorizer) yield* attempt(() => db.setAuthorizer(authorizer))
-            return { db, releases, reader }
+            return {
+              db,
+              releases,
+              reader,
+              filler: guide.enabled ? guide.shows : {},
+            }
           }).pipe(Effect.tapError(() => close(db)))
         })
       }
 
       const pooled = (
-        { db, releases, reader }: Opened,
+        { db, releases, reader, filler }: Opened,
         at: string,
       ): Pooled => ({
         db,
@@ -1203,6 +1223,7 @@ export class Sqlite extends Context.Service<
           reader,
           choicesOf,
           memoFor(at),
+          filler,
         ),
         file: at,
       })
@@ -1302,8 +1323,17 @@ export class Sqlite extends Context.Service<
                 Effect.flatMap(file, ({ path }) =>
                   openChecked(path, true, options),
                 ),
-                ({ db, releases, reader }) =>
-                  use(makeConnection(db, releases, reader, choicesOf)),
+                ({ db, releases, reader, filler }) =>
+                  use(
+                    makeConnection(
+                      db,
+                      releases,
+                      reader,
+                      choicesOf,
+                      noMemo,
+                      filler,
+                    ),
+                  ),
                 ({ db }) => close(db),
               ),
         write: (use) => writeLock.withPermits(1)(bumpingGlobal(runWrite(use))),

@@ -56,8 +56,7 @@ import { cachedRead } from '../runtime/Run.ts'
 import { aniListTags } from '../sources/AniList.ts'
 
 // Aclamado ↔ Tanto faz (#1007, map #985): how much the film's acclaim weighs. The step's number multiplies the
-// film's own bonuses for acclaim, the film lines of the signals marked `acclaim` (IMDb rating, awards, curated
-// lists) and the critics' score: ×2 at the Aclamado end, ×1 at the default, ×0 at Tanto faz. It only reorders: the
+// film's own bonuses for acclaim, the film lines of the signals marked `acclaim` (IMDb rating) and the critics' score: ×2 at the Aclamado end, ×1 at the default, ×0 at Tanto faz. It only reorders: the
 // minimum IMDb rating and votes still remove films, and the utility does not change.
 
 const acclaim: Slider<'acclaim'> = { name: 'acclaim' }
@@ -412,6 +411,8 @@ export interface Tag {
 
 /** A Tag as the search gives it. */
 export interface TagMatch {
+  /** Present when the name is only usable in this browse filter. */
+  readonly filter?: 'animeTags'
   readonly name: string
   readonly label: string | null
   readonly sources: ReadonlyArray<TagSource>
@@ -423,6 +424,7 @@ export interface TagSearch {
 }
 
 export interface TagSearchRequest {
+  readonly recommendation?: boolean
   readonly query: string
   /** At most this many; `TAG_SEARCH_LIMIT` when absent. */
   readonly limit?: number
@@ -588,7 +590,7 @@ export const searchTags = (request: TagSearchRequest) =>
         `o limite da busca de tags vai de 1 a ${TAG_SEARCH_LIMIT_MAX}`,
       )
     const found = yield* (yield* Sqlite).read((db) => tagsNamed(db, key))
-    const extra = yield* aniListTags
+    const extra = request.recommendation ? [] : yield* aniListTags
     if (!extra.length)
       return { query, tags: found.slice(0, limit).map(tagMatch) }
     const matches = new Map(
@@ -598,7 +600,8 @@ export const searchTags = (request: TagSearchRequest) =>
       if (rankOf(tag, key) === undefined) continue
       const name = searchKey(tag.name)
       const known = matches.get(name)
-      if (!known) matches.set(name, { ...tag, sources: ['anilist'] })
+      if (!known)
+        matches.set(name, { ...tag, sources: ['anilist'], filter: 'animeTags' })
       else if (!known.sources.includes('anilist'))
         matches.set(name, { ...known, sources: [...known.sources, 'anilist'] })
     }
@@ -1092,8 +1095,8 @@ const popularity: Slider<'popularity'> = {
 // Pedido ↔ Gosto (#490): how much what the night asks for weighs against what each Presente likes. The step's
 // number multiplies every request bonus, the film lines of the signals marked `requested` (the Climas and the tags
 // asked, and the other sliders' lines): ×2 at the Pedido end, ×0.25 at the Gosto end, ×1 at the default. The film's
-// own bonuses (IMDb rating, awards, curated lists, critics, group or alone), the utility, the Vetos and the
-// Restrições do not change.
+// own bonuses (IMDb rating, critics, group or alone), the utility, the Vetos and the Restrições do not
+// change.
 
 const requestWeight: Slider<'request'> = { name: 'request' }
 

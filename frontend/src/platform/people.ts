@@ -24,6 +24,7 @@ import {
   watchlistAdd,
   watchlistRemove,
   setShowState,
+  setSkipFiller,
   personRename,
   grantAccess,
   peopleCounts,
@@ -331,7 +332,10 @@ const tagSearch = async (
   run: Engine['run'],
   query: string,
 ): Promise<TagAnswer> => {
-  const answer = answerOf(query, await run(searchTags({ query, limit: 8 })))
+  const answer = answerOf(
+    query,
+    await run(searchTags({ recommendation: true, query, limit: 8 })),
+  )
   return 'found' in answer ? { query, found: answer.found.tags } : answer
 }
 
@@ -738,7 +742,7 @@ export async function posterMarks(
   )
 }
 
-/** The Galeria's cover of a film read outside a page of `browseCatalog` (a Lançamento, #2458): its title and poster, her
+/** The Galeria's cover of a title read outside a page of `browseCatalog` (a Lançamento, #2458): its kind, title and poster, her
  * Nota prevista when there is one, and the mark `posterMarks` read for it. */
 export const markedCover = (
   film: {
@@ -747,10 +751,14 @@ export const markedCover = (
     readonly poster: string | null
     readonly predicted: number | null
     readonly confidence: number | null
+    readonly kind: 'film' | 'show'
+    readonly anime?: true
   },
   mark: PosterMark | undefined,
 ): GalleryFilm => ({
   id: film.id,
+  ...(film.kind === 'show' && { kind: 'show' }),
+  ...(film.anime && { anime: true }),
   title: film.title,
   poster: film.poster ?? undefined,
   ...mark,
@@ -1467,6 +1475,11 @@ function changeFile(
         run(watchlistRemove({ ...by, film: action.film })),
         (): PersonNotice => 'removido',
       )
+    case 'skipFiller':
+      return map(
+        run(setSkipFiller({ ...by, show: action.show, skip: action.skip })),
+        newOrSame,
+      )
     case 'showState':
       return map(
         run(setShowState({ ...by, show: action.show, state: action.state })),
@@ -2170,6 +2183,20 @@ export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
   return choiceSettingsAction(request, owner, appEngine(), origin)
 }
 
+/** The Aparência da legenda of the form, a JSON of its fields, which the
+ * engine checks; anything else in its place is no look, and the engine refuses
+ * the save. */
+function lookSent(look: string | undefined): object {
+  if (look === undefined) return {}
+  try {
+    const sent: unknown = JSON.parse(look)
+    if (typeof sent === 'object' && sent !== null) return sent
+  } catch {
+    // Not the page's own form: said to her as an invalid choice.
+  }
+  return { subtitleColor: '' }
+}
+
 /** The profile Reprodução's form sends: every field of the page. The theme
  * is not one of them, and the engine keeps hers. */
 function playbackChoices(data: AudioProfileInput) {
@@ -2181,14 +2208,21 @@ function playbackChoices(data: AudioProfileInput) {
     maxResolution,
     subtitlesOnlyWhenAudioDiffers,
     subtitleAutosync,
-    subtitleBackground,
+    look,
+    audioLanguages,
+    onlyAudioLanguages,
+    onlySubtitleLanguages,
     ...choices
   } = data
   return {
+    ...lookSent(look),
     ...choices,
-    // The box's opacity is a number; a form without it keeps hers.
-    ...(subtitleBackground !== undefined && {
-      subtitleBackground: Number(subtitleBackground),
+    // A page open since before the lists sends only its pair (#3937), and the
+    // engine keeps the rest.
+    ...(audioLanguages.length > 0 && {
+      audioLanguages,
+      onlyAudioLanguages: onlyAudioLanguages === 'sim',
+      onlySubtitleLanguages: onlySubtitleLanguages === 'sim',
     }),
     autoplay: autoplay === 'sim',
     autoSkip: autoSkip === 'sim',
@@ -2228,7 +2262,9 @@ export const serveAudioProfile = async (request: {
   const person = target || poster.person
   const other = person === poster.person ? undefined : person
   const themeAlone =
-    theme !== undefined && request.data.preferredAudioLanguage === undefined
+    theme !== undefined &&
+    request.data.preferredAudioLanguage === undefined &&
+    request.data.audioLanguages.length === 0
   const path = themeAlone ? myProfilePathOf(other) : audioProfilePathOf(other)
   const kept = themeAlone ? await appAudioProfile(poster, person) : null
   if (themeAlone && !kept)

@@ -1,6 +1,8 @@
+import { reportFailure } from './failure-report.ts'
 import type { Episode, finderClient, Profile } from './client'
 import type { Film } from './screens'
 import { HOUSEHOLD_LINK_PATH } from './app-links.ts'
+import { withAudioFirst } from './language-lists.ts'
 import type { TvTitle } from './live.ts'
 
 /** A title to open; `handoff`, a Continuar no app (#2571), only names the
@@ -336,11 +338,17 @@ export function viewingSelection(
   chooser: Profile,
   episode?: Episode,
   attendees = viewers.map((viewer) => viewer.person),
+  profiles: readonly Profile[] = viewers,
 ) {
   const selected = playbackChooser(attendees, chooser, viewers[0])
   return {
     attendees,
     chooser: selected.person,
+    ...([...viewers, ...profiles].some(
+      (p) => p.child && attendees.includes(p.person),
+    ) && {
+      noConversation: true,
+    }),
     playbackProfile: selected.playbackProfile,
     ...(episode && { episode }),
   }
@@ -385,7 +393,7 @@ export async function continuedViewing<
       ...viewing,
       playbackProfile: {
         ...profile,
-        ...(audio && { preferredAudioLanguage: audio }),
+        ...(audio && withAudioFirst(profile, audio)),
         ...(subtitles !== null && { subtitleLanguage: subtitles }),
       },
       resume: { position, paused, subtitlesOff: subtitles === null },
@@ -400,14 +408,35 @@ export async function handoffViewing(
   client: ReturnType<typeof finderClient>,
   chooser = viewers[0],
 ) {
+  const selection = viewingSelection(viewers, chooser)
+  const mode = selection.playbackProfile?.animeAudio
+  const page =
+    mode === 'dubbed' || mode === 'subtitled'
+      ? await client
+          .title(selection.chooser, target.film)
+          .catch((error: unknown) => {
+            reportFailure(
+              {
+                operation: 'action',
+                error,
+                steps: [{ step: 'anime_title', ago: 0 }],
+              },
+              [selection.chooser],
+            )
+            return undefined
+          })
+      : undefined
   const viewing = {
+    ...(page?.anime && {
+      details: { id: target.film, anime: true, title: page.title },
+    }),
     film: target.film,
     household,
     films: [],
-    ...viewingSelection(viewers, chooser),
+    ...selection,
   }
   if (target.episode === undefined) return viewing
-  const seasons = await client.seasons(viewing.chooser, target.film)
+  const seasons = await client.seasons(viewing.attendees, target.film)
   const episode = seasons
     .find((season) => season.number === target.season)
     ?.episodes.find((entry) => entry.number === target.episode)
