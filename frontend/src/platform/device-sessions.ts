@@ -268,7 +268,9 @@ export async function personSessionView(
   person: string,
 ): Promise<Outcome<SessionView>> {
   const [made, read, votes] = await Promise.all([
-    engine.run(billboard({ session: id }), { owner: person }),
+    engine.run(billboard({ session: id, installedApp: true }), {
+      owner: person,
+    }),
     engine.run(readSession(id)),
     engine.run(sessionVotesOf(id, person)),
   ])

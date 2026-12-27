@@ -17,7 +17,6 @@ import { listText } from './wording.ts'
 export interface LinkDetail {
   readonly text: string
   readonly source: string | null
-  readonly strength: Strength
 }
 
 /** What a line needs to join its elo's group. */
@@ -121,7 +120,6 @@ export const linkGroupOf = (
     details: members.map((m) => ({
       text: m.line.text,
       source: m.line.source,
-      strength: m.line.strength as Strength,
     })),
   }
 }

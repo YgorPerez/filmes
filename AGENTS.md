@@ -47,13 +47,15 @@ O código é em inglês: arquivos, identificadores, comentários, logs, nomes da
 - **Domínio.** Um termo do domínio usa o nome em código do `GLOSSARY.md`, entre colchetes ali. Busque o termo nele em vez de ler o arquivo inteiro. O que falta entra no glossário antes de virar identificador.
 - **Decisões.** Antes de mudar como o motor, o site ou o app se comporta, ache a área em `docs/decisions/README.md` e leia o arquivo dela. As de arquitetura estão em `docs/adr/`.
 - **Testes pelas costuras.** Motor: `useFixture()` e as operações de `makeEngine`. MCP: `packages/mcp-server/test/connect.ts`. Nenhum teste usa rede.
-- **Força** só sai da régua (`packages/engine/src/evidence/ruler.ts`), por regra fixa. Números que se calibram ficam em `config/weights.toml`.
+- **Força** só sai da régua (`packages/engine/src/evidence/ruler.ts`), por regra fixa, e só ordena dentro do motor: nenhuma tela, ferramenta ou resposta a mostra (#3829). Números que se calibram ficam em `config/weights.toml`.
 - **Fato** tem `fato_id` estável entre reconstruções, Fonte e data.
 - **Hoje** vem do serviço `Today` (`FILMES_HOJE` o fixa; os testes usam `2026-11-20`), nunca do relógio direto.
 - **Effect.** O motor usa o Effect v4, que difere do que você lembra. Antes de escrever código Effect, leia `.repos/effect-smol/LLMS.md` e `.repos/effect-smol/packages/effect/src/`. Leia; nunca importe nem edite de lá.
 - **Schema do banco derivado.** Mudou um `.sql` de `packages/engine/src/rebuild/schema/`? O deploy recusa a troca sem migração: siga "Migrações do banco derivado" em `docs/agents/engine.md`.
 - **Site.** Antes de criar uma rota, mexer no `__root.tsx` ou acrescentar uma dependência, leia `docs/agents/frontend.md`.
-- **Paridade do Finder.** Ao mudar um fluxo compartilhado do Finder, projete a experiência no celular, na TV e na web. Inclua os equivalentes que faltam e adapte a interação ao toque, ao controle remoto e ao teclado. Registre no PR o comportamento e a verificação por cliente. Se a entrega for separada, vincule um ticket para cada lacuna antes de publicar. Explique quando uma função não se aplica a um cliente.
+- **Paridade do Finder.** Ao mudar um fluxo compartilhado do Finder, projete a experiência no celular, na TV e na web. Inclua os equivalentes que faltam e adapte a interação ao toque, ao controle remoto e ao teclado. Compartilhe a lógica de negócio entre clientes e modos de reprodução sempre que for tecnicamente viável. Para cada implementação independente, explique no PR qual limitação técnica impede o compartilhamento.
+  - Inclua no PR uma matriz com uma linha por funcionalidade e uma coluna por cliente. Separe app e web quando houver ambos. Na reprodução, dê uma coluna a cada modo, incluindo celular, computador, Android TV/Google TV, Fire TV, navegador da TV, Chromecast e qualquer outro modo suportado.
+  - Registre em cada célula o comportamento e como o verificou. Justifique cada exclusão, inclusive quando a função não se aplicar. Antes de publicar, vincule um ticket para cada lacuna adiada.
 
 ## Issues e pull requests
 

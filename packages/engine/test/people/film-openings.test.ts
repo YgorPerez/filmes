@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { Effect, Logger } from 'effect'
 import { expect, test } from 'vite-plus/test'
 import {
+  createHousehold,
   deleteMyAccount,
   dueNotifications,
   Fetch,
@@ -48,6 +49,12 @@ type Dates = ReadonlyArray<readonly [type: number, date: string]>
 
 /** The film's TMDB id in these tests: its IMDb number. */
 const numberOf = (film: string) => Number(film.slice(2))
+
+const browserOf = (person: string) => ({
+  endpoint: `https://push/${person}`,
+  keys: { p256dh: 'key', auth: 'auth' },
+  device: 'Chrome no Android',
+})
 
 const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
   {
@@ -134,13 +141,7 @@ const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
     )
 
   for (const person of people)
-    await f.ok(
-      subscribePush(person, {
-        endpoint: `https://push/${person}`,
-        keys: { p256dh: 'key', auth: 'auth' },
-        device: 'Chrome no Android',
-      }),
-    )
+    await f.ok(subscribePush(person, browserOf(person)))
   return {
     f,
     asked,
@@ -162,7 +163,11 @@ const setUp = async (f: Fixture, ...people: ReadonlyArray<string>) => {
       got.length = 0
       asked.length = 0
       await on(day, sendDueNotifications(send), { key })
-      return got.map(({ person, title }) => `${person}: ${title}`)
+      return got.map(({ kind, person, title, body }) =>
+        kind === 'release'
+          ? `${person}: ${title}: ${body.split('. ')[0]}`
+          : `${person}: ${title}`,
+      )
     },
   }
 }
@@ -194,8 +199,8 @@ test('she hears on the day it opens in the cinemas and on the day it is out on d
       session: null,
       film: LINHA,
       person: 'iara',
-      title: 'Linha Cruzada estreia hoje nos cinemas',
-      body: 'Está na sua lista',
+      title: 'Linha Cruzada',
+      body: 'Estreia hoje nos cinemas. Está na sua lista',
       target: 'film',
       tag: `release:cinema:${LINHA}`,
     },
@@ -203,7 +208,7 @@ test('she hears on the day it opens in the cinemas and on the day it is out on d
   for (const day of ['2026-11-21', '2026-12-19'])
     expect(await s.run(day)).toEqual([])
   expect(await s.run('2026-12-20')).toEqual([
-    'iara: Linha Cruzada sai hoje em digital',
+    'iara: Linha Cruzada: Sai hoje em digital',
   ])
   expect(await s.run('2026-12-21')).toEqual([])
 })
@@ -215,8 +220,8 @@ test('each who wants it hears, and only them', async () => {
   await s.adds('2026-11-12', LINHA, 'teo')
 
   expect(await s.run('2026-11-20')).toEqual([
-    'iara: Linha Cruzada estreia hoje nos cinemas',
-    'teo: Linha Cruzada estreia hoje nos cinemas',
+    'iara: Linha Cruzada: Estreia hoje nos cinemas',
+    'teo: Linha Cruzada: Estreia hoje nos cinemas',
   ])
 })
 
@@ -243,7 +248,7 @@ test('a date put off since it was cached is found before the Aviso goes', async 
   expect(await s.run('2026-11-20')).toEqual([])
   expect(s.asked).toHaveLength(1)
   expect(await s.run('2026-11-27')).toEqual([
-    'iara: Linha Cruzada estreia hoje nos cinemas',
+    'iara: Linha Cruzada: Estreia hoje nos cinemas',
   ])
 })
 
@@ -259,7 +264,7 @@ test('a date brought forward since it was cached is found in time', async () => 
   await s.run('2026-11-21')
   expect(s.got).toMatchObject([
     {
-      title: 'Linha Cruzada estreou nos cinemas',
+      title: 'Linha Cruzada',
       body: 'Nos cinemas desde 19 nov. Está na sua lista',
     },
   ])
@@ -277,8 +282,8 @@ test('the first run ever tells of nothing already out, that day nor later', asyn
     expect(await s.run(day)).toEqual([])
   // What opens after it is told as ever.
   expect(await s.run('2026-12-01')).toEqual([
-    'iara: Linha Cruzada sai hoje em digital',
-    'teo: Linha Cruzada sai hoje em digital',
+    'iara: Linha Cruzada: Sai hoje em digital',
+    'teo: Linha Cruzada: Sai hoje em digital',
   ])
 })
 
@@ -386,7 +391,7 @@ test('after the Chegou of a film, its digital release says nothing', async () =>
   s.onNetflix.add(SAL)
   expect(await s.run('2026-11-20')).toEqual([
     `iara: ${TITLES[SAL]} chegou na Netflix`,
-    `iara: ${TITLES[LINHA]} sai hoje em digital`,
+    `iara: ${TITLES[LINHA]}: Sai hoje em digital`,
   ])
   expect(await s.run('2026-11-21')).toEqual([])
 })
@@ -402,11 +407,27 @@ test('a run that missed the day still tells, up to three days late', async () =>
   await s.run('2026-11-23')
   expect(s.got).toMatchObject([
     {
-      title: 'Linha Cruzada estreou nos cinemas',
+      title: 'Linha Cruzada',
       body: 'Nos cinemas desde 20 nov. Está na sua lista',
     },
   ])
   expect(await s.run('2026-11-24')).toEqual([])
+})
+
+test('a late digital release says the day in the body', async () => {
+  const s = await started(useFixture(), 'iara')
+  s.opens(LINHA, [DIGITAL, '2026-11-20'])
+  await s.adds('2026-11-10', LINHA)
+  await s.run('2026-11-18')
+
+  await s.run('2026-11-22')
+  expect(s.got).toMatchObject([
+    {
+      title: 'Linha Cruzada',
+      body: 'Em digital desde 20 nov. Está na sua lista',
+      tag: `release:digital:${LINHA}`,
+    },
+  ])
 })
 
 test('what she was told goes with her Conta', async () => {
@@ -473,7 +494,7 @@ test('when TMDB does not answer a date it gave before is not trusted', async () 
   expect(s.log.join('\n')).toMatch(/release passed over .*HTTP 401/)
   s.tmdbAnswers(200)
   expect(await s.run('2026-11-21')).toEqual([
-    'iara: Linha Cruzada estreou nos cinemas',
+    'iara: Linha Cruzada: Nos cinemas desde 20 nov',
   ])
 })
 
@@ -530,7 +551,7 @@ test('a day asks TMDB about 100 films at most, those about to open first', async
   expect(s.asked).toHaveLength(100)
   // 30 are to be asked again, and one more is due: it goes first.
   expect(await s.run('2026-11-14')).toEqual([
-    `iara: Filme ${last} estreia hoje nos cinemas`,
+    `iara: Filme ${last}: Estreia hoje nos cinemas`,
   ])
   expect(s.asked[0]).toContain('9400129')
   expect(s.asked).toHaveLength(31)
@@ -595,7 +616,7 @@ test('a kind turned off while TMDB answers settles nothing: on again, she hears'
   expect(await s.run('2026-11-20')).toEqual([])
   await takes(null)
   expect(await s.run('2026-11-21')).toEqual([
-    'iara: Linha Cruzada estreou nos cinemas',
+    'iara: Linha Cruzada: Nos cinemas desde 20 nov',
   ])
 })
 
@@ -608,13 +629,104 @@ test('a file that cannot be read silences its Pessoa alone, and is logged', asyn
   s.f.docs.write('push/vera.json', '{"half": ')
 
   expect(await s.run('2026-11-20')).toEqual([
-    'teo: Linha Cruzada estreia hoje nos cinemas',
+    'teo: Linha Cruzada: Estreia hoje nos cinemas',
   ])
   const log = s.log.join('\n')
   expect(log).toContain('release skipped iara, her notices cannot be read')
   expect(log).toContain('release skipped vera, her browsers cannot be read')
   // What it says is for whoever mends it.
   expect(s.f.docs.read('release-notices/iara.json')).toBe('{"tt1": ')
+})
+
+/** The Casa of iara and teo, with a line no Casa may have. */
+const BROKEN = 'casa-do-bruno'
+const breakCasa = (f: Fixture, slug = BROKEN) => {
+  const path = `households/${slug}.md`
+  const before = f.docs.read(path)!
+  f.docs.write(path, before.replace(/^members: .*$/m, 'members: "iara, teo"'))
+  return () => f.docs.write(path, before)
+}
+
+test('a Casa that cannot be read is skipped and logged, and the others hear every kind (#4246)', async () => {
+  const s = await setUp(useFixture(), 'iara')
+  // Bruno's other Casa reads well; Vera, who has a Conta, is in it.
+  const as = { owner: 'bruno' }
+  await signUp(s.f, 'bruno', 'Bruno')
+  await signUp(s.f, 'vera', 'Vera')
+  const { household } = await s.f.ok(
+    createHousehold({ name: 'Praia', members: ['vera'] }),
+    {},
+    as,
+  )
+  await s.on('2026-11-01', setHouseholdServices({ household, services: [8] }), {
+    as,
+  })
+  s.opens(LINHA, [CINEMA, '2026-11-20'])
+  for (const person of ['iara', 'vera'])
+    await s.adds('2026-11-02', LINHA, person)
+  await s.adds('2026-11-02', SAL, 'vera')
+  await s.run('2026-11-02')
+  // Her browser came after that run, so nobody told her of the Casa yet.
+  await s.f.ok(subscribePush('vera', browserOf('vera')))
+  s.onNetflix.add(SAL)
+  const mend = breakCasa(s.f)
+
+  expect((await s.run('2026-11-20')).toSorted()).toEqual([
+    'vera: Bruno pôs você na Casa "Praia"',
+    'vera: Linha Cruzada: Estreia hoje nos cinemas',
+    'vera: Sal e Ferrugem chegou na Netflix',
+  ])
+  const log = s.log.filter((line) => line.includes(BROKEN))
+  expect(log).toHaveLength(3)
+  expect(log.join()).toContain('invalid_data')
+  expect(log.join()).not.toContain('iara')
+
+  // Read again, its people hear what waited, and nobody hears twice.
+  mend()
+  expect(await s.run('2026-11-21')).toEqual([
+    'iara: Linha Cruzada: Nos cinemas desde 20 nov',
+  ])
+  expect(await s.run('2026-11-22')).toEqual([])
+})
+
+test('a Chegou of a Casa that cannot be read now is not told again as a release', async () => {
+  const s = await setUp(useFixture(), 'iara')
+  await s.on(
+    '2026-11-01',
+    setHouseholdServices({ household: BROKEN, services: [8] }),
+    { as: { owner: 'bruno' } },
+  )
+  s.opens(SAL, [DIGITAL, '2026-11-20'])
+  await s.adds('2026-11-02', SAL)
+  await s.run('2026-11-02')
+  s.onNetflix.add(SAL)
+  expect(await s.run('2026-11-19')).toEqual([
+    'iara: Sal e Ferrugem chegou na Netflix',
+  ])
+
+  const mend = breakCasa(s.f)
+  expect(await s.run('2026-11-20')).toEqual([])
+  mend()
+  expect(await s.run('2026-11-21')).toEqual([])
+})
+
+test("a Casa whose record of the services' films cannot be read holds back no other", async () => {
+  const s = await started(useFixture(), 'iara', 'vera')
+  await s.on(
+    '2026-11-01',
+    setHouseholdServices({ household: BROKEN, services: [8] }),
+    { as: { owner: 'bruno' } },
+  )
+  s.opens(LINHA, [CINEMA, '2026-11-20'])
+  await s.adds('2026-11-10', LINHA, 'vera')
+  s.f.docs.write(`household-offers/${BROKEN}.json`, '{"tt1": ')
+
+  expect(await s.run('2026-11-20')).toEqual([
+    'vera: Linha Cruzada: Estreia hoje nos cinemas',
+  ])
+  const log = s.log.filter((line) => line.includes(BROKEN)).join()
+  expect(log).toContain('arrival skipped Casa')
+  expect(log).not.toContain('tt1')
 })
 
 test('a film TMDB refuses does not hold back the others', async () => {
@@ -626,7 +738,7 @@ test('a film TMDB refuses does not hold back the others', async () => {
   s.refused.add(SAL)
 
   expect(await s.run('2026-11-21')).toEqual([
-    'iara: Linha Cruzada estreia hoje nos cinemas',
+    'iara: Linha Cruzada: Estreia hoje nos cinemas',
   ])
   expect(s.asked[1]).toContain(`/${numberOf(SAL)}/`)
   expect(s.log.join('\n')).toMatch(/release passed over tt9000105.*HTTP 422/)
@@ -662,7 +774,7 @@ test('a film TMDB did not know is asked about again three days later', async () 
   await s.run('2026-11-13')
   expect(s.asked).toHaveLength(2)
   expect(await s.run('2026-11-14')).toEqual([
-    'iara: Linha Cruzada estreia hoje nos cinemas',
+    'iara: Linha Cruzada: Estreia hoje nos cinemas',
   ])
 })
 
@@ -724,7 +836,7 @@ test.each([
     await s.on('2026-11-20', list(LINHA, SAL))
 
     expect(await s.run('2026-11-20')).toEqual([
-      'iara: Linha Cruzada estreia hoje nos cinemas',
+      'iara: Linha Cruzada: Estreia hoje nos cinemas',
     ])
     expect(await s.run('2026-11-21')).toEqual([])
   },
@@ -765,6 +877,6 @@ test('three films TMDB never answers for do not hide the ones behind them', asyn
   for (const day of ['11', '12', '13', '14']) await s.run(`2026-11-${day}`)
 
   expect(await s.run('2026-11-15')).toEqual([
-    'iara: Linha Cruzada estreia hoje nos cinemas',
+    'iara: Linha Cruzada: Estreia hoje nos cinemas',
   ])
 })

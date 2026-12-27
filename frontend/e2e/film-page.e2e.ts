@@ -14,6 +14,7 @@ import { recommendSession } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
 import {
   addOwner,
+  brunoLovesHelena,
   engineRun,
   expect,
   loginAs,
@@ -536,6 +537,7 @@ test('she reads the synopsis before Onde assistir', async ({ page }) => {
 test('a visitor reads the Catálogo’s part, and an action leads to Entrar and back', async ({
   page,
 }, info) => {
+  await brunoLovesHelena()
   const response = await page.goto('/filme/tt9000101')
   expect(response?.status()).toBe(200)
   expect(response?.headers()['x-robots-tag']).toBe('noindex')

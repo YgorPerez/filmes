@@ -715,10 +715,10 @@ describe('child', () => {
 
   describe('ranking and coverage', () => {
     const cases: ReadonlyArray<[string, number, Vars, number, string]> = [
-      ['no age', 0, {}, 2, 'tt9000102'],
-      ['12, local chain only', 12, {}, 8, 'tt9000104'],
+      ['no age', 0, {}, 2, 'tt9000101'],
+      ['12, local chain only', 12, {}, 8, 'tt9000103'],
       ['10 with OMDb', 10, WITH_OMDB, 6, 'tt9000103'],
-      ['17 with OMDb', 17, WITH_OMDB, 14, 'tt9000104'],
+      ['17 with OMDb', 17, WITH_OMDB, 14, 'tt9000103'],
       [
         '10 without the OMDb key',
         10,
@@ -1398,9 +1398,9 @@ describe('local', () => {
 
   describe('ranking and coverage', () => {
     test.each<[Partial<RecommendRequest>, number, string]>([
-      [{ since: 2016 }, 54, 'tt9000104'],
-      [{ until: 2018 }, 59, 'tt9000103'],
-      [{ since: 2015, until: 2016 }, 17, 'tt9000102'],
+      [{ since: 2016 }, 54, 'tt9001001'],
+      [{ until: 2018 }, 59, 'tt9001107'],
+      [{ since: 2015, until: 2016 }, 17, 'tt9001006'],
     ])('%j', async (request, size, first) => {
       await expectRanking(size, first, useFixture(), {
         attendees: ['dono'],

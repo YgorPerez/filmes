@@ -15,7 +15,7 @@ import {
   pyStrip,
 } from '../compat/text.ts'
 import { readRating, yamlToJson, checkPeopleQuota } from '../data/yaml.ts'
-import { statedStrength, type Kind, type Strength } from '../evidence/ruler.ts'
+import type { Kind } from '../evidence/ruler.ts'
 import {
   personPredictionError,
   type PersonPredictionError,
@@ -163,7 +163,6 @@ export interface StatementJson {
   readonly target: string | null
   readonly label: string | null
   readonly kind: 'stated' | 'report'
-  readonly strength: Strength
   /** The Nota it stands for: 5 for "ama" a film, 1 for "odeia". */
   readonly rating: number | null
   /** The day of the last edit (#330), absent when never edited. */
@@ -271,7 +270,6 @@ export const statementJson = (
   table: StatementTable,
   slug: string,
   statement: Statement,
-  today: string,
 ): StatementJson => {
   const kind = table === 'declarados' ? 'stated' : 'report'
   return {
@@ -283,7 +281,6 @@ export const statementJson = (
     target: statement.target,
     label: statement.label,
     kind,
-    strength: statedStrength(kind, statement.specific, statement.date, today),
     rating: statedRating(statement),
     ...editedOf(statement),
     factId: statementId(table, slug, statement),
@@ -420,7 +417,7 @@ const NO_DATABASE_WARNING =
 
 /** Her Declarados that live outside her file: from a Letterboxd import or
  * a Feedback comment. */
-export const importedStated = (db: Connection, slug: string, today: string) =>
+export const importedStated = (db: Connection, slug: string) =>
   Effect.map(
     db.all(
       `SELECT fato_id, texto, fonte, data, especifico, reacao, alvo, rotulo FROM declarados
@@ -440,7 +437,6 @@ export const importedStated = (db: Connection, slug: string, today: string) =>
           target: row.alvo === null ? null : String(row.alvo),
           label: row.rotulo === null ? null : String(row.rotulo),
           kind: 'stated',
-          strength: statedStrength('stated', specific, date, today),
           rating: null,
           factId: String(row.fato_id),
         }
@@ -492,10 +488,10 @@ export const personView = (
     const { today } = yield* Run
     const slug = person.slug
     const stated = (yield* items(person, 'stated')).map((s) =>
-      statementJson('declarados', slug, s, today),
+      statementJson('declarados', slug, s),
     )
     const reports = (yield* items(person, 'reports')).map((s) =>
-      statementJson('relatos', slug, s, today),
+      statementJson('relatos', slug, s),
     )
     const seen = (yield* items(person, 'seen')).map((s) => seenJson(slug, s))
     const view = {
@@ -524,7 +520,7 @@ export const personView = (
     const watched = yield* seenCounts({ person: slug, viewer: slug })
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
-        const imported = yield* importedStated(db, slug, today)
+        const imported = yield* importedStated(db, slug)
         const predictionError = options.predictionError
           ? yield* personPredictionError(db, path, slug, env.weights, today)
           : null
@@ -667,10 +663,9 @@ const recordStatement = (
           statement,
         )
         if (added) yield* savePersonAndSync(db, updated)
-        const { today } = yield* Run
         return {
           person: person.slug,
-          json: statementJson(table, person.slug, statement, today),
+          json: statementJson(table, person.slug, statement),
           added,
         }
       }),

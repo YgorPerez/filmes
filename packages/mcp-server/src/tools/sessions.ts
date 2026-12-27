@@ -24,6 +24,7 @@ import {
   asRequestOwner,
 } from '../tool.ts'
 import { Effect } from 'effect'
+import { cardReasons, withReasons } from '../reasons.ts'
 import {
   withSeenCheck,
   withAskRequest,
@@ -130,7 +131,7 @@ const withFacts = <B extends { readonly billboard: Billboard }>(result: B) => ({
   billboard: {
     ...result.billboard,
     films: result.billboard.films.map((card) => ({
-      ...card,
+      ...cardReasons(card),
       ...factsOfDetails(card.details),
     })),
   },
@@ -148,7 +149,7 @@ export const billboardTool = defineTool({
     'O Cartaz da Recomendação gravada numa Sessão, como dados: `billboard` traz o topo (`request.who` e `request.parts`, ' +
     'a leitura do pedido), os Presentes (`attendees`, com "Você" para o Dono), o que saiu na versão (`dropped`, com `reason`) e um card ' +
     'por filme em `films` (position, title, originalTitle, poster, imdbRatingText, votesText, chips, synopsis (a primeira frase da sinopse do TMDB em português; sem ela, a em inglês, com `synopsisLanguage: "en"`), `trailer`, o link do trailer oficial no YouTube quando há, `watchProviders`, onde assistir no Brasil (dados da JustWatch pelo TMDB: `flatrate` assinatura, `free` grátis, `ads` grátis com anúncios, `rent` aluguel e `buy` compra, cada serviço com id, name e logo, `link`, a página do TMDB que leva à JustWatch, e `checkedOn`, o dia em que o TMDB deu as ofertas; tudo vazio quando não há oferta no Brasil, ausente quando o TMDB não conhece o filme ou está sem chave), `new` quando o filme entrou nesta versão (o Cartaz não marca, só conta), ' +
-    '`lines` com a Evidência mais forte de cada Presente, `coverage`, `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `cast` (os 3 primeiros do elenco), `details` (a Ficha técnica inteira do filme, a mesma de `film_details`, que o card do Cartaz mostra) e `predictedRatings`, a Nota prevista de 1 a 10 de cada Presente que tem uma, ' +
+    '`reasons` com os Motivos de cada Presente que você pode ver ({person, reasons: [{text, against, source}], leftOut}): até três a favor e três contra, com os números das Notas da própria Pessoa, e `leftOut` conta os que ficaram de fora; numa Sessão gravada antes deles, no lugar vem `lines`, as Evidências que ela guardou ({text, people, source, against}), `coverage`, `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `cast` (os 3 primeiros do elenco), `details` (a Ficha técnica inteira do filme, a mesma de `film_details`, que o card do Cartaz mostra) e `predictedRatings`, a Nota prevista de 1 a 10 de cada Presente que tem uma, ' +
     'como a versão gravou; numa Sessão com Feedback, o Filme escolhido traz `reactions`, a Nota prevista gravada de cada Presente ao lado da nota (de 1 a 10) ou do Relato dela; se nenhum card mostra o Filme escolhido (fora da Recomendação ou fora de `films`), ele vem em `chosen`, com id, title, year, `details` e as mesmas `reactions`). Com `films`, o Cartaz traz só esses, na ordem dada e ' +
     'numerados de 1 em diante, e a Sessão guarda a lista como mostrada, para o Feedback registrar a posição do Filme escolhido nela. ' +
     'O Cartaz responde no app: em cada filme, Já vi (por Presente, com nota de 1 a 10 e o que achou), Trocar, estrelas e comentário; ' +
@@ -265,7 +266,9 @@ export const editAttendeesTool = defineTool({
       .describe('os Presentes novos, a lista inteira, ex.: ["dono", "ana"]'),
   }),
   run: ({ session, attendees }) =>
-    asRequestOwner(editSessionAttendees(session, attendees)),
+    asRequestOwner(
+      Effect.flatMap(editSessionAttendees(session, attendees), withReasons),
+    ),
 })
 
 /** The request's fields, described as `recommend` describes them. */
@@ -333,7 +336,8 @@ export const editSessionRequestTool = defineTool({
                 ? { child: false as const }
                 : {}),
         }),
-        (resolved) => editSessionRequest(session, resolved),
+        (resolved) =>
+          Effect.flatMap(editSessionRequest(session, resolved), withReasons),
       ),
     ),
 })
@@ -386,7 +390,7 @@ export const recordFeedbackTool = defineTool({
     'número dito). `reports`: o Relato, a impressão do Dono sobre outra Pessoa. `comment`, numa Nota ou num Relato, é o que ' +
     'a Pessoa achou do filme e vira Declarado específico dela sobre ele, sem Nota nova. Presente ' +
     'sem reação fica sem Fato mas ganha o Já visto. Devolve o Filme escolhido (`chosen`), os `facts` gravados (linhas de ' +
-    'Evidência com Força e Tipo) e `withoutReaction`. Aceite texto livre. Se faltar alguma reação, ' +
+    'Evidência com Fonte, data e Tipo) e `withoutReaction`. Aceite texto livre. Se faltar alguma reação, ' +
     'pergunte só por quem faltou. Mostre o registro e só chame depois da confirmação do Dono. Para corrigir uma ' +
     'Sessão já contada, leia o que foi contado (`billboard`) e mande o Feedback inteiro de novo com `correct: true`: ' +
     'ele substitui o anterior, e o Trakt recebe só o que mudou. Se os Presentes mudaram ("o Teo não estava, era o Leo"), ' +
@@ -522,8 +526,8 @@ export const verifyAnswerTool = defineTool({
   },
   session: true,
   description:
-    'Confere a resposta em Markdown antes de mostrá-la. Compara as linhas de Evidência com as da Recomendação ' +
-    'gravada na Sessão, por filme e por Presente. Devolve `valid` e `invalidLines`. Use o formato das instruções do servidor.',
+    'Confere a resposta em Markdown antes de mostrá-la. Compara as linhas dos Motivos com os da Recomendação ' +
+    'gravada na Sessão, por filme e por Presente; vale também uma Sessão gravada antes dos Motivos com números. Devolve `valid` e `invalidLines`. Use o formato das instruções do servidor.',
   input: z.object({
     session: sessionId('ID da Sessão, o session.id que recommend devolveu'),
     text: z

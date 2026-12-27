@@ -67,6 +67,7 @@ import { audioTrack, matroska, videoTrack } from '../../test/matroska'
 import { processSignaling } from '../../server/signaling'
 import { fingerprints, uploaded } from '../../test/fingerprints'
 import { join } from 'node:path'
+import { loveHelena } from '../../../packages/engine/test/recommendation/support.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 const downloadItems = async (response: Response) =>
@@ -1528,6 +1529,7 @@ test('The player learns what each source is, to show it in Opções › Fonte (#
 
 test('The Android player learns the film it plays, for the pause screen and Detalhes (#2057)', async () => {
   const fixture = useFixture()
+  await loveHelena(fixture)
   const { api, deviceToken } = await pairedDevice(fixture)
   const film = 'tt9000102'
   sources({ ...direct, film })

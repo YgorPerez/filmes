@@ -479,7 +479,7 @@ O nome antigo do peso de um Elo para uma Pessoa (nada, pouco, normal ou muito), 
 _Evitar_: o Ajuste como coisa à parte de Como o app escolhe
 
 **Como o app escolhe** [choice settings, `ChoiceSettings`; parte [part: `film`, `show`, `links`, `bonuses`]]:
-Os números do `config/weights.toml` que cada Pessoa muda para ela mesma (#1000): a nota e os votos mínimos do IMDb para um filme ou uma Série de TV virar Candidato, o peso de cada Elo e os bônus do filme (nota do IMDb, prêmios, Listas curadas, crítica, Época do grupo). O arquivo dela guarda só o que difere do padrão (`settings:`). Numa Sessão em grupo vale o mínimo mais alto entre os Presentes e a média dos bônus; o peso de cada Elo é de cada uma e vale só nas Evidências dela (#1300). "Pro Lopo ator não importa" é o peso do elenco dele em "Não conta". O que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
+Os números do `config/weights.toml` que cada Pessoa muda para ela mesma (#1000): a nota e os votos mínimos do IMDb para um filme ou uma Série de TV virar Candidato, o peso de cada Elo e os bônus do filme (nota do IMDb, crítica, Época do grupo). O arquivo dela guarda só o que difere do padrão (`settings:`). Numa Sessão em grupo vale o mínimo mais alto entre os Presentes e a média dos bônus; o peso de cada Elo é de cada uma e vale só nas Evidências dela (#1300). "Pro Lopo ator não importa" é o peso do elenco dele em "Não conta". O que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
 _Evitar_: preferências, configurações, peso da Pessoa
 
 **Pergunta aberta** [open question, `OpenQuestion`]:
@@ -793,8 +793,12 @@ _Evitar_: exploração, coringa, surpresa
 Os acertos e fracassos das Apostas de cada Pessoa, lidos das Sessões em que esteve Presente. Um Filme escolhido com reação à altura da mediana dela ou um Já vi com Nota alta conta como acerto. Trocar explícito e Já vi com Nota contra contam como fracasso. A Sessão guarda as marcações da Aposta em `bet_marks` (`seen` ou `swapped`) e marca com `cautious_bet` a Aposta que exigiu Nota prevista maior. Um histórico bom reduz o mínimo da Nota prevista até o piso `min_predicted_floor`. O Decaimento da Nota dá menos peso às respostas antigas. Nas Estatísticas do grupo, a taxa de acerto [hit rate, `rate`] é acertos sobre acertos e fracassos, contados sem o Decaimento.
 
 **Parecença** [similarity, `similarity`]:
-O quanto um filme se parece com um filme de referência, de 0 a 1, pelos pesos de `[similar.weight]`. Conta o genoma, as tags e os vizinhos do MovieLens, as palavras-chave e recomendações do TMDB, o Vetor do enredo, o gênero e o diretor ou atores em comum. Mede-se a partir da referência, então não é simétrica. É o que o `--parecido` usa para filtrar.
+O quanto um filme se parece com um filme de referência, de 0 a 1, pelos pesos de `[similar.weight]`. Conta o genoma, as tags e os vizinhos do MovieLens, as palavras-chave e recomendações do TMDB, o Vetor do enredo, o gênero e o diretor ou atores em comum. Mede-se a partir da referência, então não é simétrica. É o que o `--parecido` usa para filtrar. Na ordem, soma-se a ela o País em comum.
 _Evitar_: semelhança, distância
+
+**País em comum** [shared country, `SharedCountry`]:
+O quanto um filme e a referência dividem os países do Wikidata (P495), de 0 a 1: quanto mais raro o país, mais vale. Só muda a ordem dos Parecidos (`[similar] country_weight`): não faz parte da Parecença, não traz filme nenhum e não é Elo. A linha do Parecido o diz: "mesmo país: Japão" (#3824).
+_Evitar_: nacionalidade, origem
 
 **Diversidade** [diversity, `diversity`]:
 O quanto uma lista tem filmes diferentes entre si. O `evaluate` a mede pela Parecença média no top 5. A ordem não a busca: o MMR (#177) e a régua Parecidos entre si ↔ Variados saíram em 2026-12-07 (#998).
@@ -977,7 +981,7 @@ O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem p
 _Evitar_: convite (é da Sessão), aceite
 
 **Estreou** [release, `release`, `release-notices`]:
-O Aviso de que um filme da Watchlist dela estreou nos cinemas do Brasil ou saiu em digital aqui: "Linha Cruzada estreia hoje nos cinemas", até três dias depois se o envio perdeu o dia. Uma vez por Pessoa, filme e tipo, nunca mais, mesmo se a data muda; leva à página do filme. Só sai com a data que o TMDB deu no próprio dia. Filme que já tinha estreado quando entrou na lista, que ela viu ou tirou, ou que já teve o Chegou não dá Aviso. O que cada uma recebeu fica em `release-notices/<slug>.json` (#3834).
+O Aviso de que um filme da Watchlist dela estreou nos cinemas do Brasil ou saiu em digital aqui: o título é o filme, e o texto começa pela novidade ("Estreia hoje nos cinemas. Está na sua lista"), até três dias depois se o envio perdeu o dia. Uma vez por Pessoa, filme e tipo, nunca mais, mesmo se a data muda; leva à página do filme. Só sai com a data que o TMDB deu no próprio dia. Filme que já tinha estreado quando entrou na lista, que ela viu ou tirou, ou que já teve o Chegou não dá Aviso. O que cada uma recebeu fica em `release-notices/<slug>.json` (#3834).
 _Evitar_: lançamento (é a lista Lançamentos), alerta de estreia
 
 **Inscrição de aviso** [push subscription, `pushSubscription`]:
@@ -1029,15 +1033,15 @@ _Evitar_: quiz, duelo, questionário
 "Qual destes grupos tem mais a sua cara?", feita pelo Link da Sessão, antes das Perguntas par a par, ao Presente que tem menos Notas que o mínimo da Escala. Os grupos ficam em `config/film_groups.toml`: cada um com um nome, 3 filmes e 3 rótulos, feitos uma vez do Tag Genome e revistos à mão. Ele escolhe de 1 a 3 grupos ou nenhum, uma vez por Sessão. A escolha espera na Sessão, com as respostas par a par, até o Dono gravar ou descartar. Gravada, cada grupo vira uma Escolha de grupo no arquivo da Pessoa (`## Escolhas de grupo`), e os 3 filmes dele viram sementes fracas da vizinhança do MovieLens. Não é Nota nem Já visto, e fica fora da Escala, da Calibração e dos Vizinhos de gosto. Os rótulos só mostram o grupo (#405, #415).
 
 **Motivo** [reason, `Reason`]:
-Uma razão para um filme estar na Recomendação.
+Uma razão para um filme estar na Recomendação. Na página do título, junta as Evidências de um Elo numa frase com os números dela: quantos títulos ligados por ele têm Nota dela, a média [`rated`] e a distância da média de todas as Notas dela (#3825). Pode ser contra o título [`against`]. No Cartaz, cada Motivo é de um Presente só (#3826).
 _Evitar_: justificativa, explicação
 
 **Evidência** [evidence, `Evidence`]:
-O uso de um Fato como Motivo. É ela que tem Força: o mesmo Fato pode ser forte para um Motivo e fraco para outro.
+O uso de um Fato como Motivo. No motor, ela tem Força: o mesmo Fato pode ser forte para um Motivo e fraco para outro.
 _Evitar_: prova
 
 **Força** [strength, `strength`: `strong`, `moderate`, `weak`, `guess`]:
-Quanto uma Evidência sustenta o seu Motivo: forte, moderada ou fraca. Um Motivo sem Fato sai com Força palpite (`guess`), como o Palpite.
+Quanto uma Evidência sustenta o seu Motivo na ordem do motor: forte, moderada ou fraca; sem Fato, palpite (`guess`), como o Palpite. Fica dentro do motor: nenhuma tela, ferramenta ou resposta a mostra, e quem lê vê os números do Motivo (#3829). O arquivo da Sessão a guarda em cada Evidência, para o motor reler.
 _Evitar_: peso, confiança
 
 **Tipo** [kind, `kind`: `metadata`, `rating`, `stated`, `report`, `review`, `guess`]:
@@ -1047,15 +1051,15 @@ _Evitar_: categoria
 **Metadado** [metadata, `metadata`]:
 Um Fato sobre o filme em si, vindo de uma base pública: elenco, diretor, gênero, duração, classificação.
 
-**Elo** [link, `Link`: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`]:
-A mesma entidade em dois títulos, pela qual o caminho de conteúdo leva uma Nota de um ao outro: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata), produtor (P162) e o criador de uma Série de TV (P170, #509). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). Cada Elo tem um peso em `[path.weight]` e um teto de Força na régua. Música, estúdio e país estão no Catálogo, mas não são Elos (#283). As Evidências de uma Pessoa pela mesma entidade e o mesmo Elo são uma conta só na utilidade e uma linha só na tela (#1535).
+**Elo** [link, `Link`: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`; `ContentLink`: `cast`, `series`]:
+A mesma entidade em dois títulos: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata), produtor (P162) e o criador de uma Série de TV (P170, #509). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). O caminho de conteúdo só leva uma Nota de um título ao outro por elenco e série, cada um com um peso em `[path.weight]` e um teto de Força na régua; os outros saíram dele por não terem ganho medido (#3823) e seguem na Ficha técnica, na página do nome e nos Motivos das Sessões gravadas. Música, estúdio e país estão no Catálogo, mas não são Elos (#283). As Evidências de uma Pessoa pela mesma entidade e o mesmo Elo são uma conta só na utilidade e uma linha só na tela (#1535).
 _Evitar_: aresta (é a linha do banco), relação
 
 **Prêmio ou indicação** [award or nomination, `awards`]:
-Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece como linha do filme no Cartaz. A Regra soma o bônus uma vez por filme, e a distinção não conta como Fato da Recomendação.
+Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece na página do título e filtra a Galeria e o pedido. Não dá bônus nem Motivo (#4017) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
 
 **Lista curada** [curated list, `curated_lists`]:
-Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece como linha do filme no Cartaz ("na Criterion Collection"). A Regra soma o bônus uma vez por filme, à parte do bônus dos Prêmios, e a lista não conta como Fato.
+Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece na página do título ("na Criterion Collection") e filtra a Galeria. Não dá bônus nem Motivo (#3823) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
 _Evitar_: seleção, coleção (para o conjunto das listas)
 
 **Nota da crítica** [critics' score, `critics`]:

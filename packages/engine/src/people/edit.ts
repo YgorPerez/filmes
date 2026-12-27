@@ -799,7 +799,7 @@ const editStatement = (
     const table = input.kind === 'stated' ? 'declarados' : 'relatos'
     const section = input.kind === 'stated' ? 'stated' : 'reports'
     const list = yield* items(person, section)
-    const json = (s: Statement) => statementJson(table, person.slug, s, today)
+    const json = (s: Statement) => statementJson(table, person.slug, s)
     const entries = list.map((item) => ({ item, json: json(item) }))
     const { item } = yield* pick(
       person,
@@ -1193,16 +1193,16 @@ const inSection = <S extends Section>(
 
 /** The items of the kind in her file, with their JSON as `pessoa ver`
  * shows them. */
-const fileItems = (person: Person, kind: Removable, today: string) => {
+const fileItems = (person: Person, kind: Removable) => {
   const slug = person.slug
   switch (kind) {
     case 'stated':
       return inSection(person, 'stated', (s) =>
-        statementJson('declarados', slug, s, today),
+        statementJson('declarados', slug, s),
       )
     case 'report':
       return inSection(person, 'reports', (s) =>
-        statementJson('relatos', slug, s, today),
+        statementJson('relatos', slug, s),
       )
     case 'veto':
       return inSection(person, 'vetoes', (v) => vetoJson(slug, v))
@@ -1217,7 +1217,7 @@ const fileItems = (person: Person, kind: Removable, today: string) => {
 
 /** Her Feedback comments (`_comentarios_do_feedback`); none without a
  * database. */
-const feedbackComments = (db: Connection | null, slug: string, today: string) =>
+const feedbackComments = (db: Connection | null, slug: string) =>
   Effect.gen(function* () {
     if (db === null) return []
     const rows = yield* db.all(
@@ -1227,7 +1227,7 @@ const feedbackComments = (db: Connection | null, slug: string, today: string) =>
     const sessions = new Map(
       rows.map((row) => [String(row.fato_id), String(row.sessao)]),
     )
-    return (yield* importedStated(db, slug, today)).flatMap((json): Found[] => {
+    return (yield* importedStated(db, slug)).flatMap((json): Found[] => {
       const session = sessions.get(json.factId)
       return session === undefined
         ? []
@@ -1253,12 +1253,11 @@ export const personRemove = (
     (db) =>
       Effect.gen(function* () {
         const person = yield* resolvePerson(input.person)
-        const { today } = yield* Run
         const { kind, id } = input
         const all = [
-          ...(yield* fileItems(person, kind, today)),
+          ...(yield* fileItems(person, kind)),
           ...(kind === 'stated'
-            ? yield* feedbackComments(db, person.slug, today)
+            ? yield* feedbackComments(db, person.slug)
             : []),
         ]
         let found = all.filter((f) => f.json.factId === id)

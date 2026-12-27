@@ -13,6 +13,7 @@ import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { personView } from '@filmes/engine'
 import {
+  brunoLovesHelena,
   engineRun,
   expect,
   loginAsBruno,
@@ -261,6 +262,7 @@ test.describe('navigation during playback', () => {
 test('a search link opens the ficha and a failed source advances to the next authorized clip', async ({
   page,
 }) => {
+  await brunoLovesHelena()
   await loginAsBruno(page)
   await page.goto('/explorar?q=farol')
   const film = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
@@ -505,7 +507,7 @@ async function pauseScreen(
   ).toBeVisible()
   // Her strongest Evidência, in the ficha's words (#2052).
   await expect(
-    watching.getByText(/^dirigido por Helena Prado, como \d+ filmes/),
+    watching.getByText(/^disse .adoro Helena Prado.; dirigido por/),
   ).toBeVisible()
   await expect(watching.getByRole('img', { name: /livre/i })).toBeVisible()
   const cover = (await watching.boundingBox())!
@@ -709,6 +711,7 @@ test('the player says the real step while loading, fades its controls after 5 s 
   page,
 }, info) => {
   await page.clock.install()
+  await brunoLovesHelena()
   await loginAsBruno(page)
   await page.goto('/filme/tt9000101')
   const start = page.getByRole('button', {

@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Effect, Result } from 'effect'
 import { pyInt } from '../compat/text.ts'
 import {
   DataStore,
@@ -496,6 +496,35 @@ export const readHouseholds: Effect.Effect<
   Effect.map(Effect.forEach(slugs, readHouseholdFile), present),
 )
 
+/** A Casa whose document does not decode. */
+export interface UnreadableHousehold {
+  readonly slug: string
+  /** Its message quotes the document: only its code goes to a log. */
+  readonly error: EngineError
+  readonly text: string
+}
+
+/** Every Casa, by slug, those that cannot be read apart. */
+export const sortedHouseholds = Effect.gen(function* () {
+  const store = yield* DataStore
+  const readable: Household[] = []
+  const unreadable: UnreadableHousehold[] = []
+  for (const slug of yield* householdSlugs) {
+    const read = yield* Effect.result(readHouseholdFile(slug))
+    if (Result.isSuccess(read)) {
+      if (read.success !== null) readable.push(read.success)
+    } else if (read.failure.code === 'invalid_data') {
+      const text = (yield* store.read(householdFile(slug))) ?? ''
+      unreadable.push({ slug, error: read.failure, text })
+    } else return yield* read.failure
+  }
+  return { readable, unreadable }
+})
+
+/** Whether the document of the Casa names the Pessoa. */
+export const namesPerson = ({ text }: UnreadableHousehold, person: string) =>
+  namesSlug(text, person)
+
 /** The Casas to look for the Pessoas in. One that cannot be read is passed
  * over, unless its text names one of them: only then is it theirs to fail.
  * With `named` as `skip`, that one is passed over too. */
@@ -504,27 +533,17 @@ export const householdsAround = (
   named: 'fail' | 'skip' = 'fail',
 ) =>
   Effect.gen(function* () {
-    const store = yield* DataStore
-    const found = yield* Effect.forEach(yield* householdSlugs, (slug) =>
-      readHouseholdFile(slug).pipe(
-        Effect.catchIf(
-          (error) => error.code === 'invalid_data',
-          (error) =>
-            Effect.gen(function* () {
-              const text = (yield* store.read(householdFile(slug))) ?? ''
-              if (
-                named === 'fail' &&
-                [...people].some((person) => namesSlug(text, person))
-              )
-                return yield* error
-              // Without its slug, which is made from a name.
-              yield* Effect.logWarning('a Casa that cannot be read was skipped')
-              return null
-            }),
-        ),
-      ),
-    )
-    return present(found)
+    const { readable, unreadable } = yield* sortedHouseholds
+    for (const casa of unreadable) {
+      if (
+        named === 'fail' &&
+        [...people].some((person) => namesPerson(casa, person))
+      )
+        return yield* casa.error
+      // Without its slug, which is made from a name.
+      yield* Effect.logWarning('a Casa that cannot be read was skipped')
+    }
+    return readable
   })
 
 /** A default as YAML: a number is an int (minutes, years, an age); the

@@ -663,8 +663,8 @@ const input = z.object({
     .optional()
     .describe(
       'set_settings: Como o app escolhe inteiro, como `settings` o devolve: film e show ({min_rating, min_votes}), ' +
-        'links (o peso de cada elo: director, writer, cast, cinematography, producer, series, creator, genre) e ' +
-        'bonuses (imdb_rating, awards, curated_lists, critics, era). O que fica de fora volta ao padrão; {} volta tudo.',
+        'links (o peso de cada elo: cast, series) e ' +
+        'bonuses (imdb_rating, critics, era). O que fica de fora volta ao padrão; {} volta tudo.',
     ),
   audioProfile: z
     .object({
@@ -987,7 +987,7 @@ export const personTool = defineTool({
   },
   description:
     'As Pessoas no repo de dados e o gosto delas. create: nome, apelidos, slug, owner (Dono) com o email do Google dele. view: tudo o que se sabe da ' +
-    'Pessoa (Vetos, Declarados, Relatos com Força, Já vistos, Notas, perguntas abertas, imports). `watched` conta o que ela viu; `seen` traz só o que foi dito no arquivo dela. ' +
+    'Pessoa (Vetos, Declarados, Relatos, Já vistos, Notas, perguntas abertas, imports). `watched` conta o que ela viu; `seen` traz só o que foi dito no arquivo dela. ' +
     'state (Declarado): o que a própria Pessoa disse do gosto dela; report (Relato): o que o Dono sabe do gosto de outra ' +
     'Pessoa; veto: um tipo de filme que ela nunca vê. Alvo por ID: film (tt...) ou entity (Q... de diretor, ator ou gênero). ' +
     'Sobre um filme, reaction love vira Nota 5 e hate vira Nota 1. Sem alvo, o texto fica guardado mas não muda a ordem. ' +
