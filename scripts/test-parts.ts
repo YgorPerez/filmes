@@ -18,7 +18,6 @@ export const PARTS = {
 } as const
 export type Split = keyof typeof PARTS
 
-const SPLITS = Object.keys(PARTS) as Split[]
 const SOURCE = /\.[cm]?[jt]sx?$/
 const TEST = /\.test\.tsx?$/
 const SPECIFIER =
@@ -94,28 +93,28 @@ export function reachedTests(
 const WHOLE_ENGINE =
   /^(tests\/fixture\/|config\/|packages\/engine\/src\/rebuild\/schema\/.+\.sql$)/
 
-/** The parts of each suite, as the lists `pr.yml` makes its matrices of. The
- * site has one at least: its last part also runs the small suites. */
+/** How many parts a suite runs in, from the files that changed since what it is
+ * compared with and the test files they reach. One at least: the site's last
+ * part also runs the small suites. */
 export function partsFor(
-  plan: Pick<Plan, 'full'>,
-  changed: readonly string[],
-  reached: readonly string[],
-): Record<Split, number[]> {
-  const count = (split: Split) => {
-    const { most, files } = PARTS[split]
-    if (
-      plan.full !== null ||
-      (split === 'packages/engine' &&
-        changed.some((file) => WHOLE_ENGINE.test(file)))
-    )
-      return most
-    const tests = reached.filter((file) => file.startsWith(`${split}/`))
-    return Math.min(most, Math.max(1, Math.ceil(tests.length / files)))
-  }
-  return Object.fromEntries(
-    SPLITS.map((split) => [
-      split,
-      Array.from({ length: count(split) }, (_, i) => i + 1),
-    ]),
-  ) as Record<Split, number[]>
+  split: Split,
+  {
+    full,
+    changed,
+    reached,
+  }: {
+    full: Plan['full']
+    changed: readonly string[]
+    reached: readonly string[]
+  },
+): number {
+  const { most, files } = PARTS[split]
+  if (
+    full !== null ||
+    (split === 'packages/engine' &&
+      changed.some((file) => WHOLE_ENGINE.test(file)))
+  )
+    return most
+  const tests = reached.filter((file) => file.startsWith(`${split}/`))
+  return Math.min(most, Math.max(1, Math.ceil(tests.length / files)))
 }

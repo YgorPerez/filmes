@@ -1,6 +1,9 @@
 // What the PR's CI runs for a diff, like pesquisa-relacionamentos' `affected.ts`.
 //
-// Vitest tests pick themselves: `--changed <base>` follows the import graph
+// `plan-run.ts` asks it for each suite, with the files that changed since the
+// commit that suite is compared with (#4261).
+//
+// Vitest tests pick themselves: `--changed <commit>` follows the import graph
 // from what changed. What is left to decide here is when to run everything,
 // because the graph does not see what changes outside it (the lockfile, a
 // config, the CI), and which folders to run Vitest in. No e2e: the whole
@@ -8,8 +11,6 @@
 //
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
-import { partsFor, reachedTests } from './test-parts.ts'
-
 export type Plan = {
   /** Why everything runs, or `null` when only the affected part runs. */
   readonly full: string | null
@@ -76,7 +77,7 @@ const RUNS_SLOW_ENGINE_TESTS = [
  * pieces (`ui/`), routes (`app/`), styles and stories (#2722). */
 const RUNS_STORIES = [
   /^packages\/finder\/((ui|app)\/.+|(?![^/]*\.test\.ts$)[^/]+)\.(tsx?|css)$/,
-  /^frontend\/src\/ui\//,
+  /^frontend\/src\/ui\/(?!.*\.test\.tsx?$)/,
   /^frontend\/src\/styles\.css$/,
   /^frontend\/src\/fonts\//,
   /^frontend\/src\/platform\/storybook\//,
@@ -134,42 +135,4 @@ export function planForDiff(files: readonly string[]): Plan {
     stories,
     skip,
   }
-}
-
-// The PR's CI (`.github/workflows/pr.yml`): `node scripts/affected.ts <base>`
-// prints the plan of the diff from `<base>` to HEAD as `key=value` lines for
-// `$GITHUB_OUTPUT`: `full` (empty when only the affected part runs),
-// `vitest` and `skip` (space-separated), `stories` (`true`/`false`), and
-// `app-parts` and `engine-parts` (`[1,2]`), the parts each suite runs in.
-if (import.meta.main) {
-  const { execFileSync } = await import('node:child_process')
-  const base = process.argv[2]
-  if (!base) throw new Error('usage: node scripts/affected.ts <base ref>')
-  const git = (...args: string[]) =>
-    execFileSync('git', args, {
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    })
-      .split('\n')
-      .filter(Boolean)
-  const files = git('diff', '--name-only', '--no-renames', `${base}...HEAD`)
-  const plan = planForDiff(files)
-  const root = git('rev-parse', '--show-toplevel')[0]!
-  const parts = partsFor(
-    plan,
-    files,
-    plan.full === null
-      ? reachedTests(root, git('-C', root, 'ls-files'), files)
-      : [],
-  )
-  console.log(
-    [
-      `full=${plan.full ?? ''}`,
-      `vitest=${plan.vitest.join(' ')}`,
-      `stories=${plan.stories}`,
-      `skip=${plan.skip.join(' ')}`,
-      `app-parts=${JSON.stringify(parts.frontend)}`,
-      `engine-parts=${JSON.stringify(parts['packages/engine'])}`,
-    ].join('\n'),
-  )
 }

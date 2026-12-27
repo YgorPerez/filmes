@@ -2,7 +2,8 @@
 # (`master.yml`) and the nightly (`nightly.yml`), which call it.
 #
 # A PR, into `master` or a `spec/*`, runs only what its diff affects
-# (`scripts/affected.ts`): format, lint, types, the suppressions audit, code
+# (`scripts/affected.ts`), and a new push to it only what its new commits
+# change (`scripts/ci-record.ts`, #4261): format, lint, types, the suppressions audit, code
 # health against the base, Vitest `--changed` in the folders the plan picks
 # (everything when it says so), the stories and the build with its bundle
 # budget. It runs no e2e: the whole suite, with it, runs after the merge
@@ -74,20 +75,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # `affected` on a PR, `full` otherwise; with `affected`, what
-  # `scripts/affected.ts` picks from the diff since the base.
+  # `affected` on a PR, `full` otherwise. With `affected`, what
+  # `scripts/plan-run.ts` picks for each suite from what changed since the
+  # PR's last run tested it, or since the base branch.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
-      full: ${{ steps.plan.outputs.full }}
       vitest: ${{ steps.plan.outputs.vitest }}
       stories: ${{ steps.plan.outputs.stories }}
       skip: ${{ steps.plan.outputs.skip }}
       # The parts of `check-app` and of `check-engine`, as `[1,2,3]`.
       app-parts: ${{ steps.plan.outputs.app-parts }}
       engine-parts: ${{ steps.plan.outputs.engine-parts }}
+      # What each suite is compared with, for the scripts (`RunPlan`).
+      plan: ${{ steps.plan.outputs.plan }}
+    permissions:
+      # To read the record of the PR's last run.
+      actions: read
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -100,12 +107,29 @@ jobs:
         with:
           node-version: 24
 
+      # What the PR's last run tested (#4261). A fork's PR has none: its run
+      # writes no record another run would trust.
+      - name: The last record
+        if: >-
+          env.TEST_BASE != '' && (github.event_name != 'pull_request'
+          || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PULL: ${{ github.event.pull_request.number || inputs.pull }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: node scripts/ci-record.ts find "$RUNNER_TEMP/record"
+
       - name: Plan
         id: plan
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PULL: ${{ github.event.pull_request.number || inputs.pull }}
+          INTO: ${{ github.base_ref || inputs.base }}
         run: |
           if [ -n "$TEST_BASE" ]; then
             echo mode=affected >> "$GITHUB_OUTPUT"
-            node scripts/affected.ts "$TEST_BASE" > "$RUNNER_TEMP/plan"
+            node scripts/plan-run.ts "$TEST_BASE" "$RUNNER_TEMP/record" > "$RUNNER_TEMP/plan"
             tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/plan"
           else
             # Written here and not by the script: the nightly checks out
@@ -410,11 +434,10 @@ jobs:
       - name: Affected tests
         if: needs.plan.outputs.mode == 'affected'
         env:
-          FULL: ${{ needs.plan.outputs.full }}
+          PLAN: ${{ needs.plan.outputs.plan }}
           FOLDERS: ${{ needs.plan.outputs.vitest }}
         run: |
           failed=
-          if [ -n "$FULL" ]; then echo "Everything: $FULL"; fi
           for folder in $FOLDERS; do
             args=(--passWithNoTests)
             case "$folder" in
@@ -423,10 +446,13 @@ jobs:
               packages/mcp-server) [ "$RUNS_MCP" = true ] || continue ;;
               *) [ "$RUNS_ROOT" = true ] || continue ;;
             esac
-            if [ -z "$FULL" ]; then args+=(--changed "$TEST_BASE"); fi
+            node scripts/compare-with.ts "$folder" > "$RUNNER_TEMP/changed"
+            mapfile -t changed < "$RUNNER_TEMP/changed"
             node .github/scripts/run-tests.ts vitest --folder "$folder" \
               --name "$folder" --base "$TEST_BASE" \
-              --out "settled/app-${folder//[^a-z]/-}.json" -- "${args[@]}" || failed=1
+              --out "settled/app-${folder//[^a-z]/-}.json" \
+              --ran "ran/app-${folder//[^a-z]/-}.json" \
+              -- "${args[@]}" "${changed[@]}" || failed=1
           done
           test -z "$failed"
 
@@ -438,6 +464,15 @@ jobs:
           path: settled/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Upload what ran
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ran-app-${{ matrix.part }}
+          path: ran/
+          if-no-files-found: ignore
+          retention-days: 1
 
   # The engine's tests and, outside a PR, the test ceiling, in up to three
   # parts. On a PR, only when the plan picked the engine.
@@ -489,20 +524,17 @@ jobs:
       - name: Affected tests
         if: needs.plan.outputs.mode == 'affected'
         env:
-          FULL: ${{ needs.plan.outputs.full }}
+          PLAN: ${{ needs.plan.outputs.plan }}
           # The slow engine tests the plan leaves out, which the engine's
           # Vitest config reads (`packages/engine/vite.config.ts`).
           FILMES_TEST_SKIP: ${{ needs.plan.outputs.skip }}
         run: |
-          args=(--passWithNoTests "--shard=$TEST_SHARD")
-          if [ -n "$FULL" ]; then
-            echo "Everything: $FULL"
-          else
-            args+=(--changed "$TEST_BASE")
-          fi
+          node scripts/compare-with.ts packages/engine > "$RUNNER_TEMP/changed"
+          mapfile -t changed < "$RUNNER_TEMP/changed"
           node .github/scripts/run-tests.ts vitest --folder packages/engine \
             --name packages/engine --base "$TEST_BASE" --out settled/engine.json \
-            -- "${args[@]}"
+            --ran ran/engine.json \
+            -- --passWithNoTests "--shard=$TEST_SHARD" "${changed[@]}"
 
       - name: Upload the settled tests
         if: ${{ !cancelled() }}
@@ -512,6 +544,15 @@ jobs:
           path: settled/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Upload what ran
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ran-engine-${{ matrix.part }}
+          path: ran/
+          if-no-files-found: ignore
+          retention-days: 1
 
   # Each story opens in a real Chrome at phone and desktop width
   # (`frontend/vitest.stories.config.ts`), with the ubuntu image's Chrome. The
@@ -557,6 +598,7 @@ jobs:
         run: |
           node .github/scripts/run-tests.ts vitest --folder frontend \
             --name stories --base "$TEST_BASE" --out settled/stories.json \
+            --ran ran/stories.json \
             -- --config=vitest.stories.config.ts --project=${{ matrix.project }}
 
       - name: Upload the settled tests
@@ -567,6 +609,15 @@ jobs:
           path: settled/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Upload what ran
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ran-stories-${{ matrix.project }}
+          path: ran/
+          if-no-files-found: ignore
+          retention-days: 1
 
       # A failing story leaves its screenshot in `frontend/.vitest/`.
       - name: Upload story screenshots
@@ -717,6 +768,7 @@ jobs:
   report:
     needs:
       [
+        plan,
         check-code,
         react-compiler,
         code-health,
@@ -758,6 +810,30 @@ jobs:
         with:
           pattern: report-*
           path: report
+
+      # What each suite tested, for the PR's next run (#4261). A run that was
+      # cancelled leaves none, so the next one reads the older record.
+      - name: Download what ran
+        if: needs.plan.outputs.mode == 'affected'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ran-*
+          path: ran
+
+      - name: What this run tested
+        if: needs.plan.outputs.mode == 'affected'
+        env:
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: node scripts/ci-record.ts write ran record.json
+
+      - name: Upload the record
+        if: needs.plan.outputs.mode == 'affected'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-record-${{ github.event.pull_request.number || inputs.pull }}
+          path: record.json
+          overwrite: true
+          retention-days: 14
 
       - name: Issues of the settled tests
         env:
