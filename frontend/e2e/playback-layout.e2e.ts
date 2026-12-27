@@ -270,6 +270,7 @@ test(
 
 test('a playing sheet keeps its video through the title URL and Back @layout', async ({
   page,
+  isMobile,
 }, info) => {
   await stubAudioTracks(page)
   await loginAsBruno(page)
@@ -281,6 +282,15 @@ test('a playing sheet keeps its video through the title URL and Back @layout', a
   await sheet.getByRole('button', { name: 'Reproduzir T1E2' }).click()
   const video = sheet.getByLabel('Reprodução de T1E2')
   await expect(video).toBeVisible()
+  if (isMobile) {
+    // The picture is clear of a panel in the sheet too (#3941).
+    await openPlayerPanel(page, 'Voz')
+    const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
+    const film = (await video.boundingBox())!
+    expect((await panel.boundingBox())!.y).toBeCloseTo(film.y + film.height, -1)
+    await panel.getByRole('button', { name: 'Fechar' }).click()
+    await expect(panel).toHaveCount(0)
+  }
   await video.evaluate(async (v: HTMLVideoElement) => {
     await v.play()
     v.pause()

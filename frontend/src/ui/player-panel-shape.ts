@@ -130,7 +130,7 @@ function raise(frame: HTMLElement) {
 
 /** The sheet's top: the picture's foot, brought into the upper half of the
  * screen as the sheet opens, and followed as the page scrolls; never lower
- * than 60% of the screen, which leaves the sheet room. */
+ * than 65% of the screen, which leaves the sheet room. */
 function holdSheet(dialog: HTMLElement, frame: HTMLElement) {
   const { style } = dialog
   // A title's sheet holds it, not the screen.
@@ -140,7 +140,7 @@ function holdSheet(dialog: HTMLElement, frame: HTMLElement) {
   const place = () => {
     const foot = Math.max(frame.getBoundingClientRect().bottom, 0)
     const from = around?.getBoundingClientRect().top ?? 0
-    style.top = `${Math.min(foot, innerHeight * 0.6) - from}px`
+    style.top = `${Math.min(foot, innerHeight * 0.65) - from}px`
   }
   place()
   // Of the page, or of the sheet the title is in.
