@@ -7,10 +7,12 @@ import {
   lastUse,
   namedDevices,
 } from '@filmes/finder/household-page'
+import { TV_GUIDE, tvGuidePath } from '@filmes/finder/tv-guide'
 import type { ApprovalRequest } from './approval-request'
 import { shortDate } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass, FIELD } from './ds/button-class'
+import { cx } from './ds/cx'
 import { FoldRow } from './ds/fold-row'
 import { InlineIcon } from './ds/icons'
 import { LinkList } from './ds/link-list'
@@ -62,7 +64,18 @@ export function HouseholdDevices({
         <Alert>Não foi possível consultar os aparelhos desta Casa.</Alert>
       )}
       {household.tvs?.length === 0 && (
-        <p className="text-body-m text-fg-2">Nenhum aparelho conectado.</p>
+        <>
+          <p className="text-body-m text-fg-2">Nenhum aparelho conectado.</p>
+          <AppLink
+            href={tvGuidePath()}
+            className={cx(
+              buttonClass({ variant: 'quiet' }),
+              '-ml-2 self-start',
+            )}
+          >
+            {TV_GUIDE.open}
+          </AppLink>
+        </>
       )}
       {devices.length > 0 && (
         <LinkList
