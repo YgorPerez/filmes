@@ -67,7 +67,7 @@ import {
   engineRecommendation,
   film,
 } from './recommendation/support.ts'
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import {
   awardCatalog,
   crowdedCatalog,
@@ -1200,6 +1200,23 @@ describe('catalog predictions', () => {
 
     expect(refused.exitCode).toBe(2)
     expect(JSON.stringify(refused.output)).toContain('invalid_usage')
+  })
+
+  test('an update that finds the pinned dump gone from the catalog says so', async () => {
+    const run = useEmbeddings()
+    const gone = 'embeddings.jsonl.gz saiu do manifesto'
+    const warned = async () =>
+      (await run.fixture.ok(update(), run.vars)).warnings.some((warning) =>
+        warning.startsWith(gone),
+      )
+    expect(await warned()).toBe(false)
+    const { sha256 } = await run.merge(MODEL, fakeVectors())
+    expect(await warned()).toBe(false)
+
+    rmSync(join(run.vars.FILMES_CATALOGO, sha256), { recursive: true })
+
+    expect(await warned()).toBe(true)
+    expect(run.pins()['embeddings.jsonl.gz']).toBeUndefined()
   })
 
   test('without the dump, the rebuild goes on with no embeddings', async () => {

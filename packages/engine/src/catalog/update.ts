@@ -70,7 +70,7 @@ import {
   GROUPLENS_SOURCES,
   validateZip,
 } from './availability.ts'
-import { keptEmbeddings } from './embeddings.ts'
+import { keptEmbeddings, pinsEmbeddings } from './embeddings.ts'
 import { prefetchTmdbExtras, prefetchTmdbTitles } from './film-details.ts'
 
 // `atualizar` (`catalogo/atualizacao.py`): downloads the IMDb, Wikidata and GroupLens dumps and pins them in the
@@ -817,6 +817,10 @@ const downloadAll = (
     // embeddings merge` wrote stays while its file is in the catalog.
     const embeddings = keptEmbeddings(versions, run.catalog)
     if (embeddings !== undefined) run.dumps[EMBEDDINGS] = embeddings
+    else if (pinsEmbeddings(versions))
+      yield* (yield* Run).warn(
+        `${EMBEDDINGS} saiu do manifesto: o arquivo fixado não está no catálogo, e o próximo banco sai sem os vetores do enredo`,
+      )
     yield* attempt(async () => writeManifest(versions, run.dumps))
     return run
   })

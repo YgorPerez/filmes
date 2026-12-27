@@ -1,5 +1,5 @@
-// `pnpm db:publish --build`: the derived SQLite, built on servidor-azul by
-// the engine's `rebuild` (map #72). The build reads filmes-dados and the
+// `pnpm db:publish --build`: the derived SQLite, built on the Owner's PC
+// (Windows) by the engine's `rebuild` (map #72). The build reads filmes-dados and the
 // config where they are (`FILMES_DADOS`, `FILMES_CONFIG`), both in English
 // keys (ADR 0002), and only reads them.
 //
@@ -61,7 +61,9 @@ function engineError(ran: Ran) {
 }
 
 /** All that a process of the engine gets of the caller's environment. A new
- * name goes here only when the engine reads it, and never a key. */
+ * name goes here only when the engine reads it, and never a key. On Windows,
+ * Node adds by itself what a process needs there (`SYSTEMROOT`, `TEMP`,
+ * `USERPROFILE`, `PATH`). */
 const ENGINE_ENV = [
   'HOME',
   'PATH',
@@ -169,14 +171,18 @@ export function headOf(repo: string = REPO): string {
 
 /** Refuses a filmes-dados checkout with changes or behind its remote: the
  * VPS writes to filmes-dados (ADR 0005), and a build from an old copy would
- * publish a database without what it wrote (#258). A folder that is not a
- * checkout of its own, such as a test's copy, is built as it is. */
+ * publish a database without what it wrote (#258). On Windows, git may have
+ * changed the line ends of the documents, which the VPS never sees: that
+ * checkout is refused too. A folder that is not a checkout of its own, such as
+ * a test's copy, is built as it is. */
 export function checkDataCheckout(
   data: string,
   say: (line: string) => void,
 ): void {
   const top = git(data, 'rev-parse', '--show-toplevel')
-  if (top === null || realpathSync(top) !== realpathSync(data)) {
+  // `native` gives a path one spelling on Windows: its drive letter, its case
+  // and its short names.
+  if (top === null || realpathSync.native(top) !== realpathSync.native(data)) {
     say(`${data} is not a git checkout of its own: built as it is`)
     return
   }
@@ -187,6 +193,10 @@ export function checkDataCheckout(
   if (git(data, 'status', '--porcelain'))
     throw new Error(
       `${data} has uncommitted changes: commit or discard them, then build.`,
+    )
+  if (git(data, 'ls-files', '--eol')?.includes('w/crlf'))
+    throw new Error(
+      `${data} has CRLF line ends: clone it again with git clone -c core.autocrlf=false, then build.`,
     )
   const behind = git(data, 'rev-list', '--count', 'HEAD..@{upstream}')
   if (behind === null)
