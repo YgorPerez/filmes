@@ -161,3 +161,4 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Num grupo, a TV toca no perfil de quem escolhe.
   - O servidor guarda a permissão do Chromecast desse navegador só na memória. Quando ele reinicia, o navegador sai da Casa e a permissão acaba junto.
   - A página de um título passou a tocar nesse navegador, sempre pela Casa dele. Antes não tocava: saber se a Casa tem uma chave contava como ajuste.
+- **O menu da TV fica dentro da área segura.** Muitas TVs ampliam a imagem e cortam as bordas. O logo, o rosto e os ícones do menu lateral, fechado e aberto, ficam a pelo menos 48dp da borda esquerda, e as páginas começam ao lado dele. No celular não se aplica: a tela não corta. Pedido do Dono de 2026-12-27, com a foto da TV (#4147).
