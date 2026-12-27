@@ -7,7 +7,7 @@ vi.hoisted(() => {
 })
 
 function mockListings() {
-  const session = {
+  const showtime = {
     sessaoAtiva: true,
     id: '12',
     horario: { dataHora: '2026-11-20T13:10:00-03:00' },
@@ -17,7 +17,7 @@ function mockListings() {
   const film = {
     titulo: 'Luna',
     emPreVenda: false,
-    salas: [{ nome: 'Sala 4', sessoes: [session, { sessaoAtiva: false }] }],
+    salas: [{ nome: 'Sala 4', sessoes: [showtime, { sessaoAtiva: false }] }],
   }
   vi.stubGlobal('fetch', async (input: string) => {
     const url = new URL(input)
@@ -68,8 +68,8 @@ test('keeps complete days and never offers an unrelated checkout', async () => {
 
 test('keeps the showtime without a suggestion when the chart is incomplete', async () => {
   await site(useFixture())
-  const { cinemaSchedules } = await import('./cinema-schedules')
   mockListings()
+  vi.stubGlobal('offlineCinemaListing', fetch)
   vi.stubEnv('FILMES_GRAVACOES', '../tests/fixture/gravacoes')
   vi.stubEnv(
     'E2E_CINEMA_MAPS',
@@ -83,9 +83,36 @@ test('keeps the showtime without a suggestion when the chart is incomplete', asy
     }),
   )
   try {
+    const { cinemaSchedules } = await import('./cinema-schedules')
     const [mooca] = await cinemaSchedules()
     expect(mooca.showtimes[0].seatMap).toBeUndefined()
   } finally {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  }
+})
+
+test('replay flags cannot supply seats for a public listing with the same id', async () => {
+  await site(useFixture())
+  mockListings()
+  const charts = JSON.stringify({
+    'mooca:12': {
+      checkedAt: '11:30',
+      screenWidth: 10,
+      screenCenter: 4,
+      rows: [[{ label: 'A1', status: 'available', dBox: false }]],
+    },
+  })
+  vi.stubEnv('FILMES_GRAVACOES', '../tests/fixture/gravacoes')
+  vi.stubEnv('E2E_CINEMA_MAPS', charts)
+  vi.stubEnv('E2E_CINEMA_REFRESH', charts)
+  try {
+    const { cinemaSchedules, freshSeatMap } = await import('./cinema-schedules')
+    const [mooca] = await cinemaSchedules()
+    expect.soft(mooca.showtimes[0].seatMap).toBeUndefined()
+    expect(freshSeatMap('mooca:12')).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   }
 })

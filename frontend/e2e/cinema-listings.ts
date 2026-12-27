@@ -1,7 +1,6 @@
 // Replay the two public mall listings in the built app without reaching a provider.
-const originalFetch = globalThis.fetch
-globalThis.fetch = async (input, init) => {
-  const url = new URL(input instanceof Request ? input.url : String(input))
+async function offlineCinemaListing(input: string) {
+  const url = new URL(input)
   if (url.hostname === 'moocaplaza.com.br') {
     const film = (titulo: string, id: string | number, day = '2026-11-20') => ({
       titulo,
@@ -15,7 +14,14 @@ globalThis.fetch = async (input, init) => {
               sessaoAtiva: true,
               preco: 39.9,
               tipos: [
-                { nome: 'Dublado', apelido: 'DUB' },
+                ...(id === '108'
+                  ? []
+                  : [
+                      {
+                        nome: id === '109' ? 'Nacional' : 'Dublado',
+                        apelido: 'DUB',
+                      },
+                    ]),
                 { nome: 'Normal', apelido: '2D' },
                 { nome: 'D-Box', apelido: 'D-BOX' },
               ],
@@ -70,6 +76,7 @@ globalThis.fetch = async (input, init) => {
        <a class='link-ingresso' href='https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000102' target='_blank'>17:20</a>
       </div>
     </div>`)
-  return originalFetch(input, init)
+  throw new Error('Unexpected cinema listing')
 }
+Object.assign(globalThis, { offlineCinemaListing })
 export {}

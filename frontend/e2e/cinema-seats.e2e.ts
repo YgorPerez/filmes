@@ -25,6 +25,9 @@ test(
     await expect(
       page.getByRole('heading', { name: 'A conferir' }),
     ).toBeVisible()
+    await expect(
+      page.getByText('Conferir: 3 assentos juntos a partir da 2ª fileira'),
+    ).toBeVisible()
     await snapSizes(page, info, 'seats')
     await page.getByText('Idioma, formato, sala e assento').click()
     const box = page.getByLabel('D-BOX', { exact: true })

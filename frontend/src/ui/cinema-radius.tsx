@@ -6,7 +6,7 @@ import {
   type LocationProvider,
 } from './trip-origin'
 import { useState } from 'react'
-import type { Cinema, Showtime } from '#/content/cinemas'
+import type { Cinema, Showtime } from '@filmes/finder/cinema-schedules'
 import { Button } from './ds/button'
 import { TextField } from './ds/field'
 
@@ -58,15 +58,16 @@ export function useCinemaRadius(owner: string) {
   function proximity(cinema: Cinema) {
     return origin ? distance(origin, points[cinema.id]) : 0
   }
+  function outsideRadius(cinema: Cinema) {
+    return !invalid && proximity(cinema) > limit
+  }
   function groups(items: Showtime[], verified: (item: Showtime) => boolean) {
     const confirmed: Showtime[] = []
     const nearby: Showtime[] = []
     const outside: Showtime[] = []
     for (const item of items) {
-      const id = item.cinema.id
-      if (!invalid && proximity(item.cinema) > limit) {
-        if (favorites.has(id)) outside.push(item)
-      } else if (verified(item)) confirmed.push(item)
+      if (outsideRadius(item.cinema)) outside.push(item)
+      else if (verified(item)) confirmed.push(item)
       else nearby.push(item)
     }
     return [
@@ -99,6 +100,7 @@ export function useCinemaRadius(owner: string) {
     origin,
     setOrigin,
     proximity,
+    outsideRadius,
     groups,
     label,
   }

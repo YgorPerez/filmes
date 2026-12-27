@@ -1,3 +1,4 @@
+import { readFailed } from '@filmes/finder/failure-report'
 import { siteFetch } from '@filmes/finder/web-profile'
 import {
   phoneVotesMutation,
@@ -160,7 +161,7 @@ function useCinemaMatches(page: SessionPageData, editing: boolean | undefined) {
   const shelf = page && page !== 'unknown' ? page.billboard : null
   const listings = useQuery({
     queryKey: ['cinema-matches'],
-    queryFn: () => readCinemaMatches(),
+    queryFn: () => readCinemaMatches().catch(readFailed),
     enabled:
       !owner.borrowed &&
       !editing &&

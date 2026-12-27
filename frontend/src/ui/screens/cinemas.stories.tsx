@@ -1,6 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import type { Cinema, CinemaSchedule, Showtime } from '#/content/cinemas'
+import type {
+  Cinema,
+  CinemaSchedule,
+  Showtime,
+} from '@filmes/finder/cinema-schedules'
 import { Cinemas } from '../cinemas'
 import { onScreen } from './screen.fixture'
 
@@ -103,9 +107,9 @@ export const FeatureChoices: Story = {
     await userEvent.selectOptions(page.getByLabelText('D-BOX'), 'required')
     await expect(page.getByText(/taxas de R\$\s*3,50 por pessoa/)).toBeVisible()
     await expect(
-      page.getByText('Conferir: com XD, assento com D-BOX'),
+      page.getByText(/^Conferir: com XD, assento com D-BOX/),
     ).toBeVisible()
-    await expect(page.getByText('Conferir: assento com D-BOX')).toBeVisible()
+    await expect(page.getByText(/^Conferir: assento com D-BOX/)).toBeVisible()
     await userEvent.click(summary)
     await expect(page.getByText('Exijo D-BOX')).toBeVisible()
   },

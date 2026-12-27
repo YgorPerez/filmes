@@ -1,4 +1,4 @@
-import type { SeatMap } from '../src/content/cinemas.ts'
+import type { SeatMap } from '@filmes/finder/cinema-schedules'
 
 const available = (label: string, dBox: boolean | null = false) => ({
   label,

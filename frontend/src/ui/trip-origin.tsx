@@ -187,8 +187,8 @@ export function TripOriginPicker(props: OriginPickerProps) {
           <p>Escolha o ponto de partida</p>
           {choices.map((choice) => (
             <Button
-              variant="secondary"
-              className="text-left wrap-anywhere"
+              variant="menu"
+              className="wrap-anywhere"
               key={JSON.stringify(choice)}
               onClick={() => select(choice)}
             >

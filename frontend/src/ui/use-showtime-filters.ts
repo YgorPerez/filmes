@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Showtime } from '#/content/cinemas'
+import type { Showtime } from '@filmes/finder/cinema-schedules'
 import { useHydrated } from './post-form'
 import { openStorage } from './open-storage'
 import {
@@ -97,10 +97,12 @@ export function useShowtimeFilters(owner: string) {
   const [from, setFrom] = useState('')
   const [until, setUntil] = useState('')
   const invalid = Boolean(until && from > until)
-  function matches({ day, time }: Showtime) {
-    return (
-      (!days.size || days.has(day)) && time >= from && (!until || time <= until)
-    )
+  function exclusions({ day, time }: Showtime) {
+    const reasons: string[] = []
+    if (days.size && !days.has(day)) reasons.push('Dia não selecionado')
+    if (time < from || (until && time > until))
+      reasons.push('Fora do intervalo')
+    return reasons
   }
   return {
     seats,
@@ -119,6 +121,6 @@ export function useShowtimeFilters(owner: string) {
     until,
     setUntil,
     invalid,
-    matches,
+    exclusions,
   }
 }

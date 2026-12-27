@@ -26,6 +26,13 @@ test(
     await expect(
       page.getByText(/R\$\s*39,90 por pessoa.*taxas não informadas/).first(),
     ).toBeVisible()
+    await expect(
+      page.getByText('Dia não selecionado (1)', { exact: false }),
+    ).toBeVisible()
+    await expect(
+      page.getByText('Fora do intervalo (1)', { exact: false }),
+    ).toBeVisible()
+    await expect(page.getByText('2 horários ficaram fora')).toBeVisible()
     await page.getByLabel('Início a partir de').fill('13:11')
     await expect(page.getByRole('alert')).toContainText('intervalo')
     await expect(page.getByRole('article')).toHaveCount(0)
@@ -90,5 +97,26 @@ test(
     await expect(dubbed).toHaveValue('indifferent')
     await expect(seat).toHaveValue('indifferent')
     await expect(subtitledLink).toBeVisible()
+  },
+)
+
+test(
+  'a national film conflicts with other languages while missing audio still needs checking',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await loginAsBruno(page)
+    await page.goto('/cinemas')
+    await reactHydrated(page.getByRole('main'))
+    await page.getByText('Idioma, formato, sala e assento').click()
+    const national = page.getByLabel('Nacional', { exact: true })
+    await expect(national).toBeVisible()
+    await national.selectOption('required')
+    await expect(page.getByText('Reprise')).toBeVisible()
+    await expect(page.getByText('Órbita de Vidro')).toHaveCount(0)
+    await expect(page.getByText('As Horas Lentas')).toBeVisible()
+    await expect(page.getByText('Conferir: com Nacional')).toBeVisible()
+    await national.selectOption('indifferent')
+    await page.getByLabel('Dublado', { exact: true }).selectOption('required')
+    await expect(page.getByText('Reprise')).toHaveCount(0)
   },
 )

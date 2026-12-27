@@ -1,10 +1,11 @@
+import { showtimeKey } from '@filmes/finder/cinema-schedules'
 import { requestToday } from '@filmes/engine'
 import type {
   Cinema,
   CinemaSchedule,
   SeatMap,
   Showtime,
-} from '#/content/cinemas'
+} from '@filmes/finder/cinema-schedules'
 import { visitorCache } from './open-page'
 import { object } from './is-object'
 import { appEngine } from './engine'
@@ -34,8 +35,18 @@ function report(error: unknown) {
   )
 }
 
+// Select the transport once, before the schedule cache can be populated.
+// Only the e2e preload supplies this closed set of offline responses.
+const offline = process.env.FILMES_GRAVACOES
+  ? (
+      globalThis as {
+        offlineCinemaListing?: (url: string) => Promise<Response>
+      }
+    ).offlineCinemaListing
+  : undefined
+
 async function listing(url: string) {
-  const response = await fetch(url, {
+  const response = await (offline ?? fetch)(url, {
     signal: AbortSignal.timeout(5000),
     redirect: 'error',
   })
@@ -79,11 +90,11 @@ function label(value: unknown) {
   return value.trim()
 }
 
-function activeSession(session: Record<string, unknown>, day: string) {
-  const { id, horario } = session
-  const start = object(horario) ? horario.dataHora : null
+function activeShowtime(showtime: Record<string, unknown>, day: string) {
+  const { id, horario: schedule } = showtime
+  const start = object(schedule) ? schedule.dataHora : null
   if (
-    session.sessaoAtiva !== true ||
+    showtime.sessaoAtiva !== true ||
     typeof id !== 'string' ||
     !/^\d+$/.test(id) ||
     typeof start !== 'string' ||
@@ -102,10 +113,10 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
   if (typeof preSale !== 'boolean') throw new ListingFailure('invalid film')
   return records(film.salas).flatMap((room) => {
     const name = label(room.nome)
-    return records(room.sessoes).flatMap((session) => {
-      if (session.sessaoAtiva === false) return []
-      const { id, time } = activeSession(session, day)
-      const { preco } = session
+    return records(room.sessoes).flatMap((showtime) => {
+      if (showtime.sessaoAtiva === false) return []
+      const { id, time } = activeShowtime(showtime, day)
+      const { preco: price } = showtime
       return [
         {
           id,
@@ -116,13 +127,13 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
           time,
           room: name,
           price:
-            typeof preco === 'number' && Number.isFinite(preco) && preco > 0
-              ? preco
+            typeof price === 'number' && Number.isFinite(price) && price > 0
+              ? price
               : null,
-          features: records(session.tipos).map((type) =>
+          features: records(showtime.tipos).map((type) =>
             label(type.nome === 'Normal' ? type.apelido : type.nome),
           ),
-          checkout: ingressoCheckout(id, session.urlCompra),
+          checkout: ingressoCheckout(id, showtime.urlCompra),
           preSale,
         },
       ]
@@ -148,10 +159,10 @@ async function moocaSchedule(today: string): Promise<CinemaSchedule> {
     ),
   )
   const films = new Map<string, unknown>()
-  for (const { data, filmes } of moocaDays(body)) {
-    if (typeof data !== 'string' || !validDay(data))
+  for (const { data: day, filmes: entries } of moocaDays(body)) {
+    if (typeof day !== 'string' || !validDay(day))
       throw new ListingFailure('invalid day')
-    if (data >= today) films.set(data, filmes)
+    if (day >= today) films.set(day, entries)
   }
   if (!films.size) throw new ListingFailure('missing days')
   return collectDays(mooca, [...films.keys()], async (day) =>
@@ -351,14 +362,14 @@ export async function cinemaSchedules() {
   ])
   // Neither mall offers a verified read-only chart (#4392). Only an offline
   // replay can supply a normalized map. Never read inventory from a listing.
-  const replay = process.env.FILMES_GRAVACOES && process.env.E2E_CINEMA_MAPS
+  const replay = offline && process.env.E2E_CINEMA_MAPS
   if (!replay) return schedules
   const maps = recordedMaps(replay)
   return schedules.map((schedule) => ({
     ...schedule,
     showtimes: schedule.showtimes.map((item) => ({
       ...item,
-      seatMap: maps.get(item.cinema.id + ':' + item.id),
+      seatMap: maps.get(showtimeKey(item)),
     })),
   }))
 }
@@ -366,6 +377,6 @@ export async function cinemaSchedules() {
 // Separate from the cached schedule and the search snapshot. Neither pilot
 // currently publishes a verified read-only seat map (#4392).
 export function freshSeatMap(id: string) {
-  const replay = process.env.FILMES_GRAVACOES && process.env.E2E_CINEMA_REFRESH
+  const replay = offline && process.env.E2E_CINEMA_REFRESH
   return replay ? (recordedMaps(replay).get(id) ?? null) : null
 }

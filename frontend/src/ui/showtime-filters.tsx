@@ -1,12 +1,12 @@
+import { dateLabel } from '@filmes/finder/cinema-schedules'
 import { SeatFields } from './cinema-seats'
-import type { CinemaSchedule } from '#/content/cinemas'
+import type { CinemaSchedule } from '@filmes/finder/cinema-schedules'
 import { Button } from './ds/button'
 import { TextField, Select } from './ds/field'
 import {
   features,
   options,
   optionByValue,
-  dateLabel,
   type filterShowtimes,
 } from './cinema-features'
 import type { useShowtimeFilters } from './use-showtime-filters'

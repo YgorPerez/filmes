@@ -1,4 +1,8 @@
-﻿import type { Showtime, SeatMap } from '#/content/cinemas'
+﻿import {
+  seatRequirement,
+  type Showtime,
+  type SeatMap,
+} from '@filmes/finder/cinema-schedules'
 
 import type { SeatBlock } from './cinema-seats'
 import type { useSeats } from './use-showtime-filters'
@@ -6,6 +10,7 @@ import type { useSeats } from './use-showtime-filters'
 export const features = [
   'Dublado',
   'Legendado',
+  'Nacional',
   '2D',
   '3D',
   'XD',
@@ -31,22 +36,22 @@ export type Choices = Partial<
 
 // Language and projection are alternatives. A missing room attribute is
 // unknown. Only a seat map can establish D-BOX for a specific block.
-const opposite: Partial<Record<CinemaFeature, CinemaFeature>> = {
-  Dublado: 'Legendado',
-  Legendado: 'Dublado',
-  '2D': '3D',
-  '3D': '2D',
-}
+const alternatives: CinemaFeature[][] = [
+  ['Dublado', 'Legendado', 'Nacional'],
+  ['2D', '3D'],
+]
 
 function presence(
   labels: Set<string>,
   feature: CinemaFeature,
-  block: SeatBlock | null | undefined,
+  block: SeatBlock | undefined,
 ) {
   if (feature === 'D-BOX') return block?.dBox ?? null
   if (labels.has(feature.toUpperCase())) return true
-  const other = opposite[feature]
-  return other && labels.has(other.toUpperCase()) ? false : null
+  const group = alternatives.find((options) => options.includes(feature))
+  return group?.some((option) => labels.has(option.toUpperCase()))
+    ? false
+    : null
 }
 
 function missingCheck(feature: CinemaFeature, excluded: boolean) {
@@ -99,13 +104,17 @@ function betterBlock(
   )
 }
 
-// null rules out a block, undefined leaves a required check unresolved.
+type SeatMatch =
+  | { status: 'available'; block: SeatBlock }
+  | { status: 'unverified' | 'unavailable'; block?: never }
+
 function seatBlock(
-  map: SeatMap,
+  map: Showtime['seatMap'],
   partySize: number,
   minimumRow: number,
   choice: Choices['D-BOX'],
-) {
+): SeatMatch {
+  if (!map) return { status: 'unverified' }
   let best: SeatBlock | undefined
   let unresolved = false
   for (const { row, offset, group } of availableGroups(
@@ -131,13 +140,14 @@ function seatBlock(
       checkedAt: map.checkedAt,
     }
   }
-  return best ?? (unresolved ? undefined : null)
+  if (best) return { status: 'available', block: best }
+  return { status: unresolved ? 'unverified' : 'unavailable' }
 }
 
 function checkFeatures(
   item: Showtime,
   choices: Choices,
-  block: SeatBlock | null | undefined,
+  block: SeatBlock | undefined,
 ) {
   const labels = new Set(item.features.map((label) => label.toUpperCase()))
   const missing: string[] = []
@@ -161,16 +171,18 @@ function check(
   choices: Choices,
   seats: ReturnType<typeof useSeats>,
 ) {
-  const block = item.seatMap
-    ? seatBlock(
-        item.seatMap,
-        seats.partySize,
-        seats.minimumRow,
-        choices['D-BOX'],
-      )
-    : undefined
+  const match = seatBlock(
+    item.seatMap,
+    seats.partySize,
+    seats.minimumRow,
+    choices['D-BOX'],
+  )
+  const { block } = match
   const { missing, violations, preferred } = checkFeatures(item, choices, block)
-  if (block === null) violations.push('Sem bloco de assentos para o grupo')
+  if (match.status === 'unavailable')
+    violations.push('Sem bloco de assentos para o grupo')
+  if (!item.seatMap)
+    missing.push(seatRequirement(seats.partySize, seats.minimumRow))
   return { item, missing, preferred, violations, block }
 }
 
@@ -178,8 +190,13 @@ export function filterShowtimes(
   items: Showtime[],
   choices: Choices,
   seats: ReturnType<typeof useSeats>,
+  exclusions: (item: Showtime) => string[],
 ) {
-  const checked = items.map((item) => check(item, choices, seats))
+  const checked = items.map((item) => {
+    const match = check(item, choices, seats)
+    match.violations.push(...exclusions(item))
+    return match
+  })
   const excluded = checked.filter((match) => match.violations.length)
   const results = checked
     .filter((match) => !match.violations.length)
@@ -194,22 +211,4 @@ export function filterShowtimes(
   const missing = new Map(checked.map(({ item, missing }) => [item, missing]))
   const blocks = new Map(checked.map((match) => [match.item, match.block]))
   return { results, missing, excluded, blocks }
-}
-
-export const dateLabel = (day: string) => day.split('-').reverse().join('/')
-
-const reais = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-})
-export function ticketPrice({ price, fee }: Showtime) {
-  const ticket =
-    price === null ? 'Preço não informado' : reais.format(price) + ' por pessoa'
-  return (
-    ticket +
-    ' · ' +
-    (fee == null
-      ? 'taxas não informadas'
-      : 'taxas de ' + reais.format(fee) + ' por pessoa')
-  )
 }

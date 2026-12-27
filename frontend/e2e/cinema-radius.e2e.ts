@@ -25,6 +25,7 @@ test(
       page.getByRole('article').getByText(/Mooca Plaza · 0,0 km/),
     ).toBeVisible()
     await expect(page.getByRole('link', { name: /17:20/ })).toHaveCount(0)
+    await expect(page.getByText('Fora do raio (1)')).toBeVisible()
     await snapSizes(page, info, 'gps')
     await page.getByLabel('Raio em km').fill('12')
     await expect(
@@ -118,6 +119,12 @@ test(
       page.getByRole('heading', { name: 'Favoritos fora do raio' }),
     ).toHaveCount(0)
     await expect(page.getByRole('link', { name: /17:20/ })).toHaveCount(1)
+    await page.getByRole('searchbox').fill('Reprise')
+    await lookup('Praça')
+    await page.getByRole('button', { name: /Praça Norte/ }).click()
+    await page.getByLabel('Raio em km').fill('0')
+    await expect(page.getByText('Fora do raio (1)')).toBeVisible()
+    await expect(page.getByRole('article')).toHaveCount(0)
     await openRadius()
     await expect(favorite).toHaveAttribute('aria-pressed', 'true')
     await expect(address).toHaveValue('')

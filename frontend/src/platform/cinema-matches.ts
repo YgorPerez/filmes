@@ -1,5 +1,5 @@
 import { searchCatalog, searchKey } from '@filmes/engine'
-import type { Showtime } from '#/content/cinemas'
+import type { Showtime } from '@filmes/finder/cinema-schedules'
 import { cinemaSchedules } from './cinema-schedules'
 import { appEngine } from './engine'
 

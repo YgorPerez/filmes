@@ -1,13 +1,25 @@
+import { reportFailure } from '@filmes/finder/failure-report'
 import type { Inventory } from './cinema-checkout'
 import { lazy, Suspense, useRef, useState } from 'react'
-import type { CinemaSchedule, Showtime, SeatMap } from '#/content/cinemas'
+import type {
+  CinemaSchedule,
+  Showtime,
+  SeatMap,
+} from '@filmes/finder/cinema-schedules'
 import { CinemaRadius, useCinemaRadius } from './cinema-radius'
 import type { LocationProvider } from './trip-origin'
 import { BACK_TO_EXPLORE } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TextField } from './ds/field'
-import { filterShowtimes, dateLabel, ticketPrice } from './cinema-features'
+import { filterShowtimes } from './cinema-features'
+import {
+  dateLabel,
+  ticketPrice,
+  modes,
+  saleLabel,
+  showtimeKey,
+} from '@filmes/finder/cinema-schedules'
 import { useShowtimeFilters } from './use-showtime-filters'
 import { Exclusions, ShowtimeFilters } from './showtime-filters'
 import { Screen } from './ds/page-head'
@@ -42,15 +54,6 @@ function ShowtimeLink({ showtime }: { showtime: Showtime }) {
     </AppLink>
   )
 }
-
-const modes = [
-  { label: 'Todos', value: null },
-  { label: 'Em cartaz', value: false },
-  { label: 'Pré-venda', value: true },
-]
-
-const saleLabel = (sale: boolean | null) =>
-  sale === null ? 'Pré-venda não informada' : sale ? 'Pré-venda' : 'Em cartaz'
 
 function FilmTimes({
   inventory,
@@ -178,7 +181,7 @@ function matchingFilms(
   search: string,
   mode: boolean | null,
   filters: ReturnType<typeof useShowtimeFilters>,
-  proximity: ReturnType<typeof useCinemaRadius>['proximity'],
+  radius: ReturnType<typeof useCinemaRadius>,
   exact: boolean,
 ) {
   const query = fold(search)
@@ -190,16 +193,24 @@ function matchingFilms(
         ? item.title === search
         : matches(item.title, query) || matches(item.originalTitle, query),
     )
-    .filter(filters.matches)
     .sort(
       (a, b) =>
-        proximity(a.cinema) - proximity(b.cinema) ||
+        radius.proximity(a.cinema) - radius.proximity(b.cinema) ||
         (a.day + a.time).localeCompare(b.day + b.time),
     )
   return filterShowtimes(
-    filters.seats.invalid ? [] : items,
+    filters.invalid || filters.seats.invalid ? [] : items,
     filters.choices,
     filters.seats,
+    (item) => {
+      const reasons = filters.exclusions(item)
+      if (
+        radius.outsideRadius(item.cinema) &&
+        !radius.favorites.has(item.cinema.id)
+      )
+        reasons.push('Fora do raio')
+      return reasons
+    },
   )
 }
 
@@ -229,12 +240,20 @@ export function Cinemas({
   const inventory = {
     async check(id: string) {
       // Reuse an in-flight check when the user changes filters and returns.
-      const pending = requests.current.get(id) ?? refresh(id)
+      const pending =
+        requests.current.get(id) ??
+        refresh(id).catch((error: unknown) => {
+          reportFailure({
+            operation: 'action',
+            code:
+              error instanceof TypeError
+                ? 'cinema_seats_network'
+                : 'cinema_seats_failed',
+          })
+          return null
+        })
       requests.current.set(id, pending)
-      const map = await pending.catch(() => {
-        // A lost connection leaves no way to verify the seats.
-        return null
-      })
+      const map = await pending
       requests.current.delete(id)
       setMaps((current) => new Map(current).set(id, map))
     },
@@ -248,14 +267,14 @@ export function Cinemas({
     schedules.map((schedule) => ({
       ...schedule,
       showtimes: schedule.showtimes.map((item) => {
-        const map = maps.get(item.cinema.id + ':' + item.id)
+        const map = maps.get(showtimeKey(item))
         return map === undefined ? item : { ...item, seatMap: map }
       }),
     })),
     search,
     mode,
     filters,
-    radius.proximity,
+    radius,
     search === initialTitle,
   )
   return (
