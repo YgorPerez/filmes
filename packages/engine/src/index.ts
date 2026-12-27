@@ -894,6 +894,21 @@ export {
   makeEngine,
 } from './runtime/Engine.ts'
 export {
+  ACCESS_REVOKED,
+  LiveServices,
+  type LiveService,
+  type NumberBase,
+  type ServiceAccess,
+  type ServiceChange,
+  type ServiceConnection,
+  type ServiceRead,
+  type ServiceState,
+  type ServiceTitle,
+  type ServiceWritten,
+  type SyncRecord,
+} from './sources/connected-service.ts'
+export type { ServiceId } from './sources/service-ids.ts'
+export {
   TRAKT_REVOKED,
   type TraktConnection,
   DDD_ATTRIBUTION,
@@ -1505,6 +1520,7 @@ export {
   unmarkEpisode,
   unmarkEpisodes,
   type EpisodeJson,
+  type EpisodeViewer,
   type FinishedShow,
   type MarkEpisodesInput,
   type MarkEpisodesResult,

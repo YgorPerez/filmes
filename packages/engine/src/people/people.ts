@@ -585,6 +585,7 @@ const AUDIO_PROFILE_KEYS = [
   ['subtitle_fallbacks', 'subtitleFallbacks'],
   ['autoplay', 'autoplay'],
   ['auto_skip', 'autoSkip'],
+  ['hide_spoilers', 'hideSpoilers'],
   ['max_resolution', 'maxResolution'],
   ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],
   ['subtitle_size', 'subtitleSize'],

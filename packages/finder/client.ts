@@ -236,6 +236,7 @@ export function downloading(
 }
 
 export type Episode = {
+  hidden?: boolean
   successorCode?: string
   playable?: boolean
   still?: string
@@ -1428,8 +1429,10 @@ export function finderClient(request: Request) {
       person: string,
       show: string,
       season?: number,
+      reveal?: string,
     ): Promise<Season[]> {
       const result = (await request('episodios', {
+        ...(reveal && { reveal }),
         person,
         show,
         ...(season !== undefined && { season }),

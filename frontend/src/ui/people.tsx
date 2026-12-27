@@ -3682,7 +3682,7 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
           </ul>
         </div>
       )}
-      {traktApi && (
+      {traktApi && !page.traktLink?.off && (
         <SyncStatus
           who={traktApi.original}
           how={results.sync.trakt}

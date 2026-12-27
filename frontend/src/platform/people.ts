@@ -2172,6 +2172,7 @@ function playbackChoices(data: AudioProfileInput) {
     person: _,
     autoplay,
     autoSkip,
+    hideSpoilers,
     maxResolution,
     subtitlesOnlyWhenAudioDiffers,
     subtitleAutosync,
@@ -2186,6 +2187,7 @@ function playbackChoices(data: AudioProfileInput) {
     }),
     autoplay: autoplay === 'sim',
     autoSkip: autoSkip === 'sim',
+    hideSpoilers: hideSpoilers === 'sim',
     maxResolution:
       maxResolution === undefined ? undefined : Number(maxResolution),
     subtitlesOnlyWhenAudioDiffers: subtitlesOnlyWhenAudioDiffers === 'sim',
