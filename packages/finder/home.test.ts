@@ -1085,3 +1085,29 @@ void test('pausing or leaving a show hides its broadcast until undo', () => {
     }
   }
 })
+
+void test('a listed show needs no progress to leave Upcoming and return on undo or rollback', () => {
+  const shelf: ShelfData = {
+    title: '',
+    films: [],
+    unfinished: [],
+    home: {
+      shelves: [
+        {
+          slug: 'proximos-episodios',
+          title: 'Próximos episódios',
+          films: [film('a'), film('b')],
+        },
+      ],
+    },
+  }
+  const ids = (data: ShelfData) =>
+    shelfRows(data, 'Ana').flatMap((row) => row.films.map((item) => item.id))
+  for (const state of ['paused', 'left'] as const) {
+    const changed = withShowState(shelf, 'a', state)
+    assert.deepEqual(ids(changed), ['b'])
+    assert.deepEqual(changed.unfinished, [])
+    assert.deepEqual(ids(withShowState(changed, 'a', null)), ['a', 'b'])
+    assert.deepEqual(ids(shelf), ['a', 'b'])
+  }
+})

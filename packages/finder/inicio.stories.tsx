@@ -943,13 +943,15 @@ export const PhoneRemoveContinue = {
 
 /** Continuar assistindo, which a série leaves as she pauses it (#4230). */
 function Pausing({
+  initial,
   television,
   site,
 }: {
   television: boolean
   site: StateSite
+  initial: ShelfData
 }) {
-  const [shelf, setShelf] = useState(SHELF)
+  const [shelf, setShelf] = useState(initial)
   const [shelves] = useState(() => ({
     say: (_person: string, film: string, state: 'paused' | 'left' | null) =>
       setShelf((now) => withShowState(now, film, state)),
@@ -988,6 +990,7 @@ async function putAside(canvas: HTMLElement, state: 'Pausado' | 'Larguei') {
 const pausing = (
   television: boolean,
   play: (canvas: HTMLElement, site: StateSite) => Promise<void>,
+  initial = SHELF,
 ) => {
   let site: StateSite
   return {
@@ -995,7 +998,7 @@ const pausing = (
     render: () => {
       site = stateSite()
       site.hold()
-      return <Pausing television={television} site={site} />
+      return <Pausing television={television} site={site} initial={initial} />
     },
     play: ({ canvasElement }: Room) =>
       television
@@ -1006,17 +1009,25 @@ const pausing = (
 
 /** The shelf changes before the site answers, and Desfazer brings the card
  * back to its place. */
-async function pausesAndBack(canvas: HTMLElement, site: StateSite) {
-  await putAside(canvas, 'Pausado')
-  if (site.now()) throw new Error('The site had answered')
-  await find('[role=button]', 'Desfazer')
-  site.answer()
-  await until('Pausado on the site', () => site.now() === 'paused')
-  const undo = (await find('[role=button]', 'Desfazer')) as HTMLElement
-  undo.click()
-  await until('the série again', () => !!canvas.querySelector(SERIE))
-  await until('neither on the site', () => site.now() === null)
-}
+const changesAndBack =
+  (state: 'Pausado' | 'Larguei', television = false) =>
+  async (canvas: HTMLElement, site: StateSite) => {
+    await putAside(canvas, state)
+    if (site.now()) throw new Error('The site had answered')
+    const undo = (await find('[role=button]', 'Desfazer')) as HTMLElement
+    if (television)
+      await until('focus on Desfazer', () => document.activeElement === undo)
+    site.answer()
+    await until(
+      state + ' on the site',
+      () => site.now() === (state === 'Pausado' ? 'paused' : 'left'),
+    )
+    if (canvas.querySelector(SERIE)) throw new Error('The série is back')
+    undo.click()
+    await until('the série again', () => !!canvas.querySelector(SERIE))
+    await until('neither on the site', () => site.now() === null)
+    if (television) await onCard(canvas, SERIE)
+  }
 
 const announced = async (canvas: HTMLElement) => {
   await putAside(canvas, 'Larguei')
@@ -1029,7 +1040,7 @@ const announced = async (canvas: HTMLElement) => {
 export const PhoneLeft = pausing(false, announced)
 export const TVLeft = pausing(true, announced)
 
-export const PhonePausedAndBack = pausing(false, pausesAndBack)
+export const PhonePausedAndBack = pausing(false, changesAndBack('Pausado'))
 
 const onCard = (canvas: HTMLElement, card: string) =>
   until(
@@ -1627,7 +1638,11 @@ const UPCOMING_SHELF: ShelfData = {
         slug: 'proximos-episodios',
         title: 'Próximos episódios',
         films: [
-          SHOW,
+          {
+            ...SHOW,
+            watchlist: 'filmes',
+            airing: { date: '2026-11-22', season: 2, number: 3, airsAt: null },
+          },
           {
             kind: 'show',
             id: 'tt9408201',
@@ -1666,3 +1681,35 @@ export const TVUpcoming = {
   render: () => <Inicio television shelf={UPCOMING_SHELF} />,
   play: saysNextEpisode,
 }
+
+const LISTED_ONLY = { ...UPCOMING_SHELF, unfinished: [] }
+
+async function leavingRefused(canvas: HTMLElement, site: StateSite) {
+  await putAside(canvas, 'Larguei')
+  site.answer(true)
+  await until('the listed show again', () => !!canvas.querySelector(SERIE))
+  await find('[role=button]', TRY_AGAIN)
+}
+
+export const PhoneUpcomingUndo = pausing(
+  false,
+  changesAndBack('Pausado'),
+  LISTED_ONLY,
+)
+export const TVUpcomingUndo = pausing(
+  true,
+  changesAndBack('Pausado', true),
+  LISTED_ONLY,
+)
+export const PhoneUpcomingRefused = pausing(false, leavingRefused, LISTED_ONLY)
+export const TVUpcomingRefused = pausing(true, leavingRefused, LISTED_ONLY)
+export const PhoneUpcomingLeft = pausing(
+  false,
+  changesAndBack('Larguei'),
+  LISTED_ONLY,
+)
+export const TVUpcomingLeft = pausing(
+  true,
+  changesAndBack('Larguei', true),
+  LISTED_ONLY,
+)

@@ -141,17 +141,33 @@ export const withoutContinue = <
   ),
 })
 
-/** The shelves once she said `film` is Pausado or Larguei (#4230), or took it
- * off: where she stopped stays, and only Continuar assistindo leaves it out. */
-export function withShowState<
-  S extends { unfinished?: readonly { id: string }[] },
->(shelf: S, film: string, state: ShowState | null): S {
-  if (!shelf.unfinished?.some(({ id }) => id === film)) return shelf
+/** Keep progress and broadcasts in place for undo or a rejected change.
+ * A listed show can have a broadcast without any progress. */
+export function withShowState<S extends Pick<ShelfData, 'home' | 'unfinished'>>(
+  shelf: S,
+  film: string,
+  state: ShowState | null,
+): S {
+  const matches = (item: Film) => item.id === film
+  const mark = <F extends Film>(item: F) =>
+    matches(item) ? { ...item, state } : item
+  const { unfinished, home } = shelf
+  const upcoming = home?.shelves.find((row) => row.slug === UPCOMING)
+  const progress = unfinished?.some(matches) ? unfinished.map(mark) : undefined
+  const airing = upcoming?.films.some(matches)
+  if (!progress && !airing) return shelf
   return {
     ...shelf,
-    unfinished: shelf.unfinished.map((point) =>
-      point.id === film ? { ...point, state } : point,
-    ),
+    ...(progress && { unfinished: progress }),
+    ...(home &&
+      airing && {
+        home: {
+          ...home,
+          shelves: home.shelves.map((row) =>
+            row === upcoming ? { ...row, films: row.films.map(mark) } : row,
+          ),
+        },
+      }),
   }
 }
 

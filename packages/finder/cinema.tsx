@@ -45,6 +45,7 @@ import {
   heroRow,
   listOf,
   SEE_ALL,
+  UPCOMING,
   behindHero,
   homeFeature,
   openingTitle,
@@ -1018,7 +1019,7 @@ function ShelfTrack({
               remove && row.key === 'continuar' ? () => remove(item) : undefined
             }
             asideRow={
-              row.key === 'continuar'
+              row.key === 'continuar' || row.key === UPCOMING
                 ? {
                     back: { requestTVFocus: () => place.land() },
                     // Its card is back: the remote goes to it.
