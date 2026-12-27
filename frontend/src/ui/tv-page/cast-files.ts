@@ -48,8 +48,9 @@ export function castSources(
   })
   const heights = new Set<number>()
   if (quality) heights.add(quality)
-  for (const { next, resolution } of choices) {
-    if (next !== source && resolution) heights.add(resolution)
+  for (const detail of choices) {
+    if (detail.resolution && !sameFile(file, detail))
+      heights.add(detail.resolution)
   }
   const qualities = [...heights].sort((a, b) => b - a)
   const voices = castVoices(file, choices, profile)
@@ -104,15 +105,16 @@ type Voice = {
   language: string
 }
 
+export function sameFile(file: Found, detail: SourceDetail) {
+  return (
+    detail.next === file.detail.next ||
+    (!!detail.fileId && detail.fileId === file.detail.fileId)
+  )
+}
+
 function alternatives(file: Found, detail: SourceDetail) {
   const { audio, assumedAudio, ambiguousAudio } = detail
-  if (
-    !audio ||
-    assumedAudio ||
-    detail.next === file.detail.next ||
-    (detail.fileId && detail.fileId === file.detail.fileId)
-  )
-    return []
+  if (!audio || assumedAudio || sameFile(file, detail)) return []
   if (
     (audio.length > 1 || ambiguousAudio) &&
     (file.converts.never || !file.converts.download)
@@ -184,14 +186,7 @@ function addVoices(
     for (const tag of alternatives(file, detail)) {
       const language = languageBase(tag)
       if (!namesLanguage(language) || !accepts(language)) continue
-      const copies = voice(language).choices
-      if (
-        !copies.some(
-          (copy) =>
-            (copy.fileId || copy.next) === (detail.fileId || detail.next),
-        )
-      )
-        copies.push(detail)
+      voice(language).choices.push(detail)
     }
   }
 }

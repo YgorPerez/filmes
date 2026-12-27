@@ -19,22 +19,22 @@ type Copy = {
 
 const stages = ['receber', 'posicao', 'resolver', 'conversao'] as const
 
-export function receiverTiming(
-  video: HTMLVideoElement,
-  line: HTMLElement,
-  send: typeof fetch,
-  now = () => performance.now(),
-) {
+function receiverClock(now: () => number) {
   let origin: number | undefined
-  const elapsed = () => {
+  return () => {
     const stamp = now()
     origin ??= stamp
     return Math.round(stamp - origin)
   }
-  const copies: Copy[] = []
+}
+
+function timedRequests(
+  send: typeof fetch,
+  elapsed: () => number,
+  currentCopy: () => Copy | undefined,
+) {
   const requests: { stage: (typeof stages)[number]; at: number; ms: number }[] =
     []
-  let current: Copy | undefined
   const request: typeof fetch = async (url, options) => {
     const stage = stages.find((name) => url === '/api/tv/' + name)
     if (stage) {
@@ -45,6 +45,7 @@ export function receiverTiming(
         requests.push({ stage, at, ms: elapsed() - at })
       }
     }
+    const current = currentCopy()
     if (
       url === '/api/tv/desfecho' &&
       current &&
@@ -58,17 +59,25 @@ export function receiverTiming(
     }
     return send(url, options)
   }
+  return { request, requests }
+}
 
+function frameObserver(
+  video: HTMLVideoElement,
+  elapsed: () => number,
+  currentCopy: () => Copy | undefined,
+) {
   let frame: number | undefined
   let last: number | undefined
   video.addEventListener('seeking', () => {
     last = undefined
+    const current = currentCopy()
     if (current) current.seeking ??= elapsed()
   })
   function watch(copy: Copy) {
     last = undefined
     const presented: VideoFrameRequestCallback = (_, { mediaTime }) => {
-      if (current !== copy) return
+      if (currentCopy() !== copy) return
       if (video.paused || video.seeking) last = undefined
       else {
         if (last !== undefined && mediaTime > last) {
@@ -81,10 +90,26 @@ export function receiverTiming(
     }
     frame = video.requestVideoFrameCallback?.(presented)
   }
-  function clear() {
-    current = undefined
+  function cancel() {
     if (frame !== undefined) video.cancelVideoFrameCallback(frame)
     frame = undefined
+  }
+  return { watch, cancel }
+}
+
+export function receiverTiming(
+  video: HTMLVideoElement,
+  line: HTMLElement,
+  send: typeof fetch,
+  now = () => performance.now(),
+) {
+  const elapsed = receiverClock(now)
+  const copies: Copy[] = []
+  let current: Copy | undefined
+  const { watch, cancel } = frameObserver(video, elapsed, () => current)
+  function clear() {
+    current = undefined
+    cancel()
   }
   class TimedPlayer extends VideoPlayer {
     override open(url: string, at: number, film?: Film) {
@@ -120,8 +145,7 @@ export function receiverTiming(
   })
   return {
     player,
-    request,
-    requests,
+    ...timedRequests(send, elapsed, () => current),
     copies,
     // Only an independent output witness can say this. HTMLMediaElement
     // playing, track selection and decoded bytes cannot establish audibility.
