@@ -21,15 +21,11 @@ export type Episode = {
   /** One between the two has no file. */
   missing?: object
 }
-const NAMES = new Map(
-  LANGUAGES.map(([code, name]) => [
-    languageBase(code),
-    name.replace(/ \(.*/, ''),
-  ]),
-)
-export const voiceName = (code: string) =>
-  NAMES.get(code) ??
-  (/^[a-z]{2,3}$/.test(code) ? languageName(code) : 'Idioma não informado')
+export const voiceName = (code: string) => {
+  const known = LANGUAGES.find(([tag]) => languageBase(tag) === code)
+  if (known) return known[1].replace(/ \(.*/, '')
+  return /^[a-z]{2,3}$/.test(code) ? languageName(code) : 'Idioma não informado'
+}
 
 /** The languages a film has, for whoever wants another one. */
 export type Voices = {
@@ -82,7 +78,10 @@ export type NoSource = {
 export type Sources = {
   trouble: Troubles
   next: () => Promise<Found | NoSource>
-  pick: (detail: SourceDetail, language?: string) => Promise<Found | undefined>
+  pick: (
+    detail: SourceDetail,
+    language?: string,
+  ) => Promise<Found | string | undefined>
 }
 /** `end`: no other of them is wanted, and why there is none. */
 export type Files = Sources & { end: () => Promise<NoSource> }
@@ -104,13 +103,6 @@ type Resolved = {
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
   nextEpisode?: Episode
-}
-function matches(
-  file: Resolved | undefined,
-  next: number,
-  id?: string,
-): file is Resolved {
-  return !!file?.url && file.next === next && (!id || file.fileId === id)
 }
 type Refused = { error?: string; debrid?: string; asks?: AskedLanguage }
 
@@ -160,27 +152,6 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   return { error: debrid ?? error ?? httpFailure(answer.status), asks }
 }
 
-function picked(
-  trouble: Troubles,
-  answer: Answer,
-  next: number,
-  fileId?: string,
-) {
-  const said = answer?.body as Resolved | undefined
-  if (answer?.status !== 200) {
-    trouble(
-      'source',
-      answer ? { status: answer.status } : { reason: 'no_answer' },
-    )
-    return undefined
-  }
-  if (!matches(said, next, fileId)) {
-    trouble('source', { reason: 'source_changed' })
-    return undefined
-  }
-  return said
-}
-
 /** `body`: the title, who watches and what this TV plays. */
 export function fileSources(
   ask: Asking,
@@ -218,8 +189,23 @@ export function fileSources(
         expectedFile: fileId,
         failedFiles: [],
       })
-      const said = picked(trouble, answer, next, fileId)
-      if (!said) return undefined
+      if (!answer || answer.status !== 200) {
+        trouble(
+          'source',
+          answer ? { status: answer.status } : { reason: 'no_answer' },
+        )
+        return refusalOf(answer).error
+      }
+      const said = answer.body as Resolved
+      if (
+        !said ||
+        !said.url ||
+        said.next !== next ||
+        (fileId && said.fileId !== fileId)
+      ) {
+        trouble('source', { reason: 'source_changed' })
+        return
+      }
       return fileOf(said, audio, only)
     },
     async next() {

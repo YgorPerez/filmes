@@ -145,7 +145,7 @@ class TitleSources implements Sources {
   /** An explicit pick never consumes the automatic fallback queue. */
   async pick(detail: SourceDetail, language?: string) {
     const file = await this._files.pick(detail)
-    if (!file) return undefined
+    if (typeof file !== 'object') return file
     if (!file.detail.unplayable) {
       const said = this._verdict(file, language)
       if (said === 'plays') return file

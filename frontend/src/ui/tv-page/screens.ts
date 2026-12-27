@@ -165,7 +165,10 @@ function viewOf(view: OnView, bar: boolean): Child[] {
     case 'next':
       return nextOf(view.episode, view.seconds)
     case 'playing':
-      return bar ? [barOf(view, view.camera)] : []
+      return [
+        view.pick && text('p', view.pick, 'bar'),
+        bar ? barOf(view, view.camera) : undefined,
+      ]
   }
 }
 function stageOf({ question, view, bar, failure }: Shown): [string, Child[]] {
