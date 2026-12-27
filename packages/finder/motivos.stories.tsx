@@ -1,3 +1,4 @@
+import { ReasonImages } from './reason-images'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { useStorySimilar } from './story-similar'
@@ -27,14 +28,26 @@ export default {
   parameters: { layout: 'fullscreen' },
 }
 
+const LONG: ReasonLine = {
+  text: 'Você deu nota a 12 filmes da série As Extraordinárias Viagens do Capitão Anselmo pelos Mares do Sul e pelas Ilhas que Nenhum Mapa Mostra: média 9,1, 1,6 acima da sua média, e o último deles foi o que você mais recomendou aos seus amigos.',
+  source: 'Wikidata',
+}
+
 const MORE: readonly ReasonLine[] = [
   {
     text: '23 pessoas de gosto parecido deram 8,6 em média a este título.',
     source: 'MovieLens',
+    picture: { kind: 'people' },
   },
   {
     text: 'Você deu 8 a Vila dos Ventos (2019), também com Ana Serra.',
     source: 'Wikidata',
+    // TMDB has no photo of her: the title she rated stands in.
+    picture: {
+      kind: 'person',
+      person: 'Q9000015',
+      titles: [{ id: 'tt9000606', title: 'Vila dos Ventos (2019)' }],
+    },
   },
 ]
 
@@ -64,6 +77,8 @@ const CLIENTS = {
   ]),
   against: clientWith(side(REASONS_AGAINST, true)),
   none: clientWith([], false),
+  icons: clientWith(side([...REASONS_FOR.slice(0, 2), MORE[0]!], false)),
+  long: clientWith(side([LONG, ...REASONS_FOR.slice(0, 1)], false)),
 }
 
 const press = () => undefined
@@ -108,14 +123,14 @@ type Play = {
     findByText: (text: string) => Promise<HTMLElement>
     findByRole: (
       role: string,
-      options: { name: string },
+      options: { name: string | RegExp },
     ) => Promise<HTMLElement>
     queryByText: (text: string) => HTMLElement | null
   }
   userEvent: { click: (element: Element) => Promise<void> }
 }
 
-const absent = (canvas: Play['canvas'], words: string) => {
+const absent = (canvas: Pick<Play['canvas'], 'queryByText'>, words: string) => {
   if (canvas.queryByText(words)) throw new Error('Shows ' + words)
 }
 
@@ -140,6 +155,45 @@ const opensTheRest = async ({ canvas, userEvent }: Play) => {
   await canvas.findByText(MAY_NOT)
   const title = await canvas.findByText(WILL)
   title.scrollIntoView({ block: 'start' })
+}
+
+/** What `found` answers once it answers something: the sheet is outside the
+ * canvas. */
+async function shown<T>(found: () => T) {
+  for (let tries = 0; tries < 100; tries++) {
+    const value = found()
+    if (value) return value as NonNullable<T>
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error('It never showed')
+}
+
+const dialogWith = (words: string) =>
+  [...document.querySelectorAll('[role=dialog]')].find((dialog) =>
+    dialog.textContent.includes(words),
+  )
+
+const heightOf = (card: HTMLElement) => card.getBoundingClientRect().height
+
+/** The card of a long sentence is as tall as the others, and opens it whole
+ * with what it joins; Fechar gives the page back. */
+const opensWhole = async ({ canvas, userEvent }: Play) => {
+  const [long, joined] = await Promise.all([
+    canvas.findByRole('button', { name: /^Você deu nota a 12 filmes/ }),
+    canvas.findByRole('button', { name: /Ver de onde vem$/ }),
+  ])
+  if (heightOf(long) !== heightOf(joined)) throw new Error('Cards differ')
+  long.scrollIntoView({ block: 'center' })
+  await userEvent.click(long)
+  const sheet = await shown(() => dialogWith(REASONS.whole))
+  if (!sheet.textContent.includes(LONG.text)) throw new Error('Still cut')
+  const close = [...sheet.querySelectorAll('[role=button]')].find(
+    (button) => button.textContent === REASONS.close,
+  )
+  await userEvent.click(close!)
+  await shown(() => !dialogWith(REASONS.whole))
+  await userEvent.click(joined)
+  await shown(() => dialogWith('Você deu 10 a Cais'))
 }
 
 const onlyAgainst = async ({ canvas }: Play) => {
@@ -177,6 +231,44 @@ export const PhoneNoReasons = {
   ...phone,
   render: () => <Motivos television={false} shows="none" />,
   play: noSection,
+}
+
+/** TMDB is out: each card has the icon of what it comes from. */
+const iconsAlone = (television: boolean) => (
+  <ReasonImages value={() => 'data:,'}>
+    <Motivos television={television} shows="icons" />
+  </ReasonImages>
+)
+
+const noImage = async ({ canvas }: Play) => {
+  const title = await canvas.findByText(WILL)
+  await canvas.findByRole('button', { name: /^23 pessoas/ })
+  await shown(() => !document.querySelector('img[src^="data:,"]'))
+  title.scrollIntoView({ block: 'start' })
+}
+
+export const PhoneNoImages = {
+  ...phone,
+  render: () => iconsAlone(false),
+  play: noImage,
+}
+
+export const TVNoImages = {
+  ...tv,
+  render: () => iconsAlone(true),
+  play: noImage,
+}
+
+export const PhoneOpened = {
+  ...phone,
+  render: () => <Motivos television={false} shows="long" />,
+  play: opensWhole,
+}
+
+export const TVOpened = {
+  ...tv,
+  render: () => <Motivos television shows="long" />,
+  play: opensWhole,
 }
 
 export const TVThree = {

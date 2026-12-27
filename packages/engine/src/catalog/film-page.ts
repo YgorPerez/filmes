@@ -39,6 +39,7 @@ import {
 import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
+import { withPictures } from './reason-pictures.ts'
 import { cardsWithPosters, titleCard } from './same-work.ts'
 import { titleSpan, type TitleSpan } from './search.ts'
 import {
@@ -96,7 +97,11 @@ import {
 } from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
-import { reasonsOf, type Reason } from '../evidence/reasons.ts'
+import {
+  reasonsOf,
+  type PicturedReason,
+  type Reason,
+} from '../evidence/reasons.ts'
 import { DataStore } from '../data/DataStore.ts'
 import {
   catalogTitles,
@@ -995,13 +1000,19 @@ const latest = (
       : { date: text(row, 'data'), source: text(row, 'fonte') },
   )
 
+/** Her part of the page before the titles in the pictures of its reasons have
+ * their names. */
+type ReadViewer = Omit<FilmPageViewer, 'reasons'> & {
+  readonly reasons: ReadonlyArray<PicturedReason>
+}
+
 /** What `person` said and did about the film of `round`, with her place in the episodes of `page`. */
 const viewerOf = (
   db: Connection,
   round: Round,
   person: string,
   page: string,
-): PageEffect<FilmPageViewer> =>
+): PageEffect<ReadViewer> =>
   Effect.gen(function* () {
     const [film] = round.candidates.keys()
     const id = film!
@@ -1185,8 +1196,13 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     const page = yield* catalogPage(request)
     const [entry] = yield* detailsAndTmdbSheets({ films: [page.id] })
     const { details, sheet: movie } = entry!
+    const { viewer } = page
     return {
       ...page,
+      viewer: viewer && {
+        ...viewer,
+        reasons: yield* withPictures(viewer.reasons),
+      },
       details,
       ...(movie ? pageFromSheet(page, movie) : {}),
       duration: details.runtime,
@@ -1220,7 +1236,11 @@ const videosPart = (film: string) =>
 
 const catalogPage = (
   request: FilmPageRequest,
-): PageEffect<Omit<FilmPage, 'details' | 'critics'>> =>
+): PageEffect<
+  Omit<FilmPage, 'details' | 'critics' | 'viewer'> & {
+    readonly viewer: ReadViewer | null
+  }
+> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb

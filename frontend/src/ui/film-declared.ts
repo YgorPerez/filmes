@@ -171,9 +171,10 @@ const sourced = (fact: string | null) => {
 /** Her reasons for the title and against it, as the page says them (#3825). */
 export const viewerReasons = (viewer: FilmPageViewer) =>
   reasonSections(
-    viewer.reasons.map(({ text, against, source, details }) => ({
+    viewer.reasons.map(({ text, against, source, details, picture }) => ({
       text,
       against,
+      ...(picture && { picture }),
       ...sourced(source),
       ...(details.length > 0 && {
         details: details.map((detail) => ({

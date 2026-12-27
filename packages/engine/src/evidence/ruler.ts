@@ -556,6 +556,19 @@ export interface RatedLink {
   readonly only: string | null
 }
 
+/** What the picture of a reason shows (#4527), by id: the person it goes
+ * through, the titles she rated behind it, her highest Notas first, or that
+ * it comes from people of similar taste. A person's titles take the place of
+ * a face TMDB does not have. */
+export type PictureOf =
+  | {
+      readonly kind: 'person'
+      readonly person: string
+      readonly titles: ReadonlyArray<string>
+    }
+  | { readonly kind: 'titles'; readonly titles: ReadonlyArray<string> }
+  | { readonly kind: 'people' }
+
 // Evidência [Evidence]: the use of a Fato as a Motivo, with a Força and a Tipo (`evidencia/__init__.py`).
 //
 // The strength comes only from the ruler (`ruler.ts`). The recommendation signals make Evidence with a `base` (a
@@ -589,12 +602,20 @@ export interface Evidence {
   readonly link: string | null
   /** Her Notas on that elo's titles; null with none of them. */
   readonly rated: RatedLink | null
+  /** Null when it is about neither a person nor a title she rated. */
+  readonly picture: PictureOf | null
 }
 
-type Defaulted = 'seen' | 'countsAsFact' | 'shown' | 'link' | 'rated'
+type Defaulted =
+  | 'seen'
+  | 'countsAsFact'
+  | 'shown'
+  | 'link'
+  | 'rated'
+  | 'picture'
 
-/** An Evidence; `seen` is false, `countsAsFact` and `shown` true, `link`
- * and `rated` null unless given. */
+/** An Evidence; `seen` is false, `countsAsFact` and `shown` true, `link`,
+ * `rated` and `picture` null unless given. */
 export const makeEvidence = (
   fields: Omit<Evidence, Defaulted> & Partial<Pick<Evidence, Defaulted>>,
 ): Evidence => ({
@@ -603,6 +624,7 @@ export const makeEvidence = (
   shown: true,
   link: null,
   rated: null,
+  picture: null,
   ...fields,
 })
 

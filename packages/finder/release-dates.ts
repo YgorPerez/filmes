@@ -34,9 +34,7 @@ export const RELEASES = {
     { value: 'date', label: 'Por data' },
     { value: 'country', label: 'Por país' },
   ],
-  loading: 'Carregando…',
   failed: 'Não deu para carregar as estreias.',
-  again: 'Tentar de novo',
 } as const satisfies {
   orders: readonly { value: ReleaseOrder; label: string }[]
   [word: string]: unknown
@@ -74,6 +72,14 @@ export type ReleaseSection = {
 const dayOf = ({ date, rating }: FilmRelease) =>
   [shortDate(date), rating].filter(Boolean).join(' · ')
 
+/** All but Brazil's, which `brazilLine` says. */
+export const releasesAbroad = (releases: readonly FilmRelease[]) =>
+  releases.filter(({ code }) => code !== 'BR')
+
+/** "Limitada: 1 jun 2012 · PG-13". */
+export const releaseLine = (release: FilmRelease) =>
+  `${TYPES[release.type]}: ${dayOf(release)}`
+
 /** The releases with the same `key`, in the order they come. The app's
  * engine has no `Map.groupBy`. */
 function grouped<K>(
@@ -95,7 +101,7 @@ export function releaseSections(
   releases: readonly FilmRelease[],
   order: ReleaseOrder,
 ): ReleaseSection[] {
-  const abroad = releases.filter(({ code }) => code !== 'BR')
+  const abroad = releasesAbroad(releases)
   if (order === 'date')
     return grouped(abroad, ({ type }) => type).map(([type, group]) => ({
       title: TYPES[type],
@@ -109,9 +115,7 @@ export function releaseSections(
     .map(([code, group]) => ({
       code,
       name: group[0]!.country,
-      lines: group.map(
-        (release) => `${TYPES[release.type]}: ${dayOf(release)}`,
-      ),
+      lines: group.map(releaseLine),
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
   return rows.length ? [{ rows }] : []

@@ -30,6 +30,7 @@ import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
 import { READING, ReadingRow, SectionTitle } from './page-parts'
+import { PreviewReads } from './preview-section'
 import { Stars } from './star-scale'
 import type { EpisodesPart } from './season-part'
 import {
@@ -43,6 +44,7 @@ import {
 } from './title-actions'
 import { FullCrew, type CrewReader } from './title-crew'
 import { TitlePrizes } from './title-prizes'
+import { ReasonCards } from './title-reason-cards'
 import { TitleScroll } from './title-scroll'
 import { OtherVideos, type OtherVideosClient } from './title-other-videos'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
@@ -265,6 +267,7 @@ export function TitleSections({
     if (tab === 'similar') similarList.opened?.()
   }
   const unfolded = useUnfolded()
+  const [previews] = useState(() => new Map())
   const page = shown?.page
   const writeups = useTitleWriteups(film, page?.writeups, reader)
   const outside = useOutsideReviews(client, person, film)
@@ -422,14 +425,16 @@ export function TitleSections({
   )
   return (
     <Credits value={credits}>
-      {children({
-        page,
-        actions,
-        more,
-        draw,
-        openTab: choose,
-        cutSynopsis,
-      })}
+      <PreviewReads value={previews}>
+        {children({
+          page,
+          actions,
+          more,
+          draw,
+          openTab: choose,
+          cutSynopsis,
+        })}
+      </PreviewReads>
       {visit && (
         <FilmographySheet
           key={visit.id}
@@ -447,9 +452,9 @@ export function TitleSections({
   )
 }
 
-/** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the
- * friends, the Resenhas, the Notícias, the prizes, what it goes with, the Ficha,
- * and it elsewhere. */
+/** Sobre, in the web's order (#4515): the synopsis, Por que, Onde assistir,
+ * the videos, the prizes, the friends, the Resenhas, the Notícias, what it goes
+ * with, the Ficha, its dates and names in other countries, and it elsewhere. */
 function AboutPart({
   synopsis,
   page,
@@ -470,8 +475,8 @@ function AboutPart({
   openFacet?: (facet: Facet, name: string) => void
   unfolded: Unfolded
   crew: Pick<CrewReader, 'open' | 'setOpen' | 'choose'>
-  /** What reads the closed lists: the crew, the dates and the names in other
-   * countries, and the videos. */
+  /** What reads the lists of the page's own: the crew, the videos, and the
+   * dates and the names in other countries. */
   reads: {
     client: ReleasesClient &
       OtherTitlesClient &
@@ -517,6 +522,14 @@ function AboutPart({
             <Text className={quiet}>{WATCH.unavailable}</Text>
           </Section>
         ))}
+      {!television && page?.about.otherVideos && <OtherVideos {...reads} />}
+      {page && (
+        <TitlePrizes
+          prizes={page.about.prizes}
+          scores={page.about.scores}
+          television={television}
+        />
+      )}
       {!!page?.friends?.friends.length && (
         <Friends page={page} television={television} />
       )}
@@ -525,11 +538,6 @@ function AboutPart({
       {news}
       {page && (
         <>
-          <TitlePrizes
-            prizes={page.about.prizes}
-            scores={page.about.scores}
-            television={television}
-          />
           <Related page={page} television={television} open={open} />
           <Social page={page} />
           <Ficha
@@ -543,26 +551,9 @@ function AboutPart({
             )}
           </Ficha>
           {!television && page.about.foreignReleases && (
-            <ForeignReleases
-              {...reads}
-              open={unfolded.has('releases')}
-              turn={() => unfolded.turn('releases')}
-            />
+            <ForeignReleases {...reads} />
           )}
-          {!television && page.about.otherTitles && (
-            <OtherTitles
-              {...reads}
-              open={unfolded.has('titles')}
-              turn={() => unfolded.turn('titles')}
-            />
-          )}
-          {!television && page.about.otherVideos && (
-            <OtherVideos
-              {...reads}
-              open={unfolded.has('videos')}
-              turn={() => unfolded.turn('videos')}
-            />
-          )}
+          {!television && page.about.otherTitles && <OtherTitles {...reads} />}
           {!television && <Links page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
@@ -695,33 +686,13 @@ function Watch({ page, television }: SectionProps) {
   )
 }
 
-/** A reason: one stop of the remote and of the screen reader. */
-function Reason({
-  line,
-  television,
-}: {
-  line: ReasonLine
-  television: boolean
-}) {
-  return (
-    <ReadingRow
-      television={television}
-      className={cn('mx-[-8px] gap-0.5 px-[5px]', READING)}
-    >
-      <Text className={text}>{line.text}</Text>
-      {line.source && (
-        <Text className={small}>{REASONS.source(line.source)}</Text>
-      )}
-    </ReadingRow>
-  )
-}
-
 /** The three reasons that count most, and the rest under the button that
  * opens them, which keeps its place and the remote's focus. */
 function ReasonLines({
   id,
   who,
   lines,
+  against,
   television,
   unfolded,
 }: {
@@ -730,6 +701,7 @@ function ReasonLines({
   /** Whose they are, where several Presentes have theirs. */
   who?: string
   lines: readonly ReasonLine[]
+  against: boolean | undefined
   television: boolean
   unfolded: Unfolded
 }) {
@@ -738,9 +710,7 @@ function ReasonLines({
   const more = REASONS.more(rest.length)
   return (
     <>
-      {shown.map((line) => (
-        <Reason key={line.text} line={line} television={television} />
-      ))}
+      <ReasonCards lines={shown} against={against} television={television} />
       {rest.length > 0 && (
         <Choice
           quiet
@@ -751,10 +721,9 @@ function ReasonLines({
           <Text className={label}>{more}</Text>
         </Choice>
       )}
-      {open &&
-        rest.map((line) => (
-          <Reason key={line.text} line={line} television={television} />
-        ))}
+      {open && (
+        <ReasonCards lines={rest} against={against} television={television} />
+      )}
     </>
   )
 }
@@ -769,7 +738,7 @@ export function GroupReasons({
   television: boolean
 }) {
   const unfolded = useUnfolded()
-  return sides.map(({ title, people }) => (
+  return sides.map(({ title, against, people }) => (
     <Section key={title} title={title}>
       {people.map(({ name, lines }) => (
         <View key={name ?? title} className="gap-2">
@@ -778,6 +747,7 @@ export function GroupReasons({
             id={`${title}:${name ?? ''}`}
             who={name}
             lines={lines}
+            against={against}
             television={television}
             unfolded={unfolded}
           />
@@ -800,11 +770,12 @@ function Why({
 }) {
   return (
     <>
-      {reasonsOn(you).map(({ title, lines }) => (
+      {reasonsOn(you).map(({ title, against, lines }) => (
         <Section key={title} title={title}>
           <ReasonLines
             id={title}
             lines={lines}
+            against={against}
             television={television}
             unfolded={unfolded}
           />

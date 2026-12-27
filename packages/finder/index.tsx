@@ -3,6 +3,7 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
 import { type ReactNode, useState } from 'react'
+import { imageAddress, ReasonImages } from './reason-images'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { device, network, openWeb } from './app-device'
@@ -274,26 +275,30 @@ function Finder({ children }: { children: ReactNode }) {
       <WaysOut value={{ home: leaveUnopened, downloads }}>
         {/* An absolute page ignores the padding that keeps clear of the
          * system bars: this box is already inside it (#3170). */}
-        <View className="flex-1">
-          {device.television && (
-            <HoldHintContext value={holding}>
-              <TvShell
-                path={shownPath}
-                screen={screen}
-                beside={beside}
-                nobody={nobodyIn(screen)}
-                draw={(screen, frame) => framed(pages, screen, frame)}
-                menu={rail && menu}
-                offline={note}
-                hint={hint || undefined}
-              />
-            </HoldHintContext>
-          )}
-          <Routes value={routes}>
-            <UnderPage covered={!!transient && !inShell}>{children}</UnderPage>
-          </Routes>
-          {transient && !inShell && <Transient>{transient}</Transient>}
-        </View>
+        <ReasonImages value={imageAddress(device.origin)}>
+          <View className="flex-1">
+            {device.television && (
+              <HoldHintContext value={holding}>
+                <TvShell
+                  path={shownPath}
+                  screen={screen}
+                  beside={beside}
+                  nobody={nobodyIn(screen)}
+                  draw={(screen, frame) => framed(pages, screen, frame)}
+                  menu={rail && menu}
+                  offline={note}
+                  hint={hint || undefined}
+                />
+              </HoldHintContext>
+            )}
+            <Routes value={routes}>
+              <UnderPage covered={!!transient && !inShell}>
+                {children}
+              </UnderPage>
+            </Routes>
+            {transient && !inShell && <Transient>{transient}</Transient>}
+          </View>
+        </ReasonImages>
       </WaysOut>
       <Announcements />
       <Questions />

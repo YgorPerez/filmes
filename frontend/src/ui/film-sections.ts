@@ -5,13 +5,23 @@ import { titleTabs, type TitleTab } from '@filmes/finder/title-page'
 // The parts of a title's page an address leads to (#1175, #2975): each tab's anchor and each section's, and the tab a
 // section is in. Code, not a component.
 
-type FilmSection = 'watch' | 'synopsis' | 'why' | 'details'
+type FilmSection =
+  | 'watch'
+  | 'synopsis'
+  | 'why'
+  | 'videos'
+  | 'details'
+  | 'releases'
+  | 'titles'
 
 /** Each section's `id` on the page: the address says it in Portuguese. */
 export const SECTION_IDS: Record<FilmSection, string> = {
   watch: 'onde-assistir',
   synopsis: 'sinopse',
+  videos: 'videos',
   details: 'ficha',
+  releases: 'estreias',
+  titles: 'outros-titulos',
   why: 'por-que',
 }
 

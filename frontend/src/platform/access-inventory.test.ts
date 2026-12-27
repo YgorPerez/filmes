@@ -307,6 +307,8 @@ const WAYS = {
   /** Asks no login of the browser: a visitor's page, a link with its own key,
    * a shared browser's cookie, a token, or the login itself. */
   public: [
+    // The image of a reason's card: only ids the Catálogo has (#4527).
+    '/imagem/$id',
     'readExplorePreview',
     'readCredits',
     'readTvKinds',

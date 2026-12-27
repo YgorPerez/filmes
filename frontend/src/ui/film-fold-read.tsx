@@ -1,40 +1,9 @@
 import { reportFailure } from '@filmes/finder/failure-report'
-import { RELEASES } from '@filmes/finder/release-dates'
-import {
-  type QueryKey,
-  useQuery,
-  type UseQueryOptions,
-  type UseQueryResult,
-} from '@tanstack/react-query'
+import { PREVIEW } from '@filmes/finder/preview-words'
+import type { UseQueryResult } from '@tanstack/react-query'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { Button, PendingLine } from './ds/button'
 import { FoldRow } from './ds/fold-row'
-import { usePageClient } from './page-client'
-
-/** A closed section of a title's page whose list is read when it opens
- * (#3812, #3815). */
-export function FoldRead<T, K extends QueryKey>({
-  title,
-  failed,
-  query,
-  children,
-}: {
-  title: string
-  /** What it says when the read failed, over "Tentar de novo". */
-  failed: string
-  query: UseQueryOptions<T, Error, T, K>
-  children: (data: T) => ReactNode
-}) {
-  const [opened, setOpened] = useState(false)
-  const read = useQuery({ ...query, enabled: opened }, usePageClient())
-  return (
-    <FoldRow summary={title} onOpen={() => setOpened(true)}>
-      <ReadBody failed={failed} read={read}>
-        {children}
-      </ReadBody>
-    </FoldRow>
-  )
-}
 
 /** A closed section of a title's page that asks for its list when it opens,
  * and says in a line that it is on its way, came empty or failed. One that
@@ -101,9 +70,12 @@ export function AskedFold<T>({
 export function ReadBody<T>({
   failed,
   read: { data, isError, refetch },
+  waiting,
   children,
 }: {
   failed: string
+  /** The shape of what comes, in place of the line, while it first reads. */
+  waiting?: ReactNode
   read: Pick<UseQueryResult<T>, 'data' | 'isError' | 'refetch'>
   children: (data: T) => ReactNode
 }) {
@@ -112,10 +84,10 @@ export function ReadBody<T>({
     return retried ? <Came>{children(data)}</Came> : children(data)
   const reading = (
     <p role="status" className="text-caption text-fg-2">
-      <PendingLine label={RELEASES.loading} />
+      <PendingLine label={PREVIEW.loading} />
     </p>
   )
-  if (!isError && !retried) return reading
+  if (!isError && !retried) return waiting ?? reading
   function handleAgain() {
     if (!isError) return
     setRetried(true)
@@ -131,7 +103,7 @@ export function ReadBody<T>({
         reading
       )}
       <Button variant="secondary" aria-busy={!isError} onClick={handleAgain}>
-        {RELEASES.again}
+        {PREVIEW.again}
       </Button>
     </div>
   )

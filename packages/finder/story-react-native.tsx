@@ -341,6 +341,7 @@ const DRAWN: Record<string, string> = {
   'asset:/comment.png': drawn('comment'),
   // The vote's (#3313).
   'asset:/eyeCheck.png': picture(<InlineIcon name="eyeCheck" />),
+  'asset:/people.png': picture(<InlineIcon name="people" />),
   ...Object.fromEntries(
     (['back', 'check', 'close', 'more', 'undo'] as const).map((name) => [
       `asset:/${name}.png`,
