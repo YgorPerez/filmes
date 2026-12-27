@@ -1,5 +1,5 @@
 import { tellHere } from './from-tv.ts'
-import { handToTv, tvToOffer, type HandStep } from './hand-to-tv.ts'
+import { handToTv, tvOpen, type HandStep } from './hand-to-tv.ts'
 import type { TvTitle } from './live.ts'
 import type { remoteLink } from './remote-link.ts'
 import type { watchOnTv } from './watch-on-tv.ts'
@@ -17,9 +17,12 @@ export type PlayerAsks =
   | { do: 'late' }
   /** The picture of a title that came from the TV is on (#3767). */
   | { do: 'here'; title: TvTitle }
+  /** Its place is saved: the guide of the TVs opens (#4027). */
+  | { do: 'guide' }
   | { do: 'closed' }
 type PlayerHears =
-  | { step: 'tvs'; open: boolean }
+  /** `none`: no TV is open, as the site said. With neither, nobody said yet. */
+  | { step: 'tvs'; open: boolean; none: boolean }
   /** The TV let go of that title: this player keeps the place from now on. */
   | { step: 'letGo' }
   | HandStep
@@ -30,16 +33,18 @@ export function playerToTv(
   {
     tell,
     accepted,
+    guide,
     hidden,
   }: {
     tell: (frame: PlayerHears) => void
     accepted: () => void
+    guide: () => void
     /** The pages are not on the screen, where they follow no TV. */
     hidden: () => boolean
   },
 ) {
   let looking = false
-  let told: boolean | undefined
+  let told: { open?: boolean } | undefined
   let telling: (() => void) | undefined
   const hand = handToTv(link, play, (step) => {
     // Before the player closes over it.
@@ -47,10 +52,10 @@ export function playerToTv(
     tell(step)
   })
   function look() {
-    const open = tvToOffer(link)
-    if (!looking || open === told) return
-    told = open
-    tell({ step: 'tvs', open })
+    const open = tvOpen(link)
+    if (!looking || (told && open === told.open)) return
+    told = { open }
+    tell({ step: 'tvs', open: open === true, none: open === false })
   }
   const unsubscribe = link.subscribe(look)
   function closed() {
@@ -80,6 +85,8 @@ export function playerToTv(
           telling?.()
           telling = tellHere(link, frame.title, () => tell({ step: 'letGo' }))
           return
+        case 'guide':
+          return guide()
         case 'closed':
           return closed()
       }

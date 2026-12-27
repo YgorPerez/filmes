@@ -1,7 +1,7 @@
 // Assistir na TV (#4023), on a title's page: one connection to the Casa's TVs
 // for as long as the page is open. What it asks and says is the app's
 // (`watch-on-tv.ts`), with the waits of Ver na TV (`hand-to-tv.ts`).
-import { handToTv, tvToOffer } from '@filmes/finder/hand-to-tv'
+import { handToTv, tvOpen } from '@filmes/finder/hand-to-tv'
 import { watchOnTv, WHICH_TV } from '@filmes/finder/watch-on-tv'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
 import { overFilm, titleOf, type Handing, type Shown } from './handing'
@@ -34,7 +34,7 @@ export function sending(
       accepted?.(connection)
     },
   )
-  const unsubscribe = link.subscribe(() => offer(tvToOffer(link)))
+  const unsubscribe = link.subscribe(() => offer(tvOpen(link) === true))
   const rest = connection.watch()
   // A page nobody looks at holds no connection, unless it controls a TV.
   const seen = () => (document.hidden ? link.pause() : link.resume())

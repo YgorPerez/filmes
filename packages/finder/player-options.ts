@@ -2,7 +2,8 @@
 // the web's `PlayerMenu` and Android's `optionRows` (phone and TV). A host
 // leaves out a row it cannot offer (only the phone has Baixar, a browser without
 // a device to cast to has no Transmitir, one with no TV
-// open has no Ver na TV, only a TV has Conectar celular and Controles conectados), never reorders or renames one. Android reads
+// open has no Ver na TV and only it has the guide of the TVs, only a TV has Conectar celular and Controles conectados), never
+// reorders or renames one. Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.
 
 import timing from './player-timing.json' with { type: 'json' }
@@ -21,6 +22,8 @@ export const PLAYER_OPTION_ROWS = [
   { key: 'float', label: 'Janela flutuante' },
   { key: 'cast', label: 'Transmitir' },
   { key: 'tv', label: 'Ver na TV' },
+  // With no TV open (#4027): `TV_GUIDE.title`.
+  { key: 'guide', label: 'Finder na sua TV' },
   { key: 'connect', label: 'Conectar celular' },
   { key: 'remote', label: 'Controles conectados' },
   { key: 'settings', label: 'Você › Reprodução' },

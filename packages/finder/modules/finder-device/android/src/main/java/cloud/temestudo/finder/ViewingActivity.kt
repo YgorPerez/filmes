@@ -1731,10 +1731,11 @@ open class ViewingActivity : Activity() {
             phone.float()
         }) else null
         val settings = if (online) playbackSettings() else null
+        val tvs = toTv?.takeIf { sentTitle() != null }
         return optionRows(speedPanel(), float, settings,
             host?.let { tv -> { connectPhone(tv) } }, host?.let { tv -> remoteRow(remotes, tv::forget) },
             picture = titleView?.let { picture().section(it, overlay.panel.isOpen) }, download = playerDownload?.row(), report = ::reportProblem,
-            tv = toTv?.takeIf { it.open && sentTitle() != null }?.let { it::start })
+            tv = tvs?.takeIf { it.open }?.let { it::start }, guide = tvs?.takeIf { it.none }?.let { it::guide })
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */

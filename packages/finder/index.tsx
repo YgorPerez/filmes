@@ -5,7 +5,7 @@ import './global.css'
 import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { device, network } from './app-device'
+import { device, network, openWeb } from './app-device'
 import {
   tvLink,
   useFollowTvs,
@@ -21,6 +21,7 @@ import { nobodyIn } from './loading'
 import { leaveByLink } from './household-leave'
 import { leavingAs } from './household-link-flow'
 import { HouseholdLinkScreen } from './household-link-screen'
+import { TV_GUIDE_PATH } from './tv-guide'
 import { InvitationScreen } from './invitation-screen'
 import { WaysOut } from './not-opened'
 import { offlineNote } from './page-cache'
@@ -250,6 +251,10 @@ function Finder({ children }: { children: ReactNode }) {
             leaveByLink(leaving, device.television, network, enter)
           }}
           again={householdLink.again}
+          guide={() => {
+            householdLink.close()
+            openWeb(TV_GUIDE_PATH)
+          }}
           close={householdLink.close}
         />
       )}

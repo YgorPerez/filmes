@@ -78,6 +78,11 @@ class PlayerMenuTest {
         assertEquals(listOf("Velocidade", "Janela flutuante", "Ver na TV", "Você › Reprodução"), rows.map { it.label })
     }
 
+    @Test fun aPhoneWithNoTvOpenOffersTheGuideInItsPlace() {
+        val rows = optionRows(speed = speedSection(1f) {}, float = {}, settings = {}, guide = {})
+        assertEquals(listOf("Velocidade", "Janela flutuante", "Finder na sua TV", "Você › Reprodução"), rows.map { it.label })
+    }
+
     @Test fun aSourceWithNoTrackMedia3CanListStillShowsItsAudio() {
         val audio = audioSection(emptyList()) { _, _ -> }
         assertEquals("Voz", audio.title)
