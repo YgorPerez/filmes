@@ -125,6 +125,7 @@ export const VARIABLES = {
   FILMES_SEED_SCRAPE: text,
   FILMES_GRAVACOES: text,
   E2E_CINEMA_MAPS: json,
+  E2E_CINEMA_REFRESH: json,
 }
 
 /** Throws when a variable of `env` is wrong, naming each one, never a value. */

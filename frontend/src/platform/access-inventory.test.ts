@@ -38,6 +38,7 @@ const WAYS = {
     // Public film listings do not carry a borrowed child's age limit.
     'readCinemaSchedules',
     'readCinemaMatches',
+    'refreshSeats',
     'readConnections',
     'disconnectMutation',
     'readTraktPage',

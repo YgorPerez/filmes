@@ -26,7 +26,7 @@ function Handoff({ item, block }: { item: Showtime; block: SeatBlock }) {
         Escolha os assentos no site oficial. Ainda não há reserva.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" icon="copy" onClick={copy}>
+        <Button variant="secondary" onClick={copy}>
           Copiar assentos
         </Button>
         <AppLink
