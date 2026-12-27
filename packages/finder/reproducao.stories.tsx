@@ -248,7 +248,15 @@ async function slide(
   if (television) {
     slider.focus()
     await settled()
-    await userEvent.keyboard('{ArrowRight}'.repeat(presses))
+    await userEvent.keyboard('{ArrowRight}'.repeat(presses - 1))
+    await settled()
+    const before = customize()!.textContent
+    // Held, and let go as soon as it counts as held.
+    const key = { key: 'ArrowRight', bubbles: true }
+    slider.dispatchEvent(new KeyboardEvent('keydown', { ...key, repeat: true }))
+    slider.dispatchEvent(new KeyboardEvent('keyup', key))
+    await settled()
+    expect('a held arrow to move at once', customize()!.textContent !== before)
   } else {
     const { left, top, width } = slider.getBoundingClientRect()
     const finger = (type: string, part: number) =>

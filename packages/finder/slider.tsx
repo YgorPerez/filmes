@@ -96,8 +96,9 @@ function Arrows({ step }: { step: (by: 1 | -1) => void }) {
     if (!side) return
     const by = side.toLowerCase() === 'left' ? -1 : 1
     const long = eventType.startsWith('long')
-    hold(long && eventKeyAction === 0 ? by : undefined)
-    if (!long) step(by)
+    const ends = long && eventKeyAction !== 0
+    hold(long && !ends ? by : undefined)
+    if (!ends) step(by)
   })
   return null
 }

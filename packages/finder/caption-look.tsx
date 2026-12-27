@@ -261,18 +261,22 @@ function Listed({
           </Choice>
         ))}
         {kind === 'colour' && (
-          <Choice
-            compact
-            selected={own}
-            expanded={mixing}
-            accessibilityLabel={title + ', ' + other}
-            onPress={() => mix(!mixing)}
-          >
-            <View className="flex-row items-center gap-2">
-              {own && <Swatch colour={value} />}
-              <Text className={label}>{other}</Text>
-            </View>
-          </Choice>
+          // A row of its own: once it says her colour it would wrap, and push
+          // the slider away from under her finger.
+          <View className="w-full flex-row">
+            <Choice
+              compact
+              selected={own}
+              expanded={mixing}
+              accessibilityLabel={title + ', ' + other}
+              onPress={() => mix(!mixing)}
+            >
+              <View className="flex-row items-center gap-2">
+                {own && <Swatch colour={value} />}
+                <Text className={label}>{other}</Text>
+              </View>
+            </Choice>
+          </View>
         )}
       </TVFocusGuideView>
       {mixing && (
