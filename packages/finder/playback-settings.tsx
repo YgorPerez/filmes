@@ -131,6 +131,11 @@ export function PlaybackSettings({
           on={playback.autoplay}
           toggle={() => update({ autoplay: !playback.autoplay })}
         />
+        <PreferenceSwitch
+          title={PLAYBACK_LABELS.hideSpoilers}
+          on={!!playback.hideSpoilers}
+          toggle={() => update({ hideSpoilers: !playback.hideSpoilers })}
+        />
       </Group>
     </View>
   )

@@ -30,7 +30,7 @@ internal class PlayerDownload(
             else {
                 val item = JSONObject().put("id", id).put("season", episode.getInt("season"))
                     .put("number", episode.getInt("number"))
-                    .put("title", "$title · ${episode.getString("code")} · ${episode.getString("title")}")
+                    .put("title", listOf(title, episode.getString("code"), episode.getString("title")).filter { it.isNotBlank() }.joinToString(" · "))
                 put("show", film).put("episodes", JSONArray().put(item))
             }
         }

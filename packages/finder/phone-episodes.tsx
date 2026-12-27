@@ -336,6 +336,7 @@ const BESIDE_FROM = 600
  * nothing itself (#3471): a list draws another Episódio in its views. */
 export function PhoneEpisode({
   row,
+  reveal,
   cards,
   preferred,
   landed,
@@ -347,6 +348,7 @@ export function PhoneEpisode({
   television = Platform.isTV,
 }: {
   row: EpisodeRow
+  reveal?: () => void
   /** What the page keeps of each card. */
   cards: KeptCards
   /** The remote is to land on it, and then it `landed`. */
@@ -446,6 +448,11 @@ export function PhoneEpisode({
         </View>
       )}
       {!beside && synopsis}
+      {item.hidden && reveal && (
+        <Choice quiet onPress={reveal}>
+          <Text className={link}>{'Mostrar detalhes de ' + item.code}</Text>
+        </Choice>
+      )}
     </View>
   )
 }
