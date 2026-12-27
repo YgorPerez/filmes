@@ -20,7 +20,6 @@ import {
   personSeen,
   rebuild,
   recommend,
-  releases,
   searchCatalog,
   tvTitles,
   watchlistAdd,
@@ -33,6 +32,7 @@ import {
   recordFailure,
   RECORDED,
   recordingsCopy,
+  releasesOfTheDay,
 } from './sources/support.ts'
 
 // The Séries de TV about to open join the Catálogo when the Lançamentos are
@@ -70,7 +70,7 @@ const elsewhere = (fixture: Fixture): Vars => ({
 describe('a show premiere joins the Catálogo', () => {
   test('on a service in Brazil or popular, it is found by both titles', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
 
     expect(await found(fixture, 'luzes do porto')).toEqual([LUZES])
     expect(await found(fixture, 'Harbour Lights')).toEqual([LUZES])
@@ -96,7 +96,7 @@ describe('a show premiere joins the Catálogo', () => {
       JSON.stringify({ ...answer, results: [...before, casa] }),
     )
 
-    await fixture.ok(releases({}), {
+    await fixture.ok(releasesOfTheDay({}), {
       ...RECORDED,
       FILMES_GRAVACOES: recordings,
     })
@@ -106,7 +106,7 @@ describe('a show premiere joins the Catálogo', () => {
 
   test('its page opens as a show, with what TMDB says of it', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
 
     const page = await fixture.ok(
       filmPage({ id: LUZES, viewer: 'bruno' }),
@@ -136,7 +136,7 @@ describe('a show premiere joins the Catálogo', () => {
 
   test('it takes Já vi and the Watchlist, and is no Candidato', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     await fixture.ok(personSeen({ person: 'bruno', film: LUZES }))
     await fixture.ok(
       watchlistAdd({
@@ -178,7 +178,7 @@ describe('a show premiere joins the Catálogo', () => {
         undefined,
         owner,
       )
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const titles = (person: string) =>
       fixture.ok(tvTitles(deviceToken, person, [LUZES, CASA_DO_PENHASCO]))
 
@@ -204,7 +204,7 @@ describe('an added show stays a show', () => {
 
   test('through a rebuild with no TMDB, with the same Fatos', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const joined = await served(fixture, OFFLINE)
     expect(joined).toHaveLength(4)
 
@@ -216,7 +216,7 @@ describe('an added show stays a show', () => {
 
   test("through a rebuild with TMDB, from the show's sheet", async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
 
     await fixture.ok(rebuild, RECORDED)
 
@@ -230,7 +230,7 @@ describe('an added show stays a show', () => {
 
   test('through a database swapped in without it', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const joined = await served(fixture, OFFLINE)
     const list = await fixture.ok(kept)
     // The list has the shows, and the database a deploy swapped in does not.
@@ -250,7 +250,7 @@ describe('an added show stays a show', () => {
 
   test.skipIf(!onSqlite)('through the export and the import', async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const before = await fixture.ok(kept)
     const out = join(fixture.root, 'exported')
     await fixture.ok(exportData(out))
@@ -276,7 +276,7 @@ describe('an added show stays a show', () => {
     'and an entry of before the kind reads as a film',
     async () => {
       const fixture = useFixture()
-      await fixture.ok(releases({}), RECORDED)
+      await fixture.ok(releasesOfTheDay({}), RECORDED)
       const db = new DatabaseSync(engineUsersDb(fixture))
       const version = Number(
         db.prepare('PRAGMA user_version').get()?.['user_version'],
@@ -309,11 +309,14 @@ test('TMDB is asked for the first seasons of the window, then for the shows airi
     )
   }
 
-  await fixture.ok(releases({}).pipe(Effect.provideService(Fetch, network)), {
-    ...OFFLINE,
-    FILMES_GRAVACOES: undefined,
-    FILMES_TMDB_CHAVE: 'k',
-  })
+  await fixture.ok(
+    releasesOfTheDay({}).pipe(Effect.provideService(Fetch, network)),
+    {
+      ...OFFLINE,
+      FILMES_GRAVACOES: undefined,
+      FILMES_TMDB_CHAVE: 'k',
+    },
+  )
 
   const airing = (date: string) => ({
     [`${date}.gte`]: '2026-10-21',
@@ -342,7 +345,7 @@ describe('TMDB out for the shows', () => {
 
   test('the films are as they were, the log has the reason, and the next read tries again', async () => {
     const fixture = useFixture()
-    const films = releases({ kinds: { include: ['film'] } })
+    const films = releasesOfTheDay({ kinds: { include: ['film'] } })
     const whole = await fixture.ok(films, RECORDED)
     const other = useFixture()
     const recordings = recordingsCopy(other)
@@ -352,7 +355,7 @@ describe('TMDB out for the shows', () => {
     const vars = { ...RECORDED, FILMES_GRAVACOES: recordings }
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
 
-    const listed = await other.ok(releases({}), vars)
+    const listed = await other.ok(releasesOfTheDay({}), vars)
 
     // The new seasons are other questions, which TMDB answered.
     expect(listed.items.filter((item) => item.kind !== 'season')).toEqual(

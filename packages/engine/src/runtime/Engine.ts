@@ -20,7 +20,6 @@ import {
   refreshAddedEpisodes,
   settleOrLog,
 } from '../catalog/added-episodes.ts'
-import { sendTraktDue } from '../episodes/trakt-due.ts'
 import { keepMissingExtras, restoreAddedTitles } from '../catalog/additions.ts'
 import {
   HomeJobs,
@@ -138,7 +137,6 @@ const restoreLayer = (ask: boolean) =>
               Effect.forkScoped(
                 Effect.all(
                   [
-                    sendTraktDue,
                     keepMissingExtras(listed),
                     listed.some(lacksEpisodes)
                       ? refreshAddedEpisodes({ missing: true })

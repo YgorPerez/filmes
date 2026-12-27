@@ -8,12 +8,11 @@ import {
   ENGINE_AUTHOR,
   makeEngine,
   rebuild,
-  releases,
   searchCatalog,
   type Vars,
 } from '../src/index.ts'
 import { engineUsersDb, onSqlite, useFixture, type Fixture } from './fixture.ts'
-import { OFFLINE, RECORDED } from './sources/support.ts'
+import { OFFLINE, RECORDED, releasesOfTheDay } from './sources/support.ts'
 
 // A Título acrescentado keeps its credits and its Brazilian rating with its
 // entry on the list (#3808): `db:publish --build` has no TMDB key and a cache
@@ -67,7 +66,7 @@ const withoutKeptExtras = async (fixture: Fixture) => {
 
 test('a rebuild with no TMDB key keeps the credits and the rating, with the same Fatos', async () => {
   const fixture = useFixture()
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   const joined = await facts(fixture)
   expect(joined).toEqual([
     ['credit', expect.any(String), LIA.name, '2026-11-20'],
@@ -92,7 +91,7 @@ test('a rebuild with no TMDB key keeps the credits and the rating, with the same
 
 test('a film added before its extras were kept has them once the engine is up', async () => {
   const fixture = useFixture()
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   const joined = await facts(fixture)
   await withoutKeptExtras(fixture)
   // What a rebuild made of it: a title with no credits and no rating.
@@ -124,7 +123,7 @@ test('a film added before its extras were kept has them once the engine is up', 
 
 test('a database published without them gets them back from the list, with no TMDB', async () => {
   const fixture = useFixture()
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   const joined = await facts(fixture)
   const db = new DatabaseSync(fixture.database)
   for (const table of ['creditos_tmdb', 'faixas_etarias', 'classificacoes'])
@@ -138,7 +137,7 @@ test.skipIf(!onSqlite)(
   'an older users.sqlite takes the columns and keeps every film on its list',
   async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const before = await fixture.ok(listed)
     const db = new DatabaseSync(engineUsersDb(fixture))
     const version = Number(
@@ -190,7 +189,7 @@ test.skipIf(!onSqlite)(
   'a users.sqlite already at the version before the shows gains their kind and Episódios',
   async () => {
     const fixture = useFixture()
-    await fixture.ok(releases({}), RECORDED)
+    await fixture.ok(releasesOfTheDay({}), RECORDED)
     const before = await fixture.ok(listed)
     const db = new DatabaseSync(engineUsersDb(fixture))
     const version = Number(
@@ -228,7 +227,7 @@ test.skipIf(!onSqlite)(
 
 test('an entry already on the list never loses the extras it keeps', async () => {
   const fixture = useFixture()
-  await fixture.ok(releases({}), RECORDED)
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
   const before = await fixture.ok(listed)
 
   await fixture.ok(

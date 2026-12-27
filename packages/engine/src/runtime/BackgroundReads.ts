@@ -1,7 +1,17 @@
-import { Cause, Clock, Context, Deferred, Effect, Exit, Layer } from 'effect'
+import {
+  Cause,
+  Clock,
+  Context,
+  Deferred,
+  Effect,
+  Exit,
+  Layer,
+  Semaphore,
+} from 'effect'
 
 // The reads of a source that nobody should wait for (spec #4076): a page answers with what it has, and one read for
-// everyone goes on in the background. It outlives the request that started it, and ends with the engine.
+// everyone goes on in the background. It outlives the request that started it, and ends with the engine. Those that
+// nobody waits for go one at a time: the server has one core.
 
 /** The longest a read goes on, so one that hangs does not hold the next. */
 const LONGEST = '10 minutes'
@@ -37,6 +47,7 @@ export class BackgroundReads extends Context.Service<
     BackgroundReads,
     Effect.gen(function* () {
       const scope = yield* Effect.scope
+      const oneAtATime = yield* Semaphore.make(1)
       const running = new Map<
         string,
         Deferred.Deferred<BackgroundRead<unknown> | undefined>
@@ -59,6 +70,7 @@ export class BackgroundReads extends Context.Service<
       const share = <A, R>(
         key: string,
         read: Effect.Effect<BackgroundRead<A>, never, R>,
+        inTurn: boolean,
       ) =>
         // The read is forked before anyone may interrupt who asked for it.
         Effect.uninterruptible(
@@ -69,8 +81,8 @@ export class BackgroundReads extends Context.Service<
               BackgroundRead<unknown> | undefined
             >()
             running.set(key, done)
-            yield* read.pipe(
-              Effect.timeout(LONGEST),
+            const limited = Effect.timeout(read, LONGEST)
+            yield* (inTurn ? oneAtATime.withPermit(limited) : limited).pipe(
               Effect.onExit((exit) => settle(key, done, exit)),
               Effect.catchCause((cause) =>
                 // The engine closed: nothing went wrong.
@@ -92,17 +104,16 @@ export class BackgroundReads extends Context.Service<
           key: string,
           read: Effect.Effect<BackgroundRead<A>, never, R>,
         ) =>
-          Effect.flatMap(share(key, read), Deferred.await) as Effect.Effect<
-            BackgroundRead<A> | undefined,
-            never,
-            R
-          >,
+          Effect.flatMap(
+            share(key, read, false),
+            Deferred.await,
+          ) as Effect.Effect<BackgroundRead<A> | undefined, never, R>,
         start: (key, read) =>
           Effect.gen(function* () {
             const failed = failedAt.get(key)
             const now = yield* Clock.currentTimeMillis
             if (failed !== undefined && now - failed < RETRY_MS) return
-            yield* share(key, read)
+            yield* share(key, read, true)
           }),
       })
     }),

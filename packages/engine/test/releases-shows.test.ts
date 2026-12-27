@@ -16,6 +16,7 @@ import {
   recordFailure,
   RECORDED,
   recordingsCopy,
+  releasesOfTheDay,
 } from './sources/support.ts'
 
 // The Lançamentos with the shows about to open beside the films (#4084,
@@ -28,7 +29,7 @@ const LUZES = 'tt9408201'
 const ids = ({ items }: Releases) => items.map((item) => item.tmdbId)
 
 const read = (fixture: Fixture, request: ReleasesRequest = {}) =>
-  fixture.ok(releases(request), RECORDED)
+  fixture.ok(releasesOfTheDay(request), RECORDED)
 
 /** The recordings with the shows of the popular list changed. */
 const withPopular = (
@@ -115,14 +116,16 @@ describe('the kinds', () => {
         : show,
     )
     const { items } = await fixture.ok(
-      releases({ kinds: { include: ['anime'] } }),
+      releasesOfTheDay({ kinds: { include: ['anime'] } }),
       vars,
     )
     expect(items).toMatchObject([{ tmdbId: 65003, kind: 'show', anime: true }])
     expect(
       ids(
         await fixture.ok(
-          releases({ kinds: { include: ['show'], exclude: ['anime'] } }),
+          releasesOfTheDay({
+            kinds: { include: ['show'], exclude: ['anime'] },
+          }),
           vars,
         ),
       ),
@@ -131,7 +134,7 @@ describe('the kinds', () => {
 
   test('an unknown kind is the engine refusal', async () => {
     const outcome = await useFixture().run(
-      releases({ kinds: { include: ['season' as 'show'] } }),
+      releasesOfTheDay({ kinds: { include: ['season' as 'show'] } }),
       RECORDED,
     )
     expect(outcome.exitCode).toBe(2)
@@ -259,8 +262,12 @@ describe('a read asks TMDB once', () => {
       return outcome.output
     }
     try {
-      const [first] = await Promise.all([run({}), run({ sort: 'date' })])
-      expect(first.items).toHaveLength(4)
+      await Promise.all([run({}), run({ sort: 'date' })])
+      await vi.waitFor(async () =>
+        expect((await run({})).items).toHaveLength(4),
+      )
+      // The new seasons are read after the shows.
+      await vi.waitFor(() => expect(asked).toHaveLength(14))
       // Two film lists, two show lists and two of new seasons; the film's date and id; each show's
       // id and offers.
       expect(asked.toSorted()).toEqual(
@@ -302,7 +309,7 @@ describe('a read asks TMDB once', () => {
       FILMES_GRAVACOES: recordings,
     })
     const count = async (request: ReleasesRequest) => {
-      const outcome = await engine.run(releases(request))
+      const outcome = await engine.run(releasesOfTheDay(request))
       if (outcome.exitCode !== 0) throw new Error('the list was not read')
       return outcome.output.items.length
     }

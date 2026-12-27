@@ -19,6 +19,7 @@ import {
   recordFailure,
   RECORDED,
   recordingsCopy,
+  releasesOfTheDay,
 } from './sources/support.ts'
 
 // The new seasons among the Lançamentos (#4085, spec #4076). Today is
@@ -36,7 +37,7 @@ const seasonsOf = ({ items }: Releases) =>
   )
 
 const read = (fixture: Fixture, request: ReleasesRequest = {}) =>
-  fixture.ok(releases(request), RECORDED)
+  fixture.ok(releasesOfTheDay(request), RECORDED)
 
 /** The recordings with one of them changed. */
 const changed = (
@@ -102,7 +103,7 @@ describe('the new seasons everyone gets', () => {
       expect(
         seasonsOf(
           await fixture.ok(
-            releases({}),
+            releasesOfTheDay({}),
             changed(fixture, 'temporadas-tv-9501', (sheet) => ({
               ...sheet,
               seasons: opens,
@@ -115,7 +116,7 @@ describe('the new seasons everyone gets', () => {
   test('with two in the window, the last to open is listed', async () => {
     const fixture = useFixture()
     const { items } = await fixture.ok(
-      releases({}),
+      releasesOfTheDay({}),
       changed(fixture, 'temporadas-tv-9501', (sheet) => ({
         ...sheet,
         seasons: seasons(
@@ -149,7 +150,7 @@ describe('the new seasons everyone gets', () => {
       join(vars.FILMES_GRAVACOES, 'tmdb/externos-tv-9501.json'),
       JSON.stringify({ imdb_id: VILA }),
     )
-    const { items } = await fixture.ok(releases({}), vars)
+    const { items } = await fixture.ok(releasesOfTheDay({}), vars)
     expect(items.filter((item) => item.filmId === VILA)).toMatchObject([
       { kind: 'show', date: '2026-11-10' },
     ])
@@ -158,7 +159,7 @@ describe('the new seasons everyone gets', () => {
   test('a show the Catálogo lacks gives no season', async () => {
     const fixture = useFixture()
     const { items } = await fixture.ok(
-      releases({}),
+      releasesOfTheDay({}),
       changed(fixture, 'temporadas-tv-9501', (sheet) => ({
         ...sheet,
         external_ids: { imdb_id: 'tt9999999' },
@@ -174,7 +175,7 @@ describe('the new seasons everyone gets', () => {
       motivo: 'HTTP 503',
     })
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const { items, warnings } = await fixture.ok(releases({}), {
+    const { items, warnings } = await fixture.ok(releasesOfTheDay({}), {
       ...RECORDED,
       FILMES_GRAVACOES: recordings,
     })
@@ -195,7 +196,10 @@ describe('the new seasons of the shows she follows', () => {
       request: ReleasesRequest = {},
     ) => {
       const outcome = await engine.run(
-        releases({ ...request, ...(viewer !== undefined && { viewer }) }),
+        releasesOfTheDay({
+          ...request,
+          ...(viewer !== undefined && { viewer }),
+        }),
         owner === undefined ? {} : { owner },
       )
       if (outcome.exitCode !== 0) throw new Error('the list was not read')
@@ -281,7 +285,7 @@ describe('the new seasons of the shows she follows', () => {
       FILMES_GRAVACOES: recordings,
     })
     const hers = async () => {
-      const outcome = await engine.run(releases({ viewer: 'vera' }))
+      const outcome = await engine.run(releasesOfTheDay({ viewer: 'vera' }))
       if (outcome.exitCode !== 0) throw new Error('the list was not read')
       expect(outcome.output.warnings).toEqual([])
       return seasonsOf(outcome.output)
@@ -371,25 +375,45 @@ describe('what the seasons ask TMDB', () => {
   const ofShows = (asked: ReadonlyArray<string>) =>
     asked.filter((path) => /^\/3\/(find|tv)\//.test(path))
 
-  test('is bounded in each read, and goes on in the next until it has all', async () => {
+  /** Reads until the list has `count` new seasons: each is asked about in the
+   * background. */
+  const until = (
+    run: (request: ReleasesRequest) => Promise<Releases>,
+    request: ReleasesRequest,
+    count: number,
+  ) =>
+    vi.waitFor(
+      async () => {
+        const found = seasonsOf(await run(request))
+        expect(found).toHaveLength(count)
+        return found
+      },
+      { timeout: 5000, interval: 20 },
+    )
+
+  test('holds no page, is bounded in each read, and goes on in the next until it has all', async () => {
     const fixture = useFixture()
     follow(fixture, 'bruno', 45)
     const { asked, network } = fakeTmdb()
     const { engine, run } = engineOf(fixture, network)
     try {
       await run({})
+      await vi.waitFor(() => expect(asked).toHaveLength(6))
+      asked.length = 0
       const counts: Array<readonly [number, number]> = []
-      for (let i = 0; i < 4; i++) {
-        asked.length = 0
+      // Each show: its id, its seasons and who offers it.
+      for (const total of [60, 120, 135, 135]) {
         const { length } = seasonsOf(await run({ viewer: 'bruno' }))
+        await vi.waitFor(() => expect(asked).toHaveLength(total))
+        // Long enough for one more, were it to ask.
+        await new Promise((resolve) => setTimeout(resolve, 100))
         counts.push([length, asked.length])
       }
-      // Each show: its id, its seasons and who offers it.
       expect(counts).toEqual([
-        [20, 60],
-        [40, 60],
-        [45, 15],
-        [45, 0],
+        [0, 60],
+        [20, 120],
+        [40, 135],
+        [45, 135],
       ])
     } finally {
       await engine.dispose()
@@ -403,7 +427,7 @@ describe('what the seasons ask TMDB', () => {
     const { asked, network } = fakeTmdb()
     const { engine, run } = engineOf(fixture, network)
     try {
-      expect(seasonsOf(await run({ viewer: 'bruno' }))).toHaveLength(5)
+      await until(run, { viewer: 'bruno' }, 5)
       expect(ofShows(asked)).toHaveLength(15)
       asked.length = 0
       expect(seasonsOf(await run({ viewer: 'iara' }))).toHaveLength(5)
@@ -418,7 +442,7 @@ describe('what the seasons ask TMDB', () => {
     const { asked, network } = fakeTmdb([9050701, 9050702])
     const { engine, run } = engineOf(fixture, network)
     try {
-      expect(seasonsOf(await run({}))).toEqual([
+      expect(await until(run, {}, 2)).toEqual([
         [VILA, 2],
         [VALE, 2],
       ])
@@ -445,7 +469,9 @@ describe('what the seasons ask TMDB', () => {
     const sheet = 'temporadas-tv-9503'
     try {
       // The clock starts with the engine's first run.
-      await engine.run(releases({ kinds: { include: ['film'] } }))
+      await engine.run(
+        watchlistAdd({ person: 'bruno', film: VILA, addedBy: 'bruno' }),
+      )
       expect(cacheRows(cache).some((row) => row['chave'] === sheet)).toBe(false)
 
       await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000)
@@ -458,7 +484,7 @@ describe('what the seasons ask TMDB', () => {
       )
       // Vera's page then needs nothing of TMDB.
       unlinkSync(join(recordings, `tmdb/${sheet}.json`))
-      const outcome = await engine.run(releases({ viewer: 'vera' }))
+      const outcome = await engine.run(releasesOfTheDay({ viewer: 'vera' }))
       if (outcome.exitCode !== 0) throw new Error('the list was not read')
       expect(seasonsOf(outcome.output)).toContainEqual([NORTE, 2])
     } finally {
@@ -475,8 +501,8 @@ describe('what the seasons ask TMDB', () => {
     try {
       const counts = await measureQueries(
         async () => {
+          await until(run, { viewer: 'bruno' }, 15)
           await run({})
-          await run({ viewer: 'bruno' })
         },
         async () => {
           asked.length = 0

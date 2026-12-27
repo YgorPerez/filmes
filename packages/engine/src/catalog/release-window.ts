@@ -35,11 +35,11 @@ import {
 import type { ReleaseKind } from './title-word.ts'
 import { searchKey } from './title.ts'
 
-// The window of the Lançamentos (#640, #4084): what TMDB lists around `Today`, before what is asked of it. Its two
-// parts, the films and the shows with the new seasons (#4085), are read once a day for everyone, and each is kept whole
-// in the sources' cache file, so a deploy does not lose it.
+// The window of the Lançamentos (#640, #4084): what TMDB lists around `Today`, before what is asked of it. Its three
+// parts, the films, the shows and the new seasons (#4085), are read once a day for everyone, and each is kept whole in
+// the sources' cache file, so a deploy does not lose it.
 //
-// The shows take about a thousand questions the first time, so no page waits for them: it answers from the last whole
+// The last two take hundreds of questions the first time, so no page waits for them: it answers from the last whole
 // part there is, at most `KEPT_DAYS` old, or with no show, while one read goes on in the background
 // (`BackgroundReads`). The films are the same, except that with none kept a page waits for them, as it always did. A
 // part some source did not answer is never kept: the last whole one stays.
@@ -280,24 +280,29 @@ const readFilms = Effect.gen(function* () {
 })
 
 const readShows = Effect.gen(function* () {
-  const window = releaseWindow((yield* Run).today)
-  const shows = yield* showPremieres(window)
-  const seasons = yield* newSeasons(window)
-  const kept = (
-    title: Listed,
-    { tconst, offers }: Pick<ShowPremiere, 'tconst' | 'offers'>,
-  ): WindowTitle => ({ ...title, tconst, offers })
-  return [
-    ...shows.map((show) => kept(listedShow(show), show)),
-    ...seasons.map((season) => kept(listedSeason(season), season)),
-  ]
+  const shows = yield* showPremieres(releaseWindow((yield* Run).today))
+  return shows.map((show): WindowTitle => ({
+    ...listedShow(show),
+    tconst: show.tconst,
+    offers: show.offers,
+  }))
+})
+
+const readSeasons = Effect.gen(function* () {
+  const seasons = yield* newSeasons(releaseWindow((yield* Run).today))
+  return seasons.map((season): WindowTitle => ({
+    ...listedSeason(season),
+    tconst: season.tconst,
+    offers: season.offers,
+  }))
 })
 
 /** The parts, by their key in the cache file: a change to what a title of the
  * window has takes a new number, so none is read in an older shape. */
 const FILMS = { key: 'filmes-1', read: readFilms }
 const SHOWS = { key: 'series-1', read: readShows }
-type PartName = typeof FILMS | typeof SHOWS
+const SEASONS = { key: 'temporadas-1', read: readSeasons }
+type PartName = typeof FILMS | typeof SHOWS | typeof SEASONS
 
 const FOLDER = 'lancamentos'
 /** How long a part may stand in for a new one: with TMDB out for longer, the
@@ -394,7 +399,7 @@ const partOf = (part: PartName, { waits }: { readonly waits: boolean }) =>
 export const refreshWindow = Effect.gen(function* () {
   const { today } = yield* Run
   let whole = true
-  for (const part of [FILMS, SHOWS])
+  for (const part of [FILMS, SHOWS, SEASONS])
     if ((yield* keptPart(part))?.day !== today)
       whole = (yield* waitForPart(part)).day !== null && whole
   return whole
@@ -428,10 +433,11 @@ const placed = (titles: ReadonlyArray<WindowTitle>) =>
 export const foundReleases = Effect.gen(function* () {
   // First, so the shows are read while a page waits for the films.
   const shows = yield* partOf(SHOWS, { waits: false })
+  const seasons = yield* partOf(SEASONS, { waits: false })
   const films = yield* partOf(FILMS, { waits: true })
-  const titles = placed([...films.titles, ...shows.titles])
+  const titles = placed([...films.titles, ...shows.titles, ...seasons.titles])
   if ('partial' in films) return { found: yield* titles, read: null }
-  const read = [films.day, shows.day]
+  const read = [films.day, shows.day, seasons.day]
   const found = yield* sharedRead('releases-window', read, titles, {
     scope: { catalog: true },
     perViewer: false,
