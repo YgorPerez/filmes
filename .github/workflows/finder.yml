@@ -245,13 +245,6 @@ jobs:
         env:
           GRADLE_OPTS: *gradle-opts
         run: node .github/scripts/run-tests.ts kotlin --base "$TEST_BASE" --out settled/kotlin.json
-      # TEMPORARY, for the measurement of #4259: removed before the merge.
-      - name: Each class
-        if: ${{ !cancelled() }}
-        run: |
-          nproc; free -g | head -2; du -sh ~/.m2 ~/.robolectric* 2>/dev/null || true
-          cd packages/finder/modules/finder-device/android/build/test-results/testDebugUnitTest
-          grep -ho '<testsuite [^>]*>' *.xml | sed -E 's/.*name="([^"]*)" tests="([0-9]+)".*timestamp="([^"]*)".*time="([^"]*)".*/CLASS \4 \3 \2 \1/' | sort -k2 -rn
       - uses: actions/cache/save@v4
         if: steps.green.outputs.cache-hit != 'true'
         with:
@@ -322,17 +315,3 @@ jobs:
           gh api "repos/$GH_REPO/actions/cache/usage" \
             --jq '"The caches take \(.active_caches_size_in_bytes / 1e9 * 100 | round / 100) GB of 10."' |
             tee -a "$GITHUB_STEP_SUMMARY"
-  # TEMPORARY, for the measurement of #4259: removed before the merge.
-  cache-report:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh api "repos/$GH_REPO/actions/cache/usage"
-          gh cache list --sort size_in_bytes --order desc --limit 100 --json key,ref,sizeInBytes,createdAt,lastAccessedAt \
-            --jq '.[] | [(.sizeInBytes / 1e6 | round | tostring), .ref, .createdAt, .lastAccessedAt, .key[:70]] | @tsv'

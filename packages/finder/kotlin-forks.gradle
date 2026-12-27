@@ -3,10 +3,15 @@
 // because the runtime version hashes that folder (`fingerprint.config.cjs`):
 // a change there cuts the installed APKs off from the JavaScript updates.
 //
-// One core stays free for Gradle: a test that waits on a real thread fails on
-// a machine with none to spare.
+// One core stays free for Gradle. The flags keep the JVMs off each other's
+// cores: with the defaults, each one's collector and optimizing compiler take
+// every core, and three JVMs were little faster than one (158 to 217 s of tests,
+// against 91 s with the flags). The code cache of the first compiler alone is
+// 48 MB, which Robolectric fills, and then the JVM stops compiling.
 allprojects {
     tasks.withType(Test).configureEach {
         maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors() - 1)
+        maxHeapSize = '2g'
+        jvmArgs '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-XX:ReservedCodeCacheSize=256m'
     }
 }
