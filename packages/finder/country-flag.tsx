@@ -6,14 +6,23 @@ import { asset } from './asset'
 import { cn } from './cn'
 import { countryMark } from './country-flags'
 
-/** The box, 3 by 2, and the letters that fit it. */
+/** The flag's box, 3 by 2, the code's in its place and its letters. In a
+ * line the code's grows, since three letters do not fit. */
 const SIZES = {
   /** Beside a line of text. */
-  row: { box: 'h-5 w-7.5', text: 'text-overline' },
+  row: {
+    box: 'h-5 w-7.5',
+    mark: 'h-5 min-w-7.5 px-1',
+    text: 'text-overline',
+  },
   /** In a grid, over the country's name. */
-  tile: { box: 'h-10 w-15', text: 'text-title-s' },
+  tile: { box: 'h-10 w-15', mark: 'h-10 w-15', text: 'text-title-s' },
   /** As wide as what holds it. */
-  card: { box: 'aspect-3/2 w-full', text: 'text-display' },
+  card: {
+    box: 'aspect-3/2 w-full',
+    mark: 'aspect-3/2 w-full',
+    text: 'text-display',
+  },
 } as const
 
 export function CountryFlag({
@@ -26,7 +35,7 @@ export function CountryFlag({
 }) {
   const mark = countryMark(code)
   const [failed, setFailed] = useState<string>()
-  const { box, text } = SIZES[size]
+  const { box, mark: codeBox, text } = SIZES[size]
   if (mark.flag && mark.flag !== failed)
     return (
       <Image
@@ -43,7 +52,7 @@ export function CountryFlag({
       importantForAccessibility="no-hide-descendants"
       className={cn(
         'shrink-0 items-center justify-center rounded-xs border border-line bg-sunken',
-        box,
+        codeBox,
       )}
     >
       <Text

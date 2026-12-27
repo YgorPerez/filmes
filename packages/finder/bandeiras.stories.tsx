@@ -42,11 +42,14 @@ const Flags = () => (
 
 type Play = { canvas: { findAllByText(text: string): Promise<HTMLElement[]> } }
 
-/** The codes stand where there is no flag, one in each size. */
+/** The codes stand where there is no flag, one in each size, whole. */
 const codes = async ({ canvas }: Play) => {
-  for (const code of ['SU', 'XWW', 'QQ'])
-    if ((await canvas.findAllByText(code)).length !== 2)
-      throw new Error(`${code} is not in both sizes`)
+  for (const code of ['SU', 'XWW', 'QQ']) {
+    const marks = await canvas.findAllByText(code)
+    if (marks.length !== 2) throw new Error(`${code} is not in both sizes`)
+    if (marks.some((mark) => mark.scrollWidth > mark.clientWidth))
+      throw new Error(`${code} is cut`)
+  }
 }
 
 export const Phone = {
