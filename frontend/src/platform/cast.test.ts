@@ -7,7 +7,11 @@ vi.hoisted(() => {
   process.env['FILMES_ENGINE_TEST_STORE'] = 'sqlite'
 })
 
-import { householdTvs, setHouseholdPlayback } from '@filmes/engine'
+import {
+  householdTvs,
+  provenTvKinds,
+  setHouseholdPlayback,
+} from '@filmes/engine'
 import { PAGE_PROFILE } from '@filmes/finder/web-profile'
 import {
   type Fixture,
@@ -304,6 +308,22 @@ test('it ends with the Cast session, by the word of either side', async () => {
   expect(await it.reads(tv)).toBe(200)
   it.pass(31_000)
   expect(await it.reads(tv)).toBe(401)
+})
+
+test('a title watched whole proves the Chromecast, and no other kind of TV', async () => {
+  const it = await casting(useFixture())
+  const { tv } = await it.connected()
+  const proves = async (finished: string) =>
+    (await it.receives(tv, 'desfecho', { finished })).status
+  expect(await proves('samsung-lg')).toBe(403)
+  expect(await it.fixture.ok(provenTvKinds)).toEqual([])
+  expect(await proves('chromecast')).toBe(204)
+  expect(await it.fixture.ok(provenTvKinds)).toEqual(['chromecast'])
+  // It is only for who has the grant.
+  const none = await it.receives(it.browser(), 'desfecho', {
+    finished: 'chromecast',
+  })
+  expect(none.status).toBe(401)
 })
 
 test('the terms and the switch of the Casa count as on the site', async () => {

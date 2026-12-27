@@ -375,6 +375,14 @@ const USERS_MIGRATIONS: readonly string[] = [
     requested_on TEXT NOT NULL
   ) STRICT;
   `,
+  // The kinds of TV a title was watched whole on (#4028), and the first day.
+  // Nothing of the Casa, the person or the title.
+  `
+  CREATE TABLE proven_tv_kinds (
+    kind TEXT PRIMARY KEY,
+    proven_on TEXT NOT NULL
+  ) STRICT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

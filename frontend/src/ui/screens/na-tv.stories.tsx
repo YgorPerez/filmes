@@ -36,6 +36,11 @@ export const VegaOsMayAsk: Story = {
 
 export const AndroidTv: Story = { args: { address: 'android-tv' } }
 
+/** With no "em teste" (#4028): a title was watched whole on one. */
+export const AndroidTvProven: Story = {
+  args: { address: 'android-tv', proven: ['android-tv'] },
+}
+
 export const SamsungLg: Story = { args: { address: 'samsung-lg' } }
 
 export const Chromecast: Story = { args: { address: 'chromecast' } }

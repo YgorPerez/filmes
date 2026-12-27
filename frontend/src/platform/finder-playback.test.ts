@@ -8,6 +8,7 @@ import {
   orderHouseholdDebrid,
   pairTv,
   progress,
+  provenTvKinds,
   removeHouseholdDebrid,
   tvPosition,
 } from '@filmes/engine'
@@ -1294,6 +1295,23 @@ test('a paired device reports how a source played into the same anonymous counts
   const unknown = 'casa.' + 'x'.repeat(43)
   expect((await api('desfecho', unknown, {})).status).not.toBe(204)
   expect(aggregates.snapshot()[0].attempts).toBe(1)
+})
+
+test('a paired TV proves its kind once, and a kind that does not exist is refused (#4028)', async () => {
+  const { api, deviceToken, engine } = await pairedDevice(useFixture())
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  const proven = async () => (await engine.run(provenTvKinds)).output
+  const finished = (kind: unknown, token = deviceToken) =>
+    api('desfecho', token, { finished: kind })
+  expect((await finished('vega-os', 'casa.' + 'x'.repeat(43))).status).toBe(401)
+  expect((await finished('other')).status).toBe(400)
+  expect(await proven()).toEqual([])
+  expect((await finished('chromecast')).status).toBe(204)
+  expect((await finished('chromecast')).status).toBe(204)
+  expect(await proven()).toEqual(['chromecast'])
+  // It is no report of how a source played.
+  expect(aggregates.snapshot()).toEqual([])
 })
 
 /** The stages the server keeps, from none, and what the console was told. */

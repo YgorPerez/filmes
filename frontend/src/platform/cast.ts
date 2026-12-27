@@ -243,8 +243,14 @@ export async function serveCastReceiver(
   )
   const known = await standing(grant)
   if (known instanceof Response) return known
-  // It names nothing: the server only counts it.
-  if (action === 'desfecho') return play(asked, known.owner)
+  // It names nothing: the server only counts it, or takes its kind of TV out of
+  // "em teste" (#4028).
+  if (action === 'desfecho')
+    return [undefined, CAST_RECEIVER].includes(
+      asked.finished as string | undefined,
+    )
+      ? play(asked, known.owner)
+      : forbidden()
   if (!covers(grant!, asked)) return forbidden()
   if (action !== 'posicao') return play(asked, known.owner)
   // A signed-in browser says `person` alone.

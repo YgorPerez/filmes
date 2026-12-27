@@ -81,18 +81,18 @@ function unmigrate(path: string) {
     // reprodução (#2611), the Relatórios de falha (#2925), the Casa's
     // password and link (#3205), the Chaves do Finder (#3448), its
     // several debrid keys (#3447) and the opens through the Chaves do
-    // Finder (#3452) with the checks (#3456), the wrong PINs (#3675), and the
-    // Pedidos da Chave do Finder (#4022).
+    // Finder (#3452) with the checks (#3456), the wrong PINs (#3675), the
+    // Pedidos da Chave do Finder (#4022) and the proven kinds of TV (#4028).
     db.exec(
       'ALTER TABLE accounts DROP COLUMN adult_on; ALTER TABLE accounts DROP COLUMN terms_version; ALTER TABLE accounts DROP COLUMN terms_on; ALTER TABLE accounts DROP COLUMN visibility_on; ALTER TABLE accounts DROP COLUMN playback_terms_version; ALTER TABLE accounts DROP COLUMN playback_terms_on; ALTER TABLE accounts DROP COLUMN failure_notice_shown_on; ALTER TABLE accounts DROP COLUMN failure_notice_closed_on; ALTER TABLE accounts DROP COLUMN failure_reports_off_on',
     )
     db.exec(
-      'DROP TABLE platform_key_requests; DROP TABLE profile_pin_attempts; DROP TABLE catalog_additions; DROP TABLE edit_receipts; DROP TABLE household_access; DROP TABLE platform_keys; DROP TABLE platform_key_opens; DROP TABLE household_platform_key; DROP TABLE household_playback; DROP TABLE household_passwords; DROP TABLE household_links',
+      'DROP TABLE proven_tv_kinds; DROP TABLE platform_key_requests; DROP TABLE profile_pin_attempts; DROP TABLE catalog_additions; DROP TABLE edit_receipts; DROP TABLE household_access; DROP TABLE platform_keys; DROP TABLE platform_key_opens; DROP TABLE household_platform_key; DROP TABLE household_playback; DROP TABLE household_passwords; DROP TABLE household_links',
     )
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 15,
+      version - 16,
     )
-    db.exec(`PRAGMA user_version = ${version - 16}`)
+    db.exec(`PRAGMA user_version = ${version - 17}`)
     const change = db
       .prepare(
         "SELECT at FROM changes WHERE message = 'casa set login casa-do-bruno' ORDER BY id DESC",
