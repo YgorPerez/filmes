@@ -133,6 +133,7 @@ const WAYS = {
     'readHouseholdStats',
     'readDefaultsChoices',
     'readHouseholdsList',
+    'readKeyRequestPlaces',
     'readHouseholdPage',
     'readHouseholdServiceStatus',
     'readReactions',
@@ -315,6 +316,7 @@ const WAYS = {
     // Routes of their own
     '/controle',
     '/saude',
+    '/apk',
     '/.well-known/assetlinks.json',
     '/app/atualizacao',
     '/avatares/$',

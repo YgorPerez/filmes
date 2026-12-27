@@ -19,7 +19,11 @@ import {
   tvOrigin,
   tvOwner,
 } from '../../test/finder'
-import { householdsFromEngine, runHouseholdAction } from './households'
+import {
+  householdsFromEngine,
+  keyRequestPlaces,
+  runHouseholdAction,
+} from './households'
 import { tellKeyRequest } from './operations'
 import { pushSettings } from './push'
 
@@ -41,6 +45,9 @@ test('the Casa page asks once, and shows the day it asked', async () => {
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
   const households = householdsFromEngine(engine)
+  const places = () => keyRequestPlaces(households, tvOwner)
+  const casa = { household: tvCasa, name: 'Casa do Bruno' }
+  expect(await places()).toEqual([casa])
   const asked = () => households.keyRequest(tvCasa, tvOwner)
   expect(await asked()).toMatchObject({ output: { requestedOn: null } })
   const post = (owner = tvOwner) =>
@@ -62,6 +69,8 @@ test('the Casa page asks once, and shows the day it asked', async () => {
     expect(await post()).toEqual({ to: `${page}&feito=debrid-pedido` })
   expect(told).toEqual([tvCasa])
   expect(await asked()).toMatchObject({ output: { requestedOn: day } })
+  // The guide leads only a Casa that has yet to ask.
+  expect(await places()).toEqual([])
 })
 
 test('the app asks on its approved page, and reads the day back', async () => {

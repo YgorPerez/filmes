@@ -1795,6 +1795,27 @@ const appHouseholds = () => householdsFromEngine(appEngine())
 export const appHouseholdsList = (owner: Owner) =>
   householdsList(appHouseholds(), owner)
 
+/** The Casas she may ask the Chave do Finder for (#4022), for the guide's
+ * link; one that does not open is left out, and the log says why. */
+export async function keyRequestPlaces(
+  households: Pick<Households, 'list' | 'keyRequest'>,
+  owner: Owner,
+): Promise<{ household: string; name: string }[]> {
+  const list = await households.list(owner)
+  if (list.exitCode !== 0) return failed(list) ?? []
+  const asked = await Promise.all(
+    list.output.map(async ({ household, name }) => {
+      const read = await households.keyRequest(household, owner)
+      const request = valueOrCode('key request', read)
+      return request?.requestedOn === null ? [{ household, name }] : []
+    }),
+  )
+  return asked.flat()
+}
+
+export const appKeyRequestPlaces = (owner: Owner) =>
+  keyRequestPlaces(appHouseholds(), owner)
+
 export const appNewHouseholdPage = (owner: Owner) =>
   newHouseholdPage(appHouseholds(), owner)
 

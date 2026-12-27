@@ -88,13 +88,20 @@ type Lent = {
   mayAsk?: boolean
   /** The services that refuse the Casa's key. */
   refused?: readonly string[]
+  /** No device is connected to the Casa. */
+  noDevices?: boolean
 }
 
 /** The Casa as the server keeps it: what she changes comes back in the next
  * page, and what each key answers comes after it. */
 function casa(
   keys: readonly DebridKey[],
-  { platformKey, mayAsk = false, refused = ['alldebrid'] }: Lent = {},
+  {
+    platformKey,
+    mayAsk = false,
+    refused = ['alldebrid'],
+    noDevices,
+  }: Lent = {},
 ) {
   let saved = keys
   let requestedOn: string | null = null
@@ -123,6 +130,7 @@ function casa(
         debridKeys: saved,
         platformKey,
         keyRequest: mayAsk ? { requestedOn } : null,
+        ...(noDevices && { devices: [], tvs: [] }),
       }
     },
     status: async (): Promise<DeviceStatuses> => ({
@@ -173,6 +181,7 @@ function Administrar({
         onTheme={press}
         exit={press}
         signedOut={press}
+        tvGuide={television ? undefined : press}
       />
     </ScreenFrame>
   )
@@ -297,6 +306,17 @@ export const TVEnter = { ...technical(ENTER_WORDS.title, true), play: named }
 export const PhoneSubtitles = technical(SUBTITLES)
 export const TVSubtitles = technical(SUBTITLES, true)
 export const PhoneDevices = technical('Aparelhos')
+/** With none, the way to the guide that puts Finder on a TV (#4021). */
+export const PhoneNoDevices = {
+  ...PhoneDevices,
+  render: () => (
+    <Administrar
+      television={false}
+      section="Aparelhos"
+      lent={{ noDevices: true }}
+    />
+  ),
+}
 export const TVDevices = technical('Aparelhos', true)
 
 // The Casa's debrid keys (#3449): none, one and several, on the phone and by

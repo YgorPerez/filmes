@@ -488,6 +488,14 @@ export const LinkedToDevices: Story = {
   },
 }
 
+/** With no device, the way to the guide that puts Finder on a TV (#4021). */
+export const NoDevices: Story = {
+  args: {
+    technical: 'tecnicos',
+    household: { ...CONFIGURED_HOUSEHOLD, tvs: [] },
+  },
+}
+
 /** A key DeepL refused on saving: why, over the form that sent it. */
 export const RefusedKey: Story = {
   args: {

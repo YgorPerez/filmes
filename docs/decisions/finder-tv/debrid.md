@@ -58,3 +58,4 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Um pedido que outro admin já respondeu não muda nada, e Operações diz isso.
   - A Casa não recebe Aviso da resposta: a página do debrid mostra que ela pode usar a chave ou volta a oferecer o pedido. Depois de uma recusa, ela pode pedir de novo.
   - Sem nenhum Aviso enviado, o log diz o motivo, sem o nome da Casa: a chave VAPID que falta, nenhum admin com navegador que o receba, ou a resposta do serviço de push.
+  - O guia em `/na-tv` leva à página do debrid, nos passos da página da TV, só para o Dono cuja Casa ainda pode pedir. Quem não entrou, ou entrou pelo Link da Casa, não vê o link.

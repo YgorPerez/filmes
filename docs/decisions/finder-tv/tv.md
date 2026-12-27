@@ -80,3 +80,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Se a TV já passou para outro título quando a imagem aparece aqui, ela continua nele.
   - No site, o player abre na página do título, no episódio certo.
 - **O controle remoto oferece o que a tela de carregamento da TV oferece.** Enquanto a TV procura uma fonte, o controle, no app e no site, mostra os mesmos botões dela, com as mesmas palavras ("Assistir em outro idioma", "Cancelar"), e tocar neles faz o que o OK faz na TV. Eles somem quando o filme começa ou a TV os tira. Uma TV com o app de antes mostra só "Carregando". Do agente, de 2026-12-26 (#3999).
+- **Finder na sua TV.** O guia mora em `/na-tv`, aberto a qualquer um, com ou sem login. Ele pergunta qual é a TV e mostra só o caminho que funciona nela. Do spec #4020, combinado com o Dono em 2026-12-26 (#4021):
+  - Fire TV com Fire OS, Android TV e Google TV instalam o aplicativo pelo Downloader. Fire TV com Vega OS, Samsung e LG de 2020 em diante abrem a página da TV, em `/tv`. O Chromecast sem Google TV recebe o título do Chrome, e o guia diz que um iPhone não transmite para ele. Para as outras TVs, o guia diz quais aparelhos aceitam o aplicativo e quais não, sem loja nem preço.
+  - Numa Fire TV, a página pergunta o sistema antes de qualquer passo. Se a instalação falha, o guia dá os passos da página da TV.
+  - `/apk` responde sempre com o APK estável, sem login. O código numérico do Downloader é um valor só (`DOWNLOADER_CODE`, `packages/finder/tv-guide.ts`): sem ele, o guia mostra o endereço curto.
+  - As entradas são Sobre o Finder, Controlar TV e a lista de aparelhos vazia, no site e no app do celular, que abre o guia no navegador. O app da TV não tem entrada: quem o lê já tem o Finder nela.
+  - Do agente: a TV escolhida fica no endereço (`?tv=`), para o voltar do navegador funcionar.
