@@ -30,6 +30,7 @@ import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
 import { READING, ReadingRow, SectionTitle } from './page-parts'
+import { PreviewReads } from './preview-section'
 import { Stars } from './star-scale'
 import type { EpisodesPart } from './season-part'
 import {
@@ -264,6 +265,7 @@ export function TitleSections({
     if (tab === 'similar') similarList.opened?.()
   }
   const unfolded = useUnfolded()
+  const [previews] = useState(() => new Map())
   const page = shown?.page
   const writeups = useTitleWriteups(film, page?.writeups, reader)
   const outside = useOutsideReviews(client, person, film)
@@ -421,14 +423,16 @@ export function TitleSections({
   )
   return (
     <Credits value={credits}>
-      {children({
-        page,
-        actions,
-        more,
-        draw,
-        openTab: choose,
-        cutSynopsis,
-      })}
+      <PreviewReads value={previews}>
+        {children({
+          page,
+          actions,
+          more,
+          draw,
+          openTab: choose,
+          cutSynopsis,
+        })}
+      </PreviewReads>
       {visit && (
         <FilmographySheet
           key={visit.id}
@@ -446,9 +450,9 @@ export function TitleSections({
   )
 }
 
-/** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the
- * friends, the Resenhas, the Notícias, the prizes, what it goes with, the Ficha,
- * and it elsewhere. */
+/** Sobre, in the web's order (#4515): the synopsis, Por que, Onde assistir,
+ * the videos, the prizes, the friends, the Resenhas, the Notícias, what it goes
+ * with, the Ficha, its dates and names in other countries, and it elsewhere. */
 function AboutPart({
   synopsis,
   page,
@@ -469,8 +473,8 @@ function AboutPart({
   openFacet?: (facet: Facet, name: string) => void
   unfolded: Unfolded
   crew: Pick<CrewReader, 'open' | 'setOpen' | 'choose'>
-  /** What reads the closed lists: the crew, the dates and the names in other
-   * countries, and the videos. */
+  /** What reads the lists of the page's own: the crew, the videos, and the
+   * dates and the names in other countries. */
   reads: {
     client: ReleasesClient &
       OtherTitlesClient &
@@ -516,6 +520,9 @@ function AboutPart({
             <Text className={quiet}>{WATCH.unavailable}</Text>
           </Section>
         ))}
+      {!television && page?.about.otherVideos && <OtherVideos {...reads} />}
+      <Lines title={TITLE_PAGE.distinctions} lines={page?.about.distinctions} />
+      <Lines title={TITLE_PAGE.critics} lines={page?.about.critics} />
       {!!page?.friends?.friends.length && (
         <Friends page={page} television={television} />
       )}
@@ -524,11 +531,6 @@ function AboutPart({
       {news}
       {page && (
         <>
-          <Lines
-            title={TITLE_PAGE.distinctions}
-            lines={page.about.distinctions}
-          />
-          <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
           <Related page={page} television={television} open={open} />
           <Social page={page} />
           <Ficha
@@ -542,26 +544,9 @@ function AboutPart({
             )}
           </Ficha>
           {!television && page.about.foreignReleases && (
-            <ForeignReleases
-              {...reads}
-              open={unfolded.has('releases')}
-              turn={() => unfolded.turn('releases')}
-            />
+            <ForeignReleases {...reads} />
           )}
-          {!television && page.about.otherTitles && (
-            <OtherTitles
-              {...reads}
-              open={unfolded.has('titles')}
-              turn={() => unfolded.turn('titles')}
-            />
-          )}
-          {!television && page.about.otherVideos && (
-            <OtherVideos
-              {...reads}
-              open={unfolded.has('videos')}
-              turn={() => unfolded.turn('videos')}
-            />
-          )}
+          {!television && page.about.otherTitles && <OtherTitles {...reads} />}
           {!television && <Links page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>

@@ -1,7 +1,9 @@
-import { brazilLine } from '@filmes/finder/release-dates'
+import { OTHER_TITLES } from '@filmes/finder/other-titles'
+import { PREVIEW } from '@filmes/finder/preview-words'
+import { brazilLine, RELEASES } from '@filmes/finder/release-dates'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, screen, within } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
 import { ALL } from '../title-writeups.fixture'
 import { onScreen } from './screen.fixture'
@@ -82,8 +84,9 @@ export const Abas: StoryObj<typeof FilmScreen> = {
 
 const ABOUT: TitlePage['about'] = { imdbUrl: FILM_PAGE.imdbUrl }
 
-/** When it opens (#3812): Brazil's dates in the header, and the other
- * countries closed, by type and date or by country. */
+/** When it opens (#3812): Brazil's dates in the header, the first ones of
+ * the other countries in a rail, and all of them in the sheet, by type and
+ * date or by country. */
 export const Estreias: StoryObj<typeof FilmScreen> = {
   args: {
     view: {
@@ -98,71 +101,164 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
   decorators: [withReleases(FILM_PAGE.id)],
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText(/^No Brasil: 14 jun 2012/)).toBeVisible()
-    const fold = canvas.getByText('Estreias em outros países')
-    await expect(canvas.getByText('Pré-estreia')).not.toBeVisible()
-    await userEvent.click(fold)
-    await expect(await canvas.findByText('Pré-estreia')).toBeVisible()
-    const byDate = await canvas.findByRole('radio', { name: 'Por data' })
+    const section = canvas.getByRole('region', { name: RELEASES.title })
+    section.scrollIntoView()
+    await within(section).findByText('Pré-estreia: 20 abr 2012 · TP')
+    await expect(within(section).queryByText('Brasil')).toBeNull()
+    await userEvent.click(
+      canvas.getByRole('button', { name: PREVIEW.allOf(RELEASES.title) }),
+    )
+    const sheet = within(
+      await screen.findByRole('dialog', { name: RELEASES.title }),
+    )
+    await expect(await sheet.findByText('Pré-estreia')).toBeVisible()
+    const byDate = await sheet.findByRole('radio', { name: 'Por data' })
     await expect(byDate).toBeChecked()
     // The arrows move between the two, as a screen reader says.
     byDate.focus()
     await userEvent.keyboard('{ArrowRight}')
-    await expect(canvas.getByRole('radio', { name: 'Por país' })).toBeChecked()
-    await expect(canvas.queryByText('Pré-estreia')).toBeNull()
-    await expect(canvas.getByText('Limitada: 1 jun 2012 · PG-13')).toBeVisible()
-    const first = canvas.getByText('África do Sul')
+    await expect(sheet.getByRole('radio', { name: 'Por país' })).toBeChecked()
+    await expect(sheet.queryByText('Pré-estreia')).toBeNull()
+    await expect(sheet.getByText('Limitada: 1 jun 2012 · PG-13')).toBeVisible()
+    const first = sheet.getByText('África do Sul')
     await expect(
-      first.compareDocumentPosition(canvas.getByText('Alemanha')) &
+      first.compareDocumentPosition(sheet.getByText('Alemanha')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     await userEvent.click(byDate)
-    await expect(canvas.getByText('Pré-estreia')).toBeVisible()
+    await expect(sheet.getByText('Pré-estreia')).toBeVisible()
   },
 }
 
-/** Its names in other countries (#3815), closed: one row a title, and one in
- * another script reads in its own direction. */
+/** Its names in other countries (#3815): a rail, and one row a title in the
+ * sheet; one in another script reads in its own direction. */
 export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
   args: {
     view: { id: FILM_PAGE.id, about: { ...ABOUT, otherTitles: true } },
   },
   decorators: [withOtherTitles(FILM_PAGE.id)],
   play: async ({ canvas, userEvent }) => {
-    const fold = canvas.getByText('Outros títulos')
-    await expect(canvas.queryByText('Der Sandleuchtturm')).not.toBeVisible()
-    await userEvent.click(fold)
-    await expect(canvas.getByText('Der Sandleuchtturm')).toBeVisible()
-    await expect(canvas.getByText('Alemanha, Áustria, Suíça')).toBeVisible()
-    const arabic = canvas.getByText('منارة الرمال (الجزء 1)')
-    await expect(arabic).toHaveAttribute('lang', 'ar')
+    const section = canvas.getByRole('region', { name: OTHER_TITLES.title })
+    section.scrollIntoView()
+    const card = await within(section).findByText('منارة الرمال (الجزء 1)')
+    await expect(card).toHaveAttribute('lang', 'ar')
+    await expect(getComputedStyle(card).direction).toBe('rtl')
+    await userEvent.click(
+      canvas.getByRole('button', { name: PREVIEW.allOf(OTHER_TITLES.title) }),
+    )
+    const sheet = within(
+      await screen.findByRole('dialog', { name: OTHER_TITLES.title }),
+    )
+    const german = await sheet.findByText('Der Sandleuchtturm')
+    await expect(german).toBeVisible()
+    await expect(sheet.getByText('Alemanha, Áustria, Suíça')).toBeVisible()
+    const arabic = sheet.getByText('منارة الرمال (الجزء 1)')
     await expect(getComputedStyle(arabic).direction).toBe('rtl')
     // It starts at the row's left, where the others do.
     await expect(arabic.getBoundingClientRect().left).toBe(
-      canvas.getByText('Der Sandleuchtturm').getBoundingClientRect().left,
+      german.getBoundingClientRect().left,
     )
-    await expect(canvas.getByText('Zandvuurtoren')).not.toHaveAttribute('lang')
-    await expect(canvas.getByText('País não informado')).toBeVisible()
+    await expect(sheet.getByText('Zandvuurtoren')).not.toHaveAttribute('lang')
+    await expect(sheet.getByText('País não informado')).toBeVisible()
   },
 }
 
-/** Its other videos (#3838), closed: nothing of YouTube is asked for until
- * she taps one, which a story never does. */
+/** Its other videos (#3838): nothing of YouTube is asked for until she taps
+ * one, which a story never does. */
 export const Videos: StoryObj<typeof FilmScreen> = {
   args: { page: { ...FILM_PAGE, otherVideos: true } },
   decorators: [withVideos(FILM_PAGE.id)],
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const fold = canvas.getByText('Vídeos')
-    await expect(canvas.queryByText('Bastidores')).not.toBeVisible()
-    await userEvent.click(fold)
+  play: async ({ canvas, canvasElement }) => {
+    canvas.getByRole('region', { name: 'Vídeos' }).scrollIntoView()
     await expect(
-      canvas.getByRole('button', { name: /O Farol de Areia \| Teaser/ }),
+      await canvas.findByRole('button', { name: /O Farol de Areia \| Teaser/ }),
     ).toBeVisible()
-    await expect(canvas.getByText('Bastidores')).toBeVisible()
+    await expect(canvas.getByText('Bastidores')).toBeInTheDocument()
     await expect(canvas.getByText(/The storm arrives/)).toHaveAttribute(
       'lang',
       'en',
     )
     await expect(canvasElement.querySelector('iframe')).toBeNull()
+  },
+}
+
+/** Everything Sobre has, in the order of the spec #4515. On a wide page the
+ * same order fills the left column and then the right. */
+const EVERYTHING = {
+  page: { ...FILM_PAGE, otherVideos: true as const },
+  view: {
+    id: FILM_PAGE.id,
+    about: {
+      ...ABOUT,
+      foreignReleases: true as const,
+      otherTitles: true as const,
+    },
+    writeups: { total: 6, canReact: true, items: ALL.slice(0, 3) },
+  },
+}
+const everythingRead = [
+  withVideos(FILM_PAGE.id),
+  withReleases(FILM_PAGE.id),
+  withOtherTitles(FILM_PAGE.id),
+]
+
+async function inOrder(canvasElement: HTMLElement, ids: readonly string[]) {
+  const found = [...canvasElement.querySelectorAll('#sobre [id]')]
+    .map(({ id }) => id)
+    .filter((id) => ids.includes(id))
+  await expect(found).toEqual(ids)
+}
+
+/** What starts at the page's left, on a page of two columns. */
+const atLeft = (canvasElement: HTMLElement, id: string) => {
+  const { left } = canvasElement
+    .querySelector(`#${id}`)!
+    .getBoundingClientRect()
+  return left < window.innerWidth / 2
+}
+
+export const Ordem: StoryObj<typeof FilmScreen> = {
+  args: EVERYTHING,
+  decorators: everythingRead,
+  play: async ({ canvasElement }) => {
+    await inOrder(canvasElement, [
+      'sinopse',
+      'por-que',
+      'onde-assistir',
+      'videos',
+      'resenhas',
+      'ficha',
+      'estreias',
+      'outros-titulos',
+    ])
+    await expect(atLeft(canvasElement, 'videos')).toBe(true)
+    if (window.innerWidth < 900) return
+    await expect(atLeft(canvasElement, 'resenhas')).toBe(false)
+    await expect(atLeft(canvasElement, 'ficha')).toBe(false)
+  },
+}
+
+/** A visitor has no reasons: the left column goes on until the Ficha. */
+export const OrdemVisitante: StoryObj<typeof FilmScreen> = {
+  args: {
+    ...EVERYTHING,
+    page: { ...EVERYTHING.page, viewer: null },
+    visitor: true,
+  },
+  decorators: everythingRead,
+  play: async ({ canvasElement }) => {
+    await inOrder(canvasElement, [
+      'sinopse',
+      'onde-assistir',
+      'videos',
+      'resenhas',
+      'ficha',
+      'estreias',
+      'outros-titulos',
+    ])
+    await expect(atLeft(canvasElement, 'resenhas')).toBe(true)
+    if (window.innerWidth < 900) return
+    await expect(atLeft(canvasElement, 'ficha')).toBe(false)
   },
 }
 

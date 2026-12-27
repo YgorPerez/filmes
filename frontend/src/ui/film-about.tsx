@@ -181,8 +181,19 @@ export function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
-/** The prizes, the critics, and the films it goes with. */
-export function FilmCollectionsAndReviews({
+/** The prizes and the critics. */
+export const FilmPrizes = ({ page }: { page: FilmPage }) => (
+  <>
+    <Lines
+      heading={FILM_PAGE.distinctions}
+      lines={[...page.awards, ...page.curatedLists]}
+    />
+    <Lines heading={FILM_PAGE.critics} lines={page.critics} />
+  </>
+)
+
+/** The films it goes with. */
+export function FilmCollections({
   page,
   related = [],
 }: {
@@ -195,11 +206,6 @@ export function FilmCollectionsAndReviews({
   ).set(page.id, page.poster ?? undefined)
   return (
     <>
-      <Lines
-        heading={FILM_PAGE.distinctions}
-        lines={[...page.awards, ...page.curatedLists]}
-      />
-      <Lines heading={FILM_PAGE.critics} lines={page.critics} />
       {page.series.map((series) => (
         <RelatedFilms
           key={series.id}
