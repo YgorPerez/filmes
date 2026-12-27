@@ -14,6 +14,7 @@ import {
   DataStore,
   episodeHistory,
   filmPage,
+  importImdb,
   makeEngine,
   markEpisodes,
   markHouseholdEpisodes,
@@ -91,6 +92,47 @@ const marks = async (fixture: Fixture, vars: Vars = OFFLINE) =>
     .map((e) => [e.episode, e.code, e.rating])
 
 describe('an added show has the Episódios of TMDB', () => {
+  test('a premiere imported first gets its episodes in the same engine', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine({ ...fixture.vars, ...RECORDED })
+    try {
+      const imported = await engine.run(
+        importImdb({
+          person: 'bruno',
+          original: 'ratings.csv',
+          content: new TextEncoder().encode(
+            'Const,Your Rating,Date Rated,Title,Title Type\n' +
+              LUZES +
+              ',8,2026-11-19,Harbour Lights,TV Series\n',
+          ),
+          author: { name: 'Bruno', email: 'bruno@example.org' },
+        }),
+      )
+      expect(imported.exitCode).toBe(0)
+      expect((await engine.run(kept)).output).toContainEqual(
+        expect.objectContaining({ tconst: LUZES, episodes: null }),
+      )
+      for (let read = 0; read < 2; read++) {
+        expect((await engine.run(releasesOfTheDay())).exitCode).toBe(0)
+        const listed = await engine.run(showEpisodes({ show: LUZES }))
+        expect(listed.output).toMatchObject({
+          episodes: [{ episode: FIRST }, { episode: SECOND }],
+        })
+      }
+      expect((await engine.run(kept)).output).toContainEqual(
+        expect.objectContaining({
+          tconst: LUZES,
+          episodes: [
+            expect.objectContaining({ tmdbId: 6500101 }),
+            expect.objectContaining({ tmdbId: 6500102 }),
+          ],
+        }),
+      )
+    } finally {
+      await engine.dispose()
+    }
+  })
+
   test('from the read that joined it, and she marks and rates one', async () => {
     const fixture = useFixture()
     await fixture.ok(releasesOfTheDay({}), RECORDED)

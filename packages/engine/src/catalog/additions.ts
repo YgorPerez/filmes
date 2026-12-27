@@ -19,7 +19,12 @@ import {
   type TmdbMovie,
 } from '../sources/Tmdb.ts'
 import { afterAnswer } from '../episodes/added.ts'
-import { daysSince, isItsDay, serveEpisodes } from './added-episodes.ts'
+import {
+  daysSince,
+  isItsDay,
+  lacksEpisodes,
+  serveEpisodes,
+} from './added-episodes.ts'
 import { CLASSIND_PROPERTIES, insertAgeRating } from './credits.ts'
 import { TMDB_PT_BR_TITLE, tmdbCertification } from './film-details.ts'
 import { indexEntryNames } from './tmdb-choices.ts'
@@ -37,7 +42,7 @@ import { writeTmdbCredits } from './tmdb-credits.ts'
 // the list keeps both, so a rebuild with no TMDB key (`db:publish --build`) writes the same Fatos.
 //
 // What an import names by its tconst joins the same way (#4185), a film or a Série de TV, whatever its votes, when TMDB
-// knows it (`titlesToJoin`, `joinTitles`). A Série de TV takes its Episódios from the next rebuild. An adult title
+// knows it (`titlesToJoin`, `joinTitles`). A premiere read fills in its Episódios without slowing the import. An adult title
 // never joins: neither one of `adultos` nor one TMDB flags, and a rebuild leaves out one on the list that the IMDb
 // flags since.
 
@@ -458,19 +463,32 @@ export const joinCatalog = (
     const store = yield* DataStore
     const listed = yield* store.keptAdditions
     yield* restoreFrom(listed)
+    const premieres = new Set(
+      titles.filter((t) => t.kind === 'show').map((t) => t.tconst),
+    )
+    const pending = listed.filter(
+      (entry) => premieres.has(entry.tconst) && lacksEpisodes(entry),
+    )
     const known = new Set(listed.map((film) => film.tconst))
     const fresh = titles.filter((title) => !known.has(title.tconst))
-    if (fresh.length === 0) return
-    const missing = yield* (yield* Sqlite).read((db) => missingFrom(db, fresh))
-    if (missing.length === 0) return
+    const missing =
+      fresh.length === 0
+        ? []
+        : yield* (yield* Sqlite).read((db) => missingFrom(db, fresh))
+    if (missing.length === 0 && pending.length === 0) return
     const extras = yield* extrasOfAll(missing)
-    const episodes = yield* episodesOfAll(missing)
+    const episodes = yield* episodesOfAll([...missing, ...pending])
+    const answered = pending.flatMap(({ tconst }) => {
+      const list = episodes.get(tconst)
+      return list ? [{ tconst, episodes: list }] : []
+    })
+    if (missing.length === 0 && answered.length === 0) return
     const { today } = yield* Run
     yield* store
       .transaction(
         {
           author: ENGINE_AUTHOR,
-          message: `catalog add ${missing.map((film) => film.tconst).join(' ')}`,
+          message: `catalog add ${[...missing, ...answered].map((film) => film.tconst).join(' ')}`,
         },
         (db) =>
           Effect.gen(function* () {
@@ -485,8 +503,23 @@ export const joinCatalog = (
                   episodes: episodes.get(film.tconst) ?? null,
                 })
             }
-            yield* serveEpisodes(db, added)
-            yield* store.addToCatalog(added)
+            // A concurrent refresh may already have resolved provisional ids.
+            const awaiting = new Set(
+              answered.length === 0
+                ? []
+                : (yield* store.keptAdditions)
+                    .filter(lacksEpisodes)
+                    .map((entry) => entry.tconst),
+            )
+            const filled = answered.filter(({ tconst }) => awaiting.has(tconst))
+            yield* serveEpisodes(db, [...added, ...filled])
+            if (added.length > 0) yield* store.addToCatalog(added)
+            if (filled.length > 0)
+              yield* store.keepEpisodes(
+                new Map(
+                  filled.map(({ tconst, episodes }) => [tconst, episodes]),
+                ),
+              )
           }),
       )
       .pipe(Effect.provideService(AccountAccess, null))
