@@ -69,8 +69,8 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   prateleiras: () => true,
   sessao: () => true,
   episodios: () => true,
-  // A title page she opened (#2153).
-  titulo: () => true,
+  // A title page she opened (#2153); a card's trailer is no page (#4004).
+  titulo: (body) => body?.part !== 'trailer',
   conta: personalPage,
   pessoal: personalPage,
   // The TV's Para ver, as it opens.

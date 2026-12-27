@@ -2,7 +2,11 @@ import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
 import { cachedArt } from '../catalog/same-work.ts'
-import { labelOfEpisode, seasonWithNames } from '../catalog/episode-names.ts'
+import {
+  keptStill,
+  labelOfEpisode,
+  seasonWithNames,
+} from '../catalog/episode-names.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -1225,7 +1229,8 @@ export const tvShelves = Effect.fnUntraced(function* (
   const watching = members.filter((m) =>
     (attendees ?? [person]).includes(m.slug),
   )
-  return yield* timedPart('finderBadges', withBadges(home, watching))
+  const badged = yield* timedPart('finderBadges', withBadges(home, watching))
+  return { ...badged, unfinished: yield* withScenes(badged.unfinished) }
 })
 
 /** The home with the badge of each card (#3960), for the TV alone. Kept, as
@@ -1269,6 +1274,22 @@ const withBadges = Effect.fnUntraced(function* (
     shelves: shelves.map((row) => ({ ...row, films: row.films.map(badged) })),
   }
 })
+
+/** Each series with the picture of the episode its card names (#3962), the
+ * one OK plays, when a page or the player had its season read. */
+const withScenes = <
+  T extends { id: string; dismissed?: boolean; episode?: EpisodeJson },
+>(
+  titles: readonly T[],
+) =>
+  Effect.forEach(titles, (title) => {
+    const { season, number } = title.episode ?? {}
+    if (title.dismissed || season == null || number == null)
+      return Effect.succeed(title)
+    return Effect.map(keptStill(title.id, { season, number }), (scene) =>
+      scene === null ? title : { ...title, scene },
+    )
+  })
 
 export const sharedShelves = Effect.fnUntraced(function* (
   access: HouseholdAccess,

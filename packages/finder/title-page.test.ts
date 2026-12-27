@@ -161,6 +161,36 @@ await test('Parecidos are read under titulo, and a server from before them has n
   assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [])
 })
 
+await test("a card's trailer is asked once per profile and title, whatever the answer (#4004)", async () => {
+  const asked: unknown[] = []
+  let answer = async (): Promise<unknown> => ({ trailer: 'https://youtu.be/a' })
+  const client = finderClient((path, body) => {
+    asked.push([path, body])
+    return answer()
+  })
+  const both = [
+    client.cardTrailer('ana', 'tt1'),
+    client.cardTrailer('ana', 'tt1'),
+  ]
+  assert.deepEqual(await Promise.all(both), [
+    'https://youtu.be/a',
+    'https://youtu.be/a',
+  ])
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'ana', film: 'tt1', part: 'trailer' }],
+  ])
+  // Teo's limit is his own: Ana's answer is not his.
+  answer = () => Promise.reject(new Error('refused'))
+  assert.equal(await client.cardTrailer('teo', 'tt1'), undefined)
+  assert.equal(await client.cardTrailer('teo', 'tt1'), undefined)
+  answer = async () => ({ trailer: null })
+  assert.equal(await client.cardTrailer('ana', 'tt2'), undefined)
+  // A server from before it answers with the page.
+  answer = async () => ({ id: 'tt3', about: {} })
+  assert.equal(await client.cardTrailer('ana', 'tt3'), undefined)
+  assert.equal(asked.length, 4)
+})
+
 await test('a film opens on Sobre and a series on Episódios, and no tab is empty', () => {
   assert.deepEqual(titleTabs({ kind: 'film', cast: 3, similar: 0 }), [
     'about',

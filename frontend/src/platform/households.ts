@@ -340,6 +340,7 @@ import {
   appSimilarTitles,
   appTitle,
   appTitleAction,
+  appTrailer,
   askedOf,
   writeSeen,
 } from './app-title'
@@ -4438,7 +4439,12 @@ const PLAY: Readonly<Record<string, Play>> = {
   titulo: async (engine, token, body) => {
     const asked = askedOf(body)
     if (!asked) return invalid()
-    const read = body.part === 'similar' ? appSimilarTitles : appTitle
+    const read =
+      body.part === 'similar'
+        ? appSimilarTitles
+        : body.part === 'trailer'
+          ? appTrailer
+          : appTitle
     return read(engine, token, asked, logEngineError, result)
   },
   acao: async (engine, token, body) => {

@@ -784,3 +784,29 @@ test('Parecidos keeps to what the age of a child allows', async () => {
   ])
   expect(titles).toEqual(all.slice(1))
 })
+
+test("a card's trailer: only the link, for a profile that may open the title (#4004)", async () => {
+  const fixture = useFixture()
+  const recorded = { ...fixture, vars: { ...fixture.vars, ...RECORDED } }
+  const { api, engine, partial } = await protectedPair(recorded)
+  const read = (person: string, film: string) =>
+    api('titulo', partial, { person, film, part: 'trailer' })
+  // As Horas Lentas, whose trailer in Portuguese comes before the English.
+  const found = await read('bruno', 'tt9000104')
+  expect(found.status).toBe(200)
+  expect(await found.json()).toEqual({
+    trailer: 'https://www.youtube.com/watch?v=hOrAsPtBr01',
+  })
+  expect(await (await read('bruno', FICHA_COMPLETA)).json()).toEqual({
+    trailer: null,
+  })
+  expect((await read('bruno', 'tt0000000')).status).toBe(404)
+  // Iara's PIN is due, and Ana is not of the Casa.
+  expect((await read('iara', 'tt9000104')).status).toBe(400)
+  expect((await read('ana', 'tt9000104')).status).toBe(400)
+  // Teo, 12 on the fixture's day: Fronteira is R.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  expect((await read('teo', 'tt9000401')).status).toBe(404)
+  expect((await read('teo', 'tt9000104')).status).toBe(200)
+})

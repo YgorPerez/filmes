@@ -256,13 +256,17 @@ export function trailerStart(
   device: TrailerDevice,
 ): 'itself' | 'asked' | 'never' {
   if (!youtubeId(trailer)) return 'never'
-  const held =
+  return trailerAffordable(device) ? 'itself' : 'asked'
+}
+
+/** Whether a trailer may start by itself on this device. */
+export const trailerAffordable = (device: TrailerDevice) =>
+  !(
     device.lowMemory ||
     device.saveData ||
     device.reducedMotion ||
     (device.memory !== undefined && device.memory < TRAILER_MIN_MEMORY_GB)
-  return held ? 'asked' : 'itself'
-}
+  )
 
 /** A refreshed shelf can lose the title or shrink past the old column. */
 export function restoreCard<T extends { id: string }>(

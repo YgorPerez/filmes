@@ -71,6 +71,7 @@ import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
 import { SectionTitle } from './page-parts'
 import { Hero } from './home-hero'
+import { timeLeft } from './title-facts'
 import { WideCard, WideWords } from './wide-card'
 import { CardTrailer } from './card-trailer'
 import { trailerSwitch, type TrailerSwitch } from './hero-trailer'
@@ -699,6 +700,7 @@ function ShelfCard({
   const { reachCard } = use(HoldHintContext)
   const { fontScale } = useWindowDimensions()
   const box = openCard(width - CARD_EDGE, fontScale)
+  const resumes = tv && !!play
   const across = open ? box.width + CARD_EDGE : width
   const take = useEffectEvent(attach)
   useLayoutEffect(() => {
@@ -715,7 +717,11 @@ function ShelfCard({
       onLongPress={hold.onLongPress}
       ref={node}
       accessibilityRole="button"
-      accessibilityLabel={[cardLabel(film), tv && film.badge?.text]
+      accessibilityLabel={[
+        cardLabel(film),
+        ...(resumes ? [film.episode?.title, timeLeft(film)] : []),
+        tv && film.badge?.text,
+      ]
         .filter(Boolean)
         .join(', ')}
       accessibilityHint={
@@ -746,7 +752,10 @@ function ShelfCard({
           film={film}
           box={box}
           passing={passing}
-          marks={<PictureMarks film={film} />}
+          // Its words say the Episódio she resumes.
+          marks={
+            <PictureMarks film={resumes ? { ...film, episode: null } : film} />
+          }
           trailer={trailer}
         >
           <SeenSoFar film={film} />
@@ -760,7 +769,7 @@ function ShelfCard({
   return (
     <View style={{ width: across }}>
       {card}
-      {open && <WideWords film={film} box={box} />}
+      {open && <WideWords film={film} box={box} resumes={resumes} />}
     </View>
   )
 }
@@ -786,9 +795,7 @@ function OpenableCard({
       open={open}
       passing={place.passing}
       trailer={
-        open &&
-        trailers &&
-        film.trailer && <CardTrailer {...{ film, place, trailers }} />
+        open && trailers && <CardTrailer {...{ film, place, trailers }} />
       }
     />
   )
@@ -1103,6 +1110,7 @@ export function Catalog({
   resume,
   remove,
   marks,
+  trailerOf,
   explore,
   toTell,
   frame,
@@ -1133,6 +1141,8 @@ export function Catalog({
   /** Remover de Continuar assistindo, from the sheet of its cards. */
   remove?: (item: Film) => void
   marks?: CardMarks
+  /** The trailer of the TV's open card, once she rests on it (#4004). */
+  trailerOf?: (film: string) => Promise<string | undefined>
   explore: () => void
   /** To the Sessões still to tell. */
   toTell?: () => void
@@ -1194,7 +1204,7 @@ export function Catalog({
       rows.findIndex(({ key }) => key === (opens?.row ?? lastCard?.row)),
     ),
   )
-  const [trailers] = useState(trailerSwitch)
+  const [trailers] = useState(() => trailerSwitch(trailerOf))
   // The TV's trailer stops before the player stands over it.
   const watch: typeof resume = (item, row) => {
     trailers.now()?.trailer.leave()

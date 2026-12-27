@@ -144,6 +144,7 @@ const HomePage = memo(function HomePage({
         shelf={shelf}
         tv={device.television}
         marks={marks}
+        trailerOf={(film) => client.cardTrailer(screen.chooser.person, film)}
         remove={(item) => void removeContinue(app, screen, item.id)}
         select={(item) => {
           setSelected(item.id)
