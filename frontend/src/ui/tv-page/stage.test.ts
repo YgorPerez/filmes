@@ -885,3 +885,48 @@ test.each([
   for (const [meant, keyCode] of Object.entries(keys))
     expect(tvKey({ key: 'Unidentified', keyCode })).toBe(meant)
 })
+
+/** A debrid that has nothing ready until it was asked `times` times. */
+const preparing = (times: number) => {
+  let asked = 0
+  return () =>
+    (asked += 1) > times
+      ? ok({ url: 'file', next: 1 })
+      : { status: 409, body: { error: 'preparing' } }
+}
+
+test('a file the debrid is preparing is waited for, and then plays (#4174)', async () => {
+  const { on, video, of } = await playing({ site: { resolver: preparing(3) } })
+  expect(on.shown().view).toMatchObject({ at: 'loading', preparing: true })
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(of('resolver').map(({ from }) => from)).toEqual([0, 0, 0, 0])
+  expect(video).toMatchObject({ url: 'file', playing: true })
+})
+
+test('one never ready is given up on after two minutes, and Back stops the wait (#4174)', async () => {
+  const { on, of } = await playing({ site: { resolver: preparing(Infinity) } })
+  await vi.advanceTimersByTimeAsync(119_000)
+  expect(on.shown().failure).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(on.shown().failure).toMatch(/preparando o arquivo/)
+
+  const left = await playing({ site: { resolver: preparing(Infinity) } })
+  left.on.key('back')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(left.of('resolver')).toHaveLength(1)
+  expect(of('resolver')).toHaveLength(13)
+})
+
+test('a recording from a cinema says that it is one (#4173)', async () => {
+  const { on } = await playing({
+    site: {
+      resolver: () =>
+        ok({
+          url: 'file',
+          next: 1,
+          sourceDetails: [{ next: 1, camera: true }],
+        }),
+    },
+  })
+  expect(on.shown().view).toMatchObject({ at: 'playing', camera: true })
+})

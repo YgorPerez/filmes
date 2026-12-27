@@ -42,6 +42,8 @@ export type SourceDetail = {
   /** Nothing of the Casa or the device plays it here (#3652): no quality is
    * offered for its sake, and it is tried after every other. */
   unplayable?: true
+  /** Recorded in a cinema: CAM, telesync or telecine (#3598). */
+  camera?: true
 }
 
 const ADDONS: Record<string, string> = {

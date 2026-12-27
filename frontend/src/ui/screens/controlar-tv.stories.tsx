@@ -129,6 +129,7 @@ export default {
     write: fn(),
     submit: fn(),
     choose: fn(),
+    again: fn(),
     control: fn(),
     claim: fn(),
     watchHere: fn(),
@@ -773,6 +774,32 @@ export const NextEpisode: Story = {
 
 export const FixedVolume: Story = {
   args: { screen: { ...app, volume: { ...volume, fixed: true } } },
+}
+
+/** The title did not open on the TV: the page says why, and sends it again
+ * (#4174). */
+export const Failed: Story = {
+  args: {
+    screen: { ...app, at: 'player' },
+    frame: {
+      type: 'idle',
+      failed: {
+        film: 'tt9000102',
+        why: 'O serviço de debrid está preparando o arquivo. Tente de novo em instantes.',
+      },
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByRole('alert')).toHaveTextContent(
+      'está preparando o arquivo',
+    )
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Tentar de novo' }),
+    )
+    await expect(args.again).toHaveBeenCalledWith(
+      expect.objectContaining({ film: 'tt9000102' }),
+    )
+  },
 }
 
 /** No TV in control: the open ones, and the code of another. */
