@@ -42,6 +42,7 @@ import {
   type RareActions,
 } from './title-actions'
 import { FullCrew, type CrewReader } from './title-crew'
+import { TitlePrizes } from './title-prizes'
 import { TitleScroll } from './title-scroll'
 import { OtherVideos, type OtherVideosClient } from './title-other-videos'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
@@ -524,11 +525,11 @@ function AboutPart({
       {news}
       {page && (
         <>
-          <Lines
-            title={TITLE_PAGE.distinctions}
-            lines={page.about.distinctions}
+          <TitlePrizes
+            prizes={page.about.prizes}
+            scores={page.about.scores}
+            television={television}
           />
-          <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
           <Related page={page} television={television} open={open} />
           <Social page={page} />
           <Ficha
@@ -647,19 +648,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <SectionTitle>{title}</SectionTitle>
       {children}
     </View>
-  )
-}
-
-function Lines({ title, lines }: { title: string; lines?: readonly string[] }) {
-  if (!lines?.length) return null
-  return (
-    <Section title={title}>
-      {lines.map((line) => (
-        <Text key={line} className={cn(quiet, READING)}>
-          {line}
-        </Text>
-      ))}
-    </Section>
   )
 }
 
