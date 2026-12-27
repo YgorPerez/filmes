@@ -7,7 +7,13 @@ import {
 import { randomUUID } from 'node:crypto'
 import type { Engine, Author } from '@filmes/engine'
 import { finderImport } from '#/platform/finder-import'
-import { animeNumbers, isGzip, MAX_UPLOAD_BYTES } from '#/content/import-form'
+import {
+  animeNumbers,
+  genericUpload,
+  isGzip,
+  zipHeader,
+  MAX_UPLOAD_BYTES,
+} from '#/content/import-form'
 import { accountZip, personCsv } from './account-zip'
 
 type Grant = {
@@ -232,15 +238,26 @@ async function uploadFile(job: Job, grant: Grant, body: Body) {
       return false
     finish(oldest, 'failed')
   }
-  const text = body.content.toString('utf8').trimStart()
+  const zip = zipHeader(body.content)
+  const text = zip ? '' : body.content.toString('utf8').trimStart()
   const xml = text.startsWith('<')
-  const clean = xml ? cleanAnimeXml(body.content) : animeNumbers(text)
+  const clean = xml
+    ? cleanAnimeXml(body.content)
+    : text.startsWith('{')
+      ? animeNumbers(text)
+      : null
+  if (typeof clean === 'object' && clean !== null) {
+    console.warn('File transfer refused:', clean.reason)
+    job.refusal = clean.reason
+    finish(job, 'failed')
+    return {}
+  }
   if (
     clean === false ||
-    (xml && clean === null) ||
-    (job.kind !== 'import' && clean !== null)
+    (job.kind !== 'import' && !zip) ||
+    (clean === null && !genericUpload(body.content))
   ) {
-    job.refusal = xml ? 'anime_xml' : 'anime_json'
+    job.refusal = 'anime_json'
     finish(job, 'failed')
     return {}
   }

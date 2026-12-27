@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.OpenableColumns
+import android.util.JsonReader
+import android.util.JsonToken
 import java.util.UUID
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -35,14 +37,32 @@ internal class ImportFile {
             selected = key to animeXml(inflate(bytes))
             return JSONObject().put("original", "lista.xml").put("selection", key).toString()
         }
-        // ZIP backups stay binary. Inspect text by content even under another extension.
-        val text = if (bytes.size >= 2 && bytes[0] == 80.toByte() && bytes[1] == 75.toByte()) ""
-            else bytes.toString(Charsets.UTF_8).trimStart { it.isWhitespace() || it == '\uFEFF' }
+        // ZIP backups stay binary. Inspect every other selection by content.
+        if (bytes.size >= 4 && bytes[0].toInt() == 80 && bytes[1].toInt() == 75 &&
+            bytes[2].toInt() == 3 && bytes[3].toInt() == 4) {
+            selected = key to bytes
+            return JSONObject().put("original", name).put("selection", key).toString()
+        }
+        require(bytes.none { it.toInt() in 0..8 || it.toInt() in 11..12 || it.toInt() in 14..31 })
+        val text = try {
+            bytes.decodeToString(throwOnInvalidSequence = true)
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            // Excel also writes Windows-1252. Only accept it with a tabular header.
+            val csv = charset("windows-1252").newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+            require(csv.lineSequence().first().any { it == ',' || it == ';' || it == '\t' })
+            require(csv.trimStart().firstOrNull() !in listOf('<', '[', '{'))
+            csv
+        }.trimStart { it.isWhitespace() || it == '\uFEFF' }
+        require(text.isNotEmpty() && !text.contains('\uFFFD'))
         if (text.startsWith("<")) {
             selected = key to animeXml(bytes)
             return JSONObject().put("original", "lista.xml").put("selection", key).toString()
         }
-        val marks = if (text.startsWith("{")) aniListMarks(text) else null
+        val marks = if (text.startsWith("{") || text.startsWith("[")) jsonMarks(text) else {
+            require(!text.lineSequence().first().contains('{'))
+            require(text.any { it == ',' || it == ';' || it == '\t' || it == '\r' || it == '\n' })
+            null
+        }
         selected = key to (marks ?: bytes)
         return JSONObject().put("original", if (marks == null) name else "lista.json").put("selection", key).toString()
     }
@@ -160,12 +180,44 @@ internal class ImportFile {
 
     // The native picker owns the bytes. Strip the GDPR download here,
     // before either preview or a transfer to the TV can send it.
-    private fun aniListMarks(text: String): ByteArray? {
-        val data = JSONObject(text)
-        if (!data.has("lists")) {
-            require(listOf("user", "messages", "activity", "activities", "favourites", "favorites").none(data::has))
+    private fun jsonMarks(text: String): ByteArray? {
+        // Android JSONObject alone permits trailing data. Consume the complete
+        // document and inspect nested keys before preserving any backup bytes.
+        val accountKeys = setOf("user", "messages", "activity", "activities", "favourites", "favorites", "lists")
+        var account = false
+        var hasLists = false
+        var simkl = false
+        var tvTime = false
+        JsonReader(text.reader()).use { reader ->
+            val array = reader.peek() == JsonToken.BEGIN_ARRAY
+            var depth = 0
+            var inId = false
+            while (true) {
+                when (reader.peek()) {
+                    JsonToken.BEGIN_ARRAY -> { reader.beginArray(); depth++ }
+                    JsonToken.BEGIN_OBJECT -> { reader.beginObject(); depth++ }
+                    JsonToken.END_ARRAY -> { reader.endArray(); depth-- }
+                    JsonToken.END_OBJECT -> { reader.endObject(); depth-- }
+                    JsonToken.NAME -> {
+                        val name = reader.nextName()
+                        if (name in accountKeys) account = true
+                        if (depth == 1 && name == "lists") hasLists = true
+                        if (depth == 1 && name in listOf("movies", "anime") && reader.peek() == JsonToken.BEGIN_ARRAY)
+                            simkl = true
+                        if (array && depth == 2) inId = name == "id" && reader.peek() == JsonToken.BEGIN_OBJECT
+                        if (inId && depth == 3 && name == "tvdb") tvTime = true
+                    }
+                    JsonToken.END_DOCUMENT -> break
+                    else -> reader.skipValue()
+                }
+                require(depth <= 64)
+            }
+        }
+        if (!hasLists) {
+            require(!account && (simkl || tvTime))
             return null
         }
+        val data = JSONObject(text)
         val rows = data.getJSONArray("lists")
         require(rows.length() <= 20000)
         val lists = JSONArray()

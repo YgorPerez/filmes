@@ -7,13 +7,27 @@ import {
   quickReactionImportSubmit,
   restoreSubmit,
 } from './import-actions'
-import { animeNumbers, csvPreviewRequest, parseImport } from './import-form'
+import {
+  animeNumbers,
+  csvPreviewRequest,
+  genericUpload,
+  parseImport,
+} from './import-form'
 
 const partial =
   '{"user":{"name":"private"},"messages":["private"],"activity":[]}'
 
 test.each([
   partial,
+  '\u0001' + partial,
+  '{"movies":[' + partial + '],"movies":[]}',
+  '{"anime":[{"\\u006dessages":["private"]}]}',
+  new Uint8Array([0xff, ...new TextEncoder().encode(partial)]),
+  new Uint8Array(Buffer.from('\uFEFF' + partial, 'utf16le')),
+  '[' + partial + ']',
+  '{"movies":[' + partial + ']}',
+  '[{"id":{"tvdb":1}},' + partial + ']',
+  '{"wrapper":' + partial + '}',
   new Uint8Array(gzipSync(partial)),
   '<myanimelist><manga/></myanimelist>' + partial,
 ])(
@@ -48,10 +62,27 @@ test('the JSON filter refuses partial and overflowing exports and leaves unrelat
     expect(animeNumbers(json)).toBe(false)
   for (const source of [
     '{"movies":[],"anime":[]}',
+    '[{"id":{"tvdb":1},"seasons":[]}]',
     'Title,Year',
     '<myanimelist/>',
   ])
     expect(animeNumbers(source)).toBeNull()
+})
+
+test('the generic picker keeps CSV spreadsheets and recognized backups', () => {
+  for (const source of [
+    'Título\nCais',
+    '{"movies":[],"anime":[]}',
+    '[{"id":{"tvdb":1}}]',
+  ]) {
+    expect(genericUpload(new TextEncoder().encode(source))).toBe(true)
+  }
+  expect(
+    genericUpload(
+      new Uint8Array(Buffer.from('Título;Ano\nCais;2025', 'latin1')),
+    ),
+  ).toBe(true)
+  expect(genericUpload(new Uint8Array([80, 75, 3, 4]))).toBe(true)
 })
 
 test.each([partial, new Uint8Array(gzipSync(partial))])(
@@ -75,7 +106,7 @@ test('a renamed account file is refused by both CSV request readers', async () =
     csvPreviewRequest({
       person: 'bruno',
       original: 'lista.csv',
-      text: partial,
+      text: '\n  ' + partial,
       mapping,
     }),
   ).toThrow('CSV preview request required')

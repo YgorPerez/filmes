@@ -52,13 +52,16 @@ export function csvMappingOf(form: MutationFields): CsvMapping | null {
 
 /** The text of a file's bytes as the engine reads them: UTF-8, else the
  * Windows encoding a spreadsheet saves in. */
-export function csvTextOf(bytes: Uint8Array): string {
+export function csvTextOf(bytes: Uint8Array, requireHeader = false): string {
   try {
     return new TextDecoder('utf-8', { fatal: true })
       .decode(bytes)
       .replace(/^﻿/, '')
   } catch {
-    return new TextDecoder('windows-1252').decode(bytes)
+    // Spreadsheets from older versions of Excel need a legacy decoder.
+    const csv = new TextDecoder('windows-1252').decode(bytes)
+    if (requireHeader && !/^[^\r\n]*[,;\t]/.test(csv)) return ''
+    return csv
   }
 }
 
@@ -144,7 +147,7 @@ export function csvPreviewRequest(value: unknown): CsvPreviewRequest {
     typeof original !== 'string' ||
     typeof text !== 'string' ||
     text.length > MAX_TEXT ||
-    isAnimeExport(text) ||
+    invalidCsvText(text) ||
     !KINDS.has(map.kind as string) ||
     (map.scale !== undefined && !SCALE_VALUES.has(map.scale))
   )
@@ -214,13 +217,15 @@ export const isGzip = (bytes: Uint8Array) => bytes[0] === 31 && bytes[1] === 139
 export async function unpackAnimeXml(bytes: Uint8Array<ArrayBuffer>) {
   const { cleanAnimeXml } = await import('@filmes/engine/anime-xml')
   if (!isGzip(bytes)) return cleanAnimeXml(bytes)
-  if (bytes.length < 18) return null
+  const broken = { reason: 'anime_gzip' } as const
+  if (bytes.length < 18) return broken
   const size = new DataView(
     bytes.buffer,
     bytes.byteOffset,
     bytes.length,
   ).getUint32(bytes.length - 4, true)
-  if (!size || size > MAX_UPLOAD_BYTES) return null
+  if (size > MAX_UPLOAD_BYTES) return { reason: 'anime_large' } as const
+  if (!size) return broken
   try {
     // Bound each inflate step too, even with a forged small trailer.
     let cursor = 0
@@ -240,16 +245,16 @@ export async function unpackAnimeXml(bytes: Uint8Array<ArrayBuffer>) {
       if (chunk.done) break
       if (offset + chunk.value.length > size) {
         await reader.cancel()
-        return null
+        return broken
       }
       decoded.set(chunk.value, offset)
       offset += chunk.value.length
     }
-    if (offset !== size) return null
+    if (offset !== size) return broken
     return cleanAnimeXml(decoded)
   } catch {
-    // A decoding failure is a local refusal. Never log the private payload.
-    return null
+    // Report only the compression failure, never the private payload.
+    return broken
   }
 }
 
@@ -349,8 +354,7 @@ const parseUpload: ImportParser = async (form) => {
 /** A CSV with its mapping (#645). */
 const parseCsv: ImportParser = async (form) => {
   const upload = await uploadOf(form, 'import.csv')
-  if (upload === null || isAnimeExport(csvTextOf(upload.content)))
-    return 'arquivo'
+  if (upload === null || csvUpload(upload.content) === null) return 'arquivo'
   const mapping = csvMappingOf(form)
   return mapping ? { kind: 'csv', mapping, ...upload } : 'pedido'
 }
@@ -412,7 +416,9 @@ export function parseQueue(
 // needed to interpret her list. Leave validation to the engine.
 // null means another format. false refuses the upload on the device.
 export function animeNumbers(text: string): string | false | null {
-  if (!text.trimStart().startsWith('{')) return null
+  if (binaryText(text)) return false
+  const start = text.trimStart()[0]
+  if (start !== '{' && start !== '[') return null
   try {
     return numericList(text)
   } catch (error) {
@@ -427,17 +433,8 @@ function numericList(text: string): string | false | null {
     user?: { score_type?: unknown }
     lists?: unknown
   }
-  if (!Object.hasOwn(data, 'lists')) {
-    const account = [
-      'user',
-      'messages',
-      'activity',
-      'activities',
-      'favourites',
-      'favorites',
-    ]
-    return account.some((key) => Object.hasOwn(data, key)) ? false : null
-  }
+  if (!Object.hasOwn(data, 'lists'))
+    return supportedJson(data, text) ? null : false
   if (!Array.isArray(data.lists)) return false
   if (data.lists.length > 20000)
     return JSON.stringify({ lists: Array(20001).fill(null) })
@@ -474,7 +471,83 @@ function numericList(text: string): string | false | null {
   })
 }
 
-// The generic pickers never post a list or use its text as CSV headings.
-export function isAnimeExport(text: string) {
-  return text.trimStart().startsWith('<') || animeNumbers(text) !== null
+const accountKeys = new Set([
+  'user',
+  'lists',
+  'messages',
+  'activity',
+  'activities',
+  'favourites',
+  'favorites',
+])
+
+// Bare Simkl backups have movies or anime. A TV Time app export is an
+// array with TVDB identifiers. Neither may wrap an account export.
+function supportedJson(data: unknown, text: string) {
+  const supported = Array.isArray(data)
+    ? data.some(
+        (row: unknown) =>
+          row &&
+          typeof row === 'object' &&
+          'id' in row &&
+          row.id &&
+          typeof row.id === 'object' &&
+          'tvdb' in row.id,
+      )
+    : data &&
+      typeof data === 'object' &&
+      (('movies' in data && Array.isArray(data.movies)) ||
+        ('anime' in data && Array.isArray(data.anime)))
+  if (!supported) return false
+  // Read the keys of the already parsed document, even those shadowed by
+  // duplicate names. Escaped names have the same meaning as literal ones.
+  for (const match of text.matchAll(/"(?:[^"\\]|\\.)*"\s*(:)?/g)) {
+    if (
+      match[1] &&
+      accountKeys.has(JSON.parse(match[0].slice(0, -1)) as string)
+    )
+      return false
+  }
+  return true
+}
+
+function binaryText(text: string) {
+  // UTF-16/32 JSON contains NUL. Permit only tab and line breaks among
+  // controls, as in the native picker.
+  return (
+    /[^\t\n\r\u0020-\uFFFF]/.test(text) ||
+    text.includes('\uFFFD') ||
+    text.startsWith('ÿþ') ||
+    text.startsWith('þÿ')
+  )
+}
+
+export function zipHeader(bytes: Uint8Array) {
+  return bytes[0] === 80 && bytes[1] === 75 && bytes[2] === 3 && bytes[3] === 4
+}
+
+function invalidCsvText(text: string) {
+  const header = text.trimStart()
+  return (
+    !header ||
+    binaryText(text) ||
+    header.startsWith('<') ||
+    header.startsWith('[') ||
+    /^[^\r\n]*\{/.test(header) ||
+    !/[\n\r,;\t]/.test(text)
+  )
+}
+
+export function csvUpload(bytes: Uint8Array) {
+  if (zipHeader(bytes) || isGzip(bytes)) return null
+  const text = csvTextOf(bytes, true)
+  return invalidCsvText(text) ? null : text
+}
+
+export function genericUpload(bytes: Uint8Array) {
+  if (zipHeader(bytes)) return true
+  const text = new TextDecoder().decode(bytes).trimStart()
+  if (text.startsWith('{') || text.startsWith('['))
+    return animeNumbers(text) === null
+  return csvUpload(bytes) !== null
 }

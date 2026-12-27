@@ -1,5 +1,5 @@
 import { MY_DATA_PAGE } from './paths'
-import { isAnimeExport, isGzip, MAX_UPLOAD_BYTES } from './import-form'
+import { genericUpload, zipHeader, MAX_UPLOAD_BYTES } from './import-form'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { input, type Command, submit, segment, upload } from './form-fields'
@@ -129,11 +129,7 @@ function protectLists<R>(
     const file = form.get('arquivo')
     if (file && typeof file !== 'string') {
       const large = file.size > MAX_UPLOAD_BYTES
-      if (
-        large ||
-        isGzip(new Uint8Array(await file.slice(0, 2).arrayBuffer())) ||
-        isAnimeExport(await file.text())
-      ) {
+      if (large || !genericUpload(new Uint8Array(await file.arrayBuffer()))) {
         const query = new URL(address, window.location.href).searchParams
         query.set('erro', large ? 'grande' : 'origem')
         return { to: window.location.pathname + '?' + query.toString() }
@@ -162,7 +158,7 @@ export async function restoreSubmit(...args: Parameters<typeof restore>) {
     file &&
     typeof file !== 'string' &&
     file.size &&
-    (await file.slice(0, 2).text()) !== 'PK'
+    !zipHeader(new Uint8Array(await file.slice(0, 4).arrayBuffer()))
   )
     return { to: MY_DATA_PAGE + '?restauro-erro=nao-e-pacote#meus-dados' }
   return restore(...args)

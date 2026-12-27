@@ -3992,11 +3992,13 @@ async function submitAnimeList(data: FormData, file: File) {
     )
   } else {
     const xml = await unpackAnimeXml(bytes)
-    if (!xml)
+    if (typeof xml !== 'string') {
+      reportFailure({ operation: 'action', code: xml.reason })
       return {
-        error: 'anime_xml',
+        error: xml.reason,
         message: 'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
       } as const
+    }
     data.set(
       'arquivo',
       new Blob([xml], { type: 'application/xml' }),

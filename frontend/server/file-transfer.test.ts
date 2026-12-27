@@ -253,3 +253,23 @@ test('the TV refuses trailing private data and accepts a complete XML list with 
     expect(JSON.stringify(status)).not.toContain('private')
   }
 })
+
+test('unsupported encodings and wrapped accounts never reach the TV', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const data = '{"messages":["private"],"lists":[]}'
+  for (const bytes of [
+    new Uint8Array(Buffer.from('\uFEFF' + data, 'utf16le')),
+    '[' + data + ']',
+    '{"movies":[' + data + ']}',
+  ]) {
+    const { operation } = await begin('import')
+    await mobile.act(
+      'upload',
+      { operation, original: 'private.csv' },
+      new Blob([bytes]),
+    )
+    const status = await tv.act('status')
+    expect(status.stage).toBe('failed')
+    expect(JSON.stringify(status)).not.toContain('private')
+  }
+})

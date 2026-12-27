@@ -171,7 +171,7 @@ function mark(name: string, value: number | string | undefined) {
 // Only parsed numbers, normalized dates and fixed strings reach the wire.
 // A Kitsu file is identified by its one-field myinfo. Manga only counts.
 export function cleanAnimeXml(bytes: Uint8Array) {
-  if (bytes.length > LIMIT) return null
+  if (bytes.length > LIMIT) return { reason: 'anime_large' } as const
   try {
     const xml = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
     const { entries, service, manga } = readAnimeXml(xml)
@@ -199,8 +199,10 @@ export function cleanAnimeXml(bytes: Uint8Array) {
       '<manga/>'.repeat(manga) +
       '</myanimelist>'
     )
-  } catch {
-    // Malformed XML is a local refusal. Parser diagnostics can include private text.
-    return null
+  } catch (error) {
+    // Parser diagnostics can contain private input. Only relay a fixed code.
+    return {
+      reason: error instanceof Refused ? error.reason : 'anime_xml',
+    } as const
   }
 }

@@ -7,9 +7,9 @@ import {
   type Author,
 } from '@filmes/engine'
 import {
-  isAnimeExport,
+  genericUpload,
   csvColumnsOf,
-  csvTextOf,
+  csvUpload,
   csvMappingOf,
   MAX_UPLOAD_BYTES,
 } from '#/content/import-form'
@@ -132,8 +132,8 @@ async function searchFilms(engine: Engine, body: RequestBody) {
 }
 
 function csvMapping(body: RequestBody, original: string, content: Buffer) {
-  const text = csvTextOf(content)
-  if (isAnimeExport(text)) return invalid()
+  const text = csvUpload(content)
+  if (text === null) return invalid()
   const columns = csvColumnsOf(text)
   if (
     columns.length === 0 ||
@@ -202,6 +202,7 @@ async function handleFile(engine: Engine, owner: Owner, body: RequestBody) {
       ? reply({ error: result.error }, 400)
       : reply(result)
   }
+  if (!genericUpload(file.content)) return invalid()
   const source = exportSource(file.content) ?? 'csv'
   let action
   if (source === 'csv') {

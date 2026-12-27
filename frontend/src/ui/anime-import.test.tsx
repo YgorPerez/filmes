@@ -204,6 +204,14 @@ test.each([
     await userEvent.upload(input, new File([xml + account], name))
     await screen.findByText('Esse arquivo não é um CSV.')
     expect(screen.queryByRole('combobox')).toBeNull()
+    for (const encoded of [
+      new Uint8Array(Buffer.from('\uFEFF' + data, 'utf16le')),
+      '[' + data + ']',
+    ]) {
+      await userEvent.upload(input, new File([encoded], name))
+      await screen.findByText('Esse arquivo não é um CSV.')
+      expect(screen.queryByRole('combobox')).toBeNull()
+    }
     expect(preview).not.toHaveBeenCalled()
     expect(owner).not.toHaveBeenCalled()
     expect(guest).not.toHaveBeenCalled()
@@ -222,6 +230,8 @@ const xml =
   '<myanimelist><anime><series_animedb_id>1</series_animedb_id><my_status>Watching</my_status></anime></myanimelist>'
 const account = '{"lists":[],"messages":["private"]}'
 test('only decompressed list XML leaves the anime picker, including when gzip files are renamed', async () => {
+  const reported = vi.fn<FailureReceiver['send']>()
+  onTestFinished(receiveFailures({ leaves: async () => true, send: reported }))
   const send = vi
     .spyOn(imports, 'animeListMutation')
     .mockResolvedValue({ error: 'anime_xml', message: 'Lista recebida' })
@@ -259,6 +269,15 @@ test('only decompressed list XML leaves the anime picker, including when gzip fi
   await check(gzipSync(account), 'lista.xml')
   await screen.findByText('Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.')
   expect(send).not.toHaveBeenCalled()
+  expect(reported).toHaveBeenCalledWith(
+    { operation: 'action', code: 'anime_xml' },
+    [],
+  )
+  expect(reported).toHaveBeenCalledWith(
+    { operation: 'action', code: 'anime_gzip' },
+    [],
+  )
+  expect(JSON.stringify(reported.mock.calls)).not.toContain('private')
   const exported =
     xml
       .replace('Watching', '<![CDATA[Watching]]>')

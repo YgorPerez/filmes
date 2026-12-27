@@ -6,11 +6,9 @@ import {
   type CsvColumn,
   CSV_COLUMNS,
   CSV_KINDS,
-  isAnimeExport,
-  isGzip,
   MAX_UPLOAD_BYTES,
   csvColumnsOf,
-  csvTextOf,
+  csvUpload,
   guessColumn,
   type CsvPreviewAnswer,
   type CsvPreviewer,
@@ -284,8 +282,8 @@ function useMapping(slug: string, preview: CsvPreviewer) {
     const bytes = new Uint8Array(await file.arrayBuffer())
     if (current !== selection.current) return
     // The CSV preview sends text directly, outside the upload form.
-    const text = isGzip(bytes) ? null : csvTextOf(bytes)
-    if (text === null || isAnimeExport(text))
+    const text = csvUpload(bytes)
+    if (text === null)
       return setAnswer({ ok: false, message: CSV_MAPPER.wrongType })
     const found = csvColumnsOf(text)
     setPicked({ original: file.name, text, columns: found })

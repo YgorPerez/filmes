@@ -136,6 +136,38 @@ class PersonalAccountTest {
         }
     }
 
+    @Test fun rejectEncodedAndNestedAccountsBeforePreviewOrTransfer() {
+        val file = ImportFile()
+        val account = """{"messages":["private"],"lists":[]}"""
+        for (bytes in listOf(
+            byteArrayOf(-1, -2) + account.toByteArray(Charsets.UTF_16LE),
+            account.toByteArray(Charsets.UTF_16BE),
+            "[$account]".toByteArray(),
+            JSONObject.quote(account).toByteArray(),
+            ("\uFFFD" + account).toByteArray(),
+            """[{"id":{"tvdb":1},"extra":$account}]""".toByteArray(),
+            """{"movies":[],"more":{"messages":["private"]}}""".toByteArray(),
+            """{"movies":[]} $account""".toByteArray(),
+            byteArrayOf(0, 65, 44, 65),
+        )) {
+            val prior = JSONObject(file.select("ok.csv", "Title,Year".toByteArray()))
+            assertThrows(Exception::class.java) { file.select("private.csv", bytes) }
+            assertThrows(IllegalArgumentException::class.java) { file.upload(prior) }
+        }
+    }
+
+    @Test fun tvTimeAndSpreadsheetExportsRemainIntact() {
+        val file = ImportFile()
+        for (bytes in listOf(
+            """[{"id":{"tvdb":123},"seasons":[]}]""".toByteArray(),
+            "Title,Year\nCaf\u00e9,2025".toByteArray(charset("windows-1252")),
+        )) {
+            val metadata = JSONObject(file.select("export", bytes))
+            val body = Buffer().also(requireNotNull(file.upload(metadata))::writeTo)
+            assertTrue(body.indexOf(okio.ByteString.of(*bytes)) >= 0)
+        }
+    }
+
     @Test fun simklBackupsRemainIntact() {
         val file = ImportFile()
         val data = """{"movies":[],"anime":[{"title":"Example"}]}"""
@@ -163,6 +195,7 @@ class PersonalAccountTest {
         phone.poll()
         site.routes["/api/pessoal/importar"] = mutableListOf(200 to "{}")
         val bytes = ByteArray(20 * 1024 * 1024) { 65 }
+        "Title,Year\n".toByteArray().copyInto(bytes)
         val metadata = JSONObject(file.select("seen.csv", bytes)).put("person", "bruno").put("action", "preview")
         assertEquals(200, phone.act("importar", metadata.toString()).first)
         val (_, bearer, body) = site.seen.last()
