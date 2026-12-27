@@ -86,7 +86,7 @@ const pictureHeight = (width: number) => ((width - RING) * 9) / 16
 
 /** The cards' size at her font size: the trailer is wider and has one line of
  * name, the others two, and all are as tall as the tallest of them. */
-function useVideoCard() {
+export function useVideoCard() {
   const { width: screen, fontScale } = useWindowDimensions()
   const trailerWidth = Math.min(326, screen - 2 * 16 + RING)
   const width = Math.min(266, trailerWidth - 30)
@@ -99,7 +99,7 @@ function useVideoCard() {
   }
 }
 
-function VideoCard({ video }: { video: PageVideo }) {
+export function VideoCard({ video }: { video: PageVideo }) {
   const { fg } = useColors()
   return (
     <View className="grow">
