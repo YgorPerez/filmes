@@ -41,7 +41,7 @@ import { TvAction } from './tv-action'
 import { TvBar } from './tv-bar'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
-import { TITLE_PAGE, type TitlePage } from './title-page'
+import { TITLE_PAGE, type CreditVisit, type TitlePage } from './title-page'
 import { ViewingChoices } from './viewing-choices'
 
 // The title page of a film on the phone and the TV (#2723, path
