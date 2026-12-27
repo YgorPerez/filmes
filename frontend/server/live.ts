@@ -604,7 +604,7 @@ async function ask(peer: Peer, tv: LiveTv, person: string) {
     person,
     approved: false,
     active: Date.now(),
-    nonces: new Map(),
+    nonces: new Map<unknown, Report>(),
   }
   tv.controllers.set(peer.id, controller)
   controls.set(peer.id, controller)
@@ -872,7 +872,7 @@ function attach(remote: LiveRemote, tv: LiveTv) {
     person,
     approved: true,
     active: Date.now(),
-    nonces: new Map(),
+    nonces: new Map<unknown, Report>(),
     remote: id,
   }
   tv.controllers.set(peer.id, c)
