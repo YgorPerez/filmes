@@ -406,7 +406,7 @@ O nome antigo do peso de um Elo para uma Pessoa (nada, pouco, normal ou muito), 
 _Evitar_: o Ajuste como coisa à parte de Como o app escolhe
 
 **Como o app escolhe** [choice settings, `ChoiceSettings`; parte [part: `film`, `show`, `links`, `bonuses`]]:
-Os números do `config/weights.toml` que cada Pessoa muda para ela mesma (#1000): a nota e os votos mínimos do IMDb para um filme ou uma Série de TV virar Candidato, o peso de cada Elo e os bônus do filme (nota do IMDb, prêmios, crítica, Época do grupo). O arquivo dela guarda só o que difere do padrão (`settings:`). Numa Sessão em grupo vale o mínimo mais alto entre os Presentes e a média dos bônus; o peso de cada Elo é de cada uma e vale só nas Evidências dela (#1300). "Pro Lopo ator não importa" é o peso do elenco dele em "Não conta". O que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
+Os números do `config/weights.toml` que cada Pessoa muda para ela mesma (#1000): a nota e os votos mínimos do IMDb para um filme ou uma Série de TV virar Candidato, o peso de cada Elo e os bônus do filme (nota do IMDb, crítica, Época do grupo). O arquivo dela guarda só o que difere do padrão (`settings:`). Numa Sessão em grupo vale o mínimo mais alto entre os Presentes e a média dos bônus; o peso de cada Elo é de cada uma e vale só nas Evidências dela (#1300). "Pro Lopo ator não importa" é o peso do elenco dele em "Não conta". O que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
 _Evitar_: preferências, configurações, peso da Pessoa
 
 **Pergunta aberta** [open question, `OpenQuestion`]:
@@ -915,7 +915,7 @@ A mesma entidade em dois títulos: diretor, roteiro, elenco, série, gênero, fo
 _Evitar_: aresta (é a linha do banco), relação
 
 **Prêmio ou indicação** [award or nomination, `awards`]:
-Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece como linha do filme no Cartaz. A Regra soma o bônus uma vez por filme, e a distinção não conta como Fato da Recomendação.
+Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece na página do título e filtra a Galeria e o pedido. Não dá bônus nem Motivo (#4017) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.
 
 **Lista curada** [curated list, `curated_lists`]:
 Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece na página do título ("na Criterion Collection") e filtra a Galeria. Não dá bônus nem Motivo (#3823) e não conta como Fato; só o Cartaz de uma Sessão gravada antes tem a linha dela.

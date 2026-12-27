@@ -247,10 +247,6 @@ min_removal = 0.7
 min_relevance = 0.7
 min_users = 10
 
-# Bônus por filme com pelo menos um prêmio ou indicação de config/awards.toml.
-[awards]
-weight = 0.1
-
 # Bônus da nota da crítica (Rotten Tomatoes e Metacritic, da resposta do OMDb),
 # só para os filmes que chegam às primeiras [constraints] on_demand_reach
 # posições: peso × a média das notas, de 0 a 1. Filme sem nota ganha 0.

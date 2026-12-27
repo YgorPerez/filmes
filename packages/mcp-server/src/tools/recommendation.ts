@@ -195,10 +195,10 @@ export const recommendTool = defineTool({
     'Com `anime: true`, fica só o anime desse tipo. ' +
     'Restrições opcionais (duração máxima e mínima, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, nada violento, parecido) tiram filmes antes da ordenação; ' +
     '`constraints` diz o que cada uma tirou. Cada filme que passa traz em `filmLines` as linhas das Restrições, do Clima, de grupo ou sozinho, ' +
-    'da nota do IMDb acima de 7, de prêmios e indicações do Wikidata, das listas curadas (Criterion Collection, competição de Cannes, Berlim ou Veneza), da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
+    'da nota do IMDb acima de 7, da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
     'e da Satisfação, quando um Presente que saiu das Sessões recentes menos satisfeito fez o filme subir. ' +
-    'Clima, grupo ou sozinho, a nota do IMDb, as premiações e as listas curadas puxam a ordem; a nota da crítica só reordena os 50 primeiros. ' +
-    'Prêmios, indicações, listas curadas e a nota da crítica não contam como Fato. ' +
+    'Clima, grupo ou sozinho e a nota do IMDb puxam a ordem; a nota da crítica só reordena os 50 primeiros. ' +
+    'A nota da crítica não conta como Fato. ' +
     '`satisfaction` traz a Satisfação de cada Presente (0 a 1, média das reações nas últimas Sessões em grupo com alguém de hoje) e `disagreement` a mais alta menos a mais baixa, na Regra padrão em grupo; ' +
     'quem está abaixo da mais alta pesa mais na ordem. ' +
     'Com `similar`, só passam os parecidos com as referências, e cada filme traz a linha "parecido com X: ...", que não é Fato. ' +

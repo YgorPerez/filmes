@@ -78,10 +78,7 @@ import { filmReason } from '../recommendation/reason.ts'
 import type { RecommendRequest } from '../recommendation/recommend.ts'
 import { CRITICS_TABLE } from '../recommendation/attributions.ts'
 import { NOMINATION_SOURCE } from '../recommendation/kept.ts'
-import {
-  AWARDS_TABLE,
-  HOUSEHOLD_LIST_TABLE,
-} from '../recommendation/signals/index.ts'
+import { HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/index.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { AccountAccess, cachedRead, Owner, Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -301,9 +298,6 @@ export const storedKind = (context: YamlValue | undefined): TitleKind =>
 function storedFilmLines(
   f: Omit<SessionRecommendation, 'session'>['films'][number],
 ) {
-  const awards = f.filmLines
-    .filter((line) => line.factId?.startsWith(`${AWARDS_TABLE}:`))
-    .map((line) => line.text)
   const critics = f.filmLines
     .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
     .map((line) => line.text)
@@ -320,7 +314,6 @@ function storedFilmLines(
     (line) => line.person === null && line.text === IN_COLLECTION,
   )
   return {
-    ...(awards.length > 0 && { awards }),
     ...(critics.length > 0 && { critics }),
     ...(nomination !== undefined && { nomination }),
     ...(householdList !== undefined && {

@@ -84,7 +84,6 @@ const REPORTED: Readonly<Record<string, NotMeasured | null>> = {
   tmdb_keywords: 'request',
   group_pick: null,
   imdb_rating: null,
-  awards: null,
   critics: 'on_demand',
   popularity: 'request',
   era: null,

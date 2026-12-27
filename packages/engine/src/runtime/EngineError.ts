@@ -434,9 +434,6 @@ const Weights = Schema.Struct({
     min_removal: Weight,
   }),
   imdb_rating: Schema.Struct({ weight: Weight }),
-  awards: Schema.Struct({
-    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
-  }),
   critics: Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),

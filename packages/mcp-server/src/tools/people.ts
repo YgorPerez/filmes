@@ -656,7 +656,7 @@ const input = z.object({
     .describe(
       'set_settings: Como o app escolhe inteiro, como `settings` o devolve: film e show ({min_rating, min_votes}), ' +
         'links (o peso de cada elo: cast, series) e ' +
-        'bonuses (imdb_rating, awards, critics, era). O que fica de fora volta ao padrão; {} volta tudo.',
+        'bonuses (imdb_rating, critics, era). O que fica de fora volta ao padrão; {} volta tudo.',
     ),
   audioProfile: z
     .object({
