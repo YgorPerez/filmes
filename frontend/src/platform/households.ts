@@ -5580,21 +5580,25 @@ async function browserControl(request: Request) {
     owner.person !== body.person
   )
     return invalid()
-  // Someone else's profile controls the TVs of the Casa it was opened in,
-  // and not of another its Pessoa is in.
+  return (await controlsIn(request, body.household, owner.person))
+    ? response({ id })
+    : response({}, 403)
+}
+
+/** Whether `person`, whose profile is open, controls the TVs of `household`.
+ * One that someone else opened does in the Casa it was opened in, and not in
+ * another its Pessoa is in. */
+async function controlsIn(request: Request, household: string, person: string) {
   const session = await currentProfile(request)
   if (
     session.state !== 'active' ||
-    (session.borrowed && session.household !== body.household)
+    (session.borrowed && session.household !== household)
   )
-    return response({}, 403)
-  const casa = await appEngine().run(
-    readHousehold({ household: body.household }),
-    { owner: owner.person },
-  )
-  return casa.exitCode === 0 && casa.output.members.includes(owner.person)
-    ? response({ id })
-    : response({}, 403)
+    return false
+  const casa = await appEngine().run(readHousehold({ household }), {
+    owner: person,
+  })
+  return casa.exitCode === 0 && casa.output.members.includes(person)
 }
 
 export async function serveTv(request: Request, action: string) {
