@@ -60,6 +60,7 @@ import {
 } from '../sources/Source.ts'
 import {
   LEASE_MS,
+  SYNC_EVERY_MS,
   syncDelay,
   promised,
   NOTHING,
@@ -578,7 +579,12 @@ const claim = Effect.fnUntraced(function* (
     (yield* promised(lastSync && (() => lastSync(slug)), null)) ?? NOTHING
   if (syncDelay(previous, now, asked)) return null
   const lease = yield* Effect.acquireRelease(
-    promised(startSync && (() => startSync(slug, LEASE_MS)), undefined),
+    promised(
+      startSync &&
+        (() =>
+          startSync(slug, LEASE_MS, asked ? undefined : now - SYNC_EVERY_MS)),
+      undefined,
+    ),
     (token) =>
       token && endSync
         ? promised(() => endSync(slug, token), undefined).pipe(

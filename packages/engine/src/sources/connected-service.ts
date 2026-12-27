@@ -62,8 +62,14 @@ export interface ServiceConnection {
   ) => Promise<SyncRecord | null>
   /** Keeps `record`, while she is still connected. */
   readonly keepSync?: (person: string, record: SyncRecord) => Promise<void>
-  /** Unique to this grant and reader. Null while another reader owns it. */
-  readonly startSync?: (person: string, forMs: number) => Promise<string | null>
+  /** If acquisition stamps triedAt, check the previous attempt against
+   * triedThrough atomically and omit the lease's own stamp from lastSync.
+   * Null when busy or a newer attempt won the race. */
+  readonly startSync?: (
+    person: string,
+    forMs: number,
+    triedThrough?: number,
+  ) => Promise<string | null>
   /** Hold the grant through the data commit. Null if the lease is gone. */
   readonly stageSync?: (
     person: string,

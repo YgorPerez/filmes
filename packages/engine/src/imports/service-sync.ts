@@ -881,7 +881,13 @@ export const syncService = Effect.fnUntraced(function* (
     if (input.incrementalOnly && !initial.cursor) return { status: 'recent' }
     return yield* Effect.acquireUseRelease(
       promised(
-        connection.startSync && (() => connection.startSync!(slug, LEASE_MS)),
+        connection.startSync &&
+          (() =>
+            connection.startSync!(
+              slug,
+              LEASE_MS,
+              input.asked ? undefined : now - SYNC_EVERY_MS,
+            )),
         undefined,
       ),
       (lease) =>

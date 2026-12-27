@@ -638,3 +638,18 @@ test('a write token requires the media:write scope in the grant answer', async (
   await connect(tokens('two', { scope: 'media:read media:write' }))
   expect(await write()).toBe('access-two')
 })
+
+test('an automatic lease checks the previous attempt before stamping its own', async () => {
+  const { service, connect, clock } = serviceOf(BARE, authDatabase())
+  await connect(tokens('one'))
+  const first = service.startSync(VERA, 1000, START - HOUR)!
+  expect(service.lastSync(VERA, first)?.triedAt).toBeUndefined()
+  expect(service.lastSync(VERA)?.triedAt).toBe(START)
+  service.endSync(VERA, first)
+  clock.now += 1000
+  expect(service.startSync(VERA, 1000, START - 1)).toBeNull()
+  expect(service.lastSync(VERA)?.triedAt).toBe(START)
+  const next = service.startSync(VERA, 1000, START)!
+  expect(service.lastSync(VERA, next)).not.toBeNull()
+  service.endSync(VERA, next)
+})
