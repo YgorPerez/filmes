@@ -1,6 +1,8 @@
 import { BlockDetails } from './cinema-seats'
 import { useState } from 'react'
 import type { CinemaSchedule, Showtime } from '#/content/cinemas'
+import { CinemaRadius, useCinemaRadius } from './cinema-radius'
+import type { LocationProvider } from './trip-origin'
 import { BACK_TO_EXPLORE } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -51,10 +53,12 @@ const saleLabel = (sale: boolean | null) =>
 function FilmTimes({
   items,
   blocks,
+  label,
   missing,
 }: {
   items: Showtime[]
   blocks: ReturnType<typeof filterShowtimes>['blocks']
+  label: ReturnType<typeof useCinemaRadius>['label']
   missing: Map<Showtime, string[]>
 }) {
   const first = items[0]!
@@ -81,7 +85,7 @@ function FilmTimes({
             key={key}
             className="flex flex-col gap-2 border-t border-line pt-3"
           >
-            <p className="text-body-m font-bold">{cinema.name}</p>
+            <p className="text-body-m font-bold">{label(cinema)}</p>
             <p className="text-caption text-fg-2">
               {[dateLabel(day), room, ...features, saleLabel(preSale)].join(
                 ' · ',
@@ -154,6 +158,7 @@ function matchingFilms(
   search: string,
   mode: boolean | null,
   filters: ReturnType<typeof useShowtimeFilters>,
+  proximity: ReturnType<typeof useCinemaRadius>['proximity'],
 ) {
   const query = fold(search)
   const items = schedules
@@ -164,9 +169,16 @@ function matchingFilms(
         matches(item.title, query) || matches(item.originalTitle, query),
     )
     .filter(filters.matches)
-    .filter(() => !filters.seats.invalid)
-    .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
-  return filterShowtimes(items, filters.choices, filters.seats)
+    .sort(
+      (a, b) =>
+        proximity(a.cinema) - proximity(b.cinema) ||
+        (a.day + a.time).localeCompare(b.day + b.time),
+    )
+  return filterShowtimes(
+    filters.seats.invalid ? [] : items,
+    filters.choices,
+    filters.seats,
+  )
 }
 
 function matches(title: string | null, query: string) {
@@ -176,10 +188,13 @@ function matches(title: string | null, query: string) {
 export function Cinemas({
   owner,
   schedules,
+  location,
 }: {
+  location?: LocationProvider
   owner: string
   schedules: CinemaSchedule[]
 }) {
+  const radius = useCinemaRadius(owner)
   const [search, setSearch] = useState('')
   const [mode, setMode] = useState<boolean | null>(null)
   const filters = useShowtimeFilters(owner)
@@ -188,11 +203,7 @@ export function Cinemas({
     search,
     mode,
     filters,
-  )
-  const groups = Map.groupBy(results, (item) =>
-    blocks.get(item) && !missing.get(item)?.length
-      ? 'Assentos disponíveis'
-      : 'A conferir',
+    radius.proximity,
   )
   return (
     <Screen
@@ -207,62 +218,75 @@ export function Cinemas({
         setMode={setMode}
         schedules={schedules}
       />
+      <CinemaRadius
+        location={location}
+        radius={radius}
+        cinemas={schedules.map((schedule) => schedule.cinema)}
+      />
       <ShowtimeFilters schedules={schedules} filters={filters} />
       <Coverage schedules={schedules} />
       <Exclusions excluded={excluded} />
       {!filters.invalid &&
         !filters.seats.invalid &&
         !schedules.every((schedule) => schedule.unavailable) &&
-        (groups.size > 0 || !excluded.length) &&
-        (groups.size ? (
-          [...groups].map(([heading, items]) => (
-            <FilmResults
-              heading={heading}
-              key={heading}
-              blocks={blocks}
-              films={Map.groupBy(items, (item) => item.title)}
-              missing={missing}
-            />
-          ))
-        ) : (
-          <p role="status">
-            Nenhum horário encontrado na programação consultada.
-          </p>
-        ))}
+        (results.length > 0 || !excluded.length) && (
+          <FilmResults
+            blocks={blocks}
+            items={results}
+            radius={radius}
+            missing={missing}
+          />
+        )}
     </Screen>
   )
 }
 
 function FilmResults({
-  heading,
   blocks,
-  films,
   missing,
+  items,
+  radius,
 }: {
+  items: Showtime[]
   blocks: ReturnType<typeof filterShowtimes>['blocks']
-  heading: string
-  films: Map<string, Showtime[]>
   missing: Map<Showtime, string[]>
+  radius: ReturnType<typeof useCinemaRadius>
 }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-title-m">{heading}</h2>
-      {heading === 'A conferir' && (
-        <p className="text-body-m text-fg-2">
-          Assentos não verificados. Confira os lugares no site de venda.
-        </p>
-      )}
-      <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
-        {[...films].map(([title, items]) => (
-          <FilmTimes
-            blocks={blocks}
-            key={title}
-            items={items}
-            missing={missing}
-          />
-        ))}
-      </div>
-    </section>
+  const groups = radius.groups(
+    items,
+    (item) => !!blocks.get(item) && !missing.get(item)?.length,
+  )
+  const { label } = radius
+  return groups.every((group) => !group.films.size) ? (
+    <p role="status">Nenhum horário encontrado na programação consultada.</p>
+  ) : (
+    groups.map(
+      ({ title: heading, films }) =>
+        films.size > 0 && (
+          <section key={heading} className="flex flex-col gap-3">
+            <h2 className="text-title-m">{heading}</h2>
+            {[...films.values()].some((times) =>
+              times.some((item) => !blocks.get(item)),
+            ) && (
+              <p className="text-body-m text-fg-2">
+                Assentos não verificados nos horários sem indicação de lugares.
+                Confira no site de venda.
+              </p>
+            )}
+            <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
+              {[...films].map(([title, items]) => (
+                <FilmTimes
+                  blocks={blocks}
+                  missing={missing}
+                  label={label}
+                  key={title}
+                  items={items}
+                />
+              ))}
+            </div>
+          </section>
+        ),
+    )
   )
 }
 

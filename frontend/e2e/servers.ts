@@ -213,7 +213,11 @@ export function appEnv(file: string): Record<string, string> {
 export function preload(file: string): string[] {
   if (file === 'cinema-seats.e2e.ts')
     return ['--import', './e2e/cinema-seats.ts']
-  if (file === 'cinemas.e2e.ts' || file === 'cinema-filters.e2e.ts')
+  if (
+    file === 'cinema-filters.e2e.ts' ||
+    file === 'cinemas.e2e.ts' ||
+    file === 'cinema-radius.e2e.ts'
+  )
     return ['--import', './e2e/cinema-listings.ts']
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']

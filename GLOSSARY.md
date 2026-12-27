@@ -234,6 +234,9 @@ O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa l
 **Cinema** [cinema, `Cinema`]:
 O local de exibição, com uma ou mais salas. Em Cinemas, a Programação [cinema schedule, `CinemaSchedule`] reúne os horários publicados pelo próprio shopping, inclusive os filmes fora do Catálogo (#4393).
 
+**Ponto de partida** [trip origin, `TripOrigin`]:
+A localização atual ou um endereço escolhido na busca de Cinemas. O Raio [`radius`] em quilômetros inclui o limite em linha reta. Um Cinema favorito [`favoriteCinema`] do Dono além desse limite aparece em separado (#4394).
+
 **Característica de cinema** [cinema feature, `CinemaFeature`]:
 Um atributo do idioma, formato, sala ou assento. O Dono pode exigir [`required`], preferir [`preferred`], deixar indiferente [`indifferent`] ou excluir [`excluded`]. D-BOX é do assento, mesmo quando anunciado para a sala (#4395).
 
