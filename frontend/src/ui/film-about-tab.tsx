@@ -81,7 +81,9 @@ export function FilmAboutTab({
           )}
           {people}
           <FilmViewWatch providers={view?.watch ?? null} />
-          {page.otherVideos && <FilmVideos film={page.id} />}
+          {(page.trailer || page.otherVideos) && (
+            <FilmVideos key={page.id} page={page} />
+          )}
           <FilmPrizes page={page} />
           {!full && others}
         </div>
@@ -92,7 +94,7 @@ export function FilmAboutTab({
           </FilmViewDetails>
           {view?.about.foreignReleases && <FilmReleases film={page.id} />}
           {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
-          <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
+          <FilmLinks film={page.id} kind={page.kind} />
           <OtherRelease page={page} />
         </div>
       </div>

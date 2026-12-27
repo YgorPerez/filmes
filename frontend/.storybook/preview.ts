@@ -1,7 +1,8 @@
 import type { Preview } from '@storybook/react-vite'
 import { createElement } from 'react'
 import { ReasonImages } from '@filmes/finder/reason-images'
-import { storyImage } from '../../packages/finder/story-images'
+import { VideoStills } from '@filmes/finder/video-stills'
+import { storyImage, storyStill } from '../../packages/finder/story-images'
 // The tokens and the base, as in the app, and the self-hosted fonts the app
 // serves at `/fonts/fonts.css` (`src/platform/fonts.ts`).
 import '../src/styles.css'
@@ -11,10 +12,15 @@ import { segmentedTrack } from '../src/ui/ds/segmented-track'
 import { preloadSheet } from '../src/ui/ds/sheet'
 
 const preview: Preview = {
-  // The images of the reasons' cards, which the server finds in the app.
+  // The images of the reasons' cards, which the server finds in the app, and
+  // the videos' stills, which are YouTube's.
   decorators: [
     (Story) =>
-      createElement(ReasonImages, { value: storyImage }, createElement(Story)),
+      createElement(
+        ReasonImages,
+        { value: storyImage },
+        createElement(VideoStills, { value: storyStill }, createElement(Story)),
+      ),
   ],
   // The modules a page loads on demand (#2747), in before each story
   // draws: the story shows the piece itself, never the wait for it.

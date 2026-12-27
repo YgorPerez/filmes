@@ -225,6 +225,7 @@ function Title({
           account: device.television
             ? client.friends(chooser.person)
             : accountOf(chooser.person, app.verifiedPerson),
+          origin: device.origin,
           go: (route) => setScreen({ kind: 'friends', back: screen, route }),
         }}
         key={JSON.stringify([chooser.person, film.id])}

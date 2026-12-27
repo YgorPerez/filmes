@@ -21,7 +21,6 @@ import {
   starsAmount,
   starsText,
 } from './stars.ts'
-import type { OutsideReviewView, ReviewStep } from './outside-reviews.ts'
 import type { TitleCard } from './title-card.ts'
 import { reasonSections, type ReasonSection } from './title-reasons.ts'
 import type { HiddenNoticeView, SocialCounts } from './social-views.ts'
@@ -53,7 +52,8 @@ export type TitleWriteupView = {
   /** The watch's id and target: what its page and a Curtida name. */
   readonly id: string
   readonly target: string
-  readonly person: TitlePerson
+  /** Her Avatar comes only to herself: to anyone else, her initial (#1951). */
+  readonly person: TitlePerson & { readonly avatar?: string }
   /** The day she watched it; `null` for "não lembro". */
   readonly watched: string | null
   /** From 1 to 10. */
@@ -555,8 +555,10 @@ export const TITLE_PAGE = {
   friendSaw: FEED_ITEM.watched,
   /** What was written of the title in the Finder (#3832). */
   writeups: {
-    title: 'Resenhas',
+    title: 'Resenhas do Finder',
     all: (total: number) => `Ver todas as ${total.toLocaleString('pt-BR')}`,
+    more: 'Carregar mais',
+    failed: 'Não deu para trazer mais.',
     /** After the author's name: when she watched it. */
     when: ({
       watched,
@@ -570,25 +572,15 @@ export const TITLE_PAGE = {
     /** What a screen reader hears of `open` and `whole`. */
     of: (words: string, name: string) => `${words} de ${name}`,
     open: 'Abrir a Resenha',
-    /** On one longer than its start. */
-    whole: 'Ler a Resenha inteira',
-    /** What the app's page of its comments is about. */
+    /** The name of the sheet with one, and of the app's page of its comments. */
     by: (name: string) => `Resenha de ${name}`,
     profile: (name: string) => `Ver o Perfil de ${name}`,
   },
   /** The reviews from Trakt (#3833), which it calls comments. */
   outside: {
     title: 'Resenhas do Trakt',
-    /** After the author's name: her rating, if she gave one, and the day. */
-    when: ({ rating, day }: Pick<OutsideReviewView, 'rating' | 'day'>) =>
-      [rating !== null && starsAmount(rating), shortDate(day)]
-        .filter(Boolean)
-        .join(' · '),
-    step: {
-      spoiler: 'Mostrar spoiler',
-      more: 'Ler mais',
-      inline: 'Mostrar spoilers do texto',
-    } satisfies Record<ReviewStep, string>,
+    /** On one with spoilers in its text. */
+    spoilers: 'Mostrar spoilers do texto',
     open: 'Abrir no Trakt',
     translation: {
       make: 'Traduzir',
@@ -603,14 +595,11 @@ export const TITLE_PAGE = {
     },
     /** What a screen reader hears of a button of one review. */
     of: (words: string, author: string) => `${words}: ${author}`,
-    loading: 'Carregando…',
-    none: 'Ninguém escreveu sobre este título no Trakt.',
-    failed: 'As resenhas do Trakt não abriram.',
   },
   spoiler: 'Tem spoiler',
+  showSpoiler: 'Mostrar spoiler',
   cast: 'Elenco',
   ficha: 'Ficha técnica',
-  trailer: 'Ver o trailer',
   imdb: 'Abrir no IMDb',
   /** From the entry shown to the other release, or back to the original (#3377). */
   otherRelease: (other: {

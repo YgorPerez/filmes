@@ -47,7 +47,6 @@ import { FullCrew, useCrewSheet, type CrewReader } from './title-crew'
 import { TitlePrizes } from './title-prizes'
 import { ReasonCards } from './title-reason-cards'
 import { TitleScroll } from './title-scroll'
-import { OtherVideos, type OtherVideosClient } from './title-other-videos'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
 import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
 import {
@@ -56,16 +55,13 @@ import {
   type SimilarClient,
 } from './title-similar'
 import { TitleNews, type NewsClient } from './title-news'
+import { TitleVideos, type OtherVideosClient } from './title-videos'
 import {
   TitleWriteups,
   useTitleWriteups,
   type WriteupsReader,
 } from './title-writeups'
-import {
-  OutsideReviews,
-  useOutsideReviews,
-  type OutsideClient,
-} from './title-outside'
+import { OutsideReviews, type OutsideClient } from './title-outside'
 import { type Unfolded, useUnfolded } from './use-unfolded'
 import type { Film } from './screens'
 import type { ReasonSide } from './session-view'
@@ -266,7 +262,6 @@ export function TitleSections({
   const [previews] = useState(() => new Map())
   const page = shown?.page
   const writeups = useTitleWriteups(film, page?.writeups, reader)
-  const outside = useOutsideReviews(client, person, film)
   const similar = useSimilarTitles({
     client,
     person,
@@ -330,6 +325,7 @@ export function TitleSections({
                 ? (synopsis ?? page?.header?.synopsis)
                 : undefined
             }
+            title={title}
             page={page}
             television={television}
             open={open}
@@ -343,13 +339,17 @@ export function TitleSections({
                   read={writeups}
                   reader={reader}
                   television={television}
-                  unfolded={unfolded}
                 />
               )
             }
             outside={
               page?.outside && (
-                <OutsideReviews read={outside} television={television} />
+                <OutsideReviews
+                  client={client}
+                  person={person}
+                  film={film}
+                  television={television}
+                />
               )
             }
             news={
@@ -439,6 +439,7 @@ export function TitleSections({
  * the videos, the prizes, the friends, the Resenhas, the Notícias, what it goes
  * with, the Ficha, its dates and names in other countries, and it elsewhere. */
 function AboutPart({
+  title,
   synopsis,
   page,
   television,
@@ -451,6 +452,7 @@ function AboutPart({
   outside,
   news,
 }: {
+  title: string
   synopsis?: string | null
   page?: TitlePage
   television: boolean
@@ -505,7 +507,9 @@ function AboutPart({
             <Text className={quiet}>{WATCH.unavailable}</Text>
           </Section>
         ))}
-      {!television && page?.about.otherVideos && <OtherVideos {...reads} />}
+      {!television && (page?.about.trailer || page?.about.otherVideos) && (
+        <TitleVideos {...reads} title={title} about={page.about} />
+      )}
       {page && (
         <TitlePrizes
           prizes={page.about.prizes}
@@ -539,7 +543,7 @@ function AboutPart({
           {page.about.otherTitles && (
             <OtherTitles {...reads} television={television} />
           )}
-          {!television && <Links page={page} />}
+          {!television && <ImdbLink page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
       )}
@@ -576,25 +580,18 @@ function Related({
   ))
 }
 
-/** The trailer and the IMDb, as the web's foot of the page; a phone opens
- * them in its browser, and a TV has none. */
-function Links({ page }: { page: Pick<TitlePage, 'about'> }) {
-  const { trailer, imdbUrl } = page.about
-  const links = [
-    ...(trailer ? [[TITLE_PAGE.trailer, trailer] as const] : []),
-    [TITLE_PAGE.imdb, imdbUrl] as const,
-  ]
+/** The IMDb, as the web's foot of the page; a phone opens it in its browser,
+ * and a TV has none. */
+function ImdbLink({ page }: { page: Pick<TitlePage, 'about'> }) {
+  const { imdbUrl } = page.about
   return (
-    <View className="flex-row flex-wrap gap-3">
-      {links.map(([words, url]) => (
-        <Choice
-          key={url}
-          quiet
-          onPress={() => void Linking.openURL(url).catch(() => undefined)}
-        >
-          <Text className={link}>{words}</Text>
-        </Choice>
-      ))}
+    <View className="flex-row">
+      <Choice
+        quiet
+        onPress={() => void Linking.openURL(imdbUrl).catch(() => undefined)}
+      >
+        <Text className={link}>{TITLE_PAGE.imdb}</Text>
+      </Choice>
     </View>
   )
 }
@@ -1064,7 +1061,7 @@ export function GroupDetails({
         </Section>
       )}
       <Ficha page={page} television={television} unfolded={unfolded} />
-      {!television && <Links page={page} />}
+      {!television && <ImdbLink page={page} />}
     </>
   )
 }
