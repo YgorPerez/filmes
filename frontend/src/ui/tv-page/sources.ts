@@ -152,6 +152,32 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   return { error: debrid ?? error ?? httpFailure(answer.status), asks }
 }
 
+function picked(
+  trouble: Troubles,
+  answer: Answer,
+  next: number,
+  fileId?: string,
+) {
+  if (!answer || answer.status !== 200) {
+    trouble(
+      'source',
+      answer ? { status: answer.status } : { reason: 'no_answer' },
+    )
+    return refusalOf(answer).error
+  }
+  const said = answer.body as Resolved
+  if (
+    !said ||
+    !said.url ||
+    said.next !== next ||
+    (fileId && said.fileId !== fileId)
+  ) {
+    trouble('source', { reason: 'source_changed' })
+    return
+  }
+  return said
+}
+
 /** `body`: the title, who watches and what this TV plays. */
 export function fileSources(
   ask: Asking,
@@ -189,23 +215,8 @@ export function fileSources(
         expectedFile: fileId,
         failedFiles: [],
       })
-      if (!answer || answer.status !== 200) {
-        trouble(
-          'source',
-          answer ? { status: answer.status } : { reason: 'no_answer' },
-        )
-        return refusalOf(answer).error
-      }
-      const said = answer.body as Resolved
-      if (
-        !said ||
-        !said.url ||
-        said.next !== next ||
-        (fileId && said.fileId !== fileId)
-      ) {
-        trouble('source', { reason: 'source_changed' })
-        return
-      }
+      const said = picked(trouble, answer, next, fileId)
+      if (typeof said !== 'object') return said
       return fileOf(said, audio, only)
     },
     async next() {
