@@ -165,7 +165,7 @@ function AudioSection({
     >
       <LanguageList
         title={PLAYBACK_LABELS.audioLanguages}
-        add="Adicionar idioma de áudio"
+        add={PLAYBACK_LABELS.addAudioLanguage}
         options={PREFERRED_AUDIO}
         fields={['audio-idiomas', 'audio-idiomas']}
         initial={audioList(values)}
@@ -193,7 +193,7 @@ function SubtitleSection({
     >
       <LanguageList
         title={PLAYBACK_LABELS.subtitleLanguages}
-        add="Adicionar idioma de legenda"
+        add={PLAYBACK_LABELS.addSubtitleLanguage}
         options={LANGUAGES}
         fields={['legenda-idioma', 'legenda-outros-idiomas']}
         initial={subtitleList(values)}

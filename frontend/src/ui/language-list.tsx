@@ -1,5 +1,4 @@
 import { type MouseEvent, useState } from 'react'
-import { raised } from '@filmes/finder/language-lists'
 import { optionLabel } from '@filmes/finder/settings'
 import { Button } from './ds/button'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
@@ -22,7 +21,7 @@ function Language({
   set: (next: string[]) => void
 }) {
   function up({ currentTarget }: MouseEvent<HTMLButtonElement>) {
-    set(raised(list, index))
+    set(list.toSpliced(index - 1, 2, list[index]!, list[index - 1]!))
     // At the top "Subir" goes: the keyboard stays on the row.
     if (index === 1)
       (currentTarget.nextElementSibling as HTMLElement | null)?.focus()

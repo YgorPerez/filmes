@@ -19,6 +19,36 @@ export default {
 
 export const Web: StoryObj<typeof PlaybackSettings> = {}
 
+/** Her audio in order, and "Só estes" on for it alone (#3937). */
+export const OnlyThese: StoryObj<typeof PlaybackSettings> = {
+  parameters: { axe: true },
+  args: {
+    profile: {
+      person: 'bruno',
+      name: 'Bruno',
+      profile: {
+        ...PLAYBACK_PROFILE,
+        audioLanguages: ['pt-BR', 'original', 'en'],
+        onlyAudioLanguages: true,
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const panel = (name: string) =>
+      within(within(canvasElement).getByRole('region', { name }))
+    const audio = panel('Áudio')
+    await expect(
+      audio
+        .getAllByRole('listitem')
+        .map((item) => item.firstChild?.textContent),
+    ).toEqual(['1. Português (Brasil)', '2. Áudio original', '3. Inglês'])
+    await expect(audio.getByRole('checkbox')).toBeChecked()
+    await expect(
+      panel('Legendas').getByRole('checkbox', { name: /^Só estes/ }),
+    ).not.toBeChecked()
+  },
+}
+
 const preview = (inside: HTMLElement) =>
   within(inside).getByRole('img', { name: /^Prévia da legenda/ })
 const cueSize = (picture: HTMLElement) =>

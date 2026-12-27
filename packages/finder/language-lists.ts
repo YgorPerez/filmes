@@ -62,14 +62,6 @@ export const withAudioFirst = <P extends AudioLists>(
   ],
 })
 
-/** `list` with the item at `index` one place up. */
-export const raised = (list: readonly string[], index: number) => [
-  ...list.slice(0, index - 1),
-  ...list.slice(index, index + 1),
-  ...list.slice(index - 1, index),
-  ...list.slice(index + 1),
-]
-
 /** Her audio languages for one title, in order: `original` gives its place to
  * the languages the title was made in, none when nobody knows them. */
 export function audioOrder(

@@ -124,8 +124,10 @@ export const THEME_OPTIONS: Options = [
 export const PLAYBACK_LABELS = {
   theme: 'Tema no celular e na web',
   audioLanguages: 'Idiomas do áudio, em ordem',
+  addAudioLanguage: 'Adicionar idioma de áudio',
   onlyAudioLanguages: 'Só estes: nenhum outro áudio começa sozinho',
   subtitleLanguages: 'Idiomas das legendas, em ordem',
+  addSubtitleLanguage: 'Adicionar idioma de legenda',
   onlySubtitleLanguages: 'Só estes: nenhuma outra legenda começa sozinha',
   subtitlesOnlyWhenAudioDiffers:
     'Só mostrar legendas quando o áudio não estiver no meu idioma',
