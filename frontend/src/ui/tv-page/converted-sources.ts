@@ -19,6 +19,9 @@ export type Listing = (ask: Asking, body: Body) => Sources
 /** Files in a row the converter gives nothing of before it is left alone: it
  * refuses some, and in an outage every one. */
 const MOST = 3
+/** What it has for its first film after one it gave nothing of: it takes some
+ * 20 seconds to refuse each one (#4173). */
+const DOUBTED_MS = 8000
 
 type ToFilm = typeof import('./converted-film').convertedFilm
 /** Whether the file plays here as it is, before it is tried: `ask` goes to the
@@ -37,6 +40,8 @@ function converter(
 ) {
   const trouble = troubles(ask)
   let asked = 0
+  /** Whether it was given a file and brought no film of it. */
+  let doubted = false
   return {
     asked: () => asked,
     isOut: () => asked >= MOST,
@@ -52,11 +57,17 @@ function converter(
         return undefined
       }
       const wanted = body.audio === 'original' ? original : [body.audio]
+      const patience = doubted ? DOUBTED_MS : undefined
+      doubted = true
       try {
         const play = (await film())(answer.body as ConvertedFile, {
           languages: [...wanted, fallback],
           resolution,
           trouble,
+          patience: () => (doubted ? patience : undefined),
+          works: () => {
+            doubted = false
+          },
         })
         return play && { ...file, film: play }
       } catch (error) {
@@ -103,6 +114,11 @@ class TitleSources implements Sources {
   }
 
   async next() {
+    // The debrid was preparing what was left: the list is asked again.
+    if (this.#end?.error === 'preparing') {
+      this.#end = undefined
+      this.#converting = false
+    }
     for (;;) {
       const found = await this.#fromKept()
       if (found) return found
