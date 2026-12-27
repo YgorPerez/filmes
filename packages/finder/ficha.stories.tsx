@@ -163,6 +163,7 @@ type Play = {
     findByText: (text: string) => Promise<HTMLElement>
     findByLabelText: (text: string) => Promise<HTMLElement>
     queryByLabelText: (text: string) => HTMLElement | null
+    queryByRole: (role: string, named: { name: string }) => HTMLElement | null
     getAllByTestId: (id: string) => HTMLElement[]
   }
   userEvent: {
@@ -183,7 +184,7 @@ export const Phone = {
     if (said !== '[{"kind":"studio","id":"Q1"},"Maré Filmes","Estúdios"]')
       throw new Error('Opened ' + said)
     await canvas.findByText('Estúdio Azul')
-    if (canvas.queryByLabelText('Estúdios: Estúdio Azul'))
+    if (canvas.queryByRole('button', { name: 'Estúdios: Estúdio Azul' }))
       throw new Error('A studio only TMDB knows opens a page')
     // One logo is dark and one is light: both stand on the plate.
     if (canvas.getAllByTestId('studio-logo').length !== 3)
@@ -268,7 +269,7 @@ export const TV = {
       await visits('Países: Portugal', 'Portugal')
       await visits('Idioma original: português', 'português')
       await canvas.findByText('Estúdio Azul')
-      if (canvas.queryByLabelText('Estúdios: Estúdio Azul'))
+      if (canvas.queryByRole('button', { name: 'Estúdios: Estúdio Azul' }))
         throw new Error('A studio with no page opens one')
     }),
 }
