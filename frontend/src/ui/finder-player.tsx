@@ -107,7 +107,7 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
-import { seekText } from '@filmes/finder/seek-drag'
+import { barClock } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
   PauseScreen,
@@ -1608,8 +1608,7 @@ type SeekFrames = {
 }
 
 /** Over the bar, where the pointer is: the frame there, when the Motor on
- * this computer made it (#1948), over the time, which in a drag also says how
- * far that is (#3762). */
+ * this computer made it (#1948), over the time. */
 function SeekPreview({
   video,
   src,
@@ -1634,14 +1633,14 @@ function SeekPreview({
       )}
       <TimeSlider.Value
         type="pointer"
-        format={drag && (() => seekText(drag.to * 1000, drag.from * 1000))}
+        format={drag && (() => barClock(drag.to * 1000))}
         className="rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
       />
     </TimeSlider.Preview>
   )
 }
 
-/** While she drags, the thumb is where she goes and a mark stays where she
+/** While she drags, the thumb is where she goes and a dot stays where she
  * was; the film goes there when she lets go (#3762). */
 function Progress(frames: SeekFrames) {
   const { drag, bar } = useSeekDrag(useMediaStore((s) => s.duration))
@@ -1662,7 +1661,7 @@ function Progress(frames: SeekFrames) {
             <span
               data-seek-mark
               style={{ left: (drag.from / drag.duration) * 100 + '%' }}
-              className="absolute -inset-y-1.5 w-0.75 -translate-x-1/2 rounded-full bg-fg"
+              className="absolute inset-y-0 aspect-square -translate-x-1/2 rounded-full bg-fg"
             />
           )}
         </TimeSlider.Track>
@@ -1687,7 +1686,7 @@ function Progress(frames: SeekFrames) {
  * (#3651). */
 function Volume() {
   return (
-    <div data-volume className="flex items-center">
+    <div data-volume className="relative flex items-center">
       <MuteButton
         className={control}
         render={(attrs, state) => (
@@ -1705,7 +1704,31 @@ function Volume() {
         </VolumeSlider.Track>
         <VolumeSlider.Thumb className="absolute left-(--media-slider-fill) size-3 -translate-x-1/2 rounded-full bg-fg" />
       </VolumeSlider.Root>
+      <VolumePercent />
     </div>
+  )
+}
+
+/** The volume in percent, from each change of it until a second later. The
+ * slider and Video.js's announcer already say it to the screen reader. */
+function VolumePercent() {
+  const volume = useMediaStore((s) => s.volume)
+  const [last, setLast] = useState({ volume, moving: false })
+  if (volume !== last.volume) setLast({ volume, moving: true })
+  useEffect(() => {
+    if (!last.moving) return
+    const rest = setTimeout(() => setLast({ ...last, moving: false }), 1000)
+    return () => clearTimeout(rest)
+  }, [last])
+  if (!last.moving) return null
+  return (
+    <span
+      aria-hidden
+      data-volume-percent
+      className="pointer-events-none absolute right-0 bottom-full rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
+    >
+      {Math.round(volume * 100)}%
+    </span>
   )
 }
 
