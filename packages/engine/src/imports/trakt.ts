@@ -1,3 +1,4 @@
+import { layServiceFacts } from './service-list.ts'
 import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import { pyIsoInstantUtc, factId, pyFloat } from '../compat/text.ts'
@@ -904,6 +905,7 @@ export const loadTrakt = (
       const rows = yield* personTraktRows(person)
       if (rows.films.length + rows.shows.length > 0)
         yield* loadPersonTrakt(db, person, rows)
+      yield* layServiceFacts(db, person, 'trakt')
     }
   })
 

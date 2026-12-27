@@ -1189,6 +1189,8 @@ export const loadSimkl = (
       const backups = yield* personSimklBackups(person)
       if (backups.rows.length > 0 || (yield* hasServiceList(person.slug)))
         yield* loadPerson(db, person, backups)
+      for (const id of ['kitsu', 'anilist', 'myanimelist'] as const)
+        yield* layServiceFacts(db, person, id)
     }
   })
 

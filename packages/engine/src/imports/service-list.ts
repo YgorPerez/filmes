@@ -13,6 +13,7 @@ import { LiveServices } from '../sources/connected-service.ts'
 import { SERVICE_IDS, SERVICE_NAMES } from '../sources/service-ids.ts'
 import { text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { agreements } from './service-agreement.ts'
 import { inCatalog } from './stored.ts'
 
 // What came from a connected service [service list] (#4197, spec #4191), of each Pessoa: `connected-services/<slug>/<service>.json`
@@ -326,6 +327,7 @@ export const layServiceFacts = Effect.fnUntraced(function* (
   const { slug, name } = person
   const entries = yield* readServiceList(slug, service)
   if (entries.length === 0) return
+  const ledger = yield* agreements(slug)
   const prefix = `${service}:%`
   if (entries.some(({ via }) => via === 'account'))
     yield* db.run(
@@ -347,8 +349,22 @@ export const layServiceFacts = Effect.fnUntraced(function* (
     const facts = group.some((entry) => entry.as === 'show')
       ? showFacts(title, group, own.has(title))
       : group.flatMap((entry) => filmFact(entry, own.has(title)) ?? [])
-    for (const fact of facts)
+    for (const fact of facts) {
+      const field =
+        fact.table === 'notas'
+          ? 'rated'
+          : fact.table === 'watchlist'
+            ? 'state'
+            : 'watched'
+      const agreed = ledger.get(field + ' ' + title)
+      if (
+        group.some((entry) => entry.via === 'account') &&
+        agreed &&
+        (agreed.value === null || agreed.origin !== service)
+      )
+        continue
       yield* insertFact(db, slug, source, title, service, fact)
+    }
   }
 })
 

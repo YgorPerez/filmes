@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Duration, Effect } from 'effect'
 import {
   ACCESS_REVOKED,
   type LiveService,
@@ -121,9 +121,11 @@ const read = (connection: ServiceConnection, token: string) =>
 /** Trakt's lists of titles in a send. */
 const LISTS = { film: 'movies', show: 'shows', episode: 'episodes' } as const
 
-/** Where each kind of change goes, in the order they are sent. A state has no
- * place here. */
+/** Where each kind of change goes, in the order they are sent. Only planned
+ * has a place here, on the watchlist. */
 const POSTS = [
+  ['watchlist/remove', 'unlisted'],
+  ['watchlist', 'state'],
   ['history/remove', 'unwatched'],
   ['history', 'watched'],
   ['ratings/remove', 'unrated'],
@@ -167,8 +169,7 @@ const sorted = (changes: readonly ServiceChange[]) => {
     if (
       ids.imdb === undefined ||
       number !== undefined ||
-      change.change === 'state' ||
-      change.change === 'unlisted'
+      (change.change === 'state' && change.state !== 'planned')
     )
       without.push(change)
     else named.push({ change, imdb: ids.imdb })
@@ -180,19 +181,30 @@ const write = (
   connection: ServiceConnection,
   person: string,
   changes: readonly ServiceChange[],
+  lease?: string,
 ) =>
   Effect.gen(function* () {
     const { named, without } = sorted(changes)
     const unknown = new Set<string>()
+    let posted = false
     for (const [path, kind] of POSTS) {
       // A title Trakt did not know a post ago does not go again.
       const due = named.filter(
         ({ change, imdb }) => change.change === kind && !unknown.has(imdb),
       )
       if (due.length === 0) continue
-      const missing = yield* writeTrakt(path, bodyOf(due), connection, person)
-      if (missing === null || missing === ACCESS_REVOKED) return missing
-      for (const imdb of missing) unknown.add(imdb)
+      for (let i = 0; i < due.length; i += 100) {
+        if (lease && posted) yield* Effect.sleep(Duration.millis(1050))
+        posted = true
+        const missing = yield* writeTrakt(
+          path,
+          bodyOf(due.slice(i, i + 100)),
+          connection,
+          person,
+        )
+        if (missing === null || missing === ACCESS_REVOKED) return missing
+        for (const imdb of missing) unknown.add(imdb)
+      }
     }
     // In the order Trakt said them.
     const left = [...unknown].flatMap((id) =>
@@ -204,14 +216,16 @@ const write = (
 /** Trakt, over the connection the app keeps. */
 export const traktService = (connection: ServiceConnection): LiveService => ({
   id: 'trakt',
+  episodeIds: true,
   name: 'Trakt',
   numbers: NUMBERS,
   scale: { max: 10, step: 1 },
   connection,
-  read: (person) =>
+  read: (person, _cursor, lease) =>
     Effect.gen(function* () {
       const token = yield* Effect.tryPromise({
-        try: (signal) => connection.accessToken(person, signal),
+        try: (signal) =>
+          connection.accessToken(person, signal, undefined, lease),
         catch: () =>
           new SourceFailure({
             reason: 'não deu para ler a conexão com o Trakt',
@@ -222,5 +236,15 @@ export const traktService = (connection: ServiceConnection): LiveService => ({
         ? token
         : yield* read(connection, token)
     }),
-  write: (person, changes) => write(connection, person, changes),
+  write: (person, changes, lease) =>
+    write(
+      {
+        ...connection,
+        accessToken: (slug, signal, refused) =>
+          connection.accessToken(slug, signal, refused, lease),
+      },
+      person,
+      changes,
+      lease,
+    ),
 })

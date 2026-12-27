@@ -9,6 +9,7 @@ import {
   type ServiceState,
   type ServiceTitle,
 } from './connected-service.ts'
+import { missed, simklPosts } from './simkl-posts.ts'
 import { field, list } from './json.ts'
 import {
   connectionFailure,
@@ -131,13 +132,20 @@ const secondsOf = (header: string | null) => {
 }
 
 /** One request, whatever it answers; it fails when nobody does. */
-const request = (url: string, token: string) =>
+const request = (url: string, token: string, payload?: unknown) =>
   Effect.gen(function* () {
     const fetch = yield* Fetch
     return yield* Effect.tryPromise({
       try: async (signal): Promise<Answered> => {
         const response = await fetch(url, {
+          ...(payload !== undefined && {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          }),
           headers: {
+            ...(payload !== undefined && {
+              'Content-Type': 'application/json',
+            }),
             Accept: 'application/json',
             Authorization: `Bearer ${token}`,
             'User-Agent': `${APP_NAME}/${APP_VERSION}`,
@@ -659,6 +667,7 @@ export const simklService = (
 ): LiveService => {
   /** Until when nobody asks, once Simkl refuses the app itself. */
   let refusedUntil = 0
+  let nextPost = 0
   const tokenOf = (person: string, lease?: string) => (refused?: string) =>
     Effect.tryPromise({
       try: (signal) => connection.accessToken(person, signal, refused, lease),
@@ -703,7 +712,66 @@ export const simklService = (
       }).pipe(
         Effect.catchTag('AccessEnded', ({ access }) => Effect.succeed(access)),
       ),
-    // Nothing goes to Simkl yet (#4194).
-    write: (_person, changes) => Effect.succeed({ leftOut: changes }),
+    write: (person, changes, lease) =>
+      Effect.gen(function* () {
+        const { writeToken } = connection
+        if (!writeToken) return null
+        const { posts, leftOut } = simklPosts(changes)
+        for (const post of posts) {
+          const now = yield* Clock.currentTimeMillis
+          if (now < refusedUntil)
+            return yield* new SourceFailure({
+              reason: 'HTTP 412 client_id_failed',
+              transient: false,
+              retryAfter: Math.ceil((refusedUntil - now) / 1000),
+            })
+          const slot = Math.max(now, nextPost)
+          nextPost = slot + (gapMs === 0 ? 0 : 1050)
+          if (slot > now) yield* Effect.sleep(Duration.millis(slot - now))
+          const token = yield* Effect.tryPromise({
+            try: (signal) => writeToken(person, signal, undefined, lease),
+            catch: (error) =>
+              new SourceFailure({
+                reason: connectionFailure(error),
+                transient: false,
+              }),
+          })
+          if (token === null || token === ACCESS_REVOKED) return token
+          const query = new URLSearchParams({
+            client_id: connection.clientId,
+            'app-name': APP_NAME,
+            'app-version': APP_VERSION,
+          })
+          const answer = yield* request(
+            API + '/sync/' + post.path + '?' + query.toString(),
+            token,
+            post.body,
+          )
+          if (answer.status >= 400) {
+            const locked =
+              answer.status === 400 && answer.error === 'rate_limit'
+            const delay = locked
+              ? Math.max(answer.retryAfter ?? 0, 20)
+              : (answer.retryAfter ??
+                (answer.status === 412
+                  ? APP_REFUSED_S
+                  : answer.status === 429
+                    ? DAY_LEFT_S
+                    : undefined))
+            if (answer.status === 412)
+              refusedUntil =
+                (yield* Clock.currentTimeMillis) + APP_REFUSED_S * 1000
+            return yield* failed(answer, delay)
+          }
+          const without = missed(answer.body, post.changes)
+          if (!without)
+            return yield* new SourceFailure({
+              reason: 'HTTP ' + answer.status + ' invalid_response',
+              transient: false,
+            })
+          leftOut.push(...without)
+        }
+        return { leftOut }
+      }),
   }
 }

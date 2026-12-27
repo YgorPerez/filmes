@@ -68,6 +68,7 @@ export interface ServiceProvider {
 
 /** What a grant's row seals. Trakt's from before the seam have this shape. */
 interface ServiceTokens {
+  readonly mediaWrite?: boolean
   readonly access: string
   readonly refresh: string | null
   readonly expiresAt: number
@@ -235,6 +236,7 @@ class ServiceStore {
     refresh: ((token: string) => Promise<ServiceTokens>) | null,
     refused?: string,
     leaseId?: string,
+    writing = false,
   ): Promise<ServiceAccess> {
     const { person, email } = identity
     const { service, name } = this.provider
@@ -260,7 +262,7 @@ class ServiceStore {
       throw new Error(`Invalid ${name} grant`)
     const tokens = this.unseal(identity, Buffer.from(row.tokens))
     if (row.expires_at > now + 30_000 && tokens.access !== refused)
-      return tokens.access
+      return writing && !tokens.mediaWrite ? null : tokens.access
 
     // Refresh tokens are single-use, including across the blue/green
     // processes that share auth.sqlite. Claim with a bounded lease.
@@ -302,7 +304,9 @@ class ServiceStore {
           person,
           row.tokens,
         )
-      return saved.changes === 1 ? renewed.access : null
+      return saved.changes === 1 && (!writing || renewed.mediaWrite)
+        ? renewed.access
+        : null
     } finally {
       db.prepare(
         `UPDATE ${this.grants} SET refresh_until = 0 WHERE service = ? AND person = ? AND tokens = ? AND refresh_until = ?`,
@@ -588,6 +592,7 @@ export class ConnectedService {
     signal: AbortSignal,
     refused?: string,
     lease?: string,
+    writing = false,
   ) {
     try {
       return await this.store.access(
@@ -602,6 +607,7 @@ export class ConnectedService {
           : null,
         refused,
         lease,
+        writing,
       )
     } catch (error) {
       console.warn(`${this.provider.name} access failed: ${failureOf(error)}`)
@@ -786,7 +792,7 @@ export class ConnectedService {
     const { name, refreshes } = this.provider
     if (!body || typeof body !== 'object')
       throw new Error(`Invalid ${name} OAuth response`)
-    const { access_token, refresh_token, expires_in } = body as Record<
+    const { access_token, refresh_token, expires_in, scope } = body as Record<
       string,
       unknown
     >
@@ -807,6 +813,8 @@ export class ConnectedService {
     return {
       access,
       refresh,
+      ...(typeof scope === 'string' &&
+        scope.split(/\s+/).includes('media:write') && { mediaWrite: true }),
       expiresAt: this.now() + Number(expires_in) * 1000,
     }
   }
@@ -855,6 +863,10 @@ export function engineConnection(
   }
   return {
     clientId,
+    writeToken: (slug, signal, refused, lease) =>
+      of<ServiceAccess>(slug, null, (identity) =>
+        service.accessToken(identity, signal, refused, lease, true),
+      ),
     accessToken: (slug, signal, refused, lease) =>
       of<ServiceAccess>(slug, null, (identity) =>
         service.accessToken(identity, signal, refused, lease),

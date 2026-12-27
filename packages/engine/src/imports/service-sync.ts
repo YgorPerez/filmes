@@ -46,6 +46,7 @@ import {
 import type { Tmdb } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import { forgetAgreement } from './service-agreement.ts'
 import { reloadPersonSimkl } from './backups.ts'
 import {
   byTitle,
@@ -65,7 +66,7 @@ import {
   type Via,
 } from './service-list.ts'
 import { matchEntries, type Match } from './service-match.ts'
-import { requireImportTables } from './trakt.ts'
+import { reloadPersonTrakt, requireImportTables } from './trakt.ts'
 
 // Bringing what a Pessoa has on a connected service [service sync] (#4197, spec #4191), and taking it out when she disconnects.
 // It only reads: nothing here goes to the service (#4194).
@@ -80,9 +81,9 @@ import { requireImportTables } from './trakt.ts'
 // It runs when she connects, opens the Finder or a Sessão, or asks; never by a timer, which Simkl's rules forbid.
 
 /** Not sooner than this after the last one, unless she asks. */
-const SYNC_EVERY_MS = 15 * 60_000
+export const SYNC_EVERY_MS = 15 * 60_000
 /** How long one may take before another may start. */
-const LEASE_MS = 6 * 60_000
+export const LEASE_MS = 6 * 60_000
 
 // From changes to titles
 
@@ -219,6 +220,47 @@ const titlesOf = (
   return { entries: [...entries.values()], gone }
 }
 
+// Trakt names an episode by its own IMDb number. Resolve it in the
+// catalog before grouping watches by title. Never put an episode rating
+// on the show: those belong to the episode importer.
+const numbered = Effect.fnUntraced(function* (read: ServiceRead) {
+  const own = read.changes.flatMap(({ title }) =>
+    title.kind === 'episode' && title.number === undefined && title.ids.imdb
+      ? [title.ids.imdb]
+      : [],
+  )
+  const rows = yield* (yield* Sqlite).read((db) =>
+    db.all(
+      'SELECT id,serie_id,temporada,numero FROM episodios WHERE id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(own),
+    ),
+  )
+  const positions = new Map(rows.map((row) => [text(row, 'id'), row]))
+  const changes = read.changes.flatMap((change): ServiceChange[] => {
+    const { title } = change
+    if (title.kind !== 'episode') return [change]
+    if (change.change === 'rated' || change.change === 'unrated') return []
+    if (title.number !== undefined) return [change]
+    const row = positions.get(title.ids.imdb ?? '')
+    if (!row) return [change]
+    const season = numOrNull(row, 'temporada')
+    const number = numOrNull(row, 'numero')
+    if (season === null || number === null) return [change]
+    return [
+      {
+        ...change,
+        title: {
+          kind: 'episode',
+          ids: { imdb: text(row, 'serie_id') },
+          season,
+          number,
+        },
+      },
+    ]
+  })
+  return { ...read, changes }
+})
+
 // Into her data
 
 /** The Episódios of her entries, each with its watch. */
@@ -346,10 +388,25 @@ const applyStates = Effect.fnUntraced(function* (
 })
 
 /** The Fatos of the service, from its files and its list. */
-const reloadFacts = (db: Connection, person: Person, service: ServiceId) =>
-  service === 'simkl'
-    ? reloadPersonSimkl(db, person)
-    : layServiceFacts(db, person, service)
+export const reloadFacts = Effect.fnUntraced(function* (
+  db: Connection,
+  person: Person,
+  service: ServiceId,
+) {
+  if (service === 'simkl') {
+    yield* reloadPersonSimkl(db, person)
+    return
+  }
+  if (service === 'trakt') yield* reloadPersonTrakt(db, person)
+  else
+    for (const table of ['notas', 'watchlist', 'ja_visto'])
+      yield* db.run(
+        'DELETE FROM ' + table + ' WHERE pessoa = ? AND fato_id LIKE ?',
+        person.slug,
+        service + ':%',
+      )
+  yield* layServiceFacts(db, person, service)
+})
 
 interface Placing {
   readonly entry: ServiceEntry
@@ -519,7 +576,7 @@ export type ServiceSync =
   /** The service takes no more requests of hers until then. */
   | { readonly status: 'waiting'; readonly until: number }
 
-const promised = <A>(ask: (() => Promise<A>) | undefined, without: A) =>
+export const promised = <A>(ask: (() => Promise<A>) | undefined, without: A) =>
   ask === undefined
     ? Effect.succeed(without)
     : Effect.tryPromise({
@@ -531,9 +588,13 @@ const promised = <A>(ask: (() => Promise<A>) | undefined, without: A) =>
           }),
       })
 
-const NOTHING: SyncRecord = { cursor: null, syncedAt: null, failure: null }
+export const NOTHING: SyncRecord = {
+  cursor: null,
+  syncedAt: null,
+  failure: null,
+}
 
-const readAndBring = Effect.fnUntraced(function* (
+export const readAndBring = Effect.fnUntraced(function* (
   service: LiveService & { readonly read: NonNullable<LiveService['read']> },
   person: Person,
   cursor: string | null,
@@ -565,13 +626,39 @@ const readAndBring = Effect.fnUntraced(function* (
       whole(placed.get(key), left.get(key))!,
     ]),
   )
-  const { entries, gone } = titlesOf(service, read, had, today)
+  const { entries, gone } = titlesOf(
+    service,
+    service.episodeIds ? yield* numbered(read) : read,
+    had,
+    today,
+  )
   const came = new Set(entries.map(({ key }) => key))
   const again = [...left.keys()]
     .filter((key) => !came.has(key) && !gone.has(key))
     .map((key) => had.get(key)!)
   const asked = [...entries, ...again]
   const matches = yield* matchEntries(asked, author)
+  // Losing a mapping is not losing a watch. Keep the previous good list
+  // until the catalog can place it again, without advancing its cursor.
+  if (
+    asked.some(({ key }, i) => {
+      const previous = placed.get(key)
+      const match = matches[i]!
+      return (
+        previous &&
+        match.kind === 'kept' &&
+        (match.placed === null ||
+          match.placed.title !== previous.title ||
+          match.left?.watched.some((watch) =>
+            previous.watched.some((old) => sameWatch(old, watch)),
+          ))
+      )
+    })
+  )
+    return yield* new SourceFailure({
+      reason: 'mapping changed',
+      transient: false,
+    })
   const placing = asked.flatMap((entry, i): Placing[] => {
     const match = matches[i]!
     // Still with no place, and nothing new of it.
@@ -904,6 +991,7 @@ export const forgetService = Effect.fnUntraced(function* (input: {
             .filter(mine)
             .map(({ key }) => key),
         )
+        yield* forgetAgreement(person.slug, service)
         if (gone.size > 0)
           yield* bringEntries(db, person, service, 'account', [], gone)
         return { titles: gone.size }

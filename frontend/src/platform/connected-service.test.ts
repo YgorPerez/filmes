@@ -627,3 +627,14 @@ test('an expired reader cannot save a failure or refresh the replacement token',
   finish!(false)
   expect(service.lastSync(VERA)?.cursor).toBeNull()
 })
+
+test('a write token requires the media:write scope in the grant answer', async () => {
+  const { connect, service } = serviceOf(BARE, authDatabase())
+  const write = () =>
+    service.accessToken(VERA, signal(), undefined, undefined, true)
+  await connect(tokens('one', { scope: 'media:read' }))
+  expect(await write()).toBeNull()
+  expect(await service.accessToken(VERA, signal())).toBe('access-one')
+  await connect(tokens('two', { scope: 'media:read media:write' }))
+  expect(await write()).toBe('access-two')
+})

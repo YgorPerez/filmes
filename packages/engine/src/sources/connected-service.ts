@@ -50,6 +50,8 @@ export interface ServiceConnection {
     refused?: string,
     lease?: string,
   ) => Promise<ServiceAccess>
+  /** Only a grant whose token explicitly includes the required write scope. */
+  readonly writeToken?: ServiceConnection['accessToken']
   /** Whether she has her own account connected, without asking the service
    * (#1741: her Trakt watches are hers to edit). Absent: never. */
   readonly connected?: (person: string) => Promise<boolean>
@@ -180,6 +182,8 @@ export interface LiveService {
    * detail in `rating`, so its own score comes back changed. */
   readonly scale: { readonly max: number; readonly step: number }
   readonly connection: ServiceConnection
+  /** Accepts each episode by its own IMDb number. */
+  readonly episodeIds?: boolean
   /** The title's page there, for whoever shows what came from it. */
   readonly page?: (title: ServiceTitle) => string | null
   /** Her changes since `cursor`; null for her whole list. No `read` on a
@@ -197,6 +201,7 @@ export interface LiveService {
   readonly write: (
     person: string,
     changes: readonly ServiceChange[],
+    lease?: string,
   ) => OnHerAccount<ServiceWritten>
 }
 

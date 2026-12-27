@@ -937,6 +937,8 @@ export interface TraktItems {
 
 /** Where a send posts: an addition, or a removal (#1745). */
 export type TraktSyncPath =
+  | 'watchlist'
+  | 'watchlist/remove'
   | 'history'
   | 'ratings'
   | 'history/remove'
