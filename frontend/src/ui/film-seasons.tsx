@@ -19,6 +19,7 @@ import {
 import { MarkAction, type MarkPlace } from './episode-menu'
 import { type Preview, useSeason } from './season-previews'
 import { runtimeText } from '@filmes/finder/title-card'
+import { emptySeason, withSeason } from '@filmes/finder/title-page'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
 import { useDropPlayNow } from './use-play-now'
@@ -40,9 +41,6 @@ const SHOW_SEASONS = {
   /** A show whose episodes the Catálogo lacks (#1042): no place to say. */
   noEpisodes:
     'Ainda não temos os episódios desta série, então não dá para marcar o que você viu.',
-  /** A new season whose episodes the Catálogo lacks yet (#4085). */
-  emptySeason: (number: number) =>
-    `Ainda não temos os episódios da Temporada ${number}.`,
   finished: (code: string | null) =>
     code ? `Você terminou a série em ${code}.` : 'Você terminou a série.',
   /** The button's name for a screen reader: up to which episode of which
@@ -370,17 +368,6 @@ type ShowSeasonsProps = {
   returns?: boolean
 }
 
-/** The show's seasons with the one she was sent to (#4085), empty while the
- * Catálogo has no episode of it: a season is a Lançamento before that. */
-const withSeason = (seasons: FilmPage['seasons'], season?: number) =>
-  season === undefined ||
-  seasons.length === 0 ||
-  seasons.some(({ number }) => number === season)
-    ? seasons
-    : [...seasons, { number: season, episodes: [] }].toSorted(
-        (a, b) => a.number - b.number,
-      )
-
 function usePageSeason(
   page: ShowSeasonsProps['page'],
   show: ShowSeasonsProps['show'],
@@ -466,7 +453,7 @@ export function ShowSeasons({
       )}
       {browse.seasons[0]?.episodes.length === 0 && (
         <p className="text-body-m text-fg-2">
-          {SHOW_SEASONS.emptySeason(browse.seasons[0].number)}
+          {emptySeason(browse.seasons[0].number)}
         </p>
       )}
       <FinderEpisodePicker

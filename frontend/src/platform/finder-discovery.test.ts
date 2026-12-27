@@ -541,7 +541,7 @@ test('Finder: the Lançamentos have the web’s titles, kinds, sections and word
     { tipo: 'filme' },
     { tipo: 'anime' },
     { 'sem-tipo': 'filme' },
-  ]) {
+  ] as Record<string, string>[]) {
     const web = await engine.run(
       releases({ viewer: 'bruno', kinds: kindSides(kinds) }),
       { owner: 'bruno' },

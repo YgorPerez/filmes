@@ -417,10 +417,30 @@ void test('a link to Lançamentos, Chegou or a search opens it in the app (#2868
       page: 'explore',
       filters: { destaque },
     })
+  // With its kinds, as the site's address has them (#4086).
+  for (const [query, kinds] of [
+    ['&tipo=serie', { tipo: 'serie' }],
+    [
+      '&tipo=serie,filme&sem-tipo=anime',
+      { tipo: 'filme,serie', 'sem-tipo': 'anime' },
+    ],
+  ] as const)
+    assert.deepEqual(
+      linkPlace(site + '/explorar?destaque=lancamentos' + query),
+      { page: 'explore', filters: { destaque: 'lancamentos', ...kinds } },
+    )
   assert.deepEqual(linkPlace(site + '/buscar?q=matrix+reloaded'), {
     page: 'explore',
     filters: { q: 'matrix reloaded' },
   })
+})
+
+void test('a link to a season opens the show on it (#4086)', () => {
+  const show = { page: 'title', id: 'tt9050703', show: true }
+  const path = site + '/serie/tt9050703'
+  assert.deepEqual(linkPlace(path + '?temporada=4'), { ...show, season: 4 })
+  assert.deepEqual(linkPlace(path + '?temporada=x'), show)
+  assert.deepEqual(linkPlace(path), show)
 })
 
 void test('a query the app cannot show whole opens in the browser (#2868)', () => {
