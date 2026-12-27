@@ -13,21 +13,33 @@ internal const val UPGRADE_AHEAD_MS = 20_000L
 /** For how long after a move, and after how much of a stop, the source it had comes back. */
 internal const val UPGRADE_TRIAL_MS = 60_000L
 internal const val UPGRADE_STOPPED_MS = 3_000L
+/** Bytes a second a 4K P2P torrent must sustain before taking over from 1080p (16 Mbps, #4051). */
+internal const val UPGRADE_TORRENT_THROUGHPUT = 2_000_000L
+
+/** Whether an open 4K P2P torrent sustains enough throughput to take over (#4051). */
+internal fun torrentUpgradeReady(observation: TorrentObservation?) =
+    (observation?.throughput ?: 0) >= UPGRADE_TORRENT_THROUGHPUT
 
 /** The highest picture a play is moved to by itself: 1080p on a phone, else the play's [limit]. */
 internal fun upgradeCeiling(device: String, limit: Int) = if (device == "phone") minOf(limit, 1080) else limit
 
 /**
  * The files of the resolver's [data] higher than [height], up to [ceiling], the highest first: those with
- * the [audio] she hears, in a codec of [video], what the device decodes (null when it does not say). Never
- * a torrent: the few bytes read before it plays do not say whether it keeps up with a heavier film (#3245).
+ * the [audio] she hears, in a codec of [video], what the device decodes (null when it does not say).
+ * With [torrents], 4K P2P torrents (2160p) are also included when [ceiling] allows 2160p (#4051);
+ * lower-resolution torrents stay out (#3245).
  */
 internal fun betterSources(
     data: JSONObject, playing: Int, height: Int, ceiling: Int, audio: String, excluded: Set<String>, video: JSONArray?,
+    torrents: Boolean = false,
 ): List<JSONObject> {
     val decoded = video?.let { list -> List(list.length()) { list.optString(it) } }
     return raceCandidates(data, playing, excluded, ceiling, audio)
-        .filter { !it.has("torrent") && it.optInt("resolution") > height && (decoded == null || it.optString("codec").let { c -> c.isEmpty() || c in decoded }) }
+        .filter {
+            val res = it.optInt("resolution")
+            val allowed = !it.has("torrent") || (torrents && ceiling >= 2160 && res >= 2160)
+            allowed && res > height && (decoded == null || it.optString("codec").let { c -> c.isEmpty() || c in decoded })
+        }
         .sortedByDescending { it.optInt("resolution") }
 }
 
