@@ -13,7 +13,6 @@ import {
   type Weights,
 } from '../runtime/EngineError.ts'
 import { Run, cachedRead } from '../runtime/Run.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import {
   Tmdb,
   TMDB_ATTRIBUTION,
@@ -39,6 +38,7 @@ import {
 import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
+import { withPictures } from './reason-pictures.ts'
 import { cardsWithPosters, titleCard } from './same-work.ts'
 import { titleSpan, type TitleSpan } from './search.ts'
 import {
@@ -91,7 +91,11 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import { criticsLines } from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
-import { reasonsOf, type Reason } from '../evidence/reasons.ts'
+import {
+  reasonsOf,
+  type PicturedReason,
+  type Reason,
+} from '../evidence/reasons.ts'
 import { DataStore } from '../data/DataStore.ts'
 import {
   catalogTitles,
@@ -291,45 +295,6 @@ export const filmCovers = (
     return Object.fromEntries(
       request.films.map((id) => [id, cards.get(id)?.poster ?? null]),
     )
-  })
-
-export interface PeoplePhotosRequest {
-  /** Wikidata ids. */
-  readonly people: ReadonlyArray<string>
-}
-
-const ACTORS = `SELECT item, min(imdb) AS imdb FROM atores_imdb
-  WHERE item IN (SELECT value FROM json_each(?1)) GROUP BY item`
-
-/** Each person's photo URL, or null, by Wikidata id (#3194): looked up as
- * the page of her name does, and never an error. */
-export const peoplePhotos = ({
-  people,
-}: PeoplePhotosRequest): Effect.Effect<
-  Record<string, string | null>,
-  never,
-  Sqlite | Tmdb | Run
-> =>
-  Effect.gen(function* () {
-    const rows = yield* (yield* Sqlite)
-      .read((db) => db.all(ACTORS, JSON.stringify(people)))
-      .pipe(Effect.orElseSucceed(() => []))
-    const imdb = new Map(
-      rows.map((row) => [text(row, 'item'), text(row, 'imdb')]),
-    )
-    const tmdb = yield* Tmdb
-    const photos = yield* Effect.forEach(
-      people,
-      (wikidata) =>
-        Effect.map(
-          tmdb
-            .personPhoto({ imdb: imdb.get(wikidata) ?? null, wikidata })
-            .pipe(Effect.orElseSucceed(() => null)),
-          (photo) => [wikidata, photo] as const,
-        ),
-      { concurrency: ON_DEMAND_CONCURRENCY },
-    )
-    return Object.fromEntries(photos)
   })
 
 // What a screen shows so a Pessoa knows a film before she rates it (#274): the Catalog's year, runtime and
@@ -992,13 +957,19 @@ const latest = (
       : { date: text(row, 'data'), source: text(row, 'fonte') },
   )
 
+/** Her part of the page before the pictures of its reasons are read, which
+ * waits for TMDB and holds no connection. */
+type ReadViewer = Omit<FilmPageViewer, 'reasons'> & {
+  readonly reasons: ReadonlyArray<PicturedReason>
+}
+
 /** What `person` said and did about the film of `round`, with her place in the episodes of `page`. */
 const viewerOf = (
   db: Connection,
   round: Round,
   person: string,
   page: string,
-): PageEffect<FilmPageViewer> =>
+): PageEffect<ReadViewer> =>
   Effect.gen(function* () {
     const [film] = round.candidates.keys()
     const id = film!
@@ -1184,8 +1155,13 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     const { details, sheet: movie } = entry!
     const { weights } = yield* Environment
     const critics = yield* criticsLines(page.id, weights.critics.weight)
+    const { viewer } = page
     return {
       ...page,
+      viewer: viewer && {
+        ...viewer,
+        reasons: yield* withPictures(viewer.reasons, details.cast),
+      },
       details,
       ...(movie ? pageFromSheet(page, movie) : {}),
       duration: details.runtime,
@@ -1226,7 +1202,11 @@ const videosPart = (film: string) =>
 
 const catalogPage = (
   request: FilmPageRequest,
-): PageEffect<Omit<FilmPage, 'details' | 'critics'>> =>
+): PageEffect<
+  Omit<FilmPage, 'details' | 'critics' | 'viewer'> & {
+    readonly viewer: ReadViewer | null
+  }
+> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb

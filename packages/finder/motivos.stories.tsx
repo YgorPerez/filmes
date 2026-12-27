@@ -27,6 +27,11 @@ export default {
   parameters: { layout: 'fullscreen' },
 }
 
+const LONG: ReasonLine = {
+  text: 'Você deu nota a 12 filmes da série As Extraordinárias Viagens do Capitão Anselmo pelos Mares do Sul e pelas Ilhas que Nenhum Mapa Mostra: média 9,1, 1,6 acima da sua média, e o último deles foi o que você mais recomendou aos seus amigos.',
+  source: 'Wikidata',
+}
+
 const MORE: readonly ReasonLine[] = [
   {
     text: '23 pessoas de gosto parecido deram 8,6 em média a este título.',
@@ -35,6 +40,8 @@ const MORE: readonly ReasonLine[] = [
   {
     text: 'Você deu 8 a Vila dos Ventos (2019), também com Ana Serra.',
     source: 'Wikidata',
+    // Her photo does not load: the card has the icon.
+    picture: { kind: 'person', photo: 'data:,' },
   },
 ]
 
@@ -64,6 +71,7 @@ const CLIENTS = {
   ]),
   against: clientWith(side(REASONS_AGAINST, true)),
   none: clientWith([], false),
+  long: clientWith(side([LONG, ...REASONS_FOR.slice(0, 1)], false)),
 }
 
 const press = () => undefined
@@ -108,14 +116,14 @@ type Play = {
     findByText: (text: string) => Promise<HTMLElement>
     findByRole: (
       role: string,
-      options: { name: string },
+      options: { name: string | RegExp },
     ) => Promise<HTMLElement>
     queryByText: (text: string) => HTMLElement | null
   }
   userEvent: { click: (element: Element) => Promise<void> }
 }
 
-const absent = (canvas: Play['canvas'], words: string) => {
+const absent = (canvas: Pick<Play['canvas'], 'queryByText'>, words: string) => {
   if (canvas.queryByText(words)) throw new Error('Shows ' + words)
 }
 
@@ -140,6 +148,45 @@ const opensTheRest = async ({ canvas, userEvent }: Play) => {
   await canvas.findByText(MAY_NOT)
   const title = await canvas.findByText(WILL)
   title.scrollIntoView({ block: 'start' })
+}
+
+/** What `found` answers once it answers something: the sheet is outside the
+ * canvas. */
+async function shown<T>(found: () => T) {
+  for (let tries = 0; tries < 100; tries++) {
+    const value = found()
+    if (value) return value as NonNullable<T>
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error('It never showed')
+}
+
+const dialogWith = (words: string) =>
+  [...document.querySelectorAll('[role=dialog]')].find((dialog) =>
+    dialog.textContent.includes(words),
+  )
+
+const heightOf = (card: HTMLElement) => card.getBoundingClientRect().height
+
+/** The card of a long sentence is as tall as the others, and opens it whole
+ * with what it joins; Fechar gives the page back. */
+const opensWhole = async ({ canvas, userEvent }: Play) => {
+  const [long, joined] = await Promise.all([
+    canvas.findByRole('button', { name: /^Você deu nota a 12 filmes/ }),
+    canvas.findByRole('button', { name: /Ver de onde vem$/ }),
+  ])
+  if (heightOf(long) !== heightOf(joined)) throw new Error('Cards differ')
+  long.scrollIntoView({ block: 'center' })
+  await userEvent.click(long)
+  const sheet = await shown(() => dialogWith(REASONS.whole))
+  if (!sheet.textContent.includes(LONG.text)) throw new Error('Still cut')
+  const close = [...sheet.querySelectorAll('[role=button]')].find(
+    (button) => button.textContent === REASONS.close,
+  )
+  await userEvent.click(close!)
+  await shown(() => !dialogWith(REASONS.whole))
+  await userEvent.click(joined)
+  await shown(() => dialogWith('Você deu 10 a Cais'))
 }
 
 const onlyAgainst = async ({ canvas }: Play) => {
@@ -177,6 +224,18 @@ export const PhoneNoReasons = {
   ...phone,
   render: () => <Motivos television={false} shows="none" />,
   play: noSection,
+}
+
+export const PhoneOpened = {
+  ...phone,
+  render: () => <Motivos television={false} shows="long" />,
+  play: opensWhole,
+}
+
+export const TVOpened = {
+  ...tv,
+  render: () => <Motivos television shows="long" />,
+  play: opensWhole,
 }
 
 export const TVThree = {

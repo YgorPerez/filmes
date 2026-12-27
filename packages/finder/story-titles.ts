@@ -97,10 +97,27 @@ const THEMES = [
 export const REASONS_FOR: readonly ReasonLine[] = [
   {
     text: 'Você deu nota a 6 filmes com Marina Duarte: média 8,9, 1,4 acima da sua média.',
+    details: [
+      {
+        text: 'Você deu 10 a Cais (2010), também com Marina Duarte.',
+        source: 'Letterboxd',
+      },
+      {
+        text: 'Com Marina Duarte no elenco, como 4 filmes a que você deu nota alta, entre eles Cais (2010) e Maré Baixa (2015).',
+        source: 'Wikidata',
+      },
+    ],
+    picture: { kind: 'person', photo: farol.poster! },
   },
   {
     text: 'Você deu 9 a Cais (2010); das 1.204 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este.',
     source: 'MovieLens',
+    picture: {
+      kind: 'titles',
+      titles: [
+        { id: 'tt9000301', title: 'Cais (2010)', poster: milagres.poster! },
+      ],
+    },
   },
   {
     text: 'Você disse "amo o Caio Braga"; com Caio Braga no elenco.',
@@ -112,6 +129,26 @@ export const REASONS_AGAINST: readonly ReasonLine[] = [
   {
     text: 'Você deu nota a 2 filmes da série Faróis do Norte: média 3,0, 4,5 abaixo da sua média.',
     source: 'Wikidata',
+    picture: {
+      kind: 'titles',
+      titles: [
+        {
+          id: 'tt9000602',
+          title: 'Faróis do Norte 2 (2011)',
+          poster: farol.poster!,
+        },
+        {
+          id: 'tt9000603',
+          title: 'Faróis do Norte (2009)',
+          poster: milagres.poster!,
+        },
+        {
+          id: 'tt9000605',
+          title: 'Faróis do Norte 3 (2013)',
+          poster: farol.poster!,
+        },
+      ],
+    },
   },
 ]
 
@@ -202,7 +239,7 @@ export const FILM_PAGE: TitlePage = {
     ],
     reasons: [
       { title: REASONS.for.title, lines: REASONS_FOR },
-      { title: REASONS.against.title, lines: REASONS_AGAINST },
+      { title: REASONS.against.title, against: true, lines: REASONS_AGAINST },
     ],
     actions: [{ kind: 'want' }, { kind: 'veto' }],
   },

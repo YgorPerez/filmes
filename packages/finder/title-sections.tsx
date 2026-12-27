@@ -42,6 +42,7 @@ import {
   type RareActions,
 } from './title-actions'
 import { FullCrew, type CrewReader } from './title-crew'
+import { ReasonCards } from './title-reason-cards'
 import { TitleScroll } from './title-scroll'
 import { OtherVideos, type OtherVideosClient } from './title-other-videos'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
@@ -707,33 +708,13 @@ function Watch({ page, television }: SectionProps) {
   )
 }
 
-/** A reason: one stop of the remote and of the screen reader. */
-function Reason({
-  line,
-  television,
-}: {
-  line: ReasonLine
-  television: boolean
-}) {
-  return (
-    <ReadingRow
-      television={television}
-      className={cn('mx-[-8px] gap-0.5 px-[5px]', READING)}
-    >
-      <Text className={text}>{line.text}</Text>
-      {line.source && (
-        <Text className={small}>{REASONS.source(line.source)}</Text>
-      )}
-    </ReadingRow>
-  )
-}
-
 /** The three reasons that count most, and the rest under the button that
  * opens them, which keeps its place and the remote's focus. */
 function ReasonLines({
   id,
   who,
   lines,
+  against,
   television,
   unfolded,
 }: {
@@ -742,6 +723,7 @@ function ReasonLines({
   /** Whose they are, where several Presentes have theirs. */
   who?: string
   lines: readonly ReasonLine[]
+  against: boolean | undefined
   television: boolean
   unfolded: Unfolded
 }) {
@@ -750,9 +732,7 @@ function ReasonLines({
   const more = REASONS.more(rest.length)
   return (
     <>
-      {shown.map((line) => (
-        <Reason key={line.text} line={line} television={television} />
-      ))}
+      <ReasonCards lines={shown} against={against} television={television} />
       {rest.length > 0 && (
         <Choice
           quiet
@@ -763,10 +743,9 @@ function ReasonLines({
           <Text className={label}>{more}</Text>
         </Choice>
       )}
-      {open &&
-        rest.map((line) => (
-          <Reason key={line.text} line={line} television={television} />
-        ))}
+      {open && (
+        <ReasonCards lines={rest} against={against} television={television} />
+      )}
     </>
   )
 }
@@ -781,7 +760,7 @@ export function GroupReasons({
   television: boolean
 }) {
   const unfolded = useUnfolded()
-  return sides.map(({ title, people }) => (
+  return sides.map(({ title, against, people }) => (
     <Section key={title} title={title}>
       {people.map(({ name, lines }) => (
         <View key={name ?? title} className="gap-2">
@@ -790,6 +769,7 @@ export function GroupReasons({
             id={`${title}:${name ?? ''}`}
             who={name}
             lines={lines}
+            against={against}
             television={television}
             unfolded={unfolded}
           />
@@ -812,11 +792,12 @@ function Why({
 }) {
   return (
     <>
-      {reasonsOn(you).map(({ title, lines }) => (
+      {reasonsOn(you).map(({ title, against, lines }) => (
         <Section key={title} title={title}>
           <ReasonLines
             id={title}
             lines={lines}
+            against={against}
             television={television}
             unfolded={unfolded}
           />

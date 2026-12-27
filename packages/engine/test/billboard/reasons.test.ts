@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Effect } from 'effect'
 import { expect, test } from 'vite-plus/test'
 import {
@@ -9,6 +11,7 @@ import {
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 import { linkedFilms } from '../recommendation/support.ts'
+import { RECORDED, recordingsCopy } from '../sources/support.ts'
 
 // Each Presente's reasons on the Cartaz, with her own numbers (#3826).
 
@@ -17,8 +20,13 @@ const NINA = ['Q9382501', 'Nina Sol'] as const
 const NINAS = 'tt9000104'
 const RATED = ['tt9000101', 'tt9000102', 'tt9000103']
 
-const night = async (fixture: Fixture) => {
-  const vars = await linkedFilms(fixture, 'elenco', NINA, [NINAS, ...RATED])
+const night = async (
+  fixture: Fixture,
+  predicate: 'elenco' | 'serie' = 'elenco',
+  sources: Readonly<Record<string, string>> = {},
+) => {
+  const linked = await linkedFilms(fixture, predicate, NINA, [NINAS, ...RATED])
+  const vars = { ...linked, ...sources }
   const { session } = await fixture.ok(
     recommendSession({ attendees: ['bruno', 'iara'], count: 30 }),
     vars,
@@ -74,6 +82,77 @@ test('for one Presente alone, nothing in the films comes from another’s Notas'
     expect(film.lines.flatMap((line) => line.people)).not.toContain('bruno')
   }
   expect(JSON.stringify(model.films)).not.toMatch(/média 9,0|[Dd]eu 10 /u)
+})
+
+/** TMDB with a poster of each title, `/<id>.jpg`, and Nina Sol's face. */
+const withPictures = (fixture: Fixture) => {
+  const recordings = recordingsCopy(fixture)
+  const record = (id: string, answer: object) =>
+    writeFileSync(
+      join(recordings, 'tmdb', `find-${id}-pt-BR.json`),
+      JSON.stringify(answer),
+    )
+  for (const id of RATED)
+    record(id, { movie_results: [{ id: 1, poster_path: `/${id}.jpg` }] })
+  record(NINA[0], { person_results: [{ id: 2, profile_path: '/nina.jpg' }] })
+  return { ...RECORDED, FILMES_GRAVACOES: recordings }
+}
+
+const picturesOf = (model: Billboard) =>
+  filmOf(model).reasons?.map(({ person, reasons }) => [
+    person,
+    reasons.map(({ picture }) =>
+      picture?.kind === 'titles'
+        ? picture.titles.map(({ id }) => id)
+        : picture?.photo,
+    ),
+  ])
+
+test('a reason through a person has her face (#4527)', async () => {
+  const fixture = useFixture()
+  const { seenBy } = await night(fixture, 'elenco', withPictures(fixture))
+
+  const face = 'https://image.tmdb.org/t/p/w185/nina.jpg'
+  expect(picturesOf(await seenBy('bruno'))).toEqual([
+    ['bruno', [face]],
+    ['iara', [face]],
+  ])
+})
+
+test('the posters of a Presente are of the titles she rated, and nobody else’s go to one alone (#4527)', async () => {
+  const fixture = useFixture()
+  const { seenBy } = await night(fixture, 'serie', withPictures(fixture))
+
+  expect(picturesOf(await seenBy('bruno'))).toEqual([
+    ['bruno', [RATED]],
+    ['iara', [['tt9000101']]],
+  ])
+
+  const alone = await seenBy('iara', ['iara'])
+  expect(picturesOf(alone)).toEqual([['iara', [['tt9000101']]]])
+  expect(JSON.stringify(alone.films)).not.toMatch(/tt9000102|tt9000103/u)
+})
+
+test('a Session from before the pictures opens with the same reasons (#4527)', async () => {
+  const fixture = useFixture()
+  const { id, seenBy } = await night(fixture, 'serie', withPictures(fixture))
+  const now = await seenBy('bruno')
+  await fixture.ok(
+    Effect.gen(function* () {
+      const { frontmatter, body } = yield* readSession(id)
+      const before = body.replace(/ · (?:Retrato|Pôsteres): .*$/gmu, '')
+      expect(before).not.toBe(body)
+      yield* writeSession(id, frontmatter, before)
+    }),
+  )
+
+  const model = await seenBy('bruno')
+
+  expect(textsOf(model)).toEqual(textsOf(now))
+  expect(picturesOf(model)).toEqual([
+    ['bruno', [undefined]],
+    ['iara', [undefined]],
+  ])
 })
 
 test('the section’s title says the reason under it', async () => {
