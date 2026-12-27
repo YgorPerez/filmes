@@ -1161,3 +1161,64 @@ test.each([
     }
   },
 )
+
+test.each([
+  ['failed', false],
+  ['failed', true],
+  ['accepted', false],
+  ['accepted', true],
+  ['confirmed', false],
+  ['confirmed', true],
+] as const)(
+  'removal after a %s Trakt write (individual read %s) retries only an unsent rating',
+  async (write, individual) => {
+    const { engine, trakt, current, sync, history } = useEpisodeReads('one')
+    try {
+      trakt.does(person, { change: 'rated', title, rating: 7, at })
+      await sync()
+      await ok(
+        engine.run(
+          markEpisodes({ person, show, episodes: [episode], rating: 5 }),
+        ),
+      )
+      const refused = new FakeService({ id: 'trakt' }).connect(person)
+      refused.down('HTTP 503')
+      const send = vi.spyOn(trakt, 'write')
+      if (write === 'failed') send.mockImplementationOnce(refused.write)
+      await sync()
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(trakt.list(person)).toContainEqual(
+        expect.objectContaining({
+          change: 'rated',
+          title,
+          rating: write === 'failed' ? 7 : 5,
+        }),
+      )
+      if (write === 'confirmed') await current()
+      await ok(engine.run(reloadData))
+      trakt.does(person, { change: 'unrated', title })
+      if (individual) await current()
+      await sync()
+      const sent = send.mock.calls.length
+      expect(sent).toBe(write === 'failed' ? 2 : 1)
+      await ok(engine.run(reloadData))
+      await sync()
+      const line = (await history()).find((row) => row.episode === episode)
+      expect(line?.rating ?? null).toBe(write === 'failed' ? 5 : null)
+      const ratings = trakt
+        .list(person)
+        .flatMap((item) =>
+          item.change === 'rated' ? [[item.title, item.rating]] : [],
+        )
+      expect(ratings).toEqual(write === 'failed' ? [[title, 5]] : [])
+      expect(
+        trakt.written
+          .flatMap((batch) => batch.changes)
+          .filter((item) => item.change === 'rated'),
+      ).toHaveLength(1)
+      expect(send).toHaveBeenCalledTimes(sent)
+    } finally {
+      await engine.dispose()
+    }
+  },
+)

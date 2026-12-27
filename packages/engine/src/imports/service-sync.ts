@@ -395,13 +395,18 @@ const reconcileEpisodes = Effect.fnUntraced(function* (
         (previous?.rating !== watch?.rating ||
           previous?.ratedAt !== watch?.ratedAt)
       ) {
-        // Remember the unsent edit before discarding the old account
-        // score. An individual read consumes the previous list too.
+        // A failed send has already recorded the Finder edit. Only
+        // the account observation advances when a write succeeds.
         if (
           watch?.rating === undefined &&
-          line.replacedRating.rating === previous?.rating &&
-          score?.observed[service] === previous?.rating &&
-          score?.observed.finder !== line.rating
+          previous &&
+          line.replacedRating.rating === previous.rating &&
+          score &&
+          score.observed[service] === previous.rating &&
+          line.rating !== null &&
+          line.rating !== previous.rating &&
+          (score.observed.finder !== line.rating ||
+            (score.origin === 'finder' && score.value === line.rating))
         )
           unsent.add(key)
         saved = without(saved, 'replacedRating')
