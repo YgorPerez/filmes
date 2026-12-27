@@ -1,0 +1,144 @@
+package cloud.temestudo.finder
+
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.view.KeyEvent
+import android.view.View
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+@LooperMode(LooperMode.Mode.PAUSED)
+class RowSlideTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val page = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val rail = RailFocus(page, pressed = {}) { _, _ -> }
+    private var now = 1000L
+
+    /** A shelf as React Native lays it out: closed cards are 100 wide and the open one 250. */
+    private inner class Shelf {
+        val track = LinearLayout(activity)
+        val scroll = HorizontalScrollView(activity).apply {
+            tag = "shelf-row"
+            isSmoothScrollingEnabled = false
+            addView(track)
+        }
+        val cards = List(8) {
+            FrameLayout(activity).also { card ->
+                card.addView(Button(activity).apply { isFocusableInTouchMode = true }, 10, 100)
+                track.addView(card, 100, 100)
+            }
+        }
+        init { page.addView(scroll, 400, 100) }
+
+        /** The arrow goes down and moves the focus. React opens the card later. */
+        fun step(to: Int, after: Long = 1000) {
+            now += after
+            rail.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
+            cards[to].getChildAt(0).requestFocus()
+        }
+
+        fun opens(at: Int) {
+            for ((index, card) in cards.withIndex())
+                card.layoutParams = card.layoutParams.apply { width = if (index == at) 250 else 100 }
+            layout()
+            scroll.scrollTo(at * 100, 0)
+            page.viewTreeObserver.dispatchOnPreDraw()
+        }
+
+        /** Where she sees a card. */
+        fun at(index: Int) = cards[index].left - scroll.scrollX + cards[index].translationX.toInt()
+    }
+
+    private val shelf = Shelf()
+    private val below = Shelf()
+
+    init {
+        activity.setContentView(page)
+        layout()
+    }
+
+    private fun layout() {
+        page.measure(
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+        )
+        page.layout(0, 0, 400, 800)
+    }
+
+    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    /** On the first card, at rest. */
+    private fun start() {
+        shelf.step(to = 0)
+        shelf.opens(at = 0)
+        pass(1000)
+    }
+
+    @Test fun theCardsBesideTheOpenOneSlideFromWhereTheyWere() {
+        start()
+        val was = shelf.at(3)
+        shelf.step(to = 1)
+        shelf.opens(at = 1)
+        assertEquals("the first frame", was, shelf.at(3))
+        assertEquals("the open card is in the spot", 0, shelf.at(1))
+        pass(1000)
+        assertEquals(was - 100, shelf.at(3))
+        shelf.step(to = 0)
+        shelf.opens(at = 0)
+        assertEquals("back", was - 100, shelf.at(3))
+        assertEquals(0, shelf.at(0))
+        // The card that closed comes out from under the open one, 250 wide.
+        assertEquals(150, shelf.at(1))
+        assertEquals(100, shelf.cards[1].clipBounds.left)
+        pass(1000)
+        assertNull(shelf.cards[1].clipBounds)
+        assertEquals(was, shelf.at(3))
+    }
+
+    @Test fun aCardThatOpensInAnotherRowMovesTheOnesAfterIt() {
+        start()
+        below.step(to = 0)
+        below.opens(at = 0)
+        assertEquals(100, below.at(1))
+        pass(1000)
+        assertEquals(250, below.at(1))
+    }
+
+    @Test fun aKeyEndsTheSlideAndAnArrowHeldSkipsIt() {
+        start()
+        shelf.step(to = 1)
+        shelf.opens(at = 1)
+        now += 1000
+        rail.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
+        assertEquals("at its end", 350, shelf.at(3))
+        shelf.step(to = 2, after = 100)
+        shelf.opens(at = 2)
+        assertEquals("held", 250, shelf.at(3))
+    }
+
+    @Test fun nothingSlidesWithTheAnimationsOfTheSystemOff() {
+        ReflectionHelpers.callStaticMethod<Unit>(
+            ValueAnimator::class.java, "setDurationScale", ReflectionHelpers.ClassParameter.from(Float::class.java, 0f),
+        )
+        start()
+        shelf.step(to = 1)
+        shelf.opens(at = 1)
+        assertEquals(350, shelf.at(3))
+    }
+}

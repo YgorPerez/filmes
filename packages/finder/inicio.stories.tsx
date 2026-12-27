@@ -435,11 +435,15 @@ export const TVFixedSpot = {
         Math.round(picture.top),
       ].join(' ')
     }
-    const { picture } = openIn(canvasElement)
+    const { card: opens, picture } = openIn(canvasElement)
+    const { top } = opens.getBoundingClientRect()
     const spot = ` ${Math.round(picture.left)} ${Math.round(picture.top)}`
     const go = async (row: number, id: string) => {
       const card = cardOf(row, id)
       card.focus({ preventScroll: true })
+      // Android scrolls to the row by itself (`scrollSnapAlign`, #3957).
+      const page = scrollerOf(card, true)
+      page.scrollTop += card.getBoundingClientRect().top - top
       await comes(
         `${card.dataset.testid} is not in the spot${spot}: `,
         () => at() === card.dataset.testid + spot,
@@ -1612,6 +1616,37 @@ const until = async (what: string, found: () => boolean) => {
     if (performance.now() - start > 15_000) throw new Error('No ' + what)
     await new Promise(requestAnimationFrame)
   }
+}
+
+/** A step along a row leaves nothing of its movement behind (#3957): every card
+ * in its place, and only the new title in the open one. The stories' `Animated`
+ * is at its end at once. */
+export const TVSettles = {
+  ...tv,
+  render: () => <Inicio television shelf={WIDE} />,
+  play: async ({ canvasElement }: Room) => {
+    const cards = [
+      ...canvasElement.querySelectorAll<HTMLElement>(
+        '[data-testid^="poster/0/"]',
+      ),
+    ]
+    const [first, second] = WIDE.home!.shelves[0]!.films
+    cards[0]!.focus()
+    cards[1]!.focus()
+    await until(
+      'end',
+      () => !canvasElement.querySelector('[data-testid="under"]'),
+    )
+    opened(canvasElement, second!.title)
+    const { card, words } = openIn(canvasElement)
+    if ((card.textContent + words.textContent!).includes(first!.title))
+      throw new Error('The title before is still there')
+    for (const at of cards) {
+      const { opacity, transform } = getComputedStyle(at.parentElement!)
+      if (opacity !== '1' || new DOMMatrix(transform).m41)
+        throw new Error(at.dataset.testid + ' is out of place')
+    }
+  },
 }
 
 const trailerIn = (canvas: HTMLElement) =>

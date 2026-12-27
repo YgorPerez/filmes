@@ -87,6 +87,11 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - O esqueleto de uma página a caminho só começa a aparecer depois de 150 ms. Até lá fica a página em que ela está, e uma que chega antes disso vem sem esqueleto.
   - Ao trocar de perfil nada se dissolve na saída: a página de quem estava some na hora, como no #3671.
   - Uma folha aberta sobre a página que ela deixou fecha na hora.
+- **No Início da TV, as fileiras deslizam e o cartão passa de um título para o outro.** Para cima e Para baixo deslizam a página até a fileira. Direita e Esquerda deslizam os pôsteres, e o cartão aberto fica parado no lugar dele: a imagem e as palavras do título novo aparecem por cima das do anterior. Uma tecla durante o movimento vale na hora e o termina. Com a seta segurada, ou com as animações do sistema desligadas, tudo troca de uma vez. Decisão do Dono de 2026-12-26 (#3957, spec #3954); se a TV engasgar, sai primeiro a passagem da imagem e depois o deslize, e a disposição fica. O celular e o site não mudam. Do agente:
+  - O movimento leva 250 ms. Dois passos a menos de 250 ms um do outro contam como seta segurada.
+  - Vindo de outra fileira, a imagem larga aparece por cima do pôster do próprio título ou, se já tinha sido carregada, na hora.
+  - Com a seta segurada, uma imagem que já tinha sido carregada também aparece. Uma que ainda vem espera até 250 ms sobre a anterior, e depois disso aparece quando chega.
+  - Nada saiu: medido no emulador, tirar a passagem da imagem não deixou os quadros mais leves (PERF.md).
 - **O trailer do Início da TV toca dentro do cartão em foco.** Depois de 1,5 segundo com o controle parado no cartão, o trailer toca sem som no lugar da imagem, com o título legível por cima. Ele para em outro cartão, no menu e quando o player abre. "Parar trailer" e "Ver trailer" continuam na folha do cartão, e quem pede menos movimento fica com a imagem. Decisão do Dono de 2026-12-26 (#3956, spec #3954). Muda o #3481 só no menu, onde o tempo não conta mais. O celular, o site e a página do título não mudam. Do agente:
   - De volta do menu, o tempo conta de novo desde o começo.
   - Na página que ela deixou, que ainda se dissolve sobre a nova, o trailer some na hora.

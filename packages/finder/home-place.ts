@@ -23,6 +23,7 @@ export function homePlace() {
   /** When she got to it, and whether she had just got to the one before. */
   let since = -Infinity
   let passing = false
+  let from: HomeCard | undefined
   const steps = heard()
   let y = 0
   const across = new Map<string, number>()
@@ -41,6 +42,7 @@ export function homePlace() {
         const now = Date.now()
         passing = now - since < CARD_REST_MS
         since = now
+        from = landed && !passing ? card : undefined
       }
       card = next
       away = false
@@ -49,6 +51,9 @@ export function homePlace() {
     },
     /** She holds the arrow, on her way past the card she is on. */
     passing: () => passing,
+    /** The card she just stepped from, whose place the new one takes with a
+     * movement (#3957): none as the page opens, nor with the arrow held. */
+    cameFrom: () => (Date.now() - since < CARD_REST_MS ? from : undefined),
     /** The remote is on that title, or went from it to a sheet: not to the menu
      * (#3956). */
     isOn: (id: string) => landed && !away && card?.id === id,
@@ -58,6 +63,7 @@ export function homePlace() {
     left() {
       landed = false
       passing = false
+      from = undefined
     },
     down: () => y,
     along: (row: string) => across.get(row) ?? 0,
@@ -79,6 +85,7 @@ export function homePlace() {
       away = false
       landed = false
       passing = false
+      from = undefined
       y = 0
       across.clear()
       tall.clear()

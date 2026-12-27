@@ -15,6 +15,7 @@ import android.view.Window
 import androidx.core.view.WindowCompat
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.style.BorderRadiusProp
+import com.facebook.react.views.scroll.ReactScrollViewHelper
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.ReactContext
@@ -139,6 +140,7 @@ internal class RailFocus(
     private var left = WeakReference<View>(null)
     private var keyboardKey = "keyboard/A"
     private var last: View? = null
+    private val slide = RowSlide(root)
 
     init {
         root.viewTreeObserver.addOnGlobalFocusChangeListener(::moved)
@@ -151,7 +153,20 @@ internal class RailFocus(
         }
     }
 
+    /** The last arrow came down again so soon that she is on her way past what is between: `CARD_REST_MS`. */
+    private var held = false
+    private var arrowAt = 0L
+
+    /** The pages around `piece` are where they scroll to, in this frame (#3957). */
+    private fun settle(piece: View?) {
+        generateSequence(piece?.parent) { it.parent }.filterIsInstance<ReactScrollViewHelper.HasFlingAnimator>()
+            .map { it.getFlingAnimator() }.filter { it.isRunning }.forEach { it.end() }
+    }
+
     private fun moved(previous: View?, current: View?) {
+        // Android scrolls to a new focus before it tells of it.
+        if (held) settle(current)
+        slide.stepTo(current, held)
         // The first poster may have received focus before React set its tag.
         val from = previous?.tag as? String
         if (from?.startsWith("poster/") == true) posterKey = from
@@ -163,7 +178,13 @@ internal class RailFocus(
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
-        if (event.keyCode in ARROWS && event.repeatCount == 0) pressed()
+        if (event.keyCode in ARROWS) {
+            held = event.repeatCount > 0 || event.eventTime - arrowAt < REST_MS
+            arrowAt = event.eventTime
+            settle(root.findFocus())
+            slide.end()
+            if (event.repeatCount == 0) pressed()
+        }
         val focused = root.findFocus()?.tag as? String ?: return false
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused.startsWith("keyboard/edge/")) {
             keyboardKey = focused
@@ -198,6 +219,7 @@ internal class RailFocus(
     private companion object {
         /** An item of the closed menu, in dp (`Navigation` in cinema.tsx). */
         const val CLOSED_ITEM = 52
+        const val REST_MS = 250
         val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 }

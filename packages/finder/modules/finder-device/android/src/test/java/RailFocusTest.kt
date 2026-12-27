@@ -1,5 +1,6 @@
 package cloud.temestudo.finder
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Application
 import android.view.KeyEvent
@@ -10,12 +11,14 @@ import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.LengthPercentage
 import com.facebook.react.uimanager.LengthPercentageType
 import com.facebook.react.uimanager.style.BorderRadiusProp
+import com.facebook.react.views.scroll.ReactScrollViewHelper
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -46,6 +49,43 @@ class RailFocusTest {
         for (code in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
             key(KeyEvent.ACTION_DOWN, code)
         assertEquals(4, arrows)
+    }
+
+    /** A page as React Native scrolls it to a new focus. */
+    private inner class Page : LinearLayout(activity), ReactScrollViewHelper.HasFlingAnimator {
+        val scroll: ValueAnimator = ValueAnimator.ofInt(0, 300).setDuration(250)
+        val at get() = scroll.animatedValue
+        init { root.addView(this) }
+        override fun startFlingAnimator(start: Int, end: Int) = scroll.start()
+        override fun getFlingAnimator() = scroll
+        override fun getFlingExtrapolatedDistance(velocity: Int) = 0
+        fun card() = Button(activity).apply { isFocusableInTouchMode = true }.also(::addView)
+    }
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun anArrowEndsTheScrollOfThePageAndOneHeldSkipsIt() {
+        val page = Page()
+        val (first, second, third, fourth) = List(4) { page.card() }
+        var now = 1000L
+        /** The arrow goes down, and Android moves the focus, which scrolls the page. */
+        fun arrow(to: View, after: Long, repeat: Int = 0) {
+            now += after
+            rail.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, repeat))
+            page.startFlingAnimator(0, 300)
+            to.requestFocus()
+        }
+        first.requestFocus()
+        arrow(second, after = 1000)
+        assertTrue("one press slides", page.scroll.isRunning)
+        now += 1000
+        rail.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
+        assertFalse(page.scroll.isRunning)
+        assertEquals(300, page.at)
+        arrow(third, after = 1000)
+        arrow(fourth, after = 400, repeat = 1)
+        assertFalse("held", page.scroll.isRunning)
+        assertEquals(300, page.at)
+        arrow(first, after = 100)
+        assertFalse("pressed faster than the page scrolls", page.scroll.isRunning)
     }
 
     @Test fun rightAfterWalkingTheRailReturnsToTheSameFilmInTheSameRow() {
