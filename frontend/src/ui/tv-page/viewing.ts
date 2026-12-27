@@ -1,4 +1,7 @@
-import { recoveryMessage } from '@filmes/finder/playback-recovery'
+import {
+  CONVERSION_MS,
+  recoveryMessage,
+} from '@filmes/finder/playback-recovery'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
 import { steppedDelay } from '@filmes/finder/subtitle-delay'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
@@ -26,7 +29,12 @@ import { castSources } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { Place } from './place'
-import type { Player, PlayerEvent, Playing } from './player'
+import {
+  VideoPlayer,
+  type Player,
+  type PlayerEvent,
+  type Playing,
+} from './player'
 import { Proof } from './proof'
 import type { Asking, Profile } from './site'
 import {
@@ -453,21 +461,78 @@ export class Viewing {
         return this._show({ at: 'ask', asks })
       }
       const { camera } = next.detail
+      if (camera && this._casting) continue
       if (camera) this._show({ at: 'loading', tried, camera })
-      const asked = Date.now()
-      const reason = await this._given.player.open(
-        next.url,
-        position,
-        next.film,
-      )
+      const opened = await this._startFile(next, position, mine, !tried)
       if (mine !== this._turn) return
-      this._tell(next, asked, reason)
-      if (reason === undefined) {
-        this._useFile(next, mine)
+      if (opened) {
+        this._useFile(opened, mine)
         return this._begin()
       }
     }
   }
+  private async _startFile(
+    file: Found,
+    position: number,
+    mine: number,
+    first: boolean,
+  ): Promise<Found | undefined> {
+    const asked = Date.now()
+    const opening = this._given.player.open(file.url, position, file.film)
+    const result =
+      this._casting && first && file.film
+        ? await this._race(opening, file, position)
+        : await opening
+    if (mine !== this._turn) return
+    if (typeof result === 'object')
+      return this._startFile(result, position, mine, false)
+    this._tell(file, asked, result)
+    return result === undefined ? file : undefined
+  }
+
+  /** Only the foreground element ever plays or saves progress. A paused
+   * probe must decode at the resume point before we leave the conversion. */
+  private async _race(
+    opening: Promise<string | undefined>,
+    first: Found,
+    position: number,
+  ) {
+    const stop = new AbortController()
+    const { signal } = stop
+    const files = this._files!
+    let probe: VideoPlayer | undefined
+    let pending: Found | undefined
+    const ready = async () => {
+      await wait(CONVERSION_MS)
+      if (signal.aborted) return opening
+      const file = await files.beside?.(first, signal)
+      if (!file || signal.aborted) return opening
+      const video = document.createElement('video')
+      video.preload = 'auto'
+      probe = new VideoPlayer(video, document.createElement('span'))
+      pending = file
+      // Leave the original deadline intact if the alternative also stalls.
+      const reason = await probe.open(file.url, position, undefined, 5000)
+      pending = undefined
+      if (signal.aborted) return opening
+      if (!reason) return file
+      probe.close()
+      probe = undefined
+      files.trouble('source', { reason })
+      return opening
+    }
+    const result = await Promise.race([opening, ready()])
+    stop.abort()
+    probe?.close()
+    // A failed conversion can hand the foreground to a probe still opening.
+    // Its resolver slot has already been consumed.
+    if (pending && typeof result === 'string') {
+      files.trouble('source', { reason: result })
+      return pending
+    }
+    return result
+  }
+
   /** Her answer, by the words of the button. */
   choose = (label: string) => {
     const view = this._view

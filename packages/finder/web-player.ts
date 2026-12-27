@@ -61,6 +61,9 @@ import {
   leaving,
   leftSource,
   NO_CHANGE,
+  CONVERSION_MS,
+  keepsLanguage,
+  speaks,
   switchedNote,
   type LeftSource,
   attemptNote,
@@ -1954,9 +1957,6 @@ function automaticLanguage(
     ) ?? originalAudio[0]
   )
 }
-const speaks = (audio: readonly string[] | undefined, wanted: string) =>
-  Boolean(audio?.some((tag) => language(tag) === language(wanted)))
-
 /** Whether `file` may start by itself (#3937). */
 const mayStart = (
   { profile }: FilmPlayerProps,
@@ -1985,19 +1985,6 @@ function languageProgress(
     ),
   )
   return { total: files.size, tried: [...files].filter(tried).length }
-}
-
-/** Whether `file` may play in place of `first` without passing in front of the
- * language order: hers when `first` has it, else hers or `first`'s own. */
-function keepsLanguage(
-  file: SourceDetail,
-  first: Source,
-  wanted: string | undefined,
-) {
-  if (wanted && speaks(file.audio, wanted)) return true
-  if (wanted && speaks(first.audio, wanted)) return false
-  if (!first.audio?.length) return !file.audio?.length
-  return first.audio.some((tag) => speaks(file.audio, tag))
 }
 
 /** The one language a file has, when it says just one. */
@@ -2836,7 +2823,7 @@ function useSource(
           ![failedFiles, preparing, blocked, passedOver].some((files) =>
             files.current.has(d.fileId!),
           ) &&
-          keepsLanguage(d, first, wanted) &&
+          keepsLanguage(d.audio, first.audio, wanted) &&
           accepts(d)
         )
       })
@@ -4649,10 +4636,6 @@ const fromNow = <T extends { began: number }>(attempt: T): T => ({
   ...attempt,
   began: performance.now(),
 })
-
-/** How long the server's converter may say nothing before the next source is
- * prepared beside it (#3242). */
-const CONVERSION_MS = 2000
 
 /** How long the kept link has to show the film; then the title is searched
  * for (#2889). */

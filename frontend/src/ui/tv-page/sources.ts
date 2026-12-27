@@ -77,7 +77,8 @@ export type NoSource = {
 }
 export type Sources = {
   trouble: Troubles
-  next: () => Promise<Found | NoSource>
+  beside?: (first: Found, cancel: AbortSignal) => Promise<Found | undefined>
+  next: (cancel?: AbortSignal) => Promise<Found | NoSource>
   pick: (
     detail: SourceDetail,
     language?: string,
@@ -162,15 +163,19 @@ export function fileSources(
   let opened: string[] = []
   let from = 0
   let tried = 0
-  const resolve = (more?: object) =>
-    ask('resolver', {
-      ...body,
-      audio,
-      from,
-      // Each of her languages starts from the first file, less these.
-      failedFiles: only ? opened : undefined,
-      ...more,
-    })
+  const resolve = (more?: object, cancel?: AbortSignal) =>
+    ask(
+      'resolver',
+      {
+        ...body,
+        audio,
+        from,
+        // Each of her languages starts from the first file, less these.
+        failedFiles: only ? opened : undefined,
+        ...more,
+      },
+      cancel,
+    )
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(): Promise<NoSource> {
@@ -208,9 +213,10 @@ export function fileSources(
       }
       return fileOf(said, audio, only)
     },
-    async next() {
+    async next(cancel) {
       if (tried >= MOST) return end()
-      const answer = await resolve()
+      const answer = await resolve(undefined, cancel)
+      if (cancel?.aborted) return { error: 'cancelled', tried }
       if (answer?.status !== 200) return { ...refusalOf(answer), tried }
       const said = answer.body as Resolved
       opened = opened.concat(said.fileId || [])

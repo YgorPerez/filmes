@@ -118,7 +118,7 @@ export class VideoPlayer implements Player {
     this._film = undefined
   }
 
-  open(url: string, at: number, film?: Film) {
+  open(url: string, at: number, film?: Film, patience = OPENS_MS) {
     this._quiet()
     this._moves()
     this._opening?.('media_error')
@@ -128,7 +128,7 @@ export class VideoPlayer implements Player {
       const place = () => {
         if (at > 0) video.currentTime = at / 1000
       }
-      const late = setTimeout(() => this._opening?.('media_stalled'), OPENS_MS)
+      const late = setTimeout(() => this._opening?.('media_stalled'), patience)
       this._opening = (reason) => {
         this._opening = undefined
         clearTimeout(late)

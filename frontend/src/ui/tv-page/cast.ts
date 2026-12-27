@@ -241,8 +241,10 @@ class CastTv {
         lock: () => Promise.resolve(null),
         // A late result from the previous title must never make a follow-up
         // request with the new grant's cookie.
-        asking: (action, body) =>
-          this._on?.tv === tv ? ask(action, body) : Promise.resolve(null),
+        asking: (action, body, cancel) =>
+          this._on?.tv === tv
+            ? ask(action, body, cancel)
+            : Promise.resolve(null),
       },
       player,
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),

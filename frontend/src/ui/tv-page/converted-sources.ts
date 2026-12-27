@@ -1,3 +1,4 @@
+import { keepsLanguage } from '@filmes/finder/playback-recovery'
 import { languageBase } from '@filmes/finder/language-lists'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
@@ -109,6 +110,7 @@ class TitleSources implements Sources {
   /** Those that `ask`, none of them opened as it is. */
   private readonly _unsaid: Found[] = []
   private _converting = false
+  private _ahead?: Found | NoSource
   private _never = false
   private _end: NoSource | undefined
 
@@ -159,6 +161,46 @@ class TitleSources implements Sources {
     return undefined
   }
 
+  /** Borrow just the next automatic resolution. Anything that needs a
+   * converter or changes the voice keeps its ordinary place in the queue. */
+  async beside(first: Found, cancel: AbortSignal) {
+    const file = await this._files.next(cancel)
+    if (cancel.aborted) return
+    if (!('error' in file) && this._direct(file, first)) return file
+    this._ahead = file
+    return
+  }
+
+  private _direct(file: Found, first: Found) {
+    const {
+      fileId,
+      camera,
+      unplayable,
+      resolution,
+      assumedAudio,
+      ambiguousAudio,
+      audio,
+    } = file.detail
+    if (fileId && fileId === first.detail.fileId) return false
+    if (
+      camera ||
+      unplayable ||
+      assumedAudio ||
+      resolution !== 1080 ||
+      this._verdict(file) !== 'plays'
+    )
+      return false
+    if (!file.audio && (ambiguousAudio || audio?.length)) return false
+    // As on the web, two unlabelled releases stay in automatic order.
+    // A named voice must match the actual track, even on a multi-track conversion.
+    const voice = first.film!.voices.language()
+    return keepsLanguage(
+      file.audio ? [file.audio] : undefined,
+      first.audio || first.detail.audio?.length ? [voice] : undefined,
+      voice,
+    )
+  }
+
   async next() {
     // The debrid was preparing what was left: the list is asked again.
     if (this._end?.error === 'preparing') {
@@ -195,7 +237,8 @@ class TitleSources implements Sources {
   }
   /** The next file of the list, when it is one to open now. */
   private async _listed() {
-    const file = await this._files.next()
+    const file = this._ahead ?? (await this._files.next())
+    this._ahead = undefined
     if ('error' in file) {
       this._end = file
       this._converting = true
