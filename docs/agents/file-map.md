@@ -33,7 +33,7 @@ frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o 
   server/debrid-client.ts  o que todo Serviço de debrid faz e como falha (`DebridClient`, ADR 0020); um cliente por serviço (real-debrid-client.ts), listados em debrid-clients.ts, e só ele fala com o serviço; debrid-playback.ts ordena e abre, sem saber qual é
   Dockerfile               a imagem: só o .output do build
   .storybook/              o Storybook: histórias das primitivas de src/ui/ds/ (ADR 0008)
-  src/ui/tv-page/          o script e o CSS da Página da TV (#4024), que rodam no Chromium 68: sem React nem Tailwind, com build próprio (vite.tv.config.ts); a lógica do receptor é packages/finder/receiver.ts
+  src/ui/tv-page/          o script e o CSS da Página da TV (#4024), que rodam no Chromium 68: sem React nem Tailwind, com build próprio (vite.tv.config.ts); a lógica do receptor é packages/finder/receiver.ts; cast.ts é a mesma página no Chromecast (#4029)
   src/ui/ds/               o sistema de design ("Sala de cinema", DESIGN.md, ADR 0013), sobre as primitivas de src/ui/shadcn/
   src/routes/cartao/       os cartões das prévias de link (ADR 0015): uma rota por cartão, que lê o que a página lê como visitante e desenha a peça `<tipo>-link-card.tsx` de src/ui/ds/ com o `cardResponse` de src/platform/card-image.ts; a página põe o `linkPreview` de src/ui/link-preview.ts no `head`
 config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json), as Tags do modelo (model-tags.jsonl, ADR 0009) e os pares de IDs da mesma obra (other_releases.toml, #3377), com as chaves em inglês (ADR 0002), lidos como estão

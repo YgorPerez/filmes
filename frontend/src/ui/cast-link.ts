@@ -223,7 +223,7 @@ export function castLink(
   }
   return {
     connection,
-    async connect() {
+    connect: async () => {
       const there = await connectCast(context)
       if (there === true) wire.connected()
       return there

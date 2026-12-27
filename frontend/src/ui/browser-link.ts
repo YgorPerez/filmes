@@ -97,7 +97,9 @@ export function browserLink(
   return {
     /** Hears that there is nothing more to control: a Cast session ends for
      * good (#4029), and a TV of the Casa comes back. */
-    ends: undefined as ((hear: () => void) => () => void) | undefined,
+    ends: undefined as
+      | ((this: void, hear: () => void) => () => void)
+      | undefined,
     viewer,
     link,
     keys,

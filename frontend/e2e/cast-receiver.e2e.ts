@@ -1,0 +1,210 @@
+// Transmitir to an old Chromecast (#4029): the site's player, the page Google
+// would open on the device, and the server between them. Google's two scripts
+// answer from here, and each side's messages go to the other as Cast would
+// take them; nothing reaches Google. What the grant must not open is in
+// `platform/cast.test.ts`.
+import type { Browser, Page } from '@playwright/test'
+import { filmPage, openOptions, startFilm } from './playback-steps'
+import { keepPositionsInPage } from './playback-support'
+import { expect, loginAsBruno, snap, test } from './support'
+
+test.skip(
+  ({ isMobile }) => Boolean(isMobile),
+  'Chrome on a computer is what casts',
+)
+
+const CHROMECAST =
+  'Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 CrKey/1.36.159268'
+
+/** `cast.framework` of a page that casts, with one Chromecast. */
+const SENDER = `
+  const heard = { caststatechanged: new Set(), sessionstatechanged: new Set() }
+  const channel = new Set()
+  let session = null
+  const tell = (sessionState) => heard.sessionstatechanged.forEach((hear) => hear({ sessionState }))
+  const end = () => { session = null; tell('SESSION_ENDED') }
+  const context = {
+    setOptions: (options) => { window.castOptions = options },
+    getCastState: () => 'NOT_CONNECTED',
+    getCurrentSession: () => session,
+    requestSession: async () => {
+      await window.castOpens()
+      session = {
+        getSessionId: () => 'e2e',
+        getCastDevice: () => ({ friendlyName: 'Chromecast da sala' }),
+        getVolume: () => 0.5,
+        setVolume: async () => {},
+        isMute: () => false,
+        setMute: async () => {},
+        sendMessage: (_, message) => window.castSends(JSON.stringify(message)),
+        addMessageListener: (_, hear) => channel.add(hear),
+        removeMessageListener: (_, hear) => channel.delete(hear),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        endSession: () => { void window.castEnds(); end() },
+      }
+      tell('SESSION_STARTED')
+    },
+    addEventListener: (type, hear) => heard[type].add(hear),
+    removeEventListener: (type, hear) => heard[type].delete(hear),
+  }
+  window.castSays = (message) => channel.forEach((hear) => hear('urn:x-cast:cloud.temestudo.finder', message))
+  window.castLost = end
+  window.cast = { framework: { CastContext: { getInstance: () => context } } }
+  window.__onGCastApiAvailable(true)
+`
+
+/** `cast.framework` of the page on the device. */
+const RECEIVER = `
+  const events = {}
+  const context = {
+    start: (options) => { window.castStarted(Object.keys(options.customNamespaces)[0]) },
+    stop: () => {},
+    addCustomMessageListener: (_, hear) => { window.castHears = (data) => hear({ data: JSON.parse(data) }) },
+    sendCustomMessage: (_, sender, message) => { void window.castReplies(JSON.stringify(message)) },
+    addEventListener: (type, hear) => { events[type] = hear },
+  }
+  window.castShutsDown = () => events.shutdown()
+  window.cast = { framework: { CastReceiverContext: { getInstance: () => context } } }
+`
+
+type Fake = Record<
+  'castSays' | 'castHears' | 'castLost' | 'castShutsDown',
+  (message?: string) => void
+>
+const tell = (page: Page, name: keyof Fake, message?: string) =>
+  page.evaluate(([call, said]) => (window as unknown as Fake)[call](said), [
+    name,
+    message,
+  ] as const)
+const google = (page: Page, script: string) =>
+  page.route('https://www.gstatic.com/**', (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: script }),
+  )
+
+/** The site on `page`, beside a Chromecast that opens Finder's receiver. */
+async function besideChromecast(browser: Browser, page: Page, baseURL: string) {
+  const room = await browser.newContext({
+    baseURL,
+    userAgent: CHROMECAST,
+    viewport: { width: 1280, height: 720 },
+  })
+  const tv = await room.newPage()
+  const refused: string[] = []
+  tv.on('pageerror', ({ message }) => refused.push(message))
+  tv.on('console', (said) => {
+    if (/Content Security Policy/i.test(said.text())) refused.push(said.text())
+  })
+  await keepPositionsInPage(tv)
+  await google(tv, RECEIVER)
+  await google(page, SENDER)
+  const { promise: namespace, resolve: started } =
+    Promise.withResolvers<string>()
+  await tv.exposeFunction('castStarted', started)
+  await tv.exposeFunction('castReplies', (said: string) =>
+    tell(page, 'castSays', said),
+  )
+  await page.exposeFunction('castOpens', async () => {
+    await tv.goto('/receptor')
+    await namespace
+  })
+  await page.exposeFunction('castSends', (said: string) =>
+    tell(tv, 'castHears', said),
+  )
+  await page.exposeFunction('castEnds', () => tell(tv, 'castShutsDown'))
+  return { room, tv, refused, namespace }
+}
+
+test("the site's player sends its film to Finder's receiver on a Chromecast, from the same point, and stays as its remote", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  await loginAsBruno(page)
+  const { room, tv, refused, namespace } = await besideChromecast(
+    browser,
+    page,
+    baseURL!,
+  )
+  try {
+    await keepPositionsInPage(page)
+    await tv.route('**/api/tv/legendas', (route) =>
+      route.fulfill({
+        json: {
+          subtitles: [
+            {
+              id: 'a',
+              url: '/api/legendas/a.vtt',
+              language: 'pt-BR',
+              match: 'hash',
+            },
+          ],
+        },
+      }),
+    )
+    await tv.route('**/api/legendas/a.vtt', (route) =>
+      route.fulfill({
+        contentType: 'text/vtt',
+        body: 'WEBVTT\n\n00:00.000 --> 00:59.000\nO farol apagou.\n',
+      }),
+    )
+    const here = await startFilm(page, await filmPage(page))
+    await here.evaluate((v: HTMLVideoElement) => {
+      v.currentTime = 20
+    })
+    const options = await openOptions(page)
+    const cast = options.getByRole('button', { name: 'Transmitir' })
+    await expect(cast).toHaveCount(1)
+    await snap(page, info, 'cast-options')
+    await cast.click()
+    expect(await namespace).toBe('urn:x-cast:cloud.temestudo.finder')
+
+    const video = tv.locator('video')
+    const now = () =>
+      video.evaluate((v: HTMLVideoElement) => ({
+        paused: v.paused,
+        at: v.currentTime,
+        picture: v.videoWidth > 0,
+      }))
+    await expect.poll(async () => (await now()).at).toBeGreaterThan(19)
+    expect(await now()).toMatchObject({ paused: false, picture: true })
+    // This player closes once the Chromecast has the film.
+    await expect(here).toHaveCount(0)
+    await expect(tv.locator('.cues span')).toHaveText('O farol apagou.')
+    await snap(tv, info, 'cast-receiver-playing')
+
+    await page.getByRole('button', { name: 'Pausar' }).click()
+    await expect.poll(async () => (await now()).paused).toBe(true)
+    await expect(tv.getByText('Pausado')).toBeVisible()
+    await snap(page, info, 'cast-remote')
+    await snap(tv, info, 'cast-receiver-paused')
+    await page.getByRole('button', { name: 'Reproduzir' }).click()
+    await expect.poll(async () => (await now()).paused).toBe(false)
+
+    // Its grant is a cookie no script reads, and nothing else is kept.
+    const [cookie, ...others] = await room.cookies()
+    expect(others).toEqual([])
+    expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict' })
+    expect(
+      await tv.evaluate(() => ({
+        cookie: document.cookie,
+        stored: localStorage.length + sessionStorage.length,
+      })),
+    ).toEqual({ cookie: '', stored: 0 })
+
+    // Someone else takes the Chromecast.
+    await tell(tv, 'castShutsDown')
+    await tell(page, 'castLost')
+    await expect(page.getByText('A transmissão terminou.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pausar' })).toHaveCount(0)
+    await snap(page, info, 'cast-ended')
+    await expect.poll(async () => (await room.cookies()).length).toBe(0)
+    expect(refused).toEqual([])
+
+    await tv.goto('/receptor')
+    await expect(tv.getByRole('heading', { level: 1 })).toBeVisible()
+    await snap(tv, info, 'cast-receiver-waiting')
+  } finally {
+    await room.close()
+  }
+})

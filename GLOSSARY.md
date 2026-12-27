@@ -245,6 +245,14 @@ Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O Q
 A página que o navegador da própria TV abre em `/tv` quando ninguém entrou nele e o endereço não traz um código. Mostra o QR do Pareamento da TV e, depois de conectada, espera um título e o toca no perfil de quem mandou (#4025), convertido pelo debrid se a TV não abre o arquivo (#4026). A TV conta como receptor e aparece em Aparelhos como "Navegador da TV <marca>" (#4024).
 _Evitar_: app da TV, site da TV
 
+**Receptor do Chromecast** [Cast receiver, `castTv`, `chromecast`]:
+A página em `/receptor` que o Chromecast abre quando alguém escolhe Transmitir no site: a Página da TV com o canal do Google Cast no lugar do Pareamento. Só existe com `FILMES_CAST_RECEIVER` (#4029).
+_Evitar_: app do Chromecast, TV pareada
+
+**Permissão de transmissão** [Cast grant, `cast_grants`]:
+O que o Receptor do Chromecast recebe em troca de um código de uso único: tocar um título, numa Casa, por um perfil. Acaba com a transmissão, com o login que a criou ou em 6 horas (#4029).
+_Evitar_: token do Chromecast, pareamento
+
 **Finder na sua TV** [TV guide, `tvGuide`]:
 O guia em `/na-tv` que pergunta qual é a TV e mostra o caminho que funciona nela (#4021). Com nenhuma TV aberta, é também uma linha de Opções no player [`guide`] (#4027).
 _Evitar_: tutorial da TV

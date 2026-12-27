@@ -124,6 +124,20 @@ It plays by the same `resolver`, `posicao`, `assistida` and `legendas` (#4025):
 
 The name in Aparelhos comes from a fixed list by the User-Agent, "Navegador da TV LG" or "Navegador de TV", never from its text.
 
+## The Cast receiver (#4029, spec #4020, Owner decision of 2026-12-26)
+
+A Chromecast without Google TV opens `/receptor`, the page above with the Cast channel in place of the socket (`ui/tv-page/cast.ts`). It exists only with `FILMES_CAST_RECEIVER` (ADR 0006). **It is not a device of the Casa**: whoever is in the room can cast to it and it has no owner, so it never pairs, holds no device token and never shows in Aparelhos.
+
+- **A code, then a grant.** The signed-in site asks `transmissao` for a code, for one Casa, one title and the profile open there. The code goes over the Cast channel, which every page in the session can read, so it lasts 2 minutes, works once, and only for a request with the receiver's mark and the site's `Origin`. `receber` trades it for a grant in a cookie of its own: HttpOnly, Secure, SameSite=Strict, `__Host-`. The table (`cast_grants`, `auth.sqlite`) keeps hashes of both.
+- **The grant only plays.** `platform/cast.ts` is the only file that reads the cookie, and `WITH_GRANT` lists what it opens: `resolver`, `posicao`, `assistida`, `legendas`, `conversao` and `desfecho`, for that title, that Casa and that one viewer. A request that names another gets 403, as any other operation does.
+- **It ends with what it came from.** Each request asks again that the login is still in, that the profile it had open still stands, and that the Pessoa is in the Casa under the same membership. The site ends it when the Cast session does, the receiver when it closes, and a new title replaces it. It lasts 6 hours at most.
+- **The PIN stays on the server.** Whoever casts opened the profile on the site. The row keeps until when that proof holds, and the grant ends no later. Neither the Cast channel nor the receiver ever carries it, and another PIN on the profile ends the grant.
+- **Only a browser with its own login has it.** One that entered with the Casa's password has no login for the grant to end with, and keeps Google's button.
+- **One `CastContext` per page.** The player has either Google's button or ours, never both.
+- **The policy** adds to the page's own only Google's script host and `ws://localhost:8008`, by which that script talks to the device. The page does not refuse a frame, since Google does not say how the device shows it; there is nothing to click in it.
+
+Not proven without a real device: that an old Chromecast sends the SameSite=Strict cookie back to the page, that Google's script asks for no other host, and which Chromium the first generation runs.
+
 ## Shared web access (#1845)
 
 A Dono member sets or replaces both fields on the Casa page. The Casa document stores a SHA-256 digest of the normalized identifier and a salted scrypt password verifier. Identifier uniqueness is checked inside the same DataStore transaction as the write. Personal exports and anonymized copies omit the verifier.
