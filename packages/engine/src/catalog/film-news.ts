@@ -7,7 +7,7 @@ import { aboutFilm, possibleTitles, type FilmNames } from './film-headlines.ts'
 import { searchKey } from './search-key.ts'
 
 // Notícias (#3850): the Guardian's headlines about a film, on its page. The page asks only `filmNewsOffered`, which
-// reads the database and what is kept; the Guardian is asked when she opens the section. Not Evidência nor Fato: the
+// reads the database and what is kept; the Guardian is asked when she comes near the section. Not Evidência nor Fato: the
 // Recomendação never reads it, and the MCP has no tool for it.
 
 /** The most headlines a page shows. */
@@ -182,11 +182,12 @@ export const filmNews = (request: FilmNewsRequest) =>
     )
     const headlines: GuardianHeadline[] = aboutFilm(articles, names, known)
       .slice(0, SHOWN)
-      .map(({ headline, byline, date, url }) => ({
+      .map(({ headline, byline, date, url, photo }) => ({
         headline,
         byline,
         date,
         url,
+        photo,
       }))
       .toSorted((a, b) => b.date.localeCompare(a.date))
     yield* guardian.keep(film, headlines)

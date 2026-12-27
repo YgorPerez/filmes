@@ -426,7 +426,7 @@ export type TitlePage = {
   readonly writeups?: TitleWriteupsView
   /** The page has the reviews from Trakt, closed (#3833). */
   readonly outside?: boolean
-  /** The page has Notícias (#3850), read once she opens it. */
+  /** The page has Notícias (#3850), read as she comes near them. */
   readonly news?: true
   readonly you?: TitleYou
 }

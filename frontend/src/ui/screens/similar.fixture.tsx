@@ -11,6 +11,8 @@ import { otherTitlesQuery } from '../other-titles-query'
 import { otherVideosQuery } from '../other-videos-query'
 import { galleryQuery } from '../gallery-pages'
 import type { GallerySearch } from '#/content/gallery-search'
+import { NEWS } from '../title-news.fixture'
+import { newsQuery } from '../title-news-query'
 import { similarQuery, similarThemesQuery } from '../similar-titles'
 // The tab loads its list when it opens. Here it comes with the story, whose
 // waits are for the screen and not for the server that sends the file.
@@ -143,5 +145,13 @@ export const withOtherTitles = (film: string) =>
     useState(() =>
       client.setQueryData(otherTitlesQuery(film).queryKey, [...MANY_TITLES]),
     )
+    return <Story />
+  }
+
+/** A decorator: the Notícias of `film` are read already (#4537). */
+export const withNews = (film: string) =>
+  function News(Story: () => ReactNode) {
+    const client = useQueryClient()
+    useState(() => client.setQueryData(newsQuery(film).queryKey, NEWS))
     return <Story />
   }
