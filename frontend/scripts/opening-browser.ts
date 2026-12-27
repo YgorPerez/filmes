@@ -27,6 +27,7 @@ import {
   type Browser,
   type BrowserContext,
   type Page,
+  type Request,
 } from '@playwright/test'
 import {
   changeTaste,
@@ -266,6 +267,23 @@ async function pastPractice(site: Site, context: BrowserContext) {
   await context.addInitScript(watchPress)
 }
 
+/** Counts the requests of the form `context` sends until `stop`, which gives
+ * how many: before the press, each is a preparation. */
+function countSent(context: BrowserContext) {
+  let sent = 0
+  const count = (request: Request) => {
+    // The form's live count sends the same fields without the sentence.
+    if (request.postData()?.includes('"request"')) sent += 1
+  }
+  context.on('request', count)
+  return {
+    stop: () => {
+      context.off('request', count)
+      return sent
+    },
+  }
+}
+
 const recommendButton = (page: Page) =>
   page
     .locator('[data-action-bar]')
@@ -327,10 +345,12 @@ async function timesOf(page: Page) {
 /** One press: how the list came, and the times from the click. */
 async function press(site: Site, context: BrowserContext, how: Press) {
   await changeTaste(site)
+  const sent = countSent(context)
   const { page, loaded } = await openForm(context)
   await sleep(Math.max(0, loaded + how.after - Date.now()))
   if (how.changed) await changeTaste(site)
   const from = site.server.said.length
+  const prepared = sent.stop() > 0
   await recommendButton(page).click()
   const times: Record<string, number> = await timesOf(page)
   const open = openingsSince(site, from).find(({ kind }) => kind === 'open')
@@ -338,7 +358,10 @@ async function press(site: Site, context: BrowserContext, how: Press) {
   await leaveSession(site, page)
   // What the page asked last still runs on the server.
   await sleep(300)
-  return { list: open ? open.list : '?', times }
+  // An engine from before #4541 does not say how the list came: what the
+  // page sent before the press tells the two apart.
+  const unsaid = prepared ? 'a preparation sent' : 'no preparation sent'
+  return { list: open ? open.list : unsaid, times }
 }
 
 /** Presses in every window and way, the versions taking turns, and gives
@@ -441,11 +464,12 @@ const VISITS: Readonly<Record<string, Visit>> = {
   ),
 }
 
-/** How many of `openings` are of each kind. */
+/** How many of `openings` are of each kind; a refused one, which has no list,
+ * is counted by its own line. */
 const tally = (openings: ReturnType<typeof openingsSince>) => {
-  const how = openings.map(({ list, ended }) =>
-    ended === 'interrupted' ? 'given up' : list,
-  )
+  const how = openings
+    .filter(({ list, ended }) => list !== 'none' || ended === 'interrupted')
+    .map(({ list, ended }) => (ended === 'interrupted' ? 'given up' : list))
   return [...new Set(how)]
     .map((one) => `${how.filter((other) => other === one).length} ${one}`)
     .join(', ')
@@ -465,26 +489,19 @@ async function countVisits(
   )
   await inTurn(turns, async ({ name, visit, site }) => {
     await changeTaste(site)
-    const contexts = new Set<BrowserContext>()
-    let asked = 0
-    const count = (request: {
-      method(): string
-      postData(): string | null
-    }) => {
-      if (request.method() !== 'POST') return
-      // The form's live count sends the same fields without the sentence.
-      if (request.postData()?.includes('"request"')) asked += 1
-    }
+    const contexts = new Map<BrowserContext, ReturnType<typeof countSent>>()
     const from = site.server.said.length
     const { pages } = await visit(async (email) => {
       const context = await signIn(browser, site, email, 'desktop')
-      if (!contexts.has(context)) context.on('request', count)
-      contexts.add(context)
+      if (!contexts.has(context)) contexts.set(context, countSent(context))
       return context
     })
+    const asked = [...contexts.values()].reduce(
+      (sum, sent) => sum + sent.stop(),
+      0,
+    )
     const said = tally(openingsSince(site, from))
     rows.push(`| ${name} | ${site.name} | ${asked} | ${said || 'not said'} |`)
-    for (const context of contexts) context.off('request', count)
     await Promise.all(pages.map((page) => page.close()))
     await sleep(500)
   })
