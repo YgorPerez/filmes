@@ -8,6 +8,7 @@ import type { NameSearch } from './name-search'
 import { NameView, type NameViewProps } from './name-view'
 import { FULL_SHELF } from './story-films'
 import { onTv, settles } from './story-press'
+import { focused, OnTv, starts } from './story-remote'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { posterGrid } from './viewport'
@@ -298,19 +299,17 @@ export const PhoneLargeText = {
   render: () => <Nome />,
 }
 
-const focused = (words: string) => () => {
-  const at = document.activeElement
-  const says = at?.getAttribute('aria-label') ?? at?.textContent
-  if (!says?.includes(words)) throw new Error(`The focus is on ${says}`)
-}
-
 /** The remote lands on O que assistir, and a filter keeps it on its chip. */
 export const TV = {
   ...tv,
-  render: () => <Nome television />,
+  render: () => (
+    <OnTv>
+      <Nome television />
+    </OnTv>
+  ),
   play: ({ canvas, userEvent }: Play) =>
     onTv(async () => {
-      await settles(focused('O que assistir com Helena Prates?'))
+      await starts('O que assistir com Helena Prates?')
       canvas.getByLabelText('Roteiro').focus()
       await userEvent.keyboard('{Enter}')
       asked('apply', { papel: 'roteiro' })
@@ -328,17 +327,23 @@ export const TV = {
 /** Back from a title of hers, the remote is on its poster. */
 export const TVReturned = {
   ...tv,
-  render: () => <Nome television picked={FULL_SHELF[2]!.id} />,
-  play: () => onTv(() => settles(focused(FULL_SHELF[2]!.title))),
+  render: () => (
+    <OnTv>
+      <Nome television picked={FULL_SHELF[2]!.id} />
+    </OnTv>
+  ),
+  play: () => onTv(() => starts(FULL_SHELF[2]!.title)),
 }
 
 /** With no Sessão to ask for, it lands on the first poster. */
 export const TVOnlyOnTmdb = {
   ...tv,
   render: () => (
-    <Nome television page={LITTLE} films={FULL_SHELF.slice(0, 1)} />
+    <OnTv>
+      <Nome television page={LITTLE} films={FULL_SHELF.slice(0, 1)} />
+    </OnTv>
   ),
-  play: () => onTv(() => settles(focused(FULL_SHELF[0]!.title))),
+  play: () => onTv(() => starts(FULL_SHELF[0]!.title)),
 }
 
 export const TVUnknown = {

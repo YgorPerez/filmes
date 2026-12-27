@@ -24,7 +24,17 @@ const SIZES = {
     mark: 'aspect-3/2 w-full',
     text: 'text-display',
   },
+  /** The ground of a card that writes over its lower part and cuts it: the
+   * code stands in the upper corner. */
+  cover: {
+    box: 'size-full',
+    mark: 'size-full items-end justify-start p-2',
+    text: 'text-title-l',
+  },
 } as const
+
+const frame = (size: keyof typeof SIZES) =>
+  size === 'cover' ? '' : 'rounded-xs border border-line'
 
 export function CountryFlag({
   code,
@@ -44,7 +54,7 @@ export function CountryFlag({
         source={asset('country-' + mark.flag)}
         onError={() => setFailed(mark.flag)}
         resizeMode="cover"
-        className={cn('shrink-0 rounded-xs border border-line', box)}
+        className={cn('shrink-0', frame(size), box)}
       />
     )
   return (
@@ -52,7 +62,8 @@ export function CountryFlag({
       aria-hidden
       importantForAccessibility="no-hide-descendants"
       className={cn(
-        'shrink-0 items-center justify-center rounded-xs border border-line bg-sunken',
+        'shrink-0 items-center justify-center bg-sunken',
+        frame(size),
         codeBox,
       )}
     >

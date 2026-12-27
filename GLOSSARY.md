@@ -692,7 +692,7 @@ Os dias em que um filme estreia: no Brasil, nos cinemas e em digital, e em cada 
 Os títulos de um filme ou de uma Série de TV nos outros países, do `title.akas` do IMDb, cada um com os países que o usam, por nome e por código. O Título brasileiro e o original não entram (#3815).
 
 **Vídeos** [other videos, `OtherVideos`, `otherVideos`]:
-Os vídeos oficiais de um filme ou de uma Série de TV no TMDB, além do trailer da página: outros trailers, teasers, cenas, bastidores. Cada um tem o nome, o tipo e o idioma, português ou inglês (#3838).
+Os vídeos oficiais de um filme ou de uma Série de TV no TMDB, além do trailer da página: outros trailers, teasers, cenas, bastidores. Cada um tem o nome, o tipo e o idioma, português ou inglês (#3838). A seção "Vídeos" da página os mostra depois do trailer [title videos, `PageVideo`, `titleVideos`] (#4520).
 
 **Título acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
 Um Lançamento ou uma Estreia de série com ID do IMDb que entrou no Catálogo quando a lista foi lida, abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Diz se é filme ou Série de TV (`kind`); uma entrada antiga, sem o tipo, é um filme. Fica para sempre na lista dos Títulos acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um título como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`. Antes se chamava Filme acrescentado.

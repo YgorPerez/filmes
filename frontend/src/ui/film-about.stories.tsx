@@ -57,10 +57,5 @@ export const PrizesAndCritics: Story = {
 }
 
 export const Links: Story = {
-  render: () => (
-    <FilmLinks
-      film={FILM_PAGE.id}
-      trailer="https://www.youtube.com/watch?v=abc"
-    />
-  ),
+  render: () => <FilmLinks film={FILM_PAGE.id} />,
 }

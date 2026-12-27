@@ -44,7 +44,6 @@ import { FullCrew, useCrewSheet, type CrewReader } from './title-crew'
 import { TitlePrizes } from './title-prizes'
 import { ReasonCards } from './title-reason-cards'
 import { TitleScroll } from './title-scroll'
-import { OtherVideos, type OtherVideosClient } from './title-other-videos'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
 import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
 import {
@@ -54,6 +53,7 @@ import {
 } from './title-similar'
 import { TitleNews, type NewsClient } from './title-news'
 import { TitleSagas } from './title-sagas'
+import { TitleVideos, type OtherVideosClient } from './title-videos'
 import {
   TitleWriteups,
   useTitleWriteups,
@@ -92,6 +92,8 @@ import { REASONS, splitReasons, type ReasonLine } from './title-reasons.ts'
 const text = 'text-body-m text-fg'
 const quiet = 'text-body-m text-fg-2'
 const small = 'text-caption text-fg-2'
+
+type OpenFacet = (facet: Facet, name: string, role: string) => void
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
@@ -176,12 +178,14 @@ export function TitleSections({
   open: (card: Film) => void
   /** Opens the page of a person of the cast or of the crew (#4518). */
   openName: (visit: CreditVisit) => void
-  /** The name she is back from, on the TV, which mounts the page again: its
-   * tab opens and it takes the focus. `arrived` hears that it did. */
+  /** The name she is back from, a person's or a link of the Ficha técnica, on
+   * the TV, which mounts the page again: its tab opens and it takes the focus.
+   * `arrived` hears that it did. */
   returned?: CreditVisit
   arrived?: () => void
-  /** A country, language or studio in its own page or in Explorar. */
-  openFacet?: (facet: Facet, name: string) => void
+  /** Opens the page of a country, a language or a studio, from the row `role`
+   * of the Ficha técnica. */
+  openFacet?: OpenFacet
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
   /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
@@ -248,7 +252,7 @@ export function TitleSections({
     () => ({ choose: openName, returned: place }),
     [openName, place],
   )
-  const crew = useCrewSheet(openName)
+  const crew = useCrewSheet(openName, place)
   const [chosen, setChosen] = useState<TitleTab | undefined>(
     place && creditTab(place),
   )
@@ -324,6 +328,7 @@ export function TitleSections({
                 ? (synopsis ?? page?.header?.synopsis)
                 : undefined
             }
+            title={title}
             page={page}
             television={television}
             open={open}
@@ -437,6 +442,7 @@ const seenOf = ({ rating, watched }: TitleYou) =>
  * the videos, the prizes, the friends, the Resenhas, the Notícias, what it goes
  * with, the Ficha, its dates and names in other countries, and it elsewhere. */
 function AboutPart({
+  title,
   synopsis,
   page,
   television,
@@ -449,11 +455,12 @@ function AboutPart({
   outside,
   news,
 }: {
+  title: string
   synopsis?: string | null
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
-  openFacet?: (facet: Facet, name: string) => void
+  openFacet?: OpenFacet
   unfolded: Unfolded
   crew: ReturnType<typeof useCrewSheet>
   /** What reads the lists of the page's own: the crew, the videos, and the
@@ -503,7 +510,9 @@ function AboutPart({
             <Text className={quiet}>{WATCH.unavailable}</Text>
           </Section>
         ))}
-      {!television && page?.about.otherVideos && <OtherVideos {...reads} />}
+      {!television && (page?.about.trailer || page?.about.otherVideos) && (
+        <TitleVideos {...reads} title={title} about={page.about} />
+      )}
       {page && (
         <TitlePrizes
           prizes={page.about.prizes}
@@ -532,15 +541,17 @@ function AboutPart({
             unfolded={unfolded}
             open={openFacet}
           >
-            {!television && page.about.fullCrew && (
-              <FullCrew {...reads} {...crew} />
+            {page.about.fullCrew && (
+              <FullCrew {...reads} {...crew} television={television} />
             )}
           </Ficha>
           {page.about.foreignReleases && (
             <ForeignReleases {...reads} television={television} />
           )}
-          {!television && page.about.otherTitles && <OtherTitles {...reads} />}
-          {!television && <Links page={page} />}
+          {page.about.otherTitles && (
+            <OtherTitles {...reads} television={television} />
+          )}
+          {!television && <ImdbLink page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
       )}
@@ -548,25 +559,18 @@ function AboutPart({
   )
 }
 
-/** The trailer and the IMDb, as the web's foot of the page; a phone opens
- * them in its browser, and a TV has none. */
-function Links({ page }: { page: Pick<TitlePage, 'about'> }) {
-  const { trailer, imdbUrl } = page.about
-  const links = [
-    ...(trailer ? [[TITLE_PAGE.trailer, trailer] as const] : []),
-    [TITLE_PAGE.imdb, imdbUrl] as const,
-  ]
+/** The IMDb, as the web's foot of the page; a phone opens it in its browser,
+ * and a TV has none. */
+function ImdbLink({ page }: { page: Pick<TitlePage, 'about'> }) {
+  const { imdbUrl } = page.about
   return (
-    <View className="flex-row flex-wrap gap-3">
-      {links.map(([words, url]) => (
-        <Choice
-          key={url}
-          quiet
-          onPress={() => void Linking.openURL(url).catch(() => undefined)}
-        >
-          <Text className={link}>{words}</Text>
-        </Choice>
-      ))}
+    <View className="flex-row">
+      <Choice
+        quiet
+        onPress={() => void Linking.openURL(imdbUrl).catch(() => undefined)}
+      >
+        <Text className={link}>{TITLE_PAGE.imdb}</Text>
+      </Choice>
     </View>
   )
 }
@@ -931,7 +935,7 @@ function Ficha({
   children,
 }: SectionProps & {
   unfolded: Unfolded
-  open?: (facet: Facet, name: string) => void
+  open?: OpenFacet
   /** Under its rows: the way to the whole crew. */
   children?: ReactNode
 }) {
@@ -968,20 +972,20 @@ function FichaLine({
   /** Every name, not the first three. */
   all: boolean
   show: () => void
-  open?: (facet: Facet, name: string) => void
+  open?: OpenFacet
 }) {
   const nav = use(Credits)
-  if (open && links) return <FichaNames role={role} links={links} open={open} />
+  const line = { role, television, returned: nav?.returned }
+  if (open && links) return <FichaNames {...line} links={links} open={open} />
   const { shown, more } = firstNames(names)
   const folded = more > 0 && !all && nav?.returned?.role !== role
   return (
     <View className="border-b border-line">
       {credits && nav ? (
         <FichaNames
-          role={role}
+          {...line}
           credits={folded ? firstNames(credits).shown : credits}
-          nav={nav}
-          television={television}
+          choose={nav.choose}
         />
       ) : (
         <ReadingRow
@@ -1028,7 +1032,7 @@ export function GroupDetails({
         </Section>
       )}
       <Ficha page={page} television={television} unfolded={unfolded} />
-      {!television && <Links page={page} />}
+      {!television && <ImdbLink page={page} />}
     </>
   )
 }

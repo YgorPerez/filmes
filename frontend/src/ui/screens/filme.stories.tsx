@@ -120,8 +120,8 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
   },
 }
 
-/** Its names in other countries (#3815): a rail, and one row a title in the
- * sheet; one in another script reads in its own direction. */
+/** Its names in other countries (#3815), as cards (#4523), and the countries
+ * in the sheet. */
 export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
   args: {
     view: { id: FILM_PAGE.id, about: { ...ABOUT, otherTitles: true } },
@@ -139,22 +139,15 @@ export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
     const sheet = within(
       await screen.findByRole('dialog', { name: OTHER_TITLES.title }),
     )
-    const german = await sheet.findByText('Der Sandleuchtturm')
-    await expect(german).toBeVisible()
-    await expect(sheet.getByText('Alemanha, Áustria, Suíça')).toBeVisible()
-    const arabic = sheet.getByText('منارة الرمال (الجزء 1)')
-    await expect(getComputedStyle(arabic).direction).toBe('rtl')
-    // It starts at the row's left, where the others do.
-    await expect(arabic.getBoundingClientRect().left).toBe(
-      german.getBoundingClientRect().left,
-    )
-    await expect(sheet.getByText('Zandvuurtoren')).not.toHaveAttribute('lang')
-    await expect(sheet.getByText('País não informado')).toBeVisible()
+    await expect(
+      await sheet.findByRole('button', { name: /^Alemanha/ }),
+    ).toBeVisible()
   },
 }
 
-/** Its other videos (#3838): nothing of YouTube is asked for until she taps
- * one, which a story never does. */
+/** Its videos (#3838, #4520), without a trailer, which the header would play:
+ * `film-videos.stories.tsx` has one. No player until she taps a card, which a
+ * story never does. */
 export const Videos: StoryObj<typeof FilmScreen> = {
   args: { page: { ...FILM_PAGE, otherVideos: true } },
   decorators: [withVideos(FILM_PAGE.id)],

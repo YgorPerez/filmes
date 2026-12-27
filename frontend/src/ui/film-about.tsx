@@ -35,19 +35,16 @@ export function OtherRelease({
   )
 }
 
-/** The film elsewhere: its trailer, the IMDb and, for a film, Letterboxd. */
+/** The film elsewhere: the IMDb and, for a film, Letterboxd. */
 export function FilmLinks({
   film,
   kind = 'film',
-  trailer = null,
 }: {
   film: string
   kind?: Kind
-  trailer?: string | null
 }) {
   const id = encodeURIComponent(film)
   const links = [
-    ...(trailer ? [[FILM_ACTIONS.trailer, trailer] as const] : []),
     [FILM_ACTIONS.imdb, `https://www.imdb.com/title/${id}/`] as const,
     ...(kind === 'film'
       ? [
