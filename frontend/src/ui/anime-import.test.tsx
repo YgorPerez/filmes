@@ -128,11 +128,16 @@ test.each(['private.json', 'private.xml'])(
 )
 
 test.each([
+  '{"lists":["private"',
   '{"user":{},"messages":["private"],"activity":[]}',
   '{"lists":[{"series_id":1,"progress":1e400}]}',
 ])(
   'a partial or invalid export never leaves the anime picker (%s)',
   async (content) => {
+    const reported = vi.fn<FailureReceiver['send']>()
+    onTestFinished(
+      receiveFailures({ leaves: async () => true, send: reported }),
+    )
     const send = vi
       .spyOn(imports, 'animeListMutation')
       .mockRejectedValue(new Error('unexpected upload'))
@@ -149,6 +154,14 @@ test.each([
     )
     await screen.findByText('O JSON não é uma lista válida do AniList.')
     expect(send).not.toHaveBeenCalled()
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      {
+        operation: 'action',
+        code: content.endsWith('}') ? 'anime_json' : 'anime_json_syntax',
+      },
+      [],
+    )
+    expect(JSON.stringify(reported.mock.calls)).not.toContain('private')
   },
 )
 

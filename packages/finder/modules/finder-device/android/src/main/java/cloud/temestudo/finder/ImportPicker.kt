@@ -25,6 +25,17 @@ import org.json.JSONObject
 
 private const val MAX_BYTES = 20 * 1024 * 1024
 
+internal class ImportRefusal(val code: String) : IllegalArgumentException(code)
+
+// Never attach the original exception: XML and JSON parsers can quote the input.
+private inline fun <T> parsed(code: String, read: () -> T): T = try {
+    read()
+} catch (error: ImportRefusal) {
+    throw error
+} catch (_: Exception) {
+    throw ImportRefusal(code)
+}
+
 /** Worker-confined. Preview and apply use the very same bytes, even across an OAuth retry. */
 internal class ImportFile {
     private var selected: Pair<String, ByteArray>? = null
@@ -34,7 +45,8 @@ internal class ImportFile {
         val key = UUID.randomUUID().toString()
         require(bytes.size <= MAX_BYTES)
         if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
-            selected = key to animeXml(inflate(bytes))
+            val xml = parsed("anime_gzip") { inflate(bytes) }
+            selected = key to parsed("anime_xml") { animeXml(xml) }
             return JSONObject().put("original", "lista.xml").put("selection", key).toString()
         }
         // ZIP backups stay binary. Inspect every other selection by content.
@@ -47,18 +59,24 @@ internal class ImportFile {
         val text = try {
             bytes.decodeToString(throwOnInvalidSequence = true)
         } catch (_: java.nio.charset.CharacterCodingException) {
-            // Excel also writes Windows-1252. Only accept it with a tabular header.
+            // A single title column from Excel has no header delimiter.
             val csv = charset("windows-1252").newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
-            require(csv.lineSequence().first().any { it == ',' || it == ';' || it == '\t' })
+            val header = csv.lineSequence().first()
+            if (header.none { it == ',' || it == ';' || it == '\t' }) {
+                require(header.isNotBlank() && csv.lineSequence().drop(1).any { it.isNotBlank() })
+                require(csv.none { it in "[{<" })
+            }
             require(csv.trimStart().firstOrNull() !in listOf('<', '[', '{'))
             csv
         }.trimStart { it.isWhitespace() || it == '\uFEFF' }
         require(text.isNotEmpty() && !text.contains('\uFFFD'))
         if (text.startsWith("<")) {
-            selected = key to animeXml(bytes)
+            selected = key to parsed("anime_xml") { animeXml(bytes) }
             return JSONObject().put("original", "lista.xml").put("selection", key).toString()
         }
-        val marks = if (text.startsWith("{") || text.startsWith("[")) jsonMarks(text) else {
+        val marks = if (text.startsWith("{") || text.startsWith("[")) {
+            parsed("anime_json") { jsonMarks(text) }
+        } else {
             require(!text.lineSequence().first().contains('{'))
             require(text.any { it == ',' || it == ';' || it == '\t' || it == '\r' || it == '\n' })
             null
@@ -72,7 +90,7 @@ internal class ImportFile {
     private fun inflate(bytes: ByteArray): ByteArray {
         val output = Buffer()
         GzipSource(Buffer().write(bytes)).use { input ->
-            while (input.read(output, 16384L) != -1L) require(output.size <= MAX_BYTES)
+            while (input.read(output, 16384L) != -1L) if (output.size > MAX_BYTES) throw ImportRefusal("anime_large")
         }
         return output.readByteArray()
     }
@@ -309,6 +327,9 @@ internal class ImportPicker(private val context: ReactApplicationContext, privat
                 }
                 require(bytes.size() > 0)
                 promise.resolve(file.select(name, bytes.toByteArray()))
+            } catch (error: ImportRefusal) {
+                file.clear()
+                promise.reject(error.code, "Invalid export")
             } catch (_: Exception) {
                 file.clear()
                 promise.reject("file", "Unreadable export")

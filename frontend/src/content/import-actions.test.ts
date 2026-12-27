@@ -10,6 +10,7 @@ import {
 import {
   animeNumbers,
   csvPreviewRequest,
+  csvUpload,
   genericUpload,
   parseImport,
 } from './import-form'
@@ -67,6 +68,18 @@ test('the JSON filter refuses partial and overflowing exports and leaves unrelat
     '<myanimelist/>',
   ])
     expect(animeNumbers(source)).toBeNull()
+})
+
+test('a Windows-1252 title column works for both generic upload and CSV mapping', () => {
+  const text = 'T\u00edtulo\r\nMar\u00e9 Baixa'
+  const bytes = new Uint8Array(Buffer.from(text, 'latin1'))
+  expect(genericUpload(bytes)).toBe(true)
+  expect(csvUpload(bytes)).toBe(text)
+  expect(
+    genericUpload(
+      new Uint8Array(Buffer.from(text + '\r\n' + partial, 'latin1')),
+    ),
+  ).toBe(false)
 })
 
 test('the generic picker keeps CSV spreadsheets and recognized backups', () => {

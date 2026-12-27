@@ -144,6 +144,7 @@ class PersonalAccountTest {
             account.toByteArray(Charsets.UTF_16BE),
             "[$account]".toByteArray(),
             JSONObject.quote(account).toByteArray(),
+            "T\u00edtulo\r\n$account".toByteArray(charset("windows-1252")),
             ("\uFFFD" + account).toByteArray(),
             """[{"id":{"tvdb":1},"extra":$account}]""".toByteArray(),
             """{"movies":[],"more":{"messages":["private"]}}""".toByteArray(),
@@ -160,11 +161,24 @@ class PersonalAccountTest {
         val file = ImportFile()
         for (bytes in listOf(
             """[{"id":{"tvdb":123},"seasons":[]}]""".toByteArray(),
+            "T\u00edtulo\r\nMar\u00e9 Baixa".toByteArray(charset("windows-1252")),
             "Title,Year\nCaf\u00e9,2025".toByteArray(charset("windows-1252")),
         )) {
             val metadata = JSONObject(file.select("export", bytes))
             val body = Buffer().also(requireNotNull(file.upload(metadata))::writeTo)
             assertTrue(body.indexOf(okio.ByteString.of(*bytes)) >= 0)
+        }
+    }
+
+    @Test fun pickerRefusalsExposeOnlyFixedCodes() {
+        for ((bytes, code) in listOf(
+            byteArrayOf(31, -117, 0) to "anime_gzip",
+            "{\"lists\":[\"private\"".toByteArray() to "anime_json",
+            "<myanimelist>private".toByteArray() to "anime_xml",
+        )) {
+            val error = assertThrows(ImportRefusal::class.java) { ImportFile().select("private.csv", bytes) }
+            assertEquals(code, error.code)
+            assertFalse(error.toString().contains("private"))
         }
     }
 

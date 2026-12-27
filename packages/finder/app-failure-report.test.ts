@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   appFailures,
+  reportImportFailure,
   failureReports,
   pageBeforeYou,
   reportPage,
@@ -11,6 +12,29 @@ import {
   reportFailure,
   reportsLeave,
 } from './failure-report.ts'
+
+test('picker reports only fixed failure codes without input or parser diagnostics', () => {
+  const reports: unknown[] = []
+  const stop = receiveFailures({
+    leaves: async () => true,
+    send: (failure) => {
+      reports.push(failure)
+    },
+  })
+  try {
+    for (const code of ['anime_gzip', 'anime_xml', 'anime_json', 'private.csv'])
+      reportImportFailure({ code, message: 'private' })
+    assert.deepEqual(
+      reports,
+      ['anime_gzip', 'anime_xml', 'anime_json'].map((code) => ({
+        operation: 'action',
+        code,
+      })),
+    )
+  } finally {
+    stop()
+  }
+})
 
 const FAILURE = { operation: 'playback', code: 'no_source' } as const
 

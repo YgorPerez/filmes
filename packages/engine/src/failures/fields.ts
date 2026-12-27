@@ -233,6 +233,10 @@ export const SLOW = 'slow'
 
 /** The codes of each operation; any other is `error`. */
 const CODES: Readonly<Record<string, readonly RegExp[]>> = {
+  action: [
+    ERRORS,
+    /^(?:picker|file|anime_(?:json|json_syntax|gzip|xml|large|entities|empty))$/,
+  ],
   playback: [PLAYBACK, MEDIA3],
   page: [ERRORS, EDITS, new RegExp(`^${SLOW}$`)],
   download: [PLAYBACK, DOWNLOAD],

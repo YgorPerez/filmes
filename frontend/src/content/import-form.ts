@@ -1,3 +1,4 @@
+import { reportFailure } from '@filmes/finder/failure-report'
 import type { CsvMapping, CsvPreview } from '@filmes/engine'
 import { field, type MutationFields } from './form-fields'
 import type { QueueActionCommand } from './import-actions'
@@ -60,7 +61,10 @@ export function csvTextOf(bytes: Uint8Array, requireHeader = false): string {
   } catch {
     // Spreadsheets from older versions of Excel need a legacy decoder.
     const csv = new TextDecoder('windows-1252').decode(bytes)
-    if (requireHeader && !/^[^\r\n]*[,;\t]/.test(csv)) return ''
+    if (requireHeader && !/^[^\r\n]*[,;\t]/.test(csv)) {
+      // A single title column has no delimiter. Require a header and a data row.
+      if (!/^[^\r\n]+[\r\n]+\s*\S/.test(csv) || /[[{<]/.test(csv)) return ''
+    }
     return csv
   }
 }
@@ -416,16 +420,23 @@ export function parseQueue(
 // needed to interpret her list. Leave validation to the engine.
 // null means another format. false refuses the upload on the device.
 export function animeNumbers(text: string): string | false | null {
-  if (binaryText(text)) return false
+  if (binaryText(text)) return invalidJson('anime_json')
   const start = text.trimStart()[0]
   if (start !== '{' && start !== '[') return null
   try {
-    return numericList(text)
+    const result = numericList(text)
+    return result === false ? invalidJson('anime_json') : result
   } catch (error) {
     // A malformed account download must not be uploaded for identification.
-    if (error instanceof SyntaxError) return false
+    if (error instanceof SyntaxError) return invalidJson('anime_json_syntax')
     throw error
   }
+}
+
+function invalidJson(code: 'anime_json' | 'anime_json_syntax') {
+  if (typeof window === 'undefined') console.warn('Import refused:', code)
+  else reportFailure({ operation: 'action', code })
+  return false as const
 }
 
 function numericList(text: string): string | false | null {

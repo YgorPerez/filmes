@@ -3980,6 +3980,8 @@ async function submitAnimeList(data: FormData, file: File) {
       file.name.toLowerCase().endsWith('.json'))
   ) {
     const clean = animeNumbers(text)
+    if (clean === null)
+      reportFailure({ operation: 'action', code: 'anime_json' })
     if (typeof clean !== 'string')
       return {
         error: 'anime_json',

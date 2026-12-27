@@ -1,6 +1,7 @@
 import { button as action } from './file-button'
 import { useEffect, useState } from 'react'
 import { Platform, Text, View } from 'react-native'
+import { reportImportFailure } from './app-failure-report'
 import { scoreScales } from './transfer'
 import { FinderDevice } from './device'
 import { Choice, label, primaryLabel } from './access'
@@ -262,7 +263,13 @@ export function ImportScreen({
     try {
       await work()
     } catch (e) {
-      const code = e instanceof Object && 'code' in e ? e.code : null
+      const refusal = reportImportFailure(e)
+      const code =
+        refusal && refusal !== 'picker'
+          ? 'file'
+          : e instanceof Object && 'code' in e
+            ? e.code
+            : null
       warn(
         animeRefusal(e instanceof Error ? e.message : null) ??
           (code === 'picker'

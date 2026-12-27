@@ -1,3 +1,4 @@
+import { reportImportFailure } from './app-failure-report'
 import { fileResult, type TransferKind, type TransferStage } from './transfer'
 import { button } from './file-button'
 import { useState, useEffect } from 'react'
@@ -151,10 +152,9 @@ export function FileTransfer({ person, television, picker }: Props) {
       show(next)
       if (next.stage === 'idle') choose('')
     } catch (e) {
+      const refusal = reportImportFailure(e)
       warn(
-        e instanceof Object &&
-          'code' in e &&
-          (e.code === 'picker' || e.code === 'file')
+        refusal
           ? 'Seletor indisponível ou arquivo inválido. Atualize para tentar de novo ou cancelar e usar outro aparelho.'
           : 'Sem confirmação. Atualize para consultar o resultado. Se o acesso expirou, confirme a mesma Conta nos dois aparelhos.',
       )
