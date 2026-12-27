@@ -304,7 +304,7 @@ function loadingTitle({ loading }: Frame) {
   const { film, ...m } = loading as Frame
   const target = episodeFields(m)
   if (target && filmId(film))
-    return { film, ...target, choices: choiceNames(m.choices)?.slice(0, 2) }
+    return { film, ...target, choices: choiceNames(m.choices)?.slice(0, 12) }
 }
 /** Where a title goes on from (#3768), in ms. */
 const place = ({ position }: Frame) => (integer(position) ? { position } : {})

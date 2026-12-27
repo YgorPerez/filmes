@@ -2,8 +2,9 @@
 // looks for her languages one after the other, each the way a language she
 // picked in the player is looked for, and nothing else starts.
 
+import { askLanguage } from '@filmes/finder/ask-language'
 import { audioOrder } from '@filmes/finder/language-lists'
-import { languageBase } from '@filmes/finder/source-details'
+import { languageBase, type SourceDetail } from '@filmes/finder/source-details'
 import { toCome } from './debrid-playback'
 
 type Body = Record<string, unknown>
@@ -112,5 +113,53 @@ export async function throughAccepted(
     // A file on its way, or a torrent for the app, says more than nothing.
     if (!first || first.status === 404) first = answer
   }
-  return first ?? Response.json({ error: 'no_source' }, { status: 404 })
+  return withQuestion(
+    body,
+    codes,
+    first ?? Response.json({ error: 'no_source' }, { status: 404 }),
+    play,
+  )
+}
+
+/** Nothing of hers is left: the answer asks her which other language of the
+ * title plays (#3940). */
+async function withQuestion(
+  body: Body,
+  codes: readonly string[],
+  answer: Response,
+  play: (body: Body) => Promise<Response>,
+) {
+  // The app at one of her languages has the others to come.
+  if (answer.status !== 404 || body.requestedAudio !== undefined) return answer
+  const { originalAudio } = body
+  const listed = await play({ ...body, list: true, sources: true })
+  if (listed.status !== 200) {
+    console.warn('Finder accepted audio: no list', listed.status)
+    return answer
+  }
+  const { sourceDetails = [] } = (await listed.json()) as {
+    sourceDetails?: SourceDetail[]
+  }
+  const gone = new Set(
+    [body.failedFiles, body.blocked].flatMap((ids) =>
+      strings(ids) ? ids : [],
+    ),
+  )
+  const said = (await answer.json()) as { tried?: number }
+  const asks = askLanguage(
+    sourceDetails.filter(({ fileId }) => !fileId || !gone.has(fileId)),
+    {
+      // As she has it: nobody may know which language Original is.
+      list: strings(body.acceptedAudio) ? body.acceptedAudio : codes,
+      original: strings(originalAudio) ? originalAudio : [],
+      episode: body.episodeId !== undefined,
+      tried:
+        (strings(body.failedFiles) ? body.failedFiles.length : 0) +
+        (said.tried ?? 0),
+    },
+  )
+  return Response.json(
+    { ...said, asks },
+    { status: answer.status, headers: answer.headers },
+  )
 }

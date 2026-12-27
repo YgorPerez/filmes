@@ -1,4 +1,5 @@
 import { outsideLog } from '../../test/outside-log'
+import type { AskedLanguage } from '@filmes/finder/ask-language'
 import { forgetOutsideFailures } from '../../server/outside-failure'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
@@ -2301,6 +2302,7 @@ test('with "Só estes" only a file in one of her languages starts, in their orde
       fileId?: string
       remaining?: number
       error?: string
+      asks?: AskedLanguage
     }
     return { ...rest, status: answer.status, hash: torrent?.infoHash[0] }
   }
@@ -2316,6 +2318,24 @@ test('with "Só estes" only a file in one of her languages starts, in their orde
   // No other language starts, whatever is left.
   expect(await ask(['ko'])).toMatchObject({ status: 404, error: 'no_source' })
   expect(await ask([])).toMatchObject({ status: 404, error: 'no_source' })
+  // It says what else there is, the original first, for the device to ask her
+  // (#3940); a file that did not open is no offer.
+  const labels = ({ asks }: Awaited<ReturnType<typeof ask>>) =>
+    asks?.languages.map(({ label }) => label)
+  const none = await ask(['ko'])
+  expect(none.asks?.message).toMatch(/^Não achamos este título .* em coreano\./)
+  expect(labels(none)).toEqual([
+    'Português (original)',
+    'Russo',
+    'Inglês',
+    'Italiano',
+  ])
+  const failed = await ask(['ko'], { failedFiles: [first.fileId] })
+  expect(labels(failed)).toEqual(['Português (original)', 'Russo', 'Inglês'])
+  // The app asks for one language at a time, and has the others to come.
+  expect(await ask(['ko', 'it'], { requestedAudio: 'ko' })).not.toHaveProperty(
+    'asks',
+  )
   // The file she picked by hand comes back, when its language is accepted.
   const last = { preferredFile: next.fileId, pickedFile: true }
   expect(await ask(['it', 'en'], last)).toMatchObject({ hash: 'e' })
@@ -2354,7 +2374,11 @@ test('with "Só estes" a file that says no language does not start (#3937)', asy
   // Not even for English: the title was made in Portuguese.
   for (const language of ['de', 'en']) {
     const only = { ...request, acceptedAudio: [language] }
-    expect((await post('resolver', only)).status).toBe(404)
+    const none = await post('resolver', only)
+    expect(none.status).toBe(404)
+    expect(await none.json()).toMatchObject({
+      asks: { languages: [{ label: 'Assistir em outro idioma' }] },
+    })
     const asked = { ...only, requestedAudio: language }
     expect((await post('resolver', asked)).status).toBe(404)
   }

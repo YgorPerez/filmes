@@ -122,7 +122,10 @@ function PageWays({
         key={action}
         href={href}
         className={buttonClass({
-          variant: action === 'settings' ? 'primary' : 'secondary',
+          variant:
+            action === 'settings' && !failure.languages
+              ? 'primary'
+              : 'secondary',
         })}
       >
         {RECOVERY_LABELS[action]}
@@ -148,7 +151,12 @@ function PositionWays({ settle }: Player) {
 /** Looks again, unless a second try would fail the same. */
 function Retry({ player, failure }: { player: Player; failure: Failure }) {
   const { discoverAgain, actions } = failure
-  if (failure.terms || (!discoverAgain && actions?.length === 0)) return null
+  if (
+    failure.languages ||
+    failure.terms ||
+    (!discoverAgain && actions?.length === 0)
+  )
+    return null
   const second = actions?.includes('settings') || appOf(failure)
   return (
     <Button
@@ -232,15 +240,36 @@ type FailedProps = Pick<FilmPlayerProps, 'details' | 'household'> & {
   close: () => void
 }
 
+/** Another language than hers plays only once she says so (#3940). */
+function LanguageWays({
+  player,
+  failure,
+}: {
+  player: Player
+  failure: Failure
+}) {
+  return failure.languages?.map(({ code, label }, i) => (
+    <Button
+      key={label}
+      variant={i || appOf(failure) ? 'secondary' : undefined}
+      disabled={player.pending}
+      onClick={going(() => player.acceptLanguage(code))}
+    >
+      {label}
+    </Button>
+  ))
+}
+
 function Ways({ player, failure, household, showOptions }: FailedProps) {
   const whole = useWholePlayer()
   if (failure.position) return <PositionWays {...player} />
   const pages = <PageWays failure={failure} household={household} />
   // Her settings are what may change the answer.
-  const first = failure.actions?.includes('settings')
+  const first = failure.actions?.includes('settings') && !failure.languages
   return (
     <>
       <AppWay failure={failure} />
+      <LanguageWays player={player} failure={failure} />
       {first && pages}
       <Retry player={player} failure={failure} />
       {!first && pages}

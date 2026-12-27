@@ -84,6 +84,7 @@ import {
   type TitleCheck,
 } from './background-check'
 import { useAskFirst, type LanguageChoice } from './ask-first'
+import type { AskedLanguage, OfferedLanguage } from './ask-language'
 import {
   extensionVersion,
   neutralLink,
@@ -1059,6 +1060,8 @@ class NoSource extends Error {
   constructor(
     readonly tried = 0,
     readonly status?: number,
+    /** With "Só estes": whether another language may play (#3940). */
+    readonly asks?: AskedLanguage,
   ) {
     super('no_source')
   }
@@ -1225,6 +1228,7 @@ async function post(
       torrents?: Torrent[]
       debrid?: string
       language?: string
+      asks?: AskedLanguage
     } | null
     if (!signal?.aborted) remember?.(data?.failures)
     if (data?.error === 'playback_terms') {
@@ -1251,7 +1255,7 @@ async function post(
         data.torrents,
         typeof data.language === 'string' ? data.language : undefined,
       )
-    if (code === 'no_source') throw new NoSource(tried, status)
+    if (code === 'no_source') throw new NoSource(tried, status, data?.asks)
     throw new PlaybackProblem(code, tried, status)
   }
   if (!response.ok) {
@@ -1723,6 +1727,8 @@ type Failure = {
   /** The Termos de reprodução wait for her (#2611): no message, the page
    * asks them. */
   terms?: true
+  /** `message` asks whether another language may play (#3940): these. */
+  languages?: OfferedLanguage[]
 }
 
 /** What a failed play says, from what failed. */
@@ -2310,24 +2316,63 @@ function useSource(
         },
     )
   }
+  /** The question before another language than hers plays (#3940), once a
+   * play that looks only for hers has no more to try. The server writes it
+   * when it has no file left, and is asked when they ended here. */
+  async function askedLanguage(): Promise<AskedLanguage | undefined> {
+    const { profile } = props
+    const acceptedAudio = onlyAudio(profile)
+    if (!acceptedAudio || avoided.current || exact.current?.foreign) return
+    try {
+      await post(props, 'resolver', {
+        audio: profile.preferredAudioLanguage,
+        acceptedAudio,
+        maxResolution: capOf(profile.maxResolution),
+        capabilities: browserCapabilities(),
+        browser: true,
+        pickedQuality: false,
+        failedFiles: [...failedFiles.current, ...preparing.current],
+        blocked: [...blocked.current],
+      })
+    } catch (error) {
+      if (error instanceof NoSource) return error.asks
+      // The play already says why it ended; this only had more to offer.
+      console.warn(
+        'The languages of the title did not come',
+        error instanceof PlaybackProblem ? error.code : kindOf(error),
+      )
+    }
+    return undefined
+  }
+  /** Any language plays, for this viewing. */
+  function acceptAnyLanguage() {
+    const wanted =
+      automaticLanguage(props, listed.current) ??
+      props.profile.preferredAudioLanguage
+    void play(0, false, 'error', false, undefined, wanted)
+  }
   /** The automatic attempts ended on `shown`: what else plays it, and the
    * files Real-Debrid did not block (#2762). */
-  function ranOut(shown: Source, chosen?: number, error?: string) {
+  async function ranOut(shown: Source, chosen?: number, error?: string) {
     const refused = restrictions(shown)
     const left = {
       ...shown,
       sources: shown.sources.filter((n) => !refused[n]),
     }
     setSource(left)
-    fail(
-      handoff(props, left, playbackResume(shown), {
-        audio: selectedLanguage,
-        blocked: Object.keys(refused).length,
-        motor: engine.hasMotor(),
-      }),
-      chosen,
-      error,
-    )
+    const failed = handoff(props, left, playbackResume(shown), {
+      audio: selectedLanguage,
+      blocked: Object.keys(refused).length,
+      motor: engine.hasMotor(),
+    })
+    if (shown.manual || shown.supplied || chosen || !onlyAudio(props.profile))
+      return fail(failed, chosen, error)
+    const version = revision.current
+    setPending(true)
+    const asked = await askedLanguage()
+    if (version !== revision.current) return
+    setPending(false)
+    fail({ ...failed, ...asked }, chosen, error)
   }
   const preparing = useRef(new Set<string>())
   useEffect(
@@ -3560,7 +3605,7 @@ function useSource(
       ? leaving(change.current, pictured.current === source?.url)
       : NO_CHANGE
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
-      ranOut(source, torrents?.chosen, NOT_PLAYED)
+      await ranOut(source, torrents?.chosen, NOT_PLAYED)
       return
     }
     if (mediaFailed) recover('next_file')
@@ -4216,7 +4261,8 @@ function useSource(
         (error instanceof NoSource ||
           (!manual && fileFailure(error) === 'restricted'))
       ) {
-        ranOut(source, manual ? from + 1 : undefined)
+        await ranOut(source, manual ? from + 1 : undefined)
+        if (version !== revision.current) return
       } else {
         const failed =
           error instanceof PreviewFailure
@@ -4242,6 +4288,16 @@ function useSource(
               ? 'Nenhuma fonte nova disponível. Consulte “Onde assistir” na ficha do título.'
               : 'Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
           if (every) Object.assign(failed, allBlocked(files.length))
+        }
+        if (automatic && !pick && error instanceof NoSource) {
+          const asked = error.asks ?? (await askedLanguage())
+          if (version !== revision.current) return
+          if (asked)
+            Object.assign(failed, asked, {
+              actions: ['settings'],
+              // Her own limit: nothing broke.
+              refused: !tried.current && !error.tried,
+            })
         }
         if (pick) endChoice('failed', before)
         if (pick && !failed.terms && !failed.refused) {
@@ -4371,7 +4427,7 @@ function useSource(
     remember()
     if (source.manual || (source.remaining === 0 && tried.current > 0)) {
       mediaFailure('stalled')
-      return ranOut(source, torrents?.chosen, NOT_PLAYED)
+      return void ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
     const attempt = stalled.current++
     if (attempt === 0) {
@@ -4491,6 +4547,7 @@ function useSource(
       setTorrents(undefined)
     },
     play,
+    acceptAnyLanguage,
     chooseSource,
     /** Her pick that opens another file, from the tap until it plays, fails or
      * is cancelled; ended, what was said of it. */
@@ -5780,6 +5837,7 @@ export function usePlayer(
     converterFailed,
     proxyUnread,
     askedFirst,
+    acceptAnyLanguage,
     ...shared
   } = controls
   const { note } = controls
@@ -6228,6 +6286,10 @@ export function usePlayer(
       pickSubtitles,
       pickQuality: searchQuality,
     },
+    /** Her answer to a failure's `languages` (#3940): for this viewing alone,
+     * after which the same limit holds. With no code, any language. */
+    acceptLanguage: (code?: string) =>
+      code === undefined ? acceptAnyLanguage() : pickAudio(code),
     /** Closes the player where the film is, and saves the place. */
     leave: () => {
       setLeft({ position: checkpoint.leave(current.current) })

@@ -170,6 +170,32 @@ export const Settings: Story = {
   play: offers('Você › Reprodução', 'Tentar novamente'),
 }
 
+/** Before another language than hers plays (#3940). */
+export const AnotherLanguage: Story = {
+  args: {
+    player: { ...storyPlayer, acceptLanguage: fn() },
+    failure: {
+      mediaFailed: false,
+      actions: ['settings'],
+      message:
+        'Não achamos este episódio com áudio em português ou alemão. Quer assistir em outro idioma, só neste episódio?',
+      languages: [
+        { code: 'en', label: 'Inglês (original)' },
+        { code: 'hi', label: 'Hindi' },
+      ],
+    },
+  },
+  play: async (context) => {
+    await offers('Inglês (original)', 'Hindi', 'Você › Reprodução')!(context)
+    await userEvent.click(
+      within(context.canvasElement).getByRole('button', {
+        name: 'Inglês (original)',
+      }),
+    )
+    await expect(context.args.player.acceptLanguage).toHaveBeenCalledWith('en')
+  },
+}
+
 export const LongestMessage: Story = {
   args: {
     failure: {
