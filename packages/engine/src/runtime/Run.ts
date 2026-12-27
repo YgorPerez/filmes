@@ -249,8 +249,9 @@ export class ResultCache extends Context.Service<
     /** The computations of `sharedRead` still running, by key. */
     readonly running: Map<string, Deferred.Deferred<unknown, 'failed'>>
     /** The place of the Recomendação computed ahead of its open (#4542),
-     * which only a preparation takes. One: they share a single thread with
-     * every request, so a second ends neither sooner and takes from an open. */
+     * which only a preparation takes. There is one: every request shares a
+     * single thread, so two would end no sooner and take more of it from an
+     * open. */
     readonly preparing: Semaphore.Semaphore
   }
 >()('@filmes/engine/runtime/ResultCache') {
