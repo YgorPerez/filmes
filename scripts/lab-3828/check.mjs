@@ -1,10 +1,11 @@
 // node check.mjs <weights.json> <fit dump> <check dump>...: today against the measured weights. #3828.
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import {
   change,
   load,
   measured,
   orderOf,
+  readBin,
   scoresOf,
   TODAY,
   utilityOf,
@@ -139,17 +140,27 @@ const measuresOf = (data, p, by) => {
   }
 }
 
-const result = []
+/** The people of a dump, a few at a time: all their reasons do not fit in memory. */
+const CHUNK = 50
 for (const path of paths) {
-  const data = load(path)
-  const people = data.people.filter((p) => !fitted.has(p.user))
-  const rows = people.map((p) => ({
-    user: p.user,
-    today: measuresOf(data, p, TODAY),
-    next: measuresOf(data, p, NEW),
-  }))
+  const buffer = readBin(path)
+  const { seed, people: all } = JSON.parse(readFileSync(`${path}.json`, 'utf8'))
+  const rows = []
+  for (let from = 0; from < all.length; from += CHUNK) {
+    const data = load(
+      path,
+      buffer,
+      (i) => i >= from && i < from + CHUNK && !fitted.has(all[i].user),
+    )
+    for (const p of data.people)
+      rows.push({
+        user: p.user,
+        today: measuresOf(data, p, TODAY),
+        next: measuresOf(data, p, NEW),
+      })
+  }
   console.log(
-    `seed ${data.seed}: ${people.length} people, ${data.people.length - people.length} left out for being in the fit`,
+    `seed ${seed}: ${rows.length} people, ${all.length - rows.length} left out for being in the fit`,
   )
   for (const name of [
     'place',
@@ -171,13 +182,16 @@ for (const path of paths) {
       `  ${name.padEnd(12)} n ${both.length} today ${(100 * mean('today')).toFixed(2)} new ${(100 * mean('next')).toFixed(2)} change ${(100 * c.change).toFixed(3)} ± ${(100 * margin).toFixed(3)} ${c.change > margin ? 'BETTER' : c.change < -margin ? 'WORSE' : 'same'}${name === 'declared' || name === 'clima' ? ` keeps ${((100 * mean('next')) / mean('today')).toFixed(1)}%` : ''}`,
     )
   }
-  result.push({
-    seed: data.seed,
-    rows: rows.map(({ user, today, next }) => ({
-      user,
-      today: today.top,
-      next: next.top,
-    })),
-  })
+  writeFileSync(
+    `${path}.check.json`,
+    JSON.stringify({
+      seed,
+      rows: rows.map(({ user, today, next }) => ({
+        user,
+        place: [today.place, next.place],
+        today: today.top,
+        next: next.top,
+      })),
+    }),
+  )
 }
-export default result
