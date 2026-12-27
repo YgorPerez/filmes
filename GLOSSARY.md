@@ -713,6 +713,10 @@ O Título que o Finder mostra de uma obra a que o IMDb deu dois IDs: o original,
 O outro ID da mesma obra no IMDb, como o Dragon Ball Z americano de 1996. Tem página e Episódios próprios e não aparece em lista nenhuma. O par vem de `config/other_releases.toml` ou da regra de mesma obra (#3368). Um Episódio dele só conta na Entrada mostrada com par certo.
 _Evitar_: duplicata, cópia
 
+**Entrada de fora** [outside entry, `OutsideEntry`]:
+Um anime como o AniList, o MyAnimeList, o AniDB, o Kitsu ou o Simkl o divide: uma temporada, meia temporada, um filme ou um OVA, com os números de episódio de lá. O mapa de anime [anime map, `AnimeMapStore`] diz de qual Título ela é e qual Episódio é cada número. Ele junta todo dia o AniBridge e o Fribb, e `config/anime_ids.toml` vale mais que os dois. O que não é certo não resolve, e a resposta diz por quê (#4184).
+_Evitar_: entrada (sozinha; há a Entrada mostrada e a Entrada pessoal)
+
 **Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
 O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
 

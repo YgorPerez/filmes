@@ -687,6 +687,10 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
     'A tradução da legenda em inglês, com a chave da Casa, quando nenhuma fonte tem legenda no idioma do perfil.',
   IntroDB:
     'Onde começam o resumo, a abertura e os créditos de cada episódio, para os botões de pular.',
+  AniBridge:
+    'Qual episódio do Finder é cada episódio de um anime no AniList, no MyAnimeList e no AniDB.',
+  'Fribb/anime-lists':
+    'Qual título do Finder é cada anime no Kitsu e no Simkl, e nos outros sites quando o AniBridge não diz.',
 }
 
 // `/creditos` (#292): every source Finder reads, linked, with what it gives (`CREDIT_USES`) and the notice its terms

@@ -1479,6 +1479,24 @@ export {
 export * from './stats/compare.ts'
 export { nameEpisodes, nameWatchedShows } from './catalog/episode-names.ts'
 export {
+  ANIME_SITES,
+  updateAnimeMap,
+  type AnimeMapState,
+  type AnimeSite,
+} from './catalog/anime-map.ts'
+export {
+  outsideEntriesOf,
+  outsideOfEpisode,
+  resolveOutsideEntries,
+  type AnimeEpisode,
+  type AnimeUnresolved,
+  type OutsideEntry,
+  type OutsideEpisode,
+  type OutsideRange,
+  type OutsideSite,
+  type ResolvedOutside,
+} from './catalog/anime-entries.ts'
+export {
   correctEpisode,
   episodeHistory,
   markEpisodes,
