@@ -61,7 +61,7 @@ const ok = async <A>(running: Promise<Outcome<A>>): Promise<A> => {
 
 const only = Effect.map(LiveServices, ([service]) => service!)
 const read = (person: string, cursor: string | null = null) =>
-  Effect.flatMap(only, (service) => service.read(person, cursor))
+  Effect.flatMap(only, (service) => service.read!(person, cursor))
 const write = (person: string, changes: readonly ServiceChange[]) =>
   Effect.flatMap(only, (service) => service.write(person, changes))
 
@@ -241,6 +241,21 @@ test('the fake service keeps a list as a real one does', async () => {
   fake.revoke('teo')
   expect(await ok(engine.run(read('teo')))).toBe(ACCESS_REVOKED)
   expect(await ok(engine.run(read('teo')))).toBeNull()
+})
+
+test('a service the Finder only writes to has no read, and takes what is sent', async () => {
+  const mal = new FakeService({ id: 'myanimelist', writeOnly: true })
+  mal.connect('teo')
+  const engine = engineWith(useFixture(), { services: [mal] })
+  const change = {
+    change: 'rated',
+    title: film('tt1'),
+    rating: 8,
+    at: null,
+  } as const
+  expect(await ok(engine.run(Effect.map(only, ({ read }) => read)))).toBeNull()
+  expect(await ok(engine.run(write('teo', [change])))).toEqual({ leftOut: [] })
+  expect(mal.list('teo')).toEqual([change])
 })
 
 test('a failure logs the service and the status, never the token or the answer', async () => {

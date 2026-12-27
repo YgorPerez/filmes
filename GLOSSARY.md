@@ -984,7 +984,7 @@ Um export de uma Pessoa (o ZIP do Letterboxd ou do Trakt, o CSV de avaliações 
 _Evitar_: upload; "sincronização" para o Import de um arquivo (o termo vale só para a Leitura do Trakt)
 
 **Serviço conectado** [connected service, `LiveService`; o nome dele, `ServiceId`: `trakt`, `simkl`, `anilist`, `myanimelist`, `kitsu`]:
-Um site de fora em que a Pessoa tem a lista dela e que o Finder lê e grava na conta dela, com o sim dela. O Dono desliga um pelo nome em `FILMES_CONNECTIONS_OFF`: desligado, ele não tem tela, leitura nem envio, e quem estava conectado continua assim para quando voltar.
+Um site de fora em que a Pessoa tem a lista dela e que o Finder lê e grava na conta dela, com o sim dela. No MyAnimeList ele só grava: a lista de lá entra pelo arquivo. O Dono desliga um pelo nome em `FILMES_CONNECTIONS_OFF`: desligado, ele não tem tela, leitura nem envio, e quem estava conectado continua assim para quando voltar.
 _Evitar_: Conexão sozinha (em Meu gosto, são os aparelhos e conectores que entram no Finder), integração, provedor
 
 **Mudança de um Serviço conectado** [service change, `ServiceChange`]:

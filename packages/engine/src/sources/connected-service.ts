@@ -5,8 +5,8 @@ import type { ServiceId } from './service-ids.ts'
 import type { SourceFailure, Transport } from './Source.ts'
 
 // A connected service [connected service] (#4193, spec #4191): an account outside that a Pessoa connected and the Finder
-// reads and writes. Each one is a `LiveService`, with only what differs from the others: the numbers it names a title
-// by, its score scale, and its own way to read and to write. What is the same for all (whose change wins, the echo, the
+// reads and writes, or only writes. Each one is a `LiveService`, with only what differs from the others: the numbers it
+// names a title by, its score scale, and its own way to read and to write. What is the same for all (whose change wins, the echo, the
 // limits) is not here, nor in any of them.
 //
 // The app owns the login and the tokens (`frontend/src/platform/connected-service.ts`) and gives the engine a
@@ -144,11 +144,12 @@ export interface LiveService {
    * detail in `rating`, so its own score comes back changed. */
   readonly scale: { readonly max: number; readonly step: number }
   readonly connection: ServiceConnection
-  /** Her changes since `cursor`; null for her whole list. */
-  readonly read: (
-    person: string,
-    cursor: string | null,
-  ) => OnHerAccount<ServiceRead>
+  /** Her changes since `cursor`; null for her whole list. No `read` on a
+   * service the Finder only writes to (MyAnimeList, #4199): what she has there
+   * is not known, so nothing of it comes in, wins or counts as a deletion. */
+  readonly read:
+    | ((person: string, cursor: string | null) => OnHerAccount<ServiceRead>)
+    | null
   /** Writes `changes`, in order of kind. Writing one twice changes nothing
    * more there. */
   readonly write: (

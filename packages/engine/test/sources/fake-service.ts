@@ -71,6 +71,8 @@ type Options = {
   /** Whether it tells what changed since a cursor; otherwise each read is her
    * whole list, as on the services with no such question. */
   sinceCursor?: boolean
+  /** Whether the Finder only writes to it, as to MyAnimeList (#4199). */
+  writeOnly?: boolean
   /** The titles it has; all by default. */
   knows?: (title: ServiceTitle) => boolean
 }
@@ -81,6 +83,7 @@ export class FakeService implements LiveService {
   readonly numbers: readonly NumberBase[]
   readonly scale: LiveService['scale']
   readonly connection: ServiceConnection
+  readonly read: LiveService['read']
   /** Each write that got there, in order. */
   readonly written: Array<{
     readonly person: string
@@ -100,6 +103,9 @@ export class FakeService implements LiveService {
     this.scale = options.scale ?? { max: 10, step: 1 }
     this.sinceCursor = options.sinceCursor ?? true
     this.knows = options.knows ?? (() => true)
+    this.read = options.writeOnly
+      ? null
+      : (person, cursor) => this.changes(person, cursor)
     this.connection = {
       clientId: 'fake',
       accessToken: async (person) => this.access(person),
@@ -158,8 +164,8 @@ export class FakeService implements LiveService {
     return [...this.account(person).list.values()]
   }
 
-  readonly read: LiveService['read'] = (person, cursor) =>
-    this.ask(person, (account) => {
+  private changes(person: string, cursor: string | null) {
+    return this.ask(person, (account) => {
       const since = cursor !== null && this.sinceCursor
       return {
         changes: since
@@ -169,6 +175,7 @@ export class FakeService implements LiveService {
         whole: !since,
       }
     })
+  }
 
   readonly write: LiveService['write'] = (person, changes) =>
     this.ask(person, (account) => {
