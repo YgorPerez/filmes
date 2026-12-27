@@ -454,6 +454,41 @@ function AboutPart({
             lines={page.about.distinctions}
           />
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
+          {page.about.watchOrder && (
+            <Section title={TITLE_PAGE.watchOrder}>
+              {page.about.watchOrder.map(({ card, label, next, simkl }) => (
+                <View key={card.id} className="gap-1">
+                  <Choice
+                    quiet
+                    onPress={() => open(card)}
+                    accessibilityLabel={label}
+                  >
+                    <Text
+                      className={
+                        next ? 'text-body-m font-bold text-brand-ink' : text
+                      }
+                    >
+                      {label}
+                    </Text>
+                  </Choice>
+                  {simkl && (
+                    <Choice
+                      quiet
+                      accessibilityLabel={'Simkl · ' + card.title}
+                      onPress={() =>
+                        void Linking.openURL(simkl).catch((error: unknown) => {
+                          toast('Não foi possível abrir o link.')
+                          reportFailure({ operation: 'action', error })
+                        })
+                      }
+                    >
+                      <Text className={link}>Simkl</Text>
+                    </Choice>
+                  )}
+                </View>
+              ))}
+            </Section>
+          )}
           <Related page={page} television={television} open={open} />
           <Social page={page} />
           <Ficha

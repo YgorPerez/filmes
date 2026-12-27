@@ -1053,6 +1053,23 @@ const anime = titleClient({
   anime: true,
   about: {
     ...FILM_PAGE.about,
+    watchOrder: [
+      {
+        card: { id: 'tt9016501', title: 'Cais' },
+        label: '1. Cais · Já vi',
+        next: false,
+      },
+      {
+        card: { id: 'tt9016502', title: 'Cais 2' },
+        label: '2. Cais 2 · Próximo',
+        next: true,
+      },
+      {
+        card: { id: 'tt9016503', title: 'Cais 3' },
+        label: '3. Cais 3 · Resumo',
+        next: false,
+      },
+    ],
     animeThemes: [
       {
         label: 'Abertura · Ep. 1-12',
@@ -1078,6 +1095,7 @@ export const PhoneAnimeThemes = {
   play: async ({ canvas }: Play) => {
     await canvas.findByText('DREAM SOLISTER')
     await canvas.findByText('Música oculta para evitar spoilers')
+    button('2. Cais 2 · Próximo')
     button('Ouvir · DREAM SOLISTER')
     button('AnimeThemes · DREAM SOLISTER')
   },
@@ -1088,6 +1106,7 @@ export const TVAnimeThemes = {
   render: () => <Filme television reads={anime} />,
   play: async ({ canvas }: TvPlay) => {
     const name = await canvas.findByText('DREAM SOLISTER')
+    button('2. Cais 2 · Próximo')
     if (!name.closest('[tabindex="0"]'))
       throw new Error('The song cannot receive focus')
     if (canvas.queryByText('Ouvir') || canvas.queryByText('AnimeThemes'))
