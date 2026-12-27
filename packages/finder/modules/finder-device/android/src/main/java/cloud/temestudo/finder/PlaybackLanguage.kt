@@ -15,6 +15,9 @@ import org.json.JSONObject
 internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null, private val accepted: String? = null) {
     /** The profile's audio language, sent on every resolve so the resolver ranks by it. */
     val profile: String? = profile?.optString("preferredAudioLanguage")?.takeIf { it.isNotBlank() }
+    /** What the play was opened for, `original` too: Voz marks that language in a file that says two (#3939). */
+    val asked: String? get() = picked ?: accepted ?: profile
+
     /** The language the play looks for first: the one she picked or accepted, else the profile's, unless it is the original. */
     val preferred: String? get() = picked ?: accepted ?: profile?.takeIf { it != "original" } ?: original
     private var original: String? = null

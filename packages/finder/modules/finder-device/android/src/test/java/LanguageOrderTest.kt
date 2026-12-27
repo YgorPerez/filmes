@@ -615,6 +615,15 @@ class LanguageOrderTest {
         assertEquals(english, again.asked.last().getString("preferredFile"))
     }
 
+    @Test fun aLanguageSheAcceptedIsTheOneVozMarksInAFileThatSaysTwo() {
+        val profile = JSONObject("""{"preferredAudioLanguage":"de","audioLanguages":["de"],"onlyAudioLanguages":true}""")
+        fun on(language: PlaybackLanguage) = voiceLines(Voices(said = listOf("pt", "en"), asked = language.asked, lists = LanguageLists.of(profile)))
+            .run { lines.single { it.value == on }.label }
+        assertEquals("Português", on(PlaybackLanguage(profile)))
+        assertEquals("Inglês", on(PlaybackLanguage(profile, accepted = "en")))
+        assertEquals("Português", on(PlaybackLanguage(profile, picked = "pt", accepted = "en")))
+    }
+
     @Test fun everyTagOfALanguageIsTheSameLanguage() {
         for (tag in listOf("de", "de-AT", "deu", "ger", "GER", "de_DE")) {
             assertTrue(tag, speaksLanguage(JSONArray().put("en").put(tag), "de"))

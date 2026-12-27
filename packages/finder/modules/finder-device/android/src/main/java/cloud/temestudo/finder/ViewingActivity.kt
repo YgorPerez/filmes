@@ -1250,7 +1250,7 @@ open class ViewingActivity : Activity() {
                 dropVoice()
                 take(track, name)
             }
-        }, plan?.lists ?: NO_LISTS, originals(), opened.picked ?: opened.profile, coming?.asked?.language, blockedFiles,
+        }, plan?.lists ?: NO_LISTS, originals(), opened.asked, coming?.asked?.language, blockedFiles,
             ::stay, if (download == null) ::pickAudio else null, ::switchSource)
     }
 
