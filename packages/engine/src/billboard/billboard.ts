@@ -1,3 +1,4 @@
+import { LEFT_TEXT } from '../recommendation/vetoes.ts'
 import { animeOf } from '../catalog/title-kind.ts'
 import { presenteName } from '../sessions/history.ts'
 import {
@@ -533,7 +534,12 @@ const droppedOf = (
         drop.person === owner
           ? 'seu Veto'
           : `Veto de ${name(drop.person ?? '')}`
-      reason = `${by}: “${drop.text ?? ''}”`
+      reason =
+        drop.text === LEFT_TEXT
+          ? drop.person === owner
+            ? 'você largou'
+            : `${name(drop.person ?? '')} largou`
+          : `${by}: “${drop.text ?? ''}”`
     } else if (drop.cause === 'mood') reason = 'outro Clima'
     else reason = 'trocado'
     out.push({ ...drop, reason } as BillboardDropped)

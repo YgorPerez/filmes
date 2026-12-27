@@ -17,6 +17,11 @@ import { engineError } from '../runtime/EngineError.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import { otherReleases, Sqlite, type Row } from '../sqlite/Sqlite.ts'
 import { forChildren } from './child-limit.ts'
+import {
+  readShowStates,
+  type ShowState,
+  type ShowStateMark,
+} from '../episodes/show-states.ts'
 import { continues } from './continuing.ts'
 import { startedTitles, type ProfileAsked } from './history.ts'
 
@@ -32,7 +37,14 @@ import { startedTitles, type ProfileAsked } from './history.ts'
 // The whole list is read and ordered here, then cut: it has hundreds of titles, not a Catálogo. A cursor is a place in
 // the order, not an index, so a title that leaves between two pages neither repeats nor skips another.
 
-export const TO_WATCH_SITUATIONS = ['all', 'started', 'list'] as const
+/** `paused` and `left` are the shows she put aside (#4190), each only there: `all` is what she still means to watch. */
+export const TO_WATCH_SITUATIONS = [
+  'all',
+  'started',
+  'list',
+  'paused',
+  'left',
+] as const
 export type ToWatchSituation = (typeof TO_WATCH_SITUATIONS)[number]
 
 /** `recent` is the default: the latest of when she played it and when it entered her list. The others are Explorar's. */
@@ -76,6 +88,8 @@ export interface ToWatchTitle extends TitleKindMark {
     Started,
     'household' | 'position' | 'lengthMs' | 'episode'
   >
+  /** Only on a show she paused or left. */
+  readonly state?: ShowState
   /** Under the `predicted` order, her Nota prevista. */
   readonly predicted?: { readonly value: number; readonly confidence: number }
 }
@@ -172,6 +186,7 @@ interface Entry {
   readonly id: string
   readonly row: Row
   readonly started: Started | undefined
+  readonly stopped: ShowStateMark | undefined
   /** The latest of when she played it and when it entered her list, as text that sorts. */
   readonly touched: string
 }
@@ -194,11 +209,19 @@ const touchedOn = (
 const percentOf = ({ position, lengthMs }: Started) =>
   lengthMs ? Math.min(100, (position * 100) / lengthMs) : 0
 
-const entryOf = (row: Row, started?: Started): Entry => ({
+const entryOf = (
+  row: Row,
+  started?: Started,
+  stopped?: ShowStateMark,
+): Entry => ({
   id: text(row, 'id'),
   row,
   started,
-  touched: touchedOn(started, textOrNull(row, 'listed_on')),
+  stopped,
+  // One she put aside is as old as that.
+  touched: stopped
+    ? moment(stopped.date, stopped.at)
+    : touchedOn(started, textOrNull(row, 'listed_on')),
 })
 
 const startedEntries = (
@@ -223,29 +246,39 @@ const stillListed = (row: Row, lastEpisode: string | undefined) =>
     (lastEpisode !== undefined &&
       !closed(textOrNull(row, 'last_mark'), lastEpisode)))
 
-/** What she still has to watch, each work once, in no order. */
+/** What she still has to watch, each work once, in no order; the shows she paused or left are there as that alone. */
 const entriesOf = Effect.fnUntraced(function* (
   person: string,
   continuing: readonly Started[],
 ) {
   const { shown } = yield* otherReleases
+  const stopped = new Map(
+    (yield* readShowStates(person)).map((mark) => [shown(mark.show), mark]),
+  )
   const { shows } = yield* progress({ person })
   const lastEpisode = new Map(shows.map((s) => [shown(s.show), s.date]))
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
       TITLES,
-      JSON.stringify(continuing.map((title) => title.id)),
+      JSON.stringify([
+        ...continuing.map((title) => title.id),
+        ...stopped.keys(),
+      ]),
       person,
       person,
       person,
     ),
   )
+  const aside = rows.flatMap((row) => {
+    const mark = stopped.get(text(row, 'id'))
+    return mark ? [entryOf(row, undefined, mark)] : []
+  })
   const started = startedEntries(rows, continuing)
   const listed = rows
     .filter((row) => stillListed(row, lastEpisode.get(text(row, 'id'))))
     .map((row) => entryOf(row))
   const entries = new Map<string, Entry>()
-  for (const entry of [...started, ...listed])
+  for (const entry of [...aside, ...started, ...listed])
     if (!entries.has(text(entry.row, 'work')))
       entries.set(text(entry.row, 'work'), entry)
   return [...entries.values()]
@@ -268,7 +301,7 @@ const placeOf = (
 }
 
 const titleOf = (
-  { id, row, started }: Entry,
+  { id, row, started, stopped }: Entry,
   predicted: StoredPrediction | undefined,
 ): ToWatchTitle => ({
   id,
@@ -276,6 +309,7 @@ const titleOf = (
   year: numOrNull(row, 'ano'),
   imdbRating: numOrNull(row, 'nota_imdb'),
   ...titleKindOf(row),
+  ...(stopped && { state: stopped.state }),
   ...(started && {
     started: {
       household: started.household,
@@ -288,6 +322,12 @@ const titleOf = (
     predicted: { value: predicted.value, confidence: predicted.confidence },
   }),
 })
+
+/** Whether the entry is of the situation asked. */
+const isIn = (situation: ToWatchSituation, { started, stopped }: Entry) =>
+  stopped
+    ? situation === stopped.state
+    : situation === 'all' || situation === (started ? 'started' : 'list')
 
 const checked = Effect.fnUntraced(function* (request: ToWatchRequest) {
   const { situation = 'all', sort = 'recent', limit = TO_WATCH_LIMIT } = request
@@ -341,8 +381,7 @@ export const toWatch = Effect.fnUntraced(function* (
   const every = yield* entriesOf(viewer.slug, continuing)
   const wanted = every.filter(
     (entry) =>
-      (situation === 'all' ||
-        (situation === 'started') === (entry.started !== undefined)) &&
+      isIn(situation, entry) &&
       keepsKind(titleKindOf(entry.row), request.kinds ?? {}),
   )
   const kept = yield* forChildren(attendees, wanted)
