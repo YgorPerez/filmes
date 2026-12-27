@@ -5,7 +5,7 @@ import androidx.media3.common.Player
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Bound to one prepared title. A command spends the sample it was based on. */
+/** Bound to one prepared title. A command answers one of the last samples, and spends them all. */
 class LivePlayer private constructor(
     private val film: String,
     private val generation: Int,
@@ -32,14 +32,16 @@ class LivePlayer private constructor(
     fun seekTo(target: Int) = seek(if (duration > 0) target.coerceIn(0, duration) else target.coerceAtLeast(0))
 
     private var sample = 0L
-    private var reported = 0L
-    private var spent = true
+    /** When it said each sample. One that crosses a command leaves the command good (#4138). */
+    private val reports = mutableMapOf<Long, Long>()
+
+    private fun isFresh(reported: Long) = now() - reported < 10000
 
     fun state(): JSONObject {
-        reported = now()
-        spent = false
+        reports.values.removeAll { !isFresh(it) }
+        reports[++sample] = now()
         return JSONObject().put("type", "state").put("film", film).put("source", source)
-            .put("generation", generation).put("sample", ++sample)
+            .put("generation", generation).put("sample", sample)
             .put("playing", isPlaying).put("position", currentPosition)
             .put("duration", duration).also(tracks::report)
     }
@@ -52,12 +54,12 @@ class LivePlayer private constructor(
         tracks.options(options, report)
     }
 
-    fun invalidate() { spent = true }
+    fun invalidate() { reports.clear() }
 
     fun consume(message: JSONObject): Boolean {
-        if (spent || message.optInt("generation") != generation ||
-            message.optLong("sample") != sample || now() - reported >= 10000) return false
-        spent = true
+        val reported = reports[message.optLong("sample")] ?: return false
+        if (message.optInt("generation") != generation || !isFresh(reported)) return false
+        reports.clear()
         return true
     }
 
