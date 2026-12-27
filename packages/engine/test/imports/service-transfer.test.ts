@@ -756,6 +756,7 @@ test.each([
 test.each([true, false])(
   'diary ratings keep older scores during sync and removal (newest first %s)',
   async (newestFirst) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(at))
     const fixture = useFixture()
     const film = 'tt9001801'
     const movie = { kind: 'film', ids: { imdb: film } } as const
@@ -807,5 +808,30 @@ test.each([true, false])(
     expect(fake.list(person).some((item) => item.change === 'rated')).toBe(
       false,
     )
+    const later = '2026-10-03T21:00:00Z'
+    clock.mockReturnValue(Date.parse(later))
+    fake.does(person, { change: 'rated', title: movie, rating: 7, at: later })
+    await sync()
+    await engine.run(reloadData)
+    await sync()
+    expect(await diary()).toEqual([
+      [dates[1], 7],
+      [dates[0], 4],
+    ])
+    fake.does(person, { change: 'unrated', title: movie })
+    await sync()
+    await engine.run(reloadData)
+    await sync()
+    expect(await diary()).toEqual([
+      [dates[1], null],
+      [dates[0], 4],
+    ])
+    expect(
+      fake.written.flatMap((batch) =>
+        batch.changes.flatMap((item) =>
+          item.change === 'rated' ? [item.rating] : [],
+        ),
+      ),
+    ).toEqual([8])
   },
 )

@@ -9,6 +9,7 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import { readHistory, saveHistory } from '../episodes/facts.ts'
 import { readShowStates, writeShowStates } from '../episodes/show-states.ts'
+import { seenId } from '../people/facts.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import {
   childAgeOn,
@@ -425,6 +426,11 @@ function changeOf(
     : { change: 'state', title, state: value, at }
 }
 
+// A rating changes the fact ID. Use the unrated form to keep the same
+// diary target across removal and rerating, even after a reload.
+const diaryTarget = (slug: string, line: Seen) =>
+  seenId(slug, { ...line, rating: null }) + ':' + (line.watched ?? '')
+
 // An offline service may still have the old value in its last read. Once
 // a removal wins it must not keep the episode in the Finder until that service answers.
 const applyLocal = Effect.fnUntraced(function* (
@@ -503,12 +509,17 @@ const applyLocal = Effect.fnUntraced(function* (
     } else if (
       rating &&
       rating.origin !== 'finder' &&
-      current.rated.get(id) === line &&
-      // A removal applies once. Clearing the current score exposes an
-      // older diary score that the next read must leave alone.
+      (rating.diaryTarget
+        ? rating.diaryTarget === diaryTarget(person.slug, line)
+        : current.rated.get(id) === line) &&
       (rating.value !== null || !removed.has('rated ' + id))
     ) {
       const value = typeof rating.value === 'number' ? rating.value / 2 : null
+      if (value === null)
+        ledger.set('rated ' + id, {
+          ...rating,
+          diaryTarget: diaryTarget(person.slug, line),
+        })
       if (line.rating !== value)
         updated = yield* replaceItem(updated, 'seen', line, {
           ...line,

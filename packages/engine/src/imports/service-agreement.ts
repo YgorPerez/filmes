@@ -43,6 +43,8 @@ const Pending = Schema.Union([
   }),
 ])
 const Row = Schema.Struct({
+  /** The diary viewing whose score was cleared by a service. */
+  diaryTarget: Schema.optionalKey(Schema.String),
   /** The Finder changed since the write-only connection was established. */
   pending: Schema.optionalKey(Schema.Boolean),
   ...Field.fields,
@@ -222,6 +224,10 @@ export function compare(
       wins
         ? {
             ...change,
+            ...(origin !== 'finder' &&
+              old?.diaryTarget && {
+                diaryTarget: old.diaryTarget,
+              }),
             origin,
             instant,
             observed,
