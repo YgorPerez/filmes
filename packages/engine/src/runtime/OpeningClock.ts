@@ -21,7 +21,7 @@ import { EngineError, type ErrorCode } from './EngineError.ts'
  * - `order`: the Regra, the critics and the places;
  * - `wording`: the header, the Evidência and the reasons of each film;
  * - `writing`: the Session, with the wait for the write lock. */
-export type OpeningStage =
+type OpeningStage =
   | 'request'
   | 'trakt'
   | 'sharing'
@@ -34,7 +34,7 @@ export type OpeningStage =
 
 /** How the list came: computed here, waited for from the request that was
  * computing it, or found ready; `none` when it did not get that far. */
-export type OpeningList = 'computed' | 'waited' | 'reused' | 'none'
+type OpeningList = 'computed' | 'waited' | 'reused' | 'none'
 
 export interface OpeningTimes {
   readonly kind: 'open' | 'prepare'
