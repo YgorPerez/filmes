@@ -128,7 +128,7 @@ const stretchesOf = (
 ): ReadonlyArray<Stretch> => {
   const places = new Map(run.map((episode, n) => [placeKey(episode), n]))
   const taken = new Set<number>()
-  return entries
+  const stretches = entries
     .map((entry) => ({ entry, at: placesOf(entry, places) }))
     .filter(({ at }) => at.length > 0)
     .toSorted(
@@ -143,6 +143,7 @@ const stretchesOf = (
       return true
     })
     .toSorted((a, b) => a.at[0]! - b.at[0]!)
+  return stretches.length < 2 ? [] : stretches
 }
 
 /** Which piece of a group of Episódios each stretch is, from 1, when the stretches are all of it and nothing more; 0
@@ -274,7 +275,7 @@ export const showParts = Effect.fnUntraced(function* (input: ShowPartsInput) {
     parts,
     ...(failure !== undefined && { sourceFailed: true }),
   })
-  if (stretches.length < 2) return result([], failed)
+  if (stretches.length === 0) return result([], failed)
 
   const names = yield* tmdbNames(show, title, stretches, run).pipe(
     Effect.catchTag('EngineError', (error) =>
@@ -337,8 +338,10 @@ export interface RatePartResult {
   readonly previous: number | null
 }
 
-/** Gives a part her Nota, in the place of the one it had. The Nota she gave the show stays. */
-export const ratePart = (input: RatePartInput) =>
+const writePartRating = (
+  input: RatePartInput,
+  entries: readonly OutsideEntry[],
+) =>
   writePerson(
     input,
     `nota de parte ${input.person}: ${input.show}`,
@@ -356,10 +359,13 @@ export const ratePart = (input: RatePartInput) =>
         const { slug } = yield* resolvePerson(input.person)
         yield* showTitle(db, input.show)
         const asked = new Set(input.episodes)
-        const [first, ...others] = (yield* runOf(db, input.show)).flatMap(
-          ({ id }) => (asked.has(id) ? [id] : []),
+        const run = yield* runOf(db, input.show)
+        const part = stretchesOf(entries, run).find(
+          ({ at }) =>
+            at.length === asked.size && at.every((n) => asked.has(run[n]!.id)),
         )
-        if (first === undefined || others.length + 1 !== asked.size)
+        const [first, ...others] = part?.at.map((n) => run[n]!.id) ?? []
+        if (first === undefined)
           return yield* invalidUsage(
             `episodes são os Episódios de uma parte de ${input.show}, sem os especiais`,
           )
@@ -390,4 +396,10 @@ export const ratePart = (input: RatePartInput) =>
           previous: ratingOfPart(releases, hers, episodes)?.rating ?? null,
         } satisfies RatePartResult
       }),
+  )
+
+/** Resolve the map before opening the write transaction since alignment may need TMDB. */
+export const ratePart = (input: RatePartInput) =>
+  Effect.flatMap(outsideEntriesOf(input.show), (entries) =>
+    writePartRating(input, entries),
   )
