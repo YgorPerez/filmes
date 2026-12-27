@@ -33,16 +33,16 @@ function history() {
   const batch = commit(20, direct, spec)
   const later = commit(23, batch)
   git('update-ref', 'refs/remotes/origin/master', later)
-  function replay(data: object, json = true) {
+  function replay(data: object, json = true, from = at(0), to = at(60)) {
     writeFileSync(join(cwd, 'input.json'), JSON.stringify(data))
     const result = execFileSync(
       process.execPath,
       [
         resolve('scripts/delivery-time.ts'),
         '--from',
-        at(0),
+        from,
         '--to',
-        at(60),
+        to,
         '--fixture',
         'input.json',
         ...(json ? ['--json'] : []),
@@ -51,7 +51,7 @@ function history() {
     )
     return json ? JSON.parse(result) : result
   }
-  return { direct, spec, batch, later, replay }
+  return { direct, spec, batch, later, replay, cwd }
 }
 const issue = (number: number) => ({ number, createdAt: at(0) })
 const pull = (
@@ -180,4 +180,70 @@ it('chooses the first open PR independently of merges at or after the cutoff', (
 it('links a closing line after PR prose without relying on the title', () => {
   const body = 'Context for #4365.\r\n\r\nCloses #4368'
   expect(body.match(ticketReference)?.[1]).toBe('4368')
+})
+
+it('replays publication and work commands offline with missing cost and a partial follow-up', () => {
+  const { cwd, direct, replay } = history()
+  const week = 7 * 24 * 60
+  const baseline = replay(
+    {
+      issues: [issue(1)],
+      pulls: [pull(2, direct, 10)],
+      ci: [{ id: 1, pr: 2, start: at(6), end: at(8) }],
+      deploys: [publish(1, direct, 14)],
+    },
+    true,
+    at(0),
+    at(week),
+  )
+  const followUp = replay(
+    {
+      issues: [{ number: 3, createdAt: at(week) }],
+      pulls: [],
+      ci: [],
+      deploys: [],
+    },
+    true,
+    at(week),
+    at(week + 60),
+  )
+  const work = (...args: string[]) =>
+    execFileSync(
+      process.execPath,
+      [resolve('scripts/work-events.ts'), ...args],
+      { cwd, env: envWithoutHookGit(), encoding: 'utf8' },
+    )
+  work('record', '1', 'wait', 'review', at(3))
+  work('record', '1', 'resume', at(5))
+  const result = execFileSync(
+    process.execPath,
+    [resolve('scripts/delivery-comparison.ts')],
+    {
+      cwd,
+      encoding: 'utf8',
+      input: JSON.stringify({
+        baseline,
+        followUp,
+        work: [JSON.parse(work('export'))],
+        observations: [{ issue: 1, client: 'web', size: 'S', feature: 1 }],
+        features: [{ id: 1, acceptedAt: at(15) }],
+      }),
+    },
+  )
+  expect(JSON.parse(result)).toMatchObject({
+    equivalent: false,
+    baseline: {
+      accepted: 1,
+      leadSeconds: { p50: 840 },
+      ciSeconds: { p50: 120 },
+      waitSeconds: { total: 120 },
+      runnerCents: { total: null },
+    },
+    followUp: {
+      complete: false,
+      open: 1,
+      accepted: null,
+      agentCents: { total: null },
+    },
+  })
 })
