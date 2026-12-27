@@ -21,7 +21,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { parseEnv } from 'node:util'
 import type { KeptReport } from '@filmes/engine'
 import { failureReportOf } from '@filmes/engine/failure-fields'
@@ -263,8 +263,9 @@ const ownFolder = (folder: string) => join(folder, 'own')
 
 /** The unit files. The timer is written, and never enabled here. */
 export function units(folder: string) {
-  const script = join(
-    ownFolder(folder),
+  const script = posix.join(
+    folder,
+    'own',
     'frontend',
     'scripts',
     'routine',
