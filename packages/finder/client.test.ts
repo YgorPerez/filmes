@@ -2382,3 +2382,25 @@ await test('the phone or TV asks to reveal one episode for this profile only', a
   const [season] = await client.seasons('iara', show, 2, reveal)
   assert.equal(season.episodes[0].title, 'Inverno')
 })
+
+await test('a covered download names the series and code alone', async () => {
+  const client = finderClient(async (_, body) => body?.episodes)
+  assert.deepEqual(
+    await client.downloadEpisodes(
+      [{ person: 'ana', name: 'Ana' }],
+      { id: 'tt9050701', title: 'Vila Serena', household: 'casa' },
+      [
+        {
+          episode: 'tt9050713',
+          season: 2,
+          number: 1,
+          code: 'T2E1',
+          title: '',
+          hidden: true,
+        },
+      ],
+      720,
+    ),
+    [{ id: 'tt9050713', season: 2, number: 1, title: 'Vila Serena · T2E1' }],
+  )
+})

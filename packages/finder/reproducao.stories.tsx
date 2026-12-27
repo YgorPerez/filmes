@@ -231,3 +231,33 @@ const customized = (television: boolean) => {
 
 export const PhoneCustomize = customized(false)
 export const TVCustomize = customized(true)
+
+const spoilers = (television: boolean) => {
+  const playback = page('playback', television)
+  return {
+    ...playback,
+    play: async (play: Play) => {
+      await playback.play(play)
+      const control = play.canvas
+        .getByText('Ocultar spoilers de episódios que ainda não vi')
+        .closest('[role=switch]')!
+      expect(
+        'off by default',
+        control
+          .querySelector('[aria-checked]')
+          ?.getAttribute('aria-checked') === 'false',
+      )
+      await play.userEvent.click(control)
+      expect(
+        'on after pressing',
+        control
+          .querySelector('[aria-checked]')
+          ?.getAttribute('aria-checked') === 'true',
+      )
+      control.scrollIntoView({ block: 'center' })
+    },
+  }
+}
+
+export const PhoneSpoilers = spoilers(false)
+export const TVSpoilers = spoilers(true)

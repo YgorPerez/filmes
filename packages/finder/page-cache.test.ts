@@ -826,3 +826,54 @@ void test('a Para ver asked for before a change does not come back after it (#36
   await before
   assert.equal(await pages.request('para-ver', { person }), 'new')
 })
+
+void test('saving spoiler protection replaces even fresh episodes and Continue watching', async () => {
+  for (const action of ['meu-perfil', 'administrar']) {
+    let hidden = false
+    const pages = authorizedPages(async (read) => {
+      if (read === 'perfis') return { profiles: [{ person: 'ana' }] }
+      if (read === action) {
+        hidden = true
+        return { person: 'ana', saved: true, playback: { hideSpoilers: true } }
+      }
+      return hidden ? 'T1E2' : 'T1E2 · Inverno'
+    }, memoryStore())
+    await pages.request('perfis')
+    const season = () =>
+      pages.request('episodios', {
+        person: 'ana',
+        show: 'tt9000701',
+        season: 1,
+      })
+    const home = () => pages.request('prateleiras', { attendees: ['ana'] })
+    assert.equal(await season(), 'T1E2 · Inverno')
+    assert.equal(await home(), 'T1E2 · Inverno')
+    await pages.request(action, {
+      person: 'ana',
+      action: 'playback',
+      profile: { hideSpoilers: true },
+    })
+    assert.equal(await season(), 'T1E2')
+    assert.equal(await home(), 'T1E2')
+  }
+})
+
+void test('a new launch respects protection enabled on a different device', async () => {
+  const store = memoryStore()
+  const read = async (hideSpoilers: boolean) => {
+    const pages = authorizedPages(
+      async (action) =>
+        action === 'perfis'
+          ? { profiles: [{ person: 'ana', playbackProfile: { hideSpoilers } }] }
+          : hideSpoilers
+            ? 'T1E2'
+            : 'T1E2 · Inverno',
+      store,
+    )
+    await pages.request('perfis')
+    return pages.request('episodios', { person: 'ana', show: 'tt9000701' })
+  }
+  assert.equal(await read(false), 'T1E2 · Inverno')
+  assert.equal(await read(true), 'T1E2')
+  assert.equal(await read(false), 'T1E2 · Inverno')
+})
