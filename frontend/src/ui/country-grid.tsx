@@ -65,7 +65,7 @@ export function CountryGrid<T extends CountryTile>({
 }
 
 const Tile = ({
-  country: { code, name, detail },
+  country: { code, name, detail, language },
   panel,
   turn,
 }: {
@@ -88,6 +88,11 @@ const Tile = ({
   >
     <CountryFlag code={code} size="tile" />
     <span className="max-w-full text-control-s break-words">{name}</span>
-    <span className="text-caption text-fg-2 tabular-nums">{detail}</span>
+    <bdi
+      lang={language ?? undefined}
+      className="line-clamp-3 max-w-full text-caption break-words text-fg-2 tabular-nums"
+    >
+      {detail}
+    </bdi>
   </button>
 )
