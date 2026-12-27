@@ -32,5 +32,6 @@ storybook-static/
 
 # What CI's test runner settled (`.github/scripts/run-tests.ts`).
 /settled/
+/ran/
 /report/
 packages/extension/dist/

@@ -63,12 +63,19 @@ const GREEN = [
   'plan',
   'auto-fix',
   'check-code',
+  'react-compiler',
+  'code-health',
   'check-app 1/2',
   'check-app 2/2',
   'build',
   'report',
-  'check-engine',
-  'stories',
+  'check-engine 1/3',
+  'check-engine 2/3',
+  'check-engine 3/3',
+  'stories phone',
+  'stories tv',
+  'stories mobile',
+  'stories desktop',
 ].map((name) => ({
   name,
   app: 'github-actions',
@@ -798,12 +805,16 @@ test('a fix of the app without an APK keeps its version code, says how it went, 
     p.at.changes = [{ ...FIX[0]!, path }, FIX[1]!]
     p.at.checks = [
       ...GREEN,
-      ...['client', 'android', 'screens (before)', 'screens (after)'].map(
-        (name) => ({
-          ...GREEN[0]!,
-          name,
-        }),
-      ),
+      ...[
+        'client',
+        'android',
+        'kotlin',
+        'screens (before)',
+        'screens (after)',
+      ].map((name) => ({
+        ...GREEN[0]!,
+        name,
+      })),
     ]
     const app = { client: 'tv', operation: 'playback' }
     const { failure: id } = await p.keep({ ...app, version: '1106' })

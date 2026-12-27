@@ -211,14 +211,28 @@ const ALWAYS = [
   'plan',
   'auto-fix',
   'check-code',
-  'check-app 1/2',
-  'check-app 2/2',
+  'react-compiler',
+  'code-health',
   'build',
   'report',
 ]
-/** Jobs the CI's plan may leave out, and says so. */
+/** The suites that run in parts, each a check `<suite> <i>/<n>`: the CI's plan
+ * says how many (#4260). */
+const IN_PARTS = ['check-app', 'check-engine']
+/** One check for each of these browsers. */
+const STORIES = ['phone', 'tv', 'mobile', 'desktop'].map(
+  (project) => `stories ${project}`,
+)
+/** The suites the plan may leave out, and says so: one skipped check, with
+ * the name its workflow gives the parts. */
 const PLANNED = ['check-engine', 'stories']
-const FINDER = ['client', 'android', 'screens (before)', 'screens (after)']
+const FINDER = [
+  'client',
+  'android',
+  'kotlin',
+  'screens (before)',
+  'screens (after)',
+]
 /** The paths of `finder.yml`. */
 const FINDER_PATHS =
   /^(packages\/finder\/|frontend\/src\/ui\/ds\/(button-class\.ts|icons\.tsx|tokens\.css)$)/
@@ -244,19 +258,40 @@ export function checksState(
       bad.map(({ name }) => name),
     )
   const running = checks.filter(({ status }) => status !== 'completed')
-  const passed = (name: string, app: string, skipped = false) =>
+  const passed = (name: string, app: string) =>
     checks.some(
       (check) =>
         check.name === name &&
         check.app === app &&
-        (check.conclusion === 'success' ||
-          (skipped && check.conclusion === 'skipped')),
+        check.conclusion === 'success',
     )
+  const leftOut = (suite: string) =>
+    PLANNED.includes(suite) &&
+    checks.some(
+      ({ name, app, conclusion }) =>
+        name.startsWith(`${suite} `) &&
+        app === 'github-actions' &&
+        conclusion === 'skipped',
+    )
+  /** The parts of a suite, from the number its checks say; before any of
+   * them shows up, the suite itself. */
+  const partsOf = (suite: string) => {
+    const numbers = checks.flatMap(({ name }) =>
+      name.startsWith(`${suite} `)
+        ? [Number(/ \d+\/(\d+)$/.exec(name)?.[1] ?? 0)]
+        : [],
+    )
+    const total = Math.max(0, ...numbers)
+    return total === 0
+      ? [suite]
+      : Array.from({ length: total }, (_, i) => `${suite} ${i + 1}/${total}`)
+  }
   const wanted = [
     ...ALWAYS,
+    ...IN_PARTS.flatMap((suite) => (leftOut(suite) ? [] : partsOf(suite))),
+    ...(leftOut('stories') ? [] : STORIES),
     ...(paths.some((path) => FINDER_PATHS.test(path)) ? FINDER : []),
-    ...PLANNED,
-  ].filter((name) => !passed(name, 'github-actions', PLANNED.includes(name)))
+  ].filter((name) => !passed(name, 'github-actions'))
   if (!passed('GitGuardian Security Checks', 'gitguardian'))
     wanted.push('GitGuardian Security Checks')
   const names = [...running.map(({ name }) => name), ...wanted]
