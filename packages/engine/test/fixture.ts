@@ -308,6 +308,8 @@ const fixtureVars = (root: string) => {
     FILMES_CATALOGO: join(ROOT, 'tests/fixture/catalogo'),
     FILMES_BANCO: database,
     FILMES_HOJE: FIXTURE_TODAY,
+    // This public source needs no key. Tests with recordings or a fake Fetch opt in.
+    FILMES_CONNECTIONS_OFF: 'anilist',
     // A local.toml that does not exist: the machine's never reaches a test.
     FILMES_LOCAL: join(root, 'no-local.toml'),
   }

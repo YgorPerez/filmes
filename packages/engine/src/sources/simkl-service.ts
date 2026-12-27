@@ -81,9 +81,9 @@ const RETRIES = 3
 const BUSY = Duration.millis(1500)
 const DOWN = Duration.seconds(2)
 /** A refused app: every request of everybody would only make it longer. */
-const APP_REFUSED_MS = 3_600_000
+const APP_REFUSED_S = 3600
 /** When the day's limit comes without its `Retry-After`. */
-const DAY_LEFT_MS = 3_600_000
+const DAY_LEFT_S = 3600
 const DAY_SPENT = new Set(['user_limit_exceeded', 'app_limit_exceeded'])
 const TOKEN_REFUSED = new Set(['user_token_failed', 'invalid_token'])
 
@@ -102,11 +102,11 @@ const errorWord = (body: unknown) => {
     : null
 }
 
-const failed = ({ status, error }: Answered, waitMs?: number) =>
+const failed = ({ status, error }: Answered, retryAfter?: number) =>
   new SourceFailure({
     reason: `HTTP ${status}${error === null ? '' : ` ${error}`}`,
     transient: status === 429 || status >= 500,
-    ...(waitMs !== undefined && { waitMs }),
+    ...(retryAfter !== undefined && { retryAfter }),
   })
 
 const tooMany = (failure: SourceFailure) =>
@@ -115,7 +115,7 @@ const tooMany = (failure: SourceFailure) =>
 const secondsOf = (header: string | null) => {
   const seconds = Number(header)
   return header !== null && Number.isFinite(seconds) && seconds > 0
-    ? seconds
+    ? Math.ceil(seconds)
     : null
 }
 
@@ -171,13 +171,13 @@ type Next =
 const nextOf = (answered: Answered, tries: number): Next => {
   const { status, error, retryAfter } = answered
   if (status === 412)
-    return { fail: failed(answered, APP_REFUSED_MS), forMs: APP_REFUSED_MS }
+    return {
+      fail: failed(answered, APP_REFUSED_S),
+      forMs: APP_REFUSED_S * 1000,
+    }
   if (status === 429 && error !== null && DAY_SPENT.has(error))
     return {
-      fail: failed(
-        answered,
-        retryAfter === null ? DAY_LEFT_MS : retryAfter * 1000,
-      ),
+      fail: failed(answered, retryAfter ?? DAY_LEFT_S),
     }
   if (tries >= RETRIES) return { fail: failed(answered) }
   if (status === 429) return { again: BUSY }
@@ -600,7 +600,7 @@ export const simklService = (
           return yield* new SourceFailure({
             reason: 'HTTP 412 client_id_failed',
             transient: false,
-            waitMs: refusedUntil - now,
+            retryAfter: Math.ceil((refusedUntil - now) / 1000),
           })
         const get = getter(
           connection.clientId,

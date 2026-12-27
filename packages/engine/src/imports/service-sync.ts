@@ -687,7 +687,10 @@ export const syncService = Effect.fnUntraced(function* (
         keep({
           ...before,
           failure: failureKind(failure),
-          waitUntil: failure.waitMs === undefined ? null : now + failure.waitMs,
+          waitUntil:
+            failure.retryAfter === undefined
+              ? null
+              : now + failure.retryAfter * 1000,
         }),
       ),
       Effect.ensuring(
