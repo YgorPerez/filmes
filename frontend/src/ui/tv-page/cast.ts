@@ -134,15 +134,19 @@ class CastTv {
       const nothing = each.type === 'viewing' && each.attendees.length === 0
       const said: TvFrame = nothing ? this.#nothing() : each
       if (TOLD.indexOf(said.type) < 0) continue
-      if (said.type === 'state') this.#generation = said.generation
-      if (said.type === 'idle' && said.loading) {
-        const { choices: _, ...title } = said.loading
-        this.#title = title
-      }
-      if (said.type === 'screen') this.#screen = said
-      else if (said.type !== 'title') this.#frame = said
+      this.#remember(said)
       this.#given.context.sendCustomMessage(CAST_CHANNEL, undefined, said)
     }
+  }
+  /** Invitations are answered once. A reconnect replays the screen and playback. */
+  #remember(said: TvFrame) {
+    if (said.type === 'state') this.#generation = said.generation
+    if (said.type === 'idle' && said.loading) {
+      const { choices: _, ...title } = said.loading
+      this.#title = title
+    }
+    if (said.type === 'screen') this.#screen = said
+    else if (said.type !== 'title') this.#frame = said
   }
   /** Nothing is on; when a title did not open, which and why (#4174). */
   #nothing(): TvFrame {
