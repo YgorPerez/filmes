@@ -24,13 +24,20 @@ _Evitar_: Meu perfil, o nome dela até o #3671
 A página de Ajustes onde a Pessoa ajusta seu Perfil de reprodução. Com a opção de pular automaticamente [`autoSkip`] ligada, o player pula o resumo e a abertura pelos Marcadores do episódio.
 
 **Perfil de reprodução** [playback profile, `PlaybackProfile`]:
-As preferências de uma Pessoa no Finder para o áudio original ou um idioma preferido e outro alternativo, as legendas (idioma principal e alternativas em ordem [`subtitleFallbacks`], regra de exibição e Aparência da legenda), a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+As preferências de uma Pessoa no Finder para o áudio que aceita, em ordem (original ou um idioma [`audioLanguages`]), as legendas (idiomas em ordem [`subtitleLanguage`, `subtitleFallbacks`], regra de exibição e Aparência da legenda), o "Só estes" de cada uma das duas listas [`onlyAudioLanguages`, `onlySubtitleLanguages`], com o qual nenhum outro idioma começa sozinho, a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+
+**Linha do idioma** [language line, `LanguageLine`; cada versão [`LanguageVersion`]]:
+A linha de um idioma em Legenda ou em Voz, no player e no controle remoto. O toque nela liga a melhor versão do idioma, ou mantém a que já toca. Uma versão é uma faixa ou uma legenda daquele idioma; com duas ou mais, elas ficam atrás da seta da linha. A ordem e o que "Só estes" esconde estão em `packages/finder/language-lines.ts` (#3938, #3939).
+
+**Pergunta do idioma** [asked language, `AskedLanguage`; cada idioma oferecido [`OfferedLanguage`]]:
+O que o player pergunta quando "Só estes" está ligado e nada do título toca nos idiomas de áudio da Pessoa: a frase, que diz o que foi procurado, e um botão para cada outro idioma que o título tem. Um oferecido sem código aceita qualquer idioma. O servidor a escreve, e a resposta vale só para aquele título (#3940).
 
 **Continuar no app** [handoff, `HandoffPlace`]:
 O lugar de um filme ou Episódio que o navegador deixa para o player do Finder no Android: o áudio escolhido, a posição, a pausa e a legenda, desligada inclusive. O servidor o guarda por 30 minutos, preso à Casa e ao perfil, e o app o toma uma vez só, depois de conferir de novo o acesso. O link que abre o app leva só o código dele, nunca o link do vídeo nem uma credencial (#2571).
 
 **Aparência da legenda** [subtitle appearance, `SubtitleAppearance`]:
-Como a legenda aparece para uma Pessoa, parte do Perfil de reprodução: tamanho em cinco passos, cor do texto, borda (contorno, sombra, relevo ou nenhuma), fundo de 0 a 100%, fonte e posição. Os prontos são Padrão (branca, média, contorno escuro com sombra suave e sem fundo), Grande e legível, Amarelo clássico e Com fundo; o resto é Personalizada. Vale na web, no celular e na TV, e se muda no player, em Legenda ou em Opções, ou em Reprodução (#2045, #3550).
+Como a legenda aparece para uma Pessoa, parte do Perfil de reprodução: tamanho [`subtitleScale`], altura [`subtitlePosition`], fonte, cor do texto [`subtitleColor`], borda (contorno, sombra, relevo ou nenhuma) com a espessura e a cor dela [`subtitleEdgeWidth`, `subtitleEdgeColor`] e fundo com a opacidade e a cor dele [`subtitleBackground`, `subtitleBackgroundColor`]. As medidas são porcentagens e as cores, `#RRGGBB`. Os prontos são Padrão (amarelo-alaranjada `#FFB52E`, com contorno preto e sem fundo), Branca, Grande e legível, Amarelo clássico e Com fundo; o resto é Personalizada. Vale na web, no celular e na TV, e se muda no player, em Legenda ou em Opções, ou em Reprodução (#2045, #3550, #3944). `subtitleSize` e `subtitleStyle` são os nomes que só os apps de antes leem.
+_Evitar_: posição da legenda
 
 **Volume do filme** [title volume, `TitleVolume`]:
 O nível do som do próprio título no player do celular e da TV, de 0% a 200%, guardado no aparelho para o perfil e o título; uma Série de TV tem um só. Não é o volume do aparelho, que o controle e os botões do lado mudam (#3556).
@@ -338,7 +345,7 @@ Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: 
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, cada Episódio, pelo ID do IMDb, guarda a sua (#3993); Continuar assistindo mostra a do último que ela viu, e a revisão vale para a série inteira.
 
 **Marca da barra** [mark, `mark`]:
-O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece como um traço na barra até ela soltar ou, na TV, enquanto as setas andam. Um arrasto que termina perto dela não pula (#3762).
+O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece na barra até ela soltar ou, na TV, enquanto as setas andam: um ponto pequeno, no site (#3942) e no app (#3943). Um arrasto que termina nela não pula (#3762).
 _Evitar_: Posição de reprodução, que é o ponto salvo na Casa
 
 **Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:

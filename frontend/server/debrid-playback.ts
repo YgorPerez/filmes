@@ -205,7 +205,7 @@ async function numberedList(
 
 /** The files an unfinished list may still bring: the client goes on asking
  * for as long as some remain. */
-const toCome = (waiting: number) => waiting * MOST_STREAMS
+export const toCome = (waiting: number) => waiting * MOST_STREAMS
 
 /** The torrents of a Casa without a debrid, best first, for a device that
  * plays torrents or to hand off to one. `whole` waits for every addon. */

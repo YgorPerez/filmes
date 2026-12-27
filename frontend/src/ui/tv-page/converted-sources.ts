@@ -1,7 +1,13 @@
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
 import type { Asking } from './site'
-import { fileSources, type Found, type NoSource, type Sources } from './sources'
+import {
+  type Files,
+  fileSources,
+  type Found,
+  type NoSource,
+  type Sources,
+} from './sources'
 import { troubles } from './trouble'
 
 // The debrid's converted version of what this TV did not open (#4026), after
@@ -12,6 +18,8 @@ type Body = {
   /** What to hear, and what else will do. */
   audio: string
   fallback: string
+  /** Her languages, when no other may play. */
+  acceptedAudio?: readonly string[]
   capabilities: { nativeContainers?: string[] }
 } & Record<string, unknown>
 export type Listing = (ask: Asking, body: Body) => Sources
@@ -35,7 +43,7 @@ export type Judge = (
 /** Asks for the converted version of a file, `MOST` times at most. */
 function converter(
   ask: Asking,
-  { fallback, ...body }: Body,
+  { fallback, acceptedAudio, ...body }: Body,
   film: () => Promise<ToFilm>,
 ) {
   const trouble = troubles(ask)
@@ -56,12 +64,14 @@ function converter(
         )
         return undefined
       }
-      const wanted = body.audio === 'original' ? original : [body.audio]
+      const wanted = acceptedAudio ?? [body.audio, fallback]
       const patience = doubted ? DOUBTED_MS : undefined
       doubted = true
       try {
         const play = (await film())(answer.body as ConvertedFile, {
-          languages: [...wanted, fallback],
+          languages: ([] as string[]).concat(
+            ...wanted.map((code) => (code === 'original' ? original : code)),
+          ),
           resolution,
           trouble,
           patience: () => (doubted ? patience : undefined),
@@ -80,14 +90,14 @@ function converter(
 }
 
 /** Why nothing is left, once the files say that they are over. */
-function whyNone({ error, tried }: NoSource, asked: number, never: boolean) {
-  if (error !== 'no_source' || tried === 0) return { error, tried }
-  if (asked > 0) return { error: 'conversion', tried }
-  return { error: never ? 'no_conversion' : error, tried }
+function whyNone(why: NoSource, asked: number, never: boolean): NoSource {
+  if (why.error !== 'no_source' || why.tried === 0) return why
+  const error = never ? 'no_conversion' : why.error
+  return { ...why, error: asked > 0 ? 'conversion' : error }
 }
 
 class TitleSources implements Sources {
-  readonly #files: Sources
+  readonly #files: Files
   readonly #opensMkv: boolean
   readonly #converted: ReturnType<typeof converter>
   readonly #judge: Judge
@@ -122,7 +132,7 @@ class TitleSources implements Sources {
     for (;;) {
       const found = await this.#fromKept()
       if (found) return found
-      const ended = this.#over()
+      const ended = await this.#over()
       if (ended) return this.#unsaid.shift() ?? ended
       const opens = await this.#listed()
       if (opens) return opens
@@ -141,13 +151,11 @@ class TitleSources implements Sources {
     }
     return undefined
   }
-  /** Whether the list or the converter has no more to give. */
-  #over(): NoSource | undefined {
-    const tried = this.#converted.asked()
-    if (this.#end) return whyNone(this.#end, tried, this.#never)
-    return this.#converting && this.#converted.isOut()
-      ? { error: 'conversion', tried }
-      : undefined
+  /** Why the list or the converter has no more to give, once it is so. */
+  async #over() {
+    if (this.#converting && this.#converted.isOut())
+      this.#end ??= await this.#files.end()
+    return this.#end && whyNone(this.#end, this.#converted.asked(), this.#never)
   }
   /** The next file of the list, when it is one to open now. */
   async #listed() {
@@ -162,7 +170,8 @@ class TitleSources implements Sources {
   }
   /** What of a file just listed to open now; none when it waits or is out. */
   async #chosen(file: Found): Promise<Found | undefined> {
-    const said = this.#judge(file, file.detail)
+    // Only the converted version lets this page choose what is heard.
+    const said = file.unsure ? 'convert' : this.#judge(file, file.detail)
     if (said === 'plays') return this.#asItIs(file)
     if (!file.converts.download) return said === 'ask' ? file : undefined
     if (said === 'ask') this.#unsaid.push(file)

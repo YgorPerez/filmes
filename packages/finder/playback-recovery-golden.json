@@ -258,6 +258,22 @@
       "actions": ["retry"]
     },
     {
+      "error": "no_source",
+      "onlyHers": true,
+      "kind": "none",
+      "message": "Nenhuma fonte deste título abriu nos seus idiomas de áudio. Você escolheu “Só estes” em Reprodução.",
+      "actions": ["settings", "retry"]
+    },
+    {
+      "error": "no_source",
+      "onlyHers": true,
+      "episode": true,
+      "others": true,
+      "kind": "none",
+      "message": "Nenhuma fonte deste episódio abriu nos seus idiomas de áudio. Você escolheu “Só estes” em Reprodução.",
+      "actions": ["sources", "settings"]
+    },
+    {
       "error": "addon_throttled",
       "kind": "provider",
       "message": "As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto.",

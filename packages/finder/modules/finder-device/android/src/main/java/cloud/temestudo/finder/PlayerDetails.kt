@@ -97,7 +97,7 @@ private fun decimal(value: Double) = NumberFormat.getNumberInstance(portuguese).
 }.format(value)
 
 private fun JSONArray?.objects() = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
-private fun JSONArray?.strings() = if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it).ifBlank { null } }
+internal fun JSONArray?.strings() = if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it).ifBlank { null } }
 
 /** One line of Detalhes: what it is ([label]), then its [notes]. */
 internal class PanelFact(val value: String, val label: String? = null, val notes: List<String> = emptyList(),
