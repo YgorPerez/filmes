@@ -61,6 +61,7 @@ export const storedImports = <A>(
     path: string,
     content: Buffer,
     importedOn: string,
+    file: string,
   ) => Effect.Effect<A, EngineError>,
 ): Effect.Effect<A[], EngineError, DataStore> =>
   Effect.gen(function* () {
@@ -79,6 +80,7 @@ export const storedImports = <A>(
           yield* store.locate(file),
           Buffer.from(content.buffer, content.byteOffset, content.byteLength),
           pyStrValue(record.get('date') ?? null),
+          file,
         ),
       )
     }
@@ -92,6 +94,49 @@ export interface Stored {
   readonly file: string
   readonly new: boolean
 }
+
+const uploads = (record: YamlMapping) => {
+  const hashes = record.get('upload_sha256')
+  return isSequence(hashes) ? hashes : []
+}
+
+// Rewrite a stored copy in its original position. Preserve all upload
+// identities, including the digest of a previously exported copy.
+export const replaceStoredImport = Effect.fnUntraced(function* (
+  person: Person,
+  kind: string,
+  path: string,
+  content: Uint8Array,
+  extension: string,
+) {
+  const records = recordsOf(person, kind)
+  const legacy = records.find((record) => record.get('file') === path)
+  if (!legacy) return yield* engineError('invalid_data', 'Backup ausente')
+  const sha = createHash('sha256').update(content).digest('hex')
+  const same = records.find((record) => record.get('sha256') === sha)
+  if (same === legacy) return { person, file: path, new: false }
+  const target = same ?? legacy
+  const file = same
+    ? pyStrValue(same.get('file') ?? null)
+    : `imports/${person.slug}/${kind}-${sha}.${extension}`
+  const clean = new Map(target).set('upload_sha256', [
+    ...new Set([
+      ...uploads(target),
+      ...uploads(legacy),
+      pyStrValue(legacy.get('sha256') ?? null),
+    ]),
+  ])
+  clean.set('file', file).set('sha256', sha)
+  const imports = person.imports
+    .filter((record) => !same || record !== legacy)
+    .map((record) => (record === target ? clean : record))
+  const updated = { ...person, imports }
+  const store = yield* DataStore
+  if (!same) yield* store.write(file, content)
+  yield* savePerson(updated)
+  yield* store.remove(path)
+  return { person: updated, file, new: false }
+})
 
 /** Keeps the original file and records it in the Pessoa's file
  * (`arquivos.guardar`); the same content of the same kind is kept once. */
@@ -118,10 +163,6 @@ export const storeImport = (
       unfiltered && unfiltered.content !== content
         ? createHash('sha256').update(unfiltered.content).digest('hex')
         : sha
-    const uploads = (record: YamlMapping) => {
-      const hashes = record.get('upload_sha256')
-      return isSequence(hashes) ? hashes : []
-    }
     const originalRecord =
       unfiltered && records.find((r) => uploads(r).includes(raw))
     if (originalRecord) {
@@ -150,26 +191,14 @@ export const storeImport = (
           (record) =>
             record.get('sha256') === raw && record.get('file') === path,
         )
-      if (legacy && legacy !== same) {
-        const store = yield* DataStore
-        const target = same ?? legacy
-        const clean = new Map(target).set('upload_sha256', [
-          ...new Set([...uploads(target), ...uploads(legacy), raw]),
-        ])
-        if (!same) clean.set('file', file).set('sha256', sha)
-        const imports = person.imports
-          .filter((record) => !same || record !== legacy)
-          .map((record) => (record === target ? clean : record))
-        const updated = { ...person, imports }
-        if (!same) yield* store.write(file, content)
-        yield* savePerson(updated)
-        yield* store.remove(path)
-        return {
-          person: updated,
-          file: same ? pyStrValue(same.get('file') ?? null) : file,
-          new: false,
-        }
-      }
+      if (legacy && legacy !== same)
+        return yield* replaceStoredImport(
+          person,
+          kind,
+          path,
+          content,
+          extension,
+        )
     }
     if (same !== undefined) {
       const stored = pyStrValue(same.get('file') ?? null)

@@ -184,19 +184,18 @@ const findImport = (input: ImportRemovalInput) =>
     return match
   })
 
-/** Saves the Pessoa without the import, reloads her Fatos and deletes the
- * stored file, counting the Fatos before and after. */
+/** Saves the Pessoa without the import, reloads her Fatos,
+ * counting the Fatos before and after. */
 const dropImport = (
   db: Connection,
   removal: {
     readonly person: Person
     readonly record: YamlMapping
     readonly series: readonly Placing[]
-    readonly file: string
   },
 ) =>
   Effect.gen(function* () {
-    const { person, record, file } = removal
+    const { person, record } = removal
     yield* requireImportTables(db)
     const before = yield* countFacts(db, person.slug)
     yield* savePerson(person)
@@ -220,7 +219,6 @@ const dropImport = (
     yield* reloadPersonImdb(db, person)
     yield* reloadPersonSimkl(db, person)
     const after = yield* countFacts(db, person.slug)
-    yield* (yield* DataStore).remove(file)
     return {
       person: person.slug,
       removed: yamlToJson(record),
@@ -250,17 +248,27 @@ export const removeImport = (
       ...match.person,
       imports: match.person.imports.filter((_, at) => at !== index),
     }
-    const series =
+    const remaining =
       record.get('kind') === 'simkl'
         ? yield* remainingSimklSeries(person, input.author)
-        : []
+        : { series: [], sanitize: Effect.succeed(person) }
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
         author: input.author,
         message: `remove import ${person.slug}: ${file}`,
       },
-      (db) => dropImport(db, { person, record, file, series }),
+      (db) =>
+        Effect.gen(function* () {
+          // A redacted copy can have exactly the bytes of the file being removed.
+          yield* writer.remove(file)
+          const updated = yield* remaining.sanitize
+          return yield* dropImport(db, {
+            person: updated,
+            record,
+            series: remaining.series,
+          })
+        }),
     )
   })
 

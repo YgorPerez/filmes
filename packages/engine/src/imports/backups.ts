@@ -1351,7 +1351,7 @@ export const saveSimkl = (
   bring: (
     db: Connection,
     person: Person,
-    replayOn: string | undefined,
+    replay: { file: string; date: string } | undefined,
   ) => Effect.Effect<
     Pick<
       SimklImport,
@@ -1404,7 +1404,12 @@ export const saveSimkl = (
           const series = yield* bring(
             db,
             saved,
-            kept.new ? undefined : pyStrValue(original?.get('date') ?? null),
+            kept.new
+              ? undefined
+              : {
+                  file: kept.file,
+                  date: pyStrValue(original?.get('date') ?? null),
+                },
           )
           const backups = yield* personSimklBackups(saved)
           const report = yield* loadPerson(

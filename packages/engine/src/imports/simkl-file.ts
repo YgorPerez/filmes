@@ -1,8 +1,9 @@
 import { Effect } from 'effect'
 import { isIsoDate } from '../compat/text.ts'
-import type { Author } from '../data/DataStore.ts'
+import { DataStore, type Author } from '../data/DataStore.ts'
 import type { Person } from '../people/Person.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
+import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { field, list } from '../sources/json.ts'
 import { SIMKL_NUMBERS, simklShowChanges } from '../sources/simkl-service.ts'
@@ -15,7 +16,7 @@ import {
 } from './service-list.ts'
 import { matchEntries } from './service-match.ts'
 import { bringEntries, titlesOf, type Placing } from './service-sync.ts'
-import { attempt, storedImports } from './stored.ts'
+import { attempt, storedImports, replaceStoredImport } from './stored.ts'
 
 // In older backups without a Simkl number, IMDb and TV databases can
 // identify the entire series. Keep each anime part until it is placed.
@@ -132,32 +133,78 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
   const backups = yield* storedImports(
     person,
     'simkl',
-    (path, content, importedOn) =>
+    (path, content, importedOn, file) =>
       attempt(() => {
-        const { entries, items, ignored } = seriesOf(
-          readSimklBackup(path, content).json,
+        const json = readSimklBackup(path, content).json
+        const series = seriesOf(
+          json,
           isIsoDate(importedOn) ? importedOn : today,
         )
-        return entries.filter((_, i) => !ignored.has(items[i]))
+        return { file, content, json, series }
       }),
   )
-  const latest = new Map<string, ServiceEntry>()
-  for (const entry of backups.flat()) remember(latest, entry.key, entry)
-  return yield* placeSeries([...latest.values()], author)
+  // Classify every copy, including older versions hidden by a later file.
+  // Keep network lookups outside the transaction that applies the removal.
+  const found = yield* placeSeries(
+    backups.flatMap((b) => b.series.entries),
+    author,
+  )
+  const latest = new Map<string, Placing>()
+  let offset = 0
+  const rewrites: { file: string; clean: Uint8Array }[] = []
+  for (const { file, content, json, series } of backups) {
+    const placing = found.slice(offset, offset + series.entries.length)
+    offset += placing.length
+    for (const [i, one] of placing.entries())
+      if (!series.ignored.has(series.items[i]))
+        remember(latest, one.entry.key, one)
+    if (
+      !series.excluded.size &&
+      !placing.some((one) => one.match.kind === 'adult')
+    )
+      continue
+    rewrites.push({ file, clean: keptContent(content, json, series, placing) })
+  }
+  const sanitize = Effect.gen(function* () {
+    let updated = person
+    for (const { file, clean } of rewrites) {
+      const kept = yield* replaceStoredImport(
+        updated,
+        'simkl',
+        file,
+        clean,
+        'json',
+      )
+      updated = kept.person
+    }
+    return updated
+  })
+  return { series: [...latest.values()], sanitize }
 })
 
 function bringSeries(incoming: readonly Placing[], omitted: number) {
   return Effect.fnUntraced(function* (
     db: Connection,
     person: Person,
-    replayOn: string | undefined,
+    replay: { file: string; date: string } | undefined,
   ) {
     const list = yield* readServiceList(person.slug, 'simkl')
     const identity = entryIdentity(db)
     const known = new Set(list.map(identity))
     let adult = omitted
     let placing = incoming
-    if (replayOn !== undefined) {
+    if (replay) {
+      const bytes = yield* (yield* DataStore).readBytes(replay.file)
+      if (!bytes) return yield* engineError('invalid_data', 'Backup ausente')
+      const retained = yield* attempt(() => {
+        const { json } = readSimklBackup(replay.file, bytes)
+        const { entries, items, ignored } = seriesOf(json, replay.date)
+        return new Map(
+          entries.flatMap((entry, i) =>
+            ignored.has(items[i]) ? [] : [[entry.key, entry] as const],
+          ),
+        )
+      })
       // Movie-only imports kept the whole backup. Fill missing series
       // without replaying an older copy over newer progress or removals.
       const files = list.filter((entry) => entry.via === 'file')
@@ -168,11 +215,12 @@ function bringSeries(incoming: readonly Placing[], omitted: number) {
       placing = incoming.flatMap<Placing>(({ entry, match }) => {
         // Remove a previously unknown row from the waiting list as well.
         if (match.kind === 'adult') return [{ entry, match }]
-        if (keys.has(entry.key)) return []
+        const saved = retained.get(entry.key)
+        if (!saved || keys.has(entry.key)) return []
         if (match.placed && placed.has(identity({ ...entry, ...match.placed })))
           return []
-        const since = isIsoDate(replayOn) ? replayOn : entry.since
-        return [{ entry: { ...entry, since }, match }]
+        const since = isIsoDate(replay.date) ? replay.date : entry.since
+        return [{ entry: { ...saved, since }, match }]
       })
     }
     let shows = 0

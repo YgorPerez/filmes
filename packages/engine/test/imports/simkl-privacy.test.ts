@@ -154,13 +154,27 @@ test.each(['json', 'zip'])(
   },
 )
 
-test.each(['json', 'zip'])(
-  'newly adult series disappear from the stored %s and waiting list',
-  async (extension) => {
+test.each(
+  ['json', 'zip'].flatMap((extension) =>
+    ['remove', 'reupload'].map((action) => ({ action, extension })),
+  ),
+)(
+  'newly adult series disappear from the stored $extension and waiting list after $action',
+  async ({ extension, action }) => {
     const f = useFixture()
     const { account, person, as } = await signUp(f, 'ana-test', 'Ana')
+    const film = 'tt9050701'
+    const progress = (rating: number, episodes: number[]) => ({
+      show: { ids: { imdb: film, simkl: 501 } },
+      status: 'watching',
+      user_rating: rating,
+      seasons: [
+        { number: 1, episodes: episodes.map((number) => ({ number })) },
+      ],
+    })
     const json = JSON.stringify({
       shows: [
+        progress(6, [1]),
         {
           show: {
             title: 'Hidden name',
@@ -180,6 +194,16 @@ test.each(['json', 'zip'])(
       author: AUTHOR,
     })
     const first = await f.ok(op, {}, as)
+    await f.ok(
+      importSimkl({
+        person,
+        original: 'SimklBackup.json',
+        content: Buffer.from(JSON.stringify({ shows: [progress(10, [1, 2])] })),
+        author: AUTHOR,
+      }),
+      {},
+      as,
+    )
     const waiting = 'unmatched/' + person + '.json'
     const recordings = recordingsCopy(f)
     writeFileSync(
@@ -189,18 +213,68 @@ test.each(['json', 'zip'])(
         tv_results: [{ id: 1, adult: true }],
       }),
     )
-    const env = { FILMES_GRAVACOES: recordings, FILMES_TMDB_CHAVE: 'k' }
-    expect(await f.ok(previewImport(op), env, as)).toMatchObject({
-      adult: 1,
-      newFile: false,
-    })
+    const env = {
+      FILMES_CACHE: join(f.root, 'adult-cache.sqlite'),
+      FILMES_GRAVACOES: recordings,
+      FILMES_TMDB_CHAVE: 'k',
+    }
+    const otherFile =
+      action === 'remove'
+        ? await f.ok(
+            importSimkl({
+              person,
+              original: 'SimklBackup.json',
+              content: Buffer.from(
+                JSON.stringify({
+                  movies: [
+                    {
+                      movie: { ids: { imdb: 'tt9000202' } },
+                      status: 'completed',
+                    },
+                  ],
+                }),
+              ),
+              author: AUTHOR,
+            }),
+            {},
+            as,
+          )
+        : null
+    const apply = (preview: boolean) => {
+      if (otherFile) {
+        const remove = removeImport({
+          person,
+          file: otherFile.file,
+          author: AUTHOR,
+        })
+        return f.ok(preview ? previewImport(remove) : remove, env, as)
+      }
+      return f.ok(preview ? previewImport(op) : op, env, as)
+    }
+    const expected = otherFile ? { person } : { adult: 1, newFile: false }
+    expect(await apply(true)).toMatchObject(expected)
     for (const path of [first.file, waiting])
       expect(f.docs.read(path)).toContain('tt9999901')
-    const saved = await f.ok(op, env, as)
-    expect(saved).toMatchObject({ adult: 1, newFile: false })
-    expect(f.docs.read(saved.file)).not.toContain('tt9999901')
+    expect(await apply(false)).toMatchObject(expected)
     expect(f.docs.exists(first.file)).toBe(false)
     await f.ok(reloadData)
+    for (const operation of [previewImport(op), op, op]) {
+      expect(await f.ok(operation, {}, as)).toMatchObject({
+        newFile: false,
+        outside: 0,
+      })
+      await f.ok(reloadData)
+    }
+    expect(await f.ok(personRatingsOf({ person, films: [film] }))).toEqual({
+      [film]: 10,
+    })
+    expect(await f.ok(episodeHistory(person))).toMatchObject([
+      {
+        seasons: [
+          { episodes: [{ episode: 'tt9050711' }, { episode: 'tt9050712' }] },
+        ],
+      },
+    ])
     const zip = (await f.ok(exportMyData({ account }), {}, as)).content
     const other = await signUp(f, 'beto-test', 'Beto')
     await f.ok(
