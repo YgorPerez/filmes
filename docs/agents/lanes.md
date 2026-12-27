@@ -53,3 +53,65 @@ Cada clone compartilha um SQLite entre as lanes no diretório Git comum. A grava
 O `export` elimina apenas repetições exatas de ticket, instante, transição e motivo. Dois `wait quota` em instantes diferentes ficam na saída, pois outro clone pode ter registrado um `resume` entre eles.
 
 Passe todas as exportações juntas a `replayWorkEvents([a, b])`. A função ordena por `at`, preserva a ordem local nos empates e elimina repetições exatas entre clones. Só então mantém o primeiro evento de cada sequência de transição e motivo iguais por ticket. Guarde as exportações originais para incluir novos históricos. Conte a espera apenas de `wait` até o próximo evento daquele ticket quando for `resume`. Com limites ausentes ou ordem ambígua entre clones, a duração é desconhecida.
+
+## Reserva entre máquinas (#4373)
+
+`node scripts/work-queue.ts plan < pedido.json` simula a escolha local, sem consultar a fila. Os comandos recebem o mesmo JSON pela entrada padrão e devolvem JSON v1. Confira sempre o campo `status`. Exemplo fictício de entrada mínima para o plano e a reserva.
+
+```json
+{
+  "version": 1,
+  "issue": {
+    "number": 4373,
+    "state": "open",
+    "assignees": [],
+    "issue_dependencies_summary": { "blocked_by": 0 }
+  },
+  "owner": "YgorPerez",
+  "coordinator": "session-42",
+  "account": "a",
+  "model": "m",
+  "base": "spec/4365-delivery",
+  "branch": "ticket/4373-work-queue",
+  "machines": [
+    {
+      "id": "win",
+      "account": "a",
+      "model": "m",
+      "available": true,
+      "limit": 1,
+      "lanes": [123]
+    },
+    {
+      "id": "linux",
+      "account": "a",
+      "model": "m",
+      "available": true,
+      "limit": 1,
+      "lanes": []
+    }
+  ],
+  "histories": [
+    {
+      "version": 1,
+      "events": [
+        {
+          "ticket": 4373,
+          "at": "2026-12-27T10:00:00.000Z",
+          "transition": "ready"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Atualize `issue` com esses quatro campos de `gh api repos/YgorPerez/filmes/issues/4373` (em `assignees`, só `login`). Confira a base do mapa e use todos os exports originais em `histories`. Cada máquina informa o limite configurado, os tickets das lanes ocupadas de `node scripts/lane.ts list` (0 para outra ocupação) e se tem recursos, conexão e cota. Use IDs estáveis, um coordenador distinto por sessão e a conta e o modelo escolhidos. Omita dados privados. Sem leitura atual, interrompa.
+- Para gravar, todos os clones precisam do mesmo remoto Git privado e exclusivo `work-queue`, com leitura e escrita no mesmo endereço e sem exclusão ou push forçado de `queue-v1`. Restrinja a escrita aos coordenadores de confiança. Os IDs declarados servem para conferir a continuidade da sessão. O controle de acesso é o do remoto. Use um repositório separado do projeto, sem automações de deploy. Antes de operações de rede, execute `gh auth switch -u YgorPerez`.
+- Troque `plan` por `claim` para reservar. Cada escrita avança uma única referência por fast-forward. Só `claimed` permite assumir a issue, conferir novamente responsável e dependências e pedir a lane na máquina indicada com `node scripts/lane.ts take ticket/4373-work-queue origin/spec/4365-delivery`. A fila conta as reservas ainda sem lane. A decisão final de capacidade continua com o gerenciador. A CLI não atribui issues, inicia agentes nem cria worktrees.
+- Guarde `revision` a cada escrita. Para interromper, confirme que o trabalho parou, envie o commit do ramo e registre `wait quota` ou o motivo real. Passe a revisão e o SHA completo publicado em `checkpoint` para `pause`. Uma lane ainda ocupada continua na lista. Para retomar, verifique o mesmo responsável único, coordenador, conta, modelo, base e ramo. Consulte `inspect`, confira o SHA atual do ramo remoto, registre `resume` após resolver a espera e use `resume` com esse SHA e a revisão da pausa. Só `resumed` autoriza continuar no mesmo ramo. Se a lane já existe, reutilize-a. Ao concluir, registre `finish` e execute `finish` com a revisão ativa. A reserva deixa de consumir vaga e o ticket fica marcado como concluído.
+- Em `conflict`, `stale`, `unavailable` ou perda de resposta, pare. A escrita pode ter chegado. Confira a atribuição no GitHub e use `inspect` com o coordenador original. Uma reserva ativa não expira.
+- Se a resposta do `claim` se perdeu antes da atribuição, o coordenador original pode consultar `inspect` com os mesmos IDs e ramos. Confirme que ninguém iniciou o trabalho, atualize todas as lanes, os eventos e a issue e passe a `revision` consultada para `cancel`. Só vale para uma reserva feita sem responsável, ainda sem atribuição, com o mesmo evento `ready` e sem lane do ticket. O cancelamento libera a vaga por escrita atômica na fila. Não altera o GitHub nem autoriza trabalho. A fila e o GitHub não compartilham uma transação. Após `cancelled`, releia a issue antes de um novo `claim`. Se surgiu outro responsável, pare e preserve a atribuição.
+- Antes de recuperá-la via `pause`, confirme que ninguém continua trabalhando e que o commit está salvo. Se houver dúvida, peça decisão ao Dono. Nunca deduza permissão de um plano ou de uma consulta.
+
+Reproduza sem rede com `pnpm exec vp test run scripts/work-queue.test.ts`. O teste usa dois clones temporários e um remoto bare local.
