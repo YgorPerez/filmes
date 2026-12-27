@@ -211,7 +211,7 @@ export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {
 
 /** The row the hero opened, under a hero that stands still (the site, the
  * phone): its film goes to the row's end, so one poster does not show twice
- * on the first screen (#2947). The TV's hero is the card in focus. */
+ * on the first screen (#2947). The TV has no hero (#3955). */
 export const behindHero = <F>(films: readonly F[]): readonly F[] =>
   films.length > 1 ? [...films.slice(1), films[0]!] : films
 
@@ -306,6 +306,16 @@ export function openingTitle<F extends { id: string }>(
   const id = row?.key === at?.row ? at?.id : undefined
   const film = row && restoreCard(row.films, id, at?.index)
   return row && film && { film, row: row.key }
+}
+
+/** Which card of the TV's rows is open (#3955): the one she is on, or what the
+ * page opens on, or none while tonight's Sessão has the focus. */
+export function openTitle<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  on?: { id: string; row: string },
+  opens?: { film: F; row: string },
+) {
+  return shownCard(rows, on) ?? opens
 }
 
 /** Whether new rows put the card she is on somewhere else, or took it out. */

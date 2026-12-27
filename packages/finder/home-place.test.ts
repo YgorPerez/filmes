@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test, type TestContext } from 'node:test'
-import { followRest, homePlace, restsOn } from './home-place.ts'
+import { homePlace, restsOn } from './home-place.ts'
 
 const card = (id: string, index = 0) => ({
   id,
@@ -9,34 +9,20 @@ const card = (id: string, index = 0) => ({
   index,
 })
 
-/** A hero over a place, on a clock the test moves. */
-function hero(t: TestContext) {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+void test('a card she only passes with the arrow held is told from one she steps to (#3955)', (t) => {
+  t.mock.timers.enable({ apis: ['Date'] })
   const place = homePlace()
-  const shown: string[] = []
-  const stop = followRest(place, ({ id }) => shown.push(id))
-  return { place, shown, stop, wait: (ms: number) => t.mock.timers.tick(ms) }
-}
-
-void test('the hero shows only the card the remote rests on, once (#3327)', (t) => {
-  const { place, shown, wait } = hero(t)
-  for (const id of ['irlandes', 'oppenheimer', 'chegada', 'ela']) {
-    place.onCard(card(id))
-    wait(100)
-  }
-  assert.deepEqual(shown, [])
-  wait(150)
-  assert.deepEqual(shown, ['ela'])
-  wait(5000)
-  assert.deepEqual(shown, ['ela'])
-})
-
-void test('a hero that left the page shows nothing more', (t) => {
-  const { place, shown, stop, wait } = hero(t)
+  t.mock.timers.tick(5000)
+  place.onCard(card('irlandes'))
+  assert.equal(place.passing(), false)
+  t.mock.timers.tick(100)
   place.onCard(card('ela'))
-  stop()
-  wait(1000)
-  assert.deepEqual(shown, [])
+  assert.equal(place.passing(), true)
+  // The press on it tells its place again, and is no step.
+  t.mock.timers.tick(1000)
+  place.onCard(card('ela'))
+  place.onCard(card('chegada'))
+  assert.equal(place.passing(), false)
 })
 
 void test('Início comes back to the same card, shelf and scroll', () => {
@@ -101,7 +87,7 @@ void test('nothing of a trailer before the remote is on its card (#3481)', (t) =
 
 void test('each step of the remote starts the still moment over', (t) => {
   const { place, rested, wait } = still(t)
-  // To the side and back, faster than the hero follows.
+  // To the side and back, faster than she rests.
   for (let step = 0; step < 20; step++) {
     place.onCard(card(step % 2 ? 'oppenheimer' : 'ela'))
     wait(200)

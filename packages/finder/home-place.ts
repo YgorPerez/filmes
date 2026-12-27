@@ -1,7 +1,7 @@
 // Where she is on Início (#3327): the card the remote or the finger was on
 // last, and how far each part had scrolled. The app keeps it while she is on
-// another page. It is no React state: a step of the remote draws nothing but
-// the hero.
+// another page. It is no React state: a step of the remote draws only the two
+// cards that change.
 import { listeners as heard } from './listeners.ts'
 
 export type HomeCard = {
@@ -12,19 +12,21 @@ export type HomeCard = {
   index: number
 }
 
-/** How long the remote rests on a card before the hero takes it. */
-export const HERO_REST_MS = 250
+/** Steps closer than this are an arrow held (#3955). */
+export const CARD_REST_MS = 250
 
 export function homePlace() {
   let card: HomeCard | undefined
   let away = false
   /** She has been on a card since the page opened. */
   let landed = false
+  /** When she got to it, and whether she had just got to the one before. */
+  let since = -Infinity
+  let passing = false
   const steps = heard()
   let y = 0
   const across = new Map<string, number>()
   const tall = new Map<string, number>()
-  const listeners = new Set<(card: HomeCard) => void>()
   return {
     last: () => card,
     /** The remote went anywhere: to the menu, or out of it. */
@@ -35,13 +37,18 @@ export function homePlace() {
     inMenu: () => away,
     /** She reached a card. */
     onCard(next: HomeCard) {
-      const same = card?.id === next.id && card.row === next.row
+      if (card?.id !== next.id || card.row !== next.row) {
+        const now = Date.now()
+        passing = now - since < CARD_REST_MS
+        since = now
+      }
       card = next
       away = false
       landed = true
       steps.tell()
-      if (!same) for (const listener of listeners) listener(next)
     },
+    /** She holds the arrow, on her way past the card she is on. */
+    passing: () => passing,
     /** The remote is on that title, or went from it to the menu or a sheet. */
     isOn: (id: string) => landed && card?.id === id,
     /** Each step of the remote. */
@@ -49,6 +56,7 @@ export function homePlace() {
     /** She went to another page: its card is no longer in focus here. */
     left() {
       landed = false
+      passing = false
     },
     down: () => y,
     along: (row: string) => across.get(row) ?? 0,
@@ -64,18 +72,12 @@ export function homePlace() {
     scrolledAlong(row: string, offset: number) {
       across.set(row, offset)
     },
-    /** Each new card. */
-    listen(listener: (card: HomeCard) => void) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
     /** Another person's Início starts at its top. */
     clear() {
       card = undefined
       away = false
       landed = false
+      passing = false
       y = 0
       across.clear()
       tall.clear()
@@ -84,23 +86,6 @@ export function homePlace() {
 }
 
 export type HomePlace = ReturnType<typeof homePlace>
-
-/** Tells `show` the card the remote rested on, never one she only passed.
- * Returns the way to stop. */
-export function followRest(
-  place: Pick<HomePlace, 'listen'>,
-  show: (card: HomeCard) => void,
-) {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const stop = place.listen((card) => {
-    clearTimeout(timer)
-    timer = setTimeout(() => show(card), HERO_REST_MS)
-  })
-  return () => {
-    clearTimeout(timer)
-    stop()
-  }
-}
 
 /** Tells `still` once she has rested on that title for `ms`: from when the
  * remote lands on its card (#3481). Returns the way to stop. */

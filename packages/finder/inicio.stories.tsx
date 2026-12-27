@@ -2,7 +2,7 @@ import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useEffect, useState, type ComponentProps } from 'react'
 import type { CardMarks } from './card-marks'
-import { AccessibilityInfo, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Choice } from './access'
 import type { Screen, ShelfScreen } from './app-screens'
 import { Catalog } from './cinema'
@@ -19,18 +19,18 @@ import { REMOVE_CONTINUE } from './remove-continue'
 import type { Film } from './screens'
 import { cardsWithoutDots, evenCards } from './story-cards'
 import { FULL_SHELF } from './story-films'
+import { FontScale } from './story-react-native'
 import { ScreenFrame } from './story-screen'
 import { holdOk, inSheet, pinnedLogo } from './story-press'
 import { framed, framedInBars, phone, tv } from './story-rooms'
-import { ANA, noChoices, SHELF } from './story-titles'
-import { TRAILER_STILL_MS } from './trailer'
+import { ANA, FILM, noChoices, SHELF, SHOW } from './story-titles'
 import { ViewingChoices } from './viewing-choices'
 
 // Início on the phone and the TV (#2723, path `/`): her Prateleiras as
 // `home-screen.tsx` lays them out. On the phone, the hero over
 // Continuar assistindo, O que assistir? and the rows, the tab bar under them;
-// on the TV, the focused title's preview over the rows, under the closed
-// menu. On the phone the Notas to settle come first and there are none; its
+// on the TV, the rows alone, with the card in focus open at the start of its
+// row (#3955), beside the closed menu. On the phone the Notas to settle come first and there are none; its
 // Pedidos (PhoneInbox) show nothing with no request, so they stay out. The
 // TV's notices are in Você (#3425, voce.stories.tsx).
 
@@ -212,17 +212,32 @@ function opensOn(canvas: HTMLElement, card: string) {
   return start
 }
 
-const heroSays = (canvas: HTMLElement) =>
-  canvas.querySelector('[data-testid="hero"]')?.textContent ?? ''
+/** The one open card of the TV's page, with its words (#3955). */
+function openIn(canvas: HTMLElement) {
+  const open = [
+    ...canvas.querySelectorAll<HTMLElement>('[data-testid="wide-card"]'),
+  ]
+  if (open.length !== 1) throw new Error(open.length + ' cards are open')
+  return {
+    card: open[0]!.closest<HTMLElement>('[data-testid^="poster/"]')!,
+    picture: open[0]!.getBoundingClientRect(),
+    words: canvas.querySelector<HTMLElement>('[data-testid="wide-words"]')!,
+  }
+}
 
-/** The TV's Início (#3421): the hero is only a preview of the card in focus,
- * which is the first of the page. The first stop is that card, whole on the
- * page's top, and Up keeps it. */
+function opened(canvas: HTMLElement, title: string) {
+  const says = openIn(canvas).card.textContent ?? ''
+  if (!says.includes(title)) throw new Error('The open card is ' + says)
+}
+
+/** The TV's Início (#3955): no hero, and the first card of the page open. The
+ * first stop is that card, whole on the page's top, and Up keeps it. */
 function opensOnFirstCard({ canvasElement }: Room) {
   const [film] = SHELF.unfinished!
   const card = opensOn(canvasElement, 'poster/0/' + film!.id)
-  if (!heroSays(canvasElement).includes(film!.title!))
-    throw new Error('The hero shows ' + heroSays(canvasElement))
+  opened(canvasElement, film!.title!)
+  if (canvasElement.querySelector('[data-testid="hero"]'))
+    throw new Error('The TV has a hero')
   if (stopsOf(canvasElement)[0] !== card)
     throw new Error('The remote stops before the first card')
   if (canvasElement.textContent?.includes('O que assistir?'))
@@ -242,6 +257,167 @@ export const TV = {
   play: opensOnFirstCard,
 }
 
+/** A row that opens on a film with its wide picture and its synopsis, a second
+ * one on a series, and three more. */
+const WIDE: ShelfData = {
+  ...SHELF,
+  unfinished: [],
+  home: {
+    shelves: [
+      {
+        slug: 'para-voce',
+        title: 'Para você',
+        films: [FILM, ...FULL_SHELF.slice(1)],
+      },
+      { slug: 'leve', title: 'Leve', films: [SHOW, ...FULL_SHELF.slice(0, 3)] },
+      ...SHELF.home!.shelves.slice(2),
+    ],
+  },
+}
+
+/** The open card is 16:9, as tall as the posters beside it, and none of its
+ * words is cut across. */
+function wholeCard({ canvasElement }: Room) {
+  const { card, picture, words } = openIn(canvasElement)
+  if (Math.abs(picture.width / picture.height - 16 / 9) > 0.01)
+    throw new Error(`The card is ${picture.width} by ${picture.height}`)
+  const row = card.dataset.testid!.split('/')[1]
+  const beside = [
+    ...canvasElement.querySelectorAll<HTMLElement>(
+      `[data-testid^="poster/${row}/"]`,
+    ),
+  ].find((other) => other !== card)
+  if (beside) {
+    const poster = beside.firstElementChild!.firstElementChild!
+    const { top, height } = poster.getBoundingClientRect()
+    if (
+      Math.abs(top - picture.top) > 1 ||
+      Math.abs(height - picture.height) > 1
+    )
+      throw new Error(`A poster is ${height} tall beside ${picture.height}`)
+  }
+  const { bottom } = words.getBoundingClientRect()
+  for (const text of words.children)
+    if (text.getBoundingClientRect().bottom > bottom + 1)
+      throw new Error('Cut: ' + text.textContent)
+  for (const text of card.querySelectorAll('*'))
+    if (!text.childElementCount && text.textContent) {
+      const { top } = text.getBoundingClientRect()
+      if (top < picture.top) throw new Error('Cut: ' + text.textContent)
+    }
+  // "pra você" goes to a line of its own in a larger font.
+  for (const text of canvasElement.querySelectorAll('.overflow-hidden > *')) {
+    const { left } = text.getBoundingClientRect()
+    if (left < text.parentElement!.getBoundingClientRect().left)
+      throw new Error('Cut: ' + text.textContent)
+  }
+}
+
+/** The title in the picture, its facts and its synopsis right below, and the
+ * start of the next row in sight (#3955). */
+export const TVOpenCard = {
+  ...tv,
+  render: () => <Inicio television shelf={WIDE} />,
+  play: (room: Room) => {
+    wholeCard(room)
+    opened(room.canvasElement, FILM.title)
+    const { picture, words } = openIn(room.canvasElement)
+    if (!words.textContent!.startsWith('2012 · 1h44 · IMDb 7,6'))
+      throw new Error('The words are ' + words.textContent)
+    if (!words.textContent!.includes(FILM.synopsis!))
+      throw new Error('No synopsis')
+    if (words.getBoundingClientRect().top - picture.bottom > 12)
+      throw new Error('The words are far from the card')
+    const next = room.canvasElement
+      .querySelector('[data-testid^="poster/1/"]')!
+      .getBoundingClientRect()
+    if (innerHeight - next.top < 48)
+      throw new Error('The next row starts at ' + next.top)
+  },
+}
+
+/** The system's font at 130% and at its largest: no word is cut. */
+const largeWide = (scale: number) => ({
+  ...tv,
+  render: () => (
+    <FontScale value={scale}>
+      <Inicio television shelf={WIDE} />
+    </FontScale>
+  ),
+  play: wholeCard,
+})
+export const TVOpenCardLarge = largeWide(1.3)
+export const TVOpenCardLargest = largeWide(2)
+
+/** Right and Left bring each title of the row to one spot, the last too, and
+ * Down brings the next row there; a row keeps the card she left it on, and the
+ * remote comes back to it (#3955). */
+export const TVFixedSpot = {
+  ...tv,
+  render: () => <Inicio television shelf={WIDE} />,
+  play: async ({ canvasElement }: Room) => {
+    const [first, second] = WIDE.home!.shelves
+    const cardOf = (row: number, id: string) =>
+      canvasElement.querySelector<HTMLElement>(
+        `[data-testid="poster/${row}/${id}"]`,
+      )!
+    const at = () => {
+      const { card, picture } = openIn(canvasElement)
+      return [
+        card.dataset.testid,
+        Math.round(picture.left),
+        Math.round(picture.top),
+      ].join(' ')
+    }
+    const { picture } = openIn(canvasElement)
+    const spot = ` ${Math.round(picture.left)} ${Math.round(picture.top)}`
+    const go = async (row: number, id: string) => {
+      const card = cardOf(row, id)
+      card.focus({ preventScroll: true })
+      await comes(
+        `${card.dataset.testid} is not in the spot${spot}: `,
+        () => at() === card.dataset.testid + spot,
+      )
+      const guide = card.closest<HTMLElement>('[data-goes-to]')
+      if (guide?.dataset.goesTo !== card.dataset.testid)
+        throw new Error('The row goes back to ' + guide?.dataset.goesTo)
+    }
+    const ids = first!.films.map(({ id }) => id)
+    for (const id of [...ids, ...ids.slice(0, -1).reverse()]) await go(0, id)
+    await go(0, ids[2]!)
+    const next = cardOf(1, second!.films[0]!.id)
+    if (
+      next.closest<HTMLElement>('[data-goes-to]')?.dataset.goesTo !==
+      next.dataset.testid
+    )
+      throw new Error('Down does not come to the start of the next row')
+    await go(1, second!.films[1]!.id)
+    await go(0, ids[2]!)
+  },
+}
+
+/** The last row comes to the spot too. */
+export const TVLastRow = {
+  ...tv,
+  render: () => <Inicio television shelf={MANY} />,
+  play: async ({ canvasElement }: Room) => {
+    await comes('No open card', () =>
+      canvasElement.querySelector('[data-testid="wide-card"]'),
+    )
+    const { top } = openIn(canvasElement).picture
+    scrollerOf(cardAt(canvasElement, 0, 0)!, true).scrollTop = 1e6
+    await comes('No last row', () => cardAt(canvasElement, 13, 0))
+    cardAt(canvasElement, 13, 0)!.focus({ preventScroll: true })
+    await comes('The last row is not at the top', () => {
+      const { card, picture } = openIn(canvasElement)
+      return (
+        card.dataset.testid === 'poster/13/tt13-0' &&
+        Math.abs(picture.top - top) < 1
+      )
+    })
+  },
+}
+
 /** Nothing to continue: Para você opens the page. */
 export const TVNothingToContinue = {
   ...tv,
@@ -258,15 +434,14 @@ const LEFT = {
   index: 1,
 }
 
-/** Back from a title's page: the card she left, and its title in the hero. */
+/** Back from a title's page: the card she left, open. */
 export const TVBack = {
   ...tv,
   render: () => <Inicio television left={LEFT} />,
   play: ({ canvasElement }: Room) => {
     opensOn(canvasElement, 'poster/3/' + LEFT.id)
     const { title } = SHELF.home!.shelves[2]!.films[1]!
-    if (!heroSays(canvasElement).includes(title))
-      throw new Error('The hero shows ' + heroSays(canvasElement))
+    opened(canvasElement, title)
   },
 }
 
@@ -915,7 +1090,8 @@ export const PhoneNoPicture = {
 
 export const TVNoPicture = {
   ...tv,
-  render: () => <Inicio television shelf={NO_PICTURE} />,
+  render: () => <Inicio television shelf={{ ...NO_PICTURE, unfinished: [] }} />,
+  play: wholeCard,
 }
 
 const LONG_TITLE =
@@ -998,7 +1174,8 @@ export const TVFullShelf = {
   ...tv,
   render: () => <Inicio television shelf={FULL} />,
   play: ({ canvasElement }: Room) =>
-    cardsWithoutDots(canvasElement, '[data-testid^="poster/0/"]'),
+    // The first shelf has its open card.
+    cardsWithoutDots(canvasElement, '[data-testid^="poster/1/"]'),
 }
 
 /** As many titles as hers: 14 shelves of 20. */
@@ -1123,9 +1300,19 @@ export const TVBlack = {
   ...tv,
   render: () => <Inicio television shelf={BLACK} />,
 }
+/** No wide picture: the poster whole in a card of the same size (#3955). */
 export const TVPosterOnly = {
   ...tv,
   render: () => <Inicio television shelf={POSTER_ONLY} />,
+  play: (room: Room) => {
+    wholeCard(room)
+    const { picture } = openIn(room.canvasElement)
+    const poster = room.canvasElement
+      .querySelector('[data-testid="wide-picture"]')!
+      .getBoundingClientRect()
+    if (poster.top < picture.top || poster.bottom > picture.bottom)
+      throw new Error('The poster is cut')
+  },
 }
 
 /** The skeleton over the page it stands for. */
@@ -1146,7 +1333,7 @@ const Opening = ({
   </>
 )
 
-/** The hero, or Sessão de hoje, comes in the box its skeleton had. */
+/** The hero, the TV's open card or Sessão de hoje comes in the box its skeleton had. */
 const sameBox =
   (piece: string) =>
   ({ canvasElement }: Room) => {
@@ -1204,7 +1391,7 @@ export const PhoneOpening = {
 export const TVOpening = {
   ...tv,
   render: () => <Opening television />,
-  play: sameBox('hero'),
+  play: sameBox('wide-card'),
 }
 
 /** With a Sessão today, its card is what waits (#3419). */
@@ -1228,100 +1415,7 @@ const until = async (what: string, found: () => boolean) => {
   }
 }
 
-/** After a still moment the trailer of the card in focus plays over the
- * picture, muted, and the hero has no button (#3421): the card's sheet stops
- * it, the still is back, and the same button plays it again. */
-export const TVTrailer = {
-  ...tv,
-  render: () => <Inicio television shelf={TRAILED} />,
-  play: async ({ canvasElement }: Room) => {
-    const trailer = () =>
-      canvasElement.querySelector<HTMLElement>('[data-testid="trailer"]')
-    const card = startsOn(canvasElement)!
-    card.focus()
-    if (trailer()) throw new Error('The trailer plays with no still moment')
-    await until(
-      'trailer',
-      () => !!trailer()?.checkVisibility({ opacityProperty: true }),
-    )
-    if (document.activeElement !== card) throw new Error('The focus moved')
-    if (trailer()!.ariaLabel !== 'sem som')
-      throw new Error('The trailer is not muted')
-    if (stopsOf(canvasElement)[0] !== card)
-      throw new Error('The hero has a button')
-    await holdOk(card)
-    if (inSheet('Ligar o som')) throw new Error('The sheet has the sound')
-    await until('way to stop it', () => !!inSheet('Parar trailer'))
-    inSheet('Parar trailer')!.click()
-    await until('still', () => !trailer() && !!inSheet('Ver trailer'))
-    inSheet('Ver trailer')!.click()
-    await until('trailer again', () => !!trailer())
-    if (!inSheet('Parar trailer')) throw new Error('It does not stop again')
-  },
-}
-
-const trailerIn = (canvas: HTMLElement) =>
-  !!canvas.querySelector('[data-testid="trailer"]')
-
-/** No web view for `ms`, doing `step` meanwhile. */
-async function noTrailerFor(
-  ms: number,
-  canvas: HTMLElement,
-  step?: () => void,
-) {
-  const start = performance.now()
-  let last = start
-  await until('still moment', () => {
-    if (trailerIn(canvas)) throw new Error('The web view is there already')
-    const now = performance.now()
-    if (step && now - last > 100) {
-      last = now
-      step()
-    }
-    return now - start > ms
-  })
-}
-
-/** The first web view of the app holds the TV's screen as it is made (#3481):
- * there is none as Início opens, nor while the remote moves, whatever the
- * hero shows meanwhile. It comes once she rests on the title. */
-export const TVTrailerWaits = {
-  ...tv,
-  render: () => <Inicio television shelf={TRAILED} />,
-  play: async ({ canvasElement }: Room) => {
-    const card = startsOn(canvasElement)!
-    const other = canvasElement.querySelector<HTMLElement>(
-      '[data-testid^="poster/1/"]',
-    )!
-    // The focus is on no card yet.
-    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement)
-    // Faster than the hero follows, so it keeps the title with the trailer.
-    let there = false
-    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement, () => {
-      there = !there
-      ;(there ? card : other).focus()
-    })
-    card.focus()
-    await until('trailer', () => trailerIn(canvasElement))
-  },
-}
-
-/** Going on to another card ends the trailer too. */
-export const TVTrailerLeft = {
-  ...tv,
-  render: () => <Inicio television shelf={TRAILED} />,
-  play: async ({ canvasElement }: Room) => {
-    const plays = () => trailerIn(canvasElement)
-    startsOn(canvasElement)!.focus()
-    await until('trailer', plays)
-    canvasElement
-      .querySelector<HTMLElement>('[data-testid^="poster/1/"]')!
-      .focus()
-    await until('hero without it', () => !plays())
-  },
-}
-
-/** The sheet of a title whose trailer is not on has nothing to stop. */
+/** No trailer plays on Início: the sheet has nothing to stop. */
 export const TVNoTrailer = {
   ...tv,
   render: () => <Inicio television />,
@@ -1329,24 +1423,6 @@ export const TVNoTrailer = {
     await holdOk(startsOn(canvasElement)!)
     if (inSheet('Parar trailer') || inSheet('Ver trailer'))
       throw new Error('The sheet offers a trailer')
-  },
-}
-
-/** She asked the device for less motion: the still stays, past the moment the
- * trailer would have come. */
-export const TVLessMotion = {
-  ...tv,
-  render: () => <Inicio television shelf={TRAILED} />,
-  beforeEach: () => {
-    const asked = { ...AccessibilityInfo }
-    AccessibilityInfo.isReduceMotionEnabled = async () => true
-    return () => {
-      Object.assign(AccessibilityInfo, asked)
-    }
-  },
-  play: async ({ canvasElement }: Room) => {
-    startsOn(canvasElement)!.focus()
-    await noTrailerFor(2 * TRAILER_STILL_MS, canvasElement)
   },
 }
 

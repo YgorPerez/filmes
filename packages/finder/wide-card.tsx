@@ -1,0 +1,140 @@
+// The card the TV's remote is on, on Início (#3955): open in the row's fixed
+// spot, 16:9 and as tall as the posters beside it, with what it says of the
+// title right below.
+import { useEffect, useState, type ReactNode } from 'react'
+import { View } from 'react-native'
+import { asset } from './asset'
+import { dark, large } from './home-hero'
+import { CARD_REST_MS } from './home-place'
+import { Image } from './image'
+import type { Film } from './screens'
+import { theme } from './theme'
+import { titleFacts } from './title-facts'
+import { Text } from './ui/text'
+import type { openCard } from './viewport'
+
+type Box = ReturnType<typeof openCard>
+
+/** The room under the title, at the picture's foot. */
+const FOOT = `linear-gradient(to top, ${dark(0.92)} 0%, ${dark(0.8)} 35%, ${dark(0.45)} 60%, ${dark(0)} 100%)`
+
+/** The wide picture; without one, the poster whole at the right; without
+ * either, the Finder's F. */
+function usePicture(film: Film) {
+  const [failed, fail] = useState<readonly string[]>([])
+  const uri = [film.backdrop, film.poster && large(film.poster)].find(
+    (picture) => picture && !failed.includes(picture),
+  )
+  const wide = !!uri && uri === film.backdrop
+  return {
+    kind: wide ? 'wide' : uri ? 'poster' : 'none',
+    draw: () =>
+      uri ? (
+        <Image
+          testID="wide-picture"
+          source={{ uri }}
+          onError={() => fail([...failed, uri])}
+          className={
+            wide
+              ? 'absolute inset-0'
+              : 'absolute top-4 right-4 bottom-4 aspect-[2/3] rounded-sm'
+          }
+        />
+      ) : (
+        <Image
+          accessible={false}
+          source={asset('cover')}
+          resizeMode="contain"
+          className="absolute top-[8%] right-[6%] h-[84%] w-2/5 opacity-50"
+          style={{ tintColor: theme.color.brand }}
+        />
+      ),
+  } as const
+}
+
+/** Whether to load the picture: not of a card she only passes with the arrow
+ * held, until she stops on it. */
+function useStopped(passing: () => boolean) {
+  const [stopped, stop] = useState(() => !passing())
+  useEffect(() => {
+    if (stopped) return
+    const timer = setTimeout(() => stop(true), CARD_REST_MS)
+    return () => clearTimeout(timer)
+  }, [stopped])
+  return stopped
+}
+
+export function WideCard({
+  film,
+  box,
+  passing,
+  marks,
+  children,
+}: {
+  film: Film
+  box: Box
+  /** The arrow is held, and she is on her way past it. */
+  passing: () => boolean
+  /** The episode and her Já vi, over the title. */
+  marks: ReactNode
+  /** Along the card's edges. */
+  children?: ReactNode
+}) {
+  const stopped = useStopped(passing)
+  const { kind, draw } = usePicture(film)
+  return (
+    <View
+      testID="wide-card"
+      className="justify-end overflow-hidden rounded-sm"
+      // The dark room's, in the light theme too.
+      style={{
+        width: box.width,
+        height: box.height,
+        backgroundColor: theme.color.sunken,
+      }}
+    >
+      {stopped && draw()}
+      {kind === 'wide' && (
+        <View className="absolute inset-0" style={{ backgroundImage: FOOT }} />
+      )}
+      <View
+        className={
+          'items-start gap-1.5 pb-4 pl-4 ' +
+          // Clear of the poster alone.
+          (kind === 'poster' ? 'pr-[176px]' : 'pr-4')
+        }
+      >
+        {marks}
+        <Text
+          accessible={false}
+          role="presentation"
+          className="text-title-l"
+          style={{ color: theme.color.fg }}
+          numberOfLines={3}
+        >
+          {film.title}
+        </Text>
+      </View>
+      {children}
+    </View>
+  )
+}
+
+/** The facts and the synopsis, in the room every row keeps for them. */
+export function WideWords({ film, box }: { film: Film; box: Box }) {
+  const facts = titleFacts(film)
+  return (
+    <View
+      testID="wide-words"
+      className="px-1.5 pt-1.5"
+      style={{ height: box.words }}
+    >
+      {!!facts && <Text numberOfLines={box.factLines}>{facts}</Text>}
+      {!!film.synopsis && (
+        <Text className="text-fg-2" numberOfLines={3}>
+          {film.synopsis}
+        </Text>
+      )}
+    </View>
+  )
+}

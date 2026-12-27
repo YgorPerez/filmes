@@ -79,8 +79,8 @@ export function useHeroTrailer(film: Film, tv: boolean) {
 
 type HeroTrailer = ReturnType<typeof useHeroTrailer>
 
-/** What Início's hero says of its trailer to the shelves under it, which it
- * draws nothing of (#3421). */
+/** What Início's trailer says to the sheets of its cards (#3421). Nothing on
+ * Início plays one until it is in the open card (#3956). */
 export function trailerSwitch() {
   let now: { id: string; trailer: HeroTrailer } | undefined
   const { listen, tell } = listeners()
