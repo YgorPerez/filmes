@@ -4,8 +4,7 @@ import { addDays } from '../../compat/days.ts'
 import { DataStore, ENGINE_AUTHOR } from '../../data/DataStore.ts'
 import { readHouseholds } from '../../households/Household.ts'
 import { WANTED } from '../../recommendation/signals/index.ts'
-import { Environment } from '../../runtime/Environment.ts'
-import { engineError } from '../../runtime/EngineError.ts'
+import { engineError, Environment } from '../../runtime/EngineError.ts'
 import { Run } from '../../runtime/Run.ts'
 import {
   brCinemaDate,
@@ -219,7 +218,7 @@ const todaysDates = (
       const answer = yield* tmdb.todaysReleases(film)
       if (answer === undefined) {
         yield* Effect.logWarning(
-          `notifications: release stopped, TMDB did not answer: ${(yield* run.failure) ?? 'no reason'}`,
+          `notifications: release stopped at ${film}, TMDB did not answer: ${(yield* run.failure) ?? 'no reason'}`,
         )
         break
       }

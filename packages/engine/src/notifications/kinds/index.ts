@@ -52,7 +52,7 @@ import { displayTitleSql } from '../../catalog/title.ts'
 import { authorFor } from '../../sessions/directory.ts'
 import type { FailureNews, FailureState } from '../../failures/join.ts'
 import { fixedInWords, LACK_WORDS } from '../../failures/words.ts'
-import { shortDay } from '../../compat/days.ts'
+import { dayMonthText } from '../../evidence/wording.ts'
 import { releasesDue, type DueRelease } from './release.ts'
 
 // The Chegou [arrival] (#657, map #461): a film someone in a Casa wants arrived on one of the Casa's Serviços. Once
@@ -611,7 +611,8 @@ const releaseNotification = (
     film,
     person,
     title: `${title} ${date === today ? words.today : words.late}`,
-    body: date === today ? 'Está na sua lista' : words.since(shortDay(date)),
+    body:
+      date === today ? 'Está na sua lista' : words.since(dayMonthText(date)),
     target: 'film',
     tag: `${RELEASE}:${type}:${film}`,
   }
