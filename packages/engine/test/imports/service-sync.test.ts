@@ -1113,3 +1113,74 @@ test.each([false, true])(
     })
   },
 )
+
+test.each(['completed', 'hold'] as const)(
+  'removing a newer %s backup restores the original pause date',
+  async (status) => {
+    const { run, ok } = useSimkl()
+    const states = async () =>
+      (await ok(run(showStates({ person: 'teo' })))).shows
+    const pause = asBackup({ ...harbor, status: 'hold' })
+    await ok(run(upload({ shows: [pause] })))
+    const original = await states()
+    expect(original).toMatchObject([
+      { show: HARBOR, state: 'paused', date: '2026-10-02' },
+    ])
+    const latest = await ok(
+      run(
+        upload({
+          shows: [
+            asBackup({ ...harbor, status, watchedAt: '2026-11-05T21:00:00Z' }),
+          ],
+        }),
+      ),
+    )
+    expect(await states()).toMatchObject(
+      status === 'hold'
+        ? [{ show: HARBOR, state: 'paused', date: '2026-11-05' }]
+        : [],
+    )
+    await ok(
+      run(
+        removeImport({
+          file: latest.file,
+          person: 'teo',
+          author: { name: 'Teo', email: 'teo@example.org' },
+        }),
+      ),
+    )
+    await ok(run(reloadData))
+    expect(await states()).toEqual(original)
+  },
+)
+
+test.each(['left', null] as const)(
+  'a backup with a different pause date respects a Finder change to %s',
+  async (state) => {
+    const { run, ok } = useSimkl()
+    const pause = asBackup({ ...harbor, status: 'hold' })
+    await ok(run(upload({ shows: [pause] })))
+    await ok(run(setShowState({ person: 'teo', show: HARBOR, state })))
+    const states = async () =>
+      (await ok(run(showStates({ person: 'teo' })))).shows
+    const local = await states()
+    const latest = await ok(
+      run(
+        upload({
+          shows: [{ ...pause, last_watched_at: '2026-11-05T21:00:00Z' }],
+        }),
+      ),
+    )
+    expect(await states()).toEqual(local)
+    await ok(
+      run(
+        removeImport({
+          file: latest.file,
+          person: 'teo',
+          author: { name: 'Teo', email: 'teo@example.org' },
+        }),
+      ),
+    )
+    expect(await states()).toEqual(local)
+  },
+)

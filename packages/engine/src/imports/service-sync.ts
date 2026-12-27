@@ -317,16 +317,24 @@ const applyStates = Effect.fnUntraced(function* (
   let next: readonly ShowStateMark[] = marks
   for (const title of new Set([...was.keys(), ...is.keys()])) {
     const then = showStanding(was.get(title) ?? [])
-    const standing = showStanding(is.get(title) ?? [])
-    if ((then?.state ?? null) === (standing?.state ?? null)) continue
+    const entries = is.get(title) ?? []
+    const standing = showStanding(entries)
+    const backup =
+      service === 'simkl' && entries.every((entry) => entry.via === 'file')
+    const unchanged = then?.state === standing?.state
+    if (unchanged && (!backup || then?.at === standing?.at)) continue
     const mark = next.find((one) => same(one.show, title))
     if (mark !== undefined && mark.source !== service) continue
+    // A different backup can date the same pause differently. Only
+    // refresh an existing mark, never one she cleared in the Finder.
+    if (unchanged && !mark) continue
     next = next.filter((one) => one !== mark)
     if (standing === null || standing.state === 'planned') continue
-    if (!(is.get(title) ?? []).some((entry) => entry.as === 'show')) continue
-    // Simkl does not say when a title changed list. With the title there already, it was since the last read.
+    if (!entries.some((entry) => entry.as === 'show')) continue
+    // Only a live list change is known to have happened since the last
+    // read. A restored backup still describes its original day.
     const at =
-      was.has(title) || standing.at === null
+      (!backup && was.has(title)) || standing.at === null
         ? yield* Clock.currentTimeMillis
         : Date.parse(
             standing.at.length === 10
