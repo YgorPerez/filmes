@@ -430,6 +430,9 @@ class PickOverTheFilmTest {
     }
 
     /** The player says it waits for bytes for as long as [run] lasts. */
+    private fun LanguageOrderTest.Viewing.triesAgain() = window.decorView.allViews.filterIsInstance<android.widget.TextView>()
+        .any { "Tentando a mesma fonte" in it.text }
+
     private fun starved(run: () -> Unit) {
         PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
         try {
@@ -788,6 +791,42 @@ class PickOverTheFilmTest {
         idle(21_000)
         assertEquals(asked + 2, viewing.asked.size)
         assertFalse(viewing.asked.last().has("exactQuality"))
+    }
+
+    @Test fun aPickEndsWhileItsFilmIsTriedAgain() {
+        val viewing = watching()
+        viewing.player().playWhenReady = true
+        viewing.quality("4K")
+        idle(30_000)
+        // The film stops, and it is prepared again where it was.
+        starved { repeat(20) { idle(1_000) } }
+        assertTrue(viewing.triesAgain())
+        assertEquals("Qualidade: 4K, mudando", viewing.says("Qualidade"))
+        idle(11_000)
+        assertEquals("Qualidade: 720p", viewing.says("Qualidade"))
+        ready()
+        assertEquals(playing.url, viewing.player().url)
+        assertTrue(viewing.player().playWhenReady)
+    }
+
+    @Test fun aFileThatTookOverAndStopsIsTriedAgainAndThenLeft() {
+        val viewing = watching()
+        viewing.player().playWhenReady = true
+        viewing.quality("4K")
+        viewing.finds(best)
+        ready()
+        ready()
+        assertEquals("Qualidade: 4K", viewing.says("Qualidade"))
+        viewing.player().playWhenReady = true
+        val asked = viewing.asked.size
+        starved { repeat(20) { idle(1_000) } }
+        assertTrue(viewing.triesAgain())
+        assertEquals(best.url, viewing.player().url)
+        assertEquals(asked, viewing.asked.size)
+        starved { repeat(20) { idle(1_000) } }
+        assertEquals("Qualidade: 4K", viewing.says("Qualidade"))
+        assertEquals(asked + 1, viewing.asked.size)
+        assertTrue(best.id in viewing.asked.last().getJSONArray("failedFiles").toString())
     }
 
     @Test fun aFilmOnItsWayBackAsTheMinuteEndsStillComes() {
