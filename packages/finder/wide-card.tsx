@@ -6,7 +6,6 @@ import { Animated, StyleSheet, View } from 'react-native'
 import { asset } from './asset'
 import { FilmLogo } from './film-logo'
 import { dark, large } from './home-hero'
-import { CARD_REST_MS } from './home-place'
 import { Image } from './image'
 import type { Film } from './screens'
 import { SLIDE_MS, useCrossfade } from './shelf-slide'
@@ -29,8 +28,8 @@ export const FootShade = () => (
 /** The logo's, in the shade of `FOOT` and clear of a poster alone. */
 const LOGO_ROOM = { width: 220, height: 84 }
 
-/** Pictures that were on the page already: the card shows them at once, even
- * to one who holds the arrow (#3957). */
+/** Pictures that were on the page already: the card shows them at once
+ * (#3957). */
 const loaded = new Set<string>()
 
 const pictureOf = (film: Film, failed: readonly string[] = []) =>
@@ -76,20 +75,6 @@ function usePicture(film: Film, fades: boolean, ready?: () => void) {
   } as const
 }
 
-/** Whether to load the picture: not of a card she only passes with the arrow
- * held, until she stops on it. */
-function useStopped(film: Film, passing: () => boolean) {
-  const [stopped, stop] = useState(
-    () => !passing() || loaded.has(pictureOf(film) ?? ''),
-  )
-  useEffect(() => {
-    if (stopped) return
-    const timer = setTimeout(() => stop(true), CARD_REST_MS)
-    return () => clearTimeout(timer)
-  }, [stopped])
-  return stopped
-}
-
 /** What stood where the card opens (#3957): the open card of the title she
  * stepped from, or in another row the title's own poster. None as the page
  * opens, with the arrow held or with the system's animations off. */
@@ -100,7 +85,6 @@ export function WideCard({
   box,
   before,
   still,
-  passing,
   marks,
   trailer,
   children,
@@ -110,8 +94,6 @@ export function WideCard({
   before: () => Before | undefined
   /** The system's animations are off. */
   still: boolean
-  /** The arrow is held, and she is on her way past it. */
-  passing: () => boolean
   /** The episode and her Já vi, over the title. */
   marks: ReactNode
   /** Over the picture and under the title (#3956). */
@@ -146,14 +128,13 @@ export function WideCard({
       )}
       {under && under !== 'poster' && (
         <View testID="under" className="absolute inset-0">
-          <Face film={under} passing={passing} />
+          <Face film={under} />
         </View>
       )}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity }]}>
         <Face
           film={film}
           fades={late && !still}
-          passing={passing}
           marks={marks}
           trailer={trailer}
           ready={ready}
@@ -168,7 +149,6 @@ export function WideCard({
 function Face({
   film,
   fades = false,
-  passing,
   marks,
   trailer,
   ready,
@@ -176,13 +156,11 @@ function Face({
   film: Film
   /** A picture that is still to come fades in by itself. */
   fades?: boolean
-  passing: () => boolean
   marks?: ReactNode
   trailer?: ReactNode
   /** Its picture came. */
   ready?: () => void
 }) {
-  const stopped = useStopped(film, passing)
   const { kind, draw } = usePicture(film, fades, ready)
   // The Finder's F is in the APK.
   useEffect(() => {
@@ -193,7 +171,7 @@ function Face({
       className="size-full justify-end"
       style={{ backgroundColor: theme.color.sunken }}
     >
-      {stopped && draw()}
+      {draw()}
       {kind === 'wide' && <FootShade />}
       {trailer}
       <View
@@ -204,7 +182,7 @@ function Face({
         }
       >
         {marks}
-        <FilmLogo url={stopped ? film.logo : null} room={LOGO_ROOM}>
+        <FilmLogo url={film.logo} room={LOGO_ROOM}>
           <Text
             accessible={false}
             role="presentation"

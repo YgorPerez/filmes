@@ -449,7 +449,9 @@ export const TVFixedSpot = {
       page.scrollTop += card.getBoundingClientRect().top - top
       await comes(
         `${card.dataset.testid} is not in the spot${spot}: `,
-        () => at() === card.dataset.testid + spot,
+        () =>
+          !!canvasElement.querySelector('[data-testid="wide-card"]') &&
+          at() === card.dataset.testid + spot,
       )
       const guide = card.closest<HTMLElement>('[data-goes-to]')
       if (guide?.dataset.goesTo !== card.dataset.testid)
@@ -1648,7 +1650,11 @@ export const TVSettles = {
     cards[1]!.focus()
     await until(
       'end',
-      () => !canvasElement.querySelector('[data-testid="under"]'),
+      () =>
+        !!canvasElement
+          .querySelector('[data-testid="wide-card"]')
+          ?.textContent?.includes(second!.title) &&
+        !canvasElement.querySelector('[data-testid="under"]'),
     )
     opened(canvasElement, second!.title)
     const { card, words } = openIn(canvasElement)

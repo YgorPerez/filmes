@@ -25,6 +25,51 @@ void test('a card she only passes with the arrow held is told from one she steps
   assert.equal(place.passing(), false)
 })
 
+void test('the arrow held is told to have stopped, once, on the last card (#3963)', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const place = homePlace()
+  t.mock.timers.tick(5000)
+  place.onCard(card('irlandes'))
+  for (const id of ['ela', 'chegada', 'lua']) {
+    t.mock.timers.tick(100)
+    place.onCard(card(id))
+  }
+  let told = 0
+  place.onStepOrStop(() => told++)
+  t.mock.timers.tick(249)
+  assert.equal(place.passing(), true)
+  assert.equal(told, 0)
+  t.mock.timers.tick(1)
+  assert.equal(place.passing(), false)
+  t.mock.timers.tick(1000)
+  assert.equal(told, 1)
+  // On another page nothing is left to tell.
+  place.onCard(card('ela'))
+  t.mock.timers.tick(100)
+  place.onCard(card('chegada'))
+  place.left()
+  t.mock.timers.tick(1000)
+  assert.equal(told, 3)
+})
+
+void test('two quick presses are two steps, and only a key that repeats is held (#3963)', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const place = homePlace()
+  t.mock.timers.tick(5000)
+  place.onCard(card('irlandes'))
+  for (const id of ['ela', 'chegada']) {
+    t.mock.timers.tick(100)
+    place.onArrow()
+    place.onCard(card(id))
+    assert.equal(place.passing(), false, id)
+  }
+  assert.deepEqual(place.cameFrom(), card('ela'))
+  // The last press goes on: the key repeats.
+  t.mock.timers.tick(100)
+  place.onCard(card('lua'))
+  assert.equal(place.passing(), true)
+})
+
 void test('a step moves from the card before it, unless it is too quick or the page just opened (#3957)', (t) => {
   t.mock.timers.enable({ apis: ['Date'] })
   const place = homePlace()

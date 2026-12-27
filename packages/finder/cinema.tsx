@@ -642,16 +642,17 @@ type TrackProps = ShelfProps & {
 /** Nothing of the phone's cards follows the remote. */
 const never = () => () => undefined
 
-/** Whether the TV's remote is on that card, which draws again only as that
- * changes: a step draws two cards, not the shelf. */
+/** Whether the card is open: the TV's remote is on it, and not on its way past
+ * it with the arrow held (#3963). It draws again only as that changes: a step
+ * draws two cards, not the shelf, and a held arrow none. */
 function useOpen(
   { place, tv, isOpen }: Pick<ShelfProps, 'place' | 'tv' | 'isOpen'>,
   row: string,
   id: string,
 ) {
   return useSyncExternalStore(
-    tv ? place.onStep : never,
-    () => tv && isOpen(row, id),
+    tv ? place.onStepOrStop : never,
+    () => tv && !place.passing() && isOpen(row, id),
   )
 }
 
@@ -668,7 +669,6 @@ function ShelfCard({
   opened,
   before,
   still,
-  passing,
   trailer,
   play,
   wantsFocus,
@@ -691,7 +691,6 @@ function ShelfCard({
   /** What stood in the open card's place. */
   before: () => Film | 'poster' | undefined
   still: boolean
-  passing: () => boolean
   /** What plays in it while it is open (#3956). */
   trailer?: ReactNode
   /** Its OK plays it. */
@@ -764,7 +763,6 @@ function ShelfCard({
           box={box}
           before={before}
           still={still}
-          passing={passing}
           // Its words say the Episódio she resumes.
           marks={
             <PictureMarks film={resumes ? { ...film, episode: null } : film} />
@@ -798,7 +796,7 @@ function OpenableCard({
   row,
   id,
   ...card
-}: Omit<ComponentProps<typeof ShelfCard>, 'open' | 'passing' | 'trailer'> &
+}: Omit<ComponentProps<typeof ShelfCard>, 'open' | 'trailer'> &
   Pick<ShelfProps, 'place' | 'isOpen' | 'trailers'> & {
     row: string
     id: string
@@ -809,7 +807,6 @@ function OpenableCard({
     <ShelfCard
       {...card}
       open={open}
-      passing={place.passing}
       trailer={
         open && trailers && <CardTrailer {...{ film, place, trailers }} />
       }
@@ -828,7 +825,7 @@ function ShelfScroll({
   ...scroll
 }: ComponentProps<typeof ScrollView> & {
   along: () => number
-  steps: HomePlace['onStep'] | typeof never
+  steps: HomePlace['onStepOrStop'] | typeof never
 }) {
   const x = useSyncExternalStore(steps, along)
   return <ScrollView {...scroll} contentOffset={{ x, y: 0 }} />
@@ -1005,6 +1002,8 @@ function ShelfTrack({
   useEffect(() => {
     if (aim) landAgain()
   }, [aim])
+  /** Where the row was as she last stopped. */
+  const [rested] = useState(() => new Map<'x', number>())
   const scroll = useRef<ScrollNode>(null)
   const guide = useRef<FocusGuide>(null)
   const nodes = useRef(new Map<string, ViewNode>())
@@ -1022,6 +1021,15 @@ function ShelfTrack({
   useEffect(() => {
     if (tv) aimAtSpot(films)
   }, [tv, films])
+  /** The remote got to that card: the row brings it to the fixed spot. */
+  const bringToSpot = (index: number) => {
+    const x = index * step
+    place.scrolledAlong(row.key, x)
+    // With the arrow held, RowSlide.kt does.
+    if (!Platform.isTV || !place.passing())
+      scroll.current?.scrollTo({ x, animated: false })
+    aimAt(index, films)
+  }
   /** The card she came from, while the row may still move from there. */
   const cameFrom = () => (tv && !still ? place.cameFrom() : undefined)
   const before = () => {
@@ -1035,11 +1043,19 @@ function ShelfTrack({
       testID={tv ? 'shelf-row' : undefined}
       along={() => {
         if (!tv) return along
-        const at = open()
-        // Where she left it, on the card in the spot.
-        return (at < 0 ? Math.round(place.along(row.key) / step) : at) * step
+        // With the arrow held RowSlide.kt moves the row, and a step draws
+        // nothing here (#3963).
+        if (!Platform.isTV || !place.passing()) {
+          const at = open()
+          // Where she left it, on the card in the spot.
+          rested.set(
+            'x',
+            (at < 0 ? Math.round(place.along(row.key) / step) : at) * step,
+          )
+        }
+        return rested.get('x') ?? along
       }}
-      steps={tv ? place.onStep : never}
+      steps={tv ? place.onStepOrStop : never}
       horizontal
       // An arrow only moves the focus. Without this, Right on the last card
       // scrolled the row into the room after it, away from the ring (#3955).
@@ -1103,12 +1119,7 @@ function ShelfTrack({
                   if (node) nodes.current.set(item.id, node)
                   else nodes.current.delete(item.id)
                 }}
-                opened={(index) => {
-                  const x = index * step
-                  place.scrolledAlong(row.key, x)
-                  scroll.current?.scrollTo({ x, animated: false })
-                  aimAt(index, films)
-                }}
+                opened={bringToSpot}
                 before={before}
                 still={still}
                 hold={hold}
@@ -1127,6 +1138,8 @@ function ShelfTrack({
                   page.rest(node)
                   if (index === focusIndex) bring()
                   here()
+                  // With the arrow held it does not open, to say it (#3963).
+                  if (tv && place.passing()) bringToSpot(index)
                 }}
                 press={go(plays ? resume : select)}
               />
@@ -1252,6 +1265,11 @@ export function Catalog({
   const [landing] = useState(tv && !!focusOn)
   const landed = useSyncExternalStore(tv ? place.onStep : never, place.landed)
   const still = useStill()
+  useEffect(() => {
+    if (!tv) return
+    const arrow = DeviceEventEmitter.addListener('FinderArrow', place.onArrow)
+    return () => arrow.remove()
+  }, [tv, place])
   const edge = tv ? 'px-1.5' : 'px-gutter'
   // The shelf she was on, or the first: where the page opens.
   const [from] = useState(() =>

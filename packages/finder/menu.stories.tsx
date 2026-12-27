@@ -1,7 +1,7 @@
 import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useState } from 'react'
-import { View } from 'react-native'
+import { DeviceEventEmitter, View } from 'react-native'
 import { Catalog } from './cinema'
 import { holdHint, HOLD_OK } from './hold-hint'
 import { homePlace } from './home-place'
@@ -294,8 +294,9 @@ export const TVWaitsForProfile = {
   },
 }
 
-/** With the arrow held, each card opens with its words at once, and only the
- * one she stops on asks for its wide picture (#3955). */
+/** With the arrow held no card opens, and the row still goes along with the
+ * remote; the one she stops on opens, with its picture and its words
+ * (#3963). */
 export const TVPassing = {
   ...tv,
   render: () => <Shell home={unseen} />,
@@ -305,6 +306,7 @@ export const TVPassing = {
         canvasElement.querySelector('[data-testid="wide-card"]')?.textContent ??
           '',
       )?.[0]
+    const row = canvasElement.querySelector('[data-testid="shelf-row"]')!
     const pictured = () =>
       !!canvasElement.querySelector('[data-testid="wide-picture"]')
     const card = (n: number) =>
@@ -316,14 +318,39 @@ export const TVPassing = {
       [3, 'Título C'],
       [4, 'Título D'],
     ] as const) {
+      const was = row.scrollLeft
       card(n).focus()
       // Drawn already, and no frame later: a slow one is as long as a rest.
       await Promise.resolve()
-      if (title() !== name) throw new Error(`${title()} for ${name}`)
-      if (pictured()) throw new Error('A picture for ' + name)
+      if (title()) throw new Error(`${title()} is open on the way to ${name}`)
+      if (row.scrollLeft <= was) throw new Error('The row stays at ' + name)
     }
     await until('picture of Título D', pictured)
     if (title() !== 'Título D') throw new Error('Then ' + title())
+  },
+}
+
+/** Two quick presses are two steps: each card opens at once (#3963). */
+export const TVQuickSteps = {
+  ...tv,
+  render: () => <Shell home={unseen} />,
+  play: async ({ canvasElement }: Room) => {
+    for (const [n, name] of [
+      [2, 'Título B'],
+      [3, 'Título C'],
+      [4, 'Título D'],
+    ] as const) {
+      DeviceEventEmitter.emit('FinderArrow')
+      canvasElement
+        .querySelector<HTMLElement>(
+          `[data-testid="poster/0/${films[n - 1]!.id}"]`,
+        )!
+        .focus()
+      await Promise.resolve()
+      const open = canvasElement.querySelector('[data-testid="wide-card"]')
+      if (!open?.textContent?.includes(name))
+        throw new Error(`${open?.textContent} for ${name}`)
+    }
   },
 }
 
