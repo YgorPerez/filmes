@@ -588,6 +588,10 @@ _Evitar_: animação japonesa (no código)
 **Episódio** [episode, `Episode`]:
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
 
+**Cena do Episódio** [scene, `scene`]:
+A imagem que o TMDB tem do Episódio que o cartão de Continuar assistindo nomeia, no lugar da imagem larga da Série de TV, na TV. Só vem das temporadas que o motor já leu, e nunca é a de outro Episódio (#3962).
+_Evitar_: still, frame
+
 **Faixa de episódios** [episode range, `EpisodeRange`, `episodeRange`]:
 Até 100 Episódios seguidos de uma Temporada com mais de 100, contados pelo número deles: 1–100, 101–200… É como se anda numa Temporada longa, que abre na faixa do próximo Episódio; a de 100 ou menos não tem faixas. A regra é uma só, `packages/finder/episode-ranges.ts`, para o site, o celular e a TV (#3474).
 _Evitar_: página, bloco; Faixa sozinha (é a do arquivo de vídeo)
@@ -929,6 +933,10 @@ Um Fato sobre o filme em si, vindo de uma base pública: elenco, diretor, gêner
 **Elo** [link, `Link`: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`]:
 A mesma entidade em dois títulos, pela qual o caminho de conteúdo leva uma Nota de um ao outro: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata), produtor (P162) e o criador de uma Série de TV (P170, #509). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). Cada Elo tem um peso em `[path.weight]` e um teto de Força na régua. Música, estúdio e país estão no Catálogo, mas não são Elos (#283). As Evidências de uma Pessoa pela mesma entidade e o mesmo Elo são uma conta só na utilidade e uma linha só na tela (#1535).
 _Evitar_: aresta (é a linha do banco), relação
+
+**Selo do cartão** [card badge, `badge`]:
+O que o cartão em foco do Início da TV diz de um título além dos fatos: no máximo um, sempre com um motivo. Em grupo, para quem ele combina (`group`, "Combina com Ana e Teo"), só quem tem Evidência a favor dele; senão, um Prêmio ou indicação que o Catálogo tem (`award`). A ordem mora só em `packages/engine/src/households/card-badges.ts`. Título sem motivo não tem selo (#3960).
+_Evitar_: etiqueta, destaque
 
 **Prêmio ou indicação** [award or nomination, `awards`]:
 Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece como linha do filme no Cartaz. A Regra soma o bônus uma vez por filme, e a distinção não conta como Fato da Recomendação.

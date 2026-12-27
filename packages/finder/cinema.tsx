@@ -720,6 +720,7 @@ function ShelfCard({
       accessibilityLabel={[
         cardLabel(film),
         ...(resumes ? [film.episode?.title, timeLeft(film)] : []),
+        tv && film.badge?.text,
       ]
         .filter(Boolean)
         .join(', ')}
