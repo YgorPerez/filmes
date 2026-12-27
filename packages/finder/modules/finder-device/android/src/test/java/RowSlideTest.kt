@@ -48,9 +48,9 @@ class RowSlideTest {
         init { page.addView(scroll, 400, 100) }
 
         /** The arrow goes down and moves the focus. React opens the card later. */
-        fun step(to: Int, after: Long = 1000) {
+        fun step(to: Int, after: Long = 1000, repeat: Int = 0) {
             now += after
-            rail.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
+            rail.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, repeat))
             cards[to].getChildAt(0).requestFocus()
         }
 
@@ -138,7 +138,7 @@ class RowSlideTest {
         shelf.step(to = 1)
         shelf.opens(at = 1)
         for (card in 2..5) {
-            shelf.step(to = card, after = 100)
+            shelf.step(to = card, after = 100, repeat = card)
             assertEquals("with the last card still open", 0, shelf.at(card))
         }
         // React Native closes it, and says where the row was some steps ago.
@@ -147,10 +147,46 @@ class RowSlideTest {
         shelf.scroll.scrollTo(300, 0)
         page.viewTreeObserver.dispatchOnPreDraw()
         assertEquals("a word that comes late", 0, shelf.at(5))
-        shelf.step(to = 4, after = 100)
+        shelf.step(to = 4, after = 100, repeat = 6)
         assertEquals("back", 0, shelf.at(4))
         shelf.opens(at = 4)
         assertEquals("open", 0, shelf.at(4))
+    }
+
+    @Test fun quickPressesLeaveTheRowForTheCardThatOpens() {
+        start()
+        shelf.step(to = 1)
+        shelf.opens(at = 1)
+        shelf.step(to = 2, after = 100)
+        page.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals("the open card is still in the spot", 0, shelf.at(1))
+        shelf.opens(at = 2)
+        assertEquals(0, shelf.at(2))
+    }
+
+    @Test fun leftWaitsOnACardWhileTheOneBeforeItIsNotDrawn() {
+        val menu = FrameLayout(activity).apply { tag = "menu" }
+        val item = Button(activity).apply { isFocusableInTouchMode = true }
+        menu.addView(item)
+        page.addView(menu)
+        fun left(): Boolean {
+            menu.layout(-100, 0, -10, 100)
+            item.layout(0, 0, 90, 100)
+            now += 1000
+            return rail.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, 0))
+        }
+        for ((index, card) in shelf.cards.withIndex()) card.getChildAt(0).tag = "poster/0/$index"
+        start()
+        assertFalse("from the first card it opens the menu", left())
+        assertSame(item, shelf.cards[0].getChildAt(0).focusSearch(View.FOCUS_LEFT))
+        shelf.step(to = 1)
+        shelf.opens(at = 1)
+        assertFalse("to the card before", left())
+        // As React leaves the room of a card it has not drawn.
+        shelf.track.removeView(shelf.cards[0])
+        shelf.track.setPadding(100, 0, 300, 0)
+        layout()
+        assertTrue(left())
     }
 
     @Test fun nothingSlidesWithTheAnimationsOfTheSystemOff() {

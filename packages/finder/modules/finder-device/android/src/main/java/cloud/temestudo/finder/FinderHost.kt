@@ -12,6 +12,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import androidx.core.view.WindowCompat
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.style.BorderRadiusProp
@@ -155,6 +157,9 @@ internal class RailFocus(
 
     /** The last arrow came down again so soon that she is on her way past what is between: `CARD_REST_MS`. */
     private var held = false
+
+    /** The key itself repeats: quick presses are steps, and each card opens in the spot (#3963). */
+    private var repeats = false
     private var arrowAt = 0L
 
     /** The pages around `piece` are where they scroll to, in this frame (#3957). */
@@ -166,7 +171,7 @@ internal class RailFocus(
     private fun moved(previous: View?, current: View?) {
         // Android scrolls to a new focus before it tells of it.
         if (held) settle(current)
-        slide.stepTo(current, held)
+        slide.stepTo(current, held, repeats)
         // The first poster may have received focus before React set its tag.
         val from = previous?.tag as? String
         if (from?.startsWith("poster/") == true) posterKey = from
@@ -179,13 +184,14 @@ internal class RailFocus(
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
         if (event.keyCode in ARROWS) {
-            held = event.repeatCount > 0 || event.eventTime - arrowAt < REST_MS
+            repeats = event.repeatCount > 0
+            held = repeats || event.eventTime - arrowAt < REST_MS
             arrowAt = event.eventTime
             settle(root.findFocus())
             slide.end()
             if (event.repeatCount == 0) pressed()
         }
-        if (pastTheRows(event.keyCode)) return true
+        if (pastTheCards(event.keyCode)) return true
         val focused = root.findFocus()?.tag as? String ?: return false
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused.startsWith("keyboard/edge/")) {
             keyboardKey = focused
@@ -203,15 +209,21 @@ internal class RailFocus(
         return event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && intoThePage()
     }
 
-    /** Up or Down from a card with no card there yet, as a held arrow gets to a row before React drew it (#4180).
-     * Android would go to the menu, which only Left opens: the focus waits on the card. */
-    private fun pastTheRows(key: Int): Boolean {
+    /** An arrow from a card towards one that is not there yet, as a held arrow gets to it before React drew it
+     * (#4180). Android would go to the menu, which only Left from a row's first card opens: the focus waits. */
+    private fun pastTheCards(key: Int): Boolean {
         val direction = when (key) {
             KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
             KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
             else -> return false
         }
         val card = root.findFocus()?.takeIf { (it.tag as? String)?.startsWith("poster/") == true } ?: return false
+        if (direction == View.FOCUS_LEFT && !slide.hasBefore()) return false
+        // The row or the page takes the arrow to its own card first, even one scrolled out of sight.
+        val scroll = generateSequence(card.parent) { it.parent }
+            .firstOrNull { if (direction == View.FOCUS_LEFT) it is HorizontalScrollView else it is ScrollView } as? ViewGroup
+        if (scroll != null && FocusFinder.getInstance().findNextFocus(scroll, card, direction) != null) return false
         // The menu's focus guide has no tag, and passes the focus on to an item.
         return generateSequence(card.focusSearch(direction)) { it.parent as? View }.any { it.tag == "menu" || it.inMenu() }
     }

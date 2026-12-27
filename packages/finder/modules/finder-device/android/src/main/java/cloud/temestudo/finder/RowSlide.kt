@@ -32,8 +32,9 @@ internal class RowSlide(private val root: View) {
     private var stepped = false
 
     /** With the arrow held the row goes along with the focus by itself (#3963): React Native, busy, moved it some
-     * steps late, and the ring ran ahead of the spot. */
-    private var held = false
+     * steps late, and the ring ran ahead of the spot. Not on quick presses: each card opens there, and the closed one
+     * showed in the spot before it did (#4180). */
+    private var follows = false
 
     init {
         root.viewTreeObserver.addOnPreDrawListener {
@@ -42,8 +43,9 @@ internal class RowSlide(private val root: View) {
         }
     }
 
-    /** The remote got to `piece`. `held`: on its way past it, so nothing moves. */
-    fun stepTo(piece: View?, held: Boolean) {
+    /** The remote got to `piece`. `held`: on its way past it, so nothing slides. `repeats`: it is the key that
+     * repeats, and no card opens. */
+    fun stepTo(piece: View?, held: Boolean, repeats: Boolean) {
         val scroll = generateSequence(piece?.parent) { it.parent }.filterIsInstance<HorizontalScrollView>()
             .firstOrNull { it.tag == ROW }
         val next = scroll?.getChildAt(0) as? ViewGroup
@@ -54,16 +56,19 @@ internal class RowSlide(private val root: View) {
         }
         open = generateSequence(piece) { it.parent as? View }.firstOrNull { it.parent === next }
         stepped = next != null && !held
-        this.held = held
+        follows = repeats
         keepInSpot()
     }
+
+    /** The card the remote is on has others before it in its row, drawn or not: React leaves them their room. */
+    fun hasBefore() = (open?.takeIf { it.parent === row }?.left ?: 0) > 0
 
     /** What React Native still says of the row's place is of a step before this one. */
     private fun keepInSpot() {
         val scroll = row?.parent as? View ?: return
         val card = open?.takeIf { it.parent === row } ?: return
         val was = scroll.scrollX
-        if (!held || was == card.left) return
+        if (!follows || was == card.left) return
         scroll.scrollTo(card.left, 0)
         if (scroll.scrollX != was) scroll.invalidate()
     }
