@@ -1307,12 +1307,12 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     computeFilmPage(request),
   ).pipe(
     // The queue may have filled since this page went into the results cache.
-    Effect.flatMap((page) =>
-      page.anime
-        ? Effect.map(aniListOf(page.id), (aniList) =>
-            aniList.length ? { ...page, aniList } : page,
-          )
-        : Effect.succeed(page),
+    Effect.filterOrElse(
+      (page) => !page.anime,
+      (page) =>
+        Effect.map(aniListOf(page.id), (aniList) =>
+          aniList.length ? { ...page, aniList } : page,
+        ),
     ),
   )
 
