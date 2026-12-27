@@ -147,6 +147,16 @@ export const hasServiceList = (slug: string) =>
     (paths) => paths.length > 0,
   )
 
+/** `of` with none of `keys`. */
+export const without = <A extends object, K extends keyof A>(
+  of: A,
+  ...keys: readonly K[]
+): Omit<A, K> => {
+  const rest = { ...of }
+  for (const key of keys) delete rest[key]
+  return rest
+}
+
 /** The day of an instant, in UTC as the imports take it, or of a day. */
 export const dayOf = (at: string | null | undefined) =>
   at === null || at === undefined

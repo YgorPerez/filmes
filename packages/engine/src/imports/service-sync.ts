@@ -53,6 +53,7 @@ import {
   readServiceList,
   readUnmatched,
   showStanding,
+  without,
   writeServiceList,
   writeUnmatched,
   type ListedWatch,
@@ -124,30 +125,22 @@ const after = (entry: ServiceEntry, change: ServiceChange): ServiceEntry => {
             ? []
             : entry.watched.filter((one) => !sameWatch(one, watch)),
       }
-    case 'rated': {
-      const { ratedAt: _, ...rest } = entry
+    case 'rated':
       return {
-        ...rest,
+        ...without(entry, 'ratedAt'),
         rating: change.rating,
         ...(change.at !== null && { ratedAt: change.at }),
       }
-    }
-    case 'unrated': {
-      const { rating: _, ratedAt: __, ...rest } = entry
-      return rest
-    }
-    case 'state': {
-      const { stateAt: _, ...rest } = entry
+    case 'unrated':
+      return without(entry, 'rating', 'ratedAt')
+    case 'state':
       return {
-        ...rest,
+        ...without(entry, 'stateAt'),
         state: change.state,
         ...(change.at !== null && { stateAt: change.at }),
       }
-    }
-    case 'unlisted': {
-      const { state: _, stateAt: __, ...rest } = entry
-      return rest
-    }
+    case 'unlisted':
+      return without(entry, 'state', 'stateAt')
   }
 }
 
@@ -157,7 +150,7 @@ const whole = (
   left: Unmatched | undefined,
 ): ServiceEntry | undefined => {
   if (placed === undefined) return left?.entry
-  const { title: _, as: __, own: ___, ...entry } = placed
+  const entry = without(placed, 'title', 'as', 'own')
   return {
     ...entry,
     watched: [
@@ -393,21 +386,17 @@ const waitingOf = (
 ): readonly Unmatched[] => {
   if (match.kind === 'adult' || match.left === null) return []
   const { reason, title, watched } = match.left
-  const { name, slug, ...unnamed } = entry
-  const {
-    rating: _,
-    ratedAt: __,
-    state: ___,
-    stateAt: ____,
-    ...watches
-  } = entry
   return [
     {
       service,
       reason,
       title,
       entry: {
-        ...(match.placed !== null ? watches : match.named ? entry : unnamed),
+        ...(match.placed !== null
+          ? without(entry, 'rating', 'ratedAt', 'state', 'stateAt')
+          : match.named
+            ? entry
+            : without(entry, 'name', 'slug')),
         watched,
       },
     },
@@ -448,10 +437,11 @@ export const bringEntries = Effect.fnUntraced(function* (
   const before = yield* readServiceList(slug, service)
   const own = yield* ownRatings(db, slug)
   const list = [...before.filter(stays), ...placing.flatMap(placedOf)].map(
-    ({ own: _, ...entry }): PlacedEntry =>
-      entry.rating !== undefined && own.has(db.releases().shown(entry.title))
-        ? { ...entry, own: true }
-        : entry,
+    (entry): PlacedEntry => ({
+      ...without(entry, 'own'),
+      ...(entry.rating !== undefined &&
+        own.has(db.releases().shown(entry.title)) && { own: true }),
+    }),
   )
   yield* writeServiceList(slug, service, list)
   const waiting = [

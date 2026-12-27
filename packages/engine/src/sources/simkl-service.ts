@@ -191,7 +191,10 @@ type Token = Effect.Effect<string | null | typeof ACCESS_REVOKED, SourceFailure>
 /** Her access ended while the list came. */
 class AccessEnded {
   readonly _tag = 'AccessEnded'
-  constructor(readonly access: null | typeof ACCESS_REVOKED) {}
+  readonly access: null | typeof ACCESS_REVOKED
+  constructor(access: null | typeof ACCESS_REVOKED) {
+    this.access = access
+  }
 }
 
 type Get = (

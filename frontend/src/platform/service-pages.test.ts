@@ -10,7 +10,10 @@ vi.hoisted(() => {
 })
 
 import { makeEngine } from '@filmes/engine'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
 import { SimklSite } from '../../../packages/engine/test/sources/simkl-site.ts'
 import { consentingAccounts } from '../../test/consent'
 import { appEngine } from './engine'
@@ -34,8 +37,7 @@ afterEach(() => {
 })
 
 /** Vera signed in, on an app with Simkl's keys. */
-async function app() {
-  const fixture = useFixture()
+async function appOver(fixture: Fixture) {
   const databasePath = join(fixture.root, 'auth.sqlite')
   const env = {
     APP_ORIGIN: ORIGIN,
@@ -86,13 +88,12 @@ async function app() {
   // Simkl: its login beside its lists.
   const site = new SimklSite()
   const posts: { url: string; body: Record<string, string> }[] = []
-  vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
-    const url = String(address)
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!url.startsWith('https://api.simkl.com/oauth2/'))
-      return site.fetch(address, init)
+      return site.fetch(url, init)
     posts.push({
       url: url.slice('https://api.simkl.com'.length),
-      body: Object.fromEntries(new URLSearchParams(String(init?.body))),
+      body: Object.fromEntries(new URLSearchParams(init?.body as string)),
     })
     return Response.json({
       access_token: site.token,
@@ -105,12 +106,15 @@ async function app() {
 
   const scoped = <A>(run: (request: Request) => Promise<A>, request: Request) =>
     withRequestScope(() => run(request))
-  const send = async (path: string, init: RequestInit = {}) => {
+  const send = async (
+    path: string,
+    { origin = ORIGIN, ...init }: RequestInit & { origin?: string } = {},
+  ) => {
     const answer = await scoped(
       handleSimklRequest,
       new Request(`${ORIGIN}${path}`, {
         ...init,
-        headers: { Cookie: cookie, Origin: ORIGIN, ...init.headers },
+        headers: { Cookie: cookie, Origin: origin },
       }),
     )
     return answer?.headers.get('Location') ?? answer?.status ?? null
@@ -118,7 +122,6 @@ async function app() {
   const post = (path: string, body: Record<string, string> = {}) =>
     send(path, { method: 'POST', body: new URLSearchParams(body) })
   return {
-    fixture,
     site,
     posts,
     send,
@@ -146,8 +149,9 @@ async function app() {
 }
 
 test('she connects Simkl, her list comes in, and disconnecting takes it out', async () => {
-  const { fixture, site, posts, send, post, connect, page, signed, cookie } =
-    await app()
+  const fixture = useFixture()
+  const { site, posts, send, post, connect, page, signed, cookie } =
+    await appOver(fixture)
   site.put({
     kind: 'movies',
     simkl: 601,
@@ -223,7 +227,7 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   expect(
     await send('/simkl/ler', {
       method: 'POST',
-      headers: { Origin: 'https://evil.test' },
+      origin: 'https://evil.test',
     }),
   ).toBe(403)
   expect(await send('/simkl/ler')).toBe(405)

@@ -50,8 +50,8 @@ export const refusal = (
 ) => Response.json({ error: word, code: status }, { status, headers })
 
 /** The engine keeps the first `fetch` it finds, so it is one for the file. */
-let installed: SimklSite | undefined
-const network: typeof fetch = (address, init) => installed!.fetch(address, init)
+let installed: typeof fetch | undefined
+const network: typeof fetch = (address, init) => installed!(address, init)
 
 export class SimklSite {
   /** The path and query of each request, without the app's own parameters. */
@@ -221,7 +221,7 @@ export class SimklSite {
 
   /** Nothing in the test reaches another address. */
   install() {
-    installed = this
+    installed = this.fetch
     vi.stubGlobal('fetch', network)
     return this
   }
