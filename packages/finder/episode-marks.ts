@@ -1,3 +1,6 @@
+import type { savedPages } from './page-cache.ts'
+import type { PersonalClient } from './personal.ts'
+
 const episodeKindLabel = (kind?: 'filler' | 'mixed' | 'canon') =>
   kind && { filler: 'Filler', mixed: 'Misto', canon: 'Canônico' }[kind]
 
@@ -32,7 +35,55 @@ export const confirmEpisodes = (name: string, count: number) =>
   'Marcar ' + count + ' episódios como vistos por ' + name + '?'
 
 export type Receipt = { token: string; episode: string }
-export type Change = { episode: string; undo?: string; requestId: string }
+export type Change = {
+  /** The Episódio pressed, or the part (`partKey`). */
+  episode: string
+  /** The Episódios of the part, which it marks. */
+  part?: readonly string[]
+  undo?: string
+  requestId: string
+}
+
+export async function saveShowProgress(
+  action: Change,
+  {
+    client,
+    show,
+    person,
+    pages,
+    read,
+    saved,
+  }: {
+    pages: Pick<ReturnType<typeof savedPages>, 'forgetTitle'>
+    client: PersonalClient
+    show: string
+    person: string
+    read: () => Promise<void>
+    saved: () => void
+  },
+) {
+  const result = await saveEpisodes(
+    action,
+    async (request) => {
+      if (request.undo) {
+        await client.undoMark(show, person, request.undo)
+        return null
+      }
+      const { episode, part, requestId } = request
+      return part
+        ? client.markPart(show, person, part, requestId)
+        : client.markThrough(show, person, episode, requestId)
+    },
+    read,
+  )
+  // The live account and the paired device both bypass the page cache.
+  // A mark ends Pausado or Larguei even when the progress read failed.
+  if (result.failed !== 'write') {
+    await pages.forgetTitle(person, show)
+    saved()
+  }
+  return result
+}
 
 /** Once acknowledged, a write must never be retried to repair a failed read. */
 export async function saveEpisodes(
@@ -43,15 +94,15 @@ export async function saveEpisodes(
   let token
   try {
     token = await write(action)
-  } catch {
-    return { failed: 'write', action } as const
+  } catch (error) {
+    return { failed: 'write', action, error } as const
   }
   const receipt = token ? { token, episode: action.episode } : undefined
   try {
     await refresh()
     return { receipt, failed: false } as const
-  } catch {
-    return { receipt, failed: 'refresh' } as const
+  } catch (error) {
+    return { receipt, failed: 'refresh', error } as const
   }
 }
 
@@ -100,6 +151,20 @@ export const MARK_SHORT: Record<EpisodeMark, string> = {
   undo: 'Desfazer',
   retry: 'Tentar de novo',
   refresh: 'Atualizar',
+}
+
+/** What stands for a whole part among the Episódios she pressed (#4228). */
+export const partKey = (episodes: readonly string[]) => 'parte ' + episodes[0]
+
+type History = Parameters<typeof episodeMark>[1]
+
+/** What the button of a part does: it marks its Episódios, takes that back, and
+ * says how that goes. None once she has them all. */
+export function partMark(episodes: readonly string[], history: History) {
+  const key = partKey(episodes)
+  const seen = new Set(history.watched)
+  const watched = episodes.every((episode) => seen.has(episode)) ? [key] : []
+  return episodeMark(key, { ...history, watched })
 }
 
 /** What one button of an episode does with her history: it marks up to here,

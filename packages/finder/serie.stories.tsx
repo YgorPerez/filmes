@@ -6,7 +6,9 @@ import type { EpisodeRange } from './episode-ranges'
 import { episodeCommentTarget } from './social-views'
 import { viewingSelection } from './handoff'
 import { ConversationButton, EpisodeComments } from './episode-comments'
-import { EPISODE_MENU, episodeMark } from './episode-marks'
+import { EPISODE_MENU, episodeMark, partMark, partKey } from './episode-marks'
+import { PartSelector } from './part-selector'
+import { partsOver } from './story-parts'
 import { BackLink } from './page-parts'
 import type { Season, ShelfData } from './client'
 import type { ShowProgress } from './personal'
@@ -115,6 +117,7 @@ const twice = titleClient({
 
 /** What a story of a series shows. */
 type Series = {
+  parts?: boolean
   child?: boolean
   covered?: boolean
   show: Film
@@ -136,6 +139,20 @@ const VILA: Series = {
   reads: client,
   resume: SHELF.unfinished?.find((item) => item.id === SHOW.id),
 }
+
+const split = SEASONS.map(({ number, episodes }) => ({
+  number,
+  episodes: episodes.map((item) => ({
+    ...item,
+    year: 2023 + number,
+    absolute: (number - 1) * 6 + item.number,
+  })),
+}))
+const cuts = partsOver(split, [
+  { label: 'Temporada 1', size: 6, rating: 9 },
+  { label: 'Temporada 2, parte 1', size: 3 },
+  { label: 'Temporada 2, parte 2', size: 3 },
+])
 
 const TWICE: Series = { ...VILA, reads: twice }
 
@@ -219,7 +236,14 @@ function Episodes({
   const [landing, land] = useState<'hers' | 'first' | undefined>(
     lookupCode ? 'hers' : undefined,
   )
-  const progress = marked(series, undo)
+  const [parts, setParts] = useState(cuts)
+  const batch = parts.find((part) => partKey(part.episodes) === undo)
+  const progress = batch
+    ? {
+        ...series.progress,
+        watched: [...series.progress.watched, ...batch.episodes],
+      }
+    : marked(series, undo)
   const now = viewer && progress
   const { play: primary } = showAction(
     seasons.flatMap((s) => s.episodes.filter((e) => e.playable)),
@@ -238,6 +262,7 @@ function Episodes({
   })
   const kept = useKeptSeason(chosen, places, { television, lookupCode })
   const rows = seasonRows(kept, {
+    seasons: seasons.length,
     progress: true,
     next: seasons[seasons.indexOf(chosen) + 1]?.number,
     // Every other one has a still, at an address of its own.
@@ -274,6 +299,8 @@ function Episodes({
     group.map((p) => p.person),
     group,
   )
+  const destination =
+    landing && (landing === 'first' ? firstCard(rows) : target?.episode)
   const shared: Omit<ComponentProps<typeof SeasonSheet>, 'rows'> = {
     kept,
     television,
@@ -312,6 +339,37 @@ function Episodes({
       : undefined,
   }
   const selector = {
+    parts: series.parts && (
+      <PartSelector
+        parts={parts}
+        seasons={seasons.length}
+        television={television}
+        name={ANA.name}
+        watched={new Set(progress.watched)}
+        markOf={(episodes) => partMark(episodes, { ...progress, undo })}
+        change={(key) => setUndo(key === undo ? undefined : key)}
+        retry={press}
+        rate={async (part, value) => {
+          setParts(
+            parts.map((row) =>
+              row === part
+                ? {
+                    ...row,
+                    rating: value ? { value, date: '2026-11-20' } : null,
+                  }
+                : row,
+            ),
+          )
+          return true
+        }}
+        go={(part) => {
+          const season = seasons.find((s) => s.number === part.from.season)!
+          setCurrent(season.number)
+          kept.choosePart(season, part.episodes[0]!)
+          land('first')
+        }}
+      />
+    ),
     seasons,
     chosen,
     select: (number: number) => {
@@ -351,14 +409,15 @@ function Episodes({
     episodes: {
       rows,
       going: kept.going(rows, target),
-      landing:
-        landing && (landing === 'first' ? firstCard(rows) : target?.episode),
+      landing: destination,
       long: kept.whole.ranges.length
         ? { reading: kept.reading, bar: <SeasonSelector {...selector} /> }
         : undefined,
       draw: (row) => (
         <SeasonRowView
           {...shared}
+          landing={destination}
+          landed={() => land(undefined)}
           reveal={(item) => setOpened(item.episode)}
           row={row}
           progress={
@@ -861,3 +920,54 @@ export const TVFamilyMenu = {
       throw new Error('The family menu exposed comments or a protected title')
   },
 }
+
+const partsPage = (television: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Serie
+      television={television}
+      series={{ ...VILA, seasons: split, parts: true }}
+    />
+  ),
+  play: async (page: Page) => {
+    await episodes(page)
+    const click = pressing(page.userEvent)
+    const open = async () => {
+      await click('Partes')
+      if (television)
+        await settles(() => {
+          const active = document.activeElement?.getAttribute('aria-label')
+          if (!active?.startsWith('Temporada 1,'))
+            throw new Error('Part list focus: ' + active)
+        })
+      await click(
+        'Temporada 2, parte 2, T2E4 a T2E6 · nº 10 a 12 · 2025, 3 episódios',
+      )
+      await page.userEvent.click(
+        await find('[role=dialog] [role=button]', '4,5 de 5 estrelas'),
+      )
+      await click('Tirar a nota da parte')
+      await click('Vi esta parte, Temporada 2, parte 2')
+      await click('Confirmar')
+      await click('Desfazer Vi esta parte')
+      await click(
+        'Temporada 1, T1E1 a T1E6 · nº 1 a 6 · 2024, Vista, 4,5 de 5 estrelas',
+      )
+      await click('Ver os episódios de Temporada 1')
+      await page.canvas.findByText('Nº 1 na série', { exact: false })
+      if (television)
+        await settles(() => {
+          if (
+            !document.activeElement
+              ?.getAttribute('aria-label')
+              ?.startsWith('Reproduzir T1:E1')
+          )
+            throw new Error('The remote missed the first episode of the part')
+        })
+    }
+    if (television) await onTv(open)
+    else await open()
+  },
+})
+export const PhoneParts = partsPage(false)
+export const TVParts = partsPage(true)

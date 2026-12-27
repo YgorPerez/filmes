@@ -14,6 +14,10 @@ import type { EpisodeExtras } from './episode-menu'
 import { savedOn, pageKey } from './page-cache'
 import { personalClient } from './personal'
 import { SeasonSelector } from './phone-episodes'
+import { PartSelector } from './part-selector'
+import type { Part } from './show-parts'
+import { actionFailed } from './app-failure-report'
+import { isOnline } from './connection'
 import { PlayLabel } from './play-action'
 import { ask } from './question'
 import {
@@ -66,6 +70,8 @@ async function revealEpisode(attendees: string[], show: string, item: Episode) {
 }
 
 type ShowProps = {
+  anime?: boolean
+  saved: () => void
   lookupCode?: string
   /** The season its card stood for (#4087). */
   newSeason?: number
@@ -106,6 +112,8 @@ export function ShowEpisodes(props: ShowProps) {
 }
 
 function GroupEpisodes({
+  anime,
+  saved,
   lookupCode,
   newSeason,
   chooser,
@@ -140,7 +148,47 @@ function GroupEpisodes({
     chooser.name,
     device.television ? undefined : liveAccount,
     pairedClient,
+    saved,
   )
+  const [parts, setParts] = useState<Part[]>([])
+  useEffect(() => {
+    if (!anime) return
+    let active = true
+    const key = pageKey('titulo', {
+      person: chooser.person,
+      film: show,
+      part: 'parts',
+    })
+    const read = () =>
+      void client.showParts(chooser.person, show).then(
+        (found) => {
+          if (active) setParts(found)
+        },
+        (error) => {
+          if (isOnline()) actionFailed('read_parts', error, [chooser.person])
+        },
+      )
+    const stop = pages.listen((event) => {
+      if (event.kind === 'fresh' && event.key === key) read()
+    })
+    read()
+    return () => {
+      active = false
+      stop()
+    }
+  }, [anime, chooser.person, show])
+  async function rate(part: Part, value: number | null) {
+    try {
+      setParts(
+        await client.ratePart(chooser.person, show, part.episodes, value),
+      )
+      saved()
+      return true
+    } catch (error) {
+      if (isOnline()) actionFailed('rate_part', error, [chooser.person])
+      return false
+    }
+  }
   const { progress } = history
   const [known, setSeasons] = useState<Season[] | null>()
   const seasons = known && withSeason(known, newSeason)
@@ -300,6 +348,7 @@ function GroupEpisodes({
     )
   )
   const rows = seasonRows(kept, {
+    seasons: seasons.length,
     progress: !!said,
     next: seasons[seasons.indexOf(chosen) + 1]?.number,
     details: revealed ? new Map([...(details ?? []), ...revealed]) : details,
@@ -345,6 +394,26 @@ function GroupEpisodes({
     return { state, name: chooser.name, press: press[state] }
   }
   const selector = {
+    parts: parts.length > 0 && (
+      <PartSelector
+        parts={parts}
+        seasons={seasons.length}
+        television={device.television}
+        watched={new Set(viewer?.watched)}
+        name={chooser.name}
+        markOf={history.markOfPart}
+        change={(key, episodes) => void history.change(key, episodes)}
+        retry={history.retry}
+        rate={rate}
+        go={(part) => {
+          const season = seasons.find((s) => s.number === part.from.season)
+          if (!season) return
+          setCurrent(season.number)
+          kept.choosePart(season, part.episodes[0]!)
+          setStep('range')
+        }}
+      />
+    ),
     seasons,
     chosen,
     select: (number: number) => {

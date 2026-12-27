@@ -1,7 +1,7 @@
 import type { CalendarPage, CalendarSearch } from './episode-calendar'
 import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
-import { shownSessions } from './home-sessions.ts'
+import { shelfRequest, shownSessions } from './home-sessions.ts'
 import { personalClient, type SessionListed } from './personal.ts'
 import {
   reviewOf,
@@ -19,6 +19,7 @@ import type { OtherTitle } from './other-titles.ts'
 import { showStateAction, type ShowState } from './show-state.ts'
 import type { TitleCard } from './title-card.ts'
 import type { NewsHeadline } from './news-headlines.ts'
+import type { Part } from './show-parts.ts'
 import type { CrewSection } from './full-crew.ts'
 import type {
   SimilarThemeRow,
@@ -259,6 +260,8 @@ export type Episode = {
   synopsis?: string
   /** In minutes; a page kept from before it came has none. */
   runtime?: number | null
+  /** Its number in the whole show, on an anime alone (#4228). */
+  absolute?: number
   episode: string
   season: number
   number: number
@@ -1436,6 +1439,30 @@ export function finderClient(request: Request) {
       if (!titles) throw new Error('Invalid titles response')
       return titles
     },
+    /** The parts of a show with her Notas of them (#4228), read once its page
+     * is there. A server from before them answers with the page, which has
+     * none. */
+    async showParts(person: string, film: string) {
+      const body = { person, film, part: 'parts' }
+      const { parts = [] } = (await request('titulo', body)) as {
+        parts?: Part[]
+      }
+      return parts
+    },
+    /** Her Nota of a part, 1 to 10; null takes it out. Answers with the parts
+     * as they are now. */
+    async ratePart(
+      person: string,
+      film: string,
+      episodes: readonly string[],
+      rating: number | null,
+    ) {
+      const acao = 'nota-da-parte'
+      const body = { person, film, acao, episodes, rating }
+      const { parts } = (await request('acao', body)) as { parts?: Part[] }
+      if (!parts) throw new Error('Invalid parts response')
+      return parts
+    },
     /** An action of the title page as her; answers with the page again. */
     async titleAction(
       person: string,
@@ -1548,10 +1575,10 @@ export function finderClient(request: Request) {
     /** Her rows; in a group's home, `attendees` keeps them to the
      * youngest child among them (#1957). */
     async shelf(person: string, attendees?: readonly string[]) {
-      const { shelves, unfinished, invite } = (await request('prateleiras', {
-        person,
-        ...(attendees && { attendees }),
-      })) as {
+      const { shelves, unfinished, invite } = (await request(
+        'prateleiras',
+        shelfRequest(person, attendees),
+      )) as {
         invite?: boolean
         shelves: ShelfData[]
         unfinished?: ShelfData['unfinished']

@@ -1,3 +1,4 @@
+import { useHydrated } from '@tanstack/react-router'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
 import { AppLink } from './ds/button'
 
@@ -50,6 +51,8 @@ import {
   homeFeature,
   homeRows,
   orderedShelves,
+  upcomingFilms,
+  withoutAiringTime,
 } from '@filmes/finder/home'
 
 import { continueHref, removeFromContinue } from '#/content/continue-watching'
@@ -263,7 +266,7 @@ export function Shelves({
             key={key}
             className={shelf.total > 3 ? 'col-span-full min-w-0' : 'min-w-0'}
           >
-            {rowOf && !shelf.href ? (
+            {rowOf && !shelf.href && shelf.key !== 'episodes' ? (
               <GrowingRow {...row} rowOf={rowOf} />
             ) : (
               <Row {...row} />
@@ -502,6 +505,7 @@ function ShelvesLoading() {
 // Prateleiras (#654); and the last Sessão with what it still asks.
 
 type ShelvesProps = {
+  unfinished?: readonly HomeFilm[]
   shelves: Promise<HomeShelves> | HomeShelves
   rowOf?: RowOf
   /** The hero over them, whose film goes to the end of the row it opened. */
@@ -509,16 +513,26 @@ type ShelvesProps = {
 }
 
 /** The shelves once the engine has ranked them. */
-function LoadedShelves({ shelves, rowOf, hero }: ShelvesProps) {
+function LoadedShelves({ shelves, rowOf, hero, unfinished }: ShelvesProps) {
+  const hydrated = useHydrated()
   const came = shelves instanceof Promise ? use(shelves) : shelves
   const lead = hero?.(came)?.title
   const under = {
     ...came,
-    shelves: came.shelves.map((shelf) =>
-      shelf.title === lead
+    shelves: came.shelves.map((shelf) => {
+      if (shelf.key === 'episodes') {
+        const films = upcomingFilms(shelf.films, unfinished).slice(0, ROW_MAX)
+        // SSR does not know the browser's time zone.
+        return {
+          ...shelf,
+          total: films.length,
+          films: hydrated ? films : films.map(withoutAiringTime),
+        }
+      }
+      return shelf.title === lead
         ? { ...shelf, films: behindHero(shelf.films) }
-        : shelf,
-    ),
+        : shelf
+    }),
   }
   return <Shelves shelves={under} rowOf={rowOf} />
 }
@@ -627,7 +641,13 @@ function HomeShows({
 }
 
 /** Continuar assistindo, the Finder's row (#2027). */
-function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
+function ContinueWatching({
+  unfinished = [],
+  onRemoved,
+}: {
+  unfinished?: HomeProps['unfinished']
+  onRemoved: (film: HomeFilm) => void
+}) {
   const marks = useContext(Marks)
   if (!unfinished.length) return null
   return (
@@ -637,6 +657,7 @@ function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
         unfinished={unfinished}
         href={continueHref}
         labels={REMOVE_CONTINUE}
+        onRemoved={onRemoved}
         onRemove={(film) => removeFromContinue({ ...film, film: film.id })}
       />
     </Suspense>
@@ -717,17 +738,23 @@ function HomeCatalog({
   shelves,
   rowOf,
   shows = null,
-  unfinished,
+  unfinished: original,
   showDone,
   hero,
 }: HomeProps & { hero: boolean }) {
+  // A later position, including an undo, supplies a new progress record.
+  const [removed, setRemoved] = useState<ReadonlySet<HomeFilm>>(new Set())
+  const onRemoved = (film: HomeFilm) =>
+    setRemoved((films) => new Set(films).add(film))
+  const unfinished = original?.filter((film) => !removed.has(film))
   return (
     <>
-      <ContinueWatching unfinished={unfinished} />
+      <ContinueWatching unfinished={unfinished} onRemoved={onRemoved} />
       <HomeShows shows={shows} showDone={showDone} unfinished={unfinished} />
       {shelves && (
         <PlaybackFractions value={fractions}>
           <HomeShelvesRows
+            unfinished={unfinished}
             shelves={shelves}
             rowOf={rowOf}
             hero={hero ? (came) => featureOf(came, unfinished) : undefined}

@@ -1,5 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { personalClient } from './personal.ts'
+import { partKey, saveShowProgress } from './episode-marks.ts'
 import { finderClient } from './client.ts'
 import { titleFacts } from './title-facts.ts'
 import {
@@ -636,6 +638,63 @@ void test('reopening a film after a group viewing shows each viewer’s own resu
     'Você já viu · 20 nov',
   ])
 })
+
+for (const access of ['account', 'paired']) {
+  void test(
+    'marking a part clears Pausado on the first read of a warm title via ' +
+      access,
+    async () => {
+      const person = 'iara'
+      const show = 'tt9000102'
+      const part = ['tt9000103', 'tt9000104']
+      let paused = true
+      const network = async (
+        action: string,
+        body?: Record<string, unknown>,
+      ) => {
+        if (action === 'perfis') return { profiles: [{ person }] }
+        if (action === 'titulo')
+          return { id: show, you: { showState: paused ? 'paused' : null } }
+        const mark =
+          action === 'acao' ? body : (body?.body as Record<string, unknown>)
+        assert.deepEqual(mark?.episodes, part)
+        paused = false
+        return { ok: true, undo: 'added' }
+      }
+      const pages = authorizedPages(network, memoryStore())
+      const app = finderClient(pages.request)
+      await app.home()
+      const state = async () => (await app.title(person, show)).you?.showState
+      assert.equal(await state(), 'paused')
+      const client =
+        access === 'account'
+          ? personalClient(network)
+          : personalClient((_, input) =>
+              network('acao', {
+                ...(input.body as object),
+                acao: input.path,
+                person,
+                film: show,
+              }),
+            )
+      let revised: ReturnType<typeof state> | undefined
+      await saveShowProgress(
+        { episode: partKey(part), part, requestId: 'mark-1' },
+        {
+          client,
+          show,
+          person,
+          pages,
+          read: async () => undefined,
+          saved: () => {
+            revised = state()
+          },
+        },
+      )
+      assert.equal(await revised, null)
+    },
+  )
+}
 
 void test('a late title response cannot hide a confirmed viewing', async () => {
   const film = 'tt9000102'

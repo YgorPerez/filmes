@@ -325,6 +325,8 @@ function Title({
             )
           return film.kind === 'show' ? (
             <ShowEpisodes
+              anime={page?.anime}
+              saved={() => setViewingRevision((r) => r + 1)}
               lookupCode={screen.film?.lookupCode}
               newSeason={screen.film?.newSeason}
               // Re-read the episodes and their successor when the profile or choice changes.

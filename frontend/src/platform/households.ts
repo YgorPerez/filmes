@@ -4792,7 +4792,7 @@ const PLAY: Readonly<Record<string, Play>> = {
   ),
   // In a group's home, `attendees` narrows the chooser's rows to the
   // youngest child among them (#1957).
-  prateleiras: async (engine, token, { person, attendees }) =>
+  prateleiras: async (engine, token, { person, attendees, timeZone }) =>
     typeof person === 'string' &&
     (attendees === undefined || strings(attendees))
       ? cardedShelves(
@@ -4801,6 +4801,8 @@ const PLAY: Readonly<Record<string, Play>> = {
           await engine.run(
             tvShelves(token, person, episodeAvailability(), attendees),
           ),
+          attendees,
+          typeof timeZone === 'string' ? timeZone : undefined,
         )
       : invalid(),
   sessao: deviceFilmRequest,
@@ -4877,8 +4879,17 @@ function cardedRows<Row extends ShelfRow>(
   engine: Engine,
   person: string,
   rows: readonly Row[],
+  attendees?: readonly string[],
+  timeZone?: string,
 ) {
-  return homeRows(engine, person, rows, (film, card) => [{ ...film, ...card }])
+  return homeRows(
+    engine,
+    person,
+    rows,
+    (film, card) => [{ ...film, ...card }],
+    attendees,
+    timeZone,
+  )
 }
 
 /** `cardedRows` of a device's read, or the engine's refusal. */
@@ -4889,10 +4900,12 @@ async function cardedShelves<Row extends ShelfRow>(
     shelves: readonly Row[]
     unfinished: readonly { id: string }[]
   }>,
+  attendees?: readonly string[],
+  timeZone?: string,
 ) {
   if (read.exitCode !== 0) return result(read)
   const [rows, unfinished] = await Promise.all([
-    cardedRows(engine, person, read.output.shelves),
+    cardedRows(engine, person, read.output.shelves, attendees, timeZone),
     withMarks(engine, person, read.output.unfinished),
   ])
   return response({ ...read.output, ...rows, unfinished })
@@ -6340,6 +6353,7 @@ async function browserProgress(
 }
 
 type ViewAsk = {
+  timeZone?: string
   person: string
   session: string
   explore?: string | undefined
@@ -6358,6 +6372,7 @@ export async function goToProfiles(request: Request, ask: ViewAsk) {
     explore,
     film,
     mode,
+    ask.timeZone,
   )
   // A refresh is the page she has open: it opens nobody.
   if (mode !== 'refresh') await openWatched(request, ask, view?.selected)
@@ -6409,6 +6424,7 @@ export async function householdView(
   explore?: string,
   film?: string,
   mode?: 'saved' | 'refresh',
+  timeZone?: string,
 ) {
   const entry = sharedSession(request)
   if (!entry) return null
@@ -6432,7 +6448,7 @@ export async function householdView(
   if (group && !(await validGroup(entry, group, viewers, person, explore)))
     return picker
   const chooser = group?.chooser ?? person
-  const scope = JSON.stringify([session, chooser, viewers])
+  const scope = JSON.stringify([session, chooser, viewers, timeZone])
   if (previous?.scope === scope) entry.savedHome = previous
   const { rows, seasons, enabled } = await browserSeries(
     engine,
@@ -6453,7 +6469,7 @@ export async function householdView(
       },
     )
   return homeView(entry, casa, selection, {
-    home: { scope, chooser, enabled, group },
+    home: { scope, chooser, enabled, group, timeZone },
     rows,
     film,
     useSaved: mode === 'saved' && !film,
@@ -6629,11 +6645,13 @@ async function sessionHome(
   entry: SharedSession,
   {
     scope,
+    timeZone,
     chooser,
     enabled,
     group,
   }: {
     scope: string
+    timeZone?: string
     chooser: string
     enabled: boolean
     group: StoredGroup | undefined
@@ -6643,7 +6661,7 @@ async function sessionHome(
   const primary = entry.primary
   if (reuse && entry.savedHome?.scope === scope)
     return { own: entry.savedHome.value, cached: true }
-  const own = await homeShelves(entry.access, chooser, enabled, group)
+  const own = await homeShelves(entry.access, chooser, enabled, group, timeZone)
   if (own && entry.primary === primary) entry.savedHome = { scope, value: own }
   return { own, cached: false }
 }
@@ -6655,8 +6673,15 @@ async function homeShelves(
   person: string,
   enabled: boolean,
   group: StoredGroup | undefined,
+  timeZone?: string,
 ) {
-  const own = await personalRows(access, person, enabled, group?.attendees)
+  const own = await personalRows(
+    access,
+    person,
+    enabled,
+    group?.attendees,
+    timeZone,
+  )
   if (!group)
     return (
       own && {
@@ -6676,6 +6701,7 @@ async function personalRows(
   person: string,
   enabled: boolean,
   attendees?: readonly string[],
+  timeZone?: string,
 ) {
   const result = await appEngine().run(
     sharedShelves(
@@ -6693,6 +6719,8 @@ async function personalRows(
     appEngine(),
     person,
     result.output.shelves,
+    attendees,
+    timeZone,
   )
   return {
     invite,
