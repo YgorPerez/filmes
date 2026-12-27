@@ -11,7 +11,12 @@ import { Stars } from './stars'
 export const CARD_LINK =
   'group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink'
 
-type ReleaseCaption = { date: string; originalTitle?: string | null }
+type ReleaseCaption = {
+  date: string
+  /** Where it opens: the cinema, a service, or what it is (#4084). */
+  place?: string
+  originalTitle?: string | null
+}
 
 type FinderCardProps = {
   film: HomeFilm
@@ -167,6 +172,11 @@ function CardCaption({
           </span>
         )}
       </span>
+      {release?.place && (
+        <span aria-hidden="true" className="truncate text-caption text-fg-2">
+          {release.place}
+        </span>
+      )}
       {release?.originalTitle && (
         <span aria-hidden="true" className="truncate text-caption text-fg-2">
           {release.originalTitle}

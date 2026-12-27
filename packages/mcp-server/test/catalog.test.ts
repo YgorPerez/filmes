@@ -509,7 +509,7 @@ describe('search tags', () => {
 })
 
 describe('releases', () => {
-  test('lists the window by popularity, each film with an IMDb id with its tconst (#2459)', async () => {
+  test('lists the window by popularity, each title with an IMDb id with its tconst (#2459)', async () => {
     const c = await connect(useFixture(), 'bruno', RECORDED)
 
     const out = await c.ok('releases', {})
@@ -521,14 +521,38 @@ describe('releases', () => {
       ]),
       [
         [64006, 'tt9200601'],
+        [65003, 'tt9408203'],
         [64004, 'tt9000701'],
         [64001, 'tt9000601'],
         [64002, null],
+        [65001, 'tt9408201'],
         [64005, 'tt9200602'],
+        [65002, null],
       ],
     )
     assert.equal(out.items[0].originalTitle, 'Guardians: Final Hour')
     assert.deepEqual(out.warnings, [])
+  })
+
+  test('each says its kind, and the kinds filter (#4084)', async () => {
+    const c = await connect(useFixture(), 'bruno', RECORDED)
+    const listed = async (kinds: object) =>
+      (await c.ok('releases', { kinds })).items.map(
+        (item: { tmdbId: number; kind: string }) => [item.tmdbId, item.kind],
+      )
+
+    assert.deepEqual(await listed({ include: ['show'] }), [
+      [65003, 'show'],
+      [65001, 'show'],
+      [65002, 'show'],
+    ])
+    assert.deepEqual(
+      (await listed({ exclude: ['show'] })).map(([id]: [number]) => id),
+      [64006, 64004, 64001, 64002, 64005],
+    )
+    const { tools } = await c.client.listTools()
+    const tool = tools.find(({ name }) => name === 'releases')
+    assert.match(tool?.description ?? '', /Sem `kinds`, vêm filmes e séries/)
   })
 
   test('recommend accepts an added release as similar', async () => {
@@ -561,7 +585,7 @@ describe('releases', () => {
 
     assert.deepEqual(
       out.items.map((item: { tmdbId: number }) => item.tmdbId),
-      [64001, 64002, 64006, 64004, 64005],
+      [64001, 65001, 64002, 64006, 65002, 64004, 65003, 64005],
     )
   })
 

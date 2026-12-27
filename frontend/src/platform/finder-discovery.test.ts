@@ -471,14 +471,17 @@ test('Finder: Lançamentos as a Destaque lists the releases, a child only what h
       films: TitleCard[]
       chrome: ExploreChrome
     }
-  const listed = await engine.run(releases({ viewer: 'bruno' }), {
-    owner: 'bruno',
-  })
+  // Only the films, which is what an installed app reads there (#4084).
+  const listed = await engine.run(
+    releases({ viewer: 'bruno', kinds: { include: ['film'] } }),
+    { owner: 'bruno' },
+  )
   if (listed.exitCode !== 0) throw new Error('no releases')
   const inCatalog = listed.output.items.flatMap((item) => item.filmId ?? [])
   expect(inCatalog.length).toBeGreaterThan(1)
   const bruno = await page('bruno')
   expect(bruno.films.map((film) => film.id)).toEqual(inCatalog)
+  expect(bruno.films.some((film) => film.kind === 'show')).toBe(false)
   expect(bruno.films[0]?.title).toBeTruthy()
   expect(bruno.chrome.highlights).toMatchObject([
     { key: 'lancamentos', on: true, next: {} },

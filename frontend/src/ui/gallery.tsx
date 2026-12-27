@@ -182,6 +182,7 @@ type GalleryPosterProps = {
   n: number
   anchor?: string
   date?: string
+  place?: string
   originalTitle?: string | null
 }
 
@@ -212,6 +213,7 @@ export function GalleryPoster({ anchor, ...props }: GalleryPosterProps) {
 
 function GalleryPosterLink({
   date,
+  place,
   originalTitle,
   film,
   n,
@@ -225,7 +227,7 @@ function GalleryPosterLink({
       href={pathOf(film)}
       {...link}
       data-card-title={film.title}
-      aria-label={[cardLabel(card), originalTitle, date]
+      aria-label={[cardLabel(card), originalTitle, date, place]
         .filter(Boolean)
         .join(', ')}
       className={CARD_LINK}
@@ -236,7 +238,7 @@ function GalleryPosterLink({
         open={open}
         priority={n === 1}
         sizes={sizes}
-        release={date ? { date, originalTitle } : undefined}
+        release={date ? { date, place, originalTitle } : undefined}
       />
     </AppLink>
   )

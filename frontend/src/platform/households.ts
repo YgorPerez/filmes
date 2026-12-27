@@ -6758,7 +6758,8 @@ function destaqueDiscovery(destaque: unknown) {
 }
 
 /** Lançamentos as Explorar's Destaque on the phone and the TV (#2716):
- * the web's release list, its Catálogo films as her cards, only what her
+ * the films of the web's release list (an installed app has no shows there
+ * until it asks for them, #4086), those in the Catálogo as her cards, only what her
  * age allows (#1957), under the Destaque's chip row. */
 async function releaseDiscovery(
   engine: Engine,
@@ -6770,6 +6771,7 @@ async function releaseDiscovery(
     engine.run(
       releases({
         viewer: person,
+        kinds: { include: ['film'] },
         ...(rating !== undefined && { maxAgeRating: badgeOf(rating) }),
       }),
       { owner: person },

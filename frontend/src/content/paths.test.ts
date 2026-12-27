@@ -1371,6 +1371,20 @@ describe('paths', () => {
       expect(releasesHref(search)).toBe(
         '/explorar?destaque=lancamentos&onde=cinema%2C8&visto=sim',
       )
+      // The kinds, as Explorar's (#4084).
+      const kinds = releasesSearch({
+        tipo: 'serie,outro',
+        'sem-tipo': ['anime'],
+      })
+      expect(releasesHref(kinds)).toBe(
+        '/explorar?destaque=lancamentos&tipo=serie&sem-tipo=anime',
+      )
+      expect(releasesRequestOf(kinds)).toEqual({
+        sort: 'popularity',
+        kinds: { include: ['show'], exclude: ['anime'] },
+      })
+      expect(releasesAskForAPessoa(kinds)).toBe(false)
+      expect(visitorReleasesSearch(kinds)).toEqual(kinds)
       expect(releasesHref({ ordem: 'data' })).toBe(
         '/explorar?destaque=lancamentos&ordem=data',
       )

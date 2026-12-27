@@ -1807,6 +1807,7 @@ test(
     await snap(page, info, 'filtros-lancamentos')
     // Only its own, in the same pattern (#3176).
     await expect(panel.getByRole('heading', { level: 3 })).toHaveText([
+      'Tipo',
       'Já vi',
       'Gênero',
       'Nota prevista',
