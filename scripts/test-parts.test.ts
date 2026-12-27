@@ -53,40 +53,37 @@ describe('reachedTests', () => {
 })
 
 describe('partsFor', () => {
-  const affected = { full: null }
   const tests = (folder: string, count: number) =>
     Array.from({ length: count }, (_, i) => `${folder}/${i}.test.ts`)
+  const affected = { full: null, changed: [], reached: [] }
 
   it('a few tests stay in one part, and many take more, up to the most', () => {
     const parts = (count: number) =>
-      partsFor(affected, [], tests('frontend/src', count)).frontend
-    expect(parts(0)).toEqual([1])
-    expect(parts(75)).toEqual([1])
-    expect(parts(76)).toEqual([1, 2])
-    expect(parts(297)).toEqual([1, 2, 3, 4])
-    expect(parts(2000)).toEqual([1, 2, 3, 4])
+      partsFor('frontend', {
+        ...affected,
+        reached: tests('frontend/src', count),
+      })
+    expect([0, 75, 76, 297, 2000].map(parts)).toEqual([1, 1, 2, 4, 4])
   })
 
   it('each suite counts only its own tests', () => {
-    expect(partsFor(affected, [], tests('packages/engine/test', 98))).toEqual({
-      frontend: [1],
-      'packages/engine': [1, 2, 3],
-    })
+    const reached = tests('packages/engine/test', 98)
+    expect(partsFor('frontend', { ...affected, reached })).toBe(1)
+    expect(partsFor('packages/engine', { ...affected, reached })).toBe(3)
   })
 
   it('a full plan takes every part, and so does the engine for its fixture', () => {
-    expect(partsFor({ full: 'the CI changed' }, [], [])).toEqual({
-      frontend: [1, 2, 3, 4],
-      'packages/engine': [1, 2, 3],
-    })
+    const full = { ...affected, full: 'the CI changed' }
+    expect(partsFor('frontend', full)).toBe(4)
+    expect(partsFor('packages/engine', full)).toBe(3)
     for (const file of [
       'tests/fixture/catalogo/filmes.csv',
       'config/weights.toml',
       'packages/engine/src/rebuild/schema/01_catalog.sql',
-    ])
-      expect(partsFor(affected, [file], [])).toEqual({
-        frontend: [1],
-        'packages/engine': [1, 2, 3],
-      })
+    ]) {
+      const changed = { ...affected, changed: [file] }
+      expect(partsFor('packages/engine', changed)).toBe(3)
+      expect(partsFor('frontend', changed)).toBe(1)
+    }
   })
 })

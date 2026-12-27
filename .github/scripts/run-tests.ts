@@ -11,6 +11,8 @@
 //   Failing there too, it is not the PR's, and does not hold it.
 //
 // What it finds goes to `--out`, which `flaky-issues.ts` turns into issues.
+// `--ran` says whether the suite ran to its end and which test files failed,
+// for the PR's next run (`scripts/ci-record.ts`, #4261).
 // A suite that breaks without naming a failing test (a crash, an unhandled
 // error) stays red: there is nothing to run again.
 //
@@ -616,14 +618,29 @@ export async function runSuite({
   root,
   base,
   out,
+  ran,
 }: {
   name: string
   suite: Suite
   root: string
   base: string | undefined
   out: string | undefined
+  ran?: string | undefined
 }): Promise<number> {
   const { code, failures, broken } = await suite.first()
+  if (ran) {
+    mkdirSync(dirname(ran), { recursive: true })
+    writeFileSync(
+      ran,
+      JSON.stringify({
+        suite: name,
+        // One that broke without naming a test did not say what it tested.
+        finished: code === 0 || (failures.length > 0 && !broken),
+        // A flaky one too: it runs again next time.
+        failed: [...new Set(failures.map(({ file }) => file))],
+      }),
+    )
+  }
   if (code === 0) return 0
   if (failures.length === 0) return code
   const checkout =
@@ -667,12 +684,13 @@ if (import.meta.main) {
       name: { type: 'string' },
       base: { type: 'string' },
       out: { type: 'string' },
+      ran: { type: 'string' },
     },
   })
   const [kind = '', ...args] = positionals
   if (!(kind in SUITES))
     throw new Error(
-      `usage: run-tests.ts <${Object.keys(SUITES).join('|')}> [--folder <folder>] [--name <name>] [--base <ref>] [--out <file>] -- [arguments]`,
+      `usage: run-tests.ts <${Object.keys(SUITES).join('|')}> [--folder <folder>] [--name <name>] [--base <ref>] [--out <file>] [--ran <file>] -- [arguments]`,
     )
   const root = resolve(import.meta.dirname, '../..')
   process.exit(
@@ -686,6 +704,7 @@ if (import.meta.main) {
       root,
       base: values.base || undefined,
       out: values.out && resolve(values.out),
+      ran: values.ran && resolve(values.ran),
     }),
   )
 }
