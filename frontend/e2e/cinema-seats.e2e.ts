@@ -11,7 +11,7 @@ test(
 
     await page.getByLabel('Pessoas', { exact: true }).fill('3')
     await page.getByLabel('Fileira mínima').fill('2')
-    await expect(page.getByText(/K8, K6, K4.*11:35/)).toBeVisible()
+    await expect(page.getByText(/K8, K6, K4.*sem D-BOX.*11:35/)).toBeVisible()
     await expect(
       page.getByRole('heading', { name: 'Assentos disponíveis' }),
     ).toBeVisible()
@@ -22,7 +22,7 @@ test(
     await page.getByText('Idioma, formato, sala e assento').click()
     const box = page.getByLabel('D-BOX', { exact: true })
     await box.selectOption('required')
-    await expect(page.getByText(/H1, H2, H3/)).toBeVisible()
+    await expect(page.getByText(/H1, H2, H3.*com D-BOX/)).toBeVisible()
     await box.selectOption('excluded')
     await expect(page.getByText(/K8, K6, K4/)).toBeVisible()
     await page.getByLabel('Fileira mínima').fill('3')
@@ -34,3 +34,26 @@ test(
     await expect(page.getByLabel('Fileira mínima')).toHaveValue('3')
   },
 )
+
+test('keep a mixed or incomplete D-BOX check separate from a known conflict', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/cinemas')
+  await reactHydrated(page.getByRole('main'))
+  await page.getByRole('searchbox').fill('outro filme')
+  const people = page.getByLabel('Pessoas', { exact: true })
+  await people.fill('0')
+  await expect(page.getByText(/Use um número inteiro/)).toBeVisible()
+  await expect(page.getByRole('article')).toHaveCount(0)
+  await people.fill('3')
+  await expect(page.getByText(/M1, M2, M3/)).toBeVisible()
+  await page.getByText('Idioma, formato, sala e assento').click()
+  const box = page.getByLabel('D-BOX', { exact: true })
+  await box.selectOption('required')
+  await expect(page.getByText('Conferir: assento com D-BOX')).toBeVisible()
+  await expect(page.getByText(/M1, M2, M3/)).toHaveCount(0)
+  await box.selectOption('excluded')
+  await expect(page.getByText(/Sem bloco/)).toBeVisible()
+  await expect(page.getByRole('article')).toHaveCount(0)
+})

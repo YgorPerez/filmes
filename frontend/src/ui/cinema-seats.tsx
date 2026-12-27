@@ -10,9 +10,30 @@ export type SeatBlock = {
   labels: string[]
   row: number
   offset: number
-  dBox: boolean
+  dBox: boolean | null
   checkedAt: string
 }
+
+// Only adjacent physical columns are neighbors, independent of their labels.
+function* availableGroups(map: SeatMap, partySize: number, minimumRow: number) {
+  for (const [index, row] of map.rows.entries()) {
+    if (index + 1 < minimumRow) continue
+    let run = 0
+    for (const [end, seat] of row.entries()) {
+      run = seat?.status === 'available' ? run + 1 : 0
+      if (run < partySize) continue
+      const start = end - partySize + 1
+      yield {
+        row: index + 1,
+        offset:
+          Math.abs((start + end) / 2 - map.screenCenter) / map.screenWidth,
+        group: row.slice(start, end + 1).map((place) => place!),
+      }
+    }
+  }
+}
+
+// null rules out a block, undefined leaves a required check unresolved.
 export function seatBlock(
   map: SeatMap,
   partySize: number,
@@ -22,45 +43,49 @@ export function seatBlock(
   let best: SeatBlock | null | undefined = null
   const required =
     choice === 'required' ? true : choice === 'excluded' ? false : null
-  for (const [index, row] of map.rows.entries()) {
-    if (index + 1 < minimumRow) continue
-    let run = 0
-    for (const [end, seat] of row.entries()) {
-      run = seat?.status === 'available' ? run + 1 : 0
-      if (run < partySize) continue
-      const start = end - partySize + 1
-      const offset =
-        Math.abs((start + end) / 2 - map.screenCenter) / map.screenWidth
-      if (best && best.offset < offset) continue
-      const group = row.slice(start, end + 1)
-      if (required !== null) {
-        if (
-          group.some(
-            (place) => place!.dBox !== null && place!.dBox !== required,
-          )
-        )
-          continue
-        if (group.some((place) => place!.dBox === null)) {
-          if (!best) best = undefined
-          continue
-        }
-      }
-      const dBox = group.every((place) => place!.dBox)
-      if (
-        best?.offset === offset &&
-        (choice !== 'preferred' || best.dBox || !dBox)
-      )
-        continue
-      best = {
-        dBox,
-        labels: group.map((place) => place!.label),
-        row: index + 1,
-        offset,
-        checkedAt: map.checkedAt,
-      }
+  for (const { row, offset, group } of availableGroups(
+    map,
+    partySize,
+    minimumRow,
+  )) {
+    if (best && best.offset < offset) continue
+    if (
+      required !== null &&
+      group.some((place) => place.dBox !== null && place.dBox !== required)
+    )
+      continue
+    if (required !== null && group.some((place) => place.dBox === null)) {
+      best ??= undefined
+      continue
+    }
+    const dBox = group.every((place) => place.dBox === group[0]!.dBox)
+      ? group[0]!.dBox
+      : null
+    if (
+      best?.offset === offset &&
+      (choice !== 'preferred' || best.dBox || !dBox)
+    )
+      continue
+    best = {
+      dBox,
+      labels: group.map((place) => place.label),
+      row,
+      offset,
+      checkedAt: map.checkedAt,
     }
   }
   return best
+}
+
+export function BlockDetails({ block }: { block: SeatBlock }) {
+  const feature =
+    block.dBox === null ? '' : block.dBox ? ' · com D-BOX' : ' · sem D-BOX'
+  return (
+    <p className="text-body-m font-bold">
+      {block.labels.join(', ')} · {block.row}ª fileira{feature} · Verificado em{' '}
+      {block.checkedAt}
+    </p>
+  )
 }
 function valid(value: string) {
   return Number.isSafeInteger(Number(value)) && Number(value) > 0

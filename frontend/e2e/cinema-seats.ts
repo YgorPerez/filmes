@@ -37,4 +37,20 @@ const chart: SeatMap = {
   ],
 }
 
-process.env.E2E_CINEMA_MAPS = JSON.stringify({ 'mooca:101': chart })
+const uncertain: SeatMap = {
+  ...chart,
+  rows: [
+    [
+      null,
+      null,
+      null,
+      available('M1', true),
+      available('M2', null),
+      available('M3', true),
+    ],
+  ],
+}
+process.env.E2E_CINEMA_MAPS = JSON.stringify({
+  'mooca:101': chart,
+  'mooca:103': uncertain,
+})

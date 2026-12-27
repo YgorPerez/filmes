@@ -1,3 +1,4 @@
+import { BlockDetails } from './cinema-seats'
 import { useState } from 'react'
 import type { CinemaSchedule, Showtime } from '#/content/cinemas'
 import { BACK_TO_EXPLORE } from './dates'
@@ -87,12 +88,7 @@ function FilmTimes({
               )}
             </p>
             <p className="text-caption text-fg-2">{ticketPrice(times[0]!)}</p>
-            {block && (
-              <p className="text-body-m font-bold">
-                {block.labels.join(', ')} · {block.row}ª fileira · Verificado em{' '}
-                {block.checkedAt}
-              </p>
-            )}
+            {block && <BlockDetails block={block} />}
             {!!missing.get(times[0]!)?.length && (
               <p className="text-caption">
                 Conferir: {missing.get(times[0]!)?.join(', ')}
