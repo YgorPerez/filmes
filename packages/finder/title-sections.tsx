@@ -23,7 +23,9 @@ import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import type { Facet } from './facet-page.ts'
 import { Credits } from './credits'
+import { fichaParts } from './ficha.ts'
 import { FichaNames } from './ficha-names'
+import { FichaPictures } from './ficha-pictures'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
@@ -943,8 +945,8 @@ function About({ page }: { page: Pick<TitlePage, 'about'> }) {
   return <Text className={quiet}>{facts.join(' · ')}</Text>
 }
 
-/** The Ficha técnica: a role of many people shows three, and the rest on a
- * tap. */
+/** The Ficha técnica: its pictures, then the rows in words. A role of many
+ * people shows three, and the rest on a tap. */
 function Ficha({
   page,
   television,
@@ -959,10 +961,18 @@ function Ficha({
 }) {
   const rows = page.about.ficha
   if (!rows) return null
+  const { list, ...pictures } = fichaParts(rows)
   return (
     <Section title={TITLE_PAGE.ficha}>
+      <FichaPictures
+        {...pictures}
+        television={television}
+        all={unfolded.has('ficha')}
+        show={() => unfolded.open('ficha')}
+        open={open}
+      />
       <View>
-        {rows.map((row) => (
+        {list.map((row) => (
           <FichaLine
             key={row.label}
             row={row}

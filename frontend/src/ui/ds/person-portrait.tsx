@@ -75,7 +75,8 @@ function Photo({
         />
       ) : (
         <span aria-hidden="true" className="text-title-m text-fg-2">
-          {initialsOf(name)}
+          {/* Out of the link's underline, which is the name's. */}
+          <span className="inline-block">{initialsOf(name)}</span>
         </span>
       )}
     </span>

@@ -225,6 +225,7 @@ test('the Ficha técnica leads to the three pages, but for a studio only TMDB kn
   expect(await ficha('tt9055802')).toContainEqual({
     label: 'Estúdio',
     value: 'Estúdio Ficha',
+    look: 'studios',
     links: [
       {
         name: 'Estúdio Ficha',
@@ -232,6 +233,92 @@ test('the Ficha técnica leads to the three pages, but for a studio only TMDB kn
       },
     ],
   })
+})
+
+test('the Ficha técnica carries its photos, logos and flags, from the answer it already asks for (#4524)', async () => {
+  const fixture = useFixture()
+  const dir = recordingsCopy(fixture)
+  writeFileSync(
+    join(dir, 'tmdb', 'extras-9055802.json'),
+    JSON.stringify({
+      keywords: { keywords: [] },
+      credits: {
+        cast: [],
+        crew: [
+          { id: 1, name: 'Ana Luz', job: 'Director', profile_path: '/a.jpg' },
+          { id: 2, name: 'Beto Sá', job: 'Writer' },
+          { id: 3, name: 'Elza Pio', job: 'Editor', profile_path: '/e.jpg' },
+        ],
+      },
+      production_companies: [
+        { id: 7, name: 'Estúdio Azul', logo_path: '/azul.png' },
+        { id: 8, name: 'Estúdio Cru' },
+      ],
+    }),
+  )
+  using db = new DatabaseSync(fixture.database)
+  db.exec(`INSERT INTO entidades (id, rotulo) VALUES ('Q155', 'Brasil');
+    INSERT INTO arestas (fato_id, filme_id, predicado, entidade_id, fonte, data)
+    VALUES ('test-br', 'tt9055802', 'pais', 'Q155', 'Wikidata', '2026-11-20')`)
+  const vars = { ...fixture.vars, ...RECORDED, FILMES_GRAVACOES: dir }
+  const { api, deviceToken } = await pairedDevice({ ...fixture, vars })
+
+  const read = await api('titulo', deviceToken, {
+    person: 'iara',
+    film: 'tt9055802',
+  })
+  const { ficha } = ((await read.json()) as TitlePage).about
+
+  expect(ficha).toEqual([
+    {
+      label: 'País',
+      value: 'Brasil',
+      look: 'countries',
+      links: [
+        { name: 'Brasil', code: 'BR', facet: { kind: 'country', id: 'Q155' } },
+      ],
+    },
+    {
+      label: 'Direção',
+      value: 'Ana Luz',
+      look: 'faces',
+      credits: [
+        {
+          id: 'tmdb-person-1',
+          name: 'Ana Luz',
+          photo: 'https://image.tmdb.org/t/p/w185/a.jpg',
+        },
+      ],
+    },
+    {
+      label: 'Roteiro',
+      value: 'Beto Sá',
+      look: 'faces',
+      credits: [{ id: 'tmdb-person-2', name: 'Beto Sá' }],
+    },
+    // In the list, with no picture.
+    {
+      label: 'Montagem',
+      value: 'Elza Pio',
+      credits: [{ id: 'tmdb-person-3', name: 'Elza Pio' }],
+    },
+    {
+      label: 'Estúdios',
+      value: 'Estúdio Azul, Estúdio Cru',
+      look: 'studios',
+      links: [
+        {
+          name: 'Estúdio Azul',
+          logo: 'https://image.tmdb.org/t/p/w300/azul.png',
+          facet: { kind: 'studio', id: 'tmdb-company-7' },
+        },
+        {
+          name: 'Estúdio Cru',
+          facet: { kind: 'studio', id: 'tmdb-company-8' },
+        },
+      ],
+    },
+  ])
 })
 
 test('a studio only TMDB has opens its page, within the child’s age (#3819)', async () => {

@@ -237,7 +237,9 @@ export {
   type CastMember,
   type DetailEntity,
   type FilmCrew,
+  type FilmCountry,
   type FilmDetails,
+  type FilmPictures,
   type FilmDetailsRequest,
   type FilmTag,
 } from './catalog/film-details.ts'
