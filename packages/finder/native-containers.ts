@@ -10,7 +10,7 @@ import { extensionVersion } from './extension'
  * `-f lavfi -i color=black:s=16x16:r=5:d=0.2 -f lavfi -i anullsrc=cl=mono
  * -frames:v 1 -shortest -c:v libx264 -profile:v baseline -c:a aac -b:a 8k`. The probe never seeks, so only the Info,
  * Tracks and Cluster are kept in the segment, without tags or indexes. */
-const MKV =
+export const MKV_PROBE =
   'GkXfo6NChoEBQveBAULygQRC84EIQoKIbWF0cm9za2FCh4EEQoWBAhhTgGcBAAAAAAABpBVJqWamv4RoGLhyKtexgw9CQE2AhExhdmZXQYRMYXZmRImIQGqgAAAAAAAWVK5rQOy/hLjt+nquAQAAAAAAAIHXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGj1ZfTVBFRzQvSVNPL0FWQ4OBASPjg4QL68IA4JCwgRC6gRCagQJVsIRVuYEBVe6BAOwBAAAAAAAAAgAAY6KmAULACv/hABZnQsAK2R7ARAAAAwAEAAADACg8SJkgAQAFaMuDyyCuAQAAAAAAAFPXgQJzxYgAAAAAAAAAApyBACK1nIN1bmSIgQCGhUFfQUFDVqqEAUWFVYOBAiPjg4QBRYVV4ZGfgQG1iEDncAAAAAAAYmSBIFXugQBjooURiFblAB9DtnVAgb+EVnW74+eBAKOIggAAgAEYIAejkoEAAIAAAAAKZYiED/JigADD7qOIggAVgAEYIAejiIIAKoABGCAHo4iCAECAARggB6OIggBVgAEYIAejiIIAaoABGCAHo4iCAICAARggB6OIggCVgAEYIAejiIIAqoABGCAHo4iCAMCAARggBw=='
 
 /** How long a play waits to know: the browser opens it in milliseconds. */
@@ -24,8 +24,8 @@ const isChromium = () =>
   ).userAgentData?.brands?.some(({ brand }) => brand === 'Chromium') === true
 
 /** Whether the clip opens, by the browser that is asked. */
-export function opensMkv() {
-  const bytes = Uint8Array.from(atob(MKV), (c) => c.charCodeAt(0))
+export function opensMkv(clip: string) {
+  const bytes = Uint8Array.from(atob(clip), (c) => c.charCodeAt(0))
   const url = URL.createObjectURL(
     new Blob([bytes], { type: 'application/octet-stream' }),
   )
@@ -54,7 +54,7 @@ const late = () =>
  * first to ask, and its answer still counts once it comes. */
 function probedMkv() {
   if (!mkv) {
-    const opening = opensMkv()
+    const opening = opensMkv(MKV_PROBE)
     mkv = Promise.race([opening, late()])
     void opening.then(() => (mkv = opening))
   }
