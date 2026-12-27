@@ -46,10 +46,6 @@ function kindOf(error: unknown) {
   return { code: code(), request }
 }
 
-/** Whether `error` is someone who gave up, and no failure. */
-export const isCancelled = (error: unknown) =>
-  (error as { name?: unknown } | null | undefined)?.name === 'AbortError'
-
 /** The error at the bottom of `error`: one that wraps another says where it
  * was wrapped, and every SQL failure would be in the same place. */
 function originOf(error: unknown): unknown {

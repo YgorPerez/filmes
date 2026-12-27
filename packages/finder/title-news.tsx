@@ -4,10 +4,9 @@
 // phone a card opens the article in her browser; on the TV, its QR.
 
 import { use, useEffect, useState } from 'react'
-import { Linking, Text, useWindowDimensions, View } from 'react-native'
+import { Text, useWindowDimensions, View } from 'react-native'
 import { cn } from './cn'
 import { shortDate } from './dates'
-import { reportFailure } from './failure-report'
 import { GUARDIAN_LOGO } from './guardian-logo'
 import { Image } from './image'
 import {
@@ -17,9 +16,9 @@ import {
   type NewsHeadline,
 } from './news-headlines.ts'
 import { readNewsPhoto } from './news-photo.ts'
+import { openOutside } from './open-outside'
 import { PhoneLink } from './phone-link'
 import { PreviewCard, PreviewReads, PreviewSection } from './preview-section'
-import { toast } from './toast'
 
 export type NewsClient = {
   titleNews(person: string, film: string): Promise<readonly NewsHeadline[]>
@@ -107,10 +106,7 @@ const creditOf = ({ byline, date }: NewsHeadline) =>
   [byline, shortDate(date)].filter(Boolean).join(' · ')
 
 const openArticle = ({ url }: NewsHeadline) =>
-  void Linking.openURL(url).catch((error: unknown) => {
-    toast('Não foi possível abrir a matéria.')
-    reportFailure({ operation: 'action', error })
-  })
+  openOutside(url, 'Não foi possível abrir a matéria.')
 
 /** The focus ring's room around a card. */
 const RING = 6

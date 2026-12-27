@@ -12,6 +12,7 @@ import {
 import { listRead } from './app-openings'
 import { pages } from './app-device'
 import { limited } from './app-reads'
+import { readFailed } from './failure-report'
 import {
   extended,
   opened,
@@ -78,9 +79,9 @@ export function usePageTitles<A extends TitlesAnswer>({
   useEffect(() => {
     if (!asked) return
     let active = true
-    const answer = ask(returning ? 'live' : 'kept').then((first) =>
-      opened(first, page),
-    )
+    const answer = ask(returning ? 'live' : 'kept')
+      .then((first) => opened(first, page))
+      .catch(readFailed)
     void answer.then(
       (titles) => {
         if (active)
@@ -90,6 +91,7 @@ export function usePageTitles<A extends TitlesAnswer>({
               now?.read === read ? refreshed(now.titles, titles.first) : titles,
           }))
       },
+      // `readFailed` said why, here and below.
       () => {
         if (active) setWaiting({ read, attempt, what: 'page', failed: true })
       },
@@ -105,10 +107,12 @@ export function usePageTitles<A extends TitlesAnswer>({
   /** The first titles again; the page she sees stays when they do not come. */
   const again = useEffectEvent((from: ReadFrom) => {
     if (titles)
-      void ask(from).then(
-        (now) => change((titles) => refreshed(titles, now)),
-        () => undefined,
-      )
+      void ask(from)
+        .catch(readFailed)
+        .then(
+          (now) => change((titles) => refreshed(titles, now)),
+          () => undefined,
+        )
   })
   // The kept copy came first, and the site has just sent a newer one.
   useEffect(() => {
@@ -134,15 +138,17 @@ export function usePageTitles<A extends TitlesAnswer>({
     const settle = (then?: Waiting) =>
       setWaiting((now) => (now === asking ? then : now))
     setWaiting(asking)
-    void ask('kept', next).then(
-      (answer) => {
-        change((titles) =>
-          titles.next === next ? extended(titles, answer) : titles,
-        )
-        settle()
-      },
-      () => settle({ ...asking, failed: true }),
-    )
+    void ask('kept', next)
+      .catch(readFailed)
+      .then(
+        (answer) => {
+          change((titles) =>
+            titles.next === next ? extended(titles, answer) : titles,
+          )
+          settle()
+        },
+        () => settle({ ...asking, failed: true }),
+      )
   }
   return {
     titles,

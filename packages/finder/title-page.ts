@@ -315,16 +315,16 @@ export type TitleAbout = {
   readonly votes?: string
   readonly imdbUrl: string
   readonly trailer?: string
-  /** It has videos besides the trailer (#3838), which the page reads when she
-   * opens their section. */
+  /** It has videos besides the trailer (#3838), which the page reads when
+   * their section comes near. */
   readonly otherVideos?: true
   /** When it opens in Brazil (#3812): "No Brasil: 1 ago 2019 nos cinemas". */
   readonly brazil?: string
-  /** TMDB has its dates in other countries, which the page reads when she
-   * opens their section. */
+  /** TMDB has its dates in other countries, which the page reads when
+   * their section comes near. */
   readonly foreignReleases?: true
   /** It has other names in other countries (#3815), which the page reads
-   * when she opens their section. */
+   * when their section comes near. */
   readonly otherTitles?: true
   readonly ficha?: readonly FichaRow[]
   /** Someone is on the Ficha's crew: she may open the whole of it (#3814). */
@@ -433,7 +433,7 @@ export type TitlePage = {
   readonly friends?: FriendsWatchedView
   /** The first few of the Finder's Resenhas; absent with none. */
   readonly writeups?: TitleWriteupsView
-  /** The page has the reviews from Trakt, closed (#3833). */
+  /** The page has the reviews from Trakt (#3833), read as she comes near them. */
   readonly outside?: boolean
   /** The page has Notícias (#3850), read as she comes near them. */
   readonly news?: true
@@ -587,6 +587,8 @@ export const TITLE_PAGE = {
     /** On one with spoilers in its text. */
     spoilers: 'Mostrar spoilers do texto',
     open: 'Abrir no Trakt',
+    /** Its own page, or a link of its text. */
+    notOpened: 'Não foi possível abrir o link.',
     translation: {
       make: 'Traduzir',
       making: 'Preparando a tradução…',
@@ -606,6 +608,7 @@ export const TITLE_PAGE = {
   cast: 'Elenco',
   ficha: 'Ficha técnica',
   imdb: 'Abrir no IMDb',
+  imdbNotOpened: 'Não foi possível abrir o IMDb.',
   /** From the entry shown to the other release, or back to the original (#3377). */
   otherRelease: (other: {
     readonly title: string
