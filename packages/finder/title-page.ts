@@ -7,6 +7,7 @@
 // way.
 
 import { ALL_TAGS_PARAM } from './filter-fields.ts'
+import type { CrewPerson } from './full-crew.ts'
 import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
@@ -159,7 +160,20 @@ export type CreditVisit = {
   role?: string
   offset: number
   picked?: string
+  crew?: boolean
 }
+
+export function crewCredit({
+  id,
+  name,
+  photo,
+}: CrewPerson): CreditVisit | undefined {
+  if (id) return { id, name, photo, offset: 0, crew: true }
+}
+
+export const creditTab = (visit: CreditVisit): TitleTab =>
+  visit.crew || visit.role ? 'about' : 'cast'
+
 export type Filmography = {
   name: string
   photo?: string

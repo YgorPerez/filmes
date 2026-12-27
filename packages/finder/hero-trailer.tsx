@@ -10,35 +10,21 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { AccessibilityInfo, AppState, View } from 'react-native'
+import { AppState, View } from 'react-native'
 import { FinderDevice, TrailerView } from './device'
 import { trailerAffordable, trailerStart } from './home'
 import { listeners } from './listeners'
 import type { Film } from './screens'
 import { trailerPage } from './trailer'
+import { useStill } from './use-still'
 import { useTrailer, type Wait } from './use-trailer'
 
 /** Android's `isLowRamDevice`. */
 const { lowMemory } = FinderDevice as { lowMemory?: boolean }
 
-/** Whether this device plays trailers by itself, once it has said so. */
-function useAffords() {
-  const [reducedMotion, reduce] = useState(true)
-  useEffect(() => {
-    let current = true
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
-      if (current) reduce(reduced)
-    })
-    return () => {
-      current = false
-    }
-  }, [])
-  return { lowMemory, reducedMotion }
-}
-
 /** The trailer of a title on the TV, and its sound. */
 export function useHeroTrailer(film: Film, tv: boolean) {
-  const affords = useAffords()
+  const affords = { lowMemory, reducedMotion: useStill() }
   const [stage, setStage] = useState(() => ({
     front: AppState.currentState === 'active',
     left: false,

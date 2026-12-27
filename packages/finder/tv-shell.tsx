@@ -73,7 +73,11 @@ type Drawn<S> = {
 }
 
 /** One visit: her page, and over it what is on its way. */
-function Pages<S>({ visit: { page, onItsWay }, draw, nobody }: Drawn<S>) {
+function Pages<S>({
+  visit: { page, onItsWay, waits },
+  draw,
+  nobody,
+}: Drawn<S>) {
   return (
     <>
       {page && (
@@ -82,7 +86,7 @@ function Pages<S>({ visit: { page, onItsWay }, draw, nobody }: Drawn<S>) {
         </View>
       )}
       {onItsWay && (
-        <OnItsWay style={room(onItsWay.beside)} waits={!!page}>
+        <OnItsWay style={room(onItsWay.beside)} waits={!!waits}>
           <Page screen={onItsWay.screen} draw={draw} seen={false} />
           {nobody && <WaitingSpot />}
         </OnItsWay>

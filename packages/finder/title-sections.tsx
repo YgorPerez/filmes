@@ -22,6 +22,7 @@ import { cn } from './cn'
 import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import type { Facet } from './facet-page.ts'
+import type { finderClient } from './client'
 import { Credits, FilmographySheet } from './filmography'
 import { FichaNames } from './ficha-names'
 import { PartNotOpened } from './not-opened'
@@ -76,8 +77,8 @@ import {
   BREAKDOWN,
   breakdownLines,
   type CastEntry,
+  creditTab,
   type CreditVisit,
-  type Filmography,
   type FichaRow,
   type SimilarView,
   type TitlePage,
@@ -99,19 +100,14 @@ type TitleClient = ActionClient &
   OtherTitlesClient &
   NewsClient &
   OutsideClient & {
-    filmography(
-      person: string,
-      film: string,
-      credit: string,
-      offset: number,
-    ): Promise<Filmography>
+    filmography: ReturnType<typeof finderClient>['filmography']
     title(person: string, film: string): Promise<TitlePage>
   }
 
 /** The page's sections under the header, for the profile `person`;
  * episodes remain available while the page loads or if it fails. */
 export function TitleSections({
-  group,
+  attendees,
   title,
   rare,
   watched,
@@ -133,12 +129,11 @@ export function TitleSections({
   dismissCredit,
   openFacet,
   askSimilar,
-  openWeb,
   explore,
   similarList,
   reader,
 }: {
-  group: boolean
+  attendees: readonly string[]
   title: string
   /** What the host seldom offers: the downloads, her own file or link. */
   rare: RareActions
@@ -183,8 +178,6 @@ export function TitleSections({
   openFacet?: (facet: Facet, name: string) => void
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
-  /** Opens a page of the site the app has none for: a person's. */
-  openWeb: (path: string) => void
   /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
   explore: (tags: readonly string[]) => void
   /** Its Parecidos past the first ones (#3841). */
@@ -241,6 +234,7 @@ export function TitleSections({
     }
   }, [client, person, film, attempt, listen])
   const [visit, setVisit] = useState(initialCredit)
+  const [crew, setCrew] = useState(!!initialCredit?.crew)
   const [returned, restore] = useState<CreditVisit>()
   const closeCredit = () => {
     restore(visit)
@@ -250,11 +244,11 @@ export function TitleSections({
   const credits = useMemo(() => ({ choose: setVisit, returned }), [returned])
   const readCredit = useCallback(
     (id: string, offset: number) =>
-      client.filmography(person, film, id, offset),
-    [client, person, film],
+      client.filmography(person, film, id, offset, attendees),
+    [client, person, film, attendees],
   )
   const [chosen, setChosen] = useState<TitleTab | undefined>(
-    initialCredit ? (initialCredit.role ? 'about' : 'cast') : undefined,
+    initialCredit ? creditTab(initialCredit) : undefined,
   )
   const choose = (tab: TitleTab) => {
     setChosen(tab)
@@ -297,7 +291,7 @@ export function TitleSections({
           show={page.kind === 'show'}
           actions={act}
           name={name}
-          group={group}
+          group={attendees.length > 1}
           registration={registration}
           notice={shown?.notice}
           television={television}
@@ -332,7 +326,7 @@ export function TitleSections({
             open={open}
             openFacet={openFacet}
             unfolded={unfolded}
-            openWeb={openWeb}
+            crew={{ open: crew && !visit, setOpen: setCrew, choose: setVisit }}
             reads={{ client, person, film }}
             writeups={
               writeups && (
@@ -428,6 +422,7 @@ export function TitleSections({
       })}
       {visit && (
         <FilmographySheet
+          key={visit.id}
           visit={visit}
           television={television}
           read={readCredit}
@@ -452,7 +447,7 @@ function AboutPart({
   open,
   openFacet,
   unfolded,
-  openWeb,
+  crew,
   reads,
   writeups,
   outside,
@@ -464,7 +459,7 @@ function AboutPart({
   open: (card: TitleCard) => void
   openFacet?: (facet: Facet, name: string) => void
   unfolded: Unfolded
-  openWeb: (path: string) => void
+  crew: Pick<CrewReader, 'open' | 'setOpen' | 'choose'>
   /** What reads the closed lists: the crew, the dates and the names in other
    * countries, and the videos. */
   reads: {
@@ -534,7 +529,7 @@ function AboutPart({
             open={openFacet}
           >
             {!television && page.about.fullCrew && (
-              <FullCrew {...reads} openWeb={openWeb} />
+              <FullCrew {...reads} {...crew} />
             )}
           </Ficha>
           {!television && page.about.foreignReleases && (

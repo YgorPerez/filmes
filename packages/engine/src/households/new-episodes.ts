@@ -153,7 +153,10 @@ export const newEpisodes = Effect.fnUntraced(function* (
         ),
       )
       for (const item of news)
-        if (!said.has(item.show) && unseen.some((is) => is(item)))
+        if (
+          !said.has(item.show) &&
+          unseen.some((hasNotSeen) => hasNotSeen(item))
+        )
           said.set(item.show, item.text)
     }),
   )
@@ -191,7 +194,9 @@ export const refreshFollowedShows = Effect.gen(function* () {
         // A run of its own: a source that fails is off until its end.
         Effect.provide(Run.layer),
         Effect.catchCause((cause) =>
-          Effect.logWarning('show dates: a show was not read', cause),
+          Effect.logWarning(
+            `show dates: ${cause.reasons[0]?._tag ?? 'unknown'}`,
+          ),
         ),
       ),
     { discard: true },

@@ -2268,17 +2268,19 @@ export const seasonPreviews = Effect.fnUntraced(function* (
 })
 
 /** Of the titles `ids`, the ones the TV may show `person` (#2153): she is
- * a member of its Casa, unlocked, and a child sees only what her age's
- * Classificação allows. Fails for anyone else. */
+ * a member of its Casa, unlocked, and the youngest viewer sets the
+ * Classificação limit. Fails for anyone outside the unlocked group. */
 export const tvTitles = Effect.fnUntraced(function* (
   token: string,
   person: string,
   ids: readonly string[],
+  attendees: readonly string[] = [person],
 ) {
   const { members } = yield* paired(token)
-  if (!includesAll(members, [person])) return yield* invalid()
+  if (!attendees.includes(person) || !includesAll(members, attendees))
+    return yield* invalid()
   const kept = yield* forChildren(
-    [person],
+    attendees,
     ids.map((id) => ({ id })),
   )
   return kept.map((title) => title.id)

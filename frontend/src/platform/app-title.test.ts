@@ -950,9 +950,10 @@ test('the videos besides the trailer come apart from the page, and keep to the a
 
 test('a filmography requires an unlocked profile of this household', async () => {
   const { api, partial, complete } = await protectedPair(useFixture())
-  const read = (token: string, person: string) =>
+  const read = (token: string, person: string, attendees?: unknown) =>
     api('titulo', token, {
       person,
+      attendees,
       film: 'tt9000104',
       part: 'filmography',
       credit: 'Q9000001',
@@ -961,6 +962,18 @@ test('a filmography requires an unlocked profile of this household', async () =>
     const response = await read(partial, person)
     expect(response.status).toBe(400)
     expect(await response.json()).not.toHaveProperty('filmography')
+  }
+  for (const attendees of [
+    [],
+    ['teo'],
+    ['bruno', 'bruno'],
+    ['bruno', 'iara'],
+    ['bruno', 'ana'],
+    ['bruno', 1],
+    'bruno',
+    null,
+  ]) {
+    expect((await read(partial, 'bruno', attendees)).status).toBe(400)
   }
   const opened = await read(await complete('0456'), 'iara')
   expect(opened.status).toBe(200)
@@ -1004,11 +1017,13 @@ test('filmographies page through distinct titles the profile may open', async ()
     offset = 0,
     credit = 'Q9000001',
     film = 'tt9000104',
+    attendees?: string[],
   ) =>
     api('titulo', deviceToken, {
       person,
       film,
       part: 'filmography',
+      attendees,
       credit,
       offset,
     })
@@ -1036,6 +1051,16 @@ test('filmographies page through distinct titles the profile may open', async ()
   const result = (await child.json()) as {
     filmography: Filmography
   }
+  const group = (offset: number, film = 'tt9000104') =>
+    read('bruno', offset, 'Q9000001', film, ['teo', 'bruno'])
+  expect((await group(0, 'tt9430500')).status).toBe(404)
+  const together = (await (await group(0)).json()) as {
+    filmography: Filmography
+  }
+  expect(together.filmography.total).toBe(14)
+  expect(together.filmography.titles.map((t) => t.id)).toEqual(
+    result.filmography.titles.map((t) => t.id),
+  )
   expect(result.filmography.total).toBe(14)
   expect(result.filmography.titles.map((t) => t.id)).toEqual([
     'tt9430509',
@@ -1054,6 +1079,10 @@ test('filmographies page through distinct titles the profile may open', async ()
   const next = (await (await read('teo', 12)).json()) as {
     filmography: Filmography
   }
+  const last = (await (await group(12)).json()) as { filmography: Filmography }
+  expect(last.filmography.titles.map((t) => t.id)).toEqual(
+    next.filmography.titles.map((t) => t.id),
+  )
   expect(next.filmography.total).toBe(14)
   expect(next.filmography.titles.map((t) => t.id)).toEqual([
     'tt9000102',

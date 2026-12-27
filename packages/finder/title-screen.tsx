@@ -11,7 +11,6 @@ import {
   client,
   account,
   accountOf,
-  openWeb,
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
 import { dismissCredit } from './back'
@@ -195,7 +194,7 @@ function Title({
     <>
       <TitleSections
         title={film.title}
-        group={viewers.length > 1}
+        attendees={attendees}
         rare={rare}
         watched={film.kind === 'show' ? undefined : () => watched({})}
         registration={
@@ -223,7 +222,7 @@ function Title({
             : accountOf(chooser.person, app.verifiedPerson),
           go: (route) => setScreen({ kind: 'friends', back: screen, route }),
         }}
-        key={JSON.stringify([chooser.person, film.id])}
+        key={JSON.stringify([chooser.person, film.id, attendees])}
         revision={viewingRevision}
         name={chooser.name}
         listen={pages.listen}
@@ -255,7 +254,6 @@ function Title({
             : (facet, name) => setScreen(facetScreen(screen, facet, { name }))
         }
         askSimilar={() => askSimilar(screen, film)}
-        openWeb={openWeb}
         similarList={similarList}
         explore={(tags) => exploreFrom(screen, themeFilters(tags))}
       >

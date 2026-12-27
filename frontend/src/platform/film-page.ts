@@ -28,7 +28,6 @@ import {
   listsWithFilm,
   type FilmPage,
   type ListsWithFilm,
-  namePage,
   type NamePage,
   nameBiography,
   type NameBiography,
@@ -104,6 +103,7 @@ import {
   ownerAuthor,
   type Owner as ShowProgressOwner,
 } from './people'
+import { namePageFor } from './name-page'
 import { firstTitleIds, nameTitles } from '#/content/name-grid'
 import {
   nameCardFilmIds,
@@ -513,24 +513,6 @@ export const appFilmLists = (id: string, viewer: string | null, page: number) =>
 // The name page (#474): what `/nome/<id>` shows, from the engine's `namePage`, with the logged-in Dono's marks on
 // each film, and the posters of the first titles of its grid (#3179).
 
-/** The page of name `id` for `viewer`, or the Catálogo's part alone
- * without one (#1633); `unknown` when the Catálogo does not have it, null
- * when the engine failed (logged). */
-async function namePageFor(
-  run: Engine['run'],
-  id: string,
-  viewer: string | null,
-): Promise<NamePage | 'unknown' | null> {
-  const outcome =
-    viewer === null
-      ? await run(namePage({ id }))
-      : await run(namePage({ id, viewer }), { owner: viewer })
-  if (outcome.exitCode === 0) return outcome.output
-  if (outcome.output.error.code === 'unknown_target') return 'unknown'
-  logEngineError(outcome)
-  return null
-}
-
 /** What the screen gets: the page, or null, the posters by film id of
  * its first titles and of its link preview's card (none where TMDB has none),
  * and that preview (#1996), from the Catálogo's part alone. */
@@ -546,7 +528,7 @@ async function nameReadFor(
   id: string,
   viewer: string | null,
 ): Promise<NameRead | 'unknown'> {
-  const page = await namePageFor(run, id, viewer)
+  const page = await namePageFor(run, id, viewer, logEngineError)
   if (page === 'unknown') return page
   if (page === null) return { page, covers: {}, preview: null }
   const films = [...new Set([...firstTitleIds(page), ...nameCardFilmIds(page)])]
@@ -568,7 +550,7 @@ export async function appNameCovers(
   titles: readonly string[],
 ): Promise<Readonly<Record<string, string | null>>> {
   const { run } = appEngine()
-  const page = await namePageFor(run, id, null)
+  const page = await namePageFor(run, id, null, logEngineError)
   if (page === null || page === 'unknown') return {}
   const own = new Set(nameTitles(page).map((film) => film.id))
   const films = titles.filter((film) => own.has(film))

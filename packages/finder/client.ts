@@ -1392,6 +1392,7 @@ export function finderClient(request: Request) {
       film: string,
       credit: string,
       offset: number,
+      attendees?: readonly string[],
     ) {
       const { filmography } = (await request('titulo', {
         person,
@@ -1399,6 +1400,7 @@ export function finderClient(request: Request) {
         part: 'filmography',
         credit,
         offset,
+        ...(attendees && attendees.length > 1 && { attendees }),
       })) as { filmography?: Filmography }
       if (!filmography) throw new Error('Invalid filmography response')
       return filmography

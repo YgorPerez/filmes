@@ -4,6 +4,8 @@ import { tvHeadlines } from './news-headlines.ts'
 import { finderClient } from './client.ts'
 import {
   actionKeys,
+  crewCredit,
+  creditTab,
   filmographyPage,
   restorePoster,
   titleTabs,
@@ -459,4 +461,41 @@ await test('the phone brings the picked bottom row below a long biography back i
   assert.ok(top <= 1310 && top + viewport >= 1500)
   assert.equal(restore.grid(740), undefined)
   assert.equal(restore.poster(570), undefined)
+})
+
+await test('a filmography request partitions posters by everyone watching, including on later pages', async () => {
+  const requests: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    requests.push([action, body])
+    return { filmography: { name: 'Marina', titles: [], size: 12, total: 0 } }
+  })
+  await client.filmography('bruno', 'tt1', 'Q1', 12, ['teo', 'bruno'])
+  await client.filmography('bruno', 'tt1', 'Q1', 12)
+  const solo = {
+    person: 'bruno',
+    film: 'tt1',
+    part: 'filmography',
+    credit: 'Q1',
+    offset: 12,
+  }
+  assert.deepEqual(requests, [
+    ['titulo', { ...solo, attendees: ['teo', 'bruno'] }],
+    ['titulo', solo],
+  ])
+})
+
+await test('a linked crew member opens a native visit that returns to Sobre after a poster', () => {
+  const person = { key: 1, name: 'Helena', jobs: 'Direção' }
+  assert.equal(crewCredit(person), undefined)
+  const visit = crewCredit({ ...person, id: 'Q1', photo: 'portrait' })
+  assert.ok(visit)
+  assert.deepEqual(visit, {
+    id: 'Q1',
+    name: 'Helena',
+    photo: 'portrait',
+    offset: 0,
+    crew: true,
+  })
+  assert.equal(creditTab({ ...visit, picked: 'tt2' }), 'about')
+  assert.equal(creditTab({ id: 'Q1', name: 'Helena', offset: 0 }), 'cast')
 })
