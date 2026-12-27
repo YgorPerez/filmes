@@ -630,11 +630,14 @@ const encodeAudioProfile = (
 ) => {
   const values = new Map<string, YamlValue>()
   for (const [key, field] of profileOverrides(profile)) {
+    if (field === 'animeVoices') {
+      if (profile.animeVoices)
+        values.set(key, new Map(Object.entries(profile.animeVoices)))
+      continue
+    }
     const value = profile[field]
     if (value === undefined) continue
-    if (typeof value === 'object' && !Array.isArray(value))
-      values.set(key, new Map(Object.entries(value)))
-    else values.set(key, typeof value === 'number' ? pyInt(value) : value)
+    values.set(key, typeof value === 'number' ? pyInt(value) : value)
   }
   if (values.size) front.set('audio_profile', values)
 }
