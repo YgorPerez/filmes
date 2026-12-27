@@ -62,6 +62,64 @@ assert.deepEqual(chart.rows[1], [
   null,
 ])
 
+assert.deepEqual(chart.rows[2], [
+  { label: 'H4', status: 'available', dBox: true },
+  { label: 'H7', status: 'available', dBox: true },
+  null,
+  null,
+  null,
+  null,
+  null,
+])
+
+assert('dBoxCheck' in chart && chart.dBoxCheck === 'number')
+const unclearStatus = await readMap(expected, (url) =>
+  offlinePage(
+    url,
+    renderedMap(false).replaceAll('<path fill="white"', '<path fill="orange"'),
+  ),
+)
+assert.equal(unclearStatus.dBoxCheck, 'availability')
+assert.equal(unclearStatus.rows[2]?.[0], null)
+assert.equal(unclearStatus.rows[1]?.[3]?.label, 'G7')
+
+const hiddenLegend = await readMap(expected, (url) =>
+  offlinePage(
+    url,
+    renderedMap(false).replace(
+      '</style>',
+      'div:has(>div>p) > svg {visibility:hidden}</style>',
+    ),
+  ),
+)
+assert.equal(hiddenLegend.dBoxCheck, 'type')
+assert.equal(hiddenLegend.rows[2]?.[0], null)
+assert.equal(hiddenLegend.rows[1]?.[3]?.label, 'G7')
+
+const ambiguous = await readMap(expected, (url) =>
+  offlinePage(
+    url,
+    renderedMap(false).replace(
+      'cell.dataset.number',
+      "cell.dataset.number + '</p><p>8'",
+    ),
+  ),
+)
+assert.equal(ambiguous.rows[2]?.[0], null)
+
+await assert.rejects(
+  readMap(expected, (url) =>
+    offlinePage(
+      url,
+      renderedMap(false).replaceAll(
+        '<path fill="white" d="M2 2h16v16H2Z"/>',
+        '<rect width="20" height="20" rx="3.4" fill="white"/>',
+      ),
+    ),
+  ),
+  /legend/,
+)
+
 for (const change of [
   { title: 'Outro filme' },
   { time: '17:30' },

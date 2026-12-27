@@ -9,6 +9,7 @@ export type Cinema = {
 export type SeatMap = {
   // Some symbols could not be verified. A missing block is inconclusive.
   incomplete?: boolean
+  dBoxCheck?: 'number' | 'availability' | 'type'
   checkedAt: string
   screenCenter: number
   screenWidth: number
