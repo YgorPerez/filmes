@@ -237,6 +237,8 @@ export function downloading(
 }
 
 export type Episode = {
+  episodeKind?: 'mixed' | 'canon' | 'filler'
+  skipFiller?: boolean
   hidden?: boolean
   successorCode?: string
   playable?: boolean
@@ -1390,6 +1392,8 @@ export function finderClient(request: Request) {
       action: TitleAction,
     ): Promise<TitleActionDone> {
       const fields = {
+        skipFiller: { acao: 'pular-fillers' },
+        includeFiller: { acao: 'incluir-fillers' },
         want: { acao: 'quero-ver' },
         unwant: { acao: 'tirar-da-lista' },
         veto: { acao: 'vetar' },
@@ -1461,10 +1465,14 @@ export function finderClient(request: Request) {
       }
       const seasons = new Map<number, Episode[]>()
       const catalog = Array.from(ordinals.values())
+      let next = 0
       for (const [index, item] of catalog.entries()) {
         if (!item) continue
+        // Pass opted-in fillers but stop at an ambiguous catalog entry.
+        next = Math.max(next, index + 1)
+        while (catalog[next]?.skipFiller) next++
         const successorCode =
-          season === undefined ? catalog[index + 1]?.code : undefined
+          season === undefined ? catalog[next]?.code : undefined
         const entries = seasons.get(item.season) ?? []
         entries.push(successorCode ? { ...item, successorCode } : item)
         seasons.set(item.season, entries)

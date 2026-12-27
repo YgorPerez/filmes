@@ -647,6 +647,7 @@ export type ConfigName =
   | 'origins'
   | 'other_releases'
   | 'anime_ids'
+  | 'anime_filler'
   | 'saga_labels'
 
 const LocalToml = Schema.Struct({

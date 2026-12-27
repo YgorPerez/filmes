@@ -70,6 +70,7 @@ import { belowFilmFloor, type ClassIndRating } from './credits.ts'
 import {
   episodeVisibility,
   orderedEpisodes,
+  absoluteEpisodeNumber,
   type EpisodeJson,
 } from '../episodes/actions.ts'
 import {
@@ -464,6 +465,7 @@ export interface ShowSeason {
 /** The viewer's place in a show. */
 export interface ShowPageProgress {
   /** The episodes she watched, in watching order. */
+  readonly skipFiller?: boolean
   readonly watched: ReadonlyArray<string>
   /** "T1E2": the furthest she watched; null before the first. */
   readonly last: string | null
@@ -489,17 +491,15 @@ const seasonsOf = (
       ]),
     )
     const seasons = new Map<number, PageEpisode[]>()
-    // One the IMDb lists twice under a number counts once.
-    const numbers = new Set<string | null>()
+    const absolute = absoluteEpisodeNumber()
     for (const episode of episodes) {
       const season = episode.season ?? 0
-      numbers.add(episode.code)
       seasons.set(season, [
         ...(seasons.get(season) ?? []),
         {
           ...episode,
           ...extra.get(episode.episode)!,
-          ...(anime && { absolute: numbers.size }),
+          ...(anime && { absolute: absolute(episode) }),
         },
       ])
     }
@@ -507,11 +507,7 @@ const seasonsOf = (
   })
 
 /** Where `person` is in show `id`. */
-const showPageProgress = (
-  db: Connection,
-  person: string,
-  id: string,
-): Effect.Effect<ShowPageProgress, SqliteError> =>
+const showPageProgress = (db: Connection, person: string, id: string) =>
   Effect.gen(function* () {
     const seen = new Set(
       (yield* db.all(
@@ -522,12 +518,21 @@ const showPageProgress = (
     )
     const episodes = yield* orderedEpisodes(db, id)
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
+    const skipFiller = episodes.some((e) => e.episodeKind)
+      ? !!(yield* readPersonBySlug(person)).audioProfile?.skipFiller?.includes(
+          id,
+        )
+      : undefined
     return {
       watched: episodes
         .filter((e) => seen.has(e.episode))
         .map((e) => e.episode),
       last: episodes[at]?.code ?? null,
-      next: episodes[at + 1] ?? null,
+      ...(skipFiller !== undefined && { skipFiller }),
+      next:
+        episodes.find(
+          (e, i) => i > at && !(skipFiller && e.episodeKind === 'filler'),
+        ) ?? null,
     }
   })
 

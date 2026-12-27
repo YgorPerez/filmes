@@ -72,6 +72,7 @@ export type PersonAction =
   // Her Lista do Finder (#564), from the film page (#970): no form of the Pessoa's page sends these.
   | { kind: 'want'; film: string }
   | { kind: 'unwant'; film: string }
+  | { kind: 'skipFiller'; show: string; skip: boolean }
   // Pausado or Larguei (#4190), from a série's page too.
   | { kind: 'showState'; show: string; state: ShowState | null }
 

@@ -1069,6 +1069,7 @@ export {
   type PlaybackProfileSetInput,
   audioProfile,
   audioProfileSet,
+  setSkipFiller,
   subtitleAppearanceSet,
   type SubtitleAppearanceSetInput,
   type AvatarSetInput,

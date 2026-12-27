@@ -103,6 +103,21 @@ export function RareActions({
         />
       )}
       <ShowStates page={page} variant={variant} />
+      {viewer?.progress?.skipFiller !== undefined && (
+        <RareForm
+          page={page}
+          values={{
+            acao: viewer.progress.skipFiller
+              ? 'incluir-fillers'
+              : 'pular-fillers',
+          }}
+          icon={viewer.progress.skipFiller ? 'check' : 'chevronRight'}
+          pressed={viewer.progress.skipFiller}
+          variant={variant === 'menu' ? variant : 'choice'}
+        >
+          Pular fillers
+        </RareForm>
+      )}
       {vetoes.map((veto) => (
         <RareForm
           key={veto.id}

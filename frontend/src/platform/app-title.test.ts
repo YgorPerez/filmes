@@ -1,3 +1,4 @@
+import { animeOn, NARUTO } from '../../../packages/engine/test/anime-shows.ts'
 import { addThemes } from '../../../packages/engine/test/make-anime.ts'
 import { finderClient } from '@filmes/finder/client'
 import { shortDate } from '@filmes/finder/dates'
@@ -982,6 +983,35 @@ test('Parecidos keeps to what the age of a child allows', async () => {
     'Maré Baixa',
   ])
   expect(titles).toEqual(all.slice(1))
+})
+
+test('paired phone and TV can toggle filler on their profile and only on a classified show', async () => {
+  const f = useFixture()
+  animeOn(f).add(NARUTO, [27])
+  const { api, deviceToken } = await pairedDevice(f)
+  const act = (acao: string, film = NARUTO) =>
+    api('acao', deviceToken, { person: 'bruno', film, acao })
+  const season = async () =>
+    (
+      (await (
+        await api('episodios', deviceToken, { person: 'bruno', show: NARUTO })
+      ).json()) as { episodes: { skipFiller?: boolean }[] }
+    ).episodes.slice(-2)
+  expect((await season())[0]?.skipFiller).toBeUndefined()
+  const on = await act('pular-fillers')
+  expect(await season()).toMatchObject([
+    { episodeKind: 'filler', skipFiller: true },
+    { episodeKind: 'mixed' },
+  ])
+  expect(on.status).toBe(200)
+  expect(
+    ((await on.json()) as TitleActionDone).page.you?.actions,
+  ).toContainEqual({ kind: 'includeFiller' })
+  expect(
+    ((await (await act('incluir-fillers')).json()) as TitleActionDone).page.you
+      ?.actions,
+  ).toContainEqual({ kind: 'skipFiller' })
+  expect((await act('pular-fillers', 'tt9050701')).status).toBe(409)
 })
 
 test('the Finder title offers external music only for songs with a service link', async () => {
