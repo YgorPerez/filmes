@@ -1485,6 +1485,11 @@ export {
   type AnimeSite,
 } from './catalog/anime-map.ts'
 export {
+  aniListOf,
+  type AniListMedia,
+  type AniListTag,
+} from './sources/AniList.ts'
+export {
   outsideEntriesOf,
   outsideOfEpisode,
   resolveOutsideEntries,

@@ -721,6 +721,9 @@ _Evitar_: duplicata, cópia
 Um anime como o AniList, o MyAnimeList, o AniDB, o Kitsu ou o Simkl o divide: uma temporada, meia temporada, um filme ou um OVA, com os números de episódio de lá. O mapa de anime [anime map, `AnimeMapStore`] diz de qual Título ela é e qual Episódio é cada número. Ele junta todo dia o AniBridge e o Fribb, e `config/anime_ids.toml` vale mais que os dois. O que não é certo não resolve, e a resposta diz por quê (#4184).
 _Evitar_: entrada (sozinha; há a Entrada mostrada e a Entrada pessoal)
 
+**Tag do AniList** [AniList tag, `AniListTag`]:
+Uma tag de uma Entrada de fora do AniList [`AniListMedia`], com a porcentagem de relevância [`rank`] e o aviso de spoiler [`spoiler`]. Só aparece com rótulo brasileiro. A nota do AniList [`score`], de 0 a 100, é da mesma entrada (#4215).
+
 **Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
 O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
 
