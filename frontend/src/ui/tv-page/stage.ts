@@ -237,6 +237,8 @@ export class Stage implements Taker {
         return this.#session?.seek(action.position)
       case 'audio':
         return this.#session?.hear(action.value)
+      case 'subtitles':
+        return this.#session?.subtitles(action.value)
       case 'choose':
         return this.#session?.choose(action.value)
       case 'cancel':
