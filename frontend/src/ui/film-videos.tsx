@@ -1,57 +1,52 @@
-import {
-  OTHER_VIDEOS,
-  videoType,
-  type OtherVideo,
-} from '@filmes/finder/other-videos'
+import { OTHER_VIDEOS, videoType } from '@filmes/finder/other-videos'
 import { useState } from 'react'
 import { PlayIcon } from './ds/icons'
-import { FoldRead } from './film-fold-read'
+import { SECTION_IDS } from './film-sections'
 import { otherVideosQuery } from './other-videos-query'
+import { PreviewCard, PreviewSection, TEXT_CARD } from './preview-section'
 import { PlayingVideo } from './trailer-player'
 
-// "Vídeos" (#3838), closed on the title's page: its videos besides the trailer, whose list loads when it opens. One
-// plays at a time, in its place, by the trailer's own player; nothing of YouTube loads before she taps it.
+// "Vídeos" (#3838), on the title's page: a rail of its videos besides the trailer. One plays at a time, under the rail,
+// by the trailer's own player; nothing of YouTube loads before she taps it.
 
 export function FilmVideos({ film }: { film: string }) {
-  return (
-    <FoldRead
-      title={OTHER_VIDEOS.title}
-      failed={OTHER_VIDEOS.failed}
-      query={otherVideosQuery(film)}
-    >
-      {(videos) => <Videos videos={videos} />}
-    </FoldRead>
-  )
-}
-
-function Videos({ videos }: { videos: readonly OtherVideo[] }) {
   const [playing, play] = useState<string | null>(null)
-  // Closing one gives the focus back to its row.
+  // Closing one gives the focus back to its card.
   const [closed, setClosed] = useState<string | null>(null)
   return (
-    <ul>
-      {videos.map((video) => {
-        const { link, name, language } = video
-        return (
-          <li key={link} className="border-b border-line last:border-b-0">
-            {playing === link ? (
-              <div className="py-2">
-                <PlayingVideo
-                  link={link}
-                  name={name}
-                  closeWords={OTHER_VIDEOS.close}
-                  closeLabel={`${OTHER_VIDEOS.close}: ${name}`}
-                  close={() => {
-                    play(null)
-                    setClosed(link)
-                  }}
-                />
-              </div>
-            ) : (
+    <PreviewSection
+      id={SECTION_IDS.videos}
+      words={OTHER_VIDEOS}
+      query={otherVideosQuery(film)}
+      card={TEXT_CARD}
+      below={(videos) =>
+        videos
+          ?.filter(({ link }) => link === playing)
+          .map(({ link, name }) => (
+            <PlayingVideo
+              key={link}
+              link={link}
+              name={name}
+              closeWords={OTHER_VIDEOS.close}
+              closeLabel={`${OTHER_VIDEOS.close}: ${name}`}
+              close={() => {
+                play(null)
+                setClosed(link)
+              }}
+            />
+          ))
+      }
+    >
+      {(videos) =>
+        videos.map((video) => {
+          const { link, name, language } = video
+          return (
+            <PreviewCard key={link}>
               <button
                 type="button"
-                ref={(row) => {
-                  if (closed === link) row?.focus()
+                aria-expanded={playing === link}
+                ref={(card) => {
+                  if (closed === link) card?.focus()
                 }}
                 onClick={() => {
                   setClosed(null)
@@ -60,25 +55,23 @@ function Videos({ videos }: { videos: readonly OtherVideo[] }) {
                   // player there (`film-trailer`).
                   document.dispatchEvent(new Event('play'))
                 }}
-                className="flex min-h-control w-full cursor-pointer items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+                className="flex size-full cursor-pointer flex-col justify-between gap-1 rounded-md border border-line bg-raised p-3 text-left hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
               >
-                <PlayIcon />
-                <span className="flex min-w-0 flex-col">
-                  <span
-                    lang={language === 'en' ? 'en' : undefined}
-                    className="text-body-m break-words"
-                  >
-                    {name}
-                  </span>
-                  <span className="text-caption text-fg-2">
-                    {videoType(video)}
-                  </span>
+                <span
+                  lang={language === 'en' ? 'en' : undefined}
+                  className="line-clamp-2 text-title-s break-words"
+                >
+                  {name}
+                </span>
+                <span className="flex items-center gap-2 text-caption text-fg-2">
+                  <PlayIcon />
+                  {videoType(video)}
                 </span>
               </button>
-            )}
-          </li>
-        )
-      })}
-    </ul>
+            </PreviewCard>
+          )
+        })
+      }
+    </PreviewSection>
   )
 }

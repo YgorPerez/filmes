@@ -10,6 +10,7 @@ import { EPISODE_MENU } from './episode-marks'
 import { BackLink } from './page-parts'
 import { PlayLabel } from './play-action'
 import { PlayRow } from './play-row'
+import { PREVIEW } from './preview-words'
 import { phoneDestination } from './send-to-phone'
 import { fingerOn } from './story-finger'
 import { readable, titleOnScreen, uncut } from './story-fit'
@@ -515,48 +516,61 @@ export const PhoneParecidosPorTema = {
 const FOREIGN = 'Estreias em outros países'
 const NAMES = 'Outros títulos'
 
-/** Estreias em outros países (#3812), closed until she opens it: by type and
- * date, or by country. */
+/** The title of a section, once Sobre has it, brought into view. */
+const section = async (play: Play, title: string) => {
+  await sections(play)
+  const heading = await play.canvas.findByText(title)
+  heading.scrollIntoView()
+}
+
+/** Everything a section has, in the sheet of its "Ver tudo". */
+const whole = async (play: Play, title: string) => {
+  await play.userEvent.click(
+    (await find('[role=button]', PREVIEW.allOf(title))) as HTMLElement,
+  )
+  await settles(() => {
+    if (!document.querySelector('[role="dialog"]')) throw new Error('No sheet')
+  })
+  return (words: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="dialog"] *')].find(
+      ({ textContent, children: inside }) =>
+        textContent === words && !inside.length,
+    )
+}
+
+/** Estreias em outros países (#3812): the first ones, and all of them by type
+ * and date, or by country. */
 export const PhoneEstreias = {
   ...phone,
   render: () => <Filme television={false} />,
   play: async (play: Play) => {
-    const { canvas, userEvent } = play
-    await sections(play)
-    await canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
-    if (canvas.queryByText('Pré-estreia')) throw new Error('It is open')
-    await userEvent.click(button(FOREIGN))
-    await canvas.findByText('Pré-estreia')
-    const pick = (name: string) => canvas.getByRole('radio', { name })
-    if (pick('Por data').getAttribute('aria-checked') !== 'true')
+    await section(play, FOREIGN)
+    await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
+    await play.canvas.findByText('Pré-estreia: 20 abr 2012 · TP')
+    const said = await whole(play, FOREIGN)
+    const says = (words: string) => {
+      if (!said(words)) throw new Error('No ' + words)
+    }
+    says('Pré-estreia')
+    const pick = (name: string) => find('[role=radio]', name)
+    if ((await pick('Por data')).getAttribute('aria-checked') !== 'true')
       throw new Error('Not by date')
-    await userEvent.click(pick('Por país'))
-    await canvas.findByText('Limitada: 1 jun 2012 · PG-13')
-    if (canvas.queryByText('Pré-estreia'))
-      throw new Error('Still by type of release')
-    await userEvent.click(button(FOREIGN))
-    if (canvas.queryByText('Limitada: 1 jun 2012 · PG-13'))
-      throw new Error('It did not close')
-    await userEvent.click(button(FOREIGN))
-    await canvas.findByText('Pré-estreia')
-    button(FOREIGN).scrollIntoView()
+    await play.userEvent.click((await pick('Por país')) as HTMLElement)
+    await settles(() => says('Limitada: 1 jun 2012 · PG-13'))
+    if (said('Pré-estreia')) throw new Error('Still by type of release')
   },
 }
 
 const VIDEOS = 'Vídeos'
 
-/** Vídeos (#3838), closed until she opens it: each with its type. */
+/** Vídeos (#3838): each with its type. */
 export const PhoneVideos = {
   ...phone,
   render: () => <Filme television={false} />,
   play: async (play: Play) => {
-    await sections(play)
-    if (play.canvas.queryByText('O Farol de Areia | Teaser'))
-      throw new Error('It is open')
-    await play.userEvent.click(button(VIDEOS))
+    await section(play, VIDEOS)
     await play.canvas.findByText('O Farol de Areia | Teaser')
-    await play.canvas.findByText('Bastidores')
-    button(VIDEOS).scrollIntoView()
+    await play.canvas.findByText('Teaser')
   },
 }
 
@@ -580,8 +594,7 @@ export const PhoneVideoNaoAbre = {
   },
   render: () => <Filme television={false} />,
   play: async (play: Play) => {
-    await sections(play)
-    await play.userEvent.click(button(VIDEOS))
+    await section(play, VIDEOS)
     await play.userEvent.click(
       await play.canvas.findByText('O Farol de Areia | Teaser'),
     )
@@ -599,11 +612,10 @@ export const PhoneEstreiasFailed = {
     />
   ),
   play: async (play: Play) => {
-    await sections(play)
-    await play.userEvent.click(button(FOREIGN))
+    await section(play, FOREIGN)
     await play.canvas.findByText('Não deu para carregar as estreias.')
-    await play.userEvent.click(button('Tentar de novo'))
-    await play.canvas.findByText('Pré-estreia')
+    await play.userEvent.click(button(PREVIEW.again))
+    await play.canvas.findByText('Pré-estreia: 20 abr 2012 · TP')
   },
 }
 
@@ -616,28 +628,62 @@ function failsOnce() {
   }
 }
 
-/** Outros títulos (#3815), closed until she opens it. */
+/** Outros títulos (#3815): the first ones, and all of them in the sheet. */
 export const PhoneOutrosTitulos = {
   ...phone,
   render: () => <Filme television={false} />,
   play: async (play: Play) => {
-    const { canvas, userEvent } = play
-    await sections(play)
-    if (canvas.queryByText('Der Sandleuchtturm')) throw new Error('It is open')
-    await userEvent.click(button(NAMES))
-    await canvas.findByText('Der Sandleuchtturm')
-    await canvas.findByText('Alemanha, Áustria, Suíça')
-    const arabic = await canvas.findByText('منارة الرمال (الجزء 1)')
+    await section(play, NAMES)
+    await play.canvas.findByText('منارة الرمال (الجزء 1)')
+    const said = await whole(play, NAMES)
+    const german = said('Der Sandleuchtturm')
+    const arabic = said('منارة الرمال (الجزء 1)')
+    if (!german || !arabic || !said('Alemanha, Áustria, Suíça'))
+      throw new Error('Not all of them')
     if (getComputedStyle(arabic).direction !== 'rtl')
       throw new Error('The Arabic title does not read from the right')
-    const german = await canvas.findByText('Der Sandleuchtturm')
     if (
       arabic.getBoundingClientRect().left !==
       german.getBoundingClientRect().left
     )
       throw new Error('The Arabic title is away from its countries')
-    button(NAMES).scrollIntoView()
   },
+}
+
+/** Sobre, in the order of the spec #4515, the same as the site's. */
+const ORDER = [
+  'Onde assistir',
+  'Vídeos',
+  'Resenhas',
+  'Resenhas do Trakt',
+  'Notícias',
+  'Ficha técnica',
+  FOREIGN,
+  NAMES,
+]
+const inOrder = async (play: Play, titles: readonly string[]) => {
+  await sections(play)
+  const found = await Promise.all(
+    titles.map((title) => play.canvas.findByText(title)),
+  )
+  found.forEach((title, i) => {
+    if (i && !follows(found[i - 1]!, title))
+      throw new Error(titles[i] + ' is out of order')
+  })
+}
+export const PhoneOrdem = {
+  ...phone,
+  render: () => <Filme television={false} reads={reported} />,
+  play: (play: Play) => inOrder(play, ORDER),
+}
+export const TVOrdem = {
+  ...tv,
+  render: () => <Filme television reads={reported} />,
+  play: (play: Play) =>
+    inOrder(
+      play,
+      ORDER.filter((title) => ![VIDEOS, FOREIGN, NAMES].includes(title)),
+    ),
 }
 
 const {

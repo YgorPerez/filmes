@@ -115,6 +115,7 @@
     "./title-page": "./title-page.ts",
     "./title-reasons": "./title-reasons.ts",
     "./full-crew": "./full-crew.ts",
+    "./preview-words": "./preview-words.ts",
     "./release-dates": "./release-dates.ts",
     "./release-list": "./release-list.ts",
     "./other-titles": "./other-titles.ts",

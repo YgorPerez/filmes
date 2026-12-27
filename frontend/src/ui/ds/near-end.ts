@@ -12,7 +12,8 @@ export function useInSight(ask: (() => void) | undefined, ahead = '0px') {
         // before it came on screen (#4139).
         if (entries.some((entry) => entry.isIntersecting)) ask()
       },
-      { rootMargin: `${ahead} 0px` },
+      // A sheet scrolls on its own, where `rootMargin` counts for nothing.
+      { rootMargin: `${ahead} 0px`, scrollMargin: `${ahead} 0px` },
     )
     observer.observe(node)
     return () => observer.disconnect()

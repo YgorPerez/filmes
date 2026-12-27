@@ -603,7 +603,17 @@ Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha c
 
 As abas (#2975, #2978) são Episódios, Sobre, Elenco e Parecidos, palavras em `control-m` sobre um fio, a atual em negrito com 2px de veludo embaixo. A aba já diz Episódios: a parte não repete um título, e o botão da temporada divide a linha com onde ela parou. Ficam presas no topo enquanto ela rola: sob a barra do site no desktop (`--page-top`), no topo da tela no celular e sob o cabeçalho da folha. O fundo é o da superfície onde estão (`canvas` na página, `raised` na folha). Uma parte nova entra em `TITLE_TABS` e `titleTabs` (`packages/finder/title-page.ts`) e em `TAB_IDS` (`film-sections.ts`), e um título com uma parte só não mostra abas. A parte fechada fica montada e escondida. O que rola até um ponto dela para abaixo das abas.
 
-No desktop, Sobre tem duas colunas, 3 para 2: a sinopse e o "Por que" à esquerda, o resto à direita. Sem "Por que", só a Ficha fica à direita. O episódio põe as palavras ao lado da imagem, para caber mais de um na tela, e o Elenco é uma grade. A Ficha mostra três nomes por função e "mais N" abre os outros.
+No desktop, Sobre tem duas colunas, 3 para 2: à esquerda, da sinopse aos prêmios e à crítica; à direita, de quem viu até o fim. Sem "Por que", a esquerda vai até as coleções e a direita começa na Ficha. O episódio põe as palavras ao lado da imagem, para caber mais de um na tela, e o Elenco é uma grade. A Ficha mostra três nomes por função e "mais N" abre os outros.
+
+### Seção de prévia: `preview-section.tsx`
+
+A moldura das seções longas da página do título (#4517), no site (`frontend/src/ui/`) e no app (`packages/finder/`): o título em `title-m`, "Ver tudo" na mesma linha e uma fileira de cartões, todos da altura que a seção dá em `card`. A seção pede a lista em `query` (site) ou `read` (app), desenha a fileira com um `PreviewCard` por item e, em `sheet`, a lista inteira. A moldura cuida do resto: pedir uma vez, perto da tela, os esqueletos na altura final, a falha com "Tentar de novo" e a lista vazia, que tira a seção.
+
+- `above` e `below` ficam em volta da fileira e recebem a lista ou, antes dela, nada: os chips, um aviso, o que um cartão abre no lugar. O que ocupa altura ali guarda o próprio lugar.
+- `start` abre a fileira num cartão que não é o primeiro, e `rail` diz qual fileira é, para outra abrir no cartão dela.
+- Sem `failed` nas palavras, a seção que falhou some da página. A causa vai para o relatório do mesmo jeito.
+- A seção ocupa a largura que recebe e não sabe o que há ao lado dela.
+- Na TV, a fileira segura a direita no último cartão, subir leva a "Ver tudo" e descer sai para a próxima seção.
 
 ### Esqueletos: `skeleton.tsx`
 

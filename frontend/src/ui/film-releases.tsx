@@ -1,25 +1,41 @@
+import { FEW_CARDS } from '@filmes/finder/preview-words'
 import {
   RELEASES,
+  releaseLine,
   releaseSections,
   type ForeignRelease,
   type ReleaseOrder,
 } from '@filmes/finder/release-dates'
 import { useState } from 'react'
 import { Segmented } from './ds/segmented'
-import { FoldRead } from './film-fold-read'
 import { releasesQuery } from './film-releases-query'
+import { SECTION_IDS } from './film-sections'
+import {
+  PreviewCard,
+  PreviewSection,
+  TEXT_CARD,
+  TextCard,
+} from './preview-section'
 
-// "Estreias em outros países" (#3812), closed on the film's page: the dates load when it opens, by type of release and
-// date, and a switch lays the same ones out by country. Brazil's are in the header (`film-head`).
+// "Estreias em outros países" (#3812), on the film's page: a rail of the first ones, and in the sheet of "Ver tudo" all
+// of them by type of release and date, or by country. Brazil's are in the header (`film-head`).
 
 export const FilmReleases = ({ film }: { film: string }) => (
-  <FoldRead
-    title={RELEASES.title}
-    failed={RELEASES.failed}
+  <PreviewSection
+    id={SECTION_IDS.releases}
+    words={RELEASES}
     query={releasesQuery(film)}
+    card={TEXT_CARD}
+    sheet={(releases) => <Releases releases={releases} />}
   >
-    {(releases) => <Releases releases={releases} />}
-  </FoldRead>
+    {(releases) =>
+      releases.slice(0, FEW_CARDS).map((release) => (
+        <PreviewCard key={release.country + release.type + release.date}>
+          <TextCard name={release.country} detail={releaseLine(release)} />
+        </PreviewCard>
+      ))
+    }
+  </PreviewSection>
 )
 
 function Releases({ releases }: { releases: readonly ForeignRelease[] }) {
