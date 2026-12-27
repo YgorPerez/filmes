@@ -2222,7 +2222,9 @@ async function homeShelves(
           {
             ...card,
             ...(film.id === hero && heroFacts(film)),
-            ...('newSeason' in film && { newSeason: film.newSeason }),
+            ...(film.newSeason !== undefined && {
+              newSeason: film.newSeason,
+            }),
           },
         ]
       : [],

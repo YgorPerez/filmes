@@ -84,7 +84,9 @@ test('with no show to give, the row is not there', async () => {
   ])
     recordFailure(recordings, 'tmdb', list, { motivo: 'HTTP 503' })
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  onTestFinished(() => vi.restoreAllMocks())
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
   const home = await homeOf(
     engineOf(fixture, { ...RECORDED, FILMES_GRAVACOES: recordings }),
     'bruno',
@@ -190,7 +192,7 @@ test('a warm home asks TMDB nothing, and reads her shows once', async () => {
     FILMES_TMDB_CHAVE: 'k',
   })
   const run = async <A, E>(
-    effect: Effect.Effect<A, E, EngineServices | Run | Fetch>,
+    effect: Effect.Effect<A, E, EngineServices | Run>,
   ) => {
     const outcome = await engine.run(
       effect.pipe(Effect.provideService(Fetch, network)),

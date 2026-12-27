@@ -1286,7 +1286,10 @@ export const sharedShelves = Effect.fnUntraced(function* (
 /** The home's rows after her shelves (#1953): Para você with its
  * trailer, the Lançamentos and the Estreias de séries (#4087) her age allows
  * (#1957), and the Séries. */
-type Card = ReturnType<typeof card>
+type Card = ReturnType<typeof card> & {
+  /** The season the card stands for, on a new one (#4087). */
+  readonly newSeason?: number
+}
 
 const homeSections = Effect.fnUntraced(function* (
   rows: readonly { slug: string; title: string; films: readonly Card[] }[],
@@ -1302,7 +1305,7 @@ const homeSections = Effect.fnUntraced(function* (
       [...releasing, ...opening].map((f) => f.id),
       maxRating,
     ))
-  const allowed = <F extends Card>(films: readonly F[]) =>
+  const allowed = (films: readonly Card[]) =>
     kept ? films.filter((f) => kept.has(f.id)) : films
   const openings = allowed(opening).slice(0, HOME_OPENINGS)
   const lead = rows.find((row) => row.slug === 'para-voce')
