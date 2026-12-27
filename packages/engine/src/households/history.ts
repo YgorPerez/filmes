@@ -995,6 +995,14 @@ const episodeCredentials = Effect.fnUntraced(function* (
   return credentials
 })
 
+/** The Episode after what she finished may be one she stopped before (#3993). */
+function keptProgress(finished: Position, episode: string) {
+  const place = placeOf(finished, finished.household, episode)
+  if (!place) return
+  const { position, duration } = place
+  return { position, ...(duration && { lengthMs: duration }) }
+}
+
 /** A title she stopped in the middle of. */
 interface Unfinished {
   id: string
@@ -1067,18 +1075,8 @@ const unfinished = Effect.fnUntraced(function* (
         )
         if (!episode?.code) return []
         const item = { ...episode, code: episode.code }
-        // The one after what she finished may be one she stopped before (#3993).
-        const kept = p.completed && placeOf(p, household, episode.episode)
-        const { duration: lengthMs } = kept || {}
-        return [
-          {
-            ...card,
-            ...(kept && { position: kept.position }),
-            ...(finderHousehold && lengthMs && { lengthMs }),
-            kind: 'show',
-            episode: item,
-          },
-        ]
+        const kept = p.completed && keptProgress(p, episode.episode)
+        return [{ ...card, ...kept, kind: 'show', episode: item }]
       })
     }),
   )
@@ -2294,13 +2292,19 @@ function withOlderEpisode(
 ) {
   const episode = target?.episode
   if (!episode || episode === previous.episode || previous.dismissed) return p
-  const kept = previous.places?.find((place) => place.episode === episode)
-  if (kept && (kept.at ?? Infinity) >= at) return p
-  const others = (previous.places ?? []).filter((place) => place !== kept)
-  const places = position
-    ? [{ episode, household, position, at }, ...others]
-    : others
-  return withPoint(p, { ...previous, places })
+  const place = { episode, household, position, at }
+  return withPoint(p, { ...previous, places: placed(previous.places, place) })
+}
+
+/** The places with this one, unless they have a newer of its Episode; at the start there is none to keep. */
+function placed(
+  places: readonly EpisodePlace[] = [],
+  place: EpisodePlace & { at: number },
+) {
+  const kept = places.find((p) => p.episode === place.episode)
+  if (kept && (kept.at ?? Infinity) >= place.at) return places
+  const others = places.filter((p) => p !== kept)
+  return place.position ? [place, ...others] : others
 }
 
 function validEvent(event: PlaybackEvent) {
