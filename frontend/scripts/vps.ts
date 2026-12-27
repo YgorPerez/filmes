@@ -146,6 +146,14 @@ const SSH_CONNECT_TIMEOUT_SECONDS = 15
  * minutes without an answer pass, since the swap goes on by itself. */
 const SSH_ALIVE = ['ServerAliveInterval=15', 'ServerAliveCountMax=20'] as const
 
+/** What a transfer may take of the VPS, whose one vCPU and one disk serve the
+ * site. The end of a 590 MB upload once held the site for 10 s (#4080), and
+ * nobody knows yet whether by the disk or by the CPU: rsync there runs only when
+ * nothing else wants either, and what goes up, in KiB/s of the compressed
+ * stream, is slower than the disk writes. */
+const GENTLE_RSYNC = '--rsync-path=nice -n 19 ionice -c 3 rsync'
+const UPLOAD_LIMIT = '--bwlimit=8192'
+
 /** Growing waits before each of the 3 retries of a failed SSH connection
  * (#1835): 2 s, 4 s, 8 s (4 attempts in total). */
 const SSH_RETRY_WAITS_MS = [2_000, 4_000, 8_000] as const
@@ -437,9 +445,11 @@ function runRsync(
         const ssh = ['ssh', '-E', logFile, ...session.sshOpts]
           .map(shellWord)
           .join(' ')
-        return session.exec('rsync', ['--compress', '-e', ssh, ...args], {
-          cwd,
-        })
+        return session.exec(
+          'rsync',
+          ['--compress', GENTLE_RSYNC, '-e', ssh, ...args],
+          { cwd },
+        )
       })
       return { result, log }
     },
@@ -513,6 +523,7 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
         session,
         [
           '--compress-choice=zstd',
+          UPLOAD_LIMIT,
           '--inplace',
           `./${basename(file)}`,
           `${session.account}:${to}`,
@@ -533,7 +544,7 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
           `${session.account}:${from}`,
           `./${basename(to)}`,
         ],
-        'the local database is as it was; run it again to resume.',
+        'the local file is as it was; run it again to resume.',
         dirname(to),
       ),
   }
