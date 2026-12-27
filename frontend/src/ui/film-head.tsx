@@ -4,7 +4,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { FILM_PAGE } from './film-declared'
 import { FactsAgeRating } from './film-details'
 import { FilmHeader } from './ds/film-header'
-import { scoreOf, strongestLine } from '#/content/player-details'
+import { scoreOf, topLine } from '#/content/player-details'
 import { AppLink } from './ds/button'
 import { signInPath, titlePath } from '#/content/paths'
 import { buttonClass, HEAD_COLUMN } from './ds/button-class'
@@ -170,7 +170,7 @@ function playerDetails(
     originalLanguages,
     ageRating: ageRating ?? convertedRating?.rating,
     score: scoreOf(viewer),
-    evidence: strongestLine(viewer),
+    evidence: topLine(viewer),
   }
 }
 

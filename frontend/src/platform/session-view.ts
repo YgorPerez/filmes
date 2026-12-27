@@ -15,8 +15,6 @@ import {
   publicReason,
   reasonSides,
   rowReason,
-  sharedLines,
-  strongestLine,
   withoutFactLine,
 } from '@filmes/finder/session-view'
 import { evidenceInStars } from '@filmes/engine/star-wording'
@@ -123,24 +121,24 @@ function numberedReasons(
   }
 }
 
-/** Each film's reasons for a Presente on her own phone: the Evidência of
- * each one, as the site's Cartaz has it, and the strongest for the row. An
- * installed app reads `reason` and `why` alone. */
+/** Each film's reasons for a Presente on her own phone. An app up to
+ * 1.2.0-beta.60 (1139) reads `reason` and `why` alone, and draws three dots
+ * by each `strength` of `why`: without it, three empty ones. `strength`
+ * goes, with `installedApp`, when no phone or TV has an app that old. */
 function evidenceOf(billboard: Billboard) {
-  const { films, attendees } = billboard
+  const { attendees } = billboard
   const labels = new Map(attendees.map((p) => [p.slug, p.label]))
   const named = (slugs: readonly string[]) =>
     slugs.map((slug) => labels.get(slug) ?? slug)
-  const shared = sharedLines(films)
   const lineOf = (line: BillboardFilm['lines'][number]) => ({
     text: evidenceInStars(line.text),
     who: named(line.people),
-    strength: line.strength,
+    ...(line.strength && { strength: line.strength }),
     ...(line.source && { source: sessionSourceText(line.source) }),
     ...(line.against && { against: true as const }),
   })
   return (film: BillboardFilm): Reasons => {
-    const strongest = strongestLine(film.lines, shared)
+    const strongest = film.rowLine && film.lines[film.rowLine.list]
     return {
       ...numberedReasons(film, billboard, named),
       ...(strongest && { reason: lineOf(strongest) }),

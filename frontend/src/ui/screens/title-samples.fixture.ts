@@ -218,12 +218,13 @@ export const FILM_PAGE: FilmPage = {
     predicted: { value: 8.4, text: '8,4', raters: 12, confidence: 0.72 },
     lines: [
       {
-        strength: 'moderate',
         text: 'dirigido por Helena Prado, como 2 filmes a que você deu nota alta',
         source: 'Wikidata',
         against: false,
       },
     ],
+    topLine:
+      'dirigido por Helena Prado, como 2 filmes a que você deu nota alta',
     reasons: REASONS_FOR,
     progress: null,
   },

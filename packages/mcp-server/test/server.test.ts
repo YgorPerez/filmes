@@ -62,6 +62,7 @@ describe('server', () => {
           tool.description ?? '',
           /Sessão|Pessoa|Recomendação|banco|Falha/,
         )
+      assert.doesNotMatch(JSON.stringify(tools), /Força|●|\bstrength\b/u)
       assert.deepEqual(
         TOOLS.map((t) => t.name),
         tools.map((t) => t.name),

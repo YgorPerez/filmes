@@ -58,7 +58,6 @@ import {
   type EvaluateRequest,
   openSessions,
   progressTo,
-  type Evaluation,
   type EvaluationProgress,
   replaySessions,
   dumpReportYaml,
@@ -799,39 +798,8 @@ describe('evaluate', () => {
 describe('metrics', () => {
   // Metrics
 
-  // The metrics `evaluate` gained in #171: Força calibration, the predicted
-  // rating's error, the top 5's similarity, and satisfaction and disagreement.
-
-  const evaluated = async (
-    fixture: Fixture,
-    vars: Record<string, string | undefined> = {},
-  ): Promise<Evaluation> =>
-    JSON.parse(
-      JSON.stringify(
-        await fixture.ok(evaluate(), {
-          FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
-          ...vars,
-        }),
-      ),
-    ) as Evaluation
-
-  describe('evaluate: Força calibration', () => {
-    test('counts the held-out Notas by the strongest Força in favour', async () => {
-      const fixture = useFixture()
-      const calibration = (await evaluated(fixture)).offline.people.calibration
-      // Bruno's three newest films are held out: O Farol de Areia (5) and
-      // O Último Bonde (4), and Barulho (1). No actor or series links them to
-      // what he rated before the cut, so nothing is in favour.
-      expect(calibration.people['bruno']).toEqual({
-        weak: { heldOut: 0, hits: 0, hitRate: null },
-        moderate: { heldOut: 0, hits: 0, hitRate: null },
-        strong: { heldOut: 0, hits: 0, hitRate: null },
-        none: { heldOut: 3, hits: 2, hitRate: 2 / 3 },
-        rises: null,
-      })
-      expect(calibration.overall.rises).not.toBe(false)
-    })
-  })
+  // The metrics `evaluate` gained in #171: the predicted rating's error, the
+  // top 5's similarity, and satisfaction and disagreement.
 
   describe('evaluate --replay-sessions (#553)', () => {
     test('without Sessions, the summary has nothing to average', async () => {

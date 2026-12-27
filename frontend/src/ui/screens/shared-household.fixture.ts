@@ -184,8 +184,8 @@ const you = {
   ],
   whyTitle: 'Por que pode ser para você',
   why: [
-    { text: 'Dirigido por Helena Prado', strength: 'forte' },
-    { text: 'Você costuma gostar de dramas no litoral', strength: 'moderada' },
+    { text: 'Dirigido por Helena Prado' },
+    { text: 'Você costuma gostar de dramas no litoral' },
   ],
   actions: [{ kind: 'want' }, { kind: 'veto' }],
 } as const

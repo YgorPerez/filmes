@@ -2537,6 +2537,7 @@ describe('session-votes', () => {
         ])
       }
       expect(all).not.toMatch(HIS_NUMBERS)
+      expect(all).not.toMatch(/"strength"/u)
 
       // The same Session does have his, for the Dono.
       const dono = await filmSheets(engine, session, 'all')

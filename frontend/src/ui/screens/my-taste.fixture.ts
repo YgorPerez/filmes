@@ -32,7 +32,6 @@ const PAGE: PersonPage = {
       target: 'tt0317248',
       label: 'Cidade de Deus',
       kind: 'stated',
-      strength: 'strong',
       rating: 5,
       factId: 'stated-1',
     },
@@ -236,7 +235,6 @@ const statement = (
   target: `Q90000${n}`,
   label,
   kind,
-  strength: n % 2 === 0 ? 'strong' : 'moderate',
   rating: null,
   factId: `${kind === 'stated' ? 'declarados' : 'relatos'}:${n}`,
 })

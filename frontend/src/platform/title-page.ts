@@ -497,7 +497,6 @@ function youOf(
     whyTitle: whyTitle(viewer),
     why: viewer.lines.map((line) => ({
       text: evidenceInStars(line.text),
-      strength: line.strength,
       ...present({
         against: line.against ? (true as const) : null,
         source: ownSourceText(line.source),

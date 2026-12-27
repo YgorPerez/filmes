@@ -160,20 +160,17 @@ const LONG: SessionCard[] = [
     reason: {
       text: 'dirigido por Helena Prado, de quem gosta',
       who: [NAMES[index % 3]!],
-      strength: index % 2 ? 'moderate' : 'strong',
     },
     why: {
       lines: [
         {
           text: 'dirigido por Helena Prado, de quem gosta',
           who: [NAMES[index % 3]!],
-          strength: index % 2 ? 'moderate' : 'strong',
           source: 'MovieLens',
         },
         {
           text: 'já viu e deu 2 estrelas',
           who: [NAMES[(index + 1) % 3]!],
-          strength: 'weak',
           source: 'Letterboxd de Teo',
           against: true,
         },

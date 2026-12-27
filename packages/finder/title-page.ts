@@ -133,8 +133,6 @@ export type PredictionBreakdownView = {
 /** One line of "Por que", already in words. */
 export type WhyLine = {
   readonly text: string
-  /** The Força: `forte`, `moderada`, `fraca`. */
-  readonly strength: string
   /** It weighs against the title. */
   readonly against?: true
   /** Where it comes from, in words. */

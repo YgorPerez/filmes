@@ -191,15 +191,12 @@ export const FILM_PAGE: TitlePage = {
     why: [
       {
         text: 'deu 4,5 estrelas a Cais (2010), também escrito por Caio Braga',
-        strength: 'forte',
       },
       {
         text: 'Drama de ritmo lento, como os que você termina',
-        strength: 'moderada',
       },
       {
         text: 'Longo para uma noite de semana',
-        strength: 'fraca',
         against: true,
       },
     ],
@@ -254,9 +251,7 @@ export const SHOW_PAGE: TitlePage = {
   you: {
     rating: 8,
     whyTitle: 'Por que pode ser para você',
-    why: [
-      { text: 'Você viu nove episódios em duas semanas', strength: 'forte' },
-    ],
+    why: [{ text: 'Você viu nove episódios em duas semanas' }],
     reasons: [
       {
         title: REASONS.for.seen,

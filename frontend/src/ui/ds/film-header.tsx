@@ -355,54 +355,8 @@ function RowBody({
 // after its text (`AgainstMark`, one form on every screen, #1348), and its
 // text goes grey (#1086). Its source, smaller, under it, named as one
 // ("Fonte: Wikidata"). A film's title in the line is in italics, apart from
-// the scores around it (#1088). The line has no Força (#3826): its numbers
-// say how much it counts. `StrengthMark` is the Força in three dots of the
-// aisle light (The Two Lights Rule), which only the Declarados and Relatos
-// of a Pessoa's page draw (#1216).
-
-type EvidenceStrength = 'strong' | 'moderate' | 'weak'
-
-/** A Declarado's Força can also be a guess: no dot filled. */
-type MarkStrength = EvidenceStrength | 'guess'
-
-const LEVEL: Record<MarkStrength, number> = {
-  strong: 3,
-  moderate: 2,
-  weak: 1,
-  guess: 0,
-}
-
-const WORD: Record<MarkStrength, string> = {
-  strong: 'forte',
-  moderate: 'moderada',
-  weak: 'fraca',
-  guess: 'palpite',
-}
-
-/** The Força in three dots, filled one to three (none for a guess), with
- * "Força forte" for the screen reader. */
-export function StrengthMark({ strength }: { strength: MarkStrength }) {
-  const filled = LEVEL[strength]
-  return (
-    <span
-      role="img"
-      aria-label={`Força ${WORD[strength]}`}
-      data-level={filled}
-      className="inline-flex gap-1"
-    >
-      {[1, 2, 3].map((dot) => (
-        <span
-          key={dot}
-          className={cx(
-            'size-2 rounded-full border-(length:--border-width-stroke)',
-            'border-mark-ink',
-            dot <= filled && 'bg-mark-ink',
-          )}
-        />
-      ))}
-    </span>
-  )
-}
+// the scores around it (#1088). Its numbers say how much it counts: no
+// line of any screen is graded (#3829).
 
 /** Where a film's title starts in the engine's wording: after a Nota
  * ("deu 4,5 estrelas a"), a share's base ("deram 4 estrelas ou mais a"), a stated love

@@ -1017,11 +1017,11 @@ Uma razão para um filme estar na Recomendação. Na página do título, junta a
 _Evitar_: justificativa, explicação
 
 **Evidência** [evidence, `Evidence`]:
-O uso de um Fato como Motivo. É ela que tem Força: o mesmo Fato pode ser forte para um Motivo e fraco para outro.
+O uso de um Fato como Motivo. No motor, ela tem Força: o mesmo Fato pode ser forte para um Motivo e fraco para outro.
 _Evitar_: prova
 
 **Força** [strength, `strength`: `strong`, `moderate`, `weak`, `guess`]:
-Quanto uma Evidência sustenta o seu Motivo: forte, moderada ou fraca. Um Motivo sem Fato sai com Força palpite (`guess`), como o Palpite.
+Quanto uma Evidência sustenta o seu Motivo na ordem do motor: forte, moderada ou fraca; sem Fato, palpite (`guess`), como o Palpite. Fica dentro do motor: nenhuma tela, ferramenta ou resposta a mostra, e quem lê vê os números do Motivo (#3829). O arquivo da Sessão a guarda em cada Evidência, para o motor reler.
 _Evitar_: peso, confiança
 
 **Tipo** [kind, `kind`: `metadata`, `rating`, `stated`, `report`, `review`, `guess`]:

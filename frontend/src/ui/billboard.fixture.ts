@@ -238,7 +238,6 @@ export const MODEL: Billboard = {
       lines: [
         {
           people: ['bruno', 'iara'],
-          strength: 'moderate',
           text: 'dirigido por Helena Prado, como 2 filmes a que deram nota alta',
           source: 'Wikidata',
           against: false,
@@ -275,7 +274,6 @@ export const MODEL: Billboard = {
       lines: [
         {
           people: ['bruno'],
-          strength: 'strong',
           text: 'deu 10 de 10 a Maré Baixa',
           source: null,
           against: false,
@@ -354,7 +352,6 @@ const longFilm = (title: string, i: number): Billboard['films'][number] => {
       : [
           {
             people: both ? ['bruno', 'iara'] : ['bruno'],
-            strength: (['moderate', 'strong', 'weak'] as const)[i % 3]!,
             text: REASONS[i % 3]!,
             source: i % 3 === 1 ? 'MovieLens' : 'Wikidata',
             against: false,

@@ -67,6 +67,7 @@ import {
   type Evidence,
   contribution,
   type RatingScale,
+  STRENGTHS,
   type Strength,
 } from '../evidence/ruler.ts'
 import { compareTuple, pyRound } from '../compat/text.ts'
@@ -622,7 +623,6 @@ const statementOf = (row: Row) => {
 
 /** One line of "Por que": an Evidence of the viewer's on the film. */
 export interface FilmPageLine {
-  readonly strength: Strength
   readonly text: string
   readonly source: string | null
   /** It weighs against the film, as a Já visto does. */
@@ -744,6 +744,9 @@ export interface FilmPageViewer {
   /** Her Evidence on the film, the strongest first, without her Já visto
    * (#930); empty: "sem fato". */
   readonly lines: ReadonlyArray<FilmPageLine>
+  /** Of `lines`, the one the player shows (#2052): the first that says most
+   * for the title; null when none is for it. */
+  readonly topLine: string | null
   /** The same Evidence as she reads it (#3825): her own numbers, for the
    * title and against it, the one that counts most first. */
   readonly reasons: ReadonlyArray<Reason>
@@ -1046,6 +1049,21 @@ const viewerOf = (
     const prediction = (yield* predictRatings(round, person)).get(id)
     const ten = rating === undefined ? null : num(rating, 'nota') * 2
     const kind = round.candidates.get(id)?.kind
+    // Her Já visto is in her facts above the lines (#930): as a line, it
+    // opened the list as what weighs most against the film.
+    const ruled = mergeGenres(
+      groupByLink(
+        onFilm
+          .filter((e) => e.shown && !e.seen)
+          .sort(strongestFirst(round.weights))
+          .map((e) => ({
+            strength: e.strength,
+            text: e.text,
+            source: e.source,
+            against: contribution(e, round.weights) < 0,
+          })),
+      ),
+    )
     return {
       person,
       progress:
@@ -1083,24 +1101,29 @@ const viewerOf = (
                 round.weights.prediction_confidence,
               ).confidence,
             },
-      // Her Já visto is in her facts above the lines (#930): as a line, it
-      // opened the list as what weighs most against the film.
-      lines: mergeGenres(
-        groupByLink(
-          onFilm
-            .filter((e) => e.shown && !e.seen)
-            .sort(strongestFirst(round.weights))
-            .map((e) => ({
-              strength: e.strength,
-              text: e.text,
-              source: e.source,
-              against: contribution(e, round.weights) < 0,
-            })),
-        ),
-      ),
+      lines: ruled.map(ungraded),
+      topLine: topLineOf(ruled),
       reasons: reasonsOf(onFilm, round.weights),
     }
   })
+
+/** A line with its Força, which orders the lines and stays in the engine
+ * (#3829). */
+type RuledLine = FilmPageLine & { readonly strength: Strength }
+
+const ungraded = (ruled: RuledLine): FilmPageLine => {
+  const { strength: _, ...line } = ruled
+  return line
+}
+
+const topLineOf = (lines: ReadonlyArray<RuledLine>): string | null => {
+  const [top] = lines
+    .filter((line) => !line.against)
+    .sort(
+      (a, b) => STRENGTHS.indexOf(b.strength) - STRENGTHS.indexOf(a.strength),
+    )
+  return top?.text ?? null
+}
 
 /** A genre's metadado agregado: "do gênero drama, como 12 filmes a que deu
  * nota alta: A (2001), B (2003) e C (2010)". */
@@ -1120,8 +1143,8 @@ const PLURAL: Readonly<Record<string, string>> = {
  * the director and the writing. Only the page merges them: the Evidence a
  * Session records stays one per genre. */
 const mergeGenres = (
-  lines: ReadonlyArray<FilmPageLine>,
-): ReadonlyArray<FilmPageLine> => {
+  lines: ReadonlyArray<RuledLine>,
+): ReadonlyArray<RuledLine> => {
   const genres = lines.flatMap((line) => {
     const match = line.against ? null : GENRE_LINE.exec(line.text)
     return match
@@ -1130,7 +1153,7 @@ const mergeGenres = (
   })
   const [strongest] = genres
   if (strongest === undefined || genres.length < 2) return lines
-  const merged: FilmPageLine = {
+  const merged: RuledLine = {
     ...strongest.line,
     text: `dos gêneros ${listText(genres.map((g) => g.label))}, como ${PLURAL[strongest.noun] ?? strongest.noun} a que deu nota alta: ${strongest.films}`,
   }

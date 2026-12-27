@@ -94,7 +94,7 @@ test('the app reads her reasons, and an app from before them its old lines (#382
       .map((reason) => expect.objectContaining({ text: reason.text })),
   })
   expect(page.you?.why).toHaveLength(viewer.lines.length)
-  expect(page.you?.why[0]).toHaveProperty('strength')
+  expect(JSON.stringify(page)).not.toMatch(/"strength"/u)
 })
 
 test('a page a link opens brings what its header shows, without what the title lacks', async () => {

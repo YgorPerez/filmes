@@ -8,7 +8,6 @@ import {
   FilmHeaderSkeleton,
   FilmRow,
   EvidenceLine,
-  StrengthMark,
 } from './film-header'
 import { dark, light } from './theme-decorators'
 import { FilmCover, FilmTitle } from './film-cover'
@@ -418,7 +417,7 @@ const evidenceLineMeta = {
 
 type EvidenceLineStory = StoryObj<typeof evidenceLineMeta>
 
-export const EvidenceLineStrengths: EvidenceLineStory = {
+export const EvidenceLines: EvidenceLineStory = {
   render: (args) => <evidenceLineMeta.component {...args} />,
   parameters: evidenceLineMeta.parameters,
   decorators: evidenceLineMeta.decorators,
@@ -430,34 +429,10 @@ export const EvidenceLineStrengths: EvidenceLineStory = {
   },
 }
 
-export const EvidenceLineStrengthsDark: EvidenceLineStory = {
+export const EvidenceLinesDark: EvidenceLineStory = {
   render: (args) => <evidenceLineMeta.component {...args} />,
   parameters: evidenceLineMeta.parameters,
   decorators: [dark],
-}
-
-/** The mark alone, as a Pessoa's Declarados draw it (#1216):
- * every level, and a guess with no dot. */
-export const EvidenceLineMarks: EvidenceLineStory = {
-  parameters: evidenceLineMeta.parameters,
-  decorators: evidenceLineMeta.decorators,
-  render: () => (
-    <p className="flex items-center gap-4">
-      <StrengthMark strength="strong" />
-      <StrengthMark strength="moderate" />
-      <StrengthMark strength="weak" />
-      <StrengthMark strength="guess" />
-    </p>
-  ),
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await expect(
-      page.getByRole('img', { name: 'Força palpite' }),
-    ).toHaveAttribute('data-level', '0')
-    await expect(
-      page.getAllByRole('img', { name: 'Força forte' }),
-    ).toHaveLength(1)
-  },
 }
 
 /** One line per elo (#1535): the Evidências through Maria Bello read as

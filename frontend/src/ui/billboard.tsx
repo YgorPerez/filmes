@@ -68,8 +68,6 @@ import {
   removedLine,
   reasonSides,
   rowReason,
-  sharedLines,
-  strongestLine,
   type SessionReasons,
 } from '@filmes/finder/session-view'
 import { evidenceInStars } from '@filmes/engine/star-wording'
@@ -1068,7 +1066,7 @@ function ChosenFilm({
 }
 
 // One film of the Cartaz (DESIGN.md, Linha do Cartaz; #2957): a row with the poster, the title, year and length, one
-// Nota and the strongest reason. A tap unfolds, in place, each Presente's reasons with their Força and Fonte and, while
+// Nota and the strongest reason. A tap unfolds, in place, each Presente's reasons with their numbers and Fonte and, while
 // the Session takes a reply, Trocar and Já vi; "Ver detalhes" there opens the film's sheet. Inside a section by Motivo
 // (#183) the title is a level below the section's.
 
@@ -1195,9 +1193,8 @@ function noReason(
 function savedReason(
   film: BillboardFilm,
   people: readonly BillboardPerson[],
-  shared: ReadonlySet<string>,
 ): SessionReasons['row'] {
-  const line = strongestLine(film.lines, shared)
+  const line = film.rowLine && film.lines[film.rowLine.section]
   if (!line) return undefined
   const known = byslug(people)
   const who = line.people.flatMap((slug) => known.get(slug) ?? [])
@@ -1216,17 +1213,14 @@ function savedReason(
 function RowReason({
   film,
   people,
-  shared,
 }: {
   film: BillboardFilm
   people: readonly BillboardPerson[]
-  /** What its section's title already says. */
-  shared: ReadonlySet<string>
 }) {
   const kind = useTitleKind()
   const reason = film.reasons
     ? rowReason(film.reasons, people)
-    : savedReason(film, people, shared)
+    : savedReason(film, people)
   const look =
     'line-clamp-2 text-caption text-pretty wrap-anywhere min-[560px]:text-body-m'
   if (!reason) {
@@ -1436,7 +1430,6 @@ type FilmRowProps = {
   people: readonly BillboardPerson[]
   first: boolean
   level?: Level
-  shared: ReadonlySet<string>
   /** Absent, as `onChange`, when the Session takes no reply (it has its
    * Feedback). */
   marks?: FilmMarks
@@ -1477,7 +1470,7 @@ function RowTitle({
 /** A film of the Cartaz (#2957). The title is the button, stretched over
  * the closed row; the one film everyone already told opens by itself. */
 function FilmRow(props: FilmRowProps) {
-  const { film, people, first, level = 2, shared, marks } = props
+  const { film, people, first, level = 2, marks } = props
   const { seen, stamp } = stampOf(film, people, marks)
   const [open, setOpen] = useState(Boolean(film.reactions))
   const fraction = useContext(PlaybackFractions)[film.id]
@@ -1513,7 +1506,7 @@ function FilmRow(props: FilmRowProps) {
           {film.nomination && (
             <p className="text-caption text-fg">{film.nomination}</p>
           )}
-          {!open && <RowReason film={film} people={people} shared={shared} />}
+          {!open && <RowReason film={film} people={people} />}
         </div>
         <InlineIcon
           name="chevron"
@@ -2466,8 +2459,6 @@ type CardsProps = {
   change: (next: Marks) => void
 }
 
-const NONE: ReadonlySet<string> = new Set()
-
 /** One block, a hairline between films. On the desktop, in two columns (#2982), an odd one out takes the line. */
 const ROWS =
   'grid gap-px overflow-hidden rounded-md border border-line bg-line *:bg-raised min-[900px]:grid-cols-2 min-[900px]:*:last:odd:col-span-2'
@@ -2475,27 +2466,23 @@ const ROWS =
 /** The rows, in one list, or in a list per Motivo when there are sections. */
 function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
-  const rows = (films: readonly Film[]) => {
-    const shared = grouped ? sharedLines(films) : NONE
-    return (
-      <div className={ROWS}>
-        {films.map((film) => (
-          <FilmRow
-            key={film.id}
-            film={film}
-            people={billboard.attendees}
-            first={film.id === billboard.films[0]?.id}
-            level={grouped ? 3 : 2}
-            shared={shared}
-            marks={replying ? marksOf(marks, film.id) : undefined}
-            onChange={
-              replying ? filmChange(billboard, marks, change, film) : undefined
-            }
-          />
-        ))}
-      </div>
-    )
-  }
+  const rows = (films: readonly Film[]) => (
+    <div className={ROWS}>
+      {films.map((film) => (
+        <FilmRow
+          key={film.id}
+          film={film}
+          people={billboard.attendees}
+          first={film.id === billboard.films[0]?.id}
+          level={grouped ? 3 : 2}
+          marks={replying ? marksOf(marks, film.id) : undefined}
+          onChange={
+            replying ? filmChange(billboard, marks, change, film) : undefined
+          }
+        />
+      ))}
+    </div>
+  )
   if (billboard.films.length === 0) return null
   if (!grouped) return rows(billboard.films)
   const byId = new Map(billboard.films.map((film) => [film.id, film]))

@@ -681,6 +681,65 @@ const filmLink = (
   return links.find((l) => l === 'stated') ?? links[0] ?? null
 }
 
+/** A line with its Força, which picks and orders the lines and stays in the
+ * engine (#3829). */
+type RuledLine = BillboardLine & { readonly strength: Strength }
+
+const lineKey = (line: RuledLine) =>
+  JSON.stringify([line.people, line.strength, line.against, line.text])
+
+/** The lines every film of a list of two or more has (#272): between two as
+ * strong, a row shows the one that is its own. */
+const sharedLines = (films: ReadonlyArray<Card>): ReadonlySet<string> => {
+  const [first, ...rest] = films.map(({ lines }) => new Set(lines.map(lineKey)))
+  if (first === undefined || rest.length === 0) return new Set()
+  return new Set([...first].filter((key) => rest.every((l) => l.has(key))))
+}
+
+/** The place of the line a row shows (#2957). */
+const rowLineOf = (
+  lines: ReadonlyArray<RuledLine>,
+  shared: ReadonlySet<string>,
+): number => {
+  const rank = (line: RuledLine) =>
+    (line.against ? 10 : 0) +
+    STRENGTH_ORDER[line.strength] * 2 +
+    (shared.has(lineKey(line)) ? 1 : 0)
+  const ranks = lines.map(rank)
+  return ranks.indexOf(Math.min(...ranks))
+}
+
+const ungraded = (ruled: RuledLine): BillboardLine => {
+  const { strength: _, ...line } = ruled
+  return line
+}
+
+/** The cards as they leave the engine: each with its row's line, and no
+ * Força but for an installed app. */
+const shownCards = (
+  cards: ReadonlyArray<Card>,
+  sections: ReadonlyArray<BillboardSection>,
+  installedApp: boolean,
+): ReadonlyArray<ShownCard> => {
+  const inList = sharedLines(cards)
+  const inSection = new Map(
+    sections.flatMap(({ films }) => {
+      const shared = sharedLines(cards.filter(({ id }) => films.includes(id)))
+      return films.map((id) => [id, shared] as const)
+    }),
+  )
+  return cards.map(({ lines, ...card }) => ({
+    ...card,
+    lines: installedApp ? lines : lines.map(ungraded),
+    ...(lines.length > 0 && {
+      rowLine: {
+        section: rowLineOf(lines, inSection.get(card.id) ?? new Set()),
+        list: rowLineOf(lines, inList),
+      },
+    }),
+  }))
+}
+
 /** The strongest Evidence of each Presente with a Fato, the ones with the
  * same sharing a line, the strongest lines first (`_linhas`). Under a
  * section, her line is the strongest that passes through its Motivo when
@@ -692,7 +751,7 @@ const linesOf = (
   relaying: Relaying,
   reason: FilmReason | null = null,
   words?: ReadonlyMap<string, string>,
-): BillboardLine[] => {
+): RuledLine[] => {
   const groups = new Map<
     string,
     {
@@ -1120,10 +1179,13 @@ const visibleTo = (
 }
 
 /** A card before its Ficha técnica, which is read after the cards. */
-type Card = Omit<BillboardFilm, 'details'>
+type ShownCard = Omit<BillboardFilm, 'details'>
+type Card = Omit<ShownCard, 'lines' | 'rowLine'> & {
+  readonly lines: ReadonlyArray<RuledLine>
+}
 type ChosenBlock = Omit<BillboardChosen, 'details'>
 type ModelWithoutDetails = Omit<Billboard, 'films' | 'chosen'> & {
-  readonly films: ReadonlyArray<Card>
+  readonly films: ReadonlyArray<ShownCard>
   readonly chosen?: ChosenBlock
 }
 
@@ -1479,6 +1541,9 @@ export const billboardModel = (
             ? null
             : yield* chosenWithoutCard(db, feedback, listed, attendees)
         const behind = films.map(behindReasons)
+        const sections = withReasons
+          ? sectionsOf(cards, reasons, people, behind, words)
+          : []
         // Tonight's Motivo names only whoever looks, as her sheets do.
         const tonight = tonightCard(
           tonightOf(front),
@@ -1508,10 +1573,8 @@ export const billboardModel = (
             shortfall,
           ),
           ...(removed.length > 0 && { removed }),
-          films: cards,
-          sections: withReasons
-            ? sectionsOf(cards, reasons, people, behind, words)
-            : [],
+          films: shownCards(cards, sections, input.installedApp ?? false),
+          sections,
           moods: texts(get(front.get('context'), 'moods')),
           moodChoices: (yield* readMoods).map((m) => m.name),
           panel: storedPanel(front.get('context')),

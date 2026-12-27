@@ -131,7 +131,6 @@ import { TAB_LANDINGS } from './tab-landings'
 import { StarScale } from './ds/star-scale'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
-import { StrengthMark } from './ds/film-header'
 import { FilmCover, FilmTitle } from './ds/film-cover'
 import { importActionSubmit } from '#/content/import-actions'
 import { FieldLabel } from './ds/chip'
@@ -2210,7 +2209,7 @@ function Statements({
   )
 }
 
-/** A Declarado or Relato: its text, Força, target and source; "Tirar"
+/** A Declarado or Relato: its text, target and source; "Tirar"
  * when it came by a form, the file's word when it did not. */
 function StatementItem({
   slug,
@@ -2226,11 +2225,6 @@ function StatementItem({
     <>
       <span>{PERSON.statementText(s.text)}</span>
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="inline-flex items-center gap-1.5 text-caption text-fg-2">
-          {/* The dots, and the Força in words for the screen reader only
-              (DESIGN.md, #1419). */}
-          <StrengthMark strength={s.strength} />
-        </span>
         <StatementTarget s={s} />
         <Meta parts={[...dates(s), PERSON.sourceText(s.source)]} />
       </span>
