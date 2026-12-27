@@ -1,7 +1,11 @@
 import type { ReceiverState } from '@filmes/finder/receiver'
 import { barClock } from '@filmes/finder/seek-drag'
 import type { PlaybackPreferences } from '@filmes/finder/settings'
-import { cueData, subtitleHeight } from '@filmes/finder/subtitle-appearance'
+import {
+  appearanceOf,
+  cueData,
+  subtitleHeight,
+} from '@filmes/finder/subtitle-appearance'
 import type { Casa, Code } from './site'
 import type { Episode } from './sources'
 import type { Button, Shown } from './stage'
@@ -159,15 +163,35 @@ function stageOf({ question, view, bar, failure }: Shown): [string, Child[]] {
   return ['failure', [heading('Este título não abriu'), alert(failure!)]]
 }
 
-/** The page draws the subtitles itself, by the profile's look (#2045). */
-export function dressLine(line: HTMLElement, look: PlaybackPreferences) {
+/** A part of a colour, `share` from 0 to 1, as Chromium 68 reads it: it has no
+ * `color-mix`. */
+const partOf = (colour: string, share: number) =>
+  colour +
+  Math.round(share * 255)
+    .toString(16)
+    .padStart(2, '0')
+
+/** The page draws the subtitles itself, by the profile's look (#2045, #3944). */
+export function dressLine(line: HTMLElement, profile: PlaybackPreferences) {
+  const look = appearanceOf(profile)
   const { style, ...data } = cueData(look)
   for (const [name, value] of Object.entries(data))
     line.setAttribute(name, value)
-  const place = line.parentElement!
+  const edge = look.subtitleEdgeColor
+  const variables = {
+    '--cue-color': style['--cue-color'],
+    '--cue-line': String(style['--cue-line']),
+    '--cue-edge': edge,
+    '--cue-edge-soft': partOf(edge, 0.55),
+    '--cue-back': partOf(
+      look.subtitleBackgroundColor,
+      look.subtitleBackground / 100,
+    ),
+  }
+  for (const [name, value] of Object.entries(variables))
+    line.style.setProperty(name, value)
   line.style.fontSize = style['--cue-scale'] + 'em'
-  line.setAttribute('data-box', String(look.subtitleBackground))
-  place.style.bottom = subtitleHeight(look.subtitlePosition) + '%'
+  line.parentElement!.style.bottom = subtitleHeight(look.subtitlePosition) + '%'
 }
 
 /** The screens, all in `root`. `site`: the address a phone opens. */

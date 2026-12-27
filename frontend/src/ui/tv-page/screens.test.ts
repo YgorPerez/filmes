@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { followKeys } from './keys'
 import { VideoPlayer } from './player'
-import { screens } from './screens'
+import { dressLine, screens } from './screens'
 import { tvSite } from './site'
 import type { Shown } from './stage'
 
@@ -243,4 +243,60 @@ test('what the site says of a PIN, and of no connection', async () => {
   said(200, { position: 0, revisions: [] })
   await site.asking('posicao', { film: 'tt1' })
   expect(request.mock.lastCall![1]).toMatchObject({ keepalive: true })
+})
+
+const tastes = {
+  preferredAudioLanguage: 'original',
+  fallbackAudioLanguage: 'en',
+  subtitleLanguage: 'pt-BR',
+  subtitleFallbacks: [],
+  autoplay: true,
+  autoSkip: false,
+  maxResolution: 0,
+  subtitlesOnlyWhenAudioDiffers: true,
+  subtitleAutosync: false,
+}
+/** What the line of a subtitle takes from a profile. */
+function dressed(more: Partial<Parameters<typeof dressLine>[1]>) {
+  document.body.innerHTML = '<div><span></span></div>'
+  const line = document.querySelector('span')!
+  dressLine(line, { ...tastes, ...more })
+  const read = (name: string) => line.style.getPropertyValue(name)
+  return {
+    text: read('--cue-color'),
+    edge: read('--cue-edge'),
+    line: read('--cue-line'),
+    back: read('--cue-back'),
+    size: line.style.fontSize,
+    bottom: line.parentElement!.style.bottom,
+  }
+}
+
+test('a subtitle takes the look of the profile: the default, sliders and colours (#3944)', () => {
+  expect(dressed({})).toEqual({
+    text: '#FFB52E',
+    edge: '#000000',
+    line: '1',
+    back: '#00000000',
+    size: '1em',
+    bottom: '6%',
+  })
+  expect(
+    dressed({
+      subtitleScale: 150,
+      subtitleColor: '#4DD0E1',
+      subtitleEdgeWidth: 200,
+      subtitleEdgeColor: '#424242',
+      subtitleBackground: 50,
+      subtitleBackgroundColor: '#0D2B52',
+      subtitlePosition: '40%',
+    }),
+  ).toEqual({
+    text: '#4DD0E1',
+    edge: '#424242',
+    line: '2',
+    back: '#0D2B5280',
+    size: '1.5em',
+    bottom: '40%',
+  })
 })
