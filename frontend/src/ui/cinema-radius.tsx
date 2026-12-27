@@ -28,26 +28,29 @@ function distance(from: Point, to: Point) {
   return 2 * 6371 * Math.asin(Math.sqrt(Math.min(1, a)))
 }
 
-export function useCinemaRadius(owner: string) {
+function useFavoriteCinemas(owner: string) {
   const hydrated = useHydrated()
   const key = 'finder:cinemas:favorites:' + owner
   const [saved, setSaved] = useState(
     () => openStorage()?.getItem(key)?.split(',') ?? [],
   )
-  const favorites = hydrated ? saved : []
+  const favorites = new Set(hydrated ? saved : [])
   function toggle(id: Cinema['id']) {
-    const next = favorites.includes(id)
-      ? favorites.filter((value) => value !== id)
-      : [...favorites, id]
-    setSaved(next)
+    const next = new Set(favorites)
+    if (!next.delete(id)) next.add(id)
+    setSaved([...next])
     const storage = openStorage()
     if (!storage) return
     try {
-      storage.setItem(key, next.join(','))
+      storage.setItem(key, [...next].join(','))
     } catch {
       // A full store still lets her keep favorites for this visit.
     }
   }
+  return { favorites, toggle }
+}
+export function useCinemaRadius(owner: string) {
+  const { favorites, toggle } = useFavoriteCinemas(owner)
   const [origin, setOrigin] = useState<TripOrigin | null>(null)
   const [km, setKm] = useState('10')
   const limit = Number(km)
@@ -59,7 +62,7 @@ export function useCinemaRadius(owner: string) {
       const id = item.cinema.id
       if (!origin || invalid || distance(origin, points[id]) <= limit)
         nearby.push(item)
-      else if (favorites.includes(id)) outside.push(item)
+      else if (favorites.has(id)) outside.push(item)
     }
     return [
       { title: 'A conferir', films: Map.groupBy(nearby, (item) => item.title) },
@@ -108,37 +111,13 @@ export function CinemaRadius({
       </summary>
       <div className="flex flex-col gap-3">
         <TripOriginPicker location={location} choose={radius.setOrigin} />
-        <div className="flex flex-wrap items-end gap-3">
-          <TextField
-            label="Raio em km"
-            type="number"
-            min={0}
-            step="any"
-            value={radius.km}
-            error={
-              radius.invalid
-                ? 'Use zero ou mais. O raio está desativado.'
-                : undefined
-            }
-            onChange={(event) => radius.setKm(event.target.value)}
-          />
-          {radius.origin && (
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-body-m">
-                {radius.origin.label} · Em linha reta
-              </p>
-              <Button variant="quiet" onClick={() => radius.setOrigin(null)}>
-                Limpar ponto de partida
-              </Button>
-            </div>
-          )}
-        </div>
+        <RadiusControl radius={radius} />
         <p className="text-body-m font-bold">
           Cinemas favoritos neste navegador
         </p>
         <div className="flex flex-wrap gap-2">
           {cinemas.map((cinema) => {
-            const selected = radius.favorites.includes(cinema.id)
+            const selected = radius.favorites.has(cinema.id)
             return (
               <Button
                 key={cinema.id}
@@ -154,5 +133,37 @@ export function CinemaRadius({
         </div>
       </div>
     </details>
+  )
+}
+
+function RadiusControl({
+  radius,
+}: {
+  radius: ReturnType<typeof useCinemaRadius>
+}) {
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <TextField
+        label="Raio em km"
+        type="number"
+        min={0}
+        step="any"
+        value={radius.km}
+        error={
+          radius.invalid
+            ? 'Use zero ou mais. O raio está desativado.'
+            : undefined
+        }
+        onChange={(event) => radius.setKm(event.target.value)}
+      />
+      {radius.origin && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-body-m">{radius.origin.label} · Em linha reta</p>
+          <Button variant="quiet" onClick={() => radius.setOrigin(null)}>
+            Limpar ponto de partida
+          </Button>
+        </div>
+      )}
+    </div>
   )
 }

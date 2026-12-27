@@ -135,6 +135,26 @@ function Coverage({ schedules }: { schedules: CinemaSchedule[] }) {
   )
 }
 
+function matchingFilms(
+  schedules: CinemaSchedule[],
+  search: string,
+  mode: boolean | null,
+) {
+  const query = fold(search)
+  return schedules
+    .flatMap((schedule) => schedule.showtimes)
+    .filter((item) => mode === null || item.preSale === mode)
+    .filter(
+      (item) =>
+        matches(item.title, query) || matches(item.originalTitle, query),
+    )
+    .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
+}
+
+function matches(title: string | null, query: string) {
+  return title !== null && fold(title).includes(query)
+}
+
 export function Cinemas({
   owner,
   schedules,
@@ -147,17 +167,7 @@ export function Cinemas({
   const radius = useCinemaRadius(owner)
   const [search, setSearch] = useState('')
   const [mode, setMode] = useState<boolean | null>(null)
-  const query = fold(search)
-  const results = schedules
-    .flatMap((schedule) => schedule.showtimes)
-    .filter((item) => mode === null || item.preSale === mode)
-    .filter((item) =>
-      [item.title, item.originalTitle].some(
-        (title) => title && fold(title).includes(query),
-      ),
-    )
-    .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
-  const groups = radius.groups(results)
+  const items = matchingFilms(schedules, search, mode)
   return (
     <Screen
       title="Cinemas"
@@ -200,30 +210,39 @@ export function Cinemas({
         cinemas={schedules.map((schedule) => schedule.cinema)}
       />
       <Coverage schedules={schedules} />
-      {schedules.every(
-        (schedule) => schedule.unavailable,
-      ) ? null : groups.every((group) => !group.films.size) ? (
-        <p role="status">
-          Nenhum horário encontrado na programação consultada.
-        </p>
-      ) : (
-        groups.map(
-          ({ title: heading, films }) =>
-            films.size > 0 && (
-              <section key={heading} className="flex flex-col gap-3">
-                <h2 className="text-title-m">{heading}</h2>
-                <p className="text-body-m text-fg-2">
-                  Assentos não verificados. Confira os lugares no site de venda.
-                </p>
-                <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
-                  {[...films].map(([title, items]) => (
-                    <FilmTimes label={radius.label} key={title} items={items} />
-                  ))}
-                </div>
-              </section>
-            ),
-        )
+      {!schedules.every((schedule) => schedule.unavailable) && (
+        <FilmResults items={items} radius={radius} />
       )}
     </Screen>
+  )
+}
+function FilmResults({
+  items,
+  radius,
+}: {
+  items: Showtime[]
+  radius: ReturnType<typeof useCinemaRadius>
+}) {
+  const groups = radius.groups(items)
+  const { label } = radius
+  return groups.every((group) => !group.films.size) ? (
+    <p role="status">Nenhum horário encontrado na programação consultada.</p>
+  ) : (
+    groups.map(
+      ({ title: heading, films }) =>
+        films.size > 0 && (
+          <section key={heading} className="flex flex-col gap-3">
+            <h2 className="text-title-m">{heading}</h2>
+            <p className="text-body-m text-fg-2">
+              Assentos não verificados. Confira os lugares no site de venda.
+            </p>
+            <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
+              {[...films].map(([title, items]) => (
+                <FilmTimes label={label} key={title} items={items} />
+              ))}
+            </div>
+          </section>
+        ),
+    )
   )
 }

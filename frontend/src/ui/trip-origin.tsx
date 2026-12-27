@@ -5,26 +5,27 @@ import { TextField } from './ds/field'
 
 export type TripOrigin = { latitude: number; longitude: number; label: string }
 
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('Invalid address response')
+  return value as Record<string, unknown>
+}
+function coordinate(value: unknown, max: number) {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    Math.abs(value) > max
+  )
+    throw new Error('Invalid coordinate')
+  return value
+}
 function point(value: unknown): TripOrigin {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('geometry' in value) ||
-    !('properties' in value)
-  )
-    throw new Error('Missing point')
-  const { geometry, properties } = value
-  if (
-    !geometry ||
-    typeof geometry !== 'object' ||
-    !('coordinates' in geometry) ||
-    !Array.isArray(geometry.coordinates) ||
-    !properties ||
-    typeof properties !== 'object'
-  )
-    throw new Error('Invalid point')
-  const [longitude, latitude]: unknown[] = geometry.coordinates
-  const fields = properties as Record<string, unknown>
+  const { geometry, properties } = record(value)
+  const { coordinates } = record(geometry)
+  if (!Array.isArray(coordinates)) throw new Error('Missing coordinates')
+  const longitude = coordinate(coordinates[0], 180)
+  const latitude = coordinate(coordinates[1], 90)
+  const fields = record(properties)
   const label = [
     fields.name,
     fields.street,
@@ -37,13 +38,7 @@ function point(value: unknown): TripOrigin {
   ]
     .filter((field) => typeof field === 'string' && field.trim())
     .join(', ')
-  if (
-    !label ||
-    typeof longitude !== 'number' ||
-    typeof latitude !== 'number' ||
-    !(Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90)
-  )
-    throw new Error('Invalid coordinates')
+  if (!label) throw new Error('Missing address')
   return { label, latitude, longitude }
 }
 
@@ -63,15 +58,9 @@ async function addresses(query: string) {
     reportFailure({ operation: 'action', code: 'photon_' + response.status })
     return null
   }
-  const body: unknown = await response.json()
-  if (
-    !body ||
-    typeof body !== 'object' ||
-    !('features' in body) ||
-    !Array.isArray(body.features)
-  )
-    throw new Error('Invalid address response')
-  const matches = body.features.map(point)
+  const { features } = record(await response.json())
+  if (!Array.isArray(features)) throw new Error('Invalid address response')
+  const matches = features.map(point)
   return [
     ...new Map(matches.map((match) => [JSON.stringify(match), match])).values(),
   ]
@@ -102,7 +91,20 @@ export type LocationProvider = {
   locate: typeof currentPosition
 }
 
-export function TripOriginPicker({
+function lookupFailure(error: unknown) {
+  reportFailure({
+    operation: 'action',
+    code:
+      error instanceof DOMException && error.name === 'TimeoutError'
+        ? 'photon_timeout'
+        : error instanceof TypeError
+          ? 'photon_network'
+          : 'photon_response',
+  })
+  return null
+}
+
+function useTripOrigin({
   choose,
   location = { search: addresses, locate: currentPosition },
 }: {
@@ -139,20 +141,7 @@ export function TripOriginPicker({
   }
   async function lookup() {
     start()
-    const located = await location
-      .search(address.trim())
-      .catch((error: unknown) => {
-        reportFailure({
-          operation: 'action',
-          code:
-            error instanceof DOMException && error.name === 'TimeoutError'
-              ? 'photon_timeout'
-              : error instanceof TypeError
-                ? 'photon_network'
-                : 'photon_response',
-        })
-        return null
-      })
+    const located = await location.search(address.trim()).catch(lookupFailure)
     setBusy(false)
     if (!located)
       setMessage(
@@ -162,6 +151,22 @@ export function TripOriginPicker({
       setMessage('Nenhum endereço encontrado. Inclua a cidade.')
     else setChoices(located)
   }
+  return {
+    address,
+    setAddress,
+    choices,
+    setChoices,
+    busy,
+    message,
+    setMessage,
+    lookup,
+    gps,
+    select,
+  }
+}
+export function TripOriginPicker(props: Parameters<typeof useTripOrigin>[0]) {
+  const picker = useTripOrigin(props)
+  const { busy, gps, message, choices, select } = picker
   return (
     <>
       <Button
@@ -172,6 +177,32 @@ export function TripOriginPicker({
       >
         Usar localização atual
       </Button>
+      <AddressForm picker={picker} />
+      <div role="status">{busy ? 'Buscando localização…' : message}</div>
+      {choices.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p>Escolha o ponto de partida</p>
+          {choices.map((choice) => (
+            <Button
+              variant="secondary"
+              className="text-left wrap-anywhere"
+              key={JSON.stringify(choice)}
+              onClick={() => select(choice)}
+            >
+              {choice.label}
+            </Button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+function AddressForm({ picker }: { picker: ReturnType<typeof useTripOrigin> }) {
+  const { address, setAddress, setChoices, setMessage, busy, lookup } = picker
+  return (
+    <>
+      {' '}
       <form
         autoComplete="off"
         className="grid items-end gap-2 min-[700px]:grid-cols-[1fr_auto]"
@@ -211,22 +242,6 @@ export function TripOriginPicker({
           © colaboradores do OpenStreetMap
         </AppLink>
       </p>
-      <div role="status">{busy ? 'Buscando localização…' : message}</div>
-      {choices.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <p>Escolha o ponto de partida</p>
-          {choices.map((choice) => (
-            <Button
-              variant="secondary"
-              className="text-left wrap-anywhere"
-              key={JSON.stringify(choice)}
-              onClick={() => select(choice)}
-            >
-              {choice.label}
-            </Button>
-          ))}
-        </div>
-      )}
     </>
   )
 }
