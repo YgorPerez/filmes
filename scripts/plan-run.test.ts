@@ -210,6 +210,18 @@ describe('a push to a PR that already ran', () => {
     ])
   })
 
+  it('keeps the failures that a suite cut short did find', () => {
+    const pr = pullRequest()
+    pr.push({ [SITE]: '1' })
+    pr.run(pr.plan())
+    pr.push({ [OTHER]: '1' })
+    const before = pr.plan().older.frontend!
+    expect(
+      pr.run(pr.plan(), { cut: ['frontend'], failed: { frontend: [OTHER] } })
+        .frontend,
+    ).toEqual({ ...before, failed: [OTHER] })
+  })
+
   it('counts what came in from the base branch, by the test merge or by a merge', () => {
     const pr = pullRequest()
     pr.push({ [SITE]: '1' })
