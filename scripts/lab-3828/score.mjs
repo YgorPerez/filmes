@@ -39,7 +39,18 @@ const prepare = ({ arrays, ...person }, buffer) => {
     of(p.neighbors[i]).others.push(0, i)
   for (let i = 0; i < p.taste.length; i += 7) of(p.taste[i]).others.push(1, i)
   for (let i = 0; i < p.tmdb.length; i += 3) of(p.tmdb[i]).others.push(2, i)
+  // A film she saw has a Fact that weighs nothing: with no reason, its utility is the middle.
+  for (let i = 0; i < p.seen.length; i++) if (p.seen[i]) of(i)
   p.groups = [...groups.values()]
+  // Without TMDB, a film with no other reason goes behind the ones with a reason.
+  p.bandNoTmdb = Uint8Array.from(p.band)
+  for (const g of p.groups)
+    if (
+      !p.seen[g.film] &&
+      g.content.every((i) => (p.cKind[i] & 3) === 2) &&
+      g.others.every((x, j) => j % 2 || x === 2)
+    )
+      p.bandNoTmdb[g.film] = 2
   return p
 }
 
@@ -186,7 +197,9 @@ export const utilityOf = (p, group, by, extra) => {
 /** Every film's score; the bands of `p.band` come first in the order. */
 export const scoresOf = (p, by) => {
   const score = Float64Array.from(p.bonus)
-  for (const group of p.groups) score[group.film] += utilityOf(p, group, by)
+  for (const group of p.groups)
+    if (!by.noTmdb || p.bandNoTmdb[group.film] === 0)
+      score[group.film] += utilityOf(p, group, by)
   return score
 }
 
@@ -198,13 +211,13 @@ const before = (tie, band, score, a, b) =>
       : tie[a] < tie[b]
 
 /** The Lugar alone, without a sort: each target's place among the unseen. */
-export const place = ({ tie }, p, score) => {
+export const place = ({ tie }, p, score, band = p.band) => {
   if (p.targets.length === 0) return null
   const places = p.targets
     .map((film) => {
       let n = 1
       for (let i = 0; i < score.length; i++)
-        if (!p.seen[i] && i !== film && before(tie, p.band, score, i, film)) n++
+        if (!p.seen[i] && i !== film && before(tie, band, score, i, film)) n++
       return n
     })
     .sort((a, b) => a - b)
