@@ -20,7 +20,8 @@ import {
 import { type TagChip, labelOf } from './request-summary'
 import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
 import { FILTER_SHEET, clearGroup, type FilterState } from './ds/filter-state'
-import { LIST_FILTERS, listGroups, GALLERY } from './gallery-query'
+import { listGroups, GALLERY } from './gallery-query'
+import { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { useLearned, TriToggle } from './list-filters'
 import type {
   SeedGridFilters,

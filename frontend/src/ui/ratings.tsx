@@ -17,13 +17,8 @@ import {
   type GallerySearch,
 } from '#/content/gallery-search'
 import { exploreHref, type ExploreRouteSearch } from '#/content/explore-search'
-import {
-  digitRating,
-  GALLERY_RATING,
-  GALLERY,
-  galleryViewOf,
-  ratingModeQuery,
-} from './gallery-query'
+import { digitRating, GALLERY_RATING, GALLERY } from './gallery-query'
+import { galleryViewOf, ratingModeQuery } from './gallery-pages'
 import { useListPages } from './cursor-list'
 import { useOwnerSagas } from './my-taste-queries'
 import { Button, AppLink } from './ds/button'
