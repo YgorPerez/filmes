@@ -82,6 +82,7 @@
     "./remote-panels": "./remote-panels.ts",
     "./use-remote-panel": "./use-remote-panel.ts",
     "./tv-code": "./tv-code.ts",
+    "./use-asked-place": "./use-asked-place.ts",
     "./use-playback-remote": "./use-playback-remote.ts",
     "./use-remote-face": "./use-remote-face.ts",
     "./use-remote-title": "./use-remote-title.ts",

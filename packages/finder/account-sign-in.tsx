@@ -11,6 +11,13 @@ export type SignInState =
   /** The code typed by hand, for when the browser did not come back. */
   | { kind: 'pair'; pairing: PersonalPairing; notice?: string }
 
+/** She confirmed, and left the Casa or lost it before the phone came in (#3199). */
+export const UNPAIRED =
+  'Você entrou na sua Conta. Não deu para conectar este celular à Casa.'
+
+const JOINS =
+  'Se você tem uma Casa, o navegador também conecta este celular a ela.'
+
 /** Her Conta before she is in: one tap to the browser and back (#3198). */
 export function AccountSignIn({
   state,
@@ -52,10 +59,7 @@ export function AccountSignIn({
           <Text className={body}>
             Entre com a sua Conta para ver o seu Perfil, o seu Diário, as suas
             Listas, as suas Estatísticas e os seus Amigos neste celular, como no
-            site.{' '}
-            {inCasa
-              ? 'O acesso da Casa continua como está.'
-              : 'Se você tem uma Casa, o navegador também conecta este celular a ela.'}
+            site. {inCasa ? 'O acesso da Casa continua como está.' : JOINS}
           </Text>
           <Choice primary onPress={open}>
             <Text className={primaryLabel}>{CONTINUE_ACCOUNT}</Text>
@@ -84,7 +88,7 @@ export function AccountSignIn({
           <PageTitle>Entrar com um código</PageTitle>
           <Text className={body}>
             Confira no navegador se o código é o mesmo e entre com o Google.
-            Depois volte ao Finder.
+            {inCasa ? '' : ` ${JOINS}`} Depois volte ao Finder.
           </Text>
           {warning}
           <Text selectable className={codeStyle} style={{ letterSpacing: 3 }}>

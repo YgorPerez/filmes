@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { Playback } from './live'
-import type { RemoteTitle } from './remote-control'
+import type { OnTv, RemoteTitle } from './remote-control'
 
-/** Reads what the TV plays the way this device reads a title's page (#3764):
+/** Reads what the TV plays or loads the way this device reads a title's page (#3764):
  * the TV says only its id. None until it comes, or for a title this profile
  * may not see: the controls work without it. */
 export function useRemoteTitle(
-  playing: Pick<Playback, 'film'> | undefined,
+  playing: Pick<OnTv, 'film'> | undefined,
   /** The same function on every draw. */
   read: (film: string) => Promise<RemoteTitle | undefined>,
 ) {

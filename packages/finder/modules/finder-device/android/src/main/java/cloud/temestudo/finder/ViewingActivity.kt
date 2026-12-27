@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import cloud.temestudo.finder.device.R
 
 import android.app.Activity
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.content.Intent
@@ -738,6 +739,7 @@ open class ViewingActivity : Activity() {
         }
         layout.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         loading.onHidden = { if (overlay.shown) overlay.settleFocus() }
+        loading.onStopped = { main.post(::report) }
         skip = SkipButton(this, television) { target -> seekTo(target.toInt()) }
         skip.attach(layout)
         languageOffer = LanguageOffer(this, television, ::acceptLanguage, ::declineLanguage)
@@ -808,6 +810,8 @@ open class ViewingActivity : Activity() {
         main.post(object : Runnable {
             override fun run() {
                 report()
+                // Her own remote also gives the sound back.
+                if (isTelevision()) showVolume()
                 main.postDelayed(this, 2500)
             }
         })
@@ -997,8 +1001,11 @@ open class ViewingActivity : Activity() {
         rerouted = { refreshPanels() }
     }
 
-    private fun showVolume() {
-        volumeButton?.volumeIcon(media?.volume?.silent == true)
+    /** The TV's own sound out counts as well: a phone's remote takes that one (#3769). */
+    internal fun showVolume() {
+        if (!::overlay.isInitialized) return
+        val tv = getSystemService(AudioManager::class.java)?.isStreamMute(AudioManager.STREAM_MUSIC) == true
+        volumeButton?.volumeIcon(tv || media?.volume?.silent == true)
         overlay.showVolume()
     }
 
@@ -1911,8 +1918,8 @@ open class ViewingActivity : Activity() {
 
     internal fun state(): JSONObject =
         when {
-            acceptsStart -> ready.state(generation)
-            replacing -> JSONObject().put("type", "idle")
+            acceptsStart -> ready.state(generation).loadingTitle()
+            replacing -> JSONObject().put("type", "idle").loadingTitle()
             nextEpisode.offered && controls.prepared != null ->
                 requireNotNull(controls.prepared).state().put("playing", false).put("countdown", nextEpisode.counting)
                     .also { episode?.report(it) }
@@ -1926,15 +1933,25 @@ open class ViewingActivity : Activity() {
                         }))
                     }
                     episode?.report(it)
-                    titleView?.player?.let { media -> it.put("playing", media.isPlaying) }
+                    titleView?.player?.let { media ->
+                        // It waits for its file, and goes on by itself: the phones offer to pause it (#3769).
+                        val buffering = media.playWhenReady && media.playbackState == Player.STATE_BUFFERING
+                        it.put("playing", media.isPlaying || buffering)
+                        if (buffering) it.put("buffering", true)
+                    }
                     if (successor != null) it.put("hasNext", true)
                     it.put("pick", pickSaid)
                     markers()?.skipAt(it.getLong("position"))?.let { skip ->
                         it.put("skip", JSONObject().put("label", skip.label).put("to", minOf(skip.toMs, it.getLong("duration"))))
                     }
-                }
+                } else it.loadingTitle()
             }
         }
+
+    /** The title on its way, for the phones' remotes to stay on it (#3769); a failure or a choice has none. */
+    private fun JSONObject.loadingTitle() = apply {
+        if (arriving || replacing) put("loading", JSONObject().put("film", titleId).also { episode?.report(it) })
+    }
 
     internal open fun report() {
         val tv = host?.takeIf { it.open && !ended } ?: return
@@ -2725,6 +2742,7 @@ open class ViewingActivity : Activity() {
             resolve(id, 0, wanted.takeIf { it > 0 })
         // The bytes it kept are the video ahead: they do not say that the network carries a heavier file.
         } else pictureStays = true
+        report()
         if (phone != null) playerDownload = downloads?.let { queue ->
             PlayerDownload(overlay, queue, worker, requireNotNull(token), session, id, item)
         }
@@ -3903,7 +3921,8 @@ open class ViewingActivity : Activity() {
         controls.prepared = null
         prepared = null
         releaseTitle()
-        report()
+        // Who stopped it says next whether another one loads: the phones hear both as one.
+        main.post(::report)
     }
 
     /** What the source on its way does when it does not open, for a wait nothing else ends. */
@@ -4379,7 +4398,10 @@ open class ViewingActivity : Activity() {
             monitoring?.close()
             monitoring = null
             ++resolution
-            if (::stage.isInitialized && !holdFrame()) stopSource()
+            if (::stage.isInitialized && !holdFrame()) {
+                stopSource()
+                report()
+            }
         }
         super.finish()
         if (isTelevision()) cutToPage()

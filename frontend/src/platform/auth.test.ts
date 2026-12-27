@@ -795,6 +795,124 @@ describe('auth', () => {
     expect(await devices()).toHaveLength(before + 1)
   })
 
+  /** The phone's "Usar um código" (#3985): the code it shows, and what it asks with it. */
+  async function phoneCode(auth: Auth, asked: Record<string, string> = {}) {
+    const send = (path: string, init: RequestInit = {}) =>
+      auth.oauth!.handle(new Request(`${ORIGIN}${path}`, init))
+    const DEVICE = 'urn:ietf:params:oauth:grant-type:device_code'
+    const registered = await send('/oauth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        client_name: 'Finder no celular',
+        grant_types: [DEVICE, 'refresh_token'],
+      }),
+    })
+    const { client_id } = (await registered!.json()) as { client_id: string }
+    const started = await send(
+      '/oauth/device_authorization',
+      formPost({ client_id, scope: 'finder', ...asked }),
+    )
+    const code = (await started!.json()) as Record<string, string>
+    const address = `/oauth/device?user_code=${code.user_code}`
+    return {
+      address,
+      open: (cookie = '') => send(address, { headers: { cookie } }),
+      confirm: (
+        cookie: string,
+        fields: Record<string, string> = {},
+        origin = ORIGIN,
+      ) =>
+        send(
+          '/oauth/device',
+          formPost(
+            { user_code: code.user_code!, pessoa: 'bruno', ...fields },
+            { cookie, origin },
+          ),
+        ),
+      trade: () =>
+        send(
+          '/oauth/token',
+          formPost(
+            { grant_type: DEVICE, device_code: code.device_code!, client_id },
+            { 'x-finder-installation': PHONE },
+          ),
+        ),
+    }
+  }
+
+  it('the code connects the Casa too (#3985): one confirmation, and the trade brings the access of this phone', async () => {
+    const { auth, cookie, devices } = await inHerCasa()
+    const before = (await devices()).length
+    const phone = await phoneCode(auth, { casa: 'sim' })
+    // Nobody signed in: the login, with no Casa said to anyone.
+    const out = (await phone.open())!
+    expect(out.status).toBe(303)
+    expect(out.headers.get('location')).toContain('google.test')
+
+    const html = await (await phone.open(cookie))!.text()
+    expect(html).toContain('Casa do Bruno')
+    expect(html).toContain(phone.address.slice(-9))
+    const connected = await phone.confirm(cookie, { casa: HOME })
+    expect(await connected!.text()).toContain('como bruno')
+    expect(await devices()).toHaveLength(before)
+
+    const { household, person } = await traded(phone.trade())
+    expect(person).toBe('bruno')
+    expect(household!.deviceToken).toMatch(/^casa-do-bruno\./)
+    expect((await devices()).map((d) => d.id)).toContain(household!.id)
+    expect((await phone.trade())!.status).toBe(400)
+    expect(await devices()).toHaveLength(before + 1)
+  })
+
+  it('the code connects the Casa too: only she lets it in, from this site, with a Casa of hers', async () => {
+    const { auth, cookie } = await inHerCasa()
+    const phone = await phoneCode(auth, { casa: 'sim' })
+    const casa = HOME
+    expect(
+      (await phone.confirm(cookie, { casa }, 'https://evil.example'))!.status,
+    ).toBe(403)
+    for (const [signed, fields] of [
+      ['', { casa }],
+      [cookie, { casa, pessoa: 'ana' }],
+      [cookie, {}],
+      [cookie, { casa: 'casa-de-outra' }],
+    ] as const)
+      expect(
+        (await phone.confirm(signed, fields))!.headers.get('location'),
+      ).toBe(phone.address)
+    // It still waits, for her.
+    expect((await phone.trade())!.status).toBe(400)
+    expect((await phone.confirm(cookie, { casa }))!.status).toBe(200)
+  })
+
+  it('the code connects the Casa too: out of it before the trade, she is in with her Conta alone', async () => {
+    const { auth, engine, cookie } = await inHerCasa()
+    const phone = await phoneCode(auth, { casa: 'sim' })
+    await phone.confirm(cookie, { casa: HOME })
+    const left = await engine.run(deleteHousehold({ household: HOME }), {
+      owner: 'bruno',
+    })
+    expect(left.exitCode).toBe(0)
+    expect((await traded(phone.trade())).household).toBeNull()
+
+    // And with no Casa at all, the page speaks of none.
+    const alone = await phoneCode(auth, { casa: 'sim' })
+    expect(await (await alone.open(cookie))!.text()).not.toContain(
+      'name="casa"',
+    )
+    await alone.confirm(cookie)
+    expect(await traded(alone.trade())).not.toHaveProperty('household')
+  })
+
+  it('the code connects the Casa too: a phone in one, or an app from before, sees the page of before', async () => {
+    const { auth, cookie } = await inHerCasa()
+    const phone = await phoneCode(auth)
+    const html = await (await phone.open(cookie))!.text()
+    expect(html).toContain('Entrar com o Google e conectar')
+    expect(html).not.toContain('Casa do Bruno')
+  })
+
   describe('the sign-up step (#2534)', () => {
     it('sends a new login to the step, and lets her in once she gives it', async () => {
       const { request, googleReturn, session, owner, auth, login, engine } =

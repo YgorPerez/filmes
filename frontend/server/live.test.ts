@@ -622,6 +622,38 @@ test('the state says the mark the player offers to skip, and where it ends', asy
   phone.leave()
 })
 
+test('the phone hears what the TV loads, and that what plays waits for its file', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  const film = { film: 'tt9050701' }
+  const loading = { ...film, episodeId: 'tt9050712', season: 1, episode: 2 }
+  // On connecting, and as the player opens.
+  await phone.next('idle')
+  await phone.next('idle')
+  tv.say({ type: 'idle', loading: { ...loading, more: 1 } })
+  expect(await phone.next('idle')).toEqual({ type: 'idle', loading })
+  const ready = { type: 'ready', generation: 0, sample: 1 }
+  tv.say({ ...ready, loading: film })
+  expect(await phone.next('ready')).toMatchObject({ loading: film })
+  const state = {
+    type: 'state',
+    ...film,
+    playing: true,
+    position: 0,
+    duration: 60000,
+    generation: 1,
+  }
+  tv.say({ ...state, sample: 2, buffering: true })
+  expect(await phone.next('state')).toMatchObject({ buffering: true })
+  tv.say({ ...state, sample: 3 })
+  expect(await phone.next('state')).not.toHaveProperty('buffering')
+  // Nothing loads: the older TV says it so, and one that failed.
+  tv.say({ type: 'idle', loading: { film: 'none' } })
+  expect(await phone.next('idle')).toEqual({ type: 'idle' })
+  tv.leave()
+  phone.leave()
+})
+
 test('a phone that left the Casa asks for no panel', async () => {
   const { tv, phone } = await controlled()
   members = ['bruno']

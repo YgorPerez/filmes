@@ -19,8 +19,9 @@ import type { REMOTE_ICONS } from './player-drawable'
 import { RemoteBar } from './remote-bar'
 import {
   episodeOf,
-  playingOn,
   skipStep,
+  whereItPlays,
+  type OnTv,
   type RemoteTitle,
 } from './remote-control'
 import { RemotePanel } from './remote-panel'
@@ -342,13 +343,16 @@ function Choices({ list, close }: { list: List; close: () => void }) {
   )
 }
 
-/** The title, the episode and where it plays. */
+/** The title, the episode and where it plays, or loads. */
 export function PlayingWords({
   tv,
   playing,
   title,
+  loading,
   beside = false,
-}: Pick<RemotePlayerProps, 'tv' | 'playing' | 'title'> & {
+}: Pick<RemotePlayerProps, 'tv' | 'title'> & {
+  playing: OnTv
+  loading?: boolean
   /** In the bar of a phone lying down: a line each. */
   beside?: boolean
 }) {
@@ -368,9 +372,9 @@ export function PlayingWords({
         variant={beside ? 'small' : 'default'}
         className={beside || playing.pick ? 'text-fg' : 'text-fg-2'}
         numberOfLines={playing.pick ? 3 : lines}
-        accessibilityLiveRegion={playing.pick ? 'polite' : 'none'}
+        accessibilityLiveRegion="polite"
       >
-        {playing.pick ?? playingOn(tv)}
+        {playing.pick ?? whereItPlays(tv, loading)}
       </Text>
     </View>
   )

@@ -142,25 +142,30 @@ export function volumeNote(volume: TvScreen['volume']) {
 }
 
 /** What the TV takes now besides the keys: the field it is on and what it
- * plays; `idle` when neither, `waiting` before it says anything. */
+ * plays or loads; `idle` when none, `waiting` before it says anything. */
 export function remoteNow(screen?: TvScreen, frame?: RemoteFrame) {
   const field = screen?.field
   // The last report outlives the player it came from.
   const playing =
     frame?.type === 'state' && screen?.at !== 'app' ? frame : undefined
+  const loading =
+    frame && frame.type !== 'state' && screen?.at !== 'app'
+      ? frame.loading
+      : undefined
   return {
     note: volumeNote(screen?.volume),
     field,
     playing,
+    loading,
     waiting: !screen,
-    idle: screen !== undefined && !field && !playing,
+    idle: screen !== undefined && !field && !playing && !loading,
   }
 }
 
 /** What the remote shows (#3764): the player's controls over the picture of
  * what plays, or the keys of the whole remote. */
 export type RemoteFace = 'player' | 'keys'
-type Now = Pick<ReturnType<typeof remoteNow>, 'field' | 'playing'>
+type Now = Pick<ReturnType<typeof remoteNow>, 'field' | 'playing' | 'loading'>
 /** The face for the film, and the one over the TV's `field`. */
 export type RemoteFaces = {
   film: RemoteFace
@@ -192,12 +197,12 @@ export function followTv(
   return same ? faces : next
 }
 
-/** Nothing plays: the keys, whatever she chose. */
+/** Nothing plays or loads: the keys, whatever she chose. */
 export function shownFace(
   { film, over }: RemoteFaces,
-  { field, playing }: Now,
+  { field, playing, loading }: Now,
 ): RemoteFace {
-  if (!playing) return 'keys'
+  if (!playing && !loading) return 'keys'
   return field ? over : film
 }
 
@@ -213,7 +218,14 @@ export const FACE_BUTTON: Record<RemoteFace, string> = {
   keys: 'Voltar ao player',
 }
 
-export const playingOn = (tv: string) => 'Tocando na ' + tv
+export const whereItPlays = (tv: string, loading = false) =>
+  loading ? `Carregando na ${tv}…` : 'Tocando na ' + tv
+
+/** The title the TV plays or loads, and what it says of a pick (#3911). */
+export type OnTv = Pick<
+  Playback,
+  'film' | 'episodeId' | 'season' | 'episode' | 'pick'
+>
 
 /** What plays, as this device read it: the TV says only its id. */
 export type RemoteTitle = {
@@ -224,7 +236,7 @@ export type RemoteTitle = {
   episodes?: readonly { episode: string; title: string | null }[]
 }
 
-const episodeCode = ({ season, episode }: Playback) =>
+const episodeCode = ({ season, episode }: OnTv) =>
   season && episode ? `T${season}E${episode}` : undefined
 
 /** Where "Ver mais detalhes" goes (#3766): the page of what plays, a show's
@@ -241,7 +253,7 @@ export function titlePage(playing: Playback, title?: RemoteTitle) {
 
 /** "T1E2 · Plataforma 2"; none for a film. */
 export function episodeOf(
-  playing: Playback,
+  playing: OnTv,
   episodes: RemoteTitle['episodes'] = [],
 ) {
   const { episodeId } = playing
