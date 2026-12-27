@@ -60,7 +60,9 @@ export const AskPage = memo(function AskPage({
       back={back}
       start={screen.start}
       backLabel={
-        screen.list ? 'Sessões' : (screen.back.film?.title ?? 'Início')
+        screen.list
+          ? 'Sessões'
+          : (screen.from?.name ?? screen.back.film?.title ?? 'Início')
       }
       open={(id) => setScreen({ ...screen, kind: 'session', id })}
     />

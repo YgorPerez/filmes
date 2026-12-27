@@ -4,11 +4,7 @@ import { tvHeadlines } from './news-headlines.ts'
 import { finderClient } from './client.ts'
 import {
   actionKeys,
-  crewCredit,
   creditTab,
-  filmographyPage,
-  filmographyGroup,
-  restorePoster,
   titleTabs,
   showAction,
   seasonFor,
@@ -430,93 +426,8 @@ await test('three reasons are in sight and the others wait', () => {
   assert.deepEqual(splitReasons(lines.slice(0, 3)).rest, [])
 })
 
-await test('returning to a vanished last page reads the last available filmography page', async () => {
-  for (const [total, expected] of [
-    [24, 12],
-    [12, 0],
-    [0, 0],
-  ] as const) {
-    const offsets: number[] = []
-    const read = async (offset: number) => {
-      offsets.push(offset)
-      return {
-        name: 'Helena',
-        size: 12,
-        total,
-        titles: offset < total ? [{ id: 'tt1', title: 'Cais' }] : [],
-      }
-    }
-    const page = await filmographyPage(read, 24)
-    assert.equal(page.offset, expected)
-    assert.deepEqual(offsets, [24, expected])
-    assert.equal(page.data.titles.length, total ? 1 : 0)
-  }
-})
-
-await test('the phone brings the picked bottom row below a long biography back into view once', () => {
-  const viewport = 320
-  const restore = restorePoster()
-  // Twelve posters, three per row, after 740 px of biography.
-  assert.equal(restore.poster(3 * 190), undefined)
-  const top = restore.grid(740) ?? 0
-  assert.ok(top <= 1310 && top + viewport >= 1500)
-  assert.equal(restore.grid(740), undefined)
-  assert.equal(restore.poster(570), undefined)
-})
-
-await test('a filmography follows membership across renders and changes with the group', () => {
-  const group = filmographyGroup(['bruno', 'teo'])
-  assert.equal(filmographyGroup(['teo', 'bruno']), group)
-  assert.notEqual(filmographyGroup(['bruno', 'ana']), group)
-  assert.notEqual(filmographyGroup(['bruno']), group)
-  assert.notEqual(
-    filmographyGroup(['bruno', 'bruno']),
-    filmographyGroup(['bruno']),
-  )
-})
-
-await test('a filmography request partitions posters by everyone watching, including on later pages', async () => {
-  const requests: unknown[] = []
-  const client = finderClient(async (action, body) => {
-    requests.push([action, body])
-    return { filmography: { name: 'Marina', titles: [], size: 12, total: 0 } }
-  })
-  await client.filmography('bruno', 'tt1', 'Q1', 12, ['teo', 'bruno'])
-  await client.filmography(
-    'bruno',
-    'tt1',
-    'Q1',
-    12,
-    ['teo', 'bruno'],
-    'roteiro',
-  )
-  await client.filmography('bruno', 'tt1', 'Q1', 12)
-  const solo = {
-    person: 'bruno',
-    film: 'tt1',
-    part: 'filmography',
-    credit: 'Q1',
-    offset: 12,
-  }
-  assert.deepEqual(requests, [
-    ['titulo', { ...solo, attendees: ['teo', 'bruno'] }],
-    ['titulo', { ...solo, roleFilter: 'roteiro', attendees: ['teo', 'bruno'] }],
-    ['titulo', solo],
-  ])
-})
-
-await test('a linked crew member opens a native visit that returns to Sobre after a poster', () => {
-  const person = { key: 1, name: 'Helena', jobs: 'Direção' }
-  assert.equal(crewCredit(person), undefined)
-  const visit = crewCredit({ ...person, id: 'Q1', photo: 'portrait' })
-  assert.ok(visit)
-  assert.deepEqual(visit, {
-    id: 'Q1',
-    name: 'Helena',
-    photo: 'portrait',
-    offset: 0,
-    crew: true,
-  })
-  assert.equal(creditTab({ ...visit, picked: 'tt2' }), 'about')
-  assert.equal(creditTab({ id: 'Q1', name: 'Helena', offset: 0 }), 'cast')
+await test('back from a name, the title opens where the name is', () => {
+  const helena = { id: 'Q1', name: 'Helena' }
+  assert.equal(creditTab({ ...helena, role: 'Direção' }), 'about')
+  assert.equal(creditTab(helena), 'cast')
 })
