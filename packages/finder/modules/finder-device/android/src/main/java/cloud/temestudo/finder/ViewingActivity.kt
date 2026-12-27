@@ -188,10 +188,10 @@ open class ViewingActivity : Activity() {
     }
 
     /** What the picture and the pauses of the file in play add up to (#4057). */
-    private var stutters: StutterWatch? = null
+    private var stutterWatch: StutterWatch? = null
 
     private fun lookForStutters(now: Long) {
-        val watch = stutters ?: return
+        val watch = stutterWatch ?: return
         val player = titleView?.player as? androidx.media3.exoplayer.ExoPlayer ?: return
         val counts = player.videoDecoderCounters?.takeUnless { paused || player.playbackParameters.speed > 1 }
         counts?.ensureUpdated()
@@ -2507,7 +2507,7 @@ open class ViewingActivity : Activity() {
         }
         recovering = true
         active = source.next
-        stutters?.stalled()
+        stutterWatch?.stalled()
         trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
         lastMedia = "media_stalled" to null
         testLink(source)
@@ -4589,8 +4589,8 @@ open class ViewingActivity : Activity() {
         val view = titleView ?: return
         media?.speechSync = null
         watch = null
-        stutters?.end()
-        stutters = null
+        stutterWatch?.end()
+        stutterWatch = null
         titleView = null
         offlineTracks = null
         val player = view.player
@@ -4629,8 +4629,8 @@ open class ViewingActivity : Activity() {
         val watching = PlayWatch(media, playback, { language.preferred }, { source.promises(it) },
             { step, reason, said -> journey.note(step, reason, *said) }) { code, chosen -> tellFailure(code, chosen = chosen) }
         watch = watching
-        stutters?.end()
-        stutters = StutterWatch { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
+        stutterWatch?.end()
+        stutterWatch = StutterWatch { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
         // Its sound alone would play, over a black screen.
         var dark = false
         val from = playback.positionMs
