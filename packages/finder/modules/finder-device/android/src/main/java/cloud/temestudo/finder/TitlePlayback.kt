@@ -77,6 +77,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal var sample = false
     /** Where the text renderers' cues go, to place them again after a change. */
     internal var cues: PlacedCues? = null
+    /** Told the lines on screen, where they were placed. */
+    internal var captioned: (List<Cue>) -> Unit = {}
 
     /** The level of the title's own sound (#3556), kept across sources. */
     internal var volume = TitleVolume()
@@ -353,6 +355,9 @@ internal class SoundedSink(sink: AudioSink, private val sounded: () -> Unit) : F
  */
 internal class PlacedCues(private val output: TextOutput, private val playback: () -> TitlePlayback?) : TextOutput {
     private var last: CueGroup = CueGroup.EMPTY_TIME_ZERO
+    /** The lines on screen, where they were placed. */
+    var placed: List<Cue> = emptyList()
+        private set
 
     override fun onCues(cueGroup: CueGroup) {
         playback()?.speechSync?.cue(cueGroup.presentationTimeUs, cueGroup.cues.isNotEmpty())
@@ -365,7 +370,8 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
     private fun send() {
         val current = playback()
         val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
-        val placed = current?.placement()?.place(cues) ?: cues
+        placed = current?.placement()?.place(cues) ?: cues
+        current?.captioned?.invoke(placed)
         output.onCues(CueGroup(placed, last.presentationTimeUs))
     }
 

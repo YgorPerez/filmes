@@ -41,6 +41,8 @@ export function playerFilm(page: FilmPage) {
     synopsis: page.synopsis,
     imdbRating: page.imdbRating,
     ageRating: ageRating ?? convertedRating?.rating ?? null,
+    // ClassInd's alone, for the corner of the TV's player as the film starts (#3974).
+    brazilianRating: ageRating,
     directors: named(page.directors),
     // Detalhes names the first five.
     cast: named(page.cast.slice(0, 5)),

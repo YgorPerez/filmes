@@ -155,3 +155,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - A frase "Não foi possível reproduzir neste navegador" saiu, porque a mensagem ao lado dela já dizia o mesmo.
   - Uma troca de fonte que falha com o filme tocando não fecha nada. A mensagem aparece sobre o filme, no lugar do aviso de troca de fonte, com o botão de seguir quando a falha tem um, também na tela cheia. Ela fica 8 segundos, ou enquanto o foco está nela, e depois passa para a página, embaixo do player. Com Voz aberta, é o painel que a diz. A de uma fonte escolhida na lista de torrents continua na linha dela.
   - O app no celular e na TV já diz a falha na tela do player, e não muda.
+- **A classificação no começo do filme, na TV.** Quando os primeiros controles somem, o selo da classificação brasileira fica alguns segundos num canto. Decisão do Dono de 2026-12-26 (#3974, spec #3954); o resto é do agente:
+  - Fica 5 segundos no canto de cima, à esquerda, uma vez por título em cada abertura do player. Os controles, uma pausa, uma pergunta ou outra fonte o tiram, e ele não volta. Se nada abrir espaço no primeiro minuto, não aparece.
+  - Só vale a classificação da ClassInd, do Wikidata ou do TMDB. A convertida de outro país continua na tela de pausa e em Detalhes, e não aparece aqui.
+  - Com a legenda na metade de cima da imagem, ele fica no canto de baixo. Uma frase que o arquivo põe no lugar dele o tira.
+  - Vem sem os motivos: o TMDB tem um campo para eles (`descriptors`), mas ele está vazio para o Brasil em todos os exemplos vistos.
+  - Um episódio não mostra, porque o servidor não manda os detalhes da série com a fonte. O celular e o site ficam no #3979.
