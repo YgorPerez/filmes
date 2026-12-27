@@ -505,3 +505,111 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await room.close()
   }
 })
+
+/** What the receiver finds for the title: the clip behind each file's name. */
+const WIDESCREEN = [
+  { resolution: 1080, clip: 'fixture-wide-1080.webm', audio: 'en' },
+  { resolution: 720, clip: 'fixture-wide-720.webm', audio: 'en' },
+  // Named 480p, and 48 lines tall.
+  { resolution: 480, clip: 'fixture.webm', audio: 'en' },
+  { resolution: 1080, clip: 'fixture-wide-1080.webm', audio: 'de' },
+]
+
+test('a quality pick on the Chromecast plays a widescreen file, and gives back the film for one that is not of that quality (#4605)', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  await loginAsBruno(page)
+  const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
+  try {
+    await offerSubtitles(tv)
+    await tv.route('**/api/tv/resolver', async (route) => {
+      const request = route.request().postDataJSON() as { from: number }
+      const { from } = request
+      const response = await route.fetch({
+        postData: { ...request, from: 0, manual: false },
+      })
+      const file = (await response.json()) as { url: string }
+      const { clip, audio } = WIDESCREEN[from]!
+      const fileId = (index: number) => String(index + 1).repeat(64)
+      await route.fulfill({
+        json: {
+          ...file,
+          audio: [audio],
+          selfSufficient: false,
+          fileId: fileId(from),
+          url: new URL('/' + clip, file.url).href + '#source-' + (from + 1),
+          next: from + 1,
+          sources: [1, 2, 3, 4],
+          sourceDetails: WIDESCREEN.map((each, index) => ({
+            next: index + 1,
+            resolution: each.resolution,
+            fileId: fileId(index),
+            audio: [each.audio],
+            codec: 'H.264',
+            release: 'Film.AAC',
+          })),
+        },
+      })
+    })
+    await page.goto('/transmitir?titulo=tt9000101&ponto=20')
+    await page.getByRole('button', { name: 'Transmitir' }).click()
+    const video = tv.locator('video')
+    const now = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await expect.poll(now).toBeGreaterThan(19)
+    await page.getByRole('button', { name: 'Pausar' }).click()
+    await expect(tv.getByText('Pausado')).toBeVisible()
+
+    const quality = page.getByRole('button', { name: 'Qualidade', exact: true })
+    const choice = (name: string) =>
+      page.getByRole('button', { name, exact: true })
+    const plays = async (source: number, height: number, at: number) => {
+      await expect(video).toHaveAttribute(
+        'src',
+        new RegExp('#source-' + source + '$'),
+      )
+      await expect(video).toHaveJSProperty('videoHeight', height)
+      await expect(video).toHaveJSProperty('paused', true)
+      expect(await now()).toBeCloseTo(at, 1)
+    }
+    const at = await now()
+    await quality.press('Enter')
+    await expect(choice('1080p')).toHaveAttribute('aria-pressed', 'true')
+    // The lines of the picture are no quality of their own.
+    await expect(choice('800p')).toHaveCount(0)
+    await snap(page, info, 'cast-quality-widescreen')
+    await choice('720p').press('Enter')
+    await expect(page.getByText('Tocando em 720p.')).toBeVisible()
+    await plays(2, 534, at)
+    await snap(page, info, 'cast-quality-widescreen-picked')
+
+    // The file that took over still seeks, and the next pick keeps that point.
+    await page.getByRole('button', { name: 'Avançar 10 s' }).click()
+    await expect.poll(now).toBeCloseTo(at + 10, 1)
+    await quality.press('Enter')
+    await expect(choice('720p')).toHaveAttribute('aria-pressed', 'true')
+    await choice('1080p').press('Enter')
+    await expect(page.getByText('Tocando em 1080p.')).toBeVisible()
+    await plays(1, 800, at + 10)
+
+    await quality.press('Enter')
+    await choice('480p').press('Enter')
+    await expect(
+      page.getByText('A qualidade 480p não abriu. Continua na Fonte 1.'),
+    ).toBeVisible()
+    await plays(1, 800, at + 10)
+    await quality.press('Enter')
+    await expect(choice('1080p')).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Voz', exact: true }).press('Enter')
+    await expect(
+      page
+        .getByRole('dialog', { name: 'Voz' })
+        .getByRole('button', { name: 'Inglês' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(refused).toEqual([])
+  } finally {
+    await room.close()
+  }
+})

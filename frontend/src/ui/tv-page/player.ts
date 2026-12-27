@@ -31,7 +31,9 @@ export type Player = {
   play: () => Promise<boolean | 'media_error'>
   pause: () => void
   seek: (position: number) => void
-  height: () => number
+  /** The quality of the picture on now, 0 with none: `label`, the one its
+   * file is named by, when the picture fits it, or else its own. */
+  height: (label?: number) => number
   now: () => Playing
   /** None takes the ones on away. */
   subtitles: (url: string | undefined, applied: (ok: boolean) => void) => void
@@ -103,8 +105,8 @@ export class VideoPlayer implements Player {
   }
   private _ready() {
     // A file whose picture it cannot decode may still play its sound.
-    const blind = this._video.videoWidth === 0
-    if (this._opening) this._opening(blind ? 'media_decoder' : undefined)
+    if (this._opening)
+      this._opening(this._video.videoWidth ? undefined : 'media_decoder')
     else this.heard('changed')
   }
   private _failed() {
@@ -174,8 +176,14 @@ export class VideoPlayer implements Player {
   seek(position: number) {
     this._video.currentTime = position / 1000
   }
-  height() {
-    return this._video.videoHeight
+  height(label = 0) {
+    const { videoWidth, videoHeight } = this._video
+    // A release is named by the 16:9 frame around its picture, so a widescreen
+    // one has fewer lines than its name: 1920x800 is 1080p. The frame may be
+    // cropped, or narrow as a DVD's (720x304 in 480p), and the 2K of cinemas is
+    // 7% wider. The next quality down is never above 83% of a name.
+    const lines = Math.max(videoHeight, Math.round(videoWidth * 0.5625))
+    return lines > label * 0.84 && lines < label * 1.07 ? label : lines
   }
   now() {
     const { paused, ended, seeking, readyState } = this._video

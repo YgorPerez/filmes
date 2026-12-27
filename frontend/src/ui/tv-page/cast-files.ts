@@ -171,11 +171,10 @@ function castVoices(file: Found, choices: SourceDetail[], profile: AudioLists) {
 
 function voiceReport(rows: Voice[]) {
   if (!rows.length) return {}
-  const selected = rows.findIndex((row) => row.selected)
   return {
     audio: rows.map((_, index) => index + 1),
     audioNames: rows.map((row) => row.name),
-    selectedAudio: selected < 0 ? undefined : selected + 1,
+    selectedAudio: rows.findIndex((row) => row.selected) + 1 || undefined,
   }
 }
 

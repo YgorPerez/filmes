@@ -878,7 +878,8 @@ export class Viewing {
   }
 
   private _height(file: Found) {
-    return this._player.height() || file.detail.resolution
+    const { resolution } = file.detail
+    return this._player.height(resolution) || resolution
   }
 
   private async _finishSwitch(
@@ -903,7 +904,7 @@ export class Viewing {
     this._pick = !next
       ? failed
       : quality
-        ? 'Tocando em ' + resolutionLabel(this._height(file)) + '.'
+        ? 'Tocando em ' + resolutionLabel(quality) + '.'
         : 'Tocando na Fonte ' + file.detail.next + '.'
     this._show({ at: 'playing', camera: file.detail.camera })
   }
