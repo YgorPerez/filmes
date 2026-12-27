@@ -1594,6 +1594,38 @@ const entityOf = (db: Connection, { imdb, wikidata }: TmdbPersonEntry) =>
     return undefined
   })
 
+/** `nameOf` for a number of TMDB that Wikidata matches to nobody; `credited`
+ * is the name the stored credits have for it. */
+const nameOnTmdb = (id: string, tmdbId: number, credited: string | undefined) =>
+  Effect.gen(function* () {
+    const sqlite = yield* Sqlite
+    const tmdb = yield* Tmdb
+    const entry = yield* tmdb.person({
+      tmdbId,
+      credited: credited !== undefined,
+    })
+    const match =
+      entry === null
+        ? undefined
+        : yield* sqlite.read((db) => entityOf(db, entry))
+    if (match !== undefined) return { known: match, entry }
+    if (entry?.adult === true) {
+      // A credited one keeps the answer that says why she has no page.
+      if (credited === undefined) yield* tmdb.forget('person', tmdbId)
+      return yield* outOfCatalog(id)
+    }
+    return {
+      known: {
+        id,
+        name: entry?.name ?? credited,
+        imdb: null,
+        tmdbIds: [tmdbId],
+        withPeople: credited !== undefined,
+      },
+      entry,
+    }
+  })
+
 /** Whom `id` stands for, and TMDB's entry of her, null when TMDB does not
  * know her or is out. Fails `unknown_target` on an id neither has. */
 const nameOf = (id: string) =>
@@ -1621,30 +1653,7 @@ const nameOf = (id: string) =>
       return { known, entry: yield* tmdb.person({ imdb, wikidata }) }
     }
     if (tmdbId === undefined) return yield* outOfCatalog(id)
-    const entry = yield* tmdb.person({
-      tmdbId,
-      credited: credited !== undefined,
-    })
-    const match =
-      entry === null
-        ? undefined
-        : yield* sqlite.read((db) => entityOf(db, entry))
-    if (match !== undefined) return { known: match, entry }
-    if (entry?.adult === true) {
-      // A credited one keeps the answer that says why she has no page.
-      if (credited === undefined) yield* tmdb.forget('person', tmdbId)
-      return yield* outOfCatalog(id)
-    }
-    return {
-      known: {
-        id,
-        name: entry?.name ?? credited,
-        imdb: null,
-        tmdbIds: [tmdbId],
-        withPeople: credited !== undefined,
-      },
-      entry,
-    }
+    return yield* nameOnTmdb(id, tmdbId, credited)
   })
 
 /** `nameOf` with what her titles are read by: TMDB's numbers of her and the

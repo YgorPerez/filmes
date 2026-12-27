@@ -1464,6 +1464,15 @@ export class Tmdb extends Context.Service<
           return undefined
         })
 
+      /** TMDB's number of who is asked about; her own, once `admit` lets it. */
+      const personIdOf = (who: TmdbPersonRef) =>
+        'tmdbId' in who
+          ? Effect.as(
+              admit(PEOPLE, personKeys(who.tmdbId)[0], who),
+              String(who.tmdbId),
+            )
+          : Effect.map(findPerson(who), foundPersonId)
+
       const videos = (tconst: string) =>
         Effect.gen(function* () {
           const found = foundOf(yield* find(tconst))
@@ -1735,12 +1744,7 @@ export class Tmdb extends Context.Service<
           Effect.map(findPerson(ids), (body) => foundPhoto(body)),
         person: (who) =>
           Effect.gen(function* () {
-            if ('tmdbId' in who)
-              yield* admit(PEOPLE, personKeys(who.tmdbId)[0], who)
-            const id =
-              'tmdbId' in who
-                ? String(who.tmdbId)
-                : foundPersonId(yield* findPerson(who))
+            const id = yield* personIdOf(who)
             if (id === undefined) return null
             const [ptKey, enKey] = personKeys(id)
             const pt = yield* ask(
