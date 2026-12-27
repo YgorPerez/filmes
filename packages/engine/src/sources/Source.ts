@@ -91,6 +91,8 @@ export class SourceFailure extends Schema.TaggedError<
   /** Shown in the warning: "HTTP 503", "Request limit reached!". */
   reason: Schema.String,
   transient: Schema.Boolean,
+  /** Seconds before the next request, when the server rate limits us. */
+  retryAfter: Schema.optionalKey(Schema.Int),
 }) {}
 
 /** What the shared rules need to know about a source. */
@@ -301,7 +303,7 @@ export const getJson = (
 export const getJsonFile = (url: string) =>
   requestJson(url, {}, undefined, '3 minutes')
 
-const postJson = (
+export const postJson = (
   url: string,
   headers: Readonly<Record<string, string>>,
   body: string,

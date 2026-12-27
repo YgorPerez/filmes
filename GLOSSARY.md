@@ -636,6 +636,9 @@ _Evitar_: seriado (no código), programa
 Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês, chinês ou coreano, ou do Japão, da China, de Taiwan, de Hong Kong ou da Coreia do Sul (o País do filme): o donghua e o aeni também são Anime (#4186). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190). O Diário, as Listas e a página do nome se cortam pelos três tipos com `KindSides`: os incluídos somados, menos os excluídos (#3189).
 _Evitar_: animação japonesa (no código)
 
+**Ficha do anime** [anime facts, `AnimeFacts`]:
+Os Fatos que dizem de qual obra veio o Anime [source work, `sourceWorks`], para qual público [demographic, `demographics`], de qual estúdio [studio, `studios`] e quem dá voz a cada personagem [voice, `voices`] (#4214).
+
 **Episódio** [episode, `Episode`]:
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
 
@@ -720,6 +723,9 @@ _Evitar_: duplicata, cópia
 **Entrada de fora** [outside entry, `OutsideEntry`]:
 Um anime como o AniList, o MyAnimeList, o AniDB, o Kitsu ou o Simkl o divide: uma temporada, meia temporada, um filme ou um OVA, com os números de episódio de lá. O mapa de anime [anime map, `AnimeMapStore`] diz de qual Título ela é e qual Episódio é cada número. Ele junta todo dia o AniBridge e o Fribb, e `config/anime_ids.toml` vale mais que os dois. O que não é certo não resolve, e a resposta diz por quê (#4184).
 _Evitar_: entrada (sozinha; há a Entrada mostrada e a Entrada pessoal)
+
+**Tag do AniList** [AniList tag, `AniListTag`]:
+Uma tag de uma Entrada de fora do AniList [`AniListMedia`], com a porcentagem de relevância [`rank`] e o aviso de spoiler [`spoiler`]. Só aparece com rótulo brasileiro. A nota do AniList [`score`], de 0 a 100, é da mesma entrada (#4215).
 
 **Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
 O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
