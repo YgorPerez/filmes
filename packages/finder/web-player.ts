@@ -5630,7 +5630,11 @@ export function usePlayer(
   // Once the source plays (its metadata in), the server's subtitles for it;
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
-  const recover = useEffectEvent(stalledVideo)
+  const stutters = useRef<ReturnType<typeof watchStutter>>(undefined)
+  const recover = useEffectEvent((video: HTMLVideoElement) => {
+    stutters.current?.stalled()
+    stalledVideo(video)
+  })
   const speed = useEffectEvent(receiving)
   useEffect(() => {
     if (video)
@@ -5642,11 +5646,13 @@ export function usePlayer(
   }, [video])
   const holds = useEffectEvent(hold)
   useEffect(() => {
-    if (video && fileId)
-      return watchStutter(video, (code) => {
-        const tells = holds(code)
-        return (stutter) => tells({ stutter })
-      })
+    if (!video || !fileId) return
+    const watch = watchStutter(video, (code) => {
+      const tells = holds(code)
+      return (stutter) => tells({ stutter })
+    })
+    stutters.current = watch
+    return watch.end
   }, [video, fileId])
   const ready = useEffectEvent(pictured)
   useEffect(() => {

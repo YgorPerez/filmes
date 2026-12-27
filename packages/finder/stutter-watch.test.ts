@@ -26,6 +26,7 @@ function film() {
     told,
     asked,
     end: watch.end,
+    stalled: watch.stalled,
     /** It plays, with this many frames drawn and lost at each look. */
     plays(seconds: number, drew = 12, lost = 0, seen = true) {
       for (let i = 0; i < seconds * 2; i++) {
@@ -68,6 +69,30 @@ void test('a film that stops to load and goes on says how often and for how long
   })
   // It is told as it was when it began, not as she leaves.
   assert.deepEqual(f.asked, [15_000])
+})
+
+void test('a stop the player acts on is told as a stall, and not here too', () => {
+  const alone = film()
+  alone.plays(10)
+  alone.waits(15)
+  alone.stalled()
+  alone.waits(10)
+  alone.plays(10)
+  alone.end()
+  assert.deepEqual(alone.told, [])
+
+  const after = film()
+  after.plays(10)
+  after.waits(2)
+  after.plays(10)
+  after.waits(15)
+  after.stalled()
+  after.end()
+  assert.partialDeepStrictEqual(after.told[0]![1], {
+    times: 1,
+    total: 2000,
+    longest: 2000,
+  })
 })
 
 void test('the opening, a jump and a film that plays well say nothing', () => {

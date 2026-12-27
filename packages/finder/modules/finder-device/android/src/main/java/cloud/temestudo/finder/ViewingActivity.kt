@@ -2507,6 +2507,7 @@ open class ViewingActivity : Activity() {
         }
         recovering = true
         active = source.next
+        stutters?.stalled()
         trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
         lastMedia = "media_stalled" to null
         testLink(source)

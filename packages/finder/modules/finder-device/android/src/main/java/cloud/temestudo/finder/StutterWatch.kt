@@ -15,16 +15,29 @@ internal const val MISSED_LEFT_MS = 10_000L
 internal class StutterWatch(private val trouble: (code: String) -> (JSONObject) -> Unit) {
     private class Tally {
         private var run = 0L
+        private var longestBefore = 0L
         var times = 0
         var total = 0L
         var longest = 0L
 
         fun add(ms: Long) {
             if (ms == 0L) return Unit.also { run = 0 }
-            if (run == 0L) times++
+            if (run == 0L) {
+                times++
+                longestBefore = longest
+            }
             run += ms
             total += ms
             longest = maxOf(longest, run)
+        }
+
+        /** The one under way counts elsewhere. */
+        fun drop() {
+            if (run == 0L) return
+            times--
+            total -= run
+            longest = longestBefore
+            run = 0
         }
     }
 
@@ -85,6 +98,13 @@ internal class StutterWatch(private val trouble: (code: String) -> (JSONObject) 
         val said = JSONObject().put("times", sum.times).put("total", sum.total).put("longest", sum.longest).put("played", played)
         if (shown + dropped > 0) said.put("shown", shown).put("dropped", dropped)
         tell(said)
+    }
+
+    /** The film stood still for so long that the player acts, which is told as `media_stalled`: it opens again. */
+    fun stalled() {
+        paused.drop()
+        jumped = true
+        if (paused.total < PAUSED_MS) open -= PAUSED
     }
 
     /** She left the file. */

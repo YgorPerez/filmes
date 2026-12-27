@@ -5,9 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** A film that stops and goes on, and a picture that does not follow it (#4057), as in the web's stutter-watch.test.ts. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
 class StutterWatchTest {
     private val told = mutableListOf<Pair<String, JSONObject>>()
     private val watch = StutterWatch { code -> { told += code to it } }
@@ -41,6 +43,16 @@ class StutterWatchTest {
         val (code, said) = told.single()
         assertEquals("media_paused", code)
         assertEquals(listOf(2, 4_000, 3_000), listOf("times", "total", "longest").map(said::getInt))
+    }
+
+    @Test fun aStopThePlayerActsOnIsToldAsAStallAndNotHereToo() {
+        plays(10)
+        waits(15)
+        watch.stalled()
+        waits(10)
+        plays(10)
+        watch.end()
+        assertTrue(told.isEmpty())
     }
 
     @Test fun theOpeningAJumpAndAFilmOutOfSightSayNothing() {

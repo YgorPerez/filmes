@@ -33,6 +33,7 @@ const FEWEST_A_SECOND = 12
 
 function tally() {
   let run = 0
+  let longestBefore = 0
   const sum = { times: 0, total: 0, longest: 0 }
   return {
     sum,
@@ -41,10 +42,21 @@ function tally() {
         run = 0
         return
       }
-      if (run === 0) sum.times++
+      if (run === 0) {
+        sum.times++
+        longestBefore = sum.longest
+      }
       run += ms
       sum.total += ms
       sum.longest = Math.max(sum.longest, run)
+    },
+    /** The one under way counts elsewhere. */
+    drop() {
+      if (run === 0) return
+      sum.times--
+      sum.total -= run
+      sum.longest = longestBefore
+      run = 0
     },
   }
 }
@@ -120,6 +132,13 @@ export function stutterWatch(
       check('media_paused', paused.sum.total >= PAUSED_MS, now)
       check('picture_stutter', picture.sum.total >= STUTTERED_MS, now)
     },
+    /** The film stood still for so long that the player acts, which is told as
+     * `media_stalled`: it opens again. */
+    stalled() {
+      paused.drop()
+      jumped = true
+      if (paused.sum.total < PAUSED_MS) open.delete('media_paused')
+    },
     /** She left the file, or the page. */
     end() {
       tell('media_paused')
@@ -153,8 +172,8 @@ function framesOf(video: HTMLVideoElement) {
   return { shown: total - dropped, dropped }
 }
 
-/** Looks at `video` twice a second while it shows one file. Returns how to
- * stop, which tells what is left to tell. */
+/** Looks at `video` twice a second while it shows one file. `end` stops it, and
+ * tells what is left to tell. */
 export function watchStutter(
   video: HTMLVideoElement,
   trouble: Parameters<typeof stutterWatch>[0],
@@ -177,9 +196,12 @@ export function watchStutter(
   }, 500)
   const leave = () => watch.end()
   window.addEventListener('pagehide', leave)
-  return () => {
-    window.clearInterval(timer)
-    window.removeEventListener('pagehide', leave)
-    leave()
+  return {
+    stalled: watch.stalled,
+    end() {
+      window.clearInterval(timer)
+      window.removeEventListener('pagehide', leave)
+      leave()
+    },
   }
 }
