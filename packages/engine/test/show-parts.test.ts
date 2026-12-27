@@ -13,6 +13,7 @@ import {
   restoreMyData,
   type RunOptions,
   setShowState,
+  showEpisodes,
   showParts,
   showStates,
   signIn,
@@ -144,6 +145,16 @@ test('a show whose entries do not resolve, and one that is no anime, have no par
     (await fixture.ok(showParts({ show }), vars)).parts
   expect(await none(NARUTO)).toEqual([])
   expect(await none('tt9050701')).toEqual([])
+})
+
+test('the list of Episódios has the absolute number of each, only on an anime', async () => {
+  const { add, fixture } = useAnime()
+  add(TITAN, TITAN_SEASONS)
+  const read = async () =>
+    (await fixture.ok(showEpisodes({ show: TITAN }))).episodes
+  expect((await read())[0]).not.toHaveProperty('absolute')
+  makeAnime(fixture, TITAN)
+  expect((await read())[49]).toMatchObject({ code: 'T3E13', absolute: 50 })
 })
 
 test('the absolute number counts the regular Episódios of an anime alone', async () => {

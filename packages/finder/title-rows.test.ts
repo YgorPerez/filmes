@@ -122,6 +122,7 @@ await test('each Episódio carries what its card says, by the Episódio and not 
     position: undefined,
     mark: 'mark',
     count: 1,
+    absolute: null,
   }
   assert.deepEqual(rows(2).get('e3'), third)
   // Two places down, with the ones before it open.
