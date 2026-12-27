@@ -1,5 +1,7 @@
-// A title's videos besides its trailer (#3838), in the words the site and the
-// phone share. The TV has the trailer alone.
+// The videos of a title's page (#3838, #4520), in the words and the order its
+// clients share: the trailer, which comes with the page, and the others, which
+// are asked for near the section.
+import { youtubeId } from './youtube.ts'
 
 /** The engine's types of video. */
 const TYPES = {
@@ -30,3 +32,48 @@ export const OTHER_VIDEOS = {
 } as const
 
 export const videoType = ({ type }: OtherVideo) => TYPES[type]
+
+/** A card of the section. */
+export type TitleVideo = OtherVideo & {
+  /** The trailer: the first card, and the largest. */
+  readonly leads?: true
+}
+
+/** The section's cards, in order. The page has the trailer's link and no name
+ * of its own for it, so the card says the title's. */
+export function titleVideos({
+  title,
+  trailer,
+  others,
+}: {
+  title: string
+  trailer: string | null | undefined
+  others: readonly OtherVideo[]
+}): readonly TitleVideo[] {
+  if (!trailer) return others
+  return [
+    {
+      link: trailer,
+      name: title,
+      type: 'trailer',
+      language: 'pt',
+      leads: true,
+    },
+    ...others.filter(({ link }) => link !== trailer),
+  ]
+}
+
+/** What a screen reader hears of a card, and of its player. */
+export const videoLabel = (video: OtherVideo) =>
+  `${video.name}, ${videoType(video)}`
+
+/** YouTube's still of a video, 480 by 360 with the picture in its middle
+ * 16:9: the one size every video has. */
+export function videoStill(link: string) {
+  const id = youtubeId(link)
+  return id && `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+}
+
+/** For a video that is gone YouTube still answers with a picture, this wide:
+ * three grey dots. */
+export const NO_STILL_WIDTH = 120

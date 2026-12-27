@@ -650,7 +650,6 @@ export const TITLE_PAGE = {
   ficha: 'Ficha técnica',
   distinctions: 'Prêmios e listas',
   critics: 'Crítica',
-  trailer: 'Ver o trailer',
   imdb: 'Abrir no IMDb',
   /** From the entry shown to the other release, or back to the original (#3377). */
   otherRelease: (other: {

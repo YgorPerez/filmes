@@ -53,7 +53,6 @@ export const FILM_ACTIONS = {
     contra: 'contra',
   } satisfies Record<StatementSide, string>,
   state: 'Gravar no meu gosto',
-  trailer: 'Ver o trailer',
   imdb: 'Abrir no IMDb',
   letterboxd: 'Abrir no Letterboxd',
   elsewhere: 'Em outros sites',
