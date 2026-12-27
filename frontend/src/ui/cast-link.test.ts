@@ -274,3 +274,21 @@ it('what fails is told by its kind, with the code Google gave or the status of t
   ])
   expect(JSON.stringify(send.mock.calls)).not.toContain('tt9000101')
 })
+
+it('opens the TV player panels only when Cast Connect offers them', async () => {
+  const { cast, link } = await playing()
+  expect(link.state().accepts).toEqual(['place', 'lists'])
+  cast.says({ type: 'open', accepts: ['voice', 'subtitles', 'quality'] })
+  cast.says(report)
+  expect(link.state().accepts).toContain('quality')
+  link.send({ type: 'panel', name: 'quality', do: 'open' })
+  expect(cast.last('panel')).toMatchObject({ name: 'quality', do: 'open' })
+  cast.says({
+    type: 'panel',
+    name: 'quality',
+    title: 'Qualidade',
+    sample: 42,
+    sections: [{ title: 'Qualidade', rows: [{ row: 0, label: '720p' }] }],
+  })
+  expect(link.state().panel).toMatchObject({ name: 'quality', sample: 42 })
+})

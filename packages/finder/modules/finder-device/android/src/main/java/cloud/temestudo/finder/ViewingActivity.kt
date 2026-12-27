@@ -35,7 +35,9 @@ import org.json.JSONObject
 open class ViewingActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     internal open val worker = Executors.newSingleThreadExecutor()
-    private val original by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
+    private val casting by lazy { CastViewing.take(intent) }
+    private val localProfile get() = if (casting == null) store else null
+    private val original by lazy { casting?.grant?.viewing ?: JSONObject(intent.getStringExtra("viewing")!!) }
     private var handoff: CastHandoff? = null
     private var incoming: CastHandoff? = null
     private val session get() = castSession ?: original
@@ -45,10 +47,10 @@ open class ViewingActivity : Activity() {
     internal open val store by lazy { FinderStore(this) }
     internal open val downloads get() = PlaybackSettingsLink.downloads
     private var playerDownload: PlayerDownload? = null
-    private val token: String? by lazy { store.deviceToken() }
-    internal open val requests by lazy { FinderRequests(LiveSocket.http, store) }
+    private val token: String? by lazy { casting?.id ?: store.deviceToken() }
+    internal open val requests by lazy { FinderRequests(LiveSocket.http, store, grant = casting?.grant) }
     /** The TV's phones (#3035); none on a phone. */
-    internal open val host: LiveHost? by lazy { LiveHost.of(this) }
+    internal open val host: LiveHost? by lazy { if (casting == null) LiveHost.of(this) else null }
     private val controlled = object : LiveHost.Viewing {
         override val attendees get() = session.getJSONArray("attendees")
         override fun receive(frame: JSONObject) = this@ViewingActivity.receive(frame)
@@ -187,7 +189,8 @@ open class ViewingActivity : Activity() {
 
     private fun tellFailure(code: String, data: JSONObject? = playingSource?.data, status: Int? = null, chosen: Pair<String, String>? = null) {
         shownFailure = Triple(code, data, status)
-        val device = token?.takeUnless { revoked } ?: return
+        if (casting != null) android.util.Log.w("FinderCast", "Playback: $code, status $status")
+        val device = token?.takeUnless { casting != null || revoked } ?: return
         val failure = described(code, status)
         chosen?.let { (name, value) -> failure.put(name, value) }
         failures.tell(viewers(device), failure, failedFile(data))
@@ -198,7 +201,7 @@ open class ViewingActivity : Activity() {
         val failure = described(code)
         val file = failedFile(source.data)
         return { name, value ->
-            val device = token?.takeUnless { revoked }
+            val device = token?.takeUnless { casting != null || revoked }
             if (device != null) failures.tell(viewers(device), failure.put(name, value), file)
         }
     }
@@ -244,7 +247,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun problemNow(): Problem {
-        val device = token?.takeUnless { revoked }
+        val device = token?.takeUnless { casting != null || revoked }
         val (code, data, status) = shownFailure?.takeIf { loading.failed } ?: Triple("reported", playingSource?.data, null)
         val file = failedFile(data)
         val said = described(code, status).put("file", file?.put("link", failures.link(file.getString("id"))))
@@ -254,7 +257,7 @@ open class ViewingActivity : Activity() {
     /** Reads why the link of [source] failed, before another file takes its place. */
     private fun testLink(source: Source) {
         lastFailed = source.data
-        val device = token?.takeUnless { revoked || source.local } ?: return
+        val device = token?.takeUnless { casting != null || revoked || source.local } ?: return
         val file = source.data.optString("fileId").takeIf { it.isNotBlank() } ?: return
         // A torrent closes with its failure, and asking for it would open it again.
         val url = (source.direct ?: source.url).takeUnless { source.data.has("torrent") }
@@ -622,7 +625,7 @@ open class ViewingActivity : Activity() {
         completion = null
         releaseTitle()
         val playback = TitlePlayback(runCatching { store.localPlan(person) }.getOrNull())
-        store.appearance(person)?.let { playback.appearance = it }
+        localProfile?.appearance(person)?.let { playback.appearance = it }
         // Where she stopped: on this device, else what her shelves said as the app opened the film (#2918).
         val place = store.localPlace(person, film)
             ?: session.optInt("position").takeIf { session.optString("film") == film }
@@ -740,10 +743,14 @@ open class ViewingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.hasExtra(CastViewing.EXTRA) && (casting == null || !supportsCastConnect())) {
+            super.finish()
+            return
+        }
         listenForBack()
         if (!offline) {
             // Keep the caller authorized while a temporary chooser is on screen.
-            monitoring = store.monitor(token ?: return finish(), session) {
+            monitoring = casting?.attach(this) ?: store.monitor(token ?: return finish(), session) {
                 revoked = true
                 runOnUiThread { if (!isDestroyed && !isFinishing) finish() }
             } ?: return finish()
@@ -873,11 +880,14 @@ open class ViewingActivity : Activity() {
             return
         }
         if (offline) return playDownload(session.getString("person"), session.getString("film"))
-        if (session.has("film")) play(session.getString("film"))
+        if (casting != null) beginTitle(session.getString("film"), session.optJSONObject("episode"), session.opt("position") as? Int)
+        else if (session.has("film")) play(session.getString("film"))
         else loading.message(if (sent == null) "Escolha o título no celular conectado a esta TV." else "Abrindo o título do celular…")
-        val host = host ?: return
-        remotes = host.remotes
-        host.attach(controlled)
+        if (host == null && casting == null) return
+        host?.let {
+            remotes = it.remotes
+            it.attach(controlled)
+        }
         sent?.let {
             cast(it)
             leaveUnlessCast()
@@ -1071,7 +1081,7 @@ open class ViewingActivity : Activity() {
     }
 
     /** Volume (#3556), as [person] left it for [film], a série's for all its episodes. */
-    private fun volumeOf(person: String, film: String) = TitleVolume(this, person, film).apply {
+    private fun volumeOf(person: String, film: String) = TitleVolume(if (casting == null) this else null, person, film).apply {
         changed = ::showVolume
         rerouted = { refreshPanels() }
     }
@@ -1151,7 +1161,7 @@ open class ViewingActivity : Activity() {
             "options" -> RemotePanels.Source(OPTIONS, ::remoteOptions)
             else -> null
         }
-    }, { generation }) { frame -> host?.say(controlled, frame) }
+    }, { generation }) { frame -> casting?.channel?.report(frame) ?: host?.say(controlled, frame) }
 
     /** Episódios in a phone's remote (#3766); none for a film. */
     private fun remoteEpisodes(): RemotePanels.Source? {
@@ -1365,8 +1375,8 @@ open class ViewingActivity : Activity() {
             playback.appearance = look
             val person = download?.person ?: chooser
             // Said as she leaves the page on the TV, which a phone never opened.
-            if (!fromPhone) changedAppearance = person to look
-            worker.execute { runCatching { store.saveAppearance(person, look) } }
+            if (!fromPhone && casting == null) changedAppearance = person to look
+            worker.execute { runCatching { localProfile?.saveAppearance(person, look) } }
             titleView?.let(::placeCues)
         }
     }
@@ -1389,7 +1399,7 @@ open class ViewingActivity : Activity() {
     /** The quality of a title: the one its play asks for, and the one [kept] for the next, which the ceiling may be under. */
     private class Choice(val exact: ExactQuality?, val kept: Int?)
     private fun choice(exact: ExactQuality? = this.exact) =
-        Choice(exact, store.qualities.of(session.getString("household"), chooser, titleId))
+        Choice(exact, localProfile?.qualities?.of(session.getString("household"), chooser, titleId))
     /** The height the player said it plays instead of that one. */
     private var toldQuality: Int? = null
     /** The language the player said it did not find in the quality she picked. */
@@ -1406,7 +1416,7 @@ open class ViewingActivity : Activity() {
     private val readFor get() = language.requested.takeUnless { exact?.foreign == true }
 
     private fun recallQuality(title: String) {
-        exact = store.qualities.of(session.getString("household"), chooser, title)?.takeIf { it <= ceiling }?.let { ExactQuality(it) }
+        exact = localProfile?.qualities?.of(session.getString("household"), chooser, title)?.takeIf { it <= ceiling }?.let { ExactQuality(it) }
         toldQuality = null
         toldLanguage = null
     }
@@ -1536,7 +1546,7 @@ open class ViewingActivity : Activity() {
         endMove()
         val playing = PickedFile(keptQuality() ?: playingHeight(), heard(film), active.takeIf { it > 0 && !film.local })
         val now = Picking(PlayerPick(kind, asked, playing), if (under == null) before else under.before,
-            if (under == null) store.lastFile(chooser, playedTitle(titleId)) else under.last, onPhone = fromPhone)
+            if (under == null) localProfile?.lastFile(chooser, playedTitle(titleId)) else under.last, onPhone = fromPhone)
         picking = now
         main.postDelayed({ endPick(now) }, PICK_LIMIT_MS)
         showQuality()
@@ -1562,7 +1572,7 @@ open class ViewingActivity : Activity() {
         val left = choiceAfter(stage, asked, now.before, plays ?: asked)
         if (left === asked) return
         exact = left.exact
-        store.qualities.keep(session.getString("household"), chooser, titleId, left.kept)
+        localProfile?.qualities?.keep(session.getString("household"), chooser, titleId, left.kept)
         toldQuality = null
         toldLanguage = null
     }
@@ -1612,7 +1622,7 @@ open class ViewingActivity : Activity() {
         chosenSource = false
         fellBack = false
         changed(PlaybackRecovery.SourceChange())
-        now.last?.let { store.saveLastFile(chooser, playedTitle(titleId), it.file, it.picked) }
+        now.last?.let { localProfile?.saveLastFile(chooser, playedTitle(titleId), it.file, it.picked) }
         sourceAction(failed = false)
         report()
     }
@@ -1776,7 +1786,7 @@ open class ViewingActivity : Activity() {
             if (under == null && height == exact?.height && here) return
         }
         undoVoice()
-        store.qualities.keep(session.getString("household"), chooser, titleId, height)
+        localProfile?.qualities?.keep(session.getString("household"), chooser, titleId, height)
         exact = height?.let { ExactQuality(it, anyAudio = true, foreign) }
         // A language undone after this leaves it as she picked it.
         beforePick?.exact = exact
@@ -1792,7 +1802,7 @@ open class ViewingActivity : Activity() {
         val wanted = language.preferred.takeUnless { foreign }
         if (source != null && (wanted == null || !source.lacks(wanted))) return keepPlaying(source)
         startPick(PickKind.QUALITY, PickedFile(height), before)
-        store.forgetLastFile(chooser, playedTitle(titleId))
+        localProfile?.forgetLastFile(chooser, playedTitle(titleId))
         if (controls.prepared == null) recovering = false
         resetAttempts()
         chose()
@@ -1823,9 +1833,9 @@ open class ViewingActivity : Activity() {
 
     /** She chose this very file, now or in another play. */
     private fun isPicked(source: Source) =
-        store.lastFile(chooser, playedTitle(titleId))?.let { it.picked && it.file == source.data.optString("fileId") } == true
+        localProfile?.lastFile(chooser, playedTitle(titleId))?.let { it.picked && it.file == source.data.optString("fileId") } == true
 
-    private fun playbackSettings(): (() -> Unit)? = PlaybackSettingsLink.open?.let { open -> {
+    private fun playbackSettings(): (() -> Unit)? = if (casting != null) null else PlaybackSettingsLink.open?.let { open -> {
         open(chooser)
         finish()
     } }
@@ -2125,10 +2135,11 @@ open class ViewingActivity : Activity() {
     }
 
     internal open fun report() {
-        val tv = host?.takeIf { it.open && !ended } ?: return
+        val tv = host?.takeIf { it.open }
+        if (ended || (tv == null && casting == null)) return
         // For the moment the picture takes to change, the remotes stay as they were, as the controls do.
         if (picking?.taking == true && controls.prepared == null && !loading.isShown) return
-        tv.report(controlled, state())
+        tv?.report(controlled, state()) ?: casting?.channel?.report(state())
         remotePanels.follow()
     }
 
@@ -3034,7 +3045,7 @@ open class ViewingActivity : Activity() {
         val captions = media?.askedCaption
         media = TitlePlayback(plan).also { playback ->
             playback.volume = volumeOf(chooser, id)
-            store.appearance(chooser)?.let { playback.appearance = it }
+            localProfile?.appearance(chooser)?.let { playback.appearance = it }
             captions?.let(playback::askCaptions)
             pickedAudio?.let(playback::speak)
         }
@@ -3108,7 +3119,7 @@ open class ViewingActivity : Activity() {
     /** A next step the app carries out: the profile's playback settings, the Casa, the login or the Termos de
      * reprodução of who played (#2611), which the app asks with the play's Casa and attendees. */
     private fun leaving(step: String): (() -> Unit)? =
-        if (step == "settings") playbackSettings()
+        if (casting != null) null else if (step == "settings") playbackSettings()
         else PlaybackSettingsLink.recover?.let { recover -> {
             recover(if (step == "terms") "terms " + playedBy() else step)
             finish()
@@ -3133,7 +3144,7 @@ open class ViewingActivity : Activity() {
     /** What the title in play is kept under in [lastPlays]; none in a play for another household. */
     private var replayKey: String? = null
 
-    private fun keyOfPlay(id: String): String? = if (handoff != null) null else LastPlays.key(
+    private fun keyOfPlay(id: String): String? = if (handoff != null || casting != null) null else LastPlays.key(
         token, chooser, session.getString("household"), session.getJSONArray("attendees"), id, episode?.id,
         session.optJSONObject("playbackProfile"), ceiling)
 
@@ -3190,7 +3201,7 @@ open class ViewingActivity : Activity() {
         val last = lastPlays.of(key) ?: return false
         val data = last.source
         val file = data.getString("fileId")
-        val before = store.lastFile(chooser, playedTitle(id))
+        val before = localProfile?.lastFile(chooser, playedTitle(id))
         if (before?.file != file || !language.accepts(data)) return false
         if (!before.picked && !answersQuality(data)) return false
         if (wanted > 0 && playingResolution(data, data.getInt("next")) != wanted) return false
@@ -3616,7 +3627,7 @@ open class ViewingActivity : Activity() {
         val untouched = failedFiles.isEmpty() && blockedFiles.isEmpty()
         // A quality she picked does not go back to it either, unless she picked the file after it (#3653), or it plays already.
         if (!manual && language.picked == null && (untouched || language.requested == null))
-            store.lastFile(chooser, playedTitle(id))?.takeIf {
+            localProfile?.lastFile(chooser, playedTitle(id))?.takeIf {
                 it.file !in excluded + blockedFiles && (exact == null || it.picked || replay != null)
             }?.let {
                 body.put("preferredFile", it.file)
@@ -3872,7 +3883,7 @@ open class ViewingActivity : Activity() {
         val torrent = source.data.optJSONObject("torrent") ?: return
         val hash = torrent.optString("infoHash").lowercase()
         playedWell = hash
-        if (episode != null) store.saveShowTorrent(chooser, titleId, hash)
+        if (episode != null) localProfile?.saveShowTorrent(chooser, titleId, hash)
         val index = source.url.toHttpUrlOrNull()?.pathSegments?.lastOrNull()?.toIntOrNull() ?: return
         torrentWorker.execute {
             engine.dropWaiting(keepPlayed = true)
@@ -3882,7 +3893,7 @@ open class ViewingActivity : Activity() {
 
     /** The file in the torrent her last Episode of this show played from. */
     private fun fileOfShow(response: JSONObject) =
-        if (episode == null) null else fileOfShow(response, store.showTorrent(chooser, titleId))
+        if (episode == null) null else fileOfShow(response, localProfile?.showTorrent(chooser, titleId))
 
     /** The next Episode's sources, looked for while this one ends (#2803). */
     private val warmup by lazy {
@@ -3895,7 +3906,7 @@ open class ViewingActivity : Activity() {
 
     private fun prepareNext() {
         val next = successor?.takeIf { !it.has("missing") } ?: return
-        if (offline || castSession != null || !onWifi()) return
+        if (offline || casting != null || castSession != null || !onWifi()) return
         warmup?.prepare(JSONObject(session.toString()).put("film", titleId).put("episode", next))
     }
 
@@ -4375,7 +4386,7 @@ open class ViewingActivity : Activity() {
                 ?.let {
                     // A file played in place of the quality she picked is not her choice, though the language was.
                     val spoken = language.picked != null && (exact == null || playingResolution(shown.data, shown.next) == exact?.height)
-                    store.saveLastFile(chooser, playedTitle(id), it, shown.manual || spoken || hers)
+                    localProfile?.saveLastFile(chooser, playedTitle(id), it, shown.manual || spoken || hers)
                 }
             if (episode == null && phone == null) announceFilm(id, shown)
             show(id, shown)

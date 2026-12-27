@@ -3,6 +3,7 @@
 // one more TV. What the server does for those is done here: it numbers the
 // reports, and says that the TV is open while the Cast session is.
 import type { PhoneReply, TvFrame, TvScreen } from '@filmes/finder/live'
+import type { PanelFrame } from '@filmes/finder/remote-panels'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { CAST_CHANNEL } from '#/content/cast'
 import {
@@ -96,8 +97,22 @@ class CastWire {
   }
   readonly #hears = (...[, message]: [channel: string, message: string]) => {
     const { receive } = this.#ears
-    const frame = JSON.parse(message) as TvFrame
-    if (frame.type === 'screen') {
+    const frame = JSON.parse(message) as TvFrame | PanelFrame
+    if (frame.type === 'open' && this.#session) {
+      // Only the native TV player answers these panels. Never forward Casa
+      // navigation or a request to take a title back to this device.
+      const tv = tvOf(this.#session)
+      const panels = (['voice', 'subtitles', 'quality'] as const).filter(
+        (name) => frame.accepts?.includes(name),
+      )
+      receive({
+        type: 'connected',
+        tv: tv.id,
+        name: tv.name,
+        accepts: ['place', 'lists', ...panels],
+      })
+    } else if (frame.type === 'panel') receive(frame)
+    else if (frame.type === 'screen') {
       this.#screen = frame
       this.#shows()
     } else if (frame.type === 'state') {
