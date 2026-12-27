@@ -28,6 +28,8 @@ import {
   TraktAccess,
   type TraktConnection,
 } from '../sources/Source.ts'
+import { LiveServices, type LiveService } from '../sources/connected-service.ts'
+import { traktService } from '../sources/trakt-service.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
@@ -238,7 +240,10 @@ export interface Engine {
 export const makeEngine = (
   vars: Vars,
   options: {
+    /** Her Trakt; without it, or with it off, the engine has no Trakt. */
     readonly trakt?: TraktConnection
+    /** The other connected services that are on (#4193), after Trakt. */
+    readonly services?: readonly LiveService[]
     /** Whether this engine runs the nightly backup; false for a second
      * engine in the same process, as the admin worker's. */
     readonly nightly?: boolean
@@ -250,6 +255,10 @@ export const makeEngine = (
     readonly home?: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
   } = {},
 ): Engine => {
+  const services = [
+    ...(options.trakt === undefined ? [] : [traktService(options.trakt)]),
+    ...(options.services ?? []),
+  ]
   const runtime = ManagedRuntime.make(
     engineLayer(vars, { nightly: options.nightly ?? true }),
   )
@@ -266,6 +275,7 @@ export const makeEngine = (
             Effect.provideService(Timing, runOptions.onTiming ?? null),
             Effect.provideService(AccountAccess, access),
             Effect.provideService(TraktAccess, options.trakt ?? null),
+            Effect.provideService(LiveServices, services),
             Effect.provideService(PredictionJobs, options.predictions ?? null),
             Effect.provideService(HomeJobs, options.home ?? null),
           ),
