@@ -45,6 +45,7 @@ import {
   FILM_DETAILS,
   foreignRating,
   hasCrew,
+  isFaceRole,
   ratingCountry,
 } from '#/ui/ficha-words'
 import {
@@ -318,13 +319,17 @@ const withNames = (
 const facetRow = (
   kind: FacetKind,
   words: readonly [string, string],
-  list: FilmDetails['studios'],
+  list: FilmDetails['countries'],
+  look?: { look: FichaRow['look']; logos?: Readonly<Record<string, string>> },
 ): FichaRow[] =>
   row(words, list).map((r) => ({
     ...r,
-    ...(list.some(({ id }) => id !== null) && {
-      links: list.map(({ id, name }) => ({
+    ...(look && { look: look.look }),
+    ...((look || list.some(({ id }) => id !== null)) && {
+      links: list.map(({ id, name, code }) => ({
         name,
+        ...(look?.look === 'countries' && code && { code }),
+        ...(id !== null && look?.logos?.[id] && { logo: look.logos[id] }),
         ...(id !== null && { facet: { kind, id } }),
       })),
     }),
@@ -337,7 +342,9 @@ function fichaOf(details: FilmDetails): FichaRow[] {
     ...(details.runtime
       ? [{ label: FILM_DETAILS.runtime, value: details.runtime }]
       : []),
-    ...facetRow('country', FILM_DETAILS.countries, details.countries),
+    ...facetRow('country', FILM_DETAILS.countries, details.countries, {
+      look: 'countries',
+    }),
     ...facetRow('language', FILM_DETAILS.languages, details.originalLanguages),
     ...CREW_ROLES.flatMap((role) =>
       withNames(
@@ -347,18 +354,25 @@ function fichaOf(details: FilmDetails): FichaRow[] {
         ),
         details.crew[role],
       ).map((r) =>
-        details.crew[role].some((member) => member.id)
+        isFaceRole(role) || details.crew[role].some((member) => member.id)
           ? {
               ...r,
+              ...(isFaceRole(role) && { look: 'faces' as const }),
               credits: details.crew[role].map(({ id, name }) => ({
                 name,
                 ...(id && { id }),
+                ...(isFaceRole(role) &&
+                  id &&
+                  present({ photo: details.pictures?.people[id] })),
               })),
             }
           : r,
       ),
     ),
-    ...facetRow('studio', FILM_DETAILS.studios, details.studios),
+    ...facetRow('studio', FILM_DETAILS.studios, details.studios, {
+      look: 'studios',
+      logos: details.pictures?.studios,
+    }),
     ...row(FILM_DETAILS.distributors, details.distributors),
   ]
 }

@@ -225,6 +225,7 @@ const URL = 'https://api.themoviedb.org/3'
 const IMAGES = 'https://image.tmdb.org/t/p/w185'
 const BACKDROPS = 'https://image.tmdb.org/t/p/w1280'
 const LOGOS = 'https://image.tmdb.org/t/p/w500'
+const STUDIO_LOGOS = 'https://image.tmdb.org/t/p/w300'
 const YOUTUBE = 'https://www.youtube.com/watch?v='
 
 const SEARCH: SourceProfile = {
@@ -844,6 +845,9 @@ export interface Extras {
   readonly crew: TmdbCrew
   /** The production companies, in TMDB's order. */
   readonly studios: ReadonlyArray<TmdbCredit>
+  /** The photos of the main crew and the studios' logos (#4524). */
+  readonly photos: TmdbPictures
+  readonly logos: TmdbPictures
   readonly certificationBr: ClassIndRating | null
   /** When it opens in each country (#3812). */
   readonly releases: ReadonlyArray<CountryRelease>
@@ -874,6 +878,9 @@ export interface CountryRelease {
   /** The country's own label ("PG-13"), or empty. */
   readonly certification: string
 }
+
+/** Pictures' URLs by the TMDB id of whose they are; only who has one. */
+export type TmdbPictures = Readonly<Record<string, string>>
 
 /** A person or a company, by TMDB's id. */
 export interface TmdbCredit {
@@ -1027,10 +1034,34 @@ const peopleOf = (held: ReadonlyArray<Held>): TmdbCredit[] =>
     .slice(0, EXTRAS_ROLE)
     .map(({ person: { id, name } }) => ({ id, name }))
 
-/** The main crew: a series' of every season, a film's. */
+/** Everyone TMDB credits behind the camera: a series' of every season, a
+ * film's. */
+const crewEntries = (body: unknown) =>
+  list(
+    field(field(body, 'aggregate_credits') ?? field(body, 'credits'), 'crew'),
+  )
+
+/** The URL of each entry's picture, by its id. */
+const picturesOf = (
+  entries: ReadonlyArray<unknown>,
+  path: string,
+  url: (path: string) => string,
+): TmdbPictures =>
+  Object.fromEntries(
+    entries.flatMap((entry) => {
+      const picture = orNull(field(entry, path))
+      return picture === null
+        ? []
+        : [[String(field(entry, 'id')), url(picture)]]
+    }),
+  )
+
+/** An SVG as the PNG TMDB draws of it: Android reads no SVG. */
+const asPng = (path: string) => path.replace(/\.svg$/, '.png')
+
+/** The main crew. */
 const crewOf = (body: unknown): TmdbCrew => {
-  const credits = field(body, 'aggregate_credits') ?? field(body, 'credits')
-  const held = list(field(credits, 'crew')).flatMap(heldBy)
+  const held = crewEntries(body).flatMap(heldBy)
   return Object.fromEntries(
     [...Map.groupBy(held, ({ role }) => role)].map(([role, own]) => [
       role,
@@ -1084,8 +1115,7 @@ const backdropOf = (body: unknown): string | null => {
 }
 
 /** `null` too for an answer kept without the list. Portugal's is left out:
- * a film often has another title there. TMDB draws an SVG as a PNG when
- * asked for one, and Android reads no SVG. */
+ * a film often has another title there. */
 const logoOf = (body: unknown): string | null => {
   const path = bestImage(
     list(field(field(body, 'images'), 'logos')).filter(
@@ -1093,7 +1123,7 @@ const logoOf = (body: unknown): string | null => {
     ),
     LOGO_LANGUAGES,
   )
-  return path === null ? null : `${LOGOS}${path.replace(/\.svg$/, '.png')}`
+  return path === null ? null : `${LOGOS}${asPng(path)}`
 }
 
 const extrasOf = (
@@ -1109,6 +1139,16 @@ const extrasOf = (
     studios: list(field(body, 'production_companies'))
       .map(idAndName)
       .filter((studio) => studio !== null),
+    photos: picturesOf(
+      crewEntries(body).filter((entry) => heldBy(entry).length > 0),
+      'profile_path',
+      (path) => `${IMAGES}${path}`,
+    ),
+    logos: picturesOf(
+      list(field(body, 'production_companies')),
+      'logo_path',
+      (path) => `${STUDIO_LOGOS}${asPng(path)}`,
+    ),
     certificationBr: certificationOf(body),
     releases: countryReleases(field(field(body, 'release_dates'), 'results')),
     backdrop: backdropOf(body),

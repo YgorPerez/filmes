@@ -48,6 +48,8 @@ colors:
   classind-18: '#1d1815'
   on-classind: '#ffffff'
   on-classind-light: '#1a1216'
+  logo-plate: '#ddd7da'
+  logo-edge: '#130c10'
   dark-canvas: '#130c10'
   dark-raised: '#1d151a'
   dark-sunken: '#2a1f25'
@@ -618,6 +620,10 @@ A moldura das seções longas da página do título (#4517), no site (`frontend/
 ### Retrato: `person-portrait.tsx`
 
 O rosto grande de uma pessoa (#4525), no site (`frontend/src/ui/ds/`) e no app (`packages/finder/`): a foto em 4:5, com o canto `md`, sobre o nome e as funções. Quem tem página é um link só, foto e nome. A foto que falha dá lugar às iniciais, na mesma caixa. Quem não tem foto não leva retrato numa lista longa: vai para a lista compacta depois dele, só com o nome e as funções (`PersonWords` no site, `PersonName` no app). O retrato ocupa a largura do lugar que recebe; `packages/finder/portrait.ts` guarda a proporção e escolhe o tamanho da foto.
+
+### Logo de estúdio: `studio-logo.tsx`
+
+Um estúdio é o logo dele (#4524), no site (`frontend/src/ui/ds/`) e no app (`packages/finder/`), ou o nome, em sunken, quando não há logo ou ele não carrega. O logo do TMDB pode ser preto, branco ou de qualquer cor. Por isso ele fica numa placa clara (`logo-plate`), igual nos dois temas, com um fio de `logo-edge` em volta do desenho, que segura os logos claros. O leitor de tela ouve sempre o nome.
 
 ### Linha do tempo das estreias: `film-releases.tsx`, `title-releases.tsx` (app)
 

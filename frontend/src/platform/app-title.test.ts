@@ -141,6 +141,7 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   expect(ficha.about.ficha).toContainEqual({
     label: 'Direção',
     value: 'Irene Faria',
+    look: 'faces',
     credits: [{ id: 'Q9055801', name: 'Irene Faria' }],
   })
   expect(ficha.about.cast?.map((member) => member.name)).toContain(

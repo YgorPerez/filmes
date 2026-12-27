@@ -150,8 +150,17 @@ export type FichaRow = {
   readonly credits?: readonly CastEntry[]
   /** The names of `value`, when there are more of them than the row shows. */
   readonly names?: readonly string[]
-  /** Each country, language or studio, with its page (#3818). */
-  readonly links?: readonly { readonly name: string; readonly facet?: Facet }[]
+  /** Each country, language or studio, with its page (#3818), the code of a
+   * country's flag and a studio's logo. */
+  readonly links?: readonly {
+    readonly name: string
+    readonly facet?: Facet
+    readonly code?: string
+    readonly logo?: string
+  }[]
+  /** What it is drawn as (#4524), portraits of `credits` or tiles of `links`;
+   * absent for a row in words. An app from before it reads the words. */
+  readonly look?: 'faces' | 'studios' | 'countries'
 }
 
 /** A name of the title she opens the page of (#4518), and where on the title
