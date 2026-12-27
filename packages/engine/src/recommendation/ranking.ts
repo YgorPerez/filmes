@@ -1841,6 +1841,7 @@ const placedFilms = Effect.fnUntraced(function* (
   finish: Finish,
   placement: Placement,
 ) {
+  yield* nextOpeningStage('wording')
   const films: RecommendedFilm[] = []
   const genres = r.shelf?.genres
   if (genres) {
@@ -1906,6 +1907,7 @@ const votingDeckOf = Effect.fnUntraced(function* (
   ordered: readonly Ordered[],
   placement: Placement,
 ) {
+  yield* nextOpeningStage('order')
   const size = Math.min(20, 8 + 3 * (r.options.attendees.length - 2))
   const screen = placement.placed.map(([, item]) => item)
   const retry = r.options.forVoting
@@ -1971,7 +1973,6 @@ const finishRanking = (
       cautiousBets: placement.cautiousBets,
       moods: signals.moods,
     }
-    yield* nextOpeningStage('wording')
     const films = yield* placedFilms(r, finish, placement)
     yield* rankingWarnings(r, finish, films, removed)
     const result = yield* recommendation(r, {
@@ -1982,7 +1983,6 @@ const finishRanking = (
       tagRemoved,
     })
     if (!options.forVoting || options.attendees.length < 2) return result
-    yield* nextOpeningStage('order')
     return { ...result, votingDeck: yield* votingDeckOf(r, ordered, placement) }
   })
 

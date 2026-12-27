@@ -259,33 +259,33 @@ async function builtData(
   return built
 }
 
+/** The one film the made-up Trakt has seen her watch. */
+const WATCHED = {
+  id: 1,
+  watched_at: '2026-01-02T20:00:00.000Z',
+  action: 'watch',
+  type: 'movie',
+  movie: {
+    title: 'O Farol de Areia',
+    year: 2012,
+    ids: { trakt: 1, slug: 'o-farol-de-areia', imdb: 'tt9000101' },
+  },
+}
+
+const answerOf = (url: string) => {
+  if (url.startsWith('https://www.omdbapi.com/'))
+    return { Response: 'True', Metascore: '70' }
+  if (url.startsWith('https://api.trakt.tv/'))
+    return /\/history(\/movies)?\?/.test(url) ? [WATCHED] : []
+  return { movie_results: [], tv_results: [] }
+}
+
 /** The only network there is: no answer comes from outside. OMDb and TMDB know
  * little of any film, and Trakt says the same each time. */
 const madeUpNetwork: typeof globalThis.fetch = async (input) => {
-  const { host, pathname } = new URL(
-    input instanceof Request ? input.url : input,
-  )
   await sleep(NETWORK_MS)
-  const answer = {
-    'www.omdbapi.com': { Response: 'True', Metascore: '70' },
-    'api.trakt.tv':
-      pathname.endsWith('/history/movies') || pathname.endsWith('/history')
-        ? [
-            {
-              id: 1,
-              watched_at: '2026-01-02T20:00:00.000Z',
-              action: 'watch',
-              type: 'movie',
-              movie: {
-                title: 'O Farol de Areia',
-                year: 2012,
-                ids: { trakt: 1, slug: 'o-farol-de-areia', imdb: 'tt9000101' },
-              },
-            },
-          ]
-        : [],
-  }[host] ?? { movie_results: [], tv_results: [] }
-  return new Response(JSON.stringify(answer))
+  const url = input instanceof Request ? input.url : String(new URL(input))
+  return new Response(JSON.stringify(answerOf(url)))
 }
 
 interface Version {
@@ -497,68 +497,99 @@ const report = (
 
 // The run
 
+/** `run` for each item, one after the other: two at once would share the
+ * thread, and neither time would be its own. */
+const inTurn = <A>(items: readonly A[], run: (item: A) => Promise<void>) =>
+  items.reduce(
+    (before, item) => before.then(() => run(item)),
+    Promise.resolve(),
+  )
+
+/** `versions` with another one first in each round. */
+const rotated = (versions: readonly Version[], round: number) => {
+  const first = round % versions.length
+  return [...versions.slice(first), ...versions.slice(0, first)]
+}
+
 async function measure(
   versions: readonly Version[],
   cases: readonly string[],
   rounds: number,
 ) {
   const samples = new Map<string, Sample[]>()
-  for (let round = -WARM_UP_ROUNDS; round < rounds; round++)
-    for (const name of cases)
-      for (const i of versions.keys()) {
-        const first = Math.abs(round) % versions.length
-        const version = versions[(first + i) % versions.length]!
-        const sample = await CASES[name]!(version)
-        if (round < 0) continue
-        const key = `${name}\0${version.name}`
-        samples.set(key, [...(samples.get(key) ?? []), sample])
-      }
+  const turns = Array.from({ length: WARM_UP_ROUNDS + rounds }, (_, round) =>
+    cases.flatMap((name) =>
+      rotated(versions, round).map((version) => ({ round, name, version })),
+    ),
+  ).flat()
+  await inTurn(turns, async ({ round, name, version }) => {
+    const sample = await CASES[name]!(version)
+    if (round < WARM_UP_ROUNDS) return
+    const key = `${name}\0${version.name}`
+    samples.set(key, [...(samples.get(key) ?? []), sample])
+  })
   return samples
 }
 
-async function main() {
-  const { values } = parseArgs({
-    options: {
-      engine: { type: 'string', multiple: true, default: [REPO] },
-      films: { type: 'string', default: '0,20000' },
-      rounds: { type: 'string', default: '10' },
-      cases: { type: 'string', default: Object.keys(CASES).join(',') },
-      unmeasured: { type: 'boolean', default: false },
-      fresh: { type: 'boolean', default: false },
-    },
-  })
-  const cases = values.cases.split(',')
+const { values: asks } = parseArgs({
+  options: {
+    engine: { type: 'string', multiple: true, default: [REPO] },
+    films: { type: 'string', default: '0,20000' },
+    rounds: { type: 'string', default: '10' },
+    cases: { type: 'string', default: Object.keys(CASES).join(',') },
+    unmeasured: { type: 'boolean', default: false },
+    fresh: { type: 'boolean', default: false },
+  },
+})
+
+const askedCases = () => {
+  const cases = asks.cases.split(',')
   const unknown = cases.filter((name) => !(name in CASES))
   if (unknown.length > 0)
     throw new Error(
       `no case ${unknown.join(', ')}: there are ${Object.keys(CASES).join(', ')}`,
     )
+  return cases
+}
+
+/** `opened`, and each again with nobody listening when that is asked. */
+const versionsOf = (opened: readonly Version[]) =>
+  asks.unmeasured
+    ? opened.flatMap((version) => [
+        version,
+        { ...version, name: `${version.name}, unmeasured`, listens: false },
+      ])
+    : opened
+
+/** Measures `cases` over `films` made-up films, and says the times. */
+async function measureOver(films: number, cases: readonly string[]) {
+  const opened: Version[] = []
+  try {
+    await inTurn(asks.engine, async (checkout) => {
+      opened.push(await openVersion(resolve(checkout), films, asks.fresh))
+    })
+    const versions = versionsOf(opened)
+    const samples = await measure(versions, cases, Number(asks.rounds))
+    console.log(
+      `\n### The fixture and ${films} made-up films\n\n${report(versions, samples, cases)}`,
+    )
+  } finally {
+    await inTurn(opened, async ({ engine, folder }) => {
+      await engine.dispose()
+      rmSync(folder, { recursive: true, force: true })
+    })
+  }
+}
+
+async function main() {
+  const cases = askedCases()
   globalThis.fetch = madeUpNetwork
   console.log(
     `Node ${process.version}, ${cpus().length} × ${cpus()[0]?.model}, ${Math.round(totalmem() / 2 ** 30)} GB, ${process.platform}; the network answers in ${NETWORK_MS} ms.`,
   )
-  for (const films of values.films.split(',').map(Number)) {
-    const opened: Version[] = []
-    try {
-      for (const checkout of values.engine)
-        opened.push(await openVersion(resolve(checkout), films, values.fresh))
-      const versions = values.unmeasured
-        ? opened.flatMap((version) => [
-            version,
-            { ...version, name: `${version.name}, unmeasured`, listens: false },
-          ])
-        : opened
-      const samples = await measure(versions, cases, Number(values.rounds))
-      console.log(
-        `\n### ${films === 0 ? 'The fixture' : `The fixture and ${films} made-up films`}\n\n${report(versions, samples, cases)}`,
-      )
-    } finally {
-      for (const { engine, folder } of opened) {
-        await engine.dispose()
-        rmSync(folder, { recursive: true, force: true })
-      }
-    }
-  }
+  await inTurn(asks.films.split(',').map(Number), (films) =>
+    measureOver(films, cases),
+  )
 }
 
 if (import.meta.main) await main()
