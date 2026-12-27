@@ -64,6 +64,10 @@ const FIELDS = {
   stateAt: Schema.optionalKey(Schema.String),
   /** The day it first came, for what has no other. */
   since: Schema.String,
+  started: Schema.optionalKey(Schema.String),
+  finished: Schema.optionalKey(Schema.String),
+  rewatches: Schema.optionalKey(Schema.Int),
+  rewatching: Schema.optionalKey(Schema.Boolean),
 }
 
 const Raw = Schema.Struct(FIELDS)
@@ -413,6 +417,23 @@ const insertFact = (
     watchedOn,
   )
 }
+
+/** These services have no separate backup rows. A change from planned to
+ * completed, or taking back a rating, can leave no replacement Fato. */
+export const ANIME_LISTS = ['myanimelist', 'kitsu', 'anilist'] as const
+export const reloadListFacts = Effect.fnUntraced(function* (
+  db: Connection,
+  person: Person,
+  service: keyof typeof SERVICE_NAMES,
+) {
+  for (const table of ['notas', 'ja_visto', 'watchlist'])
+    yield* db.run(
+      `DELETE FROM ${table} WHERE pessoa = ? AND fato_id LIKE ?`,
+      person.slug,
+      service + ':%',
+    )
+  yield* layServiceFacts(db, person, service)
+})
 
 /** A Título's page on a connected service, which its rules ask for beside what came from it. */
 export interface ServicePage {

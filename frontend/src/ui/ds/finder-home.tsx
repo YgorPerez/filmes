@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { useHydrated } from '@tanstack/react-router'
 import { ASK_TITLE } from '@filmes/finder/words'
 import { heroAction } from '@filmes/finder/title-facts'
@@ -198,7 +199,7 @@ function HomeLead({
       <p className="text-body-m text-fg-2">{feature.attendees}</p>
       {first ? (
         <>
-          <p className="text-title-m">{first.title}</p>
+          <p className="text-title-m">{titleLine(first)}</p>
           <HeroActions film={first} href={playHref(first, href)} />
         </>
       ) : (

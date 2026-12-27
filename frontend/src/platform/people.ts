@@ -451,6 +451,7 @@ const scored = (film: {
   readonly kind: 'film' | 'show'
   readonly anime?: true
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
   readonly rating: number | null
   readonly predicted?: number | null
@@ -461,6 +462,7 @@ const scored = (film: {
     kind: film.kind,
     ...(film.anime && { anime: true }),
     title: film.title,
+    secondTitle: film.secondTitle,
     year: film.year,
     imdbRating: film.rating,
   },
@@ -748,6 +750,7 @@ export const markedCover = (
   film: {
     readonly id: string
     readonly title: string
+    readonly secondTitle?: string
     readonly poster: string | null
     readonly predicted: number | null
     readonly confidence: number | null
@@ -760,6 +763,7 @@ export const markedCover = (
   ...(film.kind === 'show' && { kind: 'show' }),
   ...(film.anime && { anime: true }),
   title: film.title,
+  secondTitle: film.secondTitle,
   poster: film.poster ?? undefined,
   ...mark,
   ...(film.predicted !== null && {
@@ -1812,6 +1816,11 @@ const backTo =
 
 /** The create form's reason for each of the engine's (`createPerson`). */
 const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
+  anime_xml: 'indisponivel',
+  anime_gzip: 'indisponivel',
+  anime_large: 'indisponivel',
+  anime_empty: 'indisponivel',
+  anime_entities: 'indisponivel',
   profile_locked: 'indisponivel',
   borrowed_profile: 'indisponivel',
   slug_taken: 'existe',

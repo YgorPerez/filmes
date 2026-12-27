@@ -16,8 +16,12 @@ type Item = { id: string; name: string; year: number | null }
 type Film = { id: string; title: string; year: number | null }
 export type Report = {
   source: string
-  facts: number
-  notice: string
+  manga?: number
+  adult?: number
+  rewatches?: number
+  rewatching?: number
+  facts?: number
+  notice?: string
   ratings?: number
   seen?: number
   changed?: number
@@ -45,6 +49,8 @@ const sources: Record<string, string> = {
   trakt: 'Trakt',
   imdb: 'IMDb',
   simkl: 'Simkl',
+  myanimelist: 'MyAnimeList',
+  kitsu: 'Kitsu',
   tvtime: 'TV Time',
   netflix: 'Netflix',
   csv: 'CSV',
@@ -113,7 +119,41 @@ export function Mapping({
   )
 }
 
+const reasons: Readonly<Record<string, string>> = {
+  anime_xml: 'O XML não é uma lista válida do MyAnimeList ou do Kitsu.',
+  anime_gzip: 'O arquivo gzip está danificado.',
+  anime_large:
+    'A lista excede o limite de 20 MB, 20 mil títulos ou 100 mil episódios.',
+  anime_entities:
+    'O XML contém declarações de entidades ou de tipo de documento.',
+  anime_empty: 'A lista está vazia.',
+}
+export const animeRefusal = (code: unknown) =>
+  typeof code === 'string' && Object.hasOwn(reasons, code)
+    ? reasons[code]
+    : undefined
+
 export function Summary({ report: r }: { report: Report }) {
+  if (r.manga !== undefined)
+    return (
+      <>
+        <Text className={label}>
+          {sources[r.source]} · Títulos identificados: {r.matched} · Novos
+          episódios: {r.episodes}
+        </Text>
+        <Text className={body}>
+          Reprises: {r.rewatches} · Revendo: {r.rewatching} · Sem
+          correspondência total ou parcial: {r.outside}
+        </Text>
+        <Text className={body}>
+          Mangás ignorados: {r.manga} · Títulos adultos ignorados: {r.adult}
+        </Text>
+        <Text className={body}>
+          Suas Notas do Finder ficam como estão. O Kitsu só exporta títulos com
+          código do MyAnimeList.
+        </Text>
+      </>
+    )
   return (
     <>
       <Text className={label}>
@@ -205,14 +245,15 @@ export function ImportScreen({
     } catch (e) {
       const code = e instanceof Object && 'code' in e ? e.code : null
       warn(
-        code === 'picker'
-          ? 'Este aparelho não abriu o seletor. Tente de novo ou use o site.'
-          : code === 'file'
-            ? 'Não foi possível ler o arquivo. Escolha um arquivo de até 20 MB.'
-            : code === 'offline' || code === 'timeout'
-              ? 'Conexão interrompida. Confira o histórico antes de tentar novamente.'
-              : (failure ??
-                'Confira o arquivo, as colunas e o acesso ao perfil e tente novamente.'),
+        animeRefusal(e instanceof Error ? e.message : null) ??
+          (code === 'picker'
+            ? 'Este aparelho não abriu o seletor. Tente de novo ou use o site.'
+            : code === 'file'
+              ? 'Não foi possível ler o arquivo. Escolha um arquivo de até 20 MB.'
+              : code === 'offline' || code === 'timeout'
+                ? 'Conexão interrompida. Confira o histórico antes de tentar novamente.'
+                : (failure ??
+                  'Confira o arquivo, as colunas e o acesso ao perfil e tente novamente.')),
       )
     }
     status('')
@@ -285,8 +326,9 @@ export function ImportScreen({
       {step.kind === 'start' && (
         <>
           <Text className={body}>
-            Letterboxd, Trakt, IMDb, Simkl, TV Time, Netflix ou outro CSV. Até
-            20 MB. Você confere a prévia antes de salvar.
+            Letterboxd, Trakt, IMDb, Simkl, TV Time, Netflix, MyAnimeList e
+            Kitsu (XML ou XML.gz) ou outro CSV. Até 20 MB. Você confere a prévia
+            antes de salvar.
           </Text>
           {/* A TV has no file picker (#2884): there the site takes the file. */}
           {television
@@ -307,7 +349,11 @@ export function ImportScreen({
       {step.kind === 'preview' && (
         <>
           <Text className={body}>
-            Prévia de {step.file.original} · Nada foi salvo.
+            Prévia de{' '}
+            {step.report.manga !== undefined
+              ? 'lista de anime'
+              : step.file.original}{' '}
+            · Nada foi salvo.
           </Text>
           <Summary report={step.report} />
           {mainAction(

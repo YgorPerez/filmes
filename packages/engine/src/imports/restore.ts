@@ -93,6 +93,8 @@ import {
   isEmpty,
 } from '../recommendation/choice-settings.ts'
 import { mergedPrograms } from '../recommendation/programs.ts'
+import { ANIME_LISTS, readServiceList, readUnmatched } from './service-list.ts'
+import { bringEntries } from './service-sync.ts'
 import { Zip } from './zip.ts'
 
 // Removing an import (`importar/remover.py`): its record in the Pessoa's file, the stored file and its Fatos. The
@@ -122,7 +124,7 @@ const countFacts = (
     const counts: Record<string, number> = {}
     for (const [table, name] of FACT_TABLES) {
       const row = yield* db.get(
-        `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND (fato_id LIKE 'letterboxd:%' OR fato_id LIKE 'trakt:%' OR fato_id LIKE 'imdb:%' OR fato_id LIKE 'simkl:%' OR fato_id LIKE 'tvtime:%' OR fato_id LIKE 'csv:%' OR fato_id LIKE 'netflix:%')`,
+        `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND (fato_id LIKE 'letterboxd:%' OR fato_id LIKE 'trakt:%' OR fato_id LIKE 'imdb:%' OR fato_id LIKE 'simkl:%' OR fato_id LIKE 'myanimelist:%' OR fato_id LIKE 'kitsu:%' OR fato_id LIKE 'tvtime:%' OR fato_id LIKE 'csv:%' OR fato_id LIKE 'netflix:%')`,
         slug,
       )
       counts[name] = Number(row?.n ?? 0)
@@ -194,6 +196,19 @@ const dropImport = (
     yield* requireImportTables(db)
     const before = yield* countFacts(db, person.slug)
     yield* savePerson(person)
+    const service = ANIME_LISTS.find((id) => id === record.get('kind'))
+    if (service) {
+      const list = yield* readServiceList(person.slug, service)
+      const waiting = (yield* readUnmatched(person.slug)).filter(
+        (one) => one.service === service,
+      )
+      const keys = new Set(
+        [...list, ...waiting.map((one) => one.entry)]
+          .filter((entry) => entry.via === 'file')
+          .map((entry) => entry.key),
+      )
+      yield* bringEntries(db, person, service, 'file', [], keys)
+    }
     yield* loadLetterboxd(db)
     yield* reloadPersonTrakt(db, person)
     yield* reloadPersonImdb(db, person)

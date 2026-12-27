@@ -32,7 +32,12 @@ import { Effect } from 'effect'
 import { SaxesParser } from 'saxes'
 import { Fetch, networkReason } from '../sources/Source.ts'
 import { posixName, requireImportTables, isTraktFile } from './trakt.ts'
-import { hasServiceList, layServiceFacts } from './service-list.ts'
+import {
+  hasServiceList,
+  layServiceFacts,
+  ANIME_LISTS,
+  reloadListFacts,
+} from './service-list.ts'
 import {
   attempt,
   hasWikidata,
@@ -1154,6 +1159,7 @@ const loadPerson = (
   person: Person,
   backups: PersonBackups,
   reportRows?: readonly SimklRow[],
+  scope: 'all' | 'simkl' = 'all',
 ): Effect.Effect<SimklReport, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
@@ -1168,6 +1174,10 @@ const loadPerson = (
     }
     // What her connected Simkl says now (#4197).
     yield* layServiceFacts(db, person, SIMKL_KIND)
+    // This loader also runs on rebuild, rename and when a Finder rating changes.
+    if (scope === 'all')
+      for (const service of ANIME_LISTS)
+        yield* reloadListFacts(db, person, service)
     const reported = reportRows
       ? yield* resolveSimklRows(db, {
           rows: reportRows,
@@ -1189,8 +1199,6 @@ export const loadSimkl = (
       const backups = yield* personSimklBackups(person)
       if (backups.rows.length > 0 || (yield* hasServiceList(person.slug)))
         yield* loadPerson(db, person, backups)
-      for (const id of ['kitsu', 'anilist', 'myanimelist'] as const)
-        yield* layServiceFacts(db, person, id)
     }
   })
 
@@ -1204,7 +1212,11 @@ export const reloadSimkl: Effect.Effect<
   sqlite.write((db) =>
     Effect.gen(function* () {
       for (const table of FACT_TABLES)
-        yield* db.run(`DELETE FROM ${table} WHERE fato_id LIKE 'simkl:%'`)
+        for (const service of [SIMKL_KIND, ...ANIME_LISTS])
+          yield* db.run(
+            `DELETE FROM ${table} WHERE fato_id LIKE ?`,
+            service + ':%',
+          )
       yield* loadSimkl(db)
     }),
   ),
@@ -1215,9 +1227,10 @@ export const reloadSimkl: Effect.Effect<
 export const reloadPersonSimkl = (
   db: Connection,
   person: Person,
+  scope: 'all' | 'simkl' = 'all',
 ): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.flatMap(personSimklBackups(person), (backups) =>
-    Effect.asVoid(loadPerson(db, person, backups)),
+    Effect.asVoid(loadPerson(db, person, backups, undefined, scope)),
   )
 
 export type SimklFactCounts = Readonly<

@@ -25,6 +25,7 @@ export function playerFilm(page: FilmPage) {
   const { ageRating, convertedRating } = page.details
   return {
     title: page.title,
+    secondTitle: page.secondTitle,
     year: page.year,
     duration: page.duration,
     genres: page.genres,

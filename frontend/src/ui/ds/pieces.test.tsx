@@ -12,6 +12,7 @@ import {
   FilmRow,
   EvidenceText,
 } from './film-header'
+import { cardLabel } from '@filmes/finder/title-card'
 import { Poster } from './poster'
 import { FinderCard, FinderCardSkeleton } from './finder-card'
 import { formatNota } from './nota'
@@ -135,6 +136,19 @@ describe('pieces', () => {
   })
 
   describe('design system pieces, second part', () => {
+    it('shows both chosen names in the caption and announces each once', () => {
+      const film = { id: 'f', title: 'O Farol', secondTitle: 'Toudai' }
+      render(
+        <a href="/f" aria-label={cardLabel(film)}>
+          <FinderCard film={film} />
+        </a>,
+      )
+      expect(screen.getByText('Toudai')).toBeTruthy()
+      expect(screen.getByRole('link').getAttribute('aria-label')).toBe(
+        'O Farol, Toudai',
+      )
+    })
+
     it('shows a card with its seal, and its skeleton', () => {
       render(
         <FinderCard

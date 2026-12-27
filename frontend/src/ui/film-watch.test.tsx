@@ -82,7 +82,14 @@ it('offers the chosen film without submitting and lets the viewer dismiss it', a
   const send = vi.fn<typeof fetch>()
   vi.stubGlobal('fetch', send)
   const user = userEvent.setup()
-  render(<AfterFilm {...film} responseSession="evening" />)
+  render(
+    <AfterFilm
+      {...film}
+      details={{ ...film.details, secondTitle: 'The Irishman' }}
+      responseSession="evening"
+    />,
+  )
+  expect(screen.getByText('O Irlandês · The Irishman')).toBeTruthy()
   const link = screen.getByRole('link', { name: 'Contar como foi' })
   expect(link.getAttribute('href')).toBe('/sessoes/evening/contar')
   await user.click(screen.getByRole('button', { name: 'Agora não' }))

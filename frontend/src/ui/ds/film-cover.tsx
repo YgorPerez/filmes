@@ -239,3 +239,12 @@ export function FilmTitle({
     </Block>
   )
 }
+
+/** A second line where the main title is already part of a heading or button. */
+export function SecondName({ film }: { film: { secondTitle?: string } }) {
+  return film.secondTitle ? (
+    <span className="block text-caption font-normal text-fg-2 wrap-anywhere">
+      {film.secondTitle}
+    </span>
+  ) : null
+}

@@ -299,6 +299,12 @@ const matchOne = Effect.fnUntraced(function* (entry: ServiceEntry) {
     : entry.kind === 'film'
       ? placeFilm(entry)
       : placeShow(entry)
+  if (
+    place.placed !== null &&
+    entry.anime &&
+    (yield* isListedAdult([place.placed.title]))
+  )
+    return { kind: 'adult' } satisfies Match
   if (place.placed !== null)
     return { kind: 'kept', ...place, named: true } satisfies Match
   const { title } = place.left

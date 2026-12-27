@@ -150,6 +150,7 @@ export type SessionLinkView = {
 
 /** Tonight's film on the link. */
 export type LinkTonight = {
+  secondTitle?: string
   film: string
   title: string
   reason: string | null
@@ -468,8 +469,12 @@ export async function closedSessionLink(
 export async function cardsById(
   engine: Engine,
   ids: readonly string[],
+  reader?: string,
 ): Promise<ReadonlyMap<string, PublicFilmCard>> {
-  const cards = await engine.run(filmCards(ids))
+  const cards = await engine.run(
+    filmCards(ids),
+    reader ? { reader } : undefined,
+  )
   return new Map(cards.exitCode === 0 ? cards.output.map((c) => [c.id, c]) : [])
 }
 
@@ -638,6 +643,7 @@ async function tonightFor(
     tonight: {
       film: tonight.film,
       title: model?.title ?? tonight.title,
+      secondTitle: model?.secondTitle,
       reason: model?.reason ?? null,
       confirmed: tonight.confirmed,
       ...(tonight.match && { match: true as const }),

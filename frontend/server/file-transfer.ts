@@ -36,6 +36,7 @@ type Job = {
   phone: Endpoint
   stage: TransferStage
   original?: string
+  refusal?: string
   mapping?: unknown
   report?: unknown
   token?: string
@@ -98,7 +99,7 @@ function summary(endpoint: Endpoint, job: Job) {
     destination: phone.name,
     local: phone === tv,
     source: tv.name,
-    ...(endpoint === tv && { report, columns, original }),
+    ...(endpoint === tv && { report, columns, original, refusal: job.refusal }),
   }
 }
 
@@ -161,7 +162,15 @@ async function readFile(job: Job, grant: Grant, apply: boolean) {
   job.stage = apply ? 'applying' : 'reading'
   const restore = job.kind === 'restore'
   const response = await inspectFile(job, grant, apply)
-  if (!response?.ok || !job.active()) return finish(job, 'failed')
+  if (!response || !job.active()) return finish(job, 'failed')
+  if (!response.ok) {
+    if (!restore && response.status === 400) {
+      const { error } = (await response.json()) as Body
+      if (typeof error === 'string' && error.startsWith('anime_'))
+        job.refusal = error
+    }
+    return finish(job, 'failed')
+  }
   const result = (await response.json()) as Body
   if (result.columns) {
     job.columns = result.columns
@@ -214,7 +223,18 @@ async function uploadFile(job: Job, grant: Grant, body: Body) {
   uploads.set(job, body.content)
   // An abandoned selection must not retain a private upload indefinitely.
   setTimeout(() => uploads.delete(job), 300_000).unref()
-  job.original = body.original
+  // The XML export's filename includes a username or account number.
+  job.original =
+    job.kind === 'import' &&
+    (/\.(xml|gz)$/i.test(body.original) ||
+      body.content
+        .subarray(0, 256)
+        .toString('utf8')
+        .trimStart()
+        .startsWith('<') ||
+      body.content[0] === 31)
+      ? 'lista.xml'
+      : body.original
   await readFile(job, grant, false)
 
   return {}
