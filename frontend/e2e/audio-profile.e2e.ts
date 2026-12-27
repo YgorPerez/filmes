@@ -49,6 +49,14 @@ async function chooseAvatarAndTheme(page: Page, info: TestInfo) {
  * page. */
 async function chooseTitleNames(page: Page, info: TestInfo) {
   inventNames('tt9000601', 'Small Miracles', 'Pequeños milagros')
+  await page.goto('/filme/tt9000601')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Pequenos Milagres' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('main').getByText('Pequeños milagros', { exact: true }),
+  ).toBeVisible()
+  await snap(page, info, 'title-default')
   await page.goto('/voce/perfil')
   const main = page.getByLabel('Nome principal')
   await expect(main).toHaveValue('brazilian')
@@ -63,6 +71,9 @@ async function chooseTitleNames(page: Page, info: TestInfo) {
       return titleNames
     })
     .toEqual({ main: 'english', second: 'brazilian' })
+  await page.reload()
+  await expect(main).toHaveValue('english')
+  await expect(page.getByLabel('Segundo nome')).toHaveValue('brazilian')
   await snap(page, info, 'title-names')
   await page.goto('/filme/tt9000601')
   await expect(

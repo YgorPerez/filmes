@@ -101,6 +101,7 @@ function Where({
 }
 
 function Place({
+  caughtUp,
   last,
   next,
   nextTitle,
@@ -111,6 +112,8 @@ function Place({
 }) {
   if (next === null && last === null)
     return <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
+  if (caughtUp && next === null)
+    return <p className="text-title-s">Você está em dia até {last}.</p>
   if (next === null)
     return <p className="text-title-s">{SHOW_SEASONS.finished(last)}</p>
   return (

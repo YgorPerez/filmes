@@ -1,5 +1,6 @@
 import { defaultNameSql } from '../catalog/title-names.ts'
 import { targetLabel } from '../people/facts.ts'
+import { stillAiring } from '../catalog/episode-calendar.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import type { Transport } from '../sources/Source.ts'
@@ -214,13 +215,11 @@ const progressIn = Effect.fnUntraced(function* (
 })
 
 /** Her shows in progress, each with the next episode. One she paused or left is not (#4190). */
-export const progress = (input: {
-  readonly person: string
-}): Effect.Effect<ProgressResult, EngineError | SqliteError, PersonServices> =>
+export const progress = (input: { readonly person: string }) =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const stopped = yield* readShowStates(person.slug)
-    return yield* (yield* Sqlite).read((db) =>
+    const result = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const { same } = db.releases()
         const { shows, finished } = yield* progressIn(
@@ -238,6 +237,11 @@ export const progress = (input: {
         }
       }),
     )
+    const active = yield* stillAiring(result.finished.map(({ show }) => show))
+    return {
+      ...result,
+      finished: result.finished.filter(({ show }) => !active.has(show)),
+    } satisfies ProgressResult
   })
 
 const editableEpisode = (source: string) =>

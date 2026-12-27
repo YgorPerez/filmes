@@ -689,6 +689,9 @@ _Evitar_: abandonado, dropado, `dropped` (é a Saída), Remover de Continuar ass
 **Progresso** [progress, `ShowProgress`]:
 Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).
 
+**Calendário de episódios** [episode calendar, `episodeCalendar`]:
+Os Episódios da semana ou de uma temporada de anime do Japão, com o dia e, quando conhecido, o horário de exibição no fuso de quem consulta.
+
 **Lançamento** [release, `Release`, `releases`]:
 Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias, ou uma Estreia de série (#4084) ou uma Temporada nova (#4085) da mesma janela. Diz o tipo (`kind`, `film`, `show` ou `season`; `anime: true` no Anime), a temporada (`season`, só na Temporada nova) e onde estreia (`where`): o cinema ou, na série, o serviço que a tem no Brasil, quando o TMDB diz. O que tem ID do IMDb no TMDB está sempre no Catálogo: o que faltava entra como Título acrescentado quando a lista é lida (#2459). Só o que o TMDB não liga ao IMDb fica fora, e aí vem só com o título, o cartaz, os gêneros e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
 

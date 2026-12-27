@@ -7,7 +7,7 @@ import { SourceCache } from './SourceCache.ts'
 
 // Simkl permits ten GETs per second. Space live requests across pages,
 // including retries. Reading a recording or a cached entry never waits.
-const simklGate = Semaphore.makeUnsafe(1)
+export const simklGate = Semaphore.makeUnsafe(1)
 
 // Only the public metadata, never a user's ratings or list.
 export const publicAnime = Effect.fnUntraced(function* (

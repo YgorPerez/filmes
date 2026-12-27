@@ -1378,6 +1378,7 @@ const showBackdropsIn = (
   })
 
 export interface EpisodeDetails {
+  readonly airDate?: string
   readonly title?: string
   readonly synopsis?: string
   readonly still?: string
@@ -1469,9 +1470,11 @@ function listedEpisodes(body: unknown, season: number) {
     const title = jsonText(field(row, 'name')).trim()
     const synopsis = jsonText(field(row, 'overview')).trim()
     const still = jsonText(field(row, 'still_path'))
-    const year = Number(jsonText(field(row, 'air_date')).slice(0, 4))
+    const airDate = jsonText(field(row, 'air_date'))
+    const year = Number(airDate.slice(0, 4))
     details.set(number, {
       place: { season, number },
+      ...(DAY.test(airDate) && { airDate }),
       ...(title && { title }),
       ...(synopsis && { synopsis }),
       ...(still.startsWith('/') && {

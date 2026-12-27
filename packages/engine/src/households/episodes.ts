@@ -23,7 +23,9 @@ import {
 } from '../people/actions.ts'
 import { readPeople } from '../people/people.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
-import { Run } from '../runtime/Run.ts'
+import { stillAiring } from '../catalog/episode-calendar.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import type { Run } from '../runtime/Run.ts'
 import type { Transport } from '../sources/Source.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -149,7 +151,7 @@ export const householdProgress = (input: {
 }): Effect.Effect<
   HouseholdProgressResult,
   EngineError | SqliteError,
-  DataStore | Sqlite | Run
+  EngineServices | Run
 > =>
   Effect.gen(function* () {
     const person = yield* reader
@@ -157,6 +159,9 @@ export const householdProgress = (input: {
     return yield* (yield* Sqlite).read(
       Effect.fnUntraced(function* (db: Connection) {
         const result = yield* progressOf(db, h)
+        const active = yield* stillAiring(
+          result.finished.map(({ show }) => show),
+        )
         const preview = yield* episodeVisibility(
           db,
           h.episodes.map((e) => e.show),
@@ -170,7 +175,9 @@ export const householdProgress = (input: {
         return {
           ...result,
           shows: result.shows.map(protect),
-          finished: result.finished.map(protect),
+          finished: result.finished
+            .filter(({ show }) => !active.has(show))
+            .map(protect),
         }
       }),
     )
