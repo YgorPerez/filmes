@@ -224,3 +224,11 @@ export class VideoPlayer implements Player {
     this._video.load()
   }
 }
+
+/** The same decoding and resume checks for the visible player and the paused probe. */
+export function videoPlayer() {
+  const video = document.createElement('video')
+  video.preload = 'auto'
+  const line = document.createElement('span')
+  return { video, line, player: new VideoPlayer(video, line) }
+}

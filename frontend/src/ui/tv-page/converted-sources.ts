@@ -1,16 +1,11 @@
+import { sameFile } from './cast-files'
 import { languageBase } from '@filmes/finder/language-lists'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
 import type { Asking } from './site'
-import {
-  type Files,
-  fileSources,
-  type Found,
-  type NoSource,
-  type Sources,
-} from './sources'
-import type { Troubles } from './trouble'
+import { fileSources, type Found, type NoSource, type Sources } from './sources'
+import { failureOf, type Troubles } from './trouble'
 
 // The debrid's converted version of what this TV did not open (#4026), after
 // the files it might open as they are. What joins the converter's pieces is
@@ -60,10 +55,7 @@ function converter(
       const { download, debridRef, resolution, original } = file.converts
       const answer = await ask('conversao', { ...body, download, debridRef })
       if (answer?.status !== 200) {
-        trouble(
-          'conversion',
-          answer ? { status: answer.status } : { reason: 'no_answer' },
-        )
+        trouble('conversion', failureOf(answer))
         return undefined
       }
       const wanted = acceptedAudio ?? [body.audio, fallback]
@@ -98,39 +90,33 @@ function whyNone(why: NoSource, asked: number, never: boolean): NoSource {
   return { ...why, error: asked > 0 ? 'conversion' : error }
 }
 
-class TitleSources implements Sources {
-  private readonly _files: Files
-  readonly trouble: Troubles
-  private readonly _opensMkv: boolean
-  private readonly _converted: ReturnType<typeof converter>
-  private readonly _judge: Judge
+/** `film`: what plays a converted file here; a test brings its own. `judge`:
+ * for a device whose limits are known (#4029); a browser tries each file. */
+export function titleSources(
+  ask: Asking,
+  asked: Body,
+  film: () => Promise<ToFilm> = async () =>
+    (await import('./converted-film')).convertedFilm,
+  judge: Judge = () => 'plays',
+): Sources {
+  const { fallback: _, ...body } = asked
+  const files = fileSources(ask, body)
+  const { trouble } = files
+  const opensMkv = body.capabilities.nativeContainers?.includes('mkv')
+  const conversions = converter(ask, asked, film, trouble)
   /** The best first, as they came. */
-  private readonly _kept: Found[] = []
+  const kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
-  private readonly _unsaid: Found[] = []
-  private _converting = false
-  private _never = false
-  private _end: NoSource | undefined
+  const unsaid: Found[] = []
+  let converting = false
+  let ahead: Found | NoSource | undefined
+  let never = false
+  let end: NoSource | undefined
 
-  constructor(
-    ask: Asking,
-    asked: Body,
-    film: () => Promise<ToFilm>,
-    judge: Judge,
-  ) {
-    const { fallback: _, ...body } = asked
-    const opens = body.capabilities.nativeContainers ?? []
-    this._files = fileSources(ask, body)
-    this.trouble = this._files.trouble
-    this._opensMkv = opens.includes('mkv')
-    this._converted = converter(ask, asked, film, this.trouble)
-    this._judge = judge
-  }
-
-  private _verdict(file: Found, language?: string) {
+  function verdict(file: Found, language?: string) {
     // Only the converted version lets this page choose what is heard.
     if (file.unsure) return 'convert'
-    const said = this._judge(file, file.detail)
+    const said = judge(file, file.detail)
     // Browsers play the first track on a direct link. Try the converter
     // first if a manual pick asks for a different one.
     if (
@@ -143,92 +129,100 @@ class TitleSources implements Sources {
   }
 
   /** An explicit pick never consumes the automatic fallback queue. */
-  async pick(detail: SourceDetail, language?: string) {
-    const file = await this._files.pick(detail)
+  async function pick(detail: SourceDetail, language?: string) {
+    const file = await files.pick(detail)
     if (typeof file !== 'object') return file
     if (!file.detail.unplayable) {
-      const said = this._verdict(file, language)
+      const said = verdict(file, language)
       if (said === 'plays') return file
       if (file.converts.download && !file.converts.never) {
-        const converted = await this._converted.of(file, language)
+        const converted = await conversions.of(file, language)
         if (converted) return converted
       }
       if (said !== 'convert') return file
     }
-    this.trouble('source', { reason: 'source_unsupported' })
+    trouble('source', { reason: 'source_unsupported' })
     return undefined
   }
 
-  async next() {
+  /** Borrow just the next automatic resolution. Anything that needs a
+   * converter or changes the voice keeps its ordinary place in the queue. */
+  async function beside(first: Found, cancel: AbortController) {
+    const file = await files.next(cancel)
+    if (cancel.signal.aborted) return
+    if (!('error' in file) && direct(file, first)) return file
+    ahead = file
+    return
+  }
+
+  function direct(file: Found, first: Found) {
+    const detail = file.detail
+    if (
+      sameFile(first, detail) ||
+      detail.camera ||
+      detail.unplayable ||
+      detail.assumedAudio ||
+      detail.resolution !== 1080 ||
+      verdict(file) !== 'plays'
+    )
+      return false
+    // Cast opens the first direct track. Match the selected conversion track,
+    // or keep automatic order when neither release names any language.
+    return file.audio
+      ? languageBase(file.audio) === first.film!.voices.language()
+      : !(
+          detail.ambiguousAudio ||
+          detail.audio?.length ||
+          first.audio ||
+          first.detail.audio?.length
+        )
+  }
+
+  async function next() {
     // The debrid was preparing what was left: the list is asked again.
-    if (this._end?.error === 'preparing') {
-      this._end = undefined
-      this._converting = false
+    if (end?.error === 'preparing') {
+      end = undefined
+      converting = false
     }
     for (;;) {
-      const found = await this._fromKept()
-      if (found) return found
-      const ended = await this._over()
-      if (ended) return this._unsaid.shift() ?? ended
-      const opens = await this._listed()
+      if (converting) {
+        if (conversions.isOut()) end ??= await files.end()
+        else if (kept.length) {
+          const found = await conversions.of(kept.shift()!)
+          if (found) return found
+          continue
+        }
+      }
+      if (end) return unsaid.shift() ?? whyNone(end, conversions.asked(), never)
+      const opens = await listed()
       if (opens) return opens
     }
   }
 
-  /** The converted version of the best ones, once their turn came. */
-  private async _fromKept() {
-    while (
-      this._converting &&
-      this._kept.length > 0 &&
-      !this._converted.isOut()
-    ) {
-      const found = await this._converted.of(this._kept.shift()!)
-      if (found) return found
-    }
-    return undefined
-  }
-  /** Why the list or the converter has no more to give, once it is so. */
-  private async _over() {
-    if (this._converting && this._converted.isOut())
-      this._end ??= await this._files.end()
-    return this._end && whyNone(this._end, this._converted.asked(), this._never)
-  }
   /** The next file of the list, when it is one to open now. */
-  private async _listed() {
-    const file = await this._files.next()
+  async function listed() {
+    const file = ahead ?? (await files.next())
+    ahead = undefined
     if ('error' in file) {
-      this._end = file
-      this._converting = true
+      end = file
+      converting = true
       return undefined
     }
-    this._never ||= file.converts.never
-    return this._chosen(file)
-  }
-  /** What of a file just listed to open now; none when it waits or is out. */
-  private async _chosen(file: Found): Promise<Found | undefined> {
-    const said = this._verdict(file)
-    if (said === 'plays') return this._asItIs(file)
+    never ||= file.converts.never
+    const said = verdict(file)
+    if (said === 'plays') return asItIs(file)
     if (!file.converts.download) return said === 'ask' ? file : undefined
-    if (said === 'ask') this._unsaid.push(file)
-    return this._converted.isOut() ? undefined : this._converted.of(file)
+    if (said === 'ask') unsaid.push(file)
+    return conversions.isOut() ? undefined : conversions.of(file)
   }
   /** A file that plays as it is, unless this browser does not open its kind:
    * the server puts those after all the rest. */
-  private _asItIs(file: Found) {
+  function asItIs(file: Found) {
     const { download, packed } = file.converts
-    if (download) this._kept.push(file)
-    const isOut = packed && !this._opensMkv
-    this._converting ||= isOut
+    if (download) kept.push(file)
+    const isOut = packed && !opensMkv
+    converting ||= isOut
     return isOut ? undefined : file
   }
+  return { trouble, next, pick, beside }
 }
-
-/** `film`: what plays a converted file here; a test brings its own. `judge`:
- * for a device whose limits are known (#4029); a browser tries each file. */
-export const titleSources = (
-  ask: Asking,
-  asked: Body,
-  film: () => Promise<ToFilm> = async () =>
-    (await import('./converted-film')).convertedFilm,
-  judge: Judge = () => 'plays',
-): Sources => new TitleSources(ask, asked, film, judge)
