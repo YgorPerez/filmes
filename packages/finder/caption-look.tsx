@@ -437,6 +437,7 @@ function CaptionPreview({
   /** The letters of Média. */
   medium?: number
 }) {
+  const top = look.subtitlePosition === 'top'
   return (
     <View
       accessible
@@ -448,15 +449,16 @@ function CaptionPreview({
     >
       <View className="flex-1 bg-subtitle-white" />
       <View className="flex-1 bg-subtitle-edge" />
+      {/* The room under the line gives way before the line does: at the largest
+        size and height it stays whole inside the picture (#3946). */}
       <View
-        className="absolute inset-x-0 items-center"
-        style={
-          look.subtitlePosition === 'top'
-            ? { top: '6%' }
-            : { bottom: `${subtitleHeight(look.subtitlePosition)}%` }
+        className={
+          'absolute inset-0 items-center ' +
+          (top ? 'justify-start' : 'justify-end')
         }
       >
-        <View>
+        {top && <View style={{ flexBasis: '6%' }} />}
+        <View className="shrink-0">
           <View
             className="absolute inset-0 rounded-sm"
             style={{
@@ -466,6 +468,12 @@ function CaptionPreview({
           />
           <CaptionLine look={look} medium={medium} />
         </View>
+        {!top && (
+          <View
+            className="shrink"
+            style={{ flexBasis: `${subtitleHeight(look.subtitlePosition)}%` }}
+          />
+        )}
       </View>
     </View>
   )

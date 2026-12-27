@@ -1,8 +1,9 @@
 // The languages of her audio or of her subtitles in order (#3937), as the
 // site's `language-list.tsx`: each goes up or out, by touch or by the remote.
-import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Platform, Text, View } from 'react-native'
 import { Choice, label } from './access'
+import type { ViewNode } from './native-refs'
 import { moveItem } from './personal'
 import { optionLabel } from './settings'
 import { ChoiceField } from './settings-screens'
@@ -26,6 +27,12 @@ export function LanguageOrder({
   /** Where the remote stands once a button it was on is gone: at the top
    * there is no "Subir". */
   const [standing, setStanding] = useState<{ language?: string; on: Did }>()
+  const stood = useRef<ViewNode>(null)
+  // Asked on every move: `preferred` asks only when a button starts to be the
+  // one, and it may have been since a move before.
+  useEffect(() => {
+    if (Platform.isTV && standing) stood.current?.requestTVFocus()
+  }, [standing])
   const missing = options.filter(([code]) => !list.includes(code))
   function up(index: number) {
     setStanding({ language: list[index], on: index === 1 ? 'remove' : 'up' })
@@ -46,19 +53,25 @@ export function LanguageOrder({
       </Text>
       {list.map((language, index) => {
         const name = optionLabel(options, language)
-        const button = (words: string, on: Did, press: () => void) => (
-          <Choice
-            quiet
-            accessibilityLabel={`${words} ${name}`}
-            preferred={standing?.language === language && standing.on === on}
-            onPress={press}
-          >
-            <Text className={label}>{words}</Text>
-          </Choice>
-        )
+        const button = (words: string, on: Did, press: () => void) => {
+          const stands = standing?.language === language && standing.on === on
+          return (
+            <Choice
+              ref={stands ? stood : undefined}
+              quiet
+              accessibilityLabel={`${words} ${name}`}
+              preferred={stands}
+              onPress={press}
+            >
+              <Text className={label}>{words}</Text>
+            </Choice>
+          )
+        }
         return (
+          // By place, not by language: the rows stay and their words change.
+          // Android drops the focus of a row that moves (#3946).
           <View
-            key={language}
+            key={index}
             className="flex-row items-center gap-2 rounded-md border border-line bg-raised px-4 py-1"
           >
             <Text className={label + ' flex-1'}>{`${index + 1}. ${name}`}</Text>
@@ -73,7 +86,10 @@ export function LanguageOrder({
           title={add}
           options={[['', 'Escolha um idioma'], ...missing]}
           value=""
-          choose={(code) => change([...list, code])}
+          choose={(code) => {
+            setStanding(undefined)
+            change([...list, code])
+          }}
         />
       )}
     </View>
