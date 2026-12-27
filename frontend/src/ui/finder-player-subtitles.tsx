@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { subtitlePages, type SubtitleLine } from '@filmes/finder/subtitle-pages'
 import {
   subtitleCredit,
   type ListedTrack,
@@ -7,17 +5,17 @@ import {
 } from '@filmes/finder/web-player'
 import { appearanceRow, type Look } from './finder-player-appearance'
 import { PlayerMenu, rowClass, type MenuRow } from './finder-player-menu'
-import { Choices, Credit, Note, type PanelGroup } from './finder-player-panel'
+import { Note, type PanelGroup } from './finder-player-panel'
 import { subtitlesLabel } from './player-choices'
 
-// Legenda (#3551, spec #3644): it opens on the subtitles, and the other languages, the time and the look are a page
-// each. Which line is on which page is `subtitlePages`' in packages/finder, the same in the app.
+// Legenda (#3551, #3938): Desligada, then a line per language, whose arrow opens its other versions; the time and the
+// look are a page each. Which lines there are is `subtitleLines` in packages/finder.
 
-/** The subtitles to pick, as Detalhes and the notices name them, with the
- * tracks behind them; the first choice is Desligada. */
+/** Desligada, then the languages, with the tracks behind them. */
 export type SubtitleGroup = PanelGroup & {
   tracks: readonly ListedTrack[]
-  languages: readonly string[]
+  /** The one that is on, as Detalhes names it. */
+  showing?: { label: string; note: string }
 }
 
 /** What the page of the time shows and does. */
@@ -97,19 +95,6 @@ function TimePage({ time }: { time: SubtitleTime }) {
   )
 }
 
-/** The lines as choices of `group`, with the credit their tracks owe. */
-function linesGroup(
-  group: SubtitleGroup,
-  lines: readonly SubtitleLine[],
-): PanelGroup {
-  const listed = new Set(lines.map((line) => line.value))
-  return {
-    ...group,
-    choices: lines,
-    credit: subtitleCredit(group.tracks.filter((t) => listed.has(t.value))),
-  }
-}
-
 type SubtitlesProps = {
   group: SubtitleGroup
   time: SubtitleTime
@@ -118,77 +103,52 @@ type SubtitlesProps = {
   onClose: () => void
 }
 
-/** The first page: the subtitles, then each line that opens a page. */
-function subtitleRows(
-  { group, time, look, busy = false }: SubtitlesProps,
-  pages: ReturnType<typeof subtitlePages>,
-) {
-  const [off] = group.choices
-  const first = linesGroup(group, pages.first)
+/** Desligada and the languages, then each line that opens a page. */
+function subtitleRows({ group, time, look }: SubtitlesProps) {
+  const { tracks, choices, value } = group
+  const [off, ...languages] = choices
   const rows: MenuRow[] = [
     {
       label: subtitlesLabel,
-      render: () => (
-        <Choices
-          group={{
-            ...first,
-            choices: off ? [off, ...first.choices] : [],
-            credit: null,
-          }}
-          disabled={busy}
-          legend={false}
-        />
-      ),
+      lines: group,
+      creditOf(shown) {
+        const listed = new Set(
+          shown
+            .flatMap((line) => [line, ...(line.versions ?? [])])
+            .map((line) => line.value),
+        )
+        return subtitleCredit(tracks.filter((t) => listed.has(t.value)))
+      },
     },
-    ...pages.more.map(({ name, lines }) => ({
-      label: 'Mais em ' + name,
-      count: lines.length,
-      list: linesGroup(group, lines),
-    })),
   ]
-  if (pages.others.length)
+  if (!off) return rows
+  // "Só estes" hid every one there is.
+  if (!languages.length)
     rows.push({
-      label: 'Outros idiomas',
-      count: pages.others.length,
-      rows: pages.others.map(({ name, lines }) => ({
-        label: name,
-        count: lines.length,
-        list: linesGroup(group, lines),
-      })),
+      label: NONE_OF_HERS,
+      render: () => (
+        <p className="px-2 text-caption text-fg-2">{NONE_OF_HERS}</p>
+      ),
     })
-  const { credit } = first
-  if (credit)
-    rows.push({ label: credit.text, render: () => <Credit {...credit} /> })
-  if (off && group.value !== off.value)
+  if (value !== off.value)
     rows.push({
       label: 'Legenda fora de tempo?',
       page: <TimePage time={time} />,
     })
-  if (off) rows.push(appearanceRow(look))
+  rows.push(appearanceRow(look))
   return rows
 }
 
+const NONE_OF_HERS = 'Nenhuma legenda nos seus idiomas nesta fonte.'
+
 export function SubtitlesMenu(props: SubtitlesProps) {
-  const { group, busy, onClose } = props
-  // An open page keeps the tracks it opened with: a pick there only moves the
-  // check, and the first page takes it in on the way back.
-  const [opened, setOpened] = useState<string>()
-  const pages = subtitlePages(
-    group.tracks,
-    group.languages,
-    opened ?? group.value,
-  )
-  const rows = subtitleRows(props, pages)
   return (
     <PlayerMenu
       title={subtitlesLabel}
       kind="subtitles"
-      rows={rows}
-      busy={busy}
-      onView={(view) =>
-        setOpened(view === undefined ? undefined : (opened ?? group.value))
-      }
-      onClose={onClose}
+      rows={subtitleRows(props)}
+      busy={props.busy}
+      onClose={props.onClose}
     />
   )
 }

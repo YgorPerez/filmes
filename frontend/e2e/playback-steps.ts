@@ -64,6 +64,21 @@ export async function audioGroup(page: Page) {
     .getByRole('group', { name: 'Voz', exact: true })
 }
 
+/** Picks one version of a language, behind the arrow of its line in Voz or
+ * Legenda, already open, and comes back to the line. */
+export async function pickVersion(
+  page: Page,
+  language: string,
+  version: RegExp,
+) {
+  await page.getByRole('button', { name: 'Versões: ' + language }).click()
+  await page
+    .getByRole('dialog', { name: language, exact: true })
+    .getByRole('radio', { name: version })
+    .click()
+  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
+}
+
 /** Legenda, open. */
 export async function subtitlesPanel(page: Page) {
   await openPlayerPanel(page, 'Legenda')
