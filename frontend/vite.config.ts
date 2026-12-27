@@ -73,7 +73,9 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
       for (const asset of Object.values(bundle)) {
         if (
           asset.type !== 'asset' ||
-          !/^assets\/jassub-worker-(?:modern-)?[\w-]+\.js$/.test(asset.fileName)
+          !/^assets\/jassub-worker-(?:modern-)?[\w-]{8}\.js$/.test(
+            asset.fileName,
+          )
         )
           continue
         asset.source = minifySync(
@@ -105,11 +107,12 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
   // and the guide of the TVs) never draw again. Their generated memo caches
   // cost more client code than the few interactive controls warrant.
   // Title reasons are a static list too. The browser opens the native details.
+  // The operations reports and year-end cards also render snapshots.
   babel({
     presets: [reactCompilerPreset()],
     exclude: [
       /[/\\]node_modules[/\\]/,
-      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons)\.tsx$/,
+      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years|rows))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons|year-in-review-card|stale-sessions|operations-playback|failure-report-screen|operations-speed|report-facts)\.tsx$/,
     ],
   }),
 ]
@@ -154,6 +157,20 @@ export default defineConfig({
   environments: {
     client: {
       build: {
+        // The entry imports these three chunks statically. By the time a
+        // route opens they are already loaded, so avoid repeating their
+        // preload indices in every lazy loader and component.
+        modulePreload: {
+          resolveDependencies: (_, deps, { hostId }) =>
+            /^assets\/index-[\w-]{8}\.js$/.test(hostId)
+              ? deps.filter(
+                  (file) =>
+                    !/^assets\/(?:rolldown-runtime|react|vendor)-[\w-]{8}\.js$/.test(
+                      file,
+                    ),
+                )
+              : deps,
+        },
         rolldownOptions: {
           output: {
             // Rolldown's codeSplitting replaces advancedChunks. Keep the Start
@@ -174,7 +191,7 @@ export default defineConfig({
                 // ones (#3841) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list)\.tsx?$|\/finder\/(?:release-list|similar-list)\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
+                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list|cinemas)\.tsx?$|\/finder\/(?:release-list|similar-list)\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver|cinemas))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -309,7 +326,7 @@ export default defineConfig({
                 // and each extra file adds a reference to the entry for every route that uses it.
                 {
                   name: 'reads',
-                  test: /\/(?:evidence\/star-wording|content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
+                  test: /\/(?:evidence\/star-wording|content\/(?:cinemas|gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both ask her face before a page opens (#3678).

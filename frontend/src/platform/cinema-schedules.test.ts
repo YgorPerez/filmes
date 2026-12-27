@@ -1,0 +1,67 @@
+import { expect, test, vi } from 'vite-plus/test'
+import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { site } from '../../test/profile-site'
+
+vi.hoisted(() => {
+  process.env['FILMES_ENGINE_TEST_STORE'] = 'sqlite'
+})
+
+function mockListings() {
+  const session = {
+    sessaoAtiva: true,
+    id: '12',
+    horario: { dataHora: '2026-11-20T13:10:00-03:00' },
+    tipos: [{ nome: 'Normal', apelido: '2D' }],
+    urlCompra: 'https://checkout.ingresso.com/?sessionId=13',
+  }
+  const film = {
+    titulo: 'Luna',
+    emPreVenda: false,
+    salas: [{ nome: 'Sala 4', sessoes: [session, { sessaoAtiva: false }] }],
+  }
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    if (url.hostname === 'moocaplaza.com.br')
+      return Response.json({
+        Sucesso: true,
+        httpcode: 200,
+        response: JSON.stringify([
+          { data: '2026-11-19', filmes: [] },
+          { data: '2026-11-20', filmes: [film] },
+          { data: '2026-11-21', filmes: [film] },
+        ]),
+      })
+    const day = url.searchParams.get('dia_pesquisa')
+    if (!day)
+      return new Response("f_buscafilme('31/12',1);f_buscafilme('01/01',2)")
+    const checkout =
+      day === '31/12'
+        ? 'https://www.cinemark.com.br/partner/00000000-0000-4000-8000-000000000102'
+        : 'https://example.org/'
+    return new Response(`<div id="info-1"><img alt="Luna">
+      <div id="horarios-1"><b>Sala 2</b> - LEG -
+        <a class='link-ingresso' href='${checkout}'>17:20</a>
+      </div></div>`)
+  })
+}
+
+test('keeps complete days and never offers an unrelated checkout', async () => {
+  await site(useFixture())
+  const { cinemaSchedules } = await import('./cinema-schedules')
+  mockListings()
+  const [mooca, guarulhos] = await cinemaSchedules()
+  expect(mooca).toMatchObject({
+    days: ['2026-11-20'],
+    failedDays: ['2026-11-21'],
+    showtimes: [
+      { title: 'Luna', time: '13:10', features: ['2D'], checkout: null },
+    ],
+  })
+  expect(guarulhos).toMatchObject({
+    days: ['2026-12-31'],
+    failedDays: ['2027-01-01'],
+    showtimes: [
+      { title: 'Luna', time: '17:20', features: ['Legendado'], room: 'Sala 2' },
+    ],
+  })
+})

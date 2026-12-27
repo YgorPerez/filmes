@@ -74,6 +74,22 @@ function label(value: unknown) {
   return value.trim()
 }
 
+function activeSession(session: Record<string, unknown>, day: string) {
+  const { id, horario } = session
+  const start = object(horario) ? horario.dataHora : null
+  if (
+    session.sessaoAtiva !== true ||
+    typeof id !== 'string' ||
+    !/^\d+$/.test(id) ||
+    typeof start !== 'string' ||
+    !start.startsWith(day) ||
+    !/T(?:[01]\d|2[0-3]):[0-5]\d:\d\d-03:00$/.test(start) ||
+    !Number.isFinite(Date.parse(start))
+  )
+    throw new ListingFailure('invalid showtime')
+  return { id, time: start.slice(11, 16) }
+}
+
 function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
   const title = label(film.titulo)
   const originalTitle = film.tituloOriginal ? label(film.tituloOriginal) : null
@@ -83,18 +99,8 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
     const name = label(room.nome)
     return records(room.sessoes).flatMap((session) => {
       if (session.sessaoAtiva === false) return []
-      const { id, horario, preco } = session
-      const start = object(horario) ? horario.dataHora : null
-      if (
-        session.sessaoAtiva !== true ||
-        typeof id !== 'string' ||
-        !/^\d+$/.test(id) ||
-        typeof start !== 'string' ||
-        !start.startsWith(day) ||
-        !/T(?:[01]\d|2[0-3]):[0-5]\d:\d\d-03:00$/.test(start) ||
-        !Number.isFinite(Date.parse(start))
-      )
-        throw new ListingFailure('invalid showtime')
+      const { id, time } = activeSession(session, day)
+      const { preco } = session
       return [
         {
           id,
@@ -102,7 +108,7 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
           title,
           originalTitle,
           day,
-          time: start.slice(11, 16),
+          time,
           room: name,
           price:
             typeof preco === 'number' && Number.isFinite(preco) && preco > 0
@@ -119,12 +125,7 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
   })
 }
 
-async function moocaSchedule(today: string): Promise<CinemaSchedule> {
-  const body = JSON.parse(
-    await listing(
-      'https://moocaplaza.com.br/aliansce/shopping/rest/cinema/filmes.json',
-    ),
-  )
+function moocaDays(body: unknown) {
   if (
     !object(body) ||
     body.Sucesso !== true ||
@@ -132,8 +133,17 @@ async function moocaSchedule(today: string): Promise<CinemaSchedule> {
     typeof body.response !== 'string'
   )
     throw new ListingFailure('schedule unavailable')
+  return records(JSON.parse(body.response))
+}
+
+async function moocaSchedule(today: string): Promise<CinemaSchedule> {
+  const body = JSON.parse(
+    await listing(
+      'https://moocaplaza.com.br/aliansce/shopping/rest/cinema/filmes.json',
+    ),
+  )
   const films = new Map<string, unknown>()
-  for (const { data, filmes } of records(JSON.parse(body.response))) {
+  for (const { data, filmes } of moocaDays(body)) {
     if (typeof data !== 'string' || !validDay(data))
       throw new ListingFailure('invalid day')
     if (data >= today) films.set(data, filmes)
@@ -165,6 +175,39 @@ function calendar(html: string, today: string) {
 
 const partner =
   /^https:\/\/www\.cinemark\.com\.br\/partner\/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i
+function guarulhosFilm(listings: string, day: string, title: string) {
+  const showtimes: Showtime[] = []
+  for (const row of listings.split(/<br\s*\/?>/)) {
+    const room = /<b>(Sala \d+)<\/b>/.exec(row)?.[1]
+    if (!room) continue
+    const features = row.includes(' - DUB -')
+      ? ['Dublado']
+      : row.includes(' - LEG -')
+        ? ['Legendado']
+        : []
+    for (const [, url, time] of row.matchAll(
+      /<a class='link-ingresso' href='([^']+)'[^>]*>((?:[01]\d|2[0-3]):[0-5]\d)<\/a>/g,
+    )) {
+      const id = partner.exec(url!)?.[1]
+      if (!id) throw new ListingFailure('invalid checkout')
+      showtimes.push({
+        id,
+        cinema: guarulhos,
+        title,
+        originalTitle: null,
+        day,
+        time: time!,
+        room,
+        features,
+        price: null,
+        checkout: url!,
+        preSale: null,
+      })
+    }
+  }
+  return showtimes
+}
+
 function guarulhosDay(html: string, day: string) {
   const showtimes: Showtime[] = []
   for (const card of html.split(/<div id="info-\d+"/).slice(1)) {
@@ -173,34 +216,7 @@ function guarulhosDay(html: string, day: string) {
       card,
     )?.[1]
     if (!title || !listings) continue
-    for (const row of listings.split(/<br\s*\/?>/)) {
-      const room = /<b>(Sala \d+)<\/b>/.exec(row)?.[1]
-      if (!room) continue
-      const features = row.includes(' - DUB -')
-        ? ['Dublado']
-        : row.includes(' - LEG -')
-          ? ['Legendado']
-          : []
-      for (const [, url, time] of row.matchAll(
-        /<a class='link-ingresso' href='([^']+)'[^>]*>((?:[01]\d|2[0-3]):[0-5]\d)<\/a>/g,
-      )) {
-        const id = partner.exec(url!)?.[1]
-        if (!id) throw new ListingFailure('invalid checkout')
-        showtimes.push({
-          id,
-          cinema: guarulhos,
-          title,
-          originalTitle: null,
-          day,
-          time: time!,
-          room,
-          features,
-          price: null,
-          checkout: url!,
-          preSale: null,
-        })
-      }
-    }
+    showtimes.push(...guarulhosFilm(listings, day, title))
   }
   if (
     !showtimes.length ||

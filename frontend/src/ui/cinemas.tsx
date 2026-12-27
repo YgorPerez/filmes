@@ -127,20 +127,31 @@ function Coverage({ schedules }: { schedules: CinemaSchedule[] }) {
   )
 }
 
-export function Cinemas({ schedules }: { schedules: CinemaSchedule[] }) {
-  const [search, setSearch] = useState('')
-  const [mode, setMode] = useState<boolean | null>(null)
+function matchingFilms(
+  schedules: CinemaSchedule[],
+  search: string,
+  mode: boolean | null,
+) {
   const query = fold(search)
   const results = schedules
     .flatMap((schedule) => schedule.showtimes)
     .filter((item) => mode === null || item.preSale === mode)
-    .filter((item) =>
-      [item.title, item.originalTitle].some(
-        (title) => title && fold(title).includes(query),
-      ),
+    .filter(
+      (item) =>
+        matches(item.title, query) || matches(item.originalTitle, query),
     )
     .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
-  const films = Map.groupBy(results, (item) => item.title)
+  return Map.groupBy(results, (item) => item.title)
+}
+
+function matches(title: string | null, query: string) {
+  return title !== null && fold(title).includes(query)
+}
+
+export function Cinemas({ schedules }: { schedules: CinemaSchedule[] }) {
+  const [search, setSearch] = useState('')
+  const [mode, setMode] = useState<boolean | null>(null)
+  const films = matchingFilms(schedules, search, mode)
   return (
     <Screen
       title="Cinemas"
@@ -178,25 +189,27 @@ export function Cinemas({ schedules }: { schedules: CinemaSchedule[] }) {
           )}
       </div>
       <Coverage schedules={schedules} />
-      {schedules.every(
-        (schedule) => schedule.unavailable,
-      ) ? null : !films.size ? (
-        <p role="status">
-          Nenhum horário encontrado na programação consultada.
-        </p>
-      ) : (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-title-m">A conferir</h2>
-          <p className="text-body-m text-fg-2">
-            Assentos não verificados. Confira os lugares no site de venda.
-          </p>
-          <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
-            {[...films].map(([title, items]) => (
-              <FilmTimes key={title} items={items} />
-            ))}
-          </div>
-        </section>
+      {!schedules.every((schedule) => schedule.unavailable) && (
+        <FilmResults films={films} />
       )}
     </Screen>
+  )
+}
+
+function FilmResults({ films }: { films: Map<string, Showtime[]> }) {
+  return !films.size ? (
+    <p role="status">Nenhum horário encontrado na programação consultada.</p>
+  ) : (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-title-m">A conferir</h2>
+      <p className="text-body-m text-fg-2">
+        Assentos não verificados. Confira os lugares no site de venda.
+      </p>
+      <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
+        {[...films].map(([title, items]) => (
+          <FilmTimes key={title} items={items} />
+        ))}
+      </div>
+    </section>
   )
 }
