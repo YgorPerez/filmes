@@ -1,4 +1,5 @@
-import { expect, test } from 'vite-plus/test'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
 import { absoluteText, partPlace, partSeen, type Part } from './show-parts.ts'
 
 const part: Part = {
@@ -13,26 +14,28 @@ const part: Part = {
 }
 
 test('a part says where it is, with the absolute numbers only in a show of more than one season', () => {
-  expect(partPlace(part, 4)).toBe('T3E13 a T3E15 · nº 50 a 52 · 2019')
-  expect(partPlace({ ...part, endYear: 2020 }, 1)).toBe(
+  assert.equal(partPlace(part, 4), 'T3E13 a T3E15 · nº 50 a 52 · 2019')
+  assert.equal(
+    partPlace({ ...part, endYear: 2020 }, 1),
     'T3E13 a T3E15 · 2019–2020',
   )
-  expect(
+  assert.equal(
     partPlace(
       { ...part, to: part.from, absolute: { from: 50, to: 50 }, year: null },
       4,
     ),
-  ).toBe('T3E13 · nº 50')
+    'T3E13 · nº 50',
+  )
 })
 
 test('a part says how much of it she watched', () => {
-  expect(partSeen(part, new Set(['tt9']))).toBe('3 episódios')
-  expect(partSeen(part, new Set(['tt1', 'tt3']))).toBe('2 de 3 vistos')
-  expect(partSeen(part, new Set(part.episodes))).toBe('Vista')
+  assert.equal(partSeen(part, new Set(['tt9'])), '3 episódios')
+  assert.equal(partSeen(part, new Set(['tt1', 'tt3'])), '2 de 3 vistos')
+  assert.equal(partSeen(part, new Set(part.episodes)), 'Vista')
 })
 
 test('an Episódio says its absolute number only where it is not the one of the season', () => {
-  expect(absoluteText(26, 2)).toBe('Nº 26 na série')
-  expect(absoluteText(26, 1)).toBeNull()
-  expect(absoluteText(undefined, 2)).toBeNull()
+  assert.equal(absoluteText(26, 2), 'Nº 26 na série')
+  assert.equal(absoluteText(26, 1), null)
+  assert.equal(absoluteText(undefined, 2), null)
 })
