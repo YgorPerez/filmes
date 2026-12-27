@@ -1196,6 +1196,18 @@ const seasonSizesOf = (
   return sizes.length === 0 ? undefined : new Map(sizes)
 }
 
+const seasonNamesOf = (
+  answer: CachedAnswer | undefined,
+): ReadonlyMap<number, string> =>
+  new Map(
+    list(field(answer?.body, 'seasons')).flatMap((row) => {
+      const name = pyStrip(jsonText(field(row, 'name')))
+      return name === ''
+        ? []
+        : [[Number(field(row, 'season_number')), name] as const]
+    }),
+  )
+
 function listedEpisodes(body: unknown, season: number) {
   const details = new Map<number, ListedEpisode>()
   for (const row of list(field(body, 'episodes'))) {
@@ -1237,6 +1249,10 @@ export class Tmdb extends Context.Service<
     readonly seasonSizes: (
       show: string,
     ) => Effect.Effect<SeasonSizes | undefined, SourceError, Run>
+    /** What TMDB calls each season in pt-BR, from the same answer; many only count, as "Temporada 2". */
+    readonly seasonNames: (
+      show: string,
+    ) => Effect.Effect<ReadonlyMap<number, string>, SourceError, Run>
     /** `seasonSizes` when an earlier request cached it; never asks TMDB nor
      * creates the cache. */
     readonly cachedSeasonSizes: (
@@ -1531,6 +1547,15 @@ export class Tmdb extends Context.Service<
             )
           : Effect.map(findPerson(who), foundPersonId)
 
+      /** The page of a Série de TV on TMDB, with its seasons. */
+      const showExtras = (show: string) =>
+        Effect.gen(function* () {
+          const found = foundOf(yield* find(show))
+          const id = idOf(found)
+          if (found?.path !== '/tv' || id === undefined) return undefined
+          return yield* ask(...showExtrasRequest(id))
+        })
+
       const videos = (tconst: string) =>
         Effect.gen(function* () {
           const found = foundOf(yield* find(tconst))
@@ -1722,13 +1747,8 @@ export class Tmdb extends Context.Service<
             const found = foundOf(answer)
             return found?.path === '/tv' ? idOf(found) : undefined
           }),
-        seasonSizes: (show) =>
-          Effect.gen(function* () {
-            const found = foundOf(yield* find(show))
-            const id = idOf(found)
-            if (found?.path !== '/tv' || id === undefined) return undefined
-            return seasonSizesOf(yield* ask(...showExtrasRequest(id)))
-          }),
+        seasonSizes: (show) => Effect.map(showExtras(show), seasonSizesOf),
+        seasonNames: (show) => Effect.map(showExtras(show), seasonNamesOf),
         cachedSeasonSizes: (show) =>
           Effect.gen(function* () {
             const { today } = yield* Run
