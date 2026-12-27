@@ -4,7 +4,7 @@
 //   node scripts/command-report.ts first-command.jsonl
 //
 // A command counts up to the frame after the one it changed (`nextFrame`),
-// the later of the two bounds. The frames are the ones of the intro, the only
+// the later of its two bounds. The frames are the ones of the intro, the only
 // motion of a launch, and only of the traced runs.
 //
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
@@ -26,6 +26,7 @@ interface Launch {
   readonly commands: readonly {
     readonly pressed: number
     readonly clicked: number | null
+    readonly painted: number | null
     readonly nextFrame: number | null
     readonly seen?: number | null
     readonly heard: readonly string[]
@@ -73,13 +74,17 @@ function rows(
 const KEYS = ['project', 'by', 'ask', 'when', 'launch', 'build'] as const
 const TIMES = ['n', 'within 100', 'none', 'p50', 'p95', 'max', 'met', 'twice']
 
+/** The page may leave for the next document right after the frame: one more
+ * frame at 60 Hz stands for the one it never saw. */
+const shown = (command: Launch['commands'][number]) => {
+  const { pressed, painted, nextFrame } = command
+  if (painted === null) return null
+  return (nextFrame ?? painted + 1000 / 60) - pressed
+}
+
 const answers = (commands: Launch['commands']) => {
   if (commands.length === 0) return null
-  const times = commandTimes(
-    commands.map(({ nextFrame, pressed }) =>
-      nextFrame === null ? null : nextFrame - pressed,
-    ),
-  )
+  const times = commandTimes(commands.map(shown))
   return [
     times.samples,
     times.within,
@@ -173,11 +178,12 @@ rows(
   traced.filter(({ by, ready }) => ready && by !== 'pointer'),
   (group) => {
     const off = group.flatMap(({ commands }) =>
-      commands.flatMap(({ seen, nextFrame, pressed }) =>
-        typeof seen === 'number' && nextFrame !== null
-          ? [seen - (nextFrame - pressed)]
-          : [],
-      ),
+      commands.flatMap((command) => {
+        const time = shown(command)
+        return typeof command.seen === 'number' && time !== null
+          ? [command.seen - time]
+          : []
+      }),
     )
     return [
       off.length,
