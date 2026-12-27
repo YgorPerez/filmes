@@ -14,6 +14,7 @@ import { MarkGlyph, type MarkIcon } from './mark-glyph'
 import type { ViewNode } from './native-refs'
 import { optimisticWrites } from './optimistic'
 import type { PersonalClient } from './personal'
+import { DERIVED_RATING } from './show-parts'
 import { Stars, StarScale } from './star-scale'
 import {
   actionKeys,
@@ -342,11 +343,7 @@ export function TitleMarks({
   const stars = !together && (
     <StarScale
       title={
-        you.derived
-          ? 'Nota calculada pelos episódios'
-          : group
-            ? 'Nota de ' + name
-            : 'Sua nota'
+        you.derived ? DERIVED_RATING : group ? 'Nota de ' + name : 'Sua nota'
       }
       rating={you.rating}
       choose={actions.rate}

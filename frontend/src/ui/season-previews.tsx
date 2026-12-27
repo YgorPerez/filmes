@@ -218,6 +218,19 @@ export function useSeason<E extends Listed>({
       ?.querySelector<HTMLElement>('li:not([hidden])')
       ?.focus({ preventScroll: true })
   }
+  /** Takes her to an Episódio, whatever she was looking at. */
+  function goTo(episode: string) {
+    const season = seasons.find((s) => placeOf(s.episodes, episode) >= 0)
+    if (!season) return
+    const range = rangeAt(
+      episodeRanges(season.episodes),
+      placeOf(season.episodes, episode),
+    )?.first
+    flushSync(() => change(season.number, { range, episode }))
+    const card = document.getElementById(episode)
+    card?.focus({ preventScroll: true })
+    card?.scrollIntoView({ block: 'start' })
+  }
   const onward = (end: number) => {
     const range = ranges.find((r) => end >= r.start && end < r.end)
     const after = seasons[seasons.findIndex((s) => s === open) + 1]
@@ -236,6 +249,7 @@ export function useSeason<E extends Listed>({
     )
   }
   return {
+    goTo,
     /** It has ranges, and its selectors a row of their own. */
     long: ranges.length > 0,
     selector: open && (

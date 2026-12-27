@@ -106,6 +106,7 @@
     "./use-trailer": "./use-trailer.ts",
     "./title-card": "./title-card.ts",
     "./show-state": "./show-state.ts",
+    "./show-parts": "./show-parts.ts",
     "./to-watch": "./to-watch.ts",
     "./to-watch-words": "./to-watch-words.ts",
     "./session-view": "./session-view.ts",

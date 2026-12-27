@@ -5,7 +5,7 @@ import { oneOf } from './form-fields'
 
 export const EPISODE = /^tt\d+$/
 
-const RESULTS = ['marcado', 'desfeito', 'recusado'] as const
+const RESULTS = ['marcado', 'desfeito', 'recusado', 'avaliado'] as const
 
 /** The query's part a page with the list keeps (`validateSearch`); every key optional, so a link to the page needs none. */
 export type ShowSearch = {

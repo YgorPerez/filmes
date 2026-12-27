@@ -242,9 +242,9 @@ export function ShowDoneStatus({
     <Notice tone="ok" as="div">
       <div className="flex flex-wrap items-center gap-x-2">
         <span>
-          {done.kind === 'undone'
-            ? SHOW_PROGRESS.undone(title)
-            : SHOW_PROGRESS.marked(title, done.episodes.length)}
+          {done.kind === 'marked'
+            ? SHOW_PROGRESS.marked(title, done.episodes.length)
+            : SHOW_PROGRESS[done.kind](title)}
         </span>
         {done.kind === 'marked' && done.episodes.length > 0 && (
           <UndoMarked done={done} target={target}>

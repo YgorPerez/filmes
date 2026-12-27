@@ -216,6 +216,8 @@ const WAYS = {
     // content/season-previews.ts
     'readRemoteTitle',
     'readSeason',
+    // content/show-parts.ts
+    'readShowParts',
     // content/session-link.ts
     'readSessionLink',
     'readLinkSeenCheck',

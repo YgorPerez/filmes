@@ -2,7 +2,14 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, screen, waitFor, within } from 'storybook/test'
 import { dark } from './ds/theme-decorators'
 import { ShowSeasons } from './film-seasons'
-import { LONG_SHOW, playable, SHOW_PAGE } from './screens/title-samples.fixture'
+import { SPLIT_COURS } from '../../../packages/finder/story-parts'
+import { withParts } from './screens/similar.fixture'
+import {
+  ANIME_SHOW,
+  LONG_SHOW,
+  playable,
+  SHOW_PAGE,
+} from './screens/title-samples.fixture'
 import { useShowControls } from './show-controls'
 import type { FilmPage } from '@filmes/engine'
 
@@ -231,5 +238,105 @@ export const LinkedEpisode: Story = {
     await expect(cardsOf(canvas, LAST)[0]).toHaveTextContent(
       'T1E240 · Maré 240',
     )
+  },
+}
+
+const PARTS = { name: 'Partes' }
+
+/** The parts of an anime with split cours (#4189): each says where it is and
+ * how much of it she watched, and opens on what she does with it. */
+export const Parts: Story = {
+  args: { page: ANIME_SHOW },
+  decorators: [withParts(ANIME_SHOW, SPLIT_COURS)],
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText('Nº 15 na série · 2020 · 24min'),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', PARTS))
+    const sheet = within(await screen.findByRole('dialog', PARTS))
+    const rows = sheet.getAllByRole('listitem')
+    await expect(rows).toHaveLength(5)
+    await expect(rows[0]).toHaveTextContent(
+      /Temporada 1.*T1E1 a T1E12 · nº 1 a 12 · 2019.*Vista.*4,5/,
+    )
+    await expect(rows[1]).toHaveTextContent('2 de 8 vistos')
+    await userEvent.click(sheet.getByText('O Farol Apagado, parte 1'))
+    const part = within(rows[3]!)
+    await expect(
+      part.getByRole('button', {
+        name: 'Vi esta parte, O Farol Apagado, parte 1',
+      }),
+    ).toBeVisible()
+    await expect(
+      part.getByRole('group', { name: 'Sua nota da parte' }),
+    ).toBeVisible()
+  },
+}
+
+/** A part takes her to its first Episódio, in the middle of a Temporada. */
+export const GoesToAPart: Story = {
+  args: { page: ANIME_SHOW },
+  decorators: [withParts(ANIME_SHOW, SPLIT_COURS)],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', PARTS))
+    const sheet = within(await screen.findByRole('dialog', PARTS))
+    await userEvent.click(sheet.getByText('Temporada 2, parte 2'))
+    await userEvent.click(
+      sheet.getByRole('button', {
+        name: 'Ver os episódios de Temporada 2, parte 2',
+      }),
+    )
+    const [card] = cardsOf(canvas, 'Temporada 2')
+    await expect(card).toHaveTextContent('T2E9 · Vigia 9')
+    await expect(card).toHaveFocus()
+    const { top } = card!.getBoundingClientRect()
+    await expect(top).toBeGreaterThanOrEqual(0)
+    await expect(top).toBeLessThan(window.innerHeight / 2)
+  },
+}
+
+/** One long Temporada in two parts: the number of the Episódio is the absolute
+ * one already, and a part opens on the range it starts in. */
+const ONE_SEASON = {
+  ...LONG_SHOW,
+  anime: true,
+  seasons: LONG_SHOW.seasons.slice(0, 1).map((season) => ({
+    ...season,
+    episodes: season.episodes.map((e, i) => ({ ...e, absolute: i + 1 })),
+  })),
+} as const satisfies FilmPage
+
+export const PartsOfOneSeason: Story = {
+  args: { page: ONE_SEASON },
+  decorators: [
+    withParts(ONE_SEASON, [
+      { label: 'Parte 1', size: 220 },
+      { label: 'Parte 2', size: 30 },
+    ]),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByText(/na série/)).toBeNull()
+    await userEvent.click(canvas.getByRole('button', PARTS))
+    const sheet = within(await screen.findByRole('dialog', PARTS))
+    await expect(sheet.getAllByRole('listitem')[0]).toHaveTextContent(
+      'T1E1 a T1E220 · 2001',
+    )
+    await userEvent.click(sheet.getByText('Parte 2'))
+    await userEvent.click(
+      sheet.getByRole('button', { name: 'Ver os episódios de Parte 2' }),
+    )
+    await expect(cardsOf(canvas, LAST)[0]).toHaveTextContent('T1E221 ·')
+    await expect(
+      canvas.getByRole('button', { name: RANGES }),
+    ).toHaveTextContent('201–250')
+  },
+}
+
+/** An anime with no parts reads as it did. */
+export const WithoutParts: Story = {
+  args: { page: ONE_SEASON },
+  decorators: [withParts(ONE_SEASON, [])],
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('button', PARTS)).toBeNull()
   },
 }
