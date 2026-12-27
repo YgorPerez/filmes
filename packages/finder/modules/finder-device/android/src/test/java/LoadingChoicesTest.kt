@@ -397,4 +397,9 @@ class LoadingChoicesTest {
         viewing.bar("Detalhes").press()
         assertFalse("Ver mais detalhes" in viewing.texts())
     }
+
+    @Test fun theNoteOfTheSearchNamesTheLanguageAndTheFilesLeft() {
+        assertEquals("Procurando em 15 fontes em alemão ao mesmo tempo", PlaybackRecovery.languageNote("de", 0, 15))
+        assertEquals("Procurando em 15 fontes em alemão ao mesmo tempo · 15 descartadas", PlaybackRecovery.languageNote("de", 15, 15))
+    }
 }
