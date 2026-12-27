@@ -229,6 +229,11 @@ function aniScale(
       ? Number(choice)
       : undefined
   const scale = declared ?? (highest > 10 ? 100 : selected)
+  if (!declared && scale && highest > scale)
+    refuse(
+      'Há notas acima dessa escala. Escolha uma escala maior.',
+      'anime_scale',
+    )
   if (highest && !scale)
     refuse('Qual era a escala das suas notas no AniList?', 'anime_scale')
   return scale

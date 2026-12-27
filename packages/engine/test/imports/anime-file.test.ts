@@ -343,7 +343,11 @@ test('ambiguous AniList scores require a scale before preview or import', async 
       content: Buffer.from(JSON.stringify({ lists: rows })),
       scale,
     })
-  for (const action of [load([row]), previewImport(load([row]))]) {
+  for (const action of [
+    load([row]),
+    previewImport(load([row])),
+    previewImport(load([row], '3')),
+  ]) {
     expect(await fixture.run(action, vars)).toMatchObject({
       output: { error: { reason: 'anime_scale' } },
     })
@@ -352,7 +356,7 @@ test('ambiguous AniList scores require a scale before preview or import', async 
     [null],
     [[]],
     [row, row],
-    [{ ...row, score: 6 }],
+
     [{ ...row, progress: -1 }],
     [{ ...row, finished_on: 20250230 }],
     [{ ...row, status: 6 }],

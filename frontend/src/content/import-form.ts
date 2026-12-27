@@ -362,29 +362,40 @@ export function parseQueue(
 
 // The GDPR download includes messages and activity. Only send the numbers
 // needed to interpret her list. Leave validation to the engine.
-export function animeNumbers(text: string) {
+// null means another format. false refuses the upload on the device.
+export function animeNumbers(text: string): string | false | null {
   if (!text.trimStart().startsWith('{')) return null
   try {
     return numericList(text)
   } catch (error) {
-    // No valid JSON can use this object. Let the parser return its safe refusal.
-    if (error instanceof SyntaxError) return '{}'
+    // A malformed account download must not be uploaded for identification.
+    if (error instanceof SyntaxError) return false
     throw error
   }
 }
 
-function numericList(text: string) {
+function numericList(text: string): string | false | null {
   const data = JSON.parse(text) as {
     user?: { score_type?: unknown }
     lists?: unknown
   }
-  if (!data || typeof data !== 'object' || !Object.hasOwn(data, 'lists'))
-    return null
-  if (!Array.isArray(data.lists)) return '{}'
+  if (!Object.hasOwn(data, 'lists')) {
+    const account = [
+      'user',
+      'messages',
+      'activity',
+      'activities',
+      'favourites',
+      'favorites',
+    ]
+    return account.some((key) => Object.hasOwn(data, key)) ? false : null
+  }
+  if (!Array.isArray(data.lists)) return false
   if (data.lists.length > 20000)
     return JSON.stringify({ lists: Array(20001).fill(null) })
-  const lists = data.lists.map((row: unknown) => {
-    if (!row || typeof row !== 'object' || Array.isArray(row)) return null
+  const lists: Record<string, unknown>[] = []
+  for (const row of data.lists as unknown[]) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return false
     const item: Record<string, unknown> = {}
     for (const key of [
       'series_id',
@@ -398,20 +409,17 @@ function numericList(text: string) {
     ]) {
       const value = (row as Record<string, unknown>)[key]
       if (value == null) continue
-      if (
-        typeof value !== 'number' &&
-        !(
-          key === 'score' &&
-          typeof value === 'string' &&
-          /^\d+(?:\.\d+)?$/.test(value)
-        )
-      )
-        return null
+      const scoreString =
+        key === 'score' &&
+        typeof value === 'string' &&
+        /^\d+(?:\.\d+)?$/.test(value)
+      if (!Number.isFinite(scoreString ? Number(value) : value)) return false
       item[key] = value
     }
-    return item
-  })
+    lists.push(item)
+  }
   const type = data.user?.score_type
+  if (typeof type === 'number' && !Number.isFinite(type)) return false
   return JSON.stringify({
     user: typeof type === 'number' ? { score_type: type } : {},
     lists,

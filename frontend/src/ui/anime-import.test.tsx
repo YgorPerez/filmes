@@ -68,6 +68,10 @@ test.each(['private.json', 'private.xml'])(
         error: 'anime_scale',
         message: 'Qual era a escala das suas notas no AniList?',
       })
+      .mockResolvedValueOnce({
+        error: 'anime_scale',
+        message: 'Escolha uma escala maior.',
+      })
       .mockResolvedValue(report)
     await showScreen(
       '/meu-gosto/importar',
@@ -96,6 +100,10 @@ test.each(['private.json', 'private.xml'])(
       screen.getByRole('button', { name: 'Ver prévia da lista' }),
     )
     await userEvent.click(
+      await screen.findByRole('button', { name: '3 pontos' }),
+    )
+    await screen.findByText('Escolha uma escala maior.')
+    await userEvent.click(
       await screen.findByRole('button', { name: '5 pontos' }),
     )
     await userEvent.click(
@@ -104,6 +112,7 @@ test.each(['private.json', 'private.xml'])(
     await screen.findByText('Lista importada')
     expect(send.mock.calls.map(([input]) => input.data.get('escala'))).toEqual([
       null,
+      '3',
       '5',
       '5',
     ])
@@ -112,5 +121,30 @@ test.each(['private.json', 'private.xml'])(
       expect(uploaded.name).not.toContain('private')
       expect(await uploaded.text()).not.toContain('private')
     }
+  },
+)
+
+test.each([
+  '{"user":{},"messages":["private"],"activity":[]}',
+  '{"lists":[{"series_id":1,"progress":1e400}]}',
+])(
+  'a partial or invalid export never leaves the anime picker (%s)',
+  async (content) => {
+    const send = vi
+      .spyOn(imports, 'animeListMutation')
+      .mockRejectedValue(new Error('unexpected upload'))
+    await showScreen(
+      '/meu-gosto/importar',
+      <PersonImportsScreen slug="bruno" page={IMPORTS} opened="imdb" />,
+    )
+    await userEvent.upload(
+      await screen.findByLabelText('Lista de anime'),
+      new File([content], 'private.json', { type: 'application/json' }),
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Ver prévia da lista' }),
+    )
+    await screen.findByText('O JSON não é uma lista válida do AniList.')
+    expect(send).not.toHaveBeenCalled()
   },
 )

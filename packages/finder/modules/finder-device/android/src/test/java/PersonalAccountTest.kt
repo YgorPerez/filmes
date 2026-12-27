@@ -56,6 +56,29 @@ class PersonalAccountTest {
         "/oauth/token" to mutableListOf(400 to """{"error":"authorization_pending"}""", 200 to tokens(1)),
     ))
 
+    @Test fun brokenAniListDownloadsDiscardAnyPriorSelectionBeforeUpload() {
+        val file = ImportFile()
+        val partial = """{"user":{"name":"private"},"messages":["private"],"activity":[]}"""
+        for (data in listOf(
+            partial, "\uFEFF$partial",
+            """{"lists":[{"series_type":0,"series_id":123,"progress":1e400}]}""",
+            """{"lists":[{"series_type":0,"series_id":123,"score":1e400}]}""",
+            """{"user":{"score_type":1e400},"lists":[]}""",
+        )) {
+            val prior = JSONObject(file.select("ok.csv", "Title,Year".toByteArray()))
+            assertThrows(Exception::class.java) { file.select("partial.csv", data.toByteArray()) }
+            assertThrows(IllegalArgumentException::class.java) { file.upload(prior) }
+        }
+    }
+
+    @Test fun simklBackupsRemainIntact() {
+        val file = ImportFile()
+        val data = """{"movies":[],"anime":[{"title":"Example"}]}"""
+        val metadata = JSONObject(file.select("simkl.json", data.toByteArray()))
+        val body = Buffer().also(requireNotNull(file.upload(metadata))::writeTo).readUtf8()
+        assertTrue(body.contains(data))
+    }
+
     @Test fun onlyAniListMarksLeaveThePhone() {
         val file = ImportFile()
         val data = """{"user":{"score_type":3,"name":"private"},"lists":[{"series_type":0,"series_id":123,"notes":"private","score":4}],"messages":["private"]}"""

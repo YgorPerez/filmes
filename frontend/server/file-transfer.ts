@@ -228,6 +228,11 @@ async function uploadFile(job: Job, grant: Grant, body: Body) {
   }
   const clean =
     job.kind === 'import' ? animeNumbers(body.content.toString('utf8')) : null
+  if (clean === false) {
+    job.refusal = 'anime_json'
+    finish(job, 'failed')
+    return {}
+  }
   uploads.set(job, clean === null ? body.content : Buffer.from(clean))
   // An abandoned selection must not retain a private upload indefinitely.
   setTimeout(() => uploads.delete(job), 300_000).unref()

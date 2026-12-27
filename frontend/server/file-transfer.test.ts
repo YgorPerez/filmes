@@ -204,3 +204,17 @@ test('a TV asks for the missing AniList scale before previewing and applying the
     report: { source: 'anilist' },
   })
 })
+
+test('the TV rejects a partial AniList account before keeping the file or its name', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const { operation } = await begin('import')
+  await mobile.act(
+    'upload',
+    { operation, original: 'private.csv' },
+    new Blob(['{"user":{},"messages":["private"],"activity":[]}']),
+  )
+  const status = await tv.act('status')
+  expect(status).toMatchObject({ stage: 'failed', refusal: 'anime_json' })
+  expect(JSON.stringify(status)).not.toContain('private')
+  expect((await tv.raw('confirm', { operation })).status).toBe(403)
+})

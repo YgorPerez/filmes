@@ -74,13 +74,12 @@ const quickReactionImportMutation = createServerFn({ method: 'POST' })
       parameter(data.fields.get('_person')),
     )
   })
-export const quickReactionImportSubmit = submit(
-  quickReactionImportMutation,
-  (form, url) => {
+export const quickReactionImportSubmit = protectLists(
+  submit(quickReactionImportMutation, (form, url) => {
     form.set('_session', segment(url, 2))
     form.set('_person', segment(url, 3))
     return upload(form, url)
-  },
+  }),
 )
 
 const queueActionMutation = createServerFn({ method: 'POST' })
@@ -127,12 +126,14 @@ function protectLists<R>(
     options?: { signal?: AbortSignal; fetch?: typeof fetch },
   ) => {
     const file = form.get('arquivo')
-    if (
-      file &&
-      typeof file !== 'string' &&
-      (file.size > MAX_UPLOAD_BYTES || animeNumbers(await file.text()) !== null)
-    )
-      form.delete('arquivo')
+    if (file && typeof file !== 'string') {
+      const large = file.size > MAX_UPLOAD_BYTES
+      if (large || animeNumbers(await file.text()) !== null) {
+        const query = new URL(address, window.location.href).searchParams
+        query.set('erro', large ? 'grande' : 'origem')
+        return { to: window.location.pathname + '?' + query.toString() }
+      }
+    }
     return post(address, form, options)
   }
 }

@@ -21,6 +21,7 @@ internal class ImportFile {
     private var selected: Pair<String, ByteArray>? = null
 
     fun select(name: String, bytes: ByteArray): String {
+        clear()
         val key = UUID.randomUUID().toString()
         val marks = aniListMarks(bytes)
         selected = key to (marks ?: bytes)
@@ -30,11 +31,14 @@ internal class ImportFile {
     // The native picker owns the bytes. Strip the GDPR download here,
     // before either preview or a transfer to the TV can send it.
     private fun aniListMarks(bytes: ByteArray): ByteArray? {
-        if (bytes.firstOrNull()?.toInt() !in listOf(123, 239, 32, 9, 10, 13)) return null
+        if (bytes.firstOrNull()?.toInt() !in listOf(123, -17, 32, 9, 10, 13)) return null
         val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
         if (!text.startsWith("{")) return null
         val data = JSONObject(text)
-        if (!data.has("lists")) return null
+        if (!data.has("lists")) {
+            require(listOf("user", "messages", "activity", "activities", "favourites", "favorites").none(data::has))
+            return null
+        }
         val rows = data.getJSONArray("lists")
         require(rows.length() <= 20000)
         val lists = JSONArray()
@@ -46,12 +50,16 @@ internal class ImportFile {
             for (field in fields) {
                 if (row.isNull(field)) continue
                 val value = row.get(field)
-                require(value is Number || field == "score" && value is String && numeric.matches(value))
+                require(
+                    value is Number && value.toDouble().isFinite() ||
+                        field == "score" && value is String && numeric.matches(value) && value.toDouble().isFinite()
+                )
                 marks.put(field, value)
             }
             lists.put(marks)
         }
         val scale = data.optJSONObject("user")?.opt("score_type") as? Number
+        require(scale == null || scale.toDouble().isFinite())
         return JSONObject().put("user", JSONObject().put("score_type", scale))
             .put("lists", lists).toString().toByteArray()
     }
@@ -123,6 +131,7 @@ internal class ImportPicker(private val context: ReactApplicationContext, privat
                 require(bytes.size() > 0)
                 promise.resolve(file.select(name, bytes.toByteArray()))
             } catch (_: Exception) {
+                file.clear()
                 promise.reject("file", "Unreadable export")
             }
         }

@@ -3968,6 +3968,27 @@ function animeRequestFailure(error: unknown) {
   return 'unknown_error'
 }
 
+async function submitAnimeList(data: FormData, file: File) {
+  const text = await file.text()
+  if (
+    text.trimStart().startsWith('{') ||
+    file.name.toLowerCase().endsWith('.json')
+  ) {
+    const clean = animeNumbers(text)
+    if (typeof clean !== 'string')
+      return {
+        error: 'anime_json',
+        message: 'O JSON não é uma lista válida do AniList.',
+      } as const
+    data.set(
+      'arquivo',
+      new Blob([clean], { type: 'application/json' }),
+      'lista.json',
+    )
+  } else data.set('arquivo', file, 'lista.xml')
+  return animeListMutation({ data })
+}
+
 function AnimeList({ slug }: { slug: string }) {
   const router = useRouter()
   const [file, pick] = useState<File | null>(null)
@@ -3997,19 +4018,7 @@ function AnimeList({ slug }: { slug: string }) {
     fail(false)
     let answer
     try {
-      const text = await file.text()
-      if (
-        text.trimStart().startsWith('{') ||
-        file.name.toLowerCase().endsWith('.json')
-      ) {
-        const clean = animeNumbers(text)
-        data.set(
-          'arquivo',
-          new Blob([clean ?? '{}'], { type: 'application/json' }),
-          'lista.json',
-        )
-      } else data.set('arquivo', file, 'lista.xml')
-      answer = await animeListMutation({ data })
+      answer = await submitAnimeList(data, file)
     } catch (error) {
       reportFailure({ operation: 'action', code: animeRequestFailure(error) })
       fail(true)
