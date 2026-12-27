@@ -75,216 +75,217 @@ function moved(at: number, key: TvKey, row: number, count: number) {
 const isArrow = (key: TvKey) => ['left', 'right', 'up', 'down'].includes(key)
 
 export class Stage implements Taker {
-  readonly #given: Given
-  #casa: Casa | undefined
-  #session: Viewing | undefined
-  #profile: Profile | undefined
-  #failure: string | undefined
+  private readonly _given: Given
+  private _casa: Casa | undefined
+  private _session: Viewing | undefined
+  private _profile: Profile | undefined
+  private _failure: string | undefined
   /** A PIN taken opened a profile, until the last viewing ends. */
-  #opened = false
-  #typed = ''
-  #trouble: string | undefined
-  #checking = false
-  #bar: ReturnType<typeof setTimeout> | undefined
-  #at = 0
+  private _opened = false
+  private _typed = ''
+  private _trouble: string | undefined
+  private _checking = false
+  private _bar: ReturnType<typeof setTimeout> | undefined
+  private _at = 0
   /** Of what the arrows are in: another starts from its first button. */
-  #place = ''
-  readonly #pulse: ReturnType<typeof setInterval>
-  readonly #clock: ReturnType<typeof setInterval>
+  private _place = ''
+  private readonly _pulse: ReturnType<typeof setInterval>
+  private readonly _clock: ReturnType<typeof setInterval>
 
   constructor(given: Given) {
-    this.#given = given
-    this.#pulse = setInterval(() => this.#report(), REPORT_MS)
-    this.#clock = setInterval(() => {
-      if (this.#session) given.changed()
+    this._given = given
+    this._pulse = setInterval(() => this._report(), REPORT_MS)
+    this._clock = setInterval(() => {
+      if (this._session) given.changed()
     }, 1000)
   }
 
-  #question = () => this.#given.receiver.state().question
-  #report() {
-    const { receiver, say } = this.#given
-    if (this.#session) say(receiver.report(this.#session.report()))
+  private _question = () => this._given.receiver.state().question
+  private _report() {
+    const { receiver, say } = this._given
+    if (this._session) say(receiver.report(this._session.report()))
   }
-  #run({ say: frames, act: action }: Step) {
-    this.#given.say(frames)
+  private _run({ say: frames, act: action }: Step) {
+    this._given.say(frames)
     if (action) this.act(action)
-    this.#given.changed()
+    this._given.changed()
   }
   /** What a PIN opened is closed once nothing plays by it. */
-  #relock() {
-    if (!this.#opened || this.#session || this.#checking || this.#question())
+  private _relock() {
+    if (!this._opened || this._session || this._checking || this._question())
       return
-    this.#opened = false
-    void this.#given.site.lock()
+    this._opened = false
+    void this._given.site.lock()
   }
-  #end = async (why?: string) => {
-    const ending = this.#session
+  private _end = async (why?: string) => {
+    const ending = this._session
     if (!ending) return
-    this.#session = undefined
-    this.#failure = why
-    this.#run(this.#given.receiver.stopped())
+    this._session = undefined
+    this._failure = why
+    this._run(this._given.receiver.stopped())
     await ending.close()
-    this.#relock()
+    this._relock()
   }
 
-  async #look(person: string) {
-    this.#typed = ''
-    this.#trouble = undefined
-    const { receiver, site } = this.#given
+  private async _look(person: string) {
+    this._typed = ''
+    this._trouble = undefined
+    const { receiver, site } = this._given
     const read = await site.casa()
     const error = refusal(read, person)
-    if (error === undefined) this.#casa = read as Casa
-    else if (!this.#session) this.#failure = this.#whyNot({ error, tried: 0 })
-    this.#run(
-      receiver.known(error === undefined ? this.#profileOf(person) : undefined),
+    if (error === undefined) this._casa = read as Casa
+    else if (!this._session) this._failure = this._whyNot({ error, tried: 0 })
+    this._run(
+      receiver.known(error === undefined ? this._profileOf(person) : undefined),
     )
   }
-  #whyNot = (why: NoSource, episode = false) =>
-    whyNot(why, { episode, words: this.#given.words })
-  #profileOf = (person: string) =>
-    this.#casa?.profiles.find((each) => each.person === person)
-  async #leave() {
-    const kept = this.#session ? await this.#session.leave() : true
-    this.#run(this.#given.receiver.left(kept))
-    this.#relock()
+  private _whyNot = (why: NoSource, episode = false) =>
+    whyNot(why, { episode, words: this._given.words })
+  private _profileOf = (person: string) =>
+    this._casa?.profiles.find((each) => each.person === person)
+  private async _leave() {
+    const kept = this._session ? await this._session.leave() : true
+    this._run(this._given.receiver.left(kept))
+    this._relock()
   }
-  #start(title: TvTitle, person: string) {
-    const { receiver, site, changed, ...given } = this.#given
-    const profile = this.#profileOf(person)!
+  private _start(title: TvTitle, person: string) {
+    const { receiver, site, changed, ...given } = this._given
+    const profile = this._profileOf(person)!
     // It paused, and its place is kept already.
-    void this.#session?.close()
-    this.#failure = undefined
+    void this._session?.close()
+    this._failure = undefined
     const episode = title.episodeId !== undefined
     const session: Viewing = new Viewing({
       ...given,
       ask: site.asking,
-      household: this.#casa!.household,
+      household: this._casa!.household,
       profile,
       title,
       changed: () => {
-        if (this.#session !== session) return
+        if (this._session !== session) return
         changed()
-        this.#report()
+        this._report()
       },
       advanced: (next) => receiver.advanced(next),
       over: (why?: NoSource) => {
-        if (this.#session === session)
-          void this.#end(why && this.#whyNot(why, episode))
+        if (this._session === session)
+          void this._end(why && this._whyNot(why, episode))
       },
     })
-    this.#session = session
-    this.#profile = profile
+    this._session = session
+    this._profile = profile
     session.start()
-    this.#report()
+    this._report()
   }
 
-  async #submit() {
-    const question = this.#question()
-    const pin = this.#typed
-    if (!question?.pin || this.#checking || pin.length < DIGITS) return
-    const { receiver, site } = this.#given
-    this.#typed = ''
-    this.#trouble = undefined
-    this.#checking = true
+  private async _submit() {
+    const question = this._question()
+    const pin = this._typed
+    if (!question?.pin || this._checking || pin.length < DIGITS) return
+    const { receiver, site } = this._given
+    this._typed = ''
+    this._trouble = undefined
+    this._checking = true
     const said = await site.unlock(receiver.asks()!, pin)
-    this.#checking = false
-    if (said === 'opened') this.#opened = true
+    this._checking = false
+    if (said === 'opened') this._opened = true
     // The title may have been taken back meanwhile.
-    if (this.#question() !== question) return this.#relock()
-    if (said === 'opened') return this.#run(receiver.accept())
-    this.#trouble = pinRefusal(said)
-    this.#given.changed()
+    if (this._question() !== question) return this._relock()
+    if (said === 'opened') return this._run(receiver.accept())
+    this._trouble = pinRefusal(said)
+    this._given.changed()
   }
-  #type(value: string) {
-    if (this.#checking) return
-    this.#typed = value.replace(/\D/g, '').slice(0, DIGITS)
-    this.#trouble = undefined
-    this.#given.changed()
-    if (this.#typed.length === DIGITS) void this.#submit()
+  private _type(value: string) {
+    if (this._checking) return
+    this._typed = value.replace(/\D/g, '').slice(0, DIGITS)
+    this._trouble = undefined
+    this._given.changed()
+    if (this._typed.length === DIGITS) void this._submit()
   }
-  #erase = () => this.#type(this.#typed.slice(0, -1))
-  #accept = () => this.#run(this.#given.receiver.accept())
-  #decline = () => this.#run(this.#given.receiver.decline())
-  #dismiss = () => {
-    this.#failure = undefined
-    this.#given.changed()
+  private _erase = () => this._type(this._typed.slice(0, -1))
+  private _accept = () => this._run(this._given.receiver.accept())
+  private _decline = () => this._run(this._given.receiver.decline())
+  private _dismiss = () => {
+    this._failure = undefined
+    this._given.changed()
   }
 
   act(action: Action): void {
     switch (action.do) {
       case 'look':
-        return void this.#look(action.person)
+        return void this._look(action.person)
       case 'leave':
-        return void this.#leave()
+        return void this._leave()
       case 'start':
-        return this.#start(action.title, action.person)
+        return this._start(action.title, action.person)
       case 'close':
-        return void this.#end()
+        return void this._end()
       case 'submit':
-        return void this.#submit()
+        return void this._submit()
       case 'type':
-        return this.#type(action.value)
+        return this._type(action.value)
       case 'key':
         return void this.key(action.key)
       default:
-        return this.#play(action)
+        return this._play(action)
     }
   }
   /** What only a title that is on hears. */
-  #play(action: Action) {
+  private _play(action: Action) {
+    const session = this._session
+    if (!session) return
     switch (action.do) {
       case 'seek':
-        return this.#session?.seek(action.position)
+        return session.seek(action.position)
       case 'source':
-        return void this.#session?.source(action.value)
+        return void session.source(action.value)
       case 'audio':
-        return this.#session?.hear(action.value)
+        return session.hear(action.value)
       case 'subtitles':
-        return this.#session?.subtitles(action.value)
+        return session.subtitles(action.value)
       case 'choose':
-        return this.#session?.choose(action.value)
+        return session.choose(action.value)
       case 'cancel':
-        return this.#session?.cancel()
       case 'play':
       case 'pause':
       case 'next':
-        return this.#session?.[action.do]()
+        return session[action.do]()
     }
   }
 
   /** The buttons on the screen, which the pointer of a TV also reaches. */
-  #panel(): Panel {
-    const question = this.#question()
-    if (question) return question.pin ? this.#pad() : this.#choice()
-    if (this.#session) return this.#over(this.#session)
-    if (this.#failure === undefined) return { name: '', row: 1, buttons: [] }
-    const back = { label: 'Voltar', press: this.#dismiss }
+  private _panel(): Panel {
+    const question = this._question()
+    if (question) return question.pin ? this._pad() : this._choice()
+    if (this._session) return this._over(this._session)
+    if (this._failure === undefined) return { name: '', row: 1, buttons: [] }
+    const back = { label: 'Voltar', press: this._dismiss }
     return { name: 'failure', row: 1, buttons: [back] }
   }
-  #pad(): Panel {
+  private _pad(): Panel {
     const digit = (each: string) => ({
       label: each,
-      press: () => this.#type(this.#typed + each),
+      press: () => this._type(this._typed + each),
     })
     const buttons = [
       ...'123456789'.split('').map(digit),
-      { label: 'Cancelar', press: this.#decline },
+      { label: 'Cancelar', press: this._decline },
       digit('0'),
-      { label: 'Apagar', press: this.#erase },
+      { label: 'Apagar', press: this._erase },
     ]
     return { name: 'pin', row: 3, buttons }
   }
-  #choice(): Panel {
+  private _choice(): Panel {
     const buttons = [
-      { label: 'Assistir', press: this.#accept },
-      { label: 'Agora não', press: this.#decline },
+      { label: 'Assistir', press: this._accept },
+      { label: 'Agora não', press: this._decline },
     ]
     return { name: 'replace', row: 2, buttons }
   }
   /** Over what plays. */
-  #over({ view, play, next, choose }: Viewing): Panel {
+  private _over({ view, play, next, choose }: Viewing): Panel {
     const now = view()
-    const leaves = (label: string) => ({ label, press: () => void this.#end() })
+    const leaves = (label: string) => ({ label, press: () => void this._end() })
     const asked = 'asks' in now ? now.asks.languages : []
     const choices = asked
       .map(({ label }) => ({ label, press: () => choose(label) }))
@@ -300,74 +301,74 @@ export class Stage implements Taker {
     return { name: now.at, row: asked.length + 2, buttons: all[now.at] }
   }
 
-  #showBar() {
-    clearTimeout(this.#bar)
-    this.#bar = setTimeout(() => {
-      this.#bar = undefined
-      this.#given.changed()
+  private _showBar() {
+    clearTimeout(this._bar)
+    this._bar = setTimeout(() => {
+      this._bar = undefined
+      this._given.changed()
     }, BAR_MS)
   }
   /** Back takes the last digit first, and then what is on the top. */
-  #goBack(key: TvKey) {
-    const question = this.#question()
-    if (question?.pin && this.#typed && key === 'back') this.#erase()
-    else if (question) this.#decline()
-    else if (this.#session) void this.#end()
-    else this.#dismiss()
+  private _goBack(key: TvKey) {
+    const question = this._question()
+    if (question?.pin && this._typed && key === 'back') this._erase()
+    else if (question) this._decline()
+    else if (this._session) void this._end()
+    else this._dismiss()
   }
   /** A key of the TV, or of the phone. False when it is the browser's. */
   key(key: TvKey): boolean {
-    const { name, row, buttons } = this.#panel()
+    const { name, row, buttons } = this._panel()
     if (!name) return false
-    if (name !== this.#place) this.#at = 0
-    this.#place = name
-    if (LEAVES.includes(key)) this.#goBack(key)
+    if (name !== this._place) this._at = 0
+    this._place = name
+    if (LEAVES.includes(key)) this._goBack(key)
     else if (buttons.length > 0 && isArrow(key))
-      this.#at = moved(this.#at, key, row, buttons.length)
-    else if (buttons.length > 0 && key === 'ok') buttons[this.#at]!.press()
-    else if (!this.#question()) this.#session?.key(key)
-    this.#showBar()
-    this.#given.changed()
+      this._at = moved(this._at, key, row, buttons.length)
+    else if (buttons.length > 0 && key === 'ok') buttons[this._at]!.press()
+    else if (!this._question()) this._session?.key(key)
+    this._showBar()
+    this._given.changed()
     return true
   }
   /** A digit of a remote that has them. */
   digit(value: string) {
-    if (this.#question()?.pin) this.#type(this.#typed + value)
+    if (this._question()?.pin) this._type(this._typed + value)
   }
 
-  #viewed(session: Viewing) {
+  private _viewed(session: Viewing) {
     const view = { ...session.view(), playing: session.now() }
-    const quiet = this.#bar === undefined && view.playing.playing
+    const quiet = this._bar === undefined && view.playing.playing
     return { view, bar: view.at === 'playing' && !quiet }
   }
   shown(): Shown {
-    const question = this.#question()
-    const { name, row, buttons } = this.#panel()
+    const question = this._question()
+    const { name, row, buttons } = this._panel()
     return {
       ...(question && {
         question: {
           ...question,
-          typed: this.#typed.length,
-          trouble: this.#trouble,
+          typed: this._typed.length,
+          trouble: this._trouble,
         },
       }),
-      ...(this.#session ? this.#viewed(this.#session) : { bar: false }),
-      failure: this.#failure,
+      ...(this._session ? this._viewed(this._session) : { bar: false }),
+      failure: this._failure,
       buttons,
-      at: name === this.#place ? this.#at : 0,
+      at: name === this._place ? this._at : 0,
       row,
     }
   }
   /** Whether something is on. */
-  busy = () => this.#panel().name !== ''
+  busy = () => this._panel().name !== ''
   /** Whoever watches, for the look of the subtitles. */
-  profile = () => this.#profile
+  profile = () => this._profile
   /** The page may be going away. */
-  keep = () => void this.#session?.save()
+  keep = () => void this._session?.save()
   /** Resolves once the place of what played is kept. */
   close() {
-    clearInterval(this.#pulse)
-    clearInterval(this.#clock)
-    return this.#end()
+    clearInterval(this._pulse)
+    clearInterval(this._clock)
+    return this._end()
   }
 }
