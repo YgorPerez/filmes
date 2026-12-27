@@ -91,3 +91,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - De volta do menu, o tempo conta de novo desde o começo.
   - Na página que ela deixou, que ainda se dissolve sobre a nova, o trailer some na hora.
   - Como antes, só tem trailer o título que chega com um: o primeiro do Para você e o primeiro da lista de um grupo.
+- **O logo do filme fica no lugar do título digitado, na TV.** Vale para o cartão em foco do Início e para a tela que carrega o filme. Vem do TMDB em português; sem um, em inglês; sem nenhum, fica o nosso texto. O leitor de tela continua ouvindo o título em português, nunca "imagem". Decisão do Dono de 2026-12-26 (#3959, spec #3954). O site e o celular ficam para o #3977. Do agente:
+  - O título digitado aparece na hora e só sai quando o logo já foi lido. Fica se o logo não vier, for alto demais (menos de 1,3 de largura por altura) ou for quase todo escuro.
+  - Um logo marcado como de Portugal não entra, porque lá o filme costuma ter outro título; um sem idioma também não.
+  - Um episódio continua com o código e o nome dele na tela de carregar, que o logo da série não diz.
+  - Um título que o TMDB não conhece empresta a imagem larga da mesma obra, mas não o logo, que pode trazer outro título.
+  - Os filmes do Catálogo ganham logo quando o `pnpm catalog:update` e o `pnpm db:publish --build` rodarem de novo; até lá, fica o texto.

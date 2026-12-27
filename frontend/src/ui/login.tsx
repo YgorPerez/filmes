@@ -645,7 +645,7 @@ const SOURCE_URL = 'https://github.com/YgorPerez/filmes'
 /** What Finder takes from each source of the engine's `CREDITS`. */
 const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   IMDb: 'Os filmes, o elenco, a nota e os votos, e as notas que cada Pessoa importa.',
-  TMDB: 'As capas, os títulos em português e as sinopses.',
+  TMDB: 'As capas, os logos dos filmes, os títulos em português e as sinopses.',
   JustWatch:
     'Onde cada filme está no Brasil (assinatura, grátis, aluguel e compra), pelo TMDB.',
   Wikidata:

@@ -130,8 +130,8 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     extras-<id>                  GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  release_dates,images,alternative_titles,keywords,
 //                                  recommendations&include_image_language=pt,null,en, for
-//                                  the Ficha técnica's cast photos, BR certification and
-//                                  backdrop (#563) and the similarity data of recent
+//                                  the Ficha técnica's cast photos, BR certification,
+//                                  backdrop (#563) and logo (#3959), and the similarity data of recent
 //                                  films (#1403: keywords, recommendations, collection),
 //                                  with the id the /find gave; an entry cached before
 //                                  #1403, with no `keywords`, is asked again
@@ -157,7 +157,7 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
 //     extras-tv-<id>               GET /tv/<id>?language=pt-BR&append_to_response=credits,images
 //                                  &include_image_language=pt,null,en, for the Ficha técnica's
-//                                  cast photos and backdrop (#3178); `credits` is the cast of
+//                                  cast photos, backdrop (#3178) and logo; `credits` is the cast of
 //                                  the latest season; its `seasons` say how TMDB splits the
 //                                  show (#3397)
 //
@@ -194,6 +194,7 @@ export const TMDB_ATTRIBUTION = {
 const URL = 'https://api.themoviedb.org/3'
 const IMAGES = 'https://image.tmdb.org/t/p/w185'
 const BACKDROPS = 'https://image.tmdb.org/t/p/w1280'
+const LOGOS = 'https://image.tmdb.org/t/p/w500'
 const YOUTUBE = 'https://www.youtube.com/watch?v='
 
 const SEARCH: SourceProfile = {
@@ -539,6 +540,8 @@ export interface Extras {
   readonly certificationBr: ClassIndRating | null
   /** The backdrop's URL, at w1280. */
   readonly backdrop: string | null
+  /** The URL of its title as the film draws it, at w500 (#3959). */
+  readonly logo: string | null
   readonly alternativeTitlesBr: ReadonlyArray<string>
   readonly keywords: ReadonlyArray<TmdbKeyword>
   /** The recommended films' TMDB ids, in TMDB's order. */
@@ -546,6 +549,9 @@ export interface Extras {
   /** `belongs_to_collection`. */
   readonly collection: TmdbCollection | null
 }
+
+/** A title's wide pictures. */
+export type TitleArt = Pick<Extras, 'backdrop' | 'logo'>
 
 /** A TMDB keyword. */
 export interface TmdbKeyword {
@@ -576,6 +582,8 @@ const EXTRAS_CAST = 10
 const RELEASE_TYPES = [3, 4, 5, 1, 2, 6]
 /** The backdrop's languages, the first preferred. */
 const BACKDROP_LANGUAGES = [null, 'pt', 'en']
+/** The logo's; one in no language may be in any. */
+const LOGO_LANGUAGES = ['pt', 'en']
 
 const isBr = (entry: unknown) => field(entry, 'iso_3166_1') === 'BR'
 const orNull = (value: unknown) => (truthy(value) ? String(value) : null)
@@ -609,11 +617,15 @@ const certificationOf = (body: unknown): ClassIndRating | null => {
   return null
 }
 
-const backdropOf = (body: unknown): string | null => {
-  const backdrops = list(field(field(body, 'images'), 'backdrops'))
-  for (const language of BACKDROP_LANGUAGES) {
+/** The path of the best voted image, in the first of `languages` that has
+ * one. */
+const bestImage = (
+  images: ReadonlyArray<unknown>,
+  languages: ReadonlyArray<string | null>,
+): string | null => {
+  for (const language of languages) {
     let best: unknown
-    for (const image of backdrops)
+    for (const image of images)
       if (
         (field(image, 'iso_639_1') ?? null) === language &&
         truthy(field(image, 'file_path')) &&
@@ -622,10 +634,30 @@ const backdropOf = (body: unknown): string | null => {
             Number(field(best, 'vote_average')))
       )
         best = image
-    if (best !== undefined)
-      return `${BACKDROPS}${String(field(best, 'file_path'))}`
+    if (best !== undefined) return String(field(best, 'file_path'))
   }
   return null
+}
+
+const backdropOf = (body: unknown): string | null => {
+  const path = bestImage(
+    list(field(field(body, 'images'), 'backdrops')),
+    BACKDROP_LANGUAGES,
+  )
+  return path === null ? null : `${BACKDROPS}${path}`
+}
+
+/** `null` too for an answer kept without the list. Portugal's is left out:
+ * a film often has another title there. TMDB draws an SVG as a PNG when
+ * asked for one, and Android reads no SVG. */
+const logoOf = (body: unknown): string | null => {
+  const path = bestImage(
+    list(field(field(body, 'images'), 'logos')).filter(
+      (logo) => field(logo, 'iso_3166_1') !== 'PT',
+    ),
+    LOGO_LANGUAGES,
+  )
+  return path === null ? null : `${LOGOS}${path.replace(/\.svg$/, '.png')}`
 }
 
 const extrasOf = (
@@ -639,6 +671,7 @@ const extrasOf = (
     cast: castOf(body),
     certificationBr: certificationOf(body),
     backdrop: backdropOf(body),
+    logo: logoOf(body),
     alternativeTitlesBr: list(
       field(field(body, 'alternative_titles'), 'titles'),
     )
@@ -729,8 +762,8 @@ const staleExtrasIn = (cache: SourceCache['Service'], tconst: string) =>
     return cached !== undefined && !isCurrentExtras(cached)
   })
 
-/** The backdrop of each show whose extras the cache holds (#3178). */
-const showBackdropsIn = (
+/** The pictures of each show whose extras the cache holds (#3178). */
+const showArtIn = (
   cache: SourceCache['Service'],
   tconsts: ReadonlyArray<string>,
 ) =>
@@ -749,8 +782,11 @@ const showBackdropsIn = (
     const extras = yield* read(shows.map((show) => show.key))
     return new Map(
       shows.flatMap(({ tconst, key }) => {
-        const backdrop = backdropOf(extras.get(key)?.body)
-        return backdrop === null ? [] : [[tconst, backdrop] as const]
+        const body = extras.get(key)?.body
+        const art = { backdrop: backdropOf(body), logo: logoOf(body) }
+        return art.backdrop === null && art.logo === null
+          ? []
+          : [[tconst, art] as const]
       }),
     )
   })
@@ -952,11 +988,11 @@ export class Tmdb extends Context.Service<
     readonly showExtras: (
       tconst: string,
     ) => Effect.Effect<Extras | null, SourceError, Run>
-    /** The backdrop of each Série de TV whose extras are cached; never asks
+    /** The pictures of each Série de TV whose extras are cached; never asks
      * TMDB nor creates the cache. */
-    readonly cachedShowBackdrops: (
+    readonly cachedShowArt: (
       tconsts: ReadonlyArray<string>,
-    ) => Effect.Effect<ReadonlyMap<string, string>, SourceError, Run>
+    ) => Effect.Effect<ReadonlyMap<string, TitleArt>, SourceError, Run>
     /** Of `tconsts`, the ones a cached answer says TMDB does not know; never
      * asks TMDB nor creates the cache. */
     readonly cachedUnknown: (
@@ -1309,7 +1345,7 @@ export class Tmdb extends Context.Service<
             )
             return null
           }),
-        cachedShowBackdrops: (tconsts) => showBackdropsIn(cache, tconsts),
+        cachedShowArt: (tconsts) => showArtIn(cache, tconsts),
         cachedUnknown: (tconsts) =>
           Effect.gen(function* () {
             const { today } = yield* Run

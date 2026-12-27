@@ -267,6 +267,7 @@ export function catalogDetails(details: FilmDetails) {
   return present({
     ageRating: ageRatingOf(details),
     backdrop: details.backdrop,
+    logo: details.logo,
     ficha: fichaOf(details),
     cast: details.cast.map((member) =>
       present({

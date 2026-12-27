@@ -238,6 +238,7 @@ function Title({
           const wide = {
             ...filledFilm(film, page),
             backdrop: film.backdrop ?? page?.about.backdrop,
+            logo: film.logo ?? page?.about.logo,
           }
           const header = (play?: ReactNode) => (
             <>
