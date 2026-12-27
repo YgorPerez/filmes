@@ -5,6 +5,8 @@ import { MANY_TITLES } from '../../../../packages/finder/story-other-titles'
 import { MANY_VIDEOS } from '../../../../packages/finder/story-other-videos'
 import { MANY_RELEASES } from '../../../../packages/finder/story-releases'
 import { releasesQuery } from '../film-releases-query'
+import { OUTSIDE } from '../outside-reviews.fixture'
+import { outsideReviewsQuery } from '../outside-reviews-query'
 import { otherTitlesQuery } from '../other-titles-query'
 import { otherVideosQuery } from '../other-videos-query'
 import { galleryQuery } from '../gallery-pages'
@@ -119,6 +121,16 @@ export const withReleases = (film: string) =>
     const client = useQueryClient()
     useState(() =>
       client.setQueryData(releasesQuery(film).queryKey, [...MANY_RELEASES]),
+    )
+    return <Story />
+  }
+
+/** A decorator: the reviews of `film` from Trakt are read already (#3833). */
+export const withOutsideReviews = (film: string) =>
+  function OutsideReviews(Story: () => ReactNode) {
+    const client = useQueryClient()
+    useState(() =>
+      client.setQueryData(outsideReviewsQuery(film).queryKey, OUTSIDE),
     )
     return <Story />
   }
