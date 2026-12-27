@@ -18,6 +18,10 @@ export const options = [
   { label: 'Excluir', value: 'excluded' },
 ] as const
 
+export const optionByValue = new Map<unknown, (typeof options)[number]>(
+  options.map((option) => [option.value, option]),
+)
+
 export type Choices = Partial<
   Record<CinemaFeature, (typeof options)[number]['value']>
 >
@@ -31,6 +35,18 @@ const opposite: Partial<Record<CinemaFeature, CinemaFeature>> = {
   '3D': '2D',
 }
 
+function presence(labels: Set<string>, feature: CinemaFeature) {
+  if (feature === 'D-BOX') return null
+  if (labels.has(feature.toUpperCase())) return true
+  const other = opposite[feature]
+  return other && labels.has(other.toUpperCase()) ? false : null
+}
+
+function missingCheck(feature: CinemaFeature, excluded: boolean) {
+  const prefix = feature === 'D-BOX' ? 'assento ' : ''
+  return prefix + (excluded ? 'sem ' : 'com ') + feature
+}
+
 function check(item: Showtime, choices: Choices) {
   const labels = new Set(item.features.map((label) => label.toUpperCase()))
   const missing: string[] = []
@@ -39,18 +55,12 @@ function check(item: Showtime, choices: Choices) {
   for (const feature of features) {
     const choice = choices[feature]
     if (!choice || choice === 'indifferent') continue
-    const other = opposite[feature]
-    const present = feature !== 'D-BOX' && labels.has(feature.toUpperCase())
-    if (choice === 'preferred') {
-      if (present) preferred++
-    } else if (present) {
-      if (choice === 'excluded') violations.push('Tem ' + feature)
-    } else if (other && labels.has(other.toUpperCase())) {
-      if (choice === 'required') violations.push('Falta ' + feature)
-    } else {
-      const prefix = feature === 'D-BOX' ? 'assento ' : ''
-      missing.push(prefix + (choice === 'excluded' ? 'sem ' : 'com ') + feature)
-    }
+    const present = presence(labels, feature)
+    if (choice === 'preferred') preferred += Number(present)
+    else if (present === null)
+      missing.push(missingCheck(feature, choice === 'excluded'))
+    else if (present !== (choice === 'required'))
+      violations.push((present ? 'Tem ' : 'Falta ') + feature)
   }
   return { item, missing, preferred, violations }
 }
@@ -64,4 +74,22 @@ export function filterShowtimes(items: Showtime[], choices: Choices) {
     .map(({ item }) => item)
   const missing = new Map(checked.map(({ item, missing }) => [item, missing]))
   return { results, missing, excluded }
+}
+
+export const dateLabel = (day: string) => day.split('-').reverse().join('/')
+
+const reais = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+})
+export function ticketPrice({ price, fee }: Showtime) {
+  const ticket =
+    price === null ? 'Preço não informado' : reais.format(price) + ' por pessoa'
+  return (
+    ticket +
+    ' · ' +
+    (fee == null
+      ? 'taxas não informadas'
+      : 'taxas de ' + reais.format(fee) + ' por pessoa')
+  )
 }
