@@ -2,6 +2,7 @@ import { onOwnList, seenBy } from '#/ui/film-marks'
 import { createHash } from 'node:crypto'
 import { filmVersion } from '@filmes/finder/edits'
 import {
+  audioProfile,
   favoritedBy,
   filmPage,
   filmReleases,
@@ -210,6 +211,14 @@ export async function titleWriteupsPage(
   )
   if (!page) return null
   const { total, next, canReact } = page
+  // To anyone else, her initial (#1951).
+  const avatar =
+    viewer !== null &&
+    page.items.some(({ person }) => person.handle === viewer) &&
+    outputOf(
+      await engine.run(audioProfile({ person: viewer }), { owner: viewer }),
+      log,
+    )?.avatar
   return {
     total,
     next,
@@ -217,7 +226,10 @@ export async function titleWriteupsPage(
     items: page.items.map(({ person, entry, hidden, ...given }) => ({
       id: entry.id,
       target: entry.target,
-      person,
+      person: {
+        ...person,
+        ...(avatar && person.handle === viewer && { avatar }),
+      },
       watched: entry.watched,
       rating: entry.rating,
       rewatched: entry.rewatched,
@@ -250,7 +262,7 @@ async function firstWriteups(
   return first
 }
 
-/** Whether the page has the closed section of the reviews from Trakt
+/** Whether the page has the rail of the reviews from Trakt
  * (#3833). Asking takes none of Trakt's time. */
 const outsideOf = async (
   engine: Engine,

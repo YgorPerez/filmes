@@ -59,11 +59,7 @@ import {
   useTitleWriteups,
   type WriteupsReader,
 } from './title-writeups'
-import {
-  OutsideReviews,
-  useOutsideReviews,
-  type OutsideClient,
-} from './title-outside'
+import { OutsideReviews, type OutsideClient } from './title-outside'
 import { type Unfolded, useUnfolded } from './use-unfolded'
 import type { Film } from './screens'
 import type { ReasonSide } from './session-view'
@@ -264,7 +260,6 @@ export function TitleSections({
   const [previews] = useState(() => new Map())
   const page = shown?.page
   const writeups = useTitleWriteups(film, page?.writeups, reader)
-  const outside = useOutsideReviews(client, person, film)
   const similar = useSimilarTitles({
     client,
     person,
@@ -342,13 +337,17 @@ export function TitleSections({
                   read={writeups}
                   reader={reader}
                   television={television}
-                  unfolded={unfolded}
                 />
               )
             }
             outside={
               page?.outside && (
-                <OutsideReviews read={outside} television={television} />
+                <OutsideReviews
+                  client={client}
+                  person={person}
+                  film={film}
+                  television={television}
+                />
               )
             }
             news={

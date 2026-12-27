@@ -1,8 +1,15 @@
+import {
+  QueryClient,
+  QueryClientProvider,
+  type QueryClientConfig,
+} from '@tanstack/react-query'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
+import { useState, type ReactNode } from 'react'
+import { expect, fn, screen, waitFor, within } from 'storybook/test'
 import type { BrowserTranslator } from './browser-translator'
 import { dark } from './ds/theme-decorators'
-import { OutsideReviews, type LoadOutsideReviews } from './outside-reviews'
+import { OutsideReviews } from './outside-reviews'
+import type { LoadOutsideReviews } from './outside-reviews-query'
 import {
   ARABIC_REVIEW,
   LONG_REVIEW,
@@ -10,14 +17,32 @@ import {
   SPOILER_REVIEW,
 } from './outside-reviews.fixture'
 
-// The reviews from Trakt on a title's page (#3833): closed, several, a long
-// one, a spoiler, none, slow and failed. Then its translation (#3847), by a
-// translator made here: these stories never reach the browser's.
+// The reviews from Trakt on a title's page (#3833, #4536): the rail, one whole in its sheet, a spoiler, none, slow and
+// failed. Then its translation (#3847), by a translator made here: these stories never reach the browser's.
+
+/** As the app's, which tries a read that failed again. */
+const RETRIES: QueryClientConfig = {
+  defaultOptions: { queries: { retry: 2, retryDelay: 0 } },
+}
+
+/** Each story reads its own. */
+function OwnReads({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient(RETRIES))
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+}
 
 const meta = {
   title: 'Title page/Resenhas do Trakt',
   component: OutsideReviews,
-  decorators: [dark],
+  decorators: [
+    (Story) => (
+      <OwnReads>
+        <Story />
+      </OwnReads>
+    ),
+    dark,
+  ],
+  parameters: { axe: true },
   args: {
     id: 'tt9000101',
     names: ['Sand Lighthouse'],
@@ -29,116 +54,121 @@ export default meta
 type Story = StoryObj<typeof OutsideReviews>
 type Play = Parameters<NonNullable<Story['play']>>[0]
 
-const open = async ({ canvas, userEvent }: Play) =>
-  userEvent.click(canvas.getByText('Resenhas do Trakt'))
+/** Opens the card of `author`; the whole one is in the sheet. */
+const open = async ({ canvas, userEvent }: Play, author = 'Sample Long') => {
+  await userEvent.click(
+    await canvas.findByRole('button', { name: new RegExp(author) }),
+  )
+  return within(
+    await screen.findByRole('dialog', { name: `Resenha de ${author}` }),
+  )
+}
 
 const asked = fn<LoadOutsideReviews>(async () => OUTSIDE)
 
-/** Nothing is asked until she opens it, and then once. */
-export const Closed: Story = {
+/** The cards: the stars in words, the author, the text in its language and
+ * the day; none has the text of a spoiler. */
+export const Rail: Story = {
+  // Not the sheet's: a link in the text is as tall as its line.
+  parameters: { tapTargets: true },
   args: { load: asked },
-  play: async (play) => {
+  play: async ({ canvas }) => {
     asked.mockClear()
-    await expect(asked).not.toHaveBeenCalled()
-    await open(play)
-    await play.canvas.findByText('Sample Long')
-    await open(play)
-    await open(play)
-    await expect(asked).toHaveBeenCalledTimes(1)
-    await open(play)
+    const cards = await canvas.findAllByRole('button', {
+      name: /sample/i,
+    })
+    await expect(cards).toHaveLength(3)
+    const [long, twist, portuguese] = cards.map((card) => within(card))
+    await expect(
+      long!.getByRole('img', { name: '4 de 5 estrelas' }),
+    ).toBeVisible()
+    await expect(long!.getByText('12 mar 2025')).toBeVisible()
+    await expect(twist!.queryByRole('img')).toBeNull()
+    await expect(twist!.getByText('Tem spoiler')).toBeVisible()
+    await expect(
+      portuguese!.getByText('Um filme lento, e cada minuto vale a pena.'),
+    ).toHaveAttribute('lang', 'pt')
+    await expect(document.body.innerHTML).not.toMatch(
+      /Nobody lives|never there/,
+    )
   },
 }
 
-export const Several: Story = {
-  play: async (play) => {
-    const { canvas } = play
-    await open(play)
-    await expect(
-      await canvas.findByText('Um filme lento, e cada minuto vale a pena.'),
-    ).toHaveProperty('parentElement.lang', 'pt')
-    await expect(
-      canvas.getByRole('link', { name: 'Abrir no Trakt: Sample Long' }),
-    ).toHaveAttribute('href', 'https://trakt.tv/comments/1')
-  },
-}
-
-/** Its start, then the text, then the spoiler in it. */
+/** Whole at once, then the spoiler in it. */
 export const Long: Story = {
   args: { load: async () => [LONG_REVIEW] },
   play: async (play) => {
-    const { canvas, canvasElement, userEvent } = play
-    await open(play)
-    await userEvent.click(
-      await canvas.findByRole('button', { name: 'Ler mais: Sample Long' }),
-    )
+    const sheet = await open(play)
     await expect(
-      canvas.getByRole('link', { name: 'the island’s page' }),
+      sheet.getByRole('link', { name: 'the island’s page' }),
     ).toHaveAttribute('rel', 'noopener noreferrer nofollow ugc')
-    await expect(canvasElement.innerHTML).not.toContain('never there')
-    await userEvent.click(
-      canvas.getByRole('button', {
-        name: 'Mostrar spoilers do texto: Sample Long',
-      }),
+    await expect(
+      sheet.getByRole('link', { name: 'Abrir no Trakt: Sample Long' }),
+    ).toHaveAttribute('href', 'https://trakt.tv/comments/1')
+    await expect(document.body.innerHTML).not.toContain('never there')
+    await play.userEvent.click(
+      sheet.getByRole('button', { name: 'Mostrar spoilers do texto' }),
     )
-    const text = canvas.getByText(/The keeper was never there/)
+    const text = sheet.getByText(/The keeper was never there/)
     await expect(text.closest('[lang]')).toHaveFocus()
-    await expect(canvas.queryByRole('button')).toBeNull()
+    await play.userEvent.click(sheet.getByRole('button', { name: 'Fechar' }))
+    await waitFor(() =>
+      expect(
+        play.canvas.getByRole('button', { name: /Sample Long/ }),
+      ).toHaveFocus(),
+    )
   },
 }
 
-/** Not in the page until she asks. */
+/** Not in the page until she taps the card. */
 export const Spoiler: Story = {
   args: { load: async () => [SPOILER_REVIEW] },
   play: async (play) => {
-    const { canvas, canvasElement, userEvent } = play
-    await open(play)
-    const show = await canvas.findByRole('button', {
-      name: 'Mostrar spoiler: sample_twist',
-    })
-    await expect(canvasElement.innerHTML).not.toContain('Nobody lives')
-    await userEvent.click(show)
-    await expect(canvas.getByText(/Nobody lives/)).toBeVisible()
+    await play.canvas.findByText('Mostrar spoiler')
+    await expect(document.body.innerHTML).not.toContain('Nobody lives')
+    const sheet = await open(play, 'sample_twist')
+    await expect(sheet.getByText(/Nobody lives/)).toBeVisible()
   },
 }
 
 export const RightToLeft: Story = {
   args: { load: async () => [ARABIC_REVIEW, LONG_REVIEW] },
   play: async (play) => {
-    const { canvas } = play
-    await open(play)
-    const side = async (words: RegExp) =>
-      getComputedStyle(await canvas.findByText(words)).direction
-    await expect(await side(/^Sand Lighthouse/)).toBe('rtl')
-    await expect(await side(/^The lighthouse/)).toBe('ltr')
+    const card = await play.canvas.findByText(/^Sand Lighthouse/)
+    await expect(getComputedStyle(card).direction).toBe('rtl')
+    await expect(
+      getComputedStyle(play.canvas.getByText(/^The lighthouse/)).direction,
+    ).toBe('ltr')
+    const sheet = await open(play, 'sample_arabic')
+    await expect(
+      getComputedStyle(sheet.getByText(/^Sand Lighthouse/)).direction,
+    ).toBe('rtl')
   },
 }
 
+const gone = async ({ canvas }: Play) =>
+  waitFor(() => expect(canvas.queryByText('Resenhas do Trakt')).toBeNull())
+
 export const None: Story = {
   args: { load: async () => [] },
-  play: async (play) => {
-    await open(play)
-    await play.canvas.findByText('Ninguém escreveu sobre este título no Trakt.')
-  },
+  play: gone,
 }
 
 export const Slow: Story = {
   args: { load: () => new Promise(() => undefined) },
-  play: open,
 }
 
-const failsOnce = fn<LoadOutsideReviews>(async () => OUTSIDE)
+const fails = fn<LoadOutsideReviews>()
 
-/** Closing and opening asks again. */
+/** No empty rail, and one attempt. */
 export const Failed: Story = {
-  args: { load: failsOnce },
+  args: { load: fails },
   play: async (play) => {
     // Storybook clears the mocks before each story.
-    failsOnce.mockResolvedValueOnce(null)
-    await open(play)
-    await play.canvas.findByText('As resenhas do Trakt não abriram.')
-    await open(play)
-    await open(play)
-    await play.canvas.findByText('Sample Long')
+    fails.mockResolvedValue(null)
+    await gone(play)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await expect(fails.mock.calls.length).toBeLessThan(2)
   },
 }
 
@@ -170,21 +200,26 @@ const translating = (
   create,
 })
 
-const press = async ({ canvas, userEvent }: Play, name: string) =>
-  userEvent.click(await canvas.findByRole('button', { name }))
+type Sheet = Awaited<ReturnType<typeof open>>
 
-/** Only the one in English, and not the one closed whole. */
+const press = async (sheet: Sheet, { userEvent }: Play, name: string) =>
+  userEvent.click(await sheet.findByRole('button', { name }))
+
+/** Only on one in another language. */
 export const TranslationOffered: Story = {
   args: {
     load: async () => [...OUTSIDE, ARABIC_REVIEW],
     translator: translating(),
   },
   play: async (play) => {
-    await open(play)
-    await play.canvas.findByRole('button', { name: 'Traduzir: Sample Long' })
-    await expect(
-      play.canvas.getAllByRole('button', { name: /^Traduzir/ }),
-    ).toHaveLength(1)
+    const { canvas, userEvent } = play
+    const long = await open(play)
+    await long.findByRole('button', { name: 'Traduzir' })
+    await userEvent.click(long.getByRole('button', { name: 'Fechar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await canvas.findByText('sample_arabic')
+    const arabic = await open(play, 'sample_arabic')
+    await expect(arabic.queryByText(/tradu/i)).toBeNull()
   },
 }
 
@@ -198,9 +233,9 @@ export const TranslationNotAvailable: Story = {
     },
   },
   play: async (play) => {
-    await open(play)
-    await play.canvas.findByText('Sample Long')
-    await expect(play.canvas.queryByText(/tradu/i)).toBeNull()
+    const sheet = await open(play)
+    await sheet.findByText('Abrir no Trakt')
+    await expect(sheet.queryByText(/tradu/i)).toBeNull()
   },
 }
 
@@ -211,13 +246,12 @@ export const TranslationPreparing: Story = {
     translator: translating(() => new Promise(() => undefined)),
   },
   play: async (play) => {
-    await open(play)
-    await press(play, 'Traduzir: Sample Long')
-    await expect(play.canvas.getByRole('status')).toHaveTextContent(
+    const sheet = await open(play)
+    await press(sheet, play, 'Traduzir')
+    await expect(sheet.getByRole('status')).toHaveTextContent(
       'Preparando a tradução…',
     )
-    await press(play, 'Ler mais: Sample Long')
-    await expect(play.canvas.getByText(/^I expected/)).toBeVisible()
+    await expect(sheet.getByText(/^I expected/)).toBeVisible()
   },
 }
 
@@ -225,45 +259,40 @@ export const TranslationPreparing: Story = {
 export const Translated: Story = {
   args: { load: async () => [LONG_REVIEW], translator: translating() },
   play: async (play) => {
-    const { canvas, canvasElement } = play
-    await open(play)
-    await press(play, 'Traduzir: Sample Long')
-    const start = await canvas.findByText(/^O farol é a única coisa/)
-    await expect(start.closest('[lang]')).toHaveAttribute('lang', 'pt-BR')
-    await expect(canvas.getByRole('status')).toHaveTextContent(
+    const sheet = await open(play)
+    await press(sheet, play, 'Traduzir')
+    const word = await sheet.findByText('farol')
+    await expect(word).toHaveProperty('tagName', 'STRONG')
+    await expect(word.closest('[lang]')).toHaveAttribute('lang', 'pt-BR')
+    await expect(sheet.getByRole('status')).toHaveTextContent(
       'Tradução automática',
     )
     await expect(
-      canvas.getByRole('button', { name: 'Mostrar original: Sample Long' }),
+      sheet.getByRole('button', { name: 'Mostrar original' }),
     ).toHaveFocus()
-    await press(play, 'Ler mais: Sample Long')
-    await expect(canvas.getByText('farol')).toHaveProperty('tagName', 'STRONG')
     await expect(
-      canvas.getByRole('link', { name: 'a página da ilha' }),
+      sheet.getByRole('link', { name: 'a página da ilha' }),
     ).toHaveAttribute('href', 'https://example.org/island')
-    await expect(canvas.getByText(/\[spoiler\]/)).toBeVisible()
-    await expect(canvasElement.innerHTML).not.toContain('nunca esteve')
-    await press(play, 'Mostrar spoilers do texto: Sample Long')
-    await expect(canvas.getByText(/nunca esteve lá/)).toBeVisible()
+    await expect(sheet.getByText(/\[spoiler\]/)).toBeVisible()
+    await expect(document.body.innerHTML).not.toContain('nunca esteve')
+    await press(sheet, play, 'Mostrar spoilers do texto')
+    await expect(sheet.getByText(/nunca esteve lá/)).toBeVisible()
   },
 }
 
-/** Back in place, and what she opened stays open. */
+/** Back in place. */
 export const TranslationOriginal: Story = {
   args: { load: async () => [SPOILER_REVIEW], translator: translating() },
   play: async (play) => {
-    const { canvas } = play
-    await open(play)
-    await press(play, 'Mostrar spoiler: sample_twist')
-    await press(play, 'Traduzir: sample_twist')
-    await canvas.findByText('Ninguém mora naquela ilha.')
-    await press(play, 'Mostrar original: sample_twist')
-    const text = canvas.getByText('Nobody lives on that island at all.')
+    const sheet = await open(play, 'sample_twist')
+    await press(sheet, play, 'Traduzir')
+    await sheet.findByText('Ninguém mora naquela ilha.')
+    await press(sheet, play, 'Mostrar original')
+    const text = sheet.getByText('Nobody lives on that island at all.')
     await expect(text.closest('[lang]')).toHaveAttribute('lang', 'en')
-    await expect(canvas.getByRole('status')).toBeEmptyDOMElement()
-    await press(play, 'Mostrar tradução: sample_twist')
-    await expect(canvas.getByText('Ninguém mora naquela ilha.')).toBeVisible()
-    await press(play, 'Mostrar original: sample_twist')
+    await expect(sheet.getByRole('status')).toBeEmptyDOMElement()
+    await press(sheet, play, 'Mostrar tradução')
+    await expect(sheet.getByText('Ninguém mora naquela ilha.')).toBeVisible()
   },
 }
 
@@ -277,11 +306,11 @@ export const TranslationFailed: Story = {
   },
   play: async (play) => {
     createFails.mockRejectedValue(new DOMException('', 'NetworkError'))
-    await open(play)
-    await press(play, 'Traduzir: Sample Long')
-    await play.canvas.findByText(/A tradução não funcionou\./)
-    await expect(play.canvas.getByText(/^The lighthouse/)).toBeVisible()
-    await press(play, 'Traduzir: Sample Long')
+    const sheet = await open(play)
+    await press(sheet, play, 'Traduzir')
+    await sheet.findByText(/A tradução não funcionou\./)
+    await expect(sheet.getByText('lighthouse')).toBeVisible()
+    await press(sheet, play, 'Traduzir')
     await expect(createFails).toHaveBeenCalledTimes(2)
   },
 }

@@ -160,6 +160,7 @@
     "./personal": "./personal.ts",
     "./feed-words": "./feed-words.ts",
     "./excerpt": "./excerpt.ts",
+    "./review-card": "./review-card.ts",
     "./writeup-pages": "./writeup-pages.ts",
     "./outside-reviews": "./outside-reviews.ts",
     "./review-translation": "./review-translation.ts",
