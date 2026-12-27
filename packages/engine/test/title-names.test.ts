@@ -26,6 +26,7 @@ import {
   confirmTonight,
   titleNames,
   titleNamesSet,
+  titleSuggestions,
   type TitleNames,
 } from '../src/index.ts'
 import type { Effect } from 'effect'
@@ -423,11 +424,12 @@ test.each(['rebuild', 'migration'])(
     const vars = { FILMES_BANCO: database }
     const query = 'The Sand Lighthouse'
     expect([
+      (await fixture.ok(titleSuggestions([], query), vars))[0]?.id,
       (await fixture.ok(searchTitles({ query }), vars)).titles[0]?.id,
       (await fixture.ok(searchCatalog({ query }), vars)).films[0]?.id,
       (await fixture.ok(browseCatalog({ q: query, kind: 'all' }), vars))
         .films[0]?.id,
-    ]).toEqual([FILM, FILM, FILM])
+    ]).toEqual([FILM, FILM, FILM, FILM])
   },
 )
 
@@ -452,6 +454,7 @@ test('English initials find Chinese and Korean anime', async () => {
     ['DKR', 'tt9418711'],
     ['KOF', 'tt9418712'],
   ] as const) {
+    expect((await ask(titleSuggestions([], query)))[0]?.id).toBe(id)
     expect((await ask(searchTitles({ query }))).titles[0]?.id).toBe(id)
     expect((await ask(searchCatalog({ query }))).shows[0]?.id).toBe(id)
     expect(
