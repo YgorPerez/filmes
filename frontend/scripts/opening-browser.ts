@@ -67,16 +67,14 @@ async function freePort() {
   return port
 }
 
-/** Whether `url` answers what it does when `isReady`, within two minutes and
- * before its server `ended`. */
+/** Whether `url` answers what it does when `isReady` before it is `late`. */
 async function answered(
   url: string,
   isReady: (body: string) => boolean,
-  ended: () => boolean,
+  late: () => boolean,
 ) {
-  const until = Date.now() + 120_000
-  while (!ended() && Date.now() < until) {
-    // Not up yet: `until` says when that is a failure.
+  while (!late()) {
+    // Not up yet: `late` says when that is a failure.
     const response = await fetch(url).catch(() => null)
     if (response && isReady(await response.text())) return true
     await sleep(100)
@@ -108,7 +106,12 @@ async function start(
     output.on('data', (data: Buffer) =>
       said.push(...String(data).split('\n').filter(Boolean)),
     )
-  const ready = await answered(url, isReady, () => child.exitCode !== null)
+  const until = Date.now() + 120_000
+  const ready = await answered(
+    url,
+    isReady,
+    () => child.exitCode !== null || Date.now() > until,
+  )
   if (!ready) {
     child.kill('SIGKILL')
     throw new Error(`the server did not start: ${said.join('\n')}`)

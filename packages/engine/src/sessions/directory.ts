@@ -65,6 +65,7 @@ import type {
 } from '../recommendation/constraints.ts'
 import {
   askedConstraintLabel,
+  storedConstraints,
   IN_COLLECTION,
 } from '../recommendation/constraints/index.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
@@ -250,6 +251,14 @@ export const toYaml = (value: unknown): YamlValue => {
   )
 }
 
+/** What the Session keeps of the Restrições `asked`: the duration apart.
+ * Read once the list is made, it has the names they learnt from it. */
+export const keptConstraints = (asked: ReadonlyArray<Constraint>) => ({
+  maxDuration:
+    asked.find((c) => c.name === 'duration')?.toJson()['maxMinutes'] ?? null,
+  constraints: storedConstraints(asked),
+})
+
 /** The request's context, as the Session keeps it (`_contexto`): the
  * request, the duration, the accepted Climas, the other Restrições, the
  * Painel's steps off the default and `kind: show` on a Session of Séries de
@@ -257,15 +266,11 @@ export const toYaml = (value: unknown): YamlValue => {
 export const sessionContext = (
   request: string | null,
   moods: ReadonlyArray<string>,
-  asked: ReadonlyArray<Constraint>,
-  /** `asked` as the Session keeps them, once the list was made. */
-  constraints: ReadonlyArray<StoredConstraint>,
+  { maxDuration, constraints }: ReturnType<typeof keptConstraints>,
   kind: TitleKind = 'film',
   panel?: Panel,
   settings?: UsedSettings,
 ): YamlValue => {
-  const duration = asked.find((c) => c.name === 'duration')
-  const maxDuration = duration?.toJson()['maxMinutes'] ?? null
   return toYaml({
     request,
     max_duration: maxDuration,

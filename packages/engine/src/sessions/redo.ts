@@ -25,6 +25,7 @@ import {
   OpeningTv,
   recommendationFields,
   requestOwners,
+  keptConstraints,
   sessionContext,
   type SessionRecommendation,
   type SessionRef,
@@ -52,7 +53,6 @@ import {
   readConstraints,
   replacingList,
   requestIds,
-  storedConstraints,
   swappedNow,
 } from '../recommendation/constraints/index.ts'
 import { type RuleName, resolveMoods } from '../recommendation/preferences.ts'
@@ -1003,7 +1003,7 @@ const rankingOf = (
       reused: reused as ReusedSession | undefined,
       // With the names they learnt from the list: a request that takes this
       // one, prepared, never evaluates its own (#4544).
-      constraints: storedConstraints(asked),
+      kept: keptConstraints(asked),
     }
   })
 
@@ -1152,14 +1152,13 @@ const recommendInSession = (
       session,
       synced,
       asking,
-      asked,
       regenerate,
       warnings,
       nominations,
       count,
       ranked: rankedWithRelaxed,
       reused,
-      constraints,
+      kept,
     } = yield* rankInSession(given, expectedVersion, false)
     const { relaxed, votingDeck, ...ranked } = rankedWithRelaxed
     yield* refuseNomination(request.nominate, ranked)
@@ -1172,8 +1171,7 @@ const recommendInSession = (
     const context = sessionContext(
       asking.request || null,
       recommendation.moods,
-      asked,
-      constraints,
+      kept,
       asking.kind,
       recommendation.panel,
       recommendation.settings,
