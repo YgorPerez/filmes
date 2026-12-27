@@ -733,6 +733,8 @@ export interface EnvironmentShape {
   /** `weights.toml`, decoded. */
   readonly weights: Weights
   /** The on-demand sources' API keys that are set. */
+  /** FILMES_ANIMETHEMES=off skips even cached songs on title pages. */
+  readonly animeThemes: boolean
   readonly sourceKeys: Readonly<
     Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>>
   >
@@ -954,6 +956,7 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
     paths,
     weights,
     sourceKeys: readSourceKeys(get),
+    animeThemes: get('FILMES_ANIMETHEMES') !== 'off',
     debridKey:
       get('FILMES_DEBRID_CHAVE') === undefined
         ? undefined
