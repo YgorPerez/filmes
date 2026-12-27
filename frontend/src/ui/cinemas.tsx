@@ -153,14 +153,16 @@ function matchingFilms(
   search: string,
   mode: boolean | null,
   filters: ReturnType<typeof useShowtimeFilters>,
+  exact: boolean,
 ) {
   const query = fold(search)
   const items = schedules
     .flatMap((schedule) => schedule.showtimes)
     .filter((item) => mode === null || item.preSale === mode)
-    .filter(
-      (item) =>
-        matches(item.title, query) || matches(item.originalTitle, query),
+    .filter((item) =>
+      exact
+        ? item.title === search
+        : matches(item.title, query) || matches(item.originalTitle, query),
     )
     .filter(filters.matches)
     .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
@@ -172,20 +174,23 @@ function matches(title: string | null, query: string) {
 }
 
 export function Cinemas({
+  initialTitle,
   owner,
   schedules,
 }: {
+  initialTitle?: string
   owner: string
   schedules: CinemaSchedule[]
 }) {
-  const [search, setSearch] = useState('')
-  const [mode, setMode] = useState<boolean | null>(null)
+  const [search, setSearch] = useState(initialTitle ?? '')
+  const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
   const filters = useShowtimeFilters(owner)
   const { results, missing, excluded } = matchingFilms(
     schedules,
     search,
     mode,
     filters,
+    search === initialTitle,
   )
   const films = Map.groupBy(results, (item) => item.title)
   return (

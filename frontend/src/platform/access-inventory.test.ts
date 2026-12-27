@@ -37,6 +37,7 @@ const WAYS = {
     'POST /oauth/device',
     // Public film listings do not carry a borrowed child's age limit.
     'readCinemaSchedules',
+    'readCinemaMatches',
     'readConnections',
     'disconnectMutation',
     'readTraktPage',
