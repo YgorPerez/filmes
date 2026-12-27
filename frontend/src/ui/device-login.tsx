@@ -173,8 +173,9 @@ export function ConnectPhone({ code }: { code: string | null }) {
         </summary>
         <div className="flex flex-col gap-2 border-t border-line p-3.5">
           <p className="text-body-m text-pretty">
-            Entre no site, abra a página da Casa e, em Ajustes técnicos ›
-            Aparelhos, escolha Controlar TV. Digite este código:
+            Entre no site e abra a página da Casa. Escolha Controlar TV, que com
+            a sua conta fica em Ajustes técnicos › Aparelhos. Digite este
+            código:
           </p>
           <Code>{code}</Code>
         </div>

@@ -29,6 +29,8 @@ export type PlatformKeyAction =
   | { kind: 'move'; service: DebridService; by: -1 | 1 }
   | { kind: 'remove'; service: DebridService }
   | { kind: 'authorize'; household: string; enabled: boolean }
+  /** The answer to a Pedido da Chave do Finder (#4022). */
+  | { kind: 'answer'; household: string; approve: boolean }
 
 /** The keys in their order; null when they did not load. */
 export const readPlatformKeys = createServerFn({ method: 'GET' })
@@ -63,6 +65,14 @@ function authorizeAction(
 ): PlatformKeyAction | null {
   const household = textOf(casa)
   return household ? { kind: 'authorize', household, enabled } : null
+}
+
+function answerAction(
+  casa: unknown,
+  approve: boolean,
+): PlatformKeyAction | null {
+  const household = textOf(casa)
+  return household ? { kind: 'answer', household, approve } : null
 }
 
 function saveAction(
@@ -101,6 +111,8 @@ function actionOf(fields: Partial<Fields> | null): PlatformKeyAction | null {
   const { acao, casa } = fields
   if (acao === 'autorizar') return authorizeAction(casa, true)
   if (acao === 'desautorizar') return authorizeAction(casa, false)
+  if (acao === 'aprovar-pedido') return answerAction(casa, true)
+  if (acao === 'recusar-pedido') return answerAction(casa, false)
   return keyActionOf(fields)
 }
 

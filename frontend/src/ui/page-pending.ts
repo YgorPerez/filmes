@@ -42,6 +42,8 @@ const numbered = (name: string, key: string) => (data: unknown) => {
   const id = read(data, key, 'id')
   return typeof id === 'number' ? `${name} ${id}` : null
 }
+const titleIn = (data: unknown) => text(read(data, 'page', 'title'))
+
 const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/': 'Início',
   '/explorar': 'Explorar',
@@ -76,8 +78,8 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/casas/': 'Casas',
   '/_owner/casas/nova': 'Nova Casa',
   '/_owner/casas/$casa/': (data) => text(read(data, 'household', 'name')),
-  '/filme/$id/': (data) => text(read(data, 'page', 'title')),
-  '/serie/$id': (data) => text(read(data, 'page', 'title')),
+  '/filme/$id/': titleIn,
+  '/serie/$id': titleIn,
   '/nome/$id': pageName,
   '/estudio/$id': pageName,
   '/pais/$id': pageName,
@@ -91,6 +93,11 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/meu-gosto/conta': 'Conta',
   '/trakt': 'Trakt',
   '/creditos': 'Créditos',
+  '/na-tv': 'Finder na sua TV',
+  '/_owner/transmitir': (data) => {
+    const title = titleIn(data)
+    return title && `Transmitir ${title}`
+  },
   '/privacidade': 'Política de privacidade',
   '/termos': 'Termos de uso',
   '/creditos_/bibliotecas': 'Bibliotecas de terceiros',

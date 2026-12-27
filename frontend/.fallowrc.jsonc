@@ -10,6 +10,8 @@
     "server/check-variables.ts",
     "server/process-exit.ts",
     "server/signal.ts",
+    // The page of a TV's browser starts here, by path, in `vite.tv.config.ts`.
+    "src/ui/tv-page/build.ts",
     // React Doctor finds `doctor.config.ts` by name, at the root of the
     // project it scans. No import points to it.
     "doctor.config.ts",

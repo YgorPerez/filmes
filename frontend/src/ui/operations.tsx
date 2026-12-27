@@ -1129,15 +1129,8 @@ const ALIGN = { left: 'text-left', right: 'text-right', center: 'text-center' }
 /** A report table: a grid at 640px and up; on the phone, where its columns
  * do not fit, each row stacks as "column: value" lines under its name, so
  * the last column (the calibration's "Sobe?") is never past the edge, and
- * a cell with no Notas leaves the stack. */
-const REPORT_TABLE = [
-  'w-full text-caption tabular-nums',
-  '[&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2 [&_th]:py-1.5',
-  'max-sm:block max-sm:[&_tbody]:block max-sm:[&_thead]:sr-only',
-  'max-sm:[&_tr]:block max-sm:[&_tr]:py-1.5 max-sm:[&_th]:block max-sm:[&_th]:px-0',
-  'max-sm:[&_td]:flex max-sm:[&_td]:justify-between max-sm:[&_td]:gap-2.5 max-sm:[&_td]:px-0 max-sm:[&_td]:py-1 max-sm:[&_td]:text-right',
-  'max-sm:[&_td]:before:text-left max-sm:[&_td]:before:text-fg-2 max-sm:[&_td]:before:content-[attr(data-label)]',
-].join(' ')
+ * a cell with no Notas leaves the stack (`report-table` of `base.css`). */
+const REPORT_TABLE = 'report-table w-full text-caption tabular-nums'
 
 function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
   switch (block.kind) {
@@ -1145,7 +1138,7 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
       return (
         <div className="scrollbar-pointer overflow-x-auto">
           <table className={REPORT_TABLE}>
-            <thead>
+            <thead className="max-sm:sr-only">
               <tr className="border-b border-line">
                 {block.head.map((cell, i) => (
                   <th
@@ -1176,7 +1169,7 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
                       <td
                         key="empty"
                         colSpan={block.head.length - i}
-                        className="text-left text-fg-2 max-sm:block! max-sm:text-left!"
+                        className="text-left text-fg-2"
                       >
                         {cell}
                       </td>

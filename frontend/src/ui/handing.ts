@@ -1,11 +1,12 @@
 // Ver na TV (#3768), in the site's player: one connection to the Casa's TVs,
 // from Opções opening to the end of what came of it. It loads with the
 // remote (`tv-remote.tsx`), which goes on with the connection.
-import { handToTv, tvToOffer, type HandStep } from '@filmes/finder/hand-to-tv'
+import { handToTv, tvOpen, type HandStep } from '@filmes/finder/hand-to-tv'
 import type { FilmPlayerProps, usePlayer } from '@filmes/finder/web-player'
 import type { TvTitle } from '@filmes/finder/live'
 import { watchOnTv } from '@filmes/finder/watch-on-tv'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
+import type { Connected } from './cast-sender'
 
 export type HandedTo = {
   viewer: Viewer
@@ -17,6 +18,8 @@ type Answer = { id: number; text: string }
 export type Shown =
   | { step: 'wait'; words: string }
   | { step: 'ask'; title: string; text?: string; answers: Answer[] }
+  /** On a title's page (#4023): why the TV does not play it. */
+  | { step: 'refused'; words: string }
 export type Handing = {
   player: Pick<ReturnType<typeof usePlayer>, 'toTv'>
   film: string
@@ -29,20 +32,29 @@ export type Handing = {
 
 const none = () => undefined
 
-/** The film and its place, as a TV takes them, and its name. */
-function titleOf({ film, episode, details }: Handing, position: number) {
+/** The film and its place, as a TV takes them, and its name. Without the
+ * place, the TV starts where the server knows. */
+export function titleOf(
+  { film, episode, details }: Pick<Handing, 'film' | 'episode' | 'details'>,
+  position?: number,
+) {
   const { code, ...target } = episode ?? {}
   const name = [details?.title ?? 'O título', code].filter(Boolean)
-  return [{ film, ...target, position } as TvTitle, name.join(' · ')] as const
+  const place = position !== undefined && { position }
+  return [{ film, ...target, ...place } as TvTitle, name.join(' · ')] as const
 }
 
-/** What stands over the film, a wait only for its time. */
-function overFilm(show: (shown?: Shown) => void) {
+/** What stands over the film or its page, a wait only for its time. */
+export function overFilm(show: (shown?: Shown) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined
   return {
     clear() {
       clearTimeout(timer)
       show()
+    },
+    refused(words: string) {
+      clearTimeout(timer)
+      show({ step: 'refused', words })
     },
     show(step: Extract<HandStep, { step: 'wait' | 'ask' }>, late: () => void) {
       clearTimeout(timer)
@@ -58,29 +70,45 @@ function overFilm(show: (shown?: Shown) => void) {
 
 const UNSAVED = 'Não foi possível guardar o ponto agora. Tente de novo.'
 
+/** What Opções offers of the TVs: one that is open, or the guide of them when
+ * none is (#4027). */
+export type Offered = 'tv' | 'guide' | undefined
+
 /** The player as it is `now`, whether to `offer` a TV and what to `show`. */
 type Around = {
   now: () => Handing
-  offer: (offered: boolean) => void
+  offer: (offered: Offered) => void
   show: (shown?: Shown) => void
 }
+/** What it goes through when it is no TV of the Casa: a Chromecast (#4029).
+ * `connect` runs from the tap, before the film stops. */
+export type Through = {
+  connection: BrowserLink
+  connect: () => Promise<Connected>
+}
 
-export function handing(viewer: Viewer, { now, offer, show }: Around) {
-  const connection = browserLink(viewer)
+export function handing(
+  viewer: Viewer,
+  { now, offer, show }: Around,
+  through?: Through,
+) {
+  const connection = through?.connection ?? browserLink(viewer)
   const { link } = connection
   const over = overFilm(show)
   const state = { is: 'looking' as 'looking' | 'going' | 'over' }
   const hand = handToTv(link, watchOnTv(link, { ask: none, say: none }), step)
   const unsubscribe = link.subscribe(() => {
-    if (state.is === 'looking')
-      offer(tvToOffer(link) && now().player.toTv.ready())
+    if (state.is !== 'looking') return
+    const open = through ? true : tvOpen(link)
+    if (open) offer(now().player.toTv.ready() ? 'tv' : undefined)
+    else offer(open === false ? 'guide' : undefined)
   })
   link.follow(viewer)
 
   function end() {
     state.is = 'over'
     unsubscribe()
-    offer(false)
+    offer(undefined)
     over.clear()
   }
   /** The film stays here. */
@@ -101,6 +129,14 @@ export function handing(viewer: Viewer, { now, offer, show }: Around) {
   async function start() {
     if (state.is !== 'looking') return
     state.is = 'going'
+    const there = await through?.connect()
+    if (!going()) return
+    if (there && there.is !== 'connected') {
+      end()
+      link.leave()
+      if (there.is === 'failed') now().tell(there.words)
+      return
+    }
     show({ step: 'wait', words: 'Guardando o ponto…' })
     const position = await now().player.toTv.hold()
     if (!going()) return
