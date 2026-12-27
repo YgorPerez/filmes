@@ -237,6 +237,18 @@ export class Stage implements Taker {
     switch (action.do) {
       case 'seek':
         return session.seek(action.position)
+      case 'cancel':
+      case 'play':
+      case 'pause':
+      case 'next':
+        return session[action.do]()
+      default:
+        return this._pick(session, action)
+    }
+  }
+
+  private _pick(session: Viewing, action: Action) {
+    switch (action.do) {
       case 'source':
         return void session.source(action.value)
       case 'audio':
@@ -245,11 +257,6 @@ export class Stage implements Taker {
         return session.subtitles(action.value)
       case 'choose':
         return session.choose(action.value)
-      case 'cancel':
-      case 'play':
-      case 'pause':
-      case 'next':
-        return session[action.do]()
     }
   }
 

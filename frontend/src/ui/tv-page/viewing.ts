@@ -672,6 +672,9 @@ export class Viewing {
       this._found?.film?.voices.hear(value - 1)
       return this._heard('changed')
     }
+    this._castVoice(value)
+  }
+  private _castVoice(value: number) {
     const previous = this._found
     const row = this._options()?.voices[value - 1]
     if (!previous || this._pending || row?.selected) return
@@ -692,17 +695,20 @@ export class Viewing {
         row.name,
       )
     }
-    if (row.track === undefined || !previous.film) return
+    this._track(previous, row.track, row.name)
+  }
+  private _track(previous: Found, track: number | undefined, name: string) {
+    if (track === undefined || !previous.film) return
     const mine = this._turn
     this._pending = true
-    this._pick = `Mudando para ${row.name}…`
+    this._pick = `Mudando para ${name}…`
     this._given.changed()
-    return previous.film.voices.hear(row.track, (ok) => {
+    return previous.film.voices.hear(track, (ok) => {
       if (mine !== this._turn) return
       this._pending = false
       this._pick = ok
         ? undefined
-        : `Não foi possível mudar para ${row.name}. Continua na voz anterior.`
+        : `Não foi possível mudar para ${name}. Continua na voz anterior.`
       this._heard('changed')
     })
   }

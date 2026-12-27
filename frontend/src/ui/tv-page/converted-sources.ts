@@ -127,16 +127,28 @@ class TitleSources implements Sources {
     this._judge = judge
   }
 
+  private _verdict(file: Found, language?: string) {
+    // Only the converted version lets this page choose what is heard.
+    if (file.unsure) return 'convert'
+    const said = this._judge(file, file.detail)
+    // Browsers play the first track on a direct link. Try the converter
+    // first if a manual pick asks for a different one.
+    if (
+      said === 'plays' &&
+      language &&
+      languageBase(file.audio ?? '') !== languageBase(language)
+    )
+      return 'ask'
+    return said
+  }
+
   /** An explicit pick never consumes the automatic fallback queue. */
   async pick(detail: SourceDetail, language?: string) {
     const file = await this._files.pick(detail)
     if (!file) return undefined
     if (!file.detail.unplayable) {
-      const said = file.unsure ? 'convert' : this._judge(file, file.detail)
-      // The browser always starts the first track, even on a playable MP4.
-      const choose =
-        language && languageBase(file.audio ?? '') !== languageBase(language)
-      if (said === 'plays' && !choose) return file
+      const said = this._verdict(file, language)
+      if (said === 'plays') return file
       if (file.converts.download && !file.converts.never) {
         const converted = await this._converted.of(file, language)
         if (converted) return converted
@@ -194,8 +206,7 @@ class TitleSources implements Sources {
   }
   /** What of a file just listed to open now; none when it waits or is out. */
   private async _chosen(file: Found): Promise<Found | undefined> {
-    // Only the converted version lets this page choose what is heard.
-    const said = file.unsure ? 'convert' : this._judge(file, file.detail)
+    const said = this._verdict(file)
     if (said === 'plays') return this._asItIs(file)
     if (!file.converts.download) return said === 'ask' ? file : undefined
     if (said === 'ask') this._unsaid.push(file)
