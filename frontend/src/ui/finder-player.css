@@ -207,28 +207,18 @@ dialog[data-shape='foot'] {
   );
 }
 
-/* At the top of an upright phone it runs from edge to edge (#3654). */
-[data-stuck] {
-  visibility: visible;
-}
-[data-stuck] [data-player] {
-  border-radius: 0;
-}
-/* It stays while she looks at another season or range than its own. The app's
- * `[hidden]` is important in its base layer: only an earlier layer beats it. */
-@layer theme {
-  [data-seasons] [hidden]:has([data-stuck]) {
-    display: block !important;
-    visibility: hidden;
-    height: 0;
-    overflow: clip;
-  }
-}
-
 /* The expanded sheet has a persistent header of its own. */
 dialog[data-size='page'] [data-player] {
   --player-room: calc(6rem + var(--tabs-room, 0px));
   scroll-margin-block: 0;
+}
+/* The title's tabs and the season's button stick over the page of an upright
+ * phone: the picture is brought in view clear of them (#3941). */
+@media (orientation: portrait) and (max-width: 899px) {
+  [data-player],
+  dialog[data-size='page'] [data-player] {
+    scroll-margin-top: 7rem;
+  }
 }
 /* Over the whole screen (#3779): the box around the frames goes whole
  * (whole-player.tsx), and the frame in it fills it. */

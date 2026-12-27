@@ -46,8 +46,6 @@ import { FailureOptions } from './failure-options'
 import { endingFailure, refusedSwitch, type Failure } from './failure-ways'
 import { FailedPlayer, PlayingFailure, RefusedOverFilm } from './player-failure'
 import { PlayIcon } from './ds/icons'
-import { useUpright } from './player-panel-shape'
-import { StuckPlayer, useKeptHeight } from './stuck-player'
 import { NextEpisodeCard } from './next-episode-card'
 import { StarScale } from './ds/star-scale'
 import { feedbackPath } from '#/content/paths'
@@ -420,9 +418,8 @@ export type FilmPlayerSlots = {
   onSupplied?: () => void
 }
 
-/** Once "Fechar o player" closed the player, from its place in the page
- * (#3654), the focus goes to the play button that comes back there. Nothing
- * scrolls. */
+/** Once the × closed the player, the focus goes to the play button that comes
+ * back in its place. Nothing scrolls. */
 function useFocusOnClose(
   root: RefObject<HTMLDivElement | null>,
   left: ReturnType<typeof usePlayer>['left'],
@@ -434,72 +431,22 @@ function useFocusOnClose(
   }, [root, left])
 }
 
-/** From the small player or the whole screen, to what the page has under it. */
+/** From the whole screen, to what the page has under it. */
 function showOptions(root: HTMLElement | null) {
   const options = root?.querySelector<HTMLElement>('#player')
   options?.scrollIntoView({ block: 'start' })
   options?.focus({ preventScroll: true })
 }
 
-/** What the page has in the place of a player at the top of the screen
- * (#3654): an episode's picture, or the row Assistir was in, and the way to
- * close it, which the small player leaves out. */
-function PlaceOfPlayer({
-  still,
-  fullWidth,
-  close,
-}: {
-  still?: Still
-  fullWidth?: boolean
-  close: () => void
-}) {
-  const button = (
-    <Button
-      variant="secondary"
-      size={fullWidth ? 'lg' : 'md'}
-      className={fullWidth ? 'w-full' : undefined}
-      onClick={close}
-    >
-      Fechar o player
-    </Button>
-  )
-  if (!still)
-    return <div className={fullWidth ? HEAD_COLUMN : undefined}>{button}</div>
-  return (
-    <div className="relative w-full">
-      {still()}
-      <div className="absolute inset-0 grid place-items-center">{button}</div>
-    </div>
-  )
-}
-
-/** The player, in its place or, on an upright phone, at the top of the screen. */
-function PlayerPlace({
-  stuck,
-  children,
-  ...place
-}: Parameters<typeof PlaceOfPlayer>[0] & {
-  stuck: boolean
-  children: ReactNode
-}) {
-  return (
-    <>
-      <StuckPlayer stuck={stuck}>{children}</StuckPlayer>
-      {stuck && <PlaceOfPlayer {...place} />}
-    </>
-  )
-}
-
 /** Whether there is a player, or what `ended` its play in its picture
- * (#3777), where it is, and what its place in the page does as it leaves. */
+ * (#3777), and what its place in the page does as it leaves. */
 function usePlace(player: ReturnType<typeof usePlayer>) {
   // A Fonte she tries from the list waits there, not in a player.
   const opened = player.source
     ? !player.failure?.mediaFailed
     : player.pending && !player.torrents
-  const stuck = useUpright()
   const ended = opened ? undefined : endingFailure(player)
-  const root = useKeptHeight(stuck && (opened || ended !== undefined))
+  const root = useRef<HTMLDivElement>(null)
   useFocusOnClose(root, player.left)
   const close = () => {
     // A failure's list of torrents goes too: the page is as before the play.
@@ -516,7 +463,7 @@ function usePlace(player: ReturnType<typeof usePlayer>) {
     window.addEventListener('pageshow', shown)
     return () => window.removeEventListener('pageshow', shown)
   }, [])
-  return { opened, ended, stuck, root, close }
+  return { opened, ended, root, close }
 }
 
 /** A change of source that failed while the film goes on (#3777): `over` it,
@@ -547,8 +494,8 @@ function useRefused(
 
 const TvRemote = lazy(() => import('./tv-remote'))
 
-/** The remote of the TV the film went on on (#3768), where the player was. A
- * small player was at the top of the screen, and its place may be off it. */
+/** The remote of the TV the film went on on (#3768), where the player was, which
+ * may be off the screen. */
 const RemoteInPlace = ({
   below,
   ...props
@@ -635,7 +582,7 @@ export function FilmPlayer({
   const markers = useAudioMarkers(props, source)
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = player.viewing
-  const { opened, ended, stuck, root, close } = usePlace(player)
+  const { opened, ended, root, close } = usePlace(player)
   const episode = props.episode?.code
   const refused = useRefused(player, opened, props)
   const { handed, remote } = useOnTv(
@@ -652,39 +599,36 @@ export function FilmPlayer({
       className="flex w-full flex-col items-start gap-3"
     >
       {(opened || ended) && (
-        <PlayerPlace stuck={stuck} {...{ still, fullWidth, close }}>
-          <OpenedPlayer
-            key={props.film}
-            film={props.film}
-            source={source}
-            player={player}
-            profile={profile}
-            onAppearance={saveAppearance}
-            details={props.details}
-            episode={props.episode}
-            advance={props.advance}
-            ended={player.ended}
-            markers={markers}
-            overlay={nextOffer(source, profile.autoplay, props.advance)}
-            onRefused={refused.hear}
-            refused={refused.over}
-            failed={
-              ended && (
-                <FailedPlayer
-                  player={player}
-                  failure={ended}
-                  details={props.details}
-                  household={props.household}
-                  episode={episode}
-                  stuck={stuck}
-                  showOptions={() => showOptions(root.current)}
-                  close={close}
-                />
-              )
-            }
-            tv={handed}
-          />
-        </PlayerPlace>
+        <OpenedPlayer
+          key={props.film}
+          film={props.film}
+          source={source}
+          player={player}
+          profile={profile}
+          onAppearance={saveAppearance}
+          details={props.details}
+          episode={props.episode}
+          advance={props.advance}
+          ended={player.ended}
+          markers={markers}
+          overlay={nextOffer(source, profile.autoplay, props.advance)}
+          onRefused={refused.hear}
+          refused={refused.over}
+          failed={
+            ended && (
+              <FailedPlayer
+                player={player}
+                failure={ended}
+                details={props.details}
+                household={props.household}
+                episode={episode}
+                showOptions={() => showOptions(root.current)}
+                close={close}
+              />
+            )
+          }
+          tv={handed}
+        />
       )}
       {remote}
       {!opened && !ended && still?.(() => void player.play(0))}

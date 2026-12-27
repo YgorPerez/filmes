@@ -23,22 +23,22 @@ export const fullscreenPill =
 const openerOf = (kind: string) =>
   Array.from(
     document.querySelectorAll<HTMLElement>(`[data-opens="${kind}"]`),
-  ).find((button) => {
-    const away = button.closest('[hidden]')
-    // At the top of the screen it shows from a season that is not open.
-    return !away || away.querySelector('[data-stuck]')
-  })
+  ).find((button) => !button.closest('[hidden]'))
 
 /** On the small player one button opens them all (#3654); turned sideways,
  * the panel it opened is Opções', as Episódios always is there (#3780). */
 export const shownOpener = (kind: string) =>
   openerOf(kind) ?? openerOf('choices') ?? openerOf('options')
 
+const revealed = new WeakSet<Element>()
+
 /** Brings the whole player into view as it starts (it may sit below the
- * ficha's header), and leaves it alone when it already is. */
+ * ficha's header), and leaves it alone when it already is. Once: a source that
+ * takes over never brings her back from what she reads (#3941). */
 export function reveal(frame: HTMLElement | null) {
-  // At the top of an upright phone it is in view already (#3654).
-  if (frame?.closest('[data-stuck]')) return
+  const player = frame?.closest('[data-whole]')
+  if (player && revealed.has(player)) return
+  if (player) revealed.add(player)
   // A statement: a browser's scrollIntoView may return a promise, which
   // React would take for a cleanup.
   frame?.scrollIntoView({ block: 'nearest' })
