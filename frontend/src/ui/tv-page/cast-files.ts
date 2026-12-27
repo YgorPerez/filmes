@@ -1,4 +1,8 @@
-import { sourceSummary, type SourceDetail } from '@filmes/finder/source-details'
+import {
+  sourceNumber,
+  resolutionLabel,
+  type SourceDetail,
+} from '@filmes/finder/source-details'
 import {
   acceptsAudio,
   type AudioLists,
@@ -51,7 +55,9 @@ export function castSources(file: Found, cap: number, height?: number) {
       source,
       sources: choices.map(({ next }) => next),
       sourceNames: choices.map(({ next, resolution }) =>
-        sourceSummary({ next, resolution }),
+        resolution === undefined
+          ? sourceNumber(next)
+          : sourceNumber(next) + ' · ' + resolutionLabel(resolution),
       ),
     },
   }
