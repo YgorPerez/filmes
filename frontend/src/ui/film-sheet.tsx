@@ -1,6 +1,11 @@
 import { titleWord } from '@filmes/engine/title-word'
 import { type FilmViewProps, FilmViewSkeleton, FilmView } from './film-view'
-import { type FilmViewData, answerOf, filmViewQuery } from './my-taste-queries'
+import {
+  type FilmViewData,
+  answerOf,
+  calendarKey,
+  filmViewQuery,
+} from './my-taste-queries'
 import { useRouter } from '@tanstack/react-router'
 import {
   useSyncExternalStore,
@@ -246,6 +251,12 @@ export function useFilmAnswer(id: string) {
     if (answer === null) return false
     setAfter(answer)
     void client?.invalidateQueries({ queryKey: filmViewQuery(id).queryKey })
+    const person = router?.state.matches[0]?.context.owner?.person
+    if (person)
+      void client?.invalidateQueries({
+        queryKey: calendarKey(person),
+        type: 'active',
+      })
     if (client) void stampPoster(client, id)
     void router?.invalidate({
       filter: (match) =>
