@@ -214,6 +214,13 @@ export const Fetch = Context.Reference<typeof globalThis.fetch>(
   },
 )
 
+/** Whether the sources answer only from what the cache keeps: what it lacks
+ * is no answer, with no request and no warning (#3962). */
+export const KeptAnswersOnly = Context.Reference<boolean>(
+  '@filmes/engine/sources/KeptAnswersOnly',
+  { defaultValue: () => false },
+)
+
 const transient = (reason: string) =>
   new SourceFailure({ reason, transient: true })
 
@@ -321,9 +328,15 @@ export const makeObtain: Effect.Effect<
   return (profile, key, live, current = () => true) =>
     Effect.gen(function* () {
       const run = yield* Run
-      const read = yield* cache.read(profile.folder, key, run.today)
+      const keptOnly = yield* KeptAnswersOnly
+      const from = keptOnly ? cache.peek : cache.read
+      const read = yield* from(profile.folder, key, run.today)
       const cached = read !== undefined && current(read) ? read : undefined
-      if (cached !== undefined || (yield* run.isSourceDisabled(profile.id)))
+      if (
+        keptOnly ||
+        cached !== undefined ||
+        (yield* run.isSourceDisabled(profile.id))
+      )
         return cached
       // Films ask at once (`ON_DEMAND_CONCURRENCY`): the first to fail
       // warns, and the others that were already waiting say nothing.

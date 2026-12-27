@@ -41,7 +41,7 @@ import {
   dismissPlayback,
 } from '../../src/index.ts'
 import { ROOT, useFixture, FIXTURE_TODAY } from '../fixture.ts'
-import { RECORDINGS } from '../sources/support.ts'
+import { cacheRows, RECORDINGS } from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 import {
   AS_BRUNO,
@@ -403,6 +403,49 @@ test('Finder TV: a series in Continuar has the pictures its page brought (#3178,
     backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
     logo: 'https://image.tmdb.org/t/p/w500/vIlAlOgO.png',
   })
+})
+
+test('Finder TV: a series in Continuar has the picture of her Episódio once its season was read, and never of another one (#3962)', async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+  const stopAt = (episode: string, number: number, revision: number) =>
+    f.ok(
+      tvPosition(token, ['iara'], VILA, 600_000, [revision], {
+        episode,
+        season: 2,
+        number,
+      }),
+    )
+  const home = () => f.ok(tvShelves(token, 'iara'), tmdb)
+  const resumed = async (id = VILA) =>
+    (await home()).unfinished.find((title) => title.id === id)
+  const asked = () =>
+    cacheRows(join(f.root, 'filmes-cache.sqlite')).map((row) => row['chave'])
+  await stopAt('tt9050713', 1, 0)
+  await home()
+  const before = asked()
+  expect(await resumed()).not.toHaveProperty('scene')
+  // The home asks for no picture: it has the ones another page brought.
+  expect(before.filter((key) => String(key).includes('9501'))).toEqual([])
+  expect(asked()).toEqual(before)
+  await f.ok(filmPage({ id: VILA }), tmdb)
+  await f.ok(seasonPreviews(VILA, 2), tmdb)
+  const kept = asked()
+  expect(await resumed()).toMatchObject({
+    scene: 'https://image.tmdb.org/t/p/w780/winter.jpg',
+    episode: { code: 'T2E1' },
+  })
+  // The second has no picture: the title's stays, not the first one's.
+  await stopAt('tt9050714', 2, 1)
+  const second = await resumed()
+  expect(second).toMatchObject({
+    backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
+    episode: { code: 'T2E2' },
+  })
+  expect(second).not.toHaveProperty('scene')
+  await f.ok(tvPosition(token, ['iara'], film, 1000, [0]))
+  expect(await resumed(film)).not.toHaveProperty('scene')
+  expect(asked()).toEqual(kept)
 })
 
 test("Finder TV: a film's logo comes with its wide image, and a database from before it has the image alone (#3959)", async () => {

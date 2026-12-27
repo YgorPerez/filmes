@@ -8,6 +8,9 @@ export type Film = import('./home').CardProgress & {
   title: string
   year?: number | null
   backdrop?: string | null
+  /** The picture of the Episódio she resumes (#3962): only of a title in
+   * Continuar assistindo, on the TV. */
+  scene?: string
   /** Its title as the film draws it (#3959): `film-logo.tsx`. */
   logo?: string | null
   imdbRating?: number | null

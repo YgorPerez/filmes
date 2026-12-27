@@ -19,7 +19,13 @@ import {
   TitleSearch,
   pressSearchKey,
 } from './title-search.ts'
-import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
+import {
+  heroAction,
+  imdbText,
+  resumeFacts,
+  runtimeText,
+  titleFacts,
+} from './title-facts.ts'
 import { seenStamp } from './title-card.ts'
 import {
   cardActions,
@@ -287,6 +293,34 @@ void test('a title card says the Nota prevista and her Nota in stars, and the IM
     cardLabel({ title: 'Maré Baixa', year: 2010, seen: 8 }),
     'Maré Baixa (2010), Já vi · 4 de 5 estrelas',
   )
+})
+
+void test('a card she resumes says her Episódio and the time left (#3962)', () => {
+  const minutes = (n: number) => n * 60_000
+  const film = { year: 2019, runtimeMinutes: 96 }
+  const episode = { code: 'T2E4', title: 'O forno a lenha' }
+  const at = (position: number, lengthMs?: number) => ({
+    position: minutes(position),
+    lengthMs: lengthMs && minutes(lengthMs),
+  })
+  assert.equal(
+    resumeFacts({ kind: 'show', year: 2021, ...at(12, 31), episode }),
+    'T2E4 O forno a lenha · faltam 19min',
+  )
+  assert.equal(
+    resumeFacts({ ...film, ...at(40, 104) }),
+    'faltam 1h04 · 2019 · 1h36',
+  )
+  // Not one minute less than there is, and one alone is singular.
+  assert.equal(resumeFacts({ ...at(94.2, 96) }), 'faltam 2min')
+  assert.equal(resumeFacts({ ...at(95.5, 96) }), 'falta 1min')
+  // The next Episódio, not started: only its code, when it has no name.
+  assert.equal(
+    resumeFacts({ ...at(0, 31), episode: { code: 'T2E5', title: '' } }),
+    'T2E5',
+  )
+  // Without a length nobody knows how much is left.
+  assert.equal(resumeFacts({ ...film, ...at(40) }), '2019 · 1h36')
 })
 
 void test('one pt-BR formatting for the IMDb, the runtime and the facts line', () => {
