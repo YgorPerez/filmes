@@ -80,7 +80,10 @@ function validate(request: Request, command: string) {
     return { status: 'invalid' }
   if (
     issue.state !== 'open' &&
-    !(issue.state === 'closed' && command === 'finish')
+    !(
+      issue.state === 'closed' &&
+      (command === 'finish' || command === 'inspect')
+    )
   )
     return { status: 'not-ready' }
 

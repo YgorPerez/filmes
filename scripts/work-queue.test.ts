@@ -439,3 +439,60 @@ it('pauses and resumes an assigned lane failure once without a ticket commit', a
     { branch: input.branch },
   ])
 })
+
+it('recovers a lost claim after closure and frees capacity only on verified finish', async () => {
+  const { first, second } = queue()
+  const assigned = { ...input.issue, assignees: [{ login: input.owner }] }
+  await first('claim', { issue: assigned })
+  const issue = { ...assigned, state: 'closed' }
+  const next = {
+    issue: { ...input.issue, number: 4374 },
+    branch: 'ticket/4374-next',
+    histories: [
+      {
+        version: 1,
+        events: [{ ...input.histories[0].events[0], ticket: 4374 }],
+      },
+    ],
+  }
+  expect(await second('claim', next)).toMatchObject({
+    status: 'machine-capacity',
+  })
+  for (const command of ['claim', 'resume'])
+    expect(await second(command, { issue })).toMatchObject({
+      status: 'not-ready',
+    })
+  expect(await second('inspect', { issue, coordinator: 'other' })).toEqual({
+    version: 1,
+    status: 'owned',
+  })
+  const recovered = await second('inspect', { issue })
+  expect(recovered).toMatchObject({
+    status: 'active',
+    revision: expect.any(String),
+  })
+  const finish = {
+    issue,
+    revision: recovered.revision,
+    histories: [
+      {
+        version: 1,
+        events: [
+          {
+            ticket: 4373,
+            transition: 'finish',
+            at: '2026-12-27T15:00:00.000Z',
+          },
+        ],
+      },
+    ],
+  }
+  expect(await second('finish', { ...finish, revision: 'old' })).toMatchObject({
+    status: 'stale',
+  })
+  expect(await first('claim', next)).toMatchObject({
+    status: 'machine-capacity',
+  })
+  expect(await second('finish', finish)).toMatchObject({ status: 'finished' })
+  expect(await first('claim', next)).toMatchObject({ status: 'claimed' })
+})
