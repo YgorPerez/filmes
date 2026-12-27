@@ -6,7 +6,7 @@
 // in: a server function by `profileMiddleware`, a form by `actingIdentity`, a raw route by `currentActor`.
 
 import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { posix, join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 
 const WAYS = {
@@ -35,6 +35,8 @@ const WAYS = {
     'POST /oauth/authorize',
     'GET /oauth/device',
     'POST /oauth/device',
+    // Public film listings do not carry a borrowed child's age limit.
+    'readCinemaSchedules',
     'readConnections',
     'disconnectMutation',
     'readTraktPage',
@@ -404,6 +406,7 @@ const without = (text: string) =>
   text.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/^\s*\/\/.*$/gm, '')
 const sources = new Map(
   readdirSync(SOURCE, { recursive: true, encoding: 'utf8' })
+    .map((file) => file.replaceAll('\\', '/'))
     .filter(
       (file) => /\.tsx?$/.test(file) && !/\.test\.|storybook\//.test(file),
     )
@@ -433,7 +436,7 @@ const declared = (text: string): Declared[] =>
 const moduleOf = (from: string, specifier: string) => {
   const file = specifier.startsWith('#/')
     ? specifier.slice(2)
-    : join(dirname(from), specifier)
+    : posix.join(posix.dirname(from), specifier)
   return /^(?:content|platform)\//.test(file)
     ? (['.ts', '.tsx'].map((end) => file + end).find((f) => sources.has(f)) ??
         null)

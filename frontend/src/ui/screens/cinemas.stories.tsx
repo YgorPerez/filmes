@@ -1,0 +1,133 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, within } from 'storybook/test'
+import type { Cinema, CinemaSchedule, Showtime } from '#/content/cinemas'
+import { Cinemas } from '../cinemas'
+import { onScreen } from './screen.fixture'
+
+const mooca: Cinema = {
+  id: 'mooca',
+  name: 'Cinemark Mooca Plaza',
+  url: 'https://example.org/mooca',
+}
+const guarulhos: Cinema = {
+  id: 'guarulhos',
+  name: 'Cinemark Internacional Shopping',
+  url: 'https://example.org/guarulhos',
+}
+const today = '2026-11-20'
+const film: Showtime = {
+  id: '1',
+  cinema: mooca,
+  title: 'Órbita de Vidro',
+  originalTitle: null,
+  day: today,
+  time: '13:10',
+  room: 'Sala 4',
+  features: ['Dublado', 'XD'],
+  price: 39.9,
+  checkout: 'https://example.org/1',
+  preSale: false,
+}
+const schedule: CinemaSchedule = {
+  cinema: mooca,
+  days: [today],
+  failedDays: [],
+  unavailable: false,
+  showtimes: [film],
+}
+const other: CinemaSchedule = {
+  ...schedule,
+  cinema: guarulhos,
+  showtimes: [
+    {
+      ...film,
+      id: '2',
+      cinema: guarulhos,
+      time: '17:20',
+      room: 'Sala 2',
+      features: ['Legendado'],
+      price: null,
+      preSale: null,
+      checkout: 'https://example.org/2',
+    },
+  ],
+}
+
+export default {
+  title: 'Screens/Cinemas',
+  component: Cinemas,
+  ...onScreen('/cinemas'),
+  args: { schedules: [schedule, other] },
+} satisfies Meta<typeof Cinemas>
+
+type Story = StoryObj<typeof Cinemas>
+
+export const Web: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      await page.findByRole('link', { name: /13:10/ }),
+    ).toHaveAttribute('href', 'https://example.org/1')
+    await expect(page.getByRole('link', { name: /17:20/ })).toHaveAttribute(
+      'href',
+      'https://example.org/2',
+    )
+  },
+}
+
+export const PreSale: Story = {
+  args: {
+    schedules: [
+      {
+        ...schedule,
+        showtimes: [
+          film,
+          { ...film, id: '3', title: 'Contos de Inverno', preSale: true },
+        ],
+      },
+      other,
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(
+      await page.findByRole('button', { name: 'Pré-venda' }),
+    )
+    await expect(page.getByText('Contos de Inverno')).toBeVisible()
+    await expect(page.queryByText('Órbita de Vidro')).not.toBeInTheDocument()
+  },
+}
+
+const missing = (source: CinemaSchedule): CinemaSchedule => ({
+  ...source,
+  days: [],
+  showtimes: [],
+  unavailable: true,
+})
+export const Partial: Story = {
+  args: { schedules: [schedule, missing(other)] },
+}
+
+export const NoShowtimes: Story = {
+  args: {
+    schedules: [
+      { ...schedule, showtimes: [] },
+      { ...other, showtimes: [] },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(await page.findByText(/Nenhum horário/)).toBeVisible()
+  },
+}
+
+export const Unavailable: Story = {
+  args: { schedules: [missing(schedule), missing(other)] },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      await page.findByText('Programação indisponível'),
+    ).toBeVisible()
+    await expect(page.queryByText(/Nenhum horário/)).not.toBeInTheDocument()
+  },
+}
