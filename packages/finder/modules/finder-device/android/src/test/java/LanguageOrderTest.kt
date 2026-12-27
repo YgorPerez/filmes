@@ -64,8 +64,14 @@ class LanguageOrderTest {
         return screens.open(Viewing::class.java, viewing(audio)).get()
     }
 
-    private fun openOnly(vararg list: String) = screens.open(Viewing::class.java,
-        viewing(list.first(), """"audioLanguages":${JSONArray(list.toList())},"onlyAudioLanguages":true,""")).get()
+    private fun openOnly(vararg list: String, tv: Boolean = false, more: JSONObject = JSONObject()): Viewing {
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
+        if (tv) InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val intent = viewing(list.first(), """"audioLanguages":${JSONArray(list.toList())},"onlyAudioLanguages":true,""")
+        val said = JSONObject(intent.getStringExtra("viewing")!!)
+        more.keys().forEach { said.put(it, more.get(it)) }
+        return screens.open(Viewing::class.java, intent.putExtra("viewing", said.toString())).get()
+    }
 
     private fun source(n: Int, file: String, vararg audio: String) = JSONObject()
         .put("url", "https://fixture.test/$n").put("next", n).put("sources", JSONArray("[1,2,3]"))
@@ -201,6 +207,89 @@ class LanguageOrderTest {
         assertTrue(viewing.asked.last().has("acceptedAudio"))
         viewing.reply(JSONObject().put("error", "no_source"))
         assertTrue(viewing.shown("nos seus idiomas de áudio"))
+    }
+
+    private val korean = "b".repeat(64)
+    private val nothing get() = JSONObject().put("error", "no_source").put("status", 404)
+    private val question get() = nothing.put("asks", JSONObject().put("message", "Quer assistir em outro idioma?").put("languages",
+        JSONArray("""[{"code":"ko","label":"Coreano (original)"},{"code":"en","label":"Inglês"},{"label":"Assistir em outro idioma"}]""")))
+
+    @Test fun phoneAsksBeforeAnotherLanguagePlays() = asksFirst(false)
+
+    @Test fun tvAsksBeforeAnotherLanguagePlays() = asksFirst(true)
+
+    /** Nothing plays until she takes one, and hers stay ahead of all the others (#3940). */
+    private fun asksFirst(tv: Boolean) {
+        val viewing = openOnly("de", tv = tv)
+        viewing.reply(nothing)
+        assertFalse(viewing.asked.last().has("requestedAudio"))
+        viewing.reply(question)
+        val before = viewing.asked.size
+        idle()
+        assertEquals(before, viewing.asked.size)
+        assertTrue(viewing.shown("Quer assistir em outro idioma?"))
+        assertTrue(viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null })
+        assertNotNull(viewing.button("Inglês"))
+        if (tv) {
+            assertTrue(viewing.button("Coreano (original)")!!.hasFocus())
+            viewing.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
+            assertTrue(viewing.button("Inglês")!!.hasFocus())
+        }
+        viewing.button("Coreano (original)")!!.performClick()
+        val asked = viewing.asked.last()
+        assertEquals("ko", asked.getString("requestedAudio"))
+        assertEquals("""["ko","de"]""", asked.getJSONArray("acceptedAudio").toString())
+        assertNull(viewing.button("Inglês"))
+        viewing.reply(source(1, korean, "ko"))
+        ready()
+        assertEquals("https://fixture.test/1", viewing.player().url)
+    }
+
+    @Test fun aFileThatNamesNoLanguagePlaysOnceSheTakesAny() {
+        val viewing = openOnly("de")
+        viewing.reply(nothing)
+        viewing.reply(question)
+        viewing.button("Assistir em outro idioma")!!.performClick()
+        val asked = viewing.asked.last()
+        assertFalse(asked.has("acceptedAudio"))
+        assertFalse(asked.has("requestedAudio"))
+        assertEquals("de", asked.getString("avoidAudio"))
+    }
+
+    /** The last file of hers broke here, so the server has not said yet what else the title has. */
+    @Test fun afterHerLastFileBreaksTheServerSaysWhatToAsk() {
+        val viewing = openOnly("de", "it")
+        viewing.reply(nothing)
+        viewing.reply(source(1, german, "it").put("sources", JSONArray("[1]")))
+        ready()
+        error()
+        val asked = viewing.asked.last()
+        assertEquals("""["$german"]""", asked.getJSONArray("failedFiles").toString())
+        assertFalse(asked.has("requestedAudio"))
+        viewing.reply(question)
+        assertNotNull(viewing.button("Coreano (original)"))
+        // An answer without the question ends the play, and is not asked for again.
+        val before = viewing.asked.size
+        viewing.button("Assistir em outro idioma")!!.performClick()
+        viewing.reply(nothing)
+        assertEquals(before + 1, viewing.asked.size)
+    }
+
+    @Test fun theNextEpisodeAsksAgain() {
+        val viewing = openOnly("de", more = JSONObject("""{"film":"tt9050701",
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}"""))
+        viewing.reply(nothing)
+        viewing.reply(question)
+        viewing.button("Coreano (original)")!!.performClick()
+        viewing.reply(source(1, korean, "ko").put("nextEpisode",
+            JSONObject("""{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")))
+        ready()
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+        val next = viewing.asked.last()
+        assertEquals("tt9050714", next.getString("episodeId"))
+        assertEquals("""["de"]""", next.getJSONArray("acceptedAudio").toString())
+        assertEquals("de", next.getString("requestedAudio"))
     }
 
     @Test fun aProfileWithoutOnlyTheseAsksAsBefore() {

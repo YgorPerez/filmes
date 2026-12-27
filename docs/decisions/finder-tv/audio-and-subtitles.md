@@ -80,3 +80,11 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Uma faixa que não diz o idioma continua em Voz com "Só estes" ligado. Em Legenda, ela some.
   - Quando "Só estes" esconde todas as legendas, o painel diz "Nenhuma legenda nos seus idiomas nesta fonte."
   - Enquanto o título abre, os dois painéis seguem o "Só estes", e o original de um título feito em um idioma só já se chama "Alemão (original)". Com vários, a linha continua "Áudio original (alemão e inglês)", porque aceita qualquer um deles.
+- **O player pergunta antes de tocar em outro idioma.** Com "Só estes" ligado e nenhum áudio dos idiomas da Pessoa no título, nada toca sozinho. O player diz o que procurou e mostra um botão para cada idioma que o título tem, no site, no celular e na TV. O idioma aceito vale só naquele título e não muda a lista do perfil. O episódio que começa sozinho segue a mesma regra e pergunta de novo. A pergunta toma o lugar do aviso do #3937, e com "Só estes" desligado nada muda. O servidor escreve a pergunta (`packages/finder/ask-language.ts`), e todos os clientes mostram a mesma. Decisão do Dono de 2026-12-26 (#3940, spec #3936). Do agente, de 2026-12-27:
+  - O idioma aceito vale enquanto o player está aberto naquele título. Quem fecha e volta responde de novo.
+  - O idioma aceito entra na frente dos da Pessoa, e os outros continuam de fora. Se as fontes dele também não abrem, a pergunta volta com os que restam.
+  - "Assistir em outro idioma" aparece quando alguma fonte não diz o idioma, e aceita qualquer um.
+  - Se havia fonte nos idiomas da Pessoa e nenhuma abriu, a pergunta diz quantas foram tentadas.
+  - O controle no celular mostra os mesmos botões da TV. No Chromecast, que não tem botões, é por ele que se responde.
+  - Na página da TV e no Chromecast, uma fonte com vários idiomas só toca convertida, porque ali não dá para escolher a faixa de um arquivo aberto direto.
+  - Um idioma escolhido à mão em Voz, no app, continua valendo nos episódios seguintes, como antes.
