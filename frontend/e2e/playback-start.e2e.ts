@@ -11,8 +11,9 @@ import {
 } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, TestInfo } from '@playwright/test'
-import { personState, personView } from '@filmes/engine'
+import { personView } from '@filmes/engine'
 import {
+  brunoLovesHelena,
   engineRun,
   expect,
   loginAsBruno,
@@ -261,6 +262,7 @@ test.describe('navigation during playback', () => {
 test('a search link opens the ficha and a failed source advances to the next authorized clip', async ({
   page,
 }) => {
+  await brunoLovesHelena()
   await loginAsBruno(page)
   await page.goto('/explorar?q=farol')
   const film = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
@@ -710,18 +712,7 @@ test('the player says the real step while loading, fades its controls after 5 s 
   page,
 }, info) => {
   await page.clock.install()
-  // What he said is the Evidência the pause screen shows.
-  await engineRun((engine) =>
-    engine.run(
-      personState({
-        person: 'bruno',
-        text: 'adoro Helena Prado',
-        target: 'Q9000001',
-        reaction: 'love',
-      }),
-      { owner: 'bruno' },
-    ),
-  )
+  await brunoLovesHelena()
   await loginAsBruno(page)
   await page.goto('/filme/tt9000101')
   const start = page.getByRole('button', {

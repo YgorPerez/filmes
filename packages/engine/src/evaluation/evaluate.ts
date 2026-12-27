@@ -842,12 +842,15 @@ const measureSignals = <R>(
   options: {
     readonly advance: Effect.Effect<void, never, R>
     readonly similarity: ListSimilarity
-    readonly sets: SignalSets | undefined
+    readonly asked: true | SignalSets
   },
 ) => {
   const over = (people: ReadonlyArray<MeasuredPerson>) =>
     Effect.gen(function* () {
-      const tally = signalTally(strengthInFavour(weights), options.sets)
+      const tally = signalTally(
+        strengthInFavour(weights),
+        options.asked === true ? undefined : options.asked,
+      )
       for (const person of people) {
         const orders = yield* onTheCut(person, weights, (attendees) =>
           signalOrders(db, { attendees, count: 50, selection }),
@@ -1130,10 +1133,7 @@ const measureAll = (
   weights: Weights,
   people: ReadonlyArray<MeasuredPerson>,
   sample: ReadonlyArray<MeasuredPerson>,
-  tries: {
-    readonly grid: boolean
-    readonly signals: boolean | SignalSets
-  },
+  tries: Required<Pick<EvaluateRequest, 'grid' | 'signals'>>,
   progress: Progress,
 ): Effect.Effect<
   {
@@ -1179,7 +1179,7 @@ const measureAll = (
       ? yield* measureSignals(db, weights, { people, sample }, selection, {
           advance,
           similarity,
-          sets: tries.signals === true ? undefined : tries.signals,
+          asked: tries.signals,
         }).pipe(Effect.provideService(Environment, env))
       : null
     if (space === null) return { current, grid: null, signals }
