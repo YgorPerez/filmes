@@ -1,12 +1,15 @@
+import { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  DataStore,
   Fetch,
   makeEngine,
   personRate,
   prepareSession,
   recommendSession,
   Sqlite,
+  syncAttendeesTrakt,
   type EngineServices,
   type Outcome,
   type RecommendSessionRequest,
@@ -336,5 +339,177 @@ describe('the preparations at once', () => {
     await running
 
     expect(codeOf(await engine.prepare(OTHER))).toBe('ok')
+  })
+})
+
+describe('the Trakt read of the open after a preparation', () => {
+  /** A play of `imdb` as Trakt gives it. */
+  const play = (imdb: string, title: string, year: number) => ({
+    id: Number(imdb.slice(2)),
+    watched_at: '2026-01-02T20:00:00.000Z',
+    action: 'watch',
+    type: 'movie',
+    movie: { title, year, ids: { trakt: 1, slug: 'x', imdb } },
+  })
+  const AUTHOR = { name: 'filmes', email: '' }
+  const FAROL = play('tt9000101', 'O Farol de Areia', 2012)
+
+  /** An engine whose Iara has Trakt connected, with `watched` there; `list`
+   * says how each open since got its list. */
+  const withTrakt = (fixture: Fixture) => {
+    const trakt = { watched: [FAROL] }
+    const fetch: typeof globalThis.fetch = async (input) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (!url.startsWith('https://api.trakt.tv/'))
+        return Response.json(NOT_FOUND)
+      return Response.json(
+        /\/history(\/movies)?\?/u.test(url) ? trakt.watched : [],
+      )
+    }
+    const engine = engineOf(fixture, {
+      trakt: {
+        clientId: 'fixture',
+        accessToken: async (person) => (person === 'iara' ? 'token' : null),
+      },
+    })
+    const lists: string[] = []
+    const open = async (request = REQUEST, options: RunOptions = BRUNO) =>
+      valueOf(
+        await engine.open(
+          request,
+          { ...options, onOpening: ({ list }) => void lists.push(list) },
+          fetch,
+        ),
+      )
+    const prepare = async (request = REQUEST, options = BRUNO) =>
+      valueOf(await engine.prepare(request, options, fetch))
+    /** Reads Iara's Trakt alone, as an open does before its list. */
+    const sync = () =>
+      engine.run(syncAttendeesTrakt(['iara'], AUTHOR), BRUNO, fetch)
+    /** Runs `sql` as another process on the same database. */
+    const elsewhere = (sql: string, ...params: string[]) => {
+      const db = new DatabaseSync(fixture.database)
+      try {
+        db.prepare(sql).run(...params)
+      } finally {
+        db.close()
+      }
+    }
+    return { ...engine, open, prepare, sync, elsewhere, trakt, lists }
+  }
+  /** Asked before a preparation, so Iara's Trakt was read once already. */
+  const FIRST = { ...REQUEST, request: 'a primeira' }
+  const idsOf = ({ films }: SessionRecommendation) => films.map((f) => f.id)
+
+  test('with nothing new, leaves the list to the open', async () => {
+    const engine = withTrakt(useFixture())
+    await engine.open(FIRST)
+    await engine.prepare()
+
+    const opened = await engine.open()
+
+    expect(engine.lists).toEqual(['computed', 'reused'])
+    const plain = withTrakt(useFixture())
+    await plain.open(FIRST)
+    expect(opened).toEqual(await plain.open())
+  })
+
+  test('with nothing new, leaves another Dono’s list too', async () => {
+    const engine = withTrakt(useFixture())
+    const VERA = { owner: 'vera' }
+    const veras = { attendees: ['dono'] }
+    await engine.open(FIRST)
+    await engine.prepare(veras, VERA)
+    const version = valueOf(await engine.version())
+
+    valueOf(await engine.sync())
+
+    expect(valueOf(await engine.version())).toBe(version)
+    await engine.open(veras, VERA)
+    expect(engine.lists).toEqual(['computed', 'reused'])
+  })
+
+  test('with nothing new, lets the open wait for a preparation still running', async () => {
+    const engine = withTrakt(useFixture())
+    await engine.open(FIRST)
+    const source = heldSource()
+    const preparing = engine.run(prepareSession(OTHER), BRUNO, source.fetch)
+    await source.asked
+
+    const opening = engine.open(OTHER)
+    valueOf(await engine.sync())
+    source.release()
+    valueOf(await preparing)
+    await opening
+
+    expect(engine.lists).toEqual(['computed', 'waited'])
+  })
+
+  test('with a film more, computes a new list', async () => {
+    const engine = withTrakt(useFixture())
+    const before = await engine.open(FIRST)
+    await engine.prepare()
+    const seen = before.films[0]!
+    engine.trakt.watched = [FAROL, play(seen.id, seen.title, seen.year!)]
+
+    const opened = await engine.open()
+
+    expect(engine.lists).toEqual(['computed', 'computed'])
+    expect(idsOf(opened)).not.toContain(seen.id)
+  })
+
+  test('that puts back a Fato the database had lost computes a new list', async () => {
+    const engine = withTrakt(useFixture())
+    await engine.open(FIRST)
+    engine.elsewhere("DELETE FROM ja_visto WHERE fato_id LIKE 'trakt:%'")
+    await engine.prepare()
+
+    await engine.open()
+
+    expect(engine.lists).toEqual(['computed', 'computed'])
+  })
+
+  test('does not hide what another process wrote meanwhile', async () => {
+    const engine = withTrakt(useFixture())
+    const before = await engine.open(FIRST)
+    await engine.prepare()
+    const seen = before.films[0]!.id
+    engine.elsewhere(
+      "INSERT INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte) VALUES ('other', 'bruno', ?, 'declarado', '2026-11-19', 'x')",
+      seen,
+    )
+
+    const opened = await engine.open()
+
+    expect(engine.lists).toEqual(['computed', 'computed'])
+    expect(idsOf(opened)).not.toContain(seen)
+  })
+
+  test('a write that names no document still drops every list', async () => {
+    const engine = withTrakt(useFixture())
+    const silent = (options: { mayChangeNothing?: true }, sql: string) =>
+      engine.run(
+        Effect.flatMap(DataStore, (store) =>
+          store.transaction(
+            { author: AUTHOR, message: 'silent', ...options },
+            (db) => db.run(sql),
+          ),
+        ),
+      )
+    const nothing = "DELETE FROM ja_visto WHERE pessoa = 'ninguém'"
+    const versions = [valueOf(await engine.version())]
+    for (const [options, sql] of [
+      [{}, nothing],
+      [{ mayChangeNothing: true }, 'UPDATE notas SET nota = 5.5 - nota'],
+      [{ mayChangeNothing: true }, nothing],
+    ] as const) {
+      valueOf(await silent(options, sql))
+      versions.push(valueOf(await engine.version()))
+    }
+
+    const [start, unwatched, changed, same] = versions
+    expect(unwatched).not.toBe(start)
+    expect(changed).not.toBe(unwatched)
+    expect(same).toBe(changed)
   })
 })
