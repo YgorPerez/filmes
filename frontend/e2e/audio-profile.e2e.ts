@@ -58,6 +58,12 @@ async function chooseTitleNames(page: Page, info: TestInfo) {
   ).toBeVisible()
   await snap(page, info, 'title-default')
   await page.goto('/voce/perfil')
+  await expect(
+    page.getByText(
+      'Se o principal for original ou romaji, o segundo será o brasileiro.',
+      { exact: false },
+    ),
+  ).toBeVisible()
   const main = page.getByLabel('Nome principal')
   await expect(main).toHaveValue('brazilian')
   await main.selectOption('english')

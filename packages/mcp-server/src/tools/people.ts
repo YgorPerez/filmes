@@ -733,7 +733,7 @@ const input = z.object({
     })
     .optional()
     .describe(
-      'set_title_names: o nome principal (main) e o segundo nome (second) com que a Pessoa lê os títulos: brazilian (brasileiro), english (inglês), original ou romaji; em second também automatic (o romaji num anime, o original nos outros) e none (nenhum). O padrão é brazilian com automatic.',
+      'set_title_names: o nome principal (main) e o segundo nome (second) com que a Pessoa lê os títulos: brazilian (brasileiro), english (inglês), original ou romaji; em second também automatic (brasileiro quando main é original ou romaji, nos demais casos romaji em animes e original nos outros títulos) e none (nenhum). O padrão é brazilian com automatic.',
     ),
   date: z
     .string()

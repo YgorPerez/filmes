@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
+import { ANIME_SQL } from '../catalog/title-kind.ts'
 import { searchKey } from '../catalog/search-key.ts'
-import { text, textOrNull } from '../sqlite/row.ts'
+import { num, text, textOrNull } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 
 // `25_nomes` (#4187): the English and the romaji name of each title that has one, and the short names an anime goes by,
@@ -23,9 +24,7 @@ const ENGLISH = `
 /** The titles in Japanese: a title in other languages too counts only when
  * Japan is its País do filme. */
 const JAPANESE = `
-  SELECT f.id, f.titulo_original, f.titulo_en,
-         EXISTS (SELECT 1 FROM generos_imdb g
-                 WHERE g.filme_id = f.id AND g.genero = 'Animation') AS animation
+  SELECT f.id, f.titulo_original
   FROM filmes f
   WHERE f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id = 'Q5287')
     AND (NOT EXISTS (SELECT 1 FROM idiomas_originais o
@@ -71,8 +70,22 @@ export const loadTitleNames = (
 ): Effect.Effect<void, SqliteError> =>
   Effect.gen(function* () {
     yield* db.run(ENGLISH)
+    // The primary name already went into the index in 23_busca. Append
+    // Wikidata-only keys and their trigrams, also on a migrated database.
+    const last = yield* db.get(
+      'SELECT coalesce(max(rowid), 0) AS last FROM titulos_busca',
+    )
+    yield* db.run(
+      `INSERT OR IGNORE INTO titulos_busca (filme_id, chave, votos, ano)
+       SELECT id, search_key(titulo_en), votos, ano FROM filmes
+       WHERE titulo_en <> titulo AND search_key(titulo_en) <> '' ORDER BY id`,
+    )
+    yield* db.run(
+      `INSERT INTO titulos_busca_fts (rowid, chave)
+       SELECT rowid, chave FROM titulos_busca WHERE rowid > ? ORDER BY rowid`,
+      num(last!, 'last'),
+    )
     const names: Array<[string, string]> = []
-    const initials: Array<[string, string]> = []
     for (const row of yield* db.all(JAPANESE)) {
       const id = text(row, 'id')
       const original = text(row, 'titulo_original')
@@ -82,12 +95,19 @@ export const loadTitleNames = (
             .map((aka) => text(aka, 'titulo'))
             .find(isLatin)
       if (romaji !== undefined) names.push([romaji, id])
-      if (row['animation'] !== 1) continue
-      for (const name of [romaji, textOrNull(row, 'titulo_en')])
-        for (const short of name ? initialsOf(name) : [])
-          initials.push([short, id])
     }
     yield* db.runMany('UPDATE filmes SET titulo_romaji = ? WHERE id = ?', names)
+    const initials: Array<[string, string]> = []
+    for (const row of yield* db.all(
+      `SELECT f.id, f.titulo_romaji, f.titulo_en FROM filmes f WHERE ${ANIME_SQL} ORDER BY f.id`,
+    )) {
+      for (const column of ['titulo_romaji', 'titulo_en']) {
+        const name = textOrNull(row, column)
+        if (name)
+          for (const short of initialsOf(name))
+            initials.push([short, text(row, 'id')])
+      }
+    }
     yield* db.runMany(
       'INSERT OR IGNORE INTO siglas_de_titulos (sigla, filme_id) VALUES (?, ?)',
       initials,

@@ -136,7 +136,7 @@ export const PREFERRED_AUDIO: Options = [
  * reads, on the site, the phone and the TV. */
 export const TITLE_NAMES = {
   title: 'Nomes dos títulos',
-  lead: 'Valem para filmes e séries, em todos os aparelhos deste perfil. Quando falta o nome escolhido, aparece o original.',
+  lead: 'Valem para filmes e séries, em todos os aparelhos deste perfil. Quando falta o nome escolhido, aparece o original. No automático, o segundo nome é o romaji em animes e o original nos demais títulos. Se o principal for original ou romaji, o segundo será o brasileiro.',
   main: 'Nome principal',
   second: 'Segundo nome',
 } as const
@@ -149,7 +149,7 @@ export const MAIN_NAME_OPTIONS: Options = [
 ]
 
 export const SECOND_NAME_OPTIONS: Options = [
-  ['automatic', 'Automático: romaji no anime, original no resto'],
+  ['automatic', 'Automático'],
   ...MAIN_NAME_OPTIONS,
   ['none', 'Nenhum'],
 ]

@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, test } from 'vite-plus/test'
 import {
   billboardModel,
+  copyAndMigrateDatabase,
   browseCatalog,
   history,
   makeEngine,
@@ -393,4 +394,68 @@ test('a short name comes after the titles that say the word, and before the ones
     ANIME,
     'tt9418703',
   ])
+})
+
+test.each(['rebuild', 'migration'])(
+  '%s indexes an English name supplied only by Wikidata',
+  async (source) => {
+    const fixture = useFixture()
+    await titanCatalog(fixture)
+    let database = fixture.database
+    if (source === 'migration') {
+      // Restore the schema and the search keys from before #4187.
+      {
+        using db = new DatabaseSync(database)
+        db.exec(`
+        DROP TABLE siglas_de_titulos;
+        ALTER TABLE pessoas DROP COLUMN nomes;
+        ALTER TABLE filmes DROP COLUMN titulo_en;
+        ALTER TABLE filmes DROP COLUMN titulo_romaji;
+        DELETE FROM titulos_busca WHERE chave = 'the sand lighthouse';
+        INSERT INTO titulos_busca_fts (titulos_busca_fts) VALUES ('rebuild');
+        PRAGMA user_version = 69262597;
+      `)
+      }
+      const destination = database + '.migrated'
+      await copyAndMigrateDatabase({ source: database, destination })
+      database = destination
+    }
+    const vars = { FILMES_BANCO: database }
+    const query = 'The Sand Lighthouse'
+    expect([
+      (await fixture.ok(searchTitles({ query }), vars)).titles[0]?.id,
+      (await fixture.ok(searchCatalog({ query }), vars)).films[0]?.id,
+      (await fixture.ok(browseCatalog({ q: query, kind: 'all' }), vars))
+        .films[0]?.id,
+    ]).toEqual([FILM, FILM, FILM])
+  },
+)
+
+test('English initials find Chinese and Korean anime', async () => {
+  const fixture = useFixture()
+  await titledCatalog(fixture, {
+    originals: { tt9418711: 'Long Wang', tt9418712: 'Yong Wang' },
+    rows: {
+      'filmes.csv': [
+        'tt9418711,Dragon King Returns,2010,90,9000,,show,',
+        'tt9418712,King of Fire,2010,90,9000,,show,',
+      ],
+      'generos_imdb.csv': ['tt9418711,1,Animation', 'tt9418712,1,Animation'],
+      'idiomas_originais.csv': [
+        'tt9418711,Q9192,zh,Mandarin,Wikidata,2026-11-20',
+        'tt9418712,Q9176,ko,Korean,Wikidata,2026-11-20',
+      ],
+    },
+  })
+  const ask = oneEngine(fixture)
+  for (const [query, id] of [
+    ['DKR', 'tt9418711'],
+    ['KOF', 'tt9418712'],
+  ] as const) {
+    expect((await ask(searchTitles({ query }))).titles[0]?.id).toBe(id)
+    expect((await ask(searchCatalog({ query }))).shows[0]?.id).toBe(id)
+    expect(
+      (await ask(browseCatalog({ q: query, kind: 'anime' }))).films[0]?.id,
+    ).toBe(id)
+  }
 })
