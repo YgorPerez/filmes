@@ -29,7 +29,14 @@ export const Avisos: StoryObj<typeof MyTastePage> = {
       ...ACCOUNT,
       push: {
         ready: true,
-        kinds: ['reminder', 'invite', 'arrival', 'newcomer', 'release'],
+        kinds: [
+          'reminder',
+          'invite',
+          'arrival',
+          'newcomer',
+          'release',
+          'episode',
+        ],
         devices: [
           {
             endpoint: 'https://push.example/celular',

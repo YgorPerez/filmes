@@ -404,6 +404,7 @@ const NOT_SOCIAL = new Set([
   'diary',
   'lists',
   'release-notices',
+  'episode-notices',
   ...HOUSEHOLDS,
   ...DEVICES,
 ])

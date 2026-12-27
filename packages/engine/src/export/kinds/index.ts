@@ -199,6 +199,10 @@ const MY_DATA_KINDS: readonly MyDataKind[] = [
     'os aparelhos que recebem os Avisos de cada Pessoa sua, com os tipos que cada um aceita.',
   ),
   personal(
+    'episode-notices',
+    'os episódios de que cada Pessoa sua recebeu Aviso e em que dia.',
+  ),
+  personal(
     'release-notices',
     'os filmes recentes da lista de cada Pessoa sua, desde quando estão lá e o dia em que o Aviso da estreia saiu.',
   ),

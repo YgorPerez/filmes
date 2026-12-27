@@ -11,6 +11,9 @@ import { Effect } from 'effect'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
   currentEpisode,
+  dueNotifications,
+  subscribePush,
+  episodeCalendar,
   DataStore,
   episodeHistory,
   filmPage,
@@ -684,4 +687,41 @@ test('its new season is a Lançamento, and opens with the Episódios of TMDB (#4
     [1, [FIRST, SECOND]],
     [2, ['tt0006500201']],
   ])
+})
+
+test('a provisional episode already announced stays claimed after IMDb and a date change', async () => {
+  const fixture = useFixture()
+  await fixture.ok(releasesOfTheDay({}), RECORDED)
+  await mark(fixture, [FIRST])
+  await fixture.ok(
+    subscribePush('bruno', {
+      endpoint: 'https://push/bruno',
+      device: 'Android',
+      keys: { p256dh: 'key', auth: 'auth' },
+    }),
+  )
+  expect(
+    await fixture.ok(dueNotifications('episode'), {
+      ...OFFLINE,
+      FILMES_HOJE: '2026-11-19',
+    }),
+  ).toMatchObject([{ episode: SECOND }])
+  const known = withImdbIds(fixture, IMDB_IDS)
+  const path = join(
+    String(known['FILMES_GRAVACOES']),
+    'tmdb/episodios-tv-65001-1.json',
+  )
+  writeFileSync(
+    path,
+    readFileSync(path, 'utf8').replace('2026-11-19', '2026-11-20'),
+  )
+  await fixture.ok(refreshAddedEpisodes(), {
+    ...known,
+    FILMES_CACHE: join(fixture.root, 'later.sqlite'),
+  })
+  const { items } = await fixture.ok(episodeCalendar({ view: 'week' }), OFFLINE)
+  expect(items).toContainEqual(
+    expect.objectContaining({ episode: SECOND_IMDB, date: '2026-11-20' }),
+  )
+  expect(await fixture.ok(dueNotifications('episode'), OFFLINE)).toEqual([])
 })
