@@ -16,6 +16,7 @@ export const RECORDED = {
   FILMES_OMDB_CHAVE: 'chave-de-teste',
   FILMES_DDD_CHAVE: 'chave-de-teste',
   FILMES_TMDB_CHAVE: 'chave-de-teste',
+  FILMES_GUARDIAN_CHAVE: 'chave-de-teste',
   FILMES_GRAVACOES: RECORDINGS,
 } as const
 
@@ -24,6 +25,7 @@ export const OFFLINE = {
   FILMES_OMDB_CHAVE: undefined,
   FILMES_DDD_CHAVE: undefined,
   FILMES_TMDB_CHAVE: undefined,
+  FILMES_GUARDIAN_CHAVE: undefined,
   FILMES_GRAVACOES: '/nonexistent/recordings',
 } as const
 

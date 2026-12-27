@@ -143,6 +143,12 @@ export * from './catalog/list-filter-fields.ts'
 export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
 export {
+  filmNews,
+  filmNewsOffered,
+  type FilmNewsRequest,
+} from './catalog/film-news.ts'
+export type { GuardianHeadline } from './sources/Guardian.ts'
+export {
   RELEASES_BEFORE,
   RELEASES_AFTER,
   type ReleaseSort,
@@ -1686,3 +1692,5 @@ export {
 export * from './social/people-search.ts'
 export { votingReport } from './sessions/voting-report.ts'
 export { presenteName } from './sessions/history.ts'
+export * from './catalog/outside-reviews.ts'
+export type { ReviewBlock, ReviewRun } from './catalog/review-text.ts'

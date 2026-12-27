@@ -373,3 +373,38 @@
     var(--color-canvas)
   );
 }
+
+/* A report's table (`operations.tsx`). On a phone each row stacks as
+ * "column: value" lines under its name; a cell with no `data-label` is one
+ * line that says why. */
+@utility report-table {
+  & :is(td, th) {
+    padding: 0.375rem 0.5rem;
+  }
+  @media (width < 40rem) {
+    &,
+    & :is(tbody, tr, th, td) {
+      display: block;
+    }
+    & tr {
+      padding-block: 0.375rem;
+    }
+    & th {
+      padding-inline: 0;
+    }
+    & td {
+      padding: 0.25rem 0;
+    }
+    & td[data-label] {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.625rem;
+      text-align: right;
+    }
+    & td::before {
+      color: var(--color-fg-2);
+      text-align: left;
+      content: attr(data-label);
+    }
+  }
+}

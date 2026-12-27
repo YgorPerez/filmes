@@ -260,8 +260,10 @@ export function refusalOf(error: unknown) {
   return 'Sem conexão. Tente de novo.'
 }
 
+type ActAccount = Pick<PersonalClient, 'act'>
+
 /** One action at a time, with what it says when refused: `run` resolves to whether it was done. */
-export function useAct(account: PersonalClient) {
+export function useAct(account: ActAccount) {
   const [failed, setFailed] = useState<string | null>(null)
   const run = useCallback(
     async <A extends SocialAction>(
@@ -409,7 +411,7 @@ export function HeartLine({
   title,
   counts,
 }: {
-  nav: SocialNav
+  nav: Pick<SocialNav, 'paired' | 'go'> & { account: ActAccount }
   target: string
   title: string
   counts: SocialCounts | undefined

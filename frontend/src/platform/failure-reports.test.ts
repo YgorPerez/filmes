@@ -595,5 +595,6 @@ test('only an admin is offered the notice of failures', async () => {
     'invite',
     'arrival',
     'newcomer',
+    'release',
   ])
 })
