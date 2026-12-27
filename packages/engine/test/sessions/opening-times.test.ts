@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { Deferred, Effect, References } from 'effect'
+import { Effect, References } from 'effect'
 import { describe, expect, onTestFinished, test } from 'vite-plus/test'
 import {
   createPerson,
@@ -114,15 +114,10 @@ describe('the times of opening a Session', () => {
     const heard = listening(fixture, OMDB)
     const { engine, options } = heard
     const network = heldNetwork()
-    const stop = Deferred.makeUnsafe<void>()
+    const left = new AbortController()
     const preparing = engine.run(
-      Effect.raceFirst(
-        prepareSession(REQUEST).pipe(
-          Effect.provideService(Fetch, network.fetch),
-        ),
-        Effect.andThen(Deferred.await(stop), Effect.interrupt),
-      ),
-      options,
+      prepareSession(REQUEST).pipe(Effect.provideService(Fetch, network.fetch)),
+      { ...options, signal: left.signal },
     )
     await network.asked
     // Without a turn given to others, it goes on until it has to wait.
@@ -133,7 +128,7 @@ describe('the times of opening a Session', () => {
       ),
       options,
     )
-    return { ...heard, network, stop, preparing, opening }
+    return { ...heard, network, left, preparing, opening }
   }
 
   test('an open during the preparation waits for it, and does not say it computed the list', async () => {
@@ -159,9 +154,9 @@ describe('the times of opening a Session', () => {
   })
 
   test('a preparation interrupted leaves its record, and the open that waited computes', async () => {
-    const { records, network, stop, preparing, opening } =
+    const { records, network, left, preparing, opening } =
       await openDuringPreparation(useFixture())
-    Deferred.doneUnsafe(stop, Effect.void)
+    left.abort()
     await preparing
     network.answer()
 
@@ -178,6 +173,20 @@ describe('the times of opening a Session', () => {
       ...RANKING,
       'writing',
     ])
+  })
+
+  test('a preparation refused while another computes says it computed none', async () => {
+    const { engine, records, options, network, preparing, opening } =
+      await openDuringPreparation(useFixture())
+
+    await engine.run(prepareSession({ ...REQUEST, count: 2 }), options)
+
+    expect(records).toMatchObject([
+      { kind: 'prepare', list: 'none', ended: 'rate_limited' },
+    ])
+    expect(stagesOf(records[0])).toEqual(['request', 'sharing'])
+    network.answer()
+    await Promise.all([preparing, opening])
   })
 
   test('the wait for a source is apart from the work, with how many were asked', async () => {
@@ -273,18 +282,14 @@ describe('the times of opening a Session', () => {
     const zenobia = { ...options, owner: 'zenobia-quaresma' }
 
     const network = heldNetwork()
-    await engine.run(
-      Effect.raceFirst(
-        prepareSession(asking).pipe(
-          Effect.provideService(Fetch, network.fetch),
-        ),
-        Effect.andThen(
-          Effect.promise(() => network.asked),
-          Effect.interrupt,
-        ),
-      ),
-      zenobia,
+    const left = new AbortController()
+    const preparing = engine.run(
+      prepareSession(asking).pipe(Effect.provideService(Fetch, network.fetch)),
+      { ...zenobia, signal: left.signal },
     )
+    await network.asked
+    left.abort()
+    await preparing
     const opened = await engine.run(
       recommendSession(asking).pipe(Effect.provideService(Fetch, refusing)),
       zenobia,

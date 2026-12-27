@@ -266,6 +266,9 @@ export interface RunOptions {
   /** Hears the error itself of a run that ends as `internal` (#2929), for
    * the app's Relatório de falha: the outcome has only its message. */
   readonly onInternal?: (error: unknown) => void
+  /** Whoever asked went away: the run stops where it is, and ends as
+   * `internal` that `onInternal` does not hear (#4542). */
+  readonly signal?: AbortSignal
 }
 
 export interface Engine {
@@ -321,6 +324,7 @@ export const makeEngine = (
             Effect.provideService(HomeJobs, options.home ?? null),
           ),
         ),
+        { signal: runOptions.signal },
       )
       if (Exit.isSuccess(exit)) return { exitCode: 0, output: exit.value }
       const outcome = errorOutcome(exit.cause)
