@@ -79,6 +79,23 @@ describe('checkDataCheckout', () => {
     )
   })
 
+  it('builds a folder that is not a checkout of its own as it is', () => {
+    const { root, data } = aDataCheckout()
+    const inside = join(data, 'people')
+    mkdirSync(inside)
+    const plain = join(root, 'plain')
+    mkdirSync(plain)
+
+    expect(check(inside)).toEqual([
+      `${inside} is not a git checkout of its own: built as it is`,
+    ])
+    expect(check(plain)).toEqual([
+      `${plain} is not a git checkout of its own: built as it is`,
+    ])
+  })
+})
+
+describe('checkDataCheckout on Windows', () => {
   it('refuses a checkout whose line ends git changed', () => {
     const { root, vps } = aDataCheckout()
     writeFileSync(join(vps, 'olga.md'), '---\nname: Olga\n---\n')
@@ -111,21 +128,6 @@ describe('checkDataCheckout', () => {
       expect(check(other)).toEqual([])
     },
   )
-
-  it('builds a folder that is not a checkout of its own as it is', () => {
-    const { root, data } = aDataCheckout()
-    const inside = join(data, 'people')
-    mkdirSync(inside)
-    const plain = join(root, 'plain')
-    mkdirSync(plain)
-
-    expect(check(inside)).toEqual([
-      `${inside} is not a git checkout of its own: built as it is`,
-    ])
-    expect(check(plain)).toEqual([
-      `${plain} is not a git checkout of its own: built as it is`,
-    ])
-  })
 })
 
 describe('headOf', () => {
