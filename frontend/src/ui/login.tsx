@@ -685,6 +685,8 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
     'Legendas para o título que toca, quando as outras fontes não têm.',
   DeepL:
     'A tradução da legenda em inglês, com a chave da Casa, quando nenhuma fonte tem legenda no idioma do perfil.',
+  AniSkip:
+    'Onde começam e terminam as aberturas e os encerramentos dos animes.',
   IntroDB:
     'Onde começam o resumo, a abertura e os créditos de cada episódio, para os botões de pular.',
   AniBridge:
