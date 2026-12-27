@@ -1,3 +1,5 @@
+import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
+import type { Tmdb } from '../sources/Tmdb.ts'
 import { pyDecodeUtf8 } from '../compat/utf8.ts'
 import {
   engineError,
@@ -236,6 +238,8 @@ interface ImdbRatingRow {
   /** `2025-03-08`. */
   readonly date: string
   readonly title: string | null
+  /** An Episódio, by the file's Title Type: no title of the Catálogo. */
+  readonly episode?: true
 }
 
 const COLUMNS = ['Const', 'Your Rating', 'Date Rated'] as const
@@ -306,6 +310,7 @@ const readImdbRatings = (
         rating: Number(rating) / 2,
         date,
         title: title === '' ? null : title,
+        ...(/episode/i.test(row.get('Title Type') ?? '') && { episode: true }),
       })
     }
     return rows
@@ -699,7 +704,8 @@ const readImdbWatchlist = (
 
 // The IMDb import (#285): a Pessoa's "Your Ratings" CSV, or her Watchlist CSV (#643), told apart by the header.
 // `Const` is the tconst, so a film resolves only by being in the Catálogo; the rest (series, episodes, films the
-// Catálogo lacks) is reported, not queued, and comes in at the next rebuild if the Catálogo gains it.
+// Catálogo lacks) is reported, not queued, and comes in once the Catálogo gains it: a title TMDB knows joins it with
+// the import (#4185).
 //
 // Each row is a Nota (and so a Já visto, by the `ja_vistos` view), IMDb's 1 to 10 halved to the 0.5 to 5 of the
 // others, read on the Pessoa's Escala like any Nota. Fatos have an `imdb:...` fato_id and Fonte "IMDb de <name>". A
@@ -719,6 +725,7 @@ interface ImdbRow {
   readonly date: string
   readonly title: string | null
   readonly rating: number | null
+  readonly episode?: true
 }
 
 /** The rows of one CSV, a Watchlist's or the ratings'. */
@@ -750,6 +757,14 @@ const personImdbRows = (
   Effect.map(personImdbFiles(person), (files) =>
     withLatestWatchlist(files, isWatchlist),
   )
+
+/** The tconsts the rows name, for what the Catálogo lacks to join it. */
+const tconstsOf = (rows: ReadonlyArray<ImdbRow>) =>
+  rows.filter((row) => !row.episode).map((row) => row.film)
+
+/** `tconstsOf` every CSV she has stored. */
+export const imdbTconsts = (person: Person) =>
+  Effect.map(personImdbRows(person), tconstsOf)
 
 /** Writes one row's Fato: a Nota, or a [watchlist] entry. */
 const insertRow = (
@@ -939,12 +954,13 @@ export const importImdb = (
 ): Effect.Effect<
   ImdbImport,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataStore
+  Environment | Sqlite | Run | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
     const file = yield* attempt(() =>
       readImdbFile(input.original, input.content),
     )
+    const joining = yield* titlesToJoin(tconstsOf(file.rows))
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
@@ -957,6 +973,7 @@ export const importImdb = (
           const person = yield* resolvePerson(input.person)
           const before = yield* imdbFactCounts(db, person.slug)
           const taste = yield* tasteSnapshot(db, person.slug)
+          yield* joinTitles(db, joining)
           const stored = yield* personImdbFiles(person)
           const outsideCatalog = yield* loadPerson(
             db,

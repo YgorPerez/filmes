@@ -289,7 +289,9 @@ function useStyledChoice(
     (styled.find((track) => track === manual) ??
       styled.find(
         (track) =>
-          languageBase(track.language) === languageBase(manual.language),
+          languageBase(track.language) === languageBase(manual.language) &&
+          (!profile.animeAudio ||
+            (track.label === manual.label && track.forced === manual.forced)),
       ))
   return {
     styled,
@@ -649,6 +651,8 @@ function useAudioGroup(
       if (player.pick ? player.pick.kind === 'voice' : player.pending)
         player.stopRecovery(false)
       chooseFileTrack(value, audio, video, embedded, player.audioChosen)
+      if (native && player.viewing.profile.animeAudio)
+        player.audioChosen(listed.find((track) => track.id === value)?.language)
     },
   }
 }

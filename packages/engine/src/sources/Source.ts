@@ -301,7 +301,7 @@ export const getJson = (
 export const getJsonFile = (url: string) =>
   requestJson(url, {}, undefined, '3 minutes')
 
-const postJson = (
+export const postJson = (
   url: string,
   headers: Readonly<Record<string, string>>,
   body: string,

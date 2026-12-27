@@ -552,6 +552,20 @@ const entriesOf = (
   return [...new Map(found.map((entry) => [entry.entry, entry])).values()]
 }
 
+/** The MAL numbers that identify this title alone, without aligning episodes. */
+export const malIdsOf = Effect.fnUntraced(function* (title: string) {
+  const overrides = yield* readOverrides
+  return (
+    (yield* (yield* AnimeMapStore).read((map) =>
+      entriesOf(map, overrides, title).flatMap((entry) =>
+        entry.ids.mal !== undefined && titlesOf(overrides, entry).length === 1
+          ? [entry.ids.mal]
+          : [],
+      ),
+    )) ?? []
+  )
+})
+
 /** What TMDB says of the show, once an episode needs it. */
 const askTmdb = Effect.fnUntraced(
   function* (show: string) {

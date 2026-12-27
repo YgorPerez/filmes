@@ -524,7 +524,33 @@ open class ViewingActivity : Activity() {
     private var filmTitle: String? = null
     /** The film as the server tells it for the chooser (#2057): the pause screen's and Detalhes'. */
     private var filmDetails: JSONObject? = null
-    private val plan get() = session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) }
+    private var anime: AnimeAudio? = null
+    private var animeProfile: JSONObject? = null
+    private val preferences get() = animeProfile ?: session.optJSONObject("playbackProfile")
+    private val plan get() = preferences?.let { FinderPlaybackPlan.of(it) }
+
+    private fun prepareAudio(id: String, episode: JSONObject?) {
+        val base = session.optJSONObject("playbackProfile")
+        val card = session.optJSONObject("details")?.takeIf { id == session.optString("film") } ?: listed()
+        anime = if (card?.optBoolean("anime") == true && base?.optString("animeAudio") in listOf("dubbed", "subtitled") && !session.has("resume"))
+            AnimeAudio(this, chooser, id.takeIf { episode != null }) else null
+        animeProfile = base?.let { anime?.profile(it) }
+    }
+
+    private fun keepVoice(code: String) {
+        val choice = anime ?: return
+        if (episode == null || code.isBlank() || code == "und") return
+        choice.keep(code)
+        val device = token ?: return
+        val body = JSONObject().put("person", chooser).put("film", titleId).put("language", code)
+        worker.execute {
+            try {
+                if (!requests.save("audio-anime", device, body)) android.util.Log.w("Finder", "Anime audio refused")
+            } catch (failure: Exception) {
+                android.util.Log.w("Finder", "Anime audio sync: " + failure.javaClass.simpleName)
+            }
+        }
+    }
 
     private fun chooseSource() {
         loadingChoice?.let { (first, _) ->
@@ -1216,7 +1242,7 @@ open class ViewingActivity : Activity() {
                 else sourceAudioSection(source?.data ?: JSONObject(), choices, active, tracks, file, blockedFiles,
                     if (download == null) ::pickAudio else null, ::switchSource)
             if (picking?.pick?.kind != PickKind.VOICE) voices else keepingVoice(voices, file)
-        }, ::appearanceMenu) {
+        }, ::appearanceMenu, ::keepVoice) {
             view?.let { playback?.style(it) }
             report()
         }
@@ -1257,6 +1283,7 @@ open class ViewingActivity : Activity() {
         if (under?.pick?.kind == PickKind.VOICE && under.pick.asked.language == code) return
         undoVoice()
         beforePick = BeforePick(pickedAudio, language, exact)
+        keepVoice(code)
         pickedAudio = code
         language = playLanguage()
         // From here on the language comes before the quality.
@@ -2277,7 +2304,7 @@ open class ViewingActivity : Activity() {
     /** What the play asked for before her last pick, back in place when no source has the picked language. */
     private var beforePick: BeforePick? = null
     private class BeforePick(val audio: String?, val language: PlaybackLanguage, var exact: ExactQuality?)
-    private fun playLanguage() = PlaybackLanguage(session.optJSONObject("playbackProfile"), pickedAudio)
+    private fun playLanguage() = PlaybackLanguage(preferences, pickedAudio)
 
     private fun resetAttempts() {
         deviceTried = 0
@@ -2929,7 +2956,9 @@ open class ViewingActivity : Activity() {
         closePanels()
         trace = PlaybackTrace()
         operation = "start"
+        if (id != titleId && anime != null) pickedAudio = null
         titleId = id
+        prepareAudio(id, item)
         playerDownload?.close()
         localFailed = false
         overlay.reset()
@@ -3065,7 +3094,7 @@ open class ViewingActivity : Activity() {
 
     private fun keyOfPlay(id: String): String? = if (handoff != null) null else LastPlays.key(
         token, chooser, session.getString("household"), session.getJSONArray("attendees"), id, episode?.id,
-        session.optJSONObject("playbackProfile"), ceiling)
+        preferences, ceiling)
 
     /**
      * A play that started from what the device kept (#2846), until both the server and the engine
