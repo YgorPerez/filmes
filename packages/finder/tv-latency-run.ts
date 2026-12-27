@@ -1,0 +1,705 @@
+// The Fire Stick side of #4407: presses the keys of one launch on Início,
+// records the screen with the recorder's clock overlay and reads the app
+// layer's presentations, then judges each trial with tv-latency.ts. The
+// procedure, and how to read what it prints, is in
+// docs/research/2026-12-27-tv-keydown-baseline.md.
+//
+//   node packages/finder/tv-latency-run.ts record <folder> [--no-video]
+//   node packages/finder/tv-latency-run.ts analyze <folder>
+//   node packages/finder/tv-latency-run.ts report <folder>...
+//
+// Before `record`, open the app on the profile picker with the profile
+// focused. The folder keeps the video, which shows private titles: keep it
+// on this machine, outside the repository.
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import {
+  CARD,
+  earliestPresent,
+  frameTimes,
+  judgeTrial,
+  launchPlan,
+  matchPresents,
+  OVERLAY,
+  readOverlay,
+  readRun,
+  regionDistances,
+  SAME,
+  settledAt,
+  summarize,
+  type Look,
+  type Moment,
+  type Trial,
+} from './tv-latency.ts'
+
+const serial = option('--serial') ?? '192.168.31.30:5555'
+const app = option('--package') ?? 'cloud.temestudo.finder.debug'
+const LAYER = `${app}/cloud.temestudo.finder.MainActivity#0`
+const DEVICE = '/data/local/tmp'
+const VIDEO = '/sdcard/tv-latency.mp4'
+
+function option(name: string) {
+  const at = process.argv.indexOf(name)
+  return at > 0 ? process.argv[at + 1] : undefined
+}
+
+function adb(...args: string[]) {
+  return execFileSync('adb', ['-s', serial, ...args], {
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 64 << 20,
+  })
+}
+
+/** The key presser: KeyEvents through InputManager, as `input keyevent`
+ * sends them, but with the hold, the repeats and the times under control. It
+ * writes each key's monotonic time, the clocks, and what it runs. */
+const PRESSER = String.raw`
+import android.hardware.input.InputManager;
+import android.os.SystemClock;
+import android.view.InputDevice;
+import android.view.InputEvent;
+import android.view.KeyCharacterMap;
+import android.view.KeyEvent;
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.util.TimeZone;
+
+public class TvKeys {
+  static Object manager;
+  static Method inject;
+  static long downAt;
+
+  static void key(int action, int code, int repeat) throws Exception {
+    long now = SystemClock.uptimeMillis();
+    if (action == KeyEvent.ACTION_DOWN && repeat == 0) downAt = now;
+    long nano = System.nanoTime();
+    KeyEvent event = new KeyEvent(downAt, now, action, code, repeat, 0,
+        KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_DPAD);
+    inject.invoke(manager, event, 0);
+    System.out.println("key " + (action == KeyEvent.ACTION_DOWN ? "down" : "up") + " " + code + " " + repeat + " " + nano);
+  }
+
+  static void until(long nano) throws InterruptedException {
+    long left;
+    while ((left = nano - System.nanoTime()) > 2000000L) Thread.sleep((left - 1000000L) / 1000000L);
+    while (System.nanoTime() < nano) { }
+  }
+
+  public static void main(String[] args) throws Exception {
+    manager = InputManager.class.getMethod("getInstance").invoke(null);
+    inject = InputManager.class.getMethod("injectInputEvent", InputEvent.class, int.class);
+    BufferedReader plan = new BufferedReader(new FileReader(args[0]));
+    String line;
+    // Each wait counts from where the last one ended, so repeats keep their
+    // pace; a dump starts the count again.
+    long due = System.nanoTime();
+    while ((line = plan.readLine()) != null) {
+      String[] p = line.trim().split(" ", 2);
+      if (p[0].isEmpty()) continue;
+      String rest = p.length > 1 ? p[1] : "";
+      if (p[0].equals("wait")) {
+        due += Long.parseLong(rest) * 1000000L;
+        until(due);
+      }
+      else if (p[0].equals("down")) key(KeyEvent.ACTION_DOWN, Integer.parseInt(rest), 0);
+      else if (p[0].equals("repeat")) {
+        String[] q = rest.split(" ");
+        key(KeyEvent.ACTION_DOWN, Integer.parseInt(q[0]), Integer.parseInt(q[1]));
+      } else if (p[0].equals("up")) key(KeyEvent.ACTION_UP, Integer.parseInt(rest), 0);
+      else if (p[0].equals("clock")) {
+        long wall = System.currentTimeMillis();
+        System.out.println("clock " + wall + " " + System.nanoTime() + " " + TimeZone.getDefault().getOffset(wall));
+      } else if (p[0].equals("mark")) System.out.println("mark " + rest + " " + System.nanoTime());
+      else if (p[0].equals("exec")) {
+        System.out.println("exec-begin " + System.nanoTime());
+        Process proc = new ProcessBuilder("sh", "-c", rest).redirectErrorStream(true).start();
+        InputStream out = proc.getInputStream();
+        byte[] buffer = new byte[65536];
+        int n;
+        while ((n = out.read(buffer)) > 0) System.out.write(buffer, 0, n);
+        proc.waitFor();
+        due = System.nanoTime();
+        System.out.println("exec-end " + due);
+      } else throw new IllegalArgumentException(line);
+      System.out.flush();
+    }
+  }
+}
+`
+
+/** Compiles the key presser with the Android SDK's javac and d8. */
+function buildPresser() {
+  const sdk =
+    process.env.ANDROID_HOME ??
+    join(process.env.LOCALAPPDATA ?? '', 'Android', 'Sdk')
+  const platform = join(sdk, 'platforms', 'android-36', 'android.jar')
+  const tools = join(sdk, 'build-tools', '36.0.0')
+  const work = mkdtempSync(join(tmpdir(), 'tv-latency-'))
+  try {
+    writeFileSync(join(work, 'TvKeys.java'), PRESSER)
+    const run = (command: string, args: string[]) =>
+      execFileSync(command, args, {
+        cwd: work,
+        windowsHide: true,
+        shell: process.platform === 'win32',
+        stdio: 'inherit',
+      })
+    run('javac', [
+      '--release',
+      '8',
+      '-cp',
+      platform,
+      '-d',
+      'out',
+      'TvKeys.java',
+    ])
+    run(join(tools, process.platform === 'win32' ? 'd8.bat' : 'd8'), [
+      '--min-api',
+      '24',
+      '--output',
+      '.',
+      join('out', 'TvKeys.class'),
+    ])
+    adb('push', join(work, 'classes.dex'), `${DEVICE}/tvkeys.dex`)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+}
+
+/** What identifies the build, the device and the screen mode of a run. */
+function setup() {
+  const shell = (command: string) => adb('shell', command).trim()
+  const apk = shell(`pm path ${app}`).split('\n')[0]?.replace('package:', '')
+  return {
+    date: new Date().toISOString(),
+    model: shell('getprop ro.product.model'),
+    os: shell('getprop ro.build.version.release'),
+    fireOs: shell('getprop ro.build.version.name'),
+    app,
+    version: shell(
+      `dumpsys package ${app} | grep -m2 -E "versionName|versionCode"`,
+    ),
+    apkSha256: shell(`sha256sum ${apk}`).split(' ')[0],
+    display: shell('dumpsys display | grep -m1 -o "mActiveModeId=[0-9]*"'),
+    refresh: shell(
+      'dumpsys SurfaceFlinger | grep -m1 -o "refresh-rate *: *[0-9.]* fps"',
+    ),
+    animations: shell('settings get global animator_duration_scale'),
+  }
+}
+
+async function record(folder: string, video: boolean) {
+  mkdirSync(folder, { recursive: true })
+  buildPresser()
+  const plan = join(folder, 'plan.txt')
+  writeFileSync(plan, launchPlan(LAYER))
+  adb('push', plan, `${DEVICE}/tvplan.txt`)
+  writeFileSync(
+    join(folder, 'setup.json'),
+    JSON.stringify({ ...setup(), video }, null, 2),
+  )
+  let recorder: ReturnType<typeof spawn> | undefined
+  if (video) {
+    adb('shell', `rm -f ${VIDEO}`)
+    recorder = spawn(
+      'adb',
+      [
+        '-s',
+        serial,
+        'shell',
+        `screenrecord --bugreport --size 960x540 --time-limit 180 ${VIDEO} & echo $! > ${DEVICE}/tvrec.pid; wait`,
+      ],
+      { windowsHide: true, stdio: 'ignore' },
+    )
+    await new Promise((done) => setTimeout(done, 1500))
+  }
+  const log = adb(
+    'shell',
+    `CLASSPATH=${DEVICE}/tvkeys.dex app_process /system/bin TvKeys ${DEVICE}/tvplan.txt`,
+  )
+  writeFileSync(join(folder, 'run.txt'), log)
+  if (recorder) {
+    adb('shell', `kill -INT $(cat ${DEVICE}/tvrec.pid)`)
+    await new Promise((done) => recorder?.on('exit', done))
+    await new Promise((done) => setTimeout(done, 1000))
+    adb('pull', VIDEO, join(folder, 'screen.mp4'))
+    adb('shell', `rm -f ${VIDEO}`)
+  }
+}
+
+/** The video's frames, each as raw gray bytes of one crop. */
+function crops(video: string, crop: string, out: string) {
+  const file = openSync(out, 'w')
+  try {
+    const done = spawnSync(
+      'ffmpeg',
+      // One timestamp a frame, or the raw muxer drops the frames the recorder
+      // stamped alike.
+      [
+        '-v',
+        'error',
+        '-i',
+        video,
+        '-fps_mode',
+        'passthrough',
+        '-enc_time_base',
+        '1',
+        '-vf',
+        `setpts=N/TB,crop=${crop},format=gray`,
+        '-f',
+        'rawvideo',
+        '-',
+      ],
+      { stdio: ['ignore', file, 'inherit'], windowsHide: true },
+    )
+    if (done.status !== 0) throw new Error(`ffmpeg ended with ${done.status}`)
+  } finally {
+    closeSync(file)
+  }
+}
+
+type Judged = Trial & {
+  index: number
+  kind: string
+  key: string
+  target: string
+  /** Key down, monotonic ms. */
+  down: number
+  up?: number
+  lastRepeat?: number
+  /** The first app layer presentation after the key, from SurfaceFlinger
+   * alone: what a run without video can measure. */
+  firstPresent?: number
+  /** The soonest an unrecorded presentation can have put the ring on the
+   * title: the latency's lower bound. */
+  focusEarliest?: number
+  /** The screen at the end of the trial looked as it did before the key. */
+  unchanged?: boolean
+  settled?: Moment
+  /** The ring, the words and the picture of the burst's last title match
+   * the title a single tap left there. */
+  countedOnce?: boolean
+  startFrame?: number
+  endFrame?: number
+}
+
+function analyze(folder: string) {
+  const run = readRun(readFileSync(join(folder, 'run.txt'), 'utf8'))
+  const clock = run.clocks[0]
+  if (!clock) throw new Error('the run has no clock')
+  const trials = run.marks.flatMap((mark, at) => {
+    const [, number, kind = '', key = '', target = '-'] = mark.name.split(' ')
+    const next = run.marks[at + 1]?.at ?? Infinity
+    const keys = run.keys.filter((each) => each.at >= mark.at && each.at < next)
+    const down = keys.find(
+      (each) => each.action === 'down' && each.repeat === 0,
+    )
+    if (!down) return []
+    const repeats = keys.filter((each) => each.repeat > 0)
+    return [
+      {
+        index: Number(number),
+        kind,
+        key,
+        target,
+        down: down.at,
+        up: keys.find((each) => each.action === 'up' && each.code === down.code)
+          ?.at,
+        lastRepeat: repeats.at(-1)?.at,
+        firstPresent: run.presents.find((present) => present > down.at),
+        next,
+      },
+    ]
+  })
+  const video = join(folder, 'screen.mp4')
+  let judged: Judged[]
+  let clockSpread: number | undefined
+  /** App presentations in the trials' first 1.2 s, and how many of them no
+   * recorded frame showed: what the recorder missed. */
+  const missed = { presents: 0, unmatched: 0 }
+  if (!existsSync(video)) {
+    judged = trials.map((trial) => ({ ...trial, verdict: 'missing' as const }))
+  } else {
+    const pts = execFileSync(
+      'ffprobe',
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'v',
+        '-show_entries',
+        'frame=pts_time',
+        '-of',
+        'csv=p=0',
+        video,
+      ],
+      { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 },
+    )
+      .trim()
+      .split('\n')
+      .map(Number)
+    const overlayFile = join(folder, 'overlay.gray')
+    const cardFile = join(folder, 'card.gray')
+    crops(video, `${OVERLAY.width}:${OVERLAY.height}:0:0`, overlayFile)
+    crops(
+      video,
+      `${CARD.width}:${CARD.height}:${CARD.left}:${CARD.top}`,
+      cardFile,
+    )
+    const overlays = readFileSync(overlayFile)
+    const strip = OVERLAY.width * OVERLAY.height
+    if (overlays.length !== pts.length * strip)
+      throw new Error(
+        `ffmpeg gave ${overlays.length / strip} frames of ${pts.length}`,
+      )
+    const placed = frameTimes(
+      pts.map((each, at) => ({
+        pts: each,
+        overlay: readOverlay(overlays.subarray(at * strip, (at + 1) * strip)),
+      })),
+      clock,
+    )
+    if (!placed) throw new Error('no overlay could be read')
+    clockSpread = placed.spread
+    const times = placed.times
+    const presents = matchPresents(times, run.presents)
+    const shown = new Set(presents)
+    for (const present of run.presents)
+      if (
+        trials.some(
+          (trial) => present > trial.down && present < trial.down + 1200,
+        )
+      ) {
+        missed.presents++
+        if (!shown.has(present)) missed.unmatched++
+      }
+    const size = CARD.width * CARD.height
+    const cards = openSync(cardFile, 'r')
+    const card = (frame: number) => {
+      const bytes = new Uint8Array(size)
+      readSync(cards, bytes, 0, size, frame * size)
+      return bytes
+    }
+    const lastBefore = (time: number) => {
+      let found = -1
+      times.forEach((each, at) => {
+        if (each < time) found = at
+      })
+      return found
+    }
+    const looksOf = (
+      from: number,
+      to: number,
+      start: Uint8Array,
+      end: Uint8Array,
+    ): Look[] => {
+      const looks: Look[] = []
+      for (let frame = Math.max(from, 0); frame <= to; frame++) {
+        const crop = card(frame)
+        const toStart = regionDistances(crop, start)
+        const toEnd = regionDistances(crop, end)
+        looks.push({
+          at: times[frame] ?? 0,
+          present: presents[frame],
+          ring: toEnd.ring,
+          words: { start: toStart.words, end: toEnd.words },
+          picture: { start: toStart.picture, end: toEnd.picture },
+        })
+      }
+      return looks
+    }
+    // Where a single tap left each poster of the second row.
+    const library = new Map<string, Uint8Array>()
+    judged = trials.map(({ next, ...trial }, at) => {
+      const startFrame = lastBefore(trial.down)
+      const endFrame = lastBefore(next)
+      // A quick tap can answer after the next one went down: look to the end
+      // of its burst, which the dump closes.
+      const burstEnd =
+        trial.kind === 'rapid'
+          ? lastBefore(
+              trials.slice(at).find((each) => each.next - each.down > 1000)
+                ?.next ?? next,
+            )
+          : endFrame
+      const start = card(startFrame)
+      const settledEnd = card(endFrame)
+      if (
+        trial.kind === 'tap' &&
+        trial.target !== '-' &&
+        !library.has(trial.target)
+      )
+        library.set(trial.target, settledEnd)
+      const intended =
+        trial.kind === 'rapid' ? library.get(trial.target) : settledEnd
+      if (!intended)
+        return {
+          ...trial,
+          verdict: 'unclassifiable' as const,
+          startFrame,
+          endFrame,
+        }
+      const looks = looksOf(startFrame, burstEnd, start, intended)
+      const result: Judged = {
+        ...trial,
+        ...judgeTrial(trial.down, looks),
+        startFrame,
+        endFrame,
+      }
+      // Every arrow on the route moves the focus: a screen that looks as it
+      // did is a response that never came.
+      if (result.verdict === 'unclassifiable' && trial.kind !== 'ok') {
+        result.verdict = 'missing'
+        result.unchanged = true
+      }
+      const focusAt = looks.findIndex(
+        (each) => each.at === result.focus?.composed,
+      )
+      const before = looks[focusAt - 1]
+      if (result.focus?.presented !== undefined && before)
+        result.focusEarliest = earliestPresent(
+          run.presents,
+          before.present ?? before.at,
+          result.focus.presented,
+        )
+      if (
+        trial.kind === 'hold' ||
+        trial.kind === 'startup' ||
+        trial.kind === 'ok'
+      ) {
+        result.settled = settledAt(
+          trial.lastRepeat ?? trial.down,
+          looksOf(startFrame, endFrame, start, settledEnd),
+        )
+      }
+      // The last tap of a burst: the next trial waits for the dump.
+      if (trial.kind === 'rapid' && next - trial.down > 1000) {
+        const distance = regionDistances(settledEnd, intended)
+        result.countedOnce =
+          distance.words <= SAME &&
+          distance.picture <= SAME &&
+          distance.ring <= SAME
+      }
+      return result
+    })
+    closeSync(cards)
+    rmSync(overlayFile)
+    rmSync(cardFile)
+  }
+  const results = {
+    setup: JSON.parse(readFileSync(join(folder, 'setup.json'), 'utf8')),
+    clockSpread,
+    missed,
+    period: run.period,
+    trials: judged,
+  }
+  writeFileSync(join(folder, 'results.json'), JSON.stringify(results, null, 2))
+  return results
+}
+
+const after = (moment: Moment | undefined, from: number, composed = false) =>
+  moment === undefined
+    ? undefined
+    : (composed ? moment.composed : (moment.presented ?? moment.composed)) -
+      from
+
+function report(folders: string[]) {
+  const all = folders.map(
+    (folder) =>
+      JSON.parse(
+        readFileSync(join(folder, 'results.json'), 'utf8'),
+      ) as ReturnType<typeof analyze>,
+  )
+  const pick = (test: (trial: Judged) => boolean) =>
+    all.flatMap((each) => each.trials.filter(test))
+  const row = (name: string, values: (number | undefined)[]) => {
+    const s = summarize(values)
+    const fmt = (value: number | undefined) =>
+      value === undefined ? '—' : value.toFixed(1)
+    return `| ${name} | ${s.samples} | ${s.failures} | ${fmt(s.p50)} | ${fmt(s.p95)} | ${fmt(s.max)} | ${(s.within100 * 100).toFixed(1)}% |`
+  }
+  const video = (trial: Judged) => trial.startFrame !== undefined
+  const lines = [
+    '| Measure (ms) | Samples | Failures | p50 | p95 | Max | ≤ 100 ms |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+  ]
+  const focus = (trial: Judged) =>
+    trial.verdict === 'answered' ? after(trial.focus, trial.down) : undefined
+  const groups: [string, (trial: Judged) => boolean][] = [
+    [
+      'First tap after launch, key down → focus presented',
+      (t) => t.kind === 'first',
+    ],
+    [
+      'Taps right, key down → focus presented',
+      (t) => t.kind === 'tap' && t.key === 'right',
+    ],
+    [
+      'Taps left, key down → focus presented',
+      (t) => t.kind === 'tap' && t.key === 'left',
+    ],
+    [
+      'All single horizontal taps (first included)',
+      (t) => t.kind === 'tap' || t.kind === 'first',
+    ],
+    [
+      'Rapid taps (150 ms apart), key down → focus presented',
+      (t) => t.kind === 'rapid',
+    ],
+    ['Vertical, key down → focus presented', (t) => t.kind === 'vertical'],
+  ]
+  for (const [name, test] of groups) {
+    const trials = pick(
+      (t) => test(t) && video(t) && t.verdict !== 'unclassifiable',
+    )
+    lines.push(row(name, trials.map(focus)))
+  }
+  const singles = pick(
+    (t) => (t.kind === 'tap' || t.kind === 'first') && video(t),
+  )
+  lines.push(
+    row(
+      'Single taps, key down → focus composed (no presentation match)',
+      singles.map((t) =>
+        t.verdict === 'answered' ? after(t.focus, t.down, true) : undefined,
+      ),
+    ),
+    row(
+      'Single taps, key down → focus, earliest an unrecorded frame allows',
+      singles.map((t) =>
+        t.verdict === 'answered'
+          ? (t.focusEarliest ??
+              t.focus?.presented ??
+              t.focus?.composed ??
+              Infinity) - t.down
+          : undefined,
+      ),
+    ),
+    row(
+      'Single taps, key down → picture ready',
+      singles.map((t) =>
+        t.verdict === 'answered' ? after(t.picture, t.down) : undefined,
+      ),
+    ),
+    row(
+      'Single taps, key down → first app presentation (SurfaceFlinger only)',
+      singles.map((t) =>
+        t.firstPresent === undefined ? undefined : t.firstPresent - t.down,
+      ),
+    ),
+  )
+  const holds = pick((t) => t.kind === 'hold' && video(t))
+  lines.push(
+    row(
+      'Holds, key down → first change',
+      holds.map((t) => after(t.firstChange, t.down)),
+    ),
+    row(
+      'Holds, last repeat → settled with picture',
+      holds.map((t) => after(t.settled, t.lastRepeat ?? t.down)),
+    ),
+    row(
+      'Holds, release → settled with picture',
+      holds.map((t) => after(t.settled, t.up ?? t.down)),
+    ),
+  )
+  const startup = pick((t) => t.kind === 'startup' && video(t))
+  lines.push(
+    row(
+      'Startup, profile OK → Início settled',
+      startup.map((t) => after(t.settled, t.down)),
+    ),
+  )
+  const noVideo = all.filter((each) => !each.setup.video)
+  if (noVideo.length > 0) {
+    const plain = noVideo.flatMap((each) =>
+      each.trials.filter((t) => t.kind === 'tap' || t.kind === 'first'),
+    )
+    lines.push(
+      row(
+        'Without recording: single taps, key down → first app presentation',
+        plain.map((t) =>
+          t.firstPresent === undefined ? undefined : t.firstPresent - t.down,
+        ),
+      ),
+    )
+  }
+  const answered = singles.filter((t) => t.verdict === 'answered')
+  const rapidLast = pick((t) => t.countedOnce !== undefined)
+  lines.push(
+    '',
+    `First tap per launch, then the second (ms, presented): ${all
+      .filter((each) => each.setup.video)
+      .map((each) =>
+        each.trials
+          .filter((t) => t.kind === 'first' || t.index === 2)
+          .map((t) =>
+            t.verdict === 'answered'
+              ? (after(t.focus, t.down)?.toFixed(0) ?? '—')
+              : t.verdict,
+          )
+          .join(' then '),
+      )
+      .join('; ')}.`,
+    `Trials with no visible change in their window, counted as failures: ${
+      pick((t) => t.unchanged === true)
+        .map((t) => `${t.kind} ${t.key} #${t.index}`)
+        .join(', ') || 'none'
+    }.`,
+    `Unclassifiable trials: ${
+      pick((t) => t.verdict === 'unclassifiable' && video(t))
+        .map((t) => `${t.kind} ${t.key} #${t.index}`)
+        .join(', ') || 'none'
+    }.`,
+    `Single taps whose ring left the fixed spot before the new title arrived: ${answered.filter((t) => t.ringAwayFirst).length} of ${answered.length}; new words over the previous picture: ${answered.filter((t) => t.stalePicture).length} of ${answered.length}.`,
+    `Bursts ending on the title single taps left there: ${rapidLast.filter((t) => t.countedOnce).length} of ${rapidLast.length}.`,
+    `App presentations in the trials' first 1.2 s that no recorded frame showed: ${all.reduce((sum, each) => sum + (each.missed?.unmatched ?? 0), 0)} of ${all.filter((each) => each.setup.video).reduce((sum, each) => sum + (each.missed?.presents ?? 0), 0)}.`,
+    `Largest overlay offset from the median, per launch (ms): ${all.map((each) => each.clockSpread?.toFixed(1) ?? '—').join(', ')}.`,
+  )
+  return lines.join('\n')
+}
+
+const [command, ...rest] = process.argv.slice(2)
+const folders = rest.filter(
+  (arg, at) =>
+    !arg.startsWith('--') &&
+    !rest[at - 1]?.startsWith('--s') &&
+    !rest[at - 1]?.startsWith('--p'),
+)
+if (command === 'record')
+  await record(resolve(folders[0] ?? ''), !rest.includes('--no-video'))
+else if (command === 'analyze')
+  console.log(
+    JSON.stringify(
+      analyze(resolve(folders[0] ?? '')).trials.map((t) => [
+        t.index,
+        t.kind,
+        t.key,
+        t.verdict,
+        after(t.focus, t.down)?.toFixed(1),
+      ]),
+    ),
+  )
+else if (command === 'report')
+  console.log(report(folders.map((folder) => resolve(folder))))
+else {
+  console.error(
+    'node packages/finder/tv-latency-run.ts record|analyze|report <folder>...',
+  )
+  process.exitCode = 2
+}
