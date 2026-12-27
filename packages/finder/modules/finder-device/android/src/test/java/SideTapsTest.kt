@@ -165,15 +165,22 @@ class SideTapsTest {
         val viewing = phone()
         viewing.playFrom(20_000)
         viewing.right()
-        // Frames as a phone draws them.
-        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        // Frames as a phone draws them. The choreographer is not paused: paused, Robolectric keeps one next frame
+        // for every thread, and the one a player of an earlier test left behind may take the screen's (#3998).
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        viewing.right()
         val seen = mutableListOf<Float>()
-        while (viewing.bar.isShown && seen.size < 30) {
+        val frames = android.view.Choreographer.getInstance()
+        fun look() {
+            if (!viewing.bar.isShown || seen.size == 30) return
             seen += generateSequence(viewing.bar as View) { it.parent as? View }.minOf { it.alpha }
-            later(16)
+            frames.postFrameCallback { look() }
         }
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP))
+            viewing.window.decorView.dispatchTouchEvent(MotionEvent.obtain(now, now, action, 700f, 180f, 0))
+        frames.postFrameCallback { look() }
+        later(1_000)
+        assertFalse(viewing.bar.isShown)
         assertTrue("$seen", seen.size in 5..15)
         assertEquals(seen.sortedDescending(), seen)
         assertTrue("$seen", seen.last() < .3f)
