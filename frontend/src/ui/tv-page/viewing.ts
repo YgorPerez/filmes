@@ -11,7 +11,6 @@ import {
   type ExternalSubtitle,
 } from '@filmes/finder/subtitles'
 import { acceptsSubtitle } from '@filmes/finder/language-lists'
-import { CAST_RECEIVER } from '#/content/cast'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { Place } from './place'
@@ -118,6 +117,7 @@ export class Viewing {
   #found: Found | undefined
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   #listed: ExternalSubtitle[] = []
+  readonly #casting: boolean
   #selectedSubtitles = 0
   #subtitleFailed = false
   /** Undefined follows the profile, null is explicitly off. */
@@ -140,6 +140,7 @@ export class Viewing {
 
   constructor(given: Given) {
     this.#given = given
+    this.#casting = given.kind === 'chromecast'
     this.#title = given.title
     this.#called = given.named
     this.#proof = new Proof(given.ask, given.kind)
@@ -219,10 +220,9 @@ export class Viewing {
     if (answer?.status !== 200)
       return console.warn('TV page: subtitles', answer?.status ?? 'no answer')
     const { subtitles } = answer.body as { subtitles: ExternalSubtitle[] }
-    this.#listed =
-      this.#given.kind === CAST_RECEIVER
-        ? subtitles.filter(({ language }) => acceptsSubtitle(tastes, language))
-        : subtitles
+    this.#listed = this.#casting
+      ? subtitles.filter(({ language }) => acceptsSubtitle(tastes, language))
+      : subtitles
     this.#subtitle()
   }
   #language = () => this.#found?.film?.voices.language() ?? this.#found?.audio
@@ -256,7 +256,7 @@ export class Viewing {
     const track = this.#listed[value - 1]
     const mine = this.#turn
     this.#given.player.subtitles(track?.url, (ok) => {
-      if (mine !== this.#turn || this.#given.kind !== CAST_RECEIVER) return
+      if (mine !== this.#turn || !this.#casting) return
       this.#subtitleFailed = !ok
       if (ok) {
         this.#selectedSubtitles = value
@@ -269,11 +269,7 @@ export class Viewing {
     })
   }
   subtitles(value: number) {
-    if (
-      this.#given.kind !== CAST_RECEIVER ||
-      this.#view.at !== 'playing' ||
-      !this.#listed.length
-    )
+    if (!this.#casting || this.#view.at !== 'playing' || !this.#listed.length)
       return
     if (Number.isInteger(value) && value >= 0 && value <= this.#listed.length) {
       return this.#applySubtitle(value, true)
@@ -281,7 +277,7 @@ export class Viewing {
     this.#given.changed()
   }
   #subtitleOptions() {
-    if (this.#given.kind !== CAST_RECEIVER || !this.#listed.length) return {}
+    if (!this.#casting || !this.#listed.length) return {}
     return {
       subtitles: this.#listed.map((_, index) => index + 1),
       subtitleNames: this.#listed.map(({ language }) => languageName(language)),
