@@ -27,6 +27,7 @@ import {
 } from './remote-control'
 import {
   Countdown,
+  LoadingChoices,
   PlayingGround,
   PlayingPicture,
   PlayingWords,
@@ -58,6 +59,8 @@ export type RemoteViewProps = {
   volume: (change: 'up' | 'down' | 'mute') => void
   write: (value: string) => void
   submit: () => void
+  /** Presses a button of the TV's loading screen (#3999), by its words. */
+  choose: (words: string) => void
   back: () => void
   /** Stops controlling the TV, which still remembers the phone. */
   leave: () => void
@@ -148,7 +151,14 @@ export function RemoteView(props: RemoteViewProps) {
             title={title}
             note={now.note}
             beside={beside}
-          />
+          >
+            <View className={beside ? 'flex-1 justify-center' : undefined}>
+              <LoadingChoices
+                choices={loading?.choices}
+                choose={props.choose}
+              />
+            </View>
+          </PlayerFrame>
         )
       ) : (
         <KeysFace
@@ -247,7 +257,8 @@ function PlayerFace({
 }
 
 /** The picture on top and the controls at the foot, under the thumb; lying
- * down, the player's own place for each. No controls while a title loads. */
+ * down, the player's own place for each. While a title loads, only what the
+ * TV's loading screen offers. */
 function PlayerFrame({
   tv,
   film,
@@ -370,6 +381,7 @@ function Taken({
   playback,
   write,
   submit,
+  choose,
 }: RemoteViewProps & Now) {
   return (
     <>
@@ -402,6 +414,7 @@ function Taken({
           <Text className="text-fg-2">{whereItPlays(tv, true)}</Text>
         </View>
       )}
+      <LoadingChoices choices={loading?.choices} choose={choose} overKeys />
       {playing?.countdown !== undefined && (
         <Countdown steps={playbackSteps(playing, playback)} overKeys />
       )}

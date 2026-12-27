@@ -1,12 +1,12 @@
 import type {
   ClaimRefusal,
+  LoadingTitle,
   PhoneFrame,
   PhoneReply,
   RemoteFrame,
   TitleAnswer,
   TvAccepts,
   TvScreen,
-  TvTitle,
 } from './live.ts'
 import type { PanelFrame } from './remote-panels.ts'
 import { isTvCode } from './tv-code.ts'
@@ -206,7 +206,7 @@ export function remoteLink(
     receive(
       frame:
         | Exclude<RemoteFrame, { type: 'idle' | 'closed' }>
-        | { type: 'idle'; loading?: TvTitle }
+        | { type: 'idle'; loading?: LoadingTitle }
         | PhoneReply
         | ({ type: 'closed' } & Ending),
     ) {

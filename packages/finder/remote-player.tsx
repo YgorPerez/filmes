@@ -211,6 +211,37 @@ export function Countdown({
   )
 }
 
+/** The buttons of the TV's loading screen (#3999), in its words; over the
+ * keys the velvet is OK's. */
+export function LoadingChoices({
+  choices = [],
+  choose,
+  overKeys = false,
+}: {
+  choices?: readonly string[]
+  choose: (words: string) => void
+  overKeys?: boolean
+}) {
+  if (!choices.length) return null
+  return (
+    <View className="w-full max-w-md gap-3 self-center">
+      {choices.map((words, at) => (
+        <Button
+          key={words}
+          variant={
+            at === 0 && choices.length > 1 && !overKeys
+              ? 'primary'
+              : 'secondary'
+          }
+          onPress={() => choose(words)}
+        >
+          <Text>{words}</Text>
+        </Button>
+      ))}
+    </View>
+  )
+}
+
 type List = ReturnType<typeof panelButtons>['lists'][number]
 
 const PANEL_ICONS = {
