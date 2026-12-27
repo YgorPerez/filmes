@@ -31,6 +31,8 @@ const FILM_ACTIONS = [
   'vez',
   'nao-vi',
   'desfazer-nao-vi',
+  'pular-fillers',
+  'incluir-fillers',
   'pausar',
   'largar',
   'retomar',
@@ -56,6 +58,8 @@ export type FilmAction =
   // Não vi (#2029): her app Já visto, Nota and logged watch of the film deleted; and "Desfazer", which brings them back.
   | { kind: 'unsee' }
   | { kind: 'restore' }
+  | { kind: 'skipFiller' }
+  | { kind: 'includeFiller' }
   // Pausado or Larguei of a série (#4190), or neither.
   | { kind: 'showState'; state: ShowState | null }
 
@@ -148,6 +152,8 @@ const FILM_ACTION_READERS: Record<
   registrar: readWatch,
   'nao-vi': () => ({ kind: 'unsee' }),
   'desfazer-nao-vi': () => ({ kind: 'restore' }),
+  'pular-fillers': () => ({ kind: 'skipFiller' }),
+  'incluir-fillers': () => ({ kind: 'includeFiller' }),
   pausar: readShowState,
   largar: readShowState,
   retomar: readShowState,
