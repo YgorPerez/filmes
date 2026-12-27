@@ -1,5 +1,6 @@
 import { castTitle } from '@filmes/finder/cast-address'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
+import { useCallback } from 'react'
 import { readTitleBundle } from '#/content/film-page'
 import { loginBack } from '#/content/paths'
 import { CastPage } from '#/ui/cast-page'
@@ -37,9 +38,20 @@ export const Route = createFileRoute('/_owner/transmitir')({
   pendingComponent: pendingShape('person'),
 })
 
+/** Takes the point off the address. */
+function useNoPoint() {
+  const navigate = Route.useNavigate()
+  return useCallback(() => {
+    void navigate({
+      search: (now) => ({ ...now, ponto: undefined }),
+      replace: true,
+    })
+  }, [navigate])
+}
+
 function TransmitirPage() {
   const search = Route.useSearch()
-  const navigate = Route.useNavigate()
+  const sent = useNoPoint()
   const { owner } = Route.useRouteContext()
   const { page, receiver } = Route.useLoaderData()
   const title = castTitle(search)
@@ -51,12 +63,7 @@ function TransmitirPage() {
         title={title}
         person={owner.person}
         receiver={receiver}
-        sent={() =>
-          void navigate({
-            search: (now) => ({ ...now, ponto: undefined }),
-            replace: true,
-          })
-        }
+        sent={sent}
       />
     )
   )

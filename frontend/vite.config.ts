@@ -341,7 +341,7 @@ export default defineConfig({
                 // casts from (#4030). Off `legal-pages`, whose frame they use, since every page loads that one.
                 {
                   name: 'tv-pages',
-                  test: /\/routes\/(?:na-tv|_owner\/transmitir)\.tsx\?|\/ui\/(?:tv-guide-page|cast-page)\.tsx$|\/finder\/cast-address\.ts$|\/content\/tv-kinds\.ts$/,
+                  test: /\/routes\/(?:na-tv|_owner\/transmitir)\.tsx\?|\/ui\/(?:tv-guide-page|cast-page)\.tsx$|\/finder\/cast-address\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

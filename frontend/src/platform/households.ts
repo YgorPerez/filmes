@@ -5442,6 +5442,23 @@ const castCasas: CastCasas = async (household, person) => {
   return 'unavailable'
 }
 
+const castPlay = (
+  request: Request,
+  action: string,
+  body: Record<string, unknown>,
+  owner: Owner,
+) =>
+  action === 'desfecho'
+    ? outcomeOrProof(appEngine(), body)
+    : personalPlayback(
+        appEngine(),
+        action,
+        body,
+        owner,
+        pairing.handoffs,
+        request,
+      )
+
 export async function serveTv(request: Request, action: string) {
   if (isWebTv(request)) {
     const { APP_ORIGIN: site } = serverEnv()
@@ -5452,17 +5469,7 @@ export async function serveTv(request: Request, action: string) {
   if (isCastReceiver(request))
     return serveCastReceiver(request, action, {
       casas: castCasas,
-      play: (body, owner) =>
-        action === 'desfecho'
-          ? outcomeOrProof(appEngine(), body)
-          : personalPlayback(
-              appEngine(),
-              action,
-              body,
-              owner,
-              pairing.handoffs,
-              request,
-            ),
+      play: (body, owner) => castPlay(request, action, body, owner),
     })
   if (action === 'transmissao') return serveCastSender(request, castCasas)
   if (action === 'administrar')

@@ -1,7 +1,7 @@
 // What a script uses that a Chromium does not have yet, by MDN's data on
 // browsers: the globals, their members and constructors, any method called
 // that came later, and the options given to one that was there without them.
-import { createRequire } from 'node:module'
+import data from '@mdn/browser-compat-data/forLegacyNode'
 import { type AnyNode, type Expression, parse, type Program } from 'acorn'
 
 /** A feature of `@mdn/browser-compat-data`, and the ones under it. */
@@ -9,9 +9,10 @@ type Feature = { [name: string]: Feature }
 type Compat = { support: { chrome?: Support | Support[] } }
 type Support = { version_added: string | false; flags?: unknown }
 
-const { api, javascript } = createRequire(import.meta.url)(
-  '@mdn/browser-compat-data',
-) as { api: Feature; javascript: { builtins: Feature } }
+const { api, javascript } = data as unknown as {
+  api: Feature
+  javascript: { builtins: Feature }
+}
 const { builtins } = javascript
 
 /** The rest of the data, `__compat` aside, is by name. */
@@ -99,22 +100,25 @@ export function newerThan(version: number, code: string): string[] {
     isIn(feature, version) === false
   const found = new Set<string>()
 
-  function called(callee: AnyNode, options: Expression[]) {
-    const method = memberName(callee)
-    const all = method === undefined ? [] : (known.get(method) ?? [])
+  /** What `callee` is by the data: one feature, or every method so called. */
+  function datesOf(callee: AnyNode) {
     const path = pathOf(callee)
     const exact = path && named(path)
-    const dated = exact ? [exact] : all
+    if (exact) return { dated: [exact], label: path.join('.') }
+    const method = memberName(callee) ?? ''
+    return { dated: known.get(method) ?? [], label: `.${method}` }
+  }
+  function called(callee: AnyNode, options: Expression[]) {
+    const { dated, label } = datesOf(callee)
     const dates = dated.map((each) => isIn(each, version))
     if (dates.includes(false) && !dates.includes(true))
-      found.add(exact ? path.join('.') : `.${method}()`)
+      found.add(label.startsWith('.') ? `${label}()` : label)
     const taken = dated.flatMap(optionsOf)
-    for (const given of options)
-      for (const name of keysOf(given)) {
-        const about = taken.filter(([option]) => option === name)
-        if (about.length > 0 && about.every(([, option]) => later(option)))
-          found.add(`${exact ? path.join('.') : `.${method}`}({ ${name} })`)
-      }
+    for (const name of options.flatMap(keysOf)) {
+      const about = taken.filter(([option]) => option === name)
+      if (about.length > 0 && about.every(([, option]) => later(option)))
+        found.add(`${label}({ ${name} })`)
+    }
   }
   const keysOf = (node: Expression) =>
     node.type !== 'ObjectExpression'

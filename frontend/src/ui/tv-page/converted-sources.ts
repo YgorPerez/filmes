@@ -111,16 +111,20 @@ export function titleSources(
       ? { error: 'conversion', tried: converted.asked() }
       : undefined
   }
+  /** A file that plays as it is, unless this browser does not open its kind:
+   * the server puts those after all the rest. */
+  function asItIs(file: Found) {
+    const { download, packed } = file.converts
+    if (download) kept.push(file)
+    const isOut = packed && !opensMkv
+    converting ||= isOut
+    return isOut ? undefined : file
+  }
   /** What of a file just listed to open now; none when it waits or is out. */
   async function chosen(file: Found): Promise<Found | undefined> {
-    const { download, packed } = file.converts
+    const { download } = file.converts
     const said = judge(file, file.detail)
-    if (said === 'plays') {
-      if (download) kept.push(file)
-      // The server puts what a browser does not open after all the rest.
-      converting ||= packed && !opensMkv
-      return packed && !opensMkv ? undefined : file
-    }
+    if (said === 'plays') return asItIs(file)
     if (!download) return said === 'ask' ? file : undefined
     if (said === 'ask') unsaid.push(file)
     return converted.isOut() ? undefined : converted.of(file)

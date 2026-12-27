@@ -206,16 +206,6 @@ function RootFailed({ error }: { error: unknown }) {
   )
 }
 
-/** `/entrar` comes alive with no script of the app: it only signs out what
- * waits here, and has the service worker. The server alone writes that one, so
- * the browser's bundle leaves it out. */
-const endScripts = (staticLogin: boolean) =>
-  import.meta.env.SSR && staticLogin ? (
-    <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
-  ) : (
-    <Scripts />
-  )
-
 function Document({
   owner,
   failed = false,
@@ -227,6 +217,7 @@ function Document({
   children: ReactNode
 }) {
   const { pathname } = useLocation()
+  const { person, cast, theme } = owner ?? {}
   const staticLogin = import.meta.env.SSR && !failed && pathname === '/entrar'
   const contentFirst = !failed && (staticLogin || readsFirst(pathname, !owner))
   return (
@@ -237,9 +228,9 @@ function Document({
       lang="pt-BR"
       data-build={import.meta.env.FINDER_BUILD}
       // Whose page this is (`@filmes/finder/web-profile`).
-      data-profile={owner?.person}
-      data-cast={owner?.cast}
-      data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
+      data-profile={person}
+      data-cast={cast}
+      data-theme={viewerTheme(viewingPath(pathname), theme)}
       suppressHydrationWarning
     >
       <head>{contentFirst ? <ContentFirstHead /> : <HeadContent />}</head>
@@ -247,7 +238,11 @@ function Document({
         <script>{POSTER_SIZE_SCRIPT}</script>
         <script>{HIDE_ANDROID_PROMPT}</script>
         {children}
-        {endScripts(staticLogin)}
+        {staticLogin ? (
+          <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+        ) : (
+          <Scripts />
+        )}
       </body>
     </html>
   )

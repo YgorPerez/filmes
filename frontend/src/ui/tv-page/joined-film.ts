@@ -34,6 +34,11 @@ const CHECK_MS = 250
 
 const reasonOf = (error: unknown) => errorCode((error as Error).name)
 
+/** Whether the converter ended the piece, or this page did: the network's
+ * failures are TypeErrors, and the buffer's are not. */
+const isCut = (error: unknown, { aborted }: AbortSignal) =>
+  aborted || error instanceof TypeError
+
 /** The fragments of a piece as they come, until it ends or `run` does. */
 async function* fragmentsOf(
   reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>,
@@ -52,6 +57,10 @@ async function* fragmentsOf(
 
 /** The pieces from one place on, until another place or track is asked. */
 type Run = { over: boolean; leave: () => void }
+
+/** What a run had of its pieces: how far the film goes, none before the first;
+ * how many in a row brought nothing; and whether any brought film. */
+type Got = { reached?: number; empty: number; works: boolean }
 
 type Heard = {
   /** The film is on from here, by the first piece. */
@@ -164,23 +173,27 @@ export class JoinedFilm {
   async #follow(from: number, run: Run) {
     await this.#forget(Infinity, run)
     const late = Date.now() + FIRST_MS
+    const got: Got = { empty: 0, works: false }
     let at = Math.floor(from)
-    let works = false
-    let empty = 0
-    while (!run.over) {
+    while (await this.#goesOn(got, late, run)) {
       this.#asked = at
-      const reached = await this.#piece(at, run, works ? undefined : late)
-      if (run.over) return
-      const brought = Math.floor(reached) > at
-      at = Math.floor(reached)
-      works ||= brought
-      empty = brought ? 0 : empty + 1
-      if (this.#isWhole(reached, empty)) return this.#end(run)
-      if (brought) continue
-      if (empty >= EMPTY || (!works && Date.now() >= late))
-        throw new Error('The converter gave no film')
-      await wait(RETRY_MS * empty)
+      got.reached = await this.#piece(at, run, got.works ? undefined : late)
+      const brought = Math.floor(got.reached) > at
+      at = Math.floor(got.reached)
+      got.works ||= brought
+      got.empty = brought ? 0 : got.empty + 1
     }
+    await this.#end(run)
+  }
+  /** Whether another piece is to be asked, once its turn comes. */
+  async #goesOn({ reached, empty, works }: Got, late: number, run: Run) {
+    if (run.over || reached === undefined) return !run.over
+    if (this.#isWhole(reached, empty)) return false
+    if (empty === 0) return true
+    if (empty >= EMPTY || (!works && Date.now() >= late))
+      throw new Error('The converter gave no film')
+    await wait(RETRY_MS * empty)
+    return !run.over
   }
   /** Whether the film got to its end, or as near as the converter takes it. */
   #isWhole(reached: number, empty: number) {
@@ -219,8 +232,7 @@ export class JoinedFilm {
         brought = true
       }
     } catch (error) {
-      // The network's failures are TypeErrors; the buffer's are not.
-      if (!request.signal.aborted && !(error instanceof TypeError)) throw error
+      if (!isCut(error, request.signal)) throw error
       // One that brought film ended as they all do.
       if (!run.over && !brought)
         this.#heard.trouble('piece', { reason: reasonOf(error) })

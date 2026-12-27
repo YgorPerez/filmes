@@ -643,6 +643,14 @@ function useOnTv(
   return { handed, remote }
 }
 
+/** Assistir na TV (#4023), of a film: an episode has it in its card. */
+const FilmToTv = ({
+  accepted,
+  ...title
+}: FilmPlayerProps & { accepted: (connection: BrowserLink) => void }) =>
+  !title.episode &&
+  !title.shared && <SendToTv title={title} accepted={accepted} />
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -729,10 +737,7 @@ export function FilmPlayer({
           household={props.household}
           episode={episode}
           anime={props.details?.anime}
-          tv={
-            !props.episode &&
-            !props.shared && <SendToTv title={props} accepted={onTv[1]} />
-          }
+          tv={<FilmToTv {...props} accepted={onTv[1]} />}
           {...removal}
         />
       )}
