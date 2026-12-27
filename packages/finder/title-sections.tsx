@@ -4,13 +4,21 @@
 // button, the downloads and the episodes stay in title-screen.tsx, the host's
 // own, and it places what this reads: her marks (title-actions.tsx), under the
 // header (title-header.tsx). The TV has no tabs (#3964): a line of its list
-// (tv-title-list.tsx) opens each part in the list's place, Por que apart from
-// Sobre, and Back returns to that line.
+// (tv-title-list.tsx) opens the parts in two columns (tv-columns.tsx, #3966),
+// Por que apart from Sobre, and Back returns to that line.
 
 import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
+import { BlockList } from './block-list'
+import { blocksOf } from './blocks'
 import { cn } from './cn'
 import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
@@ -31,7 +39,8 @@ import {
   type RareActions,
 } from './title-actions'
 import { TitleScroll } from './title-scroll'
-import { TvSectionHead, TvTitleList, type EpisodesLine } from './tv-title-list'
+import { TvColumns } from './tv-columns'
+import { EpisodesHead, TvTitleList, type EpisodesLine } from './tv-title-list'
 import type { TrailerControls } from './tv-title-header'
 import { usePageBack } from './use-page-back'
 import {
@@ -44,6 +53,7 @@ import type { TitleRow } from './title-rows'
 import {
   TITLE_PAGE,
   titleTabs,
+  TV_SECTIONS,
   tvSections,
   firstNames,
   moreNames,
@@ -195,7 +205,10 @@ export function TitleSections({
     choose(tab)
   }
   const away = television && chosen !== undefined
-  usePageBack(away, () => choose(undefined))
+  const goBack = () => choose(undefined)
+  // Episódios has the page's place, and the other sections two columns.
+  const inEpisodes = away && chosen === 'episodes'
+  usePageBack(inEpisodes, goBack)
   const unfolded = useUnfolded()
   const page = shown?.page
   const similar = useSimilarTitles({
@@ -252,11 +265,13 @@ export function TitleSections({
         why: !!you && (!!you.predicted || !!you.breakdown || !!you.why.length),
       })
     : titleTabs(parts)
-  const drawRow = (row: TitleRow, episodes?: EpisodesPart) => {
-    switch (row.kind) {
-      case 'head':
-      case 'tabs':
-        return null
+  const notOpened = !page && failedAttempt === attempt && (
+    <PartNotOpened again={() => retry((n) => n + 1)}>
+      Só temos os dados da capa. Os detalhes não abriram.
+    </PartNotOpened>
+  )
+  const drawPart = (part: Exclude<TvSection, 'episodes'>) => {
+    switch (part) {
       case 'why':
         return (
           you && <Why you={you} television={television} unfolded={unfolded} />
@@ -276,7 +291,11 @@ export function TitleSections({
           />
         )
       case 'cast':
-        return <Faces cast={page?.about.cast ?? []} television={television} />
+        return television ? (
+          <TvFaces cast={page?.about.cast ?? []} />
+        ) : (
+          <Faces cast={page?.about.cast ?? []} television={false} />
+        )
       case 'similar':
         return (
           <SimilarTitles
@@ -287,42 +306,73 @@ export function TitleSections({
             open={open}
           />
         )
+    }
+  }
+  const drawRow = (row: TitleRow, episodes?: EpisodesPart) => {
+    switch (row.kind) {
+      case 'head':
+      case 'tabs':
+        return null
+      case 'why':
+      case 'about':
+      case 'cast':
+      case 'similar':
+        return drawPart(row.kind)
       default:
         return episodes?.draw(row)
     }
   }
+  const columns = television && chosen && chosen !== 'episodes' && (
+    <TvColumns
+      title={title}
+      lines={tabs
+        .filter((tab) => tab !== 'episodes')
+        .map((key) => ({ key, name: TV_SECTIONS[key] }))}
+      opening={chosen}
+      leave={goBack}
+    >
+      {(part) =>
+        // Only the page's own answer is waited for: a section it does not
+        // have yet has no line.
+        !reading && (
+          <View className="gap-section">
+            {notOpened}
+            {drawPart(part)}
+          </View>
+        )
+      }
+    </TvColumns>
+  )
   const draw = (head: ReactNode, episodes?: EpisodesPart) => (
     <TitleScroll
       room={room}
       television={television}
       tabs={tabs}
-      tab={chosen ?? (television ? undefined : tabs[0]!)}
+      tab={
+        television
+          ? inEpisodes
+            ? 'episodes'
+            : undefined
+          : (chosen ?? tabs[0]!)
+      }
       choose={choose}
+      columns={columns}
       head={
         <>
-          <View className={away ? 'hidden' : 'gap-4'}>
+          <View className={inEpisodes ? 'hidden' : 'gap-4'}>
             {head}
             {you?.facts?.map((fact) => (
               <Text key={fact} className={quiet}>
                 {fact}
               </Text>
             ))}
-            {!page && failedAttempt === attempt && (
-              <PartNotOpened again={() => retry((n) => n + 1)}>
-                Só temos os dados da capa. Os detalhes não abriram.
-              </PartNotOpened>
-            )}
+            {notOpened}
             {savedAt && (
               <Text className={quiet}>Salvo em {savedOn(savedAt)}</Text>
             )}
           </View>
-          {away && (
-            <TvSectionHead
-              key={chosen}
-              title={title}
-              section={chosen}
-              lands={!episodes?.landing || chosen !== 'episodes'}
-            />
+          {inEpisodes && (
+            <EpisodesHead title={title} lands={!episodes?.landing} />
           )}
         </>
       }
@@ -679,40 +729,82 @@ function Faces({
   return (
     <View className="flex-row flex-wrap gap-y-4">
       {cast.map((member) => (
-        <ReadingRow
+        <Face
           key={member.id ?? member.name}
+          member={member}
           television={television}
-          accessibilityLabel={[member.name, member.character]
-            .filter(Boolean)
-            .join(', ')}
-          className={cn(
-            'items-center gap-1 px-1',
-            television ? 'w-1/7' : 'w-1/3',
-          )}
-        >
-          {member.photo ? (
-            <Image
-              source={{ uri: member.photo }}
-              className="h-20 w-20 rounded-full"
-            />
-          ) : (
-            <View className="h-20 w-20 items-center justify-center rounded-full border border-line bg-sunken">
-              <Text className="text-title-s text-fg-2">
-                {member.name.slice(0, 1)}
-              </Text>
-            </View>
-          )}
-          <Text numberOfLines={2} className="text-center text-body-m text-fg">
-            {member.name}
-          </Text>
-          {member.character && (
-            <Text numberOfLines={2} className={small + ' text-center'}>
-              {member.character}
-            </Text>
-          )}
-        </ReadingRow>
+          width={television ? 'w-1/7' : 'w-1/3'}
+        />
       ))}
     </View>
+  )
+}
+
+/** The height of a line of faces, before one is drawn. */
+const facesRoom = () => 150
+
+/** Elenco beside the TV's sections: five in a line, and only the lines near
+ * what she sees are drawn (#3966). */
+function TvFaces({ cast }: { cast: readonly CastEntry[] }) {
+  const lines = useMemo(() => blocksOf(cast, 5), [cast])
+  return (
+    <BlockList
+      blocks={lines}
+      roomOf={facesRoom}
+      draw={({ items }) => (
+        <View className="flex-row pb-4">
+          {items.map((member) => (
+            <Face
+              key={member.id ?? member.name}
+              member={member}
+              television
+              width="w-1/5"
+            />
+          ))}
+        </View>
+      )}
+    />
+  )
+}
+
+function Face({
+  member,
+  television,
+  width,
+}: {
+  member: CastEntry
+  television: boolean
+  width: string
+}) {
+  return (
+    <ReadingRow
+      television={television}
+      accessibilityLabel={[member.name, member.character]
+        .filter(Boolean)
+        .join(', ')}
+      className={cn('items-center gap-1 px-1', width)}
+    >
+      {member.photo ? (
+        <Image
+          source={{ uri: member.photo }}
+          className="h-20 w-20 rounded-full"
+        />
+      ) : (
+        <View className="h-20 w-20 items-center justify-center rounded-full border border-line bg-sunken">
+          <Text className="text-title-s text-fg-2">
+            {member.name.slice(0, 1)}
+          </Text>
+        </View>
+      )}
+      <Text numberOfLines={2} className="text-center text-body-m text-fg">
+        {member.name}
+      </Text>
+      {member.character && (
+        <Text numberOfLines={2} className={small + ' text-center'}>
+          {member.character}
+        </Text>
+      )}
+    </ReadingRow>
   )
 }
 

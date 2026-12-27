@@ -92,8 +92,21 @@ function tabsRow() {
   return row
 }
 
+const COLUMNS = '[data-testid="columns-lines"]'
+
 const tab = async (page: Page, name: string) => {
   if (theList()) {
+    // From inside a section, the first Back comes to its line (#3966).
+    if (
+      document.querySelector(COLUMNS) &&
+      !document.activeElement?.closest(COLUMNS)
+    ) {
+      goBack()
+      await settles(() => {
+        if (!document.activeElement?.closest(COLUMNS))
+          throw new Error('The remote is not on a section')
+      })
+    }
     goBack()
     await settles(() => void line(name))
     return page.userEvent.click(line(name))

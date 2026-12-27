@@ -7,6 +7,7 @@ import type { Episode, Profile, Season, ShelfData } from './client'
 import { personalClient } from './personal'
 import type { Film } from './screens'
 import { FILMS } from './story-films'
+import type { TitleCard } from './title-card'
 import type { TitlePage } from './title-page'
 
 const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
@@ -66,7 +67,7 @@ const related = [
 ] as const
 
 /** The Parecidos of either page. */
-const SIMILAR = [
+const SIMILAR: readonly TitleCard[] = [
   { ...related[0], seen: 8, imdbRating: 7.4 },
   ...related.slice(1),
   { id: 'tt9000403', title: 'A Volta do Mar', year: 2011, imdbRating: 6.9 },
