@@ -448,6 +448,12 @@ test('the Dono imports a Simkl backup ZIP', async ({ page }, info) => {
   await loginAsBruno(page)
   await page.goto('/importar/sara')
 
+  const backup: unknown = JSON.parse(
+    readFileSync(join(FIXTURE, 'simkl/SimklBackup.json'), 'utf8'),
+  )
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup))
+    throw new Error('Invalid Simkl fixture')
+
   await upload(
     page,
     'SimklBackup.zip',
@@ -455,9 +461,7 @@ test('the Dono imports a Simkl backup ZIP', async ({ page }, info) => {
       [
         'SimklBackup.json',
         JSON.stringify({
-          ...JSON.parse(
-            readFileSync(join(FIXTURE, 'simkl/SimklBackup.json'), 'utf8'),
-          ),
+          ...backup,
           shows: [
             {
               show: { ids: { imdb: 'tt9050701' } },
