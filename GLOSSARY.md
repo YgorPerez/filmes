@@ -241,6 +241,14 @@ _Evitar_: grupo, turma, família
 **Pareamento da TV** [TV pairing, `tvPairing`]:
 Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
 
+**Finder na sua TV** [TV guide, `tvGuide`]:
+O guia em `/na-tv` que pergunta qual é a TV e mostra o caminho que funciona nela (#4021).
+_Evitar_: tutorial da TV
+
+**Tipo de TV** [TV kind, `TvKind`]:
+Uma TV pelo caminho que o Finder tem nela: Fire OS, Vega OS, Android TV ou Google TV, Samsung ou LG de 2020 em diante, Chromecast sem Google TV, e outra (#4021).
+_Evitar_: modelo da TV, marca
+
 **Controle remoto** [controller, `Controller`]:
 Um celular ou navegador que comanda a TV de uma Casa enquanto o Finder está aberto nela. Os dois conectam por Conectar celular e agem como o controle da própria TV: o PIN de um perfil continua a ser pedido nela (#3035, #3040). O que toca na TV para os Presentes é a exibição [viewing, `viewing`], e ela acaba quando o player fecha ou um deles sai da Casa. A TV que recebe os comandos é o receptor [target, `target`].
 

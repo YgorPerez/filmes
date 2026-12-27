@@ -3073,9 +3073,10 @@ export const currentRightsHolder = (request: Request) =>
 
 /** The pages a session with the step pending still opens: the step, its
  * Excluir minha conta and Google's confirmation of it (#3203), the texts
- * it links to and the credits. */
+ * it links to and the credits. The TV's guide and the APK's short address (#4021)
+ * are open to anyone. */
 const OPEN_BEFORE_CONSENT =
-  /^\/(?:aceite(?:\/excluir-conta)?|confirmar|termos|privacidade|creditos)$/
+  /^\/(?:aceite(?:\/excluir-conta)?|confirmar|termos|privacidade|creditos|na-tv|apk)$/
 
 /** A page asked by a session that has not given the sign-up step goes to
  * the step (#2534), and comes back to it after; null for any other

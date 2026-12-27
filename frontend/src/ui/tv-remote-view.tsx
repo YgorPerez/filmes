@@ -32,9 +32,11 @@ import {
 } from '@filmes/finder/remote-control'
 import { connectCode, type RemoteLinkState } from '@filmes/finder/remote-link'
 import type { PanelAsk } from '@filmes/finder/remote-panels'
+import { TV_GUIDE, tvGuidePath } from '@filmes/finder/tv-guide'
 import { useRemoteFace } from '@filmes/finder/use-remote-face'
 import { useRemotePanel } from '@filmes/finder/use-remote-panel'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Alert } from './ds/notice'
@@ -292,6 +294,12 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
         Você › Conectar celular na TV, escolha “Não consigo ler o QR” e digite
         aqui o código que aparece. A TV passa a lembrar deste navegador.
       </p>
+      <AppLink
+        href={tvGuidePath()}
+        className={cx(buttonClass({ variant: 'quiet' }), '-ml-2 self-start')}
+      >
+        {TV_GUIDE.open}
+      </AppLink>
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
