@@ -8,6 +8,9 @@
 
 import { languageName } from './subtitles.ts'
 
+/** Start preparing one alternative alongside a silent conversion (#3242, #4487). */
+export const CONVERSION_MS = 2000
+
 const origin =
   /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
 

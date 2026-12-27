@@ -83,9 +83,30 @@ function controlledVideo() {
   return { video, frame }
 }
 
-function receiverRequests(silent: boolean): typeof fetch {
+function listedCopies(alternative: string) {
+  return [1, 2].map((next) => ({
+    next,
+    resolution: next === 2 && alternative === 'lower' ? 720 : 1080,
+    ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
+    fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
+    codec: 'H.264',
+    audio:
+      alternative === 'direct'
+        ? undefined
+        : [next === 2 && alternative === 'foreign' ? 'fr' : 'en'],
+    camera: (next === 2 && alternative === 'camera') || undefined,
+    release: 'Private.AAC',
+  }))
+}
+
+function receiverRequests(
+  silent: boolean,
+  alternative: string,
+  resolving: AbortSignal[],
+  writes: unknown[],
+): typeof fetch {
   let copies = 0
-  return async (url) => {
+  return async (url, options) => {
     switch (url) {
       case '/api/tv/receber':
         return Response.json({
@@ -105,6 +126,9 @@ function receiverRequests(silent: boolean): typeof fetch {
           ],
         })
       case '/api/tv/posicao':
+        if (typeof options?.body !== 'string')
+          throw new Error('Expected a JSON request')
+        if (options.body.includes('"position"')) writes.push(options.body)
         return Response.json({ position: 60_000, revisions: [1] })
       case '/api/tv/conversao':
         await wait(50)
@@ -115,6 +139,7 @@ function receiverRequests(silent: boolean): typeof fetch {
           audio: [{ track: 'eng1', language: 'eng' }],
         })
       case '/api/tv/resolver':
+        resolving.push(options!.signal!)
         await wait(200)
         copies++
         if (copies > 2) return new Response(null, { status: 404 })
@@ -122,12 +147,7 @@ function receiverRequests(silent: boolean): typeof fetch {
           url: 'https://private.example/direct.mp4',
           next: copies,
           ...(silent && copies === 1 && { download: 'private', remux: true }),
-          sourceDetails: [1, 2].map((next) => ({
-            next,
-            resolution: 1080,
-            codec: 'H.264',
-            release: 'Private.AAC',
-          })),
+          sourceDetails: listedCopies(alternative),
         })
       default:
         return Response.json({ subtitles: [] })
@@ -135,9 +155,13 @@ function receiverRequests(silent: boolean): typeof fetch {
   }
 }
 
-async function connectSender(cast: ReturnType<typeof fakeCast>) {
+async function connectSender(
+  cast: ReturnType<typeof fakeCast>,
+  pieces: AbortSignal[],
+) {
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (url === '/api/tv/transmissao') return Response.json({ code: 'private' })
+    pieces.push(options.signal!)
     return new Promise<Response>((_, reject) => {
       options.signal!.addEventListener('abort', () =>
         reject(new DOMException('', 'AbortError')),
@@ -170,15 +194,40 @@ async function connectSender(cast: ReturnType<typeof fakeCast>) {
   return { connectionMs, link }
 }
 
-async function baseline(silent = false) {
-  if (silent) silentConverter()
+async function baseline(silent = false, alternative = 'direct') {
+  const resolving: AbortSignal[] = []
+  const probes: HTMLMediaElement[] = []
+  const pieces: AbortSignal[] = []
+  const writes: unknown[] = []
+  if (silent) {
+    silentConverter()
+    vi.spyOn(HTMLMediaElement.prototype, 'src', 'set').mockImplementation(
+      function (this: HTMLMediaElement, value: string) {
+        this.setAttribute('src', value)
+      },
+    )
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      if (!this.getAttribute('src')) return
+      probes.push(this)
+      if (alternative === 'stalled') return
+      if (alternative === 'failed') {
+        this.dispatchEvent(new Event('error'))
+        return
+      }
+      Object.defineProperty(this, 'videoWidth', { value: 1280 })
+      setTimeout(() => this.dispatchEvent(new Event('loadedmetadata')), 30)
+      setTimeout(() => this.dispatchEvent(new Event('canplay')), 60)
+    })
+  }
   const cast = fakeCast()
   const { context, on } = fakeReceiver(cast)
   const { video, frame } = controlledVideo()
   const timing = receiverTiming(
     video,
     document.createElement('span'),
-    receiverRequests(silent),
+    receiverRequests(silent, alternative, resolving, writes),
     () => performance.now() + 50_000,
   )
   castTv({
@@ -189,8 +238,20 @@ async function baseline(silent = false) {
     show: { casting: () => undefined, stage: () => undefined },
     dress: () => undefined,
   })
-  const { connectionMs, link } = await connectSender(cast)
-  return { connectionMs, timing, video, frame, on, link, cast }
+  const { connectionMs, link } = await connectSender(cast, pieces)
+  return {
+    resolving,
+    probes,
+    pieces,
+    writes,
+    connectionMs,
+    timing,
+    video,
+    frame,
+    on,
+    link,
+    cast,
+  }
 }
 
 test('direct resume separates the existing canplay report from motion and sound', async () => {
@@ -230,14 +291,17 @@ test('direct resume separates the existing canplay report from motion and sound'
   expect(timing.copies[0]?.audio).toBe(360)
 })
 
-test('a silent conversion costs twenty seconds even across a sender reconnect', async () => {
-  const { timing, video, on, cast, link, frame } = await baseline(true)
-  await advance(8000)
+test('a silent conversion yields to a ready direct copy even across a sender reconnect', async () => {
+  const { timing, video, on, cast, link, frame, pieces, probes } =
+    await baseline(true)
+  await advance(2250)
   expect(timing.copies).toHaveLength(1)
   cast.resume()
   link.control(link.state().tvs![0]!.id)
   on.event('senderconnected')
-  await advance(12520)
+  await advance(330)
+  expect(pieces[0]?.aborted).toBe(true)
+  expect(probes[0]?.currentTime).toBe(60)
   expect(video.currentTime).toBe(60)
   expect(link.state().frame).toMatchObject({ playing: true, position: 60_000 })
   expect(timing.requests).toEqual([
@@ -245,25 +309,24 @@ test('a silent conversion costs twenty seconds even across a sender reconnect', 
     { stage: 'posicao', at: 0, ms: 0 },
     { stage: 'resolver', at: 0, ms: 200 },
     { stage: 'conversao', at: 200, ms: 50 },
-    { stage: 'resolver', at: 20250, ms: 200 },
+    { stage: 'resolver', at: 2250, ms: 200 },
   ])
   expect(timing.copies).toEqual([
     {
       converted: true,
       open: 250,
-      failedAfter: 20000,
       motion: null,
       audio: null,
     },
     {
       converted: false,
-      open: 20450,
-      metadata: 20480,
-      seeking: 20480,
-      seeked: 20500,
-      canplay: 20510,
+      open: 2510,
+      metadata: 2540,
+      seeking: 2540,
+      seeked: 2560,
+      canplay: 2570,
       firstFrame: 60,
-      playing: 20520,
+      playing: 2580,
       motion: null,
       audio: null,
     },
@@ -273,7 +336,90 @@ test('a silent conversion costs twenty seconds even across a sender reconnect', 
   frame(60.04)
   await advance(10)
   timing.audio()
-  expect(timing.copies[1]).toMatchObject({ motion: 20560, audio: 20570 })
+  expect(timing.copies[1]).toMatchObject({ motion: 2620, audio: 2630 })
+})
+
+test.each(['foreign', 'ambiguous', 'lower', 'same-file'])(
+  'a %s copy cannot displace a slow conversion',
+  async (mode) => {
+    const { probes, timing } = await baseline(true, mode)
+    await advance(8000)
+    expect(probes).toHaveLength(0)
+    expect(timing.copies).toMatchObject([{ converted: true }])
+  },
+)
+
+test('a converter that fails during preparation does not lose the direct copy', async () => {
+  const { timing, video, link } = await baseline(true, 'english')
+  await advance(2480)
+  video.setAttribute('src', 'blob:film')
+  video.dispatchEvent(new Event('error'))
+  await advance(500)
+  expect(link.state().frame).toMatchObject({ playing: true, position: 60_000 })
+  expect(
+    timing.requests.filter(({ stage }) => stage === 'resolver'),
+  ).toHaveLength(2)
+})
+
+test('shutdown aborts both requests and ignores a late resolution', async () => {
+  const { resolving, pieces, probes, timing, on, writes } = await baseline(
+    true,
+    'closing',
+  )
+  await advance(2300)
+  expect(resolving[1]?.aborted).toBe(false)
+  on.event('shutdown')
+  await advance(30_000)
+  expect(resolving[1]?.aborted).toBe(true)
+  expect(pieces[0]?.aborted).toBe(true)
+  expect(probes).toHaveLength(0)
+  expect(timing.copies).toMatchObject([{ converted: true }])
+  expect(writes).toEqual([])
+})
+
+test.each(['stalled', 'failed'])(
+  'a %s direct probe leaves the conversion in charge',
+  async (mode) => {
+    const { probes, video, timing, pieces, writes, link } = await baseline(
+      true,
+      mode,
+    )
+    await advance(3000)
+    expect(probes).toHaveLength(1)
+    expect(pieces[0]?.aborted).toBe(false)
+    video.dispatchEvent(new Event('loadedmetadata'))
+    video.dispatchEvent(new Event('canplay'))
+    await advance(20)
+    probes[0]!.dispatchEvent(new Event('canplay'))
+    await advance(6000)
+    expect(link.state().frame).toMatchObject({
+      playing: true,
+      position: 60_000,
+    })
+    expect(timing.copies).toMatchObject([{ converted: true, playing: 3010 }])
+    expect(probes[0]!.hasAttribute('src')).toBe(false)
+    expect(writes).toEqual([])
+  },
+)
+
+test('a stalled probe releases its connection while the converter keeps trying', async () => {
+  const { timing, probes, pieces } = await baseline(true, 'stalled')
+  await advance(8000)
+  expect(probes[0]?.hasAttribute('src')).toBe(false)
+  expect(pieces[0]?.aborted).toBe(false)
+  await advance(14_000)
+  expect(timing.copies).toMatchObject([
+    { converted: true, failedAfter: 20_000 },
+  ])
+})
+
+test('an automatic retry never starts a camera recording after a silent conversion', async () => {
+  const { timing, probes } = await baseline(true, 'camera')
+  await advance(22_000)
+  expect(probes).toHaveLength(0)
+  expect(timing.copies).toMatchObject([
+    { converted: true, failedAfter: 20_000 },
+  ])
 })
 
 test('a seek between presented frames is not evidence of moving video', async () => {

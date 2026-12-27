@@ -105,7 +105,7 @@ type Voice = {
   language: string
 }
 
-export function sameFile(file: Found, detail: SourceDetail) {
+export function sameFile(file: Found, detail: Found['detail']) {
   return (
     detail.next === file.detail.next ||
     (!!detail.fileId && detail.fileId === file.detail.fileId)

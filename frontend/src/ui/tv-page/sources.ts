@@ -3,7 +3,7 @@ import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
-import { type Troubles, troubles } from './trouble'
+import { failureOf, type Troubles, troubles } from './trouble'
 import type { Film } from './player'
 import type { Answer, Asking } from './site'
 
@@ -77,7 +77,8 @@ export type NoSource = {
 }
 export type Sources = {
   trouble: Troubles
-  next: () => Promise<Found | NoSource>
+  beside?: (first: Found, cancel: AbortController) => Promise<Found | undefined>
+  next: (cancel?: AbortController) => Promise<Found | NoSource>
   pick: (
     detail: SourceDetail,
     language?: string,
@@ -159,10 +160,7 @@ function picked(
   fileId?: string,
 ) {
   if (!answer || answer.status !== 200) {
-    trouble(
-      'source',
-      answer ? { status: answer.status } : { reason: 'no_answer' },
-    )
+    trouble('source', failureOf(answer))
     return refusalOf(answer).error
   }
   const said = answer.body as Resolved
@@ -188,15 +186,19 @@ export function fileSources(
   let opened: string[] = []
   let from = 0
   let tried = 0
-  const resolve = (more?: object) =>
-    ask('resolver', {
-      ...body,
-      audio,
-      from,
-      // Each of her languages starts from the first file, less these.
-      failedFiles: only ? opened : undefined,
-      ...more,
-    })
+  const resolve = (more?: object, cancel?: AbortController) =>
+    ask(
+      'resolver',
+      {
+        ...body,
+        audio,
+        from,
+        // Each of her languages starts from the first file, less these.
+        failedFiles: only ? opened : undefined,
+        ...more,
+      },
+      cancel,
+    )
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(): Promise<NoSource> {
@@ -219,9 +221,10 @@ export function fileSources(
       if (typeof said !== 'object') return said
       return fileOf(said, audio, only)
     },
-    async next() {
+    async next(cancel) {
       if (tried >= MOST) return end()
-      const answer = await resolve()
+      const answer = await resolve(undefined, cancel)
+      if (cancel?.signal.aborted) return { error: 'cancelled', tried }
       if (answer?.status !== 200) return { ...refusalOf(answer), tried }
       const said = answer.body as Resolved
       opened = opened.concat(said.fileId || [])
