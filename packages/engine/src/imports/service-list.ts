@@ -196,8 +196,10 @@ const regular = (entries: readonly PlacedEntry[]) => {
   const own = entries.filter(
     ({ watched, state }) =>
       state === 'planned' ||
-      watched.length === 0 ||
-      watched.some(({ episodes = [] }) => episodes.length > 0),
+      watched.every((watch) => watch.ratingOnly) ||
+      watched.some(
+        ({ episodes = [], ratingOnly }) => !ratingOnly && episodes.length > 0,
+      ),
   )
   return own.length > 0 ? own : entries
 }
@@ -215,7 +217,7 @@ export const showStanding = (
   if (begun.length === 0) {
     const [planned] = about
     return planned === undefined ||
-      entries.some(({ watched }) => watched.length > 0)
+      entries.some(({ watched }) => watched.some((watch) => !watch.ratingOnly))
       ? null
       : { state: 'planned', at: latest(about.map(({ stateAt }) => stateAt)) }
   }

@@ -51,7 +51,6 @@ import { reloadPersonSimkl } from './backups.ts'
 import {
   byTitle,
   dayOf,
-  layServiceFacts,
   reloadListFacts,
   ownRatings,
   readServiceList,
@@ -428,10 +427,7 @@ export const reloadFacts = Effect.fnUntraced(function* (
   service: ServiceId,
 ) {
   if (service === 'simkl') return yield* reloadPersonSimkl(db, person, 'simkl')
-  if (service === 'trakt') {
-    yield* reloadPersonTrakt(db, person)
-    return yield* layServiceFacts(db, person, service)
-  }
+  if (service === 'trakt') return yield* reloadPersonTrakt(db, person)
   return yield* reloadListFacts(db, person, service)
 })
 

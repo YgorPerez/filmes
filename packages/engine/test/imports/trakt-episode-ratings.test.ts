@@ -9,6 +9,9 @@ import {
   recommendSession,
   makeEngine,
   markEpisodes,
+  personRatingOf,
+  personRename,
+  personWatchlistOf,
   progress,
   reloadData,
   syncService,
@@ -445,4 +448,89 @@ test('a session starts at the rated but unwatched episode and a correction keeps
   expect(await history()).toContainEqual(
     expect.objectContaining({ episode, rating: 7, date: null }),
   )
+})
+
+test('a replacement session rating still undoes to the independent rating', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, sync, history } = useTrakt()
+  onTestFinished(() => engine.dispose())
+  trakt.does(person, { change: 'rated', title, rating: 7, at })
+  await sync()
+  const {
+    session: { id: session },
+  } = await ok(
+    engine.run(recommendSession({ attendees: [person], kind: 'show' })),
+  )
+  for (const rating of [6, 8]) {
+    await ok(
+      engine.run(
+        recordFeedback({
+          session,
+          film: show,
+          upTo: episode,
+          ratings: [person + '=' + rating + '/10'],
+          correct: rating === 8,
+        }),
+      ),
+    )
+    expect(await history()).toContainEqual(
+      expect.objectContaining({ episode, rating, date: '2026-11-20' }),
+    )
+  }
+  await ok(
+    engine.run(
+      recordFeedback({
+        session,
+        film: 'tt9050703',
+        upTo: 'tt9050731',
+        correct: true,
+      }),
+    ),
+  )
+  expect(await history()).toContainEqual(
+    expect.objectContaining({ episode, rating: 7, date: null }),
+  )
+})
+
+test('a standalone episode rating leaves a planned show on the Trakt watchlist', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, sync } = useTrakt()
+  onTestFinished(() => engine.dispose())
+  trakt.does(
+    person,
+    {
+      change: 'state',
+      state: 'planned',
+      title: { kind: 'show', ids: { imdb: show } },
+      at,
+    },
+    { change: 'rated', title, rating: 7, at },
+  )
+  await sync()
+  const list = () =>
+    ok(engine.run(personWatchlistOf({ person, films: [show] })))
+  expect(await list()).toEqual({ [show]: 'Trakt' })
+  await ok(engine.run(reloadData))
+  expect(await list()).toEqual({ [show]: 'Trakt' })
+})
+
+test('renaming a person preserves a film rating from the Trakt account alone', async ({
+  onTestFinished,
+}) => {
+  const { engine, trakt, sync } = useTrakt()
+  onTestFinished(() => engine.dispose())
+  const film = 'tt9000202'
+  trakt.does(person, {
+    change: 'rated',
+    title: { kind: 'film', ids: { imdb: film } },
+    rating: 9,
+    at,
+  })
+  await sync()
+  const rating = () => ok(engine.run(personRatingOf({ person, film })))
+  expect(await rating()).toMatchObject({ rating: 9 })
+  await ok(engine.run(personRename({ person, name: 'Teodoro' })))
+  expect(await rating()).toMatchObject({ rating: 9 })
 })

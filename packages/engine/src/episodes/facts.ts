@@ -349,7 +349,10 @@ export const saveHistory = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
   lines: readonly WatchedEpisode[],
-  imported?: ImportedAt,
+  {
+    imported,
+    replacingSession,
+  }: { imported?: ImportedAt; replacingSession?: string } = {},
 ) {
   const had = new Map(
     (yield* readHistory(slug))
@@ -366,6 +369,7 @@ export const saveHistory = Effect.fnUntraced(function* (
     const before = had.get(line.episode)
     if (
       line.beforeWatch === undefined ||
+      line.source === replacingSession ||
       !before ||
       line.rating === before.rating
     )
@@ -490,7 +494,8 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
     lines[i] = { ...line, rating: e.rating }
     rated += 1
   }
-  if (added + rated + shared > 0) yield* saveHistory(db, slug, lines, imported)
+  if (added + rated + shared > 0)
+    yield* saveHistory(db, slug, lines, { imported })
   else yield* syncEpisodes(db, slug)
   return { added, rated }
 })

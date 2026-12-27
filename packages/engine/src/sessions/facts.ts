@@ -906,7 +906,7 @@ export const writeNightEpisodes = (
         lines.every((line, i) => line === old[i])
       )
         continue
-      yield* saveHistory(db, person, lines)
+      yield* saveHistory(db, person, lines, { replacingSession: source })
       const had = new Map(old.map((line) => [shownEpisode(line.episode), line]))
       due.set(person, {
         history: added.filter((line) => {
