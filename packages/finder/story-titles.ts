@@ -693,6 +693,7 @@ export const writtenReader = (go?: WriteupsReader['go']): WriteupsReader => ({
       next: null,
     }),
   },
+  origin: '',
   go,
 })
 

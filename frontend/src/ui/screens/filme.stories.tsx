@@ -10,6 +10,7 @@ import { onScreen } from './screen.fixture'
 import {
   withNews,
   withOtherTitles,
+  withOutsideReviews,
   withReleases,
   withSimilar,
   withVideos,
@@ -33,7 +34,9 @@ export default {
 export const Web: StoryObj<typeof FilmScreen> = {
   play: async ({ canvas }) => {
     // Nobody wrote of it here (#3832).
-    await expect(canvas.queryByRole('region', { name: 'Resenhas' })).toBeNull()
+    await expect(
+      canvas.queryByRole('region', { name: 'Resenhas do Finder' }),
+    ).toBeNull()
     // Nor has the Guardian (#3850).
     await expect(canvas.queryByText('Notícias')).toBeNull()
     // The still runs from edge to edge, at every width.
@@ -177,9 +180,11 @@ const EVERYTHING = {
       otherTitles: true as const,
     },
     writeups: { total: 6, canReact: true, items: ALL.slice(0, 3) },
+    outside: true,
   },
 }
 const everythingRead = [
+  withOutsideReviews(FILM_PAGE.id),
   withVideos(FILM_PAGE.id),
   withReleases(FILM_PAGE.id),
   withOtherTitles(FILM_PAGE.id),
@@ -210,6 +215,7 @@ export const Ordem: StoryObj<typeof FilmScreen> = {
       'onde-assistir',
       'videos',
       'resenhas',
+      'resenhas-trakt',
       'ficha',
       'estreias',
       'outros-titulos',
@@ -235,6 +241,7 @@ export const OrdemVisitante: StoryObj<typeof FilmScreen> = {
       'onde-assistir',
       'videos',
       'resenhas',
+      'resenhas-trakt',
       'ficha',
       'estreias',
       'outros-titulos',
@@ -259,6 +266,7 @@ export const SemEstreiasNemTitulos: StoryObj<typeof FilmScreen> = {
 
 /** Resenhas (#3832), after Onde assistir. */
 export const Resenhas: StoryObj<typeof FilmScreen> = {
+  decorators: [withOutsideReviews(FILM_PAGE.id)],
   args: {
     view: {
       id: FILM_PAGE.id,
@@ -268,7 +276,7 @@ export const Resenhas: StoryObj<typeof FilmScreen> = {
     },
   },
   play: async ({ canvas, canvasElement }) => {
-    const section = canvas.getByRole('region', { name: 'Resenhas' })
+    const section = canvas.getByRole('region', { name: 'Resenhas do Finder' })
     await expect(
       canvasElement
         .querySelector('#onde-assistir')!
@@ -289,7 +297,7 @@ export const Noticias: StoryObj<typeof FilmScreen> = {
       news: true,
     },
   },
-  decorators: [withNews(FILM_PAGE.id)],
+  decorators: [withOutsideReviews(FILM_PAGE.id), withNews(FILM_PAGE.id)],
   play: async ({ canvas }) => {
     const news = canvas.getByRole('region', { name: 'Notícias' })
     news.scrollIntoView()
@@ -297,7 +305,7 @@ export const Noticias: StoryObj<typeof FilmScreen> = {
       await within(news).findByRole('link', { name: /a slow burn/ }),
     ).toBeVisible()
     const order = [
-      canvas.getByRole('region', { name: 'Resenhas' }),
+      canvas.getByRole('region', { name: 'Resenhas do Finder' }),
       canvas.getByText('Resenhas do Trakt'),
       news,
     ]

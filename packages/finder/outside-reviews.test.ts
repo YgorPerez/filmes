@@ -25,12 +25,12 @@ const words = (read: ReturnType<typeof reading>) =>
   read.blocks.map(({ runs }) => runs.map(({ text }) => text).join('')).join('|')
 
 void test('a short review is whole at once', () => {
-  const read = reading(review(), 0)
+  const read = reading(review(), false)
   assert.equal(words(read), 'All of it.')
-  assert.equal(read.next, undefined)
+  assert.equal(read.locked, false)
 })
 
-void test('each press opens the next closed thing, and nothing closed is given', () => {
+void test('open, the text keeps the spoilers in it closed until she asks', () => {
   const all = review({
     spoiler: true,
     start: 'It ends…',
@@ -47,20 +47,18 @@ void test('each press opens the next closed thing, and nothing closed is given',
       { kind: 'text', runs: [{ text: 'So ' }, { text: 'did I.', spoiler: 2 }] },
     ],
   })
-  const read = [0, 1, 2, 3].map((taken) => reading(all, taken))
+  const read = [false, true].map((opened) => reading(all, opened))
   assert.deepEqual(
-    read.map(({ next }) => next),
-    ['spoiler', 'more', 'inline', undefined],
+    read.map(({ locked }) => locked),
+    [true, false],
   )
   assert.deepEqual(read.map(words), [
-    '',
-    'It ends…',
     'It ends. [spoiler]|So [spoiler]',
     'It ends. He dies.|Twice.|So did I.',
   ])
   // Where each starts, which tells one from another.
   assert.deepEqual(
-    read[3]?.blocks.map(({ at, runs }) => [at, runs.map((run) => run.at)]),
+    read[1]?.blocks.map(({ at, runs }) => [at, runs.map((run) => run.at)]),
     [
       [0, [0, 9, 11]],
       [17, [17]],
@@ -75,7 +73,7 @@ void test('a text in Arabic or Hebrew is read from the right, whatever it starts
       review({
         blocks: [{ kind: 'text', runs: texts.map((text) => ({ text })) }],
       }),
-      0,
+      false,
     ).dir
   assert.equal(dirOf('Sand Lighthouse ', 'فيلم بطيء عن رجل يحرس الضوء'), 'rtl')
   assert.equal(dirOf('סרט איטי על שומר אור'), 'rtl')

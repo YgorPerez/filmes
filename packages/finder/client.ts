@@ -1369,7 +1369,7 @@ export function finderClient(request: Request) {
       trailers.set(key, asked)
       return asked
     },
-    /** The reviews from Trakt (#3833), read when she opens the section. */
+    /** The reviews from Trakt (#3833), read when their rail is near the screen. */
     async outsideReviews(person: string, film: string) {
       const body = { person, film, part: 'outside' }
       const { reviews } = (await request('titulo', body)) as {
