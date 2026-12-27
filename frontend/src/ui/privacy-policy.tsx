@@ -17,7 +17,7 @@ import {
 // `households.ts`), the push subscription (`push.ts`), the sign-up IP sweep (`owners.ts`, in auth.sqlite, which no
 // backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
 // filmes), the videos' stills (`film-videos.tsx`, #4520), the trailer's frame (`trailer-player.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
-// #2971), the Relatórios de falha (`packages/engine/src/failures/`, spec #2923, whose site, app and button the text
+// #2971), the photos of the Notícias (`title-news.tsx`, #4537), the Relatórios de falha (`packages/engine/src/failures/`, spec #2923, whose site, app and button the text
 // covers whole) and the pages' speed (`page-speed.ts`, `packages/engine/src/speed/`, #3484), and who opens a profile
 // (`profile-session.ts`, `shared-browsers.ts`, `finder-personal.ts`, `pin-limit.ts`, ADR 0021, #3681). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
 
@@ -340,7 +340,8 @@ function Purposes() {
 }
 
 /** Who sees the IP without working for us: the torrent's peers and STUN,
- * and YouTube's frame and stills (#2531, #4520). */
+ * YouTube's frame and stills (#2531, #4520), and the Guardian's photos
+ * (#4537). */
 function OutsideServices() {
   return (
     <>
@@ -379,6 +380,12 @@ function OutsideServices() {
         numa resenha do Trakt, o texto dela abre no aplicativo do Google
         (Estados Unidos) que está no seu aparelho. Vai só o texto: não dizemos
         quem você é nem de que título é a resenha.
+      </p>
+      <p>
+        Na página de um filme, a foto de cada matéria em &quot;Notícias&quot;
+        vem direto do The Guardian (Reino Unido), do endereço guim.co.uk. Quando
+        você chega perto da seção, no site, no celular ou na TV, ele recebe o
+        seu IP e quais fotos foram pedidas, mesmo que você não toque em nada.
       </p>
     </>
   )
@@ -649,8 +656,9 @@ function Changes() {
       </p>
       <p>
         <strong>Versão 12:</strong> na página de um filme ou de uma série, as
-        imagens da seção &quot;Vídeos&quot; vêm direto do YouTube, que recebe o
-        seu IP quando você chega perto dela.
+        imagens da seção &quot;Vídeos&quot; vêm direto do YouTube, e as fotos da
+        seção &quot;Notícias&quot;, do The Guardian. Cada um recebe o seu IP
+        quando você chega perto da seção dele.
       </p>
     </>
   )

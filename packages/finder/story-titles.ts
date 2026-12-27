@@ -654,12 +654,28 @@ const NEWS: readonly NewsHeadline[] = [
     byline: 'Ada Vale and Ben Ode',
     date: '2012-11-20',
     url: 'https://www.theguardian.com/film/2012/invented-1',
+    photo: backdrop,
   },
   {
     headline: 'The Sand Lighthouse review – a slow burn',
     byline: null,
     date: '2012-10-05',
     url: 'https://www.theguardian.com/film/2012/invented-2',
+    photo: backdrop,
+  },
+  {
+    headline: 'The Sand Lighthouse takes the top prize in Venice',
+    byline: 'Ada Vale',
+    date: '2012-09-08',
+    url: 'https://www.theguardian.com/film/2012/invented-3',
+    photo: null,
+  },
+  {
+    headline: 'Rui Tavares: ‘I still dream of that staircase’',
+    byline: 'Ben Ode',
+    date: '2012-08-30',
+    url: 'https://www.theguardian.com/film/2012/invented-4',
+    photo: 'data:,',
   },
 ]
 

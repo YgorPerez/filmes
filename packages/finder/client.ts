@@ -1378,7 +1378,7 @@ export function finderClient(request: Request) {
       if (!reviews) throw new Error('Invalid reviews response')
       return reviews
     },
-    /** A film's Notícias (#3850), once she opens them. A server from before
+    /** A film's Notícias (#3850), as she comes near them. A server from before
      * them answers with the page, which has none. */
     async titleNews(person: string, film: string) {
       const body = { person, film, part: 'news' }

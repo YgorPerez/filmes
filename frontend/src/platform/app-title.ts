@@ -176,7 +176,7 @@ async function appOutsideReviews(
 }
 
 /** `titulo` with `part: 'news'` (#3850): the Notícias of a film, which the
- * phone asks for once the section opens. */
+ * app asks for as she comes near the section. */
 async function appNews(
   engine: Engine,
   token: string,
