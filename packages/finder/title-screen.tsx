@@ -14,7 +14,6 @@ import {
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
 import { dismissCredit } from './back'
-import { FACET_PARAM } from './facet-page'
 import { facetScreen, nameScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
@@ -176,14 +175,12 @@ function Title({
       </Choice>
     ),
   ]
+  /** The title under the page of `credit`: the phone keeps it as she left it;
+   * the TV mounts it again. */
+  const leftBy = (credit: CreditVisit) =>
+    device.television ? { ...screen, film: { ...film, credit } } : screen
   const openName = (credit: CreditVisit) =>
-    setScreen(
-      nameScreen(
-        // The phone keeps the title as she left it; the TV mounts it again.
-        device.television ? { ...screen, film: { ...film, credit } } : screen,
-        credit,
-      ),
-    )
+    setScreen(nameScreen(leftBy(credit), credit))
   const wayBack = (
     <BackLink
       label={
@@ -254,11 +251,10 @@ function Title({
         openName={openName}
         returned={screen.film?.credit}
         arrived={() => setScreen(dismissCredit(screen))}
-        openFacet={
-          device.television
-            ? (facet) =>
-                exploreFrom(screen, { [FACET_PARAM[facet.kind]]: facet.id })
-            : (facet, name) => setScreen(facetScreen(screen, facet, { name }))
+        openFacet={(facet, name, role) =>
+          setScreen(
+            facetScreen(leftBy({ id: facet.id, name, role }), facet, { name }),
+          )
         }
         askSimilar={() => askSimilar(screen, film)}
         similarList={similarList}

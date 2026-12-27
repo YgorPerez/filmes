@@ -138,6 +138,28 @@ test('a child’s profile reads and counts only what her age allows', async () =
   expect(await tags.json()).toMatchObject({ tags: { total: 0 } })
 })
 
+test('a child watching with her keeps the page within the child’s age (#4519)', async () => {
+  const { engine, ask } = await phone(useFixture())
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const together = (body: object) =>
+    ask({
+      person: 'iara',
+      within: AURORA,
+      filters: {},
+      attendees: ['iara', 'teo'],
+      ...body,
+    })
+
+  expect(await (await together({})).json()).toMatchObject({
+    page: { total: 0 },
+    films: [],
+  })
+  const tags = await together({ field: 'tag' })
+  expect(await tags.json()).toMatchObject({ tags: { total: 0 } })
+  expect((await together({ attendees: 'teo' })).status).toBe(400)
+})
+
 test('the tags of its filters are of its titles', async () => {
   const { ask } = await phone(useFixture())
   const asked = async (body: object) =>

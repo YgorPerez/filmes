@@ -392,11 +392,7 @@ function Facts({ rows }: { rows: Row[] }) {
   )
 }
 
-export function Face({
-  member,
-}: {
-  member: Pick<CastMember, 'name' | 'photo'>
-}) {
+function Face({ member }: { member: Pick<CastMember, 'name' | 'photo'> }) {
   const ring = 'size-14 shrink-0 rounded-full border border-line'
   return member.photo ? (
     <img
