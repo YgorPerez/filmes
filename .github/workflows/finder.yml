@@ -315,3 +315,17 @@ jobs:
           gh api "repos/$GH_REPO/actions/cache/usage" \
             --jq '"The caches take \(.active_caches_size_in_bytes / 1e9 * 100 | round / 100) GB of 10."' |
             tee -a "$GITHUB_STEP_SUMMARY"
+  # TEMPORARY, for the measurement of #4259: removed before the merge.
+  cache-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$GH_REPO/actions/cache/usage"
+          gh cache list --sort size_in_bytes --order desc --limit 100 --json key,ref,sizeInBytes,createdAt,lastAccessedAt \
+            --jq '.[] | [.sizeInBytes / 1e6 | round, .ref, .createdAt, .lastAccessedAt, .key[:70]] | @tsv'
