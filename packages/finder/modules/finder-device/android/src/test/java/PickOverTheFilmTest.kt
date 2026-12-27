@@ -9,6 +9,7 @@ import android.widget.Button
 import androidx.core.view.allViews
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.ui.PlayerView
 import java.time.Duration
 import org.json.JSONArray
@@ -112,6 +113,37 @@ class PickOverTheFilmTest {
         idle()
     }
     private val nothing get() = JSONObject().put("error", "no_source")
+
+    @Test fun theButtonFollowsThePictureEvenWhenTheFileWasAdvertisedAtAnotherQuality() {
+        val viewing = watching(tv = true)
+        film.onVideoSizeChanged(VideoSize(1280, 544))
+        assertEquals("Qualidade: 720p", viewing.says("Qualidade"))
+        viewing.quality("480p")
+        film.onVideoSizeChanged(VideoSize(1024, 576))
+        assertEquals("Qualidade: 480p, mudando", viewing.says("Qualidade"))
+        viewing.finds(lower)
+        ready()
+        ready()
+        val current = PlayerEvents.listener
+        current.onVideoSizeChanged(VideoSize(640, 360))
+        assertEquals("Qualidade: 360p", viewing.says("Qualidade"))
+        film.onVideoSizeChanged(VideoSize(1920, 1080))
+        assertEquals("Qualidade: 360p", viewing.says("Qualidade"))
+        current.onVideoSizeChanged(VideoSize(1024, 576))
+        assertEquals("Qualidade: 576p", viewing.says("Qualidade"))
+    }
+
+    @Test fun aPictureKnownBeforeReadyAlsoGoesInTheNotice() {
+        val viewing = watching()
+        viewing.quality("480p")
+        viewing.finds(lower)
+        ready()
+        PlayerEvents.listener.onVideoSizeChanged(VideoSize(640, 360))
+        assertEquals("Qualidade: 480p, mudando", viewing.says("Qualidade"))
+        ready()
+        assertEquals("Qualidade: 360p", viewing.says("Qualidade"))
+        assertEquals("Nenhuma fonte em 480p abriu. Tocando em 360p.", viewing.notice())
+    }
 
     @Test fun onThePhoneAQualityIsSaidAtOnceAndTheFilmGoesOnUntilItsFileIsReady() = atOnce(false)
 
