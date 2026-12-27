@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as OwnerRouteImport } from './routes/_owner'
+import { Route as ApkRouteImport } from './routes/apk'
 import { Route as BuscarRouteImport } from './routes/buscar'
 import { Route as ConfirmarRouteImport } from './routes/confirmar'
 import { Route as ControleRouteImport } from './routes/controle'
@@ -21,6 +22,7 @@ import { Route as ExemploRouteImport } from './routes/exemplo'
 import { Route as ExplorarRouteImport } from './routes/explorar'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as MeusDadosDotzipRouteImport } from './routes/meus-dados[.]zip'
+import { Route as NaTvRouteImport } from './routes/na-tv'
 import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as PerfisRouteImport } from './routes/perfis'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
@@ -150,6 +152,11 @@ const OwnerRoute = OwnerRouteImport.update({
   id: '/_owner',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApkRoute = ApkRouteImport.update({
+  id: '/apk',
+  path: '/apk',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BuscarRoute = BuscarRouteImport.update({
   id: '/buscar',
   path: '/buscar',
@@ -198,6 +205,11 @@ const LancamentosRoute = LancamentosRouteImport.update({
 const MeusDadosDotzipRoute = MeusDadosDotzipRouteImport.update({
   id: '/meus-dados.zip',
   path: '/meus-dados.zip',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NaTvRoute = NaTvRouteImport.update({
+  id: '/na-tv',
+  path: '/na-tv',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ParticiparRoute = ParticiparRouteImport.update({
@@ -826,6 +838,7 @@ const UHandleRetrospectivaAnoImagemDotpngRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
   '/controle': typeof ControleRoute
@@ -836,6 +849,7 @@ export interface FileRoutesByFullPath {
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/na-tv': typeof NaTvRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -958,6 +972,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
   '/controle': typeof ControleRoute
@@ -968,6 +983,7 @@ export interface FileRoutesByTo {
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/na-tv': typeof NaTvRoute
   '/perfis': typeof PerfisRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
@@ -1091,6 +1107,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_owner': typeof OwnerRouteWithChildren
+  '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
   '/controle': typeof ControleRoute
@@ -1101,6 +1118,7 @@ export interface FileRoutesById {
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/na-tv': typeof NaTvRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -1225,6 +1243,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/apk'
     | '/buscar'
     | '/confirmar'
     | '/controle'
@@ -1235,6 +1254,7 @@ export interface FileRouteTypes {
     | '/explorar'
     | '/lancamentos'
     | '/meus-dados.zip'
+    | '/na-tv'
     | '/participar'
     | '/perfis'
     | '/privacidade'
@@ -1357,6 +1377,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/apk'
     | '/buscar'
     | '/confirmar'
     | '/controle'
@@ -1367,6 +1388,7 @@ export interface FileRouteTypes {
     | '/explorar'
     | '/lancamentos'
     | '/meus-dados.zip'
+    | '/na-tv'
     | '/perfis'
     | '/privacidade'
     | '/reivindicar'
@@ -1489,6 +1511,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_owner'
+    | '/apk'
     | '/buscar'
     | '/confirmar'
     | '/controle'
@@ -1499,6 +1522,7 @@ export interface FileRouteTypes {
     | '/explorar'
     | '/lancamentos'
     | '/meus-dados.zip'
+    | '/na-tv'
     | '/participar'
     | '/perfis'
     | '/privacidade'
@@ -1623,6 +1647,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   OwnerRoute: typeof OwnerRouteWithChildren
+  ApkRoute: typeof ApkRoute
   BuscarRoute: typeof BuscarRoute
   ConfirmarRoute: typeof ConfirmarRoute
   ControleRoute: typeof ControleRoute
@@ -1633,6 +1658,7 @@ export interface RootRouteChildren {
   ExplorarRoute: typeof ExplorarRoute
   LancamentosRoute: typeof LancamentosRoute
   MeusDadosDotzipRoute: typeof MeusDadosDotzipRoute
+  NaTvRoute: typeof NaTvRoute
   ParticiparRoute: typeof ParticiparRouteWithChildren
   PerfisRoute: typeof PerfisRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
@@ -1713,6 +1739,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/apk': {
+      id: '/apk'
+      path: '/apk'
+      fullPath: '/apk'
+      preLoaderRoute: typeof ApkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/buscar': {
       id: '/buscar'
       path: '/buscar'
@@ -1781,6 +1814,13 @@ declare module '@tanstack/react-router' {
       path: '/meus-dados.zip'
       fullPath: '/meus-dados.zip'
       preLoaderRoute: typeof MeusDadosDotzipRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/na-tv': {
+      id: '/na-tv'
+      path: '/na-tv'
+      fullPath: '/na-tv'
+      preLoaderRoute: typeof NaTvRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/participar': {
@@ -2766,6 +2806,7 @@ const AppAtualizacaoRouteWithChildren = AppAtualizacaoRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OwnerRoute: OwnerRouteWithChildren,
+  ApkRoute: ApkRoute,
   BuscarRoute: BuscarRoute,
   ConfirmarRoute: ConfirmarRoute,
   ControleRoute: ControleRoute,
@@ -2776,6 +2817,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExplorarRoute: ExplorarRoute,
   LancamentosRoute: LancamentosRoute,
   MeusDadosDotzipRoute: MeusDadosDotzipRoute,
+  NaTvRoute: NaTvRoute,
   ParticiparRoute: ParticiparRouteWithChildren,
   PerfisRoute: PerfisRoute,
   PrivacidadeRoute: PrivacidadeRoute,

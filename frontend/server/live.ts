@@ -604,7 +604,9 @@ function changeRemotes(tv: LiveTv, change: object) {
 /** What proves a TV that says `open`: its bearer, or what the browser sent
  * with the handshake of its page. Nothing else on this socket reads that
  * cookie: the site of the same computer has it too. */
-function tvAccess({ request: { headers } }: Peer) {
+function tvAccess({
+  request: { headers },
+}: Peer): Record<string, string> | undefined {
   const authorization = headers.get('authorization')
   if (authorization) return { authorization }
   const origin = headers.get('origin')

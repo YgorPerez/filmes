@@ -316,6 +316,7 @@ const WAYS = {
     '/controle',
     'GET /tv',
     '/saude',
+    '/apk',
     '/.well-known/assetlinks.json',
     '/app/atualizacao',
     '/avatares/$',
