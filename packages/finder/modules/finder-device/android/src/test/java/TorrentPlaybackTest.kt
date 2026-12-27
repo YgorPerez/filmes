@@ -88,9 +88,11 @@ class TorrentPlaybackTest {
 
     @After fun reset() {
         PlayerEvents.held = null
+        PlayerEvents.at = null
         fake.create = 200
         fake.dead = ""
         fake.silent = ""
+        fake.stats = """{"peers":12,"downloadSpeed":812345.6,"unique":30}"""
         synchronized(fake.requests) { fake.requests.clear() }
     }
 
@@ -228,6 +230,25 @@ class TorrentPlaybackTest {
         assertEquals(listOf('a'), removed().filter { it in "abc" })
         controller.pause().stop().destroy()
         assertTrue(removed().containsAll("abc".toList()))
+    }
+
+    /** #4051: a stall with no backup ready retries the active torrent in place without closing it. */
+    @Test fun aStallWithNoBackupReadyRetriesTheActiveTorrentInPlaceWithoutClosingIt() {
+        fake.dead = "bcdef"
+        answerSix()
+        playing('a')
+        video.view!!.player!!.settle()
+        val url = video.view!!.player!!.url
+        fake.stats = """{"peers":12,"downloadSpeed":0,"unique":30}"""
+        PlayerEvents.at = 5_000L
+        PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+        after(16)
+        assertFalse("active torrent closed on first in-place stall retry", 'a' in removed())
+        assertEquals(url, video.view!!.player!!.url)
+        // A second stall without recovering closes the torrent and hands off to the race.
+        after(16)
+        assertTrue("active torrent not closed after repeated stall", 'a' in removed())
+        controller.pause().stop().destroy()
     }
 
     @Test fun aTorrentThatOpensButSendsNoVideoLosesToOneThatDoes() {
