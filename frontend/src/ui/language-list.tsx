@@ -1,28 +1,31 @@
-import { useState } from 'react'
-import { LANGUAGES } from '@filmes/finder/settings'
+import { type MouseEvent, useState } from 'react'
+import { optionLabel } from '@filmes/finder/settings'
 import { Button } from './ds/button'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
-// Her subtitle languages in order (#2047, map #2041): the first is the
-// profile's `subtitleLanguage`, the rest its `subtitleFallbacks`. The order
-// sets the groups of the player's Legendas list and which language starts.
+// The languages of her audio (#3937) or of her subtitles (#2047) in order, in
+// Reprodução: what starts by itself follows it, and so do the groups of the
+// player's Legendas list.
 
-const NAMES = new Map(LANGUAGES)
-const nameOf = (language: string) => NAMES.get(language) ?? language
+type Options = readonly (readonly [string, string])[]
 
 function Language({
-  language,
+  name,
   index,
   list,
   set,
 }: {
-  language: string
+  name: string
   index: number
   list: readonly string[]
   set: (next: string[]) => void
 }) {
-  const name = nameOf(language)
-  const up = () => set(list.toSpliced(index - 1, 2, language, list[index - 1]!))
+  function up({ currentTarget }: MouseEvent<HTMLButtonElement>) {
+    set(list.toSpliced(index - 1, 2, list[index]!, list[index - 1]!))
+    // At the top "Subir" goes: the keyboard stays on the row.
+    if (index === 1)
+      (currentTarget.nextElementSibling as HTMLElement | null)?.focus()
+  }
   return (
     <li className="flex min-h-control items-center gap-2 text-body-m text-fg">
       <span className="flex-1">
@@ -54,24 +57,34 @@ function Language({
   )
 }
 
-export function SubtitleLanguages({
+/** Her languages in order, as the form `fields` post them: the first, then the
+ * others, or all under one name. */
+export function LanguageList({
+  title,
+  add,
+  options,
+  fields: [first, rest],
   initial,
   onReorder,
 }: {
+  title: string
+  /** The label of the languages she can still add. */
+  add: string
+  options: Options
+  fields: readonly [first: string, rest: string]
   initial: readonly string[]
-  onReorder?: () => void
+  onReorder: () => void
 }) {
-  const [list, set] = useState<string[]>([...initial])
-  const missing = LANGUAGES.filter(([value]) => !list.includes(value))
+  const [list, set] = useState<readonly string[]>(initial)
+  const missing = options.filter(([value]) => !list.includes(value))
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-control-s">Idiomas das legendas, em ordem</p>
-      <input type="hidden" name="legenda-idioma" value={list[0]} />
-      {list.slice(1).map((language) => (
+      <p className="text-control-s">{title}</p>
+      {list.map((language, index) => (
         <input
           key={language}
           type="hidden"
-          name="legenda-outros-idiomas"
+          name={index ? rest : first}
           value={language}
         />
       ))}
@@ -79,19 +92,19 @@ export function SubtitleLanguages({
         {list.map((language, index) => (
           <Language
             key={language}
-            language={language}
+            name={optionLabel(options, language)}
             index={index}
             list={list}
             set={(next) => {
               set(next)
-              onReorder?.()
+              onReorder()
             }}
           />
         ))}
       </ol>
       {missing.length > 0 && (
         <label className="flex flex-col gap-1.5">
-          <span className="text-control-s">Adicionar idioma</span>
+          <span className="text-control-s">{add}</span>
           <NativeSelect
             value=""
             onChange={(event) => set([...list, event.currentTarget.value])}

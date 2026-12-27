@@ -16,6 +16,8 @@ export const AUDIO_LANGUAGES = [
   'ar',
 ] as const
 export type AudioLanguage = (typeof AUDIO_LANGUAGES)[number]
+/** An item of her audio list: a language, or the title's own. */
+export type AudioChoice = AudioLanguage | 'original'
 
 export const SUBTITLE_SIZES = [
   'x-small',
@@ -55,10 +57,19 @@ function isPosition(value: unknown): value is SubtitlePosition {
 /** A Pessoa's playback preferences across devices. */
 export interface PlaybackProfile {
   readonly theme?: ThemePreference
-  readonly preferredAudioLanguage: AudioLanguage | 'original'
+  /** The audio she accepts, in order (#3937). */
+  readonly audioLanguages: readonly AudioChoice[]
+  /** "Só estes" of the audio: no other language starts by itself. */
+  readonly onlyAudioLanguages: boolean
+  /** What an app from before #3937 knows of `audioLanguages`: its first item
+   * and the first language after it (`audioPair`). */
+  readonly preferredAudioLanguage: AudioChoice
   readonly fallbackAudioLanguage: AudioLanguage
+  /** Her subtitle languages, in order: this one, then `subtitleFallbacks`. */
   readonly subtitleLanguage: AudioLanguage
   readonly subtitleFallbacks: readonly AudioLanguage[]
+  /** "Só estes" of the subtitles. */
+  readonly onlySubtitleLanguages: boolean
   readonly autoplay: boolean
   readonly autoSkip: boolean
   readonly maxResolution: 0 | 720 | 1080 | 2160
@@ -96,10 +107,13 @@ export const SUBTITLE_APPEARANCE_FIELDS = [
 ] as const satisfies readonly (keyof SubtitleAppearance)[]
 
 export const DEFAULT_AUDIO_PROFILE: PlaybackProfile = {
+  audioLanguages: ['original', 'en'],
+  onlyAudioLanguages: false,
   preferredAudioLanguage: 'original',
   fallbackAudioLanguage: 'en',
   subtitleLanguage: 'pt-BR',
   subtitleFallbacks: [],
+  onlySubtitleLanguages: false,
   autoplay: true,
   autoSkip: false,
   maxResolution: 0,
@@ -117,6 +131,10 @@ const isOneOf = <T extends string | number>(
   values: readonly T[],
   value: unknown,
 ): value is T => (values as readonly unknown[]).includes(value)
+
+/** Whether two values of a field are the same: a list, by its order. */
+export const sameValue = (a: unknown, b: unknown) =>
+  Array.isArray(a) && Array.isArray(b) ? a.join() === b.join() : a === b
 
 /** The appearance fields an older client leaves out keep their value. */
 const checkAppearance = (
@@ -138,6 +156,109 @@ const checkAppearance = (
   if (!isPosition(subtitlePosition))
     return `posição da legenda inválida (use ${SUBTITLE_POSITIONS.join(', ')})`
   return { subtitleEdge, subtitleBackground, subtitleFont, subtitlePosition }
+}
+
+type AudioPair = Pick<
+  PlaybackProfile,
+  'preferredAudioLanguage' | 'fallbackAudioLanguage'
+>
+
+const isAudioChoice = (value: unknown): value is AudioChoice =>
+  value === 'original' || isOneOf(AUDIO_LANGUAGES, value)
+
+/** The first language after the first item, which an app from before #3937
+ * calls the alternative. */
+const isAlternative = (
+  choice: AudioChoice,
+  index: number,
+): choice is AudioLanguage => index > 0 && choice !== 'original'
+
+/** The nearest an app from before #3937 has to the list. */
+function audioPair(list: readonly AudioChoice[]): AudioPair {
+  const [first = 'original'] = list
+  return {
+    preferredAudioLanguage: first,
+    fallbackAudioLanguage:
+      list.find(isAlternative) ??
+      (first === 'original'
+        ? DEFAULT_AUDIO_PROFILE.fallbackAudioLanguage
+        : first),
+  }
+}
+
+/** The list with what an app from before #3937 changed in the pair: each of the
+ * two takes the place of the one it knew, and the rest stays. */
+function withAudioPair(
+  list: readonly AudioChoice[],
+  { preferredAudioLanguage: first, fallbackAudioLanguage: next }: AudioPair,
+): readonly AudioChoice[] {
+  const before = audioPair(list)
+  let changed = [...list]
+  if (first !== before.preferredAudioLanguage)
+    changed = [first, ...changed.slice(1).filter((choice) => choice !== first)]
+  if (next !== before.fallbackAudioLanguage) {
+    const at = changed.findIndex(isAlternative)
+    // The same as the first is how it says that there is no alternative.
+    const place = next === first ? [] : [next]
+    if (at < 0) changed.splice(1, 0, ...place)
+    else changed.splice(at, 1, ...place)
+  }
+  return [...new Set(changed)]
+}
+
+/** Her audio list, from a client that sends it, or from one that only knows
+ * the pair; the pair always says the same as the list. */
+function checkAudio(
+  profile: Record<string, unknown>,
+  previous: PlaybackProfile,
+): (AudioPair & Pick<PlaybackProfile, 'audioLanguages'>) | string {
+  const { audioLanguages: list = previous.audioLanguages } = profile
+  if (
+    !Array.isArray(list) ||
+    !list.length ||
+    !list.every(isAudioChoice) ||
+    new Set(list).size !== list.length
+  )
+    return `escolha idiomas de áudio diferentes (use original, ${AUDIO_LANGUAGES.join(', ')})`
+  // Only a client that sends the list may leave the pair out.
+  const known: Partial<AudioPair> =
+    profile['audioLanguages'] === undefined ? {} : audioPair(list)
+  const {
+    preferredAudioLanguage = known.preferredAudioLanguage,
+    fallbackAudioLanguage = known.fallbackAudioLanguage,
+  } = profile
+  if (!isAudioChoice(preferredAudioLanguage))
+    return `idioma de áudio preferido inválido (use original, ${AUDIO_LANGUAGES.join(', ')})`
+  if (!isOneOf(AUDIO_LANGUAGES, fallbackAudioLanguage))
+    return `idioma de áudio alternativo inválido (use ${AUDIO_LANGUAGES.join(', ')})`
+  const pair = { preferredAudioLanguage, fallbackAudioLanguage }
+  // A client that changed the list may send the pair as it read it.
+  const kept = audioPair(previous.audioLanguages)
+  const stale =
+    !sameValue(list, previous.audioLanguages) &&
+    pair.preferredAudioLanguage === kept.preferredAudioLanguage &&
+    pair.fallbackAudioLanguage === kept.fallbackAudioLanguage
+  const audioLanguages = stale ? list : withAudioPair(list, pair)
+  return { audioLanguages, ...audioPair(audioLanguages) }
+}
+
+/** "Só estes" of each list, which an app from before #3937 leaves out. */
+function checkOnlyThese(
+  profile: Record<string, unknown>,
+  previous: PlaybackProfile,
+):
+  | Pick<PlaybackProfile, 'onlyAudioLanguages' | 'onlySubtitleLanguages'>
+  | string {
+  const {
+    onlyAudioLanguages = previous.onlyAudioLanguages,
+    onlySubtitleLanguages = previous.onlySubtitleLanguages,
+  } = profile
+  if (
+    typeof onlyAudioLanguages !== 'boolean' ||
+    typeof onlySubtitleLanguages !== 'boolean'
+  )
+    return '"Só estes" deve ser sim ou não'
+  return { onlyAudioLanguages, onlySubtitleLanguages }
 }
 
 function subtitleFallbacks(
@@ -195,6 +316,13 @@ const checkToggles = (
   return { autoplay, autoSkip, maxResolution, subtitleAutosync }
 }
 
+/** Whether the pair alone gives the list back, as it did before #3937. */
+export const pairSaysAll = (profile: PlaybackProfile) =>
+  sameValue(
+    withAudioPair(DEFAULT_AUDIO_PROFILE.audioLanguages, profile),
+    profile.audioLanguages,
+  )
+
 /** Checks the complete profile sent by a screen or TV client. */
 export const checkPlaybackProfile = (
   value: unknown,
@@ -203,13 +331,10 @@ export const checkPlaybackProfile = (
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     return 'informe um perfil de reprodução'
   const profile = value as Record<string, unknown>
-  if (
-    profile['preferredAudioLanguage'] !== 'original' &&
-    !isOneOf(AUDIO_LANGUAGES, profile['preferredAudioLanguage'])
-  )
-    return `idioma de áudio preferido inválido (use original, ${AUDIO_LANGUAGES.join(', ')})`
-  if (!isOneOf(AUDIO_LANGUAGES, profile['fallbackAudioLanguage']))
-    return `idioma de áudio alternativo inválido (use ${AUDIO_LANGUAGES.join(', ')})`
+  const audio = checkAudio(profile, previous)
+  if (typeof audio === 'string') return audio
+  const onlyThese = checkOnlyThese(profile, previous)
+  if (typeof onlyThese === 'string') return onlyThese
   if (!isOneOf(AUDIO_LANGUAGES, profile['subtitleLanguage']))
     return `idioma de legenda inválido (use ${AUDIO_LANGUAGES.join(', ')})`
   const fallbacks = subtitleFallbacks(
@@ -237,8 +362,8 @@ export const checkPlaybackProfile = (
   const appearance = checkAppearance(profile, previous)
   if (typeof appearance === 'string') return appearance
   return {
-    preferredAudioLanguage: profile['preferredAudioLanguage'],
-    fallbackAudioLanguage: profile['fallbackAudioLanguage'],
+    ...audio,
+    ...onlyThese,
     subtitleLanguage: profile['subtitleLanguage'],
     subtitleFallbacks: fallbacks,
     ...(theme && { theme }),

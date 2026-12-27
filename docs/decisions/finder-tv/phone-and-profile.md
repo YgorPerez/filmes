@@ -60,3 +60,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Quando ela termina um episódio e o seguinte já tinha um ponto, o cartão mostra esse ponto.
   - "Remover de Continuar assistindo" esquece o ponto de todos os episódios da série.
   - Um episódio visto sem internet antes do último só muda o ponto dele, e o cartão fica no último.
+- **Duas listas de idiomas, cada uma com "Só estes".** No Perfil de reprodução, a Pessoa põe em ordem o áudio que aceita (Original ou um idioma) e os idiomas da legenda, no celular, na TV e no site. As listas tomam o lugar do áudio preferido e do alternativo e da legenda principal e das seguintes, e um perfil de antes se lê na mesma ordem. "Só estes" começa desligado e vale para cada lista: ligado, nenhum outro idioma começa sozinho, nem um que ninguém sabe qual é. Decisão do Dono de 2026-12-26 (#3937, spec #3936). Do agente:
+  - Com "Só estes" desligado, o Finder procura a fonte como antes: no primeiro idioma e depois em qualquer um. O resto da lista só decide a faixa dentro do arquivo. Com ele ligado, a lista inteira decide também a ordem das fontes.
+  - Quem escolhe uma fonte à mão ou pede outro idioma no player passa por cima do "Só estes" naquele título.
+  - Um app de antes lê o primeiro idioma e o seguinte da lista. Quando grava, troca só esses dois, e o resto da lista e o "Só estes" ficam.

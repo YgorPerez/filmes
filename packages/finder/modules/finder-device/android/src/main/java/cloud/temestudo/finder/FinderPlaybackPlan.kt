@@ -17,12 +17,10 @@ data class FinderPlaybackPlan(
     /** The Aparência da legenda (#2057). */
     val appearance: SubtitleAppearance = SubtitleAppearance(),
     /** Her other subtitle languages, in order (#2047): tried when none is in [subtitleLanguage]. */
-    val subtitleFallbacks: List<String> = emptyList()
+    val subtitleFallbacks: List<String> = emptyList(),
+    /** Her languages in order, with "Só estes" (#3937). */
+    val lists: LanguageLists = LanguageLists(listOf(audioLanguage, fallbackAudioLanguage).distinct()),
 ) {
-    /** The player's second audio choice; none when it repeats the first. */
-    val secondaryAudioLanguage: String?
-        get() = fallbackAudioLanguage.takeIf { it != audioLanguage }
-
     companion object {
         fun of(chooser: JSONObject): FinderPlaybackPlan {
             return FinderPlaybackPlan(
@@ -32,7 +30,8 @@ data class FinderPlaybackPlan(
                 subtitlesOnlyWhenAudioDiffers = chooser.getBoolean("subtitlesOnlyWhenAudioDiffers"),
                 appearance = SubtitleAppearance.of(chooser),
                 subtitleFallbacks = chooser.optJSONArray("subtitleFallbacks")
-                    ?.let { list -> List(list.length()) { playerLanguage(list.optString(it)) } }.orEmpty()
+                    ?.let { list -> List(list.length()) { playerLanguage(list.optString(it)) } }.orEmpty(),
+                lists = LanguageLists.of(chooser),
             )
         }
 

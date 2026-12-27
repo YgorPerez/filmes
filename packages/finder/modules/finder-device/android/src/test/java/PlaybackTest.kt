@@ -94,7 +94,7 @@ class PlaybackTest {
             "subtitleSize":"large", "subtitleStyle":"yellow"
         }"""))
         assertEquals("pt-br", plan.audioLanguage)
-        assertEquals("en", plan.secondaryAudioLanguage)
+        assertEquals(listOf("pt-BR", "en"), plan.lists.audio)
         assertEquals("pt-br", plan.subtitleLanguage)
         assertTrue(plan.subtitlesOnlyWhenAudioDiffers)
         assertEquals(SubtitleAppearance(size = "large", color = "yellow"), plan.appearance)
@@ -115,6 +115,16 @@ class PlaybackTest {
         // Nobody knows the original, or the file lacks it: the fallback, as before.
         assertEquals(0, plan.audioIndex(listOf("eng", "ger")))
         assertEquals(1, plan.audioIndex(listOf("fra", "eng"), listOf("de")))
+    }
+
+    @Test fun theTrackThatStartsFollowsHerWholeList() {
+        val plan = FinderPlaybackPlan.of(JSONObject("""{
+            "audioLanguages":["pt-BR","original","en"], "preferredAudioLanguage":"pt-BR", "fallbackAudioLanguage":"en",
+            "subtitleLanguage":"pt-BR", "subtitlesOnlyWhenAudioDiffers":true
+        }"""))
+        assertEquals(1, plan.audioIndex(listOf("eng", "jpn"), listOf("ja")))
+        assertEquals(2, plan.audioIndex(listOf("eng", "jpn", "por"), listOf("ja")))
+        assertEquals(0, plan.audioIndex(listOf("eng", "fra"), listOf("ja")))
     }
 
     @Test fun manualLanguagesAndDisabledCaptionsSurviveReorderedSources() = withEpisode { _, media ->

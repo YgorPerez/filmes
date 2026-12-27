@@ -452,11 +452,11 @@ internal fun Tracks.available(type: Int) = groups.filter { it.type == type }.fla
     (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
 }
 
-/** Every audio track says its language, and none is [code]: the listing was wrong, or only guessed (#3245). */
-internal fun Tracks.lackAudio(code: String): Boolean {
+/** Every audio track says its language, and none is one of [codes]: the listing was wrong, or only guessed (#3245). */
+internal fun Tracks.lackAudio(codes: List<String>): Boolean {
     val said = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
         .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).language.orEmpty() } }
-    return said.isNotEmpty() && said.none { it in NO_LANGUAGE || language(it) == language(code) }
+    return said.isNotEmpty() && said.none { it in NO_LANGUAGE || codes.any { code -> language(it) == language(code) } }
 }
 private val NO_LANGUAGE = setOf("", "und", "mul", "mis", "zxx")
 
@@ -483,8 +483,7 @@ private fun List<Track>.match(choice: Format?): Track? {
 }
 
 fun FinderPlaybackPlan.audioIndex(tracks: List<String>, original: List<String> = emptyList()): Int? {
-    val first = if (audioLanguage == "original") original else listOf(audioLanguage)
-    for (choice in first + listOfNotNull(secondaryAudioLanguage)) {
+    for (choice in lists.audioOrder(original)) {
         val exact = tracks.indexOfFirst { it.equals(choice, ignoreCase = true) }
         if (exact >= 0) return exact
         tracks.indices.firstOrNull { language(tracks[it]) == language(choice) }?.let { return it }
