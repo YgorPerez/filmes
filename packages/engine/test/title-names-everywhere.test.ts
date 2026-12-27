@@ -125,6 +125,30 @@ const IN_SESSION = new Set(['recommendSession', 'billboard', 'toldBillboard'])
 const IN_YEAR = new Set(['yearInReview', 'groupYearInReview'])
 const DECEMBER = { FILMES_HOJE: '2026-12-05' }
 
+test('a session does not keep the written second title when its reader wants none', async () => {
+  const fixture = useFixture()
+  rename(fixture)
+  const owner = { owner: 'bruno' }
+  await fixture.ok(
+    titleNamesSet({
+      person: 'iara',
+      titleNames: { main: 'english', second: 'none' },
+    }),
+    {},
+    { owner: 'iara' },
+  )
+  const { films } = await fixture.ok(
+    recommendSession({ attendees: ['bruno', 'iara'] }),
+    {},
+    { ...owner, reader: 'iara' },
+  )
+  expect(films.length).toBeGreaterThan(0)
+  for (const film of films) {
+    expect(film.title).toBe('English ' + film.id)
+    expect(film).not.toHaveProperty('secondTitle')
+  }
+})
+
 test('every answer that names a title says the pair its reader chose', async () => {
   const f = useFixture()
   rename(f)

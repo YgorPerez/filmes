@@ -2292,11 +2292,7 @@ async function deviceFilmRequest(
     body.request === undefined &&
     strings(body.attendees)
   )
-    return groupShelf(
-      engine,
-      body,
-      await engine.run(tvSession(token, body.attendees)),
-    )
+    return groupShelf(engine, token, body.attendees, body.chooser)
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
   if (body.guide === true) return deviceGuide(engine)
@@ -2308,17 +2304,19 @@ async function deviceFilmRequest(
  * of the group, whose PINs `tvSession` has checked. */
 async function groupShelf(
   engine: Engine,
-  { attendees, chooser }: Record<string, unknown>,
-  read: Outcome<{ films: readonly { id: string }[] }>,
+  token: string,
+  attendees: string[],
+  chooser: unknown,
 ) {
-  if (
-    read.exitCode !== 0 ||
-    typeof chooser !== 'string' ||
-    !strings(attendees) ||
-    !attendees.includes(chooser)
-  )
-    return result(read)
-  const films = await withMarks(engine, chooser, read.output.films)
+  // Only an attendee can choose the names. Override even a conflicting
+  // body.person from readBy, falling back to the session owner without one.
+  const reader =
+    typeof chooser === 'string' && attendees.includes(chooser)
+      ? chooser
+      : undefined
+  const read = await engine.run(tvSession(token, attendees), { reader })
+  if (read.exitCode !== 0 || reader === undefined) return result(read)
+  const films = await withMarks(engine, reader, read.output.films)
   return response({ ...read.output, films })
 }
 

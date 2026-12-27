@@ -281,11 +281,14 @@ export const withNames = <T extends WrittenTitle>(
       const film = known.get(filmOf(item) ?? '')
       if (film === undefined) return item
       const { originalTitle, ...named } = filmTitles(film, names, item.title)
-      return {
+      const renamed = {
         ...item,
         ...named,
         ...(item.originalTitle !== undefined && { originalTitle }),
       }
+      // A session's written pair can have a second name the reader omits.
+      if (named.secondTitle === undefined) delete renamed.secondTitle
+      return renamed
     })
   })
 
