@@ -722,6 +722,7 @@ const NO_CONTENT = new Set([
   'people',
   'push',
   'release-notices',
+  'episode-notices',
   'episode-receipts',
   'trakt-due',
   'stremio',

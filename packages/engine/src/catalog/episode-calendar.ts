@@ -256,7 +256,10 @@ export const episodeCalendar = Effect.fnUntraced(function* ({
         ]
       }
       if (entry.kind !== 'show') return []
+      // Keep the announcement identity even after the catalog catches up.
+      const outsideId = `simkl:${id}:${number}`
       return entry.episodes.map(({ id, season, number }) => ({
+        outsideId,
         show: entry.title,
         episode: id,
         season,

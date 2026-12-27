@@ -4,6 +4,7 @@ import { tvGuidePath } from '@filmes/finder/tv-guide'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   CAST_PAGE,
+  episodeNoticePath,
   guestImportPostPath,
   guestJoinSearch,
   guestImportSearch,
@@ -1668,4 +1669,11 @@ it('keeps calendar links public and discards impossible dates and list-only filt
   expect(
     releasesSearch({ vista: 'temporada', data: '2026-02-30', todas: 'sim' }),
   ).toEqual({ vista: 'temporada' })
+})
+
+it('episode notices only link to a season and episode when matched', () => {
+  expect(episodeNoticePath('tt2560140', null, null)).toBe('/serie/tt2560140')
+  expect(episodeNoticePath('tt2560140', 3, 'tt9000001')).toBe(
+    '/serie/tt2560140?temporada=3#tt9000001',
+  )
 })

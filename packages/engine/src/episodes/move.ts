@@ -17,6 +17,7 @@ import {
 // provisional one. Every document that names an Episódio is here; a new one goes in `documentsNaming` and `moveEpisodes`:
 //
 //     episodes/<slug>.md             her marks and ratings, a line each
+//     episode-notices/<slug>.json    episodes already claimed by the noon run
 //     episode-receipts/<slug>.json   the marks a request made, for its retry and its undo
 //     trakt-due/<slug>.json          the marks and ratings her Trakt has not had (`trakt-due.ts`)
 //     people/<slug>.md               where she stopped (`playback_positions`) and when she rated (`playback_ratings`)
@@ -29,6 +30,7 @@ import {
 const MARKDOWN = ['episodes', 'people', 'households', 'sessions'] as const
 const RECEIPTS = 'episode-receipts'
 const DUE = 'trakt-due'
+const NOTICES = 'episode-notices'
 
 const ID = /\btt\d{7,10}\b/gu
 
@@ -50,6 +52,7 @@ export const documentsNaming = (wanted: (id: string) => boolean) =>
         look(path, body)
     yield* readEach(RECEIPTS)
     yield* readEach(DUE)
+    yield* readEach(NOTICES)
     return found
   })
 
@@ -202,6 +205,17 @@ export const moveEpisodes = (
         case 'people':
           yield* savePerson(movedPerson(yield* readPersonBySlug(slug), moves))
           break
+        case NOTICES: {
+          const dates = JSON.parse(body) as Record<string, string>
+          for (const [old, id] of moves) {
+            const day = dates[old]
+            if (!day || old === id) continue
+            if (day > (dates[id] ?? '')) dates[id] = day
+            delete dates[old]
+          }
+          yield* store.write(path, JSON.stringify(dates) + '\n')
+          break
+        }
         case RECEIPTS:
           yield* store.write(path, movedReceipts(body, moves))
           break
