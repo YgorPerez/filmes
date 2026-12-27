@@ -311,3 +311,32 @@ void test('no trailer, and an answer after the page went, tell nothing', async (
   await gone.answer('trailer')
   assert.deepEqual(gone.found, [])
 })
+
+void test('the card opens as the held arrow comes up, wherever its news was (#4277)', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const place = homePlace()
+  let told = 0
+  const hold = (ids: string[]) => {
+    t.mock.timers.tick(5000)
+    place.onArrow()
+    for (const id of ids) {
+      place.onCard(card(id))
+      t.mock.timers.tick(50)
+    }
+  }
+  hold(['irlandes', 'ela', 'chegada'])
+  assert.equal(place.passing(), true)
+  const stop = place.onStepOrStop(() => told++)
+  place.onArrowUp()
+  assert.equal(place.passing(), false)
+  assert.equal(told, 1)
+  // The last card may tell of itself after the key.
+  place.onCard(card('lua'))
+  assert.equal(place.passing(), false)
+  t.mock.timers.tick(1000)
+  assert.equal(told, 2)
+  stop()
+  // The next arrow held passes the cards again.
+  hold(['irlandes', 'ela', 'chegada'])
+  assert.equal(place.passing(), true)
+})

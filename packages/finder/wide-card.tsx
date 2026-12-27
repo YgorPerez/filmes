@@ -92,11 +92,8 @@ function usePicture(film: Film, fades: boolean, ready?: () => void) {
   } as const
 }
 
-/** What stood where the card opens (#3957): the open card of the title she
- * stepped from, or in another row the title's own poster. None as the page
- * opens, with the arrow held or with the system's animations off. */
-type Before = Film | 'poster'
-
+/** Only a step along the row has another picture to fade over. On a step
+ * down or up, waiting for the fade left the poster alone in a dark card. */
 export function WideCard({
   film,
   box,
@@ -108,7 +105,7 @@ export function WideCard({
 }: {
   film: Film
   box: Box
-  before: () => Before | undefined
+  before: () => Film | undefined
   /** The system's animations are off. */
   still: boolean
   /** The episode and her Já vi, over the title. */
@@ -118,13 +115,7 @@ export function WideCard({
   /** Along the card's edges. */
   children?: ReactNode
 }) {
-  const { under, opacity, ready, late } = useCrossfade(() => {
-    const was = before()
-    // Over the poster alone, one in memory leaves no room without a picture.
-    return was === 'poster' && loaded.has(pictureOf(film) ?? '')
-      ? undefined
-      : was
-  }, true)
+  const { under, opacity, ready, late } = useCrossfade(before, true)
   return (
     <View
       testID="wide-card"
@@ -143,15 +134,15 @@ export function WideCard({
           className="absolute inset-y-0 left-0 aspect-[2/3]"
         />
       )}
-      {under && under !== 'poster' && (
+      {under && (
         <View testID="under" className="absolute inset-0">
-          <Face film={under} />
+          <Behind film={under} />
         </View>
       )}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity }]}>
         <Face
           film={film}
-          fades={late && !still}
+          fades={!!under && late && !still}
           marks={marks}
           trailer={trailer}
           ready={ready}
@@ -159,6 +150,18 @@ export function WideCard({
       </Animated.View>
       {children}
     </View>
+  )
+}
+
+/** The picture that fades away under the new one. Its words go at once: to draw
+ * them again took as long as the new card (#4277). */
+function Behind({ film }: { film: Film }) {
+  const { kind, draw } = usePicture(film, false)
+  return (
+    <>
+      {draw()}
+      {kind === 'wide' && <FootShade />}
+    </>
   )
 }
 
@@ -254,48 +257,20 @@ function CardBadge({
 export function WideWords({
   film,
   box,
-  before,
   resumes,
 }: {
   film: Film
   box: Box
-  before: () => Before | undefined
   /** Its OK plays on from where she stopped, as in all of its row. */
-  resumes: boolean
-}) {
-  const { under, opacity } = useCrossfade(before)
-  return (
-    <View testID="wide-words" style={{ height: box.words }}>
-      <Animated.View style={{ opacity }}>
-        <Words film={film} box={box} resumes={resumes} />
-      </Animated.View>
-      {under && under !== 'poster' && (
-        <Animated.View
-          aria-hidden
-          style={[
-            StyleSheet.absoluteFill,
-            { opacity: Animated.subtract(1, opacity) },
-          ]}
-        >
-          <Words film={under} box={box} resumes={resumes} />
-        </Animated.View>
-      )}
-    </View>
-  )
-}
-
-function Words({
-  film,
-  box,
-  resumes,
-}: {
-  film: Film
-  box: Box
   resumes: boolean
 }) {
   const facts = resumes ? resumeFacts(film) : titleFacts(film)
   return (
-    <View className="px-1.5 pt-1.5">
+    <View
+      testID="wide-words"
+      className="px-1.5 pt-1.5"
+      style={{ height: box.words }}
+    >
       {!!facts && <Text numberOfLines={box.factLines}>{facts}</Text>}
       {!!film.synopsis && (
         <Text className="text-fg-2" numberOfLines={3}>

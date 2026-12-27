@@ -336,6 +336,25 @@ export function openTitle<F extends { id: string }>(
   return shownCard(rows, on) ?? opens
 }
 
+/** Whether a card is the open one. The rows are gone through once for each place
+ * she gets to: every card on the page asks at each step (#4277). */
+export function openCheck<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  last: () => HomeCard | undefined,
+  opens?: { film: F; row: string },
+) {
+  let at: HomeCard | undefined
+  let open = openTitle(rows, at, opens)
+  return (row: string, id: string) => {
+    const now = last()
+    if (now !== at) {
+      at = now
+      open = openTitle(rows, at, opens)
+    }
+    return open?.row === row && open.film.id === id
+  }
+}
+
 /** Whether new rows put the card she is on somewhere else, or took it out. */
 export function cardMoved<F extends { id: string }>(
   before: readonly HomeRow<F>[],
