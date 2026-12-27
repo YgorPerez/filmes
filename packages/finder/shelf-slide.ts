@@ -20,7 +20,7 @@ function glide(rest: number, start: number) {
     /** There now, without the rest of the way. */
     end: () => cut(),
     /** Jumps to `start` and comes back. `there`: it got to the end by itself. */
-    from(start: number, there?: () => void) {
+    from: (start: number, there?: () => void) => {
       cut()
       value.setValue(start)
       const movement = Animated.timing(value, {
