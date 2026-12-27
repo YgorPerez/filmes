@@ -1,0 +1,904 @@
+diff --git a/GLOSSARY.md b/GLOSSARY.md
+index 994af7e1f..df974ef4a 100644
+--- a/GLOSSARY.md
++++ b/GLOSSARY.md
+@@ -978,7 +978,7 @@ O uso de um Fato como Motivo. É ela que tem Força: o mesmo Fato pode ser forte
+ _Evitar_: prova
+ 
+ **Força** [strength, `strength`: `strong`, `moderate`, `weak`, `guess`]:
+-Quanto uma Evidência sustenta o seu Motivo: forte, moderada ou fraca. Um Motivo sem Fato sai com Força palpite (`guess`), como o Palpite.
++Quanto uma Evidência sustenta o seu Motivo: forte, moderada ou fraca. Um Motivo sem Fato sai com Força palpite (`guess`), como o Palpite. Nos Motivos do gosto ela só dá nome à linha: o que eles pesam na ordem vem de `[measured]` (#3828).
+ _Evitar_: peso, confiança
+ 
+ **Tipo** [kind, `kind`: `metadata`, `rating`, `stated`, `report`, `review`, `guess`]:
+diff --git a/config/weights.toml b/config/weights.toml
+index 1d51639c6..22abf5159 100644
+--- a/config/weights.toml
++++ b/config/weights.toml
+@@ -4,7 +4,8 @@
+ # e os cortes de percentil com que a régua lê uma Nota.
+ 
+ [strength.multiplier]
+-# A Força multiplica a contribuição de cada Evidência. Palpite soma 0.
++# A Força multiplica a contribuição de cada Evidência, menos a dos Motivos do gosto,
++# que pesam por `[measured]`. Palpite soma 0.
+ strong = 1.0
+ moderate = 0.6
+ weak = 0.3
+@@ -44,6 +45,43 @@ floor = 0.25
+ series = 1.0
+ cast = 0.5
+ 
++[measured]
++# Quanto pesa cada Motivo do gosto (#3828, ADR 0023): os números foram ajustados
++# em 600 pessoas do MovieLens e conferidos em outras 2.000, e leem os números do
++# próprio Motivo, nunca a Força. Não mexa à mão: a ADR diz como ajustar de novo.
++# O que a Pessoa diz (Declarado, Relato, listas) e o que vem do TMDB seguem com o
++# peso posto à mão, vezes o multiplicador da Força.
++# `rating_worth`: quanto vale uma Nota pelo percentil dela na Escala da Pessoa,
++# numa reta entre os pontos [percentil, valor]. Até 0,4 ela não vale nada: não
++# puxa contra nem a favor.
++rating_worth = [[0.4, 0.0], [0.7, 0.5], [0.9, 0.63], [1.0, 1.0]]
++# O grupo de Notas altas num Elo pesa n / (n + `group_half`) do `group` do Elo.
++group_half = 1.5
++
++# Partes do peso do Elo em `[path.weight]`: `rating` para uma Nota, `group` para
++# o grupo das Notas altas.
++[measured.series]
++rating = 0.7
++group = 0.85
++
++# `supporting` multiplica o ator fora dos 3 primeiros créditos, e `other_genre`,
++# o filme sem gênero em comum.
++[measured.cast]
++rating = 0.51
++group = 0.6
++supporting = 0.425
++other_genre = 0.5
++
++# A vizinhança pesa inteira a partir deste lift, e nada com lift 1.
++[measured.neighbors]
++lift_full = 1.2125
++
++# Os vizinhos de gosto pesam n / (n + `raters_half`), menos quanto mais discordam:
++# nada com desvio `spread_zero`.
++[measured.taste_neighbors]
++raters_half = 4.29
++spread_zero = 1.2
++
+ [utility]
+ # Utilidade individual de 0 a 1: u = 1 / (1 + exp(-k * soma das contribuições)).
+ k = 1.0
+diff --git a/docs/adr/0023-measured-weights-for-reasons-of-taste.md b/docs/adr/0023-measured-weights-for-reasons-of-taste.md
+new file mode 100644
+index 000000000..e524f418a
+--- /dev/null
++++ b/docs/adr/0023-measured-weights-for-reasons-of-taste.md
+@@ -0,0 +1,35 @@
++# A reason about her taste weighs what its own numbers were measured to be worth
++
++A reason's weight in the order was one of three levels, its Força (1, 0.6 or 0.3), set by hand. Spec #3809 asked for weights that were measured, and only if the order got better (#3828).
++
++## Decision
++
++- **A measured Evidência carries its whole weight in `base`, with `measured: true`.** `contribution` returns it as it is, and the Força only labels the line. The formulas are in `packages/engine/src/evidence/measured.ts` and their numbers in `[measured]` of `config/weights.toml`: a Nota's worth by its percentile, the group of high Notas on an elo, the MovieLens neighbourhood by its lift, and the taste neighbours by how many they are and how much they agree.
++- **What no one measured keeps a hand-set weight times the Força's multiplier:** a Declarado, a Relato, a pairwise answer, a watchlist, the Climas and the other film lines, and everything from the TMDB. MovieLens says nothing about the first ones, and the spec fits nothing on TMDB data, so the fit takes its collections and recommendations out of the engine.
++- **`[path.weight]` still multiplies the series and the cast**, so what a Pessoa sets in Como o app escolhe works as before. `[measured.series]` and `[measured.cast]` are parts of it.
++- **A Nota up to percentile 0.4 weighs nothing.** The fit was free to let a low Nota count against a film, and it gave 0. Such an Evidência stays as a Fact, so the film keeps its band in the order, and it does not show: a line that weighs nothing is neither for nor against.
++- **No reason weighs more than 1**, what "amo o Villeneuve" weighs, so a measured reason cannot drown what she says.
++
++## How the weights were made
++
++On MovieLens ml-32m, with the database of 2026-12-26. The rule was on #3828 before any run, and the weights were there before any check user was scored.
++
++1. The engine writes every reason of 600 users (seed 32) with its numbers, and the utility is rebuilt outside it. Rebuilt with the old weights, it gives the engine's own order.
++2. The fit moves one weight at a time and keeps a step only when the mean Lugar of those users rises by more than one standard error, until none does.
++3. The frozen weights are checked once on 1,000 users of seed 30 and 1,000 of seed 31, none of them in the fit: Lugar +1.52 ± 0.37 and +1.04 ± 0.32, with no deciding measure worse.
++
++The scripts and the engine's side of them are on the branch `lab/3828-measured-weights` (commit cfb1954d2), which is not for merging.
++
++## When to fit again
++
++- A signal of taste enters or leaves, or the way one of them finds its films changes.
++- The pinned ml-32m changes, or `[utility]`, `[rating_decay]` or `[rating_percentile]` does: the weights were fitted with those.
++- Never by hand, one number at a time: they were fitted together.
++
++A new fit needs new check seeds. Seeds 27 to 32 are spent.
++
++## Consequences
++
++- **The top of the list is more alike from one person to the next.** Over the check users, the top 5 of all of them holds 185 and 195 different films, against 263 and 287, and The Shawshank Redemption is in 63% and 64% of them, against 33% and 32%. The rule did not measure this. Against films as well known as the one she liked, the order still got better (+1.35 ± 0.47 and +1.39 ± 0.43 of the pairs).
++- MovieLens users mostly rate films they expect to like, so the fit cannot see a film avoided for a bad reason. That is one way to read the 0 of a low Nota.
++- The `strength.multiplier` rows of the `evaluate` grid now move only the hand-set reasons.
+diff --git a/docs/agents/file-map.md b/docs/agents/file-map.md
+index 429e2e762..ca971b840 100644
+--- a/docs/agents/file-map.md
++++ b/docs/agents/file-map.md
+@@ -8,7 +8,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
+   src/sqlite/              o serviço Sqlite (leitura, escrita com BEGIN IMMEDIATE) e as funções SQL
+   src/rebuild/             `rebuild`: schema/NN_area.sql, steps/<domínio>.ts (listados em steps/index.ts) e schema/compact/ (antes da carga do Catálogo real e depois das etapas com CSV)
+   src/recommendation/      Candidatos, utilidade, ordem; signals/<domínio>.ts, constraints/<domínio>.ts, panel/<domínio>.ts
+-  src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
++  src/evidence/            Evidência, régua de Força (ruler.ts), pesos medidos (measured.ts), redação (wording.ts)
+   src/compat/              formatação, datas e valores tipados que preservam o fato_id e a ordem
+   src/notifications/       Avisos: kinds/<tipo>.ts (o que vence hoje), listados em kinds/index.ts, e quem já recebeu (notified.ts)
+   src/speed/               a Velocidade das páginas: os quatro fatos que o site manda e as contagens de 30 dias, em banco próprio (ADR 0010)
+diff --git a/docs/decisions/recommendation.md b/docs/decisions/recommendation.md
+index 952884821..05b0e829c 100644
+--- a/docs/decisions/recommendation.md
++++ b/docs/decisions/recommendation.md
+@@ -87,3 +87,4 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
+ - **Sinais sem ganho medido.** Diretor, roteiro, gênero, fotografia, produtor e criador deixam de ser Elos do caminho de conteúdo, e as Listas curadas deixam de dar bônus: nenhum deles dá Motivo nem muda a ordem, e Como o app escolhe não oferece mais o peso deles. Ficam os Elos elenco e série. O fato continua onde é fato (Ficha técnica, página do título, página do nome, Galeria, Estatísticas), e continua valendo o que a Pessoa diz ou pede: Declarado, Veto, filtro e "com <nome>" sobre um diretor, um gênero ou um estúdio. Um peso guardado de um deles é ignorado sem erro e some na próxima vez que ela salva; uma Sessão gravada antes abre com os Motivos que gravou. A medida: `evaluate` com 1.000 pessoas do MovieLens em cada uma das sementes 27 e 28, no commit 824c6ab85, com a regra publicada no ticket antes do resultado. Sem os oito candidatos (os sete e os prêmios), a cobertura no top 5 piorou (−0,24 ± 0,11), e os prêmios explicavam a piora. Com os prêmios de volta, o motor sem os sete foi melhor que o inteiro: Lugar +2,35 ± 0,30, Recall@50 +1,72 ± 0,47, cobertura no top 5 −0,01 ± 0,02. A cobertura conta a linha de prêmio como forte pelo próprio rótulo, então favorece os prêmios por definição; a decisão sobre eles está em "Os prêmios saem da escolha", abaixo. Decisão do Dono de 2026-12-26 (#3823, spec #3809), no lugar do #283 para fotografia e produtor; a regra que escolheu os sete é do agente.
+ - **Os prêmios saem da escolha.** Um prêmio ou uma indicação não dá bônus, não vira linha do filme numa Recomendação nova, e Como o app escolhe não oferece mais o peso dele; um peso guardado é ignorado sem erro. No aparelho da Casa (a TV, o celular sem Conta), a linha do filme diz a crítica ou, sem ela, os gêneros; uma Sessão gravada antes continua com o prêmio que gravou. Os prêmios ficam na página do título, na Ficha técnica, na Galeria, nos filtros dela e do pedido e nas Estatísticas. A medida é a do #3823 (`evaluate`, 1.000 pessoas do MovieLens em cada uma das sementes 27 e 28, commit 824c6ab85): sem os oito sinais, Lugar +2,69 ± 0,34 e Recall@50 +2,77 ± 0,58; com os prêmios de volta, +2,35 ± 0,30 e +1,72 ± 0,47. A cobertura no top 5 cai (−0,24 ± 0,11) por definição, porque a linha de prêmio contava como forte pelo próprio rótulo. "Premiado" na Leitura do pedido continua sendo o passo "mais aclamado" da régua Aclamado ↔ Tanto faz, que agora puxa só a nota do IMDb e a crítica. Decisão do Dono de 2026-12-26, com esses números à vista (#4017, spec #3809), no lugar da de 2026-11-26 (mapa #279, #281).
+ - **País em comum na ordem dos Parecidos.** Um país em comum com a referência sobe o filme nos Parecidos, e quanto mais raro o país, mais ele vale: os coreanos sobem em Parasita, e os brasileiros em Cidade de Deus. A ordem é a Parecença mais `[similar] country_weight` (0,4) vezes o País em comum, de 0 a 1 (`shared-countries.ts`), na aba Parecidos e no corte do Parecido de uma Sessão. Só reordena: não traz filme nenhum, e a Grade de sementes e o bônus do `order_weight` continuam com a Parecença sozinha. A linha do Parecido diz "mesmo país: Japão", com o país mais raro que os dois dividem. A medida: `evaluate` com 1.000 pessoas do MovieLens em cada uma das sementes 27 e 28, com a regra publicada no ticket antes do resultado. De cada pessoa saem até 5 referências, filmes de treino com nota 4 ou mais, e conta o Lugar, na ordem dos Parecidos de cada uma, dos filmes retidos de nota 4 ou mais. Com o país, Lugar +0,17 ± 0,05 e +0,20 ± 0,04, e nem o Recall@24 nem os pares de mesma fama pioram. **Ficaram fora dos Parecidos** estúdio, música, montagem e figurino, que não mudam o Lugar além da margem, e direção de arte, que já caiu na triagem de 300 pessoas. **No gosto**, estúdio, país, figurino e direção de arte caíram na triagem, e a música não deu ganho (−0,08 ± 0,12 e +0,04 ± 0,11). A montagem passou na regra por pouco (Lugar +0,053 ± 0,044 e +0,053 ± 0,045, com peso 0,25) e ainda não é Elo: a decisão do Dono no #3811 diz que não é, e mudar isso cabe a ele. Os elos são só do Wikidata, dumps de 2026-12-11 (estúdio, país e música) e de 2026-12-26 (as três equipes). Decisão do agente de 2026-12-27, pela regra do ticket (#3824, spec #3809).
++- **Pesos medidos no lugar da Força.** O que um Motivo do gosto pesa na ordem sai dos números dele, com pesos ajustados no MovieLens (`[measured]` em `config/weights.toml`), e não mais dos três níveis da Força, que só dá nome à linha. Vale para a Nota e o grupo de Notas altas por série e elenco, a vizinhança do MovieLens e os vizinhos de gosto. O que a Pessoa diz ou pede, as listas dela e o que vem do TMDB seguem com o peso posto à mão. Uma Nota até o percentil 0,4 da Escala dela não pesa: deixa de puxar contra outro filme da mesma série ou do mesmo ator, e a linha não aparece; continua contra o que ela mesma diz, os vizinhos de gosto e uma coleção do TMDB. A medida: pesos ajustados em 600 pessoas (semente 32) e conferidos uma vez em outras 1.996 (sementes 30 e 31), com a regra e os pesos publicados no ticket antes. Lugar +1,52 ± 0,37 e +1,04 ± 0,32, Recall@50 +1,34 ± 0,59 e +1,53 ± 0,65, e nenhuma medida que decide piora. O topo fica mais igual entre as pessoas: Um Sonho de Liberdade vai de 33% e 32% dos top 5 para 63% e 64%. Como e quando ajustar de novo: ADR 0023. Decisão do agente de 2026-12-27, pela regra do ticket (#3828, spec #3809).
+diff --git a/packages/engine/src/evidence/measured.ts b/packages/engine/src/evidence/measured.ts
+new file mode 100644
+index 000000000..f69473d2c
+--- /dev/null
++++ b/packages/engine/src/evidence/measured.ts
+@@ -0,0 +1,60 @@
++import type { Weights } from '../runtime/EngineError.ts'
++
++// What a reason about a Pessoa's taste weighs in the utility (#3828, ADR 0023): `[measured]` of `weights.toml`,
++// fitted on MovieLens users and read from the reason's own numbers, never from its Força. What she says, her lists
++// and what comes from the TMDB keep a hand-set weight times the Força's multiplier.
++
++type Measured = Weights['measured']
++
++/** What a Nota is worth, from 0 to 1, by its percentile on her scale: the
++ * line through the points of `rating_worth`, the first one's worth below it
++ * and the last one's above it. */
++export const ratingWorth = (
++  { rating_worth }: Measured,
++  percentile: number,
++): number => {
++  let before: readonly [number, number] | null = null
++  for (const point of rating_worth) {
++    const [p, worth] = point
++    if (percentile <= p) {
++      if (before === null) return worth
++      const share = (percentile - before[0]) / (p - before[0])
++      return before[1] + share * (worth - before[1])
++    }
++    before = point
++  }
++  return before === null ? 0 : before[1]
++}
++
++/** What the actor of a link takes from its weight: less outside the first
++ * credits, and less when the titles share no genre. */
++export const castFactor = (
++  measured: Measured,
++  supporting: boolean,
++  sharesGenre: boolean,
++): number =>
++  (supporting ? measured.cast.supporting : 1) *
++  (sharesGenre ? 1 : measured.cast.other_genre)
++
++/** What her group of `high` Notas altas on one elo weighs of the link's
++ * `group`: more with each one, and never all of it. */
++export const groupShare = (measured: Measured, high: number): number =>
++  high / (high + measured.group_half)
++
++/** What the MovieLens neighbourhood weighs by its lift: nothing at 1, whole
++ * from `lift_full` on. */
++export const liftShare = (measured: Measured, lift: number): number =>
++  Math.max(0, Math.min(1, (lift - 1) / (measured.neighbors.lift_full - 1)))
++
++/** How sure the taste neighbours are of a film: more with each one who
++ * rated it, and less the more they differ. */
++export const tasteShare = (
++  measured: Measured,
++  raters: number,
++  spread: number,
++): number => {
++  const { raters_half, spread_zero } = measured.taste_neighbors
++  return (
++    (raters / (raters + raters_half)) * Math.max(0, 1 - spread / spread_zero)
++  )
++}
+diff --git a/packages/engine/src/evidence/ruler.ts b/packages/engine/src/evidence/ruler.ts
+index f56cf880d..2401bb189 100644
+--- a/packages/engine/src/evidence/ruler.ts
++++ b/packages/engine/src/evidence/ruler.ts
+@@ -563,8 +563,8 @@ export interface RatedLink {
+ // Evidência [Evidence]: the use of a Fato as a Motivo, with a Força and a Tipo (`evidencia/__init__.py`).
+ //
+ // The strength comes only from the ruler (`ruler.ts`). The recommendation signals make Evidence with a `base` (a
+-// signed weight: positive for the film, negative against); its contribution to the order is `base` times the
+-// strength's multiplier in `weights.toml`.
++// signed weight: positive for the film, negative against). A `measured` one weighs its `base` (#3828, ADR 0023); any
++// other contributes to the order its `base` times the strength's multiplier in `weights.toml`.
+ 
+ export interface Evidence {
+   /** `null`: a film line (duration, rating...), about no Presente. */
+@@ -578,6 +578,9 @@ export interface Evidence {
+   readonly kind: Kind
+   readonly factId: string | null
+   readonly base: number
++  /** `base` is the whole contribution, from the reason's own numbers
++   * (`measured.ts`): the Força only labels the line. */
++  readonly measured: boolean
+   /** A Já visto [seen]: outside the diminishing return, always counts whole;
+    * its signal gives it a base of 0 (#996). */
+   readonly seen: boolean
+@@ -595,13 +598,20 @@ export interface Evidence {
+   readonly rated: RatedLink | null
+ }
+ 
+-type Defaulted = 'seen' | 'countsAsFact' | 'shown' | 'link' | 'rated'
++type Defaulted =
++  | 'measured'
++  | 'seen'
++  | 'countsAsFact'
++  | 'shown'
++  | 'link'
++  | 'rated'
+ 
+-/** An Evidence; `seen` is false, `countsAsFact` and `shown` true, `link`
++/** An Evidence; `measured` and `seen` are false, `countsAsFact` and `shown` true, `link`
+  * and `rated` null unless given. */
+ export const makeEvidence = (
+   fields: Omit<Evidence, Defaulted> & Partial<Pick<Evidence, Defaulted>>,
+ ): Evidence => ({
++  measured: false,
+   seen: false,
+   countsAsFact: true,
+   shown: true,
+@@ -610,16 +620,18 @@ export const makeEvidence = (
+   ...fields,
+ })
+ 
+-/** What an Evidence adds to the order: `base` times the multiplier of its
+- * strength, or of `guess` for a guess. */
++/** What an Evidence adds to the order: its `base` when measured, else
++ * `base` times the multiplier of its strength, or of `guess` for a guess. */
+ export const contribution = (
+-  evidence: Pick<Evidence, 'base' | 'kind' | 'strength'>,
++  evidence: Pick<Evidence, 'base' | 'kind' | 'strength' | 'measured'>,
+   weights: Pick<Weights, 'strength'>,
+ ): number =>
+-  evidence.base *
+-  weights.strength.multiplier[
+-    evidence.kind === 'guess' ? 'guess' : evidence.strength
+-  ]
++  evidence.measured
++    ? evidence.base
++    : evidence.base *
++      weights.strength.multiplier[
++        evidence.kind === 'guess' ? 'guess' : evidence.strength
++      ]
+ 
+ /** An Evidence as the result prints it. */
+ export interface EvidenceJson {
+diff --git a/packages/engine/src/recommendation/signals/index.ts b/packages/engine/src/recommendation/signals/index.ts
+index 401f0edd7..7ff724f9b 100644
+--- a/packages/engine/src/recommendation/signals/index.ts
++++ b/packages/engine/src/recommendation/signals/index.ts
+@@ -25,11 +25,19 @@ import {
+   isHighRating,
+   linkStrength,
+   pathStrength,
++  ratingPercentile,
+   sharesGenre,
+   type RatingScale,
+   type RatedLink,
+   statedStrength,
+ } from '../../evidence/ruler.ts'
++import {
++  castFactor,
++  groupShare,
++  liftShare,
++  ratingWorth,
++  tasteShare,
++} from '../../evidence/measured.ts'
+ import {
+   type PluralWording,
+   ratingText,
+@@ -458,11 +466,43 @@ const imdbRating: Signal = {
+ // content path and has the stated seed strength. A rating against is not a seed: liking Y when you liked X says
+ // nothing about someone who did not like X.
+ 
++/** The `base` of an Evidence: `weight` as the Força multiplies it, or times
++ * its `measured` share. One that weighs nothing is still a Fact on the
++ * film, and says nothing for it or against it: it does not show. */
++const weighed = (
++  weight: number,
++  measured: number | null,
++): Pick<Evidence, 'base' | 'measured' | 'shown'> =>
++  measured === null
++    ? { base: weight, measured: false, shown: true }
++    : {
++        base: weight * measured,
++        measured: true,
++        shown: weight * measured !== 0,
++      }
++
++/** What a seed's Nota is worth by its percentile; null for what she said or
++ * the Dono told, and for a pairwise answer, which is no Nota she gave: they
++ * keep their hand-set weight. */
++const seedWorth = (
++  round: Round,
++  scale: RatingScale,
++  kind: SeedKind,
++  row: Row,
++): number | null =>
++  kind !== 'rating' || num(row, 'par_a_par') === 1
++    ? null
++    : ratingWorth(
++        round.weights.measured,
++        ratingPercentile(scale, num(row, 'nota')),
++      )
++
+ /** The review Evidence of a `vizinhos` row (`candidato`, `fato_id`, `base`,
+  * `ambos`, `fonte`, `data`, and the Candidate's `avaliacoes` and `altas`
+  * from `altas_movielens`) for a seed of strength `seed`, or none when its
+  * base and lift say too little (#519). `line` writes it from the base and
+- * the share; `decay` scales the weight. The Escolha de grupo's seeds
++ * the share; `decay` scales the weight, and `worth` is what the seed's Nota
++ * is worth, null when the seed is no Nota of hers. The Escolha de grupo's seeds
+  * (`group-pick.ts`) go through it too. */
+ const neighborEvidence = (
+   round: Round,
+@@ -471,6 +511,7 @@ const neighborEvidence = (
+   seed: Strength,
+   line: (base: number, both: number) => string,
+   decay = 1,
++  worth: number | null = null,
+ ) => {
+   const base = num(row, 'base')
+   const both = num(row, 'ambos')
+@@ -483,7 +524,9 @@ const neighborEvidence = (
+     { strong: lift_strong, moderate: lift_moderate, weak: lift_weak },
+     seed,
+   )
+-  if (strength === null) return []
++  if (strength === null || rated === null) return []
++  const weight = round.weights.neighbors.weight * decay
++  const lift = both / base / (num(row, 'altas') / rated)
+   return [
+     makeEvidence({
+       person,
+@@ -494,7 +537,10 @@ const neighborEvidence = (
+       strength,
+       kind: 'review',
+       factId: text(row, 'fato_id'),
+-      base: round.weights.neighbors.weight * decay,
++      ...weighed(
++        weight,
++        worth === null ? null : worth * liftShare(round.weights.measured, lift),
++      ),
+     }),
+   ]
+ }
+@@ -538,6 +584,7 @@ const neighborSeed = (round: Round, person: string, row: Row) => {
+   const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
+   return {
+     strength,
++    worth: seedWorth(round, scaleOf(round, person), kind, row),
+     film,
+     opening: `${seedText(kind, rating, film)}${ownScaleText(kind, rating, [strength, direction])}`,
+     belowCut: belowNeighborhoodCut(kind, rating),
+@@ -566,6 +613,7 @@ const neighbors: Signal = {
+           (base, both) =>
+             `${seed.opening}; ${neighborhoodText(base, both, seed.belowCut)}`,
+           seed.decay,
++          seed.worth,
+         )
+       })
+     }),
+@@ -609,7 +657,10 @@ const tasteNeighbors: Signal = {
+             strength,
+             kind: 'review',
+             factId: factId(TASTE_NEIGHBORS_TABLE, person, filmId),
+-            base: weight * 2 * tilt * p.freshness,
++            ...weighed(
++              weight * 2 * tilt * p.freshness,
++              tasteShare(round.weights.measured, p.raters, p.spread),
++            ),
+           }),
+         )
+       }
+@@ -1162,6 +1213,8 @@ interface SeedFacts {
+   readonly direction: number
+   /** The Decaimento, to multiply by the direction and the link's weight. */
+   readonly decay: number
++  /** What the Nota is worth (`seedWorth`). */
++  readonly worth: number | null
+   /** "X (2010)". */
+   readonly title: string
+   /** The line up to the link: "deu 9 de 10 a X". */
+@@ -1206,6 +1259,7 @@ const seedReader = (round: Round, scale: RatingScale): ReadSeed => {
+       strength,
+       direction,
+       decay: seedDecay(kind, date, today, weights.rating_decay),
++      worth: seedWorth(round, scale, kind, s),
+       title: film,
+       start:
+         seedText(kind, rating, film) +
+@@ -1251,6 +1305,9 @@ interface LinkPath {
+   readonly wording: (typeof WORDING)[ContentLink]
+   /** How a reason names the link (#3825). */
+   readonly reason: RatedLink['link']
++  /** The link's measured weights, as parts of `weight`; null for the TMDB's
++   * collections, which nothing is fitted on. */
++  readonly measured: { readonly rating: number; readonly group: number } | null
+ }
+ 
+ /** One edge of a Candidate to an entity, with the seeds linked to it. */
+@@ -1260,7 +1317,8 @@ interface Edge {
+   readonly entity: string
+   readonly linked: ReadonlyArray<LinkedSeed>
+   readonly genres: ReadonlyArray<string>
+-  readonly adjust: (strength: Strength) => Strength
++  /** An actor outside the first credits. */
++  readonly supporting: boolean
+   /** The elo, the link and the entity id (#1535). */
+   readonly link: string
+ }
+@@ -1299,6 +1357,22 @@ interface EvidenceOutput {
+   readonly seeds: Map<string, Evidence>
+ }
+ 
++/** The Força of a line through the edge, up to what the link allows. */
++const edgeStrength = (
++  { link }: LinkPath,
++  { supporting }: Edge,
++  strength: Strength,
++  shares: boolean,
++): Strength => castStrength(genreStrength(strength, link, shares), !supporting)
++
++/** The part of a link's measured weight that the edge keeps. */
++const edgeFactor = (
++  { link, round }: LinkPath,
++  { supporting }: Edge,
++  shares: boolean,
++): number =>
++  link === 'cast' ? castFactor(round.weights.measured, supporting, shares) : 1
++
+ /** The Evidence of each seed on the edge into `seeds`. */
+ const seedEvidence = (
+   path: LinkPath,
+@@ -1312,21 +1386,27 @@ const seedEvidence = (
+   const end = `, ${fill(path.wording.seed, edge.entity)}`
+   for (const { facts, genres } of linked) {
+     const { kind, direction, decay } = facts
+-    const base = weight * direction * decay
+-    const strength = edge.adjust(
+-      genreStrength(
+-        linkStrength(facts.strength, link),
+-        link,
+-        sharesGenre(genres, edge.genres),
+-      ),
++    const shares = sharesGenre(genres, edge.genres)
++    const strength = edgeStrength(
++      path,
++      edge,
++      linkStrength(facts.strength, link),
++      shares,
+     )
++    const weighs =
++      path.measured === null || facts.worth === null
++        ? weighed(weight * direction * decay, null)
++        : weighed(
++            weight * decay,
++            path.measured.rating * edgeFactor(path, edge, shares) * facts.worth,
++          )
+     // The same Nota can reach the Candidate through more than one
+     // node: the strongest link counts.
+     const key = `${candidate}\0${facts.factId}`
+     const before = seeds.get(key)
+     if (
+       before !== undefined &&
+-      Math.abs(contribution({ base, kind, strength }, weights)) <=
++      Math.abs(contribution({ ...weighs, kind, strength }, weights)) <=
+         Math.abs(contribution(before, weights))
+     )
+       continue
+@@ -1343,7 +1423,7 @@ const seedEvidence = (
+         factId: facts.factId,
+         link: edge.link,
+         rated,
+-        base,
++        ...weighs,
+       }),
+     )
+   }
+@@ -1368,12 +1448,19 @@ const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
+       text: `${fill(path.wording.node, edge.entity)}, ${highRatings(high.map((s) => s.row))}`,
+       source: text(edge.row, 'fonte'),
+       date: text(edge.row, 'data'),
+-      strength: edge.adjust(genreStrength(nodeStrength, link, shares)),
++      strength: edgeStrength(path, edge, nodeStrength, shares),
+       kind: 'metadata',
+       factId: text(edge.row, 'fato_id'),
+       link: edge.link,
+       rated,
+-      base: weight,
++      ...weighed(
++        weight,
++        path.measured === null
++          ? null
++          : path.measured.group *
++              edgeFactor(path, edge, shares) *
++              groupShare(path.round.weights.measured, high.length),
++      ),
+     }),
+   )
+ }
+@@ -1446,7 +1533,7 @@ const addEdge = (
+       entity: text(first.row, 'entidade'),
+       linked,
+       genres: genresOf(row),
+-      adjust: (strength) => castStrength(strength, principal),
++      supporting: principal === false,
+       link: `${path.link}:${entityId}`,
+     },
+     into,
+@@ -1477,7 +1564,7 @@ const collectionEvidence = Effect.fnUntraced(function* (
+         entity: text(row, 'entidade'),
+         linked,
+         genres: [],
+-        adjust: (strength) => strength,
++        supporting: false,
+         // One count per TMDB collection, apart from the Wikidata series
+         // (#1535).
+         link: `${path.link}:tmdb:${String(row['colecao_id'])}`,
+@@ -1513,6 +1600,7 @@ const contentPaths = Effect.fnUntraced(function* (
+       weight,
+       wording: WORDING[link],
+       reason: link,
++      measured: weights.measured[link],
+     }
+     paths.push(path)
+   }
+@@ -1541,6 +1629,7 @@ const walkContent = Effect.fnUntraced(function* (
+           ...path,
+           wording: TMDB_COLLECTION_WORDING,
+           reason: 'tmdbCollection',
++          measured: null,
+         },
+         into('tmdb_collection'),
+       )
+diff --git a/packages/engine/src/runtime/EngineError.ts b/packages/engine/src/runtime/EngineError.ts
+index 61d516c36..95ee2bd6b 100644
+--- a/packages/engine/src/runtime/EngineError.ts
++++ b/packages/engine/src/runtime/EngineError.ts
+@@ -305,6 +305,27 @@ const Weights = Schema.Struct({
+     /** By content predicate (`series`, `cast`), in file order. A predicate outside it is not a path (#3823). */
+     weight: Schema.Record(Schema.String, Weight),
+   }),
++  /** What a reason about her taste weighs (#3828), fitted on MovieLens users
++   * and read by `evidence/measured.ts`. */
++  measured: Schema.Struct({
++    /** (percentile, worth), by rising percentile. */
++    rating_worth: Schema.Array(Schema.Tuple([Weight, Weight])),
++    group_half: Schema.Finite.check(Schema.isGreaterThan(0)),
++    series: Schema.Struct({ rating: Weight, group: Weight }),
++    cast: Schema.Struct({
++      rating: Weight,
++      group: Weight,
++      supporting: Weight,
++      other_genre: Weight,
++    }),
++    neighbors: Schema.Struct({
++      lift_full: Schema.Finite.check(Schema.isGreaterThan(1)),
++    }),
++    taste_neighbors: Schema.Struct({
++      raters_half: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
++      spread_zero: Schema.Finite.check(Schema.isGreaterThan(0)),
++    }),
++  }),
+   /** The cut points of the Nota ruler (#172): a Nota at or above a cut's
+    * percentile gets that level, read on the Pessoa's scale (her own Notas
+    * from `min_ratings` on, the MovieLens population's below). */
+diff --git a/packages/engine/test/film-reasons.test.ts b/packages/engine/test/film-reasons.test.ts
+index 7e3d91400..f001e56fd 100644
+--- a/packages/engine/test/film-reasons.test.ts
++++ b/packages/engine/test/film-reasons.test.ts
+@@ -8,6 +8,7 @@ import {
+ } from '../src/index.ts'
+ import { useFixture, type Fixture } from './fixture.ts'
+ import { linkedFilms } from './recommendation/support.ts'
++import { titledCatalog } from './titled-catalog.ts'
+ 
+ // Why she will like a title, and why she may not, with her own numbers (#3825).
+ 
+@@ -47,15 +48,36 @@ describe('a link she has two Notas or more on', () => {
+     })
+   })
+ 
+-  test('is a reason against when she rated them low', async () => {
++  // A low Nota weighs nothing in the series and the cast (#3828).
++  test('says nothing when she rated them low', async () => {
+     const fixture = useFixture()
+     const vars = await linkedFilms(fixture, 'serie', NOVA, [TITLE, ...DISLIKED])
+ 
++    const { lines, reasons } = await viewerOf(fixture, { vars })
++
++    expect(reasons).toEqual([])
++    expect(lines).toEqual([])
++  })
++
++  test('is a reason against when she rated a collection of the TMDB low', async () => {
++    const fixture = useFixture()
++    const vars = await titledCatalog(fixture, {
++      files: {
++        'colecoes_tmdb.csv': [
++          'filme_id,colecao_id,nome,fonte,data',
++          ...[TITLE, ...DISLIKED].map(
++            (film) => `${film},9055700,Nina Sol,TMDB,2026-11-20`,
++          ),
++          '',
++        ].join('\n'),
++      },
++    })
++
+     const { reasons } = await viewerOf(fixture, { vars })
+ 
+     expect(reasons).toMatchObject([
+       {
+-        text: 'Você deu nota a 2 filmes da série Nina Sol: média 3,0, 4,5 abaixo da sua média.',
++        text: 'Você deu nota a 2 filmes da coleção Nina Sol: média 3,0, 4,5 abaixo da sua média.',
+         against: true,
+         rated: { count: 2, mean: 3, difference: -4.5 },
+       },
+diff --git a/packages/engine/test/households/home-shelves.test.ts b/packages/engine/test/households/home-shelves.test.ts
+index bba07cd87..8959cfe7b 100644
+--- a/packages/engine/test/households/home-shelves.test.ts
++++ b/packages/engine/test/households/home-shelves.test.ts
+@@ -181,9 +181,9 @@ test('with many Notas, other requests get a turn while the taste sample is read,
+     ['tt9001904', { value: 8.4, confidence: 0.43 }],
+     ['tt9004901', { value: 7.25, confidence: 0.43 }],
+     ['tt9004804', { value: 6.86, confidence: 0.29 }],
+-    ['tt9003501', { value: 1.5, confidence: 0.43 }],
+     ['tt9005502', { value: 4.18, confidence: 0.29 }],
+     ['tt9005501', { value: 3.8, confidence: 0.43 }],
++    ['tt9003501', { value: 1.5, confidence: 0.43 }],
+     ['tt9004803', { value: 2.65, confidence: 0.43 }],
+   ])
+ })
+diff --git a/packages/engine/test/households/households.test.ts b/packages/engine/test/households/households.test.ts
+index 3b9a2c6b1..ff0481940 100644
+--- a/packages/engine/test/households/households.test.ts
++++ b/packages/engine/test/households/households.test.ts
+@@ -947,13 +947,15 @@ describe('episodes', () => {
+     // A Declarado of love on a title reads as a seen one.
+     expect(evidence('Vila Serena')).toEqual([['já viu', 'stated']])
+     // An actress of a film he rated high is in O Vale Calado.
+-    expect(titles(out)[0]).toBe('O Vale Calado')
++    const utility = (title: string) =>
++      out.films.find((f) => f.title === title)?.utility['bruno']
++    expect(utility('O Vale Calado')).toBeGreaterThan(utility('Vila Serena')!)
+     expect(evidence('O Vale Calado')).toEqual([
++      ['deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo', 'rating'],
+       [
+         'com Rita Lobo no elenco, como 1 filme a que deu nota alta: Ponte Aérea (2016)',
+         'metadata',
+       ],
+-      ['deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo', 'rating'],
+     ])
+   })
+ 
+diff --git a/packages/engine/test/measured-weights.test.ts b/packages/engine/test/measured-weights.test.ts
+new file mode 100644
+index 000000000..64bd09890
+--- /dev/null
++++ b/packages/engine/test/measured-weights.test.ts
+@@ -0,0 +1,93 @@
++import { readFileSync, writeFileSync } from 'node:fs'
++import { join } from 'node:path'
++import { describe, expect, test } from 'vite-plus/test'
++import { personState, recommend, type Vars } from '../src/index.ts'
++import { useFixture, type Fixture } from './fixture.ts'
++import { linkedFilms } from './recommendation/support.ts'
++
++// What a reason about her taste weighs comes from its own numbers (#3828, ADR 0023), and what she says keeps the
++// weight of its Força.
++
++const NOVA = ['Q9382501', 'Nina Sol'] as const
++/** A title Bruno has no Nota for. */
++const TITLE = 'tt9000601'
++const LIKED = ['tt9000101', 'tt9000102', 'tt9000103']
++const DISLIKED = ['tt9000501', 'tt9000503']
++
++/** Bruno's utility and Evidência on TITLE. */
++const onTitle = async (fixture: Fixture, vars: Vars) => {
++  const out = await fixture.ok(
++    recommend({ attendees: ['bruno'], count: 200 }),
++    vars,
++  )
++  const film = out.films.find(({ id }) => id === TITLE)!
++  return { utility: film.utility['bruno'], lines: film.evidence['bruno']! }
++}
++
++/** `[strength.multiplier]` with strong, moderate and weak all at 0,1. */
++const flatStrength = (fixture: Fixture): Vars => {
++  const text = readFileSync(join(fixture.config, 'weights.toml'), 'utf8')
++  const file = join(fixture.root, 'flat-weights.toml')
++  writeFileSync(
++    file,
++    text.replace(/^(strong|moderate|weak) = (1\.0|0\.6|0\.3)$/gmu, '$1 = 0.1'),
++  )
++  return { FILMES_PESOS: file }
++}
++
++describe('what a reason weighs', () => {
++  test('the Força does not change it on the series and the cast', async () => {
++    const fixture = useFixture()
++    const vars = await linkedFilms(fixture, 'elenco', NOVA, [TITLE, ...LIKED])
++
++    const today = await onTitle(fixture, vars)
++    const flat = await onTitle(fixture, { ...vars, ...flatStrength(fixture) })
++
++    expect(today.utility).toBeGreaterThan(0.5)
++    expect(flat.utility).toBe(today.utility)
++  })
++
++  test('the Força still weighs what she says', async () => {
++    const fixture = useFixture()
++    const vars = await linkedFilms(fixture, 'elenco', NOVA, [TITLE])
++    await fixture.ok(
++      personState({
++        person: 'bruno',
++        text: 'adoro a Nina Sol',
++        target: NOVA[0],
++        reaction: 'love',
++      }),
++      vars,
++    )
++
++    const today = await onTitle(fixture, vars)
++    const flat = await onTitle(fixture, { ...vars, ...flatStrength(fixture) })
++
++    expect(today.lines[0]?.contribution).toBe(1)
++    expect(flat.lines[0]?.contribution).toBe(0.1)
++  })
++
++  test('a series weighs more than an actor', async () => {
++    const cast = useFixture()
++    const series = useFixture()
++    const films = [TITLE, ...LIKED]
++
++    const byCast = await onTitle(
++      cast,
++      await linkedFilms(cast, 'elenco', NOVA, films),
++    )
++    const bySeries = await onTitle(
++      series,
++      await linkedFilms(series, 'serie', NOVA, films),
++    )
++
++    expect(bySeries.utility).toBeGreaterThan(byCast.utility!)
++  })
++
++  test('low Notas say nothing for it or against it', async () => {
++    const fixture = useFixture()
++    const vars = await linkedFilms(fixture, 'serie', NOVA, [TITLE, ...DISLIKED])
++
++    expect(await onTitle(fixture, vars)).toEqual({ utility: 0.5, lines: [] })
++  })
++})
+diff --git a/packages/engine/test/recommendation/constraints.test.ts b/packages/engine/test/recommendation/constraints.test.ts
+index 717f0225b..7d9c08006 100644
+--- a/packages/engine/test/recommendation/constraints.test.ts
++++ b/packages/engine/test/recommendation/constraints.test.ts
+@@ -1398,9 +1398,9 @@ describe('local', () => {
+ 
+   describe('ranking and coverage', () => {
+     test.each<[Partial<RecommendRequest>, number, string]>([
+-      [{ since: 2016 }, 54, 'tt9001001'],
++      [{ since: 2016 }, 54, 'tt9001107'],
+       [{ until: 2018 }, 59, 'tt9001107'],
+-      [{ since: 2015, until: 2016 }, 17, 'tt9001006'],
++      [{ since: 2015, until: 2016 }, 17, 'tt9001108'],
+     ])('%j', async (request, size, first) => {
+       await expectRanking(size, first, useFixture(), {
+         attendees: ['dono'],
+diff --git a/packages/engine/test/recommendation/content.test.ts b/packages/engine/test/recommendation/content.test.ts
+index c17e9a4ea..94c9b45ae 100644
+--- a/packages/engine/test/recommendation/content.test.ts
++++ b/packages/engine/test/recommendation/content.test.ts
+@@ -577,7 +577,7 @@ describe('discovery', () => {
+ 
+       expect(
+         out.shelves.filter((s) => s.key === 'mood').map((s) => s.mood),
+-      ).toEqual(expect.arrayContaining(['leve']))
++      ).toEqual(expect.arrayContaining(['tenso']))
+       for (const s of out.shelves.filter((s) => s.key === 'mood'))
+         expect(['leve', 'tenso', 'pra pensar']).toContain(s.mood)
+     })
+@@ -697,13 +697,16 @@ describe('discovery', () => {
+ 
+   describe('the Dica, its Motivo’s title (#1348)', () => {
+     test('says "gosta de" only through a link that lets it, else the link alone', async () => {
+-      const draws = brunoTips()
++      const shows = await useFixture().ok(
++        drawAll({ person: 'bruno', kind: 'show' }),
++      )
++      const draws = [...brunoTips(), ...shows]
+       const titles = new Map(draws.map((d) => [d.reason?.name, d.reasonTitle]))
+ 
+       // The cast is a link capped below strong.
+       expect(titles.get('Rita Lobo')).toBe('Com Rita Lobo, de Ponte Aérea')
+-      expect(titles.get('Fronteira (2008)')).toBe(
+-        'Porque você gostou de Fronteira (2008)',
++      expect(titles.get('Maré Baixa (2015)')).toBe(
++        'Porque você gostou de Maré Baixa (2015)',
+       )
+     })
+   })
+@@ -1232,8 +1235,9 @@ describe('neighbors', () => {
+         'MovieLens ml-32m',
+         '2023-10-13',
+       ])
+-      // Strong, ×0.8156 for the 5 of 2025-06-01 (a half-life of 5 years).
+-      expect(e?.contribution).toBe(0.8156)
++      // The lift is over `lift_full`: what the Nota is worth on his scale,
++      // ×0.8156 for the 5 of 2025-06-01 (a half-life of 5 years).
++      expect(e?.contribution).toBe(0.7553)
+       const ids = await fixture.ok(
+         consult("SELECT fato_id FROM vizinhos WHERE vizinho_id = 'tt9001001'"),
+       )
+diff --git a/packages/engine/test/recommendation/programs.test.ts b/packages/engine/test/recommendation/programs.test.ts
+index 53e5c8882..09f0b6358 100644
+--- a/packages/engine/test/recommendation/programs.test.ts
++++ b/packages/engine/test/recommendation/programs.test.ts
+@@ -321,11 +321,15 @@ feedback:
+   // `min_votes` lowered.
+   const SHORT = 'tt9052801'
+ 
+-  const fitWeights = (fixture: Fixture) =>
++  const fitWeights = (
++    fixture: Fixture,
++    ...more: ReadonlyArray<readonly [string, string]>
++  ) =>
+     betWeights(
+       fixture,
+       ['min_shared = 5', 'min_shared = 3'],
+       ['min_votes = 1000', 'min_votes = 900'],
++      ...more,
+     )
+ 
+   const rosa = (fixture: Fixture, vars: Vars, more: object = {}) =>
+@@ -338,9 +342,11 @@ feedback:
+   describe('what the bet may be (#999)', () => {
+     test('the best draw is the bet, a short film too', async () => {
+       const fixture = useFixture()
++      // The Regra fills three places, and none with the short film.
++      const vars = fitWeights(fixture, ['position = 5', 'position = 4'])
+ 
+-      expect(bets(await rosa(fixture, fitWeights(fixture)))).toEqual([
+-        [5, SHORT],
++      expect(bets(await rosa(fixture, vars, { count: 4 }))).toEqual([
++        [4, SHORT],
+       ])
+     })
+   })
+diff --git a/packages/mcp-server/test/catalog.test.ts b/packages/mcp-server/test/catalog.test.ts
+index 150a0558f..3f6b1e7aa 100644
+--- a/packages/mcp-server/test/catalog.test.ts
++++ b/packages/mcp-server/test/catalog.test.ts
+@@ -348,7 +348,7 @@ describe('film details', () => {
+       await loveHelena(fixture)
+       const c = await connect(fixture, 'bruno')
+ 
+-      const output = await c.ok('recommend', { attendees: ['dono'], count: 15 })
++      const output = await c.ok('recommend', { attendees: ['dono'], count: 30 })
+       const { billboard } = await c.ok('billboard', {
+         session: output.session.id,
+       })
+diff --git a/packages/mcp-server/test/recommendation.test.ts b/packages/mcp-server/test/recommendation.test.ts
+index f65c3e7fa..fd64f63c2 100644
+--- a/packages/mcp-server/test/recommendation.test.ts
++++ b/packages/mcp-server/test/recommendation.test.ts
+@@ -359,7 +359,7 @@ describe('shelves', () => {
+     assert.ok(
+       out.shelves.some(
+         (s: { key: string; mood?: string }) =>
+-          s.key === 'mood' && s.mood === 'leve',
++          s.key === 'mood' && s.mood === 'tenso',
+       ),
+     )
+   })
