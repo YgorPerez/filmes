@@ -10,7 +10,6 @@ import {
   type SessionLinkSearch,
   votePath,
 } from '#/content/paths'
-import { readLinkSeenCheck } from '#/content/session-link'
 import { nominatePath } from '#/content/catalog-search'
 import { pairwisePath } from '#/content/paths'
 import { GUEST_IMPORT } from '#/ui/import-status'
@@ -53,7 +52,9 @@ export const Route = createFileRoute('/participar/')({
       typeof window === 'undefined' &&
       participation?.selected &&
       vistos !== 'feito'
-        ? await readLinkSeenCheck({ data: { sessao, chave, presente } })
+        ? await (
+            await import('#/content/session-link')
+          ).readLinkSeenCheck({ data: { sessao, chave, presente } })
         : undefined
     return { seenCheck }
   },
@@ -73,7 +74,10 @@ const linkSeenCheckQuery = (
       { sessao, chave, presente },
       version,
     ],
-    queryFn: () => readLinkSeenCheck({ data: { sessao, chave, presente } }),
+    queryFn: async () =>
+      (await import('#/content/session-link')).readLinkSeenCheck({
+        data: { sessao, chave, presente },
+      }),
   })
 
 function useLinkSeenCheck(

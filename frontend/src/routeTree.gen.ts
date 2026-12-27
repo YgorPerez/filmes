@@ -54,6 +54,7 @@ import { Route as CartaoHistoricoDotjpgRouteImport } from './routes/cartao/histo
 import { Route as CartaoLancamentosDotjpgRouteImport } from './routes/cartao/lancamentos[.]jpg'
 import { Route as CartaoSessaoDotjpgRouteImport } from './routes/cartao/sessao[.]jpg'
 import { Route as CreditosBibliotecasRouteImport } from './routes/creditos_.bibliotecas'
+import { Route as EstudioIdRouteImport } from './routes/estudio/$id'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
 import { Route as ExportarLetterboxdListaDotcsvRouteImport } from './routes/exportar/letterboxd-lista[.]csv'
@@ -62,10 +63,12 @@ import { Route as ExportarLetterboxdDotcsvRouteImport } from './routes/exportar/
 import { Route as FeedbackIndexRouteImport } from './routes/feedback/index'
 import { Route as FilaIndexRouteImport } from './routes/fila/index'
 import { Route as GaleriaIndexRouteImport } from './routes/galeria/index'
+import { Route as IdiomaIdRouteImport } from './routes/idioma/$id'
 import { Route as ImportarIndexRouteImport } from './routes/importar/index'
 import { Route as NomeIdRouteImport } from './routes/nome/$id'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
 import { Route as OperacoesRelatorioDotmdRouteImport } from './routes/operacoes/relatorio[.]md'
+import { Route as PaisIdRouteImport } from './routes/pais/$id'
 import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparAvisosRouteImport } from './routes/participar/avisos'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
@@ -369,6 +372,11 @@ const CreditosBibliotecasRoute = CreditosBibliotecasRouteImport.update({
   path: '/creditos/bibliotecas',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EstudioIdRoute = EstudioIdRouteImport.update({
+  id: '/estudio/$id',
+  path: '/estudio/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ExportarIndexRoute = ExportarIndexRouteImport.update({
   id: '/exportar/',
   path: '/exportar/',
@@ -412,6 +420,11 @@ const GaleriaIndexRoute = GaleriaIndexRouteImport.update({
   path: '/galeria/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IdiomaIdRoute = IdiomaIdRouteImport.update({
+  id: '/idioma/$id',
+  path: '/idioma/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ImportarIndexRoute = ImportarIndexRouteImport.update({
   id: '/importar/',
   path: '/importar/',
@@ -430,6 +443,11 @@ const NotasIndexRoute = NotasIndexRouteImport.update({
 const OperacoesRelatorioDotmdRoute = OperacoesRelatorioDotmdRouteImport.update({
   id: '/operacoes/relatorio.md',
   path: '/operacoes/relatorio.md',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PaisIdRoute = PaisIdRouteImport.update({
+  id: '/pais/$id',
+  path: '/pais/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ParticiparIndexRoute = ParticiparIndexRouteImport.update({
@@ -886,12 +904,15 @@ export interface FileRoutesByFullPath {
   '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/creditos/bibliotecas': typeof CreditosBibliotecasRoute
+  '/estudio/$id': typeof EstudioIdRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
+  '/idioma/$id': typeof IdiomaIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
+  '/pais/$id': typeof PaisIdRoute
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1020,12 +1041,15 @@ export interface FileRoutesByTo {
   '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/creditos/bibliotecas': typeof CreditosBibliotecasRoute
+  '/estudio/$id': typeof EstudioIdRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
+  '/idioma/$id': typeof IdiomaIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
+  '/pais/$id': typeof PaisIdRoute
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1157,12 +1181,15 @@ export interface FileRoutesById {
   '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/creditos_/bibliotecas': typeof CreditosBibliotecasRoute
+  '/estudio/$id': typeof EstudioIdRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
+  '/idioma/$id': typeof IdiomaIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
+  '/pais/$id': typeof PaisIdRoute
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1294,12 +1321,15 @@ export interface FileRouteTypes {
     | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/creditos/bibliotecas'
+    | '/estudio/$id'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
+    | '/idioma/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
+    | '/pais/$id'
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
@@ -1428,12 +1458,15 @@ export interface FileRouteTypes {
     | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/creditos/bibliotecas'
+    | '/estudio/$id'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
+    | '/idioma/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
+    | '/pais/$id'
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
@@ -1564,12 +1597,15 @@ export interface FileRouteTypes {
     | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/creditos_/bibliotecas'
+    | '/estudio/$id'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
+    | '/idioma/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
+    | '/pais/$id'
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
@@ -1692,12 +1728,15 @@ export interface RootRouteChildren {
   CartaoLancamentosDotjpgRoute: typeof CartaoLancamentosDotjpgRoute
   CartaoSessaoDotjpgRoute: typeof CartaoSessaoDotjpgRoute
   CreditosBibliotecasRoute: typeof CreditosBibliotecasRoute
+  EstudioIdRoute: typeof EstudioIdRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdListaDotcsvRoute: typeof ExportarLetterboxdListaDotcsvRoute
   ExportarLetterboxdWatchlistDotcsvRoute: typeof ExportarLetterboxdWatchlistDotcsvRoute
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
+  IdiomaIdRoute: typeof IdiomaIdRoute
   NomeIdRoute: typeof NomeIdRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
+  PaisIdRoute: typeof PaisIdRoute
   SerieIdRoute: typeof SerieIdRoute
   AceiteIndexRoute: typeof AceiteIndexRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
@@ -2052,6 +2091,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CreditosBibliotecasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/estudio/$id': {
+      id: '/estudio/$id'
+      path: '/estudio/$id'
+      fullPath: '/estudio/$id'
+      preLoaderRoute: typeof EstudioIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/exportar/': {
       id: '/exportar/'
       path: '/exportar'
@@ -2108,6 +2154,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GaleriaIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/idioma/$id': {
+      id: '/idioma/$id'
+      path: '/idioma/$id'
+      fullPath: '/idioma/$id'
+      preLoaderRoute: typeof IdiomaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/importar/': {
       id: '/importar/'
       path: '/importar'
@@ -2134,6 +2187,13 @@ declare module '@tanstack/react-router' {
       path: '/operacoes/relatorio.md'
       fullPath: '/operacoes/relatorio.md'
       preLoaderRoute: typeof OperacoesRelatorioDotmdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pais/$id': {
+      id: '/pais/$id'
+      path: '/pais/$id'
+      fullPath: '/pais/$id'
+      preLoaderRoute: typeof PaisIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/participar/': {
@@ -2860,13 +2920,16 @@ const rootRouteChildren: RootRouteChildren = {
   CartaoLancamentosDotjpgRoute: CartaoLancamentosDotjpgRoute,
   CartaoSessaoDotjpgRoute: CartaoSessaoDotjpgRoute,
   CreditosBibliotecasRoute: CreditosBibliotecasRoute,
+  EstudioIdRoute: EstudioIdRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdListaDotcsvRoute: ExportarLetterboxdListaDotcsvRoute,
   ExportarLetterboxdWatchlistDotcsvRoute:
     ExportarLetterboxdWatchlistDotcsvRoute,
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
+  IdiomaIdRoute: IdiomaIdRoute,
   NomeIdRoute: NomeIdRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
+  PaisIdRoute: PaisIdRoute,
   SerieIdRoute: SerieIdRoute,
   AceiteIndexRoute: AceiteIndexRoute,
   ExportarIndexRoute: ExportarIndexRoute,

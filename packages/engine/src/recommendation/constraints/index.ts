@@ -715,6 +715,7 @@ export const storedFilters = (stored: StoredConstraint): ListFilters => {
     ...(Array.isArray(offers) && {
       offerTypes: offers as ListFilters['offerTypes'],
     }),
+    ...(stored['allTags'] === true && { allTags: true }),
     ...(stored['topRated'] === true && { topRated: true }),
     ...(stored['notTopRated'] === true && { notTopRated: true }),
     ...number('belowRating'),

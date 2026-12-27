@@ -1,9 +1,9 @@
 {
   "dumps": {
     "embeddings.jsonl.gz": {
-      "bytes": 15646286,
+      "bytes": 14910745,
       "date": "2026-12-11",
-      "sha256": "f74db6851c1c67c86e0f51cdd471afefaa12aa6c355b38de225afa6f68348fcf",
+      "sha256": "b7683f814b15bca749d13f987765655c51af206809b807e38357e421810efae0",
       "source": "Qwen/Qwen3-Embedding-4B",
       "url": "https://huggingface.co/Qwen/Qwen3-Embedding-4B"
     },
@@ -31,126 +31,141 @@
     "model-tags.jsonl.gz": {
       "bytes": 247380,
       "date": "2026-12-11",
-      "sha256": "d7fda26e2fb23c27d7f30d00e8a7288d658e3ebe2c7295f572a9247d853b5b62",
+      "sha256": "33054bc25a47d118b81e914e74f361366e77e91bfb8fea1168c74de106ab5984",
       "source": "Claude Code",
       "url": "https://github.com/YgorPerez/filmes/blob/master/config/model-tags.jsonl"
     },
     "title.akas.tsv.gz": {
-      "bytes": 527551595,
-      "date": "2026-12-10",
-      "sha256": "dc1a9a5559a0dda4570fde6c41a3d17a5c64a100dc2ae2f5d89c066923e19400",
+      "bytes": 529527054,
+      "date": "2026-12-26",
+      "sha256": "c7f53fe6b0b9c195f090196b7a4f775a08775777251fe65152cdea4763464019",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.akas.tsv.gz"
     },
     "title.basics.tsv.gz": {
-      "bytes": 231954781,
-      "date": "2026-12-10",
-      "sha256": "7a1b766ece6d50b8747e203c62b2f10ce40128f18ed9bd088c3b9c826537d3f7",
+      "bytes": 232864715,
+      "date": "2026-12-25",
+      "sha256": "25f3e9cdaa246bf9a567fd85db147977bfd04fffcd982343fdb48dc8f96832f1",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.basics.tsv.gz"
     },
     "title.episode.tsv.gz": {
-      "bytes": 55886122,
-      "date": "2026-12-10",
-      "sha256": "bfdd55825c2e07e7c476f0068954ba88b76e4e1060d2008e573e6303e0a45dd8",
+      "bytes": 56083032,
+      "date": "2026-12-25",
+      "sha256": "d13795bc674151aa875e4d660551a2b4746b52d868e41d778a9152810ec490b1",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.episode.tsv.gz"
     },
     "title.principals.tsv.gz": {
-      "bytes": 794739514,
-      "date": "2026-12-10",
-      "sha256": "efa2656d5ae0816af9eef5a659ab9833a435be4297dfd2df5051532f2faac59b",
+      "bytes": 796648093,
+      "date": "2026-12-26",
+      "sha256": "2b4c2cdb3405eb61b0ba25d53ebc20615604dbe5599e5511e6775a16c3c9a42a",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.principals.tsv.gz"
     },
     "title.ratings.tsv.gz": {
-      "bytes": 8803396,
-      "date": "2026-12-10",
-      "sha256": "0a0ad7997e6b9e184e27c258e8736ee199c752a9b31850af3b1b8ddef478d5f8",
+      "bytes": 8836066,
+      "date": "2026-12-26",
+      "sha256": "7b0edea9cb572ed334036f8508b4c819c9e045ae980354d8035feb9612b94d55",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.ratings.tsv.gz"
     },
     "tmdb-extras.jsonl.gz": {
-      "bytes": 9533161,
-      "date": "2026-12-11",
-      "sha256": "6ee9c4bb776dfd8d6d60b45d4d8e05e04531e29da0b9b8cc0d692b3ae7eb9353",
+      "bytes": 13988555,
+      "date": "2026-12-27",
+      "sha256": "2533cd29c8052591cc48846ce9362bc08b5c07c896c3892783e73bbc38257b6c",
       "source": "TMDB",
       "url": "https://api.themoviedb.org/3/movie"
     },
     "tmdb-titulos-pt-br.jsonl.gz": {
-      "bytes": 408440,
-      "date": "2026-12-11",
-      "sha256": "1916fdbae04f22da331d018c6dbdf2dcc3ab5356275228d510012752f3c8f948",
+      "bytes": 409686,
+      "date": "2026-12-27",
+      "sha256": "e839896250ee80fc751d04eeed680b15cb68e423cf7d1662ae17aa4ec8f45c03",
       "source": "TMDB",
       "url": "https://api.themoviedb.org/3/find"
     },
     "wikidata-atores.json.gz": {
-      "bytes": 1906116,
-      "date": "2026-12-11",
-      "sha256": "6ffb6a5bbd92b4e841a2143e0eaecb8604c932feb838f4ba12a254e528423dd4",
+      "bytes": 1911263,
+      "date": "2026-12-26",
+      "sha256": "d71700537c55546c17992b8f549b4c9de53db067d5185fdaf23c9177e4ac1c23",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-colecao.json.gz": {
-      "bytes": 27476,
-      "date": "2026-12-11",
-      "sha256": "bcc5c83ec299bce7e7f4e1d9d524ea39fa464a284cad06469777996ae200fe46",
+      "bytes": 27570,
+      "date": "2026-12-26",
+      "sha256": "db4490a806c62462a9baf9cb110a57bb06ae921bd36d21bbcf7f6a99fc16c29d",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-conteudo.json.gz": {
-      "bytes": 20718812,
-      "date": "2026-12-11",
-      "sha256": "c319177fd605af6103334ca514a661e846a963d74fbfdc5b8a7689d7300bbde5",
+      "bytes": 20467302,
+      "date": "2026-12-26",
+      "sha256": "559ea261035c54bb37e48cd4845857630a82adc934b5363bbac18cf131b1e99f",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-criador.json.gz": {
-      "bytes": 121225,
-      "date": "2026-12-11",
-      "sha256": "32a9863c607faa5de5a8d37585663b1c6636d99d7a3f8d9e0e51731d77983a1e",
+      "bytes": 121486,
+      "date": "2026-12-26",
+      "sha256": "67f747937d8a1ea2c7d3eb0d6c89487a3138523f3f582baa1c82733f52c6b9c2",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-elenco.json.gz": {
-      "bytes": 10999423,
-      "date": "2026-12-11",
-      "sha256": "de324cb19bd49b1a19ea6fefc6ca28aa97f2f4fcd3abc0c7034f886b2bc66a78",
+      "bytes": 11021163,
+      "date": "2026-12-26",
+      "sha256": "8246e17a31329c6b63fd041bd8f1230d7a9485d59f8c9189ab82dbae93ba42e3",
+      "source": "QLever",
+      "url": "https://qlever.dev/api/wikidata"
+    },
+    "wikidata-equipe.json.gz": {
+      "bytes": 994659,
+      "date": "2026-12-26",
+      "sha256": "9c41392059920410352c53abd5b893da28d8cb395e0d37527fec01b0f079b10c",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-ids.json.gz": {
-      "bytes": 17456968,
-      "date": "2026-12-11",
-      "sha256": "1f1d1511549878d98bb33ae99856fe7e73f20f100b03dd3dd3d6cc4d4047b74f",
+      "bytes": 17495193,
+      "date": "2026-12-26",
+      "sha256": "a378c5420c0928eab9aa0cbe349fdf29642167b4fdeafcdcc044d8e80c34a6a3",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-rotulos.json.gz": {
-      "bytes": 16808853,
-      "date": "2026-12-11",
-      "sha256": "b135f1b3ed35af66b1539c4a7041ea40b5767363fda5db79fa466180a9955fa6",
-      "source": "QLever",
+      "bytes": 16997509,
+      "date": "2026-12-26",
+      "fallback": "https://query.wikidata.org/sparql",
+      "sha256": "6df0516564e44d3a97dd78d45c1213cf7cc750cdfd81fcbad224c120faac6f4c",
+      "source": "QLever e WDQS",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-series.json.gz": {
-      "bytes": 13202,
-      "date": "2026-12-11",
-      "sha256": "6f782e7c998b162c7efc657e4981011b91d02f8572847615269f24390cd6742f",
+      "bytes": 13167,
+      "date": "2026-12-26",
+      "sha256": "b79246088004f5b15fc252369373499838d7ac2d8558162525a0d6cb55b541fe",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-subgeneros.json.gz": {
-      "bytes": 48683,
-      "date": "2026-12-11",
-      "sha256": "2d340048ef7dda40f669d25859e0456f1e466c5f2469791a547fdf65ccbdc111",
+      "bytes": 49059,
+      "date": "2026-12-26",
+      "sha256": "ea54980898ec3a8ed4eefb265fa25e2c801e978f088fe80d92dbba7b12290ef3",
+      "source": "QLever",
+      "url": "https://qlever.dev/api/wikidata"
+    },
+    "wikidata-tmdb.json.gz": {
+      "bytes": 2309720,
+      "date": "2026-12-26",
+      "sha256": "adf74dbba374cff0ac8f0c7a72ff2b092c2906ce7c2263e41043c39cf3740788",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikipedia-competicoes.json.gz": {
-      "bytes": 29546,
-      "date": "2026-12-11",
-      "sha256": "6c0744a01921129f5cb615ea9121cbc8cbab544604aafb6a4fe1461db1be3ecf",
+      "bytes": 29547,
+      "date": "2026-12-26",
+      "sha256": "d42658548d7fd4ddf8a7d957acbc6deeb2c7492fcdbb070de27530695214e787",
       "source": "Wikipedia",
       "url": "https://en.wikipedia.org/w/api.php"
     }

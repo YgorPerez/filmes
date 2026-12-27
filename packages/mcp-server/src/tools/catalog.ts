@@ -236,6 +236,12 @@ export const browseCatalogTool = defineTool({
     include: browseFilterInput
       .optional()
       .describe('os valores a incluir: o filme de um deles em cada campo'),
+    allTags: z
+      .boolean()
+      .optional()
+      .describe(
+        'true: só os títulos com todas as tags de `include` ("de Natal e com romance"); sem isto, uma delas basta. Os outros campos não mudam',
+      ),
     exclude: browseFilterInput
       .optional()
       .describe('os valores a excluir: sai o filme com qualquer um deles'),
@@ -372,9 +378,11 @@ export const filmDetailsTool = defineTool({
   description:
     'A Ficha técnica de até 10 filmes do Catálogo, pelos IDs do IMDb: `films`, na ordem pedida, cada um com ' +
     '`title`, `year`, `runtime` ("1h44"), `countries`, `originalLanguages`, `studios`, `distributors`, ' +
-    '`crew` (director, writer, cinematography, producer, music), `cast` (até 10, na ordem dos créditos), ' +
+    '`crew` (director, writer, originalAuthor, cinematography, editor, music, producer, casting, productionDesigner, costumeDesigner), ' +
+    '`cast` (até 10, na ordem dos créditos), ' +
     '`ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `tags` e `backdrop`; ' +
-    'cada pessoa e lugar vem como {id Q..., name}. `text` resume a Ficha numa linha ' +
+    'cada pessoa, estúdio e lugar vem como {id Q..., name}; quem só o TMDB conhece vem com o ID dele (`tmdb-person-7`, `tmdb-company-7`), ' +
+    'que `recommend`, `browse_catalog` e `people` aceitam como um Q..., e um lugar que só ele dá vem com `id` null. `text` resume a Ficha numa linha ' +
     '("Brasil, 2002 · 2h10 · 16 anos · Direção: Fernando Meirelles · Elenco: ..."), que você pode citar como está. ' +
     'O que o Catálogo não sabe fica de fora: nunca diga "desconhecido". ' +
     'Use quando o Dono perguntar do elenco, do país, do idioma ou da classificação de um filme; a Recomendação (`recommend`) ' +
@@ -508,11 +516,13 @@ export const searchCatalogTool = defineTool({
   session: true,
   description:
     'Busca no Catálogo pelo nome, sem ligar para acento nem maiúscula, e devolve os IDs que as outras ferramentas ' +
-    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original ou outro conhecido. ' +
+    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original ou o de outro país. ' +
     '`films` ({id tt..., title, brTitle, originalTitle, year, votes, rating, directors, exact}), `shows`, as Séries de TV ' +
     '({id tt..., title, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
     'os dois com `anime: true` só num anime, `people` (diretor, roteirista, ator), ' +
     '`genres` e `series`, as séries de filmes ({id Q..., label, links, filmCount, knownFor: os dois filmes mais votados, exact}). ' +
+    'O filme ou a série que só o título de outro país achou vem depois dos outros, com `otherCountry: true`; ' +
+    'se os outros enchem a lista, um título de outro país igual à busca fica com o último lugar. ' +
     '`exact` diz que o nome inteiro (num filme, um dos títulos) é a busca (num gênero, o nome dele no IMDb também vale: "Terror"). O nome inteiro ' +
     'vem antes, depois o começo do nome, depois o começo de uma palavra; entre iguais, o mais votado. "Título (ano)" ' +
     'filtra pelo ano; um tt... ou Q... acha esse ID. Serve a qualquer Pessoa: o tt... vai no `similar` da ' +

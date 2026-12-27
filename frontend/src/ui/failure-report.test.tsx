@@ -82,6 +82,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   Reflect.deleteProperty(navigator, 'serviceWorker')
+  Reflect.deleteProperty(navigator, 'locks')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -596,6 +597,134 @@ it('a stall is reported at once, with the link read, and once for the file', asy
     vi.useRealTimers()
   }
 })
+
+it('a film that stops to load and goes on is reported once she leaves it, and the play does nothing of it', async () => {
+  using _ = reporting()
+  // Two leave at the same moment: as in a browser, one after the other.
+  let turn: Promise<unknown> = Promise.resolve()
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request: (_name: string, run: () => Promise<void>) =>
+        (turn = turn.then(run)),
+    },
+  })
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  try {
+    const { player } = open()
+    await act(() => player().play(0))
+    const { video, state } = await screen(player)
+    Object.defineProperties(video, {
+      paused: { value: false },
+      buffered: { value: { length: 0 } },
+      videoWidth: { value: 1920 },
+      getVideoPlaybackQuality: { value: () => frames },
+    })
+    const frames = { totalVideoFrames: 0, droppedVideoFrames: 0 }
+    /** Seconds of film, with the frames lost of each half. */
+    const plays = async (seconds: number, lost = 0) => {
+      state.readyState = 4
+      for (let i = 0; i < seconds * 2; i++) {
+        state.currentTime += 0.5
+        frames.totalVideoFrames += 12
+        frames.droppedVideoFrames += lost
+        await act(async () => void vi.advanceTimersByTime(500))
+      }
+    }
+    await plays(5)
+    state.readyState = 2
+    await act(async () => void vi.advanceTimersByTime(4000))
+    await plays(5)
+    await plays(4, 11)
+    await settled()
+    expect(codes()).toEqual([])
+    expect(player()).toMatchObject({ recovering: '', failure: undefined })
+    cleanup()
+    await settled()
+    expect((posted as Sent[]).map(({ report }) => report)).toMatchObject([
+      {
+        code: 'media_paused',
+        file: { id: 'a'.repeat(64) },
+        stutter: { times: 1, total: 4000, longest: 4000 },
+      },
+      {
+        code: 'picture_stutter',
+        stutter: { times: 1, total: 4000, dropped: 88 },
+      },
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('a stop as long as a stall, while another file opens, is a pause: no stall is told', async () => {
+  using _ = reporting()
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  try {
+    const { player } = open()
+    await act(() => player().play(0))
+    const { video, state } = await screen(player)
+    Object.defineProperties(video, {
+      paused: { value: false },
+      buffered: { value: { length: 0 } },
+    })
+    const plays = async () => {
+      state.readyState = 4
+      for (let i = 0; i < 10; i++) {
+        state.currentTime += 0.5
+        await act(async () => void vi.advanceTimersByTime(500))
+      }
+    }
+    await plays()
+    const fetched = fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.endsWith('resolver') ? new Promise(() => {}) : fetched(url, init),
+    )
+    await act(async () => void player().chooseQuality(720))
+    await settled()
+    expect(player().pending).toBe(true)
+    state.readyState = 2
+    await act(async () => void vi.advanceTimersByTime(17_000))
+    await plays()
+    await settled()
+    expect(codes()).toEqual([])
+    cleanup()
+    await settled()
+    expect((posted as Sent[]).map(({ report }) => report)).toMatchObject([
+      { code: 'media_paused', stutter: { times: 1, total: 17_000 } },
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([
+  ['4K, in the language asked for', 'pt-BR', 2160, ['missed_quality']],
+  ['1080p, in another language', 'de', 1080, ['missed_audio']],
+  ['what there is', 'pt-BR', 1080, []],
+])(
+  'a play that asks for %s says what it did not get',
+  async (_, audio, maxResolution, expected) => {
+    using _reports = reporting()
+    const { player } = open({
+      ...film,
+      profile: {
+        ...film.profile,
+        maxResolution,
+        preferredAudioLanguage: audio as 'de' | 'pt-BR',
+      },
+    })
+    await act(() => player().play(0))
+    const { playTo } = await screen(player)
+    for (let at = 0; at <= 32; at++) await playTo(at)
+    await settled()
+    expect(codes()).toEqual(expected)
+    const missed = { resolution: maxResolution, listed: 1080 }
+    expect(posted).toMatchObject(
+      expected.map(() => ({ report: { audio, missed } })),
+    )
+  },
+)
 
 it('the last steps tell the source, the link, the tracks, the seeks and each recovery', async () => {
   using _ = reporting()

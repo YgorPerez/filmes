@@ -17,7 +17,10 @@ import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import {
   Tmdb,
   TMDB_ATTRIBUTION,
+  firstLines,
+  type Biography,
   type TmdbPerson,
+  type TmdbPersonEntry,
   type Card,
   type TmdbMovie,
 } from '../sources/Tmdb.ts'
@@ -88,6 +91,14 @@ import { criticsLines } from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 import { DataStore } from '../data/DataStore.ts'
+import {
+  catalogTitles,
+  creditedName,
+  tmdbMatches,
+  tmdbNumberOf,
+  tmdbNumbersOf,
+} from './tmdb-credits.ts'
+import { TAKES_PERSON } from '../recommendation/constraints/filters.ts'
 import { addedPoster } from './additions.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import {
@@ -789,6 +800,8 @@ export interface FilmPage extends TitleKindMark {
   readonly synopsisLanguage: 'pt' | 'en' | null
   /** The official trailer on YouTube, or null. */
   readonly trailer: string | null
+  /** It has videos besides the trailer (#3838), which `otherVideos` gives. */
+  readonly otherVideos?: true
   /** The Ficha técnica, with the backdrop (#570). */
   readonly details: FilmDetails
   /** The critics' score from OMDb: "93% no Rotten Tomatoes", "nota 81 no
@@ -1004,11 +1017,15 @@ const viewerOf = (
     )
     const vetoes = yield* db.all(
       `SELECT fato_id, texto, rotulo, alvo FROM vetos
-        WHERE pessoa = ? AND (alvo = ? OR alvo IN (
-          SELECT entidade_id FROM arestas WHERE filme_id = ?))
+        WHERE pessoa = ?1 AND (alvo = ?2 OR alvo IN (
+          SELECT entidade_id FROM arestas WHERE filme_id = ?2
+          UNION SELECT 'tmdb-' || tipo || '-' || tmdb_id
+            FROM creditos_tmdb WHERE filme_id = ?2
+          UNION SELECT 'tmdb-' || i.tipo || '-' || i.tmdb_id
+            FROM arestas a JOIN itens_tmdb i ON i.item = a.entidade_id
+           WHERE a.filme_id = ?2))
         ORDER BY data, fato_id`,
       person,
-      id,
       id,
     )
     const statements = yield* db.all(
@@ -1168,6 +1185,16 @@ const linesOf = (signal: typeof awards, round: Round) =>
     ...new Set(lines.map((e) => e.text)),
   ])
 
+/** The trailer, and whether TMDB has other videos (#3838). */
+const videosPart = (film: string) =>
+  Effect.gen(function* () {
+    const { trailer, others } = yield* (yield* Tmdb).videos(film)
+    return {
+      trailer,
+      ...(others.length > 0 && { otherVideos: true as const }),
+    }
+  })
+
 const catalogPage = (
   request: FilmPageRequest,
 ): PageEffect<Omit<FilmPage, 'details' | 'critics'>> =>
@@ -1183,7 +1210,7 @@ const catalogPage = (
             `${request.id} não está no Catálogo`,
           )
         const header = yield* filmHeader(db, film)
-        const trailer = yield* tmdb.trailer(film.id)
+        const videos = yield* videosPart(film.id)
         const synopsis = yield* tmdb.synopsis(film.id)
         // Her marks and what they say of the work are the entry shown's; the episodes are this page's.
         const round = yield* roundOf(
@@ -1196,7 +1223,7 @@ const catalogPage = (
           header.poster !== null ||
           header.title !== film.title ||
           synopsis !== null ||
-          trailer !== null ||
+          videos.trailer !== null ||
           tmdbCollection !== null
         return {
           id: film.id,
@@ -1218,7 +1245,7 @@ const catalogPage = (
           poster: header.poster?.replace('/w185/', '/w500/') ?? null,
           synopsis: synopsis?.text ?? null,
           synopsisLanguage: synopsis?.language ?? null,
-          trailer,
+          ...videos,
           attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
           viewer:
             request.viewer === undefined
@@ -1240,16 +1267,28 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     computeFilmPage(request),
   )
 
-// The name page (#474): a director's, writer's, actor's, cinematographer's, producer's or composer's (#3913) films in
-// the Catálogo, one list per role, newest first. For whoever looks, her Nota and Já visto on each film, and her elo weight of Como o
+// The name page (#474): the films in the Catálogo of anyone a title's page names, one list per role, newest first.
+// Wikidata's roles and TMDB's credits together (#3819, ADR 0022): someone only TMDB knows has her page too, by TMDB's
+// id, and it is the Catálogo's own page of her once an id says who she is. For whoever looks, her Nota and Já visto on each film, and her elo weight of Como o
 // app escolhe on the name's roles (#1300) and what she said of the name, read only. Since #1536, the person's
 // photo, birth and first lines of her biography from TMDB, which are not Fatos.
 
-/** What TMDB says of the name (#1536). */
-export type NamePerson = TmdbPerson
+/** The whole biography, as `nameBiography` gives it (#3837). */
+export type NameBiography = Biography
+
+/** What TMDB says of the name (#1536), with the first lines of her
+ * biography alone. */
+export interface NamePerson extends Omit<TmdbPerson, 'biography'> {
+  readonly biography: {
+    readonly text: string
+    readonly language: Biography['language']
+    /** Whether `text` leaves some of it out: `nameBiography` has it. */
+    readonly more: boolean
+  } | null
+}
 
 export interface NamePageRequest {
-  /** The name's Wikidata id (Q...). */
+  /** The name's Wikidata id (Q...), or TMDB's (`tmdb-person-7`). */
   readonly id: string
   /** The logged-in Pessoa's slug; without it, the page has no `viewer`. */
   readonly viewer?: string
@@ -1262,19 +1301,30 @@ export const NAME_ROLES = [
   'cast',
   'cinematography',
   'producer',
+  'originalAuthor',
+  'editor',
+  'casting',
+  'productionDesigner',
+  'costumeDesigner',
+  // Any other job of TMDB's crew.
+  'crew',
+  // The last one (#3913).
   'music',
 ] as const
 export type NameRole = (typeof NAME_ROLES)[number]
 
-/** The stored `predicado` of each role. Música is only here: `LINK_PREDICATE` feeds the Elo and the Recomendação,
- * which do not count composers (#3913). */
-const ROLE_PREDICATE: Readonly<Record<NameRole, string>> = {
+/** `predicado` of `arestas` of each role Wikidata has. Those not in `LINK_PREDICATE` are only here: it feeds the Elo and
+ * the Recomendação, which do not count composers (#3913). */
+const ROLE_PREDICATE: Readonly<Partial<Record<NameRole, string>>> = {
   director: LINK_PREDICATE.director,
   writer: LINK_PREDICATE.writer,
   cast: LINK_PREDICATE.cast,
   cinematography: LINK_PREDICATE.cinematography,
   producer: LINK_PREDICATE.producer,
+  editor: 'montador',
   music: 'musica',
+  productionDesigner: 'diretor_de_arte',
+  costumeDesigner: 'figurinista',
 }
 
 /** One film of the name, in one role. */
@@ -1325,36 +1375,48 @@ export interface NamePageViewer {
 }
 
 export interface NamePage {
+  /** The page's own id: the QID of someone the Catálogo has, also when the
+   * request came by TMDB's id. */
   readonly id: string
   readonly name: string
   /** Only the roles the name has, in `NAME_ROLES` order. */
   readonly roles: ReadonlyArray<NameRoleFilms>
+  /** Whether a Sessão "com fulano" takes this id: she has a role the
+   * Restrição reads, or a stored credit of TMDB's (#3820). */
+  readonly withPeople: boolean
   readonly viewer: NamePageViewer | null
   /** Her photo, birth and short biography from TMDB (#1536); null when
    * TMDB does not know her, has none of them, or is out. */
   readonly person: NamePerson | null
-  /** TMDB's credit when `person` came from it. */
+  /** TMDB's credit when `person` or a film came from it. */
   readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
 }
 
+/** The films of an entity, of TMDB's numbers (?3) and those read just now
+ * (?4, pairs of role and film). */
 const FILMS_SQL = `
-  SELECT a.predicado, f.id, f.titulo, f.titulo_original, f.titulo_br, f.ano,
+  WITH credits AS (
+    SELECT p.key AS role, a.filme_id AS film FROM arestas a
+      JOIN json_each('${JSON.stringify(ROLE_PREDICATE)}') p ON p.value = a.predicado
+     WHERE a.entidade_id = ?1
+    UNION
+    SELECT papel, filme_id FROM creditos_tmdb
+     WHERE tipo = 'person' AND tmdb_id IN (SELECT value FROM json_each(?3))
+    UNION
+    SELECT value ->> 0, value ->> 1 FROM json_each(?4))
+  SELECT a.role, f.id, f.titulo, f.titulo_original, f.titulo_br, f.ano,
          f.nota_imdb, f.votos, min(c.ordem) AS ordem, ${titleKindSql('f')},
          (SELECT max(n.nota) FROM notas_vigentes n
            WHERE n.pessoa = ?2 AND n.filme_id = f.id AND n.tipo = 'nota') AS nota,
          EXISTS (SELECT 1 FROM ja_vistos v
            WHERE v.pessoa = ?2 AND v.filme_id = f.id) AS visto
-    FROM arestas a
-    JOIN filmes f ON f.id = a.filme_id
-    LEFT JOIN atores_imdb i ON a.predicado = 'elenco' AND i.item = a.entidade_id
+    FROM credits a
+    JOIN filmes f ON f.id = a.film
+    LEFT JOIN atores_imdb i ON a.role = 'cast' AND i.item = ?1
     LEFT JOIN elenco_principal_imdb c ON c.filme_id = f.id AND c.ator_imdb = i.imdb
-   WHERE a.entidade_id = ?1 AND a.predicado IN (${NAME_ROLES.map((r) => `'${ROLE_PREDICATE[r]}'`).join(', ')})
-     AND ${isShownSql('f.id')}
-   GROUP BY a.predicado, f.id
+   WHERE ${isShownSql('f.id')}
+   GROUP BY a.role, f.id
    ORDER BY f.ano IS NULL, f.ano DESC, f.votos DESC, f.id`
-
-const roleOf = (predicate: string): NameRole =>
-  NAME_ROLES.find((r) => ROLE_PREDICATE[r] === predicate)!
 
 const filmOf = (row: Row, viewer: boolean): NameFilm => {
   const rating = numOrNull(row, 'nota_imdb')
@@ -1381,7 +1443,7 @@ const filmOf = (row: Row, viewer: boolean): NameFilm => {
 const rolesOf = (rows: ReadonlyArray<Row>, viewer: boolean): NameRoleFilms[] =>
   NAME_ROLES.flatMap((role) => {
     const films = rows
-      .filter((row) => roleOf(text(row, 'predicado')) === role)
+      .filter((row) => text(row, 'role') === role)
       .map((row) => filmOf(row, viewer))
     return films.length === 0 ? [] : [{ role, films }]
   })
@@ -1415,13 +1477,16 @@ const namePageViewerOf = (
   person: string,
   roles: ReadonlyArray<NameRoleFilms>,
   factors: ReadonlyMap<string, number>,
+  tmdbIds: ReadonlyArray<number>,
 ): Effect.Effect<NamePageViewer, SqliteError> =>
   Effect.gen(function* () {
     const statements = yield* db.all(
       `SELECT texto, data, fonte FROM declarados
-        WHERE pessoa = ? AND alvo = ? ORDER BY data, fato_id`,
+        WHERE pessoa = ? AND alvo IN (SELECT value FROM json_each(?))
+        ORDER BY data, fato_id`,
       person,
-      id,
+      // What she said under TMDB's id too (#3820).
+      JSON.stringify([id, ...tmdbIds.map((n) => `tmdb-person-${n}`)]),
     )
     return {
       person,
@@ -1437,70 +1502,270 @@ const namePageViewerOf = (
     }
   })
 
+/** Her nconst in the Catálogo, which TMDB finds her by. */
+const nconstOf = (
+  db: Connection,
+  id: string,
+): Effect.Effect<string | null, SqliteError> =>
+  Effect.map(
+    db.get(
+      'SELECT imdb FROM atores_imdb WHERE item = ? ORDER BY imdb LIMIT 1',
+      id,
+    ),
+    (row) => (row === undefined ? null : text(row, 'imdb')),
+  )
+
+const outOfCatalog = (id: string) =>
+  engineError('unknown_target', `${id} não está no Catálogo`)
+
+/** What the page shows of the person TMDB found; null with nothing. */
+const namePersonOf = (found: TmdbPerson | null): NamePerson | null => {
+  if (found === null) return null
+  const { biography, ...rest } = found
+  if (biography === null)
+    return Object.values(rest).every((value) => value === null)
+      ? null
+      : { ...rest, biography }
+  const lines = firstLines(biography)
+  const more =
+    biography.paragraphs.length > 1 || lines !== biography.paragraphs[0]
+  return {
+    ...rest,
+    biography: { text: lines, language: biography.language, more },
+  }
+}
+
+/** Whom a name's id stands for. */
+interface KnownName {
+  /** The QID; TMDB's id for someone the Catálogo does not have. */
+  readonly id: string
+  /** The Catálogo's name for her, else the one TMDB's credits have. */
+  readonly name: string | undefined
+  readonly imdb: string | null
+  /** TMDB's numbers of her that the database has. */
+  readonly tmdbIds: ReadonlyArray<number>
+  /** `NamePage.withPeople`. */
+  readonly withPeople: boolean
+}
+
+type Credited = ReadonlyArray<readonly [role: string, film: string]>
+
+const filmsOf = (
+  db: Connection,
+  { id, tmdbIds }: Pick<KnownName, 'id' | 'tmdbIds'>,
+  viewer = '',
+  read: Credited = [],
+) =>
+  db.all(FILMS_SQL, id, viewer, JSON.stringify(tmdbIds), JSON.stringify(read))
+
+/** Someone the Catálogo has: with a film in any of the roles, or whose
+ * number on TMDB, which may list one, is known. */
+const entityNamed = (db: Connection, id: string) =>
+  Effect.gen(function* () {
+    const entity = yield* db.get(
+      `SELECT e.rotulo, ${TAKES_PERSON} AS com FROM entidades e WHERE e.id = ?`,
+      id,
+    )
+    if (entity === undefined) return undefined
+    const tmdbIds = yield* tmdbNumbersOf(db, 'person', id)
+    const films = yield* filmsOf(db, { id, tmdbIds })
+    if (films.length === 0 && tmdbIds.length === 0) return undefined
+    const name: KnownName = {
+      id,
+      name: text(entity, 'rotulo'),
+      imdb: yield* nconstOf(db, id),
+      tmdbIds,
+      withPeople: num(entity, 'com') === 1,
+    }
+    return name
+  })
+
+/** Whom of the Catálogo TMDB's entry is, by her IMDb id, then by her
+ * Wikidata id; never by her name. */
+const entityOf = (db: Connection, { imdb, wikidata }: TmdbPersonEntry) =>
+  Effect.gen(function* () {
+    const byImdb = yield* db.all(
+      'SELECT item FROM atores_imdb WHERE imdb = ? ORDER BY item',
+      imdb,
+    )
+    const items = [
+      ...byImdb.map((row) => text(row, 'item')),
+      ...(wikidata === null ? [] : [wikidata]),
+    ]
+    for (const item of items) {
+      const found = yield* entityNamed(db, item)
+      if (found !== undefined) return found
+    }
+    return undefined
+  })
+
+/** `nameOf` for a number of TMDB that Wikidata matches to nobody; `credited`
+ * is the name the stored credits have for it. */
+const nameOnTmdb = (id: string, tmdbId: number, credited: string | undefined) =>
+  Effect.gen(function* () {
+    const sqlite = yield* Sqlite
+    const tmdb = yield* Tmdb
+    const entry = yield* tmdb.person({
+      tmdbId,
+      credited: credited !== undefined,
+    })
+    const match =
+      entry === null
+        ? undefined
+        : yield* sqlite.read((db) => entityOf(db, entry))
+    if (match !== undefined) return { known: match, entry }
+    if (entry?.adult === true) {
+      // A credited one keeps the answer that says why she has no page.
+      if (credited === undefined) yield* tmdb.forget('person', tmdbId)
+      return yield* outOfCatalog(id)
+    }
+    return {
+      known: {
+        id,
+        name: entry?.name ?? credited,
+        imdb: null,
+        tmdbIds: [tmdbId],
+        withPeople: credited !== undefined,
+      },
+      entry,
+    }
+  })
+
+/** Whom `id` stands for, and TMDB's entry of her, null when TMDB does not
+ * know her or is out. Fails `unknown_target` on an id neither has. */
+const nameOf = (id: string) =>
+  Effect.gen(function* () {
+    const sqlite = yield* Sqlite
+    const tmdb = yield* Tmdb
+    const tmdbId = tmdbNumberOf('person', id)
+    const { known, credited } = yield* sqlite.read((db) =>
+      Effect.gen(function* () {
+        const item =
+          tmdbId === undefined
+            ? id
+            : (yield* tmdbMatches(db, 'person', [tmdbId])).get(tmdbId)?.id
+        return {
+          known: item === undefined ? undefined : yield* entityNamed(db, item),
+          credited:
+            tmdbId === undefined
+              ? undefined
+              : yield* creditedName(db, 'person', tmdbId),
+        }
+      }),
+    )
+    if (known !== undefined) {
+      const { id: wikidata, imdb } = known
+      return { known, entry: yield* tmdb.person({ imdb, wikidata }) }
+    }
+    if (tmdbId === undefined) return yield* outOfCatalog(id)
+    return yield* nameOnTmdb(id, tmdbId, credited)
+  })
+
+/** `nameOf` with what her titles are read by: TMDB's numbers of her and the
+ * films its entry lists. */
+const nameAndFilms = (asked: string) =>
+  Effect.gen(function* () {
+    const { known, entry } = yield* nameOf(asked)
+    return {
+      known,
+      entry,
+      listed: yield* creditedFilms(entry),
+      tmdbIds: [...known.tmdbIds, ...(entry ? [entry.tmdbId] : [])],
+    }
+  })
+
+/** Refuses `asked`, who has no title in the Catálogo; of someone only TMDB
+ * knows, its large answer goes too. */
+const withNoTitle = (
+  asked: string,
+  { known, entry }: { known: KnownName; entry: TmdbPersonEntry | null },
+) =>
+  Effect.gen(function* () {
+    const tmdbId = tmdbNumberOf('person', known.id)
+    if (tmdbId !== undefined && entry !== null)
+      yield* (yield* Tmdb).forget('person', tmdbId)
+    return yield* outOfCatalog(asked)
+  })
+
+/** The whole biography of the name `id` (#3837), which her page asks for on
+ * "Ler mais"; null when TMDB has none or is out. Fails `unknown_target` on
+ * an id with no film in the Catálogo in any of `NAME_ROLES`. */
+export const nameBiography = ({
+  id,
+}: Pick<NamePageRequest, 'id'>): Effect.Effect<
+  NameBiography | null,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    const found = yield* nameAndFilms(id)
+    const { known, entry, listed, tmdbIds } = found
+    const rows = yield* (yield* Sqlite).read((db) =>
+      filmsOf(db, { id: known.id, tmdbIds }, undefined, listed),
+    )
+    if (rolesOf(rows, false).length === 0) return yield* withNoTitle(id, found)
+    return entry?.person.biography ?? null
+  })
+
+/** The films TMDB's entry lists that the Catálogo has. */
+const creditedFilms = (entry: TmdbPersonEntry | null) =>
+  Effect.gen(function* () {
+    if (entry === null) return []
+    const filmOfTitle = yield* catalogTitles(entry.credits.map((c) => c.title))
+    return entry.credits.flatMap(({ role, title }) => {
+      const film = filmOfTitle(title)
+      return film === undefined ? [] : [[role, film] as const]
+    })
+  })
+
 /** The page of name `id`. Fails `unknown_target` on an id out of the
  * Catálogo or one with no film in any of `NAME_ROLES` (a genre). */
-const computeNamePage = (
-  request: NamePageRequest,
-): Effect.Effect<
+const computeNamePage = ({
+  id: asked,
+  viewer,
+}: NamePageRequest): Effect.Effect<
   NamePage,
   EngineError | SqliteError,
   Sqlite | Environment | DataStore | Tmdb | Run
 > =>
   Effect.gen(function* () {
-    const sqlite = yield* Sqlite
     const factors =
-      request.viewer === undefined
+      viewer === undefined
         ? new Map<string, number>()
-        : yield* linkFactors(request.viewer)
-    const page = yield* sqlite.read((db) =>
+        : yield* linkFactors(viewer)
+    const found = yield* nameAndFilms(asked)
+    const { known, entry, listed, tmdbIds } = found
+    const { id, name = asked } = known
+    const page = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
-        const entity = yield* db.get(
-          'SELECT rotulo FROM entidades WHERE id = ?',
-          request.id,
-        )
-        const rows = yield* db.all(FILMS_SQL, request.id, request.viewer ?? '')
-        const roles = rolesOf(rows, request.viewer !== undefined)
-        if (entity === undefined || roles.length === 0)
-          return yield* engineError(
-            'unknown_target',
-            `${request.id} não está no Catálogo`,
-          )
-        const imdb = yield* db.get(
-          'SELECT imdb FROM atores_imdb WHERE item = ? ORDER BY imdb LIMIT 1',
-          request.id,
-        )
+        const rows = yield* filmsOf(db, { id, tmdbIds }, viewer, listed)
+        const roles = rolesOf(rows, viewer !== undefined)
+        if (roles.length === 0) return undefined
         return {
-          id: request.id,
-          name: text(entity, 'rotulo'),
+          id,
+          name,
           roles,
+          withPeople: known.withPeople,
           viewer:
-            request.viewer === undefined
+            viewer === undefined
               ? null
               : yield* namePageViewerOf(
                   db,
-                  request.id,
-                  request.viewer,
+                  id,
+                  viewer,
                   roles,
                   factors,
+                  tmdbIds,
                 ),
-          imdb: imdb === undefined ? null : text(imdb, 'imdb'),
         }
       }),
     )
-    const { imdb, ...rest } = page
-    const found = yield* (yield* Tmdb).person({ imdb, wikidata: request.id })
-    const person =
-      found === null ||
-      (found.photo === null &&
-        found.birthday === null &&
-        found.placeOfBirth === null &&
-        found.biography === null)
-        ? null
-        : found
+    if (page === undefined) return yield* withNoTitle(asked, found)
+    const person = namePersonOf(entry?.person ?? null)
     return {
-      ...rest,
+      ...page,
       person,
-      attributions: person === null ? [] : [TMDB_ATTRIBUTION],
+      attributions: tmdbIds.length === 0 ? [] : [TMDB_ATTRIBUTION],
     }
   })
 

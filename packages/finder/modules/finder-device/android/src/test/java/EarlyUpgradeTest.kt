@@ -111,6 +111,7 @@ class EarlyUpgradeTest {
     @After fun reset() {
         Waiting.stuck = false
         Waiting.ahead = 50_000L
+        engine.stats = """{"peers":12,"downloadSpeed":812345.6,"unique":30}"""
     }
 
     /** The first of [listed] plays, as the resolver answers it. */
@@ -585,6 +586,121 @@ class EarlyUpgradeTest {
         }
         idle()
         assertEquals(files[1].url, viewing.player().url)
+    }
+
+    /** #4051: on Wi-Fi with a 4K profile, a 4K P2P torrent sustaining >= 16 Mbps upgrades from 1080p and reverts on stall. */
+    @Test fun aFastFourKTorrentTakesOverFromFullHdAndRevertsOnEarlyStall() {
+        torrents = true
+        engine.stats = """{"peers":12,"downloadSpeed":2500000,"unique":30}"""
+        val viewing = playing(fullHd, fourK.copy(torrent = true))
+        val before = viewing.player().url
+        viewing.watch(4)
+        viewing.gotReady(files[1])
+        idle()
+        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+        plays()
+        viewing.watch(5)
+        viewing.stops(2_000)
+        viewing.watch(2)
+        viewing.stops(2_000)
+        plays()
+        assertEquals(before, viewing.player().url)
+    }
+
+    /** #4051: a 4K P2P torrent below 16 Mbps (2,000,000 B/s) does not take over from 1080p. */
+    @Test fun aSlowFourKTorrentDoesNotTakeOverFromFullHd() {
+        torrents = true
+        engine.stats = """{"peers":12,"downloadSpeed":1999999,"unique":30}"""
+        val viewing = playing(fullHd, fourK.copy(torrent = true))
+        val before = viewing.player().url
+        viewing.watch(4)
+        viewing.gotReady(files[1])
+        idle()
+        assertEquals(before, viewing.player().url)
+    }
+
+    /** #4048: a 4K P2P candidate opened via raceBeside stays open while ramping up and upgrades once >= 16 Mbps. */
+    @Test fun aRaceBesideFourKTorrentRampingUpAboveSixteenMbpsUpgradesCleanly() {
+        torrents = true
+        engine.stats = """{"peers":12,"downloadSpeed":500000,"unique":30}"""
+        val viewing = playing(fullHd, fourK.copy(torrent = true))
+        val before = viewing.player().url
+        viewing.watch(4)
+        viewing.gotReady(files[1])
+        idle()
+        assertEquals(before, viewing.player().url)
+        assertFalse("4K candidate closed on first low throughput reading",
+            engine.paths().any { it == "/${"2".repeat(40)}/remove" })
+        engine.stats = """{"peers":12,"downloadSpeed":2500000,"unique":30}"""
+        viewing.watch(1)
+        idle()
+        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+    }
+
+    /** #4048: upgrading from a 1080p P2P torrent to a 4K P2P torrent via raceBeside keeps the 1080p open and reverts on early stall. */
+    @Test fun aFastFourKTorrentTakesOverFromFullHdTorrentAndRevertsOnEarlyStall() {
+        torrents = true
+        engine.stats = """{"peers":12,"downloadSpeed":2500000,"unique":30}"""
+        val first = fullHd.copy(torrent = true)
+        val second = fourK.copy(torrent = true)
+        files = listOf(first)
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9000101","household":"home",
+            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
+        // First addon delivers only the 1080p P2P torrent; a slower addon later adds the 4K P2P torrent.
+        viewing.answer(answer(first).put("more", true))
+        idle()
+        viewing.beside.getValue(first.id)(answer(first).put("more", true))
+        idle()
+        plays()
+        val before = viewing.player().url
+        assertEquals(engine.url("/" + "1".repeat(40) + "/2").toString(), before)
+        files = listOf(first, second)
+        viewing.lists.single().second(JSONObject().put("sources", JSONArray("[1,2]"))
+            .put("sourceDetails", JSONArray(listOf(first.detail(), second.detail()))))
+        idle()
+        viewing.watch(4)
+        viewing.gotReady(second)
+        idle()
+        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+        plays()
+        assertFalse("1080p P2P source closed before early-stall revert window ended",
+            engine.paths().any { it == "/${"1".repeat(40)}/remove" })
+        viewing.watch(5)
+        viewing.stops(2_000)
+        viewing.watch(2)
+        viewing.stops(2_000)
+        plays()
+        assertEquals(before, viewing.player().url)
+    }
+
+    /** #4051: a 4K P2P torrent already ready in the background race takes over on wired/Wi-Fi once >= 16 Mbps. */
+    @Test fun aFastFourKTorrentBesideTheWinnerTakesOverOnWired() {
+        torrents = true
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val viewing = playing(File(1, 1080), fourK.copy(torrent = true), File(3, 1080))
+        fails()
+        fails()
+        idle()
+        viewing.gotReady(files[2])
+        plays()
+        viewing.gotReady(files[1])
+        engine.stats = """{"peers":12,"downloadSpeed":2000000,"unique":30}"""
+        connected(NetworkCapabilities.TRANSPORT_ETHERNET)
+        viewing.watch(2)
+        idle()
+        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+    }
+
+    @Test fun betterSourcesIncludesFourKTorrentsOnlyWhenAllowed() {
+        val listed = JSONObject().put("sources", JSONArray("[1,2,3]")).put("sourceDetails", JSONArray(listOf(
+            hd.detail(), File(2, 1080, torrent = true).detail(), File(3, 2160, torrent = true).detail())))
+        fun ids(ceiling: Int, allowTorrents: Boolean) =
+            betterSources(listed, 1, 720, ceiling, "de", emptySet(), null, torrents = allowTorrents).map { it.getInt("next") }
+        assertEquals(emptyList<Int>(), ids(2160, allowTorrents = false))
+        assertEquals(listOf(3), ids(2160, allowTorrents = true))
+        assertEquals(emptyList<Int>(), ids(1080, allowTorrents = true))
     }
 
     @Test fun aCodecTheDeviceDoesNotDecodeIsNotBetter() {

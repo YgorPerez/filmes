@@ -1,13 +1,13 @@
 // `pnpm embeddings`: the plot embeddings batch (#1412, map #1401, ADR
 // 0009). No model runs here: the vectors come from a local open model
-// (`Qwen3-Embedding-4B`, fp16) that `embeddings/run.py` runs on a GPU
-// machine, between the two steps of this script. The files go between the
-// machines over Tailscale (`scp`); `embeddings/README.md` says the steps.
+// (`Qwen3-Embedding-4B`, fp16) that `embeddings/run.py` runs in the
+// WSL of the Owner's PC, which has the GPU, between the two steps of this
+// script. `embeddings/README.md` says the steps.
 //
 //   pnpm embeddings prepare --out <folder> [--model <id>]
 //   pnpm embeddings merge --out <folder>
 //
-// `prepare` (servidor-azul) lists the films that need a vector and have
+// `prepare` lists the films that need a vector and have
 // none of `--model` in the pinned dump: the film Candidatos of the built
 // database (read-only), plus every film with a Nota or on a Watchlist (the
 // Parecido references and the Grade de sementes' seeds). Each one's text is

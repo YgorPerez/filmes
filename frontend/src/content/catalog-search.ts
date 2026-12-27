@@ -32,9 +32,9 @@ const idsParam =
  * ids, each once, in order. */
 export const similarParam = idsParam(/^tt\d+$/)
 
-/** The people "Com" starts with (`?com=Q1,Q2`, #650): only Wikidata ids,
- * each once, in order. */
-export const withPeopleParam = idsParam(/^Q\d+$/)
+/** The people "Com" starts with (`?com=Q1,Q2`, #650): only Wikidata ids, or
+ * TMDB's (#3820), each once, in order. */
+export const withPeopleParam = idsParam(/^(Q|tmdb-person-)\d+$/)
 
 /** One film's IMDb id from the query (`?filme=tt…`). */
 export const filmParam = (value: unknown): string | undefined =>

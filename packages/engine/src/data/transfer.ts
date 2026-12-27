@@ -211,7 +211,7 @@ const snapshot = Effect.gen(function* () {
           const bytes = yield* store.readBytes(path)
           if (bytes !== null) documents.set(path, bytes)
         }
-        const additions = yield* store.catalogAdditions
+        const additions = yield* store.keptAdditions
         if (additions.length > 0)
           documents.set(
             CATALOG_ADDITIONS_PATH,
