@@ -967,13 +967,18 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   })
 })
 
-/** Where the derived SQLite lives on this machine (`FILMES_BANCO`, or
- * `[paths] database` in local.toml), for `pnpm db:pull`. */
-export const databasePath: Effect.Effect<string, EngineError, Environment> =
-  Effect.gen(function* () {
-    const environment = yield* Environment
-    return yield* environment.path('database')
+/** Where this machine keeps the derived SQLite, the pinned dumps, their
+ * manifest and the sources' cache, for `pnpm db:pull` and `pnpm
+ * catalog:store`. */
+export const localPaths = Effect.gen(function* () {
+  const { path } = yield* Environment
+  return yield* Effect.all({
+    database: path('database'),
+    catalog: path('catalog'),
+    versions: path('versions'),
+    cache: path('cache'),
   })
+})
 
 // Today's date, the engine's clock. `FILMES_HOJE` pins it (tests); otherwise it is the date in America/Sao_Paulo,
 // from Effect's `Clock`, so a `TestClock` moves it. Python's `date.today()` was the host's local date, which was BRT

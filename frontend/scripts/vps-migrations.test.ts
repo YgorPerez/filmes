@@ -1,6 +1,6 @@
 // Automatic schema migrations on deploy and blue-green rollback on the fake VPS
 // (`fake-vps.ts`, #1834).
-import { readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vite-plus/test'
 import { databasePublishPlan } from './deploy-plan.ts'
@@ -52,11 +52,16 @@ it.skipIf(NO_BASH)(
     const vps = setupLiveWithDb('v1')
     writeFileSync(join(vps.dbDir, 'v0.sqlite'), 'SQLite format 3\0v0')
     writeFileSync(join(vps.dbDir, 'v1.sqlite-wal'), 'wal-pages')
+    // The migrated copy came from the same dumps (`catalog-store-plan.ts`).
+    const manifests = join(vps.paths.catalog, 'manifests')
+    mkdirSync(manifests, { recursive: true })
+    writeFileSync(join(manifests, 'v1'), 'the dumps of v1')
 
     vps.setImageSchema(SHA_2, { target: 2, from: 1 })
     vps.publish(SHA_2)
 
     const migrated = vps.liveDb()
+    expect(vps.read(join(manifests, String(migrated)))).toBe('the dumps of v1')
     expect(migrated).toMatch(/^migrated-bbbbbbb-/)
     expect(vps.previousDb()).toBe('v1')
     expect(vps.live().app?.image).toBe(`filmes-app:sha-${SHA_2}`)

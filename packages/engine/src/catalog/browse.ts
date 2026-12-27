@@ -1206,17 +1206,21 @@ const titlesOfPeople = ({ include, exclude }: ListFilters) =>
   })
 
 /** The WHERE of the request's filters, with its parameters, and the
- * services part, which no WHERE can hold. */
-const whereOf = (request: BrowseRequest, person: string | null) =>
+ * services part, which no WHERE can hold. The count of a Sessão (`candidates`)
+ * reads the people as the Sessão does (#4227), not by their pages. */
+const whereOf = (request: BrowseCountRequest, person: string | null) =>
   Effect.gen(function* () {
     const filters = listFiltersOf(request)
     const studioTitles = yield* titlesOfStudios(filters)
-    const personTitles = yield* titlesOfPeople(filters)
+    const forSession = request.candidates === true
+    const personTitles = forSession
+      ? new Map<string, string[]>()
+      : yield* titlesOfPeople(filters)
     const lists = yield* (yield* Sqlite).read((db) =>
       listFilterClauses(db, filters, {
         personTitles,
         ...(request.awardStatus && { awardStatus: request.awardStatus }),
-        kind: holdsShows(filters) ? 'show' : 'film',
+        kind: !forSession && holdsShows(filters) ? 'show' : 'film',
         studioTitles,
       }),
     )

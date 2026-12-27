@@ -61,6 +61,14 @@ export default function TvRemote({
       write={(value) => link.send({ type: 'text', value })}
       submit={() => link.send({ type: 'submit' })}
       choose={(value) => link.send({ type: 'choose', value })}
+      again={({ film, episodeId, season, episode }) =>
+        link.send({
+          type: 'title',
+          chooser: viewer.person,
+          film,
+          ...(episodeId && { episodeId, season, episode }),
+        })
+      }
       control={link.control}
       claim={link.claim}
       leave={() => link.release()}

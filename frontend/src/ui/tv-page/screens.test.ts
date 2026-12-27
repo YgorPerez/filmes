@@ -38,6 +38,12 @@ test('each view says what is going on', () => {
   expect(
     drawn({ view: { at: 'loading', name: 'Sal', tried: 2, playing } }),
   ).toEqual(['Sal', 'Tentando outro arquivo · 3ª tentativa'])
+  expect(
+    drawn({ view: { at: 'loading', tried: 1, camera: true, playing } })[1],
+  ).toMatch(/gravação feita no cinema/)
+  expect(
+    drawn({ view: { at: 'loading', tried: 0, preparing: true, playing } })[1],
+  ).toMatch(/está preparando o arquivo/)
   expect(drawn({ view: { at: 'sound', playing } })[0]).toBe(
     'Aperte OK para começar',
   )

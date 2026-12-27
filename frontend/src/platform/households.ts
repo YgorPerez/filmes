@@ -4222,6 +4222,7 @@ const sourceDetail = (
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
     unplayable: stream.unplayable,
+    camera: stream.camera,
   }) satisfies SourceDetail
 
 /** The torrent behind a file the device plays by its own peers, for it to
