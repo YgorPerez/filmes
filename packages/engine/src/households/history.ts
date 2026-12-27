@@ -107,12 +107,14 @@ import { offered } from '../stats/reports.ts'
 import {
   type Household,
   isBrowserRemote,
+  isWebTv,
   membershipOf,
   type RemoteGrant,
   type TvGrant,
   readHouseholds,
   readHouseholdFile,
   tvGrants,
+  webTvId,
   withTvGrants,
   writeHousehold,
 } from './Household.ts'
@@ -277,6 +279,8 @@ const installationHash = (value: string) =>
 
 type Entering = {
   readonly target: boolean
+  /** `isWebTv`. */
+  readonly web?: boolean
   readonly shared: boolean
   readonly installation?: string
 }
@@ -295,23 +299,30 @@ function makeRoom(grants: Map<string, TvGrant>) {
   for (const { id } of byUse.slice(0, -(SHARED_DEVICES - 1))) grants.delete(id)
 }
 
-const issueDevice = Effect.fnUntraced(function* (
-  h: Household,
-  today: string,
-  { target, shared, installation }: Entering,
-) {
-  const deviceToken =
-    h.slug + '.' + crypto.randomBytes(32).toString('base64url')
-  const id = crypto.randomBytes(8).toString('hex')
-  const grants = tvGrants(h)
-  const phone = installation && (yield* installationHash(installation))
-  // The same phone again: its old entry goes, and the name she gave it stays.
+/** Takes the entries of the phone that enters again out, and gives the name it
+ * had: it stays. */
+function takeOlder(grants: Map<string, TvGrant>, phone: string) {
   let name: string | undefined
   for (const [device, grant] of grants) {
-    if (!phone || grant.installation !== phone) continue
+    if (grant.installation !== phone) continue
     name = grant.name ?? name
     grants.delete(device)
   }
+  return name
+}
+
+const issueDevice = Effect.fnUntraced(function* (
+  h: Household,
+  today: string,
+  { target, web, shared, installation }: Entering,
+) {
+  const deviceToken =
+    h.slug + '.' + crypto.randomBytes(32).toString('base64url')
+  const random = crypto.randomBytes(8).toString('hex')
+  const id = web ? webTvId(random) : random
+  const grants = tvGrants(h)
+  const phone = installation && (yield* installationHash(installation))
+  const name = phone ? takeOlder(grants, phone) : undefined
   if (shared) makeRoom(grants)
   grants.set(id, {
     hash: digest(deviceToken),
@@ -331,12 +342,13 @@ export const pairTv = Effect.fnUntraced(function* (
   household: string,
   target = false,
   installation?: string,
+  web = false,
 ) {
   yield* ownSignIn
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
-    issueDevice(h, today, { target, shared: false, installation }),
+    issueDevice(h, today, { target, web, shared: false, installation }),
   )
 })
 
@@ -393,7 +405,15 @@ const paired = Effect.fnUntraced(function* (token: string) {
     id: grant[0],
     deviceName: grant[1].name,
     target: grant[1].target,
+    web: isWebTv(grant[0]),
   }
+})
+
+/** Whether the grant is of the page of a TV's browser (#4026), which may ask
+ * what no app may. It is as the pairing recorded it, whatever asks now. */
+export const isTvPage = Effect.fnUntraced(function* (token: string) {
+  const { web } = yield* paired(token)
+  return { web }
 })
 
 export const currentMembers = Effect.fnUntraced(function* (h: Household) {
@@ -578,6 +598,31 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   }
 })
 
+/** The Casa as a Chromecast needs it (#4029): what `tvProfiles` tells a
+ * paired TV, of the signed-in profile alone. */
+export const castProfile = Effect.fnUntraced(function* (household: string) {
+  const person = yield* reader
+  const h = yield* visible(household, person)
+  const terms = yield* playbackTermsOf(h.slug, [person.slug])
+  return {
+    /** Another once she left the Casa, also if she came back. */
+    membership: membershipOf(h, person.slug),
+    casa: {
+      household: h.slug,
+      name: h.name,
+      profiles: [
+        {
+          person: person.slug,
+          name: person.name,
+          playbackProfile: person.audioProfile ?? DEFAULT_AUDIO_PROFILE,
+        },
+      ],
+      playback: terms !== null,
+      ...(terms?.pending.length && { playbackTerms: terms }),
+    },
+  }
+})
+
 export const setHouseholdLogin = Effect.fnUntraced(function* (
   household: string,
   identifier: string,
@@ -659,12 +704,14 @@ export const sharedHousehold = Effect.fnUntraced(function* (
 })
 
 /** Pairs the device of who proved the identifier and the password, or opened
- * `link`, the token of the Link da Casa, which must still work now. */
+ * `link`, the token of the Link da Casa, which must still work now; or a TV
+ * that a browser of the Casa confirms (#4068). It leaves with that password. */
 export const pairSignedIn = Effect.fnUntraced(function* (
   access: HouseholdAccess,
   target = false,
   installation?: string,
   link?: string,
+  web = false,
 ) {
   const today = yield* requestToday
   return yield* (yield* DataStore).transactionFiles(
@@ -675,6 +722,7 @@ export const pairSignedIn = Effect.fnUntraced(function* (
         return yield* loginDenied()
       return yield* issueDevice(h, today, {
         target,
+        web,
         shared: true,
         installation,
       })

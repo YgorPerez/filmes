@@ -84,20 +84,31 @@ const SEVERAL: readonly DebridKey[] = [
 type Lent = {
   /** An admin lets the Casa use the Chave do Finder (#3451). */
   platformKey?: boolean
+  /** It may ask for one (#4022). */
+  mayAsk?: boolean
   /** The services that refuse the Casa's key. */
   refused?: readonly string[]
+  /** No device is connected to the Casa. */
+  noDevices?: boolean
 }
 
 /** The Casa as the server keeps it: what she changes comes back in the next
  * page, and what each key answers comes after it. */
 function casa(
   keys: readonly DebridKey[],
-  { platformKey, refused = ['alldebrid'] }: Lent = {},
+  {
+    platformKey,
+    mayAsk = false,
+    refused = ['alldebrid'],
+    noDevices,
+  }: Lent = {},
 ) {
   let saved = keys
+  let requestedOn: string | null = null
   return {
     send: async (command: Record<string, unknown>) => {
       const { action, service, services } = command
+      if (action === 'debrid-pedir') requestedOn = '2026-11-20'
       if (action === 'debrid-remover')
         saved = saved.filter((key) => key.service !== service)
       if (action === 'debrid-ordem')
@@ -118,6 +129,8 @@ function casa(
         service: saved[0]?.service,
         debridKeys: saved,
         platformKey,
+        keyRequest: mayAsk ? { requestedOn } : null,
+        ...(noDevices && { devices: [], tvs: [] }),
       }
     },
     status: async (): Promise<DeviceStatuses> => ({
@@ -168,6 +181,7 @@ function Administrar({
         onTheme={press}
         exit={press}
         signedOut={press}
+        tvGuide={television ? undefined : press}
       />
     </ScreenFrame>
   )
@@ -292,6 +306,17 @@ export const TVEnter = { ...technical(ENTER_WORDS.title, true), play: named }
 export const PhoneSubtitles = technical(SUBTITLES)
 export const TVSubtitles = technical(SUBTITLES, true)
 export const PhoneDevices = technical('Aparelhos')
+/** With none, the way to the guide that puts Finder on a TV (#4021). */
+export const PhoneNoDevices = {
+  ...PhoneDevices,
+  render: () => (
+    <Administrar
+      television={false}
+      section="Aparelhos"
+      lent={{ noDevices: true }}
+    />
+  ),
+}
 export const TVDevices = technical('Aparelhos', true)
 
 // The Casa's debrid keys (#3449): none, one and several, on the phone and by
@@ -460,6 +485,25 @@ export const TVPlatformKeyCovers = debrid(
   covers,
   COVERING,
 )
+
+/** A Casa without a key asks for the Chave do Finder (#4022): the day it asked
+ * takes the button's place. */
+async function mayAsk({ canvas }: Play) {
+  await canvas.findByText(page.keyRequest)
+  says([page.keyRequestLead])
+}
+async function asks(story: Play) {
+  await mayAsk(story)
+  await story.userEvent.click(await story.canvas.findByText(page.keyRequest))
+  await story.canvas.findByText(
+    'Chave do Finder pedida em 20 nov 2026. Falta um admin responder.',
+  )
+  says([page.keyRequestLead], false)
+}
+export const PhoneKeyRequest = debrid(false, [], mayAsk, { mayAsk: true })
+export const PhoneKeyRequested = debrid(false, [], asks, { mayAsk: true })
+export const TVKeyRequest = debrid(true, [], mayAsk, { mayAsk: true })
+export const TVKeyRequested = debrid(true, [], asks, { mayAsk: true })
 
 /** Before anyone approves. */
 export const PhoneAsking = { ...Phone, play: undefined }

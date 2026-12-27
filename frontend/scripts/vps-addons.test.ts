@@ -61,6 +61,21 @@ describe.skipIf(NO_BASH)('the addon settings on the VPS (#2613)', () => {
     expect([...vps.calls(), ...vps.log].join('\n')).not.toContain('mico.test')
   })
 
+  it("the Cast receiver's id reaches app.env, the next deploy keeps it, and without it the app has none (#4029)", () => {
+    const vps = aVps()
+    vps.publish(SHA_1, undefined, { addons: {} })
+    expect(vps.envFile('filmes-app')).not.toContain('FILMES_CAST_RECEIVER')
+
+    vps.publish(SHA_2, undefined, {
+      addons: { FILMES_CAST_RECEIVER: '0A1B2C3D' },
+    })
+    vps.publish(SHA_1, undefined, { addons: {} })
+
+    expect(vps.envFile('filmes-app')).toContain(
+      'FILMES_CAST_RECEIVER=0A1B2C3D\n',
+    )
+  })
+
   it('a deploy that turns the addons off stops Comet and Prowlarr', () => {
     const vps = aVps()
     vps.publish(SHA_1)
@@ -125,12 +140,14 @@ describe('the addon settings from the environment', () => {
       FILMES_BRAZUCA_URL: "https://secret.example/'x/",
       FILMES_PROWLARR_INDEXERS: 'secret; rm -rf /',
       FILMES_COMET_SETTINGS: 'secret value',
+      FILMES_CAST_RECEIVER: 'secret',
     })
 
     expect(settings).toEqual({})
     expect(warnings).toEqual([
       'FILMES_TORRENTIO_URL is not an http(s) address ending in /: the VPS keeps its own.',
       'FILMES_BRAZUCA_URL is not an http(s) address ending in /: the VPS keeps its own.',
+      "FILMES_CAST_RECEIVER is not a Cast receiver's id: the VPS keeps its own.",
       'FILMES_PROWLARR_INDEXERS is not indexer names separated by spaces: the VPS keeps its own.',
       'FILMES_COMET_SETTINGS is not NAME=value lines: the VPS keeps its own.',
     ])

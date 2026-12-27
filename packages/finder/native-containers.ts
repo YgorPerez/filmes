@@ -22,7 +22,8 @@ const isChromium = () =>
     navigator as { userAgentData?: { brands?: { brand: string }[] } }
   ).userAgentData?.brands?.some(({ brand }) => brand === 'Chromium') === true
 
-function opensMkv() {
+/** Whether the clip opens, by the browser that is asked. */
+export function opensMkv() {
   const bytes = Uint8Array.from(atob(MKV), (c) => c.charCodeAt(0))
   const url = URL.createObjectURL(
     new Blob([bytes], { type: 'application/octet-stream' }),

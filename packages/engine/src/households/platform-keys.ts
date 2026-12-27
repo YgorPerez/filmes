@@ -5,9 +5,12 @@ import { readAccounts, writeAccounts } from '../data/DataStore.ts'
 import { Today } from '../runtime/EngineError.ts'
 import {
   checkDebridKey,
+  debridStatuses,
   playingDebridsOf,
   playsService,
   readHouseholdDebrid,
+  reader,
+  visibleToPlay,
   type DebridService,
   type HouseholdDebridStatus,
 } from './households.ts'
@@ -184,17 +187,18 @@ export const householdPlatformKey = Effect.fnUntraced(function* (input: {
 }) {
   // Refuses whoever is not one of them.
   yield* readHouseholdDebrid(input)
-  return yield* readAccounts((db) => lentRows(db, input.household).length > 0)
+  return yield* lends(input.household)
 })
+const lends = (household: string) =>
+  readAccounts((db) => lentRows(db, household).length > 0)
 
-/** Whether the Casa, seen by one of its Donos, plays through a debrid: its own
+/** Whether the Casa, seen by one of its Donos or in the profile of one of its
+ * people that someone else opened, plays through a debrid: its own
  * or a Chave do Finder. */
 export const playsThroughDebrid = Effect.fnUntraced(function* (
   household: string,
 ) {
-  const own = yield* readHouseholdDebrid({ household })
-  return (
-    own.some(({ plays }) => plays) ||
-    (yield* householdPlatformKey({ household }))
-  )
+  yield* visibleToPlay(household, yield* reader)
+  const own = yield* debridStatuses(household)
+  return own.some(({ plays }) => plays) || (yield* lends(household))
 })

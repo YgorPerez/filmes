@@ -259,6 +259,7 @@ export const PUSH_SETTINGS = {
     arrival: 'Título da lista chegou num serviço da Casa',
     newcomer: 'Alguém pôs você numa Casa',
     failure: 'Falha nova no Finder, ou uma que voltou',
+    keyRequest: 'Casa pediu a Chave do Finder',
   } as Readonly<Record<string, string>>,
 } as const
 

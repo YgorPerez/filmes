@@ -58,3 +58,4 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - O Perfil dela, que o nome abria, é no celular a linha "Seu Perfil", depois de Ajustes, como no app. O aviso de versão nova fica entre os rostos e as linhas; no computador, em cima das linhas.
   - "Quem vai assistir?", a entrada e as páginas de quem não entrou não têm abas e continuam com a marca no alto. No navegador da Casa sem ninguém escolhido, o rosto fica ali, e o menu dele abre num painel também no celular.
   - Editar perfil e Minha Casa daquele menu continuam no endereço (`/perfis?ajustes=…`); no celular com alguém assistindo, Você leva só a "Este aparelho", e o resto está nas linhas dela.
+- **Sobre o Finder leva ao guia da TV.** Emenda à ordem da #2945: no site, "Finder na sua TV" vem depois do aplicativo e antes dos termos; no app do celular, depois das Novidades. A TV não tem a linha. Do agente, de 2026-12-26 (#4021, spec #4020).

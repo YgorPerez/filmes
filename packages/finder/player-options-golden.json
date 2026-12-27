@@ -25,6 +25,10 @@
       "label": "Ver na TV"
     },
     {
+      "key": "guide",
+      "label": "Finder na sua TV"
+    },
+    {
       "key": "connect",
       "label": "Conectar celular"
     },
