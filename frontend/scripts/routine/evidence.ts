@@ -123,6 +123,11 @@ const known = (report: FailureReport, at: Known): FailureReport => ({
   waited: report.waited,
   times: report.times,
   took: report.took,
+  stutter: report.stutter,
+  missed: report.missed && {
+    ...report.missed,
+    heard: language(report.missed.heard),
+  },
   version: versionOf(report.version),
   file: report.file && fileOf(report.file),
   position: report.position,

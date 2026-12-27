@@ -95,6 +95,9 @@ async function take(world: World, failure: number): Promise<Job | string> {
     if (said.exit !== 0) throw new Error(`failures state: exit ${said.exit}`)
     return 'over'
   }
+  // Nothing broke: no file of the title is what she asked for. The Falha
+  // still counts them, for the Owner to read.
+  if (code.startsWith('missed_')) return notRepeated(world, failure, ['file'])
   // A stranger may add to a Falha of someone's: hers is the one read.
   const known = reports.find(
     (kept) => kept.account !== null || client === 'server',
