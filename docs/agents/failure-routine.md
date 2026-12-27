@@ -52,7 +52,7 @@ Qualquer pessoa, sem login, pode mandar um relatório. A rotina é feita para co
 - **A rotina não acredita no site.** Cada relatório passa de novo pelo `fields.ts` do `own/` antes de ser usado, porque o código do site pode ter mudado com uma correção dela.
 - **O que é da pessoa não vai a público.** O script compara o que sai com cada título do filme, cada parte do nome da Conta e cada palavra do nome do arquivo. Isso vale para a correção, a explicação, o nome dos testes, o título e o corpo do PR. Uma palavra que o repositório já tem não conta. É a segunda barreira, porque o agente não recebe nada disso.
 - **Um merge por vez.** Enquanto a suíte do `master` não responde por uma correção, a próxima espera. Os checks do PR rodaram contra o `master` de quando ele foi empurrado, e não contra o de agora: repeti-los a cada merge custaria uma rodada inteira do CI, sem garantia de acabar num dia cheio. Um conflito entre os dois aparece na suíte do `master`, que segura a rotina e abre a `master-red`.
-- **O merge é de um commit só.** O PR tem de ser da rotina, no commit que ela empurrou, com cada check esperado verde nele. Um check que falta conta como espera. Um job novo ou renomeado no CI do PR para o `master` entra em `ALWAYS`, `PLANNED` (o que o plano pode pular) ou `FINDER` (`gate.ts`), senão a rotina não o exige ou espera por ele para sempre.
+- **O merge é de um commit só.** O PR tem de ser da rotina, no commit que ela empurrou, com cada check esperado verde nele. Um check que falta conta como espera. Um job novo ou renomeado no CI do PR para o `master` entra em `ALWAYS`, `IN_PARTS` (a suíte em partes), `STORIES`, `PLANNED` (o que o plano pode pular) ou `FINDER` (`gate.ts`), senão a rotina não o exige ou espera por ele para sempre.
 
 ## Os PRs dela
 

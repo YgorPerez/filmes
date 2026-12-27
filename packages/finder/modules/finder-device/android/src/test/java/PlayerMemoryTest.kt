@@ -2,8 +2,6 @@ package cloud.temestudo.finder
 
 import android.app.ActivityManager
 import android.app.Application
-import android.media.MediaCodecInfo
-import android.media.MediaFormat
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -22,26 +20,27 @@ import androidx.media3.extractor.TrackOutput
 import androidx.media3.ui.PlayerView
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.MediaCodecInfoBuilder
-import org.robolectric.shadows.ShadowMediaCodecList
 
 private const val MB = 1024 * 1024
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PlayerMemoryTest {
+    // Media3 keeps the decoders it found, so another class in this JVM may have found none (#4259).
+    @get:Rule val decoders = Decoders()
+
     /** Failure 474: the video ahead of her filled the TV's heap, and the next small text had no room. */
     @Test fun aHeavyFilmLeavesTheAppMostOfItsMemory() {
         val app = RuntimeEnvironment.getApplication()
         val heap = 192
         shadowOf(app.getSystemService(ActivityManager::class.java)).setMemoryClass(heap)
-        decodeVideo()
         val film = HeavyFilm()
         val view = PlayerView(app)
         val media = view.createTitlePlayer()
@@ -59,16 +58,6 @@ class PlayerMemoryTest {
             view.player = null
             media.release()
         }
-    }
-
-    private fun decodeVideo() {
-        val format = MediaFormat.createVideoFormat(MimeTypes.VIDEO_H264, 3840, 2160)
-        ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName("test.avc.decoder").setCapabilities(
-            MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(format)
-                .setProfileLevels(arrayOf(MediaCodecInfo.CodecProfileLevel().apply {
-                    profile = MediaCodecInfo.CodecProfileLevel.AVCProfileHigh
-                    level = MediaCodecInfo.CodecProfileLevel.AVCLevel52
-                })).setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)).build()).build())
     }
 }
 
