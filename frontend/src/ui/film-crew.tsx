@@ -67,7 +67,7 @@ function Departments({ sections }: { sections: readonly CrewSection[] }) {
       )}
       <div ref={list} className="flex flex-col gap-section">
         {departments(sections).map(({ title, faces, names }) => (
-          <section key={title} aria-label={title} className="scroll-mt-20">
+          <section key={title} aria-label={title} style={UNDER_CHIPS}>
             <h3 tabIndex={-1} className="pb-2 text-title-s outline-none">
               {title}
             </h3>
@@ -99,6 +99,10 @@ function Departments({ sections }: { sections: readonly CrewSection[] }) {
     </>
   )
 }
+
+/** A department stops under the chips. In the style: the title page's tabs give
+ * every piece in them a room of their own. */
+const UNDER_CHIPS = { scrollMarginTop: '4.75rem' } as const
 
 /** Someone is not drawn while she is far from the screen: a big film has
  * hundreds. The padding is the focus ring's room, which would be cut. */
@@ -198,12 +202,12 @@ function Chips({
   return (
     <nav
       aria-label={FULL_CREW.departments}
-      className="sticky -top-4 z-5 -mx-4 -mt-4 mb-4 border-b border-line bg-raised"
+      className="sticky -top-4.5 z-5 -mx-4 -mt-4.5 mb-4 border-b border-line bg-raised"
     >
       <div
         ref={ref}
         style={fadeOf(edges, '1.5rem')}
-        className="flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none]"
+        className="flex gap-2 overflow-x-auto px-4 pt-2.5 pb-2 [scrollbar-width:none]"
       >
         {titles.map((title, at) => (
           <Button
