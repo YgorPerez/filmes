@@ -177,7 +177,7 @@ export interface Person {
     household: string
     position: number
     revision: number
-    /** The series' other Episodes she stopped in the middle of. */
+    /** The series' other Episodes, 0 for one she finished. */
     places?: readonly EpisodePlace[]
   }[]
   readonly traktEdits?: readonly TraktEdit[]

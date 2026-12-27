@@ -998,9 +998,18 @@ const episodeCredentials = Effect.fnUntraced(function* (
 /** The Episode after what she finished may be one she stopped before (#3993). */
 function keptProgress(finished: Position, episode: string) {
   const place = placeOf(finished, finished.household, episode)
-  if (!place) return
+  if (!place?.position) return
   const { position, duration } = place
   return { position, ...(duration && { lengthMs: duration }) }
+}
+
+/** Where she stopped the series' other Episodes, for a download of one of them. */
+const otherPlaces = ({ places = [], household }: Position) => {
+  const open = places.filter((p) => p.household === household && p.position)
+  if (!open.length) return
+  return {
+    places: Object.fromEntries(open.map((p) => [p.episode, p.position])),
+  }
 }
 
 /** A title she stopped in the middle of. */
@@ -1015,6 +1024,8 @@ interface Unfinished {
   dismissed?: boolean
   kind?: 'show'
   episode?: EpisodeJson & { code: string }
+  /** Where she stopped its other Episodes, in ms, by their ids. */
+  places?: Record<string, number>
   /** The last time she played it, or marked an episode: `at` is 0 where only the day is known. */
   stopped?: { day: string; at: number }
 }
@@ -1061,6 +1072,7 @@ const unfinished = Effect.fnUntraced(function* (
           ...(finderHousehold && {
             ...cardProgress(p, byId.get(id)),
             ...stoppedOn(p),
+            ...otherPlaces(p),
           }),
         }
         if (!p.episode) return [card]
@@ -1772,7 +1784,15 @@ function withPoint(viewer: Person, point: Point) {
 const positionOf = (p: Person, film: string) =>
   p.playbackPositions?.find((e) => e.film === film)
 
-/** Where she stopped each Episode of the series, the last she played included; none at its start. */
+/** The Episodes at the start, finished or not, whose last time is kept: an older pause of one may still come from
+ * a device that was offline. The document is written every few seconds, so not all of them stay. */
+const STARTS_KEPT = 20
+const bounded = (places: readonly EpisodePlace[]) => {
+  let starts = 0
+  return places.filter((p) => p.position > 0 || ++starts <= STARTS_KEPT)
+}
+
+/** Where she stopped each Episode of the series, the last she played included. */
 function placesOf(point: Point | undefined): readonly EpisodePlace[] {
   const {
     episode,
@@ -1782,7 +1802,7 @@ function placesOf(point: Point | undefined): readonly EpisodePlace[] {
     duration,
     places = [],
   } = point ?? {}
-  if (!episode || !household || !position) return places
+  if (!episode || !household || position === undefined) return places
   return [{ episode, household, position, at, duration }, ...places]
 }
 /** She plays `point` now, and the series' other Episodes keep their places (#3993). */
@@ -1792,7 +1812,9 @@ function withEpisode(viewer: Person, point: Point) {
   )
   return withPoint(
     viewer,
-    point.episode && places.length ? { ...point, places } : point,
+    point.episode && places.length
+      ? { ...point, places: bounded(places) }
+      : point,
   )
 }
 /** Where she stopped an Episode that is not the last she played. */
@@ -2296,15 +2318,14 @@ function withOlderEpisode(
   return withPoint(p, { ...previous, places: placed(previous.places, place) })
 }
 
-/** The places with this one, unless they have a newer of its Episode; at the start there is none to keep. */
+/** The places with this one, unless they have a newer of its Episode. */
 function placed(
   places: readonly EpisodePlace[] = [],
   place: EpisodePlace & { at: number },
 ) {
   const kept = places.find((p) => p.episode === place.episode)
   if (kept && (kept.at ?? Infinity) >= place.at) return places
-  const others = places.filter((p) => p !== kept)
-  return place.position ? [place, ...others] : others
+  return bounded([place, ...places.filter((p) => p !== kept)])
 }
 
 function validEvent(event: PlaybackEvent) {

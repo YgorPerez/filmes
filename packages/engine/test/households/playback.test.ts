@@ -618,11 +618,23 @@ test('an episode watched offline before the last one changes its own place alone
   await sync(target, 60_000, 9000)
   await sync(first, 30_000, 5000)
   await sync(first, 10_000, 1000)
+  // One she finished starts over, whatever comes late from before that.
+  const third = { episode: 'tt9050713', season: 2, number: 1 }
+  const finished = { target: third, position: 0, completed: true }
+  await f.ok(tvSync(token, { ...offline(VILA), ...finished, at: at + 7000 }))
+  await sync(third, 20_000, 3000)
+  expect(await read(third)).toMatchObject({ position: 0 })
   expect(await read(first)).toMatchObject({ position: 30_000, revisions: [1] })
   expect(await read(target)).toMatchObject({ position: 60_000 })
-  expect((await f.ok(tvShelves(token, 'iara'))).unfinished).toMatchObject([
-    { episode: target, position: 60_000 },
-  ])
+  const { unfinished } = await f.ok(tvShelves(token, 'iara'))
+  expect(unfinished).toMatchObject([{ episode: target, position: 60_000 }])
+  expect(unfinished[0]?.places).toEqual({ [first.episode]: 30_000 })
+  // The last one finished here, and its own late pause after the next began.
+  const done = { ...target, completed: true }
+  await f.ok(tvPosition(token, ['iara'], VILA, 0, [1], done))
+  await f.ok(tvPosition(token, ['iara'], VILA, 5000, [2], third))
+  await sync(target, 50_000, 9500)
+  expect(await read(target)).toMatchObject({ position: 0 })
 })
 
 test.each([true, false])(
