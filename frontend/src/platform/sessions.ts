@@ -2164,6 +2164,7 @@ export type ShelfView = {
     | 'series'
     | 'releases'
     | 'openings'
+    | 'episodes'
   readonly title: string
   /** Its name in the address: `/prateleiras/<slug>`. */
   readonly slug: string

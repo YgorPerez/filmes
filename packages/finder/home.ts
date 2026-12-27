@@ -80,10 +80,13 @@ export type HomeRow<F> = {
   films: readonly F[]
 }
 
-/** Where a row of the server's goes: Para você first, the mood
+export const UPCOMING = 'proximos-episodios'
+
+/** Upcoming episodes, Para você, the mood
  * Prateleiras in their order, then the lists, the Lançamentos, the Estreias de
  * séries (#4087) and the Aposta. Series close the home. */
 const ORDER = [
+  UPCOMING,
   'para-voce',
   '*',
   'da-sua-lista',
@@ -168,6 +171,19 @@ export function withProgress<F extends { id: string }>(
     : film
 }
 
+/** A dismissed episode is no longer an offer to play now. */
+export function upcomingFilms<F extends { id: string } & CardProgress>(
+  films: readonly F[],
+  unfinished: readonly ({ id: string } & CardProgress)[] = [],
+) {
+  const ready = new Set(
+    unfinished
+      .filter((film) => film.episode && cardInfo(film).continuing)
+      .map((film) => film.id),
+  )
+  return films.filter((film) => !film.state && !ready.has(film.id))
+}
+
 /**
  * The rows of the home. `group` is the group's recommendation: in a group
  * it takes Para você's place, and the other rows stay the chooser's, which
@@ -199,14 +215,20 @@ export function homeRows<F extends { id: string } & CardProgress>({
     ...own.map((shelf, index) => ({
       key: shelf.slug ?? 'row-' + index,
       title: personal(shelf.title),
-      films: shelf.films,
+      films:
+        shelf.slug === UPCOMING
+          ? upcomingFilms(shelf.films, unfinished)
+          : shelf.films,
     })),
   ]
   return rows
     .filter((row) => row.films.length > 0)
     .map((row) => ({
       ...row,
-      films: row.films.map((f) => withProgress(f, unfinished)),
+      films:
+        row.key === UPCOMING
+          ? row.films
+          : row.films.map((f) => withProgress(f, unfinished)),
     }))
 }
 
@@ -225,6 +247,8 @@ export function shelfRows(shelf: ShelfData, chooser: string): HomeRow<Film>[] {
     // The other rows may be older than this one (#3422): she may have gone
     // back to it since.
     state: f.state,
+    // A future date is a fact of its own row, never of Continue.
+    airing: undefined,
   }))
   if (shelf.home)
     return homeRows({
@@ -249,7 +273,11 @@ export function heroRow<F>(rows: readonly HomeRow<F>[]) {
   const lead = rows.find(
     (row) => row.key === 'grupo' || row.key === 'para-voce',
   )
-  return lead ?? rows.find((row) => row.key !== 'continuar') ?? rows[0]
+  return (
+    lead ??
+    rows.find((row) => row.key !== 'continuar' && row.key !== UPCOMING) ??
+    rows.find((row) => row.key === 'continuar')
+  )
 }
 
 export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {

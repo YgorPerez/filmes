@@ -4782,6 +4782,7 @@ const PLAY: Readonly<Record<string, Play>> = {
           await engine.run(
             tvShelves(token, person, episodeAvailability(), attendees),
           ),
+          attendees,
         )
       : invalid(),
   sessao: deviceFilmRequest,
@@ -4858,8 +4859,15 @@ function cardedRows<Row extends ShelfRow>(
   engine: Engine,
   person: string,
   rows: readonly Row[],
+  attendees?: readonly string[],
 ) {
-  return homeRows(engine, person, rows, (film, card) => [{ ...film, ...card }])
+  return homeRows(
+    engine,
+    person,
+    rows,
+    (film, card) => [{ ...film, ...card }],
+    attendees,
+  )
 }
 
 /** `cardedRows` of a device's read, or the engine's refusal. */
@@ -4870,10 +4878,11 @@ async function cardedShelves<Row extends ShelfRow>(
     shelves: readonly Row[]
     unfinished: readonly { id: string }[]
   }>,
+  attendees?: readonly string[],
 ) {
   if (read.exitCode !== 0) return result(read)
   const [rows, unfinished] = await Promise.all([
-    cardedRows(engine, person, read.output.shelves),
+    cardedRows(engine, person, read.output.shelves, attendees),
     withMarks(engine, person, read.output.unfinished),
   ])
   return response({ ...read.output, ...rows, unfinished })
@@ -6660,6 +6669,7 @@ async function personalRows(
     appEngine(),
     person,
     result.output.shelves,
+    attendees,
   )
   return {
     invite,

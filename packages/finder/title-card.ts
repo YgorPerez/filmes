@@ -3,6 +3,7 @@
 // (frontend/src/platform/title-cards.ts) and every host reads the same
 // fields, so a field added here reaches the three together.
 
+import { dayAndMonth } from './dates.ts'
 import type { ShowState } from './show-state.ts'
 import { continues } from '@filmes/engine/continuing'
 import { titleWord } from '@filmes/engine/title-word'
@@ -24,9 +25,31 @@ export type CardRelease = {
   originalTitle?: string
 }
 
+/** A future broadcast never grants a resume action. */
+type Airing = {
+  date: string
+  season: number | null
+  number: number
+  airsAt: string | null
+  simkl?: string
+}
+
+export function airingText({ date, season, number, airsAt }: Airing) {
+  const code = season === null ? `Episódio ${number}` : `T${season}:E${number}`
+  if (!airsAt) return { code, when: dayAndMonth(date) }
+  const local = new Date(airsAt)
+  const day = dayAndMonth(local.toLocaleDateString('sv-SE'))
+  const time = local.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return { code, when: day + ' · ' + time, source: 'Exibição no Japão' }
+}
+
 /** One poster of a title, as she sees it. A fact the title lacks is left
  * out rather than sent empty, so the cards of a page stay light. */
 export type TitleCard = {
+  airing?: Airing
   id: string
   /** `show` for a series; a film has none. */
   kind?: 'show'
@@ -74,6 +97,7 @@ export const seenStamp = (mark: SeenMark) =>
  * length of what she played, in ms, and whether she took it out of
  * Continuar assistindo. A series carries the episode to watch. */
 export type CardProgress = {
+  airing?: Airing
   position?: number
   lengthMs?: number
   dismissed?: boolean
@@ -113,8 +137,9 @@ export function runtimeText(minutes: number) {
  * 95% for a film (past 95% are the credits) and any episode to watch. */
 export function cardInfo(film: CardProgress) {
   const duration = film.lengthMs || (film.runtimeMinutes ?? 0) * 60000
-  const percent =
-    film.position === undefined || !duration
+  const percent = film.airing
+    ? 0
+    : film.position === undefined || !duration
       ? (film.progress ?? 0) * 100
       : Math.min(100, (film.position * 100) / duration)
   const length = film.seasonCount
@@ -124,7 +149,7 @@ export function cardInfo(film: CardProgress) {
       : ''
   const prediction = film.predicted?.value
   const imdb = film.imdbRating != null && imdbText(film.imdbRating)
-  const continuing = !film.state && continues(film, percent)
+  const continuing = !film.airing && !film.state && continues(film, percent)
   return {
     percent,
     continuing,
@@ -146,6 +171,7 @@ export const newSeasonText = (film: Pick<CardProgress, 'newSeason'>) =>
  * much of it she saw. */
 export function cardLabel(film: CardProgress & { title: string }) {
   const { percent, length, imdb } = cardInfo(film)
+  const airing = film.airing && airingText(film.airing)
   return [
     film.year ? `${film.title} (${film.year})` : film.title,
     film.anime && titleWord(film),
@@ -154,7 +180,9 @@ export function cardLabel(film: CardProgress & { title: string }) {
     film.predicted && predictedLabel(film.predicted),
     imdb,
     film.seen != null && seenStamp(film.seen),
-    film.episode?.code,
+    airing?.code ?? film.episode?.code,
+    airing?.when,
+    airing?.source,
     percent > 0 && 'visto ' + Math.round(percent) + '%',
     film.release?.originalTitle,
     film.release?.date,

@@ -1,3 +1,4 @@
+import { useHydrated } from '@tanstack/react-router'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
 import { AppLink } from './ds/button'
 
@@ -50,6 +51,7 @@ import {
   homeFeature,
   homeRows,
   orderedShelves,
+  upcomingFilms,
 } from '@filmes/finder/home'
 
 import { continueHref, removeFromContinue } from '#/content/continue-watching'
@@ -263,7 +265,7 @@ export function Shelves({
             key={key}
             className={shelf.total > 3 ? 'col-span-full min-w-0' : 'min-w-0'}
           >
-            {rowOf && !shelf.href ? (
+            {rowOf && !shelf.href && shelf.key !== 'episodes' ? (
               <GrowingRow {...row} rowOf={rowOf} />
             ) : (
               <Row {...row} />
@@ -502,6 +504,7 @@ function ShelvesLoading() {
 // Prateleiras (#654); and the last Sessão with what it still asks.
 
 type ShelvesProps = {
+  unfinished?: readonly HomeFilm[]
   shelves: Promise<HomeShelves> | HomeShelves
   rowOf?: RowOf
   /** The hero over them, whose film goes to the end of the row it opened. */
@@ -509,16 +512,32 @@ type ShelvesProps = {
 }
 
 /** The shelves once the engine has ranked them. */
-function LoadedShelves({ shelves, rowOf, hero }: ShelvesProps) {
+function LoadedShelves({ shelves, rowOf, hero, unfinished }: ShelvesProps) {
+  const hydrated = useHydrated()
   const came = shelves instanceof Promise ? use(shelves) : shelves
   const lead = hero?.(came)?.title
   const under = {
     ...came,
-    shelves: came.shelves.map((shelf) =>
-      shelf.title === lead
+    shelves: came.shelves.map((shelf) => {
+      if (shelf.key === 'episodes') {
+        const films = upcomingFilms(shelf.films, unfinished).slice(0, ROW_MAX)
+        // SSR does not know the browser's time zone.
+        return {
+          ...shelf,
+          total: films.length,
+          films: hydrated
+            ? films
+            : films.map((film) =>
+                film.airing?.airsAt
+                  ? { ...film, airing: { ...film.airing, airsAt: null } }
+                  : film,
+              ),
+        }
+      }
+      return shelf.title === lead
         ? { ...shelf, films: behindHero(shelf.films) }
-        : shelf,
-    ),
+        : shelf
+    }),
   }
   return <Shelves shelves={under} rowOf={rowOf} />
 }
@@ -728,6 +747,7 @@ function HomeCatalog({
       {shelves && (
         <PlaybackFractions value={fractions}>
           <HomeShelvesRows
+            unfinished={unfinished}
             shelves={shelves}
             rowOf={rowOf}
             hero={hero ? (came) => featureOf(came, unfinished) : undefined}

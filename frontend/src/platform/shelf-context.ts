@@ -1,7 +1,16 @@
+import { valueOrCode } from './engine-log'
+import { UPCOMING } from '@filmes/finder/home'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
 import { warmShelves } from './warm-titles'
-import { setupGuide, type Engine } from '@filmes/engine'
+import {
+  addDays,
+  episodeCalendar,
+  forChildren,
+  requestToday,
+  setupGuide,
+  type Engine,
+} from '@filmes/engine'
 
 /** The same labels for the first page, its continuation and either Finder
  * client. The rating scale's minimum never controls access to a shelf. */
@@ -31,12 +40,63 @@ export type ShelfRow = {
   readonly films: readonly CardSource[]
 }
 
+// Cover seven days even on Sunday. Read the second week only after the
+// first so the calendar can reuse its monthly source files.
+async function upcomingEpisodes(
+  engine: Engine,
+  viewer: string,
+  attendees?: readonly string[],
+) {
+  const owner = { owner: viewer }
+  const today = valueOrCode('home day', await engine.run(requestToday, owner))
+  if (!today) return []
+  const through = addDays(today, 6)
+  const week = (date: string) =>
+    engine.run(
+      episodeCalendar({ viewer, followed: true, view: 'week', date }),
+      owner,
+    )
+  const first = valueOrCode('home calendar', await week(today))
+  if (!first) return []
+  const items = [...first.items]
+  if (first.to < through) {
+    const next = valueOrCode('home calendar', await week(through))
+    if (next) items.push(...next.items)
+  }
+  const episodes = new Map(items.map((item) => [item.id, item]))
+  const shows = new Set<string>()
+  const now = Date.now()
+  const upcoming = [...episodes.values()].flatMap((item) => {
+    const { show, date, number, season, airsAt } = item
+    if (
+      item.watched ||
+      date < today ||
+      date > through ||
+      (airsAt && Date.parse(airsAt) <= now) ||
+      shows.has(show)
+    )
+      return []
+    shows.add(show)
+    const simkl = item.source === 'simkl' && item.url
+    return [
+      {
+        id: show,
+        airing: { date, number, season, airsAt, ...(simkl && { simkl }) },
+      },
+    ]
+  })
+  if (!attendees || attendees.length < 2 || !upcoming.length) return upcoming
+  const allowed = await engine.run(forChildren(attendees, upcoming), owner)
+  return valueOrCode('home calendar age limit', allowed) ?? []
+}
+
 /** Resolve a repeated title once, keeping its first prediction even on a release row. */
 export async function homeRows<Row extends ShelfRow, Film>(
   engine: Engine,
   person: string,
   rows: readonly Row[],
   present: (film: Row['films'][number], card?: TitleCard) => Film[],
+  attendees?: readonly string[],
 ) {
   const films = new Map<string, CardSource>()
   for (const row of rows)
@@ -45,6 +105,8 @@ export async function homeRows<Row extends ShelfRow, Film>(
       if (!first || (!first.predicted && film.predicted))
         films.set(film.id, film)
     }
+  const upcoming = await upcomingEpisodes(engine, person, attendees)
+  for (const film of upcoming) if (!films.has(film.id)) films.set(film.id, film)
   const [context, cards] = await Promise.all([
     shelfContext(engine, person),
     titleCards(engine, person, [...films.values()]),
@@ -57,12 +119,24 @@ export async function homeRows<Row extends ShelfRow, Film>(
     rows.filter((row) => row.slug !== 'estreias'),
     byId,
   )
+  const episodes = upcoming.flatMap(({ id, airing }) => {
+    const card = byId.get(id)
+    return card ? [{ ...card, airing }] : []
+  })
+  const shelves = rows.map(({ films, ...row }) => ({
+    ...row,
+    title: context.title(row.slug, row.title),
+    films: films.flatMap((film) => present(film, byId.get(film.id))),
+  }))
+  const row = {
+    key: 'episodes' as const,
+    slug: UPCOMING,
+    title: 'Próximos episódios',
+    total: episodes.length,
+    films: episodes,
+  }
   return {
     invite: context.invite,
-    shelves: rows.map(({ films, ...row }) => ({
-      ...row,
-      title: context.title(row.slug, row.title),
-      films: films.flatMap((film) => present(film, byId.get(film.id))),
-    })),
+    shelves: episodes.length ? [...shelves, row] : shelves,
   }
 }

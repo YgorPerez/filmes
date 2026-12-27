@@ -4,6 +4,7 @@ import {
   accountShelves,
   addHouseholdMember,
   browseCatalog,
+  childBirthYearSet,
   type Engine,
   makeEngine,
   personCreate,
@@ -11,6 +12,7 @@ import {
   refreshReleases,
   releases,
   setupGuide,
+  watchlistAdd,
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
@@ -377,4 +379,48 @@ test('a duplicate release keeps its own extras and the first prediction', async 
   expect(shelves.map((row) => row.films[0])).toMatchObject(
     [0, 1, 2].map((index) => ({ index, predicted })),
   )
+})
+
+test('only the follower gets the next broadcast, on the card of the show', async () => {
+  const fixture = withRecordings(useFixture())
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, FILMES_HOJE: '2026-11-18' },
+  })
+  await afterDailyRead(engine)
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const person = 'bruno'
+  const film = 'tt9408201'
+  const upcoming = async () =>
+    (await appHomeShelves(person)).shelves.find(
+      (row) => row.title === 'Próximos episódios',
+    )
+  expect(await upcoming()).toBeUndefined()
+  const added = await engine.run(watchlistAdd({ person, film }), {
+    owner: person,
+  })
+  expect(added.exitCode).toBe(0)
+  const row = await upcoming()
+  expect(row).toMatchObject({
+    films: [
+      {
+        id: film,
+        kind: 'show',
+        airing: { date: '2026-11-19', season: 1, number: 2, airsAt: null },
+      },
+    ],
+  })
+  const deviceRow = async (attendees: string[]) => {
+    const response = await api('prateleiras', deviceToken, {
+      person,
+      attendees,
+    })
+    expect(response.status).toBe(200)
+    const { shelves } = (await response.json()) as { shelves: ShelfView[] }
+    return shelves.find((shelf) => shelf.key === 'episodes')
+  }
+  expect(await deviceRow([person])).toEqual(row)
+  const child = childBirthYearSet({ person: 'teo', birthYear: 2018 })
+  expect((await engine.run(child, { owner: person })).exitCode).toBe(0)
+  expect(await deviceRow([person, 'teo'])).toBeUndefined()
 })

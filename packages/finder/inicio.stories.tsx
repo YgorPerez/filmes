@@ -1617,3 +1617,52 @@ export const PhoneTrailer = {
   ...phone,
   render: () => <Inicio television={false} shelf={TRAILED} />,
 }
+
+const UPCOMING_SHELF: ShelfData = {
+  ...SHELF,
+  home: {
+    shelves: [
+      ...SHELF.home!.shelves,
+      {
+        slug: 'proximos-episodios',
+        title: 'Próximos episódios',
+        films: [
+          SHOW,
+          {
+            kind: 'show',
+            id: 'tt9408201',
+            title: 'Luzes do Porto',
+            airing: {
+              date: '2026-11-23',
+              season: 1,
+              number: 2,
+              airsAt: null,
+            },
+          },
+        ],
+      },
+    ],
+  },
+}
+
+function saysNextEpisode({ canvasElement }: Room) {
+  const card = canvasElement.querySelector('[data-testid="poster/1/tt9408201"]')
+  if (!card?.textContent?.includes('23 nov'))
+    throw new Error('The card says ' + card?.textContent)
+  if (!card.getAttribute('aria-label')?.includes('T1:E2, 23 nov'))
+    throw new Error('Its name is ' + card.getAttribute('aria-label'))
+  if (canvasElement.querySelector('[data-testid="poster/1/' + SHOW.id + '"]'))
+    throw new Error('The episode in Continue appeared twice')
+}
+
+export const PhoneUpcoming = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={UPCOMING_SHELF} />,
+  play: saysNextEpisode,
+}
+
+export const TVUpcoming = {
+  ...tv,
+  render: () => <Inicio television shelf={UPCOMING_SHELF} />,
+  play: saysNextEpisode,
+}
