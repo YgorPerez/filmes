@@ -28,7 +28,9 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
     private val main = Handler(Looper.getMainLooper())
     private val late = Runnable { say("late") }
     private var dialog: AlertDialog? = null
-    private var going = false
+    /** From her tap on it until the TV has the film or it stays here. */
+    var going = false
+        private set
 
     /** A TV that remembers this phone has Finder open. */
     var open = false

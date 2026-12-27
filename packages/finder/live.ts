@@ -14,6 +14,8 @@ export type Playback = {
   sourceNames?: string[]
   /** The mark its player offers to skip now, and where it ends (#3766). */
   skip?: { label: string; to: number }
+  /** What its player says of the pick under way, or how it ended (#3911). */
+  pick?: string
   selectedAudio?: number
   selectedSubtitles?: number
   hasNext?: boolean

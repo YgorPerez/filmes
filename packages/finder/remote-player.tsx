@@ -367,13 +367,14 @@ export function PlayingWords({
         </Text>
       )}
       {!beside && episode && <Text numberOfLines={2}>{episode}</Text>}
+      {/* A pick is said in the place of where it plays, which moves nothing. */}
       <Text
         variant={beside ? 'small' : 'default'}
-        className={beside ? 'text-fg' : 'text-fg-2'}
-        numberOfLines={lines}
+        className={beside || playing.pick ? 'text-fg' : 'text-fg-2'}
+        numberOfLines={playing.pick ? 3 : lines}
         accessibilityLiveRegion="polite"
       >
-        {whereItPlays(tv, loading)}
+        {playing.pick ?? whereItPlays(tv, loading)}
       </Text>
     </View>
   )

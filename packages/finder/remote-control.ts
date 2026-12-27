@@ -221,8 +221,11 @@ export const FACE_BUTTON: Record<RemoteFace, string> = {
 export const whereItPlays = (tv: string, loading = false) =>
   loading ? `Carregando na ${tv}…` : 'Tocando na ' + tv
 
-/** The title the TV plays or loads. */
-export type OnTv = Pick<Playback, 'film' | 'episodeId' | 'season' | 'episode'>
+/** The title the TV plays or loads, and what it says of a pick (#3911). */
+export type OnTv = Pick<
+  Playback,
+  'film' | 'episodeId' | 'season' | 'episode' | 'pick'
+>
 
 /** What plays, as this device read it: the TV says only its id. */
 export type RemoteTitle = {

@@ -79,6 +79,20 @@ const at = (episode: number): FilmPlayerProps => ({
 })
 const open = (props = at(1)) =>
   renderHook(() => usePlayer(props, () => {})).result
+/** She picks a quality while the film plays, and the file found for it shows a
+ * picture. */
+async function choose(
+  player: ReturnType<typeof open>,
+  height?: number,
+  foreign?: boolean,
+) {
+  await act(async () => void player.current.chooseQuality(height, foreign))
+  await ready(player)
+}
+const ready = (player: ReturnType<typeof open>) =>
+  act(async () =>
+    player.current.replacement?.check(document.createElement('video')),
+  )
 const letters = (bodies: Body[]) =>
   bodies.map((b) => (b.expectedFile as string | undefined)?.[0])
 
@@ -88,7 +102,7 @@ it('asks for the quality she picks beside her ceiling, and for no other file fir
   expect(asked.at(-1)).not.toHaveProperty('exactQuality')
   await act(async () => player.current.recovered())
   first = id('c')
-  await act(() => player.current.chooseQuality(720))
+  await choose(player, 720)
   expect(asked.at(-1)).toMatchObject({
     maxResolution: 2160,
     exactQuality: 720,
@@ -106,7 +120,7 @@ it('keeps it for the episodes of the séries, in her language, until Automática
   const player = open()
   first = id('c')
   await act(() => player.current.play(0))
-  await act(() => player.current.chooseQuality(1080))
+  await choose(player, 1080)
   const next = open(at(2))
   await act(() => next.current.play(0))
   expect(asked.at(-1)).toMatchObject({ exactQuality: 1080 })
@@ -120,7 +134,7 @@ it('keeps it for the episodes of the séries, in her language, until Automática
   await act(() => person.current.play(0))
   expect(asked.at(-1)).not.toHaveProperty('exactQuality')
 
-  await act(() => next.current.chooseQuality())
+  await choose(next)
   expect(asked.at(-1)).not.toHaveProperty('exactQuality')
   const third = open(at(3))
   await act(() => third.current.play(0))
@@ -132,7 +146,7 @@ it('goes on to the next quality down when all of it fails, says so once and goes
   first = id('c')
   await act(() => player.current.play(0))
   first = id('a')
-  await act(() => player.current.chooseQuality(1080))
+  await choose(player, 1080)
   expect(player.current.source).toMatchObject({ fileId: id('a') })
   expect(player.current.source?.otherQuality).toBeUndefined()
   asked = []
@@ -156,7 +170,7 @@ it('says that the title has none of the quality kept', async () => {
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
-  await act(() => player.current.chooseQuality(2160))
+  await choose(player, 2160)
   files = files.slice(0, 4)
   first = id('a')
   const next = open(at(2))
@@ -170,7 +184,7 @@ it('the language she took with a quality is for that play: the next episode keep
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
-  await act(() => player.current.chooseQuality(2160, true))
+  await choose(player, 2160, true)
   first = id('a')
   const next = open(at(2))
   await act(() => next.current.play(0))
@@ -184,7 +198,7 @@ it('a quality only in another language plays it without looking for hers', async
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
-  await act(() => player.current.chooseQuality(2160, true))
+  await choose(player, 2160, true)
   await act(async () => player.current.recovered())
   expect(player.current.source).toMatchObject({ fileId: id('e') })
   expect(player.current.source?.missed).toBeUndefined()
@@ -225,6 +239,7 @@ it('one picked while another is being looked for takes its place', async () => {
   first = id('c')
   act(() => void player.current.chooseQuality(720))
   await act(async () => resolve())
+  await ready(player)
   expect(asked.at(-1)).toMatchObject({ exactQuality: 720 })
   expect(player.current.source).toMatchObject({ fileId: id('c') })
 })
@@ -233,7 +248,7 @@ it('the next time starts from the last link only when it is of the quality kept'
   const player = open()
   await act(() => player.current.play(0))
   first = id('c')
-  await act(() => player.current.chooseQuality(720))
+  await choose(player, 720)
   await act(async () => player.current.recovered())
   cleanup()
   const again = open()
@@ -257,7 +272,7 @@ it('the next time starts from the last link only when it is of the quality kept'
 it('a quality kept above what Ajustes allows now is not asked for', async () => {
   const player = open()
   await act(() => player.current.play(0))
-  await act(() => player.current.chooseQuality(2160))
+  await choose(player, 2160)
   const lower = open(film)
   await act(() => lower.current.play(0))
   const limited = open({

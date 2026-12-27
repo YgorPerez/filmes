@@ -402,7 +402,8 @@ function Panels({
   )
 }
 
-/** The title, the episode and where it plays, or loads. */
+/** The title, the episode and where it plays, or loads, or what the TV says of
+ * a pick: in the same place, it moves nothing. */
 type Loaded = Pick<RemotePlayerProps, 'tv' | 'title'> & {
   playing: OnTv
   loading?: boolean
@@ -416,8 +417,8 @@ function Words({ tv, playing, title, loading }: Loaded) {
     >
       {title && <h4 className="line-clamp-2 text-title-l">{title.title}</h4>}
       {episode && <p className="line-clamp-2">{episode}</p>}
-      <p role="status" className="text-fg-2">
-        {whereItPlays(tv, loading)}
+      <p role="status" className={playing.pick ? undefined : 'text-fg-2'}>
+        {playing.pick ?? whereItPlays(tv, loading)}
       </p>
     </div>
   )

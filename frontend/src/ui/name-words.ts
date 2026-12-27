@@ -6,6 +6,7 @@ const ROLES = {
   cast: 'Elenco',
   cinematography: 'Fotografia',
   producer: 'Produção',
+  music: 'Música',
 } satisfies Record<NameRole, string>
 
 export const NAME_PAGE = {

@@ -613,6 +613,11 @@ test('the state says the mark the player offers to skip, and where it ends', asy
   expect((await phone.next('state')).skip).toEqual(skip)
   tv.say({ ...state, sample: 2, skip: { ...skip, to: -1 } })
   expect(await phone.next('state')).not.toHaveProperty('skip')
+  // And what it says of a pick on its way (#3911).
+  tv.say({ ...state, sample: 3, pick: 'Mudando para 1080p…' })
+  expect((await phone.next('state')).pick).toBe('Mudando para 1080p…')
+  tv.say({ ...state, sample: 4, pick: null })
+  expect(await phone.next('state')).not.toHaveProperty('pick')
   tv.leave()
   phone.leave()
 })

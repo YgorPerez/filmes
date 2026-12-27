@@ -685,6 +685,19 @@ export const SubtitlesLargeText = {
   },
 }
 
+/** What the TV says of a pick (#3911), in the place of where it plays. */
+export const PickUnderWay = {
+  ...phone,
+  render: () => (
+    <Live {...withPanels} frame={{ ...playing, pick: 'Mudando para 1080p…' }} />
+  ),
+  play: async () => {
+    await onFace('player')
+    if (document.body.textContent?.includes('Tocando na TV'))
+      throw new Error('Where it plays is still said')
+  },
+}
+
 /** The TV has not answered yet. */
 export const PanelWaiting = {
   ...phone,

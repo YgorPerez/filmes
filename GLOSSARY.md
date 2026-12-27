@@ -327,6 +327,10 @@ _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Quando ela a escolheu nesta mesma reprodução, vale em qualquer idioma [`anyAudio`]. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
 _Evitar_: qualidade preferida
 
+**Escolha no player** [player pick, `PlayerPick`]:
+O que a Pessoa pede em Qualidade, Voz ou Fonte com um filme tocando, quando está em outro arquivo. Começa no toque e acaba quando o arquivo novo toca, quando nada abre ou quando ela toca no que já toca; até lá o filme de antes continua. Uma voz do próprio arquivo muda na hora e não é uma (#3914).
+_Evitar_: troca pendente
+
 **Via** [route, `PlaybackRoute`: debrid `debrid`, pares do aparelho `torrent`]:
 Por onde um arquivo chega ao aparelho: pelo Serviço de debrid da Casa ou pelos pares que o próprio aparelho alcança (o motor do app, o Motor do filmes ou os pares WebRTC do navegador). Um link Direct HTTP não tem via: o endereço vem do add-on, sem debrid nem pares (#3602). Quem assiste nunca vê a via; a ordem das fontes e o histórico anônimo a usam (#2578, mapa #2567).
 

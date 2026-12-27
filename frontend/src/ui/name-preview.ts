@@ -19,6 +19,7 @@ const ROLES = {
   cast: { label: 'Elenco', of: 'No elenco de' },
   cinematography: { label: 'Fotografia', of: 'Fotografia de' },
   producer: { label: 'Produção', of: 'Produção de' },
+  music: { label: 'Música', of: 'Música de' },
 } as const satisfies Record<NameRole, { label: string; of: string }>
 
 /** The role with most films; on a tie, the first in the page's order. */

@@ -538,7 +538,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
   await german.click()
   await expect(
     page.getByRole('group', { name: 'Voz', exact: true }).getByRole('alert'),
-  ).toContainText('Não foi possível abrir esta fonte')
+  ).toContainText('Alemão não abriu. Continua em inglês.')
   await expect(video).toHaveAttribute('data-original', 'yes')
   broken = false
   // A dual listing alone cannot tell a browser without audioTracks what plays.
@@ -837,7 +837,7 @@ for (const episode of [true, false])
           page
             .getByRole('group', { name: 'Voz', exact: true })
             .getByRole('alert'),
-        ).toContainText('indisponível')
+        ).toContainText('não abriu. Continua em inglês.')
         await expect(video).toHaveAttribute('data-original', 'yes')
         const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
         await snap(page, info, episode ? 'vlc-exhausted' : 'vlc-film', panel)

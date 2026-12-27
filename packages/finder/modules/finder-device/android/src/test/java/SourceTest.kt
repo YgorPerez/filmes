@@ -355,6 +355,12 @@ class SourceTest {
 
     private fun ready() = PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
 
+    /** The file she picked is ready beside the film (#3915), and takes its place. */
+    private fun takes() {
+        ready()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
     private fun start() {
         phone.answer(source(1))
         ready()
@@ -877,10 +883,11 @@ class SourceTest {
         bar("Volume").performClick()
         switch()
         phone.answer(source(2))
+        takes()
         ready()
         assertEquals("https://fixture.test/2", player.url)
         // The source she chose is told when it plays (#2097).
-        assertEquals("Tocando: Fonte 2", ShadowToast.getTextOfLatestToast())
+        assertEquals("Tocando: Fonte 2", screen.allViews.filterIsInstance<PickNotice>().single().text.toString())
         assertEquals(1.5f, player.playbackParameters.speed)
         assertEquals("1,5×", optionValue("Velocidade"))
         assertEquals(0f, player.volume)
@@ -1171,9 +1178,15 @@ class SourceTest {
         ready()
         assertEquals("state", phone.state().getString("type"))
         assertFalse(phone.state().has("loading"))
-        // Another source: the first one goes, and the next is not there yet.
+        // Another source: the film goes on until its file is ready (#3911).
         phone.receive(phone.state().put("type", "source").put("value", 2))
         phone.answer(source(2))
+        assertEquals("state", phone.state().getString("type"))
+        assertEquals("Mudando para a Fonte 2…", phone.state().getString("pick"))
+        assertFalse(phone.state().has("loading"))
+        // It takes the place of the first one, and its picture takes longer than a moment.
+        takes()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         assertEquals("idle", phone.state().getString("type"))
         assertEquals(loading, phone.state().getJSONObject("loading").toString())
         ready()
@@ -1342,7 +1355,10 @@ class SourceTest {
         }
         val first = prepare(1, 1080)
         pickQuality("720p")
-        val current = prepare(2, 720)
+        phone.answer(source(2).put("resolution", 720))
+        takes()
+        ready()
+        val current = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
         assertNotSame(first, current)
         assertFalse(current.playWhenReady)
         bar("Opções").performClick()
@@ -1616,6 +1632,7 @@ class SourceTest {
         assertFalse(phone.request.getBoolean("pickedQuality"))
         assertFalse(phone.request.has("preferredFile"))
         phone.answer(source(1).put("resolution", 2160))
+        takes()
         ready()
         pickQuality("Automática")
         assertFalse(phone.request.has("exactQuality"))
@@ -1643,6 +1660,7 @@ class SourceTest {
         player.seekTo(17000)
         player.pause()
         phone.answer(clip(2, 720))
+        takes()
         assertEquals(17000L, player.currentPosition)
         ready()
         assertEquals("Fonte 2", sourceOnScreen())
@@ -1651,6 +1669,7 @@ class SourceTest {
         assertEquals(0, phone.request.getInt("from"))
         assertEquals(720, phone.request.getInt("exactQuality"))
         phone.answer(clip(1, 720))
+        takes()
         ready()
         assertEquals("720p", qualityOnScreen())
         assertFalse(player.playWhenReady)
@@ -1693,6 +1712,7 @@ class SourceTest {
         player.pause()
         pickQuality("720p")
         phone.answer(clip(2, 720))
+        takes()
         // The replacement can still report zero before it is ready.
         player.seekTo(0)
         phone.finish()
@@ -1745,6 +1765,7 @@ class SourceTest {
         player.seekTo(17000)
         player.pause()
         phone.answer(source(2))
+        takes()
         ready()
         error()
         assertEquals("https://fixture.test/1", player.url)
@@ -1766,6 +1787,7 @@ class SourceTest {
         switch()
         assertTrue(phone.request.getBoolean("manual"))
         phone.answer(source(2).put("sources", org.json.JSONArray("[1,2,3]")))
+        takes()
         ready()
         PlayerEvents.listener.onRenderedFirstFrame()
         error()

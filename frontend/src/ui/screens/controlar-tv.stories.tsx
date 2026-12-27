@@ -678,6 +678,19 @@ export const SkipIntro: Story = {
   },
 }
 
+/** What the TV says of a pick (#3911), in the place of where it plays. */
+export const PickUnderWay: Story = {
+  ...live,
+  args: {
+    ...panels.args,
+    frame: { ...playing, pick: 'Mudando para 1080p…' },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Mudando para 1080p…')).toBeVisible()
+    await expect(canvas.queryByText('Tocando na TV da sala')).toBeNull()
+  },
+}
+
 /** The TV has not answered yet. */
 export const PanelWaiting: Story = {
   ...panels,
