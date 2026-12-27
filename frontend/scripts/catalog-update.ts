@@ -1,5 +1,5 @@
 // `pnpm catalog:update`: the engine's `update` (Python's `atualizar`) on
-// servidor-azul. Downloads the IMDb, Wikidata and GroupLens dumps into the
+// the Owner's PC. Downloads the IMDb, Wikidata and GroupLens dumps into the
 // catalog (`FILMES_CATALOGO`, or the catalog path of the config's
 // `local.toml`) and pins them in the config folder's manifest
 // (`catalog-versions.json`), which then goes in a commit. From the

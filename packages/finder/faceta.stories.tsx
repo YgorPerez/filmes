@@ -53,6 +53,30 @@ export const TVMoreTags = {
   play: moreTags('Ver mais 10, Temas'),
 }
 
+/** "Só com todas elas" (#3843), over the tags: one tap on, one off, and no
+ * chip changes place. */
+const everyTag = async ({ canvas, userEvent }: Play) => {
+  const tag = await canvas.findByLabelText('psicologia, incluído')
+  const { left, top } = tag.getBoundingClientRect()
+  await userEvent.click(await canvas.findByLabelText('Só com todas elas'))
+  await canvas.findByLabelText('Só com todas elas, incluído')
+  const now = (
+    await canvas.findByLabelText('psicologia, incluído')
+  ).getBoundingClientRect()
+  if (now.left !== left || now.top !== top) throw new Error('A chip moved')
+}
+const TWO = { tag: 'psicologia,morte' }
+export const PhoneEveryTag = {
+  ...phone,
+  render: () => <Filtros television={false} start={TAGS} filters={TWO} />,
+  play: everyTag,
+}
+export const TVEveryTag = {
+  ...tv,
+  render: () => <Filtros television start={TAGS} filters={TWO} />,
+  play: everyTag,
+}
+
 const ORIGIN: FilterNavigation = { level: 'facet', facet: 'pais' }
 
 /** País and Idioma apart, each with its common ones first (#3372). */

@@ -395,15 +395,20 @@ export function FilmCard({
   film,
   priority = false,
   sizes,
+  inApp = false,
 }: {
   film: HomeFilm
   heading?: 'h2' | 'h3'
   priority?: boolean
   /** Where it is no shelf's: how wide the poster is. */
   sizes?: string
+  /** Opens the title without loading the site again: Back finds a list that
+   * grew as she left it. */
+  inApp?: boolean
 }) {
   const marks = useContext(Marks)
   const visitor = useVisitorSignIn()
+  const Anchor = inApp ? AppLink : 'a'
   const isShow = film.kind === 'show'
   const href = titlePath(film.id, isShow ? 'show' : 'film')
   const card = {
@@ -425,7 +430,7 @@ export function FilmCard({
         )
       }
     >
-      <a
+      <Anchor
         href={href}
         aria-label={cardLabel(card)}
         className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
@@ -437,7 +442,7 @@ export function FilmCard({
           heading={heading}
           sizes={sizes}
         />
-      </a>
+      </Anchor>
     </CardMenu>
   )
 }

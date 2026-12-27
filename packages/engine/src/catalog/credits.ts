@@ -1,8 +1,7 @@
 import { Effect } from 'effect'
+import { akaLanguage } from './aka-language.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Sqlite, SqliteError, Connection } from '../sqlite/Sqlite.ts'
-import { searchCatalog, SEARCH_MIN_LENGTH } from './search.ts'
-import { searchKey } from './title.ts'
+import type { SqliteError, Connection } from '../sqlite/Sqlite.ts'
 import {
   casefold,
   pyStrip,
@@ -34,71 +33,11 @@ import {
   qid,
   RATING_PROPERTIES,
   sparqlRows,
+  TMDB_NUMBERS,
   type Binding,
   IMDB_PRINCIPALS,
 } from './dumps.ts'
 import { text } from '../sqlite/row.ts'
-
-// A person of the Catálogo by name, for Com fulano (#649): the one whose whole name it is (#447), or the search's
-// only one. A name of more than one person is never guessed.
-
-export interface NamedPerson {
-  readonly id: string
-  readonly label: string
-}
-
-const QID = /^Q\d+$/u
-
-/** The person `name` names: `null` when none, `undefined` when more than
- * one. */
-export const personNamed = (
-  name: string,
-): Effect.Effect<
-  NamedPerson | null | undefined,
-  EngineError | SqliteError,
-  Sqlite
-> =>
-  Effect.gen(function* () {
-    if (searchKey(name).length < SEARCH_MIN_LENGTH) return null
-    // Two are enough to tell one from several: the exact ones come first.
-    const { people } = yield* searchCatalog({
-      query: name,
-      kinds: ['person'],
-      limit: 2,
-    })
-    const [first, second] = people
-    if (first === undefined) return null
-    return second === undefined || (first.exact && !second.exact)
-      ? { id: first.id, label: first.label }
-      : undefined
-  })
-
-/** Each name or QID as a QID, in order. A name of no person is
- * `unknown_target`; one of several is `invalid_usage`, naming them. */
-export const personIds = (
-  items: ReadonlyArray<string>,
-): Effect.Effect<string[], EngineError | SqliteError, Sqlite> =>
-  Effect.forEach(items, (item) =>
-    Effect.gen(function* () {
-      const name = item.trim()
-      if (QID.test(name)) return name
-      const person = yield* personNamed(name)
-      if (person === null)
-        return yield* engineError(
-          'unknown_target',
-          `'${name}' não está no Catálogo`,
-        )
-      if (person) return person.id
-      const { people } = yield* searchCatalog({
-        query: name,
-        kinds: ['person'],
-      })
-      return yield* engineError(
-        'invalid_usage',
-        `'${name}' é mais de uma pessoa do Catálogo: ${people.map((p) => `${p.label} (${p.id})`).join(', ')}; passe o QID`,
-      )
-    }),
-  )
 
 // Age ratings on the scale L, 6, 10, 12, 14, 16, 18 (`catalogo/classificacao.py`).
 //
@@ -648,7 +587,9 @@ export const loadImdb = (
 
 // IMDb's title.akas (#467): the Brazilian titles of each film in the Catálogo, the best source of
 // `filmes.titulo_br` after TMDB's, and the original title. The dump is optional in the manifest; without it the
-// Brazilian title comes from the Wikidata labels.
+// Brazilian title comes from the Wikidata labels. Every other title goes into `titulos_de_paises` (#3816), one row
+// for each title of a film with the countries that use it and, when IMDb says one, its language (#3815). The real dump has millions of them, so they wait in a TEMP
+// table, not in the heap.
 
 /** The Fonte of a title.akas row of region BR. */
 export const IMDB_BR_TITLE = 'IMDb BR'
@@ -682,9 +623,59 @@ const typeRank = (types: string): number =>
  * of the decompressed dump and the build ran out of heap (#1067). */
 const own = (text: string): string => Buffer.from(text, 'utf8').toString('utf8')
 
+const COUNTRY_TITLES = `CREATE TEMP TABLE country_titles (
+  filme_id TEXT NOT NULL, titulo TEXT NOT NULL, pais TEXT NOT NULL,
+  idioma TEXT, dito INTEGER NOT NULL)`
+
+/** The waiting rows, one for each title of a film. */
+const COUNTRY_TITLES_SQL = `
+  INSERT INTO titulos_de_paises (filme_id, titulo, paises, idioma)
+  SELECT filme_id, titulo,
+         coalesce(group_concat(DISTINCT nullif(pais, '') ORDER BY nullif(pais, '')), ''),
+         CASE WHEN max(dito) AND min(idioma) = max(idioma) THEN max(idioma) END
+  FROM temp.country_titles
+  GROUP BY filme_id, titulo ORDER BY filme_id, titulo`
+
 /** One kept aka: its film, its rank, its ordering in the file, the title
  * and the Fonte. */
 type Aka = readonly [string, number, number, string, string]
+
+/** A batch's rows of the Catálogo's films: the Brazilian and original
+ * titles, and the ones of other countries, as `country_titles` takes them. */
+const akasOf = (
+  rows: ReadonlyArray<ReadonlyArray<string | undefined>>,
+  films: ReadonlyMap<string, string>,
+) => {
+  const mine: Aka[] = []
+  const elsewhere: Array<
+    readonly [string, string, string, string | null, 0 | 1]
+  > = []
+  for (const [id, ordering, title, region, language, types, original] of rows) {
+    const film = films.get(id!)
+    if (film === undefined) continue
+    if (region === 'BR')
+      mine.push([
+        film,
+        typeRank(types!),
+        int(ordering!),
+        own(title!),
+        IMDB_BR_TITLE,
+      ])
+    else if (original === '1')
+      mine.push([film, 0, int(ordering!), own(title!), IMDB_ORIGINAL_TITLE])
+    else
+      elsewhere.push([
+        film,
+        title!,
+        region === NULL ? '' : region!,
+        ...akaLanguage(
+          language === NULL ? null : language!,
+          region === NULL ? null : region!,
+        ),
+      ])
+  }
+  return { own: mine, elsewhere }
+}
 
 export const loadAkas = (
   db: Connection,
@@ -703,37 +694,25 @@ export const loadAkas = (
       }),
     )
     const kept: Aka[] = []
+    yield* db.run(COUNTRY_TITLES)
     yield* forEachBatch(
       tsvColumns(dumpPath(catalog, IMDB_AKAS, akas), [
         'titleId',
         'ordering',
         'title',
         'region',
+        'language',
         'types',
         'isOriginalTitle',
       ]),
       (rows) =>
-        Effect.sync(() => {
-          for (const [id, ordering, title, region, types, original] of rows) {
-            const film = films.get(id!)
-            if (film === undefined) continue
-            if (region === 'BR')
-              kept.push([
-                film,
-                typeRank(types!),
-                int(ordering!),
-                own(title!),
-                IMDB_BR_TITLE,
-              ])
-            else if (original === '1')
-              kept.push([
-                film,
-                0,
-                int(ordering!),
-                own(title!),
-                IMDB_ORIGINAL_TITLE,
-              ])
-          }
+        Effect.suspend(() => {
+          const { own, elsewhere } = akasOf(rows, films)
+          for (const aka of own) kept.push(aka)
+          return db.runMany(
+            'INSERT INTO temp.country_titles (filme_id, titulo, pais, idioma, dito) VALUES (?, ?, ?, ?, ?)',
+            elsewhere,
+          )
         }),
     )
     // The rows of a Fonte in order of preference: the step of the titles
@@ -743,6 +722,8 @@ export const loadAkas = (
       'INSERT OR IGNORE INTO titulos (filme_id, titulo, fonte) VALUES (?, ?, ?)',
       kept.map(([film, , , title, source]) => [film, title, source]),
     )
+    yield* db.run(COUNTRY_TITLES_SQL)
+    yield* db.run('DROP TABLE temp.country_titles')
   })
 
 // `catalogo/grafo.py`: ties the Wikidata triples to the tconst and loads the Catalog's Fatos (edges, original
@@ -1069,6 +1050,7 @@ export const loadGraph = (
       'wikidata-elenco',
       'wikidata-colecao',
       'wikidata-criador',
+      'wikidata-equipe',
     ))
       yield* forEachBatch(sparqlRows(dumpPath(catalog, name, dump)), (rows) =>
         Effect.forEach(
@@ -1145,6 +1127,30 @@ export const loadCast = (
       ),
     )
   })
+
+/** TMDB's number of the people and studios of the graph (#3819), which must
+ * be loaded: an item out of it is no page. The dump is optional. */
+export const loadTmdbNumbers = (
+  db: Connection,
+  catalog: string,
+  dumps: Dumps,
+): Effect.Effect<void, SqliteError> =>
+  forEachRow(catalog, dumps, 'wikidata-tmdb', (rows) =>
+    db.runMany(
+      `INSERT OR IGNORE INTO itens_tmdb (tipo, tmdb_id, item)
+       SELECT ?, ?, id FROM entidades WHERE id = ?`,
+      rows.flatMap((row) => {
+        const kind = TMDB_NUMBERS.get(lastSegment(row['p']))
+        const number = row['valor']?.value ?? ''
+        const item = qid(row['item'])
+        return kind !== undefined &&
+          item !== undefined &&
+          /^[1-9]\d{0,8}$/.test(number)
+          ? [[kind, Number(number), item]]
+          : []
+      }),
+    ),
+  )
 
 // `catalogo/subgeneros.py`: the Wikidata genre hierarchy (P279), so a Veto on a genre reaches its subgenres. The
 // dump is optional in the manifest; without it the table stays empty and the Veto acts only on the vetoed genre and

@@ -5,7 +5,7 @@ import {
 } from '../../server/outside-failure'
 import { attemptLimit } from './attempt-limit'
 import { createElement } from 'react'
-import { DeviceLogin } from '#/ui/device-login'
+import { DeviceLogin, DeviceSignIn } from '#/ui/device-login'
 import { deviceAnswer, deviceConnected } from './device-page'
 import { drawnPage } from './drawn-page'
 import { existsSync } from 'node:fs'
@@ -606,7 +606,9 @@ const nameOf = (name: unknown) =>
 //                           a short code for a client that cannot take a
 //                           redirect (an agent on another machine)
 //   GET  /oauth/device      the page where a Dono types or confirms that
-//   POST /oauth/device      code and goes through the same Google login
+//   POST /oauth/device      code and goes through the same Google login; for
+//                           a phone in no Casa, the one confirmation of
+//                           her Conta and her Casa (#3985)
 //
 // Every code and token is random, given to the client once and stored only by its hash (`auth.sqlite`). A grant keeps
 // the account (#524), not the Pessoa: the gate, "the account is there and her own Pessoa is Dono", runs again on each
@@ -644,9 +646,9 @@ export type OAuthServerOptions = {
 /** The scope of the MCP connector's tokens; `offline_access` is accepted
  * and adds nothing (a refresh token always comes). */
 export const MCP_SCOPE = 'mcp'
-/** The Entrada pessoal of the Android phone (#2102): her Perfil and
- * Histórico through `/api/pessoal/*`, never the MCP. A token gets it only
- * when asked, and then without `mcp`. */
+/** The Entrada pessoal of the Android phone (#2102): her screens and actions
+ * through `/api/pessoal/*`, and the site signed in as her, never the MCP. A
+ * token gets it only when asked, and then without `mcp`. */
 export const FINDER_SCOPE = 'finder'
 const SCOPES = [MCP_SCOPE, FINDER_SCOPE, 'offline_access']
 /** How often a checked token marks its grant used (#2112). */
@@ -835,6 +837,10 @@ const appAddress = (pending: Pending) =>
     ...(pending.casa && { casa: 'sim' }),
   })}`
 
+/** The page of a device code, which the web login comes back to. */
+const deviceAddress = (shown: string) =>
+  `/oauth/device?${new URLSearchParams({ user_code: shown })}`
+
 type Row = Record<string, unknown>
 
 /** The registration's fields we keep, or the RFC 7591 error to answer.
@@ -980,7 +986,10 @@ export class OAuthServer {
     'POST /oauth/device_authorization': (request) =>
       this.deviceAuthorization(request),
     'GET /oauth/device': (request) =>
-      this.devicePage(new URL(request.url).searchParams.get('user_code')),
+      this.openDevicePage(
+        request,
+        new URL(request.url).searchParams.get('user_code'),
+      ),
     'POST /oauth/device': (request) => this.deviceLogin(request),
   }
 
@@ -1069,12 +1078,16 @@ export class OAuthServer {
 
   /** The scopes asked for, or null if one is unknown. A token gets `mcp`
    * unless it asks for `finder`, which never comes with `mcp`: the phone
-   * gets no more than its own screens. */
-  private scope(requested: string | undefined) {
+   * gets no more than its own screens. A client registered with the ChatGPT
+   * callback never gets `finder`: it has the Sessions tools only (ADR 0007). */
+  private scope(requested: string | undefined, clientId: string | undefined) {
     const asked = (requested ?? '').split(' ').filter(Boolean)
     if (!asked.every((scope) => SCOPES.includes(scope))) return null
     if (asked.includes(FINDER_SCOPE))
-      return asked.includes(MCP_SCOPE) ? null : [...new Set(asked)].join(' ')
+      return asked.includes(MCP_SCOPE) ||
+        this.client(clientId)?.includes(CHATGPT_CALLBACK)
+        ? null
+        : [...new Set(asked)].join(' ')
     return [...new Set([MCP_SCOPE, ...asked])].join(' ')
   }
 
@@ -1119,7 +1132,7 @@ export class OAuthServer {
       !CHALLENGE.test(codeChallenge)
     )
       return back('invalid_request', 'PKCE with S256 is required.')
-    const scope = this.scope(single(params, 'scope'))
+    const scope = this.scope(single(params, 'scope'), clientId)
     // The app's own screens for the app, and for no other client: a `finder`
     // token elsewhere comes only from the code typed by hand.
     if (
@@ -1163,11 +1176,11 @@ export class OAuthServer {
 
   /** The Casa her tap named, or null when the page has to come again: she is out of it by now, or did not pick one. */
   private async chosenHousehold(
-    pending: Pending,
+    asked: { casa?: boolean },
     person: string,
     named: string,
   ) {
-    if (!pending.casa) return { household: undefined }
+    if (!asked.casa) return { household: undefined }
     const hers = await this.options.households.of(person)
     const household = hers?.find((h) => h.household === named)?.household
     return (named || hers?.length) && !household ? null : { household }
@@ -1315,7 +1328,8 @@ export class OAuthServer {
     if (grantType === 'authorization_code')
       return this.exchange(form, installationOf(request))
     if (grantType === 'refresh_token') return this.refresh(form)
-    if (grantType === DEVICE_GRANT) return this.deviceToken(form)
+    if (grantType === DEVICE_GRANT)
+      return this.deviceToken(form, installationOf(request))
     return oauthError(
       'unsupported_grant_type',
       'Only authorization_code, refresh_token and device_code.',
@@ -1351,6 +1365,16 @@ export class OAuthServer {
       return oauthError('invalid_target', 'Unknown resource.')
     const holder = await this.holder(row)
     if (!holder) return dead()
+    return this.grantInCasa(clientId, row, holder, installation)
+  }
+
+  /** The grant of a phone, with the access to the Casa she confirmed for it (#3199, #3985), if any. */
+  private async grantInCasa(
+    clientId: string,
+    row: Row,
+    holder: Holder,
+    installation?: string,
+  ) {
     if (typeof row.household !== 'string')
       return this.grant(clientId, row, holder)
     // Asked again now: she may have left the Casa since her tap. She is in with her Conta all the same.
@@ -1409,7 +1433,7 @@ export class OAuthServer {
     const clientId = single(form, 'client_id')
     if (!clientId || !this.client(clientId))
       return oauthError('invalid_client', 'Unknown client.', 401)
-    const scope = this.scope(single(form, 'scope'))
+    const scope = this.scope(single(form, 'scope'), clientId)
     if (scope === null) return oauthError('invalid_scope', 'Unknown scope.')
     if (!this.sameResource(single(form, 'resource')))
       return oauthError('invalid_target', 'Unknown resource.')
@@ -1422,8 +1446,8 @@ export class OAuthServer {
       )
       db.prepare(
         `INSERT INTO oauth_device_codes
-          (device_hash, user_hash, client_id, scope, resource, expires_at)
-          VALUES (?, ?, ?, ?, ?, ?)`,
+          (device_hash, user_hash, client_id, scope, resource, expires_at, casa)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         hash(deviceCode),
         hash(typedCode(code)),
@@ -1431,6 +1455,11 @@ export class OAuthServer {
         scope,
         this.resource,
         now + DEVICE_MS,
+        // Only the app's own scope puts a phone in a Casa.
+        scope.split(' ').includes(FINDER_SCOPE) &&
+          single(form, 'casa') === 'sim'
+          ? 1
+          : 0,
       )
     })
     const page = `${this.options.origin}/oauth/device`
@@ -1451,7 +1480,7 @@ export class OAuthServer {
     const row = this.db((db) =>
       db
         .prepare(
-          `SELECT client_id, scope FROM oauth_device_codes WHERE user_hash = ?
+          `SELECT client_id, scope, casa FROM oauth_device_codes WHERE user_hash = ?
             AND email IS NULL AND denied = 0 AND expires_at > ?`,
         )
         .get(hash(typed), this.options.now()),
@@ -1462,8 +1491,80 @@ export class OAuthServer {
           shown: `${typed.slice(0, 4)}-${typed.slice(4)}`,
           client: this.clientName(String(row.client_id)) || 'Um aplicativo',
           personal: String(row.scope).split(' ').includes(FINDER_SCOPE),
+          casa: Number(row.casa) === 1,
         }
       : null
+  }
+
+  /** The page of a phone in no Casa (#3985) is the app's one confirmation: it reads who is signed in on the site, so it
+   * can name her Casas. Not signed in: the web login, which comes back here. Every other code gets the plain page. */
+  private async openDevicePage(request: Request, code: string | null) {
+    const device = this.waitingDevice(code)
+    if (!device?.casa) return this.devicePage(code)
+    const address = deviceAddress(device.shown)
+    const holder = await this.options.onSite(request)
+    if (!holder) return this.options.google.start('web', address)
+    const { person, name } = holder.owner
+    return drawnPage(
+      'Conectar um aplicativo ao Finder',
+      createElement(DeviceSignIn, {
+        name,
+        person,
+        shown: device.shown,
+        address,
+        households: await this.options.households.of(person),
+      }),
+    )
+  }
+
+  /** The button of that page: the code is hers, with the Casa she confirmed, for the phone's next poll. */
+  private async confirmDevice(
+    request: Request,
+    form: URLSearchParams,
+    device: { key: string; shown: string; casa: boolean },
+  ) {
+    if (!fromThisSite(request, this.options.origin))
+      return plain(403, 'Pedido de outro site.')
+    const again = () => redirect(deviceAddress(device.shown))
+    const holder = await this.options.onSite(request)
+    if (!holder || single(form, 'pessoa') !== holder.owner.person)
+      return again()
+    const chosen = await this.chosenHousehold(
+      device,
+      holder.owner.person,
+      single(form, 'casa') ?? '',
+    )
+    if (!chosen) return again()
+    return this.letDeviceIn(device.key, {
+      account: holder.account,
+      email: holder.owner.email,
+      household: chosen.household,
+    })
+      ? deviceConnected(holder.owner.person)
+      : deviceAnswer('expired')
+  }
+
+  /** Answers a code that still waits: null refuses it. False when it waits no more. */
+  private letDeviceIn(
+    key: string,
+    entering: { account: string; email: string; household?: string } | null,
+  ) {
+    return this.db(
+      (db) =>
+        db
+          .prepare(
+            `UPDATE oauth_device_codes SET email = ?, account = ?, household = ?, denied = ?
+              WHERE user_hash = ? AND email IS NULL AND denied = 0 AND expires_at > ?`,
+          )
+          .run(
+            entering?.email ?? null,
+            entering?.account ?? null,
+            entering?.household ?? null,
+            entering ? 0 : 1,
+            key,
+            this.options.now(),
+          ).changes > 0,
+    )
   }
 
   /** The page of `verification_uri`: the code to type, or, once known, what
@@ -1493,6 +1594,7 @@ export class OAuthServer {
     if (form instanceof Response) return form
     const device = this.waitingDevice(single(form, 'user_code'))
     if (!device) return this.devicePage(null, true)
+    if (device.casa) return this.confirmDevice(request, form, device)
     return this.options.google.start(
       'mcp',
       JSON.stringify({ device: device.key }),
@@ -1517,20 +1619,9 @@ export class OAuthServer {
   private deviceAnswer(signed: SignIn, key: string) {
     const account =
       signed.kind === 'account' && !signed.consentPending ? signed : null
-    const changed = this.db(
-      (db) =>
-        db
-          .prepare(
-            `UPDATE oauth_device_codes SET email = ?, account = ?, denied = ?
-              WHERE user_hash = ? AND email IS NULL AND denied = 0 AND expires_at > ?`,
-          )
-          .run(
-            account?.login.email ?? null,
-            account?.account ?? null,
-            account ? 0 : 1,
-            key,
-            this.options.now(),
-          ).changes,
+    const changed = this.letDeviceIn(
+      key,
+      account && { account: account.account, email: account.login.email },
     )
     if (!changed) return deviceAnswer('expired')
     if (account) return deviceConnected(account.login.person)
@@ -1540,7 +1631,7 @@ export class OAuthServer {
 
   /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono logs in;
    * then the device code is spent and the grant made, once. */
-  private async deviceToken(form: URLSearchParams) {
+  private async deviceToken(form: URLSearchParams, installation?: string) {
     const code = single(form, 'device_code')
     const clientId = single(form, 'client_id')
     if (!code || !clientId)
@@ -1583,7 +1674,7 @@ export class OAuthServer {
     const holder = await this.holder(row)
     if (!holder)
       return oauthError('access_denied', 'The account is no longer there.')
-    return this.grant(clientId, row, holder)
+    return this.grantInCasa(clientId, row, holder, installation)
   }
 
   /** New access and refresh tokens for the grant, in one answer. */
@@ -1732,19 +1823,21 @@ export class OAuthServer {
     )
   }
 
-  /** Her grants (#2112): each phone and connector that holds tokens of her
-   * Conta, with the client's name, the scope, when it was made and when it
-   * was last used, the last used first. */
+  /** Her grants (#2112): each phone and connector that holds a live token of
+   * her Conta, with the client's name, the scope, when it was made and when it
+   * was last used, the last used first. One whose tokens all expired connects
+   * nothing. */
   grantsOf(holder: GrantHolder): GrantRow[] {
     return this.db((db) =>
       db
         .prepare(
           `SELECT g.grant_id, c.name, g.scope, g.created_at, g.used_at
             FROM oauth_grants g JOIN oauth_clients c USING (client_id)
-            WHERE ${OF_HOLDER}
+            WHERE ${OF_HOLDER} AND EXISTS (SELECT 1 FROM oauth_tokens t
+              WHERE t.grant_id = g.grant_id AND t.expires_at > ?)
             ORDER BY coalesce(g.used_at, g.created_at) DESC, g.grant_id`,
         )
-        .all(holder.account, holder.email),
+        .all(holder.account, holder.email, this.options.now()),
     ).map((row) => ({
       id: String(row.grant_id),
       client: String(row.name),

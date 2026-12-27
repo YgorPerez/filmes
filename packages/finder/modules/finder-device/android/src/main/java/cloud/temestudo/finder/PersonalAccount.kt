@@ -68,7 +68,8 @@ internal class PersonalAccount(
     }
 
     // The device code waits in memory only: a restart asks for a new code.
-    private var pending: Pair<String, String>? = null
+    private class Code(val client: String, val device: String, val casa: Boolean)
+    private var pending: Code? = null
 
     /** Whether her Conta is here and may open: the rule is AccountGuard's. */
     fun signedIn() = guard.open() != null
@@ -99,11 +100,12 @@ internal class PersonalAccount(
 
     fun pollZip(): String {
         val challenge = confirmation ?: return "expired"
-        return challenge.exchange { _, tokens ->
+        return challenge.exchange { _, tokens, _ ->
             // A separate grant confirms identity without replacing the active session.
             approval = tokens.getString("access_token")
             deadline = now() + 300_000L
             confirmation = null
+            "done"
         }
     }
 
@@ -117,19 +119,20 @@ internal class PersonalAccount(
         }
     }
 
-    /** A new code for the browser: `{code, url}`. */
-    fun start(): JSONObject {
+    /** A new code for the browser: `{code, url}`. With [casa], for a phone in none, confirming it connects the phone to
+     * hers too (#3985), as [askBrowser] does. */
+    fun start(casa: Boolean = false): JSONObject {
         clearZip()
         reader = null
         pending = null
         records.write(DeviceRecord.RETURN, null)
         val clientId = register(JSONObject().put("grant_types", JSONArray().put(DEVICE_GRANT).put("refresh_token")))
-        val (status, body) = send("/oauth/device_authorization", form("client_id" to clientId, "scope" to "finder"))
+        val (status, body) = send("/oauth/device_authorization", form(*listOfNotNull("client_id" to clientId, "scope" to "finder", ("casa" to "sim").takeIf { casa }).toTypedArray()))
         check(status == 200)
         val answer = JSONObject(body)
         val url = answer.getString("verification_uri_complete")
         require(url.startsWith("$ORIGIN/oauth/device?"))
-        pending = clientId to answer.getString("device_code")
+        pending = Code(clientId, answer.getString("device_code"), casa)
         return JSONObject().put("code", answer.getString("user_code")).put("url", url)
     }
 
@@ -186,11 +189,15 @@ internal class PersonalAccount(
         )
         if (status >= 500) throw IOException("Sign-in unavailable")
         if (status != 200) return "expired"
-        val answer = JSONObject(body)
+        return enter(clientId, JSONObject(body), waiting.optBoolean("casa"), connect)
+    }
+
+    /** Her Conta, then the Casa she confirmed for a phone that asked for one ([casa]): `done`, or `unpaired`. */
+    private fun enter(clientId: String, answer: JSONObject, casa: Boolean, connect: (JSONObject) -> Unit): String {
         // Her Conta first: joining a Casa never opens one that waits, and closes none that she confirmed.
         enter(clientId, answer)
-        // A site from before #3199 says nothing of a Casa.
-        if (!waiting.optBoolean("casa") || !answer.has("household")) return "done"
+        // A site from before #3199, or #3985 for the code, says nothing of a Casa.
+        if (!casa || !answer.has("household")) return "done"
         val access = answer.optJSONObject("household") ?: return "unpaired"
         if (runCatching { connect(access) }.isSuccess) return "done"
         // This phone did not keep the access, so it leaves the Casa's list.
@@ -208,19 +215,21 @@ internal class PersonalAccount(
     private fun base64(bytes: ByteArray) =
         Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
 
-    /** `pending` until she confirms in the browser, then `done` once; `expired` or `denied` ask for a new code. */
-    fun poll(): String = exchange(::enter)
+    /** `pending` until she confirms in the browser, then once `done`, or `unpaired` as in [comeBack]; `expired` or
+     * `denied` ask for a new code. */
+    fun poll(connect: (JSONObject) -> Unit = {}): String =
+        exchange { clientId, answer, casa -> enter(clientId, answer, casa, connect) }
 
-    private fun exchange(accept: (String, JSONObject) -> Unit): String {
-        val (clientId, device) = pending ?: return "expired"
+    private fun exchange(accept: (String, JSONObject, Boolean) -> String): String {
+        val code = pending ?: return "expired"
         val (status, body) = send(
             "/oauth/token",
-            form("grant_type" to DEVICE_GRANT, "device_code" to device, "client_id" to clientId),
+            form("grant_type" to DEVICE_GRANT, "device_code" to code.device, "client_id" to code.client),
+            entersCasa = code.casa,
         )
         if (status == 200) {
-            accept(clientId, JSONObject(body))
             pending = null
-            return "done"
+            return accept(code.client, JSONObject(body), code.casa)
         }
         if (status >= 500) throw IOException("Sign-in unavailable")
         return when (runCatching { JSONObject(body).optString("error") }.getOrDefault("")) {

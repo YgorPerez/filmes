@@ -3,6 +3,7 @@ import { homeLink } from '@filmes/finder/home-link'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Tab } from './ds/tab-bar'
+import { withoutPlayNow } from './play-now'
 
 export const SHELL = {
   home: homeLink.label,
@@ -44,6 +45,9 @@ const ROOTS: readonly [Tab, readonly string[]][] = [
       '/filme',
       '/serie',
       '/nome',
+      '/estudio',
+      '/pais',
+      '/idioma',
     ],
   ],
   ['friends', ['/amigos', '/pessoas', '/u']],
@@ -193,7 +197,7 @@ export function entryFor(
   // Back (or forward) to an entry it never saw: not the way in.
   if (was !== undefined && is !== undefined && is <= was) return null
   return {
-    href: from.href,
+    href: withoutPlayNow(from.href),
     title: pageName(here.title),
     tab: here.tab,
     direct: true,

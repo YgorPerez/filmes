@@ -459,6 +459,16 @@ const prepare = (
         )
       }
     }
+    if (vetoes.unknown.length > 0) {
+      const names = yield* personNames(
+        db,
+        new Map(vetoes.unknown.map((v) => [v.person, 0])),
+      )
+      for (const veto of vetoes.unknown)
+        yield* run.warn(
+          `${names.get(veto.person) ?? veto.person} tem o Veto "${veto.text}", mas esta versão não conhece o alvo dele: o Veto não vale nesta Recomendação`,
+        )
+    }
     const tags = yield* resolveTags(db, options.tags ?? [])
     for (const warning of tags.warnings) yield* run.warn(warning)
     const refill = options.refillMoods?.length

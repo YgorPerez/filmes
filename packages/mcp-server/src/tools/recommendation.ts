@@ -489,7 +489,7 @@ export const recommendTool = defineTool({
       .min(1)
       .optional()
       .describe(
-        '"algo do Kubrick", "um com a Fernanda Torres": pessoas do Catálogo, por nome ou QID do Wikidata (de search_catalog). ' +
+        '"algo do Kubrick", "um com a Fernanda Torres": pessoas do Catálogo, por nome ou id (Q... ou tmdb-person-..., de search_catalog). ' +
           'Só passa o filme com uma delas na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. ' +
           'Nome de mais de uma pessoa é recusado com as opções; fora do Catálogo é unknown_target. Nunca afrouxa: `shortfall.people` ' +
           'diz quando faltam filmes com elas. Com session, fica nos refazeres seguintes sem repetir; pessoas novas trocam a lista inteira',
@@ -504,6 +504,12 @@ export const recommendTool = defineTool({
         exclude: listFilterInput
           .optional()
           .describe('os valores a excluir: sai o filme com qualquer um deles'),
+        allTags: z
+          .boolean()
+          .optional()
+          .describe(
+            'true: só o filme com todas as tags de `include` ("de Natal e com romance"); sem isto, uma delas basta',
+          ),
       })
       .optional()
       .describe(

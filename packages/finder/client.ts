@@ -11,8 +11,17 @@ import {
 import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
+import type { OtherVideo } from './other-videos.ts'
+import type { ForeignRelease } from './release-dates.ts'
+import type { OtherTitle } from './other-titles.ts'
 import type { TitleCard } from './title-card.ts'
-import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
+import type { CrewSection } from './full-crew.ts'
+import type {
+  SimilarThemeRow,
+  TitleAction,
+  TitleActionDone,
+  TitlePage,
+} from './title-page.ts'
 import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
@@ -254,7 +263,13 @@ export type ShelfData = {
   series?: readonly Film[]
   title: string
   films: readonly Film[]
-  unfinished?: readonly (Film & { position: number; episode?: Episode })[]
+  unfinished?: readonly (Film & {
+    position: number
+    episode?: Episode
+    /** Where she stopped the series' other episodes (#3993), in ms, by their
+     * ids. */
+    places?: Readonly<Record<string, number>>
+  })[]
 }
 
 /** The phone uses the chooser as the primary viewer for discovery and playback. */
@@ -1319,6 +1334,53 @@ export function finderClient(request: Request) {
       }
       return titles
     },
+    /** Everyone who worked on it (#3814), read once she opens the list:
+     * under `titulo`, as the Parecidos. */
+    async fullCrew(person: string, film: string) {
+      const body = { person, film, part: 'crew' }
+      const { crew } = (await request('titulo', body)) as {
+        crew?: CrewSection[]
+      }
+      if (!crew) throw new Error('Invalid crew response')
+      return crew
+    },
+    /** The same Parecidos in rows by theme (#3842); none from a server from
+     * before them. */
+    async similarThemes(person: string, film: string) {
+      const body = { person, film, part: 'themes' }
+      const { themes = [] } = (await request('titulo', body)) as {
+        themes?: SimilarThemeRow[]
+      }
+      return themes
+    },
+    /** Its videos besides the trailer (#3838), read as the releases are. */
+    async otherVideos(person: string, film: string) {
+      const body = { person, film, part: 'videos' }
+      const { videos } = (await request('titulo', body)) as {
+        videos?: OtherVideo[]
+      }
+      if (!videos) throw new Error('Invalid videos response')
+      return videos
+    },
+    /** When it opens out of Brazil (#3812), read once she opens the
+     * section: under `titulo`, as the Parecidos. */
+    async foreignReleases(person: string, film: string) {
+      const body = { person, film, part: 'releases' }
+      const { releases } = (await request('titulo', body)) as {
+        releases?: ForeignRelease[]
+      }
+      if (!releases) throw new Error('Invalid releases response')
+      return releases
+    },
+    /** Its names in other countries (#3815), read as the releases are. */
+    async otherTitles(person: string, film: string) {
+      const body = { person, film, part: 'titles' }
+      const { titles } = (await request('titulo', body)) as {
+        titles?: OtherTitle[]
+      }
+      if (!titles) throw new Error('Invalid titles response')
+      return titles
+    },
     /** An action of the title page as her; answers with the page again. */
     async titleAction(
       person: string,
@@ -1475,6 +1537,7 @@ export function downloadPlace(
     film.position ??
     unfinished?.find((item) => (item.episode?.episode ?? item.id) === film.id)
       ?.position ??
+    unfinished?.find(({ places }) => places?.[film.id])?.places?.[film.id] ??
     0
   )
 }

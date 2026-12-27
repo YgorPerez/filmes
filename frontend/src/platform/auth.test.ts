@@ -81,6 +81,7 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture'
 import { claimKeeperAction, claimKeeperPage } from './push'
+import { hasConnector } from './sessions'
 import { peopleDirectory } from './people-directory'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -792,6 +793,124 @@ describe('auth', () => {
     await traded(app.trade(code))
     expect((await app.trade(code))!.status).toBe(400)
     expect(await devices()).toHaveLength(before + 1)
+  })
+
+  /** The phone's "Usar um código" (#3985): the code it shows, and what it asks with it. */
+  async function phoneCode(auth: Auth, asked: Record<string, string> = {}) {
+    const send = (path: string, init: RequestInit = {}) =>
+      auth.oauth!.handle(new Request(`${ORIGIN}${path}`, init))
+    const DEVICE = 'urn:ietf:params:oauth:grant-type:device_code'
+    const registered = await send('/oauth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        client_name: 'Finder no celular',
+        grant_types: [DEVICE, 'refresh_token'],
+      }),
+    })
+    const { client_id } = (await registered!.json()) as { client_id: string }
+    const started = await send(
+      '/oauth/device_authorization',
+      formPost({ client_id, scope: 'finder', ...asked }),
+    )
+    const code = (await started!.json()) as Record<string, string>
+    const address = `/oauth/device?user_code=${code.user_code}`
+    return {
+      address,
+      open: (cookie = '') => send(address, { headers: { cookie } }),
+      confirm: (
+        cookie: string,
+        fields: Record<string, string> = {},
+        origin = ORIGIN,
+      ) =>
+        send(
+          '/oauth/device',
+          formPost(
+            { user_code: code.user_code!, pessoa: 'bruno', ...fields },
+            { cookie, origin },
+          ),
+        ),
+      trade: () =>
+        send(
+          '/oauth/token',
+          formPost(
+            { grant_type: DEVICE, device_code: code.device_code!, client_id },
+            { 'x-finder-installation': PHONE },
+          ),
+        ),
+    }
+  }
+
+  it('the code connects the Casa too (#3985): one confirmation, and the trade brings the access of this phone', async () => {
+    const { auth, cookie, devices } = await inHerCasa()
+    const before = (await devices()).length
+    const phone = await phoneCode(auth, { casa: 'sim' })
+    // Nobody signed in: the login, with no Casa said to anyone.
+    const out = (await phone.open())!
+    expect(out.status).toBe(303)
+    expect(out.headers.get('location')).toContain('google.test')
+
+    const html = await (await phone.open(cookie))!.text()
+    expect(html).toContain('Casa do Bruno')
+    expect(html).toContain(phone.address.slice(-9))
+    const connected = await phone.confirm(cookie, { casa: HOME })
+    expect(await connected!.text()).toContain('como bruno')
+    expect(await devices()).toHaveLength(before)
+
+    const { household, person } = await traded(phone.trade())
+    expect(person).toBe('bruno')
+    expect(household!.deviceToken).toMatch(/^casa-do-bruno\./)
+    expect((await devices()).map((d) => d.id)).toContain(household!.id)
+    expect((await phone.trade())!.status).toBe(400)
+    expect(await devices()).toHaveLength(before + 1)
+  })
+
+  it('the code connects the Casa too: only she lets it in, from this site, with a Casa of hers', async () => {
+    const { auth, cookie } = await inHerCasa()
+    const phone = await phoneCode(auth, { casa: 'sim' })
+    const casa = HOME
+    expect(
+      (await phone.confirm(cookie, { casa }, 'https://evil.example'))!.status,
+    ).toBe(403)
+    for (const [signed, fields] of [
+      ['', { casa }],
+      [cookie, { casa, pessoa: 'ana' }],
+      [cookie, {}],
+      [cookie, { casa: 'casa-de-outra' }],
+    ] as const)
+      expect(
+        (await phone.confirm(signed, fields))!.headers.get('location'),
+      ).toBe(phone.address)
+    // It still waits, for her.
+    expect((await phone.trade())!.status).toBe(400)
+    expect((await phone.confirm(cookie, { casa }))!.status).toBe(200)
+  })
+
+  it('the code connects the Casa too: out of it before the trade, she is in with her Conta alone', async () => {
+    const { auth, engine, cookie } = await inHerCasa()
+    const phone = await phoneCode(auth, { casa: 'sim' })
+    await phone.confirm(cookie, { casa: HOME })
+    const left = await engine.run(deleteHousehold({ household: HOME }), {
+      owner: 'bruno',
+    })
+    expect(left.exitCode).toBe(0)
+    expect((await traded(phone.trade())).household).toBeNull()
+
+    // And with no Casa at all, the page speaks of none.
+    const alone = await phoneCode(auth, { casa: 'sim' })
+    expect(await (await alone.open(cookie))!.text()).not.toContain(
+      'name="casa"',
+    )
+    await alone.confirm(cookie)
+    expect(await traded(alone.trade())).not.toHaveProperty('household')
+  })
+
+  it('the code connects the Casa too: a phone in one, or an app from before, sees the page of before', async () => {
+    const { auth, cookie } = await inHerCasa()
+    const phone = await phoneCode(auth)
+    const html = await (await phone.open(cookie))!.text()
+    expect(html).toContain('Entrar com o Google e conectar')
+    expect(html).not.toContain('Casa do Bruno')
   })
 
   describe('the sign-up step (#2534)', () => {
@@ -2852,6 +2971,19 @@ describe('oauth-server', () => {
     return { clientId, started }
   }
 
+  it('a ChatGPT client gets no device code for the finder scope (ADR 0007)', async () => {
+    const server = new Server()
+    const registered = await server.register({
+      redirect_uris: [CHATGPT],
+      grant_types: ['authorization_code', DEVICE, 'refresh_token'],
+    })
+    const clientId = (await json(registered)).client_id!
+    const start = (scope: string) =>
+      server.post('/oauth/device_authorization', { client_id: clientId, scope })
+    expect(await error(await start('finder'))).toBe('invalid_scope')
+    expect((await start('mcp'))?.status).toBe(200)
+  })
+
   it('Entrada pessoal: a phone gets a finder token without mcp, which the MCP refuses and no refresh widens (#2102)', async () => {
     const server = new Server()
     expect(server.oauth.metadata().scopes_supported).toContain('finder')
@@ -2865,7 +2997,7 @@ describe('oauth-server', () => {
     const html = await page!.text()
     expect(html).toContain('Finder no celular')
     expect(html).toContain(
-      'ver o seu Perfil, o seu Diário, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.',
+      'ver e mudar o seu Perfil, o seu Diário, as suas Listas e as suas Notas, agir por você em Amigos e nas Sessões, e abrir o site já com a sua Conta.',
     )
     expect(html).not.toContain('Sessões e o gosto das Pessoas')
     await deviceLogin(server, device.user_code!)
@@ -2990,6 +3122,28 @@ describe('oauth-server', () => {
         lastUsed: day(server.clock),
       })
       expect(phone.scope).toBe('finder')
+    })
+
+    it('a grant whose tokens all expired is not listed (#2180)', async () => {
+      const server = new Server()
+      await brunoPhone(server)
+      server.clock += 60 * 24 * 60 * 60_000
+      await server.tokens()
+      expect(connections(server.oauth, BRUNO)).toHaveLength(2)
+      server.clock += 60 * 24 * 60 * 60_000
+      expect(connections(server.oauth, BRUNO).map((c) => c.kind)).toEqual([
+        'connector',
+      ])
+    })
+
+    it('her phone is not the Claude connector (#2180)', async () => {
+      const server = new Server()
+      const connected = () =>
+        server.sql((db) => hasConnector(db, 'bruno@example.org'))
+      await brunoPhone(server)
+      expect(connected()).toBe(false)
+      await server.tokens()
+      expect(connected()).toBe(true)
     })
 
     it('disconnecting a grant kills its access and refresh tokens at once', async () => {

@@ -55,6 +55,29 @@ export const Refused = {
   ),
 }
 
+/** The one velvet choice, with the words that go on it in both themes. */
+export const TypedCode = {
+  ...phone,
+  decorators: [framedLight],
+  render: () => <Page tvs={[]} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.type(canvas.getByLabelText('Código da TV'), 'KTMZQPWX')
+    const words = await canvas.findByText('Conectar')
+    const button = words.closest('[role=button]')
+    if (!button) throw new Error('No button')
+    const { color } = getComputedStyle(words)
+    if (color !== 'rgb(255, 255, 255)') throw new Error(color)
+  },
+}
+
+type Play = {
+  canvas: {
+    getByLabelText: (label: string) => HTMLElement
+    findByText: (text: string) => Promise<HTMLElement>
+  }
+  userEvent: { type: (field: HTMLElement, text: string) => Promise<void> }
+}
+
 const QUARTO = { id: 'b2', name: 'TV do quarto da frente, Android TV 14' }
 
 function Bar({ link }: { link: Parameters<typeof tvBar>[0] }) {

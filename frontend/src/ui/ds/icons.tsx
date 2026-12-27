@@ -100,6 +100,13 @@ const PATHS = {
   comment: (
     <path d="M5 6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v8a1.5 1.5 0 0 1-1.5 1.5H11l-4 3.5V16h-.5A1.5 1.5 0 0 1 5 14.5z" />
   ),
+  // Ver na TV: a screen on its foot.
+  tv: (
+    <>
+      <rect x="3.5" y="5" width="17" height="12" rx="2" />
+      <path d="M9 20h6" />
+    </>
+  ),
   // Denunciar: a flag on its pole.
   flag: <path d="M6 20V4.5M6 5h10.5l-2 3.75 2 3.75H6" />,
   // Bloquear: the "no entry" ring, larger, for a person.

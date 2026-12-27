@@ -49,7 +49,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** What the player reads of its sources from the network. */
     internal val arrivals = Arrivals()
     /** What the disk holds of the film in play beyond the player's memory (#3722). */
-    internal var ahead: FilmAhead? = null
+    @Volatile internal var ahead: FilmAhead? = null
     /** Told why the film could not be read ahead. */
     @Volatile internal var unread: (Throwable) -> Unit = {}
 
@@ -83,6 +83,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** The player still fetches the film ahead of the picture: what else reads the file waits. */
     @Volatile var loading = true
+    /** The film still wants more ahead, in the player's memory or on the disk. */
+    internal val wantsMore get() = loading || ahead?.more == true
 
     /** Velocidade (#2053), kept across sources; 1 is Normal. */
     var speed = 1f
@@ -406,7 +408,7 @@ internal class DelayedText(
 
 fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = "",
                                  video: androidx.media3.datasource.DataSource.Factory? = null): ExoPlayer {
-    val file = video ?: runCatching { VideoCache.factory(context, url) }.getOrNull()
+    val file = video ?: runCatching { VideoCache.factory(context, url) }.onFailure { playback?.unread?.invoke(it) }.getOrNull()
     val ahead = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
         film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) }) }
     playback?.ahead = ahead

@@ -49,9 +49,12 @@ export function SourceList({
   source,
   languages,
   disabled = false,
+  picked,
   choose,
 }: {
   source: ListedSources
+  /** The one she chose while it opens, else the one that plays. */
+  picked?: number
   /** The profile's audio languages, the first wanted first. */
   languages: Listener['languages']
   disabled?: boolean
@@ -78,7 +81,7 @@ export function SourceList({
               key={row.next}
               row={row}
               name={name}
-              checked={row.next === source.next}
+              checked={row.next === (picked ?? source.next)}
               choose={() => choose(row.next)}
             />
           ))}

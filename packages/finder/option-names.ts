@@ -10,6 +10,24 @@ export const plain = (text: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 
+/** What a search found as options (#3820): two of one name each say a title
+ * of theirs, and the chip keeps the name alone. */
+export const namedOptions = (
+  found: readonly {
+    readonly id: string
+    readonly label: string
+    readonly knownFor?: readonly { readonly title: string }[]
+  }[],
+) =>
+  found.map(({ id, label, knownFor }) => {
+    const [known] = knownFor ?? []
+    const shared =
+      found.filter((other) => plain(other.label) === plain(label)).length > 1
+    return shared && known
+      ? { value: id, label: `${label} (${known.title})`, chip: label }
+      : { value: id, label }
+  })
+
 /** The options that go by a name with what she typed. */
 export const matching = <T extends Option>(
   options: readonly T[],

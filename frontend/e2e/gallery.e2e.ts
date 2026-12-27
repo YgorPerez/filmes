@@ -27,9 +27,9 @@ import {
   pastSignUpStep,
 } from './support'
 
-// The home can add two releases to the 122 films (#2459). Read them
+// The home can add two releases to the 123 films (#2459). Read them
 // before anyone opens Explorar, whose visitor page is cached for 10 min.
-const filmCount = 124
+const filmCount = 125
 /** Every kind, the default (#2713): the films and the 6 Séries de TV. */
 const catalogSize = filmCount + 6
 

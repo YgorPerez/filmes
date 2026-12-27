@@ -178,6 +178,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private var volume: () -> TitleVolume? = { null }
     private val mute = Button(context)
     private var quality: Button? = null
+    private var voice: Button? = null
     private val level = LevelBar(context, { to -> volume()?.move(to); show() }, ::explainVolume)
     /** Why they do nothing while the sound goes undecoded, over the seek bar until the controls hide. */
     private val volumeNote = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular").apply {
@@ -188,6 +189,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         visibility = GONE
         setOnClickListener { visibility = GONE }
     }
+    /** What is said of a pick over the film (#3915), with the controls away too. */
+    private val pickNotice = PickNotice(context)
     /** Which way the taps at a side take the title, and how far, over that side. */
     private val jump = text(R.dimen.finder_text_control_m, R.color.finder_fg, "archivo-strong").apply {
         gravity = Gravity.CENTER
@@ -275,6 +278,9 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         level.wanted = !upright && !beside
         val end = if (beside) room.right else width
         (chrome.layoutParams as LayoutParams).setMargins(0, 0, width - end, height - room.bottom)
+        // Over the film, under the top bar.
+        (pickNotice.layoutParams as LayoutParams).setMargins(camera.left + dp(20), camera.top + edge + dp(56),
+            width - room.right + dp(20), 0)
         // Beside the panel there is no edge of the screen to keep off.
         val right = if (beside) dp(20) else side + camera.right
         top.setPadding(side - dp(6) + camera.left, edge + camera.top, right, dp(44))
@@ -358,6 +364,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         chrome.addView(bottom, LayoutParams(-1, -2, Gravity.BOTTOM))
         chrome.addView(preview, LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
         addView(jump, LayoutParams(dp(96), dp(96), Gravity.CENTER))
+        addView(pickNotice, LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         addView(panel, LayoutParams(-1, -1))
         if (!television) ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
@@ -461,9 +468,10 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         iconStyle(icon, dp(48), label)
         setOnClickListener { click() }
         actions.addView(this)
+        if (label == VOICE) voice = this
     }
 
-    /** The button that says the quality playing now ([showQuality]), and opens Qualidade (#3653). */
+    /** The button that says the quality playing now, or the one asked for ([showQuality]), and opens Qualidade (#3653). */
     fun attachQuality(click: () -> Unit) {
         quality = Button(context).apply {
             wordStyle(dp(48))
@@ -472,12 +480,24 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
     }
 
-    fun showQuality(now: String) {
+    /** [changing]: its file is still on its way. */
+    fun showQuality(now: String, changing: Boolean = false) {
         val button = quality ?: return
-        if (button.text.toString() == now) return
-        button.text = now
-        button.contentDescription = PlayerOptions.QUALITY + ": " + now
+        if (button.text.toString() != now) button.text = now
+        button.changing(PlayerOptions.QUALITY + ": " + now, changing)
     }
+
+    /** The voice asked for, while its file is on its way; none otherwise. */
+    fun showVoice(asked: String?) = voice?.changing(listOfNotNull(VOICE, asked).joinToString(": "), asked != null)
+
+    private fun Button.changing(label: String, on: Boolean) {
+        val said = if (on) "$label, mudando" else label
+        if (contentDescription?.toString() != said) contentDescription = said
+        if (on != (foreground is ChangingMark)) foreground = if (on) ChangingMark(context) else null
+    }
+
+    /** What the player says of a pick over the film (#3915), null when there is nothing more to say. */
+    fun tellPick(notice: String?, stays: Boolean = false) = pickNotice.say(notice, stays)
 
     /** What is on: the bar's title, and the pause screen as the web's `PauseScreen`. */
     fun describe(film: FilmFacts, episode: String?) {
@@ -551,6 +571,15 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bands()
         if (appeared && shown) settleFocus()
         if (this.playing != was && shown) scheduleHide()
+    }
+
+    /** What play says while the picture changes, when nothing else here does (#3916). */
+    fun shows(playing: Boolean) {
+        if (this.playing == playing) return
+        this.playing = playing
+        displayAction(playing)
+        bands()
+        if (shown) scheduleHide()
     }
 
     private fun clock(at: Int) {
@@ -891,6 +920,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     /** Picture-in-picture shows only the frame. */
     fun pictureMode(active: Boolean) {
         floating = active
+        pickNotice.visibility = if (active) GONE else VISIBLE
         if (active) {
             taps.end()
             hideJump.run()
@@ -910,6 +940,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     companion object {
+        private const val VOICE = "Voz"
         /** One press of an arrow. */
         const val STEP_MS = 10_000
         /** How wide the circle behind play is on the phone. */
