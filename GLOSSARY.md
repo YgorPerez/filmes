@@ -234,6 +234,9 @@ O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa l
 **Cinema** [cinema, `Cinema`]:
 O local de exibição, com uma ou mais salas. Em Cinemas, a Programação [cinema schedule, `CinemaSchedule`] reúne os horários publicados pelo próprio shopping, inclusive os filmes fora do Catálogo (#4393).
 
+**Ponto de partida** [trip origin, `TripOrigin`]:
+A localização atual ou um endereço escolhido na busca de Cinemas. O Raio [`radius`] em quilômetros inclui o limite em linha reta. Um Cinema favorito [`favoriteCinema`] do Dono além desse limite aparece em separado (#4394).
+
 **Sessão de cinema** [showtime, `Showtime`]:
 Uma exibição de um filme em uma sala de um Cinema, com data e hora locais. Pode estar em pré-venda [`preSale`]. Não é a Sessão de Recomendação. Um horário publicado não confirma assentos disponíveis (#4393).
 

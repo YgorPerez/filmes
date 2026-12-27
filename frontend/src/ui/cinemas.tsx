@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { CinemaSchedule, Showtime } from '#/content/cinemas'
+import { CinemaRadius, useCinemaRadius } from './cinema-radius'
+import type { LocationProvider } from './trip-origin'
 import { BACK_TO_EXPLORE } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -45,7 +47,13 @@ const modes = [
 const saleLabel = (sale: boolean | null) =>
   sale === null ? 'Pré-venda não informada' : sale ? 'Pré-venda' : 'Em cartaz'
 
-function FilmTimes({ items }: { items: Showtime[] }) {
+function FilmTimes({
+  items,
+  label,
+}: {
+  items: Showtime[]
+  label: ReturnType<typeof useCinemaRadius>['label']
+}) {
   const first = items[0]!
   const rooms = Map.groupBy(items, (item) =>
     JSON.stringify([
@@ -66,7 +74,7 @@ function FilmTimes({ items }: { items: Showtime[] }) {
             key={key}
             className="flex flex-col gap-2 border-t border-line pt-3"
           >
-            <p className="text-body-m font-bold">{cinema.name}</p>
+            <p className="text-body-m font-bold">{label(cinema)}</p>
             <p className="text-caption text-fg-2">
               {[dateLabel(day), room, ...features, saleLabel(preSale)].join(
                 ' · ',
@@ -127,7 +135,16 @@ function Coverage({ schedules }: { schedules: CinemaSchedule[] }) {
   )
 }
 
-export function Cinemas({ schedules }: { schedules: CinemaSchedule[] }) {
+export function Cinemas({
+  owner,
+  schedules,
+  location,
+}: {
+  location?: LocationProvider
+  owner: string
+  schedules: CinemaSchedule[]
+}) {
+  const radius = useCinemaRadius(owner)
   const [search, setSearch] = useState('')
   const [mode, setMode] = useState<boolean | null>(null)
   const query = fold(search)
@@ -140,7 +157,7 @@ export function Cinemas({ schedules }: { schedules: CinemaSchedule[] }) {
       ),
     )
     .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))
-  const films = Map.groupBy(results, (item) => item.title)
+  const groups = radius.groups(results)
   return (
     <Screen
       title="Cinemas"
@@ -177,25 +194,35 @@ export function Cinemas({ schedules }: { schedules: CinemaSchedule[] }) {
             </p>
           )}
       </div>
+      <CinemaRadius
+        location={location}
+        radius={radius}
+        cinemas={schedules.map((schedule) => schedule.cinema)}
+      />
       <Coverage schedules={schedules} />
       {schedules.every(
         (schedule) => schedule.unavailable,
-      ) ? null : !films.size ? (
+      ) ? null : groups.every((group) => !group.films.size) ? (
         <p role="status">
           Nenhum horário encontrado na programação consultada.
         </p>
       ) : (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-title-m">A conferir</h2>
-          <p className="text-body-m text-fg-2">
-            Assentos não verificados. Confira os lugares no site de venda.
-          </p>
-          <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
-            {[...films].map(([title, items]) => (
-              <FilmTimes key={title} items={items} />
-            ))}
-          </div>
-        </section>
+        groups.map(
+          ({ title: heading, films }) =>
+            films.size > 0 && (
+              <section key={heading} className="flex flex-col gap-3">
+                <h2 className="text-title-m">{heading}</h2>
+                <p className="text-body-m text-fg-2">
+                  Assentos não verificados. Confira os lugares no site de venda.
+                </p>
+                <div className="grid items-start gap-4 min-[900px]:grid-cols-2">
+                  {[...films].map(([title, items]) => (
+                    <FilmTimes label={radius.label} key={title} items={items} />
+                  ))}
+                </div>
+              </section>
+            ),
+        )
       )}
     </Screen>
   )

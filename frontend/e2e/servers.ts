@@ -211,7 +211,8 @@ export function appEnv(file: string): Record<string, string> {
  * clock the test moves (`live-clock.ts`), or the Casa's torrent addons
  * answering from the test (`torrent-addons.ts`, #2574). */
 export function preload(file: string): string[] {
-  if (file === 'cinemas.e2e.ts') return ['--import', './e2e/cinema-listings.ts']
+  if (file === 'cinemas.e2e.ts' || file === 'cinema-radius.e2e.ts')
+    return ['--import', './e2e/cinema-listings.ts']
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']
   return [
