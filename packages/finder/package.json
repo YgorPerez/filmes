@@ -180,6 +180,7 @@
     "./list-card": "./list-card.ts",
     "./new-list-words": "./new-list-words.ts",
     "./country-flags": "./country-flags.ts",
+    "./country-search": "./country-search.ts",
     "./cinema-schedules": "./cinema-schedules.ts",
     "./dates": "./dates.ts",
     "./relative-day": "./relative-day.ts",

@@ -325,6 +325,7 @@ function Rail({
     >
       <ScrollView
         ref={scroll}
+        role="list"
         horizontal
         showsHorizontalScrollIndicator={false}
         // A card's ring and its room, so that the first starts at the title.
@@ -410,7 +411,10 @@ export function PreviewCard({
 }) {
   const { size, television, lands, drawn, spot, testID } = use(Card)
   return (
-    <View style={{ width: width ?? size.width, height: size.height }}>
+    <View
+      role="listitem"
+      style={{ width: width ?? size.width, height: size.height }}
+    >
       {onPress ? (
         <FillsCell value>
           <Choice

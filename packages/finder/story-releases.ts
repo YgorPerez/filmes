@@ -68,3 +68,49 @@ export const MANY_RELEASES: readonly FilmRelease[] = [
     rating: '12A',
   },
 ]
+
+const day = (
+  type: FilmRelease['type'],
+  date: string,
+  countries: string,
+): FilmRelease[] =>
+  countries.split('; ').map((each) => {
+    const [code, country, rating] = each.split(', ')
+    return {
+      code: code!,
+      country: country!,
+      type,
+      date,
+      rating: rating ?? null,
+    }
+  })
+
+/** As many dates as The Fellowship of the Ring has (#4522), not its real
+ * ones: dozens of countries, twenty of them on one day, and re-releases until
+ * 2026. */
+export const FELLOWSHIP_RELEASES: readonly FilmRelease[] = [
+  ...day('premiere', '2001-12-10', 'GB, Reino Unido, PG'),
+  ...day('premiere', '2001-12-13', 'US, Estados Unidos, PG-13'),
+  ...day('premiere', '2001-12-19', 'HU, Hungria, 12; TR, Turquia'),
+  ...day(
+    'theatrical',
+    '2001-12-19',
+    'DE, Alemanha, 12; AT, Áustria, 10; BE, Bélgica, KT/EA; CA, Canadá, PG; DK, Dinamarca, 11; ES, Espanha, 7; US, Estados Unidos, PG-13; FI, Finlândia, K-11; FR, França, TP; GR, Grécia, K13; NL, Holanda, 12; IE, Irlanda, PG; NO, Noruega, 11; NZ, Nova Zelândia, M; GB, Reino Unido, PG; SE, Suécia, 11; CH, Suíça, 12',
+  ),
+  ...day('theatrical', '2001-12-21', 'PT, Portugal, M/12; MX, México, B'),
+  ...day('theatrical', '2001-12-26', 'AU, Austrália, M'),
+  ...day('theatrical', '2002-01-01', 'BR, Brasil, 12; AR, Argentina, +13'),
+  ...day('theatrical', '2002-01-18', 'IT, Itália, T'),
+  ...day('theatrical', '2002-02-07', 'RU, Rússia, 12+; UA, Ucrânia'),
+  ...day('theatrical', '2002-03-02', 'JP, Japão, G'),
+  ...day('theatrical', '2002-06-14', 'VC, São Vicente e Granadinas'),
+  ...day('digital', '2012-06-28', 'US, Estados Unidos, PG-13'),
+  ...day('theatrical', '2021-04-16', 'CN, China'),
+  ...day(
+    'theatrical',
+    '2026-01-16',
+    'BR, Brasil, 12; US, Estados Unidos, PG-13',
+  ),
+  ...day('physical', '2002-08-06', 'US, Estados Unidos, PG-13'),
+  ...day('physical', '2002-08-14', 'BR, Brasil, 12'),
+]

@@ -544,8 +544,8 @@ function AboutPart({
               <FullCrew {...reads} {...crew} />
             )}
           </Ficha>
-          {!television && page.about.foreignReleases && (
-            <ForeignReleases {...reads} />
+          {page.about.foreignReleases && (
+            <ForeignReleases {...reads} television={television} />
           )}
           {!television && page.about.otherTitles && <OtherTitles {...reads} />}
           {!television && <Links page={page} />}
