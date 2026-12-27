@@ -95,7 +95,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
 - **O trailer do Início da TV toca dentro do cartão em foco.** Depois de 1,5 segundo com o controle parado no cartão, o trailer toca sem som no lugar da imagem, com o título legível por cima. Ele para em outro cartão, no menu e quando o player abre. "Parar trailer" e "Ver trailer" continuam na folha do cartão, e quem pede menos movimento fica com a imagem. Decisão do Dono de 2026-12-26 (#3956, spec #3954). Muda o #3481 só no menu, onde o tempo não conta mais. O celular, o site e a página do título não mudam. Do agente:
   - De volta do menu, o tempo conta de novo desde o começo.
   - Na página que ela deixou, que ainda se dissolve sobre a nova, o trailer some na hora.
-  - Como antes, só tem trailer o título que chega com um: o primeiro do Para você e o primeiro da lista de um grupo.
+  - Todo cartão tem o trailer do título dele, não só o primeiro do Para você e o primeiro da lista de um grupo, que já chegam com um. O app o pede ao fim do 1,5 segundo parado, então um cartão por onde ela só passa não pede nada, e o trailer começa assim que a resposta chega (#4004).
+  - O app pede uma vez por título e por perfil enquanto está aberto, porque o PIN e o limite de idade são de cada um. Sem trailer, com uma falha ou com uma recusa, fica a imagem, sem aviso, até o app abrir de novo. Uma resposta que chega depois que ela saiu do cartão espera ela parar nele outra vez.
+  - Um aparelho com pouca memória ou com as animações desligadas não pede.
 - **O logo do filme fica no lugar do título digitado, na TV.** Vale para o cartão em foco do Início e para a tela que carrega o filme. Vem do TMDB em português; sem um, em inglês; sem nenhum, fica o nosso texto. O leitor de tela continua ouvindo o título em português, nunca "imagem". Decisão do Dono de 2026-12-26 (#3959, spec #3954). O site e o celular ficam para o #3977. Do agente:
   - O título digitado aparece na hora e só sai quando o logo já foi lido. Fica se o logo não vier, for alto demais (menos de 1,3 de largura por altura) ou for quase todo escuro.
   - Um logo marcado como de Portugal não entra, porque lá o filme costuma ter outro título; um sem idioma também não.
@@ -106,3 +108,8 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - "Combina com" nomeia quem tem uma Evidência a favor que não seja palpite e cuja utilidade passa de 0,5. Quem tem um Veto ao título ou deu a ele uma Nota contra fica de fora.
   - O prêmio é a primeira linha de prêmio do filme: um ganho vem antes de uma indicação. Ele fica em tom neutro, porque é um fato, e não o que o app acha. As Listas curadas não são prêmio.
   - O selo vale para toda fileira, também Continuar assistindo, e fica no canto de cima, à esquerda, com fundo próprio, para se ler sobre qualquer imagem.
+- **Em Continuar assistindo, o cartão em foco da TV mostra uma cena do Episódio dela.** Embaixo vêm o código e o nome do Episódio e quanto falta ("T2E4 Fim de estação · faltam 19min"). A cena é a do Episódio que o OK toca, nunca a de um posterior. Um filme, ou um Episódio sem imagem, fica com a imagem larga do título. O leitor de tela diz também o nome e quanto falta. Decisão do Dono de 2026-12-26 (#3962, spec #3954). O celular e o site não mudam. Do agente:
+  - O Início não pede nada ao TMDB pela cena: usa só as temporadas que a página da série, o player ou a leitura diária dos nomes já trouxeram. Sem isso, ou na dúvida de qual é o Episódio, fica a imagem do título.
+  - Quem terminou um Episódio vê a cena do seguinte, porque é ele que o cartão nomeia e que o OK toca.
+  - Quanto falta só aparece no que ela já começou, arredondado para cima. Num filme, vem antes dos fatos; numa série, os fatos dão lugar ao Episódio.
+  - A mesma série em outra fileira, onde o OK abre a página, continua com a imagem e os fatos do título.

@@ -75,7 +75,7 @@ internal class RowSlide(private val root: View) {
         (row?.parent as? View)?.invalidate()
         if (!stepped || off()) return
         // A card that was closed and still is tells how far the row went.
-        val closed = cards().minOf { it.width }
+        val closed = cards().minOfOrNull { it.width } ?: return
         val (card, here) = now.entries.lastOrNull { (card, here) ->
             card !== open && here.width == closed && was[card]?.width == closed
         } ?: return

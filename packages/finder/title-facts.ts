@@ -36,6 +36,30 @@ export function titleFacts(film: TitleFacts) {
     .join(' · ')
 }
 
+/** "faltam 1h04": how much of what she stopped is left, by the length she
+ * played; '' for what she has not started or whose length nobody knows. */
+export function timeLeft({ position, lengthMs }: CardProgress) {
+  if (!position || !lengthMs || position >= lengthMs) return ''
+  const minutes = Math.ceil((lengthMs - position) / 60_000)
+  return (minutes === 1 ? 'falta ' : 'faltam ') + runtimeText(minutes)
+}
+
+/** The line under a title she resumes, on the TV (#3962): her Episódio and the
+ * time left, in place of a series' facts and before a film's. */
+export function resumeFacts(film: TitleFacts & CardProgress) {
+  const { episode } = film
+  return (
+    episode
+      ? [
+          [episode.code, episode.title].filter(Boolean).join(' '),
+          timeLeft(film),
+        ]
+      : [timeLeft(film), titleFacts(film)]
+  )
+    .filter(Boolean)
+    .join(' · ')
+}
+
 /** What the hero's main button says (#2101): where she stopped, as the
  * Continuar assistindo card goes on from there, else Assistir. `resume`
  * says the button starts playback instead of opening the page. */

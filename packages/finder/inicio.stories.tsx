@@ -94,7 +94,7 @@ function Inicio({
   answers?: ComponentProps<typeof Catalog>['sessions']
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'marks' | 'notice' | 'remove'
+  'dismissInvitation' | 'marks' | 'notice' | 'remove' | 'trailerOf'
 > &
   Partial<
     Pick<ComponentProps<typeof Catalog>, 'place' | 'resume' | 'select'>
@@ -546,6 +546,73 @@ export const TVPress = {
     ok('poster/1/' + film!.id)
     await until('title page', () => did() === 'Abre ' + film!.title)
   },
+}
+
+const scene =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="439"><rect width="780" height="439" fill="#7a5230"/><rect y="300" width="780" height="139" fill="#3d2817"/><rect x="430" y="130" width="230" height="200" rx="110" fill="#1c120a"/><circle cx="545" cy="270" r="60" fill="#e8893b"/></svg>',
+  )
+
+/** Continuar assistindo alone with its series, on her Episódio. */
+const resuming = (picture: string | undefined): ShelfData => ({
+  ...SHELF,
+  unfinished: [
+    {
+      ...SHELF.unfinished!.at(-1)!,
+      backdrop: FILM.backdrop,
+      ...(picture && { scene: picture }),
+    },
+    SHELF.unfinished![0]!,
+  ],
+})
+
+/** The open card of her series shows `picture` and says her Episódio and the
+ * time left, and the film after it its own time left (#3962). */
+const resumes =
+  (picture: string) =>
+  async ({ canvasElement }: Room) => {
+    const shown = () =>
+      canvasElement.querySelector('[data-testid="wide-picture"]')
+    const has = () => {
+      const piece = shown()
+      const image = piece?.matches('img') ? piece : piece?.querySelector('img')
+      return image?.getAttribute('src') === picture
+    }
+    await until('picture', has)
+    const says = (start: string) =>
+      openIn(canvasElement).words.textContent!.startsWith(start)
+    if (!says('T2:E4 Fim de estação · faltam 19min'))
+      throw new Error('It says ' + openIn(canvasElement).words.textContent)
+    wholeCard({ canvasElement })
+    const { card } = openIn(canvasElement)
+    if (!card.getAttribute('aria-label')!.endsWith(', faltam 19min'))
+      throw new Error('It is called ' + card.getAttribute('aria-label'))
+    const film = SHELF.unfinished![0]!
+    canvasElement
+      .querySelector<HTMLElement>(`[data-testid="poster/0/${film.id}"]`)!
+      .focus()
+    await until('time left of the film', () => says('faltam 56min · 2019'))
+  }
+
+export const TVScene = {
+  ...tv,
+  render: () => <Inicio television shelf={resuming(scene)} />,
+  play: resumes(scene),
+}
+
+/** TMDB has no picture of the Episódio, or it does not come: the title's. */
+export const TVNoScene = {
+  ...tv,
+  render: () => <Inicio television shelf={resuming(undefined)} />,
+  play: resumes(FILM.backdrop!),
+}
+export const TVSceneBroken = {
+  ...tv,
+  render: () => (
+    <Inicio television shelf={resuming('data:image/png;base64,AA')} />
+  ),
+  play: resumes(FILM.backdrop!),
 }
 
 /** The TV's menu has the logo over its items (#3263): closed, only the F
@@ -1694,6 +1761,47 @@ export const TVTrailerLeft = {
     await holdOk(card)
     inSheet('Assistir')!.click()
     await ends('under the player')
+  },
+}
+
+/** What the page asked the trailer of, in order. */
+const askedFor: string[] = []
+
+/** A title that came with no trailer has it asked for once she rests on its
+ * card (#4004): once, never for a card she passes, and never on another. */
+export const TVTrailerAsked = {
+  ...tv,
+  render: () => (
+    <Inicio
+      television
+      trailerOf={async (film) => {
+        askedFor.push(film)
+        return 'https://www.youtube.com/watch?v=abcDEF123'
+      }}
+    />
+  ),
+  play: async ({ canvasElement }: Room) => {
+    askedFor.length = 0
+    const card = startsOn(canvasElement)!
+    const other = canvasElement.querySelector<HTMLElement>(
+      '[data-testid^="poster/1/"]',
+    )!
+    let there = false
+    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement, () => {
+      there = !there
+      ;(there ? card : other).focus()
+    })
+    if (askedFor.length) throw new Error('It asked for a card she passed')
+    card.focus()
+    const id = card.dataset.testid!.split('/').at(-1)
+    const start = performance.now()
+    await until('trailer', () => !!trailerIn(canvasElement))
+    // It does not wait for another still moment once the answer is here.
+    if (performance.now() - start > 1.8 * TRAILER_STILL_MS)
+      throw new Error('The trailer waited twice')
+    if (askedFor.join() !== id) throw new Error('It asked for ' + askedFor)
+    other.focus()
+    await until('card without it', () => !trailerIn(canvasElement))
   },
 }
 

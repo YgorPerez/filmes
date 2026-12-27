@@ -115,3 +115,34 @@ export function restsOn(
     stop()
   }
 }
+
+/** Asks for the trailer of that title once she has rested on it for `ms`
+ * (#4004), and tells `found` while that same rest goes on. An answer that
+ * comes later waits for her next rest there. Returns the way to stop. */
+export function restsUntil(
+  place: Pick<HomePlace, 'isOn' | 'onStep'>,
+  id: string,
+  ms: number,
+  {
+    find,
+    found,
+  }: {
+    /** The same answer each time, asked for once. */
+    find: () => Promise<string | undefined>
+    found: (trailer: string) => void
+  },
+) {
+  let rest = 0
+  const stopSteps = place.onStep(() => rest++)
+  const stop = restsOn(place, id, ms, () => {
+    const mine = rest
+    void find().then((trailer) => {
+      if (trailer && mine === rest && place.isOn(id)) found(trailer)
+    })
+  })
+  return () => {
+    rest++
+    stopSteps()
+    stop()
+  }
+}

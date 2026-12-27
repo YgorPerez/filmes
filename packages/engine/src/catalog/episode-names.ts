@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import { Run } from '../runtime/Run.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
+import { KeptAnswersOnly } from '../sources/Source.ts'
 import type { EpisodeDetails } from '../sources/Tmdb.ts'
 import { originalOf, seasonDetails } from './same-work.ts'
 import { searchKey } from './search-key.ts'
@@ -146,6 +147,21 @@ export const seasonWithNames = Effect.fnUntraced(function* (
     season,
     all.filter((e) => e.season === season),
   )
+})
+
+/** The picture of an episode, by the seasons already read: it never asks TMDB. Null when its season was not read, or
+ * when TMDB has no picture of it or leaves in doubt which one it is. */
+export const keptStill = Effect.fnUntraced(function* (
+  show: string,
+  { season, number }: { season: number; number: number },
+) {
+  const all = yield* (yield* Sqlite).read((db) => episodesOf(db, show))
+  const details = yield* seasonDetails(
+    show,
+    season,
+    all.filter((e) => e.season === season),
+  ).pipe(Effect.provideService(KeptAnswersOnly, true))
+  return details.get(number)?.still ?? null
 })
 
 /** Keeps the names of the seasons of `show` that TMDB was not read for, `first` before the others; `again` also reads

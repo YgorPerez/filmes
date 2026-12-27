@@ -11,7 +11,7 @@ import { Image } from './image'
 import type { Film } from './screens'
 import { SLIDE_MS, useCrossfade } from './shelf-slide'
 import { theme } from './theme'
-import { titleFacts } from './title-facts'
+import { resumeFacts, titleFacts } from './title-facts'
 import { Badge } from './ui/badge'
 import { Text } from './ui/text'
 import type { openCard } from './viewport'
@@ -34,16 +34,16 @@ const LOGO_ROOM = { width: 220, height: 84 }
 const loaded = new Set<string>()
 
 const pictureOf = (film: Film, failed: readonly string[] = []) =>
-  [film.backdrop, film.poster && large(film.poster)].find(
+  [film.scene, film.backdrop, film.poster && large(film.poster)].find(
     (picture) => picture && !failed.includes(picture),
   )
 
-/** The wide picture; without one, the poster whole at the right; without
- * either, the Finder's F. */
+/** Her Episódio's picture, else the title's wide one; without one, the poster
+ * whole at the right; without either, the Finder's F. */
 function usePicture(film: Film, fades: boolean, ready?: () => void) {
   const [failed, fail] = useState<readonly string[]>([])
   const uri = pictureOf(film, failed)
-  const wide = !!uri && uri === film.backdrop
+  const wide = !!uri && (uri === film.scene || uri === film.backdrop)
   return {
     kind: wide ? 'wide' : uri ? 'poster' : 'none',
     draw: () =>
@@ -260,16 +260,19 @@ export function WideWords({
   film,
   box,
   before,
+  resumes,
 }: {
   film: Film
   box: Box
   before: () => Before | undefined
+  /** Its OK plays on from where she stopped, as in all of its row. */
+  resumes: boolean
 }) {
   const { under, opacity } = useCrossfade(before)
   return (
     <View testID="wide-words" style={{ height: box.words }}>
       <Animated.View style={{ opacity }}>
-        <Words film={film} box={box} />
+        <Words film={film} box={box} resumes={resumes} />
       </Animated.View>
       {under && under !== 'poster' && (
         <Animated.View
@@ -279,15 +282,23 @@ export function WideWords({
             { opacity: Animated.subtract(1, opacity) },
           ]}
         >
-          <Words film={under} box={box} />
+          <Words film={under} box={box} resumes={resumes} />
         </Animated.View>
       )}
     </View>
   )
 }
 
-function Words({ film, box }: { film: Film; box: Box }) {
-  const facts = titleFacts(film)
+function Words({
+  film,
+  box,
+  resumes,
+}: {
+  film: Film
+  box: Box
+  resumes: boolean
+}) {
+  const facts = resumes ? resumeFacts(film) : titleFacts(film)
   return (
     <View className="px-1.5 pt-1.5">
       {!!facts && <Text numberOfLines={box.factLines}>{facts}</Text>}
