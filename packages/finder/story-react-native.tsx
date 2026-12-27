@@ -128,13 +128,26 @@ function useTextLayout(
 }
 
 /** The TV's focus guide: on the web, focus moves by itself. It takes no
- * `className` on a device, so none here either (#2918). Where Up stops is in
- * the page, for a story to read (#3421). */
+ * `className` on a device, so none here either (#2918). Where Up and Right stop
+ * is in the page, for a story to read (#3421, #3966), and one with `autoFocus`
+ * gives its first piece the focus asked of it. */
 export function TVFocusGuideView({
   trapFocusUp,
+  trapFocusRight,
+  autoFocus,
   ...props
-}: ComponentProps<typeof View> & { trapFocusUp?: boolean }) {
-  const says = { dataSet: { trapUp: trapFocusUp } }
+}: ComponentProps<typeof View> & {
+  trapFocusUp?: boolean
+  trapFocusRight?: boolean
+  autoFocus?: boolean
+}) {
+  const says = {
+    dataSet: {
+      trapUp: trapFocusUp,
+      trapRight: trapFocusRight,
+      guide: autoFocus,
+    },
+  }
   return <View {...props} {...says} className={undefined} />
 }
 
@@ -150,7 +163,10 @@ function takeFocus(piece: HTMLElement) {
 /** What react-native-tvos gives every View to take the remote's focus. */
 Object.assign(HTMLElement.prototype, {
   requestTVFocus(this: HTMLElement) {
-    takeFocus(this)
+    const first = this.dataset.guide
+      ? this.querySelector<HTMLElement>('[tabindex="0"]')
+      : this
+    if (first) takeFocus(first)
   },
   /** Where the remote goes as it comes into a focus guide, for a story to
    * read (#3955). */
