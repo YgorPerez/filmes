@@ -578,20 +578,17 @@ export class Viewing {
     }
   }
 
-  quality(value: number) {
+  select(kind: 'quality' | 'source', value: number) {
     const options = this.#options()
-    if (!options || options.report.quality === value) return
+    if (!options || options.report[kind] === value) return
+    const quality = kind === 'quality'
+    if (quality && !options.report.qualities.includes(value)) return
     const choices = options.choices.filter(
       ({ resolution, next }) =>
-        resolution === value && next !== options.report.source,
+        next !== options.report.source &&
+        (quality ? resolution : next) === value,
     )
-    return this.#switchFile(choices, value)
-  }
-
-  source(value: number) {
-    const detail = this.#options()?.choices.find(({ next }) => next === value)
-    if (detail && this.#found?.detail.next !== value)
-      return this.#switchFile([detail])
+    return this.#switchFile(choices, quality ? value : undefined)
   }
 
   async #resolvePick(
@@ -602,17 +599,14 @@ export class Viewing {
   ): Promise<Found | 'incompatible' | undefined> {
     const mine = this.#turn
     const matches = (tag: string) => languageBase(tag) === wanted
-    const rank = (detail: SourceDetail) => Number(!detail.audio?.some(matches))
+    const rank = ({ audio = [] }: SourceDetail) =>
+      audio.some(matches) ? 0 : audio.some(namesLanguage) ? 2 : 1
     if (wanted) choices.sort((a, b) => rank(a) - rank(b))
     let incompatible = false
     for (const detail of choices) {
-      if (
-        wanted &&
-        detail.audio?.some(namesLanguage) &&
-        !detail.audio.some(matches)
-      ) {
+      if (wanted && rank(detail) === 2) {
         incompatible = true
-        continue
+        break
       }
       const file = await this.#files!.pick!(detail, language)
       if (mine !== this.#turn || this.#view.at !== 'playing') return
@@ -655,9 +649,9 @@ export class Viewing {
       ? 'qualidade ' + resolutionLabel(quality)
       : 'Fonte ' + first.next
     this.#pending = true
-    this.#pick = 'Mudando para ' + (voice?.name ?? 'a ' + label) + '…'
+    this.#pick = 'Mudando para ' + (voice ? voice.name : 'a ' + label) + '…'
     this.#given.changed()
-    const language = voice?.language ?? this.#language()
+    const language = voice ? voice.language : this.#language()
     const wanted =
       (voice || quality) && language && namesLanguage(language)
         ? languageBase(language)

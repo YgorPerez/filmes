@@ -266,12 +266,13 @@ test('Cast offers each playable quality once and confirms the decoded picture', 
 })
 
 test('Cast keeps the voice when choosing between files and explains an incompatible quality', async () => {
-  const { on, last, video } = chromecast({
+  const { on, last, video, of } = chromecast({
     resolver: (body) => ({
       ...listed(body),
       sourceDetails: [
         { ...files[0], audio: ['pt-BR'] },
         { ...files[1], audio: ['en'] },
+        { ...files[1], next: 5 },
         { ...files[1], next: 3, audio: ['pt'] },
         { ...files[1], next: 4, resolution: 480, audio: ['de'] },
       ],
@@ -282,6 +283,7 @@ test('Cast keeps the voice when choosing between files and explains an incompati
   on.hears({ ...last('state'), type: 'quality', value: 720 })
   await settle()
   expect(video.url).toBe('https://private.example/2')
+  expect(of('resolver')).toHaveLength(2)
   on.hears({ ...last('state'), type: 'quality', value: 480 })
   await settle()
   expect(last('state')).toMatchObject({
@@ -625,28 +627,34 @@ test('a manual pick asks for the listed file even when it played earlier', async
   expect(JSON.stringify(on.said)).not.toContain(ids[0]!)
 })
 
-test('a late result never asks for conversion under the next grant', async () => {
-  const delayed = Promise.withResolvers<object>()
-  const { on, of, video, last } = chromecast({
-    resolver: (body) => (body.manual ? delayed.promise : listed(body)),
-  })
-  on.hears(title)
-  await settle()
-  on.hears({ ...last('state'), type: 'source', value: 2 })
-  await settle()
-  on.hears({ ...title, film: 'tt9000102', code: 'another', position: 80_000 })
-  await settle()
-  delayed.resolve({
-    ...listed({ from: 1 }),
-    download: 'private',
-    converts: true,
-    sourceDetails: [{ next: 2, codec: 'HEVC' }],
-  })
-  await settle()
-  expect(of('conversao')).toEqual([])
-  expect(video).toMatchObject({ playing: true, position: 80_000 })
-  expect(last('state')).toMatchObject({ film: 'tt9000102', source: 1 })
-})
+test.each([
+  { type: 'source', value: 2 },
+  { type: 'quality', value: 720 },
+])(
+  'a late $type result never asks for conversion under the next grant',
+  async ({ type, value }) => {
+    const delayed = Promise.withResolvers<object>()
+    const { on, of, video, last } = chromecast({
+      resolver: (body) => (body.manual ? delayed.promise : listed(body)),
+    })
+    on.hears(title)
+    await settle()
+    on.hears({ ...last('state'), type, value })
+    await settle()
+    on.hears({ ...title, film: 'tt9000102', code: 'another', position: 80_000 })
+    await settle()
+    delayed.resolve({
+      ...listed({ from: 1 }),
+      download: 'private',
+      converts: true,
+      sourceDetails: [{ next: 2, codec: 'HEVC' }],
+    })
+    await settle()
+    expect(of('conversao')).toEqual([])
+    expect(video).toMatchObject({ playing: true, position: 80_000 })
+    expect(last('state')).toMatchObject({ film: 'tt9000102', source: 1 })
+  },
+)
 
 test('it starts with its own video and channel, and none of Google\u2019s player', () => {
   const { on, shows } = chromecast()

@@ -197,13 +197,10 @@ export function receiver(
       case 'seek':
         return act({ do: 'seek', position: frame.position })
       case 'quality':
-        return act({ do: 'quality', value: frame.value })
       case 'source':
-        return act({ do: 'source', value: frame.value })
       case 'audio':
-        return act({ do: 'audio', value: frame.value })
       case 'subtitles':
-        return act({ do: 'subtitles', value: frame.value })
+        return act({ do: frame.type, value: frame.value })
       case 'replace':
         return take({
           title: titleOf(frame),
