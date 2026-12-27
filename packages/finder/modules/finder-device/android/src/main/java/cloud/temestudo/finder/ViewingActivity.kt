@@ -203,6 +203,15 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    /** A play that takes over 8 s to reach its first frame, or is abandoned after 8 s (#4420, #4423). */
+    private val slowStart = SlowStartWatch(android.os.SystemClock::elapsedRealtime, ::tellSlowStart)
+
+    private fun tellSlowStart(took: Long) {
+        val device = token?.takeUnless { revoked } ?: return
+        val failure = described("slow_start").put("took", took)
+        failures.tell(viewers(device), failure, failedFile(playingSource?.data ?: lastFailed))
+    }
+
     /** What the picture and the pauses of the file in play add up to (#4057). */
     private var stutterWatch: StutterWatch? = null
 
@@ -485,6 +494,7 @@ open class ViewingActivity : Activity() {
 
     private fun fileActions(message: String, details: String? = null) {
         stages.failed()
+        slowStart.failed()
         active = 0
         recovering = false
         sourceAction(failed = true)
@@ -1868,8 +1878,8 @@ open class ViewingActivity : Activity() {
         return optionRows(speedPanel(), float, settings,
             host?.let { tv -> { connectPhone(tv) } }, host?.let { tv -> remoteRow(remotes, tv::forget) },
             picture = titleView?.let { picture().section(it, overlay.panel.isOpen) }, download = playerDownload?.row(), report = ::reportProblem,
-            tv = tvs?.takeIf { it.open }?.let { it::start }, guide = tvs?.takeIf { it.none }?.let { it::guide },
-            cast = tvs?.takeIf { it.casts }?.let { it::cast })
+            tv = tvs?.takeIf { it.open || it.casts }?.let { it::choose },
+            guide = tvs?.takeIf { it.none && !it.casts }?.let { it::guide })
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */
@@ -2599,6 +2609,7 @@ open class ViewingActivity : Activity() {
             ++resolution
             cancelOpening()
             stages.left()
+            slowStart.left()
             recovering = false
             // Nothing looks for the file she picked any more: she may ask for the same again.
             undoVoice()
@@ -2743,6 +2754,7 @@ open class ViewingActivity : Activity() {
             recoveryActions()
         } else {
             stages.failed()
+            slowStart.failed()
             rememberFailure(source.data)
             active = source.next
             loading.message("A reprodução parou de avançar.")
@@ -3045,6 +3057,7 @@ open class ViewingActivity : Activity() {
         describeTitle()
         outcomes.search()
         stages.start()
+        slowStart.start()
         endReplay()
         replayKey = keyOfPlay(id)
         // Continuar asks for the height that played, unless she keeps another for the title.
@@ -3078,6 +3091,7 @@ open class ViewingActivity : Activity() {
             tellFailure(error ?: "app_error", null, status.takeIf { it > 0 })
         else stages.drop()
         stages.failed()
+        slowStart.failed()
         if (asks != null && askLanguage(asks)) return
         if (error == "no_source" && choices.isNotEmpty()) return fileActions(recovery.message)
         loading.message(when (error) {
@@ -3128,6 +3142,7 @@ open class ViewingActivity : Activity() {
         stalls = 0
         outcomes.search()
         stages.start()
+        slowStart.start()
         resolve(titleId, from, choice)
     }
 
@@ -3434,7 +3449,10 @@ open class ViewingActivity : Activity() {
         shownFailure = null
         if (manual) resetAttempts()
         if (manual) outcomes.search()
-        if (manual && controls.prepared == null) stages.pick()
+        if (manual && controls.prepared == null) {
+            stages.pick()
+            slowStart.pick()
+        }
         nextEpisode.clear()
         val request = ++resolution
         val phone = phone
@@ -4254,7 +4272,10 @@ open class ViewingActivity : Activity() {
         if (controls.prepared != null) stopSource()
         // A first frame from the device says nothing of the source.
         if (replay == null) outcomes.begin(source.data)
-        if (source.local) stages.drop() else stages.via(source.data, kept = replay != null)
+        if (source.local) {
+            stages.drop()
+            slowStart.drop()
+        } else stages.via(source.data, kept = replay != null)
         source.data.optJSONArray("originalAudio")?.let { codes ->
             media?.originalAudio = List(codes.length()) { codes.optString(it) }
         }
@@ -4679,6 +4700,7 @@ open class ViewingActivity : Activity() {
     private fun askPosition(body: JSONObject, source: JSONObject?, done: (JSONObject?) -> Unit) {
         // From here the wait is hers.
         stages.drop()
+        slowStart.drop()
         if (controls.prepared == null) {
             showTransport()
             loading.message(PlaybackRecovery.Position.MESSAGE)
@@ -4707,7 +4729,13 @@ open class ViewingActivity : Activity() {
         toTv?.closed()
         toTv = null
         // The Casa ended the session: she did not leave.
-        if (revoked) stages.drop() else stages.left()
+        if (revoked) {
+            stages.drop()
+            slowStart.drop()
+        } else {
+            stages.left()
+            slowStart.left()
+        }
         prepared?.let { tellMissed(it, leaving = true) }
         race?.cancel()
         picking?.trial?.cancel()
@@ -4871,6 +4899,7 @@ open class ViewingActivity : Activity() {
                 outcomes.rendered()
                 whole.shown(media.currentPosition)
                 stages.rendered()
+                slowStart.rendered()
                 replay?.open()
                 rendered()
                 arrived()

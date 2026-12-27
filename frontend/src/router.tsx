@@ -70,6 +70,12 @@ export function getRouter() {
   if (!import.meta.env.SSR) {
     watchPage(router)
     watchOpeningsOf(router, queryClient)
+    // Lazy-loaded so the UI FPS monitor stays out of the initial entry chunk.
+    void import('./ui/page-low-fps')
+      .then(({ watchLowFpsOf }) => watchLowFpsOf(router))
+      .catch(() => {
+        // Best-effort UI FPS telemetry; chunk load failure must not disrupt navigation.
+      })
   }
   setupRouterSsrQueryIntegration({ router, queryClient })
   return router

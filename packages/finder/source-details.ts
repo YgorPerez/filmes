@@ -130,12 +130,15 @@ export const playingSource = (source: ListedSources) =>
 export const playingSourceLabel = (source: ListedSources) =>
   sourceLabel(playingDetail(source))
 
-const AND = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
+let conjunction: Intl.ListFormat | undefined
+// The Cast receiver uses sourceSummary on Chromium 68, before ListFormat.
+const and = () =>
+  (conjunction ??= new Intl.ListFormat('pt-BR', { type: 'conjunction' }))
 
 export { languageBase, namesLanguage }
 
 /** The languages a source speaks, by name: `Inglês e Português`. "e", not
  * "·": the file carries both. */
 export const spokenLabel = (audio: readonly string[] = []) =>
-  AND.format([...new Set(audio.map(languageBase))].map(languageName)) ||
+  and().format([...new Set(audio.map(languageBase))].map(languageName)) ||
   undefined

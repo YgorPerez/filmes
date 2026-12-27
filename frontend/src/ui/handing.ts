@@ -1,7 +1,7 @@
 // Ver na TV (#3768), in the site's player: one connection to the Casa's TVs,
 // from Opções opening to the end of what came of it. It loads with the
 // remote (`tv-remote.tsx`), which goes on with the connection.
-import { handToTv, tvOpen, type HandStep } from '@filmes/finder/hand-to-tv'
+import { handToTv, openTvs, type HandStep } from '@filmes/finder/hand-to-tv'
 import type { FilmPlayerProps, usePlayer } from '@filmes/finder/web-player'
 import type { TvTitle } from '@filmes/finder/live'
 import { watchOnTv } from '@filmes/finder/watch-on-tv'
@@ -77,7 +77,7 @@ export type Offered = 'tv' | 'guide' | undefined
 /** The player as it is `now`, whether to `offer` a TV and what to `show`. */
 type Around = {
   now: () => Handing
-  offer: (offered: Offered) => void
+  offer: (offered: Offered, tvs?: ReturnType<typeof openTvs>) => void
   show: (shown?: Shown) => void
 }
 /** What it goes through when it is no TV of the Casa: a Chromecast (#4029).
@@ -99,9 +99,11 @@ export function handing(
   const hand = handToTv(link, watchOnTv(link, { ask: none, say: none }), step)
   const unsubscribe = link.subscribe(() => {
     if (state.is !== 'looking') return
-    const open = through ? true : tvOpen(link)
-    if (open) offer(now().player.toTv.ready() ? 'tv' : undefined)
-    else offer(open === false ? 'guide' : undefined)
+    const open = openTvs(link)
+    if (through || open?.length) {
+      if (now().player.toTv.ready()) offer('tv', open)
+      else offer(undefined)
+    } else offer(open ? 'guide' : undefined, open)
   })
   link.follow(viewer)
 
@@ -126,7 +128,7 @@ export function handing(
     now().player.toTv.handOver()
     now().tv?.accepted(connection)
   }
-  async function start() {
+  async function start(selected?: string) {
     if (state.is !== 'looking') return
     state.is = 'going'
     const there = await through?.connect()
@@ -141,7 +143,7 @@ export function handing(
     const position = await now().player.toTv.hold()
     if (!going()) return
     if (position === undefined) return stay(UNSAVED)
-    hand.start(...titleOf(now(), position))
+    hand.start(...titleOf(now(), position), undefined, selected)
   }
   /** She may have given up while the place was saved. */
   const going = () => state.is === 'going'

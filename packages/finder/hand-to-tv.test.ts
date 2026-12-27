@@ -301,3 +301,18 @@ void test('Assistir na TV afterwards says its answers where it always did', () =
   link.receive({ type: 'title', answer: 'opening' })
   assert.deepEqual([said, steps()], [['Abrindo em TV da sala.'], []])
 })
+
+void test('choosing another Finder TV waits for that TV even while the phone controls one', () => {
+  const { link, hand, connected, sent, steps } = player(sala, quarto)
+  connected(['place'], sala)
+  link.receive({ type: 'idle' })
+  sent()
+  hand.start({ ...film, position }, 'Maré Baixa', undefined, quarto.id)
+  assert.deepEqual(sent(), [{ type: 'control', id: quarto.id }])
+  assert.deepEqual(steps(), [
+    { step: 'wait', words: 'Esperando TV do quarto…', seconds: 15 },
+  ])
+  connected(['place'], quarto)
+  link.receive({ type: 'idle' })
+  assert.deepEqual(sent(), [{ type: 'title', ...film, position }])
+})

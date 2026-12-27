@@ -60,7 +60,13 @@ void test('a player hears of the TVs open now, not of the ones from before it', 
   link.receive({ type: 'tvs', tvs: [sala] })
   link.receive({ type: 'tvs', tvs: [sala] })
   assert.deepEqual(heard(), [
-    { step: 'tvs', open: true, none: false, cast: false },
+    {
+      step: 'tvs',
+      open: true,
+      none: false,
+      cast: false,
+      choices: [{ route: 'finder', id: sala.id, label: 'TV da sala · Finder' }],
+    },
   ])
   link.receive({ type: 'closed' })
   assert.deepEqual(heard(), [
@@ -74,14 +80,26 @@ void test('no TV open is told only once the site said so, and leads to the guide
   heard()
   link.receive({ type: 'tvs', tvs: [] })
   assert.deepEqual(heard(), [
-    { step: 'tvs', open: false, none: true, cast: false },
+    {
+      step: 'tvs',
+      open: false,
+      none: true,
+      cast: false,
+      choices: [{ route: 'guide', label: 'Finder na sua TV' }],
+    },
   ])
   assert.equal(guides(), 0)
   player.receive({ do: 'guide' })
   assert.equal(guides(), 1)
   link.receive({ type: 'tvs', tvs: [sala] })
   assert.deepEqual(heard(), [
-    { step: 'tvs', open: true, none: false, cast: false },
+    {
+      step: 'tvs',
+      open: true,
+      none: false,
+      cast: false,
+      choices: [{ route: 'finder', id: sala.id, label: 'TV da sala · Finder' }],
+    },
   ])
 })
 
@@ -140,17 +158,35 @@ void test('the TV hears of the picture here, and the player that it let go', () 
   wire()
 })
 
-void test('Transmitir is offered beside the TVs, only by a site with a receiver (#4030)', () => {
+void test('Chromecast is offered with the TVs or their guide, only by a site with a receiver (#4030)', () => {
   const { link, player, heard } = pages()
   player.receive({ do: 'look' })
   heard()
   link.receive({ type: 'tvs', tvs: [], cast: true })
   assert.deepEqual(heard(), [
-    { step: 'tvs', open: false, none: true, cast: true },
+    {
+      step: 'tvs',
+      open: false,
+      none: true,
+      cast: true,
+      choices: [
+        { route: 'cast', label: 'Chromecast pelo Chrome' },
+        { route: 'guide', label: 'Finder na sua TV' },
+      ],
+    },
   ])
   link.receive({ type: 'tvs', tvs: [sala], cast: true })
   assert.deepEqual(heard(), [
-    { step: 'tvs', open: true, none: false, cast: true },
+    {
+      step: 'tvs',
+      open: true,
+      none: false,
+      cast: true,
+      choices: [
+        { route: 'finder', id: sala.id, label: 'TV da sala · Finder' },
+        { route: 'cast', label: 'Chromecast pelo Chrome' },
+      ],
+    },
   ])
   link.receive({ type: 'closed' })
   assert.deepEqual(heard(), [
@@ -185,4 +221,42 @@ void test('without Chrome the film stays here, and the words say so', async () =
       reason: 'no_chrome',
     },
   ])
+})
+
+void test('the player offers each Finder TV by ID and a single Chrome picker, even with identical names', () => {
+  const { player, link, heard } = pages()
+  player.receive({ do: 'look' })
+  heard()
+  const second = { ...sala, id: '11223344' }
+  link.receive({ type: 'tvs', tvs: [sala, second], cast: true })
+  assert.deepEqual(heard(), [
+    {
+      step: 'tvs',
+      open: true,
+      none: false,
+      cast: true,
+      choices: [
+        { route: 'finder', id: sala.id, label: 'TV da sala · Finder 1' },
+        { route: 'finder', id: second.id, label: 'TV da sala · Finder 2' },
+        { route: 'cast', label: 'Chromecast pelo Chrome' },
+      ],
+    },
+  ])
+})
+
+void test('another open TV cannot take the place of the one chosen before saving', () => {
+  const { link, player, heard, opened } = pages()
+  player.receive({ do: 'look' })
+  link.receive({ type: 'tvs', tvs: [sala], cast: true })
+  link.receive({ type: 'tvs', tvs: [{ ...sala, id: '11223344' }], cast: true })
+  heard()
+  player.receive({ do: 'start', title, name: 'Maré Baixa', id: sala.id })
+  assert.deepEqual(heard(), [
+    {
+      step: 'refused',
+      reason: 'away',
+      words: 'A TV não respondeu. Veja se o Finder está aberto nela.',
+    },
+  ])
+  assert.deepEqual(opened, [])
 })

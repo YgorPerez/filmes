@@ -26,14 +26,19 @@ const ANSWER_SECONDS = 15
  * asks for it too, and does not say that it does when it had a player open. */
 const PERSON_SECONDS = 120
 
-/** Whether a TV is open for the player to offer; undefined while nobody said
+/** Which TVs the player can offer; undefined while nobody said
  * so, and then it offers neither the TV nor the guide of them (#4027). */
-export const tvOpen = (
+export const openTvs = (
   link: Pick<ReturnType<typeof remoteLink>, 'state' | 'connected'>,
 ) => {
   const { tv, tvs } = link.state()
   if (!link.connected() || !(tv ?? tvs)) return undefined
-  return !!tv || !!tvs?.length
+  return tv && !tvs?.some(({ id }) => id === tv.id) ? [tv, ...(tvs ?? [])] : tvs
+}
+
+export const tvOpen = (link: Parameters<typeof openTvs>[0]) => {
+  const open = openTvs(link)
+  return open && open.length > 0
 }
 
 export function handToTv(
@@ -98,11 +103,17 @@ export function handToTv(
   return {
     /** `title` has the place, when it plays here. `which`: the question of
      * several TVs. */
-    start(title: TvTitle, name: string, which = 'Ver em qual TV?') {
+    start(
+      title: TvTitle,
+      name: string,
+      which = 'Ver em qual TV?',
+      selected?: string,
+    ) {
       const mine: NonNullable<typeof going> = { title, answers: [] }
       going = mine
       mine.drop = play(title, name, {
         which,
+        selected,
         ask({ title, text, answers }) {
           if (going !== mine) return
           mine.answers = answers.map(({ onPress }) => onPress)

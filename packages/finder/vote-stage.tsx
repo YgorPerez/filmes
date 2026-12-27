@@ -5,6 +5,7 @@
 // or a gesture records is session-view.ts's; here is only how it looks.
 import { useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
+import { ScopedVariables } from 'uniwind'
 import { Icon, IconButton, type AppIcon } from './app-icon'
 import { Artwork } from './cinema'
 import { cn } from './cn'
@@ -383,6 +384,12 @@ export function Poster({
 /** The dark room rising over the poster's foot, under the words. */
 const SHADE = `linear-gradient(to bottom, ${dark(0)} 0%, ${dark(0.92)} 40%, ${dark(1)} 100%)`
 
+// The gradient stays dark even when the surrounding page is light.
+const posterInk = {
+  '--color-foreground': theme.color.fg,
+  '--color-muted-foreground': theme.color.fg2,
+}
+
 /** The words over the poster's foot, on the phone held up. */
 export function PosterWords({ children }: { children: ReactNode }) {
   return (
@@ -390,7 +397,7 @@ export function PosterWords({ children }: { children: ReactNode }) {
       className="absolute inset-x-0 bottom-0 px-4 pt-28 pb-4"
       style={{ backgroundImage: SHADE }}
     >
-      {children}
+      <ScopedVariables variables={posterInk}>{children}</ScopedVariables>
     </View>
   )
 }

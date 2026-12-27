@@ -631,4 +631,52 @@ class FailureReportTest {
         assertEquals("Google Pixel 8", deviceModel("Google", "Pixel 8"))
         assertEquals("motorola edge 40", deviceModel("motorola", "motorola edge 40"))
     }
+
+    private fun aSlowStartIsReported(client: String) {
+        source()
+        goOn(9)
+        become(Player.STATE_READY)
+        openedPlayback!!.sounded = true
+        assertEquals(listOf("slow_start"), codes())
+        val report = reports().single()
+        assertEquals("playback", report.getString("operation"))
+        assertEquals(client, report.getString("client"))
+        assertTrue(report.toString(), report.getLong("took") >= 9_000L)
+        assertEquals(file, report.getJSONObject("file").getString("id"))
+        assertTrue(report.getJSONArray("steps").length() > 0)
+        // Leaving later does not emit slow_start a second time.
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        assertEquals(1, codes().count { it == "slow_start" })
+    }
+
+    @Test fun aSlowPlaybackStartOnThePhoneIsReported() = aSlowStartIsReported("phone")
+
+    @Test fun aSlowPlaybackStartOnTheTvIsReported() {
+        television()
+        aSlowStartIsReported("tv")
+    }
+
+    @Test fun anAbandonedSlowStartIsReported() {
+        source()
+        goOn(9)
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        assertEquals(listOf("slow_start"), codes())
+        val report = reports().single()
+        assertEquals("playback", report.getString("operation"))
+        assertTrue(report.toString(), report.getLong("took") >= 9_000L)
+        assertEquals(file, report.getJSONObject("file").getString("id"))
+        assertTrue(report.getJSONArray("steps").length() > 0)
+    }
+
+    @Test fun aFastStartEmitsNoSlowStart() {
+        source()
+        goOn(7)
+        become(Player.STATE_READY)
+        openedPlayback!!.sounded = true
+        assertEquals(emptyList<String>(), codes())
+    }
 }

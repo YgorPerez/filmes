@@ -1,6 +1,7 @@
 import { castPath } from './cast-address.ts'
 import { tellHere } from './from-tv.ts'
-import { handToTv, tvOpen, type HandStep } from './hand-to-tv.ts'
+import { handToTv, openTvs, type HandStep } from './hand-to-tv.ts'
+import { tvChoices, type PlayerTvChoice } from './player-options.ts'
 import type { TvTitle } from './live.ts'
 import type { remoteLink } from './remote-link.ts'
 import type { watchOnTv } from './watch-on-tv.ts'
@@ -11,7 +12,7 @@ import type { watchOnTv } from './watch-on-tv.ts'
 export type PlayerAsks =
   /** It plays: is there a TV? */
   | { do: 'look' }
-  | { do: 'start'; title: TvTitle; name: string }
+  | { do: 'start'; id?: string; title: TvTitle; name: string }
   | { do: 'answer'; index: number }
   | { do: 'cancel' }
   /** The time of the last wait is over. */
@@ -26,7 +27,13 @@ export type PlayerAsks =
 type PlayerHears =
   /** `none`: no TV is open, as the site said. With neither, nobody said yet.
    * `cast`: the site casts to a Chromecast, whatever TVs are open. */
-  | { step: 'tvs'; open: boolean; none: boolean; cast: boolean }
+  | {
+      step: 'tvs'
+      open: boolean
+      none: boolean
+      cast: boolean
+      choices?: PlayerTvChoice[]
+    }
   /** The TV let go of that title: this player keeps the place from now on. */
   | { step: 'letGo' }
   | HandStep
@@ -54,7 +61,7 @@ export function playerToTv(
   },
 ) {
   let looking = false
-  let told: { open?: boolean; cast: boolean } | undefined
+  let told: string | undefined
   let telling: (() => void) | undefined
   const hand = handToTv(link, play, (step) => {
     // Before the player closes over it.
@@ -62,11 +69,20 @@ export function playerToTv(
     tell(step)
   })
   function look() {
-    const open = tvOpen(link)
+    if (!looking) return
+    const open = openTvs(link)
     const cast = link.casts()
-    if (!looking || (told && open === told.open && cast === told.cast)) return
-    told = { open, cast }
-    tell({ step: 'tvs', open: open === true, none: open === false, cast })
+    const choices = tvChoices(open, cast)
+    const key = JSON.stringify(choices)
+    if (key === told) return
+    told = key
+    tell({
+      step: 'tvs',
+      open: !!open?.length,
+      none: open?.length === 0,
+      cast,
+      ...(choices.length && { choices }),
+    })
   }
   const unsubscribe = link.subscribe(look)
   async function openChrome(title: TvTitle) {
@@ -93,7 +109,7 @@ export function playerToTv(
           link.resume()
           return look()
         case 'start':
-          return hand.start(frame.title, frame.name)
+          return hand.start(frame.title, frame.name, undefined, frame.id)
         case 'answer':
           return hand.answer(frame.index)
         case 'cancel':
