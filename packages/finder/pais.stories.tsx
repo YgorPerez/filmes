@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { Choice } from './access'
 import { TitleCard } from './cinema'
 import type { Filters } from './discovery'
@@ -7,6 +7,7 @@ import type { FacetAnswer, FacetTitles } from './facet-titles'
 import { FacetView, type FacetViewProps } from './facet-view'
 import { FULL_SHELF } from './story-films'
 import { onTv, settles } from './story-press'
+import { focused, OnTv, starts } from './story-remote'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { posterGrid } from './viewport'
@@ -327,38 +328,6 @@ export const PhoneLargeText = {
   render: () => <Pais filters={{ genero: 'Drama', ordem: 'ano' }} />,
 }
 
-const says = (piece: Element) =>
-  piece.getAttribute('aria-label') ?? piece.textContent
-
-/** Where the remote is. */
-const focused = (words: string) => () => {
-  // With no focus the body has it, and it says every word of the page.
-  const at = document.activeElement?.closest('[role=button]')
-  if (!at || !says(at)?.includes(words))
-    throw new Error(`The focus is on ${at && says(at)}`)
-}
-
-/** Mounts the page again: a browser is no TV until the play says so. */
-let mount: () => void = press
-
-function OnTv({ children }: { children: ReactNode }) {
-  const [times, again] = useState(0)
-  useEffect(() => {
-    mount = () => again((n) => n + 1)
-  }, [])
-  return <Fragment key={times}>{children}</Fragment>
-}
-
-/** Where the remote starts as the page opens: on one piece alone. */
-async function starts(words: string) {
-  mount()
-  await settles(() => {
-    focused(words)()
-    const asking = document.querySelectorAll('[data-tv-focus]').length
-    if (asking !== 1) throw new Error(`${asking} pieces ask for the focus`)
-  })
-}
-
 const [FIRST, , THIRD] = FULL_SHELF
 
 /** The page as the app holds it: a press reads its titles, and the last answer
@@ -534,31 +503,21 @@ export const TVEmpty = {
 export const TVOpening = {
   ...tv,
   render: () => (
-    <OnTv>
-      <Pais
-        television
-        name="Brasil"
-        read={{ titles: undefined, last: undefined }}
-      />
-    </OnTv>
+    <Pais
+      television
+      name="Brasil"
+      read={{ titles: undefined, last: undefined }}
+    />
   ),
 }
 
 export const TVUnknown = {
   ...tv,
-  render: () => (
-    <OnTv>
-      <Pais television page={null} films={[]} />
-    </OnTv>
-  ),
+  render: () => <Pais television page={null} films={[]} />,
 }
 
 export const TVLargeText = {
   ...tv,
   decorators: [framedLargeText],
-  render: () => (
-    <OnTv>
-      <Pais television filters={{ genero: 'Drama', ordem: 'ano' }} />
-    </OnTv>
-  ),
+  render: () => <Pais television filters={{ genero: 'Drama', ordem: 'ano' }} />,
 }
