@@ -1,0 +1,91 @@
+import { httpFailure } from '@filmes/finder/playback-recovery'
+import type { SourceDetail } from '@filmes/finder/source-details'
+import type { Asking } from './site'
+
+// The files a title plays from, one after another (#4025). The player asks
+// for the next when one does not open, and knows nothing of where they come
+// from: the debrid's converted version comes after them (#4026).
+
+export type Episode = {
+  episode: string
+  season: number
+  number: number
+  code?: string
+  title?: string
+}
+export type Found = {
+  url: string
+  /** The language it is heard in, when only one is possible. */
+  audio?: string
+  /** Its release name, which tells the subtitles made for it. */
+  release?: string
+  /** Who lists it, for the anonymous counts. */
+  provider: string
+  nextEpisode?: Episode
+}
+/** Why there is no other: the resolver's word, and how many were tried. */
+export type NoSource = { error: string; tried: number }
+export type Sources = { next: () => Promise<Found | NoSource> }
+
+/** So that a TV that opens nothing says so, and spends no more of the
+ * debrid's account. */
+const MOST = 8
+
+type Resolved = {
+  url?: string
+  next: number
+  audio?: string[]
+  selfSufficient?: boolean
+  originalAudio?: string[]
+  sourceDetails?: SourceDetail[]
+  nextEpisode?: Episode
+}
+
+/** What the TV hears first in the file: the one language it has, or the one
+ * asked for, when the server knows that it comes first. */
+function heard(
+  found: Resolved,
+  detail: SourceDetail | undefined,
+  wanted: string,
+) {
+  if (found.selfSufficient)
+    return wanted === 'original' ? found.originalAudio?.[0] : wanted
+  if (detail?.ambiguousAudio) return undefined
+  const codes = new Set([...(found.audio ?? []), ...(detail?.audio ?? [])])
+  return codes.size === 1 ? [...codes][0] : undefined
+}
+
+/** `body`: the title, who watches and what this TV plays. */
+export function fileSources(
+  ask: Asking,
+  { audio, ...body }: { audio: string } & Record<string, unknown>,
+): Sources {
+  let from = 0
+  let tried = 0
+  return {
+    async next() {
+      if (tried >= MOST) return { error: 'no_source', tried }
+      const answer = await ask('resolver', { ...body, audio, from })
+      if (!answer) return { error: 'network_error', tried }
+      const said = answer.body as (Resolved & { error?: string }) | null
+      if (answer.status !== 200 || !said?.url)
+        return {
+          error:
+            said?.error ??
+            (answer.status === 200 ? 'no_source' : httpFailure(answer.status)),
+          tried,
+        }
+      const { url, next, nextEpisode } = said
+      from = next
+      tried += 1
+      const detail = said.sourceDetails?.find((each) => each.next === next)
+      return {
+        url,
+        audio: heard(said, detail, audio),
+        release: detail?.release,
+        provider: detail?.addons?.[0] ?? 'unknown',
+        nextEpisode,
+      }
+    },
+  }
+}

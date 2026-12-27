@@ -1,9 +1,14 @@
+import type { PlaybackPreferences } from '@filmes/finder/settings'
+
 // What the page of a TV's browser asks the site (#4024). Each request says it
 // is the page's, which is what makes the TV's cookie count
-// (`platform/web-tv.ts`). The cookie itself never shows up here.
+// (`platform/web-tv.ts`). The cookies themselves, the one of a PIN included,
+// never show up here.
 
 /** Runs on Chromium 68, which has no `AbortSignal.timeout`. */
 const ANSWER_MS = 15_000
+/** The search for a file asks other services first. */
+const SOURCE_MS = 90_000
 
 export type Code = {
   code: string
@@ -13,27 +18,62 @@ export type Code = {
   expiresIn: number
   interval: number
 }
-export type Casa = { household: string; name: string }
+/** Whoever a title plays as. `playbackProfile` is missing while locked in an
+ * older answer. */
+export type Profile = {
+  person: string
+  name: string
+  locked?: boolean
+  playbackProfile: PlaybackPreferences
+}
+export type Casa = {
+  household: string
+  name: string
+  profiles: Profile[]
+}
+export type Answer = { status: number; body: unknown } | null
+/** What the player asks, by the last segment of its address. */
+export type Asking = (
+  action:
+    | 'transmitir'
+    | 'resolver'
+    | 'posicao'
+    | 'assistida'
+    | 'legendas'
+    | 'desfecho',
+  body: object,
+) => Promise<Answer>
+
+type Options = { body?: object; bearer?: string; wait?: number }
 
 export function tvSite(request: typeof fetch = (...asked) => fetch(...asked)) {
   /** The answer, or null when none came. */
-  async function ask(action: string, bearer?: string) {
+  async function ask(
+    action: string,
+    { body = {}, bearer, wait = ANSWER_MS }: Options = {},
+  ): Promise<Answer> {
     const headers: Record<string, string> = {
       'content-type': 'application/json',
       'x-finder-device': 'web-tv',
     }
     if (bearer) headers['authorization'] = `Bearer ${bearer}`
     const late = new AbortController()
-    const timer = setTimeout(() => late.abort(), ANSWER_MS)
+    const timer = setTimeout(() => late.abort(), wait)
     try {
       const answer = await request('/api/tv/' + action, {
         method: 'POST',
         credentials: 'same-origin',
         headers,
-        body: '{}',
+        body: JSON.stringify(body),
         signal: late.signal,
+        // The last place is said as the TV goes off.
+        keepalive: action === 'posicao',
       })
-      return { status: answer.status, body: (await answer.json()) as unknown }
+      const said = await answer.text()
+      return {
+        status: answer.status,
+        body: said ? (JSON.parse(said) as unknown) : null,
+      }
     } catch (error) {
       // The screen says there is no connection, and it is asked again.
       console.warn('TV page:', action, (error as Error).name)
@@ -42,7 +82,10 @@ export function tvSite(request: typeof fetch = (...asked) => fetch(...asked)) {
       clearTimeout(timer)
     }
   }
+  const asking: Asking = (action, body) =>
+    ask(action, { body, wait: action === 'resolver' ? SOURCE_MS : ANSWER_MS })
   return {
+    asking,
     /** The Casa of this TV; `out` when it is in none, and null when the site
      * could not say. */
     async casa(): Promise<Casa | 'out' | null> {
@@ -62,10 +105,25 @@ export function tvSite(request: typeof fetch = (...asked) => fetch(...asked)) {
     async confirmed({
       pollToken,
     }: Code): Promise<'confirmed' | 'waiting' | 'expired'> {
-      const answer = await ask('token', pollToken)
+      const answer = await ask('token', { bearer: pollToken })
       if (answer?.status === 200) return 'confirmed'
       return answer?.status === 410 ? 'expired' : 'waiting'
     },
+    /** Whether the PIN opened the profile, or the seconds until another is
+     * taken; null when the site could not say. */
+    async unlock(
+      person: string,
+      pin: string,
+    ): Promise<'opened' | 'wrong' | { wait: number } | null> {
+      const answer = await ask('desbloquear', { body: { person, pin } })
+      if (answer?.status === 200) return 'opened'
+      if (answer?.status === 400) return 'wrong'
+      if (answer?.status !== 429) return null
+      const { wait } = answer.body as { wait?: number }
+      return { wait: wait ?? 60 }
+    },
+    /** What the PIN opened is closed with the player. */
+    lock: () => ask('trancar'),
   }
 }
 export type TvSite = ReturnType<typeof tvSite>

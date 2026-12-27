@@ -160,6 +160,30 @@ export type TvFrame =
   /** It let go of the title the remote plays now, its place saved. */
   | { type: 'here'; controller: string }
   | TvScreen
+  | TvReport
+
+/** What the player says of itself, every 2.5 seconds and on each change. The
+ * server gives each one a nonce as it passes it on. */
+export type TvReport =
+  | (Omit<Playback, 'nonce' | 'generation'> & {
+      generation: number
+      sample: number
+    })
+  | ({ type: 'idle' } & Loading)
+
+/** What a remote asks of the player, on the report it saw. It is spent with
+ * the first one. */
+export type TvCommand = { generation: number; sample: number } & (
+  | { type: 'play' | 'pause' | 'next' | 'cancel' }
+  | { type: 'seek'; position: number }
+  | { type: 'source' | 'audio' | 'subtitles'; value: number }
+  /** A title in the place of what plays, or on a player with nothing on. */
+  | ({
+      type: 'start' | 'replace'
+      chooser: string
+      controller: string
+    } & TvTitle)
+)
 
 /** To the TV. `expiresIn` is in seconds. */
 export type TvReply =
@@ -185,6 +209,7 @@ export type TvReply =
    * here, this player saves the place, closes and answers. */
   | ({ type: 'here'; controller: string } & TvTitle)
   | RemoteInput
+  | TvCommand
 
 /** From the phone, or the site's remote (#3040): `claim` spends a code, `watch` follows the open TVs that
  * remember it, `control` takes one of them, `release` gives it up. */

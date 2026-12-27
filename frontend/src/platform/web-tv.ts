@@ -14,7 +14,23 @@ export const isWebTv = (request: Pick<Request, 'headers'>) =>
 /** The two that come before there is a cookie. */
 const PAIRING = new Set(['codigo', 'token'])
 /** All the page asks with it. The rest of the TV API stays closed to it. */
-const WITH_COOKIE = new Set(['perfis', 'controles', 'sair'])
+const WITH_COOKIE = new Set([
+  'perfis',
+  'controles',
+  'sair',
+  // Its player (#4025).
+  'desbloquear',
+  'transmitir',
+  'resolver',
+  'posicao',
+  'assistida',
+  'legendas',
+  'desfecho',
+])
+/** Takes back what a PIN opened, once the player closes. Answered here: only this cookie knows of it. */
+const LOCK = 'trancar'
+/** Those that never carry what a PIN opened, so that a locked profile is always told as locked: each viewing asks. */
+const WITHOUT_PROOF = new Set(['perfis', 'controles', 'sair'])
 
 /** The most a browser keeps a cookie; each opening of the page renews it. */
 const LIFETIME = 400 * 24 * 60 * 60
@@ -22,8 +38,40 @@ const LIFETIME = 400 * 24 * 60 * 60
 const secure = (origin: string) => origin.startsWith('https://')
 const cookieName = (origin: string) =>
   secure(origin) ? '__Host-tv' : 'local-tv'
-const setCookie = (origin: string, token: string, seconds = LIFETIME) =>
-  `${cookieName(origin)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure(origin) ? '; Secure' : ''}`
+const setCookie = (
+  origin: string,
+  token: string,
+  seconds = LIFETIME,
+  name = cookieName(origin),
+) =>
+  `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure(origin) ? '; Secure' : ''}`
+
+/** What the PINs typed on the page opened, for as long as the server takes it. Its script never sees it either. */
+const PROOF_LIFETIME = 6 * 60 * 60
+const proofName = (origin: string) => cookieName(origin) + '-pin'
+const setProof = (origin: string, proofs: string[], seconds = PROOF_LIFETIME) =>
+  setCookie(origin, proofs.join('.'), seconds, proofName(origin))
+/** The last two: while one profile gives its place to another, both are open. */
+const proofsOf = (request: Request, origin: string) =>
+  (readCookie(request, proofName(origin)) ?? '')
+    .split('.')
+    .filter((proof) => /^[\w-]{56}$/.test(proof))
+    .slice(-2)
+
+/** A PIN taken: its proof goes to the cookie, and the page hears only that it was right. */
+async function unlocked(answered: Response, request: Request, origin: string) {
+  const { unlock } = (await answered.json()) as { unlock?: string }
+  const proofs = proofsOf(request, origin)
+  if (unlock) proofs.push(unlock)
+  return withCookie(
+    reply({ confirmed: true }),
+    setProof(origin, proofs.slice(-2)),
+  )
+}
+
+/** The headers `/tv` opens with: a page that just opened has nobody's PIN. */
+export const lockedAgain = (request: Request, origin: string) =>
+  proofsOf(request, origin).length > 0 ? setProof(origin, [], 0) : undefined
 
 function withCookie(answer: Response, cookie: string) {
   answer.headers.append('set-cookie', cookie)
@@ -42,21 +90,26 @@ export async function serveWebTv(
     !origin ||
     request.headers.get('origin') !== origin ||
     request.method !== 'POST' ||
-    !(PAIRING.has(action) || WITH_COOKIE.has(action))
+    !(PAIRING.has(action) || WITH_COOKIE.has(action) || action === LOCK)
   )
     return reply({ error: 'forbidden' }, 403)
+  if (action === LOCK)
+    return withCookie(reply({ locked: true }), setProof(origin, [], 0))
   const headers = new Headers(request.headers)
   headers.delete('cookie')
   const token = readCookie(request, cookieName(origin))
   if (!PAIRING.has(action)) {
     if (!token) return reply({ error: 'unauthorized' }, 401)
-    headers.set('authorization', `Bearer ${token}`)
+    const proofs = WITHOUT_PROOF.has(action) ? [] : proofsOf(request, origin)
+    headers.set('authorization', `Bearer ${[token, ...proofs].join('.')}`)
   }
   const reads = action === 'perfis'
   const answered = await answer(
     new Request(request.url, {
       method: reads ? 'GET' : 'POST',
       headers,
+      // A page that went away stops what it asked for.
+      signal: request.signal,
       ...(!reads && { body: await request.text() }),
     }),
   )
@@ -68,6 +121,7 @@ export async function serveWebTv(
     }
     return withCookie(reply({ id }), setCookie(origin, deviceToken))
   }
+  if (action === 'desbloquear') return unlocked(answered, request, origin)
   if (action === 'sair') return withCookie(answered, setCookie(origin, '', 0))
   if (reads && token) return withCookie(answered, setCookie(origin, token))
   return answered
