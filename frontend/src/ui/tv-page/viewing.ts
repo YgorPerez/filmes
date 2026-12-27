@@ -19,7 +19,7 @@ import {
   languageBase,
   namesLanguage,
 } from '@filmes/finder/language-lists'
-import { castSources, castVoices } from './cast-files'
+import { castSources } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { Place } from './place'
@@ -560,18 +560,11 @@ export class Viewing {
   }
   private _options() {
     if (!this._casting || !this._found) return
-    const profile = this._given.profile.playbackProfile
-    const sources = castSources(
+    return castSources(
       this._found,
-      profile.maxResolution,
+      this._given.profile.playbackProfile,
       this._height(this._found),
     )
-    const voices = castVoices(this._found, sources.choices, profile)
-    return {
-      choices: sources.choices,
-      voices: voices.rows,
-      report: { ...sources.report, ...voices.report },
-    }
   }
 
   select(kind: 'quality' | 'source', value: number) {
@@ -600,19 +593,21 @@ export class Viewing {
   private _mismatch(file: Found, wanted?: string, quality?: number) {
     if (quality && file.detail.resolution !== quality) return 'source_changed'
     if (!wanted) return
-    const direct = file.detail.assumedAudio ? undefined : file.audio
-    const heard = file.film?.voices.language() ?? direct
-    if (!heard || languageBase(heard) !== wanted) return 'voice_unavailable'
+    const heard = file.film
+      ? file.film.voices.language()
+      : file.detail.assumedAudio
+        ? ''
+        : file.audio
+    if (languageBase(heard || '') !== wanted) return 'voice_unavailable'
   }
 
   private async _resolvePick(
     choices: SourceDetail[],
     language: string | undefined,
-    keep: boolean,
+    wanted: string | undefined,
     quality?: number,
-  ): Promise<Found | 'incompatible' | undefined> {
+  ): Promise<Found | 'voice_unavailable' | undefined> {
     const mine = this._turn
-    const wanted = this._wantedVoice(keep, language)
     const rank = ({ audio = [] }: SourceDetail) =>
       audio.some((tag) => languageBase(tag) === wanted)
         ? 0
@@ -620,16 +615,16 @@ export class Viewing {
           ? 2
           : 1
     if (wanted) choices.sort((a, b) => rank(a) - rank(b))
-    let refusal: 'incompatible' | undefined
+    let refusal: 'voice_unavailable' | undefined
     for (const detail of choices) {
-      if (wanted && rank(detail) === 2) return 'incompatible'
+      if (wanted && rank(detail) === 2) return 'voice_unavailable'
       const file = await this._files!.pick!(detail, language)
       if (!this._current(mine)) return
       if (!file) continue
       const reason = this._mismatch(file, wanted, quality)
       if (!reason) return file
       this._trouble('source', { reason })
-      if (reason === 'voice_unavailable') refusal = 'incompatible'
+      if (reason === 'voice_unavailable') refusal = reason
     }
     return refusal
   }
@@ -674,15 +669,11 @@ export class Viewing {
     voice?: string,
   ) {
     const mine = this._turn
-    const language = voice ?? this._language()
-    const next = await this._resolvePick(
-      choices,
-      language,
-      Boolean(voice || quality),
-      quality,
-    )
+    const language = voice || this._language()
+    const wanted = this._wantedVoice(Boolean(voice || quality), language)
+    const next = await this._resolvePick(choices, language, wanted, quality)
     if (!this._current(mine)) return
-    if (!next || next === 'incompatible') {
+    if (!next || next === 'voice_unavailable') {
       this._pending = false
       this._pick =
         quality && next

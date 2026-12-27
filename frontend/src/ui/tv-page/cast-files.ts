@@ -26,7 +26,12 @@ export const CAST_CAPABILITIES = {
 export const CAST_HEIGHT = 1080
 
 /** Only numbered choices go over Cast. Release names and file IDs stay here. */
-export function castSources(file: Found, cap: number, quality?: number) {
+export function castSources(
+  file: Found,
+  profile: AudioLists & { maxResolution: number },
+  quality?: number,
+) {
+  const cap = profile.maxResolution
   const source = file.detail.next
   const choices = (file.listed ?? []).filter((detail) => {
     if (detail.next === source) return true
@@ -42,13 +47,15 @@ export function castSources(file: Found, cap: number, quality?: number) {
   const heights = new Set<number>()
   if (quality) heights.add(quality)
   for (const { next, resolution } of choices) {
-    if (next !== source && resolution && resolution <= cap)
-      heights.add(resolution)
+    if (next !== source && resolution) heights.add(resolution)
   }
   const qualities = [...heights].sort((a, b) => b - a)
+  const voices = castVoices(file, choices, profile)
   return {
     choices,
+    voices,
     report: {
+      ...voiceReport(voices),
       quality,
       qualities,
       source,
@@ -106,30 +113,53 @@ function alternatives(file: Found, detail: SourceDetail) {
 }
 
 /** The receiver keeps the file and language behind each numbered row. */
-export function castVoices(
-  file: Found,
-  choices: SourceDetail[],
-  profile: AudioLists,
-) {
+function castVoices(file: Found, choices: SourceDetail[], profile: AudioLists) {
   const accepts = (tag: string) =>
     acceptsAudio(profile, [tag], file.converts.original)
-  const tracks = file.film?.voices
+  const tracks = file.film && file.film.voices
   const rows: Voice[] = []
-  tracks?.names.forEach((name, track) => {
-    const language = tracks.languages?.[track]
-    const selected = tracks.on() === track
-    if (selected || !namesLanguage(language) || accepts(language!))
-      rows.push({ name, selected, track })
-  })
+  if (tracks)
+    tracks.names.forEach((name, track) => {
+      const language = tracks.languages && tracks.languages[track]
+      const selected = tracks.on() === track
+      if (selected || !namesLanguage(language) || accepts(language!))
+        rows.push({ name, selected, track })
+    })
 
   // Keep direct voices in source order, even after switching files.
   const direct =
     !tracks && !file.detail.assumedAudio ? languageBase(file.audio ?? '') : ''
-  const seen = new Set(tracks?.languages)
+  const seen = new Set(tracks && tracks.languages)
   if (namesLanguage(direct)) {
     seen.add(direct)
     rows.push({ name: voiceName(direct), selected: true })
   }
+  addVoices(file, choices, seen, accepts, rows)
+  if (!tracks) {
+    const rank = (row: Voice) =>
+      row.other ? row.other.detail.next : (file.detail.next ?? 0)
+    rows.sort((a, b) => rank(a) - rank(b))
+  }
+  return rows
+}
+
+function voiceReport(rows: Voice[]) {
+  if (!rows.length) return {}
+  const selected = rows.findIndex((row) => row.selected)
+  return {
+    audio: rows.map((_, index) => index + 1),
+    audioNames: rows.map((row) => row.name),
+    selectedAudio: selected < 0 ? undefined : selected + 1,
+  }
+}
+
+function addVoices(
+  file: Found,
+  choices: SourceDetail[],
+  seen: Set<string>,
+  accepts: (tag: string) => boolean,
+  rows: Voice[],
+) {
   for (const detail of choices) {
     for (const tag of alternatives(file, detail)) {
       const language = languageBase(tag)
@@ -142,20 +172,5 @@ export function castVoices(
         other: { detail, language },
       })
     }
-  }
-  if (!tracks) {
-    const rank = (row: Voice) => row.other?.detail.next ?? file.detail.next ?? 0
-    rows.sort((a, b) => rank(a) - rank(b))
-  }
-  const selected = rows.findIndex((row) => row.selected)
-  return {
-    rows,
-    report: rows.length
-      ? {
-          audio: rows.map((_, index) => index + 1),
-          audioNames: rows.map((row) => row.name),
-          selectedAudio: selected < 0 ? undefined : selected + 1,
-        }
-      : {},
   }
 }
