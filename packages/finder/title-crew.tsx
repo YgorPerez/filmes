@@ -315,6 +315,9 @@ function Lines({
         }}
         onScroll={({ nativeEvent }) => {
           const { contentOffset, contentSize, layoutMeasurement } = nativeEvent
+          // A list that left with the sheet may still say where it is, at the
+          // top and with no size: where she was stays as she left it.
+          if (layoutMeasurement.height === 0) return
           const { y } = contentOffset
           const end = contentSize.height - layoutMeasurement.height
           if (!placed.current) {

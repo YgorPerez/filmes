@@ -10,6 +10,9 @@ import { otherVideosQuery } from '../other-videos-query'
 import { galleryQuery } from '../gallery-pages'
 import type { GallerySearch } from '#/content/gallery-search'
 import { similarQuery, similarThemesQuery } from '../similar-titles'
+// The tab loads its list when it opens. Here it comes with the story, whose
+// waits are for the screen and not for the server that sends the file.
+import '../similar-list'
 import type { TitleCard } from '@filmes/finder/title-card'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 
