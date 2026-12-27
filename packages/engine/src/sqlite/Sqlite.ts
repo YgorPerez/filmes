@@ -4,6 +4,7 @@ import {
   Layer,
   Schema,
   Semaphore,
+  type Scope,
   Exit,
   Request,
   RequestResolver,
@@ -952,6 +953,12 @@ export class Sqlite extends Context.Service<
       use: (connection: Connection) => Effect.Effect<A, E, R>,
       options?: ReadOptions,
     ) => Effect.Effect<A, E | EngineError | SqliteError, R>
+    /** An isolated import writer. Closing its scope rolls back even a successful preview. */
+    readonly preview: Effect.Effect<
+      Connection,
+      EngineError | SqliteError,
+      Scope.Scope
+    >
     readonly write: <A, E, R>(
       use: (connection: Connection) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | EngineError | SqliteError, R>
@@ -1339,6 +1346,29 @@ export class Sqlite extends Context.Service<
                   ),
                 ({ db }) => close(db),
               ),
+        preview: Effect.gen(function* () {
+          yield* Effect.acquireRelease(
+            writeLock.take(1),
+            () => writeLock.release(1),
+            { interruptible: true },
+          )
+          const { path } = yield* file
+          const { db, releases, reader, filler } = yield* Effect.acquireRelease(
+            openChecked(path, false),
+            (opened) => close(opened.db),
+          )
+          // Never share a memo computed from uncommitted titles with a reader.
+          const connection = makeConnection(
+            db,
+            releases,
+            reader,
+            choicesOf,
+            noMemo,
+            filler,
+          )
+          yield* beginWrite(connection)
+          return connection
+        }),
         write: (use) => writeLock.withPermits(1)(bumpingGlobal(runWrite(use))),
         writeScoped: (paths, use) =>
           writeLock.withPermits(1)(

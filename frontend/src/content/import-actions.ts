@@ -93,6 +93,16 @@ export const queueActionSubmit = submit(
   queueActionInput.read,
 )
 
+export const animeListMutation = createServerFn({ method: 'POST' })
+  .validator(multipart)
+  .handler(async ({ data }) => {
+    const { serveAnimeList } = await import('#/platform/imports')
+    return serveAnimeList(
+      context(data.fields, data.search),
+      parameter(data.fields.get('_person')),
+    )
+  })
+
 const importActionMutation = createServerFn({ method: 'POST' })
   .validator(multipart)
   .handler(async ({ data }) => {

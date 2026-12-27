@@ -652,6 +652,9 @@ _Evitar_: animação japonesa (no código)
 **Ordem para assistir** [watch order, `watchOrder`]:
 A sequência de Títulos de uma história de anime. Distingue a história principal [main], as histórias paralelas [side] e os resumos [recap]. Destaca o primeiro da história principal que a Pessoa ainda não viu.
 
+**Lista de anime** [anime list, `importAnimeFile`]:
+O arquivo que a Pessoa exporta do MyAnimeList ou do Kitsu. Cada parte traz o progresso, a Nota e o estado dela, as datas de início e fim, quantas vezes reviu (`rewatches`) e se está revendo (`rewatching`).
+
 **Ficha do anime** [anime facts, `AnimeFacts`]:
 Os Fatos que dizem de qual obra veio o Anime [source work, `sourceWorks`], a autoria [`authors`], o tipo de obra [`animeSources`], as tags de anime [`animeTags`], para qual público [demographic, `demographics`], de qual estúdio [studio, `studios`] e quem dá voz a cada personagem [voice, `voices`] (#4214).
 

@@ -278,6 +278,8 @@ export const WATCHLIST_SERVICES: Readonly<Record<string, string>> = {
   letterboxd: 'Letterboxd',
   trakt: 'Trakt',
   simkl: 'Simkl',
+  myanimelist: 'MyAnimeList',
+  kitsu: 'Kitsu',
   tvtime: 'TV Time',
   imdb: 'IMDb',
 }

@@ -663,3 +663,43 @@ test('Importar records a saga, and then shows its films as already seen', async 
       .getByRole('button', { name: /, já visto$/u }),
   ).toHaveCount(4)
 })
+
+test('a Pessoa previews an anime list before bringing it in', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1200 })
+  await addPerson('Ami')
+  await loginAsBruno(page)
+  await page.goto('/importar/ami')
+  await openSource(page, 'Outro site ou planilha')
+  const input = page.getByLabel('Lista de anime', { exact: true })
+  await input.setInputFiles({
+    name: 'kitsu-private-anime.xml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(
+      '<myanimelist><myinfo><user_export_type>2</user_export_type></myinfo><manga><manga_title>private</manga_title></manga></myanimelist>',
+    ),
+  })
+  await page.getByRole('button', { name: 'Ver prévia da lista' }).click()
+  await expect(page.getByText('Prévia · Nada foi salvo')).toBeVisible()
+  await expect(page.getByText(/Mangás ignorados: 1/)).toBeVisible()
+  await expect(page.getByText(/private/)).toHaveCount(0)
+  if (process.env.E2E_SCREENSHOTS)
+    await page
+      .locator('#outros')
+      .locator('../..')
+      .screenshot({
+        path: join(process.env.E2E_SCREENSHOTS, 'lane7-after.png'),
+      })
+  await page.getByRole('button', { name: 'Confirmar importação' }).click()
+  await expect(page.getByText('Lista importada')).toBeVisible()
+  if (process.env.E2E_SCREENSHOTS) {
+    await page.goto('/privacidade')
+    await page
+      .locator('p')
+      .filter({ hasText: 'guardamos o arquivo enviado' })
+      .screenshot({
+        path: join(process.env.E2E_SCREENSHOTS, 'lane7-privacy-after.png'),
+      })
+  }
+})

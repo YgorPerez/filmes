@@ -75,6 +75,8 @@ function Problem({ id, children }: { id: string; children: string }) {
 }
 
 type FilePickerProps = {
+  /** A neutral label when the export filename identifies a profile. */
+  pickedLabel?: string
   name: string
   /** The field's name over it, or the id of the heading that already says
    * it (#2832). */
@@ -94,6 +96,7 @@ type FilePickerProps = {
 }
 
 export function FilePicker({
+  pickedLabel,
   name,
   label,
   accept,
@@ -132,7 +135,9 @@ export function FilePicker({
       >
         <Icon name="upload" className="size-6 shrink-0" />
         <span className="flex min-w-0 flex-col">
-          <span className="text-title-s break-all">{chosen ?? copy.pick}</span>
+          <span className="text-title-s break-all">
+            {chosen === null ? copy.pick : (pickedLabel ?? chosen)}
+          </span>
           <span className="text-caption text-fg-2">
             {chosen === null ? copy.none : copy.change}
           </span>
