@@ -3,7 +3,7 @@ import type { Page } from 'playwright'
 
 export type Screening = {
   cinema: 'guarulhos' | 'mooca'
-  id: string
+  id: string | undefined
   title: string
   day: string
   today: string
@@ -207,7 +207,7 @@ function verify(view: View, expected: Screening) {
   const cinema =
     expected.cinema === 'guarulhos'
       ? 'cinemark internacional shopping'
-      : 'cinemark mooca plaza shopping'
+      : 'mooca plaza shopping'
   if (
     fields.length !== 7 ||
     film !== 'filme' ||

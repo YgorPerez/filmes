@@ -42,7 +42,13 @@ async function offlineCinemaListing(input: string) {
       response: JSON.stringify([
         {
           data: '2026-11-20',
-          filmes: [film('Órbita de Vidro', '101'), film('Outro filme', '103')],
+          filmes: [
+            film('Órbita de Vidro', '101'),
+            film('Outro filme', '103'),
+            ...(process.env.E2E_CINEMARK === '1'
+              ? [film('Um desencontro', '110')]
+              : []),
+          ],
         },
         {
           data: '2026-11-22',

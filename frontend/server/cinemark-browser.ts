@@ -1,5 +1,10 @@
 import { chromium, type Route } from 'playwright'
 import { readSeats, type Screening } from './cinemark-map.ts'
+import {
+  programming,
+  openScreening,
+  mapAddress,
+} from './cinemark-programming.ts'
 
 import { site, assets, tunnel, readPartner } from './cinemark-public.ts'
 type Load = (url: URL, signal: AbortSignal) => Response | Promise<Response>
@@ -9,8 +14,10 @@ async function destination(
   load: Load,
   signal: AbortSignal,
 ) {
+  if (expected.cinema === 'mooca') return programming(expected.title)
   if (
     expected.cinema !== 'guarulhos' ||
+    !expected.id ||
     !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(expected.id)
   )
     throw new Error('invalid screening')
@@ -44,7 +51,7 @@ function intercept(target: URL, load: Load | undefined, signal: AbortSignal) {
     const request = route.request()
     const url = new URL(request.url())
     const allowed = request.isNavigationRequest()
-      ? url.href === target.href
+      ? url.href === target.href || mapAddress(target, url)
       : dependency(url)
     if (
       !allowed ||
@@ -134,8 +141,12 @@ async function render(
     page.setDefaultTimeout(8000)
     await page.goto(url.href, { waitUntil: 'domcontentloaded' })
     if (failed || page.url() !== url.href) throw new Error('navigation')
+    const mapUrl =
+      expected.cinema === 'mooca'
+        ? await openScreening(page, url, expected)
+        : url.href
     const map = await readSeats(page, expected)
-    if (failed || page.url() !== url.href || context.pages().length !== 1)
+    if (failed || page.url() !== mapUrl || context.pages().length !== 1)
       throw new Error('navigation')
     return map
   } finally {
