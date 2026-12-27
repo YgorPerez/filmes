@@ -623,6 +623,7 @@ export const listRefusal = (value: unknown): ListRefusal | undefined =>
 
 /** A film on the editor: what it posts and what it shows. */
 export type EditorItem = {
+  readonly secondTitle?: string
   readonly film: string
   readonly title: string
   readonly year: number | null

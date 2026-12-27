@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { Input } from './shadcn/input'
 import { SessionButton } from './session-button'
 import { personalLinkHint } from '@filmes/finder/invitation'
@@ -189,6 +190,7 @@ function AttendeeCombobox({ options, onPick, onCreate }: ComboboxProps) {
 /** Tonight's film as the Cartaz's model has it (`BillboardTonight`),
  * without who is still voting. */
 type TonightFilm = {
+  secondTitle?: string
   film: string
   title: string
   /** Its Motivo; null with none. */
@@ -345,6 +347,7 @@ function TonightTitle({
         <FilmTitle
           as="p"
           title={tonight.title}
+          original={tonight.secondTitle}
           titleClassName="text-title-m text-balance"
         />
         {ageRating && <AgeRating rating={ageRating} />}
@@ -1276,7 +1279,7 @@ function LinkFilmRow({
       <div className="flex min-w-0 flex-col gap-1.5">
         <p className="text-title-s text-balance">
           <span className="text-fg-2 tabular-nums">{`${film.position}. `}</span>
-          {film.title}
+          {film.card ? titleLine(film.card) : film.title}
         </p>
         <FilmFacts film={film} />
         {film.nomination && (

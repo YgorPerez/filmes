@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { titleWord } from '@filmes/engine/title-word'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { VlcGuidance } from './vlc-guidance'
@@ -1273,7 +1274,7 @@ function Pause({
   if (!rested || !details || small || (inline && upright)) return null
   return (
     <PauseScreen
-      title={details.title}
+      title={titleLine(details)}
       episode={episodeLine({ details, episode })}
       facts={[details.year, details.duration]}
       ageRating={details.ageRating}
@@ -1300,7 +1301,7 @@ function FilmTop({
   const line = episodeLine({ details, episode })
   const title = (
     <>
-      {details.title}
+      {titleLine(details)}
       {line && <span className="text-fg-2">{' · ' + line}</span>}
     </>
   )
@@ -1736,7 +1737,9 @@ function Chrome({
           <Progress {...frames} />
           <Row
             {...row}
-            title={[episode?.code, details?.title].filter(Boolean).join(' · ')}
+            title={[episode?.code, details && titleLine(details)]
+              .filter(Boolean)
+              .join(' · ')}
           />
         </div>
       </Controls.Content>

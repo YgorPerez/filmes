@@ -239,7 +239,7 @@ function CardText({
         titleRef={heading}
         tabIndex={heading ? -1 : undefined}
         title={film.title}
-        original={film.card?.originalTitle}
+        original={film.card?.secondTitle}
         titleClassName="line-clamp-3 min-w-0 text-display font-stretch-condensed text-balance outline-none"
         originalClassName="truncate text-fg-2"
       />

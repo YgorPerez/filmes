@@ -185,7 +185,6 @@ type GalleryPosterProps = {
   anchor?: string
   date?: string
   place?: string
-  originalTitle?: string | null
   /** The season it opens the show at (#4085). */
   season?: number
 }
@@ -218,7 +217,6 @@ export function GalleryPoster({ anchor, ...props }: GalleryPosterProps) {
 function GalleryPosterLink({
   date,
   place,
-  originalTitle,
   season,
   film,
   n,
@@ -232,9 +230,7 @@ function GalleryPosterLink({
       href={pathOf(film, season)}
       {...link}
       data-card-title={film.title}
-      aria-label={[cardLabel(card), originalTitle, date, place]
-        .filter(Boolean)
-        .join(', ')}
+      aria-label={[cardLabel(card), date, place].filter(Boolean).join(', ')}
       className={CARD_LINK}
     >
       <FinderCard
@@ -243,7 +239,7 @@ function GalleryPosterLink({
         open={open}
         priority={n === 1}
         sizes={sizes}
-        release={date ? { date, place, originalTitle } : undefined}
+        release={date ? { date, place } : undefined}
       />
     </AppLink>
   )

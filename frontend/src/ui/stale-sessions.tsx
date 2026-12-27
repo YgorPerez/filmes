@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import type { ReactNode } from 'react'
 import { type ShowFormTarget, personTarget } from './show-form'
 import { type ShowFormWhere, type ShowDone } from '#/content/person-action'
@@ -129,7 +130,7 @@ function WatchingRow({
               href={titlePath(entry.show, 'show')}
               className="underline after:absolute after:inset-0 after:content-['']"
             >
-              {entry.title}
+              {titleLine(entry)}
             </AppLink>
           </h3>
           <p className="text-control-s">
@@ -186,7 +187,7 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
           href={titlePath(entry.show, 'show')}
           className="truncate text-title-s underline after:absolute after:inset-0 after:content-['']"
         >
-          {entry.title}
+          {titleLine(entry)}
         </AppLink>
         <span className="text-caption text-fg-2">
           {SHOW_PROGRESS.last(entry.last.code)}

@@ -1158,8 +1158,12 @@ async function historyWatchPage(
   }
 }
 
+/** Display fields belong to the reader and stay out of the recorded watch. */
+type WatchNames = Pick<FilmTileMeta, 'secondTitle'>
+
 /** A watch of a block with its film's poster. */
-export type BlockWatchCard = FeedBlockWatch & { readonly poster: string | null }
+export type BlockWatchCard = FeedBlockWatch &
+  WatchNames & { readonly poster: string | null }
 
 /** What a page of many watches shows: a Feed block (#2960), or one import day (#1747), whose links and Curtidas stay. */
 export type WatchesView = Omit<WatchBlock, 'watches'> & {
@@ -1233,6 +1237,7 @@ export async function watchesPage(
   const cards = await tileMetaById(
     engine,
     block.output.watches.map((watch) => watch.film),
+    viewer,
   )
   return {
     kind: 'watches',
@@ -1387,7 +1392,7 @@ export const appProfileSwitch = (owner: Owner) =>
 
 // The Feed page (#599, map #459; from the Histórico since #1746, map #1740): what the Pessoas she follows watched, from
 // every source, and the Listas they made or changed (`feed`), each with the poster of its film (of a Lista, the first one's; of a
-// block, each one's), the Catálogo's Portuguese title and its Curtidas and comments (#1039). The engine already passed every
+// block, each one's), the reader's title and its Curtidas and comments (#1039). The engine already passed every
 // item through the Visibilidade. Server only.
 
 /** An item's Curtidas and comments, as the viewer sees them. */
@@ -1409,10 +1414,12 @@ type FeedListCard = Omit<FeedListItem, 'list'> & {
   }
 }
 
-/** An item with the poster of its film, the Catálogo's Portuguese title
+/** An item with the poster of its film, the reader's title
  * when it has one, and its counts when they could be read. */
 export type FeedCard = (
-  | Exclude<FeedItem, { kind: 'block' | 'list' }>
+  | (Extract<FeedItem, { kind: 'watch' | 'session' }> & {
+      readonly watch: WatchNames
+    })
   | FeedListCard
   | (Omit<Extract<FeedItem, { kind: 'block' }>, 'watches'> & {
       readonly watches: readonly BlockWatchCard[]
@@ -1481,19 +1488,25 @@ const filmsOf = (item: FeedItem): readonly string[] => {
 async function tileMetaById(
   engine: Engine,
   ids: readonly string[],
+  viewer: string | null,
 ): Promise<ReadonlyMap<string, FilmTileMeta>> {
   if (ids.length === 0) return new Map()
-  const tiles = await engine.run(filmTileMeta(ids))
+  const tiles = await engine.run(
+    filmTileMeta(ids),
+    viewer ? { reader: viewer } : {},
+  )
   return new Map(tiles.exitCode === 0 ? tiles.output.map((t) => [t.id, t]) : [])
 }
 
-/** A watch with the Catálogo's Portuguese title, when it has one. */
+/** A watch with the reader's title, when it has one. */
 const titled =
   (cards: ReadonlyMap<string, FilmTileMeta>) =>
-  <T extends { film: string; title: string }>(watch: T): T => ({
-    ...watch,
-    title: cards.get(watch.film)?.title ?? watch.title,
-  })
+  <T extends { film: string; title: string }>(watch: T): T & WatchNames => {
+    const card = cards.get(watch.film)
+    return card
+      ? { ...watch, title: card.title, secondTitle: card.secondTitle }
+      : watch
+  }
 
 /** The same, with the poster. */
 const cardOf =
@@ -1522,7 +1535,7 @@ export async function feedPage(
   const films = items.flatMap(filmsOf)
   const targets = items.map(targetOf)
   const [cards, counts] = await Promise.all([
-    tileMetaById(engine, films),
+    tileMetaById(engine, films, viewer),
     countsOf(engine, targets, viewer),
   ])
   return {
@@ -1835,7 +1848,7 @@ export const serveHistory = async (request: HistoryCommand) => {
 
 // The Resenhas tab of Amigos (#1680, map #1676): the public watches with what she thought (a Diário entry's Resenha before
 // #1744), from anyone whose Perfil she sees (`publicWriteups`, #1679), "Populares da semana" first. Each comes as a Feed
-// card, with the poster of its film, the Catálogo's Portuguese title and its Curtidas and comments, so the tab looks like
+// card, with the poster of its film, the reader's title and its Curtidas and comments, so the tab looks like
 // the Feed. Server only.
 
 /** A watch with what she thought as the Feed shows a watch, and whether it is among "Populares da semana". */
@@ -1867,6 +1880,7 @@ export async function writeupsPage(
   const cards = await cardsById(
     engine,
     page.output.items.map((item) => item.entry.film),
+    viewer,
   )
   return {
     next: page.output.next,
@@ -1881,6 +1895,7 @@ export async function writeupsPage(
           id: entry.id,
           film: entry.film,
           title: card?.title ?? entry.title,
+          secondTitle: card?.secondTitle,
           originalTitle: null,
           year: entry.year,
           kind: entry.kind,
@@ -2369,9 +2384,15 @@ async function householdShowsOf(
     shelf.covers([...shows, ...finished].map((s) => s.show)),
     Promise.all(shows.map((s) => shelf.episodes(s.show))),
   ])
-  const entry = (s: { show: string; title: string; last: EpisodeJson }) => ({
+  const entry = (s: {
+    show: string
+    title: string
+    secondTitle?: string
+    last: EpisodeJson
+  }) => ({
     show: s.show,
     title: s.title,
+    secondTitle: s.secondTitle,
     cover: covers[s.show] ?? null,
     last: s.last,
   })
