@@ -7,6 +7,7 @@ import type { ShelfData } from './client.ts'
 import type { HomeCard } from './home-place.ts'
 import type { Film } from './screens.tsx'
 import { heroAction } from './title-facts.ts'
+import type { ShowState } from './show-state.ts'
 import { cardInfo, type CardProgress } from './title-card.ts'
 export { cardInfo, cardLabel, type CardProgress } from './title-card.ts'
 
@@ -122,6 +123,20 @@ export const withoutContinue = <
   ),
 })
 
+/** The shelves once she said `film` is Pausado or Larguei (#4230), or took it
+ * off: where she stopped stays, and only Continuar assistindo leaves it out. */
+export function withShowState<
+  S extends { unfinished?: readonly { id: string }[] },
+>(shelf: S, film: string, state: ShowState | null): S {
+  if (!shelf.unfinished?.some(({ id }) => id === film)) return shelf
+  return {
+    ...shelf,
+    unfinished: shelf.unfinished.map((point) =>
+      point.id === film ? { ...point, state } : point,
+    ),
+  }
+}
+
 export function withProgress<F extends { id: string }>(
   film: F,
   points: readonly (CardProgress & { id: string })[],
@@ -192,6 +207,9 @@ export function shelfRows(shelf: ShelfData, chooser: string): HomeRow<Film>[] {
   const unfinished = (shelf.unfinished ?? []).map((f) => ({
     ...films.find((item) => item.id === f.id),
     ...f,
+    // The other rows may be older than this one (#3422): she may have gone
+    // back to it since.
+    state: f.state,
   }))
   if (shelf.home)
     return homeRows({

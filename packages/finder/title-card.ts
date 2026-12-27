@@ -3,6 +3,7 @@
 // (frontend/src/platform/title-cards.ts) and every host reads the same
 // fields, so a field added here reaches the three together.
 
+import type { ShowState } from './show-state.ts'
 import { continues } from '@filmes/engine/continuing'
 import { titleWord } from '@filmes/engine/title-word'
 import { predictedLabel, starsLabel } from './stars.ts'
@@ -41,6 +42,9 @@ export type TitleCard = {
   /** The list of hers it is on (#2841): `filmes` for her Lista do Finder,
    * the service's name for one only an import has; never for a visitor. */
   watchlist?: string
+  /** A série she paused or left (#4190); a server from before #4230 says it
+   * in Para ver alone. */
+  state?: ShowState
   /** Her Nota prevista, where the page computed one. */
   predicted?: CardPrediction
   /** How much of it she played, strictly between 0 and 1. */
@@ -68,6 +72,8 @@ export type CardProgress = {
   seen?: SeenMark | null
   seenElsewhere?: string
   watchlist?: string | null
+  /** Pausado and Larguei are out of Continuar assistindo. */
+  state?: ShowState | null
   /** How much of it she played, 0 to 1, where no position came. */
   progress?: number
   year?: number | null
@@ -100,7 +106,7 @@ export function cardInfo(film: CardProgress) {
       : ''
   const prediction = film.predicted?.value
   const imdb = film.imdbRating != null && imdbText(film.imdbRating)
-  const continuing = continues(film, percent)
+  const continuing = !film.state && continues(film, percent)
   return {
     percent,
     continuing,
