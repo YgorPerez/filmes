@@ -65,9 +65,9 @@ const RATINGS_EACH = 400
 const TASTE_USERS = 4000
 const TASTE_RATINGS_EACH = 60
 
-/** Adds `films` made-up films, and what is said of them, to the CSVs of the
- * fixture's Catálogo in `folder`. */
-function addFilms(folder: string, films: number) {
+/** What writes `films` made-up films into the CSVs of `folder`. Its numbers
+ * come in turn, so the same calls in the same order make the same Catálogo. */
+function madeUpRows(folder: string, films: number) {
   const random = randomFrom(films)
   const upTo = (most: number) => Math.floor(random() * most)
   const id = (n: number) => `tt${8_000_000 + n}`
@@ -78,6 +78,22 @@ function addFilms(folder: string, films: number) {
     appendFileSync(join(folder, `${table}.csv`), `${rows.join('\n')}\n`)
   const each = (rows: (n: number) => readonly string[]) =>
     Array.from({ length: films }, (_, n) => rows(n)).flat()
+  const rating = () => (1 + upTo(9)) / 2 + 0.5
+  return { films, random, upTo, id, some, add, each, rating }
+}
+
+type MadeUpRows = ReturnType<typeof madeUpRows>
+
+/** The films, and what IMDb and Wikidata say of them. */
+function addFilmFacts({
+  films,
+  random,
+  upTo,
+  id,
+  some,
+  add,
+  each,
+}: MadeUpRows) {
   const names = Math.ceil(films / 4)
   const entity = (n: number) => `Q${8_000_000 + n}`
   const wikidata = `Wikidata,${TODAY}`
@@ -116,6 +132,10 @@ function addFilms(folder: string, films: number) {
     'idiomas_originais',
     each((n) => [`${id(n)},${LANGUAGES[upTo(3)]},${wikidata}`]),
   )
+}
+
+/** The tags MovieLens gives them. */
+function addTags({ random, upTo, id, some, add, each }: MadeUpRows) {
   add(
     'genoma',
     each((n) =>
@@ -133,6 +153,11 @@ function addFilms(folder: string, films: number) {
       ),
     ),
   )
+}
+
+/** The ratings of the Pessoas and of MovieLens, and the films rated alike. */
+function addRatings(rows: MadeUpRows) {
+  const { films, random, upTo, id, some, add, each, rating } = rows
   add(
     'vizinhos',
     each((n) =>
@@ -144,7 +169,6 @@ function addFilms(folder: string, films: number) {
         ),
     ),
   )
-  const rating = () => (1 + upTo(9)) / 2 + 0.5
   add(
     'notas',
     PEOPLE.flatMap((person) =>
@@ -162,6 +186,15 @@ function addFilms(folder: string, films: number) {
       ),
     ).flat(),
   )
+}
+
+/** Adds `films` made-up films, and what is said of them, to the CSVs of the
+ * fixture's Catálogo in `folder`. */
+function addFilms(folder: string, films: number) {
+  const rows = madeUpRows(folder, films)
+  addFilmFacts(rows)
+  addTags(rows)
+  addRatings(rows)
 }
 
 // The versions and their data
@@ -192,11 +225,59 @@ const varsOf = (folder: string) => ({
   FILMES_TMDB_CHAVE: 'synthetic',
 })
 
+/** Puts in `work` what a build reads: the configuration of `checkout`, its
+ * fixture with `films` made-up films, and the data in a git repository. */
+function copyInputs(checkout: string, work: string, films: number) {
+  const fixture = join(checkout, 'tests/fixture')
+  cpSync(join(checkout, 'config'), join(work, 'config'), {
+    recursive: true,
+    // The machine's paths, and a batch only a real rebuild reads.
+    filter: (path) =>
+      !['local.toml', 'model-tags.jsonl'].includes(basename(path)),
+  })
+  cpSync(join(fixture, 'config'), join(work, 'config'), { recursive: true })
+  cpSync(join(fixture, 'dados'), join(work, 'data'), { recursive: true })
+  cpSync(join(fixture, 'catalogo'), join(work, 'catalog'), {
+    recursive: true,
+  })
+  if (films > 0) addFilms(join(work, 'catalog'), films)
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: join(work, 'data') })
+  git('init', '--quiet')
+  git('add', '--all')
+  git(
+    '-c',
+    'user.name=Synthetic',
+    '-c',
+    'user.email=none@example.org',
+    'commit',
+    '--quiet',
+    '--no-verify',
+    '-m',
+    'synthetic data',
+  )
+}
+
+/** Builds the database of `work` from its inputs, and takes its data into
+ * `users.sqlite`. */
+async function buildIn(
+  work: string,
+  { makeEngine, rebuild, importData }: EngineModule,
+) {
+  const { FILMES_DATA_STORE: _, ...folderStore } = varsOf(work)
+  const builder = makeEngine(folderStore, { nightly: false })
+  valueOf(await builder.run(rebuild))
+  await builder.dispose()
+  const importer = makeEngine(varsOf(work), { nightly: false })
+  valueOf(await importer.run(importData(join(work, 'data'))))
+  await importer.dispose()
+}
+
 /** The database of `films` made-up films over the fixture, built by the
  * engine of `checkout` unless one of its schema is there. */
 async function builtData(
   checkout: string,
-  { makeEngine, rebuild, importData }: EngineModule,
+  module: EngineModule,
   films: number,
   fresh: boolean,
 ) {
@@ -216,41 +297,8 @@ async function builtData(
   mkdirSync(cache, { recursive: true })
   const work = mkdtempSync(join(cache, '.build-'))
   try {
-    const fixture = join(checkout, 'tests/fixture')
-    cpSync(join(checkout, 'config'), join(work, 'config'), {
-      recursive: true,
-      // The machine's paths, and a batch only a real rebuild reads.
-      filter: (path) =>
-        !['local.toml', 'model-tags.jsonl'].includes(basename(path)),
-    })
-    cpSync(join(fixture, 'config'), join(work, 'config'), { recursive: true })
-    cpSync(join(fixture, 'dados'), join(work, 'data'), { recursive: true })
-    cpSync(join(fixture, 'catalogo'), join(work, 'catalog'), {
-      recursive: true,
-    })
-    if (films > 0) addFilms(join(work, 'catalog'), films)
-    const git = (...args: string[]) =>
-      execFileSync('git', args, { cwd: join(work, 'data') })
-    git('init', '--quiet')
-    git('add', '--all')
-    git(
-      '-c',
-      'user.name=Synthetic',
-      '-c',
-      'user.email=none@example.org',
-      'commit',
-      '--quiet',
-      '--no-verify',
-      '-m',
-      'synthetic data',
-    )
-    const { FILMES_DATA_STORE: _, ...folderStore } = varsOf(work)
-    const builder = makeEngine(folderStore, { nightly: false })
-    valueOf(await builder.run(rebuild))
-    await builder.dispose()
-    const importer = makeEngine(varsOf(work), { nightly: false })
-    valueOf(await importer.run(importData(join(work, 'data'))))
-    await importer.dispose()
+    copyInputs(checkout, work, films)
+    await buildIn(work, module)
     rmSync(built, { recursive: true, force: true })
     renameSync(work, built)
   } finally {
