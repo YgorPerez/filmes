@@ -104,13 +104,13 @@ export const FELLOWSHIP_RELEASES: readonly FilmRelease[] = [
   ...day('theatrical', '2002-02-07', 'RU, Rússia, 12+; UA, Ucrânia'),
   ...day('theatrical', '2002-03-02', 'JP, Japão, G'),
   ...day('theatrical', '2002-06-14', 'VC, São Vicente e Granadinas'),
-  ...day('digital', '2012-06-28', 'US, Estados Unidos, PG-13'),
   ...day('theatrical', '2021-04-16', 'CN, China'),
   ...day(
     'theatrical',
     '2026-01-16',
     'BR, Brasil, 12; US, Estados Unidos, PG-13',
   ),
+  ...day('digital', '2012-06-28', 'US, Estados Unidos, PG-13'),
   ...day('physical', '2002-08-06', 'US, Estados Unidos, PG-13'),
   ...day('physical', '2002-08-14', 'BR, Brasil, 12'),
 ]
