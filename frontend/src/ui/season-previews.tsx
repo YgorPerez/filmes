@@ -22,6 +22,8 @@ import { createReading } from './season-reading'
 import { SeasonSelectors } from './season-selectors'
 
 export type Preview = {
+  episodeKind?: 'canon' | 'mixed' | 'filler'
+  skipFiller?: boolean
   hidden?: boolean
   reveal?: () => Promise<Preview | undefined>
   episode: string
@@ -75,8 +77,8 @@ const together = (
  * selector. A visitor's are never read. */
 function useSeasonDetails(
   show: string,
-  seasons: readonly { number: number }[],
-  chose: { number: number } | undefined,
+  seasons: readonly Season<unknown>[],
+  chose: Season<unknown> | undefined,
   access: boolean | SeasonSelection,
 ) {
   const client = usePageClient()
@@ -86,12 +88,16 @@ function useSeasonDetails(
     : []
   const { rows, waiting } = useQueries(
     {
-      queries: queries.map((query, i) => ({ ...query, enabled: i === at })),
+      queries: queries.map((query, i) => ({
+        ...query,
+        enabled: i === at && hasEpisodes(chose),
+      })),
       combine: together,
     },
     client,
   )
-  const next = at < 0 ? undefined : queries[at + 1]
+  const next =
+    at < 0 || !hasEpisodes(seasons[at + 1]) ? undefined : queries[at + 1]
   return {
     rows,
     settled: !waiting[at],
@@ -102,6 +108,10 @@ function useSeasonDetails(
 type Listed = Preview & { number: number | null }
 
 type Season<E> = { number: number; episodes: readonly E[] }
+
+/** One that opens soon may have none yet (#4085): there is nothing to ask. */
+const hasEpisodes = (season: Season<unknown> | undefined) =>
+  season !== undefined && season.episodes.length > 0
 
 const placeOf = (
   episodes: readonly { episode: string }[],
@@ -156,6 +166,9 @@ type ShowPlace = {
   selection?: { id: string }
   /** The one the address links to. */
   resume?: string
+  /** The season she was sent to (#4085), until she plays an episode or asks
+   * for hers. */
+  season?: number
   interrupted?: string
   /** The code of her next one. */
   next?: string | null
@@ -198,7 +211,8 @@ export function useSeason<E extends Listed>({
   const { current, change, asLeft } = useBrowse(show, place)
   const [reading] = useState(createReading)
   const list = useRef<HTMLDivElement>(null)
-  const open = seasonFor(seasons, current?.number, {
+  const sent = playing || place.recalls > 0 ? undefined : place.season
+  const open = seasonFor(seasons, current?.number ?? sent, {
     interrupted: stopped,
     next,
   })
@@ -220,6 +234,19 @@ export function useSeason<E extends Listed>({
       ?.querySelector<HTMLElement>('li:not([hidden])')
       ?.focus({ preventScroll: true })
   }
+  /** Takes her to an Episódio, whatever she was looking at. */
+  function goTo(episode: string) {
+    const season = seasons.find((s) => placeOf(s.episodes, episode) >= 0)
+    if (!season) return
+    const range = rangeAt(
+      episodeRanges(season.episodes),
+      placeOf(season.episodes, episode),
+    )?.first
+    flushSync(() => change(season.number, { range, episode }))
+    const card = document.getElementById(episode)
+    card?.focus({ preventScroll: true })
+    card?.scrollIntoView({ block: 'start' })
+  }
   const onward = (end: number) => {
     const range = ranges.find((r) => end >= r.start && end < r.end)
     const after = seasons[seasons.findIndex((s) => s === open) + 1]
@@ -238,6 +265,7 @@ export function useSeason<E extends Listed>({
     )
   }
   return {
+    goTo,
     /** It has ranges, and its selectors a row of their own. */
     long: ranges.length > 0,
     selector: open && (

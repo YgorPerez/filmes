@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { View, type GestureResponderEvent } from 'react-native'
 import { FinderDevice } from './device'
-import { barClock, seekDrag, seekText, type SeekDrag } from './seek-drag'
+import { barClock, seekDrag, type SeekDrag } from './seek-drag'
 import { Text } from './ui/text'
 import { useAskedPlace } from './use-asked-place'
 
@@ -39,18 +39,27 @@ function useBarDrag({ position, duration, seek }: Bar) {
     const now = press.current
     if (!now || !width.current) return
     const { pageX, pageY } = nativeEvent
-    const x = Math.min(width.current, Math.max(0, now.x + pageX - now.pageX))
+    const finger = now.x + pageX - now.pageX
+    const x = Math.min(width.current, Math.max(0, finger))
     const mark = (now.from / duration) * width.current
     now.rule = seekDrag(
       x - mark,
       Math.hypot(pageX - now.pageX, pageY - now.pageY),
       now.rule,
+      {
+        up: now.pageY - pageY,
+        along: finger - mark,
+        second: (width.current * 1000) / duration,
+      },
     )
     if (now.rule.back) FinderDevice.tick()
-    const { dragging, near } = now.rule
-    const held = dragging && near
-    const to = held ? now.from : Math.round((x / width.current) * duration)
-    return { from: now.from, to, dragging, held }
+    const { dragging, near, slow } = now.rule
+    const seconds = dragging && near ? 0 : slow?.seconds
+    const to =
+      seconds === undefined
+        ? Math.round((x / width.current) * duration)
+        : Math.min(duration, Math.max(0, now.from + seconds * 1000))
+    return { from: now.from, to, dragging, stays: dragging && to === now.from }
   }
   return {
     drag,
@@ -70,6 +79,8 @@ function useBarDrag({ position, duration, seek }: Bar) {
         const mark = (position / duration) * width.current
         const rule = seekDrag(x - mark, 0)
         press.current = { x, pageX, pageY, from: position, rule }
+        // Nor does its ScrollView take the finger that goes up.
+        return true
       },
       onResponderMove: (event: GestureResponderEvent) => {
         const now = moved(event)
@@ -78,7 +89,7 @@ function useBarDrag({ position, duration, seek }: Bar) {
       onResponderRelease: (event: GestureResponderEvent) => {
         const now = moved(event)
         end()
-        if (now && !now.held) seek(now.to)
+        if (now && !now.stays) seek(now.to)
       },
       onResponderTerminate: end,
     },
@@ -122,7 +133,7 @@ export function RemoteBar(film: Bar) {
           {drag && (
             <View
               testID="seek-mark"
-              className="absolute -inset-y-1.5 -ml-px w-[3px] rounded-full bg-fg"
+              className="absolute inset-y-0 -ml-[3px] aspect-square rounded-full bg-fg"
               style={{ left: percent(drag.from, duration) }}
             />
           )}
@@ -138,7 +149,7 @@ export function RemoteBar(film: Bar) {
             style={{ left: at, transform: [{ translateX: `-${at}` }] }}
           >
             <Text variant="control" className="tabular-nums">
-              {seekText(drag.to, drag.from)}
+              {barClock(drag.to)}
             </Text>
           </View>
         )}

@@ -332,7 +332,7 @@ export const ABOVE_AGE_RATING_SQL = ageRatingSql('>')
 // adult title is a Fato of `adultos` instead of a film. The TV series and miniseries go in too, as Séries de TV
 // (`kind = 'show'`, #507), with every episode title.episode gives them, whatever its votes. The episodes wait in
 // TEMP tables, not in the heap: title.basics has some 9 million of them, and an array of their titles, each a slice
-// of its chunk of text, kept the whole decompressed file alive, about 3 GB (#1067). A Filme acrescentado (#2460,
+// of its chunk of text, kept the whole decompressed file alive, about 3 GB (#1067). A Título acrescentado (#2460,
 // ADR 0018) goes in under the floor, with whatever votes the dump gives it, none when title.ratings lacks it.
 //
 // Anime also comes in the types an OVA, an ONA or a special has (#4185). title.basics says that one is an animation and
@@ -341,9 +341,8 @@ export const ABOVE_AGE_RATING_SQL = ageRatingSql('>')
 
 const MIN_VOTES = 100
 
-/** Only Filmes acrescentados can be below the IMDb dump's vote floor. */
-export const belowFilmFloor = (kind: string, votes: number) =>
-  kind === 'film' && votes < MIN_VOTES
+/** Only Títulos acrescentados can be below the IMDb dump's vote floor. */
+export const belowVoteFloor = (votes: number) => votes < MIN_VOTES
 
 /** A kept title title.ratings lacks: no rating, no votes. */
 const UNRATED: readonly [number, number] = [0, 0]
@@ -436,7 +435,8 @@ const stageEpisodePlaces = (
   db: Connection,
   catalog: string,
   episodes: Dump,
-  goesIn: (show: string) => boolean,
+  ratingById: ReadonlyMap<string, unknown>,
+  kept: ReadonlySet<string>,
 ) =>
   forEachBatch(
     tsvColumns(dumpPath(catalog, IMDB_EPISODES, episodes), [
@@ -451,7 +451,7 @@ const stageEpisodePlaces = (
          VALUES (?, ?, ?, ?)`,
         (function* () {
           for (const [episode, show, season, number] of rows)
-            if (goesIn(show!))
+            if (ratingById.has(show!) || kept.has(show!))
               yield [
                 episode!,
                 show!,
@@ -465,7 +465,7 @@ const stageEpisodePlaces = (
 /** What reading title.basics gathers besides the films. */
 interface BasicsScan {
   readonly ratingById: ReadonlyMap<string, readonly [number, number]>
-  /** The Filmes acrescentados, which go in under the floor. */
+  /** The Títulos acrescentados, which go in under the floor. */
   readonly kept: ReadonlySet<string>
   readonly basics: Dump
   readonly ratings: Dump
@@ -587,12 +587,7 @@ export const loadImdb = (
     const ratingById = yield* readRatings(catalog, ratings, kept)
     yield* db.exec(STAGING)
     if (episodes !== undefined)
-      yield* stageEpisodePlaces(
-        db,
-        catalog,
-        episodes,
-        (show) => ratingById.has(show) || kept.has(show),
-      )
+      yield* stageEpisodePlaces(db, catalog, episodes, ratingById, kept)
     const scan: BasicsScan = {
       ratingById,
       kept,

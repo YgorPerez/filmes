@@ -9,7 +9,8 @@ import {
   type ServiceState,
   type ServiceTitle,
 } from './connected-service.ts'
-import { Fetch, field, list, networkReason, SourceFailure } from './Source.ts'
+import { field, list } from './json.ts'
+import { Fetch, networkReason, SourceFailure } from './Source.ts'
 
 // Simkl as a connected service (#4197), by its API with OAuth V2 (https://api.simkl.org/guides/sync). Its rules, which cost
 // the whole app its access when broken:

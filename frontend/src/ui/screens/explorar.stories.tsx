@@ -40,6 +40,9 @@ export default {
           { id: 119, name: 'Prime Video' },
         ],
         curatedLists: [],
+        animeSources: [option('manga', 'Mangá', 120)],
+        demographics: [option('seinen', 'Seinen', 12)],
+        animeTags: [option('coming of age', 'amadurecimento', 24)],
         awards: [],
         topRated: { size: 250, minVotes: 25000 },
         tags: [],
@@ -218,5 +221,23 @@ export const Order: StoryObj<typeof GalleryScreen> = {
     } finally {
       choosePosterSize('medium')
     }
+  },
+}
+
+export const AnimeDiscovery: StoryObj<typeof GalleryScreen> = {
+  args: {
+    search: {
+      obra: 'manga',
+      publico: 'seinen',
+      'sem-tag-anime': 'coming of age',
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('button', { name: 'Tirar Mangá' }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Tirar Seinen' }),
+    ).toBeVisible()
   },
 }

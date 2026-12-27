@@ -20,6 +20,7 @@ import {
   statsOf,
 } from './personal-stats.ts'
 import { statsReads } from './stats-reads.ts'
+import type { TitleWriteupsPage } from './title-page.ts'
 import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
@@ -27,6 +28,7 @@ import type { SessionRow } from './session-list.ts'
 import type { SessionView } from './session-view.ts'
 import type { QrPath, SitePath } from './site-pages.ts'
 import type {
+  EpisodeConversation,
   FeedItemView,
   BlockView,
   CompanyView,
@@ -441,6 +443,15 @@ export function personalClient(
         isPage,
       )
     },
+    /** A page of the Resenhas of one title, on its page (#3832). */
+    async titleWriteups(this: void, id: string, before?: string | null) {
+      return shaped<TitleWriteupsPage>(
+        await read('resenhas', { id, antes: before }),
+        'writeups',
+        // A site from before them answers with everyone's Resenhas.
+        (view) => isPage(view) && typeof view.canReact === 'boolean',
+      )
+    },
     /** Who follows the Perfil (`followers`) or whom it follows, a page at a time. */
     async follows(
       this: void,
@@ -475,6 +486,23 @@ export function personalClient(
       )
     },
     /** An item's Curtidas and comments. */
+    async conversation(
+      this: void,
+      target: string,
+      reveal: boolean,
+      page: number,
+    ) {
+      return shaped<EpisodeConversation>(
+        await read('conversa', {
+          alvo: target,
+          mostrar: reveal && 'sim',
+          pag: String(page),
+        }),
+        'conversation',
+        (view) =>
+          typeof view.watched === 'boolean' && Array.isArray(view.comments),
+      )
+    },
     async reactions(this: void, target: string) {
       return shaped<ReactionsView>(
         await read('reacoes', { alvo: target }),

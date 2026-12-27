@@ -5,7 +5,7 @@ import { oneOf } from './form-fields'
 
 export const EPISODE = /^tt\d+$/
 
-const RESULTS = ['marcado', 'desfeito', 'recusado'] as const
+const RESULTS = ['marcado', 'desfeito', 'recusado', 'avaliado'] as const
 
 /** The query's part a page with the list keeps (`validateSearch`); every key optional, so a link to the page needs none. */
 export type ShowSearch = {
@@ -13,6 +13,16 @@ export type ShowSearch = {
   resultado?: (typeof RESULTS)[number]
   recibo?: string
   marcados?: string
+  /** The season the page opens at (#4085). */
+  temporada?: number
+}
+
+/** A season's number, 1 and up. */
+const seasonNumber = (value: unknown) => {
+  const number = Number(value)
+  return Number.isInteger(number) && number > 0 && number < 1000
+    ? number
+    : undefined
 }
 
 export const showSearch = (search: Record<string, unknown>): ShowSearch => ({
@@ -33,4 +43,5 @@ export const showSearch = (search: Record<string, unknown>): ShowSearch => ({
     /^(?:tt\d+(?:,tt\d+)*)?$/.test(search.marcados)
       ? search.marcados
       : undefined,
+  temporada: seasonNumber(search.temporada),
 })

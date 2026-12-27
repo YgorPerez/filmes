@@ -8,6 +8,7 @@ import {
   watchlistAdd,
   childBirthYearSet,
   personVeto,
+  refreshReleases,
   releases,
 } from '@filmes/engine'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
@@ -31,6 +32,14 @@ import {
 import { finderClient } from '@filmes/finder/client'
 import { tvTitleSearch } from '@filmes/finder/tv-title-search'
 import type { TitleCard } from '@filmes/finder/title-card'
+import { kindSides } from '@filmes/finder/kind-choices'
+import {
+  exploreBody,
+  placeOf,
+  releaseSections,
+  sectionsOf,
+  type SentSection,
+} from '@filmes/finder/release-list'
 import type { ExploreChrome } from '@filmes/finder/explore-chrome'
 import { catalogSearch, galleryPage } from './people'
 
@@ -471,19 +480,30 @@ test('Finder: Lançamentos as a Destaque lists the releases, a child only what h
       films: TitleCard[]
       chrome: ExploreChrome
     }
-  const listed = await engine.run(releases({ viewer: 'bruno' }), {
-    owner: 'bruno',
-  })
+  // An app from before #4086 does not ask for the `shows`: it reads only the
+  // films, with nothing it cannot draw.
+  const listed = await engine.run(
+    releases({ viewer: 'bruno', kinds: { include: ['film'] } }),
+    { owner: 'bruno' },
+  )
   if (listed.exitCode !== 0) throw new Error('no releases')
   const inCatalog = listed.output.items.flatMap((item) => item.filmId ?? [])
   expect(inCatalog.length).toBeGreaterThan(1)
   const bruno = await page('bruno')
   expect(bruno.films.map((film) => film.id)).toEqual(inCatalog)
+  expect(bruno.films.some((film) => film.kind === 'show')).toBe(false)
   expect(bruno.films[0]?.title).toBeTruthy()
   expect(bruno.chrome.highlights).toMatchObject([
     { key: 'lancamentos', on: true, next: {} },
   ])
+  expect(bruno).not.toHaveProperty('sections')
+  for (const film of bruno.films) {
+    expect(film).not.toHaveProperty('outside')
+    expect(film).not.toHaveProperty('release')
+  }
   expect(bruno.chrome.kinds.some((kind) => kind.on)).toBe(false)
+  for (const kind of bruno.chrome.kinds)
+    expect(kind.next).not.toHaveProperty('destaque')
   expect([bruno.chrome.quick, bruno.chrome.active]).toEqual([[], []])
   // Born in 2013: 12 on the fixture's day; Guardiões, ClassInd 12, alone.
   const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
@@ -491,6 +511,92 @@ test('Finder: Lançamentos as a Destaque lists the releases, a child only what h
   const teo = await page('teo')
   expect(teo.films.length).toBe(1)
   expect(inCatalog).toContain(teo.films[0]?.id)
+})
+
+test('Finder: the Lançamentos have the web’s titles, kinds, sections and words (#4086)', async () => {
+  const f = useFixture()
+  const vars = {
+    ...f.vars,
+    FILMES_TMDB_CHAVE: 'x',
+    FILMES_GRAVACOES: RECORDINGS,
+  }
+  const { engine, api, deviceToken } = await pairedDevice({ ...f, vars })
+  expect((await engine.run(refreshReleases)).exitCode).toBe(0)
+  const read = async (kinds: Record<string, string>, person = 'bruno') => {
+    const asked = { destaque: 'lancamentos', ...kinds }
+    const reply = await api('explorar', deviceToken, exploreBody(person, asked))
+    expect(reply.status).toBe(200)
+    return (await reply.json()) as {
+      films: (TitleCard & { outside?: string })[]
+      sections: SentSection[]
+      total: number
+      chrome: ExploreChrome
+    }
+  }
+  const tmdbOf = (item: { filmId: string | null; tmdbId: number }) =>
+    item.filmId ?? item.tmdbId
+  const idOf = ({ id, outside }: { id: string; outside?: string }) =>
+    outside ? Number(id.split('-').at(-1)) : id
+  for (const kinds of [
+    {},
+    { tipo: 'serie' },
+    { tipo: 'filme' },
+    { tipo: 'anime' },
+    { 'sem-tipo': 'filme' },
+  ] as Record<string, string>[]) {
+    const web = await engine.run(
+      releases({ viewer: 'bruno', kinds: kindSides(kinds) }),
+      { owner: 'bruno' },
+    )
+    if (web.exitCode !== 0) throw new Error('no releases')
+    const laid = releaseSections(web.output.items, '2026-11-20', kinds)
+    const page = await read(kinds)
+    const sent = sectionsOf(page.films, page.sections)
+    expect(sent.map(({ title, count }) => ({ title, count }))).toEqual(
+      laid.map(({ title, count }) => ({ title, count })),
+    )
+    expect(sent.map((section) => section.films.map(idOf))).toEqual(
+      laid.map((section) => section.items.map(tmdbOf)),
+    )
+    expect(page.films.map((film) => film.release?.place)).toEqual(
+      laid.flatMap((section) => section.items.map(placeOf)),
+    )
+    expect(page.total).toBe(web.output.items.length)
+  }
+
+  const all = await read({})
+  const places = new Set(all.films.map((film) => film.release?.place))
+  expect(places).toContain('Cinema')
+  expect(all.films.find((film) => film.newSeason)).toMatchObject({
+    kind: 'show',
+    release: { place: expect.stringMatching(/^Temporada \d+$/) },
+  })
+  // Out of the Catálogo: no page of ours, so TMDB's.
+  const outside = all.films.find((film) => film.outside)!
+  expect(outside.id).toMatch(/^tmdb-(film|show)-\d+$/)
+  expect(outside.outside).toMatch(/^https:\/\/www\.themoviedb\.org\//)
+
+  // A kind keeps her in the Lançamentos, as on the web.
+  const shows = await read({ tipo: 'serie' })
+  const on = shows.chrome.kinds.filter((kind) => kind.on)
+  expect(on.map((kind) => kind.key)).toEqual(['serie'])
+  for (const kind of shows.chrome.kinds)
+    expect(kind.next).toMatchObject({ destaque: 'lancamentos' })
+  expect(shows.films.every((film) => film.kind === 'show')).toBe(true)
+
+  // Born in 2013: what the site gives her, and nothing without an age rating.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const allowed = await engine.run(
+    releases({ viewer: 'teo', kinds: kindSides({}), maxAgeRating: '12' }),
+    { owner: 'teo' },
+  )
+  if (allowed.exitCode !== 0) throw new Error('no releases')
+  const teo = await read({}, 'teo')
+  expect(new Set(teo.films.map(idOf))).toEqual(
+    new Set(allowed.output.items.map(tmdbOf)),
+  )
+  expect(teo.films.length).toBeLessThan(all.films.length)
 })
 
 test('Finder discovery warns when streaming is unavailable and never counts unfiltered titles', async () => {

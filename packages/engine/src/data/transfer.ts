@@ -43,7 +43,7 @@ import {
 
 // `data:import` (#477): the migration of filmes-dados into users.sqlite. Every file git tracks in the work tree
 // goes into `documents` byte for byte, in one transaction whose `changes` row names the HEAD it came from, but the
-// list of the Filmes acrescentados (`catalog-additions.ts`), which goes into its own table. It
+// list of the Títulos acrescentados (`catalog-additions.ts`), which goes into its own table. It
 // refuses a work tree with anything uncommitted (what is not in a commit would be lost to the backup), a store that
 // already has documents, and any store but the sqlite one.
 
@@ -136,7 +136,7 @@ export const importData = (folder: string) =>
             Effect.flatMap(
               Effect.sync(() => readFileSync(join(root, path))),
               (bytes) =>
-                // The list of the Filmes acrescentados is a table of its own.
+                // The list of the Títulos acrescentados is a table of its own.
                 path === CATALOG_ADDITIONS_PATH
                   ? Effect.flatMap(
                       parseAdditions(bytes.toString('utf8')),
@@ -151,7 +151,7 @@ export const importData = (folder: string) =>
   })
 
 // `data:export` (#477, and the nightly export of #480): users.sqlite back to a filmes-dados tree. Each document is
-// written at its path, byte for byte, and the list of the Filmes acrescentados as its CSV; a file the store no
+// written at its path, byte for byte, and the list of the Títulos acrescentados as its JSON Lines; a file the store no
 // longer has is removed, with the folders it leaves empty; `.git` is never touched. The documents are read inside
 // one transaction, so the tree is the store at one moment even while the app writes (a transaction that changes
 // nothing records no `changes` row).

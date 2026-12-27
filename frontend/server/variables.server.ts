@@ -87,6 +87,11 @@ export const VARIABLES = {
   FILMES_SIMKL_CLIENT_SECRET: text,
   /** The connected services that are off (#4193). */
   FILMES_CONNECTIONS_OFF: services,
+  /** The weekly AniSkip dump and its markers are on unless explicitly off (#4202). */
+  FILMES_ANISKIP: variable(
+    'on or off',
+    (value) => value === 'on' || value === 'off',
+  ),
   FILMES_VAPID_CHAVE: pushKey,
 
   // Files and folders. One that is not there yet is made, or `/saude` says so.

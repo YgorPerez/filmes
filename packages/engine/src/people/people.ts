@@ -51,6 +51,7 @@ import {
 import {
   factId,
   isIsoDate,
+  pyFloat,
   pyInt,
   casefold,
   personSlug,
@@ -95,6 +96,9 @@ import {
 } from './trakt-edits.ts'
 import {
   checkPlaybackProfile,
+  savedLook,
+  pairSaysAll,
+  sameValue,
   DEFAULT_AUDIO_PROFILE,
   type PlaybackProfile,
 } from './audio-profile.ts'
@@ -581,30 +585,40 @@ const AUDIO_PROFILE_KEYS = [
   ['theme', 'theme'],
   ['anime_audio', 'animeAudio'],
   ['anime_voices', 'animeVoices'],
+  ['skip_filler', 'skipFiller'],
+  ['audio_languages', 'audioLanguages'],
+  ['only_audio_languages', 'onlyAudioLanguages'],
   ['preferred_audio_language', 'preferredAudioLanguage'],
   ['fallback_audio_language', 'fallbackAudioLanguage'],
   ['subtitle_language', 'subtitleLanguage'],
   ['subtitle_fallbacks', 'subtitleFallbacks'],
+  ['only_subtitle_languages', 'onlySubtitleLanguages'],
   ['autoplay', 'autoplay'],
   ['auto_skip', 'autoSkip'],
   ['hide_spoilers', 'hideSpoilers'],
   ['max_resolution', 'maxResolution'],
   ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],
-  ['subtitle_size', 'subtitleSize'],
-  ['subtitle_style', 'subtitleStyle'],
+  ['subtitle_scale', 'subtitleScale'],
+  ['subtitle_color', 'subtitleColor'],
   ['subtitle_autosync', 'subtitleAutosync'],
   ['subtitle_edge', 'subtitleEdge'],
+  ['subtitle_edge_width', 'subtitleEdgeWidth'],
+  ['subtitle_edge_color', 'subtitleEdgeColor'],
   ['subtitle_background', 'subtitleBackground'],
+  ['subtitle_background_color', 'subtitleBackgroundColor'],
   ['subtitle_font', 'subtitleFont'],
   ['subtitle_position', 'subtitlePosition'],
 ] as const satisfies ReadonlyArray<readonly [string, keyof PlaybackProfile]>
 
+/** What her file keeps: what is not the default, and her audio list only when
+ * the preferred and the alternative do not say it all. */
 const profileOverrides = (profile: PlaybackProfile) =>
-  AUDIO_PROFILE_KEYS.filter(
-    ([, key]) =>
-      profile[key] !== DEFAULT_AUDIO_PROFILE[key] &&
-      !(key === 'theme' && profile.theme === 'system') &&
-      !(key === 'animeAudio' && profile.animeAudio === 'default'),
+  AUDIO_PROFILE_KEYS.filter(([, key]) =>
+    key === 'audioLanguages'
+      ? !pairSaysAll(profile)
+      : !sameValue(profile[key], DEFAULT_AUDIO_PROFILE[key]) &&
+        !(key === 'theme' && profile.theme === 'system') &&
+        !(key === 'animeAudio' && profile.animeAudio === 'default'),
   )
 
 const decodeAudioProfile = (
@@ -614,7 +628,11 @@ const decodeAudioProfile = (
   if (value === undefined || value === null) return Effect.succeed({})
   if (!isMapping(value))
     return Effect.fail(invalid(`${file}: audio_profile: informe um mapa`))
-  const raw: Record<string, unknown> = { ...DEFAULT_AUDIO_PROFILE }
+  const raw: Record<string, unknown> = {
+    ...DEFAULT_AUDIO_PROFILE,
+    // The two fields of a look saved before #3944.
+    ...savedLook(value.get('subtitle_size'), value.get('subtitle_style')),
+  }
   for (const [key, field] of AUDIO_PROFILE_KEYS)
     if (value.has(key)) raw[field] = yamlToJson(value.get(key) ?? null)
   const profile = checkPlaybackProfile(raw)
@@ -625,12 +643,19 @@ const decodeAudioProfile = (
   )
 }
 
+const yamlNumber = (value: number) =>
+  Number.isInteger(value) ? pyInt(value) : pyFloat(value)
+
 const encodeAudioProfile = (
   front: Map<string, YamlValue>,
   profile = DEFAULT_AUDIO_PROFILE,
 ) => {
   const values = new Map<string, YamlValue>()
   for (const [key, field] of profileOverrides(profile)) {
+    if (field === 'skipFiller') {
+      if (profile.skipFiller?.length) values.set(key, [...profile.skipFiller])
+      continue
+    }
     if (field === 'animeVoices') {
       if (profile.animeVoices)
         values.set(key, new Map(Object.entries(profile.animeVoices)))
@@ -638,7 +663,7 @@ const encodeAudioProfile = (
     }
     const value = profile[field]
     if (value === undefined) continue
-    values.set(key, typeof value === 'number' ? pyInt(value) : value)
+    values.set(key, typeof value === 'number' ? yamlNumber(value) : value)
   }
   if (values.size) front.set('audio_profile', values)
 }

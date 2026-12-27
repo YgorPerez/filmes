@@ -50,6 +50,40 @@ class EpisodeDownloadTest {
     private val requests = mutableListOf<JSONObject>()
     private val events = mutableListOf<JSONObject>()
     private val tasks = ArrayDeque<Runnable>()
+    @Test fun theLastProfileChoiceCoversQueuedAndSavedEpisodesOffline() {
+        pair(token)
+        val queue = phone()
+        val body = """{"person":"bruno"}"""
+        queue.enqueue(season, token)
+        assertTrue(queue.list(body).contains("Inverno"))
+        events.clear()
+        device.rememberLocks(token, token, JSONObject(
+            """{"profiles":[{"person":"bruno","playbackProfile":{"hideSpoilers":true}}]}"""))
+        assertFalse(queue.list(body).contains("Inverno"))
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertFalse(events.toString().contains("Inverno"))
+        assertEquals("Vila Serena · T2E1", device.library("bruno").first { it.number == 1 }.title)
+        assertFalse(queue.list(body).contains("O Farol"))
+        device.keepPlace(device.library("bruno").first { it.number == 1 }, 0)
+        assertTrue(queue.list(body).contains("Inverno"))
+        assertFalse(queue.list(body).contains("O Farol"))
+    }
+
+    @Test fun protectionSavedJustBeforeGoingOfflineCoversOldFiles() {
+        pair(token)
+        val queue = phone()
+        queue.enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        val answer = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK")
+                .body("""{"person":"bruno","saved":true,"playback":{"hideSpoilers":true}}""".toResponseBody()).build()
+        }.build()
+        FinderRequests(answer, device).request("meu-perfil", token, """{"action":"playback","person":"bruno"}""")
+        val restarted = FinderStore(app) { key }
+        assertEquals("Vila Serena · T2E1", restarted.library("bruno").first { it.number == 1 }.title)
+    }
+
     @Test fun unsupportedVideoCannotBecomePlayable() {
         pair(token)
         val queue = PhoneDownloads(app, device, ::locallyPlayable, {}, { client }, { it.run() })
@@ -254,6 +288,75 @@ class EpisodeDownloadTest {
         assertTrue(device.library("bruno").isEmpty())
         assertEquals(2, device.library("iara").size)
         assertTrue(DownloadStore(app).jobs().isEmpty())
+        device.signOut()
+    }
+
+    /** The site's list of Episódios once the IMDb gave the first one its id (#4137). */
+    private val renamed = """{"show":"tt9050701","episodes":[
+        {"episode":"tt9408211","season":2,"number":1,"former":["tt9050713"]},{"episode":"tt9050714","season":2,"number":2}]}"""
+
+    @Test fun aDownloadFollowsItsEpisodeToTheNewIdAndIsNotMadeAgain() {
+        pair(token)
+        val first = phone()
+        first.enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        device.keepPlace(device.library("bruno").single { it.id == "tt9050713" }, 60_000)
+        first.follow(renamed)
+        val ids = { row: JSONObject -> row.getString("id") }
+        val shown = events.last().getJSONArray("films")
+        assertEquals(listOf("tt9408211", "tt9050714"), (0 until shown.length()).map(shown::getJSONObject).map(ids))
+        first.close()
+
+        val restarted = phone()
+        assertEquals("clip/1", device.localFile("bruno", "tt9408211")!!.readText())
+        assertEquals(60_000, device.localPlace("bruno", "tt9408211"))
+        // The player that was open says the old id, and so may a request of the TV.
+        assertEquals("clip/1", device.localFile("bruno", "tt9050713")!!.readText())
+        for (id in listOf("tt9050713", "tt9408211")) {
+            season.getJSONArray("episodes").getJSONObject(0).put("id", id)
+            restarted.enqueue(season, token)
+        }
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertEquals(listOf(1, 2), requests.map { it.getInt("episode") })
+        restarted.follow(renamed)
+        assertEquals(listOf("tt9050713"), device.library("bruno").single { it.id == "tt9408211" }.former)
+        restarted.discard("bruno", "tt9408211", true)
+        assertEquals(listOf("tt9050714"), device.library("bruno").map { it.id })
+        device.signOut()
+    }
+
+    @Test fun anEpisodeRenamedDuringItsTransferIsSavedOnceUnderTheNewId() {
+        pair(token)
+        lateinit var phone: PhoneDownloads
+        phone = PhoneDownloads(app, device, { true }, { event ->
+            events.add(event)
+            if (event.optString("id") == "tt9050713" && event.optString("progress").startsWith("Etapa 2")) phone.follow(renamed)
+        }, { client }, { tasks.add(it) })
+        phone.enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertEquals(listOf(1, 2), requests.map { it.getInt("episode") })
+        assertTrue(DownloadStore(app).jobs().isEmpty())
+        assertEquals(setOf("tt9408211", "tt9050714"), device.library("bruno").map { it.id }.toSet())
+        assertEquals("tt9408211", events.first { it.optString("progress") == "100%" }.getString("id"))
+        device.signOut()
+    }
+
+    @Test fun aCopyUnderEachIdStaysAndAnUnreadableListChangesNothing() {
+        pair(token)
+        for ((id, text) in listOf("tt9050713" to "old!", "tt9408211" to "new!"))
+            device.beginDownload(token, Download("bruno", "Bruno", id, "Inverno", 720, "tt9050701", 2, 1)).use {
+                it.copy(text.byteInputStream(), 4) {}
+                it.publish()
+            }
+        val phone = phone()
+        phone.follow(renamed)
+        phone.follow("not json")
+        assertEquals("old!", device.localFile("bruno", "tt9050713")!!.readText())
+        assertEquals("new!", device.localFile("bruno", "tt9408211")!!.readText())
+        // With the new one gone, the old one takes its id.
+        phone.discard("bruno", "tt9408211", true)
+        phone.follow(renamed)
+        assertEquals("old!", device.localFile("bruno", "tt9408211")!!.readText())
         device.signOut()
     }
 

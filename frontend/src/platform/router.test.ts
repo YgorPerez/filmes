@@ -1455,6 +1455,7 @@ describe('my-data-restore', () => {
     episodes: 0,
     favorites: 0,
     showStates: 0,
+    partRatings: 0,
   }
 
   const report = (dryRun: boolean): RestoreReport => ({

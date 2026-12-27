@@ -2,7 +2,10 @@
  * and the external ones the server found by the file's hash or its title.
  * The Android player follows the same order (TitlePlayback.kt). */
 
+import { languageBase, namesLanguage } from './language-lists.ts'
 import { openLocal, type LocalService } from './local-service.ts'
+
+export { languageBase, namesLanguage }
 
 /** Where a subtitle comes from, the most trusted first. */
 export type SubtitleOrigin = 'embedded' | 'hash' | 'imdb' | 'translated'
@@ -33,19 +36,16 @@ const ORDER: Record<SubtitleOrigin, number> = {
   imdb: 2,
   translated: 3,
 }
+/** An ASS one drawn with its styles starts only when no other does. */
+const STYLED = 4
 
-export function languageBase(tag: string) {
-  const code = tag.trim().toLowerCase().split(/[-_]/)[0]
-  if (!code || code === 'und') return ''
-  return /^[a-z]{3}$/.test(code) ? Intl.getCanonicalLocales(code)[0] : code
-}
-
-/** Whether the file says which language the track speaks. */
-export const namesLanguage = (code?: string) =>
-  !['', 'mul', 'zxx'].includes(languageBase(code ?? ''))
+/** Where a track comes in the order one of its language is chosen by: the
+ * file's own, then by how it was found; a forced one last. */
+export const subtitleRank = ({ origin, forced }: Partial<SubtitleCandidate>) =>
+  (origin ? ORDER[origin] : STYLED) + (forced ? STYLED + 1 : 0)
 
 /** Fansubs often leave the forced flag unset on signs and lyrics. */
-function signs(track: SubtitleCandidate) {
+export function signs(track: SubtitleCandidate) {
   return (
     track.forced ||
     (track.origin === 'embedded' &&
@@ -99,7 +99,7 @@ export function chooseSubtitle(
     .filter(({ candidate }) => !partial(candidate))
     .sort(
       (a, b) =>
-        ORDER[a.candidate.origin] - ORDER[b.candidate.origin] ||
+        subtitleRank(a.candidate) - subtitleRank(b.candidate) ||
         a.index - b.index,
     )
   return full[0]?.index ?? forced?.index ?? null
@@ -160,6 +160,9 @@ export type ListedTrack = {
   value: string
   language: string
   description: string
+  /** How it came, none for an ASS one drawn with its styles. */
+  origin?: SubtitleOrigin
+  forced?: boolean
   /** The one short note of its line in Legenda (`subtitleNote`);
    * `description` is for Detalhes. */
   short?: string
@@ -307,12 +310,8 @@ export async function fileHash(
   // readers do.
   const chunk = Math.min(CHUNK, size)
   const tail = await range(url, size - chunk, size - 1, fetcher)
-  // Only an ASS track brings in the Matroska reader and libass (#4204).
-  if (
-    inspect &&
-    head.bytes[0] === 0x1a &&
-    new TextDecoder('latin1').decode(head.bytes).includes('S_TEXT/ASS')
-  )
+  // Inspect Matroska chapters and ASS locally, never send file bytes.
+  if (inspect && head.bytes[0] === 0x1a)
     inspect({ url, head: head.bytes, tail: tail.bytes, size, fetcher })
   const total =
     BigInt(size) + sum(head.bytes.subarray(0, chunk)) + sum(tail.bytes)

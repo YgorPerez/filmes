@@ -20,7 +20,7 @@ import {
 } from './social-parts'
 import type { HistoryView, ProfileView } from './social-views'
 import { LatestEntries } from './diary-screen'
-import { ProfileTop } from './profile-top'
+import { ProfileAside, ProfileTop } from './profile-top'
 import { PROFILE_WORDS } from './profile-words'
 import { Dialog, DialogContent } from './ui/dialog'
 import { ask } from './question'
@@ -296,6 +296,12 @@ function ProfileBody({
           }
         />
       )}
+      <ProfileAside
+        aside={view.aside}
+        // As a follower reads it, it is hers no more.
+        own={!theirs && !asFollower}
+        open={nav.openTitle}
+      />
       {!lists && !counts.history && !counts.shows && (
         <Text className={body}>{PROFILE_WORDS.nothingYet}</Text>
       )}

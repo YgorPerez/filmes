@@ -1,10 +1,11 @@
 import { Effect } from 'effect'
+import { SourceCache } from '../sources/SourceCache.ts'
 import { Run } from '../runtime/Run.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import type { EpisodeDetails } from '../sources/Tmdb.ts'
+import { nameOf } from '../episodes/added.ts'
 import { originalOf, seasonDetails } from './same-work.ts'
-import { searchKey } from './search-key.ts'
 
 // The name every screen says of an episode (#3790): TMDB's in Portuguese, else its English one, else none, and the
 // code stands alone. The Catálogo has the IMDb's, which may be in any language: it only stands in for the one TMDB
@@ -33,13 +34,7 @@ export const labelOfEpisode = (e: {
   readonly title: string
 }) => [e.code, e.title].filter(Boolean).join(' ') || e.episode
 
-/** What TMDB puts where it has no name: "Episódio 2", "Episode 2". */
-const PLACEHOLDER = /^(episodio|episode|capitulo|chapter) [\d ]+$/
-
-const realName = (details: EpisodeDetails | undefined) => {
-  const name = details?.title ?? ''
-  return PLACEHOLDER.test(searchKey(name)) ? '' : name
-}
+const realName = (details: EpisodeDetails | undefined) => nameOf(details?.title)
 
 interface CatalogEpisode {
   readonly episode: string
@@ -129,6 +124,19 @@ const readSeason = Effect.fnUntraced(function* (
   // The kind alone.
   if (failure) yield* Effect.logWarning(`season details: ${failure}`)
   else {
+    // Keep the whole aligned season, independent of the page the reader opens.
+    const dates = episodes.flatMap(({ episode, number }) => {
+      const date = details?.get(number)?.airDate
+      return date ? [{ show, season, episode, number, date }] : []
+    })
+    if (details?.size)
+      yield* (yield* SourceCache).write(
+        'episode-dates',
+        show + ':' + season,
+        dates,
+        (yield* Run).today,
+        3650,
+      )
     const kept = new Map(episodes.map((e) => [e.episode, e.name]))
     const changed = names.filter(([id, name]) => kept.get(id) !== name)
     if (changed.length > 0) yield* store(changed)

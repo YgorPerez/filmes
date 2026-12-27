@@ -18,10 +18,13 @@ import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { noticeOf, runFilmAction } from './film-action'
 import { fullCrewView } from './full-crew'
+import { strings } from './is-object'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { titlesElsewhere } from './other-titles'
 import { videosBesides } from './other-videos'
+import { outsideReviewViews } from './outside-reviews'
 import { similarCards, similarThemeCards } from './similar-titles'
+import { newsOf } from './title-news'
 import {
   foreignReleases,
   personalShowProgress,
@@ -39,18 +42,29 @@ import { makeUnseenSends } from './unsee'
 // in the page or among its related films. Server only.
 
 /** A request of the app for one profile and one title. */
-type Asked = { readonly person: string; readonly film: string }
+type Asked = {
+  readonly attendees?: readonly string[]
+  readonly person: string
+  readonly film: string
+}
 
 const FILM = /^tt\d+$/
 
 /** The profile and the title of `body`, or null when it holds neither. */
 export function askedOf(body: Record<string, unknown>): Asked | null {
-  const { person, film } = body
-  return typeof person === 'string' &&
-    typeof film === 'string' &&
-    FILM.test(film)
-    ? { person, film }
-    : null
+  const { person, film, attendees } = body
+  if (
+    typeof person !== 'string' ||
+    typeof film !== 'string' ||
+    !FILM.test(film)
+  )
+    return null
+  if (
+    attendees !== undefined &&
+    (!strings(attendees) || !attendees.includes(person))
+  )
+    return null
+  return { person, film, attendees }
 }
 
 /** What `read` gives of the title through the TV's grant, or why the grant
@@ -58,7 +72,7 @@ export function askedOf(body: Record<string, unknown>): Asked | null {
 async function granted<T>(
   engine: Engine,
   token: string,
-  person: string,
+  person: string | readonly string[],
   read: (allowed: Allowed) => Promise<T>,
 ): Promise<T | Outcome<never>> {
   let refused: Outcome<never> | null = null
@@ -75,11 +89,11 @@ async function granted<T>(
 const pageFor = (
   engine: Engine,
   token: string,
-  { person, film }: Asked,
+  { person, film, attendees }: Asked,
   log: Log,
 ) =>
-  granted(engine, token, person, (allowed) =>
-    titlePage(engine, film, person, { log, allowed }),
+  granted(engine, token, attendees ?? person, (allowed) =>
+    titlePage(engine, film, person, { log, allowed, attendees }),
   )
 
 /** What `granted` read as the app hears it; `refused` says why the grant
@@ -98,7 +112,7 @@ function pageReply<T extends object>(
 /** `titulo` with `part: 'similar'` (#2978): the titles most like it, which
  * the app asks for apart. Under `titulo`, an action every APK out there may
  * send. */
-export async function appSimilarTitles(
+async function appSimilarTitles(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -111,9 +125,39 @@ export async function appSimilarTitles(
   return pageReply(cards, refused, (titles) => ({ titles }))
 }
 
+/** `titulo` with `part: 'outside'` (#3833): the reviews from Trakt, which
+ * the app asks for when the section opens. */
+async function appOutsideReviews(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, (allowed) =>
+    outsideReviewViews(engine, film, person, { log, allowed }),
+  )
+  return pageReply(found, refused, (reviews) => ({ reviews }))
+}
+
+/** `titulo` with `part: 'news'` (#3850): the Notícias of a film, which the
+ * phone asks for once the section opens. */
+async function appNews(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, (allowed) =>
+    newsOf(engine, film, person, { log, allowed }),
+  )
+  return pageReply(found, refused, (news) => ({ news }))
+}
+
 /** `titulo` with `part: 'crew'` (#3814): everyone who worked on the title,
  * which the app asks for when she opens the list. */
-export async function appTitleCrew(
+async function appTitleCrew(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -129,7 +173,7 @@ export async function appTitleCrew(
 }
 
 /** `titulo` with `part: 'themes'` (#3842): the same titles in rows by theme. */
-export async function appSimilarThemes(
+async function appSimilarThemes(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -144,7 +188,7 @@ export async function appSimilarThemes(
 
 /** `titulo` with `part: 'videos'` (#3838): its videos besides the trailer,
  * which the app asks for when she opens the section. */
-export async function appOtherVideos(
+async function appOtherVideos(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -161,7 +205,7 @@ export async function appOtherVideos(
 
 /** `titulo` with `part: 'releases'` (#3812): when the film opens out of
  * Brazil, which the app asks for when she opens the section. */
-export async function appForeignReleases(
+async function appForeignReleases(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -178,7 +222,7 @@ export async function appForeignReleases(
 
 /** `titulo` with `part: 'titles'` (#3815): its names in other countries,
  * which the app asks for when she opens the section. */
-export async function appOtherTitles(
+async function appOtherTitles(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -194,7 +238,7 @@ export async function appOtherTitles(
 }
 
 /** `titulo`: the title page as the profile sees it. */
-export async function appTitle(
+async function appTitle(
   engine: Engine,
   token: string,
   asked: Asked,
@@ -202,6 +246,30 @@ export async function appTitle(
   refused: (outcome: Outcome<never>) => Response,
 ) {
   return pageReply(await pageFor(engine, token, asked, log), refused)
+}
+
+/** What reads a `titulo`, by the part of the page it asks for. */
+export function titleRead(part: unknown) {
+  switch (part) {
+    case 'similar':
+      return appSimilarTitles
+    case 'themes':
+      return appSimilarThemes
+    case 'crew':
+      return appTitleCrew
+    case 'releases':
+      return appForeignReleases
+    case 'titles':
+      return appOtherTitles
+    case 'videos':
+      return appOtherVideos
+    case 'outside':
+      return appOutsideReviews
+    case 'news':
+      return appNews
+    default:
+      return appTitle
+  }
 }
 
 /** Vi sem nota, from a card's menu and Dar notas (#2841). */
@@ -220,12 +288,24 @@ const APP_ACTIONS = new Set([
   'tirar-da-lista',
   'vetar',
   'remover-veto',
+  'pular-fillers',
+  'incluir-fillers',
   ...Object.keys(SHOW_STATE_ACTIONS),
 ])
 
 type AppAction = Extract<
   FilmAction,
-  { kind: 'rate' | 'want' | 'unwant' | 'veto' | 'unveto' | 'showState' }
+  {
+    kind:
+      | 'rate'
+      | 'want'
+      | 'unwant'
+      | 'veto'
+      | 'unveto'
+      | 'showState'
+      | 'skipFiller'
+      | 'includeFiller'
+  }
 >
 
 /** The action the app asked, or null for any the page does not offer. */

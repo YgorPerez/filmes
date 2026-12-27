@@ -11,12 +11,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import type {
-  StrengthCalibration,
-  Measures,
-  PredictedRatingError,
-} from './evaluate.ts'
+import type { Measures, PredictedRatingError } from './evaluate.ts'
 import type { Satisfaction } from '../sessions/shortfall.ts'
+import { MIN_PEOPLE, type SignalMeasure, type SignalResult } from './signals.ts'
 
 // The YAML blocks of the evaluation report, laid out as PyYAML's `safe_dump(value, allow_unicode=True,
 // sort_keys=True)` (block style, indentless sequences, keys in code point order, plain scalars folded at column
@@ -228,6 +225,10 @@ interface ReportContent {
   readonly versions: ReportValue
   readonly movielensSample: { readonly seed: number; readonly users: number }
   readonly grid?: { readonly combinations: number; readonly best: ReportValue }
+  readonly signals?: {
+    readonly movielens: ReadonlyArray<SignalResult>
+    readonly people: ReadonlyArray<SignalResult>
+  }
   readonly warnings: ReadonlyArray<string>
 }
 
@@ -239,17 +240,9 @@ const rate = (value: number | null) =>
 const fraction = (value: number | null) =>
   value === null ? '—' : pyFixed(value, 3)
 
-const RISES = { true: 'sim', false: 'não', null: '—' } as const
-
-/** One row of the calibration table. */
-const calibrationRow = (name: string, c: StrengthCalibration) =>
-  `| ${name} | ${(['weak', 'moderate', 'strong', 'none'] as const)
-    .map((b) => `${rate(c[b].hitRate)} (${c[b].hits}/${c[b].heldOut})`)
-    .join(' | ')} | ${RISES[`${c.rises}`]} |`
-
 const yamlBlock = (value: ReportValue) => '```yaml\n' + dumpYaml(value) + '```'
 
-/** The offline table, the calibration and the predicted rating. */
+/** The offline table and the predicted rating. */
 const offlineLines = (r: ReportContent): string[] => {
   const lines = [
     '## Offline',
@@ -272,18 +265,6 @@ const offlineLines = (r: ReportContent): string[] => {
     '',
     'O corte retém os 20% mais recentes do histórico de cada Pessoa e de cada usuário sorteado.',
     `A amostra do MovieLens usou a semente ${r.movielensSample.seed} e sorteou ${r.movielensSample.users} usuários.`,
-    '',
-    '## Calibração da Força',
-    '',
-    'Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme no dia do corte. Uma Força calibrada acerta mais que as mais fracas.',
-    '',
-    '| Quem | Fraca | Moderada | Forte | Nada a favor | Sobe? |',
-    '| --- | ---: | ---: | ---: | ---: | :---: |',
-    calibrationRow('Pessoas', r.offline.people.calibration.overall),
-    calibrationRow('MovieLens', r.offline.movielens.calibration.overall),
-    ...Object.entries(r.offline.people.calibration.people).map(([person, c]) =>
-      calibrationRow(person, c),
-    ),
     '',
     '## Nota prevista',
     '',
@@ -323,6 +304,61 @@ const confidenceLine = (
   ]
 }
 
+const SIGNAL_MEASURES: Readonly<Record<SignalMeasure, string>> = {
+  place: 'Lugar',
+  recall50: 'Recall@50',
+  coverageTop5: 'Cobertura no top 5',
+  strengthOrder: 'Força na ordem',
+  similarityTop5: 'Parecença no top 5',
+}
+
+const NOT_MEASURED = {
+  few_people: 'não medido: fala das Notas retidas de poucas pessoas',
+  own_word: 'não medido: é o que a Pessoa diz ou faz no app',
+  request: 'não medido: só entra quando o pedido o traz',
+  on_demand: 'não medido: vem de uma fonte sob demanda',
+} as const
+
+const signed = (value: number) =>
+  `${value > 0 ? '+' : ''}${pyFixed(value * 100, 2)}`
+
+const signalRow = (s: SignalResult): string => {
+  const names = Object.keys(SIGNAL_MEASURES) as SignalMeasure[]
+  if (s.status === 'not_measured')
+    return `| ${s.signal} | — | ${names.map(() => '—').join(' | ')} | ${NOT_MEASURED[s.reason]} |`
+  const worse = s.worse.map((name) => SIGNAL_MEASURES[name]).join(', ')
+  const verdict =
+    (s.status === 'gain' ? 'ganho' : 'sem ganho') +
+    (worse ? ` (piora: ${worse})` : '')
+  return `| ${s.signal} | ${s.people} | ${names
+    .map((name) => {
+      const { change, margin } = s.changes[name]
+      return `${signed(change)} ± ${pyFixed(margin * 100, 2)}`
+    })
+    .join(' | ')} | ${verdict} |`
+}
+
+/** What each signal adds (#3822), a table by sample. */
+const signalLines = (
+  signals: NonNullable<ReportContent['signals']>,
+): string[] => [
+  '## Sinais',
+  '',
+  'Cada linha sai sozinha do motor; os sinais unidos por + saem juntos. O número é a medida com o que saiu menos a medida sem ele, em pontos de 0 a 100, com a margem de erro de 95%.',
+  'O Lugar diz se os filmes retidos de nota 4 ou mais estão no topo da ordem dos filmes que ela não viu (NDCG). Na Parecença, menos é mais variado.',
+  'Há ganho quando o Lugar melhora mais que a margem e nenhuma das outras medidas que decidem (Recall@50, cobertura no top 5, Força na ordem) piora mais que a dela. A Parecença aparece e não decide.',
+  `Um sinal que fala das Notas retidas de menos de ${MIN_PEOPLE} pessoas fica como não medido. O erro da Nota prevista não lê os sinais e não muda.`,
+  ...(['movielens', 'people'] as const).flatMap((sample) => [
+    '',
+    `### ${sample === 'people' ? 'Pessoas' : 'MovieLens'}`,
+    '',
+    `| Sinal | Pessoas | ${Object.values(SIGNAL_MEASURES).join(' | ')} | Resultado |`,
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+    ...signals[sample].map(signalRow),
+  ]),
+  '',
+]
+
 /** The online measures. */
 const onlineLines = (r: ReportContent): string[] => {
   const online = r.online
@@ -351,6 +387,7 @@ const reportText = (r: ReportContent): string => {
     '',
     ...offlineLines(r),
     '',
+    ...(r.signals ? signalLines(r.signals) : []),
     ...onlineLines(r),
     '',
     '## Pesos',

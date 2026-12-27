@@ -1,6 +1,6 @@
 # filmes
 
-Recomendação de filmes para você e seus amigos, sozinho ou em grupo. Cada motivo de uma recomendação aponta para uma evidência com fonte e força.
+Recomendação de filmes para você e seus amigos, sozinho ou em grupo. Cada motivo de uma recomendação aponta para uma evidência com fonte.
 
 O planejamento está no mapa do wayfinder (issue com label `wayfinder:map`). As decisões de partida estão em [docs/grilling-2026-11-20.md](docs/grilling-2026-11-20.md).
 
@@ -31,9 +31,8 @@ A resposta em Markdown abre com uma citação que repete o pedido como o Claude 
 os Vetos que agiram e quantos filmes saíram. Cada filme vem num bloco
 fechado por `---`: título em português (o original ao lado, em itálico,
 quando difere), capa, ficha, uma frase de sinopse, quantos Presentes têm
-Fato sobre o filme e, por fim, as Evidências de cada Presente. O marcador
-no começo da linha é a Força (●●● forte, ●●○ moderada, ●○○ fraca) e o
-Tipo vai no fim.
+Fato sobre o filme e, por fim, os Motivos de cada Presente, com os
+números das Notas dele. O que é contra o filme termina em *(pesa contra)*.
 
 ```markdown
 > Você e Teo · até 2h · regra padrão. Saíram 5 filmes.
@@ -48,8 +47,8 @@ Tipo vai no fim.
 
 Fato sobre 1 de 2; sem fato: Teo
 
-- ●●● **Você:** deu 5 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(nota)*
-- ●○○ **Teo:** sem fato *(palpite)*
+- **Você:** Você deu 10 a O Farol de Areia (2012), também de Helena Prado.
+- **Teo:** sem fato
 
 ---
 ```
@@ -62,15 +61,16 @@ devolvidos e guardada por 6 meses no cache. A sinopse é a primeira frase
 do overview. A consulta precisa da chave em `FILMES_TMDB_CHAVE`. Sem a
 chave, ou se o TMDB não responder, os três saem nulos, o título original
 vale e a Recomendação avisa. Nada disso é motivo de filme: o verificador
-da resposta confere só as linhas de Evidência.
+da resposta confere só as linhas dos Motivos.
 
 A resposta não mostra os créditos das fontes, porque só o Dono usa o
 `filmes`. A Recomendação continua trazendo `attributions`.
 
 ## Catálogo local
 
-O catálogo e o banco são montados no PC do Dono (Windows, com a GPU no WSL) e publicados na VPS
-(ADR 0006). Os caminhos vêm de `config/local.toml` (fora do git) ou das
+Toda segunda, o GitHub Actions atualiza o catálogo, monta o banco e o publica na VPS sozinho
+(`docs/agents/operations.md`). À mão, os dois são montados no PC do Dono (Windows, com a GPU no WSL)
+e publicados na VPS (ADR 0006). Os caminhos vêm de `config/local.toml` (fora do git) ou das
 variáveis `FILMES_DADOS`, `FILMES_CATALOGO` e `FILMES_BANCO`, sempre fora do
 repo.
 

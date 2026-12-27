@@ -61,4 +61,4 @@ export const fichaOf = (page: FilmPage): FilmDetails =>
 export const hasWhy = (
   viewer: FilmPageViewer | null,
 ): viewer is FilmPageViewer =>
-  viewer !== null && (viewer.lines.length > 0 || viewer.predicted !== null)
+  viewer !== null && (viewer.reasons.length > 0 || viewer.predicted !== null)

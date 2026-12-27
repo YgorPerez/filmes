@@ -3,10 +3,12 @@ import { starsLabel, predictedLabel } from '@filmes/finder/stars'
 import { type StatementSide, REWATCH_STATEMENT } from '#/content/person-action'
 import { type FilmNotice } from '#/content/film-search'
 import { CARD_MENU } from '@filmes/finder/card-menu-words'
+import { showStateNotice } from '@filmes/finder/show-state'
 import { listed, shortDate } from './dates'
 import { FILM_REFUSALS } from './film-refusals'
 import type { FilmPageViewer, ShowState } from '@filmes/engine'
-import { onOwnList } from './film-marks'
+import { reasonSections } from '@filmes/finder/title-reasons'
+import { onOwnList, seenBy } from './film-marks'
 import { ownSourceText } from './account-labels'
 
 /** A film or a Série de TV. */
@@ -65,11 +67,11 @@ export const FILM_ACTIONS = {
     vez: 'Salvo no seu Diário.',
     'na-lista': 'Na sua lista para ver.',
     'fora-da-lista': 'Fora da sua lista para ver.',
-    pausada:
-      'Pausada: saiu de Continuar assistindo até você ver outro episódio.',
-    largada:
-      'Anotado: saiu de Continuar assistindo e das suas recomendações até você ver outro episódio.',
-    retomada: 'Desfeito: a série volta a valer como antes.',
+    'sem-fillers': 'Próximo episódio vai pular os fillers desta série.',
+    'com-fillers': 'Próximo episódio volta a incluir os fillers desta série.',
+    pausada: showStateNotice('paused'),
+    largada: showStateNotice('left'),
+    retomada: showStateNotice(null),
     igual: 'Isso já estava salvo.',
     'nao-vi': 'Não vi: o Já visto, a nota e o que você registrou saíram.',
     desfeito: 'Desfeito: voltou tudo como estava.',
@@ -177,7 +179,29 @@ export function viewerFacts(viewer: FilmPageViewer): string[] {
   ]
 }
 
-/** "Por que pode ser para você" only while it reads as that, on a film she has not seen and whose lines are all for it
+const sourced = (fact: string | null) => {
+  const source = ownSourceText(fact)
+  return source ? { source } : {}
+}
+
+/** Her reasons for the title and against it, as the page says them (#3825). */
+export const viewerReasons = (viewer: FilmPageViewer) =>
+  reasonSections(
+    viewer.reasons.map(({ text, against, source, details }) => ({
+      text,
+      against,
+      ...sourced(source),
+      ...(details.length > 0 && {
+        details: details.map((detail) => ({
+          text: detail.text,
+          ...sourced(detail.source),
+        })),
+      }),
+    })),
+    seenBy(viewer) || viewer.rating !== null,
+  )
+
+/** The title an app from before #3825 puts over `why`. "Por que pode ser para você" only while it reads as that, on a film she has not seen and whose lines are all for it
  * (#930): over a line that weighs against, it is "O que o Finder sabe" (#1348). */
 export const whyTitle = (viewer: FilmPageViewer) =>
   viewer.seen || viewer.rating || viewer.lines.some((line) => line.against)

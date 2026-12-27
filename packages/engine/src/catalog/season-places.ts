@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import {
   type EpisodeDetails,
   type ListedEpisode,
@@ -88,10 +88,12 @@ const placeIn = (sizes: SeasonSizes, place: number) => {
 }
 
 const details = ({
+  airDate,
   title,
   synopsis,
   still,
 }: ListedEpisode): EpisodeDetails => ({
+  ...(airDate && { airDate }),
   ...(title && { title }),
   ...(synopsis && { synopsis }),
   ...(still && { still }),

@@ -95,6 +95,7 @@ function ShowRoute() {
         refusal={search.erro}
         undoUntil={search.ate}
         done={readShowDone(search)}
+        season={search.temporada}
         address={`${origin}${path}`}
         visitor={!owner}
       />

@@ -5,7 +5,13 @@ import {
   tvPosition,
   recommendSession,
 } from '@filmes/engine'
-import { engineRun, expect, loginAsBruno, test } from './support'
+import {
+  brunoLovesHelena,
+  engineRun,
+  expect,
+  loginAsBruno,
+  test,
+} from './support'
 
 test('Bruno sees his playback progress across posters, until he removes the title from Continuar assistindo', async ({
   page,
@@ -14,6 +20,7 @@ test('Bruno sees his playback progress across posters, until he removes the titl
 }) => {
   test.skip(Boolean(isMobile), 'The projects share Bruno’s positions')
 
+  await brunoLovesHelena()
   await loginAsBruno(page)
   const owner = { owner: 'bruno' }
   const { deviceToken } = await engineRun((engine) =>

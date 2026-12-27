@@ -132,10 +132,42 @@ function useTextLayout(
  * the page, for a story to read (#3421). */
 export function TVFocusGuideView({
   trapFocusUp,
+  trapFocusLeft: _left,
+  trapFocusRight: _right,
   ...props
-}: ComponentProps<typeof View> & { trapFocusUp?: boolean }) {
+}: ComponentProps<typeof View> & {
+  trapFocusUp?: boolean
+  trapFocusLeft?: boolean
+  trapFocusRight?: boolean
+}) {
   const says = { dataSet: { trapUp: trapFocusUp } }
   return <View {...props} {...says} className={undefined} />
+}
+
+/** The TV's remote, as react-native-tvos tells it: a short press as the key
+ * comes up, a held one as it starts and as it ends. */
+export function useTVEventHandler(
+  hear: (event: { eventType: string; eventKeyAction: number }) => void,
+) {
+  useEffect(() => {
+    let held = false
+    const tell = (event: KeyboardEvent) => {
+      const side = /^Arrow(Left|Right)$/.exec(event.key)?.[1]
+      const down = event.type === 'keydown'
+      if (!side || (down && (held || !event.repeat))) return
+      hear({
+        eventType: down || held ? 'long' + side : side.toLowerCase(),
+        eventKeyAction: down ? 0 : 1,
+      })
+      held = down
+    }
+    window.addEventListener('keydown', tell)
+    window.addEventListener('keyup', tell)
+    return () => {
+      window.removeEventListener('keydown', tell)
+      window.removeEventListener('keyup', tell)
+    }
+  }, [hear])
 }
 
 /** What took the focus behind an open Modal. Each Android window keeps a focus

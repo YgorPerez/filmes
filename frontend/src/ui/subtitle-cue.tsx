@@ -41,13 +41,14 @@ const THREE_ROWS = '4.14em - 16px'
 
 /** Where the lines sit: near the bottom, a little higher or at the top,
  * never under the controls, and no higher than three rows fit in the film
- * (#3551). A still, with its one line, has no `room` to keep to. */
+ * (#3551). A still has no `room` to keep to: its one line, broken in two at
+ * the largest size, stays inside it. */
 function placement(position: string, room?: CueRoom): CSSProperties {
   const gap = 8
   if (!room)
     return position === 'top'
       ? { top: '6%' }
-      : { bottom: `${subtitleHeight(position)}%` }
+      : { bottom: `min(${subtitleHeight(position)}%, 100% - 2.8em)` }
   const { top = 0, bottom = 0 } = room.film ?? {}
   const inFilm = (edge: number, part: number) =>
     `${edge}px + (100% - ${top + bottom}px) * ${part / 100}`
@@ -161,13 +162,17 @@ function cuesAt(track: TextTrack | undefined, time: number) {
  * it is, by the video's own clock; returns the cleanup. The browser's
  * `activeCues` may stay one line behind (#2695): when Chrome wakes a little
  * before a line's edge, it keeps the old line until the next edge. */
-function watchCues(video: HTMLVideoElement, setCues: (cues: VTTCue[]) => void) {
+function watchCues(
+  video: HTMLVideoElement,
+  setCues: (cues: VTTCue[]) => void,
+  findTrack: typeof shownTrack,
+) {
   let timer: number | undefined
   let last: VTTCue[] = []
   let track: TextTrack | undefined
   function read() {
     window.clearTimeout(timer)
-    const shownNow = shownTrack(video)
+    const shownNow = findTrack(video)
     if (shownNow !== track) {
       // Its cues may still be loading: their first change says they came.
       track?.removeEventListener('cuechange', read)
@@ -200,9 +205,15 @@ function watchCues(video: HTMLVideoElement, setCues: (cues: VTTCue[]) => void) {
 }
 
 /** The cues on screen now of the subtitle track that shows. */
-function useActiveCues(video: HTMLVideoElement | null) {
+function useActiveCues(
+  video: HTMLVideoElement | null,
+  findTrack: typeof shownTrack,
+) {
   const [cues, setCues] = useState<VTTCue[]>([])
-  useEffect(() => (video ? watchCues(video, setCues) : undefined), [video])
+  useEffect(
+    () => (video ? watchCues(video, setCues, findTrack) : undefined),
+    [video, findTrack],
+  )
   return cues
 }
 
@@ -223,13 +234,15 @@ export function SubtitleCues({
   appearance,
   room,
   sample,
+  findTrack = shownTrack,
 }: {
   video: HTMLVideoElement | null
   appearance: SubtitleAppearance
   room: CueRoom
   sample: boolean
+  findTrack?: typeof shownTrack
 }) {
-  const cues = useActiveCues(video)
+  const cues = useActiveCues(video, findTrack)
   if (!cues.length && !sample) return null
   const dialogue = cues.filter(isDialogue)
   const signs = cues.filter((cue) => !isDialogue(cue))

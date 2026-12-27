@@ -189,10 +189,18 @@ const MY_DATA_KINDS: readonly MyDataKind[] = [
     'unmatched',
     'os títulos desses serviços que o Finder ainda não achou no Catálogo.',
   ),
+  personal(
+    'part-ratings',
+    'as Notas que cada Pessoa sua deu às partes de uma série, com os episódios de cada parte.',
+  ),
   personal('favorites', 'os Favoritos de cada Pessoa sua, na ordem dela.'),
   personal(
     'push',
     'os aparelhos que recebem os Avisos de cada Pessoa sua, com os tipos que cada um aceita.',
+  ),
+  personal(
+    'release-notices',
+    'os filmes recentes da lista de cada Pessoa sua, desde quando estão lá e o dia em que o Aviso da estreia saiu.',
   ),
   sessions,
   ...HOUSEHOLD_KINDS,

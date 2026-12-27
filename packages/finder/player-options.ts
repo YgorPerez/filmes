@@ -7,6 +7,7 @@
 // reorders or renames one. Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.
 
+import { episodeLabel } from './episode-marks.ts'
 import timing from './player-timing.json' with { type: 'json' }
 
 /** Android reads the same timeout into BuildConfig for phone and TV. */
@@ -59,6 +60,8 @@ export const PLAYER_BAR_ACTIONS = [
 ] as const
 
 type Episode = {
+  episodeKind?: 'mixed' | 'canon' | 'filler'
+  skipFiller?: boolean
   episode: string
   season: number | null
   number: number | null
@@ -80,11 +83,10 @@ export function playerEpisodes(
     (e) => e.season === season && e.number === number,
   )
   if (at < 0 || !unique(episodes[at]!)) return {}
-  const nextEpisode = episodes
-    .slice(at + 1)
-    .find(
-      (e) => unique(e) && e.season && e.number && available(e.season, e.number),
-    )
+  const following = episodes.slice(at + 1).filter((e) => !e.skipFiller)
+  const nextEpisode = following.find(
+    (e) => unique(e) && e.season && e.number && available(e.season, e.number),
+  )
   const allEpisodes = episodes.flatMap((e, index) => {
     if (!unique(e) || !e.season || !e.number || !e.code) return []
     const current = index === at
@@ -92,7 +94,7 @@ export function playerEpisodes(
       {
         ...e,
         season: e.season,
-        label: [e.code, e.title].filter(Boolean).join(' · '),
+        label: episodeLabel(e),
         current,
         unavailable: !current && !available(e.season, e.number),
       },
@@ -102,7 +104,7 @@ export function playerEpisodes(
   const seasonEpisodes = allEpisodes.flatMap(({ unavailable, ...item }) =>
     !unavailable && item.season === season ? [item] : [],
   )
-  const immediate = episodes[at + 1]
+  const immediate = following[0]
   if (nextEpisode && immediate !== nextEpisode)
     return {
       nextEpisode: { ...nextEpisode, missing: immediate },

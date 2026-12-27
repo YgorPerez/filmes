@@ -154,7 +154,7 @@ describe('data store sqlite', () => {
       ])
     })
 
-    test('keeps the Filmes acrescentados in their own table, each once, in tconst order, with a change naming the list', async () => {
+    test('keeps the Títulos acrescentados in their own table, each once, in tconst order, with a change naming the list', async () => {
       const { fixture, usersDb, vars } = useSqlite()
       const add = (tconst: string, tmdbId: number, addedOn: string) =>
         store((s) =>
@@ -164,6 +164,7 @@ describe('data store sqlite', () => {
               s.addToCatalog([
                 {
                   tconst,
+                  kind: 'film',
                   tmdbId,
                   addedOn,
                   title: 'Guardiões, "Hora Final"',
@@ -186,6 +187,7 @@ describe('data store sqlite', () => {
       ).toEqual([
         {
           tconst: 'tt9200601',
+          kind: 'film',
           tmdbId: 64006,
           addedOn: '2026-11-20',
           title: 'Guardiões, "Hora Final"',
@@ -195,6 +197,7 @@ describe('data store sqlite', () => {
         },
         expect.objectContaining({
           tconst: 'tt9200602',
+          kind: 'film',
           tmdbId: 64005,
           addedOn: '2026-11-20',
         }),
@@ -450,7 +453,7 @@ describe('data transfer', () => {
       expect(Object.keys(tree(out))).toContain('imports/bruno/letterboxd.zip')
     })
 
-    test('the list of the Filmes acrescentados comes in as rows and goes back as the same JSON Lines', async () => {
+    test('the list of the Títulos acrescentados comes in as rows and goes back as the same JSON Lines', async () => {
       const fixture = useFixture()
       const lines =
         '{"tconst":"tt9200601","tmdbId":64006,"addedOn":"2026-11-20","title":"Guardiões, \\"Hora Final\\"","originalTitle":"Guardians: Final Hour","year":2026,"poster":"https://image.tmdb.org/t/p/w185/g.jpg"}\n' +
@@ -476,6 +479,7 @@ describe('data transfer', () => {
       expect(additions).toEqual([
         {
           tconst: 'tt9200601',
+          kind: 'film',
           tmdbId: 64006,
           addedOn: '2026-11-20',
           title: 'Guardiões, "Hora Final"',
@@ -485,6 +489,7 @@ describe('data transfer', () => {
         },
         {
           tconst: 'tt9200602',
+          kind: 'film',
           tmdbId: 64005,
           addedOn: '2026-11-21',
           title: 'Longe Demais',
@@ -507,7 +512,7 @@ describe('data transfer', () => {
       expect(tree(out)).toEqual(tree(fixture.data))
     })
 
-    test('a list of the Filmes acrescentados out of shape is invalid_data', async () => {
+    test('a list of the Títulos acrescentados out of shape is invalid_data', async () => {
       const fixture = useFixture()
       put(
         fixture.data,
@@ -768,11 +773,12 @@ describe('nightly', () => {
       ).toEqual(answer)
     })
 
-    test('the copy and the export carry the list of the Filmes acrescentados', async () => {
+    test('the copy and the export carry the list of the Títulos acrescentados', async () => {
       const fixture = useFixture()
       const { remote, vars } = await nightOn(fixture)
       const addition = {
         tconst: 'tt9200601',
+        kind: 'film' as const,
         tmdbId: 64006,
         addedOn: '2026-11-20',
         title: 'Guardiões: Hora Final',

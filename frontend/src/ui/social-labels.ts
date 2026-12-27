@@ -4,19 +4,6 @@ import { shortDate } from './dates'
 import type { ReactionAnswer } from '#/content/reaction-search'
 import { FOLLOW_ROWS } from '@filmes/finder/you-words'
 
-// The start of a long text for a card (the Feed's Resenha, #599).
-
-/** How much a card shows. */
-const EXCERPT = 280
-
-/** The start of `text`, cut at a word, with "…" when it goes on. */
-export const excerpt = (text: string, size = EXCERPT): string => {
-  if (text.length <= size) return text
-  const cut = text.slice(0, size)
-  const space = cut.lastIndexOf(' ')
-  return `${(space > size / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
-}
-
 // The words of a text folded behind its Spoiler (#1297).
 
 export const SPOILER = {
@@ -53,8 +40,7 @@ export const REACTIONS = {
     removeSure: 'Apagar comentário',
     removing: 'Apagando…',
   },
-  hidden: (on: string, reason: string) =>
-    `Oculto pela moderação em ${on}${reason ? `: ${reason}` : ''}. Só quem escreveu e os admins veem.`,
+  hidden: FEED_ITEM.hidden,
   answers: {
     comentado: 'Comentário publicado.',
     editado: 'Comentário salvo.',

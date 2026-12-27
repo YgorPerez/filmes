@@ -6,13 +6,23 @@
 // header (title-header.tsx). On the TV each row is focusable in D-pad order:
 // the actions, the tabs, then what the open one holds.
 
+import { reportFailure } from './failure-report'
+import { toast } from './toast'
 import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from 'react'
+import type { CardMarks } from './card-marks'
 import { cn } from './cn'
 import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
+import type { Filters } from './discovery'
 import type { Facet } from './facet-page.ts'
 import { FichaNames } from './ficha-names'
 import { PartNotOpened } from './not-opened'
@@ -41,12 +51,30 @@ import {
   useSimilarTitles,
   type SimilarClient,
 } from './title-similar'
+import { TitleNews, type NewsClient } from './title-news'
+import {
+  TitleWriteups,
+  useTitleWriteups,
+  type WriteupsReader,
+} from './title-writeups'
+import {
+  OutsideReviews,
+  useOutsideReviews,
+  type OutsideClient,
+} from './title-outside'
+import { type Unfolded, useUnfolded } from './use-unfolded'
 import type { Film } from './screens'
+import type { ReasonSide } from './session-view'
 import type { SimilarList } from './similar-all'
 import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
 import {
   TITLE_PAGE,
+  themeLinks,
+  themeFilters,
+  type AnimeTheme,
+  type AnimeScores,
+  reasonsOn,
   titleTabs,
   firstNames,
   moreNames,
@@ -59,6 +87,7 @@ import {
   type TitleTab,
   type TitleYou,
 } from './title-page.ts'
+import { REASONS, splitReasons, type ReasonLine } from './title-reasons.ts'
 
 const text = 'text-body-m text-fg'
 const quiet = 'text-body-m text-fg-2'
@@ -70,16 +99,24 @@ type TitleClient = ActionClient &
   SimilarClient &
   CrewReader['client'] &
   ReleasesClient &
-  OtherTitlesClient & {
-    title(person: string, film: string): Promise<TitlePage>
+  OtherTitlesClient &
+  NewsClient &
+  OutsideClient & {
+    title(
+      person: string,
+      film: string,
+      attendees?: readonly string[],
+    ): Promise<TitlePage>
   }
 
 /** The page's sections under the header, for the profile `person`;
  * episodes remain available while the page loads or if it fails. */
 export function TitleSections({
   group,
+  attendees,
   title,
   rare,
+  marks,
   watched,
   registration,
   revision = 0,
@@ -100,11 +137,15 @@ export function TitleSections({
   openWeb,
   explore,
   similarList,
+  reader,
 }: {
   group: boolean
+  attendees?: string[]
   title: string
   /** What the host seldom offers: the downloads, her own file or link. */
   rare: RareActions
+  /** What she says on a card's sheet too: Pausado and Larguei. */
+  marks?: CardMarks
   /** Logs that she saw the film today, in this Casa. */
   watched?: () => Promise<unknown>
   /** A Casa of two or more: Registrar que vimos, in place of Já vi. */
@@ -123,6 +164,8 @@ export function TitleSections({
    * (`actions`) and the ⋯ (`more`), drawn by `draw` over the tabs, with a
    * series' episodes. */
   children: (read: {
+    audience: string[]
+    setAudience: (people: string[]) => void
     page: TitlePage | undefined
     actions: ReactNode
     more: ReactNode
@@ -147,10 +190,12 @@ export function TitleSections({
   askSimilar: () => void
   /** Opens a page of the site the app has none for: a person's. */
   openWeb: (path: string) => void
-  /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
-  explore: (tags: readonly string[]) => void
+  /** Opens a voice actor’s titles, an anime tag or a theme of Parecidos. */
+  explore: (filters: Filters, actor?: string) => void
   /** Its Parecidos past the first ones (#3841). */
   similarList: SimilarList
+  /** Reads the Resenhas after the first few, and opens one's page. */
+  reader: WriteupsReader
 }) {
   const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)
@@ -162,6 +207,15 @@ export function TitleSections({
         () => setPersonal(false),
       )
   }, [account, person, television])
+  // The screen is keyed by the participants, including the chooser.
+  const [audience, setAudience] = useState(() => attendees ?? [person])
+  const viewers =
+    audience.length === 1 && audience[0] === person ? undefined : audience
+  // Only the read for this audience can supply songs. Actions return the chooser's page.
+  const [songs, setSongs] = useState<{
+    viewers?: string[]
+    themes?: TitlePage['about']['animeThemes']
+  }>()
   const [shown, setShown] = useState<{ page: TitlePage; notice?: string }>()
   const [attempt, retry] = useState(0)
   const [readRevision, setReadRevision] = useState(revision)
@@ -171,12 +225,15 @@ export function TitleSections({
   }
   const [failedAttempt, setFailedAttempt] = useState<number>()
   const [savedAt, setSavedAt] = useState<string>()
+  const learn = useEffectEvent(({ you }: TitlePage) => {
+    if (you?.showState !== undefined) marks?.learned(film, you.showState)
+  })
   useEffect(() => {
     let active = true
     const stop = listen((event) => {
       if (
         !('key' in event) ||
-        event.key !== pageKey('titulo', { person, film })
+        event.key !== pageKey('titulo', { person, film, attendees: viewers })
       )
         return
       if (event.kind === 'saved') setSavedAt(event.savedAt)
@@ -189,9 +246,12 @@ export function TitleSections({
     const fail = () => {
       if (active) setFailedAttempt(attempt)
     }
-    const load = client.title(person, film)
+    const load = client.title(person, film, viewers)
     void load.then((page) => {
-      if (active) setShown({ page })
+      if (!active) return
+      setSongs({ viewers, themes: page.about.animeThemes })
+      setShown({ page })
+      learn(page)
     }, fail)
     const leave = listRead(load)
     return () => {
@@ -199,14 +259,23 @@ export function TitleSections({
       leave()
       stop()
     }
-  }, [client, person, film, attempt, listen])
+  }, [client, person, film, viewers, attempt, listen])
   const [chosen, setChosen] = useState<TitleTab>()
   const choose = (tab: TitleTab) => {
     setChosen(tab)
     if (tab === 'similar') similarList.opened?.()
   }
   const unfolded = useUnfolded()
-  const page = shown?.page
+  const page = shown && {
+    ...shown.page,
+    about: {
+      ...shown.page.about,
+      animeThemes:
+        songs && songs.viewers === viewers ? songs.themes : undefined,
+    },
+  }
+  const writeups = useTitleWriteups(film, page?.writeups, reader)
+  const outside = useOutsideReviews(client, person, film)
   const similar = useSimilarTitles({
     client,
     person,
@@ -222,6 +291,7 @@ export function TitleSections({
     person,
     film,
     title,
+    marks,
     watched,
     show: setShown,
     again: () => retry((n) => n + 1),
@@ -231,7 +301,7 @@ export function TitleSections({
   // Until the page is read, what she seldom does waits in the ⋯, where most
   // titles have it: buttons there would go from under the remote.
   const reading = !page && failedAttempt !== attempt
-  const menu = rareInMenu(rare, you, reading)
+  const menu = rareInMenu(rare, you, reading, !!act.aside)
   const actions = (
     <View className="gap-3">
       {you && (
@@ -274,9 +344,37 @@ export function TitleSections({
             television={television}
             open={open}
             openFacet={openFacet}
+            explore={explore}
             unfolded={unfolded}
             openWeb={openWeb}
             reads={{ client, person, film }}
+            writeups={
+              writeups && (
+                <TitleWriteups
+                  read={writeups}
+                  reader={reader}
+                  television={television}
+                  unfolded={unfolded}
+                />
+              )
+            }
+            outside={
+              page?.outside && (
+                <OutsideReviews read={outside} television={television} />
+              )
+            }
+            news={
+              page?.news &&
+              !television && (
+                <TitleNews
+                  key={film}
+                  client={client}
+                  person={person}
+                  film={film}
+                  unfolded={unfolded}
+                />
+              )
+            }
           />
         )
       case 'cast':
@@ -291,7 +389,7 @@ export function TitleSections({
             kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
             television={television}
             ask={askSimilar}
-            explore={explore}
+            explore={(tags) => explore(themeFilters(tags))}
             open={open}
           />
         )
@@ -333,6 +431,8 @@ export function TitleSections({
     />
   )
   return children({
+    audience,
+    setAudience,
     page,
     actions,
     more,
@@ -342,34 +442,22 @@ export function TitleSections({
   })
 }
 
-/** What she unfolded in a tab, by name. The page keeps it, not the piece:
- * the rows of a tab may go while another is open (#3471). */
-function useUnfolded() {
-  const [names, set] = useState<readonly string[]>([])
-  const open = (name: string) => set((now) => [...now, name])
-  return {
-    has: (name: string) => names.includes(name),
-    open,
-    turn: (name: string) =>
-      names.includes(name)
-        ? set((now) => now.filter((other) => other !== name))
-        : open(name),
-  }
-}
-
-type Unfolded = ReturnType<typeof useUnfolded>
-
 /** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the
- * friends, the prizes, what it goes with, the Ficha, and it elsewhere. */
+ * friends, the Resenhas, the Notícias, the prizes, what it goes with, the Ficha,
+ * and it elsewhere. */
 function AboutPart({
   synopsis,
   page,
   television,
   open,
   openFacet,
+  explore,
   unfolded,
   openWeb,
   reads,
+  writeups,
+  outside,
+  news,
 }: {
   synopsis?: string | null
   page?: TitlePage
@@ -377,6 +465,7 @@ function AboutPart({
   open: (card: TitleCard) => void
   openFacet?: (facet: Facet, name: string) => void
   unfolded: Unfolded
+  explore: (filters: Filters, actor?: string) => void
   openWeb: (path: string) => void
   /** What reads the closed lists: the crew, the dates and the names in other
    * countries, and the videos. */
@@ -388,6 +477,12 @@ function AboutPart({
     person: string
     film: string
   }
+  /** The Finder's Resenhas (#3832); none, no section. */
+  writeups: ReactNode
+  /** The ones from Trakt (#3833). */
+  outside: ReactNode
+  /** The Guardian's headlines (#3850), a film's on the phone. */
+  news: ReactNode
 }) {
   return (
     <View className="gap-section">
@@ -408,6 +503,9 @@ function AboutPart({
           </Text>
         </ReadingRow>
       )}
+      {page?.about.animeScores && (
+        <PublicScores scores={page.about.animeScores} />
+      )}
       {page?.you && (
         <Why you={page.you} television={television} unfolded={unfolded} />
       )}
@@ -422,6 +520,9 @@ function AboutPart({
       {!!page?.friends?.friends.length && (
         <Friends page={page} television={television} />
       )}
+      {writeups}
+      {outside}
+      {news}
       {page && (
         <>
           <Lines
@@ -429,6 +530,41 @@ function AboutPart({
             lines={page.about.distinctions}
           />
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
+          {page.about.watchOrder && (
+            <Section title={TITLE_PAGE.watchOrder}>
+              {page.about.watchOrder.map(({ card, label, next, simkl }) => (
+                <View key={card.id} className="gap-1">
+                  <Choice
+                    quiet
+                    onPress={() => open(card)}
+                    accessibilityLabel={label}
+                  >
+                    <Text
+                      className={
+                        next ? 'text-body-m font-bold text-brand-ink' : text
+                      }
+                    >
+                      {label}
+                    </Text>
+                  </Choice>
+                  {simkl && (
+                    <Choice
+                      quiet
+                      accessibilityLabel={'Simkl · ' + card.title}
+                      onPress={() =>
+                        void Linking.openURL(simkl).catch((error: unknown) => {
+                          toast('Não foi possível abrir o link.')
+                          reportFailure({ operation: 'action', error })
+                        })
+                      }
+                    >
+                      <Text className={link}>Simkl</Text>
+                    </Choice>
+                  )}
+                </View>
+              ))}
+            </Section>
+          )}
           <Related page={page} television={television} open={open} />
           <Social page={page} />
           <Ficha
@@ -436,6 +572,7 @@ function AboutPart({
             television={television}
             unfolded={unfolded}
             open={openFacet}
+            explore={explore}
           >
             {!television && page.about.fullCrew && (
               <FullCrew {...reads} openWeb={openWeb} />
@@ -460,6 +597,12 @@ function AboutPart({
               {...reads}
               open={unfolded.has('videos')}
               turn={() => unfolded.turn('videos')}
+            />
+          )}
+          {page.about.animeThemes && (
+            <AnimeThemes
+              themes={page.about.animeThemes}
+              television={television}
             />
           )}
           {!television && <Links page={page} />}
@@ -501,6 +644,47 @@ function Related({
 
 /** The trailer and the IMDb, as the web's foot of the page; a phone opens
  * them in its browser, and a TV has none. */
+function AnimeThemes({
+  themes,
+  television,
+}: {
+  themes: readonly AnimeTheme[]
+  television: boolean
+}) {
+  return (
+    <Section title={TITLE_PAGE.animeThemes}>
+      {themes.map((theme) => (
+        <View key={theme.video ?? theme.label} className="gap-1">
+          <ReadingRow television={television} className="gap-1">
+            <Text className={small}>{theme.label}</Text>
+            <Text className={text}>{theme.name}</Text>
+            {!!theme.artist && <Text className={quiet}>{theme.artist}</Text>}
+          </ReadingRow>
+          {!television && (
+            <View className="flex-row flex-wrap gap-3">
+              {themeLinks(theme).map(({ label: words, url }) => (
+                <Choice
+                  key={url}
+                  quiet
+                  accessibilityLabel={words + ' · ' + theme.name}
+                  onPress={() =>
+                    void Linking.openURL(url).catch((error: unknown) => {
+                      toast('Não foi possível abrir o link.')
+                      reportFailure({ operation: 'action', error })
+                    })
+                  }
+                >
+                  <Text className={link}>{words}</Text>
+                </Choice>
+              ))}
+            </View>
+          )}
+        </View>
+      ))}
+    </Section>
+  )
+}
+
 function Links({ page }: { page: Pick<TitlePage, 'about'> }) {
   const { trailer, imdbUrl } = page.about
   const links = [
@@ -607,7 +791,100 @@ function Watch({ page, television }: SectionProps) {
   )
 }
 
-/** "Por que": her Nota prevista with how it came about, and her lines. */
+/** A reason: one stop of the remote and of the screen reader. */
+function Reason({
+  line,
+  television,
+}: {
+  line: ReasonLine
+  television: boolean
+}) {
+  return (
+    <ReadingRow
+      television={television}
+      className={cn('mx-[-8px] gap-0.5 px-[5px]', READING)}
+    >
+      <Text className={text}>{line.text}</Text>
+      {line.source && (
+        <Text className={small}>{REASONS.source(line.source)}</Text>
+      )}
+    </ReadingRow>
+  )
+}
+
+/** The three reasons that count most, and the rest under the button that
+ * opens them, which keeps its place and the remote's focus. */
+function ReasonLines({
+  id,
+  who,
+  lines,
+  television,
+  unfolded,
+}: {
+  /** What the button folds, by name. */
+  id: string
+  /** Whose they are, where several Presentes have theirs. */
+  who?: string
+  lines: readonly ReasonLine[]
+  television: boolean
+  unfolded: Unfolded
+}) {
+  const { shown, rest } = splitReasons(lines)
+  const open = unfolded.has(id)
+  const more = REASONS.more(rest.length)
+  return (
+    <>
+      {shown.map((line) => (
+        <Reason key={line.text} line={line} television={television} />
+      ))}
+      {rest.length > 0 && (
+        <Choice
+          quiet
+          expanded={open}
+          accessibilityLabel={who ? `${who}: ${more}` : more}
+          onPress={() => unfolded.turn(id)}
+        >
+          <Text className={label}>{more}</Text>
+        </Choice>
+      )}
+      {open &&
+        rest.map((line) => (
+          <Reason key={line.text} line={line} television={television} />
+        ))}
+    </>
+  )
+}
+
+/** Each Presente's reasons for a title of the Cartaz, under her name, then
+ * the ones against it (#3826). */
+export function GroupReasons({
+  sides,
+  television,
+}: {
+  sides: readonly ReasonSide[]
+  television: boolean
+}) {
+  const unfolded = useUnfolded()
+  return sides.map(({ title, people }) => (
+    <Section key={title} title={title}>
+      {people.map(({ name, lines }) => (
+        <View key={name ?? title} className="gap-2">
+          {name && <Text className={cn(text, 'font-strong')}>{name}</Text>}
+          <ReasonLines
+            id={`${title}:${name ?? ''}`}
+            who={name}
+            lines={lines}
+            television={television}
+            unfolded={unfolded}
+          />
+        </View>
+      ))}
+    </Section>
+  ))
+}
+
+/** Her reasons for the title and against it, then how her Nota prevista came
+ * about: the header says the Nota itself. */
 function Why({
   you,
   television,
@@ -618,38 +895,35 @@ function Why({
   unfolded: Unfolded
 }) {
   return (
-    <Section title={you.whyTitle}>
-      {!you.predicted && !you.why.length && (
-        <Text className={quiet}>{TITLE_PAGE.noReasons}</Text>
-      )}
-      {you.breakdown && (
-        <Choice quiet onPress={() => unfolded.turn('why')}>
-          <Text className={label}>{BREAKDOWN.title}</Text>
-        </Choice>
-      )}
-      {unfolded.has('why') &&
-        you.breakdown &&
-        breakdownLines(you.breakdown).map((line) => (
-          <Text key={line} className={cn(quiet, READING)}>
-            {line}
-          </Text>
-        ))}
-      {you.why.map((line) => (
-        <ReadingRow
-          key={line.text}
-          television={television}
-          className={cn('mx-[-8px] flex-row gap-2 px-[5px]', READING)}
-        >
-          <Text className={line.against ? 'text-body-m text-brand-ink' : text}>
-            {line.against ? '−' : '+'}
-          </Text>
-          <Text className={`${text} shrink`}>
-            {line.text}
-            {line.source && <Text className={small}> · {line.source}</Text>}
-          </Text>
-        </ReadingRow>
+    <>
+      {reasonsOn(you).map(({ title, lines }) => (
+        <Section key={title} title={title}>
+          <ReasonLines
+            id={title}
+            lines={lines}
+            television={television}
+            unfolded={unfolded}
+          />
+        </Section>
       ))}
-    </Section>
+      {you.breakdown && (
+        <Section title={TITLE_PAGE.predicted}>
+          <Choice
+            quiet
+            expanded={unfolded.has('why')}
+            onPress={() => unfolded.turn('why')}
+          >
+            <Text className={label}>{BREAKDOWN.title}</Text>
+          </Choice>
+          {unfolded.has('why') &&
+            breakdownLines(you.breakdown).map((line) => (
+              <Text key={line} className={cn(quiet, READING)}>
+                {line}
+              </Text>
+            ))}
+        </Section>
+      )}
+    </>
   )
 }
 
@@ -785,19 +1059,35 @@ function Ficha({
   television,
   unfolded,
   open,
+  explore,
   children,
 }: SectionProps & {
   unfolded: Unfolded
   open?: (facet: Facet, name: string) => void
+  explore?: (filters: Filters, actor?: string) => void
   /** Under its rows: the way to the whole crew. */
   children?: ReactNode
 }) {
-  const rows = page.about.ficha
-  if (!rows) return null
+  const { ficha: rows, sourceWorks, voices, animeTags } = page.about
+  if (!rows && !sourceWorks && !voices && !animeTags) return null
+  const spoilers = unfolded.has('animeTags')
+  const tags = (spoiler: boolean) =>
+    animeTags
+      ?.filter((t) => t.spoiler === spoiler)
+      .map(({ tag, label }) => (
+        <Choice key={tag} quiet onPress={() => explore?.({ 'tag-anime': tag })}>
+          <Text className={link}>{label}</Text>
+        </Choice>
+      ))
   return (
     <Section title={TITLE_PAGE.ficha}>
+      {sourceWorks?.map((work) => (
+        <ReadingRow key={work} television={television}>
+          <Text className={text}>{work}</Text>
+        </ReadingRow>
+      ))}
       <View>
-        {rows.map((row) => (
+        {rows?.map((row) => (
           <FichaLine
             key={row.label}
             row={row}
@@ -808,7 +1098,50 @@ function Ficha({
           />
         ))}
       </View>
+      {voices && explore && (
+        <View className="flex-row gap-4 border-b border-line">
+          <Text className="w-28 pt-3.5 text-caption text-fg-2">
+            {TITLE_PAGE.voices}
+          </Text>
+          <View className="min-w-0 flex-1 items-start">
+            {voices.map(({ id, name, character }) => {
+              const suffix = character ? ' · ' + character : ''
+              return (
+                <Choice
+                  key={id}
+                  quiet
+                  accessibilityLabel={name + suffix}
+                  onPress={() => explore({ com: id, ordem: 'ano' }, name)}
+                >
+                  <Text className={link}>
+                    {name}
+                    <Text className={quiet}>{suffix}</Text>
+                  </Text>
+                </Choice>
+              )
+            })}
+          </View>
+        </View>
+      )}
       {children}
+      {animeTags && explore && (
+        <View className="items-start pt-3">
+          <Text className={small}>{TITLE_PAGE.animeTags}</Text>
+          <View className="flex-row flex-wrap gap-x-3">{tags(false)}</View>
+          {animeTags.some((tag) => tag.spoiler) && (
+            <Choice
+              quiet
+              expanded={spoilers}
+              onPress={() => unfolded.turn('animeTags')}
+            >
+              <Text className={link}>{TITLE_PAGE.spoilerTags}</Text>
+            </Choice>
+          )}
+          {spoilers && (
+            <View className="flex-row flex-wrap gap-x-3">{tags(true)}</View>
+          )}
+        </View>
+      )}
     </Section>
   )
 }
@@ -874,5 +1207,38 @@ export function GroupDetails({
       <Ficha page={page} television={television} unfolded={unfolded} />
       {!television && <Links page={page} />}
     </>
+  )
+}
+
+function PublicScores({ scores }: { scores: AnimeScores }) {
+  const [expanded, setExpanded] = useState(false)
+  const shown = expanded ? [...scores.visible, ...scores.more] : scores.visible
+  return (
+    <Section title={TITLE_PAGE.animeScores}>
+      <View className="flex-row flex-wrap gap-3">
+        {shown.map(({ label, url }) => (
+          <Choice
+            key={url}
+            quiet
+            accessibilityLabel={label}
+            onPress={() =>
+              void Linking.openURL(url).catch((error: unknown) => {
+                toast('Não foi possível abrir o link.')
+                reportFailure({ operation: 'action', error })
+              })
+            }
+          >
+            <Text className={link}>{label}</Text>
+          </Choice>
+        ))}
+        {scores.more.length > 0 && (
+          <Choice onPress={() => setExpanded(!expanded)}>
+            <Text className={text}>
+              {expanded ? TITLE_PAGE.fewerScores : TITLE_PAGE.moreScores}
+            </Text>
+          </Choice>
+        )}
+      </View>
+    </Section>
   )
 }

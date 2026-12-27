@@ -552,6 +552,23 @@ const entriesOf = (
   return [...new Map(found.map((entry) => [entry.entry, entry])).values()]
 }
 
+export const animeTitlesOf = Effect.fnUntraced(function* (
+  site: AnimeSite,
+  ids: readonly number[],
+) {
+  const overrides = yield* readOverrides
+  return yield* (yield* AnimeMapStore).read((map) => {
+    const titles = new Map<number, string>()
+    for (const id of ids) {
+      const entry = map.entry(site, id) ?? overridden(overrides, site, id)
+      if (!entry) continue
+      const matches = titlesOf(overrides, entry)
+      if (matches.length === 1) titles.set(id, matches[0]!)
+    }
+    return titles
+  })
+})
+
 /** Only unambiguous entries, without aligning episodes or calling TMDB. */
 export const animeIdsOf = Effect.fnUntraced(function* (
   title: string,
@@ -625,6 +642,46 @@ const resolved = (
   { id, kind }: Title,
   episodes: ReadonlyArray<AnimeEpisode> = [],
 ): ResolvedOutside => ({ status: 'resolved', title: id, kind, episodes })
+
+// The calendar can span thousands of airings. Read each show once and
+// never start a TMDB season refresh trying to locate an upcoming episode.
+export const calendarEpisodes = Effect.fnUntraced(function* (
+  rows: readonly { id: number; number: number }[],
+) {
+  const answers = new Map<string, ResolvedOutside>()
+  if (!rows.length) return answers
+  const store = yield* AnimeMapStore
+  const overrides = yield* readOverrides
+  const ids = [...new Set(rows.map((row) => row.id))]
+  const titles = yield* animeTitlesOf('simkl', ids)
+  if (!titles) return answers
+  for (const [show, group] of Map.groupBy(rows, (row) => titles.get(row.id))) {
+    if (!show) continue
+    const title = yield* readTitle(show)
+    if (title?.kind !== 'show') continue
+    yield* store.read((map) => {
+      const entries = entriesOf(map, overrides, show)
+      const context: Context = { title, entries, map, overrides, tmdb: 'none' }
+      for (const { id, number } of group) {
+        const entry =
+          map.entry('simkl', id) ?? overridden(overrides, 'simkl', id)
+        if (!entry) continue
+        const found = locate(context, entry, 'simkl', number)
+        answers.set(
+          id + ':' + number,
+          'episodes' in found
+            ? resolved(title, found.episodes)
+            : unresolved(
+                found.reason === 'ask_tmdb' ? 'not_aligned' : found.reason,
+                show,
+              ),
+        )
+      }
+      return true
+    })
+  }
+  return answers
+})
 
 /** The entry's title that has the episode: a film the map names before a show it is also a part of. */
 const pick = (answers: ReadonlyArray<ResolvedOutside>): ResolvedOutside => {

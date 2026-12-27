@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { factId } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import {
   CREW_ROLES,
   type Extras,
@@ -22,7 +22,8 @@ import { searchKey } from './title.ts'
 export type TmdbKind = 'person' | 'company'
 
 /** The entry's id where a QID goes: `tmdb-person-7`. */
-const tmdbEntryId = (kind: TmdbKind, tmdbId: number) => `tmdb-${kind}-${tmdbId}`
+export const tmdbEntryId = (kind: TmdbKind, tmdbId: number) =>
+  `tmdb-${kind}-${tmdbId}`
 
 /** TMDB's number in an id of `kind`; undefined for any other id. */
 export const tmdbNumberOf = (
@@ -171,10 +172,11 @@ const likelyTitles = (db: Connection, titles: ReadonlyArray<TmdbTitle>) =>
     (rows) => rows.map((row) => titles[num(row, 'at')]!),
   )
 
-const keyOf = ({ kind, tmdbId }: TmdbTitle) => `${kind}-${tmdbId}`
+const keyOf = ({ kind, tmdbId }: Pick<TmdbTitle, 'kind' | 'tmdbId'>) =>
+  `${kind}-${tmdbId}`
 
 /** The tconst of each title TMDB answered that the Catálogo has: by
- * Wikidata, by the list of the Filmes acrescentados, or, for one with a
+ * Wikidata, by the list of the Títulos acrescentados, or, for one with a
  * Catálogo title's name and year, by its IMDb id on TMDB. */
 export const catalogTitles = (titles: ReadonlyArray<TmdbTitle>) =>
   Effect.gen(function* () {
@@ -190,9 +192,7 @@ export const catalogTitles = (titles: ReadonlyArray<TmdbTitle>) =>
     const { found, likely } = yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const known = new Map<string, string>([
-          ...added.map(
-            ({ tmdbId, tconst }) => [`film-${tmdbId}`, tconst] as const,
-          ),
+          ...added.map((title) => [keyOf(title), title.tconst] as const),
           ...(yield* linkedTitles(db, 'film', numbers('film'))),
           ...(yield* linkedTitles(db, 'show', numbers('show'))),
         ])
@@ -274,24 +274,32 @@ export const filmsClause = (films: ReadonlyArray<string>): Clause => ({
   params: [JSON.stringify(films)],
 })
 
-/** The titles of the Catálogo studios `items`: those of `edges`, and those
- * TMDB credits any of them on. */
+/** The titles of the Catálogo's `items`: those of `edges`, and those TMDB
+ * credits any of them on, in one of `roles`. */
 export const orCredited = (
   db: Connection,
+  kind: TmdbKind,
   items: ReadonlyArray<string>,
   edges: Clause,
+  roles: ReadonlyArray<string>,
 ) =>
   Effect.map(
-    Effect.forEach(items, (item) => tmdbNumbersOf(db, 'company', item)),
+    Effect.forEach(items, (item) => tmdbNumbersOf(db, kind, item)),
     (numbers): Clause => {
       const tmdbIds = numbers.flat()
       return tmdbIds.length === 0
         ? edges
         : {
             sql: `(${edges.sql} OR f.id IN (
-                     SELECT filme_id FROM creditos_tmdb WHERE tipo = 'company'
-                        AND tmdb_id IN (SELECT value FROM json_each(?))))`,
-            params: [...edges.params, JSON.stringify(tmdbIds)],
+                     SELECT filme_id FROM creditos_tmdb WHERE tipo = ?
+                        AND tmdb_id IN (SELECT value FROM json_each(?))
+                        AND papel IN (SELECT value FROM json_each(?))))`,
+            params: [
+              ...edges.params,
+              kind,
+              JSON.stringify(tmdbIds),
+              JSON.stringify(roles),
+            ],
           }
     },
   )

@@ -105,6 +105,7 @@ export const storyPlayer = {
     pickSubtitles: idle,
     pickQuality: idle,
   },
+  acceptLanguage: idle,
   leave: idle,
   left: undefined,
 } satisfies ReturnType<typeof usePlayer>

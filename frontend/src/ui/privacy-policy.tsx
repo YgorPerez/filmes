@@ -374,6 +374,12 @@ function OutsideServices() {
           você toca nele.
         </li>
       </List>
+      <p>
+        No celular, quando você toca em &quot;Traduzir no Google Tradutor&quot;
+        numa resenha do Trakt, o texto dela abre no aplicativo do Google
+        (Estados Unidos) que está no seu aparelho. Vai só o texto: não dizemos
+        quem você é nem de que título é a resenha.
+      </p>
     </>
   )
 }
@@ -647,6 +653,10 @@ function Changes() {
         <strong>Versão 10:</strong> os relatórios de falha passaram a dizer
         também quantas vezes e por quanto tempo um filme travou, e quando ele
         não tocou na qualidade ou no idioma que você pediu.
+      </p>
+      <p>
+        <strong>Versão 11:</strong> no celular, uma resenha do Trakt em outra
+        língua passou a abrir no Google Tradutor, quando você pede.
       </p>
       <p>
         <strong>Versão 12:</strong> você pode conectar a sua conta do Simkl. O

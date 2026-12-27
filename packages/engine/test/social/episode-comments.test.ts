@@ -5,6 +5,7 @@ import { unzipStored } from '../imports/zip.ts'
 import { expect, test } from 'vite-plus/test'
 import {
   rebuild,
+  filmPage,
   exportMyData,
   deleteMyAccount,
   heart,
@@ -201,4 +202,43 @@ test('watching the other release opens only episodes with a certain match', asyn
     (await f.ok(publicComments({ viewer, target: 'episode:tt9050701.2.1' })))
       .watched,
   ).toBe(false)
+})
+
+test('two episodes at the same place have independent comments and watched state', async () => {
+  const f = useFixture()
+  const catalog = join(f.root, 'catalogo')
+  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+  const episodes = join(catalog, 'episodios.csv')
+  writeFileSync(
+    episodes,
+    readFileSync(episodes, 'utf8') + 'tt9991234,tt9050701,1,1,Outro,2019,44\n',
+  )
+  await f.ok(rebuild, { FILMES_CATALOGO: catalog })
+  const { person: viewer, as } = await signUp(f, 'ana', 'Ana')
+  const page = await f.ok(filmPage({ id: 'tt9050701', viewer }))
+  expect(
+    page.seasons[0].episodes
+      .filter((e) => e.ambiguous)
+      .map((e) => e.episode)
+      .sort(),
+  ).toEqual(['tt9050711', 'tt9991234'])
+  expect(
+    (await f.run(comment({ target, text: 'Qual?' }), {}, as)).exitCode,
+  ).not.toBe(0)
+  await f.ok(comment({ target: 'episode:tt9050711', text: 'Chegada' }), {}, as)
+  await f.ok(
+    markEpisodes({
+      person: viewer,
+      show: 'tt9050701',
+      episodes: ['tt9050711'],
+    }),
+    {},
+    as,
+  )
+  expect(
+    await f.ok(publicComments({ viewer, target: 'episode:tt9050711' })),
+  ).toMatchObject({ watched: true, total: 1 })
+  expect(
+    await f.ok(publicComments({ viewer, target: 'episode:tt9991234' })),
+  ).toMatchObject({ watched: false, total: 0 })
 })

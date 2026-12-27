@@ -43,7 +43,7 @@ const rolesOf = async (tmdb: Tmdb, id: string) => {
   )
 }
 
-describe('the credits of a Filme acrescentado (#2511)', () => {
+describe('the credits of a Título acrescentado (#2511)', () => {
   test('its cast and director are on their pages, with their own, and a rebuild keeps the Fatos', async () => {
     const tmdb = useTmdb()
     await wikidataSays(tmdb, `person,77001,${RITA}`, 'person,502,Q9000001')

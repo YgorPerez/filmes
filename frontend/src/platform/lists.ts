@@ -1,11 +1,15 @@
 import type { ReactionsCommand } from '#/content/reactions'
 import {
+  type EpisodeConversation,
   type HistorySeries,
   type ProfileSearchView,
   FLAG_REASON_LABELS,
 } from '@filmes/finder/social-views'
 import { firstFilms } from '@filmes/finder/list-card'
 import { playbackFractions } from './playback-fractions'
+import { outsideReviewViews } from './outside-reviews'
+import { newsOf } from './title-news'
+import { titleWriteupsPage } from './title-page'
 import {
   acceptInvite,
   cancelInvite,
@@ -1907,6 +1911,41 @@ export async function writeupsPage(
 export const appWriteupsPage = (viewer: string, cursor?: string) =>
   writeupsPage(appEngine(), viewer, cursor)
 
+/** The Resenhas of title `id` (#3832) after `cursor`, for whoever reads its
+ * page; null when the engine failed (logged). */
+export const titleWriteupsAfter = (
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  cursor?: string,
+) =>
+  titleWriteupsPage(engine, id, viewer, {
+    log: logEngineError,
+    ...(cursor !== undefined && { cursor }),
+  })
+
+/** The same, for the site. */
+export const appTitleWriteups = (
+  id: string,
+  viewer: string | null,
+  cursor?: string,
+) => titleWriteupsAfter(appEngine(), id, viewer, cursor)
+
+/** The reviews from Trakt of title `id` (#3833), for the site; null when
+ * there is nothing to read. */
+export const appOutsideReviews = async (id: string, viewer: string | null) => {
+  const log = logEngineError
+  const reviews = await outsideReviewViews(appEngine(), id, viewer, { log })
+  return reviews === 'unknown' ? null : reviews
+}
+
+/** The Notícias of film `id` (#3850), for the site: none when the engine
+ * failed (logged). */
+export const appTitleNews = async (id: string, viewer: string | null) => {
+  const news = await newsOf(appEngine(), id, viewer, { log: logEngineError })
+  return news === 'unknown' ? null : news
+}
+
 // Curtidas and Comentários públicos (#602, map #459): what a page shows of an item (`socialCounts`, `publicComments`,
 // whose the item is) and the one form route that hearts, comments, edits and removes, as the logged-in Pessoa
 // (`heart`, `unheart`, `comment`, `commentEdit`, `commentRemove`). The engine decides who may: a public item she
@@ -2049,11 +2088,31 @@ async function reactionAction(
 }
 
 /** The episode has no social owner. Its comments carry their own hearts. */
+export async function episodeCommentsPage(
+  engine: Engine,
+  owner: Owner,
+  input: Omit<import('#/content/episode-comments').EpisodeThread, 'viewer'>,
+): Promise<EpisodeConversation | 'unknown' | null> {
+  const result = await engine.run(
+    publicComments({ ...input, viewer: owner.person }),
+  )
+  if (result.exitCode !== 0) {
+    if (result.output.error.code === 'not_found') return 'unknown'
+    logEngineError(result)
+    return null
+  }
+  const { watched } = result.output
+  return watched === undefined
+    ? 'unknown'
+    : { ...result.output, watched, admin: owner.admin }
+}
+
 export async function appEpisodeComments(
   input: import('#/content/episode-comments').EpisodeThread,
+  owner: Owner,
 ) {
-  const result = await appEngine().run(publicComments(input))
-  return outputOf(result)
+  const view = await episodeCommentsPage(appEngine(), owner, input)
+  return view === 'unknown' ? null : view
 }
 
 /** The item's Curtidas and comments for the app. */
@@ -2403,7 +2462,8 @@ function householdShelfFromEngine(
   const as = { owner }
   return {
     progress: (household) => engine.run(householdProgress({ household }), as),
-    episodes: (show) => engine.run(showEpisodes({ show })),
+    episodes: (show) =>
+      engine.run(showEpisodes({ show, viewer: { person: owner } })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}

@@ -1,6 +1,6 @@
 import type { ShowPageProgress, PageEpisode, FilmPage } from '@filmes/engine'
-import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react'
-import { showActionSubmit } from '#/content/gallery'
+import { type ReactNode, useState, useSyncExternalStore } from 'react'
+import { episodeCommentTarget } from '@filmes/finder/social-views'
 import { CARD_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { ValidatedForm } from './post-form'
@@ -17,8 +17,12 @@ import {
   MARK_WORDS,
 } from '@filmes/finder/episode-marks'
 import { MarkAction, type MarkPlace } from './episode-menu'
+import { useEpisodeSubmit } from './episode-submit'
+import { ShowParts } from './show-parts'
 import { type Preview, useSeason } from './season-previews'
+import { absoluteText } from '@filmes/finder/show-parts'
 import { runtimeText } from '@filmes/finder/title-card'
+import { emptySeason, withSeason } from '@filmes/finder/title-page'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
 import { useDropPlayNow } from './use-play-now'
@@ -29,9 +33,15 @@ type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
 
 const SHOW_SEASONS = {
   title: 'Temporadas',
-  /** "2015 · 29min": what the IMDb gives of an episode. */
-  meta: (year: number | null, runtime: string | number | null) =>
-    [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
+  /** "Nº 26 na série · 2015 · 29min": what the IMDb gives of an episode. */
+  meta: (
+    absolute: string | null,
+    year: number | null,
+    runtime: string | number | null,
+  ) =>
+    [absolute, year === null ? null : String(year), runtime]
+      .filter(Boolean)
+      .join(' · '),
   /** Where she is: the next episode, or the first before she starts. */
   next: (code: string | null, title: string) =>
     `A seguir: ${[code ?? 'próximo episódio', title].filter(Boolean).join(' · ')}`,
@@ -91,6 +101,7 @@ function Where({
 }
 
 function Place({
+  caughtUp,
   last,
   next,
   nextTitle,
@@ -101,6 +112,8 @@ function Place({
 }) {
   if (next === null && last === null)
     return <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
+  if (caughtUp && next === null)
+    return <p className="text-title-s">Você está em dia até {last}.</p>
   if (next === null)
     return <p className="text-title-s">{SHOW_SEASONS.finished(last)}</p>
   return (
@@ -113,27 +126,6 @@ function Place({
       </p>
     </div>
   )
-}
-
-function useEpisodeSubmit(onSaved: () => void) {
-  const requestId = useRef<string | null>(null)
-  const [saved, setSaved] = useState<string>()
-
-  const submit = async (address: string, form: FormData) => {
-    if (!requestId.current) requestId.current = crypto.randomUUID()
-    form.set('operacao', requestId.current)
-    const result = await showActionSubmit(address, form)
-    if (
-      'to' in result &&
-      typeof result.to === 'string' &&
-      result.to.includes('resultado=marcado')
-    ) {
-      setSaved(result.to)
-      onSaved()
-    }
-    return result
-  }
-  return { saved, submit }
 }
 
 type Marking = {
@@ -226,6 +218,7 @@ function standing(page: FilmPage, episode: PageEpisode, next: boolean) {
   return {
     status: interrupted ? 'Continuar' : next ? 'A seguir' : null,
     facts: SHOW_SEASONS.meta(
+      absoluteText(episode.absolute, page.seasons.length),
       episode.year,
       episode.runtime && runtimeText(episode.runtime),
     ),
@@ -314,10 +307,7 @@ function PageEpisodeCard({
       comments={
         page.viewer?.episodeComments
           ? {
-              target:
-                episode.season === null || episode.number === null
-                  ? 'episode:' + episode.episode
-                  : `episode:${page.id}.${episode.season}.${episode.number}`,
+              target: episodeCommentTarget(page.id, episode),
               viewer: page.viewer.person,
               back: '/serie/' + page.id,
             }
@@ -373,6 +363,8 @@ type ShowSeasonsProps = {
   page: FilmPage
   done?: ShowDone
   viewerProgress?: { name: string; watched: readonly string[] }
+  /** The season the page was opened at (#4085); none, hers. */
+  season?: number
   /** False in a sheet opened anew: not one that Back opened again. */
   returns?: boolean
 }
@@ -382,15 +374,17 @@ function usePageSeason(
   show: ShowSeasonsProps['show'],
   resume: ReturnType<typeof useLinkedEpisode>,
   returns: boolean,
+  season: number | undefined,
 ) {
   useMainEpisode(page, show, resume)
   return useSeason({
     show: page.id,
-    seasons: page.seasons,
+    seasons: withSeason(page.seasons, season),
     access: !!page.viewer,
     place: {
       selection: show.selection[0],
       resume,
+      season,
       interrupted: page.viewer?.episodePlayback?.interrupted,
       next: page.viewer?.progress?.next?.code,
       recalls: show.recalls,
@@ -423,12 +417,13 @@ export function ShowSeasons({
   viewerProgress,
   page,
   done,
+  season,
   returns = true,
 }: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useLinkedEpisode(page)
-  const browse = usePageSeason(page, show, resume, returns)
+  const browse = usePageSeason(page, show, resume, returns, season)
   const marking = episodeMarking(page, watched, done, browse.stay)
   const nextTitle = progress?.next && browse.preview(progress.next).title
   return (
@@ -455,7 +450,24 @@ export function ShowSeasons({
       ) : (
         <Where progress={progress} nextTitle={nextTitle} apart={browse.long}>
           {browse.selector}
+          {/* Only an anime has them, and a visitor's are never read. */}
+          {page.anime && page.viewer && (
+            <ShowParts
+              show={page.id}
+              seasons={page.seasons.length}
+              person={page.viewer.person}
+              viewerName={viewerProgress?.name}
+              watched={watched}
+              done={done?.kind === 'marked' ? done : undefined}
+              go={browse.goTo}
+            />
+          )}
         </Where>
+      )}
+      {browse.seasons[0]?.episodes.length === 0 && (
+        <p className="text-body-m text-fg-2">
+          {emptySeason(browse.seasons[0].number)}
+        </p>
       )}
       <FinderEpisodePicker
         selection={show.selection}

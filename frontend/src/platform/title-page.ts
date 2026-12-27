@@ -1,13 +1,17 @@
+import type { TitleCard } from '@filmes/finder/title-card'
 import { onOwnList, seenBy } from '#/ui/film-marks'
 import { createHash } from 'node:crypto'
 import { filmVersion } from '@filmes/finder/edits'
 import {
+  animeTagsOf,
   favoritedBy,
   filmPage,
   filmReleases,
   friendsWatched,
   listsWithFilm,
+  outsideReviewsOffered,
   predictionBreakdown,
+  titleWriteups,
   watchProviders,
   type Engine,
   type FilmDetails,
@@ -26,6 +30,8 @@ import type {
   TitleHeaderFacts,
   TitlePage,
   TitleSocial,
+  TitleWriteupsPage,
+  TitleWriteupsView,
   TitleYou,
 } from '@filmes/finder/title-page'
 import type { WatchOffers } from '@filmes/finder/watch-offers'
@@ -40,8 +46,14 @@ import {
   hasCrew,
   ratingCountry,
 } from '#/ui/ficha-words'
-import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
+import {
+  FILM_PAGE,
+  viewerFacts,
+  viewerReasons,
+  whyTitle,
+} from '#/ui/film-declared'
 import { seenElsewhereText, titleCards, type CardSource } from './title-cards'
+import { newsOffered } from './title-news'
 
 // The title page's view model (#2153, ADR 0017): the one place the server
 // says what the page of a film or a series shows beside its header. The
@@ -91,6 +103,7 @@ export async function personalShowProgress(
 }
 
 type Options = {
+  readonly attendees?: readonly string[]
   readonly owner?: Reader | null
   /** "Amigos que viram": the web's film page and the app's film ask. */
   readonly friends: boolean
@@ -171,6 +184,81 @@ async function friendsOf(
 ): Promise<FriendsWatchedView | null> {
   return outputOf(await engine.run(friendsWatched({ film: id, viewer })), log)
 }
+
+/** How many Resenhas the page has in sight before she asks for the rest. */
+const FIRST_WRITEUPS = 3
+
+/** A page of the Finder's Resenhas of the title (#3832), as `viewer` may see
+ * them; null when the engine failed (logged). */
+export async function titleWriteupsPage(
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  { log, cursor, limit }: { log: Log; cursor?: string; limit?: number },
+): Promise<TitleWriteupsPage | null> {
+  const page = outputOf(
+    await engine.run(
+      titleWriteups({
+        film: id,
+        viewer,
+        ...(cursor !== undefined && { cursor }),
+        ...(limit !== undefined && { limit }),
+      }),
+    ),
+    log,
+  )
+  if (!page) return null
+  const { total, next, canReact } = page
+  return {
+    total,
+    next,
+    canReact,
+    items: page.items.map(({ person, entry, hidden, ...given }) => ({
+      id: entry.id,
+      target: entry.target,
+      person,
+      watched: entry.watched,
+      rating: entry.rating,
+      rewatched: entry.rewatched,
+      text: entry.writeup,
+      spoiler: entry.spoiler,
+      counts: {
+        hearts: given.hearts,
+        comments: given.comments,
+        // No one hearts her own.
+        ...(canReact && person.handle !== viewer && { hearted: given.hearted }),
+      },
+      ...(hidden && { hidden }),
+    })),
+  }
+}
+
+/** The first few, for the title's page; null with none. */
+async function firstWriteups(
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  log: Log,
+): Promise<TitleWriteupsView | null> {
+  const page = await titleWriteupsPage(engine, id, viewer, {
+    log,
+    limit: FIRST_WRITEUPS,
+  })
+  if (!page?.total) return null
+  const { next: _, ...first } = page
+  return first
+}
+
+/** Whether the page has the closed section of the reviews from Trakt
+ * (#3833). Asking takes none of Trakt's time. */
+const outsideOf = async (
+  engine: Engine,
+  film: string,
+  viewer: string | null,
+  log: Log,
+) =>
+  outputOf(await engine.run(outsideReviewsOffered({ film, viewer })), log) ||
+  null
 
 async function breakdownOf(
   engine: Engine,
@@ -305,12 +393,67 @@ async function relatedOf(
   })
 }
 
+/** Every part gets a say: one spoiler warning hides the tag everywhere on this page. */
+function animeFicha(
+  details: FilmDetails,
+  anime?: Pick<FilmPage, 'animeFacts' | 'aniList'>,
+) {
+  const facts = anime?.animeFacts
+  const tags = animeTagsOf(anime?.aniList ?? [])
+  const extra =
+    facts?.studios.filter(
+      (studio) => !details.studios.some((other) => other.id === studio.id),
+    ) ?? []
+  return {
+    studios: [...details.studios, ...extra],
+    animeTags: tags.map(({ tag, label, spoiler }) => ({
+      tag,
+      label,
+      spoiler,
+    })),
+    sourceWorks: facts?.sourceWorks.map(({ kind, name, authors }) => {
+      const prefix =
+        kind === 'manga'
+          ? 'Do mangá'
+          : kind === 'novel'
+            ? 'Do romance'
+            : kind === 'light novel'
+              ? 'Da light novel'
+              : 'Da obra'
+      return (
+        prefix +
+        ' ' +
+        name +
+        (authors?.length ? ', de ' + authors.join(', ') : '')
+      )
+    }),
+  }
+}
+
 /** The Catálogo's part of the page, the same for anyone who looks. */
-export function catalogDetails(details: FilmDetails) {
+export function catalogDetails(
+  details: FilmDetails,
+  anime?: Pick<FilmPage, 'animeFacts' | 'aniList'>,
+) {
+  const { studios, sourceWorks, animeTags } = animeFicha(details, anime)
+  const facts = anime?.animeFacts
   return present({
     ageRating: ageRatingOf(details),
     backdrop: details.backdrop,
-    ficha: fichaOf(details),
+    sourceWorks,
+    animeTags,
+    voices: facts?.voices.map(({ id, name, characters }) => ({
+      id,
+      name,
+      character: characters.join(', '),
+    })),
+    ficha: [
+      ...fichaOf({ ...details, studios }),
+      ...row(
+        [TITLE_PAGE.demographic, TITLE_PAGE.demographic],
+        facts?.demographics ?? [],
+      ),
+    ],
     cast: details.cast.map((member) =>
       present({
         id: member.id,
@@ -346,6 +489,76 @@ async function otherReleaseOf(
   return card && { words: TITLE_PAGE.otherRelease(other), card }
 }
 
+function scoresOf(page: FilmPage) {
+  if (!page.animeScores?.length) return
+  const visible = page.imdbRatingText
+    ? [{ label: 'IMDb · ' + page.imdbRatingText + '/10', url: page.imdbUrl }]
+    : []
+  const more = []
+  const shown = new Set<string>()
+  for (const { source, value, scale, url, part } of page.animeScores) {
+    const label =
+      source +
+      ' · ' +
+      value.toLocaleString('pt-BR') +
+      '/' +
+      scale +
+      (part ? ' · ' + part : '')
+    if (visible.length < 3 && !shown.has(source)) {
+      visible.push({ label, url })
+      shown.add(source)
+    } else more.push({ label, url })
+  }
+  return { visible, more }
+}
+
+function themesOf(themes: FilmPage['animeThemes']) {
+  const several = new Set(themes?.map((theme) => theme.part)).size > 1
+  return themes?.map(
+    ({ part, type, title, artists, episodes, video, song }) => ({
+      label: [
+        several && part,
+        type === 'OP' ? 'Abertura' : 'Encerramento',
+        episodes && 'Ep. ' + episodes,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      name:
+        title === null
+          ? 'Música oculta para evitar spoilers'
+          : title || 'Música sem título',
+      artist: artists.join(', '),
+      video,
+      song,
+    }),
+  )
+}
+
+async function watchOrderOf(page: FilmPage, allowed: Allowed | undefined) {
+  if (!page.watchOrder) return []
+  const ids = page.watchOrder.map(({ id }) => id)
+  const kept = new Set(allowed ? await allowed(ids) : ids)
+  const steps = page.watchOrder.filter(({ id }) => kept.has(id))
+  if (steps.length < 2) return []
+  const first = steps.find((step) => !step.seen && step.role === 'main')
+  return steps.map((step, index) => {
+    const { id, title, role, kind, seen, simkl } = step
+    const next = step === first
+    const card: TitleCard = { id, title, anime: true }
+    if (kind === 'show') card.kind = kind
+    const label = [
+      String(index + 1) + '. ' + title,
+      next && 'Próximo',
+      seen && 'Já vi',
+      role === 'side' && 'História paralela',
+      role === 'recap' && 'Resumo',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    return { card, label, next, ...(simkl && { simkl }) }
+  })
+}
+
 async function aboutOf(
   engine: Engine,
   page: FilmPage,
@@ -362,11 +575,14 @@ async function aboutOf(
   return {
     imdbUrl: page.imdbUrl,
     ...present({
-      ...catalogDetails(details),
+      ...catalogDetails(details, page),
       originalLanguages: details.originalLanguages,
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
       otherVideos: page.otherVideos,
+      animeScores: scoresOf(page),
+      watchOrder: await watchOrderOf(page, allowed),
+      animeThemes: themesOf(page.animeThemes),
       ...releases,
       otherTitles:
         Array.isArray(titles) && titles.length > 0 ? (true as const) : null,
@@ -390,6 +606,13 @@ function actionsOf(viewer: FilmPageViewer): TitleAction[] {
       : []
   return [
     ...list,
+    ...(viewer.progress?.skipFiller === undefined
+      ? []
+      : [
+          viewer.progress.skipFiller
+            ? { kind: 'includeFiller' as const }
+            : { kind: 'skipFiller' as const },
+        ]),
     ...(vetoes.length
       ? vetoes.map((veto) => ({
           kind: 'unveto' as const,
@@ -412,12 +635,12 @@ function youOf(
     whyTitle: whyTitle(viewer),
     why: viewer.lines.map((line) => ({
       text: evidenceInStars(line.text),
-      strength: line.strength,
       ...present({
         against: line.against ? (true as const) : null,
         source: ownSourceText(line.source),
       }),
     })),
+    reasons: viewerReasons(viewer),
     actions: actionsOf(viewer),
     // No place in a film.
     ...(viewer.progress && { showState: viewer.showState?.state ?? null }),
@@ -455,15 +678,21 @@ export async function titlePageOf(
   { friends, log, allowed, owner }: Options,
 ): Promise<TitlePage> {
   const person = page.viewer?.person ?? null
-  const [about, watch, social, watched, breakdown] = await Promise.all([
-    aboutOf(engine, page, person, allowed, log),
-    watchOf(engine, page.id, log),
-    socialOf(engine, page.id, person, log),
-    friends && person !== null ? friendsOf(engine, page.id, person, log) : null,
-    person !== null && page.viewer?.predicted
-      ? breakdownOf(engine, person, page.id, log)
-      : null,
-  ])
+  const [about, watch, social, watched, writeups, outside, news, breakdown] =
+    await Promise.all([
+      aboutOf(engine, page, person, allowed, log),
+      watchOf(engine, page.id, log),
+      socialOf(engine, page.id, person, log),
+      friends && person !== null
+        ? friendsOf(engine, page.id, person, log)
+        : null,
+      firstWriteups(engine, page.id, person, log),
+      outsideOf(engine, page.id, person, log),
+      page.kind === 'film' ? newsOffered(engine, page.id, person, log) : null,
+      person !== null && page.viewer?.predicted
+        ? breakdownOf(engine, person, page.id, log)
+        : null,
+    ])
   return {
     id: page.id,
     ...(page.kind === 'show' && { kind: 'show' as const }),
@@ -475,6 +704,9 @@ export async function titlePageOf(
       watch,
       social,
       friends: watched,
+      writeups,
+      outside,
+      news,
       viewerProgress: projectProgress(page),
       progress: owner && progressOf(page, owner),
     }),
@@ -501,13 +733,16 @@ export async function titlePage(
   engine: Engine,
   id: string,
   person: string,
-  options: Pick<Options, 'log' | 'allowed'>,
+  options: Pick<Options, 'log' | 'allowed' | 'attendees'>,
 ): Promise<TitlePage | 'unknown' | null> {
   if (options.allowed && !(await options.allowed([id])).includes(id))
     return 'unknown'
-  const outcome = await engine.run(filmPage({ id, viewer: person }), {
-    owner: person,
-  })
+  const outcome = await engine.run(
+    filmPage({ id, viewer: person, attendees: options.attendees }),
+    {
+      owner: person,
+    },
+  )
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code === 'unknown_target') return 'unknown'
     options.log(outcome)

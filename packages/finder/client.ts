@@ -11,10 +11,13 @@ import {
 import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
+import type { OutsideReviewView } from './outside-reviews.ts'
 import type { OtherVideo } from './other-videos.ts'
 import type { ForeignRelease } from './release-dates.ts'
 import type { OtherTitle } from './other-titles.ts'
+import { showStateAction, type ShowState } from './show-state.ts'
 import type { TitleCard } from './title-card.ts'
+import type { NewsHeadline } from './news-headlines.ts'
 import type { CrewSection } from './full-crew.ts'
 import type {
   SimilarThemeRow,
@@ -25,6 +28,7 @@ import type {
 import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
+import { exploreBody } from './release-list.ts'
 import type { ReadTags, TagMenu } from './tag-menu'
 import { clockText } from './live.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
@@ -127,7 +131,12 @@ export type Download = Pick<Film, 'id' | 'title'> & {
   /** Where this device's player left the file, in ms: 0 once seen to the
    * end, none when it never played here (#2918). */
   position?: number
+  /** The ids an Episódio went by before (#4137), which a request of the TV
+   * may still say. */
+  former?: readonly string[]
 }
+const goesBy = (film: Download, id: string) =>
+  film.id === id || !!film.former?.includes(id)
 export function libraryGroups(films: Download[]) {
   const groups = new Map<string, { heading?: string; items: Download[] }>()
   for (const film of films) {
@@ -164,7 +173,8 @@ export type DownloadEvent =
   /** One title's step; none in `progress` once it is ready. */
   | (Download & { person: string })
 
-/** What the pages read of a download; the phone sends more. */
+/** What the pages read of a download; the phone sends more. `former`, a new
+ * array each time, changes only with the id. */
 const DOWNLOAD_FIELDS = Object.keys({
   id: true,
   title: true,
@@ -174,7 +184,10 @@ const DOWNLOAD_FIELDS = Object.keys({
   number: true,
   progress: true,
   position: true,
-} satisfies Record<keyof Download, true>) as (keyof Download)[]
+} satisfies Record<
+  Exclude<keyof Download, 'former'>,
+  true
+>) as (keyof Download)[]
 
 const sameDownload = (a: Download, b: Download) =>
   DOWNLOAD_FIELDS.every((field) => a[field] === b[field])
@@ -236,6 +249,8 @@ export function downloading(
 }
 
 export type Episode = {
+  episodeKind?: 'mixed' | 'canon' | 'filler'
+  skipFiller?: boolean
   hidden?: boolean
   successorCode?: string
   playable?: boolean
@@ -597,7 +612,7 @@ export function downloadReceiver(
       const waiting: Incoming[] = []
       for (const item of result.items) {
         if (!current()) return []
-        const local = library.find((f) => f.id === item.id)
+        const local = library.find((f) => goesBy(f, item.id))
         const { operation } = item
         if (item.status === 'requested')
           await ask(household, person, operation, 'received')
@@ -621,7 +636,7 @@ export function downloadReceiver(
       await ask(household, person, operation, cancel ? 'removed' : 'received')
       if (cancel) return
       const library = (await call('downloads', { person })) as Download[]
-      if (library.some((f) => f.id === id)) return
+      if (library.some((f) => goesBy(f, id))) return
       const target = show
         ? { show, episodes: [{ id, title, season, number }] }
         : { id, title }
@@ -915,7 +930,7 @@ export function finderClient(request: Request) {
             id: episode,
             season,
             number,
-            title: [show.title, code, title].join(' · '),
+            title: [show.title, code, title].filter(Boolean).join(' · '),
           }),
         ),
       }
@@ -1120,7 +1135,10 @@ export function finderClient(request: Request) {
       return page
     },
     async explore(person: string, filters: Filters) {
-      const page = (await request('explorar', { person, filters })) as Discovery
+      const page = (await request(
+        'explorar',
+        exploreBody(person, filters),
+      )) as Discovery
       if (!Array.isArray(page.films) || !Array.isArray(page.groups))
         throw new Error('Invalid discovery response')
       return page
@@ -1320,8 +1338,14 @@ export function finderClient(request: Request) {
     },
     tasteView,
     /** Her title page (#2153), the view model the web's `/filme` reads. */
-    async title(person: string, film: string) {
-      const page = (await request('titulo', { person, film })) as TitlePage
+    async title(person: string, film: string, attendees?: readonly string[]) {
+      // The chooser can leave the playback group while her profile still owns the page.
+      const viewers = attendees && [...new Set([person, ...attendees])]
+      const page = (await request('titulo', {
+        person,
+        film,
+        ...(viewers && viewers.length > 1 && { attendees: viewers }),
+      })) as TitlePage
       if (page.id !== film) throw new Error('Invalid title response')
       return page
     },
@@ -1334,6 +1358,24 @@ export function finderClient(request: Request) {
         titles?: TitleCard[]
       }
       return titles
+    },
+    /** The reviews from Trakt (#3833), read when she opens the section. */
+    async outsideReviews(person: string, film: string) {
+      const body = { person, film, part: 'outside' }
+      const { reviews } = (await request('titulo', body)) as {
+        reviews?: OutsideReviewView[]
+      }
+      if (!reviews) throw new Error('Invalid reviews response')
+      return reviews
+    },
+    /** A film's Notícias (#3850), once she opens them. A server from before
+     * them answers with the page, which has none. */
+    async titleNews(person: string, film: string) {
+      const body = { person, film, part: 'news' }
+      const { news = [] } = (await request('titulo', body)) as {
+        news?: readonly NewsHeadline[]
+      }
+      return news
     },
     /** Everyone who worked on it (#3814), read once she opens the list:
      * under `titulo`, as the Parecidos. */
@@ -1389,6 +1431,8 @@ export function finderClient(request: Request) {
       action: TitleAction,
     ): Promise<TitleActionDone> {
       const fields = {
+        skipFiller: { acao: 'pular-fillers' },
+        includeFiller: { acao: 'incluir-fillers' },
         want: { acao: 'quero-ver' },
         unwant: { acao: 'tirar-da-lista' },
         veto: { acao: 'vetar' },
@@ -1398,6 +1442,14 @@ export function finderClient(request: Request) {
         person,
         film,
         ...fields,
+      })) as TitleActionDone
+    },
+    /** Pausado, Larguei, or neither any more (#4230). */
+    async showState(person: string, film: string, state: ShowState | null) {
+      return (await request('acao', {
+        person,
+        film,
+        acao: showStateAction(state),
       })) as TitleActionDone
     },
     async rateTitle(person: string, film: string, rating: number) {
@@ -1426,15 +1478,17 @@ export function finderClient(request: Request) {
       })) as TitleActionDone
     },
     async seasons(
-      person: string,
+      viewer: string | string[],
       show: string,
       season?: number,
       reveal?: string,
     ): Promise<Season[]> {
       const result = (await request('episodios', {
         ...(reveal && { reveal }),
-        person,
+        person: typeof viewer === 'string' ? viewer : viewer[0],
         show,
+        ...(Array.isArray(viewer) &&
+          viewer.length > 1 && { attendees: viewer }),
         ...(season !== undefined && { season }),
       })) as {
         show: string
@@ -1452,10 +1506,14 @@ export function finderClient(request: Request) {
       }
       const seasons = new Map<number, Episode[]>()
       const catalog = Array.from(ordinals.values())
+      let next = 0
       for (const [index, item] of catalog.entries()) {
         if (!item) continue
+        // Pass opted-in fillers but stop at an ambiguous catalog entry.
+        next = Math.max(next, index + 1)
+        while (catalog[next]?.skipFiller) next++
         const successorCode =
-          season === undefined ? catalog[index + 1]?.code : undefined
+          season === undefined ? catalog[next]?.code : undefined
         const entries = seasons.get(item.season) ?? []
         entries.push(successorCode ? { ...item, successorCode } : item)
         seasons.set(item.season, entries)

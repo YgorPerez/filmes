@@ -7,7 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { EPISODE_MENU, episodeOffer } from '@filmes/finder/episode-marks'
+import {
+  EPISODE_MENU,
+  episodeOffer,
+  episodeLabel,
+} from '@filmes/finder/episode-marks'
 import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
 import { Sheet } from './ds/sheet'
@@ -118,7 +122,7 @@ export function EpisodeCard({
   const offer = episodeOffer({ more: !!play, mark: !!mark, cut })
   const [player, holdPlayer] = useHeldPlayer(!!play?.playing)
   const sheet = useSheet(holdPlayer)
-  const name = [item.code, item.title].filter(Boolean).join(' · ')
+  const name = episodeLabel(item)
   const place = (compact: boolean): MarkPlace => ({
     compact,
     asking: !compact && sheet.asking,

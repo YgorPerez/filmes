@@ -8,7 +8,7 @@ import {
 } from '../catalog/anime-entries.ts'
 import { ANIME_SITES } from '../catalog/anime-map.ts'
 import { DataStore, type Author } from '../data/DataStore.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'

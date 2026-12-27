@@ -168,7 +168,14 @@ function deviceApi(
         body: body instanceof FormData ? body : JSON.stringify(body),
       }),
     })
-    return tvRequest(req, action, engine, pairing, tvOrigin)
+    // As the site runs a device: on the links' engine.
+    return tvRequest(
+      req,
+      action,
+      engines.asSessionLink(engine),
+      pairing,
+      tvOrigin,
+    )
   }
 }
 

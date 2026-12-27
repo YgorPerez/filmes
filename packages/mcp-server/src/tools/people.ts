@@ -28,7 +28,7 @@ import {
   SUBTITLE_SIZES,
   SUBTITLE_STYLES,
   SUBTITLE_EDGES,
-  SUBTITLE_BACKGROUNDS,
+  SUBTITLE_RANGES,
   SUBTITLE_FONTS,
   SUBTITLE_POSITIONS,
   EDITABLE,
@@ -47,6 +47,8 @@ import {
   setShowState,
   SHOW_STATES,
   showStates,
+  showParts,
+  ratePart,
   favoritesSet,
   programRemove,
   programRestore,
@@ -468,6 +470,8 @@ const PersonACTIONS = [
   'progress',
   'show_states',
   'set_show_state',
+  'show_parts',
+  'rate_part',
   'program_save',
   'program_remove',
   'program_restore',
@@ -499,6 +503,8 @@ const NEEDS: Readonly<
   progress: ['person'],
   show_states: ['person'],
   set_show_state: ['person', 'show', 'showState'],
+  show_parts: ['person', 'show'],
+  rate_part: ['person', 'show', 'episodes', 'partRating'],
   program_save: ['program'],
   program_remove: ['program'],
   program_restore: [],
@@ -554,13 +560,18 @@ const program = z
     'program_save: o Programa do Dono, com pelo menos um Clima ou uma Restrição; program_remove: só o name',
   )
 
+const LOOK_COLOR = z.string().regex(/^#[\da-f]{6}$/iu, 'cor em #RRGGBB')
+
+const lookPercent = (field: keyof typeof SUBTITLE_RANGES) =>
+  z.number().min(SUBTITLE_RANGES[field][0]).max(SUBTITLE_RANGES[field][1])
+
 const input = z.object({
   action: z
     .enum(PersonACTIONS)
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
         'settings (ver Como o app escolhe), set_settings (gravar Como o app escolhe), audio_profile (ver áudio e legendas do Finder TV), set_audio_profile (gravar áudio e legendas do Finder TV), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
-        'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), show_states (séries pausadas e as que ela largou), set_show_state (pausar, largar ou desfazer), ' +
+        'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), show_states (séries pausadas e as que ela largou), set_show_state (pausar, largar ou desfazer), show_parts (as partes de um anime), rate_part (a Nota de uma parte), ' +
         'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono ou esconder um fixo), ' +
         'program_restore (restaurar os Programas fixos), ' +
         'watchlist_add (pôr na lista do Finder), watchlist_remove (tirar da lista do Finder) ou favorites (Favoritos)',
@@ -665,32 +676,47 @@ const input = z.object({
     .optional()
     .describe(
       'set_settings: Como o app escolhe inteiro, como `settings` o devolve: film e show ({min_rating, min_votes}), ' +
-        'links (o peso de cada elo: director, writer, cast, cinematography, producer, series, creator, genre) e ' +
-        'bonuses (imdb_rating, awards, curated_lists, critics, era). O que fica de fora volta ao padrão; {} volta tudo.',
+        'links (o peso de cada elo: cast, series) e ' +
+        'bonuses (imdb_rating, critics, era). O que fica de fora volta ao padrão; {} volta tudo.',
     ),
   audioProfile: z
     .object({
-      preferredAudioLanguage: z.enum(['original', ...AUDIO_LANGUAGES]),
-      fallbackAudioLanguage: z.enum(AUDIO_LANGUAGES),
+      audioLanguages: z
+        .array(z.enum(['original', ...AUDIO_LANGUAGES]))
+        .optional(),
+      onlyAudioLanguages: z.boolean().optional(),
+      preferredAudioLanguage: z
+        .enum(['original', ...AUDIO_LANGUAGES])
+        .optional(),
+      fallbackAudioLanguage: z.enum(AUDIO_LANGUAGES).optional(),
       subtitleLanguage: z.enum(AUDIO_LANGUAGES),
       subtitleFallbacks: z.array(z.enum(AUDIO_LANGUAGES)).optional(),
+      onlySubtitleLanguages: z.boolean().optional(),
       autoplay: z.boolean().optional(),
       autoSkip: z.boolean().optional(),
       maxResolution: z.literal([0, 720, 1080, 2160]).optional(),
       subtitlesOnlyWhenAudioDiffers: z.boolean(),
-      subtitleSize: z.enum(SUBTITLE_SIZES),
-      subtitleStyle: z.enum(SUBTITLE_STYLES),
+      subtitleScale: lookPercent('subtitleScale').optional(),
+      subtitleColor: LOOK_COLOR.optional(),
+      subtitleSize: z.enum(SUBTITLE_SIZES).optional(),
+      subtitleStyle: z.enum(SUBTITLE_STYLES).optional(),
       subtitleAutosync: z.boolean().optional(),
       subtitleEdge: z.enum(SUBTITLE_EDGES).optional(),
-      subtitleBackground: z
-        .union(SUBTITLE_BACKGROUNDS.map((n) => z.literal(n)))
-        .optional(),
+      subtitleEdgeWidth: lookPercent('subtitleEdgeWidth').int().optional(),
+      subtitleEdgeColor: LOOK_COLOR.optional(),
+      subtitleBackground: lookPercent('subtitleBackground').int().optional(),
+      subtitleBackgroundColor: LOOK_COLOR.optional(),
       subtitleFont: z.enum(SUBTITLE_FONTS).optional(),
-      subtitlePosition: z.enum(SUBTITLE_POSITIONS).optional(),
+      subtitlePosition: z
+        .union([
+          z.enum(SUBTITLE_POSITIONS),
+          z.templateLiteral([z.number().int().min(5).max(80), '%']),
+        ])
+        .optional(),
     })
     .optional()
     .describe(
-      'set_audio_profile: perfil completo do Finder TV; idioma de áudio preferido e alternativo, idioma das legendas, se só aparecem quando o áudio difere e a Aparência da legenda (tamanho, cor, contorno, fundo de 0 a 100%, fonte e posição; o que faltar dela fica como está). audio_profile devolve os valores atuais.',
+      'set_audio_profile: perfil completo do Finder TV; audioLanguages, os idiomas de áudio em ordem (original é um deles; mande a lista em vez de preferredAudioLanguage e fallbackAudioLanguage, que são o resumo dela para apps antigos), idioma das legendas (subtitleLanguage, depois subtitleFallbacks em ordem), "Só estes" de cada lista (onlyAudioLanguages, onlySubtitleLanguages), se as legendas só aparecem quando o áudio difere e a Aparência da legenda, em % e #RRGGBB (tamanho de 50 a 200, cor do texto, borda, espessura de 25 a 300 e cor dela, fundo de 0 a 100 e cor dele, fonte e altura de 5% a 80%; o que faltar dela fica como está; subtitleSize e subtitleStyle são os nomes de antes, só para apps antigos). audio_profile devolve os valores atuais.',
     ),
   date: z
     .string()
@@ -738,7 +764,7 @@ const input = z.object({
   show: imdbId
     .optional()
     .describe(
-      'mark_episodes, set_show_state: a Série de TV (tt...), como search_catalog a dá',
+      'mark_episodes, set_show_state, show_parts, rate_part: a Série de TV (tt...), como search_catalog a dá',
     ),
   showState: z
     .enum([...SHOW_STATES, 'none'])
@@ -757,7 +783,17 @@ const input = z.object({
   episodes: z
     .array(imdbId)
     .optional()
-    .describe('mark_episodes: ou só estes episódios (tt...)'),
+    .describe(
+      'mark_episodes: ou só estes episódios (tt...). rate_part: os `episodes` da parte, como show_parts os dá',
+    ),
+  partRating: z
+    .number()
+    .int()
+    .min(1)
+    .max(10)
+    .nullable()
+    .optional()
+    .describe('rate_part: a Nota da parte, de 1 a 10; null a tira'),
   episodeRating: z
     .number()
     .int()
@@ -969,6 +1005,17 @@ const run = (i: PersonInput) =>
           show: i.show!,
           state: i.showState === 'none' ? null : i.showState!,
         })
+      case 'show_parts':
+        return yield* showParts({ person, show: i.show! })
+      case 'rate_part':
+        return yield* ratePart({
+          author,
+          person,
+          show: i.show!,
+          episodes: i.episodes!,
+          rating: i.partRating!,
+          ...(i.source !== undefined && { source: i.source }),
+        })
       case 'watchlist_add':
         return yield* watchlistAdd({
           author,
@@ -991,7 +1038,7 @@ export const personTool = defineTool({
   },
   description:
     'As Pessoas no repo de dados e o gosto delas. create: nome, apelidos, slug, owner (Dono) com o email do Google dele. view: tudo o que se sabe da ' +
-    'Pessoa (Vetos, Declarados, Relatos com Força, Já vistos, Notas, perguntas abertas, imports). `watched` conta o que ela viu; `seen` traz só o que foi dito no arquivo dela. ' +
+    'Pessoa (Vetos, Declarados, Relatos, Já vistos, Notas, perguntas abertas, imports). `watched` conta o que ela viu; `seen` traz só o que foi dito no arquivo dela. ' +
     'state (Declarado): o que a própria Pessoa disse do gosto dela; report (Relato): o que o Dono sabe do gosto de outra ' +
     'Pessoa; veto: um tipo de filme que ela nunca vê. Alvo por ID: film (tt...) ou entity (Q... de diretor, ator ou gênero). ' +
     'Sobre um filme, reaction love vira Nota 5 e hate vira Nota 1. Sem alvo, o texto fica guardado mas não muda a ordem. ' +
@@ -1002,7 +1049,7 @@ export const personTool = defineTool({
     'settings: Como o app escolhe da Pessoa (values, o que vale; defaults, o padrão; settings, só o que ela mudou). ' +
     'set_settings: grava Como o app escolhe inteiro; o peso de um elo ("pra ele ator não importa" é links.cast 0) vale só ' +
     'para as Evidências dela, também em grupo: 0 é Não conta, metade do padrão é Menos, 1,5 vez é Mais, 2 vezes Bem mais; ' +
-    'o Declarado sobre um ator ou diretor nomeado continua valendo. audio_profile: lê o perfil completo de reprodução do Finder TV; set_audio_profile: grava maxResolution (0 para Auto, 720, 1080 ou 2160), autoplay, autoSkip (pular aberturas e resumos), preferredAudioLanguage, fallbackAudioLanguage, subtitleLanguage, subtitleFallbacks (outros idiomas em ordem), subtitlesOnlyWhenAudioDiffers, subtitleAutosync (sincronização automática das legendas) e a Aparência da legenda (subtitleSize, subtitleStyle, subtitleEdge, subtitleBackground, subtitleFont, subtitlePosition). skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
+    'o Declarado sobre um ator ou diretor nomeado continua valendo. audio_profile: lê o perfil completo de reprodução do Finder TV; set_audio_profile: grava maxResolution (0 para Auto, 720, 1080 ou 2160), autoplay, autoSkip (pular aberturas e resumos), audioLanguages (idiomas de áudio em ordem), onlyAudioLanguages (só estes), subtitleLanguage, subtitleFallbacks (outros idiomas em ordem), onlySubtitleLanguages (só estes), subtitlesOnlyWhenAudioDiffers, subtitleAutosync (sincronização automática das legendas) e a Aparência da legenda (subtitleScale, subtitleColor, subtitleEdge, subtitleEdgeWidth, subtitleEdgeColor, subtitleBackground, subtitleBackgroundColor, subtitleFont, subtitlePosition). skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
     '(text, com o assunto em entity ou group quando houver); pulada de novo, soma e, na segunda vez, sai (dropped: true). ' +
     'questions: as perguntas abertas. remove: tira um item gravado por engano (remove.kind e remove.id, o factId que view ' +
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +
@@ -1012,7 +1059,11 @@ export const personTool = defineTool({
     'mark_episodes: marca episódios de uma Série de TV (show) que a Pessoa viu, todos até upTo ou só episodes; um episódio ' +
     'visto faz a série contar como Já visto dela. progress: as séries em andamento dela, com o último episódio visto e o ' +
     'próximo (a série que acabou, a pausada e a que ela largou saem); show_states lista essas duas, com o dia em que ela disse; ' +
-    'set_show_state grava ou tira o estado de uma série (show, showState), e `previous` diz o que havia; unmark_episode tira um episódio marcado por engano. ' +
+    'set_show_state grava ou tira o estado de uma série (show, showState), e `previous` diz o que havia; ' +
+    'show_parts: as partes em que os sites de anime dividem uma série (show), na ordem, cada uma com `label` (o nome a dizer; `name` null quando ele é só o lugar dela), ' +
+    '`from`, `to`, `absolute` (os números na série inteira, sem os especiais), `episodes` e `rating`, a Nota dela; vazia numa série sem partes. ' +
+    'Para marcar uma parte vista, mande os `episodes` dela a mark_episodes; rate_part grava a Nota da parte (partRating), que não muda a Nota da série: ' +
+    'sem Nota própria, a série fica com a média das partes, com o peso dos episódios. unmark_episode tira um episódio marcado por engano. ' +
     'program_save: salva um Programa do Dono logado (program: nome, Climas e Restrições com as chaves do recommend), que só ele vê e que o recommend aceita em `program`; ' +
     'com o nome de um Programa fixo, é a versão dele, que toma o lugar do fixo só para ele. ' +
     'program_remove: tira um Programa dele pelo nome; o nome de um fixo (mudado por ele ou não) o esconde só para ele. ' +

@@ -35,6 +35,8 @@ export type Jump = {
   readonly range?: number
   /** At its first card, though hers is in it: the list goes on there. */
   readonly atStart?: boolean
+  /** At this one, whichever is hers: where a part starts (#4189). */
+  readonly episode?: string
 }
 
 type ListProps = {
@@ -61,9 +63,12 @@ type ListProps = {
 
 /** The place she asked for: hers, when it is in the range she chose. */
 function placeAsked(
-  { ranges, start, playing }: ListProps,
-  { range: chose, atStart }: Jump = {},
+  { episodes, ranges, start: hersOrFirst, playing }: ListProps,
+  { range: chose, atStart, episode }: Jump = {},
 ) {
+  const named = episodes.findIndex((e) => e.episode === episode)
+  if (named >= 0 && ranges.length > 0) return named
+  const start = named < 0 ? hersOrFirst : named
   // Without ranges the list holds the one playing as well, so it starts there
   // only when that comes before.
   if (ranges.length === 0) return playing < 0 ? start : Math.min(start, playing)

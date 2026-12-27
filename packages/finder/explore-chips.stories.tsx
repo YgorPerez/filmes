@@ -14,6 +14,9 @@ import {
 } from './explore-chrome'
 import type { Filters } from './discovery'
 import { gallerySearch } from './filter-query'
+import { releaseSections } from './release-list'
+import { ReleaseSections } from './release-sections'
+import { cardLabel } from './title-card'
 import { FILMS } from './story-films'
 import { firstLine, menuOver } from './story-menu'
 import { PageSkeleton } from './page-skeleton'
@@ -22,6 +25,7 @@ import { framed, phone, tv } from './story-rooms'
 import { SearchField } from './search-field'
 import { TitleSearch } from './title-search'
 import type { PosterSize } from './poster-size'
+import type { Film } from './screens'
 import { pageWidth, posterGrid } from './viewport'
 import { useViewport } from './viewport-root'
 
@@ -57,6 +61,43 @@ const OPTIONS: ExploreOptions = {
 
 const press = () => undefined
 
+/** A film in the cinema, a new season, a show TMDB alone has, and what is
+ * coming (#4086). */
+const OPENINGS: readonly (Film & { date: string })[] = [
+  {
+    ...FILMS[0]!,
+    date: '2026-11-12',
+    release: {
+      date: '12 nov',
+      place: 'Cinema',
+      originalTitle: 'The Sand Lighthouse',
+    },
+  },
+  {
+    ...FILMS[3]!,
+    episode: undefined,
+    position: undefined,
+    progress: undefined,
+    newSeason: 4,
+    date: '2026-11-18',
+    release: { date: '18 nov', place: 'Temporada 4' },
+  },
+  {
+    id: 'tmdb-show-65003',
+    kind: 'show',
+    title: 'Luzes do Porto',
+    date: '2026-11-19',
+    release: { date: '19 nov', place: 'Netflix' },
+    outside: 'https://www.themoviedb.org/tv/65003',
+  },
+  {
+    ...FILMS[2]!,
+    seen: undefined,
+    date: '2026-12-25',
+    release: { date: '25 dez', place: 'Cinema' },
+  },
+]
+
 /** The facet the last chip opened, for the play below. */
 let opened: string | undefined
 const openFacet = (key: string) => {
@@ -68,20 +109,35 @@ function Explore({
   television,
   size = 'medium',
   rating = false,
+  actor,
   films = FILMS,
 }: {
   filters: Filters
   television: boolean
   size?: PosterSize
   rating?: boolean
+  actor?: string
   films?: typeof FILMS
 }) {
   const highlight = EXPLORE_HIGHLIGHTS.find((key) => key === filters.destaque)
   const chrome = exploreChrome(gallerySearch(filters), OPTIONS, {
     arrivals: true,
+    kinds: true,
     ...(highlight && { highlight }),
   })
   const query = filters.q ?? ''
+  const search = gallerySearch(filters)
+  // As the server lays them out (`releaseDiscovery`).
+  const sections =
+    filters.destaque === 'lancamentos'
+      ? releaseSections(
+          OPENINGS.filter(
+            ({ kind }) => search.tipo !== 'serie' || kind === 'show',
+          ),
+          '2026-11-20',
+          search,
+        ).map(({ items, ...section }) => ({ ...section, films: items }))
+      : undefined
   const { width } = useViewport()
   const { cardWidth, posters } = posterGrid(
     pageWidth(width, television),
@@ -127,6 +183,7 @@ function Explore({
       </View>
       <ExploreChips
         chrome={chrome}
+        actor={actor}
         filters={filters}
         apply={press}
         open={press}
@@ -134,13 +191,35 @@ function Explore({
         television={television}
         lead={<RateChip name="Iara" rating={rating} onPress={press} />}
       />
-      <View className="flex-row flex-wrap gap-3">
-        {films.map((film) => (
-          <View key={film.id} testID="poster" style={{ width: cardWidth }}>
-            <TitleCard film={film} caption={!posters} lettering />
-          </View>
-        ))}
-      </View>
+      {sections ? (
+        <ReleaseSections
+          sections={sections}
+          card={(film) => (
+            <Choice
+              card
+              width={cardWidth}
+              accessibilityLabel={cardLabel(film)}
+              onPress={press}
+            >
+              <TitleCard
+                film={film}
+                caption={!posters}
+                lettering
+                release={film.release}
+                outside={!!film.outside}
+              />
+            </Choice>
+          )}
+        />
+      ) : (
+        <View className="flex-row flex-wrap gap-3">
+          {films.map((film) => (
+            <View key={film.id} testID="poster" style={{ width: cardWidth }}>
+              <TitleCard film={film} caption={!posters} lettering />
+            </View>
+          ))}
+        </View>
+      )}
     </ScreenFrame>
   )
 }
@@ -204,10 +283,41 @@ const wholeHeader =
     }
   }
 
+/** Each card says when and where its title opens (#4086). */
+function inSections({ canvas }: Play) {
+  canvas.getByText(/^Já estreou/)
+  canvas.getByText(/^3 títulos/)
+  canvas.getByText(/^Chegando/)
+  canvas.getByText(/^1 título/)
+  canvas.getByLabelText(
+    /^O Farol de Areia.*The Sand Lighthouse, 12 nov, Cinema$/,
+  )
+  canvas.getByLabelText(/^Vila Serena.*18 nov, Temporada 4$/)
+  canvas.getByText(/^no TMDB$/)
+}
+
 export const PhoneReleases = {
   ...phone,
   render: () => <Explore filters={RELEASES} television={false} />,
-  play: wholeHeader('Lançamentos, ligado'),
+  play: async (room: Play) => {
+    await wholeHeader('Lançamentos, ligado')(room)
+    inSections(room)
+  },
+}
+
+/** The shows alone, with none coming: the kind stays inside the Lançamentos
+ * (#4086). */
+export const PhoneReleasesShows = {
+  ...phone,
+  render: () => (
+    <Explore filters={{ ...RELEASES, tipo: 'serie' }} television={false} />
+  ),
+  play: async (room: Play) => {
+    await wholeHeader('Lançamentos, ligado')(room)
+    room.canvas.getByLabelText('Séries, incluído')
+    room.canvas.getByText(/^2 séries/)
+    room.canvas.getByText(/^Nada estreando nos próximos meses/)
+  },
 }
 
 export const PhoneTopRated = {
@@ -292,6 +402,16 @@ export const PhoneSeenChip = {
 export const TVReleases = {
   ...tv,
   render: () => <Explore filters={RELEASES} television />,
+  play: inSections,
+}
+
+export const TVReleasesShows = {
+  ...tv,
+  render: () => <Explore filters={{ ...RELEASES, tipo: 'serie' }} television />,
+  play: ({ canvas }: Play) => {
+    canvas.getByLabelText('Séries, incluído')
+    canvas.getByText(/^Nada estreando nos próximos meses/)
+  },
 }
 
 export const PhoneArrivals = {
@@ -381,3 +501,28 @@ export const TVOpening = {
   render: () => <Opening />,
   play: lineOf(5),
 }
+
+const actorTitles = (television: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Explore
+      television={television}
+      actor="Yuki Mar"
+      filters={{ com: 'Q701', ordem: 'ano' }}
+      films={[...FILMS].sort((a, b) => (b.year ?? 0) - (a.year ?? 0))}
+    />
+  ),
+  play: ({
+    canvas,
+  }: {
+    canvas: {
+      getByText: (text: string) => HTMLElement
+      getByLabelText: (text: string) => HTMLElement
+    }
+  }) => {
+    canvas.getByText('Yuki Mar')
+    canvas.getByLabelText('Tirar Yuki Mar')
+  },
+})
+export const AnimePhone = actorTitles(false)
+export const AnimeTV = actorTitles(true)

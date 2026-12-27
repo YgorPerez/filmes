@@ -193,6 +193,8 @@ export const arrivalsQuery = () =>
     (page: ArrivalsScreenPage) => page.next,
   )
 
+export const useArrivalsPages = () => useListPages(arrivalsQuery())
+
 /** The Perfil at `handle`: one page, the whole Perfil; her Histórico is its own query (`profileHistoryQuery`). */
 export const profileQuery = (handle: string, asFollower = false) =>
   cursorListQuery<ProfilePage | 'unknown'>(

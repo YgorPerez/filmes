@@ -3,11 +3,12 @@ import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
+  episodeVisibility,
   orderedEpisodes,
   type EpisodeJson,
-  sendEpisodesToTrakt,
-  type EpisodesDue,
 } from '../episodes/actions.ts'
+import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
+import { currentEpisodes } from '../episodes/move.ts'
 import {
   alsoFrom,
   readHistory,
@@ -22,7 +23,9 @@ import {
 } from '../people/actions.ts'
 import { readPeople } from '../people/people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Run } from '../runtime/Run.ts'
+import { stillAiring } from '../catalog/episode-calendar.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import type { Run } from '../runtime/Run.ts'
 import type { Transport } from '../sources/Source.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -147,11 +150,36 @@ export const householdProgress = (input: {
 }): Effect.Effect<
   HouseholdProgressResult,
   EngineError | SqliteError,
-  DataStore | Sqlite | Run
+  EngineServices | Run
 > =>
   Effect.gen(function* () {
-    const h = yield* visible(input.household, yield* reader)
-    return yield* (yield* Sqlite).read((db) => progressOf(db, h))
+    const person = yield* reader
+    const h = yield* visible(input.household, person)
+    return yield* (yield* Sqlite).read(
+      Effect.fnUntraced(function* (db: Connection) {
+        const result = yield* progressOf(db, h)
+        const active = yield* stillAiring(
+          result.finished.map(({ show }) => show),
+        )
+        const preview = yield* episodeVisibility(
+          db,
+          h.episodes.map((e) => e.show),
+          { person: person.slug },
+        )
+        const protect = (entry: HouseholdShowProgress) => ({
+          ...entry,
+          last: preview(entry.last),
+          next: entry.next && preview(entry.next),
+        })
+        return {
+          ...result,
+          shows: result.shows.map(protect),
+          finished: result.finished
+            .filter(({ show }) => !active.has(show))
+            .map(protect),
+        }
+      }),
+    )
   })
 
 /** The Feedback of a show Sessão moves every Casa it had all the members
@@ -218,7 +246,8 @@ export interface MarkHouseholdEpisodesResult {
 const rangeOf = (db: Connection, show: string, upTo: string) =>
   Effect.gen(function* () {
     const ordered = yield* orderedEpisodes(db, show)
-    const at = ordered.findIndex((e) => e.episode === upTo)
+    const current = yield* currentEpisodes(db, [upTo])
+    const at = ordered.findIndex((e) => e.episode === current(upTo))
     if (at === -1)
       return yield* invalidUsage(
         `'${upTo}' não é um episódio numerado de ${show}`,
@@ -292,7 +321,8 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
             rating: null,
           })
           const due = new Map<string, EpisodesDue>()
-          const added = new Set([input.upTo])
+          const upTo = range.at(-1)!.episode
+          const added = new Set([upTo])
           for (const member of h.members) {
             const got = yield* markMember(db, member, line, range)
             for (const e of got) added.add(e.episode)
@@ -304,7 +334,7 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
               ...h.episodes,
               {
                 show: input.show,
-                episode: input.upTo,
+                episode: upTo,
                 date,
                 source: BY_HOUSEHOLD,
                 by: dono.slug,
@@ -403,7 +433,8 @@ export const unmarkHouseholdEpisodes = (
           const h = yield* visible(input.household, dono)
           const source = memberSource(h.slug)
           const { episodeIds, same } = db.releases()
-          const gone = new Set(input.episodes.flatMap(episodeIds))
+          const current = yield* currentEpisodes(db, input.episodes)
+          const gone = new Set(input.episodes.map(current).flatMap(episodeIds))
           for (const member of h.members) {
             const history = yield* readHistory(member)
             const left = history.filter(

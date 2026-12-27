@@ -4,6 +4,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -60,7 +61,12 @@ import {
   lastShelfMemory,
   newerHome,
 } from './app-shelves'
-import { showFromTv, showViewing, withShelf } from './app-viewing'
+import {
+  showFromTv,
+  showViewing,
+  statedShelves,
+  withShelf,
+} from './app-viewing'
 import { backStep, leavesWithCasa } from './back'
 import { useCardMarks } from './card-marks'
 import {
@@ -268,6 +274,7 @@ export function useApp() {
     screen: nextScreen,
     shelfShell: nextShell,
     setScreen,
+    setShelves,
     open,
     interrupt,
     reread,
@@ -1243,9 +1250,14 @@ export function useApp() {
       openViewers,
     })
   const [skipped, skip] = useState<readonly string[]>([])
+  const stated = useMemo(
+    () => statedShelves(setShelves, lastShelf.last),
+    [setShelves, lastShelf],
+  )
   const marks = useCardMarks(
     liveClient,
     shelfShell?.viewers.find((v) => v.person === shelfShell.chooser.person),
+    stated,
   )
   const [savedThemes, setSavedThemes] = useVisitState<
     Record<string, ThemePreference>
@@ -1397,13 +1409,17 @@ export function useApp() {
   /** Explorar with `filters`, from a theme of the Parecidos of a title (#3842)
    * or the page of a studio, a country or a language (#3818); Back returns to
    * it. Hers alone, as a link's filters. */
-  const exploreFrom = (screen: ShelfScreen | FacetScreen, filters: Filters) => {
+  const exploreFrom = (
+    screen: ShelfScreen | FacetScreen,
+    filters: Filters,
+    actor?: string,
+  ) => {
     interrupt()
     discoverFilms(
       {
         ...returnToShelf(screen.kind === 'facet' ? screen.back : screen),
         exploredFrom: screen,
-        search: { query: '', filters },
+        search: { query: '', filters, actor },
       },
       filters,
     )
@@ -1416,6 +1432,8 @@ export function useApp() {
     from?: ShelfScreen['from'],
     /** The episode a show's page opens on, as `T2E5`. */
     lookupCode?: string,
+    /** The season it opens on, for one the Catálogo may not have yet. */
+    newSeason?: number,
   ) {
     void open(
       async () => {
@@ -1423,7 +1441,7 @@ export function useApp() {
         return {
           ...returnToShelf(shell),
           from,
-          film: linkedFilm(page, lookupCode),
+          film: { ...linkedFilm(page, lookupCode), newSeason },
         }
       },
       { shape: 'film' },
@@ -1445,7 +1463,8 @@ export function useApp() {
     }
     const asked = 'filters' in place ? place.filters : undefined
     const filters = place.page === 'explore' ? asked : undefined
-    if (!asked && placePath(place) === shownPath) return
+    const season = place.page === 'title' ? place.season : undefined
+    if (!asked && season === undefined && placePath(place) === shownPath) return
     if (place.page === 'downloads') return downloads()
     const shell = shelfShell
     // Início is where her launch lands anyway.
@@ -1469,7 +1488,7 @@ export function useApp() {
     }
     switch (place.page) {
       case 'title':
-        return openTitle(shell, place.id)
+        return openTitle(shell, place.id, undefined, undefined, season)
       case 'facet':
         interrupt()
         return setScreen(
@@ -1526,11 +1545,32 @@ export function useApp() {
       })
     openTitle(shelfShell, film, undefined, code)
   })
+  const [conversation, setConversation] = useState<{
+    person: string
+    target: string
+    code: string
+  }>()
   useEffect(() => {
     return visit.listen('FinderPlayerDetails', (data: string) => {
-      const { film, code } = JSON.parse(data) as {
+      const {
+        film,
+        code,
+        conversation: comments,
+        person,
+      } = JSON.parse(data) as {
+        conversation?: boolean
+        person?: string
         film: string
         code?: string
+      }
+      const parts = code?.match(/^T(\d+):?E(\d+)$/)
+      if (comments && person && code && parts) {
+        setConversation({
+          person,
+          code,
+          target: `episode:${film}.${parts[1]}.${parts[2]}`,
+        })
+        return
       }
       openPlayed(film, code)
     })
@@ -1703,6 +1743,19 @@ export function useApp() {
     offline,
     openRemote,
     owner,
+    conversation:
+      conversation &&
+      shelfShell &&
+      conversation.person === shelfShell.chooser.person &&
+      !watching(shelfShell).some((p) => p.child)
+        ? {
+            target: conversation.target,
+            code: conversation.code,
+            viewer: conversation.person,
+            account: accountOf(conversation.person, verifiedPerson),
+            close: () => setConversation(undefined),
+          }
+        : undefined,
     pages: pageParts(drawn),
     phone,
     playbackTerms,

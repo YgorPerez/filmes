@@ -1,6 +1,6 @@
-import { expectColor, playFile } from './embedded-audio-support'
-import { openPlayerPanel } from './playback-support'
-import { expect, loginAsBruno, snap, test } from './support'
+import { expectColor, playFile, serveEpisodes } from './embedded-audio-support'
+import { browseSeason, openPlayerPanel } from './playback-support'
+import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 
 // styled.mkv is 12 seconds of black and silence, an OP chapter and an ASS
 // track. Its own tiny font has just one glyph, X, a solid square. The
@@ -121,3 +121,75 @@ for (const failure of ['ass_no_fonts', 'ass_font_invalid', 'ass_renderer']) {
     },
   )
 }
+
+test('the embedded OP chapter beats the episode recap for this file', async ({
+  page,
+}, info) => {
+  await serveEpisodes(page, { tt9050732: 'styled.mkv' })
+  await loginAsBruno(page)
+  await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.duration))
+    .toBeGreaterThan(10)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 1
+  })
+  const skip = page.getByRole('button', { name: 'Pular abertura' })
+  await expect(skip).toBeVisible()
+  await expect(skip).toHaveAttribute('data-source', 'chapter')
+  await snap(page, info, 'skip-chapter', video.locator('..'))
+  await skip.click()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeCloseTo(2, 1)
+})
+
+test('an unreadable ASS script leaves a matching plain track visible', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.route('**/missing.ass', (route) => route.fulfill({ status: 404 }))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const original = (await response.json()) as object
+    await route.fulfill({
+      response,
+      json: {
+        ...original,
+        audio: ['pt'],
+        styledSubtitles: [{ language: 'pt', url: '/missing.ass' }],
+      },
+    })
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.locator('video').first()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThan(0)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    const signs = v.addTextTrack('subtitles', 'Portuguese Signs', 'pt')
+    signs.addCue(new VTTCue(0, 60, 'Signs only'))
+    const track = v.addTextTrack('subtitles', 'Portuguese', 'pt')
+    track.mode = 'hidden'
+    track.addCue(new VTTCue(0, 60, 'Plain alternative'))
+  })
+  await openPlayerPanel(page, 'Legenda')
+  await page.getByRole('radio', { name: /Portugu.*com estilo/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(
+    page.getByText('Plain alternative', { exact: true }),
+  ).toBeVisible()
+  await snap(page, info, 'styled-fallback', video.locator('..'))
+})
