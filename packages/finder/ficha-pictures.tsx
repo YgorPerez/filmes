@@ -24,7 +24,7 @@ type Parts = Pick<
 const GAP = 4
 function useCardWidth(television: boolean) {
   const { fontScale } = useWindowDimensions()
-  return television ? 124 : fontScale < 1.3 ? 109 : 150
+  return television ? 124 : fontScale < 1.3 ? 109 : 168
 }
 
 /** A line of cards, which wraps. A card's focus ring goes out of the margin. */
