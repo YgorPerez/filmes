@@ -128,15 +128,6 @@ export const playingSource = (source: ListedSources) =>
 export const playingSourceLabel = (source: ListedSources) =>
   sourceLabel(playingDetail(source))
 
-/** A language other sources speak, and the best ranked of them. */
-export type AudioSource = {
-  /** The language, without its region: `pt`. */
-  language: string
-  /** Its name, as Voz lists it (#3185). */
-  label: string
-  next: number
-}
-
 const AND = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
 
 export { languageBase, namesLanguage }
@@ -146,37 +137,3 @@ export { languageBase, namesLanguage }
 export const spokenLabel = (audio: readonly string[] = []) =>
   AND.format([...new Set(audio.map(languageBase))].map(languageName)) ||
   undefined
-
-/** The languages of the source playing (`Inglês`), and for each one it lacks,
- * the best ranked source that has it (#2049). A `blocked` source, by its
- * number, does not count (#3185). */
-export function audioSources(
-  source: ListedSources,
-  tracks?: string[],
-  blocked: ReadonlySet<number> = new Set(),
-): {
-  current?: string
-  others: AudioSource[]
-} {
-  const details = detailsOf(source)
-  const playing = details.find((d) => d.next === source.next)
-  const heard = tracks ?? playing?.audio ?? source.audio ?? []
-  const spoken = heard.map(languageBase)
-  const current = spokenLabel(heard)
-  const others = new Map<string, AudioSource>()
-  for (const detail of [...details].sort((a, b) => a.next - b.next))
-    for (const language of (detail.audio ?? []).map(languageBase))
-      if (
-        detail.next !== source.next &&
-        !blocked.has(detail.next) &&
-        language &&
-        !spoken.includes(language) &&
-        !others.has(language)
-      )
-        others.set(language, {
-          language,
-          label: languageName(language),
-          next: detail.next,
-        })
-  return { current, others: [...others.values()] }
-}

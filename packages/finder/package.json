@@ -126,6 +126,7 @@
     "./details-panel": "./details-panel.ts",
     "./quality-list": "./quality-list.ts",
     "./language-flags": "./language-flags.ts",
+    "./language-lines": "./language-lines.ts",
     "./language-lists": "./language-lists.ts",
     "./playback-recovery": "./playback-recovery.ts",
     "./play-labels": "./play-labels.ts",

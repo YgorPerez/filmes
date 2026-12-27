@@ -461,7 +461,7 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   const audio = await audioGroup(page)
   await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
   await snap(page, info, 'audio-sources', video.locator('..'))
-  await audio.getByRole('radio', { name: /^Português$/ }).click()
+  await audio.getByRole('radio', { name: 'Português (original)' }).click()
   // Both sources are paused at 56 s. Wait for the new one before adding its tracks.
   await choosePlaying(page)
   await expect
@@ -476,7 +476,7 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
   const switched = await audioGroup(page)
   await expect(
-    switched.getByRole('radio', { name: /^Português/ }),
+    switched.getByRole('radio', { name: 'Português (original)' }),
   ).toBeChecked()
   await expect(switched.getByRole('radio', { name: /^Inglês$/ })).toBeVisible()
 })

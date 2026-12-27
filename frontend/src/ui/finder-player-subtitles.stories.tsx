@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
+import { subtitleLines } from '@filmes/finder/language-lines'
 import { PADRAO } from '@filmes/finder/subtitle-appearance'
 import FinderPlayer from './finder-player'
 import { SubtitlesMenu, type SubtitleTime } from './finder-player-subtitles'
@@ -16,17 +17,20 @@ import { hold, wholeBar } from './player-device.fixture'
 
 const still = () => undefined
 
-const tracks = [
-  ['pt-BR', 'combina com este arquivo', 'Subdl'],
-  ['pt-BR', 'mesmo lançamento', 'OpenSubtitles'],
-  ['pt-PT', undefined, 'Subdl'],
-  ['es-419', 'embutida'],
-  ['es', undefined, 'Subdl'],
-  ['de', 'embutida'],
-  ['fr', undefined, 'OpenSubtitles'],
-].map(([language = '', short, provider], index) => ({
+const tracks = (
+  [
+    ['pt-BR', 'hash', 'combina com este arquivo', 'Subdl'],
+    ['pt-BR', 'imdb', 'mesmo lançamento', 'OpenSubtitles'],
+    ['pt-PT', 'imdb', undefined, 'Subdl'],
+    ['es-419', 'embedded', 'embutida'],
+    ['es', 'imdb', undefined, 'Subdl'],
+    ['de', 'embedded', 'embutida'],
+    ['fr', 'imdb', undefined, 'OpenSubtitles'],
+  ] as const
+).map(([language, origin, short, provider], index) => ({
   value: String(index),
   language,
+  origin,
   short,
   provider,
   description: '',
@@ -36,10 +40,13 @@ function Legenda({
   on = '0',
   sync,
   none = false,
+  only = false,
 }: {
   on?: string
   sync?: SubtitleTime['sync']
   none?: boolean
+  /** "Só estes". */
+  only?: boolean
 }) {
   const [value, choose] = useState(on)
   const [appearance, change] = useState(PADRAO)
@@ -50,8 +57,20 @@ function Legenda({
         label: 'Legenda',
         value,
         tracks: none ? [] : tracks,
-        languages: ['pt-BR', 'es'],
-        choices: none ? [] : [{ value: 'off', label: 'Desligada' }],
+        choices: none
+          ? []
+          : [
+              { value: 'off', label: 'Desligada' },
+              ...subtitleLines(
+                tracks,
+                {
+                  subtitleLanguage: 'pt-BR',
+                  subtitleFallbacks: ['es'],
+                  onlySubtitleLanguages: only,
+                },
+                value,
+              ),
+            ],
         empty: 'Nenhuma legenda disponível nesta fonte.',
         choose,
       }}
@@ -94,37 +113,48 @@ async function openPage(line: RegExp, title: string) {
   return panel(title)
 }
 
-/** The first page: the one that is on has the focus. */
-export const Tracks: Story = {
+/** A line per language: the one that is on has the focus. */
+export const Languages: Story = {
   play: async () => {
-    const list = await panel('Legenda')
+    const list = within(await panel('Legenda'))
+    await expect(list.getByRole('radio', { checked: true })).toHaveFocus()
     await expect(
-      within(list).getByRole('radio', { checked: true }),
-    ).toHaveFocus()
-    // Up and down walk the lines that open a page, from the last choice.
-    within(list)
-      .getByRole('button', { name: /^Mais em Espanhol/ })
-      .focus()
-    await userEvent.keyboard('{ArrowDown}')
-    await expect(
-      within(list).getByRole('button', { name: /^Outros idiomas/ }),
-    ).toHaveFocus()
+      list.getAllByRole('radio').map((r) => r.getAttribute('aria-label')),
+    ).toEqual([
+      null,
+      'Português, combina com este arquivo',
+      'Espanhol latino, embutida',
+      'Alemão, embutida',
+      'Francês',
+    ])
   },
 }
 
-export const Languages: Story = {
+/** Behind the arrow, the versions of the language; ← is the way back. */
+export const Versions: Story = {
   play: async () => {
-    const languages = await openPage(/^Outros idiomas/, 'Outros idiomas')
-    await userEvent.click(
-      within(languages).getByRole('button', { name: /^Francês/ }),
-    )
-    await panel('Francês')
+    const list = await panel('Legenda')
+    await userEvent.keyboard('{ArrowRight}')
+    const page = within(await panel('Português'))
+    await expect(page.getAllByRole('radio')).toHaveLength(3)
     await userEvent.keyboard('{ArrowLeft}')
     await expect(
-      within(await panel('Outros idiomas')).getByRole('button', {
-        name: /^Francês/,
-      }),
+      within(list).getByRole('radio', { checked: true }),
     ).toHaveFocus()
+    await userEvent.click(
+      within(list).getByRole('button', { name: 'Versões: Português' }),
+    )
+    await panel('Português')
+  },
+}
+
+/** "Só estes": the others are gone, but not the one that is on. */
+export const OnlyHers: Story = {
+  args: { only: true, on: '6' },
+  play: async () => {
+    const list = within(await panel('Legenda'))
+    await expect(list.getByRole('radio', { name: 'Francês' })).toBeChecked()
+    await expect(list.queryByRole('radio', { name: /Alemão/ })).toBeNull()
   },
 }
 

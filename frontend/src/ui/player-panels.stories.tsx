@@ -232,7 +232,7 @@ export const VoiceOfAGermanTitle: Story = {
     await userEvent.click(button(canvasElement, 'Voz'))
     const voice = within(await panel('Voz'))
     const original = voice.getByRole('radio', {
-      name: 'Áudio original (alemão)',
+      name: 'Alemão (original)',
     })
     await expect(voice.queryByRole('radio', { name: 'Alemão' })).toBeNull()
     await userEvent.click(original)

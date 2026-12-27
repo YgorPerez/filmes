@@ -10,6 +10,7 @@ import {
   SpeedIcon,
 } from '@videojs/react/icons'
 import type { usePlayer } from '@filmes/finder/web-player'
+import { acceptsSubtitle } from '@filmes/finder/language-lists'
 import { LANGUAGES } from '@filmes/finder/settings'
 import { titleVoices } from '@filmes/finder/title-voices'
 import { Icon, InlineIcon } from './ds/icons'
@@ -245,9 +246,12 @@ export function OpeningBar({
 
 /** The title's original languages: the page's own, or what came with a source
  * where the page does not know them. */
-function originalOf({ player, details }: Pick<Opening, 'player' | 'details'>) {
+export function originalOf(
+  details: About['details'],
+  source: Opening['player']['source'],
+) {
   const known = details?.originalLanguages?.flatMap(({ code }) => code ?? [])
-  return known?.length ? known : (player.source?.originalAudio ?? [])
+  return known?.length ? known : (source?.originalAudio ?? [])
 }
 
 const choicesOf = (options: typeof LANGUAGES) =>
@@ -255,14 +259,20 @@ const choicesOf = (options: typeof LANGUAGES) =>
 
 const OFF = 'off'
 
-/** Voz and Legenda before there is a file: the languages of Reprodução. */
+/** Voz and Legenda before there is a file: the languages of Reprodução, or
+ * only hers with "Só estes". */
 function languageGroup(
   kind: 'voice' | 'subtitles',
-  title: Pick<Opening, 'player' | 'details'>,
+  { player, details }: Pick<Opening, 'player' | 'details'>,
 ): PanelGroup {
-  const { viewing } = title.player
+  const { viewing, source } = player
+  const { profile } = viewing
   if (kind === 'voice') {
-    const { value, choices } = titleVoices(originalOf(title), viewing.audio)
+    const { value, choices } = titleVoices(
+      originalOf(details, source),
+      viewing.audio,
+      profile,
+    )
     return {
       label: voiceLabel,
       value,
@@ -271,14 +281,16 @@ function languageGroup(
       choose: viewing.pickAudio,
     }
   }
-  const depends =
-    !viewing.picked && viewing.profile.subtitlesOnlyWhenAudioDiffers
+  const depends = !viewing.picked && profile.subtitlesOnlyWhenAudioDiffers
+  const listed = LANGUAGES.filter(
+    ([code]) => code === viewing.subtitles || acceptsSubtitle(profile, code),
+  )
   return {
     label: subtitlesLabel,
     value: viewing.subtitles ?? OFF,
     choices: [
       { value: OFF, label: 'Desligada' },
-      ...choicesOf(LANGUAGES).map((choice) =>
+      ...choicesOf(listed).map((choice) =>
         depends && choice.value === viewing.subtitles
           ? { ...choice, note: 'Só quando a voz estiver em outro idioma' }
           : choice,
