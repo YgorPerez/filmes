@@ -66,6 +66,13 @@ import {
   type WatchedEpisode,
 } from '../episodes/facts.ts'
 import {
+  isOfPart,
+  parsePartRatings,
+  partRatingsFile,
+  readPartRatings,
+  writePartRatings,
+} from '../episodes/part-ratings.ts'
+import {
   parseShowStates,
   readShowStates,
   showStatesFile,
@@ -235,7 +242,7 @@ export const removeImport = (
 // manifest's version and takes only the taste of the package's own Pessoa (`self` in `account.json`): her Vetos, elo weights
 // (#1300), Declarados, Já vistos with their Notas (her Diário's entries of an older package among them, as the Histórico's
 // watches they became, #1744), Escolhas de grupo, her Lista do Finder (#564), her imports, her Programas, her episode
-// history, the shows she paused or left (#4190) and her Favoritos (#928). They go into the restoring Conta's own Pessoa and nowhere else; Sessions, the Pessoas
+// history, the shows she paused or left (#4190), her Notas of a show's parts (#4189) and her Favoritos (#928). They go into the restoring Conta's own Pessoa and nowhere else; Sessions, the Pessoas
 // she kept, the social documents, the Casas and the devices (push subscriptions; the Stremio add-on of
 // a package made before #1818) stay out, counted in
 // `ignored`.
@@ -274,6 +281,8 @@ export interface RestoreCounts {
   readonly favorites: number
   /** Séries de TV she paused or left (#4190). */
   readonly showStates: number
+  /** Her Notas of a show's parts (#4189). */
+  readonly partRatings: number
 }
 
 export interface RestoreReport {
@@ -386,6 +395,7 @@ const NOT_SOCIAL = new Set([
   'episodes',
   'favorites',
   'show-states',
+  'part-ratings',
   'diary',
   'lists',
   ...HOUSEHOLDS,
@@ -430,6 +440,7 @@ const zero = (): Record<keyof RestoreCounts, number> => ({
   episodes: 0,
   favorites: 0,
   showStates: 0,
+  partRatings: 0,
 })
 
 /** Counts `item` as added or kept, and adds it when it is new. */
@@ -565,7 +576,8 @@ const merged = (pack: Package, slug: string, releases: OtherReleases) =>
       releases,
       episodes ?? (yield* readHistory(slug)),
     )
-    return { merge, programs, favorites, episodes, states }
+    const parts = yield* mergedPartRatings(merge, pack, releases)
+    return { merge, programs, favorites, episodes, states, parts }
   })
 
 const mergePreferences = Effect.fnUntraced(function* (
@@ -658,6 +670,31 @@ const mergedShowStates = (
     return merge.added.showStates > 0 ? marks : null
   })
 
+/** Her Notas of parts with the package's of the parts she has none of; null when none is added. */
+const mergedPartRatings = (
+  merge: Merge,
+  pack: Package,
+  releases: OtherReleases,
+) =>
+  Effect.gen(function* () {
+    const file = partRatingsFile(pack.self)
+    if (!pack.zip.names().includes(file)) return null
+    const incoming = yield* parsePartRatings(
+      file,
+      pack.zip.read(file).toString('utf8'),
+    ).pipe(Effect.mapError(() => notPackage(`${file} não se lê`)))
+    const ratings = [...(yield* readPartRatings(merge.person.slug))]
+    for (const rating of incoming) {
+      const has = ratings.some(
+        (one) =>
+          releases.same(one.show, rating.show) &&
+          isOfPart(releases, rating.episodes, one),
+      )
+      if (tally(merge, 'partRatings', !has)) ratings.push(rating)
+    }
+    return merge.added.partRatings > 0 ? ratings : null
+  })
+
 const someAdded = (counts: RestoreCounts) =>
   Object.values(counts).some((n) => n > 0)
 
@@ -690,7 +727,7 @@ export const restoreMyData = (input: RestoreInput) =>
       },
       (db) =>
         Effect.gen(function* () {
-          const { merge, programs, favorites, episodes, states } =
+          const { merge, programs, favorites, episodes, states, parts } =
             yield* merged(pack, slug, releasesIn(db))
           if (!someAdded(merge.added) && !merge.tookNames) return merge
           for (const { path, content } of merge.files)
@@ -702,11 +739,11 @@ export const restoreMyData = (input: RestoreInput) =>
           }
           yield* savePersonAndSync(db, merge.person)
           if (states !== null) yield* writeShowStates(slug, states)
-          if (episodes !== null) {
-            yield* writeHistory(slug, episodes)
-            // After her Notas: a show Nota of hers beats a derived one.
-            if (db !== null) yield* syncEpisodes(db, slug)
-          }
+          if (parts !== null) yield* writePartRatings(slug, parts)
+          if (episodes !== null) yield* writeHistory(slug, episodes)
+          // After her Notas: a show Nota of hers beats a derived one.
+          if (db !== null && (parts ?? episodes) !== null)
+            yield* syncEpisodes(db, slug)
           return merge
         }),
     )

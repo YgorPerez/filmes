@@ -8,6 +8,7 @@ import {
   Layer,
   ManagedRuntime,
 } from 'effect'
+import { AniList } from '../sources/AniList.ts'
 import { AnimeMapStore } from '../catalog/anime-map.ts'
 import { NameReader } from '../catalog/title-names.ts'
 import { PredictionJobs, PredictionStore } from '../catalog/predicted.ts'
@@ -93,6 +94,7 @@ export type EngineServices =
   | ResultCache
   | PredictionStore
   | AnimeMapStore
+  | AniList
 
 /** The on-demand sources, sharing one cache connection and one transport
  * (the network, or `FILMES_GRAVACOES`). */
@@ -148,6 +150,7 @@ export const engineLayer = (
       : Layer.empty,
     restoreLayer(nightly),
   ).pipe(
+    Layer.provideMerge(AniList.layer(vars['FILMES_CONNECTIONS_OFF'])),
     Layer.provideMerge(
       Layer.mergeAll(
         Today.layer,

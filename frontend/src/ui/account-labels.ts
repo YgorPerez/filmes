@@ -188,6 +188,7 @@ export const MY_DATA_RESTORE = {
       'série pausada ou largada',
       'séries pausadas ou largadas',
     ),
+    partRatings: count('Nota de parte', 'Notas de partes'),
   },
   confirm: 'Restaurar',
   restoring: 'Restaurando…',

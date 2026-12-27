@@ -81,7 +81,11 @@ const rename = ({ database }: Fixture) => {
     titulo_original = 'Original ' || id`)
 }
 
-type Ask = Effect.Effect<unknown, unknown, EngineServices | Run>
+type Ask = Effect.Effect<
+  unknown,
+  { readonly _tag: string },
+  EngineServices | Run
+>
 type Found = { readonly at: string; readonly value: unknown }
 
 /** What is wrong in an answer: a title said by another name, or alone. The

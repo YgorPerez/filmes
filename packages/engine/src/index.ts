@@ -1513,6 +1513,11 @@ export {
   type AnimeSite,
 } from './catalog/anime-map.ts'
 export {
+  aniListOf,
+  type AniListMedia,
+  type AniListTag,
+} from './sources/AniList.ts'
+export {
   animeFacts,
   animeFactIndex,
   updateAnimeFacts,
@@ -1561,6 +1566,15 @@ export {
   type ShowStatesResult,
   type StatedShow,
 } from './episodes/show-state-actions.ts'
+export {
+  ratePart,
+  showParts,
+  type RatePartInput,
+  type RatePartResult,
+  type ShowPart,
+  type ShowPartsInput,
+  type ShowPartsResult,
+} from './episodes/show-parts.ts'
 export {
   profileShowStates,
   type ProfileShowStates,

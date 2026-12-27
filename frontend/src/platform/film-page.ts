@@ -49,6 +49,9 @@ import {
   type WaitingAnswers,
   readVisiblePeople,
   markEpisodes,
+  ratePart,
+  type RatePartResult,
+  showParts,
   progress,
   requestToday,
   showEpisodes,
@@ -1227,8 +1230,15 @@ interface ShowShelf {
   episodes(show: string, person: string): Promise<Outcome<ShowEpisodesResult>>
   covers(ids: readonly string[]): Promise<Record<string, string | null>>
   mark(
-    input: By & { show: string; upTo: string; receipt?: string; date?: string },
+    input: By & {
+      show: string
+      receipt?: string
+      date?: string
+    } & ({ upTo: string } | { episodes: string[] }),
   ): Promise<Outcome<{ marked: readonly EpisodeJson[] }>>
+  ratePart(
+    input: By & { show: string; episodes: string[]; rating: number | null },
+  ): Promise<Outcome<RatePartResult>>
   /** Today, for the episode "Vi" marks; null when the engine cannot say
    * (the episode goes "sem data"). */
   today(): Promise<string | null>
@@ -1284,12 +1294,22 @@ async function act(
     operation &&
     episodeReceipt(owner.person, [action.person, action.show], operation)
   const by = { person: action.person, author: ownerAuthor(owner) }
-  if (action.kind === 'mark') {
-    const date = action.now ? await shelf.today() : null
+  if (action.kind === 'ratePart') {
+    const { show, episodes, rating } = action
+    const done = await shelf.ratePart({ ...by, show, episodes, rating })
+    if (done.exitCode === 0) return { kind: 'rated', show }
+    logEngineError(done)
+    return { kind: 'refused', show }
+  }
+  if (action.kind !== 'undo') {
+    const date =
+      action.kind === 'mark' && action.now ? await shelf.today() : null
     const done = await shelf.mark({
       ...by,
       show: action.show,
-      upTo: action.upTo,
+      ...(action.kind === 'mark'
+        ? { upTo: action.upTo }
+        : { episodes: action.episodes }),
       receipt,
       ...(date !== null && { date }),
     })
@@ -1324,9 +1344,9 @@ async function markOnce(
     action,
     owner,
     shelf,
-    action.kind === 'mark'
-      ? episodeReceipt(owner.person, action, requestId)
-      : requestId,
+    action.kind === 'undo'
+      ? requestId
+      : episodeReceipt(owner.person, action, requestId),
   )
 }
 
@@ -1373,6 +1393,8 @@ function showShelfFromEngine(engine: Engine): ShowShelf {
       return read.exitCode === 0 ? read.output : {}
     },
     mark: (input) => engine.run(markEpisodes(input)),
+    ratePart: (input) =>
+      engine.run(ratePart({ ...input, source: 'página da série' })),
     today: async () => {
       const read = await engine.run(requestToday)
       return read.exitCode === 0 ? read.output : null
@@ -1409,6 +1431,19 @@ export const appShows = (person: string) => showsOf(person, appShelf())
 export const serveShowAction = async (request: ShowActionCommand) => {
   const { owner, origin } = await actingIdentity(request.http)
   return showAction(request, owner, appShelf(), origin)
+}
+
+/** The parts of a show with her Notas of them (#4189); null when they were not read. */
+export async function appShowParts(owner: Owner | null, show: string) {
+  // As with a season's details, a visitor asks TMDB for nothing.
+  if (!owner) return null
+  const { person } = owner
+  const read = await appEngine().run(showParts({ show, person }), {
+    owner: person,
+  })
+  if (read.exitCode === 0) return read.output
+  logEngineError(read)
+  return null
 }
 
 /** What TMDB says of a season's episodes over the Catálogo's, and whether it

@@ -1,3 +1,4 @@
+import { defaultNameSql } from '../catalog/title-names.ts'
 import { targetLabel } from '../people/facts.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
@@ -469,6 +470,25 @@ export interface MarkEpisodesResult {
    * started. */
   readonly progress: ShowProgress | null
 }
+
+/** The show's name for who made no choice (#4187): what is written down, or
+ * compared with what a Fonte says. */
+export const defaultShowTitle = (db: Connection, show: string) =>
+  Effect.flatMap(
+    db.get(
+      `SELECT ${defaultNameSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
+      show,
+    ),
+    (row) =>
+      row === undefined
+        ? Effect.fail(
+            engineError(
+              'unknown_target',
+              `'${show}' não é uma Série de TV do Catálogo`,
+            ),
+          )
+        : Effect.succeed(text(row, 'titulo')),
+  )
 
 export const showTitle = Effect.fnUntraced(function* (
   db: Connection,

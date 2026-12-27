@@ -552,16 +552,21 @@ const entriesOf = (
   return [...new Map(found.map((entry) => [entry.entry, entry])).values()]
 }
 
-/** The MAL numbers that identify this title alone, without aligning episodes. */
-export const malIdsOf = Effect.fnUntraced(function* (title: string) {
+/** Only unambiguous entries, without aligning episodes or calling TMDB. */
+export const animeIdsOf = Effect.fnUntraced(function* (
+  title: string,
+  site: AnimeSite,
+) {
   const overrides = yield* readOverrides
+  const store = yield* AnimeMapStore
   return (
-    (yield* (yield* AnimeMapStore).read((map) =>
-      entriesOf(map, overrides, title).flatMap((entry) =>
-        entry.ids.mal !== undefined && titlesOf(overrides, entry).length === 1
-          ? [entry.ids.mal]
-          : [],
-      ),
+    (yield* store.read((map) =>
+      entriesOf(map, overrides, title).flatMap((entry) => {
+        const id = entry.ids[site]
+        return id !== undefined && titlesOf(overrides, entry).length === 1
+          ? [id]
+          : []
+      }),
     )) ?? []
   )
 })

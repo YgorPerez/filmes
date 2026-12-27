@@ -51,6 +51,8 @@ import {
   setShowState,
   SHOW_STATES,
   showStates,
+  showParts,
+  ratePart,
   favoritesSet,
   programRemove,
   programRestore,
@@ -474,6 +476,8 @@ const PersonACTIONS = [
   'progress',
   'show_states',
   'set_show_state',
+  'show_parts',
+  'rate_part',
   'program_save',
   'program_remove',
   'program_restore',
@@ -507,6 +511,8 @@ const NEEDS: Readonly<
   progress: ['person'],
   show_states: ['person'],
   set_show_state: ['person', 'show', 'showState'],
+  show_parts: ['person', 'show'],
+  rate_part: ['person', 'show', 'episodes', 'partRating'],
   program_save: ['program'],
   program_remove: ['program'],
   program_restore: [],
@@ -568,7 +574,7 @@ const input = z.object({
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
         'settings (ver Como o app escolhe), set_settings (gravar Como o app escolhe), audio_profile (ver áudio e legendas do Finder TV), set_audio_profile (gravar áudio e legendas do Finder TV), title_names (ver os Nomes de título), set_title_names (gravar os Nomes de título), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
-        'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), show_states (séries pausadas e as que ela largou), set_show_state (pausar, largar ou desfazer), ' +
+        'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), show_states (séries pausadas e as que ela largou), set_show_state (pausar, largar ou desfazer), show_parts (as partes de um anime), rate_part (a Nota de uma parte), ' +
         'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono ou esconder um fixo), ' +
         'program_restore (restaurar os Programas fixos), ' +
         'watchlist_add (pôr na lista do Finder), watchlist_remove (tirar da lista do Finder) ou favorites (Favoritos)',
@@ -755,7 +761,7 @@ const input = z.object({
   show: imdbId
     .optional()
     .describe(
-      'mark_episodes, set_show_state: a Série de TV (tt...), como search_catalog a dá',
+      'mark_episodes, set_show_state, show_parts, rate_part: a Série de TV (tt...), como search_catalog a dá',
     ),
   showState: z
     .enum([...SHOW_STATES, 'none'])
@@ -774,7 +780,17 @@ const input = z.object({
   episodes: z
     .array(imdbId)
     .optional()
-    .describe('mark_episodes: ou só estes episódios (tt...)'),
+    .describe(
+      'mark_episodes: ou só estes episódios (tt...). rate_part: os `episodes` da parte, como show_parts os dá',
+    ),
+  partRating: z
+    .number()
+    .int()
+    .min(1)
+    .max(10)
+    .nullable()
+    .optional()
+    .describe('rate_part: a Nota da parte, de 1 a 10; null a tira'),
   episodeRating: z
     .number()
     .int()
@@ -994,6 +1010,17 @@ const run = (i: PersonInput) =>
           show: i.show!,
           state: i.showState === 'none' ? null : i.showState!,
         })
+      case 'show_parts':
+        return yield* showParts({ person, show: i.show! })
+      case 'rate_part':
+        return yield* ratePart({
+          author,
+          person,
+          show: i.show!,
+          episodes: i.episodes!,
+          rating: i.partRating!,
+          ...(i.source !== undefined && { source: i.source }),
+        })
       case 'watchlist_add':
         return yield* watchlistAdd({
           author,
@@ -1037,7 +1064,11 @@ export const personTool = defineTool({
     'mark_episodes: marca episódios de uma Série de TV (show) que a Pessoa viu, todos até upTo ou só episodes; um episódio ' +
     'visto faz a série contar como Já visto dela. progress: as séries em andamento dela, com o último episódio visto e o ' +
     'próximo (a série que acabou, a pausada e a que ela largou saem); show_states lista essas duas, com o dia em que ela disse; ' +
-    'set_show_state grava ou tira o estado de uma série (show, showState), e `previous` diz o que havia; unmark_episode tira um episódio marcado por engano. ' +
+    'set_show_state grava ou tira o estado de uma série (show, showState), e `previous` diz o que havia; ' +
+    'show_parts: as partes em que os sites de anime dividem uma série (show), na ordem, cada uma com `label` (o nome a dizer; `name` null quando ele é só o lugar dela), ' +
+    '`from`, `to`, `absolute` (os números na série inteira, sem os especiais), `episodes` e `rating`, a Nota dela; vazia numa série sem partes. ' +
+    'Para marcar uma parte vista, mande os `episodes` dela a mark_episodes; rate_part grava a Nota da parte (partRating), que não muda a Nota da série: ' +
+    'sem Nota própria, a série fica com a média das partes, com o peso dos episódios. unmark_episode tira um episódio marcado por engano. ' +
     'program_save: salva um Programa do Dono logado (program: nome, Climas e Restrições com as chaves do recommend), que só ele vê e que o recommend aceita em `program`; ' +
     'com o nome de um Programa fixo, é a versão dele, que toma o lugar do fixo só para ele. ' +
     'program_remove: tira um Programa dele pelo nome; o nome de um fixo (mudado por ele ou não) o esconde só para ele. ' +

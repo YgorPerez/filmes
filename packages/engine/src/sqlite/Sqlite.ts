@@ -834,8 +834,15 @@ export interface CacheScope {
   readonly all?: boolean
 }
 
-/** Her episode history marks a show seen, as her document marks a film, and a show she left is not recommended to her. */
-const PERSON_HEADS = new Set(['people', 'imports', 'episodes', 'show-states'])
+/** Her episode history marks a show seen, as her document marks a film, and a show she left is not recommended to her. Her Notas of
+ * a show's parts give the show one. */
+const PERSON_HEADS = new Set([
+  'people',
+  'imports',
+  'episodes',
+  'show-states',
+  'part-ratings',
+])
 /** A Casa's own document, its Coleção and the offers it last saw, which a new
  * Casa clears. */
 const HOUSEHOLD_HEADS = new Set([
