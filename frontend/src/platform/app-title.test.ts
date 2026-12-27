@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import { finderClient } from '@filmes/finder/client'
 import * as engines from './engine'
 import { appSeasonPreviews } from './film-page'
@@ -947,8 +948,57 @@ test('the videos besides the trailer come apart from the page, and keep to the a
   expect((await ask('teo', FICHA_COMPLETA, 'videos')).status).toBe(404)
 })
 
+test('a filmography requires an unlocked profile of this household', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const read = (token: string, person: string) =>
+    api('titulo', token, {
+      person,
+      film: 'tt9000104',
+      part: 'filmography',
+      credit: 'Q9000001',
+    })
+  for (const person of ['iara', 'ana']) {
+    const response = await read(partial, person)
+    expect(response.status).toBe(400)
+    expect(await response.json()).not.toHaveProperty('filmography')
+  }
+  const opened = await read(await complete('0456'), 'iara')
+  expect(opened.status).toBe(200)
+  expect(await opened.json()).toHaveProperty('filmography.name', 'Helena Prado')
+})
+
 test('filmographies page through distinct titles the profile may open', async () => {
-  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const fixture = useFixture()
+  {
+    using db = new DatabaseSync(fixture.database)
+    // Nine films of the same year and a newer one outside the child's age.
+    for (let n = 0; n < 10; n++) {
+      const id = 'tt943050' + n
+      db.prepare(`INSERT INTO filmes (id, titulo, ano, votos, kind, chave_titulo)
+        VALUES (?, 'Mar', ?, ?, 'film', 'mar')`).run(
+        id,
+        n ? 2025 : 2026,
+        n * 1000,
+      )
+      db.prepare(`INSERT INTO classificacoes (fato_id, filme_id, propriedade, rotulo, fonte, data)
+        VALUES (?, ?, 'P3216', ?, 'Wikidata', '2026-11-20')`).run(
+        id,
+        id,
+        n ? 'L' : '18',
+      )
+      db.prepare(`INSERT INTO faixas_etarias (filme_id, faixa, idade, sistema, propriedade, rotulo, convertida, fonte, data, fato_id)
+        SELECT filme_id, rotulo, ?, 'ClassInd', propriedade, rotulo, 0, fonte, data, fato_id
+        FROM classificacoes WHERE fato_id = ?`).run(n ? 0 : 18, id)
+      for (const role of ['diretor', 'roteiro'])
+        db.prepare(`INSERT INTO arestas (fato_id, filme_id, predicado, entidade_id, fonte, data)
+          VALUES (?, ?, ?, 'Q9000001', 'Wikidata', '2026-11-20')`).run(
+          id + role,
+          id,
+          role,
+        )
+    }
+  }
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
   const read = (
     person: string,
     offset = 0,
@@ -969,11 +1019,9 @@ test('filmographies page through distinct titles the profile may open', async ()
   }
   expect(filmography.name).toBe('Helena Prado')
   const ids = filmography.titles.map((t) => t.id)
-  expect(ids).toContain('tt9000104')
+  expect(ids[0]).toBe('tt9430500')
   expect(new Set(ids).size).toBe(ids.length)
-  expect(await (await read('bruno', 1)).json()).toMatchObject({
-    filmography: { titles: filmography.titles.slice(1) },
-  })
+  expect(filmography.total).toBe(19)
   expect((await read('bruno', 0, 'invalid')).status).toBe(404)
   expect(
     (
@@ -988,8 +1036,29 @@ test('filmographies page through distinct titles the profile may open', async ()
   const result = (await child.json()) as {
     filmography: Filmography
   }
-  expect(result.filmography.total).toBeLessThan(filmography.total)
-  expect(result.filmography.titles.map((t) => t.id)).toContain('tt9000104')
+  expect(result.filmography.total).toBe(14)
+  expect(result.filmography.titles.map((t) => t.id)).toEqual([
+    'tt9430509',
+    'tt9430508',
+    'tt9430507',
+    'tt9430506',
+    'tt9430505',
+    'tt9430504',
+    'tt9430503',
+    'tt9430502',
+    'tt9430501',
+    'tt9000105',
+    'tt9000104',
+    'tt9000103',
+  ])
+  const next = (await (await read('teo', 12)).json()) as {
+    filmography: Filmography
+  }
+  expect(next.filmography.total).toBe(14)
+  expect(next.filmography.titles.map((t) => t.id)).toEqual([
+    'tt9000102',
+    'tt9000101',
+  ])
 })
 
 test('Parecidos keeps to what the age of a child allows', async () => {

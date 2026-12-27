@@ -4,6 +4,8 @@ import { tvHeadlines } from './news-headlines.ts'
 import { finderClient } from './client.ts'
 import {
   actionKeys,
+  filmographyPage,
+  restorePoster,
   titleTabs,
   showAction,
   seasonFor,
@@ -423,4 +425,38 @@ await test('three reasons are in sight and the others wait', () => {
     rest: lines.slice(3),
   })
   assert.deepEqual(splitReasons(lines.slice(0, 3)).rest, [])
+})
+
+await test('returning to a vanished last page reads the last available filmography page', async () => {
+  for (const [total, expected] of [
+    [24, 12],
+    [12, 0],
+    [0, 0],
+  ] as const) {
+    const offsets: number[] = []
+    const read = async (offset: number) => {
+      offsets.push(offset)
+      return {
+        name: 'Helena',
+        size: 12,
+        total,
+        titles: offset < total ? [{ id: 'tt1', title: 'Cais' }] : [],
+      }
+    }
+    const page = await filmographyPage(read, 24)
+    assert.equal(page.offset, expected)
+    assert.deepEqual(offsets, [24, expected])
+    assert.equal(page.data.titles.length, total ? 1 : 0)
+  }
+})
+
+await test('the phone brings the picked bottom row below a long biography back into view once', () => {
+  const viewport = 320
+  const restore = restorePoster()
+  // Twelve posters, three per row, after 740 px of biography.
+  assert.equal(restore.poster(3 * 190), undefined)
+  const top = restore.grid(740) ?? 0
+  assert.ok(top <= 1310 && top + viewport >= 1500)
+  assert.equal(restore.grid(740), undefined)
+  assert.equal(restore.poster(570), undefined)
 })

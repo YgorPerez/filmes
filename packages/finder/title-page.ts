@@ -169,6 +169,42 @@ export type Filmography = {
   size: number
 }
 
+/** Layout may report the poster before its grid. Once both are known,
+ * leave subsequent scrolling to her. */
+export function restorePoster() {
+  let grid: number | undefined
+  let poster: number | undefined
+  let placed = false
+  function place() {
+    if (placed || grid === undefined || poster === undefined) return
+    placed = true
+    return grid + poster
+  }
+  return {
+    grid(y: number) {
+      grid = y
+      return place()
+    },
+    poster(y: number) {
+      poster = y
+      return place()
+    },
+  }
+}
+
+/** The profile or catalogue can have changed since she picked a poster. */
+export async function filmographyPage(
+  read: (offset: number) => Promise<Filmography>,
+  offset: number,
+) {
+  let data = await read(offset)
+  while (offset > 0 && offset >= data.total) {
+    offset = Math.max(0, Math.ceil(data.total / data.size) - 1) * data.size
+    data = await read(offset)
+  }
+  return { offset, data }
+}
+
 /** Someone of the cast: her `/nome` id when the Catálogo has one. */
 export type CastEntry = {
   readonly id?: string

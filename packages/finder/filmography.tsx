@@ -1,13 +1,19 @@
-import { createContext, useCallback } from 'react'
+import { createContext, useCallback, useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { TitleCard as Poster } from './cinema'
 import { Image } from './image'
+import type { ScrollNode } from './native-refs'
 import { PartNotOpened } from './not-opened'
 import { ReadingRow } from './page-parts'
 import { useRead } from './social-parts'
 import type { TitleCard } from './title-card'
-import type { CreditVisit, Filmography } from './title-page'
+import {
+  filmographyPage,
+  restorePoster,
+  type CreditVisit,
+  type Filmography,
+} from './title-page'
 import { Skeleton } from './ui/skeleton'
 import { Dialog, DialogContent } from './ui/dialog'
 import { PageFrameContext } from './use-landing'
@@ -48,10 +54,24 @@ export function FilmographySheet(props: Props) {
 }
 
 function Page({ visit, television, read, turn, close, open }: Props) {
-  const { offset, id, picked } = visit
-  const load = useCallback(() => read(id, offset), [read, id, offset])
+  const { id } = visit
+  const load = useCallback(
+    () => filmographyPage((start) => read(id, start), visit.offset),
+    [read, id, visit.offset],
+  )
   const { value, again } = useRead(load)
-  const data = typeof value === 'string' ? undefined : value
+  const page = typeof value === 'string' ? undefined : value
+  const data = page?.data
+  const offset = page?.offset ?? visit.offset
+  const picked = data?.titles.some((card) => card.id === visit.picked)
+    ? visit.picked
+    : undefined
+  const scroll = useRef<ScrollNode>(null)
+  const [restore] = useState(restorePoster)
+  const reveal = (y: number | undefined) => {
+    if (y !== undefined) scroll.current?.scrollTo({ y, animated: false })
+  }
+  const returning = !television && picked
   const photo = data?.photo ?? visit.photo
   const go = (next: number) =>
     turn({ ...visit, offset: next, picked: undefined })
@@ -78,6 +98,7 @@ function Page({ visit, television, read, turn, close, open }: Props) {
         </Choice>
       </View>
       <ScrollView
+        ref={scroll}
         className="shrink"
         contentContainerClassName="gap-3 px-5 pb-5"
       >
@@ -119,10 +140,23 @@ function Page({ visit, television, read, turn, close, open }: Props) {
                 Nenhum título disponível para este perfil.
               </Text>
             )}
-            <View className="flex-row flex-wrap">
+            <View
+              className="flex-row flex-wrap"
+              onLayout={
+                returning
+                  ? (event) => reveal(restore.grid(event.nativeEvent.layout.y))
+                  : undefined
+              }
+            >
               {data.titles.map((card, i) => (
                 <View
                   key={card.id}
+                  onLayout={
+                    returning === card.id
+                      ? (event) =>
+                          reveal(restore.poster(event.nativeEvent.layout.y))
+                      : undefined
+                  }
                   className={television ? 'w-1/6 p-1' : 'w-1/3 p-1'}
                 >
                   <Choice
@@ -133,7 +167,9 @@ function Page({ visit, television, read, turn, close, open }: Props) {
                     accessibilityLabel={[card.title, card.year]
                       .filter(Boolean)
                       .join(', ')}
-                    onPress={() => open(card, { ...visit, picked: card.id })}
+                    onPress={() =>
+                      open(card, { ...visit, offset, picked: card.id })
+                    }
                   >
                     <View className="gap-1">
                       <Poster film={card} caption={false} lettering />
