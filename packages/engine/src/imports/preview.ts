@@ -1,4 +1,4 @@
-import { Effect, Scope } from 'effect'
+import { Context, Effect, Scope } from 'effect'
 import { DataStore, type DataStoreShape } from '../data/DataStore.ts'
 import {
   bareAddition,
@@ -7,6 +7,13 @@ import {
   type AdditionToKeep,
 } from '../data/catalog-additions.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
+
+/** Once a preview starts writing, its writer lasts until the operation ends.
+ * A stale read must not restart a network lookup inside that scope. */
+export const InImportPreview = Context.Reference<boolean>(
+  '@filmes/engine/imports/InImportPreview',
+  { defaultValue: () => false },
+)
 
 /** Run a file reader with its usual reload and counts. The uploaded bytes
  * and updated Pessoa exist only in this request. Roll the derived rows
@@ -99,6 +106,7 @@ export function previewImport<A, E, R>(operation: Effect.Effect<A, E, R>) {
       transaction: (_, use) => local.write(use),
     }
     return yield* operation.pipe(
+      Effect.provideService(InImportPreview, true),
       Effect.provideService(DataStore, preview),
       Effect.provideService(Sqlite, local),
     )

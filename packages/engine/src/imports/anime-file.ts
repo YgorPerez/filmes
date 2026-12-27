@@ -1,9 +1,11 @@
+import { isDeepStrictEqual } from 'node:util'
 import { gunzipSync } from 'node:zlib'
 import { Effect } from 'effect'
 import { SaxesParser } from 'saxes'
 import { DataStore, ENGINE_AUTHOR, type Author } from '../data/DataStore.ts'
 import { isMapping } from '../data/yaml.ts'
 import { SERVICE_NAMES } from '../sources/service-ids.ts'
+import { InImportPreview } from './preview.ts'
 import { storeImport } from './stored.ts'
 import { resolvePerson, savePerson } from '../people/people.ts'
 import { engineError } from '../runtime/EngineError.ts'
@@ -11,9 +13,10 @@ import { Run } from '../runtime/Run.ts'
 import {
   readServiceList,
   readUnmatched,
+  type PlacedEntry,
   type ServiceEntry,
 } from './service-list.ts'
-import { matchEntries } from './service-match.ts'
+import { matchEntries, type Match } from './service-match.ts'
 import { bringEntries, whole } from './service-sync.ts'
 
 // Kitsu's ListSync::MyAnimeList::XmlGenerator::Row uses MAL numbers too.
@@ -227,13 +230,55 @@ function withHistory(
   }
 }
 
+/** The file now spans more than one show. Keep the earlier placement
+ * exactly as it was, without assigning the new watches or the score to
+ * either show. A first import still waits for the whole entry. */
+function placeFile(
+  entry: ServiceEntry,
+  match: Match,
+  previous: PlacedEntry | undefined,
+) {
+  if (
+    !previous ||
+    previous.as !== 'show' ||
+    match.kind === 'adult' ||
+    match.placed !== null ||
+    match.left?.reason !== 'several_titles'
+  )
+    return { entry, match }
+  const watched = previous.watched.filter((watch) => watch.episodes?.length)
+  if (!watched.length) return { entry, match }
+  const known = new Set(watched.map((watch) => watch.number))
+  const pending = entry.watched.filter((watch) => !known.has(watch.number))
+  return {
+    entry: whole(previous, undefined)!,
+    match: {
+      ...match,
+      placed: { title: previous.title, as: previous.as, watched },
+      left: pending.length
+        ? { ...match.left, title: previous.title, watched: pending }
+        : null,
+    },
+  }
+}
+
+const historyOf = Effect.fnUntraced(function* (slug: string, service: string) {
+  const files = (yield* readServiceList(slug, service)).filter(
+    (entry) => entry.via === 'file',
+  )
+  const waiting = (yield* readUnmatched(slug)).filter(
+    (one) => one.service === service && one.entry.via === 'file',
+  )
+  return { files, waiting }
+})
+
 export const importAnimeFile = Effect.fnUntraced(function* (input: {
   person: string
   content: Uint8Array
   author?: Author
 }) {
   const { today } = yield* Run
-  const { service, entries, manga } = yield* Effect.try({
+  const parsed = yield* Effect.try({
     try: () => parse(input.content, today),
     catch: (error) =>
       engineError(
@@ -244,14 +289,26 @@ export const importAnimeFile = Effect.fnUntraced(function* (input: {
   })
   const person = yield* resolvePerson(input.person)
   const author = input.author ?? ENGINE_AUTHOR
-  const old = new Map(
-    (yield* readServiceList(person.slug, service))
-      .filter((e) => e.via === 'file')
-      .map((e) => [e.key, e]),
+  const preview = yield* InImportPreview
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const result = yield* tryImport(person.slug, author, parsed)
+    if (result !== null) return result
+    if (preview) break
+  }
+  return yield* engineError(
+    'update_failed',
+    'A lista mudou durante a importação. Confira a prévia de novo.',
   )
-  const waiting = (yield* readUnmatched(person.slug)).filter(
-    (one) => one.service === service && one.entry.via === 'file',
-  )
+})
+
+const tryImport = Effect.fnUntraced(function* (
+  slug: string,
+  author: Author,
+  { service, entries, manga }: ReturnType<typeof parse>,
+) {
+  const snapshot = yield* historyOf(slug, service)
+  const { waiting } = snapshot
+  const old = new Map(snapshot.files.map((entry) => [entry.key, entry]))
   const incoming = new Set(entries.map((e) => e.key))
   const leftByKey = new Map(waiting.map((one) => [one.entry.key, one]))
   // Give previous misses another chance, including partially placed shows.
@@ -265,19 +322,25 @@ export const importAnimeFile = Effect.fnUntraced(function* (input: {
     ...again,
   ]
   const matches = yield* matchEntries(asked, author)
-  const placing = asked.map((entry, i) => ({
-    entry,
-    match: matches[i]!,
-  }))
-  const kept = placing
-    .slice(0, entries.length)
-    .filter(({ match }) => match.kind === 'kept' && match.placed !== null)
+  const placing = asked.map((entry, i) =>
+    placeFile(entry, matches[i]!, old.get(entry.key)),
+  )
+  const reported = placing.slice(0, entries.length)
+  const kept = reported.filter(
+    ({ match }) => match.kind === 'kept' && match.placed !== null,
+  )
   const store = yield* DataStore
   const brought = yield* store.transaction(
     { author, message: 'import ' + service + ' list' },
     (db) =>
       Effect.gen(function* () {
-        const current = yield* resolvePerson(input.person)
+        // The lookup above can take time. Retry outside the transaction if a
+        // file was added or removed while we waited, even on another device.
+        const current = yield* resolvePerson(slug)
+        if (
+          !isDeepStrictEqual(snapshot, yield* historyOf(current.slug, service))
+        )
+          return null
         const counts = yield* bringEntries(
           db,
           current,
@@ -286,12 +349,7 @@ export const importAnimeFile = Effect.fnUntraced(function* (input: {
           placing,
         )
         // One removable list per site, independent of a connection to that site.
-        const files = (yield* readServiceList(current.slug, service)).filter(
-          (entry) => entry.via === 'file',
-        )
-        const left = (yield* readUnmatched(current.slug)).filter(
-          (one) => one.service === service && one.entry.via === 'file',
-        )
+        const { files, waiting: left } = yield* historyOf(current.slug, service)
         const prior = current.imports
           .filter(isMapping)
           .find((record) => record.get('kind') === service)
@@ -322,17 +380,16 @@ export const importAnimeFile = Effect.fnUntraced(function* (input: {
         return counts
       }),
   )
+  if (brought === null) return null
   return {
     service,
     matched: kept.length,
     episodes: brought.episodes,
     manga,
-    adult: matches
-      .slice(0, entries.length)
-      .filter((match) => match.kind === 'adult').length,
-    outside: matches
-      .slice(0, entries.length)
-      .filter((match) => match.kind === 'kept' && match.left !== null).length,
+    adult: reported.filter(({ match }) => match.kind === 'adult').length,
+    outside: reported.filter(
+      ({ match }) => match.kind === 'kept' && match.left !== null,
+    ).length,
     rewatches: kept.reduce(
       (total, { entry }) => total + (entry.rewatches ?? 0),
       0,
