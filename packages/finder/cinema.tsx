@@ -880,9 +880,11 @@ function Shelf({
     const at = spot.current
     if (!at) return
     const near = shelfNear(at, { offset, view }, away === undefined)
+    // Each frame of the page's slide asks every shelf.
+    if (near ? away === undefined && !slowly : tv || away !== undefined) return
     const draw = () => {
-      if (near) setSlowly(false)
-      if (near || !tv) setAway((was) => (near ? undefined : (was ?? at.height)))
+      setSlowly(false)
+      setAway(near ? undefined : at.height)
     }
     // A step opens its card first. With the arrow held she is about to get to
     // this shelf (#4277).
