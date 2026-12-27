@@ -2,10 +2,13 @@
 // one the remote rests on says. The right one changes by itself, with no OK.
 // Right goes into it, on the piece she was on; Left and Back come out to its
 // line, and Back from the lines leaves. Each column scrolls by itself. The
-// sections of a title stand in them (`title-sections.tsx`).
+// sections of a title and its Temporadas (#3967) stand in them
+// (`title-sections.tsx`).
 import {
   type ReactNode,
+  type RefObject,
   use,
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -19,7 +22,12 @@ import { pageFrame } from './page-frame'
 import { PageSkeleton } from './page-skeleton'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
-import { focusFoot, focusRoom, PageFrameContext } from './use-landing'
+import {
+  ColumnEntryContext,
+  focusFoot,
+  focusRoom,
+  PageFrameContext,
+} from './use-landing'
 import { usePageBack } from './use-page-back'
 import { useViewport } from './viewport-root'
 import { pageRoom, pageWidth } from './viewport'
@@ -29,6 +37,14 @@ export type ColumnLine<Key> = {
   name: string
   /** A short word on what it has, under the name. */
   detail?: string
+}
+
+/** What a column keeps around what is in it. */
+export type ColumnRoom = {
+  paddingTop: number
+  /** For what a piece draws past its sides. */
+  paddingHorizontal: number
+  paddingBottom: number
 }
 
 /** A column's own scroll, which a long list in it draws by (`BlockList`).
@@ -42,14 +58,7 @@ function useColumnFrame() {
   )
 }
 
-function Column({
-  children,
-  pad,
-}: {
-  children: ReactNode
-  /** The room over it, and at its sides for what a piece draws past it. */
-  pad: { paddingTop: number; paddingHorizontal: number }
-}) {
+function Column({ children, room }: { children: ReactNode; room: ColumnRoom }) {
   const frame = useColumnFrame()
   const { attach, scrolled } = frame
   const sizes = useRef({ view: 0, content: 0 })
@@ -72,8 +81,8 @@ function Column({
           measured('view', nativeEvent.layout.height)
         }
         onContentSizeChange={(_, height) => measured('content', height)}
-        style={{ marginHorizontal: -pad.paddingHorizontal }}
-        contentContainerStyle={{ ...pad, paddingBottom: focusFoot ?? 40 }}
+        style={{ marginHorizontal: -room.paddingHorizontal }}
+        contentContainerStyle={room}
       >
         {children}
       </ScrollView>
@@ -81,23 +90,104 @@ function Column({
   )
 }
 
+/** A column whose content scrolls by itself. */
+function OwnColumn({
+  children,
+  room,
+}: {
+  children: ReactNode
+  room: ColumnRoom
+}) {
+  return (
+    <PageFrameContext value={useColumnFrame()}>
+      <View style={{ flex: 1, marginHorizontal: -room.paddingHorizontal }}>
+        {children}
+      </View>
+    </PageFrameContext>
+  )
+}
+
+/** A line, in sight while it is the open one, wherever the remote is. */
+function LinePlace({ open, children }: { open: boolean; children: ReactNode }) {
+  const frame = use(PageFrameContext)
+  const node = useRef<FocusGuide>(null)
+  const bring = useCallback(() => {
+    if (open && node.current) frame?.bring(node.current, 0)
+  }, [frame, open])
+  useEffect(bring, [bring])
+  return (
+    // Until a line opens, what is beside it is another's, and Right does not
+    // go there.
+    <TVFocusGuideView ref={node} trapFocusRight={!open} onLayout={bring}>
+      {children}
+    </TVFocusGuideView>
+  )
+}
+
+/** What a line says. Right comes into it by the piece it names
+ * (`useColumnEntry`), and once she was in, by the one she left. */
+function Beside({
+  guide,
+  children,
+}: {
+  guide: RefObject<FocusGuide | null>
+  children: ReactNode
+}) {
+  const entered = useRef(false)
+  const enters = useCallback(
+    (piece: ViewNode) => {
+      if (!entered.current) guide.current?.setDestinations([piece])
+    },
+    [guide],
+  )
+  useEffect(() => {
+    const column = guide.current
+    // The next line's may name none.
+    return () => column?.setDestinations([])
+  }, [guide])
+  return (
+    <ColumnEntryContext value={enters}>
+      <View
+        style={{ flex: 1 }}
+        onFocus={() => {
+          if (entered.current) return
+          entered.current = true
+          guide.current?.setDestinations([])
+        }}
+      >
+        {children}
+      </View>
+    </ColumnEntryContext>
+  )
+}
+
 export function TvColumns<Key extends string | number>({
   title,
   lines,
-  opening,
+  open: asked,
+  choose,
+  startsInside = false,
+  scrolls = false,
   leave,
   children,
 }: {
   /** Whose lines they are, over them. */
   title: string
   lines: readonly ColumnLine<Key>[]
-  /** The line it opens on, with the remote. */
-  opening: Key
+  /** The line whose content is at the right. It opens on it, with the remote
+   * there. */
+  open: Key
+  /** The remote rested on a line, or she pressed it. */
+  choose: (line: Key) => void
+  /** It opens with the remote in the content, on the piece that asks for it. */
+  startsInside?: boolean
+  /** The content scrolls by itself, as a long list does. */
+  scrolls?: boolean
   /** Back, from the lines. */
   leave: () => void
   /** What a line says at the right. With nothing yet, a skeleton stands
    * there. */
-  children: (line: Key) => ReactNode
+  children: (line: Key, room: ColumnRoom) => ReactNode
 }) {
   const page = use(PageFrameContext)
   const { width } = useViewport()
@@ -106,17 +196,16 @@ export function TvColumns<Key extends string | number>({
     true,
     'film',
   )
-  const [first] = useState(opening)
-  const [chosen, choose] = useState(opening)
+  const [first] = useState(startsInside ? undefined : asked)
   // Times she pressed OK: the remote goes in once the line's own is there.
   const [pressed, press] = useState(0)
-  const open = lines.some(({ key }) => key === chosen) ? chosen : lines[0]!.key
-  const [rest] = useState(() => lineRest<Key>(choose))
+  const open = lines.some(({ key }) => key === asked) ? asked : lines[0]!.key
+  const [rest] = useState(() => lineRest<() => void>((opens) => opens()))
   useEffect(() => rest.stop, [rest])
   const nodes = useRef(new Map<Key, ViewNode>())
   const column = useRef<FocusGuide>(null)
   const beside = useRef<FocusGuide>(null)
-  const inside = useRef(false)
+  const inside = useRef(startsInside)
   const comeOut = useEffectEvent(() =>
     nodes.current.get(open)?.requestTVFocus(),
   )
@@ -128,7 +217,19 @@ export function TvColumns<Key extends string | number>({
   useEffect(() => {
     if (pressed) (beside.current as ViewNode | null)?.requestTVFocus()
   }, [pressed])
-  const said = children(open)
+  // What she pressed in the content opened another line: she goes on in it.
+  const was = useRef(open)
+  useEffect(() => {
+    if (was.current === open) return
+    was.current = open
+    if (inside.current) (beside.current as ViewNode | null)?.requestTVFocus()
+  }, [open])
+  const room = {
+    paddingTop,
+    paddingHorizontal: 8,
+    paddingBottom: focusFoot ?? 40,
+  }
+  const said = children(open, room)
   const waiting = !said
   // What she was on went away to be read again.
   useEffect(() => {
@@ -138,7 +239,6 @@ export function TvColumns<Key extends string | number>({
     if (inside.current) nodes.current.get(open)?.requestTVFocus()
     else leave()
   })
-  const pad = { paddingTop, paddingHorizontal: 8 }
   return (
     <View
       className="flex-1 flex-row gap-7 bg-canvas"
@@ -152,15 +252,13 @@ export function TvColumns<Key extends string | number>({
         trapFocusDown
         style={{ width: 208 }}
       >
-        <Column pad={pad}>
+        <Column room={room}>
           <View className="gap-1">
             <Text role="heading" className="px-3.5 pb-2 text-body-m text-fg-2">
               {title}
             </Text>
             {lines.map(({ key, name, detail }) => (
-              // Until a line opens, what is beside it is another's, and Right
-              // does not go there.
-              <TVFocusGuideView key={key} trapFocusRight={key !== open}>
+              <LinePlace key={key} open={key === open}>
                 <Button
                   ref={(node) => {
                     if (node) nodes.current.set(key, node as ViewNode)
@@ -178,7 +276,7 @@ export function TvColumns<Key extends string | number>({
                     const line = nodes.current.get(key)
                     if (line) page?.rest(line)
                     if (key === open) rest.stop()
-                    else rest.on(key)
+                    else rest.on(() => choose(key))
                   }}
                   onPress={() => {
                     rest.stop()
@@ -192,7 +290,7 @@ export function TvColumns<Key extends string | number>({
                     <Text className="text-body-m text-fg-2">{detail}</Text>
                   )}
                 </Button>
-              </TVFocusGuideView>
+              </LinePlace>
             ))}
           </View>
         </Column>
@@ -210,9 +308,15 @@ export function TvColumns<Key extends string | number>({
         style={{ flex: 1 }}
       >
         {/* Each line's starts at its top. */}
-        <Column key={open} pad={pad}>
-          {said || <PageSkeleton tv shape="text" poster={0} />}
-        </Column>
+        <Beside key={open} guide={beside}>
+          {scrolls && said ? (
+            <OwnColumn room={room}>{said}</OwnColumn>
+          ) : (
+            <Column room={room}>
+              {said || <PageSkeleton tv shape="text" poster={0} />}
+            </Column>
+          )}
+        </Beside>
       </TVFocusGuideView>
     </View>
   )

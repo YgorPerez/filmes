@@ -12,7 +12,8 @@ import {
   type SeasonWindow,
 } from './season-window.ts'
 import type { ShowProgressView, TvSection } from './title-page.ts'
-import { seasonStart } from './title-page.ts'
+import { seasonStart, TV_SECTIONS } from './title-page.ts'
+import { plural } from './words.ts'
 
 type Viewer = Pick<ShowProgressView, 'watched' | 'next'>
 
@@ -127,6 +128,19 @@ export function wholeOf(season: Season | undefined) {
     playing: -1,
   }
 }
+
+/** The TV's lines of Temporadas (#3967), by number. Until they come, and with
+ * none, Episódios has one of its own. */
+export const seasonLines = (
+  seasons: readonly Season[] | null | undefined,
+): readonly { key: number; name: string; detail?: string }[] =>
+  seasons?.length
+    ? seasons.map(({ number, episodes }) => ({
+        key: number,
+        name: 'Temporada ' + number,
+        detail: plural(episodes.length, 'episódio', 'episódios'),
+      }))
+    : [{ key: 0, name: TV_SECTIONS.episodes }]
 
 type Places = { start?: number; place?: number }
 

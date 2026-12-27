@@ -5,7 +5,8 @@
 // own, and it places what this reads: her marks (title-actions.tsx), under the
 // header (title-header.tsx). The TV has no tabs (#3964): a line of its list
 // (tv-title-list.tsx) opens the parts in two columns (tv-columns.tsx, #3966),
-// Por que apart from Sobre, and Back returns to that line.
+// Por que apart from Sobre and Episódios by its Temporadas (#3967), and Back
+// returns to that line.
 
 import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
@@ -38,11 +39,10 @@ import {
   type ActionClient,
   type RareActions,
 } from './title-actions'
-import { TitleScroll } from './title-scroll'
+import { SeasonList, TitleScroll } from './title-scroll'
 import { TvColumns } from './tv-columns'
-import { EpisodesHead, TvTitleList, type EpisodesLine } from './tv-title-list'
+import { TvTitleList, type EpisodesLine } from './tv-title-list'
 import type { TrailerControls } from './tv-title-header'
-import { usePageBack } from './use-page-back'
 import {
   SimilarTitles,
   useSimilarTitles,
@@ -206,9 +206,6 @@ export function TitleSections({
   }
   const away = television && chosen !== undefined
   const goBack = () => choose(undefined)
-  // Episódios has the page's place, and the other sections two columns.
-  const inEpisodes = away && chosen === 'episodes'
-  usePageBack(inEpisodes, goBack)
   const unfolded = useUnfolded()
   const page = shown?.page
   const similar = useSimilarTitles({
@@ -322,13 +319,34 @@ export function TitleSections({
         return episodes?.draw(row)
     }
   }
-  const columns = television && chosen && chosen !== 'episodes' && (
+  const seasons = (episodes?: EpisodesPart) =>
+    episodes?.seasons && (
+      <TvColumns
+        {...episodes.seasons}
+        title={title}
+        startsInside={!!episodes.landing}
+        scrolls
+        leave={goBack}
+      >
+        {(_, room) =>
+          !!episodes.rows.length && (
+            <SeasonList
+              room={room}
+              episodes={episodes}
+              draw={(row) => drawRow(row, episodes)}
+            />
+          )
+        }
+      </TvColumns>
+    )
+  const sections = away && chosen !== 'episodes' && (
     <TvColumns
       title={title}
       lines={tabs
         .filter((tab) => tab !== 'episodes')
         .map((key) => ({ key, name: TV_SECTIONS[key] }))}
-      opening={chosen}
+      open={chosen}
+      choose={choose}
       leave={goBack}
     >
       {(part) =>
@@ -348,38 +366,27 @@ export function TitleSections({
       room={room}
       television={television}
       tabs={tabs}
-      tab={
-        television
-          ? inEpisodes
-            ? 'episodes'
-            : undefined
-          : (chosen ?? tabs[0]!)
-      }
+      tab={television ? undefined : (chosen ?? tabs[0]!)}
       choose={choose}
-      columns={columns}
+      columns={away && (chosen === 'episodes' ? seasons(episodes) : sections)}
       head={
         <>
-          <View className={inEpisodes ? 'hidden' : 'gap-4'}>
-            {head}
-            {you?.facts?.map((fact) => (
-              <Text key={fact} className={quiet}>
-                {fact}
-              </Text>
-            ))}
-            {notOpened}
-            {savedAt && (
-              <Text className={quiet}>Salvo em {savedOn(savedAt)}</Text>
-            )}
-          </View>
-          {inEpisodes && (
-            <EpisodesHead title={title} lands={!episodes?.landing} />
+          {head}
+          {you?.facts?.map((fact) => (
+            <Text key={fact} className={quiet}>
+              {fact}
+            </Text>
+          ))}
+          {notOpened}
+          {savedAt && (
+            <Text className={quiet}>Salvo em {savedOn(savedAt)}</Text>
           )}
         </>
       }
-      episodes={episodes?.rows ?? []}
-      going={episodes?.going}
+      // The TV's are in the columns.
+      episodes={(!television && episodes?.rows) || []}
+      going={television ? undefined : episodes?.going}
       long={episodes?.long}
-      landing={episodes?.landing}
       draw={(row) => drawRow(row, episodes)}
       over={episodes?.over}
     />
@@ -888,9 +895,15 @@ function FichaLine({
 }) {
   const { shown, more } = firstNames(names)
   const folded = more > 0 && !all
+  // The button leaves as she presses it: the TV's remote goes on to the names.
+  const [pressed, press] = useState(false)
   return (
     <View className="border-b border-line">
-      <ReadingRow television={television} className="mx-[-3px] flex-row gap-4">
+      <ReadingRow
+        television={television}
+        preferred={pressed}
+        className="mx-[-3px] flex-row gap-4"
+      >
         <Text className={small + ' w-28 pt-2'}>{role}</Text>
         <Text className={cn(text, 'flex-1 py-1.5', READING)}>
           {folded ? shown.join(', ') : value}
@@ -901,7 +914,10 @@ function FichaLine({
           <Choice
             quiet
             accessibilityLabel={role + ': ' + moreNames(more)}
-            onPress={show}
+            onPress={() => {
+              press(true)
+              show()
+            }}
           >
             <Text className={link}>{moreNames(more)}</Text>
           </Choice>

@@ -1,14 +1,13 @@
 // What she does with a title on the TV (#3964): one vertical list under its
-// words, a line for each action, so that Up and Down reach them all. A section
-// (Por que, Sobre, Elenco, Parecidos), in two columns (`tv-columns.tsx`), and
-// Episódios open from their line, and Back comes to that line again. The phone's are `title-actions.tsx`.
+// words, a line for each action, so that Up and Down reach them all. Episódios
+// and the sections (Por que, Sobre, Elenco, Parecidos) open from their line, in
+// two columns (`tv-columns.tsx`), and Back comes to that line again. The phone's are `title-actions.tsx`.
 import { type ReactNode, useState } from 'react'
 import { TVFocusGuideView, View } from 'react-native'
 import { LineChoices } from './access'
 import { TRY_AGAIN } from './announce'
 import { CARD_MENU } from './card-menu-words'
 import { Chevron, MarkGlyph, type MarkIcon } from './mark-glyph'
-import { ReadingRow, SectionTitle } from './page-parts'
 import { Stars, StarScale } from './star-scale'
 import { starsLabel } from './stars'
 import {
@@ -363,29 +362,5 @@ export function TvTitleList({
         </Line>
       ))}
     </View>
-  )
-}
-
-/** The top of Episódios, until its Temporadas have the two columns (#3967).
- * The remote starts on it, unless one of its Episódios takes it. */
-export function EpisodesHead({
-  title,
-  lands,
-}: {
-  title: string
-  lands: boolean
-}) {
-  // An Episódio that had the remote does not send it here.
-  const [preferred] = useState(lands)
-  return (
-    <ReadingRow
-      television
-      preferred={preferred}
-      accessibilityLabel={`${TV_SECTIONS.episodes}, ${title}`}
-      className="mx-[-8px] self-start px-[5px]"
-    >
-      <Text className={quiet}>{title}</Text>
-      <SectionTitle>{TV_SECTIONS.episodes}</SectionTitle>
-    </ReadingRow>
   )
 }

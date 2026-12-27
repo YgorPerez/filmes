@@ -1,15 +1,18 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { LONG, LONGER, LOOKED_FOR, Serie } from './serie.stories'
+import { LONG, LONGER, LONGEST, LOOKED_FOR, Serie } from './serie.stories'
 import { find, press as pressing, settles, type Play } from './story-press'
-import { goBack, line, remote } from './story-title-list'
+import { columnLine, opensBeside, remoteOnLine } from './story-columns'
+import { onScreen } from './story-fit'
+import { goBack, line, remote, remoteOn } from './story-title-list'
 import { StoryFrame } from './story-frame'
 import { FontScale } from './story-react-native'
 import { phone } from './story-rooms'
 import { ANA, longSynopsis } from './story-titles'
 
 // The page of a Série de TV with one Temporada of 291 Episódios, on the phone's
-// list (#3472) and on the TV's (#3473). What the plays ask never names one. A
+// list (#3472) and on the TV's (#3473), which stands beside the Temporadas
+// (#3967). What the plays ask never names one. A
 // list draws few cards, may take the views of one for another and gives them in
 // any order, so a play looks at where a card stands.
 // She is on T1:E250.
@@ -96,7 +99,7 @@ const COLUMNS = '[data-testid="columns-lines"]'
 
 const tab = async (page: Page, name: string) => {
   if (theList()) {
-    // From inside a section, the first Back comes to its line (#3966).
+    // From the content, the first Back comes to its line (#3966).
     if (
       document.querySelector(COLUMNS) &&
       !document.activeElement?.closest(COLUMNS)
@@ -104,7 +107,7 @@ const tab = async (page: Page, name: string) => {
       goBack()
       await settles(() => {
         if (!document.activeElement?.closest(COLUMNS))
-          throw new Error('The remote is not on a section')
+          throw new Error('The remote is not on a line')
       })
     }
     goBack()
@@ -118,9 +121,18 @@ const tab = async (page: Page, name: string) => {
   await page.userEvent.click(found)
 }
 
-/** What scrolls the page: the one around the header. */
+/** What scrolls the page: the one around the header, and on the TV the right
+ * column (#3967). */
 function scroller() {
-  let node = theList() ?? document.querySelector<HTMLElement>('[role=tablist]')
+  if (theList()) {
+    const beside = document.querySelector('[data-testid="columns-content"]')
+    const scroll = [...(beside?.querySelectorAll<HTMLElement>('*') ?? [])].find(
+      (node) => /auto|scroll/.test(getComputedStyle(node).overflowY),
+    )
+    if (!scroll) throw new Error('No column scrolls')
+    return scroll
+  }
+  let node = document.querySelector<HTMLElement>('[role=tablist]')
   while (node && !/auto|scroll/.test(getComputedStyle(node).overflowY))
     node = node.parentElement
   if (!node) throw new Error('Nothing scrolls')
@@ -522,7 +534,11 @@ async function goesOn(page: Page) {
   await find(BUTTON, inRange(301, 350))
   await ends(350)
   await click('Ir para a Temporada 2')
-  await find(BUTTON, 'Escolher temporada. Temporada 2')
+  if (theList()) {
+    // The Temporadas are at the left, and the remote goes on in the next one.
+    await opensBeside('Temporada 2, 3 episódios', 'T2:E1')
+    await remoteOn('Reproduzir T2:E1')
+  } else await find(BUTTON, 'Escolher temporada. Temporada 2')
   await starts(1)
   await ends(3)
   if (document.querySelector('[aria-label^="Escolher faixa"]'))
@@ -640,6 +656,8 @@ async function tvTabs(page: Page) {
   await click(EARLIER)
   await tab(page, 'Sobre')
   await click('Roteiro: mais 2')
+  // The button is gone, and the remote is on the names it brought.
+  await remoteOn('RoteiroHelena Prates, Caio Vilela, Iara Souto, Dora Lins')
   await tab(page, 'Episódios')
   await settles(few)
   // It opens on hers; the ones she opened are still over it.
@@ -666,3 +684,22 @@ export const TvMarks = on(tvMarks, onTv)
 export const TvChangesTabs = on(tvTabs, onTv)
 export const TvKeepsItsOwn = on(keepsItsOwn, tvNoPlay)
 export const TvSynopsis = on(synopsis, tvNoPlay)
+
+/** A Temporada of 1,180 Episódios opens on hers, the 600th, as light as the
+ * others: a few cards, with its Faixas over them. */
+export const TvLongest = on(
+  async () => {
+    await remoteOn('Reproduzir T2:E600')
+    await settles(() => {
+      few()
+      onScreen([document.activeElement!])
+    })
+    await opensBeside('Temporada 2, 1.180 episódios', 'T2:E600')
+    await find(BUTTON, inRange(501, 600))
+    goBack()
+    await remoteOnLine('Temporada 2, 1.180 episódios')
+    columnLine('Temporada 1, 3 episódios').focus()
+    await opensBeside('Temporada 1, 3 episódios', 'T1:E1')
+  },
+  { series: LONGEST, ...onTv },
+)
