@@ -723,7 +723,17 @@ jobs:
   # The issue of each test that did not hold the run (#2999), and the PR's
   # one comment (#3000).
   report:
-    needs: [check-code, react-compiler, code-health, check-app, check-engine, stories, build, e2e]
+    needs:
+      [
+        check-code,
+        react-compiler,
+        code-health,
+        check-app,
+        check-engine,
+        stories,
+        build,
+        e2e,
+      ]
     if: >-
       ${{ !cancelled() && (github.event_name != 'pull_request'
       || github.event.pull_request.head.repo.full_name == github.repository) }}
