@@ -583,7 +583,6 @@ test('Space starts the game of the loading screen, and it goes on when the sourc
 /** The small player has one for them all (#3654). */
 const openingButtons = async (page: Page) =>
   [
-    /^Voltar$/,
     /^Fechar o player$/,
     /^Tela cheia$/,
     ...((await playerChoices(page).isVisible())

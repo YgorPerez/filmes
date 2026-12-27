@@ -44,15 +44,11 @@ function writeHash(hash: string) {
 
 const sheetOf = (bar: Element) => bar.closest('[data-sheet-body]')
 
-/** What the small player takes of a sheet's top (stuck-player.tsx). */
-const roomIn = (sheet: Element) =>
-  parseFloat(getComputedStyle(sheet).scrollPaddingTop) || 0
-
 /** Where the row of tabs sticks, from the top of the window. */
 function edgeOf(bar: Element) {
   const sheet = sheetOf(bar)
   return sheet
-    ? sheet.getBoundingClientRect().top + roomIn(sheet)
+    ? sheet.getBoundingClientRect().top
     : parseFloat(getComputedStyle(bar).top)
 }
 
@@ -67,9 +63,7 @@ const panelOf = (bar: Element, tab: TitleTab) =>
 function hold(bar: HTMLElement, tab: TitleTab) {
   const panel = panelOf(bar, tab)
   const sheet = sheetOf(bar)
-  const height = sheet
-    ? sheet.clientHeight - roomIn(sheet)
-    : window.innerHeight - edgeOf(bar)
+  const height = sheet ? sheet.clientHeight : window.innerHeight - edgeOf(bar)
   if (panel) panel.style.minHeight = `${height - bar.offsetHeight}px`
 }
 

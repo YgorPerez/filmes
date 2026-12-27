@@ -51,8 +51,7 @@ test('a film from Continuar assistindo starts at the tap, and not when she comes
 
   await card.click()
   await plays()
-  // A phone has it on the picture and on the player's own bar.
-  await page.getByRole('button', { name: 'Fechar o player' }).first().click()
+  await page.getByRole('button', { name: 'Fechar o player' }).click()
   await nameAndBack()
   await closed()
 

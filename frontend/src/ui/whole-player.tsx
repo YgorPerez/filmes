@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { keepPagePlace } from './page-place'
 import { fullscreenPill } from './player-frame'
 import { isOpening, toggleWhole, watchTurns } from './player-whole'
 
@@ -56,6 +57,7 @@ export function WholePlayer({
   const root = useRef<HTMLDivElement>(null)
   const [refused, tell] = useState(false)
   const now = useEffectEvent(() => plays(isOpening(root.current!)))
+  useEffect(() => keepPagePlace(root.current!), [])
   useEffect(() => watchTurns(root.current!, () => now(), tell), [])
   return (
     <div ref={root} data-whole>
