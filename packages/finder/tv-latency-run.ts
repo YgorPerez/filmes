@@ -27,6 +27,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   CARD,
+  earliestPresent,
   frameTimes,
   judgeTrial,
   launchPlan,
@@ -284,6 +285,11 @@ type Judged = Trial & {
   /** The first app layer presentation after the key, from SurfaceFlinger
    * alone: what a run without video can measure. */
   firstPresent?: number
+  /** The soonest an unrecorded presentation can have put the ring on the
+   * title: the latency's lower bound. */
+  focusEarliest?: number
+  /** The screen at the end of the trial looked as it did before the key. */
+  unchanged?: boolean
   settled?: Moment
   /** The ring, the words and the picture of the burst's last title match
    * the title a single tap left there. */
@@ -455,6 +461,22 @@ function analyze(folder: string) {
         startFrame,
         endFrame,
       }
+      // Every arrow on the route moves the focus: a screen that looks as it
+      // did is a response that never came.
+      if (result.verdict === 'unclassifiable' && trial.kind !== 'ok') {
+        result.verdict = 'missing'
+        result.unchanged = true
+      }
+      const focusAt = looks.findIndex(
+        (each) => each.at === result.focus?.composed,
+      )
+      const before = looks[focusAt - 1]
+      if (result.focus?.presented !== undefined && before)
+        result.focusEarliest = earliestPresent(
+          run.presents,
+          before.present ?? before.at,
+          result.focus.presented,
+        )
       if (
         trial.kind === 'hold' ||
         trial.kind === 'startup' ||
@@ -558,6 +580,17 @@ function report(folders: string[]) {
       ),
     ),
     row(
+      'Single taps, key down → focus, earliest an unrecorded frame allows',
+      singles.map((t) =>
+        t.verdict === 'answered'
+          ? (t.focusEarliest ??
+              t.focus?.presented ??
+              t.focus?.composed ??
+              Infinity) - t.down
+          : undefined,
+      ),
+    ),
+    row(
       'Single taps, key down → picture ready',
       singles.map((t) =>
         t.verdict === 'answered' ? after(t.picture, t.down) : undefined,
@@ -610,6 +643,24 @@ function report(folders: string[]) {
   const rapidLast = pick((t) => t.countedOnce !== undefined)
   lines.push(
     '',
+    `First tap per launch, then the second (ms, presented): ${all
+      .filter((each) => each.setup.video)
+      .map((each) =>
+        each.trials
+          .filter((t) => t.kind === 'first' || t.index === 2)
+          .map((t) =>
+            t.verdict === 'answered'
+              ? (after(t.focus, t.down)?.toFixed(0) ?? '—')
+              : t.verdict,
+          )
+          .join(' then '),
+      )
+      .join('; ')}.`,
+    `Trials with no visible change in their window, counted as failures: ${
+      pick((t) => t.unchanged === true)
+        .map((t) => `${t.kind} ${t.key} #${t.index}`)
+        .join(', ') || 'none'
+    }.`,
     `Unclassifiable trials: ${
       pick((t) => t.verdict === 'unclassifiable' && video(t))
         .map((t) => `${t.kind} ${t.key} #${t.index}`)

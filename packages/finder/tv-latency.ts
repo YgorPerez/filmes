@@ -460,3 +460,19 @@ export function settledAt(key: number, looks: Look[]): Moment | undefined {
   for (const each of after) first = like(each) ? (first ?? each) : undefined
   return first && moment(first)
 }
+
+/** The recorder misses frames when the device is busy (a third of the app's
+ * presentations in a busy launch). The earliest app presentation after the
+ * frame before the focus frame, up to the focus frame's own: the soonest the
+ * ring can have come to the new title. */
+export function earliestPresent(
+  presents: number[],
+  previous: number | undefined,
+  focus: number,
+) {
+  return (
+    presents.find(
+      (present) => present > (previous ?? -Infinity) && present <= focus,
+    ) ?? focus
+  )
+}

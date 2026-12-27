@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   CARD,
+  earliestPresent,
   frameTimes,
   judgeTrial,
   launchPlan,
@@ -308,4 +309,13 @@ void test('one changed digit in the words under the card is a difference', () =>
   for (let row = 270; row < 280; row++)
     after.fill(200, row * width + 40, row * width + 46)
   assert.ok(regionDistances(before, after).words > SAME)
+})
+
+void test('an unrecorded presentation before the focus frame bounds it from below', () => {
+  // The recorder showed 400 and then 450: the app presented 417 and 433 too,
+  // and either could already have had the ring on the new title.
+  const presents = [383, 400, 417, 433, 450, 467]
+  assert.equal(earliestPresent(presents, 400, 450), 417)
+  // Nothing between: the focus frame is the first.
+  assert.equal(earliestPresent(presents, 433, 450), 450)
 })
