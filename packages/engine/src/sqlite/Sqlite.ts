@@ -286,6 +286,8 @@ export interface Connection {
   /** A value computed from the Catálogo alone, kept for as long as the
    * database file is the same (`catalog-memo.ts`, #888). */
   readonly memo: Memo
+  /** Classifications by show and absolute episode, empty when disabled. */
+  readonly filler: Readonly<Record<string, string>>
   /** The works the IMDb lists twice and the entry each is shown as (#3377). */
   readonly releases: () => OtherReleases
 }
@@ -434,6 +436,7 @@ const makeConnection = (
   db: DatabaseSync,
   releases: ReadReleases,
   memo: Memo = noMemo,
+  filler: Connection['filler'] = {},
 ): Connection => {
   const statements = new Map<string, StatementSync>()
   const prepare = (sql: string): StatementSync => {
@@ -463,6 +466,7 @@ const makeConnection = (
     exec: (sql) => attempt(() => db.exec(sql)),
     prepareTyped: (sql) => prepareTyped(db, sql),
     memo,
+    filler,
     releases: () => releases(db),
   }
 }
@@ -710,8 +714,14 @@ interface Pooled {
   readonly file: string
 }
 
+const FillerToml = Schema.Struct({
+  enabled: Schema.Boolean,
+  shows: Schema.Record(Schema.String, Schema.String),
+})
+
 /** A connection just opened, with what reads its pairs. */
 interface Opened {
+  readonly filler: Connection['filler']
   readonly db: DatabaseSync
   readonly releases: ReadReleases
 }
@@ -1054,6 +1064,10 @@ export class Sqlite extends Context.Service<
         const { authorizer, temporary, ...rest } = options
         return Effect.gen(function* () {
           const releases = yield* releasesOf
+          const guide = yield* environment.readConfig(
+            'anime_filler',
+            FillerToml,
+          )
           const db = yield* openFile(path, readOnly, releases, rest)
           return yield* Effect.gen(function* () {
             // The stamp is read before the authorizer, which may deny a
@@ -1064,14 +1078,17 @@ export class Sqlite extends Context.Service<
               tune(db, mmapBytes, readOnly && temporary !== true),
             )
             if (authorizer) yield* attempt(() => db.setAuthorizer(authorizer))
-            return { db, releases }
+            return { db, releases, filler: guide.enabled ? guide.shows : {} }
           }).pipe(Effect.tapError(() => close(db)))
         })
       }
 
-      const pooled = ({ db, releases }: Opened, at: string): Pooled => ({
+      const pooled = (
+        { db, releases, filler }: Opened,
+        at: string,
+      ): Pooled => ({
         db,
-        connection: makeConnection(db, releases, memoFor(at)),
+        connection: makeConnection(db, releases, memoFor(at), filler),
         file: at,
       })
 
@@ -1169,7 +1186,8 @@ export class Sqlite extends Context.Service<
                 Effect.flatMap(file, ({ path }) =>
                   openChecked(path, true, options),
                 ),
-                ({ db, releases }) => use(makeConnection(db, releases)),
+                ({ db, releases, filler }) =>
+                  use(makeConnection(db, releases, noMemo, filler)),
                 ({ db }) => close(db),
               ),
         write: (use) => writeLock.withPermits(1)(bumpingGlobal(runWrite(use))),

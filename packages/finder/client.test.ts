@@ -1315,6 +1315,31 @@ await test('a viewer can open the series shelf and choose a season by its catalo
   ])
 })
 
+await test('offline next passes only opted-in fillers, retaining their manual entries', async () => {
+  const show = 'tt0409591'
+  const episodes = [
+    { episode: 'a', season: 1, number: 1, code: 'T1E1' },
+    {
+      episode: 'b',
+      season: 1,
+      number: 2,
+      code: 'T1E2',
+      episodeKind: 'filler',
+      skipFiller: true,
+    },
+    { episode: 'c', season: 2, number: 1, code: 'T2E1', episodeKind: 'mixed' },
+  ]
+  const client = finderClient(async () => ({ show, episodes }))
+  const [first] = await client.seasons('iara', show)
+  assert.deepEqual(
+    first.episodes.map((e) => [e.episode, e.successorCode]),
+    [
+      ['a', 'T2E1'],
+      ['b', 'T2E1'],
+    ],
+  )
+})
+
 await test('only unambiguous episode numbers can reach the resolver', async () => {
   const show = 'tt9050701'
   const first = { episode: 'tt9050713', season: 2, number: 1 }

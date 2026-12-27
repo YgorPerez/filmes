@@ -1,13 +1,21 @@
+export const episodeKindLabel = (kind?: 'filler' | 'mixed' | 'canon') =>
+  kind && { filler: 'Filler', mixed: 'Misto', canon: 'Canônico' }[kind]
+
 /** A batch counts only new history, including holes before the next episode. */
 export function episodeCounts(
-  seasons: readonly { episodes: readonly { episode: string }[] }[],
+  seasons: readonly {
+    episodes: readonly { episode: string; skipFiller?: boolean }[]
+  }[],
   watched: ReadonlySet<string>,
 ) {
   const counts = new Map<string, number>()
   let count = 0
   for (const season of seasons)
-    for (const { episode } of season.episodes)
-      if (!watched.has(episode)) counts.set(episode, ++count)
+    for (const { episode, skipFiller } of season.episodes) {
+      if (watched.has(episode)) continue
+      counts.set(episode, count + 1)
+      if (!skipFiller) count++
+    }
   return counts
 }
 

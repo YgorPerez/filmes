@@ -220,12 +220,24 @@ const APP_ACTIONS = new Set([
   'tirar-da-lista',
   'vetar',
   'remover-veto',
+  'pular-fillers',
+  'incluir-fillers',
   ...Object.keys(SHOW_STATE_ACTIONS),
 ])
 
 type AppAction = Extract<
   FilmAction,
-  { kind: 'rate' | 'want' | 'unwant' | 'veto' | 'unveto' | 'showState' }
+  {
+    kind:
+      | 'rate'
+      | 'want'
+      | 'unwant'
+      | 'veto'
+      | 'unveto'
+      | 'showState'
+      | 'skipFiller'
+      | 'includeFiller'
+  }
 >
 
 /** The action the app asked, or null for any the page does not offer. */
