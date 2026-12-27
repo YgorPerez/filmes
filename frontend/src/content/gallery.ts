@@ -482,18 +482,14 @@ export const readCalendar = createServerFn({ method: 'GET' })
     return { search, timeZone: value.timeZone }
   })
   .handler(async ({ data, context }) => {
-    const [
-      { appEngine, logEngineError },
-      { episodeCalendar },
-      { calendarRequest },
-    ] = await Promise.all([
-      import('#/platform/engine'),
-      import('@filmes/engine'),
-      import('@filmes/finder/episode-calendar'),
-    ])
+    const [{ appEngine, logEngineError }, { releaseCalendar }] =
+      await Promise.all([
+        import('#/platform/engine'),
+        import('#/platform/open-releases'),
+      ])
     const viewer = context.owner?.person
     const result = await appEngine().run(
-      episodeCalendar(calendarRequest(data.search, data.timeZone, viewer)),
+      releaseCalendar(data.search, data.timeZone, viewer),
       viewer ? { owner: viewer } : {},
     )
     if (result.exitCode !== 0) {

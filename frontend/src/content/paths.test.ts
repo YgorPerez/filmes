@@ -1,3 +1,4 @@
+import { calendarSearch, releaseViews } from '@filmes/finder/episode-calendar'
 import { PRESENT_CHILD } from '@filmes/finder/ask-fields'
 import { castPath } from '@filmes/finder/cast-address'
 import { tvGuidePath } from '@filmes/finder/tv-guide'
@@ -1676,4 +1677,22 @@ it('episode notices only link to a season and episode when matched', () => {
   expect(episodeNoticePath('tt2560140', 3, 'tt9000001')).toBe(
     '/serie/tt2560140?temporada=3#tt9000001',
   )
+})
+
+it('a TMDB-only week returns to the original list URL', () => {
+  for (const list of [
+    {},
+    { tipo: 'serie' },
+    { tipo: 'anime' },
+    { tipo: 'filme,anime' },
+    { 'sem-tipo': 'anime' },
+  ]) {
+    const href = releasesHref(releaseViews(list).week)
+    const week = releasesSearch(
+      Object.fromEntries(new URL(href, 'https://example.org').searchParams),
+    )
+    expect(week.vista).toBe('semana')
+    const shown = calendarSearch(week, false)
+    expect(releasesHref(releaseViews(shown).list)).toBe(releasesHref(list))
+  }
 })

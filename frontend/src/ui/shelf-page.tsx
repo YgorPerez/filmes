@@ -829,7 +829,11 @@ export function Releases({
           />
         )}
       />
-      <ReleaseViews search={search} today={page?.today} />
+      <ReleaseViews
+        search={search}
+        today={page?.today}
+        animeCalendar={page?.animeCalendar}
+      />
       {page === null ? (
         <div role="alert">
           <EmptyState icon="alert" title={RELEASES.failed}>
@@ -972,15 +976,17 @@ export function ReleasesRoute({
           onClose: () => select(undefined),
         }}
       >
-        <ExploreHeader
-          search={<ReleaseViews search={search} />}
-          row={{
-            highlights: (
-              <HighlightChips current="lancamentos" arrivals={arrivals} />
-            ),
-          }}
-        />
         <CalendarRoute
+          header={(views) => (
+            <ExploreHeader
+              search={views}
+              row={{
+                highlights: (
+                  <HighlightChips current="lancamentos" arrivals={arrivals} />
+                ),
+              }}
+            />
+          )}
           search={releasesOf(search)}
           open={(show, season) => select({ show, season })}
         />
