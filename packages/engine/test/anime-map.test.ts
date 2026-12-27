@@ -3,111 +3,20 @@
 
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
+import { CREDITS, type OutsideEpisode } from '../src/index.ts'
 import {
-  CREDITS,
-  outsideEntriesOf,
-  outsideOfEpisode,
-  resolveOutsideEntries,
-  updateAnimeMap,
-  type OutsideEpisode,
-} from '../src/index.ts'
-import { useFixture } from './fixture.ts'
-import { RECORDED, recordFailure, recordingsCopy } from './sources/support.ts'
+  episodeId,
+  NARUTO,
+  TITAN,
+  TITAN_SEASONS,
+  tmdbNaruto,
+  useAnime,
+} from './anime-shows.ts'
+import { recordFailure } from './sources/support.ts'
 
-const TITAN = 'tt2560140'
 const FLEET = 'tt0303022'
-const NARUTO = 'tt0409591'
 const SPIRITED = 'tt0245429'
-
-/** Attack on Titan, whose third and fourth seasons are two entries each outside. */
-const TITAN_SEASONS = [25, 12, 22, 28]
-
-const episodeId = (show: string, season: number, number: number) =>
-  `${show}-${season}-${number}`
-
-const useAnime = () => {
-  const fixture = useFixture()
-  const recordings = recordingsCopy(fixture)
-  const vars = { ...RECORDED, FILMES_GRAVACOES: recordings }
-  const add = (id: string, seasons?: ReadonlyArray<number>) => {
-    using db = new DatabaseSync(fixture.database)
-    db.prepare(
-      'INSERT INTO filmes (id, titulo, ano, votos, kind) VALUES (?, ?, 2001, 900, ?)',
-    ).run(id, id, seasons ? 'show' : 'film')
-    const insert = db.prepare(
-      'INSERT INTO episodios VALUES (?, ?, ?, ?, ?, 2002, 24)',
-    )
-    let run = 0
-    seasons?.forEach((size, n) => {
-      for (let number = 1; number <= size; number++)
-        insert.run(
-          episodeId(id, n + 1, number),
-          id,
-          n + 1,
-          number,
-          `Chapter of ${name(++run)}`,
-        )
-    })
-  }
-  return {
-    add,
-    config: fixture.config,
-    recordings,
-    update: (more = {}) => fixture.run(updateAnimeMap, { ...vars, ...more }),
-    resolve: async (one: OutsideEpisode) =>
-      (await fixture.ok(resolveOutsideEntries([one]), vars))[0],
-    entries: (title: string) => fixture.ok(outsideEntriesOf(title), vars),
-    back: (title: string, season?: number, number?: number) =>
-      fixture.ok(
-        outsideOfEpisode(
-          title,
-          season === undefined ? undefined : { season, number: number! },
-        ),
-        vars,
-      ),
-    tmdb: (key: string, body: unknown) =>
-      writeFileSync(
-        join(recordings, 'tmdb', `${key}.json`),
-        JSON.stringify(body),
-      ),
-  }
-}
-
-/** A name of its own for each episode of a run: 28 is `bi`. */
-const name = (n: number) => {
-  let word = ''
-  for (let rest = n; rest > 0; rest = Math.floor((rest - 1) / 26))
-    word = String.fromCharCode(97 + ((rest - 1) % 26)) + word
-  return word
-}
-
-/** TMDB's four seasons of Naruto, which go on counting from one to the next. */
-const tmdbNaruto = ({ tmdb }: ReturnType<typeof useAnime>) => {
-  const sizes = [52, 52, 54, 62]
-  tmdb(`find-${NARUTO}-pt-BR`, {
-    movie_results: [],
-    tv_results: [{ id: 46260, name: 'Naruto' }],
-  })
-  tmdb('extras-tv-46260', {
-    seasons: sizes.map((size, n) => ({
-      season_number: n + 1,
-      episode_count: size,
-    })),
-  })
-  let run = 0
-  sizes.forEach((size, n) => {
-    const episodes = Array.from({ length: size }, () => ({
-      season_number: n + 1,
-      episode_number: ++run,
-      name: `Chapter of ${name(run)}`,
-      air_date: '2002-05-01',
-    }))
-    for (const language of ['pt-BR', 'en-US'])
-      tmdb(`temporada-46260-${n + 1}-${language}`, { episodes })
-  })
-}
 
 const at = (show: string, season: number, number: number) => ({
   status: 'resolved',

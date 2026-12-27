@@ -1,6 +1,5 @@
 import type { ShowPageProgress, PageEpisode, FilmPage } from '@filmes/engine'
-import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react'
-import { showActionSubmit } from '#/content/gallery'
+import { type ReactNode, useState, useSyncExternalStore } from 'react'
 import { CARD_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { ValidatedForm } from './post-form'
@@ -17,7 +16,10 @@ import {
   MARK_WORDS,
 } from '@filmes/finder/episode-marks'
 import { MarkAction, type MarkPlace } from './episode-menu'
+import { useEpisodeSubmit } from './episode-submit'
+import { ShowParts } from './show-parts'
 import { type Preview, useSeason } from './season-previews'
+import { absoluteText } from '@filmes/finder/show-parts'
 import { runtimeText } from '@filmes/finder/title-card'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
@@ -29,9 +31,15 @@ type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
 
 const SHOW_SEASONS = {
   title: 'Temporadas',
-  /** "2015 · 29min": what the IMDb gives of an episode. */
-  meta: (year: number | null, runtime: string | number | null) =>
-    [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
+  /** "Nº 26 na série · 2015 · 29min": what the IMDb gives of an episode. */
+  meta: (
+    absolute: string | null,
+    year: number | null,
+    runtime: string | number | null,
+  ) =>
+    [absolute, year === null ? null : String(year), runtime]
+      .filter(Boolean)
+      .join(' · '),
   /** Where she is: the next episode, or the first before she starts. */
   next: (code: string | null, title: string) =>
     `A seguir: ${[code ?? 'próximo episódio', title].filter(Boolean).join(' · ')}`,
@@ -113,27 +121,6 @@ function Place({
       </p>
     </div>
   )
-}
-
-function useEpisodeSubmit(onSaved: () => void) {
-  const requestId = useRef<string | null>(null)
-  const [saved, setSaved] = useState<string>()
-
-  const submit = async (address: string, form: FormData) => {
-    if (!requestId.current) requestId.current = crypto.randomUUID()
-    form.set('operacao', requestId.current)
-    const result = await showActionSubmit(address, form)
-    if (
-      'to' in result &&
-      typeof result.to === 'string' &&
-      result.to.includes('resultado=marcado')
-    ) {
-      setSaved(result.to)
-      onSaved()
-    }
-    return result
-  }
-  return { saved, submit }
 }
 
 type Marking = {
@@ -226,6 +213,7 @@ function standing(page: FilmPage, episode: PageEpisode, next: boolean) {
   return {
     status: interrupted ? 'Continuar' : next ? 'A seguir' : null,
     facts: SHOW_SEASONS.meta(
+      absoluteText(episode.absolute, page.seasons.length),
       episode.year,
       episode.runtime && runtimeText(episode.runtime),
     ),
@@ -455,6 +443,18 @@ export function ShowSeasons({
       ) : (
         <Where progress={progress} nextTitle={nextTitle} apart={browse.long}>
           {browse.selector}
+          {/* Only an anime has them, and a visitor's are never read. */}
+          {page.anime && page.viewer && (
+            <ShowParts
+              show={page.id}
+              seasons={page.seasons.length}
+              person={page.viewer.person}
+              viewerName={viewerProgress?.name}
+              watched={watched}
+              done={done?.kind === 'marked' ? done : undefined}
+              go={browse.goTo}
+            />
+          )}
         </Where>
       )}
       <FinderEpisodePicker
