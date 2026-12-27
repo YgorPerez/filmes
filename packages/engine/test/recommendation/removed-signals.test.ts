@@ -18,29 +18,35 @@ import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { engineRecommendation, film, titles } from './support.ts'
 
 // The signals with no measured gain left the engine (#3823): director, writer, genre, photography, producer and creator
-// as links of the taste path, and the bonus of the curated lists. What the Pessoa says herself and what a request asks
-// for still read those facts, and so do the pages.
+// as links of the taste path, and the bonus of the curated lists. The prizes left by the Owner's decision (#4017). What
+// the Pessoa says herself and what a request asks for still read those facts, and so do the pages.
 
 const HELENA_PRADO = 'Q9000001'
 const WESTERN = 'Q9001904'
 const STUDIO = 'Q9055807'
 const CRITERION = 'Q1204187'
+const CANNES = 'Q42369'
+const PALME = 'Q179808'
 const HOURS = 'tt9000104'
 
-/** The fixture with a film of a director she rated high on the Criterion Collection, and Pequenos Milagres made by a
- * studio. */
+/** The fixture with a film of a director she rated high that won the Palma de Ouro and is on the Criterion Collection,
+ * and Pequenos Milagres made by a studio. */
 const withFacts = async (fixture: Fixture): Promise<Fixture> => {
   const catalog = join(fixture.root, 'catalog')
   cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
   appendFileSync(
     join(catalog, 'arestas.csv'),
     `${HOURS},colecao,${CRITERION},Wikidata,2026-11-20
+${HOURS},competicao,${CANNES},Wikipedia,2026-11-20
+${HOURS},premio,${PALME},Wikidata,2026-11-20
 tt9000601,estudio,${STUDIO},Wikidata,2026-11-20
 `,
   )
   appendFileSync(
     join(catalog, 'entidades.csv'),
     `${CRITERION},Criterion Collection
+${CANNES},Festival de Cannes
+${PALME},Palma de Ouro
 `,
   )
   await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
@@ -51,7 +57,7 @@ const linesOf = (one: RecommendedFilm) =>
   [...one.filmLines, ...Object.values(one.evidence).flat()].map((e) => e.text)
 
 const REMOVED =
-  /dirigido por|também de |escrito por|do gênero|fotografia de|produzido por|criada por|Criterion/
+  /dirigido por|também de |escrito por|do gênero|fotografia de|produzido por|criada por|Criterion|Cannes|Palma/
 
 /** A weight for each signal that left, as a file saved before keeps it. */
 const SAVED = {
@@ -63,7 +69,7 @@ const SAVED = {
     producer: 1,
     creator: 2,
   },
-  bonuses: { curated_lists: 5 },
+  bonuses: { curated_lists: 5, awards: 5 },
 }
 
 const saveOldWeights = (fixture: Fixture) => {
@@ -91,6 +97,12 @@ describe('the signals with no measured gain', () => {
     expect(film(out, 'As Horas Lentas').evidence['bruno']).toMatchObject([
       { text: 'sem fato', contribution: 0 },
     ])
+    // Her prize and her lists leave the film where it was.
+    const plain = await bruno(useFixture())
+    expect(titles(out)).toEqual(titles(plain))
+    expect(film(out, 'As Horas Lentas').filmLines).toEqual(
+      film(plain, 'As Horas Lentas').filmLines,
+    )
     // The links that stay still speak.
     expect(linesOf(film(out, 'Voo Noturno'))).toContainEqual(
       expect.stringContaining('também com Rita Lobo'),
@@ -100,12 +112,14 @@ describe('the signals with no measured gain', () => {
     )
   })
 
-  test('the page of the film still says who directed it and its list', async () => {
+  test('the page of the film still says who directed it, its prize and its list', async () => {
     const page = await (
       await withFacts(useFixture())
     ).ok(filmPage({ id: HOURS }))
 
     expect(page.directors.map((d) => d.name)).toEqual(['Helena Prado'])
+    expect(page.awards).toEqual(['Palma de Ouro'])
+    // The Palma already says it competed in Cannes.
     expect(page.curatedLists).toEqual(['na Criterion Collection'])
   })
 
@@ -132,7 +146,6 @@ describe('Como o app escolhe', () => {
     expect(Object.keys(defaults.links)).toEqual(['cast', 'series'])
     expect(Object.keys(defaults.bonuses)).toEqual([
       'imdb_rating',
-      'awards',
       'critics',
       'era',
     ])
@@ -236,6 +249,11 @@ describe('what she says and what she asks for', () => {
         await bruno(fixture, { filters: { include: { studios: [STUDIO] } } }),
       ),
     ).toEqual(['Pequenos Milagres'])
+    expect(
+      titles(
+        await bruno(fixture, { filters: { include: { awards: [PALME] } } }),
+      ),
+    ).toEqual(['As Horas Lentas'])
   })
 })
 
@@ -255,6 +273,7 @@ recommendation:
   id: tt9000104
   title: As Horas Lentas
   utility: {bruno: 0.8131}
+  awards: [Palma de Ouro]
   reason:
     kind: entity
     name: Helena Prado
@@ -290,4 +309,5 @@ test('a Sessão saved before opens with the reasons it recorded', async () => {
   expect(films.map((f) => f.id)).toEqual([HOURS])
   expect(said).toContain('dirigido por Helena Prado')
   expect(said).toContain('também de Helena Prado')
+  expect(films[0]?.awards).toEqual(['Palma de Ouro'])
 })

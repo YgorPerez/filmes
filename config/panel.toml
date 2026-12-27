@@ -63,8 +63,8 @@ classic_until = [1999, 1979]
 
 # Pedido ↔ Gosto (#490): o número multiplica todo bônus do pedido (os Climas
 # e as tags pedidas, e as linhas das outras réguas). Os bônus do próprio
-# filme (nota do IMDb, prêmios, listas curadas, crítica, para ver em grupo
-# ou sozinho) não mudam, nem a utilidade, os Vetos e as Restrições.
+# filme (nota do IMDb, crítica, para ver em grupo ou sozinho) não mudam, nem a
+# utilidade, os Vetos e as Restrições.
 [request]
 label = "Pedido ↔ Gosto"
 default = 3
@@ -77,8 +77,8 @@ steps = [
 ]
 
 # Aclamado ↔ Tanto faz (#1007): o número multiplica os bônus do próprio
-# filme por ser aclamado, a nota do IMDb, os prêmios e a crítica
-# ([imdb_rating], [awards] e [critics] de config/weights.toml). Só reordena: a nota e os votos mínimos continuam
+# filme por ser aclamado, a nota do IMDb e a crítica
+# ([imdb_rating] e [critics] de config/weights.toml). Só reordena: a nota e os votos mínimos continuam
 # tirando filme, e a utilidade não muda.
 [acclaim]
 label = "Aclamado ↔ Tanto faz"

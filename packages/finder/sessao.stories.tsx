@@ -142,7 +142,7 @@ const EDITOR: SessionView['editor'] = {
 }
 
 const ROOM_REASONS = [
-  'Palma de Ouro em Cannes',
+  '92% no Rotten Tomatoes',
   'é comédia, o Clima que vocês pediram',
   'nenhum de vocês viu, e cabe até 1h50',
   'baseado no livro mais vendido do ano em que saiu, com roteiro da própria autora',

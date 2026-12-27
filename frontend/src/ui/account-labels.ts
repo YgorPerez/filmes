@@ -877,7 +877,6 @@ export const CHOICE = {
         'Nota do IMDb',
         'Quanto mais alta a nota, mais o título sobe.',
       ],
-      awards: ['Prêmios', 'Ganhou ou foi indicado a um prêmio como o Oscar.'],
       critics: ['Crítica', 'A nota no Rotten Tomatoes e no Metacritic.'],
       era: [
         'Título antigo',

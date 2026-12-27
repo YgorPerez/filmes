@@ -14,7 +14,6 @@ const DEFAULTS = {
   },
   bonuses: {
     imdb_rating: 1,
-    awards: 1,
     critics: 1,
     era: 1,
   },

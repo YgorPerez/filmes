@@ -253,14 +253,13 @@ export const AwardsToml = Schema.Record(
   Schema.Struct({ win: Schema.String, nomination: Schema.String }),
 )
 
-export const AWARDS_TABLE = 'awards'
+// The prizes (#281): one line per prize of `config/awards.toml` the film won or was nominated for. Not a Fato. Only the
+// title's page reads it: the Owner took it out of the Recomendação (#4017).
 
 export const awards: Signal = {
   module: 'premios',
-  acclaim: true,
   forFilm: (round) =>
     Effect.gen(function* () {
-      const weights = round.weights.awards
       if (round.candidates.size === 0) return []
 
       const labels = yield* (yield* Environment).readConfig(
@@ -285,8 +284,7 @@ export const awards: Signal = {
         const label = labels[awardId]
         if (label === undefined) continue
 
-        // A win comes before a nomination for the same award. The first
-        // line carries the whole bonus, regardless of how many awards match.
+        // A win comes before a nomination for the same award.
         const seen = byFilm.get(filmId) ?? new Set<string>()
         if (seen.has(awardId)) continue
         lines.push(
@@ -298,8 +296,8 @@ export const awards: Signal = {
             date: String(row['data']),
             strength: awardStrength(),
             kind: 'metadata',
-            factId: factId(AWARDS_TABLE, String(row['fato_id'])),
-            base: seen.size === 0 ? weights.weight : 0,
+            factId: factId('awards', String(row['fato_id'])),
+            base: 0,
             countsAsFact: false,
           }),
         )
@@ -1664,7 +1662,6 @@ export const SIGNALS: ReadonlyArray<Signal> = [
   group,
   seen,
   imdbRating,
-  awards,
   neighbors,
   tasteNeighbors,
   watchlist,
@@ -1685,7 +1682,6 @@ export const SIGNAL_NAMES: ReadonlyMap<Signal, string> = new Map([
   [group, 'group'],
   [seen, 'seen'],
   [imdbRating, 'imdb_rating'],
-  [awards, 'awards'],
   [neighbors, 'neighbors'],
   [tasteNeighbors, 'taste_neighbors'],
   [watchlist, 'watchlist'],

@@ -6,8 +6,8 @@ import type { TitleKind } from './candidates.ts'
 
 // Como o app escolhe [choice settings] (#1000, map #985): the numbers of `config/weights.toml` a Pessoa may set for
 // herself. The minimum IMDb rating and votes of a Candidate, for films and for Séries de TV; the weight of each elo
-// of the content path; and the bonuses the Regra adds for the film itself (the IMDb rating, prizes, critics, and what the
-// Época do grupo takes away).
+// of the content path; and the bonuses the Regra adds for the film itself (the IMDb rating, critics, and what the Época do
+// grupo takes away).
 //
 // Her file keeps only the values off the default (`settings:` in her frontmatter), so a value she never touched
 // follows the config. In a group the minimums take the strictest Presente and the bonuses the mean; a Presente who
@@ -20,7 +20,7 @@ import type { TitleKind } from './candidates.ts'
 // when `settings.links` takes its place.
 
 /** The bonuses, by their key in `settings.bonuses`. */
-export const BONUSES = ['imdb_rating', 'awards', 'critics', 'era'] as const
+export const BONUSES = ['imdb_rating', 'critics', 'era'] as const
 export type Bonus = (typeof BONUSES)[number]
 
 /** The elos, in the order the screen shows them. */
@@ -29,7 +29,7 @@ export const SETTING_LINKS = [
   'series',
 ] as const satisfies readonly Link[]
 
-/** The weights that left with their signals (#3823). A file or an app from before may still have one: it is ignored,
+/** The weights that left with their signals (#3823, #4017). A file or an app from before may still have one: it is ignored,
  * and the next save drops it. */
 const RETIRED: ReadonlySet<string> = new Set([
   'links.director',
@@ -39,6 +39,7 @@ const RETIRED: ReadonlySet<string> = new Set([
   'links.producer',
   'links.creator',
   'bonuses.curated_lists',
+  'bonuses.awards',
 ])
 
 /** A minimum, by kind of title. */
@@ -99,7 +100,6 @@ export const defaultValues = (weights: Weights): ChoiceValues => {
     ),
     bonuses: {
       imdb_rating: weights.imdb_rating.weight,
-      awards: weights.awards.weight,
       critics: weights.critics.weight,
       era: weights.era.weight,
     },
@@ -201,7 +201,6 @@ export const weightsWith = (
     min_votes: values[kind].min_votes,
   },
   imdb_rating: { ...weights.imdb_rating, weight: values.bonuses.imdb_rating },
-  awards: { ...weights.awards, weight: values.bonuses.awards },
   critics: { ...weights.critics, weight: values.bonuses.critics },
   era: { ...weights.era, weight: values.bonuses.era },
 })

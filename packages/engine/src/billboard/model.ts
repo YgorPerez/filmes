@@ -202,10 +202,10 @@ export interface BillboardFilm {
   readonly show?: string
   /** Only on an anime (#3188), a film or a Série de TV. */
   readonly anime?: true
-  /** The major awards and nominations saved with the version. */
+  /** The awards and nominations saved with a version from before #4017. */
   readonly awards?: ReadonlyArray<string>
-  /** The curated lists saved with the version: "na Criterion Collection",
-   * "na competição de Cannes" (#411). */
+  /** The curated lists saved with a version from before #3823: "na
+   * Criterion Collection", "na competição de Cannes" (#411). */
   readonly curatedLists?: ReadonlyArray<string>
   /** The critics' score saved with the version: "93% no Rotten
    * Tomatoes". */

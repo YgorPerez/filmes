@@ -148,7 +148,8 @@ export function strongestLine<Line extends Weighed>(
 }
 
 /** What a row says on a Casa's device, where nobody's taste shows: what the
- * film won, where it is listed, what the critics said, else its genres. */
+ * critics said, else its genres. A Sessão saved before the prizes and the
+ * lists left the choice (#3823, #4017) says those first, as it recorded. */
 export const publicReason = ({
   awards,
   curatedLists,
