@@ -59,6 +59,43 @@
       "files": { "en": false, "": false }
     }
   ],
+  "guessed": [
+    {
+      "name": "a title made in English",
+      "audio": ["en"],
+      "assumed": true,
+      "original": ["en-US"],
+      "spoken": ["en"]
+    },
+    {
+      "name": "English is one of the languages it was made in",
+      "audio": ["en"],
+      "assumed": true,
+      "original": ["ja", "en"],
+      "spoken": ["en"]
+    },
+    {
+      "name": "a title made in another language",
+      "audio": ["en"],
+      "assumed": true,
+      "original": ["ko"],
+      "spoken": []
+    },
+    {
+      "name": "a title nobody knows the language of",
+      "audio": ["en"],
+      "assumed": true,
+      "original": [],
+      "spoken": []
+    },
+    {
+      "name": "English its listing names is no guess",
+      "audio": ["en", "ko"],
+      "assumed": false,
+      "original": ["ko"],
+      "spoken": ["en", "ko"]
+    }
+  ],
   "subtitles": [
     {
       "name": "Só estes off accepts anything",

@@ -1264,8 +1264,9 @@ open class ViewingActivity : Activity() {
         val under = picking
         if (under?.pick?.kind == PickKind.VOICE && under.pick.asked.language == code) return
         undoVoice()
-        beforePick = BeforePick(pickedAudio, language, exact)
+        beforePick = BeforePick(pickedAudio, pickedEarlier, language, exact)
         pickedAudio = code
+        pickedEarlier = false
         language = playLanguage().also { it.learn(JSONArray(language.originals), null) }
         // From here on the language comes before the quality.
         exact = exact?.let { ExactQuality(it.height) }
@@ -1547,6 +1548,7 @@ open class ViewingActivity : Activity() {
     private fun undoVoice() {
         val before = beforePick?.takeIf { picking?.pick?.kind == PickKind.VOICE } ?: return
         pickedAudio = before.audio
+        pickedEarlier = before.earlier
         language = before.language
         exact = before.exact
         media?.speak(before.audio)
@@ -2288,14 +2290,16 @@ open class ViewingActivity : Activity() {
     private var language = PlaybackLanguage(null)
     /** The audio language she picked in the player (#2636), kept for the rest of the viewing. */
     private var pickedAudio: String? = null
+    /** She picked it in a title before this one: it goes ahead of hers, and "Só estes" limits the play again (#3936). */
+    private var pickedEarlier = false
     /** What the play asked for before her last pick, back in place when no source has the picked language. */
     private var beforePick: BeforePick? = null
-    private class BeforePick(val audio: String?, val language: PlaybackLanguage, var exact: ExactQuality?)
+    private class BeforePick(val audio: String?, val earlier: Boolean, val language: PlaybackLanguage, var exact: ExactQuality?)
     /** The language she took when the title had none of hers (#3940): for this title or episode, not the next. */
     private var acceptedAudio: String? = null
     /** The server was asked what the title has, once this device's files ran out. */
     private var askedServer = false
-    private fun playLanguage() = PlaybackLanguage(session.optJSONObject("playbackProfile"), pickedAudio, acceptedAudio)
+    private fun playLanguage() = PlaybackLanguage(session.optJSONObject("playbackProfile"), pickedAudio, acceptedAudio, pickedEarlier)
 
     private fun resetAttempts() {
         deviceTried = 0
@@ -3012,6 +3016,7 @@ open class ViewingActivity : Activity() {
         external = null
         resetAttempts()
         acceptedAudio = null
+        pickedEarlier = pickedAudio != null
         language = playLanguage()
         stalls = 0
         recovering = false

@@ -6,6 +6,7 @@ import {
   acceptsSubtitle,
   audioList,
   audioOrder,
+  spokenAudio,
 } from './language-lists.ts'
 
 type Example = { name: string; list?: string[]; only: boolean }
@@ -23,6 +24,13 @@ const golden = JSON.parse(
     /** The languages of a file, by commas. */
     files: Record<string, boolean>
   })[]
+  guessed: {
+    name: string
+    audio: string[]
+    assumed: boolean
+    original: string[]
+    spoken: string[]
+  }[]
   subtitles: (Example & { list: string[]; tracks: Record<string, boolean> })[]
 }
 
@@ -42,6 +50,14 @@ for (const { name, list, pair, only, original, order, files } of golden.audio)
         accepted,
         audio,
       )
+  })
+
+for (const { name, audio, assumed, original, spoken } of golden.guessed)
+  void test('guessed: ' + name, () => {
+    assert.deepEqual(
+      spokenAudio({ audio, assumedAudio: assumed }, original) ?? [],
+      spoken,
+    )
   })
 
 for (const { name, list, only, tracks } of golden.subtitles)

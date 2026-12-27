@@ -77,6 +77,18 @@ class SubtitleAppearanceTest {
         assertEquals(SubtitleAppearance(), height.write(SubtitleAppearance(position = "41%"), 6))
     }
 
+    @Test fun eachControlHasTheChoicesOfTheTableAndShowsWhenTheLookDrawsIt() {
+        assertEquals(examples("controls").map { of ->
+            Triple(of.getString("field"), of.getString("label"), of.optJSONArray("options")?.let { all ->
+                of.getBoolean("colours") to List(all.length()) { all.getJSONArray(it).run { getString(0) to getString(1) } }
+            })
+        }, LOOK_CONTROLS.map { Triple(it.field, it.label, (it as? LookControl.Listed)?.run { colors to options }) })
+        for (example in examples("hides")) {
+            val hidden = example.getJSONArray("fields").strings()
+            assertEquals("$example", LOOK_CONTROLS.map { it.field } - hidden.toSet(), look(example.getJSONObject("look")).controls().map { it.field })
+        }
+    }
+
     @Test fun aLookIsDrawnInTheColoursOfTheTable() {
         fun color(value: String) = android.graphics.Color.parseColor(value)
         for (example in examples("drawn")) {
@@ -215,7 +227,7 @@ class SubtitleAppearanceTest {
     }
 
     @Test fun theCuesMoveWithTheLookAndASampleStandsInWhileAparenciaIsOpen() {
-        val playback = TitlePlayback(FinderPlaybackPlan("en", "en", "pt", false, SubtitleAppearance(position = "top")))
+        val playback = TitlePlayback(FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = listOf("pt")), false, SubtitleAppearance(position = "top")))
         val sent = mutableListOf<List<Cue>>()
         val cues = PlacedCues(object : androidx.media3.exoplayer.text.TextOutput {
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { sent += cueGroup.cues }
@@ -234,7 +246,7 @@ class SubtitleAppearanceTest {
 
     /** The pixels of "Inverno" drawn in [look] on a 600 px square, the controls hidden. */
     private fun rendered(look: SubtitleAppearance, cue: Cue = Cue.Builder().setText("Inverno").build()): IntArray {
-        val playback = TitlePlayback(FinderPlaybackPlan("en", "en", "pt", false, look))
+        val playback = TitlePlayback(FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = listOf("pt")), false, look))
         val player = titleView(RuntimeEnvironment.getApplication(), playback)
         playback.style(player)
         val view = requireNotNull(player.subtitleView)

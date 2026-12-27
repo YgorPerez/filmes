@@ -42,6 +42,7 @@ import {
   audioList,
   audioOrder,
   onlyAudio,
+  spokenAudio,
   withAudioFirst,
 } from './language-lists'
 import type { playerEpisodes } from './player-options'
@@ -1953,18 +1954,12 @@ function automaticLanguage(
 const speaks = (audio: readonly string[] | undefined, wanted: string) =>
   Boolean(audio?.some((tag) => language(tag) === language(wanted)))
 
-/** Whether `file` may start by itself (#3937). English that the server only
- * guessed is no language on a title made in another one. */
+/** Whether `file` may start by itself (#3937). */
 const mayStart = (
   { profile }: FilmPlayerProps,
-  { audio, assumedAudio }: Pick<SourceDetail, 'audio' | 'assumedAudio'>,
-  original: readonly string[] = [],
-) =>
-  acceptsAudio(
-    profile,
-    assumedAudio && !speaks(original, 'en') ? [] : audio,
-    original,
-  )
+  file: Pick<SourceDetail, 'audio' | 'assumedAudio'>,
+  original?: readonly string[],
+) => acceptsAudio(profile, spokenAudio(file, original), original)
 
 /** Whether the source's language is only the server's guess: English alone,
  * marked ambiguous, for a release that names none. It promises nothing. */

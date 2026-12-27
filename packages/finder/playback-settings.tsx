@@ -12,6 +12,7 @@ import {
   LANGUAGES,
   PLAYBACK_QUALITIES,
   PREFERRED_AUDIO,
+  playbackToSave,
   type PlaybackPreferences,
 } from './settings'
 import { ChoiceField, PreferenceSwitch } from './settings-screens'
@@ -72,7 +73,7 @@ export function PlaybackSettings({
   save: (command: {
     action: 'playback'
     person: string
-    profile: PlaybackPreferences
+    profile: ReturnType<typeof playbackToSave>
   }) => void
 }) {
   // What she chose shows at once (#3369), until the Conta answers with what
@@ -80,7 +81,7 @@ export function PlaybackSettings({
   const [answer, setAnswer] = useState(saved)
   const [playback, setPlayback] = useState(saved)
   const { waiting, send } = useRestedSave((profile) =>
-    save({ action: 'playback', person, profile }),
+    save({ action: 'playback', person, profile: playbackToSave(profile) }),
   )
   if (answer !== saved) {
     setAnswer(saved)
@@ -88,12 +89,7 @@ export function PlaybackSettings({
     if (!waiting) setPlayback(saved)
   }
   const update: Update = (patch, moving) => {
-    // The names an app from before reads would undo what a slider set (#3944).
-    const {
-      subtitleSize: _size,
-      subtitleStyle: _style,
-      ...profile
-    } = { ...playback, ...patch }
+    const profile = { ...playback, ...patch }
     setPlayback(profile)
     send(profile, moving)
   }
@@ -105,7 +101,6 @@ export function PlaybackSettings({
           add={PLAYBACK_LABELS.addAudioLanguage}
           options={PREFERRED_AUDIO}
           list={audioList(playback)}
-          // The server draws the pair of an older app from the list.
           change={(audioLanguages) => update({ audioLanguages })}
         />
         <PreferenceSwitch

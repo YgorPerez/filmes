@@ -29,6 +29,16 @@ export type SubtitleLists = {
   onlySubtitleLanguages?: boolean
 }
 
+/** The languages a file is taken to speak. English that the server only guessed
+ * is none on a title made in another language. */
+export const spokenAudio = (
+  file: { audio?: readonly string[]; assumedAudio?: boolean },
+  original?: readonly string[],
+) =>
+  file.assumedAudio && !original?.some((tag) => sameLanguage(tag, 'en'))
+    ? undefined
+    : file.audio
+
 const sameLanguage = (a: string, b: string) =>
   languageBase(a) === languageBase(b)
 

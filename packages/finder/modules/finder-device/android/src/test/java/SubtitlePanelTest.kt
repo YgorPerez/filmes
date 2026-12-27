@@ -39,7 +39,7 @@ class SubtitlePanelTest {
     private val media = object : ForwardingPlayer(exo) {
         override fun getCurrentTracks() = tracks
     }
-    private val plan = FinderPlaybackPlan("en", "en", "pt-br", false, subtitleFallbacks = listOf("es"))
+    private val plan = FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = listOf("pt-br", "es")), false)
     private val playback = TitlePlayback(plan)
     private val legendas = "/api/legendas/${"a".repeat(32)}.vtt"
     private val subtitles = ExternalSubtitle.list(JSONArray("""[
@@ -129,8 +129,7 @@ class SubtitlePanelTest {
         val list = example.getJSONArray("tracks").let { all -> List(all.length()) { all.getJSONObject(it) } }
         val languages = example.getJSONArray("languages").strings()
         val playback = TitlePlayback(if (languages.isEmpty()) null
-            else FinderPlaybackPlan("en", "en", languages.first(), false, subtitleFallbacks = languages.drop(1),
-                lists = LanguageLists(listOf("en"), subtitles = languages, onlySubtitles = example.optBoolean("only"))))
+            else FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = languages, onlySubtitles = example.optBoolean("only")), false))
         val outside = JSONArray()
         val formats = list.map { track ->
             val from = track.getString("from")

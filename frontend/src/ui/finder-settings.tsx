@@ -3,11 +3,11 @@ import { audioList, subtitleList } from '@filmes/finder/language-lists'
 import {
   MAX_QUALITIES,
   MY_PROFILE_PATH,
-  PLAYBACK_CHOICES,
   PLAYBACK_LABELS,
   languagesLine,
   PLAYBACK_SWITCHES,
   SETTINGS,
+  THEME_OPTIONS,
   optionLabel,
   browserStorage,
   readMaxQuality,
@@ -122,13 +122,10 @@ function PlaybackChoices({ playback }: { playback: PlaybackPreferences }) {
         title={PLAYBACK_LABELS.subtitleLanguages}
         value={languagesLine(subtitleList(playback))}
       />
-      {PLAYBACK_CHOICES.map(([field, title, options]) => (
-        <Row
-          key={field}
-          title={title}
-          value={optionLabel(options, playback[field] ?? 'system')}
-        />
-      ))}
+      <Row
+        title={PLAYBACK_LABELS.theme}
+        value={optionLabel(THEME_OPTIONS, playback.theme ?? 'system')}
+      />
       <Row
         title="Aparência da legenda"
         value={presetOf(appearanceOf(playback))?.label ?? 'Personalizada'}

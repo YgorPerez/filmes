@@ -24,6 +24,7 @@ type Case = {
   from?: number
   tried?: number
   others?: boolean
+  onlyHers?: boolean
 }
 const CASES: Case[] = [
   { error: 'no_source' },
@@ -45,6 +46,8 @@ const CASES: Case[] = [
   { error: 'playback_terms' },
   { error: 'something_new' },
   { episode: true },
+  { error: 'no_source', onlyHers: true },
+  { error: 'no_source', onlyHers: true, episode: true, others: true },
   { error: 'addon_throttled' },
   { error: 'unauthorized' },
   { error: 'locked' },

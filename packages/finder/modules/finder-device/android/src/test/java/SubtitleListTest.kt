@@ -60,12 +60,12 @@ class SubtitleListTest {
     }
 
     @Test fun languagePriorityBeatsMatchQualityAndOnlyListedLanguagesStartAutomatically() {
-        val plan = FinderPlaybackPlan("en", "en", "pt-br", true, subtitleFallbacks = listOf("es", "en"))
+        val plan = FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = listOf("pt-br", "es", "en")), true)
         val choices = listOf(Caption("en"), Caption("es", SubtitleOrigin.IMDB))
         assertEquals(1, plan.subtitleIndex("", choices))
         assertEquals(1, plan.subtitleIndex("", choices + Caption("pt", forced = true)))
         assertEquals(2, plan.subtitleIndex("", choices + Caption("pt-BR", SubtitleOrigin.TRANSLATED)))
         assertNull(plan.subtitleIndex("pt", choices))
-        assertNull(plan.copy(subtitleFallbacks = listOf("fr")).subtitleIndex("", choices))
+        assertNull(plan.copy(lists = LanguageLists(listOf("en"), subtitles = listOf("pt-br", "fr"))).subtitleIndex("", choices))
     }
 }

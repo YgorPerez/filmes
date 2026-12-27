@@ -93,9 +93,8 @@ class PlaybackTest {
             "subtitleLanguage":"pt-BR", "subtitlesOnlyWhenAudioDiffers":true,
             "subtitleSize":"large", "subtitleStyle":"yellow"
         }"""))
-        assertEquals("pt-br", plan.audioLanguage)
         assertEquals(listOf("pt-BR", "en"), plan.lists.audio)
-        assertEquals("pt-br", plan.subtitleLanguage)
+        assertEquals(listOf("pt-BR"), plan.lists.subtitles)
         assertTrue(plan.subtitlesOnlyWhenAudioDiffers)
         assertEquals(SubtitleAppearance(scale = 125f, color = "#FFEB3B"), plan.appearance)
         assertEquals(1, plan.audioIndex(listOf("eng", "por")))

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
@@ -230,6 +231,7 @@ class LanguageOrderTest {
         assertTrue(viewing.shown("Quer assistir em outro idioma?"))
         assertTrue(viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null })
         assertNotNull(viewing.button("Inglês"))
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, viewing.message("Quer assistir em outro idioma?"))
         if (tv) {
             assertTrue(viewing.button("Coreano (original)")!!.hasFocus())
             viewing.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
@@ -240,10 +242,15 @@ class LanguageOrderTest {
         assertEquals("ko", asked.getString("requestedAudio"))
         assertEquals("""["ko","de"]""", asked.getJSONArray("acceptedAudio").toString())
         assertNull(viewing.button("Inglês"))
+        // The steps of the search are not read one by one.
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, viewing.message("Procurando"))
         viewing.reply(source(1, korean, "ko"))
         ready()
         assertEquals("https://fixture.test/1", viewing.player().url)
     }
+
+    private fun Viewing.message(text: String) = screen().allViews.filterIsInstance<TextView>()
+        .first { it.isShown && it.text.contains(text) }.accessibilityLiveRegion
 
     @Test fun aFileThatNamesNoLanguagePlaysOnceSheTakesAny() {
         val viewing = openOnly("de")
@@ -290,6 +297,44 @@ class LanguageOrderTest {
         assertEquals("tt9050714", next.getString("episodeId"))
         assertEquals("""["de"]""", next.getJSONArray("acceptedAudio").toString())
         assertEquals("de", next.getString("requestedAudio"))
+    }
+
+    @Test fun phoneKeepsOnlyTheseInTheEpisodeAfterAPick() = pickedEarlier(false)
+
+    @Test fun tvKeepsOnlyTheseInTheEpisodeAfterAPick() = pickedEarlier(true)
+
+    /** What she picked in Voz goes ahead of hers in the next episode, and no other language starts there (#3936). */
+    private fun pickedEarlier(tv: Boolean) {
+        val viewing = openOnly("de", "it", tv = tv, more = JSONObject("""{"film":"tt9050701",
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}"""))
+        viewing.press("Voz")
+        viewing.press("Italiano")
+        val here = viewing.asked.last()
+        assertEquals("it", here.getString("requestedAudio"))
+        // Her pick is not limited in the episode she made it in.
+        assertFalse(here.has("acceptedAudio"))
+        viewing.reply(source(1, german, "it").put("nextEpisode",
+            JSONObject("""{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")))
+        ready()
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+        val next = viewing.asked.last()
+        assertEquals("tt9050714", next.getString("episodeId"))
+        assertEquals("it", next.getString("requestedAudio"))
+        assertEquals("""["it","de"]""", next.getJSONArray("acceptedAudio").toString())
+        // With nothing in any of them she is asked, and what she takes goes ahead of the pick.
+        viewing.reply(nothing)
+        viewing.reply(question)
+        viewing.button("Coreano (original)")!!.performClick()
+        val taken = viewing.asked.last()
+        assertEquals("ko", taken.getString("requestedAudio"))
+        assertEquals("""["ko","it","de"]""", taken.getJSONArray("acceptedAudio").toString())
+    }
+
+    private fun Viewing.press(name: String) {
+        screen().allViews.filterIsInstance<Button>()
+            .single { it.isShown && (it.contentDescription == name || it.text.lines().first() == name) }.performClick()
+        idle()
     }
 
     @Test fun aProfileWithoutOnlyTheseAsksAsBefore() {
