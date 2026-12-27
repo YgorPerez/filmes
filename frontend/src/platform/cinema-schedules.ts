@@ -120,6 +120,7 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
       if (showtime.sessaoAtiva === false) return []
       const { id, time } = activeShowtime(showtime, day)
       const { preco: price } = showtime
+      const checkout = ingressoCheckout(id, showtime.urlCompra)
       return [
         {
           id,
@@ -136,7 +137,8 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
           features: records(showtime.tipos).map((type) =>
             label(type.nome === 'Normal' ? type.apelido : type.nome),
           ),
-          checkout: ingressoCheckout(id, showtime.urlCompra),
+          checkout,
+          ...(cinemark && checkout ? { canCheckSeats: true } : {}),
           preSale,
         },
       ]
@@ -382,7 +384,8 @@ export async function cinemaSchedules() {
 export async function freshSeatMap(id: string): Promise<SeatMap | null> {
   const replay = offline && process.env.E2E_CINEMA_REFRESH
   if (replay) return recordedMaps(replay).get(id) ?? null
-  if (!cinemark || !id.startsWith('guarulhos:') || id.length > 64) return null
+  if (!cinemark || !/^(guarulhos|mooca):/.test(id) || id.length > 64)
+    return null
   try {
     const matches = (await cinemaSchedules())
       .flatMap((s) => s.showtimes)
@@ -391,7 +394,9 @@ export async function freshSeatMap(id: string): Promise<SeatMap | null> {
     if (
       matches.length !== 1 ||
       !item?.canCheckSeats ||
-      partner.exec(item.checkout ?? '')?.[1] !== item.id
+      !item.checkout ||
+      (item.cinema.id === 'guarulhos' &&
+        partner.exec(item.checkout)?.[1] !== item.id)
     )
       throw new ListingFailure('unconfirmed showtime')
     const today = await appEngine().run(requestToday)
@@ -399,7 +404,7 @@ export async function freshSeatMap(id: string): Promise<SeatMap | null> {
     const { title, day, time, room, features } = item
     const map = await cinemark({
       cinema: item.cinema.id,
-      id: item.id,
+      id: item.cinema.id === 'guarulhos' ? item.id : undefined,
       title,
       day,
       time,
