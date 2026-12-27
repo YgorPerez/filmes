@@ -265,6 +265,8 @@ export type Ranking = {
    * in English, a release that names no language is not taken for it
    * (#3778). */
   original?: readonly string[]
+  /** "Só estes": a language that is only guessed does not start (#3937). */
+  onlyAudio?: boolean
   /** The audio she picked for this play: it ranks in place of the profile's
    * language (#2575). */
   requestedAudio?: string
