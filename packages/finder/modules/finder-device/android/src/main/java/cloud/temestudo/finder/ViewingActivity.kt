@@ -2428,6 +2428,9 @@ open class ViewingActivity : Activity() {
         requests.cancelResolution()
     }
 
+    /** Every step of the search takes the buttons away (#4064): what she may do while it goes on comes back with it. */
+    private fun waitActions() = if (recovering) recoveryActions() else cancelAction()
+
     private fun recoveryActions() {
         if (!recovering) return
         loadingChoice = Pair({
@@ -2600,7 +2603,7 @@ open class ViewingActivity : Activity() {
         operation = "replacement"
         raceRequest = ++resolution
         loading.search(PlaybackRecovery.attemptNote(deviceTried + 2))
-        recoveryActions()
+        waitActions()
         return going.lost(TorrentUnavailable("stopped"), played)
     }
 
@@ -3750,7 +3753,7 @@ open class ViewingActivity : Activity() {
             if (wanted == null) attemptNote()
             else PlaybackRecovery.languageNote(wanted, before + tried, before + files)
         loading.search(note(0, files.size))
-        if (recovering) recoveryActions() else cancelAction()
+        waitActions()
         val ranked = requestedAudio ?: language.preferred
         fun speaks(d: JSONObject) = ranked != null && speaksLanguage(d.optJSONArray("audio"), ranked)
         var failures = 0
@@ -4070,7 +4073,7 @@ open class ViewingActivity : Activity() {
         val version = generation
         fun wait() {
             loading.connect(sourceNote)
-            if (recovering) recoveryActions() else cancelAction()
+            waitActions()
             if (changing != null) report()
         }
         fun late(ms: Long, act: () -> Unit) {
