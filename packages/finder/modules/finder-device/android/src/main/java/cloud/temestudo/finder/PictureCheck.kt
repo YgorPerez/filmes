@@ -68,6 +68,10 @@ internal class PictureWatch {
     private var waited = 0L
     /** It came. */
     var shown = false
+    private var drewAt = 0L
+    private var judged = 0L
+    private var drew = 0
+    private var before: Int? = null
 
     /** With the sound [playing], or the video [held] ahead and standing still: null until it took too long. */
     fun missing(now: Long, playing: Boolean, held: Boolean): PlaybackException? {
@@ -80,7 +84,36 @@ internal class PictureWatch {
         else PlaybackException("No picture came", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES)
     }
 
+    /**
+     * The picture came and does not follow the sound (#4094): a decoder in software shows the first frame of a file too
+     * large for it, and then about one a second. [drawn] is what it put on the screen so far, or null when that is not to
+     * be judged now. Null until it went on for too long.
+     */
+    fun crawling(now: Long, drawn: Int?): PlaybackException? {
+        val passed = if (drewAt == 0L) 0 else (now - drewAt).coerceIn(0, MOST_LOOK_MS)
+        val more = drawn?.minus(before ?: drawn)
+        drewAt = now
+        before = drawn
+        // Out of sight, paused, or another decoder, that counts from zero.
+        if (!shown || more == null || more < 0) return null.also { startOver() }
+        judged += passed
+        drew += more
+        if (judged < CRAWL_MS) return null
+        val crawls = drew * 1000L < FEWEST_A_SECOND * judged
+        startOver()
+        return if (crawls) PlaybackException("The picture does not follow", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES)
+        else null
+    }
+
+    private fun startOver() {
+        judged = 0
+        drew = 0
+    }
+
     companion object {
+        /** Under this many frames a second it is no film. */
+        const val FEWEST_A_SECOND = 5
+        private const val CRAWL_MS = 10_000L
         /** Film held ahead that a decoder would have shown something of. */
         const val AHEAD_MS = 4_000L
         private const val SOUND_MS = 5_000L

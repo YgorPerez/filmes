@@ -1,5 +1,5 @@
 import {
-  TV_ACCEPTS,
+  RECEIVER_ACCEPTS,
   type RemoteInput,
   type RemoteKey,
   type TitleAnswer,
@@ -69,7 +69,8 @@ export const isTitleAnswer = (answer: unknown): answer is TitleAnswer =>
 
 /** What a TV says it takes beyond the first remote; none from one before it. */
 export function tvAccepts(value: unknown): TvAccepts[] | undefined {
-  if (Array.isArray(value)) return TV_ACCEPTS.filter((a) => value.includes(a))
+  if (Array.isArray(value))
+    return RECEIVER_ACCEPTS.filter((a) => value.includes(a))
 }
 
 const record = (value: unknown) =>

@@ -5,8 +5,8 @@ import {
 } from '../../server/outside-failure'
 import { attemptLimit } from './attempt-limit'
 import { createElement } from 'react'
-import { DeviceLogin, DeviceSignIn } from '#/ui/device-login'
-import { deviceAnswer, deviceConnected } from './device-page'
+import { DeviceSignIn, TypeCode } from '#/ui/device-login'
+import { deviceConnected, deviceExpired } from './device-page'
 import { drawnPage } from './drawn-page'
 import { existsSync } from 'node:fs'
 import {
@@ -42,6 +42,7 @@ import {
   listHouseholds,
   openableProfiles,
   pairTv,
+  type HouseholdAccess,
   type OpenedProfile,
   type PersonLogin,
 } from '@filmes/engine'
@@ -78,7 +79,10 @@ import {
   keptProfile,
   openedFor,
   ownOwner,
+  ProfileRefused,
   profilesFromEngine,
+  provenUntil,
+  type HandedProfile,
   type ProfileDirectory,
   type ProfileSession,
   type SignedConta,
@@ -96,14 +100,21 @@ import {
   installationOf,
   LOGIN_ENDS,
 } from './server-env'
+import { CHOOSE_PROFILE } from '#/content/profile-reasons'
 import { withinChild } from './child-profile'
 import {
+  casaAccess,
   casaFaces,
   casaProfile,
+  casaRemote,
   closePages,
   type GroupFace,
+  handedInCasa,
+  hasCasaRemote,
   openHousehold,
   reopenPath,
+  stillHandedInCasa,
+  tvBack,
 } from './shared-browsers'
 import { signingKey } from './signing-key'
 import { ownProfilePath } from '#/content/own-profile-path'
@@ -605,10 +616,12 @@ const nameOf = (name: unknown) =>
 //   POST /oauth/device_authorization   the device flow (RFC 8628, #433):
 //                           a short code for a client that cannot take a
 //                           redirect (an agent on another machine)
-//   GET  /oauth/device      the page where a Dono types or confirms that
-//   POST /oauth/device      code and goes through the same Google login; for
-//                           a phone in no Casa, the one confirmation of
-//                           her Conta and her Casa (#3985)
+//                           The client polls, or waits on an open
+//                           request (#4069)
+//   GET  /oauth/device      the page where a Dono types that code and, with
+//   POST /oauth/device      her Conta open on the site, confirms it with no
+//                           other login (#4069); for a phone in no Casa,
+//                           with her Casa too (#3985)
 //
 // Every code and token is random, given to the client once and stored only by its hash (`auth.sqlite`). A grant keeps
 // the account (#524), not the Pessoa: the gate, "the account is there and her own Pessoa is Dono", runs again on each
@@ -636,7 +649,7 @@ export type OAuthServerOptions = {
    * gate asks for her own Pessoa on each use. */
   accounts: AccountDirectory
   /** Who is signed in on the site in this browser, past the gate; for the
-   * page that signs the phone app in (#3198). */
+   * pages that sign the phone app in (#3198) and confirm a code (#4069). */
   onSite: (request: Request) => Promise<Holder | null>
   /** The Casas the same page may connect the phone to (#3199). */
   households: OwnHouseholds
@@ -680,6 +693,11 @@ const MAX_BODY_BYTES = 16 * 1024
  * client may ask. */
 const DEVICE_MS = 10 * 60_000
 const DEVICE_INTERVAL_SECONDS = 5
+/** What wakes each open request that waits for a code, by the code's hash (#4069). Of the process, because each request
+ * has an `Auth` of its own (`authFromEnvironment`). */
+const deviceWaits = new Map<string, Set<() => void>>()
+/** The longest an open request waits for the Dono (#4069): less than any proxy on the way waits for an answer. */
+const DEVICE_WAIT_SECONDS = 45
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
 /** Consonants only (RFC 8628 §6.1): no word, no 0/O or 1/I to misread. */
 const USER_CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'
@@ -934,6 +952,19 @@ function connectorAccount(
     : signed
 }
 
+/** What a client says when it asks for the tokens of a device code, or the error to answer. */
+function deviceAsk(form: URLSearchParams) {
+  const code = single(form, 'device_code')
+  const clientId = single(form, 'client_id')
+  const wait = Number(single(form, 'wait') ?? 0)
+  return code && clientId && wait >= 0
+    ? { code, clientId, wait }
+    : oauthError(
+        'invalid_request',
+        'device_code and client_id are required; wait is a number of seconds.',
+      )
+}
+
 export class OAuthServer {
   private readonly options: OAuthServerOptions
   /** The connector URL, the `resource` of every token. */
@@ -990,7 +1021,7 @@ export class OAuthServer {
         request,
         new URL(request.url).searchParams.get('user_code'),
       ),
-    'POST /oauth/device': (request) => this.deviceLogin(request),
+    'POST /oauth/device': (request) => this.confirmDevice(request),
   }
 
   /** The answer for a path of this server, or null for any other. */
@@ -1278,10 +1309,7 @@ export class OAuthServer {
     clear: string,
     signIn: AccountSignIn = (login) => this.options.accounts.signIn(login),
   ): Promise<Response> {
-    const parsed = JSON.parse(payload) as Pending | { device: string }
-    if ('device' in parsed)
-      return this.approveDevice(await signIn(identity), parsed.device, clear)
-    const pending = parsed
+    const pending = JSON.parse(payload) as Pending
     const signed = connectorAccount(await signIn(identity))
     const refuse = (error: string, description: string) =>
       this.toClient(
@@ -1328,8 +1356,7 @@ export class OAuthServer {
     if (grantType === 'authorization_code')
       return this.exchange(form, installationOf(request))
     if (grantType === 'refresh_token') return this.refresh(form)
-    if (grantType === DEVICE_GRANT)
-      return this.deviceToken(form, installationOf(request))
+    if (grantType === DEVICE_GRANT) return this.deviceToken(form, request)
     return oauthError(
       'unsupported_grant_type',
       'Only authorization_code, refresh_token and device_code.',
@@ -1481,7 +1508,7 @@ export class OAuthServer {
       db
         .prepare(
           `SELECT client_id, scope, casa FROM oauth_device_codes WHERE user_hash = ?
-            AND email IS NULL AND denied = 0 AND expires_at > ?`,
+            AND email IS NULL AND expires_at > ?`,
         )
         .get(hash(typed), this.options.now()),
     )
@@ -1496,11 +1523,11 @@ export class OAuthServer {
       : null
   }
 
-  /** The page of a phone in no Casa (#3985) is the app's one confirmation: it reads who is signed in on the site, so it
-   * can name her Casas. Not signed in: the web login, which comes back here. Every other code gets the plain page. */
+  /** The page of `verification_uri`: the code to type, or, once known, the one confirmation of who is signed in on the
+   * site (#4069), with her Casas for a phone in none (#3985). Not signed in: the web login, which comes back here. */
   private async openDevicePage(request: Request, code: string | null) {
     const device = this.waitingDevice(code)
-    if (!device?.casa) return this.devicePage(code)
+    if (!device) return this.typeCodePage(code !== null)
     const address = deviceAddress(device.shown)
     const holder = await this.options.onSite(request)
     if (!holder) return this.options.google.start('web', address)
@@ -1508,23 +1535,23 @@ export class OAuthServer {
     return drawnPage(
       'Conectar um aplicativo ao Finder',
       createElement(DeviceSignIn, {
+        device,
         name,
         person,
-        shown: device.shown,
         address,
-        households: await this.options.households.of(person),
+        households: device.casa ? await this.options.households.of(person) : [],
       }),
     )
   }
 
   /** The button of that page: the code is hers, with the Casa she confirmed, for the phone's next poll. */
-  private async confirmDevice(
-    request: Request,
-    form: URLSearchParams,
-    device: { key: string; shown: string; casa: boolean },
-  ) {
+  private async confirmDevice(request: Request) {
     if (!fromThisSite(request, this.options.origin))
       return plain(403, 'Pedido de outro site.')
+    const form = await this.form(request)
+    if (form instanceof Response) return form
+    const device = this.waitingDevice(single(form, 'user_code'))
+    if (!device) return this.typeCodePage(true)
     const again = () => redirect(deviceAddress(device.shown))
     const holder = await this.options.onSite(request)
     if (!holder || single(form, 'pessoa') !== holder.owner.person)
@@ -1541,140 +1568,144 @@ export class OAuthServer {
       household: chosen.household,
     })
       ? deviceConnected(holder.owner.person)
-      : deviceAnswer('expired')
+      : deviceExpired()
   }
 
-  /** Answers a code that still waits: null refuses it. False when it waits no more. */
+  /** The code becomes hers, and whoever waits for it is told. False when it waits no more. */
   private letDeviceIn(
     key: string,
-    entering: { account: string; email: string; household?: string } | null,
+    entering: { account: string; email: string; household?: string },
   ) {
-    return this.db(
+    const changed = this.db(
       (db) =>
         db
           .prepare(
-            `UPDATE oauth_device_codes SET email = ?, account = ?, household = ?, denied = ?
-              WHERE user_hash = ? AND email IS NULL AND denied = 0 AND expires_at > ?`,
+            `UPDATE oauth_device_codes SET email = ?, account = ?, household = ?
+              WHERE user_hash = ? AND email IS NULL AND expires_at > ?`,
           )
           .run(
-            entering?.email ?? null,
-            entering?.account ?? null,
-            entering?.household ?? null,
-            entering ? 0 : 1,
+            entering.email,
+            entering.account,
+            entering.household ?? null,
             key,
             this.options.now(),
           ).changes > 0,
     )
+    if (changed) for (const wake of deviceWaits.get(key) ?? []) wake()
+    return changed
   }
 
-  /** The page of `verification_uri`: the code to type, or, once known, what
-   * asks for the connection and the button that logs in to allow it. */
-  private devicePage(code: string | null, unknown = false) {
-    const device = code === null ? null : this.waitingDevice(code)
-    const refused = !device && (code !== null || unknown)
+  /** The page to type the code. `refused`: the one she came with waits no more. */
+  private typeCodePage(refused: boolean) {
     return drawnPage(
       'Conectar um aplicativo ao Finder',
-      createElement(DeviceLogin, { device, refused }),
+      createElement(TypeCode, { refused }),
       { status: refused ? 400 : 200 },
     )
   }
 
-  /** The button of the page: the Google login, after which `resume` lets
-   * the device in. Only a form of this site counts: the browser's
-   * `Sec-Fetch-Site` says so when it sends one, else the `Origin`. */
-  private async deviceLogin(request: Request) {
-    const site = request.headers.get('sec-fetch-site')
-    const origin = request.headers.get('origin')
-    const ours =
-      site !== null
-        ? site === 'same-origin'
-        : origin === null || origin === this.options.origin
-    if (!ours) return plain(403, 'Pedido de outro site.')
-    const form = await this.form(request)
-    if (form instanceof Response) return form
-    const device = this.waitingDevice(single(form, 'user_code'))
-    if (!device) return this.devicePage(null, true)
-    if (device.casa) return this.confirmDevice(request, form, device)
-    return this.options.google.start(
-      'mcp',
-      JSON.stringify({ device: device.key }),
-    )
+  /** Resolves when the code is confirmed, after `seconds`, or when the client hangs up, whichever comes first. */
+  private deviceNews(key: string, seconds: number, signal: AbortSignal) {
+    return new Promise<void>((resolve) => {
+      const waits = deviceWaits.get(key) ?? new Set()
+      deviceWaits.set(key, waits)
+      const done = () => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', done)
+        waits.delete(done)
+        if (!waits.size) deviceWaits.delete(key)
+        resolve()
+      }
+      const timer = setTimeout(done, seconds * 1000)
+      waits.add(done)
+      signal.addEventListener('abort', done)
+      if (signal.aborted) done()
+    })
   }
 
-  /** The Google callback of a device login: the account of the login, made
-   * at the first one, then the device code is hers, for the client's next
-   * poll. When the accounts cannot be read, the code keeps waiting. */
-  private approveDevice(signed: SignIn | null, key: string, clear: string) {
-    const page = signed
-      ? this.deviceAnswer(signed, key)
-      : deviceAnswer('unread')
-    page.headers.append('set-cookie', clear)
-    return page
-  }
-
-  /** The device code approved by the account, or refused for an e-mail a
-   * Pessoa has without one or for a new account past the sign-ups of the
-   * client's IP (#527): the page that says so. A refused e-mail is not
-   * kept: the row only says it was refused. */
-  private deviceAnswer(signed: SignIn, key: string) {
-    const account =
-      signed.kind === 'account' && !signed.consentPending ? signed : null
-    const changed = this.letDeviceIn(
-      key,
-      account && { account: account.account, email: account.login.email },
-    )
-    if (!changed) return deviceAnswer('expired')
-    if (account) return deviceConnected(account.login.person)
-    if (signed.kind === 'account') return deviceAnswer('consent')
-    return deviceAnswer(signed.kind === 'limited' ? 'limited' : 'claim')
-  }
-
-  /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono logs in;
-   * then the device code is spent and the grant made, once. */
-  private async deviceToken(form: URLSearchParams, installation?: string) {
-    const code = single(form, 'device_code')
-    const clientId = single(form, 'client_id')
-    if (!code || !clientId)
-      return oauthError(
-        'invalid_request',
-        'device_code and client_id are required.',
-      )
-    const now = this.options.now()
-    const row = this.db((db) => {
-      const found = db
+  /** The row of a device code, spent once it was confirmed or expired. */
+  private takeDevice(
+    code: string,
+    clientId: string,
+  ): { row: Row; waiting: boolean } | null {
+    return this.db((db) => {
+      const row = db
         .prepare('SELECT * FROM oauth_device_codes WHERE device_hash = ?')
         .get(hash(code))
-      if (!found || found.client_id !== clientId) return null
-      const done =
-        found.email !== null ||
-        Number(found.denied) === 1 ||
-        Number(found.expires_at) <= now
-      if (done)
+      if (!row || row.client_id !== clientId) return null
+      const waiting =
+        row.email === null && Number(row.expires_at) > this.options.now()
+      if (!waiting)
         db.prepare('DELETE FROM oauth_device_codes WHERE device_hash = ?').run(
           hash(code),
         )
-      else
-        db.prepare(
-          'UPDATE oauth_device_codes SET polled_at = ? WHERE device_hash = ?',
-        ).run(now, hash(code))
-      return found
+      return { row, waiting }
     })
-    if (!row) return oauthError('invalid_grant', 'The device code is invalid.')
-    if (Number(row.expires_at) <= now)
-      return oauthError('expired_token', 'The device code expired.')
-    if (Number(row.denied) === 1)
-      return oauthError(
-        'access_denied',
-        'A Pessoa of filmes has this e-mail: claim her on the site first.',
-      )
+  }
+
+  /** Whether the client asked again before the interval. Marks that it asked now. */
+  private polledTooSoon(row: Row) {
+    const now = this.options.now()
+    this.db((db) =>
+      db
+        .prepare(
+          'UPDATE oauth_device_codes SET polled_at = ? WHERE device_hash = ?',
+        )
+        .run(now, String(row.device_hash)),
+    )
+    return now - Number(row.polled_at) < DEVICE_INTERVAL_SECONDS * 1000
+  }
+
+  /** The row again, once she confirms or `seconds` pass. A client that hung up gets no tokens: the code keeps them for
+   * its next request. */
+  private async deviceAfterWait(
+    waiting: { row: Row; waiting: boolean },
+    seconds: number,
+    ask: { code: string; clientId: string; signal: AbortSignal },
+  ) {
+    if (seconds === 0) return waiting
+    await this.deviceNews(
+      String(waiting.row.user_hash),
+      Math.min(seconds, DEVICE_WAIT_SECONDS),
+      ask.signal,
+    )
+    return ask.signal.aborted
+      ? waiting
+      : this.takeDevice(ask.code, ask.clientId)
+  }
+
+  /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono confirms;
+   * then the device code is spent and the grant made, once. With `wait`, ours
+   * and not the RFC's (#4069), the answer holds up to that many seconds and
+   * comes as soon as she confirms. */
+  private async deviceToken(form: URLSearchParams, request: Request) {
+    const ask = deviceAsk(form)
+    if (ask instanceof Response) return ask
+    const { code, clientId, wait } = ask
+    let device = this.takeDevice(code, clientId)
+    if (device?.waiting && this.polledTooSoon(device.row))
+      return oauthError('slow_down', 'Poll less often.')
+    if (device?.waiting)
+      device = await this.deviceAfterWait(device, wait, {
+        code,
+        clientId,
+        signal: request.signal,
+      })
+    if (!device)
+      return oauthError('invalid_grant', 'The device code is invalid.')
+    return device.waiting
+      ? oauthError('authorization_pending', 'The Dono has not confirmed yet.')
+      : this.deviceGrant(clientId, device.row, request)
+  }
+
+  /** The tokens of a device code that waits no more, or why there are none. */
+  private async deviceGrant(clientId: string, row: Row, request: Request) {
     if (row.email === null)
-      return now - Number(row.polled_at) < DEVICE_INTERVAL_SECONDS * 1000
-        ? oauthError('slow_down', 'Poll less often.')
-        : oauthError('authorization_pending', 'The Dono has not logged in yet.')
+      return oauthError('expired_token', 'The device code expired.')
     const holder = await this.holder(row)
     if (!holder)
       return oauthError('access_denied', 'The account is no longer there.')
-    return this.grantInCasa(clientId, row, holder, installation)
+    return this.grantInCasa(clientId, row, holder, installationOf(request))
   }
 
   /** New access and refresh tokens for the grant, in one answer. */
@@ -1967,6 +1998,8 @@ export type AuthOptions = {
   profiles?: ProfileDirectory
   /** The profile a Casa's browser has open (#3679); without it, none. */
   casa?: (request: Request) => ReturnType<typeof casaProfile>
+  /** Whether that profile stands for what a Chromecast plays (#4068). */
+  casaHanded?: (handed: HandedProfile) => ReturnType<typeof stillHandedInCasa>
   /** Runs what waited for Google (#3203); without it, nothing does. */
   finishAsked?: FinishAsked
   endpoints?: GoogleEndpoints
@@ -2105,6 +2138,15 @@ function profileNotOpened(
   return json({ error: 'unavailable' }, 503)
 }
 
+/** The Conta's own profile, opened with no PIN. */
+const ownProfile = (person: string): OpenedProfile => ({
+  person,
+  household: null,
+  membership: '',
+  signedMembership: '',
+  pin: null,
+})
+
 /** Her, in a profile someone else opened: neither her e-mail nor what she is
  * as an admin goes to who opened it. */
 export const borrowedActor = ({
@@ -2202,10 +2244,11 @@ export class Auth {
   }
 
   /** What a TV remembers of this browser (#3040): the start of its login's
-   * hash, which opens nothing and ends with the login. */
+   * hash, which opens nothing and ends with the login. One in a Casa with no
+   * login has its own (#4068, `casaRemote`). */
   browserRemote(request: Request) {
     const session = this.verifiedSession(request)
-    return session && browserRemoteId(session.hash)
+    return session ? browserRemoteId(session.hash) : casaRemote(request)
   }
 
   /** Whether that login is still in. */
@@ -2276,7 +2319,9 @@ export class Auth {
     const session = await this.openedIn(request, login.hash, signed)
     if (session.state === 'active') {
       if (session.borrowed)
-        setBorrowedProfile(session.actor.person, signed.owner.person)
+        setBorrowedProfile(session.actor.person, {
+          openedBy: signed.owner.person,
+        })
       else setRequestAccount(signed.account)
     }
     return session
@@ -2290,7 +2335,7 @@ export class Auth {
       : await this.options.casa?.(request)
     if (!found) return { state: 'none' }
     const { home, household, group, ...profile } = found
-    setBorrowedProfile(profile.person)
+    setBorrowedProfile(profile.person, { openedIn: household ?? '' })
     return {
       state: 'active',
       signed: null,
@@ -2302,6 +2347,67 @@ export class Auth {
       borrowed: true,
       household,
     }
+  }
+
+  private keptIn(request: Request, session: string) {
+    const proof = readCookie(request, this.proofName)
+    return this.withDatabase((db) =>
+      keptProfile(db, session, { proof, now: this.now() }),
+    )
+  }
+
+  /** The profile `session` has in use, for what plays it on another screen
+   * (#4029), and until when it may; null with none open. */
+  handedProfile(
+    request: Request,
+    session: ProfileSession,
+  ): (HandedProfile & { until: number | null }) | null {
+    if (session.state !== 'active') return null
+    if (!session.signed) return handedInCasa(request)
+    const login = this.verifiedSession(request)
+    if (!login) return null
+    const kept = this.keptIn(request, login.hash)
+    if (kept === 'closed') return null
+    return {
+      session: login.hash,
+      account: session.signed.account,
+      opened: kept === 'own' ? ownProfile(session.actor.person) : kept,
+      until: this.withDatabase((db) => provenUntil(db, login.hash)),
+    }
+  }
+
+  /** Who plays as `handed`, while its login is in and that profile stands,
+   * whatever the browser has open now: the rest of the request runs as them.
+   * Null once it is over; `unavailable` when nobody could say. */
+  async stillHanded(
+    handed: HandedProfile,
+  ): Promise<Owner | null | 'unavailable'> {
+    if (handed.casa) return this.stillInCasa(handed)
+    const { session, account, opened } = handed
+    if (!this.withDatabase((db) => db.session(session, this.now()))) return null
+    const signed = await this.options.accounts.login(account, false)
+    if (!signed) return null
+    const found = await this.options.profiles?.inUse(account, opened)
+    if (found?.exitCode !== 0) {
+      if (found) logEngineError(found)
+      return 'unavailable'
+    }
+    if (found.output === null) return null
+    if (found.output.own) {
+      setRequestAccount(account)
+      return signed
+    }
+    setBorrowedProfile(opened.person, { openedBy: signed.person })
+    return borrowedActor(found.output)
+  }
+
+  /** The same of a browser that entered with the Casa's password (#4068). */
+  private async stillInCasa(handed: HandedProfile) {
+    const profile = await this.options.casaHanded?.(handed)
+    if (!profile || profile === 'unavailable') return profile ?? null
+    const { person, household } = handed.opened
+    setBorrowedProfile(person, { openedIn: household ?? '' })
+    return borrowedActor(profile)
   }
 
   private async openedIn(
@@ -2317,10 +2423,7 @@ export class Auth {
       household: null,
     } as const
     const choose = { state: 'choose', signed } as const
-    const proof = readCookie(request, this.proofName)
-    const opened = this.withDatabase((db) =>
-      keptProfile(db, session, { proof, now: this.now() }),
-    )
+    const opened = this.keptIn(request, session)
     // Her own with a PIN keeps the proof too: a login that has none is from
     // before the PIN, or was opened again since.
     if (opened === 'own') return signed.owner.pinned ? choose : own
@@ -2971,6 +3074,7 @@ export function authFromEnvironment(
     households: ownHouseholds(appEngine()),
     profiles: profilesFromEngine(appSignedEngine()),
     casa: (request) => casaProfile(appSignedEngine(), request),
+    casaHanded: (handed) => stillHandedInCasa(appSignedEngine(), handed),
     claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
     finishAsked,
     endpoints: stub,
@@ -3038,6 +3142,38 @@ export const fromCasaBrowser = (request: Request) =>
   openHousehold(request) !== undefined &&
   authFromEnvironment().verifiedSession(request) === null
 
+/** Whether the browser a TV of `household` remembers as `id` may still control
+ * it: its login is in, or it is still in that Casa (#4068). */
+export const remoteStands = async (id: string, household: string) =>
+  authFromEnvironment().hasBrowserRemote(id) ||
+  (await hasCasaRemote(appSignedEngine(), id, household))
+
+/** Who may put a TV in a Casa (#4068): the Conta that signed in, in whatever
+ * profile, in a Casa of its own; or a browser that is in one (`access`), as who
+ * watches there, in that one alone. */
+export type TvApprover = {
+  readonly person: string
+  readonly account?: string
+  /** Whose profile is open, whose pages come next. */
+  readonly watching?: string
+  readonly access?: HouseholdAccess
+}
+/** With no profile open there is nobody: the page asks who is watching. */
+export async function tvApprover(request: Request): Promise<TvApprover | null> {
+  const session = await sessionOf(request)
+  if (session.state === 'choose') throw new ProfileRefused(CHOOSE_PROFILE)
+  if (session.state === 'none') return null
+  const { person } = session.actor
+  if (session.signed)
+    return {
+      person: session.signed.owner.person,
+      account: session.signed.account,
+      watching: person,
+    }
+  const access = casaAccess(request)
+  return access && { person, access }
+}
+
 /** Who signed in and whose profile is in use, for what shows or changes it:
  * the only answer with a login whose profile closed. */
 export const currentProfile = (request: Request) => sessionOf(request)
@@ -3073,9 +3209,10 @@ export const currentRightsHolder = (request: Request) =>
 
 /** The pages a session with the step pending still opens: the step, its
  * Excluir minha conta and Google's confirmation of it (#3203), the texts
- * it links to and the credits. */
+ * it links to and the credits. The TV's guide and the APK's short address (#4021)
+ * are open to anyone. */
 const OPEN_BEFORE_CONSENT =
-  /^\/(?:aceite(?:\/excluir-conta)?|confirmar|termos|privacidade|creditos)$/
+  /^\/(?:aceite(?:\/excluir-conta)?|confirmar|termos|privacidade|creditos|na-tv|apk)$/
 
 /** A page asked by a session that has not given the sign-up step goes to
  * the step (#2534), and comes back to it after; null for any other
@@ -3100,7 +3237,7 @@ export async function consentGate(request: Request): Promise<Response | null> {
 function closedInCasa(request: Request, url: URL) {
   if (url.pathname !== '/entrar' || url.searchParams.has('recusa')) return null
   if (!fromCasaBrowser(request)) return null
-  const path = reopenPath(request)
+  const path = reopenPath(request, tvBack(url.searchParams.get('voltar')))
   return path === null ? null : redirect(path)
 }
 

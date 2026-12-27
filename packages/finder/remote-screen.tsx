@@ -2,7 +2,7 @@
 // phone's own volume buttons, for `remote-view.tsx` to draw.
 import { memo, useCallback, useEffect, useState } from 'react'
 import { AppState, BackHandler, DeviceEventEmitter } from 'react-native'
-import { client, device } from './app-device'
+import { client, device, openWeb } from './app-device'
 import {
   claimRemote,
   sendToTv,
@@ -18,6 +18,7 @@ import { ask } from './question'
 import { remoteKeys, remoteNow, RENEW_MS } from './remote-control'
 import type { RemoteLinkState, RemoteTv } from './remote-link'
 import { RemoteView } from './remote-view'
+import { TV_GUIDE_PATH } from './tv-guide'
 import { TvPicker } from './tv-picker'
 import { tvPath } from './tv-path'
 import { usePlaybackRemote } from './use-playback-remote'
@@ -193,6 +194,7 @@ export const RemotePage = memo(function RemotePage({
           expect={tvLink.expect}
           control={tvLink.control}
           claim={claimRemote}
+          guide={() => openWeb(TV_GUIDE_PATH)}
         />
       }
     />

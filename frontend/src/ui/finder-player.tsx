@@ -157,11 +157,16 @@ import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
-import { useHandToTv, type ToTv } from './hand-to-tv'
+import {
+  useCastToTv,
+  useHandToTv,
+  type OwnCast,
+  type ToTv,
+} from './use-hand-to-tv'
 import type { HandedTo } from './handing'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
-import { AUDIO_PROFILE_PATH } from '#/content/paths'
+import { AUDIO_PROFILE_PATH, TV_GUIDE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
 import { KeyList } from './finder-player-keys'
 import {
@@ -771,11 +776,8 @@ function QualityMenu({
   )
 }
 
-/** Rows the web's Opções leaves out: Conectar celular and Controles
- * conectados are a TV's, and Baixar the phone app's. */
-const ELSEWHERE = ['connect', 'remote', 'download'] as const
-const isElsewhere = (key: PlayerOptionKey): key is (typeof ELSEWHERE)[number] =>
-  (ELSEWHERE as readonly PlayerOptionKey[]).includes(key)
+/** What Opções shows by what is there now: null leaves a row out. */
+type RowsNow = Record<'float' | 'tv' | 'guide' | 'cast', MenuRow | null>
 
 /** Opções (#2043): a row per submenu, each with its current value, then
  * the rows that act at once or leave the player, in the order and with the
@@ -785,13 +787,9 @@ function optionRows(
   picture: PanelGroup,
   report: MenuRow,
   app: PlayerControls['inApp'],
-  floats: boolean,
-  tv: MenuRow | false,
+  now: RowsNow,
 ): MenuRow[] {
-  const rows: Record<
-    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number] | 'tv'>,
-    MenuRow
-  > = {
+  const rows: Record<PlayerOptionKey, MenuRow | null> = {
     speed: {
       label: optionRowLabel('speed'),
       value: chosen(speed),
@@ -804,17 +802,37 @@ function optionRows(
       icon: <Icon name="picture" size={20} />,
       list: picture,
     },
-    ...ACTION_ROWS,
+    // Conectar celular and Controles conectados are a TV's, and Baixar the
+    // phone app's.
+    connect: null,
+    remote: null,
+    download: null,
+    settings: ACTION_ROWS.settings,
     report,
+    ...now,
   }
-  // Only the web leads to the app.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
-    if (isElsewhere(key)) return []
-    if (key === 'tv') return tv ? [tv] : []
-    if (key === 'float' && !floats) return []
-    return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
+    const row = rows[key]
+    if (!row) return []
+    // Only the web leads to the app.
+    return key === 'settings' && app ? [appRow(app), row] : [row]
   })
 }
+
+/** Transmitir and the TVs: Finder's own receiver where there is one, and one
+ * row for a TV that is open or the guide of them. */
+const tvRows = (
+  { offered, start }: ToTv,
+  cast: OwnCast,
+  video: HTMLVideoElement | null,
+  onClose: () => void,
+): Omit<RowsNow, 'float'> => ({
+  tv: offered === 'tv' ? tvRow(() => start(onClose)) : null,
+  guide: offered === 'guide' ? guideRow(video) : null,
+  cast: cast.own ? ownCastRow(cast, onClose) : ACTION_ROWS.cast,
+})
+const ownCastRow = ({ offered, start }: OwnCast, onClose: () => void) =>
+  offered ? castRow(() => start(onClose)) : null
 
 /** Continuar no app (#3186), at this place, on an Android phone. */
 const appRow = (app: NonNullable<PlayerControls['inApp']>): MenuRow => ({
@@ -879,6 +897,34 @@ const tvRow = (start: () => void): MenuRow => ({
   icon: <Icon name="tv" size={20} />,
 })
 
+/** Transmitir by Finder's own receiver (#4029). */
+const castRow = (start: () => void): MenuRow => ({
+  ...ACTION_ROWS.cast,
+  render: ({ className, children }) => (
+    <button type="button" className={className} onClick={start}>
+      {children}
+    </button>
+  ),
+})
+
+/** The guide of the TVs (#4027), in a tab of its own: the film waits here,
+ * stopped at its place. */
+const guideRow = (video: HTMLVideoElement | null): MenuRow => ({
+  label: optionRowLabel('guide'),
+  render: ({ className, children }) => (
+    <a
+      href={TV_GUIDE_PATH}
+      target="_blank"
+      rel="noreferrer"
+      className={className}
+      onClick={() => video?.pause()}
+    >
+      {children}
+    </a>
+  ),
+  icon: <Icon name="tv" size={20} />,
+})
+
 /** "Relatar problema" (#2928): a report is about what is on the screen,
  * so the film stops there while she writes. */
 const reportRow = (
@@ -913,6 +959,7 @@ type PanelProps = Pick<
   /** Says a switch in a short notice over the picture. */
   tell: (notice: string) => void
   toTv: ToTv
+  toCast: OwnCast
   /** Draws the sheet of "Relatar problema" outside the panel, which a turned
    * phone draws again from nothing, her words with it. */
   report: (sheet: ReactNode) => void
@@ -930,20 +977,26 @@ function OptionsMenu({
   video,
   player,
   wait,
-  toTv: { look, offered, start },
+  toTv,
+  toCast,
   onClose,
   ...props
 }: PanelProps & { speed: PanelGroup }) {
   const small = useSmallPlayer()
   const { enter } = usePanel(wait)
+  const { look } = toTv
   useEffect(look, [look])
+  const { look: lookCast } = toCast
+  useEffect(lookCast, [lookCast])
   const rows = optionRows(
     speed,
     props.picture,
     reportRow(video, props.report),
     player.inApp,
-    !useDrawing(video),
-    offered && tvRow(() => start(onClose)),
+    {
+      float: useDrawing(video) ? null : ACTION_ROWS.float,
+      ...tvRows(toTv, toCast, video, onClose),
+    },
   )
   const episodes = source.allEpisodes ?? source.seasonEpisodes
   if (!small && advance && episodes?.length)
@@ -2333,6 +2386,7 @@ function PlaybackControls({
     | 'look'
     | 'tell'
     | 'toTv'
+    | 'toCast'
     | 'embedded'
     | 'way'
   > &
@@ -2429,6 +2483,10 @@ function Skin(
     pick: preview ? undefined : player.pick,
   })
   const { dialog, ...toTv } = useHandToTv({ ...props, tell: notice.tell })
+  const { dialog: castDialog, ...toCast } = useCastToTv({
+    ...props,
+    tell: notice.tell,
+  })
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const way = useLanguageWay(player, embedded)
   const line = useLanguageLine(frame, {
@@ -2468,7 +2526,7 @@ function Skin(
                 delay={player.subtitleDelay.value}
                 look={look}
               />
-              <GoogleCast />
+              {!toCast.own && <GoogleCast />}
               <Loading
                 player={player}
                 wait={props.wait}
@@ -2488,6 +2546,7 @@ function Skin(
                 look={look}
                 tell={notice.tell}
                 toTv={toTv}
+                toCast={toCast}
                 embedded={embedded}
                 way={way}
               />
@@ -2503,6 +2562,7 @@ function Skin(
         {/* Out of the player, which hears every tap inside it and would play the
             film. */}
         {dialog}
+        {castDialog}
       </Player>
     </I18nProvider>
   )

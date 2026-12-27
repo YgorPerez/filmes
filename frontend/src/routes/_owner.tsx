@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-router'
 import { readSearchCovers } from '#/content/search-covers'
 import { adminPushAlert } from '#/content/push-alert'
-import { loginBack, tabPath } from '#/content/paths'
+import { CAST_PAGE, loginBack, tabPath } from '#/content/paths'
 import { SearchCoversProvider } from '#/ui/search-covers'
 import { AppShell, NotFound } from '#/ui/shell'
 
@@ -25,20 +25,22 @@ const loadCovers = (films: readonly string[]) =>
   readSearchCovers({ data: films })
 export const Route = createFileRoute('/_owner')({
   beforeLoad: ({ context: { owner }, location }) => {
-    if (!owner)
+    if (!owner) {
+      const { pathname, searchStr } = location
       throw redirect({
         to: '/entrar',
         search: {
           recusa: undefined,
           conta: undefined,
           voltar:
-            location.pathname === '/tv'
-              ? (loginBack(location.pathname + location.searchStr) ?? '/tv')
-              : (loginBack(location.pathname) ??
-                loginBack(location.pathname + location.searchStr + '#tvs') ??
-                loginBack(location.pathname + '#membros')),
+            pathname === '/tv' || pathname === CAST_PAGE
+              ? (loginBack(pathname + searchStr) ?? loginBack(pathname))
+              : (loginBack(pathname) ??
+                loginBack(pathname + searchStr + '#tvs') ??
+                loginBack(pathname + '#membros')),
         },
       })
+    }
     return { owner }
   },
   loader: ({ context }) => adminPushAlert(context.owner, context.queryClient),

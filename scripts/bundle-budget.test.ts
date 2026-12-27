@@ -33,6 +33,9 @@ describe('measureBundle', () => {
       writeFileSync(join(assets, 'route-def456.js'), largeContent)
       writeFileSync(join(assets, 'tiny-ghi789.js'), smallContent)
       writeFileSync(join(assets, 'styles-jkl012.css'), cssContent)
+      // The TV's page is counted apart (#4020).
+      writeFileSync(join(assets, 'tv-page-mno345.js'), largeContent.repeat(2))
+      writeFileSync(join(assets, 'tv-page-pqr678.css'), cssContent)
       // Non-JS/CSS files are ignored.
       writeFileSync(join(assets, 'font-xyz.woff2'), 'binary-font-data')
       writeFileSync(
@@ -58,6 +61,9 @@ describe('measureBundle', () => {
         largestJsRaw: largeBuf.length,
         largestJsGzip: gzipSync(largeBuf).length,
         jsChunkCount: 3,
+        tvPageJsRaw: largeBuf.length * 2,
+        tvPageJsGzip: gzipSync(largeContent.repeat(2)).length,
+        tvPageCssGzip: gzipSync(cssBuf).length,
       })
     })
   })
@@ -88,6 +94,9 @@ const BASELINE: BundleMetrics = {
   largestJsRaw: 200_000,
   largestJsGzip: 60_000,
   jsChunkCount: 40,
+  tvPageJsRaw: 60_000,
+  tvPageJsGzip: 24_000,
+  tvPageCssGzip: 1_300,
 }
 
 describe('judgeBundle', () => {

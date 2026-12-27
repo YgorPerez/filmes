@@ -399,4 +399,7 @@ export const INVITE_WORDS = {
   failed: 'Não deu para abrir agora. Confira a conexão e tente de novo.',
   retry: 'Tentar de novo',
   other: 'Entrar com identificador e senha',
+  /** Once in, on the site and the phone (#4027). */
+  tvTitle: 'Quer o Finder na sua TV?',
+  tvLead: 'Você já está na Casa. O guia mostra o caminho para a sua TV.',
 } as const

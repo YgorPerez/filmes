@@ -1,0 +1,297 @@
+/* The page of a TV's browser (#4024). Plain CSS for Chromium 68: no flex
+ * `gap`, no `inset`, no `:has`, no layers. The colours are the dark ones of
+ * `ui/ds/tokens.css`, which that browser cannot read. */
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html {
+  /* 1080 lines give 24px, and the 720 of a cheaper TV, 16px. */
+  font-size: 2.22vh;
+}
+body {
+  min-height: 100vh;
+  /* What a TV may cut off at each side. */
+  padding: 5vh 5vw;
+  display: flex;
+  flex-direction: column;
+  background: #130c10;
+  color: #f6eff2;
+  font-family: Archivo, Arial, sans-serif;
+  line-height: 1.4;
+}
+header {
+  display: flex;
+  align-items: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.logo {
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-right: 0.5rem;
+}
+.front {
+  fill: #a80f3a;
+}
+.fold {
+  fill: #d42855;
+}
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  max-width: 60rem;
+}
+main > * + *,
+.words > * + * {
+  margin-top: 1rem;
+}
+h1 {
+  font-size: 2.25rem;
+  line-height: 1.15;
+}
+h2 {
+  font-size: 1.25rem;
+}
+.panel {
+  display: flex;
+  align-items: center;
+}
+main > .panel {
+  margin-top: 2rem;
+}
+.words {
+  flex: 1;
+}
+.qr {
+  flex: none;
+  width: 14rem;
+  height: 14rem;
+  margin-right: 2.5rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+[data-at='pairing'] .qr {
+  width: 20rem;
+  height: 20rem;
+}
+.code {
+  font-size: 2.5rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.code span + span {
+  margin-left: 0.4em;
+}
+.quiet,
+footer {
+  color: #b9abb2;
+}
+a {
+  color: inherit;
+}
+button {
+  padding: 0.75rem 1.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #f6eff2;
+  color: #130c10;
+  font: inherit;
+  font-weight: 700;
+}
+a:focus,
+button:focus {
+  outline: 0.2rem solid #f0a020;
+  outline-offset: 0.2rem;
+}
+/* What plays (#4025), behind everything else. */
+video,
+.cues {
+  display: none;
+}
+.film video {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+[data-at='playing'] {
+  cursor: none;
+}
+.film header {
+  display: none;
+}
+.film main {
+  position: relative;
+  max-width: none;
+}
+/* The words over the picture, on every screen but the film alone. */
+.film::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  background: rgba(19, 12, 16, 0.85);
+}
+.film main {
+  z-index: 2;
+}
+.film[data-at='playing']::before {
+  display: none;
+}
+[data-at='playing'] main {
+  justify-content: flex-end;
+  align-items: stretch;
+}
+.bar {
+  padding: 1.5rem;
+  border-radius: 0.75rem;
+  background: rgba(19, 12, 16, 0.85);
+}
+.line {
+  height: 0.4rem;
+  margin: 1rem 0 0.5rem;
+  border-radius: 0.2rem;
+  background: #5d5058;
+}
+.done {
+  height: 100%;
+  border-radius: 0.2rem;
+  background: #d42855;
+}
+.times {
+  display: flex;
+  justify-content: space-between;
+}
+.buttons,
+.pad {
+  display: flex;
+  flex-wrap: wrap;
+}
+.buttons button {
+  margin-right: 1rem;
+}
+.pad {
+  width: 24rem;
+}
+.pad button {
+  width: 7rem;
+  margin: 0 1rem 0.75rem 0;
+  padding: 0.6rem 0;
+  background: #35272e;
+  color: #f6eff2;
+}
+.pad button:focus {
+  background: #f6eff2;
+  color: #130c10;
+}
+.dots span {
+  display: inline-block;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: 0.75rem;
+  border: 0.15rem solid #b9abb2;
+  border-radius: 50%;
+}
+.dots .typed {
+  background: #f6eff2;
+}
+.alert {
+  max-width: 45rem;
+}
+/* The subtitles, with the look of `ui/subtitle-cue.css`. */
+.film[data-at='playing'] .cues {
+  display: block;
+  position: fixed;
+  left: 5%;
+  width: 90%;
+  z-index: 1;
+  text-align: center;
+  font-size: 2.8vw;
+}
+.cues span {
+  padding: 0.04em 0.3em;
+  border-radius: 0.15em;
+  -webkit-box-decoration-break: clone;
+  background: var(--cue-back);
+  color: var(--cue-color);
+  font-family: Arial, sans-serif;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: pre-line;
+}
+.cues span:empty {
+  display: none;
+}
+.cues [data-font='serif'] {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.cues [data-font='mono'] {
+  font-family: Menlo, Consolas, monospace;
+}
+/* This browser draws a stroke over the letters (`paint-order` is of Chrome 123
+ * for text), so the outline is shadows around them. */
+.cues [data-edge='outline'] {
+  --out: calc(0.05em * var(--cue-line));
+  --in: calc(-0.05em * var(--cue-line));
+  --out-slant: calc(0.035em * var(--cue-line));
+  --in-slant: calc(-0.035em * var(--cue-line));
+  text-shadow:
+    var(--out) 0 0 var(--cue-edge),
+    var(--in) 0 0 var(--cue-edge),
+    0 var(--out) 0 var(--cue-edge),
+    0 var(--in) 0 var(--cue-edge),
+    var(--out-slant) var(--out-slant) 0 var(--cue-edge),
+    var(--out-slant) var(--in-slant) 0 var(--cue-edge),
+    var(--in-slant) var(--out-slant) 0 var(--cue-edge),
+    var(--in-slant) var(--in-slant) 0 var(--cue-edge),
+    0 0.04em 0.25em var(--cue-edge-soft);
+}
+.cues [data-edge='shadow'] {
+  text-shadow:
+    0.06em 0.06em 0.1em var(--cue-edge),
+    0 0 0.3em var(--cue-edge-soft);
+}
+.cues [data-edge='raised'] {
+  text-shadow:
+    0.05em 0.05em 0 var(--cue-edge),
+    -0.03em -0.03em 0 rgba(255, 255, 255, 0.35);
+}
+/* Only who does not have the TV in hand needs the way to the login. */
+footer {
+  display: none;
+}
+[data-at='pairing'] footer {
+  display: block;
+}
+/* A phone that typed the address by itself. */
+@media (orientation: portrait) {
+  html {
+    font-size: 16px;
+  }
+  main {
+    padding: 1.5rem 0;
+  }
+  .panel {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .words {
+    margin-top: 1.5rem;
+  }
+  [data-at='pairing'] .qr,
+  .qr {
+    width: 14rem;
+    height: 14rem;
+  }
+}

@@ -63,7 +63,7 @@ export function ConnectPhoneView({
           qr={invite.qr}
           label="QR para conectar o celular"
           code={invite.code}
-          codeHelp="No app do celular, abra Você › Controlar TV. No computador, abra a Casa no site e, em Ajustes técnicos › Aparelhos, escolha Controlar TV. Digite este código:"
+          codeHelp="No app do celular, abra Você › Controlar TV. No computador, abra a Casa no site e escolha Controlar TV, que com a sua conta fica em Ajustes técnicos › Aparelhos. Digite este código:"
         >
           <Text className={body}>
             Leia o QR com o celular que tem o app Finder, na mesma Casa desta
