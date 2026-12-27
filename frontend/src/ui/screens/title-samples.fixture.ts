@@ -223,7 +223,14 @@ export const FILM_PAGE: FilmPage = {
   series: [],
   tmdbCollection: null,
   otherRelease: null,
-  awards: ['indicado ao Grande Prêmio do Cinema Brasileiro'],
+  awards: [
+    {
+      id: 'Q9000901',
+      name: 'Grande Prêmio do Cinema Brasileiro',
+      won: false,
+      text: 'indicado ao Grande Prêmio do Cinema Brasileiro',
+    },
+  ],
   curatedLists: [],
   poster: farol,
   synopsis:
@@ -231,7 +238,9 @@ export const FILM_PAGE: FilmPage = {
   synopsisLanguage: 'pt',
   trailer: null,
   details: DETAILS,
-  critics: ['91% no Rotten Tomatoes'],
+  critics: [
+    { source: 'Rotten Tomatoes', score: 91, text: '91% no Rotten Tomatoes' },
+  ],
   attributions: [],
   viewer: {
     person: 'bruno',

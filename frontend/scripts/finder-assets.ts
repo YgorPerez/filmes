@@ -7,6 +7,7 @@ import {
   drawableSvg,
   REMOTE_ICONS,
 } from '../../packages/finder/player-drawable.ts'
+import { sealNames, sealSvg } from '../../packages/finder/prizes.ts'
 
 const require = createRequire(import.meta.url)
 await initWasm(readFileSync(require.resolve('@resvg/resvg-wasm/index_bg.wasm')))
@@ -113,6 +114,9 @@ for (const name of REMOTE_ICONS)
 
 // The languages' in its panels (packages/finder/remote-panel.tsx).
 for (const flag of flagNames) raster('flag-' + flag, flagSvg(flag), 112)
+
+// The prizes' seals (packages/finder/title-prizes.tsx).
+for (const seal of sealNames) raster('seal-' + seal, sealSvg(seal), 128)
 
 // The countries' (packages/finder/country-flag.tsx), as wide as a card needs.
 const countries = new URL('../public/flags/', import.meta.url)

@@ -659,6 +659,14 @@ Um país é a bandeira dele, 3 por 2, num canto de `xs` com um fio de `line`, qu
 - Um país que acabou, uma área como "Mundial" e uma bandeira que não carregou mostram o código no mesmo quadro, em fg-2 sobre sunken.
 - Três tamanhos: `row` (30 por 20) numa linha de texto, `tile` (60 por 40) numa grade e `card`, da largura de quem a segura.
 
+### Prêmios e crítica: `film-prizes.tsx` e, no app, `title-prizes.tsx`
+
+Uma faixa de peças de 104px que quebra na largura que recebe (#4526): três por linha num celular de 360px. Cada peça tem o desenho em 64px de altura, uma palavra em caption e o nome em `control-s`, tudo centrado.
+
+- **Selo.** Um traço nosso de `packages/finder/seals.json`, na grade dos ícones, dentro de uma moldura de 52px que diz o que ele é: medalha cheia em fg, com fita, para o prêmio ganho; aro em `line-strong` para a indicação; quadrado sunken para a lista. A palavra em cima do nome diz o mesmo. Nunca a marca, a estatueta ou o troféu de alguém; um prêmio sem desenho usa a estrela.
+- **Medidor.** O número em `title-l`, uma barra em fg sobre sunken com fio `line-strong` e a escala embaixo. Verde, vermelho e âmbar não entram: a crítica não é escolha dela nem palpite do app.
+- O desenho é enfeite para o leitor de tela. No app, a peça é uma parada só do controle e diz tudo ("Indicação: Urso de Ouro").
+
 ## Browser surfaces
 
 - Foco: anel de 2px em brand-ink, afastado 2px, em todo controle; o campo de texto, um anel de 2px em fg, rente à caixa (#1458). Na TV, um anel de 3px em fg, um só na tela, desenhado pelo Android sobre o que o OK apertaria (`FocusOutline.kt`, #3327): o JavaScript não pinta outro.

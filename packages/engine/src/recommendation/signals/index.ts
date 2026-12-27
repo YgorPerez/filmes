@@ -6,7 +6,6 @@ import {
   SEEN_STRENGTH,
   type Evidence,
   awardStrength,
-  curatedListStrength,
   type ContentLink,
   imdbRatingStrength,
   neighborStrength,
@@ -271,49 +270,64 @@ const awardRows = (round: Round, ids: readonly string[]) =>
     ...(round.few ? [candidatesJson(round)] : []),
   )
 
+/** A prize a film won or was nominated for, with its edge. */
+interface FilmAward {
+  readonly filmId: string
+  readonly award: PageAward
+  readonly row: Row
+}
+
+/** A prize as the title's page gives it. */
+export interface PageAward {
+  /** Its key in `config/awards.toml`. */
+  readonly id: string
+  /** "Palma de Ouro", won or not. */
+  readonly name: string
+  readonly won: boolean
+  /** "Palma de Ouro", "indicado à Palma de Ouro". */
+  readonly text: string
+}
+
+/** Each prize once: a win says more than a nomination for the same one. */
+export const filmAwards = Effect.fnUntraced(function* (round: Round) {
+  if (round.candidates.size === 0) return []
+  const labels = yield* (yield* Environment).readConfig('awards', AwardsToml)
+  const seen = new Set<string>()
+  const found: FilmAward[] = []
+  // A win comes first.
+  for (const row of yield* awardRows(round, Object.keys(labels))) {
+    const filmId = String(row['filme_id'])
+    const id = String(row['entidade_id'])
+    if (!round.candidates.has(filmId) || seen.has(`${filmId} ${id}`)) continue
+    seen.add(`${filmId} ${id}`)
+    // The query reads only the prizes of the config.
+    const { win, nomination } = labels[id]!
+    const won = row['predicado'] === 'premio'
+    const award = { id, name: win, won, text: won ? win : nomination }
+    found.push({ filmId, award, row })
+  }
+  return found
+})
+
 export const awards: Signal = {
   module: 'premios',
   forFilm: (round) =>
-    Effect.gen(function* () {
-      if (round.candidates.size === 0) return []
-
-      const labels = yield* (yield* Environment).readConfig(
-        'awards',
-        AwardsToml,
-      )
-      const rows = yield* awardRows(round, Object.keys(labels))
-
-      const byFilm = new Map<string, Set<string>>()
-      const lines: Evidence[] = []
-      for (const row of rows) {
-        const filmId = String(row['filme_id'])
-        if (!round.candidates.has(filmId)) continue
-        const awardId = String(row['entidade_id'])
-        const label = labels[awardId]
-        if (label === undefined) continue
-
-        // A win comes before a nomination for the same award.
-        const seen = byFilm.get(filmId) ?? new Set<string>()
-        if (seen.has(awardId)) continue
-        lines.push(
-          makeEvidence({
-            person: null,
-            filmId,
-            text: row['predicado'] === 'premio' ? label.win : label.nomination,
-            source: String(row['fonte']),
-            date: String(row['data']),
-            strength: awardStrength(),
-            kind: 'metadata',
-            factId: factId('awards', String(row['fato_id'])),
-            base: 0,
-            countsAsFact: false,
-          }),
-        )
-        seen.add(awardId)
-        byFilm.set(filmId, seen)
-      }
-      return lines
-    }),
+    Effect.map(filmAwards(round), (found) =>
+      found.map(({ filmId, award, row }) =>
+        makeEvidence({
+          person: null,
+          filmId,
+          text: award.text,
+          source: String(row['fonte']),
+          date: String(row['data']),
+          strength: awardStrength(),
+          kind: 'metadata',
+          factId: factId('awards', String(row['fato_id'])),
+          base: 0,
+          countsAsFact: false,
+        }),
+      ),
+    ),
 }
 
 // The curated lists (#411): a film in the Criterion Collection (edge `colecao`, from Wikidata) or in the main
@@ -324,81 +338,54 @@ export const awards: Signal = {
 export const CuratedListsToml = Schema.Record(
   Schema.String,
   Schema.Struct({
+    name: Schema.String,
     label: Schema.String,
     top_prize: Schema.optionalKey(Schema.String),
   }),
 )
 
-export const curatedLists: Signal = {
-  module: 'listas_curadas',
-  forFilm: (round) =>
-    Effect.gen(function* () {
-      if (round.candidates.size === 0) return []
-
-      const lists = yield* (yield* Environment).readConfig(
-        'curated_lists',
-        CuratedListsToml,
-      )
-      const candidates = JSON.stringify([...round.candidates.keys()])
-      // A film with the festival's top prize, won or nominated, already
-      // says it competed there: winning implies competing.
-      const prizes = new Set(
-        (yield* round.db.all(
-          `SELECT filme_id, entidade_id FROM arestas
-            WHERE predicado IN ('premio', 'indicacao')
-              AND entidade_id IN (SELECT value FROM json_each(?))`,
-          JSON.stringify(
-            Object.values(lists).flatMap((list) => list.top_prize ?? []),
-          ),
-        )).map(
-          (row) => `${String(row['filme_id'])} ${String(row['entidade_id'])}`,
-        ),
-      )
-      const rows = yield* round.db.all(
-        `SELECT filme_id, entidade_id, fato_id, fonte, data
-           FROM arestas
-          WHERE predicado IN ('colecao', 'competicao')
-            AND entidade_id IN (SELECT value FROM json_each(?))
-            AND filme_id IN (SELECT value FROM json_each(?))
-          ORDER BY filme_id, predicado, entidade_id, data DESC, fato_id`,
-        JSON.stringify(Object.keys(lists)),
-        candidates,
-      )
-
-      const byFilm = new Map<string, Set<string>>()
-      const lines: Evidence[] = []
-      for (const row of rows) {
-        const filmId = String(row['filme_id'])
-        const listId = String(row['entidade_id'])
-        // The query reads only the lists of the config.
-        const list = lists[listId]!
-        const seen = byFilm.get(filmId) ?? new Set<string>()
-        if (seen.has(listId)) continue
-        if (
-          list.top_prize !== undefined &&
-          prizes.has(`${filmId} ${list.top_prize}`)
-        )
-          continue
-        lines.push(
-          makeEvidence({
-            person: null,
-            filmId,
-            text: list.label,
-            source: String(row['fonte']),
-            date: String(row['data']),
-            strength: curatedListStrength(),
-            kind: 'metadata',
-            factId: factId('curated_lists', String(row['fato_id'])),
-            base: 0,
-            countsAsFact: false,
-          }),
-        )
-        seen.add(listId)
-        byFilm.set(filmId, seen)
-      }
-      return lines
-    }),
+/** A curated list as the title's page gives it. */
+export interface PageList {
+  /** Its key in `config/curated_lists.toml`. */
+  readonly id: string
+  /** "Criterion Collection". */
+  readonly name: string
+  /** "na Criterion Collection". */
+  readonly text: string
 }
+
+/** The lists `film` is on, but the competition of a festival whose top prize
+ * it won or was nominated for: that already says it competed there. */
+export const curatedLists = Effect.fnUntraced(function* (
+  db: Connection,
+  film: string,
+) {
+  const lists = yield* (yield* Environment).readConfig(
+    'curated_lists',
+    CuratedListsToml,
+  )
+  const rows = yield* db.all(
+    `SELECT DISTINCT entidade_id, predicado IN ('premio', 'indicacao') AS premio
+       FROM arestas
+      WHERE filme_id = ?
+        AND predicado IN ('colecao', 'competicao', 'premio', 'indicacao')
+      ORDER BY predicado, entidade_id`,
+    film,
+  )
+  const [prizes, on] = [1, 0].map(
+    (prize) =>
+      new Set(
+        rows
+          .filter((row) => num(row, 'premio') === prize)
+          .map((row) => text(row, 'entidade_id')),
+      ),
+  ) as [Set<string>, Set<string>]
+  return [...on].flatMap((id): PageList[] => {
+    const list = lists[id]
+    if (!list || (list.top_prize && prizes.has(list.top_prize))) return []
+    return [{ id, name: list.name, text: list.label }]
+  })
+})
 
 // The IMDb rating bonus: a film line for the Candidate rated above the minimum
 // (`recomendacao/sinais/nota_imdb.py`).
