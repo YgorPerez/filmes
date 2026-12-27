@@ -61,7 +61,7 @@ export function pinnedLogo() {
   // In the 320 by 112 wordmark, the F goes from 4 to 76 and from 15 to 99.
   const left = box.left + (4 * box.width) / 320
   const top = box.top + (15 * box.height) / 112
-  if (Math.abs(left - 13) > 1 || Math.abs(top - 27) > 1)
+  if (Math.abs(left - 52) > 1 || Math.abs(top - 27) > 1)
     throw new Error(`The logo is at ${left}, ${top}`)
   return { logo, bottom: box.top + (99 * box.height) / 112 }
 }

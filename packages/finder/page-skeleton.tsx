@@ -174,7 +174,7 @@ function TvShelves({ open }: { open: boolean }) {
   return repeat(2, (number) => {
     const wide = open && !number
     return (
-      <View className="gap-3 pl-[84px]">
+      <View className="gap-3 pl-[111px]">
         <Line width="40%" height={24 * fontScale} />
         <View
           testID="shelf-skeleton"
@@ -235,7 +235,7 @@ export function PageSkeleton({
         // has not, then the shelves.
         <>
           {session ? (
-            <View className={tv ? 'pr-7 pl-[78px]' : undefined}>
+            <View className={tv ? 'pr-7 pl-[105px]' : undefined}>
               <SessionSkeleton tv={tv} />
             </View>
           ) : (
