@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import com.facebook.react.bridge.BaseActivityEventListener
+import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -187,9 +188,31 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     fun online() = connectivity?.activeNetwork != null
     private val csv = CsvPicker(worker)
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
+    /** UI 1% low FPS monitor for the app's screens, excluding [ViewingActivity] video playback (#4420, #4423). */
+    private val fpsMonitor = UiFrameMonitor { report, watchers, guest ->
+        if (calls.isShutdown || playback.active()) return@UiFrameMonitor
+        calls.pages.execute {
+            val login = store.waiting.loginOf(guest)
+            val bearer = requests.reporter(guest, store.deviceToken(), account)
+            failureWorker.execute {
+                // Best-effort telemetry reporting from the UI frame monitor; must not throw on the UI/worker thread.
+                runCatching { requests.failures.tell(reactApplicationContext, Viewers(bearer, watchers, login), report) }
+            }
+        }
+    }
+    private val fpsLifecycle = object : LifecycleEventListener {
+        override fun onHostResume() {
+            if (!playback.active()) fpsMonitor.attach(reactApplicationContext.currentActivity?.window)
+        }
+        override fun onHostPause() = fpsMonitor.detach()
+        override fun onHostDestroy() = fpsMonitor.detach()
+    }
     init {
         context.addActivityEventListener(csv)
         context.addActivityEventListener(playback)
+        context.addLifecycleEventListener(fpsLifecycle)
+        if (context.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED && !playback.active())
+            fpsMonitor.attach(context.currentActivity?.window)
         if (!context.isTelevision()) {
             PlaybackSettingsLink.downloads = downloads
             HandToTv.tell = { frame -> reactApplicationContext.emitDeviceEvent("FinderHandToTv", frame) }
@@ -251,6 +274,8 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         reactApplicationContext.removeActivityEventListener(picker)
         reactApplicationContext.removeActivityEventListener(csv)
         reactApplicationContext.removeActivityEventListener(playback)
+        reactApplicationContext.removeLifecycleEventListener(fpsLifecycle)
+        fpsMonitor.detach()
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
         PlaybackSettingsLink.details = null
@@ -289,8 +314,14 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     }
 
     fun view(body: String) {
-        warmup?.handOver()
-        reactApplicationContext.currentActivity?.let { playback.open(it, body) }
+        fpsMonitor.detach()
+        try {
+            warmup?.handOver()
+            reactApplicationContext.currentActivity?.let { playback.open(it, body) }
+        } catch (error: Throwable) {
+            fpsMonitor.attach(reactApplicationContext.currentActivity?.window)
+            throw error
+        }
     }
 
     fun control(action: String, body: String) {
@@ -622,6 +653,11 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                 runCatching { store.waiting.watching(watchers, guest) }
                 promise.resolve("{}")
             }
+            return
+        }
+        if (!input.has("report") && input.has("route")) {
+            fpsMonitor.place(input.optString("route").ifEmpty { null }, watchers, guest)
+            promise.resolve("{}")
             return
         }
         calls.pages.execute {
