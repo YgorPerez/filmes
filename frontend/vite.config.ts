@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { STORE_ID } from '@filmes/extension/store'
 import { localWorkers } from '../scripts/local-workers'
+import { compactHevcWorker } from './scripts/hevc-worker'
 import { routePreloads } from './scripts/route-preloads'
 import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
 import { thirdPartyNotices } from './scripts/third-party-notices'
@@ -83,6 +84,7 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
       }
     },
   },
+  compactHevcWorker(),
   // The maps a Relatório de falha reads (#2929), never beside the files.
   sourceMapFiles(),
   nitro({
@@ -161,10 +163,12 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The release calendar, named shelves and Para ver share the catalog grid.
+                // The release calendar, named shelves, Para ver, the pages of a studio, a
+                // country and a language (#3817) and the Parecidos past the first
+                // ones (#3841) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
+                  test: /\/ui\/(?:facet-(?:load|route|screen)|similar-list)\.tsx?$|\/finder\/similar-list\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -179,7 +183,7 @@ export default defineConfig({
                 // what the two read of it stays here: with the list controls, Amigos would load it.
                 {
                   name: 'you-pages',
-                  test: /\/ui\/(?:about-page|you-landing|to-watch-row|updates)\.tsx$|\/ui\/to-watch-queries\.ts$|\/content\/to-watch-link\.ts$|\/packages\/finder\/(?:release-notes|about-words|to-watch-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
+                  test: /\/ui\/(?:about-page|you-landing|to-watch-row|updates)\.tsx$|\/ui\/to-watch-queries\.ts$|\/content\/to-watch(?:-link)?\.ts$|\/packages\/finder\/(?:release-notes|about-words|to-watch-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -195,7 +199,7 @@ export default defineConfig({
                 // import screens together instead of repeating their imports.
                 {
                   name: 'account-pages',
-                  test: /\/ui\/(?:my-taste-page|link-weight-preview|connections|ratings|rating-strip)\.tsx$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
+                  test: /\/ui\/(?:my-taste-page|link-weight-preview|connections|ratings|rating-strip)\.tsx$|\/ui\/gallery-rating-draft\.ts$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -263,7 +267,7 @@ export default defineConfig({
                 {
                   // Public profile tabs reuse the same social views and imports.
                   name: 'profile-pages',
-                  test: /\/routes\/u\/\$handle\/(?:index|seguindo|seguidores|(?:diario|historico|lista)\/\$id|viu\/\$film)\.tsx\?/,
+                  test: /\/routes\/u\/\$handle\/(?:index|seguindo|seguidores|(?:diario|historico|lista)\/\$id|viu\/\$film)\.tsx\?|\/ui\/(?:watches-page|history-watch-(?:page|text)|profile-diary)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -279,12 +283,6 @@ export default defineConfig({
                   name: 'household',
                   test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status|-services)?|service-(?:site-link|status-line)|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
                   priority: 7,
-                },
-                {
-                  name: 'finder',
-                  test: /node_modules\/react-native-web\//,
-                  priority: 8,
-                  includeDependenciesRecursively: true,
                 },
                 {
                   name: 'react',
@@ -304,7 +302,7 @@ export default defineConfig({
                 // any sheet opens: one file of them all, since the entry names each file once for each page.
                 {
                   name: 'reads',
-                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|household-collection)|ui\/(?:gallery-stamp|profile-refused|ds\/(?:typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
+                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|ds\/(?:typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both ask her face before a page opens (#3678).
@@ -325,18 +323,13 @@ export default defineConfig({
                 },
                 // The title page, one file per part (#2974), and the player it
                 // opens: each reads the other's pieces, so a screen that loads
-                // one always loads both. Only the Temporadas read several queries at once.
+                // one always loads both. Only the Temporadas read several queries at once. What the player's own
+                // chunks read of it while a film opens (#3237) is here too: the icons, the bar's drag, the flag, the
+                // source's card and Ver aqui (#3764, #3765, #3767). Each of them loads this file anyway.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|language-flags|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|rating|reasons|releases|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|keep-sheet|film-sections|film-marks|film-releases-query|full-crew-query|other-titles-query|other-videos-query|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:film-releases|full-crew|other-titles|other-videos|player-details|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:facet-page|web-player|kept-quality|language-flags|player-pick|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|release-dates|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole))\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/language-flag)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
                   priority: 7,
-                },
-                // What the title page and the player's own chunks both read while a film opens (#3237).
-                {
-                  name: 'opening',
-                  test: /\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole))\.ts$|\/ui\/(?:next-episode-card|whole-player)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
-                  minSize: 0,
-                  priority: 8,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
                 // a phone not invited yet loads.
@@ -465,8 +458,10 @@ export default defineConfig({
                   includeDependenciesRecursively: true,
                 },
                 {
+                  // With the Galeria's pages: every screen that reads them has
+                  // Explorar's grid, and Amigos does without.
                   name: 'explore',
-                  test: /\/routes\/explorar\.tsx\?/,
+                  test: /\/routes\/explorar\.tsx\?|\/ui\/gallery-pages\.ts$/,
                   priority: 5,
                   includeDependenciesRecursively: true,
                 },

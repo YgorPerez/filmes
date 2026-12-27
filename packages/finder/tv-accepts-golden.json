@@ -1,0 +1,13 @@
+{
+  "accepts": [
+    "place",
+    "here",
+    "voice",
+    "subtitles",
+    "quality",
+    "episodes",
+    "details",
+    "options"
+  ],
+  "panels": ["voice", "subtitles", "quality", "episodes", "details", "options"]
+}

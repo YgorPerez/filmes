@@ -33,6 +33,12 @@ import {
   searchKey,
   displayTitleSql,
 } from './title.ts'
+import {
+  byRank,
+  entryKnownFor,
+  type EntryMatch,
+  searchEntries,
+} from './tmdb-choices.ts'
 
 // What a Série de TV [show] has besides its row in `filmes` (#507, #512): its seasons, from its Episódios.
 
@@ -134,6 +140,9 @@ export const showLine = (
 // The closest names come first: the whole name, then a name that starts with the query, then a word that does, then
 // anywhere, a film by its best-matching title; among equals, the film with more IMDb votes, the entity with more
 // films.
+//
+// The titles of other countries (`titulos_de_paises`, #3816) are read only when those do not fill the list, and the
+// films they find go after: a search that was answered before them has the same answer, as fast.
 
 export const SEARCH_KINDS = [
   'film',
@@ -160,6 +169,8 @@ export interface CatalogSearchRequest {
   readonly kinds?: ReadonlyArray<SearchKind>
   /** Per kind, 1 to `SEARCH_LIMIT_MAX`. */
   readonly limit?: number
+  /** Without the people only TMDB has (#3820). */
+  readonly onlyCatalog?: boolean
 }
 
 export interface FilmRef {
@@ -180,8 +191,11 @@ export interface FilmMatch extends FilmRef {
   /** The directors' labels, in name order. */
   readonly directors: ReadonlyArray<string>
   /** One of its titles is the whole query, folded, or the query is its id: a list
-   * that mixes kinds puts the exact ones first (#447). */
+   * that mixes kinds puts the exact ones first (#447), but for one found by a
+   * title of another country (`otherCountry`). */
   readonly exact: boolean
+  /** Only on a film found by its title in another country (#3816). */
+  readonly otherCountry?: true
 }
 
 /** A Série de TV [show]: an IMDb `tvSeries` or `tvMiniSeries`. */
@@ -194,8 +208,9 @@ export interface ShowMatch extends FilmRef {
   readonly seasons: number
   readonly votes: number
   readonly rating: number | null
-  /** Its title is the whole query, folded, or the query is its id. */
+  /** As a film's. */
   readonly exact: boolean
+  readonly otherCountry?: true
 }
 
 /** A Título of any kind, as a title field shows it (#3189). */
@@ -246,6 +261,8 @@ const LINK_OF: ReadonlyMap<string, Link> = new Map(
   Object.entries(LINK_PREDICATE).map(([link, p]) => [p, link as Link]),
 )
 
+const LINKS = Object.keys(LINK_PREDICATE) as Link[]
+
 /** "Título (2001)": the title and the year apart. */
 const WITH_YEAR = /^(.*\S)\s*\((\d{4})\)$/u
 const FILM_ID = /^tt\d+$/u
@@ -258,8 +275,8 @@ const RANK = `CASE WHEN k = ?1 THEN 0 WHEN instr(k, ?1) = 1 THEN 1
 /** The trigram tokenizer finds nothing in a shorter query. */
 const TRIGRAM = 3
 
-/** The rows of `keys` (`titulos_busca` or `rotulos_busca`, each with its
- * `chave` as `k`) whose key has the query `?1`: through the trigram index
+/** The rows of `keys` (`titulos_busca`, `titulos_de_paises` or
+ * `rotulos_busca`, each with its `chave` as `k`) whose key has the query `?1`: through the trigram index
  * `<keys>_fts`, whose MATCH takes `?5` (`matchOf`), or, below a trigram,
  * the keys that start with it, through the index on `chave`. */
 const keysWith = (keys: string, key: string): string =>
@@ -272,6 +289,55 @@ const keysWith = (keys: string, key: string): string =>
 /** `?5` of `keysWith`: the key as one FTS phrase (a key has no quote). */
 const matchOf = (key: string): string =>
   key.length >= TRIGRAM ? `"${key}"` : key
+
+/** Where a title is looked for, in order: the film's own titles, then the
+ * ones of other countries. */
+type TitleKeys = 'titulos_busca' | 'titulos_de_paises'
+
+/** `keysWith` of the titles, each with its film's votes and year. */
+const titlesWith = (keys: TitleKeys, key: string): string =>
+  keys === 'titulos_busca'
+    ? keysWith(keys, key)
+    : `SELECT t.filme_id, t.k, v.votos, v.ano FROM (${keysWith(keys, key)}) t
+       JOIN filmes v ON v.id = t.filme_id`
+
+/** The titles of other countries that are the whole query. `?5` is there for
+ * the queries that bind it for the other sources. */
+const WHOLE_ELSEWHERE = `SELECT r.filme_id, r.chave AS k, v.votos, v.ano
+  FROM titulos_de_paises r JOIN filmes v ON v.id = r.filme_id
+  WHERE r.chave = ?1 AND ?5 IS NOT NULL`
+
+/** The films the own titles find, up to `limit`, then the ones only a title
+ * of another country does. When partial matches fill the list, a film whose
+ * title in another country is the whole query still takes the last place. */
+const ownFirst = <A>(
+  limit: number,
+  key: string,
+  {
+    idOf,
+    isWhole,
+  }: Record<'idOf', (found: A) => string> &
+    Record<'isWhole', (found: A) => boolean>,
+  find: (source: string) => Effect.Effect<readonly A[], SqliteError>,
+) =>
+  Effect.gen(function* () {
+    const own = yield* find(titlesWith('titulos_busca', key))
+    const known = new Set(own.map(idOf))
+    const elsewhere = (source: string) =>
+      Effect.map(find(source), (films) =>
+        films.filter((film) => !known.has(idOf(film))),
+      )
+    const last = own.at(-1)
+    if (own.length < limit || last === undefined) {
+      const others = yield* elsewhere(titlesWith('titulos_de_paises', key))
+      return { own, others: others.slice(0, limit - own.length) }
+    }
+    const others =
+      limit < 2 || isWhole(last)
+        ? []
+        : (yield* elsewhere(WHOLE_ELSEWHERE)).slice(0, 1)
+    return { own: own.slice(0, limit - others.length), others }
+  })
 
 const filmRef = (row: Row): FilmRef => ({
   id: text(row, 'id'),
@@ -296,6 +362,7 @@ const titlesOf = (kind: 'film' | 'show', animeOnly: boolean) =>
 interface Found {
   readonly row: Row
   readonly exact: boolean
+  readonly otherCountry?: true
 }
 
 const FILM_COLUMNS = `id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original,
@@ -316,24 +383,34 @@ export const rankedTitles = (
     const { weights } = yield* Environment
     const sqlite = yield* Sqlite
     const byId = FILM_ID.test(trimmed)
-    const source = byId
-      ? 'SELECT ?5 AS filme_id, ?1 AS k'
-      : keysWith('titulos_busca', key)
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
-        const rows = yield* db.all(
-          `SELECT f.id, f.titulo, f.titulo_original, f.ano, ${titleKindSql('f')}
+        const find = (source: string) =>
+          db.all(
+            `SELECT f.id, f.titulo, f.titulo_original, f.ano, ${titleKindSql('f')}, min(${RANK}) AS posicao
          FROM (${source}) hits JOIN filmes f ON f.id=${shownIdSql('hits.filme_id')}
          WHERE (?2 IS NULL OR f.ano=?2) AND ${restriction?.sql ?? '1'}
-         GROUP BY f.id ORDER BY min(${RANK}),
+         GROUP BY f.id ORDER BY posicao,
            log(1+f.votos)+f.ano/CAST(?4 AS REAL) DESC, f.id LIMIT ?3`,
-          key,
-          matched ? Number(matched[2]) : null,
-          SEARCH_LIMIT,
-          weights.title_search.years_per_tenfold_votes,
-          byId ? trimmed : matchOf(key),
-          ...(restriction?.params ?? []),
-        )
+            key,
+            matched ? Number(matched[2]) : null,
+            SEARCH_LIMIT,
+            weights.title_search.years_per_tenfold_votes,
+            byId ? trimmed : matchOf(key),
+            ...(restriction?.params ?? []),
+          )
+        const { own, others } = byId
+          ? { own: yield* find('SELECT ?5 AS filme_id, ?1 AS k'), others: [] }
+          : yield* ownFirst<Row>(
+              SEARCH_LIMIT,
+              key,
+              {
+                idOf: (row) => text(row, 'id'),
+                isWhole: (row) => num(row, 'posicao') === 0,
+              },
+              find,
+            )
+        const rows = [...own, ...others]
         return yield* Effect.forEach(rows, (row) =>
           Effect.gen(function* () {
             const ref = {
@@ -350,12 +427,13 @@ export const rankedTitles = (
     )
   })
 
-/** The Títulos that pass `test` with a title that has `key`, each once, by its best-matching
- * title's rank, then votes: the rows come by title, best first, so the
+/** The Títulos that pass `test` with a title in `source` that has `key`, each
+ * once, by its best-matching title's rank, then votes: the rows come by title, best first, so the
  * first of a film is its best; more are read while films repeat. Ranking
  * every hit without grouping keeps a common word ("the") fast. */
 const bestTitles = (
   db: Connection,
+  source: string,
   test: string,
   key: string,
   year: number | null,
@@ -365,7 +443,7 @@ const bestTitles = (
   Effect.gen(function* () {
     const hits = yield* db.all(
       `SELECT ${shownIdSql('filme_id')} AS filme_id, ${RANK} AS posicao
-       FROM (${keysWith('titulos_busca', key)})
+       FROM (${source})
        WHERE (?2 IS NULL OR ano = ?2)
          AND EXISTS (SELECT 1 FROM filmes f WHERE f.id = filme_id AND ${test})
        ORDER BY posicao, votos DESC, filme_id LIMIT ?3`,
@@ -380,7 +458,7 @@ const bestTitles = (
       if (!best.has(text(hit, 'filme_id')))
         best.set(text(hit, 'filme_id'), num(hit, 'posicao'))
     if (best.size < limit && hits.length === read)
-      return yield* bestTitles(db, test, key, year, limit, read * 4)
+      return yield* bestTitles(db, source, test, key, year, limit, read * 4)
     const films = [...best].slice(0, limit)
     const rows = yield* db.all(
       `SELECT ${FILM_COLUMNS} FROM filmes f
@@ -395,7 +473,7 @@ const bestTitles = (
   })
 
 /** The rows of the Títulos that pass `test` and match the query: by id, or
- * by the best-matching title. */
+ * by the best-matching title, the films' own ones first. */
 const findTitles = (
   db: Connection,
   query: string,
@@ -407,16 +485,22 @@ const findTitles = (
     const matched = WITH_YEAR.exec(trimmed)
     const year = matched ? Number(matched[2]) : null
     const key = searchKey(matched ? String(matched[1]) : trimmed)
-    return FILM_ID.test(trimmed)
-      ? (yield* db.all(
-          `SELECT ${FILM_COLUMNS} FROM filmes f
-           WHERE f.id = shown_title(?) AND ${test}`,
-          trimmed,
-        )).map((row) => ({
-          row,
-          exact: true,
-        }))
-      : yield* bestTitles(db, test, key, year, limit)
+    if (FILM_ID.test(trimmed))
+      return (yield* db.all(
+        `SELECT ${FILM_COLUMNS} FROM filmes f
+         WHERE f.id = shown_title(?) AND ${test}`,
+        trimmed,
+      )).map((row) => ({ row, exact: true }))
+    const { own, others } = yield* ownFirst<Found>(
+      limit,
+      key,
+      { idOf: ({ row }) => text(row, 'id'), isWhole: ({ exact }) => exact },
+      (source) => bestTitles(db, source, test, key, year, limit),
+    )
+    return [
+      ...own,
+      ...others.map((film): Found => ({ ...film, otherCountry: true })),
+    ]
   })
 
 const searchFilms = (
@@ -432,7 +516,7 @@ const searchFilms = (
   })
 
 /** A Título found, as a film's row; a show has no directors. */
-const filmMatch = (db: Connection, { row, exact }: Found) =>
+const filmMatch = (db: Connection, { row, ...match }: Found) =>
   directorsOf(db, text(row, 'id')).pipe(
     Effect.map((directors): FilmMatch => ({
       ...filmRef(row),
@@ -442,7 +526,7 @@ const filmMatch = (db: Connection, { row, exact }: Found) =>
       votes: num(row, 'votos'),
       rating: numOrNull(row, 'nota_imdb'),
       directors,
-      exact,
+      ...match,
     })),
   )
 
@@ -455,7 +539,7 @@ const searchShows = (
   Effect.gen(function* () {
     const test = titlesOf('show', animeOnly)
     const found = yield* findTitles(db, query, test, limit)
-    return yield* Effect.forEach(found, ({ row, exact }) =>
+    return yield* Effect.forEach(found, ({ row, ...match }) =>
       showSeasons(db, text(row, 'id')).pipe(
         Effect.map((seasons): ShowMatch => ({
           ...filmRef(row),
@@ -464,7 +548,7 @@ const searchShows = (
           seasons,
           votes: num(row, 'votos'),
           rating: numOrNull(row, 'nota_imdb'),
-          exact,
+          ...match,
         })),
       ),
     )
@@ -480,19 +564,17 @@ const imdbGenreAliases = (key: string): ReadonlyArray<[string, string]> =>
     return name.includes(key) ? [[entity, name] as [string, string]] : []
   })
 
-export const searchEntities = (
+/** The rows `entityMatch` reads of the entities a query finds. */
+const entityRows = (
   db: Connection,
   query: string,
   kind: EntityKind,
   limit: number,
-): Effect.Effect<EntityMatch[], SqliteError> =>
+) =>
   Effect.gen(function* () {
     const trimmed = query.trim()
     const key = searchKey(trimmed)
-    const predicates = JSON.stringify(
-      ENTITY_LINKS[kind].map((link) => LINK_PREDICATE[link]),
-    )
-    const rows = ENTITY_ID.test(trimmed)
+    return ENTITY_ID.test(trimmed)
       ? yield* db.all(
           `SELECT r.entidade_id AS id, e.rotulo, r.filmes, 0 AS posicao
            FROM rotulos_busca r JOIN entidades e ON e.id = r.entidade_id
@@ -520,9 +602,62 @@ export const searchEntities = (
           JSON.stringify(kind === 'genre' ? imdbGenreAliases(key) : []),
           matchOf(key),
         )
+  })
+
+const predicatesOf = (kind: EntityKind) =>
+  JSON.stringify(ENTITY_LINKS[kind].map((link) => LINK_PREDICATE[link]))
+
+export const searchEntities = (
+  db: Connection,
+  query: string,
+  kind: EntityKind,
+  limit: number,
+): Effect.Effect<EntityMatch[], SqliteError> =>
+  Effect.gen(function* () {
+    const rows = yield* entityRows(db, query, kind, limit)
     return yield* Effect.forEach(rows, (row) =>
-      entityMatch(db, row, predicates),
+      entityMatch(db, row, predicatesOf(kind)),
     )
+  })
+
+/** Someone only TMDB has, as the search gives an entity (#3820). */
+const entryMatch = (db: Connection, { id, label, rank, films }: EntryMatch) =>
+  Effect.map(
+    entryKnownFor(db, id),
+    ({ films: known, predicates }): EntityMatch => ({
+      id,
+      label,
+      links: LINKS.filter((link) => predicates.has(LINK_PREDICATE[link])),
+      filmCount: films,
+      knownFor: known.map(filmRef),
+      exact: rank === 0,
+    }),
+  )
+
+/** The people a query finds: the Catálogo's and those only TMDB has, in one
+ * order. */
+const searchPeople = (db: Connection, query: string, limit: number) =>
+  Effect.gen(function* () {
+    const rows = yield* entityRows(db, query, 'person', limit)
+    const entries = yield* searchEntries(db, 'person', query, limit)
+    const rowOf = new Map(rows.map((row) => [text(row, 'id'), row]))
+    const found = [
+      ...rows.map((row) => ({
+        id: text(row, 'id'),
+        label: text(row, 'rotulo'),
+        rank: num(row, 'posicao'),
+        films: num(row, 'filmes'),
+      })),
+      ...entries,
+    ]
+    // The Catálogo's alone keep their order.
+    if (entries.length > 0) found.sort(byRank)
+    return yield* Effect.forEach(found.slice(0, limit), (one) => {
+      const row = rowOf.get(one.id)
+      return row === undefined
+        ? entryMatch(db, one)
+        : entityMatch(db, row, predicatesOf('person'))
+    })
   })
 
 /** An entity the search found (`id`, `rotulo`, `filmes`, `posicao`), with
@@ -561,9 +696,7 @@ const entityMatch = (
     return {
       id,
       label: text(row, 'rotulo'),
-      links: (Object.keys(LINK_PREDICATE) as Link[]).filter((link) =>
-        has.has(link),
-      ),
+      links: LINKS.filter((link) => has.has(link)),
       filmCount:
         num(row, 'filmes') - (twice === undefined ? 0 : num(twice, 'n')),
       knownFor: known.map(filmRef),
@@ -571,28 +704,51 @@ const entityMatch = (
     }
   })
 
-/** The films (or shows) one of whose titles has `query`, folded, as a
- * WHERE clause on `filmes f` (the Galeria's title search, #1477): the
- * trigram index, or below a trigram the keys that start with it, as
- * `searchCatalog` matches. Null when the query is under
- * `SEARCH_MIN_LENGTH`. */
-export const titleClause = (
-  query: string,
-): { readonly sql: string; readonly params: string[] } | null => {
-  const key = searchKey(query.trim())
-  if (key.length < SEARCH_MIN_LENGTH) return null
-  return key.length >= TRIGRAM
+/** A WHERE clause on `filmes f`. */
+interface TitleClause {
+  readonly sql: string
+  readonly params: string[]
+}
+
+const clauseOf = (keys: TitleKeys, key: string): TitleClause =>
+  key.length >= TRIGRAM
     ? {
-        sql: `f.id IN (SELECT ${shownIdSql('r.filme_id')} FROM titulos_busca_fts
-               JOIN titulos_busca r ON r.rowid = titulos_busca_fts.rowid
-               WHERE titulos_busca_fts MATCH ?)`,
+        sql: `f.id IN (SELECT ${shownIdSql('r.filme_id')} FROM ${keys}_fts
+               JOIN ${keys} r ON r.rowid = ${keys}_fts.rowid
+               WHERE ${keys}_fts MATCH ?)`,
         params: [matchOf(key)],
       }
     : {
-        sql: `f.id IN (SELECT ${shownIdSql('filme_id')} FROM titulos_busca
+        sql: `f.id IN (SELECT ${shownIdSql('filme_id')} FROM ${keys}
                WHERE chave >= ? AND chave < ? || char(1114111))`,
         params: [key, key],
       }
+
+/** The films (or shows) one of whose titles has `query`, folded, as WHERE
+ * clauses (the Galeria's title search, #1477): the trigram index, or below
+ * a trigram the keys that start with it, as `searchCatalog` matches. `own`
+ * takes the films' own titles, `others` the ones of other countries (#3816),
+ * `whole` those that are the whole query and `any` own and others. Null when the query is under `SEARCH_MIN_LENGTH`. */
+export const titleClause = (
+  query: string,
+): Readonly<Record<'own' | 'others' | 'whole' | 'any', TitleClause>> | null => {
+  const key = searchKey(query.trim())
+  if (key.length < SEARCH_MIN_LENGTH) return null
+  const own = clauseOf('titulos_busca', key)
+  const others = clauseOf('titulos_de_paises', key)
+  return {
+    own,
+    others,
+    whole: {
+      sql: `f.id IN (SELECT ${shownIdSql('filme_id')} FROM titulos_de_paises
+             WHERE chave = ?)`,
+      params: [key],
+    },
+    any: {
+      sql: `(${own.sql} OR ${others.sql})`,
+      params: [...own.params, ...others.params],
+    },
+  }
 }
 
 /** The query and the limit of a search; `invalid_usage` on a query too
@@ -669,7 +825,10 @@ export const searchCatalog = (
           shows: found('show')
             ? yield* searchShows(db, query, limit, !kinds.has('show'))
             : [],
-          people: yield* entities('person'),
+          people:
+            kinds.has('person') && request.onlyCatalog !== true
+              ? yield* searchPeople(db, query, limit)
+              : yield* entities('person'),
           genres: yield* entities('genre'),
           series: yield* entities('series'),
         }

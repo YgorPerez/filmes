@@ -1,5 +1,6 @@
 // What a play sends to the player, for the pages that start one.
-import { device, request } from './app-device'
+import { actionFailed } from './app-failure-report'
+import { client, device, request } from './app-device'
 import {
   nextVisit,
   type Menu,
@@ -9,13 +10,16 @@ import {
 } from './app-screens'
 import { newerHome } from './app-shelves'
 import { discoveryViewers, type Episode, type ShelfData } from './client'
+import { NOT_HERE } from './from-tv'
 import {
   playbackChooser,
   playbackDetails,
   viewingSelection,
+  viewingFromTv,
   type targetViewing,
 } from './handoff'
 import { returnToShelf, withoutContinue } from './home'
+import type { TvTitle } from './live'
 import { REMOVE_CONTINUE } from './remove-continue'
 import { toast } from './toast'
 import type { ToWatchCard } from './to-watch'
@@ -69,6 +73,24 @@ function removedFrom(
     return { ...withShelf(from, shelf), visit: nextVisit() }
   return { ...current, ...(leave && { film: undefined }), shelf }
 }
+
+/** Ver aqui (#3767): what the TV plays goes on in this phone's player. The TV
+ * plays on when it does not open. */
+export const showFromTv = (
+  title: TvTitle,
+  { household, chooser }: Pick<ShelfScreen, 'household' | 'chooser'>,
+  watch: (body: string) => void,
+) =>
+  viewingFromTv(title, household, chooser, client).then(
+    (viewing) =>
+      viewing
+        ? watch(JSON.stringify(viewing))
+        : toast('Não foi possível encontrar esse episódio.'),
+    (error) => {
+      toast(NOT_HERE)
+      actionFailed('watch_here', error, [chooser.person])
+    },
+  )
 
 /** Remover de Continuar assistindo, from a card or the title's page, for the
  * one who chooses, and whether it is out. `leave` closes that page then. */

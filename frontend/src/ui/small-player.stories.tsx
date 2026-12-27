@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 import { CUT_WORDS } from '@filmes/finder/cut-game'
+import { pickTold } from '@filmes/finder/player-pick'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import clip from '../../e2e/fixture.webm?url'
 import { dark } from './ds/theme-decorators'
@@ -261,6 +262,40 @@ export const Playing: Story = {
     await within(canvasElement).findByRole('button', { name: choicesLabel })
     await expect(canvasElement.querySelector('video')).toBe(video)
     await expect(video.paused).toBe(false)
+  },
+}
+
+/** A pick whose file still opens (#3914): the mark is on the one button, the
+ * notice over the film, and the sheet's line says what she asked for. */
+export const Changing: Story = {
+  args: {
+    player: {
+      ...storyPlayer,
+      pending: true,
+      pick: {
+        kind: 'quality',
+        told: pickTold(
+          { kind: 'quality', asked: { quality: 1080 }, playing: {} },
+          'asked',
+        ),
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await controls(canvasElement)
+    const inside = within(player(canvasElement))
+    const opener = inside.getByRole('button', {
+      name: choicesLabel + ', mudando',
+    })
+    await expect(opener.querySelector('[data-changing]')).toBeVisible()
+    await expect(await inside.findByText('Mudando para 1080p…')).toBeVisible()
+    await userEvent.click(opener)
+    await expect(
+      within(await sheet(choicesLabel)).getByRole('button', {
+        name: /^Qualidade.*1080p/,
+      }),
+    ).toBeVisible()
+    await userEvent.keyboard('{Escape}')
   },
 }
 

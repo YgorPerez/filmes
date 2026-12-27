@@ -378,13 +378,42 @@ export const EDGES: ReadonlyMap<string, string> = new Map([
   ['P166', 'premio'],
   ['P1411', 'indicacao'],
   ['P750', 'distribuidora'],
-  ['P915', 'montagem'],
   ['P170', 'criador'],
+  ['P1040', 'montador'],
+  ['P2515', 'figurinista'],
+  ['P2554', 'diretor_de_arte'],
 ])
 
 /** A Série de TV's creator (#509): an edge of `EDGES` asked in a group of
  * its own, so a manifest from before it still rebuilds. */
 const CREATOR = 'P170'
+
+/** The film editor, the costume designer and the production designer
+ * (#3811), in a group of their own for the same reason. */
+const CREW = ['P1040', 'P2515', 'P2554']
+
+/** TMDB's number of a person and of a company (#3819), by the kind they have
+ * in `itens_tmdb`. */
+export const TMDB_NUMBERS: ReadonlyMap<string, string> = new Map([
+  ['P4985', 'person'],
+  ['P11806', 'company'],
+])
+
+/** The edges of the people and the studios a title's page links to. */
+const CREDITED = [
+  'P57',
+  'P161',
+  'P58',
+  'P86',
+  'P344',
+  'P162',
+  'P272',
+  CREATOR,
+  ...CREW,
+]
+
+/** The properties of `EDGES` that other groups ask for. */
+const OWN_GROUP: ReadonlySet<string> = new Set(['P161', CREATOR, ...CREW])
 
 /** The Criterion Collection (#411), the target of the `colecao` edge. */
 const CRITERION = 'Q1204187'
@@ -440,7 +469,7 @@ export const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
   [
     'conteudo',
     [
-      ...[...EDGES.keys()].filter((p) => p !== 'P161' && p !== CREATOR),
+      ...[...EDGES.keys()].filter((p) => !OWN_GROUP.has(p)),
       ...RATING_PROPERTIES,
     ],
   ],
@@ -449,17 +478,47 @@ export const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['subgeneros', ['P279']],
   ['colecao', [...LIST_EDGES.keys()]],
   ['criador', [CREATOR]],
+  ['equipe', CREW],
+  ['tmdb', [...TMDB_NUMBERS.keys()]],
 ]
 
 /** Groups a manifest from before #35 (atores), #48 (subgeneros), #49
- * (series), #411 (colecao) or #509 (criador) does not have. */
+ * (series), #411 (colecao), #509 (criador), #3811 (equipe) or #3819 (tmdb)
+ * does not have. */
 const OPTIONAL_GROUPS: ReadonlySet<string> = new Set([
   'atores',
   'series',
   'subgeneros',
   'colecao',
   'criador',
+  'equipe',
+  'tmdb',
 ])
+
+/** Of the groups this code loads, those `manifest` names no dump of. A build
+ * goes on without them, and its database lacks what they give. */
+const absentGroups = (manifest: string): string[] => {
+  const { dumps } = JSON.parse(readFileSync(manifest, 'utf8')) as {
+    dumps?: Record<string, unknown>
+  }
+  const names = new Set(Object.keys(dumps ?? {}))
+  return GROUPS.filter(
+    ([group, properties]) =>
+      !names.has(wikidataName(group)) &&
+      !properties.some((property) => names.has(wikidataName(group, property))),
+  ).map(([group]) => `wikidata-${group}`)
+}
+
+/** `absentGroups` of the manifest at `path`; a manifest that is not there, or
+ * does not read, is for `readVersions` to refuse. */
+export const missingGroups = (path: string): string[] => {
+  try {
+    return absentGroups(path)
+  } catch {
+    // `readVersions` says why, when the build reads it.
+    return []
+  }
+}
 
 /** A SPARQL term: `{ type, value, ... }`. */
 interface Term {
@@ -699,6 +758,7 @@ const SCOPES: Readonly<Record<string, string>> = {
   // The titles' genres and every class above them, so the hierarchy stays
   // whole even where no title uses an intermediate genre.
   subgeneros: `{ SELECT DISTINCT ?item WHERE { ${title('?filme')}\n    ?filme wdt:P136/wdt:P279* ?item . } }`,
+  tmdb: `{ SELECT DISTINCT ?item WHERE { ${title('?filme')}\n    VALUES ?papel { ${CREDITED.map((p) => `wdt:${p}`).join(' ')} }\n    ?filme ?papel ?item . } }`,
 }
 
 /** The variables a group's scope binds besides `?item ?p ?valor`. */

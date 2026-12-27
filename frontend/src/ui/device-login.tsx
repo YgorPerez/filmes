@@ -3,6 +3,8 @@ import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
 import { CardPage } from './card-page'
+import { googleLoginPath } from '#/content/paths'
+import { HouseholdStep, type SignInHouseholds } from './app-sign-in'
 import { Icon } from './ds/icons'
 import { Input } from './shadcn/input'
 import { Label } from './shadcn/label'
@@ -33,7 +35,7 @@ function Code({ children }: { children: string }) {
 }
 
 /** The code the app shows, typed on another device. `refused`: the one she came with is not one that waits. */
-function TypeCode({ refused }: { refused: boolean }) {
+export function TypeCode({ refused }: { refused: boolean }) {
   return (
     <Card title="Conectar um aplicativo ao Finder">
       {refused && (
@@ -69,32 +71,51 @@ type Device = {
   shown: string
 }
 
-/** The code to type, or, once known, what asks for the connection and the button that logs in to allow it. */
-export function DeviceLogin({
+/** The one confirmation of a code (#4069): what asks for it, who she is on the site and, for a phone in no Casa, her
+ * Casa (#3985). `address` is this very page, where another Google account comes back to. */
+export function DeviceSignIn({
   device,
-  refused,
+  name,
+  person,
+  address,
+  households,
 }: {
-  device: Device | null
-  refused: boolean
+  device: Device
+  name: string
+  person: string
+  address: string
+  households: SignInHouseholds
 }) {
-  if (!device) return <TypeCode refused={refused} />
   return (
     <Card title="Conectar um aplicativo ao Finder">
       <p className="text-pretty break-words">
-        <strong>{device.client}</strong>{' '}
+        <strong>{device.client}</strong> quer entrar como{' '}
+        <strong>{name}</strong> (@{person}){' '}
         {device.personal
-          ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil, o seu Diário, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.'
-          : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}
+          ? 'e fazer tudo o que a sua Conta faz no site: ver e mudar o seu Perfil, o seu Diário, as suas Listas e as suas Notas, agir por você em Amigos e nas Sessões, e abrir o site já com a sua Conta.'
+          : 'e usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}
       </p>
       <p className="text-pretty">
         Confira se o código é o mesmo que o aplicativo mostra:
       </p>
       <Code>{device.shown}</Code>
-      <form method="post" action="/oauth/device">
+      <form
+        method="post"
+        action="/oauth/device"
+        className="flex flex-col gap-4"
+      >
         <input type="hidden" name="user_code" value={device.shown} />
-        <Button type="submit" size="lg">
-          Entrar com o Google e conectar
-        </Button>
+        <input type="hidden" name="pessoa" value={person} />
+        <HouseholdStep households={households} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit">Continuar</Button>
+          <a
+            href={googleLoginPath(address)}
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            Usar outra Conta
+          </a>
+        </div>
       </form>
       <p className="text-body-m text-pretty text-fg-2">
         Se você não pediu isso, feche esta página.
@@ -107,21 +128,13 @@ export function DeviceLogin({
 export function DeviceAnswer({
   title,
   words,
-  next,
 }: {
   title: string
   words: string
-  /** Where the step still missing is. */
-  next?: { href: string; label: string }
 }) {
   return (
     <Card title={title}>
       <p className="text-pretty break-words">{words}</p>
-      {next && (
-        <a href={next.href} className={buttonClass({ size: 'lg' })}>
-          {next.label}
-        </a>
-      )}
     </Card>
   )
 }

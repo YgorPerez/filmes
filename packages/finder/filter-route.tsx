@@ -22,6 +22,10 @@ import { titleFilters, type Search } from './title-search'
 import { type Pages } from './use-app'
 import { posterGrid } from './viewport'
 
+/** What Filtros reads of its titles: Explorar's, or those of the page of a
+ * studio, a country or a language (#3818). */
+type FilterReads = Pick<typeof client, 'explore' | 'options' | 'tags'>
+
 /** A search whose filters she is editing. */
 type EditedSearch = Search & { filters: Filters; results: Discovery }
 export const editsFilters = (search?: Search): search is EditedSearch =>
@@ -94,6 +98,7 @@ export const FilterPage = memo(function FilterPage({
  * service is asked title by title, so the count goes without it and is the
  * most it can be. */
 function useFilterTotal(
+  reads: FilterReads,
   person: string,
   filters: Filters,
   applied: Filters,
@@ -115,7 +120,7 @@ function useFilterTotal(
       if (run.active) setPreview({ key, total })
     }
     const timer = setTimeout(() => {
-      void client.explore(person, JSON.parse(key) as Filters).then(
+      void reads.explore(person, JSON.parse(key) as Filters).then(
         (result) => say(result.total),
         // A failed count must still allow applying the filters.
         () => say(null),
@@ -125,7 +130,7 @@ function useFilterTotal(
       run.active = false
       clearTimeout(timer)
     }
-  }, [person, key, known])
+  }, [reads, person, key, known])
   const total = known
     ? page.total
     : preview?.key === key
@@ -159,7 +164,12 @@ function useTapsUnknown(filters: Filters) {
 
 /** The names of the values Filtros opened with that no filter lists
  * (people, sagas), asked by their id. A tag is its own name. */
-function useNames(person: string, groups: readonly Group[], opened: Filters) {
+function useNames(
+  reads: FilterReads,
+  person: string,
+  groups: readonly Group[],
+  opened: Filters,
+) {
   const [names, setNames] = useState<readonly Option[]>([])
   const unknown = groups
     .filter((group) => group.lookup && group.key !== 'tag')
@@ -174,7 +184,7 @@ function useNames(person: string, groups: readonly Group[], opened: Filters) {
     const run = { active: true }
     const asked = unknown.split(',').map(async (each) => {
       const [field, value] = each.split(':')
-      const options = await client.options(person, field, value)
+      const options = await reads.options(person, field, value)
       return options.filter((option) => option.value === value)
     })
     void Promise.allSettled(asked).then((answers) => {
@@ -188,7 +198,7 @@ function useNames(person: string, groups: readonly Group[], opened: Filters) {
     return () => {
       run.active = false
     }
-  }, [person, unknown])
+  }, [reads, person, unknown])
   return names
 }
 
@@ -200,7 +210,8 @@ type Change = (
 ) => void
 
 /** One of Filtros' screens, or the PIN of a locked profile she adds. */
-function FilterRoute({
+export function FilterRoute({
+  reads = client,
   profiles,
   person,
   page,
@@ -212,6 +223,7 @@ function FilterRoute({
   FilterScreenProps,
   'total' | 'upTo' | 'television' | 'find' | 'readTags' | 'explain' | 'change'
 > & {
+  reads?: FilterReads
   profiles: Profile[]
   person: string
   page: Discovery
@@ -222,17 +234,17 @@ function FilterRoute({
     profile: Profile
     next: Filters
   }>()
-  const count = useFilterTotal(person, draft.filters, applied, page)
+  const count = useFilterTotal(reads, person, draft.filters, applied, page)
   const explain = useTapsUnknown(draft.filters)
-  const names = useNames(person, props.groups, props.opened)
+  const names = useNames(reads, person, props.groups, props.opened)
   const find = useCallback(
     (field: string, query: string, filters?: Filters) =>
-      client.options(person, field, query, filters),
-    [person],
+      reads.options(person, field, query, filters),
+    [reads, person],
   )
   const readTags = useCallback<ReadTags>(
-    (filters, asked) => client.tags(person, filters, asked),
-    [person],
+    (filters, asked) => reads.tags(person, filters, asked),
+    [reads, person],
   )
   if (pending) {
     const { profile, next } = pending

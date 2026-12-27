@@ -44,6 +44,7 @@ import {
   listText,
   TMDB_COLLECTION_WORDING,
 } from '../../evidence/wording.ts'
+import { entryLinks, type EntryLink } from '../../catalog/tmdb-choices.ts'
 import { FILMES_SOURCE, WATCHLIST_SERVICES } from '../../people/people.ts'
 import {
   text,
@@ -68,7 +69,7 @@ import {
 import { factId, pyFloat, pyInt, pythonError } from '../../compat/text.ts'
 import { SEEN_AGAINST } from '../../people/actions.ts'
 import { Environment, engineError } from '../../runtime/EngineError.ts'
-import type { Row } from '../../sqlite/Sqlite.ts'
+import type { Connection, Row } from '../../sqlite/Sqlite.ts'
 import {
   displayTitleSql,
   labelAsIs,
@@ -1574,6 +1575,13 @@ const LINK: Readonly<Record<string, string>> = {
   diretor: 'dirigido por {}',
   elenco: 'com {} no elenco',
   genero: 'do gênero {}',
+  // "role: name", the form the Motivo reads (`reason.ts`).
+  montador: 'montagem: {}',
+  figurinista: 'figurino: {}',
+  diretor_de_arte: 'direção de arte: {}',
+  // Only TMDB's credits have these (#3820).
+  autoria_original: 'autoria original: {}',
+  producao_de_elenco: 'produção de elenco: {}',
 }
 
 const TABLES = [
@@ -1595,53 +1603,125 @@ const linkText = (
     : `; ${(LINK[predicate] ?? `${predicate}: {}`).replace('{}', () => name)}`
 }
 
+/** A Declarado or a Relato on a film, by one link of what it speaks of. */
+interface StatedLink {
+  readonly fact: Row
+  readonly film: string
+  readonly predicate: string
+  /** The entity's label, and whether it is in Portuguese. */
+  readonly entity: string
+  readonly portuguese: boolean
+}
+
+/** The roles of #3811 and the two only TMDB has come last: a director who also
+ * edits, or cast the film, is still named as the director. */
+const LATER_ROLES = [
+  'montador',
+  'figurinista',
+  'diretor_de_arte',
+  'autoria_original',
+  'producao_de_elenco',
+]
+
+/** The links of a row of `statedLinks`: its own edge, or those of the entry
+ * it speaks of. */
+const linksOf = (
+  row: Row,
+  entries: ReadonlyMap<string, ReadonlyArray<EntryLink>>,
+): StatedLink[] => {
+  if (row['filme_id'] !== null)
+    return [
+      {
+        fact: row,
+        film: text(row, 'filme_id'),
+        predicate: text(row, 'predicado'),
+        entity: text(row, 'entidade'),
+        portuguese: num(row, 'entidade_pt') === 1,
+      },
+    ]
+  const order = ({ film, predicate }: EntryLink) =>
+    `${film} ${LATER_ROLES.includes(predicate) ? 1 : 0} ${predicate}`
+  return (entries.get(text(row, 'alvo')) ?? [])
+    .toSorted((a, b) => (order(a) < order(b) ? -1 : 1))
+    .map(({ film, predicate, name }) => ({
+      fact: row,
+      film,
+      predicate,
+      entity: name,
+      portuguese: true,
+    }))
+}
+
+/** Hers in both tables, each film's best link first: on the Catálogo's
+ * entities by their edges and, on someone only TMDB had when she said it
+ * (#3820), by TMDB's credits and the match's own links. The first read has
+ * those facts too, so only someone with one costs another query. */
+const statedLinks = (db: Connection, person: string) =>
+  Effect.gen(function* () {
+    const tables = yield* Effect.forEach(TABLES, (said) =>
+      Effect.map(
+        db.all(
+          `SELECT d.fato_id, d.data, d.fonte, d.especifico, d.reacao, d.texto,
+                  d.alvo, a.filme_id, a.predicado, e.rotulo AS entidade,
+                  ${portugueseLabelSql('e')} AS entidade_pt
+           FROM ${said.table} d
+           LEFT JOIN entidades e ON e.id = d.alvo
+           LEFT JOIN arestas a   ON a.entidade_id = e.id
+           WHERE d.pessoa = ? AND d.reacao IS NOT NULL
+             AND (a.filme_id IS NOT NULL OR d.alvo LIKE 'tmdb-%')
+           ORDER BY d.fato_id, a.filme_id,
+             a.predicado IN (${LATER_ROLES.map((role) => `'${role}'`).join(', ')}),
+             a.predicado`,
+          person,
+        ),
+        (rows) => ({ ...said, rows }),
+      ),
+    )
+    const entries = yield* entryLinks(
+      db,
+      tables.flatMap(({ rows }) => rows.map((row) => text(row, 'alvo'))),
+    )
+    return tables.map(({ rows, ...said }) => ({
+      ...said,
+      links: rows.flatMap((row) => linksOf(row, entries)),
+    }))
+  })
+
 const stated: Signal = {
   module: 'declarados',
   forPerson: (round, person) =>
     Effect.gen(function* () {
       const weight = round.weights.people.statement_weight
       const out: Evidence[] = []
-      for (const { table, kind, opening } of TABLES) {
+      for (const { kind, opening, links } of yield* statedLinks(
+        round.db,
+        person,
+      )) {
         const seen = new Set<string>()
-        for (const row of yield* round.db.all(
-          `SELECT d.fato_id, d.data, d.fonte, d.especifico, d.reacao, d.texto,
-                  a.filme_id, a.predicado, e.rotulo AS entidade,
-                  ${portugueseLabelSql('e')} AS entidade_pt
-           FROM ${table} d
-           JOIN arestas a   ON a.entidade_id = d.alvo
-           JOIN entidades e ON e.id = d.alvo
-           WHERE d.pessoa = ? AND d.reacao IS NOT NULL
-           ORDER BY d.fato_id, a.filme_id, a.predicado`,
-          person,
-        )) {
-          const filmId = text(row, 'filme_id')
-          const key = `${text(row, 'fato_id')}\0${filmId}`
-          if (!round.candidates.has(filmId) || seen.has(key)) continue
+        for (const { fact, film, predicate, entity, portuguese } of links) {
+          const key = `${text(fact, 'fato_id')}\0${film}`
+          if (!round.candidates.has(film) || seen.has(key)) continue
           seen.add(key)
-          const reaction = text(row, 'reacao')
+          const reaction = text(fact, 'reacao')
           const direction = DIRECTION[reaction]
           if (direction === undefined)
             throw pythonError('KeyError', `'${reaction}'`)
+          const genreLabel = round.genreLabel ?? labelAsIs
           out.push(
             makeEvidence({
               person,
-              filmId,
-              text: `${opening.replace('{}', () => text(row, 'texto'))}${linkText(
-                text(row, 'predicado'),
-                text(row, 'entidade'),
-                round.genreLabel ?? labelAsIs,
-                num(row, 'entidade_pt') === 1,
-              )}`,
-              source: text(row, 'fonte'),
-              date: text(row, 'data'),
+              filmId: film,
+              text: `${opening.replace('{}', () => text(fact, 'texto'))}${linkText(predicate, entity, genreLabel, portuguese)}`,
+              source: text(fact, 'fonte'),
+              date: text(fact, 'data'),
               strength: statedStrength(
                 kind,
-                num(row, 'especifico') !== 0,
-                text(row, 'data'),
+                num(fact, 'especifico') !== 0,
+                text(fact, 'data'),
                 round.today,
               ),
               kind,
-              factId: text(row, 'fato_id'),
+              factId: text(fact, 'fato_id'),
               base: weight * direction,
             }),
           )

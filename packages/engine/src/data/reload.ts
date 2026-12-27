@@ -89,7 +89,7 @@ const stageReload = (db: Connection) =>
     ].join('\n')
   })
 
-// The start-up reload (#104, inventory §6.2). The derived database is built on servidor-azul (`db:publish`) from a
+// The start-up reload (#104, inventory §6.2). The derived database is built on the Owner's PC (`db:publish`) from a
 // snapshot of filmes-dados, while the app keeps writing Pessoas, imports and Sessions on the VPS. A database
 // swapped in later lacks those writes, so the app reloads everything that comes from filmes-dados before it serves:
 // the loading steps of a rebuild (Python's `10_pessoas`, `31_letterboxd`, `32_trakt`, `40_sessoes`, and `33_imdb`

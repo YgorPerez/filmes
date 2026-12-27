@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type RefObject } from 'react'
-import { LIST_TITLE_MAX, NEW_LIST } from '@filmes/finder/list-card'
+import { LIST_TITLE_MAX } from '@filmes/finder/list-card'
+import { NEW_LIST } from '@filmes/finder/new-list-words'
 import { Button } from './button'
 import { TextField } from './field'
 import { Alert } from './notice'

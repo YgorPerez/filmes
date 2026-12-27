@@ -17,13 +17,8 @@ import {
   type GallerySearch,
 } from '#/content/gallery-search'
 import { exploreHref, type ExploreRouteSearch } from '#/content/explore-search'
-import {
-  digitRating,
-  GALLERY_RATING,
-  GALLERY,
-  galleryViewOf,
-  ratingModeQuery,
-} from './gallery-query'
+import { digitRating, GALLERY_RATING, GALLERY } from './gallery-query'
+import { galleryViewOf, ratingModeQuery } from './gallery-pages'
 import { useListPages } from './cursor-list'
 import { useOwnerSagas } from './my-taste-queries'
 import { Button, AppLink } from './ds/button'
@@ -110,7 +105,8 @@ import { useHydrated as useRouterHydrated } from '@tanstack/react-router'
 import { BRING_TASTE } from './guide-words'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
-import { CatalogFilters, ResultsHeader, Warnings, FOOT } from './gallery'
+import { CatalogFilters, FOOT } from './gallery'
+import { ResultsHeader, Warnings } from './gallery-filters'
 import { titleWords } from './gallery-query'
 import { RatingStrip } from './rating-strip'
 import { EmptyState, Notice } from './ds/notice'

@@ -1,7 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { nominateSearch } from '#/content/catalog-search'
 import { readNominateCheck } from '#/content/sessions'
-import { readNominateSearch } from '#/content/session-link'
 import { NominatePage } from '#/ui/nominate'
 
 // The Indicação of the Link da Sessão (#506). The parent
@@ -11,6 +10,7 @@ export const Route = createFileRoute('/participar/indicar/')({
   validateSearch: nominateSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }) => {
+    const { readNominateSearch } = await import('#/content/session-link')
     const answer = await readNominateSearch({ data: deps })
     // The films that would not enter say why before the JavaScript too.
     const films =

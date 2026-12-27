@@ -100,7 +100,7 @@ internal class SourceWarmup(
         // The server put the quality she keeps first: only a file she chose goes before it.
         val first = store.lastFile(chooser, episode ?: title)?.takeIf { !exact || it.picked }?.file
             ?: episode?.takeUnless { exact }?.let { fileOfShow(list, store.showTorrent(chooser, title)) }
-        fun candidates(wanted: String?) = raceCandidates(list, null, emptySet(), store.quality().maxResolution, wanted, first)
+        fun candidates(wanted: String?) = raceCandidates(list, null, emptySet(), store.quality().maxResolution, wanted, first, unread = true)
         val ranked = candidates(language.requested).ifEmpty { candidates(null) }
         return ranked.takeWhile { it.has("torrent") }.map { it.getJSONObject("torrent") }
             .distinctBy { it.getString("infoHash").lowercase() }.take(CONNECTED)

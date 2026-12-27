@@ -113,6 +113,7 @@ import {
   type BrowseOptions,
   type BrowseRequest,
   type BrowsePerson,
+  type BrowseWithin,
   type BrowseStreaming,
   type PopularTag,
   RATING_SCREEN_SOURCE,
@@ -517,14 +518,20 @@ export async function galleryPage(
   {
     subject = person,
     cursor,
+    within,
     app = false,
-  }: { subject?: string | null; cursor?: string; app?: boolean } = {},
+  }: {
+    subject?: string | null
+    cursor?: string
+    within?: BrowseWithin
+    app?: boolean
+  } = {},
 ): Promise<GalleryPage | null> {
   const owner = lookerOf(person)
   const read = (request: GallerySearch) =>
     engine
       .run(
-        browseCatalog({ ...browseRequestOf(request, subject), cursor }),
+        browseCatalog({ ...browseRequestOf(request, subject), cursor, within }),
         owner,
       )
       .then(galleryValueOf)
@@ -577,14 +584,19 @@ async function galleryCount(
   engine: Engine,
   person: string | null,
   search: GallerySearch,
-  subject: string | null = person,
+  {
+    subject = person,
+    within,
+  }: { subject?: string | null; within?: BrowseWithin } = {},
 ): Promise<number | null> {
   const owner = lookerOf(person)
   const options = galleryValueOf(await engine.run(browseOptions, owner))
   if (options === null) return null
   // The sort stays: the Nota do IMDb order has its vote floor (#1700).
   const request = browseRequestOf(knownMoods(search, options), subject)
-  const count = galleryValueOf(await engine.run(browseCount(request), owner))
+  const count = galleryValueOf(
+    await engine.run(browseCount({ ...request, within }), owner),
+  )
   return count?.total ?? null
 }
 
@@ -608,6 +620,9 @@ export type TagsOf = {
   readonly search: GallerySearch
   /** Whose Já vi and list the filters read; whoever looks when absent. */
   readonly subject?: string
+  /** The page of a studio, a country or a language they are on (#3817), or the title
+   * whose Parecidos they are (#3841). */
+  readonly within?: BrowseWithin
   /** The titles of a list that is not the Galeria: a group's. */
   readonly listed?: (request: BrowseRequest) => BrowseCountRequest
 }
@@ -616,14 +631,17 @@ export type TagsOf = {
  * here. */
 async function tagFiltersOf(
   engine: Engine,
-  { person, search, subject, listed }: TagsOf,
+  { person, search, subject, within, listed }: TagsOf,
 ): Promise<BrowseCountRequest | null> {
   const options = galleryValueOf(
     await engine.run(browseOptions, lookerOf(person)),
   )
   if (!options) return null
   const about = person === null ? null : (subject ?? person)
-  const request = browseRequestOf(knownMoods(search, options), about)
+  const request = {
+    ...browseRequestOf(knownMoods(search, options), about),
+    within,
+  }
   return listed ? listed(request) : request
 }
 
@@ -743,35 +761,43 @@ export const appPosterMark = (person: string, id: string) =>
 export const appGalleryCount = (
   person: string,
   search: GallerySearch,
-  subject?: string,
-) => galleryCount(appEngine(), person, search, subject)
+  of: { subject?: string; within?: BrowseWithin } = {},
+) => galleryCount(appEngine(), person, search, of)
 
 /** The Galeria page for the app, as the logged-in Dono sees it. */
 export const appGallery = (
   person: string,
   search: GallerySearch,
   cursor?: string,
-) => galleryPage(appEngine(), person, search, { cursor })
+  within?: BrowseWithin,
+) => galleryPage(appEngine(), person, search, { cursor, within })
 
 /** Explorar's pages as visitors read them, kept 10 minutes (#2061). */
 const visitorGalleries = visitorCache<GalleryPage | null>()
 
 /** The Galeria page for the app as a visitor reads it (#2061): the same for
  * every visitor, so it is kept by the query and the cursor. */
-export function appVisitorGallery(search: GallerySearch, cursor?: string) {
+export function appVisitorGallery(
+  search: GallerySearch,
+  cursor?: string,
+  within?: BrowseWithin,
+) {
   const asked = visitorSearch(search)
   return visitorGalleries.read(
-    `${galleryHref(asked)}#${cursor ?? ''}`,
+    `${within ? `${within.kind}/${within.id}` : ''}${galleryHref(asked)}#${cursor ?? ''}`,
     (spoil) =>
       galleryPage(spoiledOnFailure(appEngine(), spoil), null, asked, {
         cursor,
+        within,
       }),
   )
 }
 
 /** The count of the filters for the app, as a visitor looks (#2061). */
-export const appVisitorGalleryCount = (search: GallerySearch) =>
-  galleryCount(appEngine(), null, visitorSearch(search))
+export const appVisitorGalleryCount = (
+  search: GallerySearch,
+  within?: BrowseWithin,
+) => galleryCount(appEngine(), null, visitorSearch(search), { within })
 
 /** Matches for a search in the filter sheet or a chip's QID from a link. */
 export async function appFilterItems(field: FilterItemField, query: string) {
@@ -1486,8 +1512,9 @@ const editInput = (action: Edit) => {
   }
 }
 
-/** A subject that is not a Catalog entity (Q...) is a tag group's key. */
-const isGroup = (subject: string) => !subject.startsWith('Q')
+/** A subject that is not an entity (Q..., or TMDB's id) is a tag group's
+ * key. */
+const isGroup = (subject: string) => !/^(Q|tmdb-)/.test(subject)
 
 const statement = (
   action: Extract<PersonAction, { kind: 'state' | 'report' }>,

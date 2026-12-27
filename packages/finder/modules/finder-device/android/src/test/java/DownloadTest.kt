@@ -223,6 +223,23 @@ class DownloadTest {
             .any { it.visibility == android.view.View.VISIBLE && it.text == "Não foi possível reproduzir o título baixado." })
     }
 
+    @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun aDownloadThisDeviceDoesNotDecodeSaysSoInPlaceOfPlayingItsSound() {
+        DownloadStore(app).save(film, "clip".byteInputStream(), 4) {}
+        val intent = android.content.Intent(app, OfflinePhone::class.java)
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9000102"}""")
+        val activity = org.robolectric.Robolectric.buildActivity(OfflinePhone::class.java, intent).setup().get()
+        val theora = androidx.media3.common.Format.Builder().setId("0").setSampleMimeType("video/theora").build()
+        PlayerEvents.listener.onTracksChanged(androidx.media3.common.Tracks(listOf(androidx.media3.common.Tracks.Group(
+            androidx.media3.common.TrackGroup(theora), false,
+            intArrayOf(androidx.media3.common.C.FORMAT_UNSUPPORTED_SUBTYPE), booleanArrayOf(false)))))
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(activity.findViewById<android.view.ViewGroup>(android.R.id.content).allViews.filterIsInstance<android.widget.TextView>()
+            .any { it.isShown && it.text == "Não foi possível reproduzir o título baixado." })
+        activity.finish()
+    }
+
     @Test fun onlyCompleteFilmsSurviveRestartForTheirProfile() {
         val store = DownloadStore(app)
         val progress = mutableListOf<Long>()

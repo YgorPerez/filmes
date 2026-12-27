@@ -28,6 +28,7 @@ const PARTS = {
     'askPlaybackTerms',
     'askSimilar',
     'back',
+    'exploreFrom',
     'goHome',
     'household',
     'library',
@@ -70,6 +71,19 @@ const PARTS = {
     'discoverFilms',
     'posterSize',
     'setScreen',
+    'width',
+  ],
+  /** The page of a studio, a country or a language, on the phone. */
+  facet: [
+    'back',
+    'choosePosters',
+    'exploreFrom',
+    'household',
+    'marks',
+    'playback',
+    'posterSize',
+    'setScreen',
+    'watch',
     'width',
   ],
   /** The open Sessões. */
@@ -210,7 +224,7 @@ const PARTS = {
   /** Sobre o Finder. */
   about: ['back', 'phone'],
   /** The TV's remote, on the phone. */
-  remote: ['back'],
+  remote: ['back', 'openTitleFrom', 'viewer', 'watchHere'],
   /** Conectar celular, on the TV. */
   connect: ['back'],
   /** A page on its way. */
@@ -265,6 +279,7 @@ export const ACTIONS = [
   'downloads',
   'downloadsFrom',
   'enterSession',
+  'exploreFrom',
   'goHome',
   'goTo',
   'leaveAdministration',
@@ -282,6 +297,7 @@ export const ACTIONS = [
   'shortcut',
   'showShelf',
   'switchProfile',
+  'watchHere',
   'watchTogether',
 ] as const
 

@@ -35,10 +35,11 @@ const EMPTY_PIECES = 3
 const RETRY_MS = 1000
 /** A piece that sends nothing for this long is over. */
 const SILENCE_MS = 10_000
-/** The same before its first film, which takes some 3 s, over all the pieces
- * asked: a converter that is down says nothing for 20 s, and the file itself
- * must still open before the player takes the play for a stalled one. */
-const FIRST_SILENCE_MS = 7000
+/** The same before its first film, which takes some 3 s on warm starts and up
+ * to ~15 s on cold starts, over all the pieces asked: a converter that is down
+ * says nothing for 20 s, and the file itself must still open before the player
+ * takes the play for a stalled one (#4050). */
+const FIRST_SILENCE_MS = 15_000
 /** Seconds a seek may land past the film buffered and still wait for the
  * piece in flight, which gets there before a new one starts. */
 const SOON = 6

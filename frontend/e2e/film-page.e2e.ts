@@ -548,13 +548,15 @@ test('a visitor reads the Catálogo’s part, and an action leads to Entrar and 
   await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
     0,
   )
+  // The Parecidos come once the browser rests, and the tabs with them (its
+  // fixture has no cast). What follows is of the page with all it will have.
+  await expect(tabsIn(page).getByRole('tab')).toHaveText(['Sobre', 'Parecidos'])
   // Bruno rated it: nothing of his, nor of anyone's, is on the page.
   const html = await page.content()
   expect(html).toContain('<meta name="robots" content="noindex"')
   expect(html).not.toMatch(/bruno/i)
   await expect(page.getByText(/Sua nota|Nota prevista/)).toHaveCount(0)
-  // Its fixture has no cast: one part alone takes no tabs.
-  await expect(tabsIn(page)).toHaveCount(0)
+  await expect(page.locator('#por-que')).toHaveCount(0)
   await expect(page.locator('#ficha')).toBeVisible()
   // The button is the hydrated page's; before it, the field with the link.
   await expect(page.getByRole('button', { name: 'Compartilhar' })).toBeVisible()

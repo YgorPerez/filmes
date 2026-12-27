@@ -1,6 +1,6 @@
 // The app's own login and connector on a fixture copy, for the scripts that sign in with the device flow
-// (`mcp-token.ts`) and call `/mcp`: the OAuth server of `owners.ts` with a stand-in Google, and the real engine. The
-// poll's wait and the clock are the test's, so nothing sleeps.
+// (`mcp-token.ts`, `site-login.ts`) and call `/mcp`: the OAuth server of `owners.ts` with a stand-in Google, and the
+// real engine. The Dono confirms as soon as the link is printed and the clock is the test's, so nothing sleeps.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -10,8 +10,9 @@ import { onTestFinished } from 'vite-plus/test'
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 import { headers, login, type TokenFile } from '../scripts/mcp-token.ts'
+import { personalRequest } from '../src/platform/finder-personal'
 import { mcpHandler, mcpRequest } from '../src/platform/mcp-endpoint'
-import { Auth } from '../src/platform/owners'
+import { Auth, requestLimit } from '../src/platform/owners'
 import { consentingAccounts } from './consent'
 
 export const ORIGIN = 'http://localhost:3000'
@@ -28,10 +29,11 @@ export class App {
   readonly grants: string[] = []
   /** What the admins were told of a Falha. */
   readonly told: FailureNews[] = []
+  private readonly engine
   private readonly handler
 
   constructor(fixture: Fixture, vars: Vars = {}) {
-    const engine = makeEngine({ ...fixture.vars, ...vars })
+    const engine = (this.engine = makeEngine({ ...fixture.vars, ...vars }))
     this.handler = mcpHandler(() => engine, undefined, {
       tellAdmins: (news) => this.told.push(news),
     })
@@ -75,6 +77,14 @@ export class App {
       this.grants.push(
         new URLSearchParams(await request.clone().text()).get('grant_type')!,
       )
+    if (request.url === `${ORIGIN}/api/pessoal/site`)
+      return personalRequest(request, 'site', {
+        engine: this.engine,
+        reads: requestLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 }),
+        cursorKey: new Uint8Array(32),
+        verify: (token) => this.auth.oauth!.verifyAccessToken(token),
+        siteLink: (holder, path) => this.auth.siteLink(holder, path),
+      })
     return (
       (await this.auth.handle(request)) ??
       (await mcpRequest(request, this.auth, this.handler)) ??
@@ -99,44 +109,59 @@ export class App {
     }
   }
 
-  /** The Dono opens the printed link on the phone and confirms: the
-   * device page's button, then Google. */
+  /** The Dono signs in on the site with Google, and the browser comes back
+   * to where the login was asked: its cookie. */
+  private async signIn(start: Response) {
+    const state = new URL(start.headers.get('location')!).searchParams.get(
+      'state',
+    )
+    const back = await this.fetch(
+      `${ORIGIN}/auth/callback?state=${state}&code=g`,
+      { headers: { cookie: start.headers.get('set-cookie')!.split(';')[0]! } },
+    )
+    return back.headers
+      .getSetCookie()
+      .map((cookie) => cookie.split(';')[0]!)
+      .filter((cookie) => !cookie.endsWith('='))
+      .join('; ')
+  }
+
+  /** The Dono opens the printed link on the phone, signs in on the site and
+   * confirms. */
   async confirm(link: string) {
-    const page = await this.fetch(link)
+    const cookie = await this.signIn(await this.fetch(link))
+    const page = await this.fetch(link, { headers: { cookie } })
     assert.equal(page.status, 200)
-    const code = new URL(link).searchParams.get('user_code')!
-    const start = await this.fetch(`${ORIGIN}/oauth/device`, {
+    const done = await this.fetch(`${ORIGIN}/oauth/device`, {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
         origin: ORIGIN,
+        cookie,
       },
-      body: new URLSearchParams({ user_code: code }),
+      body: new URLSearchParams({
+        user_code: new URL(link).searchParams.get('user_code')!,
+        pessoa: 'bruno',
+      }),
     })
-    const state = new URL(start.headers.get('location')!).searchParams.get(
-      'state',
-    )
-    const cookie = start.headers.get('set-cookie')!.split(';')[0]!
-    // A Dono sees 200, anyone else 403; the poll tells the script.
-    await this.fetch(`${ORIGIN}/auth/callback?state=${state}&code=g`, {
-      headers: { cookie },
-    })
+    assert.equal(done.status, 200)
   }
 
-  /** `login`, with the Dono confirming while the script polls. */
+  /** The terminal of a Dono who confirms the link as soon as it is there. */
+  authorizing() {
+    return {
+      ...this.io(),
+      print: (line: string) => {
+        this.out.push(line)
+        const link = /http\S+\/oauth\/device\?\S+/.exec(line)
+        if (link) void this.confirm(link[0])
+      },
+    }
+  }
+
+  /** `login`, with the Dono confirming while the script waits. */
   async login() {
-    // The first poll finds the Dono still away; they confirm before the
-    // second.
-    let waits = 0
-    await login(
-      this.io(async (ms) => {
-        this.clock += ms
-        waits += 1
-        if (waits !== 2) return
-        const link = /http\S+\/oauth\/device\?\S+/.exec(this.out.join('\n'))
-        await this.confirm(link![0])
-      }),
-    )
+    await login(this.authorizing())
   }
 
   stored() {

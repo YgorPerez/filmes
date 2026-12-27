@@ -29,7 +29,11 @@ export type SignInHouseholds =
   | null
 
 /** The Casa named, or the one she picks (#3199). The names alone: the page has no script. */
-function HouseholdStep({ households }: { households: SignInHouseholds }) {
+export function HouseholdStep({
+  households,
+}: {
+  households: SignInHouseholds
+}) {
   if (households === null)
     return (
       <p className="text-body-m text-pretty">
@@ -49,7 +53,7 @@ function HouseholdStep({ households }: { households: SignInHouseholds }) {
         </p>
       ) : (
         <PickField
-          label="A qual Casa este celular se conecta?"
+          label="A qual Casa o celular se conecta?"
           choose="Escolha uma Casa"
           name="casa"
           options={households.map((h) => ({
@@ -59,9 +63,9 @@ function HouseholdStep({ households }: { households: SignInHouseholds }) {
         />
       )}
       <p className="text-body-m text-pretty text-fg-2">
-        Quem usar este celular poderá abrir o perfil de cada pessoa da Casa, ver
-        o que é privado e gravar nele. Um PIN fecha o perfil. Dá para
-        desconectar nos Ajustes técnicos da Casa.
+        Quem usar o celular poderá abrir o perfil de cada pessoa da Casa, ver o
+        que é privado e gravar nele. Um PIN fecha o perfil. Dá para desconectar
+        nos Ajustes técnicos da Casa.
       </p>
     </>
   )

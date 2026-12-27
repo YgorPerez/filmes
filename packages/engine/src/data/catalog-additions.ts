@@ -1,12 +1,14 @@
 import { Effect } from 'effect'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { Extras, TmdbCredit } from '../sources/Tmdb.ts'
 
 // The list of the Filmes acrescentados (#2459, ADR 0018): the Lançamentos that joined the Catálogo when the list
 // was read, under the dumps' vote floor. Each entry keeps the minimal row the film joined with (TMDB's titles, the
 // year, the poster), so a rebuild or a database swapped in by a deploy gives the film back its row with no network.
 // users.sqlite keeps it in `catalog_additions`; the git store and the export keep it as JSON Lines at
 // `CATALOG_ADDITIONS_PATH`, one film per line in tconst order with the keys in one order, so the export of the same
-// list is the same bytes. Once on it, a film stays.
+// list is the same bytes. Once on it, a film stays. An entry also keeps what TMDB's extras say of the film, its credits
+// and its Brazilian certification, since `db:publish --build` has no TMDB key.
 
 /** One Filme acrescentado: its tconst, TMDB's id of it, the day it joined
  * and the minimal row it joined with. */
@@ -24,6 +26,50 @@ export interface CatalogAddition {
   readonly poster: string | null
 }
 
+/** What a Filme acrescentado keeps of TMDB's extras: what its Fatos are
+ * written from. */
+export interface AddedExtras extends Pick<Extras, 'crew' | 'certificationBr'> {
+  readonly cast: ReadonlyArray<{
+    readonly tmdbId: number
+    readonly name: string
+  }>
+  readonly studios: ReadonlyArray<TmdbCredit>
+}
+
+/** An entry with its extras; null until TMDB says something of the film. */
+export interface KeptAddition extends CatalogAddition {
+  readonly extras: AddedExtras | null
+}
+
+/** An entry to write, with its extras when they are known. */
+export type AdditionToKeep = CatalogAddition &
+  Partial<Pick<KeptAddition, 'extras'>>
+
+/** The entry without its extras. */
+export const withoutExtras = (kept: KeptAddition): CatalogAddition => {
+  const { extras: _extras, ...addition } = kept
+  return addition
+}
+
+/** `listed` with `added`: a tconst already there keeps its entry, and takes
+ * the extras only when it has none. The same array when nothing changes. */
+export const mergedAdditions = (
+  listed: ReadonlyArray<KeptAddition>,
+  added: ReadonlyArray<AdditionToKeep>,
+): ReadonlyArray<KeptAddition> => {
+  const byTconst = new Map(listed.map((a) => [a.tconst, a]))
+  let changed = false
+  for (const addition of added) {
+    const extras = addition.extras ?? null
+    const kept = byTconst.get(addition.tconst)
+    if (kept !== undefined && (kept.extras !== null || extras === null))
+      continue
+    byTconst.set(addition.tconst, { ...(kept ?? addition), extras })
+    changed = true
+  }
+  return changed ? [...byTconst.values()] : listed
+}
+
 /** The folder of the list in filmes-dados, and the cache scope of a write
  * to it (`Sqlite`). */
 export const CATALOG_FOLDER = 'catalog'
@@ -32,10 +78,10 @@ export const CATALOG_FOLDER = 'catalog'
 export const CATALOG_ADDITIONS_PATH = `${CATALOG_FOLDER}/additions.jsonl`
 
 /** The list in tconst order, each tconst once (the first one kept). */
-export const sortedAdditions = (
-  additions: ReadonlyArray<CatalogAddition>,
-): CatalogAddition[] => {
-  const byTconst = new Map<string, CatalogAddition>()
+export const sortedAdditions = <A extends CatalogAddition>(
+  additions: ReadonlyArray<A>,
+): A[] => {
+  const byTconst = new Map<string, A>()
   for (const addition of additions)
     if (!byTconst.has(addition.tconst)) byTconst.set(addition.tconst, addition)
   return [...byTconst.values()].sort((a, b) =>
@@ -43,9 +89,9 @@ export const sortedAdditions = (
   )
 }
 
-/** The JSON Lines of the list. */
+/** The JSON Lines of the list; an entry with no extras has no such key. */
 export const formatAdditions = (
-  additions: ReadonlyArray<CatalogAddition>,
+  additions: ReadonlyArray<AdditionToKeep>,
 ): string =>
   sortedAdditions(additions)
     .map((a) =>
@@ -57,6 +103,7 @@ export const formatAdditions = (
         originalTitle: a.originalTitle,
         year: a.year,
         poster: a.poster,
+        ...(a.extras ? { extras: a.extras } : {}),
       }),
     )
     .join('\n') + '\n'
@@ -82,13 +129,37 @@ const FIELDS: Record<keyof CatalogAddition, (value: unknown) => boolean> = {
   poster: orNull(isText),
 }
 
-const additionOf = (value: unknown): CatalogAddition | undefined => {
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** A list of people or studios, each with TMDB's number under `id`. */
+const areCredits = (value: unknown, id: 'id' | 'tmdbId') =>
+  Array.isArray(value) &&
+  value.every(
+    (credit) =>
+      isRecord(credit) &&
+      Number.isSafeInteger(credit[id]) &&
+      typeof credit['name'] === 'string',
+  )
+
+const isExtras = (value: unknown): value is AddedExtras =>
+  isRecord(value) &&
+  areCredits(value['cast'], 'tmdbId') &&
+  areCredits(value['studios'], 'id') &&
+  isRecord(value['crew']) &&
+  Object.values(value['crew']).every((people) => areCredits(people, 'id')) &&
+  (value['certificationBr'] === null || isText(value['certificationBr']))
+
+const additionOf = (value: unknown): KeptAddition | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
   const entry = value as Record<string, unknown>
   const valid = Object.entries(FIELDS).every(([key, check]) =>
     check(entry[key]),
   )
-  return valid ? (entry as unknown as CatalogAddition) : undefined
+  const extras = entry['extras'] ?? null
+  return valid && (extras === null || isExtras(extras))
+    ? { ...(entry as unknown as CatalogAddition), extras }
+    : undefined
 }
 
 const parsed = (line: string): unknown => {
@@ -102,9 +173,9 @@ const parsed = (line: string): unknown => {
 /** The list from its JSON Lines; a line out of shape is `invalid_data`. */
 export const parseAdditions = (
   text: string,
-): Effect.Effect<CatalogAddition[], EngineError> =>
+): Effect.Effect<KeptAddition[], EngineError> =>
   Effect.gen(function* () {
-    const additions: CatalogAddition[] = []
+    const additions: KeptAddition[] = []
     for (const line of text.split('\n')) {
       if (line.trim() === '') continue
       const addition = additionOf(parsed(line))

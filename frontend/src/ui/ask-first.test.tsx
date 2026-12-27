@@ -565,3 +565,122 @@ it.each([
   const { app, motor } = page.player().askedFirst!
   expect({ app: Boolean(app), motor: Boolean(motor) }).toEqual(ways)
 })
+
+it('advances to the next candidate source after converter failure and 409 proxy refusal without reporting converter_failed', async () => {
+  files = [file(1, A, ['de', 'en']), file(2, B, ['de'])]
+  const send = vi.fn<(failure: object) => void>()
+  const stop = receiveFailures({ leaves: async () => false, send })
+  const page = await open()
+  page.player().fileStart().note({
+    step: 'link',
+    reason: 'unread',
+    format: 'proxy',
+    origin: 'refused',
+    status: 409,
+  })
+  page.player().fileStart().note({
+    step: 'conversion',
+    reason: 'failed',
+    format: 'server',
+    origin: 'converter/silent',
+  })
+  await page.fails('de')
+  stop()
+  expect(page.shown()).toBe(B)
+  expect(page.player().askedFirst).toBeUndefined()
+  expect(page.chosen()).toBeUndefined()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('a film that stopped before the next source took over from its proxy is told as one pause of its own file', async () => {
+  files = [file(1, A, ['de', 'en']), file(2, B, ['de'])]
+  const send = vi.fn<(failure: object) => void>()
+  const stop = receiveFailures({ leaves: async () => false, send })
+  const page = await open()
+  const video = element(4)
+  Object.defineProperties(video, {
+    paused: { value: false },
+    currentTime: { writable: true, value: 700 },
+    buffered: { value: { length: 0 } },
+  })
+  await act(async () => page.player().attach(video))
+  for (let i = 0; i < 10; i++) {
+    video.currentTime += 0.5
+    await pass(500)
+  }
+  Object.defineProperty(video, 'readyState', { value: 2 })
+  await pass(4000)
+  page.player().fileStart().note({
+    step: 'link',
+    reason: 'unread',
+    format: 'proxy',
+    origin: 'format',
+  })
+  await page.fails('de')
+  expect(page.shown()).toBe(B)
+  page.unmount()
+  stop()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(send.mock.lastCall![0]).toMatchObject({
+    code: 'media_paused',
+    file: { id: A },
+    stutter: { times: 1, total: 4000 },
+  })
+})
+
+it('advances past unreadable proxy fallback and reports converter_failed only when no further candidate can play', async () => {
+  files = [file(1, A, ['de', 'en']), file(2, B, ['de', 'en'])]
+  const send = vi.fn<(failure: object) => void>()
+  const stop = receiveFailures({ leaves: async () => false, send })
+  const page = await open()
+  page.player().fileStart().note({
+    step: 'link',
+    reason: 'unread',
+    format: 'proxy',
+    origin: 'format',
+  })
+  await page.fails('de')
+  expect(page.shown()).toBe(B)
+  expect(page.player().askedFirst).toBeUndefined()
+  expect(send).not.toHaveBeenCalled()
+
+  page.player().fileStart().note({
+    step: 'link',
+    reason: 'unread',
+    format: 'proxy',
+    origin: 'refused',
+    status: 409,
+  })
+  await page.fails('de')
+  await answer({})
+  stop()
+  expect(page.shown()).toBe(B)
+  expect(page.player().askedFirst).toMatchObject({
+    language: 'de',
+    picked: false,
+  })
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(send.mock.lastCall![0]).toMatchObject({
+    operation: 'playback',
+    code: 'converter_failed',
+    file: { id: B },
+  })
+})
+
+it('a manually picked file is still asked about rather than swapped after a 409 proxy refusal', async () => {
+  files = [file(1, A, ['de', 'en']), file(2, B, ['de'])]
+  const page = await open((player) => player.chooseSource(1))
+  page.player().fileStart().note({
+    step: 'link',
+    reason: 'unread',
+    format: 'proxy',
+    origin: 'refused',
+    status: 409,
+  })
+  await page.fails('de')
+  expect(page.shown()).toBe(A)
+  expect(page.player().askedFirst).toMatchObject({
+    language: 'de',
+    picked: true,
+  })
+})
