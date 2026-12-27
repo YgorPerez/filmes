@@ -105,6 +105,7 @@ import {
   homeMemory,
   pageOwner,
   type ProfileVisit,
+  profileReturn,
   withProfile,
 } from './tab-pages'
 import { nextLaunch } from './launch-shell'
@@ -968,8 +969,9 @@ export function useApp() {
         openHousehold(household.from.menu, household.from),
       )
     const back = menu?.back
-    const kept = personal && back && visit?.home(menu.home)
-    if (!kept) return settings(back, personal ? section : 'household')
+    const { focus, kept } = profileReturn(menu, section, visit)
+    if (!personal || !back || !kept)
+      return settings(back, personal ? focus : 'household')
     interrupt()
     // Her pages kept here say the name and the Avatar she had.
     pages.invalidate()
@@ -980,8 +982,8 @@ export function useApp() {
       kind: 'menu',
       home: kept,
       back,
-      focus: section,
-      ...(inSettings(section) && { settings: true }),
+      focus,
+      ...(inSettings(focus) && { settings: true }),
     })
   }
   /** A shelf screen again; one still on its way opens (#2170). */

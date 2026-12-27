@@ -696,6 +696,13 @@ export function feedDetails(item: Exclude<FeedItemView, { kind: 'block' }>) {
   }
 }
 
+/** The same target as the feed, including her own Lista for comments. */
+export function listReaction(list: ListJsonView, me: string) {
+  return list.visibility === 'public'
+    ? { target: `list:${list.id}`, title: list.title, own: list.owner === me }
+    : null
+}
+
 /** What a Curtida or a comment on a Feed item names: the watch's, the block's, or the Lista's. */
 export function feedTarget(item: FeedItemView) {
   switch (item.kind) {

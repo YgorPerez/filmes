@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { tvHeadlines } from './news-headlines.ts'
 import { finderClient } from './client.ts'
 import {
   actionKeys,
@@ -249,6 +250,20 @@ await test('Notícias are read under titulo, and a server from before them has n
     url: 'https://www.theguardian.com/film/2026/invented-1',
   }
   const asked: unknown[] = []
+  const unsupported = [
+    'https://www.theguardian.com.example.org/article',
+    'https://www.theguardian.com@elsewhere.org/article',
+    'http://www.theguardian.com/film',
+    'https://www.theguardian.com/../conta',
+    headline.url + '?src=x',
+    headline.url + '#comments',
+    headline.url + '%20',
+  ].map((url) => ({ ...headline, url }))
+  const valid = { ...headline, url: headline.url + '_A/' }
+  assert.deepEqual(tvHeadlines([headline, ...unsupported, valid]), [
+    headline,
+    valid,
+  ])
   let answer: unknown = { news: [headline] }
   const client = finderClient(async (path, body) => {
     asked.push([path, body])

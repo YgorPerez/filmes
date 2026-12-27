@@ -21,3 +21,10 @@ export const TITLE_NEWS = {
   loading: 'Carregando…',
   logo: 'Powered by The Guardian',
 } as const
+
+/** Match PairingScreen.kt's HEADLINE before offering a QR. The native check
+ * remains authoritative, even for a client with a stale copy of this rule. */
+const articleQr =
+  /^https:\/\/www\.theguardian\.com\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/?$/
+export const tvHeadlines = (news: readonly NewsHeadline[]) =>
+  news.filter(({ url }) => articleQr.test(url))
