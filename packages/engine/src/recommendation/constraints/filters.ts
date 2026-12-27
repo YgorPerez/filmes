@@ -1046,8 +1046,8 @@ const child = (age: number): Constraint => {
     result: () => ({}),
     evaluate: (context, films) =>
       Effect.gen(function* () {
-        // `adultos` is a few hundred rows: read whole, it costs less than
-        // building the `json_each` list.
+        // `adultos` is small: read whole, it costs less than building the
+        // `json_each` list.
         const adults = new Set(
           (yield* context.db.all('SELECT filme_id FROM adultos')).map((row) =>
             text(row, 'filme_id'),

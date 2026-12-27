@@ -307,6 +307,14 @@ export interface TmdbTitle {
   readonly year: number | null
 }
 
+/** What TMDB says of a title when its tconst is asked (#4185). */
+export interface FoundTitle extends TmdbTitle {
+  /** The poster's URL, at w185. */
+  readonly poster: string | null
+  /** TMDB's own flag. */
+  readonly adult: boolean
+}
+
 /** A title of a person's, in one role. */
 export interface TmdbTitleCredit {
   readonly title: TmdbTitle
@@ -596,6 +604,22 @@ const foundOf = (answer: CachedAnswer | undefined): Found | undefined => {
 const idOf = (found: Found | undefined) => {
   const id = field(found?.entry, 'id')
   return Number.isSafeInteger(id) ? String(id) : undefined
+}
+
+/** The title a /find answered; `null` with none, or with no name. */
+const foundTitleOf = (answer: CachedAnswer | undefined): FoundTitle | null => {
+  const found = foundOf(answer)
+  if (found === undefined) return null
+  const title = titleOf(found.entry, found.path === '/movie' ? 'film' : 'show')
+  const name = title?.title || title?.originalTitle
+  if (title === null || !name) return null
+  return {
+    ...title,
+    title: name,
+    originalTitle: title.originalTitle || name,
+    poster: posterUrl(field(found.entry, 'poster_path')),
+    adult: field(found.entry, 'adult') === true,
+  }
 }
 
 /** The trailer's languages, the first preferred: pt-BR, then English. */
@@ -1323,6 +1347,11 @@ export class Tmdb extends Context.Service<
     readonly cards: (
       tconsts: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyMap<string, Card>, SourceError, Run>
+    /** What the title is, from the card's lookup; `null` with no answer or
+     * a tconst that is neither a film's nor a Série de TV's there. */
+    readonly found: (
+      tconst: string,
+    ) => Effect.Effect<FoundTitle | null, SourceError, Run>
     /** The pt-BR title and the original one, from the card's lookup;
      * `null` with no answer or no title. */
     readonly titles: (
@@ -1684,6 +1713,7 @@ export class Tmdb extends Context.Service<
             return detailsOf(yield* sheet(id))
           }),
         searchDisabled,
+        found: (tconst) => Effect.map(find(tconst), foundTitleOf),
         card: (tconst) => Effect.map(find(tconst), cardOf),
         cards: (tconsts) =>
           Effect.gen(function* () {

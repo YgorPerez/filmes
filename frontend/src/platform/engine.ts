@@ -15,6 +15,7 @@ import {
   type Engine,
   updateAnimeMap,
   updateAnimeFacts,
+  joinImported,
   type Outcome,
   type Vars,
   normalizeEmail,
@@ -276,12 +277,24 @@ async function updateAnimeDaily(log: (line: string) => void) {
   ).unref()
 }
 
+/** What the imports name and the Catálogo lacks (#4185), now and each day:
+ * the imports of before, and what one left for later. */
+async function joinImportedDaily(log: (line: string) => void) {
+  await warmStep(
+    () => appEngine().run(joinImported),
+    (titles) => `${titles} imported titles into the Catálogo`,
+    log,
+  )
+  setTimeout(() => void joinImportedDaily(log), DAY_MS).unref()
+}
+
 /** What is made ahead while the app already serves: the homes left (#3168),
  * then each day's, before anyone is up. It never ends. */
 async function warmWhileServing(log: (line: string) => void) {
   // Beside the homes: it waits for TMDB, not for the processor.
   void nameEpisodesDaily(log)
   void updateAnimeDaily(log)
+  void joinImportedDaily(log)
   await warmStep(
     () => appEngine().run(warmOtherHomes),
     (homes) => `${homes} other homes`,

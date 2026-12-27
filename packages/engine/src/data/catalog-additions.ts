@@ -3,7 +3,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Extras, TmdbCredit } from '../sources/Tmdb.ts'
 
 // The list of the Filmes acrescentados (#2459, ADR 0018): the Lançamentos that joined the Catálogo when the list
-// was read, under the dumps' vote floor. Each entry keeps the minimal row the film joined with (TMDB's titles, the
+// was read, and what an import brought (#4185), under the dumps' vote floor. Each entry keeps the minimal row the film joined with (TMDB's titles, the
 // year, the poster), so a rebuild or a database swapped in by a deploy gives the film back its row with no network.
 // users.sqlite keeps it in `catalog_additions`; the git store and the export keep it as JSON Lines at
 // `CATALOG_ADDITIONS_PATH`, one film per line in tconst order with the keys in one order, so the export of the same
@@ -24,6 +24,8 @@ export interface CatalogAddition {
   readonly year: number | null
   /** The URL of TMDB's poster, null when its list gave none. */
   readonly poster: string | null
+  /** Only on a Série de TV (#4185). */
+  readonly kind?: 'show'
 }
 
 /** What a Filme acrescentado keeps of TMDB's extras: what its Fatos are
@@ -103,6 +105,7 @@ export const formatAdditions = (
         originalTitle: a.originalTitle,
         year: a.year,
         poster: a.poster,
+        ...(a.kind ? { kind: a.kind } : {}),
         ...(a.extras ? { extras: a.extras } : {}),
       }),
     )
@@ -127,6 +130,7 @@ const FIELDS: Record<keyof CatalogAddition, (value: unknown) => boolean> = {
   originalTitle: isText,
   year: orNull(Number.isSafeInteger),
   poster: orNull(isText),
+  kind: (value) => value === undefined || value === 'show',
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

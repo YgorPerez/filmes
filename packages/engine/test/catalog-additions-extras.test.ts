@@ -145,13 +145,14 @@ test.skipIf(!onSqlite)(
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
     // The Pedidos da Chave do Finder (#4022) and the proven kinds of TV (#4028)
-    // came after it.
+    // came after it, and the kind of a title added (#4185).
     db.exec('DROP TABLE platform_key_requests; DROP TABLE proven_tv_kinds')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN extras')
+    db.exec('ALTER TABLE catalog_additions DROP COLUMN kind')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 2,
+      version - 3,
     )
-    db.exec(`PRAGMA user_version = ${version - 3}`)
+    db.exec(`PRAGMA user_version = ${version - 4}`)
     const tables = () =>
       db
         .prepare(
