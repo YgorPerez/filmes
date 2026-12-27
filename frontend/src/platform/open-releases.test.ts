@@ -1,12 +1,13 @@
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   expect,
   test,
   vi,
 } from 'vite-plus/test'
-import { makeEngine, type Engine } from '@filmes/engine'
+import { makeEngine, refreshReleases, type Engine } from '@filmes/engine'
 import { suiteFixture } from '../../../packages/engine/test/fixture.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import * as engines from './engine'
@@ -24,13 +25,19 @@ const appVisitorReleases = (search: ReleasesSearch) =>
   releasesPage(null, search)
 
 const fixture = suiteFixture((copy) => copy)
-let engine: Engine | undefined
-beforeEach(() => {
-  engine ??= makeEngine({
+let engine: Engine
+beforeAll(async () => {
+  engine = makeEngine({
     ...fixture().vars,
     FILMES_TMDB_CHAVE: 'x',
     FILMES_GRAVACOES: RECORDINGS,
   })
+  // Pages serve the last complete daily read while new shows load in the background.
+  const read = await engine.run(refreshReleases)
+  if (read.exitCode !== 0 || !read.output)
+    throw new Error('Incomplete daily releases in the fixture')
+})
+beforeEach(() => {
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
 })
 afterEach(() => {
@@ -115,7 +122,7 @@ test('a season of a show she follows is on her page and no other (#4085)', async
 })
 
 test('the app keeps a visitor’s Lançamentos by the query', async () => {
-  const run = vi.spyOn(engine!, 'run')
+  const run = vi.spyOn(engine, 'run')
   const first = await appVisitorReleases({ genero: 'Drama' })
   const calls = run.mock.calls.length
   // The same query, with what a visitor cannot ask, is the same page.
