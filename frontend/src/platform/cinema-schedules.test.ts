@@ -65,3 +65,27 @@ test('keeps complete days and never offers an unrelated checkout', async () => {
     ],
   })
 })
+
+test('keeps the showtime without a suggestion when the chart is incomplete', async () => {
+  await site(useFixture())
+  const { cinemaSchedules } = await import('./cinema-schedules')
+  mockListings()
+  vi.stubEnv('FILMES_GRAVACOES', '../tests/fixture/gravacoes')
+  vi.stubEnv(
+    'E2E_CINEMA_MAPS',
+    JSON.stringify({
+      'mooca:12': {
+        checkedAt: '11:30',
+        screenWidth: 10,
+        screenCenter: 4,
+        rows: [[{ label: 'A1' }]],
+      },
+    }),
+  )
+  try {
+    const [mooca] = await cinemaSchedules()
+    expect(mooca.showtimes[0].seatMap).toBeUndefined()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})

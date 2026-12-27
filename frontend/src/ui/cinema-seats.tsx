@@ -40,7 +40,8 @@ export function seatBlock(
   minimumRow: number,
   choice: Choices['D-BOX'],
 ) {
-  let best: SeatBlock | null | undefined = null
+  let best: SeatBlock | undefined
+  let unresolved = false
   const required =
     choice === 'required' ? true : choice === 'excluded' ? false : null
   for (const { row, offset, group } of availableGroups(
@@ -55,14 +56,15 @@ export function seatBlock(
     )
       continue
     if (required !== null && group.some((place) => place.dBox === null)) {
-      best ??= undefined
+      unresolved = true
       continue
     }
     const dBox = group.every((place) => place.dBox === group[0]!.dBox)
       ? group[0]!.dBox
       : null
     if (
-      best?.offset === offset &&
+      best &&
+      best.offset === offset &&
       (choice !== 'preferred' || best.dBox || !dBox)
     )
       continue
@@ -74,7 +76,7 @@ export function seatBlock(
       checkedAt: map.checkedAt,
     }
   }
-  return best
+  return best ?? (unresolved ? undefined : null)
 }
 
 export function BlockDetails({ block }: { block: SeatBlock }) {
@@ -108,8 +110,10 @@ export function useSeats(owner: string) {
   function setRow(value: string) {
     setSaved(value)
     if (!valid(value)) return
+    const storage = openStorage()
+    if (!storage) return
     try {
-      openStorage()?.setItem(key, value)
+      storage.setItem(key, value)
     } catch {
       // A full store still lets this search use the new row.
     }
