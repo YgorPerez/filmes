@@ -303,16 +303,22 @@ function validSeat(value: unknown) {
   )
 }
 
+function validScreen(value: Record<string, unknown>) {
+  return (
+    typeof value.screenWidth === 'number' &&
+    Number.isFinite(value.screenWidth) &&
+    value.screenWidth > 0 &&
+    typeof value.screenCenter === 'number' &&
+    Number.isFinite(value.screenCenter)
+  )
+}
+
 function validSeatMap(value: unknown): value is SeatMap {
   return (
     object(value) &&
     typeof value.checkedAt === 'string' &&
     value.checkedAt.trim().length > 0 &&
-    typeof value.screenWidth === 'number' &&
-    Number.isFinite(value.screenWidth) &&
-    value.screenWidth > 0 &&
-    typeof value.screenCenter === 'number' &&
-    Number.isFinite(value.screenCenter) &&
+    validScreen(value) &&
     Array.isArray(value.rows) &&
     value.rows.length > 0 &&
     value.rows.every(
