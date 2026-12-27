@@ -1389,10 +1389,14 @@ open class ViewingActivity : Activity() {
     private fun askedQuality(quality: ExactQuality) = AskedQuality(quality.height,
         listOfNotNull(language.preferred.takeIf { language.avoided == null && !quality.foreign }), anyAudio = quality.anyAudio)
 
+    /** Whether only her languages may start by themselves (#3937): not in a quality she knew to be in another. */
+    private val onlyHers get() = language.onlyHers && exact?.foreign != true
+
     /** The files of [data] still to be tried, those left to the server ([beforeUnread]) too, but the ones it gave their turn. */
     private fun raceable(data: JSONObject, failed: Int?, first: String? = null) =
         raceCandidates(data, failed, failedFiles + blockedFiles + preparingFiles, ceiling, requestedAudio, first, unread = readFor != null)
             .filterNot { file -> readFor != null && isUnread(file) && passedAbove?.let { file.optInt("resolution") > it } == true }
+            .filter { !onlyHers || language.accepts(it) || readFor != null && isUnread(it) }
 
     /** The height above which the server gave its turn to every file that names no language ([readAbove]). */
     private var passedAbove: Int? = null
@@ -1402,7 +1406,7 @@ open class ViewingActivity : Activity() {
         val tier = exact?.let { fallbackTiers(SourceDetail.list(JSONArray(files)), askedQuality(it)) }
             ?.firstOrNull().orEmpty().map { it.next }.toSet()
         val now = if (exact == null) files else files.filter { it.optInt("next") in tier }
-        return readFor?.let { beforeUnread(now, it) } ?: now
+        return readFor?.let { beforeUnread(now, it) } ?: if (onlyHers) language.nextOf(now) else now
     }
 
     /** The quality of the Download in play, offline or in place of a source. */
@@ -1633,7 +1637,7 @@ open class ViewingActivity : Activity() {
             if (ended || replacing || picking !== now) return@FileTrial
             now.trial = null
             val voice = now.pick.asked.language.takeIf { now.pick.kind == PickKind.VOICE }
-            val missing = voice != null && opened.getOrNull()?.tracks?.lackAudio(voice) == true
+            val missing = voice != null && opened.getOrNull()?.tracks?.lackAudio(listOf(voice)) == true
             if (opened.isSuccess && !missing) {
                 // The place she sent is the last this player saves, unless the film stays.
                 if (toTv?.going == true) now.held = { take(id, source, now, null) } else take(id, source, now, opened.getOrThrow().at)
@@ -1821,7 +1825,7 @@ open class ViewingActivity : Activity() {
     /** Whom the cards of Fonte are for: the profile's languages, and the title's own. */
     private fun listener(): Listener {
         val original = prepared?.data?.optJSONArray("originalAudio")
-        return Listener(listOfNotNull(plan?.audioLanguage, plan?.fallbackAudioLanguage),
+        return Listener(plan?.lists?.audio.orEmpty(),
             List(original?.length() ?: 0) { original!!.optString(it) })
     }
 
@@ -2695,6 +2699,7 @@ open class ViewingActivity : Activity() {
     /** The files of [source]'s list, [wanted] in a language or in any, that may still take its place. */
     private fun othersThan(source: Source, wanted: String?) = raceCandidates(source.data, null,
         failedFiles + blockedFiles + preparingFiles + source.data.optString("fileId"), ceiling, wanted)
+        .filter { !onlyHers || language.accepts(it) }
 
     /** The film's duration, from the answer that gave [source] or from what the play already knew. */
     private fun filmDuration(source: Source) = if (episode != null) null
@@ -2703,16 +2708,18 @@ open class ViewingActivity : Activity() {
     /**
      * [source] gives way before the picture: its video is not as long as the film (#3607), or it was to have the
      * language this play looks for and its [tracks] do not, and another file is said to have it (#3245). One she
-     * chose stays, and so does the last one left.
+     * chose stays, and so does the last one left, but not one that has none of hers with "Só estes" on (#3937).
      */
     private fun passOver(source: Source, tracks: Tracks, length: Long): Boolean {
         val another = notAsLongAs(filmDuration(source), length)
         val wanted = requestedAudio
         val hers = source.manual || source.local || chosenSource || replay != null || isPicked(source)
-        if (hers || controls.prepared != null || passedOver >= MOST_PASSED_OVER) return false
-        if (!another && (wanted == null || !source.speaks(wanted) || !tracks.lackAudio(wanted))) return false
+        if (hers || controls.prepared != null) return false
+        val refused = onlyHers && tracks.lackAudio(language.order)
+        if (!refused && passedOver >= MOST_PASSED_OVER) return false
+        if (!refused && !another && (wanted == null || !source.speaks(wanted) || !tracks.lackAudio(listOf(wanted)))) return false
         val file = source.data.optString("fileId")
-        if (file.isBlank() || othersThan(source, wanted.takeUnless { another }).isEmpty()) return false
+        if (file.isBlank() || !refused && othersThan(source, wanted.takeUnless { another }).isEmpty()) return false
         passedOver++
         val reason = if (another) "wrong_length" else "wrong_language"
         lastMedia = "media_$reason" to null
@@ -2967,7 +2974,8 @@ open class ViewingActivity : Activity() {
         val status = response?.optInt("status") ?: 0
         val recovery = PlaybackRecovery.resolver(
             error, episode = episode != null, from = from,
-            tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1
+            tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1,
+            onlyHers = onlyHers,
         )
         val broken = lastFailed.takeIf { error == "no_source" }
         if (broken != null) tellFailure(lastMedia.first, broken, lastMedia.second)
@@ -3090,7 +3098,7 @@ open class ViewingActivity : Activity() {
         val data = last.source
         val file = data.getString("fileId")
         val before = store.lastFile(chooser, playedTitle(id))
-        if (before?.file != file) return false
+        if (before?.file != file || !language.accepts(data)) return false
         if (!before.picked && !answersQuality(data)) return false
         if (wanted > 0 && playingResolution(data, data.getInt("next")) != wanted) return false
         if (availableCopy(resolverBody(id, 0, null, false, emptySet())) != null) return false
@@ -3531,6 +3539,7 @@ open class ViewingActivity : Activity() {
         body.put("pickedQuality", false).put("play", playId)
         exact?.let { body.put("exactQuality", it.height) }
         if (anyAudio) body.put("anyAudio", true)
+        if (!onlyHers) body.remove("acceptedAudio")
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true).put("check", true)
         body.put("capabilities", capabilities)

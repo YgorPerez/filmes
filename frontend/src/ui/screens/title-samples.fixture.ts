@@ -233,6 +233,9 @@ export const LONG_SHOW: FilmPage = {
 }
 
 const PROFILE = {
+  audioLanguages: ['pt-BR', 'en'],
+  onlyAudioLanguages: false,
+  onlySubtitleLanguages: false,
   preferredAudioLanguage: 'pt-BR',
   fallbackAudioLanguage: 'en',
   subtitleLanguage: 'pt-BR',

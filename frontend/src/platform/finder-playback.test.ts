@@ -2218,6 +2218,106 @@ test('two devices of one person on one title keep their own numbers, one under a
   expect(picked.torrent.infoHash).toBe('c'.repeat(40))
 })
 
+test('with "Só estes" only a file in one of her languages starts, in their order (#3937)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const file = (hash: string, says: string, people: number) => ({
+    name: 'Torrentio 720p',
+    title: `Film.2021.${says}720p.WEB.H264.mkv\n👤 ${people} ⚙️ IndiceDois`,
+    infoHash: hash.repeat(40),
+    fileIdx: 0,
+  })
+  const russian = file('a', 'Russian.', 90)
+  const english = file('b', 'English.', 50)
+  const italian = file('c', 'Italian.', 9)
+  const portuguese = file('d', 'Portuguese.', 3)
+  const sharp = {
+    ...file('e', 'English.', 2),
+    name: 'Torrentio 1080p',
+    title: 'Film.2021.English.1080p.WEB.H264.mkv\n👤 2 ⚙️ IndiceDois',
+  }
+  stubRealDebrid('accepted-audio', undefined, [
+    russian,
+    english,
+    italian,
+    portuguese,
+    sharp,
+  ])
+  const ask = async (acceptedAudio: string[], more: object = {}) => {
+    const answer = await post('resolver', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      torrents: true,
+      audio: 'ko',
+      step: true,
+      failedFiles: [],
+      acceptedAudio,
+      ...more,
+    })
+    const { torrent, ...rest } = (await answer.json()) as {
+      torrent?: { infoHash: string }
+      fileId?: string
+      remaining?: number
+      error?: string
+    }
+    return { ...rest, status: answer.status, hash: torrent?.infoHash[0] }
+  }
+  // Nothing is in the first, so the second plays, however many share others.
+  const first = await ask(['ko', 'it', 'en'])
+  expect(first).toMatchObject({ hash: 'c' })
+  // The device goes on asking: her next language has files yet.
+  expect(first.remaining).toBeGreaterThan(0)
+  const next = await ask(['ko', 'it', 'en'], { failedFiles: [first.fileId] })
+  expect(next).toMatchObject({ hash: 'e', remaining: 1 })
+  // "Áudio original" is the language of the title, here Portuguese.
+  expect(await ask(['original', 'en'])).toMatchObject({ hash: 'd' })
+  // No other language starts, whatever is left.
+  expect(await ask(['ko'])).toMatchObject({ status: 404, error: 'no_source' })
+  expect(await ask([])).toMatchObject({ status: 404, error: 'no_source' })
+  // The file she picked by hand comes back, when its language is accepted.
+  const last = { preferredFile: next.fileId, pickedFile: true }
+  expect(await ask(['it', 'en'], last)).toMatchObject({ hash: 'e' })
+  expect(await ask(['it'], last)).toMatchObject({ hash: 'c' })
+  // A quality she picked goes before the order of her languages (#3652).
+  const quality = { exactQuality: 1080, anyAudio: true }
+  expect(await ask(['it', 'en'], quality)).toMatchObject({ hash: 'e' })
+  // Her own pick of a source or of a language is not limited.
+  expect(await ask(['ko'], { requestedAudio: 'ru' })).toMatchObject({
+    hash: 'a',
+  })
+  expect(await ask(['ko'], { avoidAudio: 'ko' })).toMatchObject({
+    status: 200,
+  })
+})
+
+test('with "Só estes" a file that says no language does not start (#3937)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const unstated = {
+    name: 'Torrentio 720p',
+    title: 'Film.2021.720p.WEB.H264.mkv\n👤 90 ⚙️ IndiceDois',
+    infoHash: 'a'.repeat(40),
+    fileIdx: 0,
+  }
+  stubRealDebrid('unknown-audio', undefined, [unstated])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    step: true,
+    failedFiles: [],
+    audio: 'de',
+  }
+  expect((await post('resolver', request)).status).toBe(200)
+  // Not even for English: the title was made in Portuguese.
+  for (const language of ['de', 'en']) {
+    const only = { ...request, acceptedAudio: [language] }
+    expect((await post('resolver', only)).status).toBe(404)
+    const asked = { ...only, requestedAudio: language }
+    expect((await post('resolver', asked)).status).toBe(404)
+  }
+})
+
 test("a profile that asks for the original audio gets a file in the title's own language first (#2702)", async () => {
   const { post } = personalPlayback(useFixture())
   const original = {

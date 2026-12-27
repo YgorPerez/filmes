@@ -628,7 +628,7 @@ async function checkSettings(page: Page, info: TestInfo) {
 async function checkProfileSettings(page: Page, info: TestInfo) {
   await openSettings(page, 'Editar perfil')
   const profile = page.getByRole('region', { name: 'Editar perfil · Iara' })
-  await expect(profile).toContainText('Idioma de áudio preferido')
+  await expect(profile).toContainText('Idiomas do áudio, em ordem')
   await expect(
     profile.getByRole('link', { name: 'Mudar avatar e tema' }),
   ).toHaveAttribute('href', '/voce/perfil')

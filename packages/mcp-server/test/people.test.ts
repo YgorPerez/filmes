@@ -31,7 +31,11 @@ describe('person', () => {
         autoSkip: true,
         subtitleAutosync: false,
         maxResolution: 720,
+        audioLanguages: ['ja', 'original'],
+        onlyAudioLanguages: true,
+        onlySubtitleLanguages: true,
         preferredAudioLanguage: 'ja',
+        fallbackAudioLanguage: 'ja',
         subtitleSize: 'large',
         // The Aparência da legenda (#2045).
         subtitleEdge: 'shadow',
@@ -55,6 +59,9 @@ describe('person', () => {
       )
       const legacy = {
         ...profile,
+        audioLanguages: undefined,
+        onlyAudioLanguages: undefined,
+        onlySubtitleLanguages: undefined,
         autoplay: undefined,
         autoSkip: undefined,
         subtitleAutosync: undefined,

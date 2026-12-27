@@ -5,7 +5,8 @@
 // #2097), and the Android port (SourceDetails.kt) says the same:
 // play-labels-golden.json holds the examples both tests read.
 
-import { languageName, languageBase, namesLanguage } from './subtitles.ts'
+import { languageBase, namesLanguage } from './language-lists.ts'
+import { languageName } from './subtitles.ts'
 
 /** Why a browser does not play a torrent of the list (#2639): it plays none,
  * no peer reaches it, it does not open the format, or it failed there. */
